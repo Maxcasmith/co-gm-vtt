@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { Button } from '../components/Button/Button.tsx';
 import { useCharacter, type ConceptSuggestions } from './CharacterContext.tsx';
 import ImageCropModal from './ImageCropModal.tsx';
@@ -12,7 +12,6 @@ export default function ProfileTab({ campaignId }: { campaignId: string }) {
   const [uploadError, setUploadError] = useState('');
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [tokenVersion, setTokenVersion] = useState(0);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestError, setSuggestError] = useState('');
 
@@ -62,9 +61,8 @@ export default function ProfileTab({ campaignId }: { campaignId: string }) {
     <>
       {/* ── portrait + name (top) ── */}
       <div className="portrait-name-row">
-        <div
+        <label
           className={`inline-portrait-drop inline-portrait-drop--compact ${uploading ? 'inline-portrait-drop--loading' : ''}`}
-          onClick={() => !uploading && fileInputRef.current?.click()}
           onDragOver={e => e.preventDefault()}
           onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && !uploading) setCropFile(f); }}
         >
@@ -73,13 +71,13 @@ export default function ProfileTab({ campaignId }: { campaignId: string }) {
             : <span className="portrait-upload-hint">{uploading ? 'Processing…' : '+ Photo'}</span>
           }
           <input
-            ref={fileInputRef}
             type="file"
             accept="image/*"
             className="portrait-file-input"
+            disabled={uploading}
             onChange={e => { const f = e.target.files?.[0]; if (f) setCropFile(f); e.target.value = ''; }}
           />
-        </div>
+        </label>
 
         <div className="inline-token-box">
           {c.tokenPath
