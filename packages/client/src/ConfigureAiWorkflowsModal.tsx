@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
-import type { AiFeature, AiWorkflow, ModelTier, StoryProvider, ReasoningEffort } from 'shared';
+import type { AiFeature, AiWorkflow, AudioWorkflow, CustomVoice, ModelTier, StoryProvider, ReasoningEffort, TextWorkflow, VoiceTier, WorkflowType } from 'shared';
+import { AUDIO_FEATURES } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { useModelCatalog, type ModelCatalog } from './useModelCatalog.ts';
+import { previewVoice } from './narration.ts';
 
 interface Props {
   open: boolean;
   workflows: AiWorkflow[];
+  /** Saved OpenAI key present — OpenAI voices can't speak (or preview) without one. */
+  hasOpenAIKey: boolean;
+  /** Custom-voice previews send an unsaved host to the API, which only fetches it for the admin. */
+  adminPassword: string;
   onCancel: () => void;
   onSave: (workflows: AiWorkflow[]) => void;
 }
@@ -121,12 +127,53 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
     id: 'compendium', label: 'Compendium Ingestion', group: 'Compendium',
     description: 'Parses uploaded adventure modules into structured NPCs, creatures, factions, and locations. Runs once per upload in the background — a slower, thorough model works well here.',
   },
+  // ── Voice ──
+  {
+    id: 'dmNarration', label: 'DM Narration', group: 'Voice',
+    description: 'Reads the Virtual DM’s messages aloud as they arrive in chat, like a storyteller reading from a book.',
+  },
+  {
+    id: 'combatVoice', label: 'Combat Narration', group: 'Voice',
+    description: 'Reads the combat flavour lines (hits, misses, spell saves), “joins the fight!” announcements and the post-fight aftermath aloud.',
+  },
+  {
+    id: 'dungeonRoomVoice', label: 'Dungeon Room Text', group: 'Voice',
+    description: 'Reads a dungeon room’s description aloud the first time the party steps into it.',
+  },
+  {
+    id: 'storyboardVoice', label: 'Storyboard Captions', group: 'Voice',
+    description: 'Reads each storyboard slide’s caption aloud as it appears — the session cold-open and any backstory replay.',
+  },
+  {
+    id: 'backstoryVoice', label: 'Backstory Read-Aloud', group: 'Voice',
+    description: 'Adds a Read Backstory button to character sheets that reads the whole backstory aloud.',
+  },
 ];
 
-const AI_FEATURE_GROUPS = [...new Set(AI_FEATURES.map(f => f.group))].map(group => ({
-  group,
-  features: AI_FEATURES.filter(f => f.group === group),
-}));
+const featureType = (id: AiFeature): WorkflowType => (AUDIO_FEATURES as readonly AiFeature[]).includes(id) ? 'audio' : 'text';
+
+function featureGroups(type: WorkflowType) {
+  const features = AI_FEATURES.filter(f => featureType(f.id) === type);
+  return [...new Set(features.map(f => f.group))].map(group => ({ group, features: features.filter(f => f.group === group) }));
+}
+
+// Audio models aren't in the /api/models catalog (that's the LLM list); only one TTS model is supported.
+const OPENAI_VOICES = ['alloy', 'ash', 'ballad', 'cedar', 'coral', 'echo', 'fable', 'marin', 'nova', 'onyx', 'sage', 'shimmer', 'verse'];
+const DEFAULT_OPENAI_VOICE: VoiceTier = { provider: 'openai', model: 'gpt-4o-mini-tts', voice: 'cedar' };
+const DEFAULT_CUSTOM_VOICE: CustomVoice = { provider: 'custom', host: '', endpoint: '', textAttribute: 'text', voiceAttribute: 'voice', voiceName: '' };
+
+const CUSTOM_FIELDS: { key: Exclude<keyof CustomVoice, 'provider'>; placeholder: string }[] = [
+  { key: 'host', placeholder: 'Host (http://localhost:8880)' },
+  { key: 'endpoint', placeholder: 'Endpoint (/v1/tts)' },
+  { key: 'textAttribute', placeholder: 'Text attribute (text)' },
+  { key: 'voiceAttribute', placeholder: 'Voice attribute (voice)' },
+  { key: 'voiceName', placeholder: 'Voice name' },
+];
+
+const WORKFLOW_TYPES: { id: WorkflowType; label: string }[] = [
+  { id: 'text', label: 'Text' },
+  { id: 'audio', label: 'Audio' },
+];
 
 const EFFORT_LEVELS: { id: ReasoningEffort; label: string }[] = [
   { id: 'low', label: 'Low' },
@@ -139,16 +186,19 @@ function supportsEffort(catalog: ModelCatalog, provider: StoryProvider, model: s
   return catalog.find(p => p.id === provider)?.models.find(m => m.id === model)?.supportsEffort ?? false;
 }
 
-function newWorkflow(): AiWorkflow {
-  return { id: crypto.randomUUID(), name: 'New Workflow', enabled: true, models: [], features: [] };
+function newWorkflow(type: WorkflowType): AiWorkflow {
+  const base = { id: crypto.randomUUID(), name: type === 'audio' ? 'New Voice' : 'New Workflow', enabled: true };
+  return type === 'audio' ? { ...base, type, voices: [], features: [] } : { ...base, type, models: [], features: [] };
 }
 
 type NodeStatus = 'neutral' | 'testing' | 'ok' | 'fail';
 
-export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, onSave }: Props) {
+export default function ConfigureAiWorkflowsModal({ open, workflows, hasOpenAIKey, adminPassword, onCancel, onSave }: Props) {
   const storyProviders = useModelCatalog();
   const [draft, setDraft] = useState<AiWorkflow[]>(workflows);
-  const [selectedId, setSelectedId] = useState<string>(workflows[0]?.id ?? '');
+  const [type, setType] = useState<WorkflowType>('text');
+  const [selectedId, setSelectedId] = useState<string>(workflows.find(w => w.type === 'text')?.id ?? '');
+  const [previewing, setPreviewing] = useState(false);
   const [statuses, setStatuses] = useState<NodeStatus[]>([]);
   const [testing, setTesting] = useState(false);
   const [summary, setSummary] = useState('');
@@ -156,17 +206,33 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
   useEffect(() => {
     if (!open) return;
     setDraft(workflows);
-    setSelectedId(workflows[0]?.id ?? '');
+    setType('text');
+    setSelectedId(workflows.find(w => w.type === 'text')?.id ?? '');
     setStatuses([]);
     setSummary('');
   }, [open, workflows]);
 
   if (!open) return null;
 
-  const selected = draft.find(w => w.id === selectedId);
+  const visible = draft.filter(w => w.type === type);
+  const selected = visible.find(w => w.id === selectedId);
 
   function updateSelected(fn: (w: AiWorkflow) => AiWorkflow) {
     setDraft(d => d.map(w => w.id === selectedId ? fn(w) : w));
+  }
+
+  // Model-chain edits only ever touch a text workflow — an audio one has no chain to edit.
+  function updateText(fn: (w: TextWorkflow) => TextWorkflow) {
+    updateSelected(w => w.type === 'text' ? fn(w) : w);
+  }
+
+  function updateAudio(fn: (w: AudioWorkflow) => AudioWorkflow) {
+    updateSelected(w => w.type === 'audio' ? fn(w) : w);
+  }
+
+  function switchType(next: WorkflowType) {
+    setType(next);
+    selectWorkflow(draft.find(w => w.type === next)?.id ?? '');
   }
 
   function selectWorkflow(id: string) {
@@ -176,7 +242,7 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
   }
 
   function handleNewWorkflow() {
-    const w = newWorkflow();
+    const w = newWorkflow(type);
     setDraft(d => [...d, w]);
     selectWorkflow(w.id);
   }
@@ -184,7 +250,7 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
   function handleDeleteWorkflow() {
     const remaining = draft.filter(w => w.id !== selectedId);
     setDraft(remaining);
-    selectWorkflow(remaining[0]?.id ?? '');
+    selectWorkflow(remaining.find(w => w.type === type)?.id ?? '');
   }
 
   function toggleEnabled() {
@@ -192,25 +258,37 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
   }
 
   function toggleFeature(feature: AiFeature) {
+    const features = (w: AiWorkflow) => w.features as AiFeature[];
     setDraft(d => d.map(w => {
       if (w.id === selectedId) {
-        const has = w.features.includes(feature);
-        return { ...w, features: has ? w.features.filter(f => f !== feature) : [...w.features, feature] };
+        if (featureType(feature) !== w.type) return w;
+        const has = features(w).includes(feature);
+        return { ...w, features: has ? features(w).filter(f => f !== feature) : [...features(w), feature] } as AiWorkflow;
       }
-      return { ...w, features: w.features.filter(f => f !== feature) };
+      return { ...w, features: features(w).filter(f => f !== feature) } as AiWorkflow;
     }));
+  }
+
+  function setVoice(voice: VoiceTier | null) {
+    updateAudio(w => ({ ...w, voices: voice ? [voice] : [] }));
+  }
+
+  async function handlePreview(voice: VoiceTier) {
+    setPreviewing(true);
+    await previewVoice(voice, adminPassword);
+    setPreviewing(false);
   }
 
   function addNode() {
     const first = storyProviders[0]!;
     const model = first.models[0]!.id;
-    updateSelected(w => ({ ...w, models: [...w.models, { provider: first.id, model, ...(supportsEffort(storyProviders, first.id, model) ? { effort: 'high' as ReasoningEffort } : {}) }] }));
+    updateText(w => ({ ...w, models: [...w.models, { provider: first.id, model, ...(supportsEffort(storyProviders, first.id, model) ? { effort: 'high' as ReasoningEffort } : {}) }] }));
     setStatuses(s => [...s, 'neutral']);
     setSummary('');
   }
 
   function removeNode(index: number) {
-    updateSelected(w => ({ ...w, models: w.models.filter((_, i) => i !== index) }));
+    updateText(w => ({ ...w, models: w.models.filter((_, i) => i !== index) }));
     setStatuses(s => s.filter((_, i) => i !== index));
     setSummary('');
   }
@@ -218,7 +296,7 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
   function updateProvider(index: number, provider: StoryProvider) {
     const models = storyProviders.find(p => p.id === provider)?.models ?? [];
     const model = models[0]?.id ?? '';
-    updateSelected(w => ({
+    updateText(w => ({
       ...w,
       models: w.models.map((node, i) => i === index
         ? { provider, model, ...(supportsEffort(storyProviders, provider, model) ? { effort: 'high' as ReasoningEffort } : {}) }
@@ -228,7 +306,7 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
   }
 
   function updateModel(index: number, model: string) {
-    updateSelected(w => ({
+    updateText(w => ({
       ...w,
       models: w.models.map((node, i) => {
         if (i !== index) return node;
@@ -243,13 +321,13 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
   }
 
   function updateEffort(index: number, effort: ReasoningEffort) {
-    updateSelected(w => ({ ...w, models: w.models.map((node, i) => i === index ? { ...node, effort } : node) }));
+    updateText(w => ({ ...w, models: w.models.map((node, i) => i === index ? { ...node, effort } : node) }));
     setSummary('');
   }
 
   function updateTimeout(index: number, value: string) {
     const timeoutSeconds = value === '' ? undefined : Math.max(1, Number(value));
-    updateSelected(w => ({
+    updateText(w => ({
       ...w,
       models: w.models.map((node, i) => {
         if (i !== index) return node;
@@ -261,7 +339,7 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
   }
 
   async function handleTest() {
-    const chain: ModelTier[] = selected?.models ?? [];
+    const chain: ModelTier[] = selected?.type === 'text' ? selected.models : [];
     if (!chain.length) return;
     setTesting(true);
     setStatuses(chain.map(() => 'testing'));
@@ -287,8 +365,10 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
   }
 
   function ownerOf(feature: AiFeature): AiWorkflow | undefined {
-    return draft.find(w => w.id !== selectedId && w.features.includes(feature));
+    return draft.find(w => w.id !== selectedId && (w.features as AiFeature[]).includes(feature));
   }
+
+  const voice = selected?.type === 'audio' ? selected.voices[0] : undefined;
 
   return (
     <div className="modal-overlay" onClick={onCancel}>
@@ -296,13 +376,22 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
         <h2 className="modal-title">Configure AI Workflows</h2>
 
         <div className="super-modal-body">
+        <div className="workflow-status-row">
+          {WORKFLOW_TYPES.map(t => (
+            <Button key={t.id} variant={type === t.id ? 'fill' : 'outline'} color="secondary" onClick={() => switchType(t.id)}>
+              {t.label}
+            </Button>
+          ))}
+        </div>
+
         <div className="workflow-select-row">
           <select
             className="modal-select workflow-select"
             value={selectedId}
             onChange={e => selectWorkflow(e.target.value)}
           >
-            {draft.map(w => <option key={w.id} value={w.id}>{w.enabled ? w.name : `${w.name} (disabled)`}</option>)}
+            {!visible.length && <option value="">No {type} workflows</option>}
+            {visible.map(w => <option key={w.id} value={w.id}>{w.enabled ? w.name : `${w.name} (disabled)`}</option>)}
           </select>
           <input
             className="modal-input workflow-name-input"
@@ -311,7 +400,7 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
             onChange={e => updateSelected(w => ({ ...w, name: e.target.value }))}
             placeholder="Workflow name"
           />
-          <Button variant="outline" color="secondary" onClick={handleNewWorkflow}>New Workflow</Button>
+          <Button variant="outline" color="secondary" onClick={handleNewWorkflow}>New {type === 'audio' ? 'Audio' : 'Text'} Workflow</Button>
         </div>
 
         {selected && (
@@ -327,6 +416,7 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
               </Button>
             </div>
 
+            {selected.type === 'text' && (<>
             <div className="chain-row">
               {selected.models.map((node, i) => {
                 const provider = storyProviders.find(p => p.id === node.provider) ?? storyProviders[0]!;
@@ -384,14 +474,72 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, onCancel, o
               </Button>
               {summary && <span className="chain-summary">{summary}</span>}
             </div>
+            </>)}
+
+            {selected.type === 'audio' && (<>
+            <div className="chain-row">
+              {voice ? (
+                <div className="chain-node-wrap">
+                  <div className="chain-node chain-node--neutral">
+                    <Button variant="ghost" className="chain-node-remove" onClick={() => setVoice(null)}>×</Button>
+                    <select
+                      className="modal-select chain-node-select"
+                      value={voice.provider}
+                      onChange={e => setVoice(e.target.value === 'browser' ? { provider: 'browser' } : e.target.value === 'custom' ? DEFAULT_CUSTOM_VOICE : DEFAULT_OPENAI_VOICE)}
+                    >
+                      <option value="openai">OpenAI (gpt-4o-mini-tts)</option>
+                      <option value="browser">Browser Speech (Free)</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                    {voice.provider === 'custom' && CUSTOM_FIELDS.map(({ key, placeholder }) => (
+                      <input
+                        key={key}
+                        className="modal-input chain-node-select"
+                        aria-label={placeholder}
+                        placeholder={placeholder}
+                        value={voice[key]}
+                        onChange={e => setVoice({ ...voice, [key]: e.target.value })}
+                      />
+                    ))}
+                    {voice.provider === 'openai' && (
+                      <select
+                        className="modal-select chain-node-select"
+                        value={voice.voice}
+                        onChange={e => setVoice({ ...voice, voice: e.target.value })}
+                      >
+                        {OPENAI_VOICES.map(v => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}</option>)}
+                      </select>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <Button variant="ghost" className="chain-node chain-node--empty" onClick={() => setVoice(DEFAULT_OPENAI_VOICE)}>
+                  <span className="chain-node-plus">+</span>
+                  <span>Add Voice</span>
+                </Button>
+              )}
+            </div>
+
+            <div className="chain-test-row">
+              <Button
+                variant="ghost"
+                className="btn-test"
+                onClick={() => voice && void handlePreview(voice)}
+                disabled={previewing || !voice || (voice.provider === 'openai' && !hasOpenAIKey) || (voice.provider === 'custom' && !voice.host.trim())}
+              >
+                {previewing ? '▶ Playing…' : '▶ Preview'}
+              </Button>
+              {voice?.provider === 'openai' && !hasOpenAIKey && <span className="chain-summary">Save an OpenAI API key first — OpenAI voices stay silent without one.</span>}
+            </div>
+            </>)}
 
             <div className="feature-groups-grid">
-              {AI_FEATURE_GROUPS.map(({ group, features }) => (
+              {featureGroups(selected.type).map(({ group, features }) => (
                 <div key={group} className="feature-group">
                   <h4 className="feature-group-title">{group}</h4>
                   {features.map(f => {
                     const owner = ownerOf(f.id);
-                    const checked = selected.features.includes(f.id);
+                    const checked = (selected.features as AiFeature[]).includes(f.id);
                     return (
                       <label key={f.id} className={`feature-checkbox ${owner ? 'feature-checkbox--claimed' : ''}`} title={f.description}>
                         <input

@@ -1,5 +1,6 @@
 import type { Character } from 'shared';
-import { hasOriginFeat, trackOf, characterDamageResistances } from 'shared';
+import { characterClasses, hasOriginFeat, trackOf, characterDamageResistances } from 'shared';
+import { endBrokenGrapples } from './grapple.ts';
 import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
 import { evaluateNemesisCandidates } from '../../session-processor/imagePrompts.ts';
@@ -39,10 +40,13 @@ async function runTurnStart(cid: string, encounter: Encounter): Promise<void> {
   void resolveFightChains(cid);
   actor.refillResources();
   emitResources(cid, actor);
+  // A grappler knocked out, Incapacitated or separated since the last turn has let go.
+  await endBrokenGrapples(cid, encounter);
   if (actor.isPlayer) {
     const char = await getCharacter(cid, actor.id);
     if (char) {
-      registerPassiveClassHooks(getStateEngine(cid), actor.id, char.class, char.level ?? 1);
+      // Every class they have levels in, at that class's own level (a Fighter 4 / Rogue 1 rolls 1d6 Sneak Attack).
+      for (const c of characterClasses(char)) registerPassiveClassHooks(getStateEngine(cid), actor.id, c.class, c.level);
       if (char.fightingStyle) registerPassiveFightingStyleHooks(getStateEngine(cid), actor.id, char.fightingStyle);
     }
   }
@@ -567,7 +571,7 @@ export async function resolveFightChains(cid: string): Promise<void> {
       const added = addPlayersToFight(cid, fight, chars, names);
       syncFight(fight, toSockets(added.map(p => playerSocketIds.get(p.id)).filter((sid): sid is string => !!sid)));
       for (const p of added) {
-        void postChat(cid, { text: `${p.name} joins the fight!`, senderName: 'Combat', timestamp: Date.now() }, [p.id]);
+        void postChat(cid, { text: `${p.name} joins the fight!`, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' }, [p.id]);
       }
     }
   }

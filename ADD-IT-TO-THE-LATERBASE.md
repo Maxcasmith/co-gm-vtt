@@ -86,6 +86,8 @@ of KB before archiving.
   of KB. The DM prompts only ever read `m.text`, so it costs storage/transfer, not tokens. If size
   ever bites, the breakdown is display-only and could move to its own per-message attribute or be
   dropped from the archived copy.
+- 2026-09-28 — Audio narration: combat flavour, the post-fight aftermath and dungeon room text now
+  carry `voiceAs` (~25 bytes each), so the client knows which audio workflow reads them. Negligible growth.
 
 ---
 
@@ -306,6 +308,15 @@ removing the wrong level-1 grant was the correct fix on its own.
 next time any level-2+ feature needs to actually work mechanically. Ranger characters created before
 2026-09-25 still carry their two persisted `expertiseSkills` — leave them or clean up at that point.
 
+**Progress log:**
+- 2026-09-28 — class half built: 2024 class tables 1-20 for all 13 classes + SRD subclasses
+  (`character-creation/classProgression.ts`, `classes/*.ts`), and a level-up screen that grants each
+  level's features and asks for its picks (subclass, ASI/feat, Fighting Style, Expertise, skills,
+  Invocations, Metamagic, spells). Ranger's Deft Explorer now arrives at 2. **Species** traits at
+  L3/L5 (Celestial Revelation, Large Form, Chromatic Warding, Gem Flight, lineage spells) are still
+  not granted — that's what this entry now tracks. No backdating: characters already above level 1
+  keep what they have (Max, 2026-09-28).
+
 ---
 
 ### A player message sent while the DM is mid-reply still gets its own second reply
@@ -367,6 +378,10 @@ before `trySpendAction`); or cantrip materials mattering (e.g. Booming Blade's 1
 
 **Progress log:**
 - 2026-09-27 — entry created alongside level-1 V/S/M enforcement + containers.
+- 2026-09-28 — slots are now tracked at every level (`spellSlotsUsed`, pact slots) and casts spend
+  the chosen slot level, so the "slots stop at level 1" half is gone. Components deliberately stay
+  gated on **level-1 spells** (Max: log it, don't author ~200 materials now) — a 2nd+ level spell
+  casts with no V/S/M check. Trigger unchanged: authoring `SPELL_MATERIALS` above level 1.
 
 ### Creature catalogue writes are serialized in-process only
 
@@ -403,3 +418,103 @@ N by CR in the index too, or split the slot by a further factual axis.
 - 2026-09-27 — entry created. Largest slot after migration: `modern/horror` `Undead/Medium`, 1
   template (60 old per-name folders collapsed into `zombie`).
 
+
+---
+
+### Desktop build serves provider API keys to anyone on the LAN
+
+**What we accepted:** on desktop (`DEPLOY_TARGET` unset), `GET /api/config` is unauthenticated and
+returns every provider key from `config.json` (`routes/config.ts`), and the API listens on `0.0.0.0`
+(`index.ts`) so players can join from other machines. Anyone who can reach the host's port 3001 can
+read the keys. `GET /api/narration/tts` is also open, so anyone who can reach it can spend OpenAI
+credit. SaaS is not affected by the key leak: since 2026-09-28 it reads keys from env
+(`OPENAI_API_KEY` etc., `storage.ts` `keysFromEnv`), never stores them in config, and the endpoint
+only sends a placeholder. The open TTS route still applies to SaaS.
+
+**Why:** desktop is played among trusted people on the host's own network, and the host owns the
+keys. Splitting the endpoint into public and admin-only halves plus masking keys is about 5 files of
+work that buys little for that audience.
+
+**What would trigger revisiting:** desktop hosts exposing the port beyond their LAN (port forwarding,
+tunnels, public hosting), playing with strangers, a report of key misuse, or SaaS going public (gate
+the TTS route behind a session and add a rate limit before then). The fix is already scoped: a
+public `GET /api/config` returning only `{ platform, srdOnly, narrator }`, an admin-gated full config
+with masked keys, and `requireAdmin` on `/test` and `/test-chain`.
+
+**Progress log:**
+- 2026-09-28: SaaS moved to env keys. Desktop left as-is by decision.
+- 2026-09-28: Custom TTS voices added. `GET /api/narration/tts/custom` is open like `/tts` but only fetches the saved host. The preview route, which takes a host from the caller, is admin-gated.
+
+---
+
+### Every learned spell counts as prepared — no preparation system yet
+
+**What we accepted:** 2024 casters *prepare* a subset of their spells (Cleric/Druid/Paladin/Ranger
+from their whole list, Wizard from the spellbook) and re-prepare on a Long Rest. Here every spell a
+character learns is prepared and castable (`Character.spells`), shown as "Prepared Spells" on the
+sheet and hotbar. Level-up adds picks up to the class's Prepared Spells column (Wizard: spellbook +2
+a level, all castable). Long Rest re-preparing, Memorize Spell, and Circle of the Land's / Hunter's
+Prey's "change on a rest" options aren't built. The per-class Prepared column and Wizard spellbook
+data already exist (`classes/*.ts`) for when it is.
+
+**Why deferred:** Max, 2026-09-28 — get slots and level-up right first, then add preparation.
+
+**Trigger to revisit:** building the preparation UI; or players wanting to swap a prepared spell.
+
+**Progress log:**
+- 2026-09-28 — entry created with the level-up build.
+
+---
+
+### Class/subclass features beyond resources are shown, not wired
+
+**What we accepted:** level-up grants and displays every 2024 feature (Extra Attack, Evasion,
+Uncanny Dodge, Aura of Protection, Brutal Strike, Metamagic, Improved Critical, ...), but only these
+are mechanical: resource pools (`RESOURCE_DEFS`, all class-level-scaled), Sneak Attack dice (now per
+class level, multiclass-safe), spell slots/Pact Magic/Mystic Arcanum and the free casts tied to a
+pool label (Paladin's Smite, Faithful Steed, Contact Patron), ability increases from feats, and the
+Grappler feat. Other feats, second Fighting Styles (`featureChoices`), Metamagic, Blessed/Druidic
+Warrior cantrips' casting ability, and pools with no spend button yet (Sorcery Points, Channel
+Divinity, Wild Shape, Focus Points, Action Surge, ...) are recorded only. Spell attack/DC still read
+`CLASS_SPELLCASTING_ABILITY[char.class]` — a multiclass caster's second class casts with the
+primary class's ability.
+
+**Why deferred:** Max, 2026-09-28 — wire mechanics class by class in a follow-up pass.
+
+**Trigger to revisit:** that pass; or any player relying on an unwired feature in play.
+
+**Progress log:**
+- 2026-09-28 — entry created with the level-up build.
+
+---
+
+### Only SRD 5.2.1 subclasses exist; non-SRD content is tagged for release filtering
+
+**What we accepted:** one subclass per class (the SRD 5.2.1 set, `srd: true`), and Artificer none —
+its level-3 pick is skipped until one is added (`levelGains` drops a subclass choice for a class with
+none). Feats (`feats.ts`) and Fighting Styles carry `srd` tags; `playable(srdOnly)` hides the rest
+outside development. Max needs a licensing deal before non-SRD subclasses/feats ship.
+
+**Trigger to revisit:** a licensing deal, or Artificer subclass content being added.
+
+**Progress log:**
+- 2026-09-28 — entry created.
+
+---
+
+### Creatures never start a grapple; level-up is client-authoritative
+
+**What we accepted:** Unarmed Strike's Grapple/Shove and the Grappler feat work for players against
+creatures (`combat/runtime/grapple.ts`); creatures escape, lose Speed and get Disadvantage, but no
+creature AI grapples or shoves a player. Separately, `PATCH /party/:charId` now accepts `stats`,
+`spells`, feats and skill picks from the level-up screen with no server-side validation — the same
+trust the HP roll already had.
+
+**Why deferred:** enemy grappling needs AI plan support and player escape UI; server-side level-up
+validation duplicates the whole class table on the API for a trusted-table game.
+
+**Trigger to revisit:** a grappler-type monster in the catalogue; SaaS with untrusted players or a
+report of edited stats.
+
+**Progress log:**
+- 2026-09-28 — entry created.

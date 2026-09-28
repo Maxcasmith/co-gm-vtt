@@ -1,6 +1,6 @@
 import path from 'path';
 import { randomUUID } from 'crypto';
-import type { AppConfig, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, StoryboardTestRecord, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue } from 'shared';
+import type { AppConfig, AiWorkflow, ApiKeys, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, StoryboardTestRecord, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue } from 'shared';
 import { DEFAULT_HOUSE_RULES, slugifyTheme, grantComponentPouch } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
@@ -28,11 +28,11 @@ export const PROPS_DIR      = 'props';
 export const ICONS_DIR      = 'icons';
 export const STORYBOARD_TEST_DIR = 'storyboard-test';
 
-const NARRATIVE_FEATURES: AppConfig['workflows'][number]['features'] = [
+const NARRATIVE_FEATURES: TextFeature[] = [
   'campaignConcepts', 'dungeonPremise', 'dungeonScenarioSynopsis', 'backstoryGeneration', 'backstoryCheck', 'worldLoreSync', 'storyboardCaptions',
   'nemesisGeneration', 'dmBrief', 'questGeneration', 'dmChatResponse', 'sessionTriage', 'sessionRecap', 'tagEffectProcessing', 'plotHookNormalize',
 ];
-const WORLD_AND_COMBAT_FEATURES: AppConfig['workflows'][number]['features'] = [
+const WORLD_AND_COMBAT_FEATURES: TextFeature[] = [
   'worldGeneration', 'dungeonGeneration', 'worldStateAdvance', 'genreClassification',
   'combatNarration', 'encounterGeneration', 'improvisedResolution',
   'compendium',
@@ -40,12 +40,11 @@ const WORLD_AND_COMBAT_FEATURES: AppConfig['workflows'][number]['features'] = [
 
 const DEFAULT_CONFIG: AppConfig = {
   workflows: [
-    { id: 'default-story', name: 'Story & DM', enabled: true, models: [{ provider: 'claude', model: 'claude-sonnet-4-6' }], features: NARRATIVE_FEATURES },
-    { id: 'default-combat', name: 'Combat & World', enabled: true, models: [{ provider: 'openai', model: 'gpt-4o-mini' }], features: WORLD_AND_COMBAT_FEATURES },
+    { id: 'default-story', name: 'Story & DM', type: 'text', enabled: true, models: [{ provider: 'claude', model: 'claude-sonnet-4-6' }], features: NARRATIVE_FEATURES },
+    { id: 'default-combat', name: 'Combat & World', type: 'text', enabled: true, models: [{ provider: 'openai', model: 'gpt-4o-mini' }], features: WORLD_AND_COMBAT_FEATURES },
   ],
   apiKeys:  { openai: '', anthropic: '', deepseek: '', kimi: '', qwen: '' },
   image:    { generateWorldMap: false, generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
-  narration: { model: 'none', voice: 'onyx' },
   adminPassword: '',
   dmBatchWindowSeconds: 2,
 };
@@ -53,28 +52,56 @@ const DEFAULT_CONFIG: AppConfig = {
 // Legacy config.json (pre-workflows) used `tiers`/`tasks` instead of `workflows`.
 // Converts the old two-chain shape into the two equivalent default workflows above.
 function migrateLegacyConfig(raw: Record<string, unknown>): AppConfig {
-  const tiers = raw.tiers as { light: AppConfig['workflows'][number]['models']; thinking: AppConfig['workflows'][number]['models'] };
+  const tiers = raw.tiers as { light: ModelTier[]; thinking: ModelTier[] };
   return {
     ...DEFAULT_CONFIG,
     ...raw,
     workflows: [
-      { id: 'default-story', name: 'Story & DM', enabled: true, models: tiers.thinking, features: NARRATIVE_FEATURES },
-      { id: 'default-combat', name: 'Combat & World', enabled: true, models: tiers.light, features: WORLD_AND_COMBAT_FEATURES },
+      { id: 'default-story', name: 'Story & DM', type: 'text', enabled: true, models: tiers.thinking, features: NARRATIVE_FEATURES },
+      { id: 'default-combat', name: 'Combat & World', type: 'text', enabled: true, models: tiers.light, features: WORLD_AND_COMBAT_FEATURES },
     ],
   } as AppConfig;
 }
 
+// Narration used to be its own `narration: { model, voice }` block (model 'none' | 'browser' | a TTS
+// model id). It's an audio workflow now; an old block becomes one, and is dropped on the next save.
+export function migrateNarration(config: AppConfig & { narration?: { model: string; voice: string } }): AppConfig {
+  const { narration, ...rest } = config;
+  if (!narration || narration.model === 'none' || rest.workflows.some(w => w.type === 'audio')) return rest;
+  const voice = narration.model === 'browser'
+    ? { provider: 'browser' as const }
+    : { provider: 'openai' as const, model: 'gpt-4o-mini-tts' as const, voice: narration.voice };
+  return { ...rest, workflows: [...rest.workflows, { id: 'default-narration', name: 'Narration', type: 'audio', enabled: true, voices: [voice], features: ['dmNarration'] }] };
+}
+
+/** SaaS reads provider keys from env only — they're never written to the config store or sent to a browser.
+ * Desktop keeps them in config.json, entered through Settings. */
+export const keysFromEnv = () => process.env.DEPLOY_TARGET === 'saas';
+
+function envApiKeys(): ApiKeys {
+  return {
+    openai: process.env.OPENAI_API_KEY ?? '',
+    anthropic: process.env.ANTHROPIC_API_KEY ?? '',
+    deepseek: process.env.DEEPSEEK_API_KEY ?? '',
+    kimi: process.env.KIMI_API_KEY ?? '',
+    qwen: process.env.QWEN_API_KEY ?? '',
+  };
+}
+
 export async function getConfig(): Promise<AppConfig> {
+  const config = await readConfig();
+  return keysFromEnv() ? { ...config, apiKeys: envApiKeys() } : config;
+}
+
+async function readConfig(): Promise<AppConfig> {
   try {
     const raw = await getTextStore().get(CONFIG_KEY);
     if (raw === null) return DEFAULT_CONFIG;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if ('tiers' in parsed && !('workflows' in parsed)) return migrateLegacyConfig(parsed);
-    const config = { ...DEFAULT_CONFIG, ...parsed } as AppConfig;
-    // tts-1 / tts-1-hd were dropped as narration options; saved configs still carrying one move to their replacement.
-    const legacyModel = config.narration.model as string;
-    if (legacyModel === 'tts-1' || legacyModel === 'tts-1-hd') config.narration = { ...config.narration, model: 'gpt-4o-mini-tts' };
-    return config;
+    if ('tiers' in parsed && !('workflows' in parsed)) return migrateNarration(migrateLegacyConfig(parsed));
+    // Workflows saved before the text/audio split carry no `type` — they were all text.
+    const workflows = ((parsed.workflows ?? DEFAULT_CONFIG.workflows) as AiWorkflow[]).map(w => ({ ...w, type: w.type ?? 'text' }) as AiWorkflow);
+    return migrateNarration({ ...DEFAULT_CONFIG, ...parsed, workflows } as AppConfig);
   } catch (err) {
     logError('storage:getConfig', err);
     return DEFAULT_CONFIG;
@@ -82,7 +109,8 @@ export async function getConfig(): Promise<AppConfig> {
 }
 
 export async function saveConfig(config: AppConfig): Promise<void> {
-  await getTextStore().put(CONFIG_KEY, JSON.stringify(config, null, 2));
+  const stored = keysFromEnv() ? { ...config, apiKeys: DEFAULT_CONFIG.apiKeys } : config;
+  await getTextStore().put(CONFIG_KEY, JSON.stringify(stored, null, 2));
 }
 
 // Global pool, not per-campaign — same single-document shape as config.json above.

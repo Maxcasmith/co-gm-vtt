@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Character } from 'shared';
-import { hasOriginFeat, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
+import { hasOriginFeat, hasSpellSlots, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
+import { slotSummary } from './characterSheet/spellCasting.ts';
 import { on, dispatch } from './events.ts';
 import type { RestResultPayload } from './events.ts';
 import { HIT_DICE } from './character-creation/srd.ts';
@@ -97,9 +98,9 @@ export default function RestModal({ character }: Props) {
           {result.restType === 'long' && (
             <p className="rest-result-gained">All resources refreshed</p>
           )}
-          {(result.maxSpellSlots1 ?? 0) > 0 && (
+          {result.spellSlotsUsed && hasSpellSlots(character) && (
             <p className="rest-result-gained">
-              Spell slots: {result.currentSpellSlots1} / {result.maxSpellSlots1}
+              Spell slots: {slotSummary({ ...character, spellSlotsUsed: result.spellSlotsUsed, pactSlotsUsed: result.pactSlotsUsed })}
             </p>
           )}
           {result.worldEvents && (

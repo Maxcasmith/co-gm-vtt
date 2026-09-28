@@ -1,5 +1,5 @@
 import type { ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { isWeapon, actionCostFromCastingTime, parseRangeFeet, magicInitiateKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker } from "shared";
+import { isWeapon, actionCostFromCastingTime, parseRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -10,7 +10,6 @@ export interface CastContext {
   combatActive: boolean;
   isMyTurn: boolean;
   resources: Record<ActionResource, boolean>;
-  currentSpellSlots1: number;
 }
 
 export interface SpellChoices {
@@ -19,6 +18,8 @@ export interface SpellChoices {
   skill?: string | undefined;
   /** Find Familiar only — the FindFamiliarModal's pick. */
   familiar?: StoredFamiliar | undefined;
+  /** Slot level to cast at (upcasting) — unset means the lowest free slot that fits. */
+  slotLevel?: number | undefined;
 }
 
 export function damageTypeOptionsFor(spell: Spell): string[] | undefined {
@@ -34,17 +35,38 @@ export function skillOptionsFor(spell: Spell): string[] | undefined {
   return spell.combat?.skillOptions;
 }
 
-export function hasSpellChoices(spell: Spell): boolean {
-  return !!(damageTypeOptionsFor(spell) || commandOptionsFor(spell) || skillOptionsFor(spell));
+/** Slot levels this cast could go in — empty for cantrips and slot-free casts (invocation, free recast), which never upcast. */
+export function upcastOptionsFor(character: Character, spell: Spell): number[] {
+  if (spell.level <= 0 || invocationSpell(character, spell.name) || isFreeRecast(character, spell)) return [];
+  return castableSlotLevels(character, spell.level);
 }
 
-export function defaultSpellChoices(spell: Spell): SpellChoices {
+export function hasSpellChoices(character: Character, spell: Spell): boolean {
+  return !!(damageTypeOptionsFor(spell) || commandOptionsFor(spell) || skillOptionsFor(spell)) || upcastOptionsFor(character, spell).length > 1;
+}
+
+export function defaultSpellChoices(character: Character, spell: Spell): SpellChoices {
   const damageTypes = damageTypeOptionsFor(spell);
   return {
     damageType: damageTypes ? (damageTypes.includes("Thunder") ? "Thunder" : damageTypes[0]) : undefined,
     command: commandOptionsFor(spell)?.[0],
     skill: skillOptionsFor(spell)?.[0],
+    slotLevel: upcastOptionsFor(character, spell)[0],
   };
+}
+
+const ORDINAL = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"];
+export function ordinalLevel(level: number): string {
+  return ORDINAL[level] ?? `${level}th`;
+}
+
+/** "1st 3/4 · 2nd 2/3 · Pact (2nd) 1/2" — every slot level the character has, left over max. */
+export function slotSummary(character: Character): string {
+  const table = spellSlotTable(character);
+  const left = spellSlotsLeft(character);
+  const parts = table.slots.flatMap((max, i) => (max > 0 ? [`${ordinalLevel(i + 1)} ${left.slots[i]}/${max}`] : []));
+  if (table.pact) parts.push(`Pact (${ordinalLevel(table.pact.level)}) ${left.pact}/${table.pact.count}`);
+  return parts.join(" · ");
 }
 
 // Casting times outside action/bonus/reaction (Snare/Alarm's "1 Min.", ...) cost a full
@@ -80,14 +102,13 @@ function isFreeRecast(character: Character, spell: Spell): boolean {
   ) ?? false;
 }
 
-// Only level-1 slots are tracked today, so a leveled spell is castable only while that
-// pool has slots left — no higher tier exists yet to upcast into when it's empty. A Magic
-// Initiate spell with its once-per-Long-Rest charge unspent needs no slot (trySpendSpellCast),
-// nor does an invocation's at-will spell (Armor of Shadows, Pact of the Chain).
+// A leveled spell needs a free slot at or above its level (a pact slot counts when its level is
+// high enough). A Magic Initiate spell with its once-per-Long-Rest charge unspent needs no slot
+// (trySpendSpellCast), nor does an invocation's at-will spell (Armor of Shadows, Pact of the Chain).
 function noSlotFor(ctx: CastContext, spell: Spell): boolean {
-  const miKey = magicInitiateKeyForSpell(ctx.character, spell.name);
+  const miKey = freeCastKeyForSpell(ctx.character, spell.name);
   const miCharge = !!miKey && resourceCurrent(ctx.character, miKey) > 0;
-  return spell.level >= 1 && ctx.currentSpellSlots1 <= 0 && !miCharge && !isFreeRecast(ctx.character, spell) && !invocationSpell(ctx.character, spell.name);
+  return spell.level >= 1 && castableSlotLevels(ctx.character, spell.level).length === 0 && !miCharge && !isFreeRecast(ctx.character, spell) && !invocationSpell(ctx.character, spell.name);
 }
 
 /** Why V/S/M stops this cast (Silenced, no free hand, missing material/focus), or null — the same
@@ -128,6 +149,8 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
   }
 
   dispatch("vtt:sheet:closed", {});
+  // Out of slots but castable anyway (Magic Initiate charge) — ask at the spell's own level.
+  const slotLevel = choices.slotLevel ?? upcastOptionsFor(character, spell)[0] ?? spell.level;
 
   // Nothing to pick on the map, so resolve immediately on the caster: self-range buffs/utility,
   // Armor of Shadows' self-only Mage Armor (despite its Touch range), summons (Find Familiar), and
@@ -141,7 +164,7 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
       casterName: character.name,
       casterId: character.id,
       spell,
-      slotLevel: spell.level,
+      slotLevel,
       targetIds: [character.id],
       chosenFamiliar: choices.familiar,
     });
@@ -150,6 +173,7 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
   dispatch("vtt:targeting:start", {
     kind: "spell",
     spell,
+    slotLevel,
     casterId: character.id,
     actionType: spellActionCost(spell),
     chosenDamageType: damageTypeOptionsFor(spell) ? choices.damageType : undefined,

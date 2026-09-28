@@ -82,6 +82,7 @@ type Resource = "movement" | ActionResource;
 /** Same classification executionLoop.ts uses server-side (a spell's/item's real action/bonus-action/reaction cost, not a blanket guess) — `spellCosts`/`itemCosts` are looked up once, see AITab's fetch effect and `items`. A "target" directive isn't itself an action, so it's never classified — see hasConflict, which skips it entirely. */
 function directiveResource(d: Directive, spellCosts: Record<string, ActionResource>, itemCosts: Record<string, ActionResource>): Resource {
   if (d.kind === "move") return "movement";
+  if (d.kind === "attackWithOffhand") return "bonusAction";
   if (d.kind === "attackWithWeapon" || d.kind === "dash" || d.kind === "disengage" || d.kind === "dodge") return "action";
   if (d.kind === "useConsumable") return itemCosts[d.itemId ?? ""] ?? "action";
   return spellCosts[d.spellName ?? ""] ?? "action";
@@ -360,6 +361,7 @@ function DirectiveBlock({
         >
           <option value="move">Move</option>
           <option value="attackWithWeapon">Attack with weapon</option>
+          <option value="attackWithOffhand">Attack with off-hand</option>
           <option value="castSpell" disabled={knownSpells.length === 0}>Cast a spell</option>
           <option value="dash">Dash</option>
           <option value="disengage">Disengage</option>
@@ -443,7 +445,6 @@ function ConditionEditor({ condition, onChange }: { condition: TacticCondition; 
             nextKind === "hpBelowPct" ? { kind: "hpBelowPct", unit: "percent", amount: 50 } :
             nextKind === "statusPresent" ? { kind: "statusPresent", status: CONDITIONS[0] } :
             nextKind === "inRange" ? { kind: "inRange", ft: 30 } :
-            nextKind === "lastActionMissed" ? { kind: "lastActionMissed" } :
             { kind: "always" },
           );
         }}
@@ -452,7 +453,6 @@ function ConditionEditor({ condition, onChange }: { condition: TacticCondition; 
         <option value="hpBelowPct">HP below</option>
         <option value="statusPresent">Status present</option>
         <option value="inRange">In range</option>
-        <option value="lastActionMissed">My last action missed</option>
       </select>
 
       {condition.kind === "hpBelowPct" && (

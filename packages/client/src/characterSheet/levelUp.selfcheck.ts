@@ -1,0 +1,147 @@
+// Level-up picks and the patch they produce (levelUp.ts) — no test framework in this repo, so this
+// is the one runnable check: `npx tsx src/characterSheet/levelUp.selfcheck.ts` from packages/client.
+import assert from "node:assert";
+import type { Character, CharacterClassLevel, Spell } from "shared";
+import { ABILITIES_ID, applyLevelUp, levelUpComplete, levelUpSections } from "./levelUp.ts";
+import type { LevelUpContext, Picks } from "./levelUp.ts";
+
+const spell = (name: string, level: number, classes: string[], extra: Partial<Spell> = {}): Spell => ({
+  name, source: "", level, levelLabel: "", castingTime: "Action", duration: "", school: "Evocation", range: "60 feet",
+  components: "V", classes, text: "", atHigherLevels: "", isRitual: false, ...extra,
+});
+const SPELLS: Spell[] = [
+  spell("Fire Bolt", 0, ["Wizard", "Sorcerer"]), spell("Ray of Frost", 0, ["Wizard", "Sorcerer"]), spell("Mage Hand", 0, ["Wizard", "Warlock"]),
+  spell("Sacred Flame", 0, ["Cleric"]), spell("Guidance", 0, ["Cleric", "Druid"]), spell("Light", 0, ["Cleric", "Wizard"]),
+  spell("Magic Missile", 1, ["Wizard"]), spell("Shield", 1, ["Wizard", "Sorcerer"]), spell("Sleep", 1, ["Wizard"]),
+  spell("Detect Magic", 1, ["Wizard", "Cleric"], { isRitual: true }), spell("Find Familiar", 1, ["Wizard"], { isRitual: true }),
+  spell("Misty Step", 2, ["Wizard", "Sorcerer", "Warlock"]), spell("Mass Suggestion", 6, ["Warlock", "Wizard"]), spell("Eyebite", 6, ["Warlock"]),
+  spell("Hex", 1, ["Warlock"]), spell("Eldritch Blast", 0, ["Warlock"]),
+];
+
+function char(classes: CharacterClassLevel[], extra: Partial<Character> = {}): Character {
+  return {
+    id: "c", campaignId: "x", name: "Hero", species: "Human", background: "Soldier", class: classes[0]!.class, classes,
+    level: classes.reduce((a, c) => a + c.level, 0), stats: { str: 16, dex: 14, con: 14, int: 16, wis: 12, cha: 13 },
+    skillProficiencies: ["Arcana", "Athletics", "History"], password: "", portraitPath: "", tokenPath: "", createdAt: "", ...extra,
+  };
+}
+const ctx = (character: Character, className: string): LevelUpContext => ({ character, classes: character.classes!, className, allSpells: SPELLS, srdOnly: false });
+const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).map(s => s.id);
+
+// Fighter 3 → 4: Ability Score Improvement. ASI is +2 total, the same score twice allowed.
+{
+  const c = ctx(char([{ class: "Fighter", level: 3, subclass: "Champion" }], { fightingStyle: "Defense" }), "Fighter");
+  assert.deepStrictEqual(ids(c), ["feat"]);
+  const featOptions = levelUpSections(c, {})[0]!.options.map(o => o.name);
+  assert.ok(featOptions.includes("Grappler") && featOptions.includes("Archery"), "general feats + unowned Fighting Style feats");
+  assert.ok(!featOptions.includes("Defense"), "a style you have isn't offered again");
+  assert.ok(!featOptions.includes("Boon of Fate"), "Epic Boons wait for 19");
+  const picks: Picks = { feat: ["Ability Score Improvement"] };
+  assert.deepStrictEqual(ids(c, picks), ["feat", ABILITIES_ID]);
+  assert.ok(!levelUpComplete(levelUpSections(c, picks), picks));
+  const done = { ...picks, [ABILITIES_ID]: ["str", "str"] };
+  assert.ok(levelUpComplete(levelUpSections(c, done), done));
+  const out = applyLevelUp(c, done);
+  assert.strictEqual(out.stats.str, 18);
+  assert.deepStrictEqual(out.feats, ["Ability Score Improvement"]);
+  assert.deepStrictEqual(out.classes, [{ class: "Fighter", level: 4, subclass: "Champion" }]);
+  // Grappler: +1 Str or Dex.
+  const grappler = applyLevelUp(c, { feat: ["Grappler"], [ABILITIES_ID]: ["dex"] });
+  assert.strictEqual(grappler.stats.dex, 15);
+  assert.deepStrictEqual(levelUpSections(c, { feat: ["Grappler"] })[1]!.options.map(o => o.name), ["str", "dex"]);
+  // ASI caps at 20.
+  const strong = ctx(char([{ class: "Fighter", level: 3 }], { stats: { str: 20, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } }), "Fighter");
+  assert.strictEqual(applyLevelUp(strong, { feat: ["Ability Score Improvement"], [ABILITIES_ID]: ["str", "str"] }).stats.str, 20);
+}
+
+// Fighter 2 → 3: subclass pick, stored on the class entry; Champion has no level-3 picks.
+{
+  const c = ctx(char([{ class: "Fighter", level: 2 }]), "Fighter");
+  assert.deepStrictEqual(ids(c), ["subclass"]);
+  assert.deepStrictEqual(applyLevelUp(c, { subclass: ["Champion"] }).classes, [{ class: "Fighter", level: 3, subclass: "Champion" }]);
+}
+
+// Paladin 1 → 2: Fighting Style or Blessed Warrior (→ two Cleric cantrips); Divine Smite always prepared as Paladin's Smite.
+{
+  const c = ctx(char([{ class: "Paladin", level: 1 }], { spells: ["Bless"], spellSources: { Bless: "Paladin" } }), "Paladin");
+  assert.deepStrictEqual(ids(c), ["fs:Fighting Style (Paladin)", "spells"]);
+  const bw: Picks = { "fs:Fighting Style (Paladin)": ["Blessed Warrior"] };
+  assert.deepStrictEqual(ids(c, bw), ["fs:Fighting Style (Paladin)", "spell:Blessed Warrior", "spells"]);
+  assert.deepStrictEqual(levelUpSections(c, bw)[1]!.options.map(o => o.name), ["Guidance", "Light", "Sacred Flame"]);
+  const out = applyLevelUp(c, { ...bw, "spell:Blessed Warrior": ["Guidance", "Sacred Flame"], spells: [] });
+  assert.strictEqual(out.fightingStyle, undefined, "Blessed Warrior isn't a fighting style");
+  assert.deepStrictEqual(out.featureChoices?.["Fighting Style (Paladin)"], ["Blessed Warrior"]);
+  assert.strictEqual(out.spellSources?.["Sacred Flame"], "Blessed Warrior");
+  assert.strictEqual(out.spellSources?.["Divine Smite"], "Paladin's Smite");
+  assert.ok(out.spells?.includes("Divine Smite") && out.spells.includes("Bless"));
+  // A real style fills the mechanical field.
+  assert.strictEqual(applyLevelUp(c, { "fs:Fighting Style (Paladin)": ["Defense"] }).fightingStyle, "Defense");
+}
+
+// Wizard 1 → 2: Scholar Expertise (from its list, and only skills you have) + 2 spellbook spells of level 1.
+{
+  const c = ctx(char([{ class: "Wizard", level: 1 }], { spells: ["Magic Missile"] }), "Wizard");
+  const sections = levelUpSections(c, {});
+  assert.deepStrictEqual(sections.map(s => s.id), ["expertise:2:0", "spells"]);
+  assert.deepStrictEqual(sections[0]!.options.map(o => o.name), ["Arcana", "History"]);
+  assert.strictEqual(sections[1]!.count, 2);
+  assert.ok(sections[1]!.options.every(o => !o.name.includes("Misty Step")), "no 2nd-level spells for a Wizard 2");
+  assert.ok(!sections[1]!.options.some(o => o.name === "Magic Missile"), "known spells aren't offered");
+  const out = applyLevelUp(c, { "expertise:2:0": ["Arcana"], spells: ["Shield", "Sleep"] });
+  assert.deepStrictEqual(out.expertiseSkills, ["Arcana"]);
+  assert.deepStrictEqual(out.spells, ["Magic Missile", "Shield", "Sleep"]);
+  assert.strictEqual(out.spellSources?.["Shield"], "Wizard");
+}
+
+// Multiclass into Wizard: level 1 of the new class — 3 cantrips, 6 spellbook spells, no subclass.
+{
+  const c = ctx(char([{ class: "Fighter", level: 5 }]), "Wizard");
+  const sections = levelUpSections(c, {});
+  assert.deepStrictEqual(sections.map(s => [s.id, s.count]), [["cantrips", 3], ["spells", 6]]);
+  assert.deepStrictEqual(applyLevelUp(c, {}).classes, [{ class: "Fighter", level: 5 }, { class: "Wizard", level: 1 }]);
+}
+
+// Warlock 1 → 2: two invocations (prereqs checked at the new level); Pact of the Tome asks for its book; a spell swap is optional.
+{
+  const c = ctx(char([{ class: "Warlock", level: 1 }], { invocations: ["Pact of the Chain"], spells: ["Hex", "Eldritch Blast"], spellSources: { Hex: "Warlock", "Eldritch Blast": "Warlock" } }), "Warlock");
+  const sections = levelUpSections(c, {});
+  assert.deepStrictEqual(sections.map(s => s.id), ["invocations", "swapOut", "spells"]);
+  const inv = sections[0]!;
+  assert.strictEqual(inv.count, 2);
+  assert.ok(!inv.options.some(o => o.name === "Pact of the Chain"));
+  assert.ok(inv.options.find(o => o.name === "Thirsting Blade")?.disabledReason, "level 5 invocation locked at 2");
+  assert.ok(!inv.options.find(o => o.name === "Agonizing Blast")?.disabledReason, "level 2 invocation open at 2");
+  const tome: Picks = { invocations: ["Pact of the Tome", "Devil's Sight"] };
+  assert.deepStrictEqual(ids(c, tome), ["invocations", "tome:cantrips", "tome:spells", "swapOut", "spells"]);
+  assert.ok(levelUpSections(c, tome)[2]!.options.every(o => ["Detect Magic", "Find Familiar"].includes(o.name)), "rituals only");
+  // Swapping Hex out opens one more pick, and Hex leaves the list.
+  const swap: Picks = { ...tome, swapOut: ["Hex"] };
+  assert.strictEqual(levelUpSections(c, swap).find(s => s.id === "spells")!.count, 2);
+  const out = applyLevelUp(c, { ...swap, "tome:cantrips": ["Fire Bolt"], spells: ["Misty Step"] });
+  assert.ok(!out.spells?.includes("Hex") && out.spellSources?.["Hex"] === undefined);
+  assert.strictEqual(out.spellSources?.["Fire Bolt"], "Pact of the Tome");
+  assert.deepStrictEqual(out.invocations, ["Pact of the Chain", "Pact of the Tome", "Devil's Sight"]);
+  assert.ok(levelUpComplete(levelUpSections(c, {}), { invocations: ["Devil's Sight", "Mask of Many Faces"], spells: ["Misty Step"] }), "swap is optional");
+}
+
+// Warlock 10 → 11: Mystic Arcanum — one 6th-level Warlock spell under its own pool's label.
+{
+  const c = ctx(char([{ class: "Warlock", level: 10, subclass: "Fiend Patron" }], { invocations: [] }), "Warlock");
+  const arcanum = levelUpSections(c, {}).find(s => s.id === "spell:Mystic Arcanum (6th)")!;
+  assert.deepStrictEqual(arcanum.options.map(o => o.name), ["Eyebite", "Mass Suggestion"]);
+  const out = applyLevelUp(c, { "spell:Mystic Arcanum (6th)": ["Eyebite"] });
+  assert.strictEqual(out.spellSources?.["Eyebite"], "Mystic Arcanum (6th)");
+}
+
+// Circle of the Land: the land picked at 3 decides the always-prepared list.
+{
+  const c = ctx(char([{ class: "Druid", level: 2 }]), "Druid");
+  assert.deepStrictEqual(ids(c), ["subclass", "spells"]);
+  const land: Picks = { subclass: ["Circle of the Land"] };
+  assert.deepStrictEqual(ids(c, land), ["subclass", "option:Land", "spells"]);
+  const out = applyLevelUp(c, { ...land, "option:Land": ["Polar"], spells: [] });
+  assert.deepStrictEqual(out.featureChoices?.["Land"], ["Polar"]);
+  assert.ok(["Fog Cloud", "Hold Person", "Ray of Frost"].every(s => out.spellSources?.[s] === "Circle of the Land"));
+}
+
+console.log("levelUp.selfcheck: all assertions passed");

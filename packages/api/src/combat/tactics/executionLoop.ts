@@ -1,8 +1,8 @@
 import type { ActionResource, Character, Directive, Group, Manoeuvre, TargetRef } from 'shared';
-import { actionCostFromCastingTime, isConsumable, parseRangeFeet } from 'shared';
+import { actionCostFromCastingTime, castableSlotLevels, isConsumable, offhandAttackFor, parseRangeFeet } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
-import { evaluateCondition, nearestEnemy, resolveTarget, type TurnState } from './conditionEvaluator.ts';
+import { evaluateCondition, nearestEnemy, resolveTarget } from './conditionEvaluator.ts';
 import { scoreDirective } from './scorer.ts';
 import { walkParticipant } from '../runtime/movement.ts';
 import { weaponFor } from '../runtime/ai.ts';
@@ -10,6 +10,7 @@ import { resolvePlayerAttack, resolvePlayerSpellAttack, trySpendAction } from '.
 import { resolvePlayerItemUse } from '../../socketHandlers/inventory.ts';
 import { findSpell } from '../../routes/spells.ts';
 import { fightOf } from '../../state.ts';
+import { getCharacter } from '../../storage.ts';
 import { distanceFt, posOf, tokenKey } from '../ai/planEvaluator.ts';
 
 const SAFETY_MAX_ITERATIONS = 20;
@@ -28,7 +29,7 @@ interface Candidate {
 
 /**
  * Move spends movement; Dash/Disengage/Dodge are always the action (PHB); a weapon swing is
- * always an action too; a spell's real cost depends on the spell (matches
+ * always an action too, an off-hand swing (Two-Weapon Fighting / Martial Arts) the bonus action; a spell's real cost depends on the spell (matches
  * resolvePlayerSpellAttack's own `actionCostOverride ?? actionCostFromCastingTime` classification,
  * so a bonus-action spell here is never mistaken for competing with an action-cost attack); a
  * consumable's cost is whatever that item declares (`Consumable.actionCost`). A "reaction" spell
@@ -37,6 +38,7 @@ interface Candidate {
  */
 function directiveResource(directive: Directive, character: Character): Resource {
   if (directive.kind === 'move') return 'movement';
+  if (directive.kind === 'attackWithOffhand') return 'bonusAction';
   if (directive.kind === 'attackWithWeapon' || directive.kind === 'dash' || directive.kind === 'disengage' || directive.kind === 'dodge') return 'action';
   if (directive.kind === 'target') return 'action'; // unreachable — walkGroup never pushes a "target" directive as a candidate
   if (directive.kind === 'useConsumable') {
@@ -66,18 +68,18 @@ function directiveResource(directive: Directive, character: Character): Resource
  */
 function walkGroup(
   group: Group, incomingGate: boolean, isFirst: boolean, character: Character, defaultTarget: Participant | undefined,
-  ctx: TacticalContext, turnState: TurnState, manoeuvreId: string, out: Candidate[],
+  ctx: TacticalContext, manoeuvreId: string, out: Candidate[],
   inheritedTargetRef: TargetRef | undefined,
 ): boolean {
   const scopedTarget = inheritedTargetRef ? (resolveTarget(inheritedTargetRef, ctx) ?? defaultTarget) : defaultTarget;
-  const rawHolds = evaluateCondition(group.condition, character, scopedTarget, ctx, turnState);
+  const rawHolds = evaluateCondition(group.condition, character, scopedTarget, ctx);
   const ownHolds = group.negate ? !rawHolds : rawHolds;
   let gate = isFirst ? (incomingGate && ownHolds) : (incomingGate || ownHolds);
 
   let nearestTargetRef = inheritedTargetRef;
   group.children.forEach((child, i) => {
     if (child.type === 'group') {
-      gate = walkGroup(child, gate, i === 0, character, defaultTarget, ctx, turnState, manoeuvreId, out, nearestTargetRef);
+      gate = walkGroup(child, gate, i === 0, character, defaultTarget, ctx, manoeuvreId, out, nearestTargetRef);
     } else if (child.kind === 'target') {
       nearestTargetRef = child.target;
     } else if (gate) {
@@ -89,50 +91,60 @@ function walkGroup(
 }
 
 /**
- * Runs one directive's action/bonus-action slot; returns whether it hit (undefined for a
- * non-roll outcome, which never sets lastActionMissed). `target` is optional — only
- * attackWithWeapon/castSpell need one; Disengage/Dodge act on the actor itself and Use Consumable
+ * Runs one directive's action/bonus-action slot. `target` is optional — only
+ * attackWithWeapon/attackWithOffhand/castSpell need one; Disengage/Dodge act on the actor itself and Use Consumable
  * doesn't need a participant target at all.
  */
 async function executeDirective(
   cid: string, actor: Participant, character: Character, directive: Directive, target: Participant | undefined,
-): Promise<boolean | undefined> {
+): Promise<void> {
   if (directive.kind === 'attackWithWeapon') {
-    if (!target) return undefined;
-    const result = await resolvePlayerAttack(cid, {
+    if (!target) return;
+    await resolvePlayerAttack(cid, {
       attackerId: actor.id, attackerName: actor.name, targetId: target.id, weapon: weaponFor(character),
     });
-    return result?.hit;
+    return;
+  }
+  if (directive.kind === 'attackWithOffhand') {
+    const offhand = offhandAttackFor(character);
+    if (!target || !offhand) return;
+    // Same payload CombatDock's off-hand / Monk bonus-strike buttons send.
+    await resolvePlayerAttack(cid, {
+      attackerId: actor.id, attackerName: actor.name, targetId: target.id, weapon: offhand.weapon,
+      actionType: 'bonusAction', ...(offhand.isOffhand ? { isOffhand: true } : {}),
+    });
+    return;
   }
   if (directive.kind === 'castSpell') {
-    if (!target) return undefined;
+    if (!target) return;
     const spell = directive.spellName ? findSpell(directive.spellName) : undefined;
-    if (!spell) return undefined;
-    const result = await resolvePlayerSpellAttack(cid, {
-      casterId: actor.id, casterName: actor.name, targetIds: [target.id], spell, slotLevel: spell.level,
+    if (!spell) return;
+    // Lowest free slot that fits — the AI never upcasts on purpose. No free slot: cast at the
+    // spell's own level and let trySpendSpellCast refuse it (or spend a Magic Initiate charge).
+    const slotLevel = spell.level === 0 ? 0 : castableSlotLevels(character, spell.level)[0] ?? spell.level;
+    await resolvePlayerSpellAttack(cid, {
+      casterId: actor.id, casterName: actor.name, targetIds: [target.id], spell, slotLevel,
     });
-    return result?.hit;
+    return;
   }
   if (directive.kind === 'disengage') {
     // Real hook: blocks Opportunity Attacks against the actor for the rest of this turn (checkOpportunityAttacks in runtime.ts), cleared automatically at their next refillResources.
     actor.disengaging = true;
-    return undefined;
+    return;
   }
   if (directive.kind === 'useConsumable') {
-    if (!directive.itemId) return undefined;
+    if (!directive.itemId) return;
     await resolvePlayerItemUse(cid, { characterId: actor.id, characterName: actor.name, itemId: directive.itemId });
-    return undefined;
   }
   // 'dodge' — no mechanical effect exists anywhere in this engine yet, for AI or human play (see
   // CombatDock's Dodge button); spends the action and stops there rather than faking a real one.
-  return undefined;
 }
 
 /** Farthest a directive's target can be and still be acted on this instant — the weapon's long range, or the spell's range ('Self'/0 skips the check, the spell centres on the caster). Infinity for directives that don't need a target in reach. */
 function reachFt(directive: Directive, character: Character): number {
-  if (directive.kind === 'attackWithWeapon') {
-    const weapon = weaponFor(character);
-    return weapon.extendedRange ?? weapon.range;
+  if (directive.kind === 'attackWithWeapon' || directive.kind === 'attackWithOffhand') {
+    const weapon = directive.kind === 'attackWithWeapon' ? weaponFor(character) : offhandAttackFor(character)?.weapon;
+    return weapon ? (weapon.extendedRange ?? weapon.range) : -1;
   }
   if (directive.kind === 'castSpell') {
     const spell = directive.spellName ? findSpell(directive.spellName) : undefined;
@@ -160,7 +172,6 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
   const manoeuvres: Manoeuvre[] = (character.tactics ?? [])
     .filter(m => m.root?.type === 'group')
     .map(m => ({ ...m, defaultTarget: (m.defaultTarget && typeof m.defaultTarget === 'object') ? m.defaultTarget : { strategy: 'closestEnemy' as const } }));
-  const turnState: TurnState = { lastActionMissed: false };
   const struck = new Set<Directive>();
 
   let movementFt = character.conditions?.some(c => c.name === 'Restrained') ? 0 : (character.speed ?? 30);
@@ -169,24 +180,27 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
   for (let i = 0; i < SAFETY_MAX_ITERATIONS; i++) {
     if (!fightOf(cid, actor.id)) return;
     if (!(['action', 'bonusAction', 'reaction', 'movement'] as const).some(hasResource)) return;
+    // Re-read every pass — the last directive may have changed HP (potion), slots (spell) or inventory (ammo, item used up).
+    character = (await getCharacter(cid, actor.id)) ?? character;
 
     const candidates: Candidate[] = [];
     for (const manoeuvre of manoeuvres) {
       const manoeuvreTarget = resolveTarget(manoeuvre.defaultTarget, ctx) ?? nearestEnemy(ctx);
-      walkGroup(manoeuvre.root, true, true, character, manoeuvreTarget, ctx, turnState, manoeuvre.id, candidates, undefined);
+      walkGroup(manoeuvre.root, true, true, character, manoeuvreTarget, ctx, manoeuvre.id, candidates, undefined);
     }
     const selfPos = posOf(ctx, ctx.actor);
     const eligible = candidates.filter(c => {
       // Reaction-cast spells are offered mid-resolution by ReactionOfferHook, never initiated on the actor's own turn.
       if (struck.has(c.directive) || c.resource === 'reaction' || !hasResource(c.resource)) return false;
       const reach = reachFt(c.directive, character);
+      if (reach < 0) return false; // off-hand directive with nothing in the off hand to swing
       if (reach === Infinity) return true;
       const targetPos = c.target && posOf(ctx, c.target);
       return !selfPos || !targetPos || distanceFt(selfPos, targetPos) <= reach;
     });
     if (!eligible.length) return;
 
-    const scored = eligible.map(c => ({ ...c, score: scoreDirective(c.directive, character) }));
+    const scored = eligible.map(c => ({ ...c, score: scoreDirective(c, character, ctx) }));
     scored.sort((a, b) => b.score - a.score);
     const chosen = scored[0]!;
 
@@ -210,9 +224,9 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
     const cost = chosen.resource;
     const budget = (): string => `${actor.actionsRemaining}/${actor.bonusActionsRemaining}/${actor.reactionsRemaining}`;
     const before = budget();
-    if (chosen.directive.kind === 'dash' || chosen.directive.kind === 'disengage' || chosen.directive.kind === 'dodge' || chosen.directive.kind === 'useConsumable') {
-      // These resolvers don't touch the action economy themselves — spend here, same gate the
-      // human path uses. Attacks/spells spend inside resolvePlayerAttack/resolvePlayerSpellAttack.
+    if (chosen.directive.kind === 'dash' || chosen.directive.kind === 'disengage' || chosen.directive.kind === 'dodge') {
+      // No resolver of their own to spend in — spend here, same gate the human path uses.
+      // Attacks/spells/consumables spend inside their resolvers (item cost comes off the item itself).
       if (!trySpendAction(cid, actor.id, cost)) { struck.add(chosen.directive); continue; }
     }
     if (chosen.directive.kind === 'dash') {
@@ -222,8 +236,7 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
       continue;
     }
 
-    const hit = await executeDirective(cid, actor, character, chosen.directive, chosen.target);
-    if (hit !== undefined) turnState.lastActionMissed = !hit;
+    await executeDirective(cid, actor, character, chosen.directive, chosen.target);
     // Resolver bailed before spending (blocked, no slot, target already dead) — don't retry it.
     if (budget() === before) struck.add(chosen.directive);
   }

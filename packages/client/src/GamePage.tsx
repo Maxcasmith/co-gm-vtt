@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination } from 'shared';
-import { DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags } from 'shared';
+import { DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf } from 'shared';
 import { HIT_DICE } from './character-creation/srd.ts';
 import { Button } from './components/Button/Button.tsx';
 import Canvas from './Canvas.tsx';
@@ -104,7 +104,8 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
   }
   const selfDead = deadPlayerNames.has(character.name);
   const [playerHpState, setPlayerHpState] = useState<{ current: number; max: number; temp?: number } | null>(null);
-  const [playerSlotsState, setPlayerSlotsState] = useState<{ current: number; max: number } | null>(null);
+  // Live spell-slot spend pushed by the server (combat:player:slots, rest:result) — merged into liveCharacter like resourceOverrides.
+  const [slotOverrides, setSlotOverrides] = useState<Pick<Character, 'spellSlotsUsed' | 'pactSlotsUsed'> | null>(null);
   const [partyHp, setPartyHp] = useState<Record<string, { current: number; max: number }>>({});
   const [tokenUrls, setTokenUrls] = useState<Record<string, string>>({});
   const [portraitUrls, setPortraitUrls] = useState<Record<string, string>>({});
@@ -232,8 +233,7 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
     fetch(`${API}/api/config`)
       .then(r => r.json())
       .then((c: import('shared').AppConfig) => {
-        const { model, voice } = c.narration;
-        initNarration(model, voice);
+        initNarration(c.workflows);
       })
       .catch(() => {});
   }, []);
@@ -272,8 +272,11 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
       .catch(() => {});
   }, []);
 
-  useEffect(() => on('vtt:chat:message-received', ({ text, senderName }) => {
-    if (senderName === 'Virtual DM') narrate(text);
+  useEffect(() => on('vtt:chat:message-received', ({ text, senderName, voiceAs }) => {
+    // In-character replies arrive as "<NPC> (Virtual DM)" — still the DM, still narrated.
+    const dm = senderName === 'Virtual DM' || senderName.endsWith('(Virtual DM)');
+    const feature = voiceAs ?? (dm ? 'dmNarration' : undefined);
+    if (feature) narrate(text, feature);
   }), []);
 
   useEffect(() => {
@@ -287,7 +290,6 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
         setEquipment(c.equipment);
         setTactics(c.tactics);
         setAiControlled(c.aiControlled);
-        if (c.maxSpellSlots1) setPlayerSlotsState({ current: c.currentSpellSlots1 ?? c.maxSpellSlots1, max: c.maxSpellSlots1 });
       })
       .catch(() => {});
     socket.on('players:update', setConnected);
@@ -378,6 +380,8 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
       setTimeout(() => setCurrencyNotifications(prev => prev.filter(x => x.id !== id)), 8500);
     });
     socket.on('character:condition:update', ({ targetId, conditions }) => {
+      // Creatures' conditions ride along too — the hotbar and map read who's Grappled by whom.
+      setEncounter(prev => prev?.some(e => e.id === targetId) ? prev.map(e => (e.id === targetId ? { ...e, conditions } : e)) : prev);
       if (targetId !== character.id) return;
       setLiveConditions(conditions);
     });
@@ -495,7 +499,7 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
     });
     socket.on('combat:player:slots', data => {
       dispatch('vtt:combat:player:slots', data);
-      if (data.characterId === character.id) setPlayerSlotsState({ current: data.currentSpellSlots1, max: data.maxSpellSlots1 });
+      if (data.characterId === character.id) setSlotOverrides({ spellSlotsUsed: data.spellSlotsUsed, pactSlotsUsed: data.pactSlotsUsed });
     });
     socket.on('combat:downed:sync', ({ downNames, deadNames, deadCreatureIds: ids, players }) => {
       for (const p of players) {
@@ -523,9 +527,6 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
     const unsubConsumableUsed = on('vtt:consumable:used', ({ item, characterId }) => {
       socket.emit('consumable:used', { characterId, itemId: item.id });
     });
-    const unsubHeal = on('vtt:consumable:heal', payload => socket.emit('consumable:heal', payload));
-    const unsubLockpick = on('vtt:consumable:lockpick', payload => socket.emit('consumable:lockpick', payload));
-    const unsubTrapDisarm = on('vtt:consumable:trapdisarm', payload => socket.emit('consumable:trapdisarm', payload));
     socket.on('consumable:heal:result', data => {
       dispatch('vtt:consumable:heal:result', data);
       if (data.characterId === character.id) setPlayerHpState(prev => ({ current: data.currentHp, max: data.maxHp, temp: prev?.temp }));
@@ -539,7 +540,7 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
       if (data.characterId !== character.id) return;
       if (data.resting && data.currentHp != null && data.maxHp != null) {
         setPlayerHpState(prev => ({ current: data.currentHp!, max: data.maxHp!, temp: prev?.temp }));
-        if (data.maxSpellSlots1) setPlayerSlotsState({ current: data.currentSpellSlots1 ?? data.maxSpellSlots1, max: data.maxSpellSlots1 });
+        if (data.spellSlotsUsed) setSlotOverrides({ spellSlotsUsed: data.spellSlotsUsed, pactSlotsUsed: data.pactSlotsUsed });
         if (data.resourceUses) setResourceOverrides(data.resourceUses);
         fetch(`${API}/api/campaigns/${character.campaignId}/party/${character.id}`)
           .then(r => r.json())
@@ -558,6 +559,12 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
     });
     // xp lands on kill, scores land on endCombat (~7s later) — both fire this once their write
     // actually completes, so the sheet's xp bar and Scores tab don't wait on an unrelated event.
+    const unsubRefetch = on('vtt:character:refetch', () => {
+      fetch(`${API}/api/campaigns/${character.campaignId}/party/${character.id}`)
+        .then(r => r.json())
+        .then((c: Character) => onCharacterUpdateRef.current(c))
+        .catch(() => {});
+    });
     socket.on('character:reward:update', ({ characterId }: { characterId: string }) => {
       if (characterId !== character.id) return;
       fetch(`${API}/api/campaigns/${character.campaignId}/party/${character.id}`)
@@ -571,8 +578,8 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
     socket.on('encounter:generating', () => dispatch('vtt:encounter:generating', {}));
     socket.on('encounter:ready', enemies => { setEncounter(enemies); dispatch('vtt:encounter:ready', { enemies }); });
     socket.on('encounter:failed', () => dispatch('vtt:encounter:failed', {}));
-    socket.on('session:recap', ({ text, senderName, checkRequests, splitId, trackIds }) => {
-      dispatch('vtt:chat:message-received', { text: stripDmTags(text), senderName, timestamp: Date.now(), variant: 'recap', checkRequests, splitId, trackIds });
+    socket.on('session:recap', ({ text, senderName, checkRequests, splitId, trackIds, voiceAs }) => {
+      dispatch('vtt:chat:message-received', { text: stripDmTags(text), senderName, timestamp: Date.now(), variant: 'recap', checkRequests, splitId, trackIds, voiceAs });
     });
     socket.on('combat:player:resources', data => dispatch('vtt:combat:player:resources', data));
     socket.on('rest:open', () => dispatch('vtt:rest:open', {}));
@@ -640,6 +647,7 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
     const unsubRestCancel   = on('vtt:rest:cancel', () => socket.emit('rest:cancel', { campaignId: character.campaignId, characterId: character.id }));
     const unsubRestRequest  = on('vtt:rest:request', () => socket.emit('rest:open'));
     const unsubEscape       = on('vtt:condition:escape:attempt', payload => socket.emit('combat:condition:escape', payload));
+    const unsubRelease      = on('vtt:combat:grapple:release', payload => socket.emit('combat:grapple:release', payload));
     const unsubElevation    = on('vtt:combat:elevation:set', payload => socket.emit('combat:elevation:set', payload));
     const unsubDisengage    = on('vtt:combat:disengage', payload => socket.emit('combat:disengage', payload));
     const unsubStdAction    = on('vtt:combat:standardAction:used', payload => socket.emit('combat:standardAction:used', payload));
@@ -666,15 +674,14 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
       unsubRestCancel();
       unsubRestRequest();
       unsubEscape();
+      unsubRelease();
+      unsubRefetch();
       unsubElevation();
       unsubDisengage();
       unsubStdAction();
       unsubAlertSelect();
       unsubAlertResolve();
       unsubHealerKit();
-      unsubHeal();
-      unsubLockpick();
-      unsubTrapDisarm();
       unsubConsumableUsed();
       unsubDoorToggle();
       unsubStairsUse();
@@ -702,8 +709,8 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
     setCompanions(entries.filter(e => e.teamId === 'players' && (!e.isPlayer || !connected.includes(e.name))));
   }), [connected]);
   useEffect(() => on('vtt:combat:turn', ({ actorName }) => setIsMyTurn(actorName === character.name)), [character.name]);
-  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, isOffhand, actionType, useInspiration }) => {
-    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(useInspiration ? { useInspiration } : {}) });
+  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, isOffhand, actionType, useInspiration, unarmedMode }) => {
+    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(useInspiration ? { useInspiration } : {}), ...(unarmedMode ? { unarmedMode } : {}) });
   }), []);
   useEffect(() => on('vtt:familiar:delete', payload => {
     socketRef.current?.emit('character:familiar:delete', payload);
@@ -936,6 +943,9 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
   // token on the board (it takes damage, it should be visible), same as a connected human's.
   const mapAllyNames = [...new Set([...connected, ...Object.keys(partyCharacterIds)])];
 
+  // Creatures this player is holding in a grapple — the hotbar's Release buttons, and the drag cost of moving.
+  const grappling = (encounter ?? []).filter(e => grapplerOf(e.conditions) === character.id && !deadCreatureIds.has(e.id));
+
   const liveCharacter: Character = {
     ...character,
     inventory: [...(inventoryOverride ?? character.inventory ?? []), ...(acquisitions ?? [])]
@@ -946,6 +956,7 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
     tactics,
     aiControlled,
     resourceUses: resourceOverrides ?? character.resourceUses,
+    ...slotOverrides,
     heroicInspiration: inspirationOverride ?? character.heroicInspiration,
     pactWeapon,
     familiars,
@@ -965,6 +976,7 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
         tokenUrls={tokenUrls}
         tokenPositions={tokenPositions}
         movementRemaining={movementRemaining}
+        moveCostMultiplier={Math.max(1, ...grappling.map(e => dragCostMultiplier(liveCharacter, e.size ?? 'Medium')))}
         deadCreatureIds={deadCreatureIds}
         downPlayerNames={downPlayerNames}
         deadPlayerNames={deadPlayerNames}
@@ -1004,7 +1016,7 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
           onClose={() => setGroupsOpen(false)}
         />
       )}
-      <CombatDock character={liveCharacter} combatActive={combatActive} movementRemaining={movementRemaining} playerCurrentHp={playerHpState?.current} currentSpellSlots1={playerSlotsState?.current} maxSpellSlots1={playerSlotsState?.max} activeBuffs={activeBuffs} elevationFt={elevations[character.id] ?? 0} connectedAllies={connected} allyCharacterIds={partyCharacterIds} />
+      <CombatDock grappling={grappling} character={liveCharacter} combatActive={combatActive} movementRemaining={movementRemaining} playerCurrentHp={playerHpState?.current} activeBuffs={activeBuffs} elevationFt={elevations[character.id] ?? 0} connectedAllies={connected} allyCharacterIds={partyCharacterIds} />
       <EncounterLoadingOverlay onActiveChange={setCombatLoading} />
       <DungeonLoadingOverlay visible={mapLoading} generating={dungeonGenerating} />
       {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => setStoryboardQueue(null)} skippable={false} />}
@@ -1013,7 +1025,6 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
       <CharacterSheetOverlay
         character={liveCharacter}
         currentHp={playerHpState?.current} maxHp={playerHpState?.max} tempHp={playerHpState?.temp}
-        currentSpellSlots1={playerSlotsState?.current} maxSpellSlots1={playerSlotsState?.max}
         sessionActive={sessionActive}
         goals={goals}
       />

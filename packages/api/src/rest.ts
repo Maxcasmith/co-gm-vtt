@@ -1,5 +1,5 @@
 import type { Character, InventoryItem } from 'shared';
-import { spellSlotsForCharacter, hasClassLevel, statMod, applyResourceRestRegain, resourceCurrent, trySpendResource } from 'shared';
+import { classLevel, hasClassLevel, statMod, applyResourceRestRegain, resourceCurrent, trySpendResource } from 'shared';
 import { HIT_DICE } from './state.ts';
 import { calcMaxHp } from './combat/dice.ts';
 
@@ -13,8 +13,8 @@ export interface RestOutcome {
   hpGained?: number;
   currentHp: number;
   maxHp: number;
-  currentSpellSlots1: number;
-  maxSpellSlots1: number;
+  spellSlotsUsed: number[];
+  pactSlotsUsed: number;
   hitDiceUsed: number;
   resourceUses: Record<string, number>;
   /** Present only when a Long Rest removed expired items (Tinker's Magic) — omitted otherwise so a Short Rest's spread never touches inventory. */
@@ -23,7 +23,6 @@ export interface RestOutcome {
 
 export function applyLongRest(char: Character): RestOutcome {
   const maxHp = calcMaxHp(char);
-  const maxSpellSlots1 = spellSlotsForCharacter(char);
   // RAW: HP fully restored, but Hit Dice only regain half your total (min 1), not all of them.
   const totalHitDice = char.level ?? 1;
   const restored = Math.max(1, Math.floor(totalHitDice / 2));
@@ -31,7 +30,7 @@ export function applyLongRest(char: Character): RestOutcome {
   const resourceUses = applyResourceRestRegain(char, 'long');
   // Tinker's Magic items vanish the moment their owner finishes a Long Rest.
   const inventory = (char.inventory ?? []).filter(i => !i.expiresOnLongRest);
-  return { currentHp: maxHp, maxHp, currentSpellSlots1: maxSpellSlots1, maxSpellSlots1, hitDiceUsed, resourceUses, inventory };
+  return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, resourceUses, inventory };
 }
 
 export function applyShortRest(char: Character, hitDiceSpent: number): RestOutcome {
@@ -49,18 +48,27 @@ export function applyShortRest(char: Character, hitDiceSpent: number): RestOutco
   const currentHp = Math.min(maxHp, current + hpGained);
 
   // Pact Magic uniquely recovers on a short rest; other casters' slots don't.
-  const maxSpellSlots1 = spellSlotsForCharacter(char);
-  let currentSpellSlots1 = hasClassLevel(char, 'Warlock') ? maxSpellSlots1 : (char.currentSpellSlots1 ?? maxSpellSlots1);
+  let spellSlotsUsed = [...(char.spellSlotsUsed ?? [])];
   let resourceUses = applyResourceRestRegain(char, 'short');
 
-  // Arcane Recovery: once per Long Rest, finishing a Short Rest recovers spell slots totaling
-  // up to half the Wizard's level (rounded up) — this app tracks only level-1 slots, so that
-  // slot-level cap and "slot count" are the same number for a level-1 Wizard.
-  if (hasClassLevel(char, 'Wizard') && resourceCurrent(char, 'arcaneRecovery') > 0 && currentSpellSlots1 < maxSpellSlots1) {
-    const recoverable = Math.ceil((char.level ?? 1) / 2);
-    currentSpellSlots1 = Math.min(maxSpellSlots1, currentSpellSlots1 + recoverable);
+  // Arcane Recovery: once per Long Rest, finishing a Short Rest recovers expended slots whose
+  // levels total up to half the Wizard level (rounded up), none of 6th level or higher.
+  if (hasClassLevel(char, 'Wizard') && resourceCurrent(char, 'arcaneRecovery') > 0 && spellSlotsUsed.slice(0, 5).some(n => n > 0)) {
+    spellSlotsUsed = arcaneRecovery(spellSlotsUsed, Math.ceil(classLevel(char, 'Wizard') / 2));
     resourceUses = trySpendResource({ ...char, resourceUses }, 'arcaneRecovery') ?? resourceUses;
   }
 
-  return { hpGained, currentHp, maxHp, currentSpellSlots1, maxSpellSlots1, hitDiceUsed: (char.hitDiceUsed ?? 0) + spend, resourceUses };
+  return { hpGained, currentHp, maxHp, spellSlotsUsed, pactSlotsUsed: 0, hitDiceUsed: (char.hitDiceUsed ?? 0) + spend, resourceUses };
+}
+
+/** Arcane Recovery's pick: highest spent slot that still fits the remaining level budget first, 5th level at most. Returns the next used-counts. */
+export function arcaneRecovery(spellSlotsUsed: number[], budget: number): number[] {
+  const used = [...spellSlotsUsed];
+  for (let level = Math.min(5, budget); level >= 1; level--) {
+    while ((used[level - 1] ?? 0) > 0 && budget >= level) {
+      used[level - 1]! -= 1;
+      budget -= level;
+    }
+  }
+  return used;
 }

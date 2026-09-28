@@ -25,8 +25,7 @@ const fixture = {
   createdAt: new Date().toISOString(),
   spells: ['Thunderwave', 'Fire Bolt'],
   componentPouchGranted: true, // else getCharacter's read-time repair hands it a pouch and the inventory assertions below trip
-  currentSpellSlots1: 1,
-  maxSpellSlots1: 1,
+  spellSlotsUsed: [1], // a level-1 Wizard has 2 level-1 slots — one already spent
 } as Parameters<typeof writeCharacter>[2];
 
 async function main() {
@@ -36,7 +35,7 @@ async function main() {
   const first = await resolveSpellCast(SLUG, 'Fixture Hades', 'Thunderwave');
   if (!first.ok) throw new Error('first Thunderwave cast should succeed — one slot was available');
   const afterFirst = await getCharacter(SLUG, CHAR_ID);
-  if (afterFirst?.currentSpellSlots1 !== 0) throw new Error(`expected currentSpellSlots1=0 after spending the only slot, got ${afterFirst?.currentSpellSlots1}`);
+  if (afterFirst?.spellSlotsUsed?.[0] !== 2) throw new Error(`expected both level-1 slots spent, got ${afterFirst?.spellSlotsUsed}`);
 
   // Second cast with no slots left — must be blocked, not silently allowed.
   const second = await resolveSpellCast(SLUG, 'Fixture Hades', 'Thunderwave');
@@ -46,7 +45,7 @@ async function main() {
   const cantrip = await resolveSpellCast(SLUG, 'Fixture Hades', 'Fire Bolt');
   if (!cantrip.ok) throw new Error('a cantrip cast should never be blocked by slot count');
   const afterCantrip = await getCharacter(SLUG, CHAR_ID);
-  if (afterCantrip?.currentSpellSlots1 !== 0) throw new Error('a cantrip cast should not touch currentSpellSlots1');
+  if (afterCantrip?.spellSlotsUsed?.[0] !== 2) throw new Error('a cantrip cast should not touch spellSlotsUsed');
 
   // An unknown character name — no character to charge, must not throw.
   const unknown = await resolveSpellCast(SLUG, 'Nobody Here', 'Thunderwave');

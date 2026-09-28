@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { BreathShape, Character, Spell, Weapon } from 'shared';
-import { actionCostFromCastingTime, isWeapon, hasOriginFeat, unarmedStrikeFor, monkMartialArtsActive, spellSlotsForCharacter, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, ownsAbility } from 'shared';
+import type { BreathShape, Character, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
+import { actionCostFromCastingTime, hasFreeHand, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, ownsAbility } from 'shared';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
@@ -23,9 +23,6 @@ interface Props {
   combatActive: boolean;
   movementRemaining: number;
   playerCurrentHp?: number;
-  /** Live level-1 slot pool from the server — same source the character sheet reads. */
-  currentSpellSlots1?: number | undefined;
-  maxSpellSlots1?: number | undefined;
   /** HUD actions unlocked this turn by an active actionUnlock hook (Expeditious Retreat, Jump) — see ACTION_UNLOCKS below. */
   activeBuffs?: string[];
   /** Height off the ground (Feather Fall, falling damage) — see combat:elevation:set. */
@@ -33,6 +30,8 @@ interface Props {
   /** Connected players' names, and name→characterId, for the Healer's Kit ally picker. */
   connectedAllies?: string[];
   allyCharacterIds?: Record<string, string>;
+  /** Creatures this character holds in a grapple — one free Release button each. */
+  grappling?: EnemyStatBlock[];
 }
 
 // Generic table for actionUnlock's `action` strings (server, ActionUnlockHook) — a future feat
@@ -74,7 +73,7 @@ function saveResources(id: string, r: Resources) {
   sessionStorage.setItem(storageKey(id), JSON.stringify(r));
 }
 
-export default function CombatDock({ character, combatActive, movementRemaining, playerCurrentHp, currentSpellSlots1, maxSpellSlots1, activeBuffs = [], elevationFt = 0, connectedAllies = [], allyCharacterIds = {} }: Props) {
+export default function CombatDock({ character, combatActive, movementRemaining, playerCurrentHp, grappling = [], activeBuffs = [], elevationFt = 0, connectedAllies = [], allyCharacterIds = {} }: Props) {
   const [resources, setResources] = useState<Resources>(() =>
     combatActive ? loadResources(character.id) : ALL_AVAILABLE
   );
@@ -88,11 +87,13 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const [amountModal, setAmountModal] = useState<{ key: string; amount: number; cure: boolean } | null>(null);
   // Dragonborn Breath Weapon's cone-or-line pick, asked before targeting starts.
   const [breathModal, setBreathModal] = useState(false);
+  // Unarmed Strike's Grapple/Shove picker (2024 PHB) — picks the option, then targets like an attack.
+  const [unarmedModal, setUnarmedModal] = useState(false);
   const [pactModal, setPactModal] = useState(false);
   const [inspirationArmed, setInspirationArmed] = useState(false);
   // Origin feat Healer — which ally (or self) to tend with a Healer's Kit charge.
   const [healerPicker, setHealerPicker] = useState(false);
-  // Learned spells castable as an action or bonus action — the hotbar's spell zone.
+  // Prepared spells castable as an action or bonus action — the hotbar's spell zone.
   const [hotbarSpells, setHotbarSpells] = useState<Spell[]>([]);
   // Pre-cast picker for a spell with per-cast options (damage type, Command's word, skill).
   const [spellModal, setSpellModal] = useState<{ spell: Spell; choices: SpellChoices; customCommand: string } | null>(null);
@@ -219,27 +220,28 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
   // Hand slots. An empty main hand (or one holding a non-weapon) falls back to Unarmed Strike
   // for any class; the off-hand slot is hidden unless it holds a weapon — except a Monk with an
-  // empty off hand, whose Martial Arts Bonus Unarmed Strike lives there (monkMartialArtsActive
+  // empty off hand, whose Martial Arts Bonus Unarmed Strike lives there (offhandAttackFor
   // carries the full RAW gate: unarmored, shieldless, Monk weapons only).
   const mainHandItem = character.inventory?.find(item => item.id === character.equipment?.mainHand);
   const offHandItem = character.inventory?.find(item => item.id === character.equipment?.offHand);
   const mainWeapon = mainHandItem && isWeapon(mainHandItem) ? mainHandItem : undefined;
   const offWeapon = offHandItem && isWeapon(offHandItem) && offHandItem.id !== mainWeapon?.id ? offHandItem : undefined;
   const mainSlotWeapon = mainWeapon ?? unarmedStrikeFor(character);
-  // Two-Weapon Fighting: both hands hold a weapon, neither two-handed — the off-hand weapon
-  // attacks as a bonus action. The Two-Weapon Fighting style (added to damage) is checked
-  // server-side; every dual-wielder gets the extra attack regardless of style, per RAW.
-  const offhandIsTwf = !!(mainWeapon && offWeapon && !mainWeapon.twoHanded && !offWeapon.twoHanded);
-  const monkBonusStrike = !offHandItem && monkMartialArtsActive(character) ? unarmedStrikeFor(character) : undefined;
+  // Two-Weapon Fighting off-hand weapon or Monk bonus strike — see offhandAttackFor. The
+  // Two-Weapon Fighting style (added to damage) is checked server-side; every dual-wielder gets
+  // the extra attack regardless of style, per RAW.
+  const offhandAttack = offhandAttackFor(character);
+  const offhandIsTwf = !!offhandAttack?.isOffhand;
+  const monkBonusStrike = offhandAttack && !offhandAttack.isOffhand ? offhandAttack.weapon : undefined;
 
   const availableAbilities = Object.entries(ABILITY_DEFS).filter(([, a]) => ownsAbility(character, a));
   // Every RESOURCE_DEFS pool the character owns (Second Wind, Rage, Favored Enemy, ...) — not
   // just the ones with an ABILITY_DEFS button, so silently-spent pools (Favored Enemy's free
   // Hunter's Mark) get HUD representation too.
   const ownedResources = Object.values(RESOURCE_DEFS).filter(def => resourceMax(character, def.key) > 0);
-  const slotsMax = maxSpellSlots1 ?? character.maxSpellSlots1 ?? spellSlotsForCharacter(character);
-  const slotsCurrent = currentSpellSlots1 ?? character.currentSpellSlots1 ?? slotsMax;
-  const castCtx: CastContext = { character, combatActive, isMyTurn, resources, currentSpellSlots1: slotsCurrent };
+  const slotTable = spellSlotTable(character);
+  const slotsLeft = spellSlotsLeft(character);
+  const castCtx: CastContext = { character, combatActive, isMyTurn, resources };
   const huntersMarkCost = huntersMark ? (actionCostFromCastingTime(huntersMark.castingTime) ?? 'action') : undefined;
   // Which resource pool the current targeting flow is about to spend — pulses that resource's
   // pips the same way the actionType pip already pulses (see the PIPS.map data-active check).
@@ -253,6 +255,13 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     if (actionsDisabled || !resources.action) return;
     dispatch('vtt:sheet:closed', {});
     dispatch('vtt:targeting:start', { kind: 'weapon', weapon, actionType: 'action', ...(inspirationArmed ? { useInspiration: true } : {}) });
+  }
+
+  function handleUnarmedMode(unarmedMode: UnarmedMode) {
+    setUnarmedModal(false);
+    if (actionsDisabled || !resources.action) return;
+    dispatch('vtt:sheet:closed', {});
+    dispatch('vtt:targeting:start', { kind: 'weapon', weapon: unarmedStrikeFor(character), actionType: 'action', unarmedMode });
   }
 
   function handleOffhandClick(weapon: Weapon) {
@@ -275,8 +284,8 @@ export default function CombatDock({ character, combatActive, movementRemaining,
       setFamiliarSpell(spell);
       return;
     }
-    if (hasSpellChoices(spell)) {
-      setSpellModal({ spell, choices: defaultSpellChoices(spell), customCommand: '' });
+    if (hasSpellChoices(character, spell)) {
+      setSpellModal({ spell, choices: defaultSpellChoices(character, spell), customCommand: '' });
       return;
     }
     castSpell(castCtx, spell, {});
@@ -495,14 +504,25 @@ export default function CombatDock({ character, combatActive, movementRemaining,
             title={def.label}
           />
         ))}
-        {slotsMax > 0 && (
+        {slotTable.slots.map((max, i) => max > 0 && (
+          <PipCounter
+            key={`slot${i + 1}`}
+            color="spellSlot1"
+            shape="square"
+            max={max}
+            current={slotsLeft.slots[i] ?? 0}
+            active={targeting?.kind === 'spell' && (targeting.slotLevel ?? targeting.spell.level) === i + 1}
+            title={`Level ${i + 1} Spell Slots`}
+          />
+        ))}
+        {slotTable.pact && (
           <PipCounter
             color="spellSlot1"
             shape="square"
-            max={slotsMax}
-            current={slotsCurrent}
-            active={targeting?.kind === 'spell' && targeting.spell.level >= 1}
-            title="Level 1 Spell Slots"
+            max={slotTable.pact.count}
+            current={slotsLeft.pact}
+            active={targeting?.kind === 'spell' && (targeting.slotLevel ?? targeting.spell.level) === slotTable.pact.level}
+            title={`Pact Magic Slots (level ${slotTable.pact.level})`}
           />
         )}
       </div>
@@ -571,6 +591,26 @@ export default function CombatDock({ character, combatActive, movementRemaining,
               onClick={() => handleStandardAction(action)}
             >
               <ItemIcon className="combat-dock-weapon-icon" name={action.label} alt={action.label} />
+            </Button>
+          ))}
+          <Button
+            variant="ghost"
+            data-action-cost="action"
+            className={btnClass(!actionUsable, !!targetingWeapon?.unarmedMode)}
+            title="Grapple / Shove — an Unarmed Strike that forces a Strength or Dexterity save"
+            onClick={() => setUnarmedModal(true)}
+          >
+            <ItemIcon className="combat-dock-weapon-icon" name="Grapple" alt="Grapple / Shove" />
+          </Button>
+          {grappling.map(held => (
+            <Button
+              key={held.id}
+              variant="ghost"
+              className={btnClass(false)}
+              title={`Release ${held.name} (free)`}
+              onClick={() => dispatch('vtt:combat:grapple:release', { grapplerId: character.id, targetId: held.id })}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name="Release" alt={`Release ${held.name}`} />
             </Button>
           ))}
           {isRestrained && (
@@ -736,6 +776,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
         </div>
         <div className="modal-form">
           <SpellOptions
+            character={character}
             spell={spellModal.spell}
             choices={spellModal.choices}
             customCommand={spellModal.customCommand}
@@ -746,6 +787,31 @@ export default function CombatDock({ character, combatActive, movementRemaining,
         <div className="modal-actions">
           <Button variant="outline" color="secondary" onClick={() => setSpellModal(null)}>Cancel</Button>
           <Button onClick={confirmSpellModal}>Cast</Button>
+        </div>
+      </dialog>
+    </div>,
+    document.body
+  )}
+
+  {unarmedModal && createPortal(
+    <div className="modal-overlay" onClick={() => setUnarmedModal(false)}>
+      <dialog className="modal campaign-modal" open onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2 className="modal-title">Unarmed Strike</h2>
+        </div>
+        <div className="modal-form">
+          <TileGrid
+            items={[
+              { id: 'grapple', name: 'Grapple' + (hasFreeHand(character) ? '' : ' (needs a free hand)') },
+              { id: 'shovePush', name: 'Shove: Push 5 ft' },
+              { id: 'shoveProne', name: 'Shove: Knock Prone' },
+            ]}
+            selectedId=""
+            onSelect={id => handleUnarmedMode(id as UnarmedMode)}
+          />
+        </div>
+        <div className="modal-actions">
+          <Button variant="outline" color="secondary" onClick={() => setUnarmedModal(false)}>Cancel</Button>
         </div>
       </dialog>
     </div>,

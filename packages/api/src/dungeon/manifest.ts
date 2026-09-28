@@ -84,7 +84,7 @@ export interface DungeonManifest {
   rooms: ManifestRoom[];
   structureType: DungeonStructureType;
   theme: DungeonStylePack; // dungeon-wide art style/theme keyword — free-form, lowercased/trimmed on parse
-  questChain: DungeonQuestStage[]; // ordered narrative quest chain for this dungeon — may be empty, never forced
+  questChain: DungeonQuestStage[]; // ordered narrative quest chain for this dungeon — prompt asks for 1+ (6-10 for a crawl), but may be empty if the model returned none or every stage failed validation
   illumination: number; // 0-1 ambient light level for the whole location — clamped on parse
   materials: DungeonMaterialSpec[]; // deduped, first-seen-order floor materials this dungeon's rooms actually reference — up to 16, feeds the tileset generator
 }
@@ -246,6 +246,11 @@ export async function fetchManifest(
   const themeFallback = genre ? `a theme fitting a ${genre.tone} ${genre.setting} world` : 'high_fantasy';
 
   const [minRooms, maxRooms] = roomRange;
+  // Every dungeon gets at least one goal. A dungeon crawl IS the whole game, so its chain is the
+  // campaign's entire arc — too few stages and it's over in an hour.
+  const chainCount = dungeonType === 'dungeon-crawl'
+    ? 'between 6 and 10 stages — this dungeon IS the whole game, so the chain is its full arc; the dungeon is not complete until the last one resolves'
+    : 'at least 1 stage, never an empty array';
   const prompt = `You are a location architect. Lay out "${name}" as a floor plan of connected ROOMS. A room is any distinct PLACE a party can stand in — indoors or out: a street, a parking lot, a courtyard, a cave chamber and a kitchen are all rooms.
 
 Return ONLY valid JSON, no markdown fences, no explanation:
@@ -327,7 +332,7 @@ This dungeon is built for a party of ${partySize} level ${partyLevel} player cha
 
 At most ONE creature in the entire dungeon may have "isBoss": true — only set it when the scenario genuinely supports a climactic final threat (a named leader, the thing the story context is building toward). Leave every other creature without the field entirely; not every dungeon needs a boss.
 
-"questChain" (0+ stages, ordered — this is the sequence a party actually plays through, not a flat wishlist): a mutating quest, each stage replacing the last as it resolves. Pace it in bites, the way a survival-horror scenario does: each stage is one concrete step that opens the next, not the same pattern repeated. The last stage can be reaching a way out, or a final confrontation, or anything else the story ends on — whatever this scenario really ends with. When a stage begins, creatures whose "appears" names it arrive; a "defeat_boss" stage's boss always arrives when that stage begins, so it is never met early. Design the ROOMS/CREATURES/LOOT above and this CHAIN together, as one coherent plan — a stage's trigger must reference something you actually placed (a real room name, or a real creature/loot/trap/prop name), never something invented only in the quest text. "defeat_boss" is only valid if you actually set a creature "isBoss": true above. Keep stages concrete and distinct from each other — never generic filler like "explore the dungeon" or "find the exit" as their own stage (a real "escape" stage should mean something specific happened first: supplies gathered, a threat that wasn't there before). An empty array is correct for a dungeon with no specific narrative hook beyond exploring it — do not force a chain onto a location the story context gives no reason to want one for.
+"questChain" (${chainCount}, ordered — this is the sequence a party actually plays through, not a flat wishlist): a mutating quest, each stage replacing the last as it resolves. Pace it in bites, the way a survival-horror scenario does: each stage is one concrete step that opens the next, not the same pattern repeated. The last stage can be reaching a way out, or a final confrontation, or anything else the story ends on — whatever this scenario really ends with. When a stage begins, creatures whose "appears" names it arrive; a "defeat_boss" stage's boss always arrives when that stage begins, so it is never met early. Design the ROOMS/CREATURES/LOOT above and this CHAIN together, as one coherent plan — a stage's trigger must reference something you actually placed (a real room name, or a real creature/loot/trap/prop name), never something invented only in the quest text. "defeat_boss" is only valid if you actually set a creature "isBoss": true above. Keep stages concrete and distinct from each other — never generic filler like "explore the dungeon" or "find the exit" as their own stage (a real "escape" stage should mean something specific happened first: supplies gathered, a threat that wasn't there before).
 
 "doors" decides what stands between two connected rooms. Put a door wherever a real place would have one — between rooms of a building, at a building's street entrance — and "none" wherever it wouldn't (open ground, a passage, a hallway opening onto its rooms). Locked doors make a map worth exploring: a locked door whose key lies elsewhere turns a straight walk into a search, and stops the party skipping half the map. Use a few where they make sense; the goal rooms do NOT need to be locked away. Whenever you write a "locked" entry, its keyName's loot item must actually be reachable — place it somewhere the party can get to WITHOUT needing to go through this same locked door, and never behind a second lock whose own key sits behind this one (no circular locks). A key is always trivially found once its loot is discovered, so don't hesitate to place it plainly — the difficulty is in finding the room, not in the search roll once there.
 ${questsBlock}${contextBlock}${genreBlock}

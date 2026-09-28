@@ -40,4 +40,7 @@ export interface ActiveCondition {
   name: Condition;
   /** Only meaningful when name === 'Concentrating'. */
   concentration?: ConcentrationLink | undefined;
+  /** Only meaningful when name === 'Grappled': the grappler's participant id, and the DC to escape (their Grapple DC). */
+  grappledBy?: string | undefined;
+  escapeDc?: number | undefined;
 }

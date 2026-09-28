@@ -346,8 +346,8 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
             ? await generateCombatAftermath(kills, getFeatureProvider(config, 'combatNarration'))
             : null;
           if (aftermath) {
-            await postChat(cid, { text: aftermath, senderName: 'Virtual DM', timestamp: Date.now() }, fightPlayers,
-              (to, tags) => to.emit('session:recap', { text: aftermath, senderName: 'Virtual DM', ...tags }));
+            await postChat(cid, { text: aftermath, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'combatVoice' }, fightPlayers,
+              (to, tags) => to.emit('session:recap', { text: aftermath, senderName: 'Virtual DM', voiceAs: 'combatVoice', ...tags }));
           } else {
             // No combatNarration provider configured — fall back to the general narrator rather
             // than leaving the aftermath beat silent.

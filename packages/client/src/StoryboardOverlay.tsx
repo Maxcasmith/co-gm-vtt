@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { StoryboardQueuePayload } from 'shared';
 import { Button } from './components/Button/Button.tsx';
+import { narrate, stopNarration } from './narration.ts';
 
 interface Props {
   queue: StoryboardQueuePayload;
@@ -49,11 +50,19 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
   // Curtain lifts a beat after every slide change (including the very first) rather than on the
   // same tick — flipping the class immediately can get coalesced with the paint by the browser,
   // skipping the transition entirely instead of visibly fading in from black.
+  // The caption is read from the same timer, so StrictMode's mount-unmount-mount clears the first
+  // one instead of reading the opening caption twice.
   useEffect(() => {
     if (showCard) return;
-    const timer = setTimeout(() => setPhase('visible'), 50);
+    const timer = setTimeout(() => {
+      setPhase('visible');
+      if (slide?.caption) narrate(slide.caption, 'storyboardVoice');
+    }, 50);
     return () => clearTimeout(timer);
   }, [charIndex, slideIndex, showCard]);
+
+  // Leaving early (Skip, or closing the view) silences the caption rather than reading on over the game.
+  useEffect(() => () => stopNarration('storyboardVoice'), []);
 
   // Owns advancing to the next slide. Deliberately does NOT depend on `phase` — it only sets phase,
   // never reads it, so flipping to 'black' here can't re-trigger this same effect and stack timers.
@@ -92,6 +101,7 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
   // always; it can't fire anything visible once `done` is true (the curtain stays opaque regardless
   // of phase once done).
   function handleSkip() {
+    stopNarration('storyboardVoice');
     setPhase('black');
     setDone(true);
   }

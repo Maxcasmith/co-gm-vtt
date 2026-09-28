@@ -1,6 +1,7 @@
 import { useCharacter } from './CharacterContext.tsx';
-import { FIGHTING_STYLES, DIVINE_ORDERS, PRIMAL_ORDERS, ELDRITCH_INVOCATIONS, CLASS_FEATURES, invocationPrerequisiteMet, invocationPrerequisiteText } from './srd.ts';
+import { playable, DIVINE_ORDERS, PRIMAL_ORDERS, ELDRITCH_INVOCATIONS, CLASS_FEATURES, invocationPrerequisiteMet, invocationPrerequisiteText } from './srd.ts';
 import ChoicePicker from './ChoicePicker.tsx';
+import { useAppMeta } from '../AppMetaContext.tsx';
 import { INVOCATION_SPELLS } from 'shared';
 
 const CREATION_LEVEL = 1;
@@ -21,6 +22,7 @@ export function hasClassFeaturesStep(characterClass: string): boolean {
 
 export default function ClassFeaturesTab() {
   const c = useCharacter();
+  const { fightingStyles } = playable(useAppMeta().srdOnly);
   const features = CLASS_FEATURES[c.characterClass] ?? [];
   const hasFightingStyle = features.some(f => f.name === 'Fighting Style');
   const hasClassOrder = features.some(f => f.name === 'Divine Order' || f.name === 'Primal Order');
@@ -31,7 +33,7 @@ export default function ClassFeaturesTab() {
       {hasFightingStyle && (
         <ChoicePicker
           title="Fighting Style"
-          options={FIGHTING_STYLES}
+          options={fightingStyles}
           selected={c.fightingStyle ? [c.fightingStyle] : []}
           onToggle={name => c.set('fightingStyle', name)}
         />

@@ -117,7 +117,7 @@ export async function maybeResolveRest(campaignId: string): Promise<void> {
     io.to(campaignRoom(campaignId)).emit('rest:result', {
       characterId: charId, characterName: char.name, resting: true, restType: choice.restType,
       hpGained: outcome.hpGained, currentHp: outcome.currentHp, maxHp: outcome.maxHp,
-      currentSpellSlots1: outcome.currentSpellSlots1, maxSpellSlots1: outcome.maxSpellSlots1,
+      spellSlotsUsed: outcome.spellSlotsUsed, pactSlotsUsed: outcome.pactSlotsUsed,
       resourceUses: outcome.resourceUses,
       worldEvents,
     });

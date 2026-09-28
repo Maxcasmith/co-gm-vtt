@@ -1,4 +1,4 @@
-import type { AppConfig, StoryProvider, ModelTier, ApiKeys, AiFeature, AiWorkflow } from 'shared';
+import type { AppConfig, StoryProvider, ModelTier, ApiKeys, TextFeature, TextWorkflow } from 'shared';
 import { claudeComplete, claudeStream, claudeValidateKey, claudeChat } from './claude.ts';
 import { openaiComplete, openaiStream, openaiValidateKey, openaiValidateImageKey, openaiChat } from './openai.ts';
 import { deepseekComplete, deepseekStream, deepseekValidateKey, deepseekChat } from './deepseek.ts';
@@ -117,17 +117,18 @@ export function buildChainAdapter(chain: ModelTier[], apiKeys: ApiKeys): StoryPr
   };
 }
 
-export function getWorkflowForFeature(config: AppConfig, feature: AiFeature): AiWorkflow | undefined {
-  return config.workflows.find(w => w.enabled && w.features.includes(feature));
+// Text workflows only — the type check means a bad saved config can never hand an audio workflow to an LLM call.
+export function getWorkflowForFeature(config: AppConfig, feature: TextFeature): TextWorkflow | undefined {
+  return config.workflows.find((w): w is TextWorkflow => w.type === 'text' && w.enabled && w.features.includes(feature));
 }
 
-export function hasFeatureProvider(config: AppConfig, feature: AiFeature): boolean {
+export function hasFeatureProvider(config: AppConfig, feature: TextFeature): boolean {
   if (LLM_STUB) return true;
   const workflow = getWorkflowForFeature(config, feature);
   return !!workflow && workflow.models.length > 0;
 }
 
-export function getFeatureProvider(config: AppConfig, feature: AiFeature): StoryProviderAdapter {
+export function getFeatureProvider(config: AppConfig, feature: TextFeature): StoryProviderAdapter {
   if (LLM_STUB) return stubAdapter;
   const workflow = getWorkflowForFeature(config, feature);
   if (!workflow) throw new Error(`No enabled workflow configured for "${feature}"`);
@@ -137,7 +138,7 @@ export function getFeatureProvider(config: AppConfig, feature: AiFeature): Story
 /** `feature`'s own model when a workflow has it ticked, otherwise `fallback`. For features split out
  * of a bigger one (furnishing out of dungeon generation) — saved configs never pick up a newly added
  * feature, so an unticked one keeps running on the model it always did. */
-export function getFeatureProviderOr(config: AppConfig, feature: AiFeature, fallback: StoryProviderAdapter): StoryProviderAdapter {
+export function getFeatureProviderOr(config: AppConfig, feature: TextFeature, fallback: StoryProviderAdapter): StoryProviderAdapter {
   return hasFeatureProvider(config, feature) ? getFeatureProvider(config, feature) : fallback;
 }
 

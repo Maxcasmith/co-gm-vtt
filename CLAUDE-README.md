@@ -222,3 +222,23 @@ new one. Catalogue = `creature-catalogue.json`, keyed setting → tone → type 
 - **Every resolved block is complete** (`missingStatFields`): one repair retry, then the nearest
   template untweaked, then `FALLBACK_STATS` (which gets no portrait).
 
+
+### Level-up, spell slots and grappling — confirmed design, 2026-09-28
+
+Decided with Max; don't re-flag:
+
+- **2024 rules, levels 1-20.** Class tables in `client/src/character-creation/classes/*.ts`,
+  assembled by `classProgression.ts`; the level-up screen (`characterSheet/LevelUpScreen.tsx` +
+  pure `levelUp.ts`) previews new/improving features and blocks Confirm until every pick is made.
+- **Subclasses: SRD 5.2.1 only** (one per class), Artificer none — its level-3 pick is skipped.
+  Everything non-SRD carries `srd: false` so release builds can filter it (`playable`).
+- **Everything learned is prepared.** No preparation system yet (Laterbase). Wizards add 2 spells
+  a level to a spellbook that's all castable.
+- **No backdating.** A character already above level 1 keeps what it has; only new levels grant.
+- **Per-level slots, max derived.** Only spent counts are stored. Existing saves read as full once.
+  A pact slot is spent before a regular slot of the same level; the AI and out-of-combat casts use
+  the lowest free slot that fits.
+- **Resources scale off class level**, never total level (multiclass), and passive class hooks
+  (Sneak Attack) register once per class held.
+- **Grapple/Shove are player-only** (creatures escape but don't grapple — Laterbase). Grappler feat
+  is fully wired; other feats only apply their ability increase.

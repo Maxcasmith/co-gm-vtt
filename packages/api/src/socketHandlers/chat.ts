@@ -134,7 +134,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
                 if (hasFeatureProvider(config, 'combatNarration')) {
                   const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'), text);
                   if (flavour) {
-                    const flavourMsg = { text: flavour, senderName: 'Combat', timestamp: Date.now() };
+                    const flavourMsg = { text: flavour, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' as const };
                     await postChat(campaignId, flavourMsg, [player]);
                   }
                 }

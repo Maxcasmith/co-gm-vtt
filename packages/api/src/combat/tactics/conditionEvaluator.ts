@@ -73,14 +73,9 @@ export function targetHpPct(target: Participant | undefined): number {
   return max <= 0 ? 0 : (hpOf(target) / max) * 100;
 }
 
-/** Per-turn state a step's condition can react to but that isn't derivable from Character/Participant alone — see executionLoop.ts. */
-export interface TurnState {
-  lastActionMissed: boolean;
-}
-
 /** True when a step's gate is satisfied right now — eligibility only; executionLoop.ts scores every eligible step and executes the winner, so this doesn't decide priority, just "is this legal to consider." */
 export function evaluateCondition(
-  condition: TacticCondition, character: Character, target: Participant | undefined, ctx: TacticalContext, turnState: TurnState,
+  condition: TacticCondition, character: Character, target: Participant | undefined, ctx: TacticalContext,
 ): boolean {
   switch (condition.kind) {
     case 'hpBelowPct': {
@@ -104,8 +99,6 @@ export function evaluateCondition(
       const targetPos = posOf(ctx, target);
       return !!self && !!targetPos && distanceFt(self, targetPos) <= condition.ft;
     }
-    case 'lastActionMissed':
-      return turnState.lastActionMissed;
     case 'always':
       return true;
   }

@@ -1,5 +1,7 @@
 import type { AbilityKey } from "shared";
 import { CLASS_SAVING_THROWS as CLASS_SAVING_THROWS_SHARED } from "shared";
+import { CLASS_PROGRESSION, isSpellcaster, spellPicks } from "./classProgression.ts";
+import { FEATS } from "./feats.ts";
 
 export const SPECIES = [
   "Aasimar",
@@ -57,12 +59,14 @@ const NON_SRD_SPECIES = ["Aasimar"];
 const SRD_BACKGROUNDS = ["Acolyte", "Criminal", "Sage", "Soldier"];
 const SRD_ORIGIN_FEATS = ["Alert", "Magic Initiate (Cleric)", "Magic Initiate (Druid)", "Magic Initiate (Wizard)", "Savage Attacker", "Skilled"];
 export function playable(srdOnly: boolean) {
-  if (!srdOnly) return { classes: CLASSES, species: SPECIES, backgrounds: BACKGROUNDS, originFeats: ORIGIN_FEATS };
+  if (!srdOnly) return { classes: CLASSES, species: SPECIES, backgrounds: BACKGROUNDS, originFeats: ORIGIN_FEATS, fightingStyles: FIGHTING_STYLES, feats: FEATS };
   return {
     classes: CLASSES.filter(c => !NON_SRD_CLASSES.includes(c)),
     species: SPECIES.filter(s => !NON_SRD_SPECIES.includes(s)),
     backgrounds: BACKGROUNDS.filter(b => SRD_BACKGROUNDS.includes(b)),
     originFeats: ORIGIN_FEATS.filter(f => SRD_ORIGIN_FEATS.includes(f)),
+    fightingStyles: FIGHTING_STYLES.filter(f => f.srd),
+    feats: FEATS.filter(f => f.srd),
   };
 }
 
@@ -693,243 +697,61 @@ export const CLASS_ATTRIBUTE_ADVICE: Record<string, string> = {
     "A good Wizard is neither early nor late... but they are smart! Wizards require Intelligence for their spells' accuracy and potency. Many people also like to invest in their Constitution score, as this gives them more health to survive attacks (Wizards don't get that much health). I personally like to invest in Dexterity over Constitution, as the best way to take a punch is not to take one at all. Keep to the back line, especially during early levels. Don't worry, the Barbarian can take the punishment — you're at your most valuable at a distance.",
 };
 
-export interface ClassFeature {
-  name: string;
-  description: string;
-}
+// Class features live in the 2024 class tables (classProgression.ts); level 1 is what creation shows.
+export { CLASS_FEATURES } from './classProgression.ts';
+export type { ClassFeature } from './classProgression.ts';
 
-export const CLASS_FEATURES: Record<string, ClassFeature[]> = {
-  Artificer: [
-    {
-      name: "Spellcasting",
-      description:
-        "You've studied the workings of magic and can cast Artificer spells. Intelligence is your spellcasting ability. You prepare spells from the Artificer spell list each long rest.",
-    },
-    {
-      name: "Tinker's Magic",
-      description:
-        "You know the Mending cantrip. As a Magic action while holding Tinker's Tools, you can create one mundane item (Rope, Caltrops, a Grappling Hook, and more) in an unoccupied space within 5 feet of yourself. The item lasts until you finish a Long Rest, then vanishes. Usable a number of times equal to your Intelligence modifier (minimum of once) per Long Rest.",
-    },
-  ],
-  Barbarian: [
-    {
-      name: "Rage",
-      description:
-        "On your turn you can enter a Rage as a Bonus Action. While raging you gain Advantage on Strength checks and saves, +2 to damage with Strength-based attacks, and Resistance to Bludgeoning, Piercing, and Slashing damage.",
-    },
-    {
-      name: "Unarmored Defense",
-      description:
-        "While you aren't wearing armor, your Armor Class equals 10 + your Dexterity modifier + your Constitution modifier. You can use a Shield and still gain this benefit.",
-    },
-    {
-      name: "Weapon Mastery",
-      description:
-        "Your training with weapons allows you to use the Mastery property of two kinds of Simple or Martial Melee weapons. You can change your chosen weapons whenever you finish a Long Rest.",
-    },
-  ],
-  Bard: [
-    {
-      name: "Bardic Inspiration",
-      description:
-        "As a Bonus Action you can give one creature within 60 feet a d6 Bardic Inspiration die. The creature can add the die to one ability check, attack roll, or saving throw within the next 10 minutes.",
-    },
-    {
-      name: "Spellcasting",
-      description:
-        "You have learned to cast spells through your bardic arts. Charisma is your spellcasting ability. You know a fixed list of spells and can cast any of them using your spell slots.",
-    },
-  ],
-  Cleric: [
-    {
-      name: "Divine Order",
-      description:
-        "You have dedicated yourself to one of two sacred roles. Protector grants proficiency with Martial weapons and Heavy armor. Thaumaturge grants one additional cantrip and extra languages from the Divine domain.",
-    },
-    {
-      name: "Spellcasting",
-      description:
-        "You draw magic from the divine. Wisdom is your spellcasting ability. You prepare spells from the entire Cleric spell list each long rest, choosing from spells of levels you can cast.",
-    },
-  ],
-  Druid: [
-    {
-      name: "Primal Order",
-      description:
-        "You align yourself with one of two primal roles at 1st level. Magician grants an extra cantrip and access to the Druidic Focus spellcasting. Warden grants proficiency with Martial weapons and the Druidic language.",
-    },
-    {
-      name: "Spellcasting",
-      description:
-        "Attuned to the natural world, you can cast Druid spells. Wisdom is your spellcasting ability. You prepare spells each long rest from the full Druid spell list.",
-    },
-    {
-      name: "Druidic",
-      description:
-        "You know Druidic, the secret language of Druids. You can speak it and use it to leave hidden messages, which require a DC 15 Perception check to find and a DC 15 Arcana check to decode.",
-    },
-  ],
-  Fighter: [
-    {
-      name: "Fighting Style",
-      description:
-        "You adopt a particular style of fighting. Options include Archery, Defense, Dueling, Great Weapon Fighting, Protection, and Two-Weapon Fighting, each granting a different combat bonus.",
-    },
-    {
-      name: "Second Wind",
-      description:
-        "As a Bonus Action you can regain hit points equal to 1d10 + your Fighter level. Once you use this feature you can't use it again until you finish a Short or Long Rest.",
-    },
-    {
-      name: "Weapon Mastery",
-      description:
-        "You can use the Mastery property of three kinds of weapons. You may change your choices whenever you finish a Long Rest.",
-    },
-  ],
-  Monk: [
-    {
-      name: "Martial Arts",
-      description:
-        "Your practice of martial arts gives you mastery of combat styles using unarmed strikes and Monk weapons. You can use Dexterity for attack and damage rolls with these weapons, and your unarmed strike damage die increases as you level.",
-    },
-    {
-      name: "Unarmored Defense",
-      description:
-        "While you aren't wearing armor or wielding a Shield, your Armor Class equals 10 + your Dexterity modifier + your Wisdom modifier.",
-    },
-  ],
-  Paladin: [
-    {
-      name: "Lay on Hands",
-      description:
-        "You have a pool of healing power equal to 5 x your Paladin level. As a Bonus Action you can touch a creature to restore any number of hit points from your pool, or expend 5 points to cure one disease or poison.",
-    },
-    {
-      name: "Spellcasting",
-      description:
-        "You draw divine power to cast Paladin spells. Charisma is your spellcasting ability. You prepare spells from the Paladin list each long rest.",
-    },
-    {
-      name: "Weapon Mastery",
-      description:
-        "You can use the Mastery property of two kinds of weapons. You may change your choices whenever you finish a Long Rest.",
-    },
-  ],
-  Ranger: [
-    {
-      name: "Favored Enemy",
-      description:
-        "You always have the Hunter's Mark spell prepared and it doesn't count against your prepared spells. You can cast it twice before a Long Rest without expending a spell slot.",
-    },
-    {
-      name: "Spellcasting",
-      description:
-        "You have learned to channel the magic of the wilderness. Wisdom is your spellcasting ability. You prepare spells from the Ranger spell list each long rest.",
-    },
-    {
-      name: "Weapon Mastery",
-      description:
-        "You can use the Mastery property of two kinds of weapons. You may change your choices whenever you finish a Long Rest.",
-    },
-  ],
-  Rogue: [
-    {
-      name: "Expertise",
-      description:
-        "You gain Expertise in two skills of your choice, doubling your proficiency bonus for those skills.",
-    },
-    {
-      name: "Sneak Attack",
-      description:
-        "Once per turn you can deal 1d6 extra damage to one creature you hit with an attack if you have Advantage on the roll, or if an ally is adjacent to the target. The extra damage increases as you gain levels.",
-    },
-    {
-      name: "Thieves' Cant",
-      description:
-        "You know the secret language of rogues. You can communicate with other Rogues through seemingly innocent conversations, and you can decode most written Thieves' Cant.",
-    },
-    {
-      name: "Weapon Mastery",
-      description:
-        "You can use the Mastery property of two kinds of weapons. You may change your choices whenever you finish a Long Rest.",
-    },
-  ],
-  Sorcerer: [
-    {
-      name: "Innate Sorcery",
-      description:
-        "As a Bonus Action you can unleash the sorcerous power within for 1 minute. While active you gain Advantage on attack rolls of sorcerer spells and the saving throw DC of your spells increases by 1.",
-    },
-    {
-      name: "Spellcasting",
-      description:
-        "An innate talent for sorcery lets you cast spells. Charisma is your spellcasting ability. Unlike other casters you know a fixed number of spells, but can cast any of them with your spell slots.",
-    },
-  ],
-  Warlock: [
-    {
-      name: "Eldritch Invocations",
-      description:
-        "In your study of occult lore you have unearthed eldritch invocations — fragments of forbidden knowledge. You gain one invocation of your choice, such as Pact of the Tome, and learn more as you gain Warlock levels.",
-    },
-    {
-      name: "Pact Magic",
-      description:
-        "Your arcane research and your patron's power give you a small number of high-level spell slots that refresh on a Short Rest. Charisma is your spellcasting ability.",
-    },
-  ],
-  Wizard: [
-    {
-      name: "Arcane Recovery",
-      description:
-        "Once per Long Rest when you finish a Short Rest, you can recover expended spell slots with a combined level equal to or less than half your Wizard level (rounded up).",
-    },
-    {
-      name: "Spellcasting",
-      description:
-        "As a student of arcane magic you have a spellbook and can prepare spells from it each Long Rest. Intelligence is your spellcasting ability. You begin with six 1st-level spells in your book.",
-    },
-  ],
-};
-
-// ── Fighting Styles (Fighter level 1 choice) ─────────────────────────────────
+// ── Fighting Styles (Fighter level 1 choice; the Fighting Style feat category) ──
+// 2024 PHB Fighting Style feats. `srd` = in SRD 5.2.1; the rest are hidden outside development
+// (playable()). Dueling/Protection/Blind Fighting/... have no mechanics yet — wired per class later.
 
 export interface FightingStyle {
   name: string;
   description: string;
+  srd: boolean;
 }
 
 export const FIGHTING_STYLES: FightingStyle[] = [
   {
     name: "Archery",
+    srd: true,
     description:
       "You gain a +2 bonus to attack rolls you make with Ranged weapons.",
   },
   {
     name: "Defense",
+    srd: true,
     description:
       "While you are wearing Armor, you gain a +1 bonus to Armor Class.",
   },
   {
     name: "Dueling",
+    srd: false,
     description:
       "While you are wielding a Melee weapon in one hand and no other weapons, you gain a +2 bonus to damage rolls with that weapon.",
   },
   {
     name: "Great Weapon Fighting",
+    srd: true,
     description:
       "When you roll a 1 or 2 on a damage die for an attack you make with a Melee weapon that you are wielding with two hands, you can reroll the die and must use the new roll, even if the new roll is a 1 or a 2. The weapon must have the Two-Handed or Versatile property to gain this benefit.",
   },
   {
     name: "Protection",
+    srd: false,
     description:
       "When a creature you can see attacks a target other than you that is within 5 feet of you, you can take a Reaction to impose Disadvantage on the attack roll. You must be wielding a Shield.",
   },
   {
     name: "Two-Weapon Fighting",
+    srd: true,
     description:
       "When you engage in Two-Weapon Fighting, you can add your ability modifier to the damage of the second attack.",
   },
+  { name: "Blind Fighting", srd: false, description: "You have Blindsight with a range of 10 feet." },
+  { name: "Interception", srd: false, description: "When a creature you can see hits another creature within 5 feet of you, you can take a Reaction to reduce the damage by 1d10 + your Proficiency Bonus. You must be holding a Shield or a Simple or Martial weapon." },
+  { name: "Thrown Weapon Fighting", srd: false, description: "When you hit with a ranged attack using a weapon that has the Thrown property, you gain a +2 bonus to the damage roll, and you can draw the weapon as part of the attack." },
+  { name: "Unarmed Fighting", srd: false, description: "Your Unarmed Strikes deal 1d6 + Strength modifier Bludgeoning damage (1d8 if you have no weapon or Shield in hand), and at the start of each of your turns you can deal 1d4 Bludgeoning damage to one creature Grappled by you." },
 ];
 
 // ── Divine Order / Primal Order (Cleric / Druid level 1 choice) ──────────────
@@ -1359,24 +1181,19 @@ export const ORIGIN_FEAT_DETAILS: Record<string, BackgroundFeat> = {
 export { BACKGROUND_FEAT } from "shared";
 
 // ── Spell allowances at level 1 ───────────────────────────────────────────────
-// cantrips: max cantrips learnable; spells: max 1st-level spells learnable.
-// Classes not listed (Barbarian, Fighter, Monk, Rogue) have no spellcasting at level 1.
+// cantrips: cantrips known; spells: level 1 spells prepared (Wizard: spellbook) — read from the
+// 2024 class tables. Classes without Spellcasting at level 1 (Barbarian, Fighter, Monk, Rogue) aren't listed.
 export interface SpellAllowance {
   cantrips: number;
   spells: number;
   spellLevels: number[];
 }
 
-export const CLASS_SPELL_ALLOWANCE: Record<string, SpellAllowance> = {
-  Artificer: { cantrips: 2, spells: 2, spellLevels: [1] },
-  Bard: { cantrips: 2, spells: 4, spellLevels: [1] },
-  Cleric: { cantrips: 3, spells: 2, spellLevels: [1] },
-  Druid: { cantrips: 2, spells: 2, spellLevels: [1] },
-  Paladin: { cantrips: 0, spells: 2, spellLevels: [1] },
-  Ranger: { cantrips: 0, spells: 2, spellLevels: [1] },
-  Sorcerer: { cantrips: 4, spells: 2, spellLevels: [1] },
-  Warlock: { cantrips: 2, spells: 2, spellLevels: [1] },
-  Wizard: { cantrips: 3, spells: 6, spellLevels: [1] },
-};
+export const CLASS_SPELL_ALLOWANCE: Record<string, SpellAllowance> = Object.fromEntries(
+  Object.keys(CLASS_PROGRESSION).filter(isSpellcaster).map(cls => {
+    const { cantrips, spells } = spellPicks(cls, 0, 1);
+    return [cls, { cantrips, spells, spellLevels: [1] }];
+  }),
+);
 
 export { FEAT_SPELL_GRANTS } from "shared";

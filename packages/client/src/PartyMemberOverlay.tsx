@@ -4,6 +4,7 @@ import { API, mod } from './characterSheet/helpers.tsx';
 import { Button } from './components/Button/Button.tsx';
 import { STAT_NAMES } from './character-creation/srd.ts';
 import StoryboardOverlay from './StoryboardOverlay.tsx';
+import { ReadBackstoryButton } from './characterSheet/InfoTab.tsx';
 
 interface Props {
   characterId: string | null;
@@ -61,6 +62,7 @@ export default function PartyMemberOverlay({ characterId, campaignId, onClose }:
               Level {character.level ?? 1} {character.class} · {character.species} · {character.background}
             </p>
           </div>
+          <ReadBackstoryButton key={character.id} backstory={character.backstory} />
           {storyboard && (
             <Button variant="outline" onClick={() => setPlaying(true)}>▶ Play Backstory</Button>
           )}

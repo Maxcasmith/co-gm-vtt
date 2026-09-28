@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { spellSlotsForCharacter, hasOriginFeat, trySpendResource, resourceCurrent, magicInitiateKeyForSpell, invocationSpell, spellComponentBlocker, consumeSpellMaterial } from 'shared';
+import { spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, spellComponentBlocker, consumeSpellMaterial } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { io, campaignRoom, fightOf, playerSocketIds } from '../../state.ts';
 import { rollD20, keptDie } from '../dice.ts';
@@ -66,16 +66,18 @@ export async function trySpendHeroicInspiration(cid: string, characterId: string
 
 /**
  * The one gate every slot-spending cast goes through: V/S/M components (spellComponentBlocker),
- * then the slot, then burning a consumed material. Returns why the cast was refused, or null if
- * it went ahead. Only level-1 casts are gated today — cantrips (slotLevel 0) and any untracked tier
- * pass free, same as slots.
+ * then a slot of exactly `slotLevel` (at or above the spell's own level — upcasting), then burning
+ * a consumed material. Returns why the cast was refused, or null if it went ahead. Cantrips
+ * (slotLevel 0) pass free. Components are only checked for level-1 spells — SPELL_MATERIALS has
+ * no entries above that yet (see the Laterbase).
  */
 export async function trySpendSpellCast(cid: string, charId: string, char: Character, slotLevel: number, spellName: string): Promise<string | null> {
-  if (slotLevel !== 1) return null;
+  if (slotLevel <= 0) return null;
   const spell = findSpell(spellName);
-  const blocker = spell ? spellComponentBlocker(char, spell) : null;
+  if (spell && slotLevel < spell.level) return `${spellName} needs at least a level ${spell.level} slot`;
+  const blocker = spell?.level === 1 ? spellComponentBlocker(char, spell) : null;
   if (blocker) return blocker;
-  if (!(await trySpendSpellSlot(cid, charId, char, spellName))) return 'No spell slots left';
+  if (!(await trySpendSpellSlot(cid, charId, char, spellName, slotLevel))) return 'No spell slots left';
 
   const inventory = char.inventory ?? [];
   const next = consumeSpellMaterial(inventory, spellName);
@@ -87,29 +89,25 @@ export async function trySpendSpellCast(cid: string, charId: string, char: Chara
   return null;
 }
 
-// Only level-1 slots are tracked today (no spells-known growth past level 1 exists yet
-// either — see spellSlotsForCharacter).
-async function trySpendSpellSlot(cid: string, charId: string, char: Character, spellName: string): Promise<boolean> {
+async function trySpendSpellSlot(cid: string, charId: string, char: Character, spellName: string, slotLevel: number): Promise<boolean> {
   // Armor of Shadows / Pact of the Chain: cast at will, no slot (INVOCATION_SPELLS).
   if (invocationSpell(char, spellName)) return true;
 
-  // Magic Initiate's spell spends its own once-per-Long-Rest charge before any class slot; once
-  // that's gone it falls through to slots like any other known spell (2024 PHB). A non-caster
-  // (spellSlotsForCharacter 0) has no slots to fall through to, so it's blocked instead.
-  const miKey = magicInitiateKeyForSpell(char, spellName);
+  // Magic Initiate's spell (or a Mystic Arcanum) spends its own once-per-Long-Rest charge before
+  // any slot; once that's gone it falls through to slots like any other known spell (2024 PHB). A
+  // non-caster — or an Arcanum above every slot the Warlock has — has nothing to fall through to,
+  // so spendSpellSlot below blocks it.
+  const miKey = freeCastKeyForSpell(char, spellName);
   const nextResourceUses = miKey ? trySpendResource(char, miKey) : undefined;
   if (nextResourceUses) {
     await updateCharacter(cid, charId, c => ({ ...c, resourceUses: nextResourceUses }));
     io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: charId, resourceUses: nextResourceUses });
     return true;
   }
-  if (spellSlotsForCharacter(char) === 0) return false;
 
-  const current = char.currentSpellSlots1 ?? spellSlotsForCharacter(char);
-  if (current <= 0) return false;
-  const next = current - 1;
-  await updateCharacter(cid, charId, c => ({ ...c, currentSpellSlots1: next }));
-  io.to(campaignRoom(cid)).emit('combat:player:slots', { characterId: charId, currentSpellSlots1: next, maxSpellSlots1: char.maxSpellSlots1 ?? spellSlotsForCharacter(char) });
+  const spent = spendSpellSlot(char, slotLevel);
+  if (!spent) return false;
+  await updateCharacter(cid, charId, c => ({ ...c, ...spent }));
+  io.to(campaignRoom(cid)).emit('combat:player:slots', { characterId: charId, ...spent });
   return true;
 }
-

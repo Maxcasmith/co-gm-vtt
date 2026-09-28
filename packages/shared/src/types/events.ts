@@ -4,10 +4,12 @@ import type { Quest } from "./world.ts";
 import type { Weapon, Item } from "./items.ts";
 import type { Spell } from "./spells.ts";
 import type { Condition, ActiveCondition } from "./conditions.ts";
+import type { UnarmedMode } from "./grapple.ts";
 import type { Manoeuvre } from "./tactics.ts";
 import type { StoryboardQueuePayload } from "./storyboard.ts";
 import type { Goal, GoalTier } from "./goals.ts";
 import type { GroupColor, PartyGroups } from "./partyGroups.ts";
+import type { AudioFeature } from "./config.ts";
 import type { Character, CurrencyDenomination, StoredFamiliar } from "./character.ts";
 
 export type Player = string;
@@ -23,6 +25,8 @@ export interface ChatPayload {
   splitId?: string;
   /** With splitId: every track that saw this message (more than one when e.g. a merged fight spans tracks). */
   trackIds?: GroupColor[];
+  /** The audio feature that reads this line aloud. Unset on a DM line means dmNarration; unset elsewhere, silent. */
+  voiceAs?: AudioFeature;
 }
 
 /** DM chat text is stored and sent with its [[TAG:...]] effect tags intact, so the DM's next prompt
@@ -114,8 +118,8 @@ export interface RestResultBroadcast {
   hpGained?: number;
   currentHp?: number;
   maxHp?: number;
-  currentSpellSlots1?: number;
-  maxSpellSlots1?: number;
+  spellSlotsUsed?: number[];
+  pactSlotsUsed?: number;
   resourceUses?: Record<string, number>;
   worldEvents?: string;
 }
@@ -146,6 +150,7 @@ export interface ServerToClientEvents {
     /** Same split tagging as ChatPayload — set only while the party is split. */
     splitId?: string;
     trackIds?: GroupColor[];
+    voiceAs?: AudioFeature;
   }) => void;
   "dm:thinking": (active: boolean) => void;
   "storyboard:queue": (payload: StoryboardQueuePayload) => void;
@@ -235,8 +240,8 @@ export interface ServerToClientEvents {
   }) => void;
   "combat:player:slots": (data: {
     characterId: string;
-    currentSpellSlots1: number;
-    maxSpellSlots1: number;
+    spellSlotsUsed: number[];
+    pactSlotsUsed: number;
   }) => void;
   /** Pushed after any AbilityDef spend (combat:ability:use) — mirrors combat:player:slots but for the generic resource pool (Rage charges, Second Wind, ...) instead of spell slots. */
   "combat:player:featureResources": (data: {
@@ -430,7 +435,11 @@ export interface ClientToServerEvents {
     useLuckPoint?: boolean;
     /** Spend Heroic Inspiration for Advantage on this roll. */
     useInspiration?: boolean;
+    /** Unarmed Strike only — Grapple/Shove instead of damage (2024 PHB). */
+    unarmedMode?: UnarmedMode;
   }) => void;
+  /** The grappler lets go of a creature they're holding (free, no action). */
+  "combat:grapple:release": (payload: { grapplerId: string; targetId: string }) => void;
   "combat:spell:attack": (payload: {
     casterId: string;
     casterName: string;
@@ -472,19 +481,9 @@ export interface ClientToServerEvents {
     slot: "head" | "body" | "gloves" | "boots" | "mainHand" | "offHand";
     itemId: string | null;
   }) => void;
-  "consumable:heal": (payload: {
-    characterId: string;
-    characterName: string;
-    /** Dice formula for the amount healed — omit for Potion of Healing's default (2d4+4). */
-    healDice?: string;
-  }) => void;
   "consumable:used": (payload: { characterId: string; itemId: string }) => void;
   /** Drag an item into a container (`toContainerId`) or back out to the top-level inventory (null). */
   "character:inventory:move": (payload: { characterId: string; itemId: string; toContainerId: string | null }) => void;
-  /** Lockpick — a real DEX ("Thieves' Tools") check rolled server-side against the nearest locked door in range. Result arrives as chat messages, not a dedicated event (see resolveLockpickAttempt). */
-  "consumable:lockpick": (payload: { characterId: string; characterName: string }) => void;
-  /** Trap Disarm Kit — same convention as consumable:lockpick, rolled against the nearest discovered trap in range. */
-  "consumable:trapdisarm": (payload: { characterId: string; characterName: string }) => void;
   "character:tactics:update": (payload: { characterId: string; tactics: Manoeuvre[]; aiControlled: boolean }) => void;
   "combat:reaction:respond": (payload: {
     requestId: string;

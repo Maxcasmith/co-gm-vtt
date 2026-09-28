@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { Character } from "shared";
 import { characterClasses, RESOURCE_DEFS, resourceCurrent, resourceMax } from "shared";
-import { CLASS_FEATURES, SPECIES_FEATURES, BACKGROUND_FEAT, BACKGROUND_SKILLS, ORIGIN_FEAT_DETAILS, FIGHTING_STYLES, ELDRITCH_INVOCATIONS } from "../character-creation/srd.ts";
+import { featuresUpTo } from "../character-creation/classProgression.ts";
+import { FEATS } from "../character-creation/feats.ts";
+import { SPECIES_FEATURES, BACKGROUND_FEAT, BACKGROUND_SKILLS, ORIGIN_FEAT_DETAILS, FIGHTING_STYLES, ELDRITCH_INVOCATIONS } from "../character-creation/srd.ts";
 import { Button } from "../components/Button/Button.tsx";
 import { ActionCostDot } from "./helpers.tsx";
 import { PactWeaponModal, startFamiliarAttack } from "./PactActions.tsx";
@@ -14,17 +16,23 @@ function resolveFeature(character: Character, f: { name: string; description: st
   return style ? { name: `Fighting Style: ${style.name}`, description: style.description } : f;
 }
 
-// Matches a feature's display name to its RESOURCE_DEFS pool (Second Wind, Rage, Lucky, ...) so
-// the uses badge works for any owned resource without hardcoding per-feature.
-function resourceKeyForFeature(name: string): string | undefined {
-  return Object.values(RESOURCE_DEFS).find((def) => def.label === name)?.key;
+// Matches a feature's display name to the RESOURCE_DEFS pool this character owns under it (Second
+// Wind, Rage, Lucky, ...) — owned, because two classes can share a label (Channel Divinity).
+function resourceKeyForFeature(character: Character, name: string): string | undefined {
+  return Object.values(RESOURCE_DEFS).find((def) => def.label === name && resourceMax(character, def.key) > 0)?.key;
 }
 
 function FeatureUses({ character, name }: { character: Character; name: string }) {
-  const key = resourceKeyForFeature(name);
-  const max = key ? resourceMax(character, key) : 0;
-  if (!key || max <= 0) return null;
-  return <span className="sheet-feature-uses">{resourceCurrent(character, key)}/{max}</span>;
+  const key = resourceKeyForFeature(character, name);
+  if (!key) return null;
+  return <span className="sheet-feature-uses">{resourceCurrent(character, key)}/{resourceMax(character, key)}</span>;
+}
+
+/** Level-up picks recorded against a feature (Metamagic, Hunter's Prey, a second Fighting Style). */
+function FeatureChoices({ character, name }: { character: Character; name: string }) {
+  const picked = Object.entries(character.featureChoices ?? {}).filter(([key]) => key === name || key.startsWith(`${name} (`)).flatMap(([, v]) => v);
+  if (!picked.length) return null;
+  return <div className="sheet-feature-desc"><strong>Chosen:</strong> {[...new Set(picked)].join(", ")}</div>;
 }
 
 /**
@@ -47,20 +55,40 @@ export function FeaturesTab({ character, combatActive, canAction, canBonusAction
     : undefined;
   return (
     <>
-      {classes.map((c) => (CLASS_FEATURES[c.class] ?? []).length > 0 && (
+      {classes.map((c) => (
         <div key={c.class} className="sheet-feature-group">
-          <p className="sheet-feature-group-title">{c.class} Features</p>
-          {CLASS_FEATURES[c.class]!.map((raw) => {
+          <p className="sheet-feature-group-title">{c.subclass ? `${c.subclass} ${c.class}` : c.class} Features</p>
+          {featuresUpTo(c.class, c.level, c.subclass).map((raw) => {
             const f = resolveFeature(character, raw);
             return (
-              <div key={raw.name} className="sheet-feature">
-                <div className="sheet-feature-name">{f.name}<FeatureUses character={character} name={raw.name} /></div>
+              <div key={`${raw.level}:${raw.source}:${raw.name}`} className="sheet-feature">
+                <div className="sheet-feature-name">
+                  {f.name}
+                  <span className="sheet-feature-level"> · Level {raw.level}{raw.source !== c.class ? ` ${raw.source}` : ""}</span>
+                  <FeatureUses character={character} name={raw.name} />
+                </div>
                 <div className="sheet-feature-desc">{f.description}</div>
+                <FeatureChoices character={character} name={raw.name} />
               </div>
             );
           })}
         </div>
       ))}
+
+      {character.feats && character.feats.length > 0 && (
+        <div className="sheet-feature-group">
+          <p className="sheet-feature-group-title">Feats</p>
+          {character.feats.map((name, i) => {
+            const feat = FEATS.find(f => f.name === name) ?? FIGHTING_STYLES.find(s => s.name === name);
+            return (
+              <div key={`${name}:${i}`} className="sheet-feature">
+                <div className="sheet-feature-name">{name}</div>
+                {feat && <div className="sheet-feature-desc">{feat.description}</div>}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {invocations.length > 0 && (
         <div className="sheet-feature-group">

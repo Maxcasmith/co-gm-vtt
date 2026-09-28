@@ -1,8 +1,8 @@
 import type { Condition } from "./conditions.ts";
 
 /**
- * Gate kinds a Group's condition can check. `lastActionMissed`/`always` are step-sequencing
- * gates (see executionLoop.ts) rather than situational checks. `hpBelowPct`/`statusPresent`
+ * Gate kinds a Group's condition can check. `always` is an unconditional gate rather than a
+ * situational check. `hpBelowPct`/`statusPresent`
  * always check the group's resolved target (the same scope-chain "target" directive system
  * everything else uses, see Manoeuvre.defaultTarget) — checking your own HP/status means placing
  * a "Target: Self" directive in scope rather than a separate self/target toggle on the condition.
@@ -11,7 +11,6 @@ export type TacticCondition =
   | { kind: "hpBelowPct"; unit: "percent" | "hp"; amount: number }
   | { kind: "statusPresent"; status: Condition }
   | { kind: "inRange"; ft: number }
-  | { kind: "lastActionMissed" }
   | { kind: "always" };
 
 /** Which participant a "target" directive (or a "move" directive referencing one) resolves to — see combat/tactics/conditionEvaluator.ts's resolveTarget. */
@@ -30,7 +29,7 @@ export interface TargetRef {
  * its immediately preceding sibling moves toward/away from whatever that target resolves to,
  * instead of the default nearest enemy.
  */
-export type DirectiveKind = "move" | "attackWithWeapon" | "castSpell" | "target" | "dash" | "disengage" | "dodge" | "useConsumable";
+export type DirectiveKind = "move" | "attackWithWeapon" | "attackWithOffhand" | "castSpell" | "target" | "dash" | "disengage" | "dodge" | "useConsumable";
 
 /** A leaf action — fires when every enclosing Group's gate (see Group) currently holds. */
 export interface Directive {

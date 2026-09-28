@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRules, StoryboardQueuePayload, WorldMeta } from "shared";
-import { calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, spellSlotsForCharacter } from "shared";
+import { calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES } from "shared";
 import { on, dispatch } from "./events.ts";
 import { Button } from "./components/Button/Button.tsx";
 import { HIT_DICE } from "./character-creation/srd.ts";
+import { classLabel } from "./character-creation/classProgression.ts";
 import { API, modNum, profBonusForLevel } from "./characterSheet/helpers.tsx";
 import { AbilitiesTab } from "./characterSheet/AbilitiesTab.tsx";
 import { FeaturesTab } from "./characterSheet/FeaturesTab.tsx";
@@ -14,7 +15,8 @@ import { AITab } from "./characterSheet/AITab.tsx";
 import { InfoTab } from "./characterSheet/InfoTab.tsx";
 import { GoalsTab } from "./characterSheet/GoalsTab.tsx";
 import StoryboardOverlay from "./StoryboardOverlay.tsx";
-import { LevelUpScreen, bumpClass } from "./characterSheet/LevelUpScreen.tsx";
+import { LevelUpScreen } from "./characterSheet/LevelUpScreen.tsx";
+import type { applyLevelUp } from "./characterSheet/levelUp.ts";
 
 type SheetTab = "abilities" | "features" | "inventory" | "spells" | "ai" | "scores" | "info" | "goals";
 
@@ -23,8 +25,6 @@ interface Props {
   currentHp?: number;
   maxHp?: number;
   tempHp?: number;
-  currentSpellSlots1?: number;
-  maxSpellSlots1?: number;
   sessionActive: boolean;
   goals: Goal[];
 }
@@ -52,8 +52,6 @@ export default function CharacterSheetOverlay({
   currentHp,
   maxHp,
   tempHp,
-  currentSpellSlots1,
-  maxSpellSlots1,
   sessionActive,
   goals,
 }: Props) {
@@ -134,9 +132,6 @@ export default function CharacterSheetOverlay({
   const [currentClasses, setCurrentClasses] = useState<CharacterClassLevel[]>(() =>
     characterClasses(character),
   );
-  const [currentMaxSlots1, setCurrentMaxSlots1] = useState(
-    character.maxSpellSlots1 ?? spellSlotsForCharacter(character),
-  );
   useEffect(() => {
     setCurrentXp(character.xp ?? 0);
   }, [character.xp]);
@@ -152,41 +147,32 @@ export default function CharacterSheetOverlay({
   useEffect(() => {
     setCurrentClasses(characterClasses(character));
   }, [character.classes, character.class, character.level]);
-  useEffect(() => {
-    setCurrentMaxSlots1(character.maxSpellSlots1 ?? spellSlotsForCharacter(character));
-  }, [character.maxSpellSlots1, character.classes, character.class, character.level]);
 
-  async function handleLevelUp(chosenClass: string, hpGain: number) {
-    const newClasses = bumpClass(currentClasses, chosenClass);
+  async function handleLevelUp(hpGain: number, changes: ReturnType<typeof applyLevelUp>) {
+    const newClasses = changes.classes ?? currentClasses;
     const newLevel = newClasses.reduce((sum, c) => sum + c.level, 0);
     const newProf = profBonusForLevel(newLevel);
     const newMaxHp = currentMaxHp + hpGain;
-    const newMaxSlots1 = spellSlotsForCharacter({ ...character, classes: newClasses });
-    const newCurrentSlots1 = Math.max(
-      0,
-      (character.currentSpellSlots1 ?? currentMaxSlots1) + (newMaxSlots1 - currentMaxSlots1),
-    );
     setCurrentClasses(newClasses);
     setCurrentLevel(newLevel);
     setProfBonus(newProf);
     setCurrentMaxHp(newMaxHp);
-    setCurrentMaxSlots1(newMaxSlots1);
     await fetch(
       `${API}/api/campaigns/${character.campaignId}/party/${character.id}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          classes: newClasses,
+          ...changes,
           level: newLevel,
           proficiencyBonus: newProf,
           maxHp: newMaxHp,
           currentHp: (character.currentHp ?? newMaxHp - hpGain) + hpGain,
-          maxSpellSlots1: newMaxSlots1,
-          currentSpellSlots1: newCurrentSlots1,
         }),
       },
     );
+    // Spells, features and ability scores all come from the character — re-read it everywhere.
+    dispatch("vtt:character:refetch", {});
   }
 
   useEffect(() => {
@@ -231,11 +217,10 @@ export default function CharacterSheetOverlay({
         fromLevel={currentLevel}
         toLevel={currentLevel + 1}
         currentMaxHp={currentMaxHp}
-        currentMaxSlots1={currentMaxSlots1}
         conMod={conMod}
         levelUpHpMode={houseRules.levelUpHp}
-        onConfirm={(chosenClass, hpGain) => {
-          void handleLevelUp(chosenClass, hpGain);
+        onConfirm={(hpGain, changes) => {
+          void handleLevelUp(hpGain, changes);
           setLevelingUp(false);
         }}
         onClose={() => setLevelingUp(false)}
@@ -246,9 +231,6 @@ export default function CharacterSheetOverlay({
   const displayMax = maxHp ?? currentMaxHp;
   const displayCurrent = currentHp ?? character.currentHp ?? displayMax;
   const displayTempHp = tempHp ?? character.tempHp ?? 0;
-
-  const displayMaxSlots1 = maxSpellSlots1 ?? currentMaxSlots1;
-  const displayCurrentSlots1 = currentSpellSlots1 ?? character.currentSpellSlots1 ?? displayMaxSlots1;
 
   const acBreakdown = calcACBreakdown(character);
   const ac = acBreakdown.total;
@@ -280,10 +262,7 @@ export default function CharacterSheetOverlay({
           <div className="sheet-identity">
             <p className="sheet-name">{character.name}</p>
             <p className="sheet-subtitle">
-              {currentClasses.length > 1
-                ? currentClasses.map((c) => `${c.class} ${c.level}`).join(" / ")
-                : character.class}{" "}
-              · {character.species} · {character.background}
+              {classLabel({ ...character, classes: currentClasses })} · {character.species} · {character.background}
             </p>
           </div>
           <Button
@@ -423,14 +402,13 @@ export default function CharacterSheetOverlay({
           )}
           {tab === "spells" && (
             <SpellsTab
-              character={character}
+              // Local level-up state runs ahead of the prop until the next character fetch — slots derive from classes.
+              character={{ ...character, classes: currentClasses, level: currentLevel }}
               combatActive={combatActive}
               isMyTurn={isMyTurn}
               actionAvailable={actionAvailable}
               bonusActionAvailable={bonusActionAvailable}
               reactionAvailable={reactionAvailable}
-              maxSpellSlots1={displayMaxSlots1}
-              currentSpellSlots1={displayCurrentSlots1}
             />
           )}
         </div>

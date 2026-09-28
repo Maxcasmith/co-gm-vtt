@@ -75,7 +75,8 @@ Every level-1 spell has an override entry (even pure-narrative ones: `resolution
     anywhere in inventory incl. containers, else any focus if not hard-required.
 - **Server gate:** `trySpendSpellCast` (`api/src/combat/runtime/resources.ts`) — components →
   slot → burn material. Every slot-spending cast path calls it (5× combat.ts, Reaction/Retaliation
-  OfferHooks, `resolveSpellCast` in effects.ts). Gated on `slotLevel === 1`.
+  OfferHooks, `resolveSpellCast` in effects.ts). Components gated on `spell.level === 1`; the slot is
+  spent at any level.
 - **Client gate:** `componentBlockReason` → `castBlocked` (`client/.../spellCasting.ts`), used by
   both the sheet's Cast button and the combat hotbar (greyed + reason). Gated on `spell.level === 1`.
 - **Foci:** `itemCatalog.ts` (Orb/Wand/Crystal/Rod, Holy Symbol, Druidic Focus, Lute,
@@ -119,8 +120,7 @@ self-buffs/summons, autoHit/plain, save.
 - Fields used at level 1: `damageTypeOptions` (Absorb Elements, Chaos Bolt, Chromatic Orb → client
   picker), `appliesIf.creatureType` (Divine Smite vs Fiend/Undead), `gatedBySave` (Hail of Thorns,
   Thunderous Smite), `distance`.
-- **Scaling:** `spell-slot` tiers (`atLevel` 2–9) are authored for upcasting, but **only level-1
-  slots exist today** so upcast tiers are never hit yet. `ability-mod` for flat mod values
+- **Scaling:** `spell-slot` tiers (`atLevel` 2–9) are applied from the cast's `slotLevel` (upcasting). `ability-mod` for flat mod values
   (Heroism). Flat numbers use the `1d1+N` idiom (Armor of Agathys).
 - Splash: `splashRadiusFt` (Hail of Thorns, Ice Knife → `resolveSplashAoE`); `splashOnHit`
   (Green-Flame Blade, cantrip).
@@ -297,10 +297,12 @@ From `packages/api`:
 
 ## 8. Before level 2+ spells can work at all
 
-- **Slots:** only level-1 slots exist (`currentSpellSlots1`, `spellSlotsForCharacter`).
-  Server-side `trySpendSpellCast` returns early for any other `slotLevel`, so a higher-level cast
-  spends nothing; the client's `noSlotFor` only looks at the level-1 pool. Slot tracking per level + upcasting (`slotLevel` choice in the client) is a
-  prerequisite, and it's what makes the authored `spell-slot` scaling tiers matter.
-- **Components:** extend `SPELL_MATERIALS` and lift the level-1 gates (§3).
-- **Level-up:** no per-level spells-known growth yet (see Laterbase "Level-up grants no per-level
-  class/species features").
+- **Slots — done 2026-09-28.** Slots 1st-9th per the 2024 tables, Pact Magic as its own pool
+  (`spellSlotTable`/`spellSlotsLeft`/`spendSpellSlot`/`castableSlotLevels` in
+  `shared/types/character.ts`; used counts in `Character.spellSlotsUsed`/`pactSlotsUsed`).
+  `trySpendSpellCast` spends exactly the chosen `slotLevel` (pact slot first when levels match);
+  the client's upcast picker (`SpellOptions`) sends it, so `spell-slot` scaling tiers now apply.
+  Mystic Arcanum / Paladin's Smite style free casts: `freeCastKeyForSpell`.
+- **Components:** still level-1 spells only — extend `SPELL_MATERIALS` and lift the gates (§3). Logged in the Laterbase.
+- **Level-up — done 2026-09-28:** picks up to each class's Prepared column (`classProgression.ts`),
+  Mystic Arcanum, subclass always-prepared lists. Everything learned counts as prepared (Laterbase).

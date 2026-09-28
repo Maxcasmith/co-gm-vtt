@@ -1,23 +1,36 @@
-import { isWeapon, isArmor, moveInventoryItem, effectiveWeaponProfs, effectiveArmorTraining, characterLightRangeFt, isPactWeapon } from 'shared';
-import type { Manoeuvre } from 'shared';
+import { isConsumable, isWeapon, isArmor, moveInventoryItem, effectiveWeaponProfs, effectiveArmorTraining, characterLightRangeFt, isPactWeapon } from 'shared';
+import type { Item, Manoeuvre } from 'shared';
 import { getCharacter, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, playerSocketIds, fightOf } from '../state.ts';
 import { rollDice, calcMaxHp } from '../combat/dice.ts';
 import { setLightSourceFor } from '../combat/runtime/environment.ts';
 import { resolveLockpickAttempt, resolveTrapDisarmAttempt } from '../dungeon/runtime.ts';
 import type { JoinContext } from './context.ts';
+import { trySpendAction } from './combat.ts';
 
-// Mirrors InventoryTab's click-handler name match (client has no structured heal data to read —
-// Consumable.effect is free text) — kept in sync manually since there's no shared item-effects table.
+// Consumable.effect is free text and there's no shared item-effects table, so effects key off the
+// item name.
 const POTION_OF_HEALING_NAME = /potion of healing/i;
 const GOODBERRY_NAME = /goodberry/i;
+const LOCKPICK_NAME = /lockpick/i;
+const TRAP_DISARM_KIT_NAME = /trap disarm kit/i;
+
+/** Spends whatever the item itself says using it costs (Consumable.actionCost) — a no-op outside combat, see trySpendAction. Legacy items missing the field cost the action. */
+function spendItemCost(campaignId: string, characterId: string, item: Item): boolean {
+  return trySpendAction(campaignId, characterId, isConsumable(item) ? item.actionCost : 'action');
+}
+
+/** What a consumable heals when used, by name — resolvePlayerItemUse applies it, the tactics scorer (combat/tactics/scorer.ts) values it. */
+export function consumableHealDice(name: string): string | null {
+  return POTION_OF_HEALING_NAME.test(name) ? '2d4+4' : GOODBERRY_NAME.test(name) ? '1d1' : null;
+}
 
 /**
- * AI tactics' "Use Consumable" directive — the server-side equivalent of InventoryTab's click
- * handler (consume, then conditionally heal), collapsed into one call since a tactics step
- * doesn't have a UI event to dispatch two events from. No general effect system exists yet, so
- * anything other than Potion of Healing/Goodberry just gets consumed with no mechanical effect —
- * same as it would from a manual click today.
+ * The one path every consumable use goes through — InventoryTab's click (consumable:used), chat
+ * [[use_item]], narrated [[ITEM_USED]] (effects.ts) and AI tactics' "Use Consumable". Spends the
+ * item's own action cost, burns one unit, then applies its effect: heal (Potion of Healing,
+ * Goodberry) or a Lockpick / Trap Disarm Kit DEX check. No general effect system exists yet, so
+ * anything else is just consumed.
  */
 export async function resolvePlayerItemUse(
   campaignId: string, { characterId, characterName, itemId }: { characterId: string; characterName: string; itemId: string },
@@ -25,6 +38,7 @@ export async function resolvePlayerItemUse(
   const char = await getCharacter(campaignId, characterId);
   const item = char?.inventory?.find(i => i.id === itemId);
   if (!char || !item || char.deathState) return;
+  if (!spendItemCost(campaignId, characterId, item)) return;
 
   const quantity = item.quantity - 1;
   await updateCharacter(campaignId, characterId, c => ({
@@ -36,7 +50,7 @@ export async function resolvePlayerItemUse(
   const sid = playerSocketIds.get(characterId);
   if (sid) io.to(sid).emit('character:inventory:remove', { itemId, quantity: Math.max(0, quantity) });
 
-  const healDice = POTION_OF_HEALING_NAME.test(item.name) ? '2d4+4' : GOODBERRY_NAME.test(item.name) ? '1d1' : null;
+  const healDice = consumableHealDice(item.name);
   if (healDice) {
     const maxHp = calcMaxHp(char);
     const healAmount = rollDice(healDice);
@@ -53,6 +67,8 @@ export async function resolvePlayerItemUse(
     }
     io.to(campaignRoom(campaignId)).emit('consumable:heal:result', { characterId, characterName, healAmount, currentHp, maxHp });
   }
+  if (LOCKPICK_NAME.test(item.name)) await resolveLockpickAttempt(campaignId, characterId, characterName);
+  else if (TRAP_DISARM_KIT_NAME.test(item.name)) await resolveTrapDisarmAttempt(campaignId, characterId, characterName);
 }
 
 export function registerInventoryHandlers(ctx: JoinContext): void {
@@ -112,23 +128,11 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
     })();
   });
 
-  // Any consumable click burns one unit of the item, in and out of combat.
+  // Any consumable click, in and out of combat.
   socket.on('consumable:used', ({ characterId, itemId }: { characterId: string; itemId: string }) => {
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
-      const item = char?.inventory?.find(i => i.id === itemId);
-      if (!char || !item) return;
-
-      const quantity = item.quantity - 1;
-      await updateCharacter(campaignId, characterId, c => ({
-        ...c,
-        inventory: quantity > 0
-          ? (c.inventory ?? []).map(i => i.id === itemId ? { ...i, quantity } : i)
-          : (c.inventory ?? []).filter(i => i.id !== itemId),
-      }));
-
-      const sid = playerSocketIds.get(characterId);
-      if (sid) io.to(sid).emit('character:inventory:remove', { itemId, quantity: Math.max(0, quantity) });
+      if (char) await resolvePlayerItemUse(campaignId, { characterId, characterName: char.name, itemId });
     })();
   });
 
@@ -160,45 +164,5 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
       // Unlike tactics (private), aiControlled needs to reach every client so the party roster's pip/offline styling stays live.
       io.to(campaignRoom(campaignId)).emit('character:aiControlled:update', { characterId, aiControlled });
     })();
-  });
-
-  // Potion of Healing (2d4+4, the default) or any other flat-heal consumable (Goodberry's 1 HP,
-  // passed as healDice) — works in and out of combat. If combat is active, the encounter's
-  // live Participant.currentHp (what damage rolls actually read) must be healed too, or
-  // the next hit uses the stale pre-heal number.
-  socket.on('consumable:heal', ({ characterId, characterName, healDice }: { characterId: string; characterName: string; healDice?: string }) => {
-    void (async () => {
-      const char = await getCharacter(campaignId, characterId);
-      if (!char || char.deathState) return;
-
-      const maxHp = calcMaxHp(char);
-      const healAmount = rollDice(healDice ?? '2d4+4');
-      const currentHp = Math.min(maxHp, (char.currentHp ?? maxHp) + healAmount);
-
-      await updateCharacter(campaignId, characterId, c => ({ ...c, currentHp, maxHp }));
-
-      const participant = fightOf(campaignId, characterId)?.findParticipant(characterId);
-      if (participant) {
-        participant.maxHp = maxHp;
-        if (participant.heal(healAmount)) {
-          await updateCharacter(campaignId, characterId, c => ({ ...c, deathSaves: participant.deathSaves }));
-          const sid = playerSocketIds.get(characterId);
-          if (sid) io.to(sid).emit('character:reward:update', { characterId });
-        }
-      }
-
-      io.to(campaignRoom(campaignId)).emit('consumable:heal:result', { characterId, characterName, healAmount, currentHp, maxHp });
-    })();
-  });
-
-  // Lockpick / Trap Disarm Kit — same "consumable:used already burned the item, this just applies
-  // the effect" split as consumable:heal. Both roll a real DEX check (see resolveLockpickAttempt/
-  // resolveTrapDisarmAttempt in dungeon/runtime.ts) against the nearest matching target in range.
-  socket.on('consumable:lockpick', ({ characterId, characterName }: { characterId: string; characterName: string }) => {
-    void resolveLockpickAttempt(campaignId, characterId, characterName);
-  });
-
-  socket.on('consumable:trapdisarm', ({ characterId, characterName }: { characterId: string; characterName: string }) => {
-    void resolveTrapDisarmAttempt(campaignId, characterId, characterName);
   });
 }

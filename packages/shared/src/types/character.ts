@@ -39,6 +39,8 @@ export const SKILL_ABILITY: Record<string, AbilityKey> = {
 export interface CharacterClassLevel {
   class: string;
   level: number;
+  /** Subclass picked at that class's subclass level (usually 3) — see SUBCLASSES (client classProgression.ts). */
+  subclass?: string | undefined;
 }
 
 export interface Character {
@@ -89,14 +91,17 @@ export interface Character {
   damageResistances?: string[];
   damageVulnerabilities?: string[];
   damageImmunities?: string[];
-  maxSpellSlots1?: number;
-  currentSpellSlots1?: number;
+  /** Spent spell slots per slot level — index 0 is 1st level. Max is derived (spellSlotTable), never stored; a missing entry reads as nothing spent. */
+  spellSlotsUsed?: number[] | undefined;
+  /** Spent Warlock Pact Magic slots — a pool separate from spellSlotsUsed, all at spellSlotTable's pact.level. */
+  pactSlotsUsed?: number | undefined;
   hitDiceUsed?: number;
   /** Per-feature limited-use pools (Rage, Second Wind, Bardic Inspiration, ...) — see RESOURCE_DEFS. Keyed entries missing here default to full (resourceCurrent). */
   resourceUses?: Record<string, number> | undefined;
   /** Gained from Musician's performance (or a DM award) — spend it to give a just-rolled d20 Test Advantage, same mechanical effect as rerolling and taking the higher result. Granting always overwrites, never stacks (RAW). */
   heroicInspiration?: boolean;
-  spells?: string[]; // learned spell names
+  /** Prepared spells (and cantrips) — every spell a character knows is prepared until a preparation system exists (see the Laterbase). */
+  spells?: string[];
   spellSources?: Record<string, string>; // spell name → source label (class name or feat/species name), also picks which Magic Initiate charge a cast spends (magicInitiateKeyForSpell)
   /** Origin feat picked at creation (e.g. 'Magic Initiate (Cleric)') — drives FEAT_SPELL_GRANTS below. */
   speciesOriginFeat?: string;
@@ -104,6 +109,10 @@ export interface Character {
   fightingStyle?: string;
   /** Divine Order (Cleric) or Primal Order (Druid) pick at creation — e.g. 'Protector', 'Thaumaturge', 'Magician', 'Warden'. See effectiveWeaponProfs/effectiveArmorTraining. */
   classOrder?: string;
+  /** General / Fighting Style / Epic Boon feats taken at level-up, in the order taken — "Ability Score Improvement" can repeat. The score changes themselves are applied straight to `stats`. See FEATS (client feats.ts). */
+  feats?: string[];
+  /** Level-up picks with no mechanical field of their own yet (Metamagic, a second Fighting Style, Hunter's Prey, ...), keyed by the feature's choice key — see classProgression.ts. */
+  featureChoices?: Record<string, string[]>;
   /** Eldritch Invocations picked at creation (Warlock's level 1 choice, choose 1 in 2024). See ELDRITCH_INVOCATIONS (client srd.ts) for where each is wired. */
   invocations?: string[];
   /** Familiars this character has summoned before (Find Familiar modal's "stored familiars") — upserted by name on every summon. `form` is a PACT_FAMILIAR_FORMS key, or unset for the default Familiar. */
@@ -183,6 +192,23 @@ export function monkMartialArtsActive(character: Pick<Character, "class" | "leve
   return equippedWeapons.every(isMonkWeapon);
 }
 
+/**
+ * The bonus-action attack a character's off hand offers, if any — the same hand-slot rules
+ * CombatDock renders: a Two-Weapon Fighting off-hand weapon (both hands hold a weapon, neither
+ * two-handed; `isOffhand` so it loses the ability-mod damage bonus without the fighting style),
+ * or a Monk's Martial Arts Bonus Unarmed Strike when the off hand is empty (keeps its mod).
+ */
+export function offhandAttackFor(character: Character): { weapon: Weapon; isOffhand: boolean } | undefined {
+  const inv = character.inventory ?? [];
+  const mainItem = inv.find(i => i.id === character.equipment?.mainHand);
+  const offItem = inv.find(i => i.id === character.equipment?.offHand);
+  const main = mainItem && isWeapon(mainItem) ? mainItem : undefined;
+  const off = offItem && isWeapon(offItem) && offItem.id !== main?.id ? offItem : undefined;
+  if (main && off && !main.twoHanded && !off.twoHanded) return { weapon: off, isOffhand: true };
+  if (!offItem && monkMartialArtsActive(character)) return { weapon: unarmedStrikeFor(character), isOffhand: false };
+  return undefined;
+}
+
 /** Martial Arts die by Monk level (2024 PHB Monk Features table). */
 export function martialArtsDie(monkLvl: number): string {
   if (monkLvl >= 17) return "1d12";
@@ -191,57 +217,94 @@ export function martialArtsDie(monkLvl: number): string {
   return "1d6";
 }
 
-// Multiclass Spell Slots table (2014/2024 PHB), 1st-level-slot column only — this app tracks no
-// slot beyond 1st level for anyone, single- or multiclass, so the rest of the table's columns
-// (2nd-9th level slots) are irrelevant here. A single full caster's own level-1 slot count
-// follows this exact same progression, so it doubles as the single-class case.
-function level1SlotsForCasterLevel(casterLevel: number): number {
-  if (casterLevel <= 0) return 0;
-  if (casterLevel === 1) return 2;
-  if (casterLevel === 2) return 3;
-  return 4; // caps at 4 from caster level 3 onward, permanently
+/** The character's level in one class, or 0 if they have none — what every per-class table (features, resources, Pact Magic) reads, never total level. */
+export function classLevel(character: Pick<Character, "class" | "level" | "classes">, className: string): number {
+  return characterClasses(character).find(c => c.class === className)?.level ?? 0;
 }
 
-// Each class's contribution to combined multiclass caster level, per the 2024 (5.5e) Multiclass
-// Spellcaster rule: full casters (Bard/Cleric/Druid/Sorcerer/Wizard) add their whole level;
-// half casters (Paladin/Ranger/Artificer) add half rounded UP — the 2024 revision moved
-// Paladin/Ranger Spellcasting to a level-1 feature (2014 had it at level 2, rounded down), so all
-// three half casters now share the same round-up formula. Warlock never contributes — Pact Magic
-// is an entirely separate pool (see warlockSlotsForLevel). Eldritch Knight/Arcane Trickster
-// third-caster subclasses would add a third of their Fighter/Rogue level, but this app tracks no
-// subclasses, so Fighter/Rogue always contribute 0 here regardless of what a player might
-// narratively be playing.
+// 2024 PHB Spell Slots per Spell Level, indexed by caster level (row 0 unused). A single full
+// caster reads their own level; everyone else reads the combined multiclass caster level below.
+const FULL_CASTER_SLOTS: number[][] = [
+  [],
+  [2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2],
+  [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1, 1], [4, 3, 3, 3, 3, 1, 1, 1, 1], [4, 3, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 3, 2, 2, 1, 1],
+];
+
+// Each class's contribution to the 2024 Multiclass Spellcaster caster level: full casters their
+// whole level, half casters (Paladin/Ranger/Artificer — Spellcasting at level 1 in 2024) half
+// rounded UP. A lone half caster's own table is exactly the full table at ceil(level / 2), so the
+// same sum covers the single-class case too. Warlock adds nothing — Pact Magic is its own pool.
+// Eldritch Knight/Arcane Trickster (third casters) aren't SRD subclasses, so they're not here.
 function casterLevelContribution(className: string, level: number): number {
   if (className === "Warlock") return 0;
   if (className === "Paladin" || className === "Ranger" || className === "Artificer") return Math.ceil(level / 2);
   return className in CLASS_SPELLCASTING_ABILITY ? level : 0;
 }
 
-// Pact Magic (Warlock's own level, not combined caster level) — count only; this app doesn't
-// track which spell level those slots actually are (2nd from Warlock level 3, up to 5th from
-// level 9), same simplification as everywhere else that treats "spell slots" as one flat count.
-function warlockSlotsForLevel(level: number): number {
-  if (level <= 0) return 0;
-  if (level === 1) return 1;
-  if (level <= 10) return 2;
-  if (level <= 16) return 3;
-  return 4;
+/** 2024 PHB Warlock Pact Magic: slot count and the one level they're all cast at, off the Warlock's own level. */
+function pactMagicSlots(warlockLevel: number): { count: number; level: number } | undefined {
+  if (warlockLevel <= 0) return undefined;
+  const count = warlockLevel >= 17 ? 4 : warlockLevel >= 11 ? 3 : warlockLevel >= 2 ? 2 : 1;
+  return { count, level: Math.min(5, Math.ceil(warlockLevel / 2)) };
+}
+
+export interface SpellSlotTable {
+  /** Max slots per slot level, index 0 = 1st level; always 9 long (zeros past the top). */
+  slots: number[];
+  pact?: { count: number; level: number } | undefined;
+}
+
+/** Max spell slots for the whole character, 2024 multiclass rules applied — the two pools stay separate. */
+export function spellSlotTable(character: Pick<Character, "class" | "level" | "classes">): SpellSlotTable {
+  const classes = characterClasses(character);
+  const casterLevel = Math.min(20, classes.reduce((sum, c) => sum + casterLevelContribution(c.class, c.level), 0));
+  const row = FULL_CASTER_SLOTS[casterLevel] ?? [];
+  return {
+    slots: Array.from({ length: 9 }, (_, i) => row[i] ?? 0),
+    pact: pactMagicSlots(classLevel(character, "Warlock")),
+  };
+}
+
+/** Slots left per slot level (index 0 = 1st) and pact slots left — max minus what's spent, never negative. */
+export function spellSlotsLeft(character: Pick<Character, "class" | "level" | "classes" | "spellSlotsUsed" | "pactSlotsUsed">): { slots: number[]; pact: number } {
+  const table = spellSlotTable(character);
+  return {
+    slots: table.slots.map((max, i) => Math.max(0, max - (character.spellSlotsUsed?.[i] ?? 0))),
+    pact: Math.max(0, (table.pact?.count ?? 0) - (character.pactSlotsUsed ?? 0)),
+  };
+}
+
+/** Whether the character has any spell slot or pact slot at all (spent or not). */
+export function hasSpellSlots(character: Pick<Character, "class" | "level" | "classes">): boolean {
+  const table = spellSlotTable(character);
+  return table.slots.some(n => n > 0) || !!table.pact;
+}
+
+/** Slot levels (1-9) this character could cast a spell of `spellLevel` with right now — regular slots at or above it, plus the pact level if a pact slot is free. */
+export function castableSlotLevels(character: Pick<Character, "class" | "level" | "classes" | "spellSlotsUsed" | "pactSlotsUsed">, spellLevel: number): number[] {
+  const left = spellSlotsLeft(character);
+  const pact = spellSlotTable(character).pact;
+  const levels = new Set<number>();
+  left.slots.forEach((n, i) => { if (n > 0 && i + 1 >= spellLevel) levels.add(i + 1); });
+  if (pact && left.pact > 0 && pact.level >= spellLevel) levels.add(pact.level);
+  return [...levels].sort((a, b) => a - b);
 }
 
 /**
- * Max level-1 spell slots for the whole character, real multiclass accumulation rules applied:
- * each non-Warlock caster class's level is converted to its caster-level contribution and summed,
- * then run through the same table a single full caster's own level already used. Warlock's Pact
- * Magic is computed separately off the Warlock's own level and added on top — RAW keeps the two
- * pools entirely separate, but this app has only one `maxSpellSlots1` field to put a count in
- * (true of a single-class Warlock/Wizard already, this just carries the same simplification into
- * multiclass rather than introducing a new one).
+ * Spends one slot of exactly `slotLevel` — a free pact slot first when it's at that level (it
+ * refreshes on a Short Rest, so it's the cheaper one to burn). Returns the next used-counts, or
+ * undefined if no slot of that level is free.
  */
-export function spellSlotsForCharacter(character: Pick<Character, "class" | "level" | "classes">): number {
-  const classes = characterClasses(character);
-  const casterLevel = classes.reduce((sum, c) => sum + casterLevelContribution(c.class, c.level), 0);
-  const warlockLevel = classes.find(c => c.class === "Warlock")?.level ?? 0;
-  return level1SlotsForCasterLevel(casterLevel) + warlockSlotsForLevel(warlockLevel);
+export function spendSpellSlot(character: Pick<Character, "class" | "level" | "classes" | "spellSlotsUsed" | "pactSlotsUsed">, slotLevel: number): { spellSlotsUsed: number[]; pactSlotsUsed: number } | undefined {
+  const left = spellSlotsLeft(character);
+  const pact = spellSlotTable(character).pact;
+  const used = Array.from({ length: 9 }, (_, i) => character.spellSlotsUsed?.[i] ?? 0);
+  const pactUsed = character.pactSlotsUsed ?? 0;
+  if (pact?.level === slotLevel && left.pact > 0) return { spellSlotsUsed: used, pactSlotsUsed: pactUsed + 1 };
+  if ((left.slots[slotLevel - 1] ?? 0) <= 0) return undefined;
+  used[slotLevel - 1]! += 1;
+  return { spellSlotsUsed: used, pactSlotsUsed: pactUsed };
 }
 
 /**
@@ -629,102 +692,133 @@ export function characterLightRangeFt(character: Character): number {
  * generic resource this app was missing versus the one-off spell-slot/hit-dice counters above.
  * `max` is a formula, not a stored number, so it never drifts out of sync with level/stats.
  */
+type RegainAmount = "full" | number;
+
 export interface ResourceDef {
   key: string;
   label: string;
   /** Owning class — resourceMax/applyResourceRestRegain only grant this pool to a matching character. Omit for a feat-gated pool (see featGate). */
   class?: string;
+  /** Class level the pool arrives at (Action Surge at Fighter 2) — unset means level 1. Only read with `class`. */
+  minLevel?: number;
+  /** Subclass of `class` that grants the pool (Open Hand's Wholeness of Body). Only read with `class`. */
+  subclass?: string;
   /** Origin feat that grants this pool instead of a class (e.g. Lucky, Musician) — checked via hasOriginFeat. */
   featGate?: string;
   /** Species that grants this pool instead of a class or feat (Breath Weapon, Healing Hands, ...). */
   speciesGate?: string;
   max: (character: Character) => number;
-  /** Amount regained on finishing that rest type; 'full' tops off to max. Omit a rest type if the feature doesn't regain on it (e.g. most features don't regain on a short rest). */
-  regain: { short?: "full" | number; long?: "full" | number };
+  /** Amount regained on finishing that rest type; 'full' tops off to max. Omit a rest type if the feature doesn't regain on it. A function when it changes with level (Bardic Inspiration's Font of Inspiration). */
+  regain: { short?: RegainAmount | ((character: Character) => RegainAmount | undefined); long?: RegainAmount };
 }
 
-/** Populated per-feature as each is wired up (see build audit) — empty is a valid, fully-functional state. */
+/** Ability modifier, minimum 1 — the "a number of times equal to your X modifier (minimum of once)" pool size. */
+const modUses = (character: Character, ability: AbilityKey) => Math.max(1, statMod(character.stats[ability]));
+
+/** Every per-class pool reads that class's own level, never total level (multiclass). */
 export const RESOURCE_DEFS: Record<string, ResourceDef> = {
-  // 2024 PHB: 2 uses at level 1, +1 at 5/11/17. Regains 1 on a Short Rest, all on a Long Rest.
-  secondWind: {
-    key: "secondWind",
-    label: "Second Wind",
-    class: "Fighter",
-    max: character => {
-      const level = character.level ?? 1;
-      return 2 + (level >= 17 ? 3 : level >= 11 ? 2 : level >= 5 ? 1 : 0);
-    },
+  // ── Barbarian ──
+  // 2024 PHB Rage: 2 (1-2), 3 (3-5), 4 (6-11), 5 (12-16), 6 (17-20). Regains one on a Short Rest, all on a Long Rest.
+  rage: {
+    key: "rage", label: "Rage", class: "Barbarian",
+    max: c => { const l = classLevel(c, "Barbarian"); return l >= 17 ? 6 : l >= 12 ? 5 : l >= 6 ? 4 : l >= 3 ? 3 : 2; },
     regain: { short: 1, long: "full" },
   },
-  // 2024 PHB Barbarian Rage uses table: 2 (1-2), 3 (3-5), 4 (6-11), 5 (12-16), 6 (17-19),
-  // Unlimited at 20 — capped here rather than modeled as Infinity, since nothing in this app
-  // reaches level 20 yet.
-  // No Short Rest regain — Rage only comes back on a Long Rest.
-  rage: {
-    key: "rage",
-    label: "Rage",
-    class: "Barbarian",
-    max: character => {
-      const level = character.level ?? 1;
-      if (level >= 17) return 6;
-      if (level >= 12) return 5;
-      if (level >= 6) return 4;
-      if (level >= 3) return 3;
-      return 2;
-    },
-    regain: { long: "full" },
-  },
-  // 2024 PHB: uses equal to proficiency bonus, all regained on a Long Rest only.
-  innateSorcery: {
-    key: "innateSorcery",
-    label: "Innate Sorcery",
-    class: "Sorcerer",
-    max: character => character.proficiencyBonus ?? 2,
-    regain: { long: "full" },
-  },
-  // 2024 PHB Ranger: 2 free Hunter's Mark casts, both regained on a Long Rest only.
-  favoredEnemy: {
-    key: "favoredEnemy",
-    label: "Favored Enemy",
-    class: "Ranger",
-    max: () => 2,
-    regain: { long: "full" },
-  },
-  // 2024 PHB Bard: uses equal to proficiency bonus, all regained on a Long Rest only.
+  intimidatingPresence: { key: "intimidatingPresence", label: "Intimidating Presence", class: "Barbarian", subclass: "Path of the Berserker", minLevel: 14, max: () => 1, regain: { long: "full" } },
+  // ── Bard ──
+  // 2024 PHB: Charisma modifier (min 1) uses. Font of Inspiration (Bard 5) adds a full Short Rest regain.
   bardicInspiration: {
-    key: "bardicInspiration",
-    label: "Bardic Inspiration",
-    class: "Bard",
-    max: character => character.proficiencyBonus ?? 2,
+    key: "bardicInspiration", label: "Bardic Inspiration", class: "Bard",
+    max: c => modUses(c, "cha"),
+    regain: { short: c => (classLevel(c, "Bard") >= 5 ? "full" : undefined), long: "full" },
+  },
+  // ── Cleric ──
+  // 2024 PHB Channel Divinity: 2 (2-5), 3 (6-17), 4 (18-20). Regains one on a Short Rest, all on a Long Rest.
+  channelDivinityCleric: {
+    key: "channelDivinityCleric", label: "Channel Divinity", class: "Cleric", minLevel: 2,
+    max: c => { const l = classLevel(c, "Cleric"); return l >= 18 ? 4 : l >= 6 ? 3 : 2; },
+    regain: { short: 1, long: "full" },
+  },
+  divineIntervention: { key: "divineIntervention", label: "Divine Intervention", class: "Cleric", minLevel: 10, max: () => 1, regain: { long: "full" } },
+  // ── Druid ──
+  // 2024 PHB Wild Shape: 2 (2-5), 3 (6-16), 4 (17-20). Regains one on a Short Rest, all on a Long Rest.
+  wildShape: {
+    key: "wildShape", label: "Wild Shape", class: "Druid", minLevel: 2,
+    max: c => { const l = classLevel(c, "Druid"); return l >= 17 ? 4 : l >= 6 ? 3 : 2; },
+    regain: { short: 1, long: "full" },
+  },
+  naturalRecovery: { key: "naturalRecovery", label: "Natural Recovery", class: "Druid", subclass: "Circle of the Land", minLevel: 6, max: () => 1, regain: { long: "full" } },
+  // ── Fighter ──
+  // 2024 PHB Second Wind: 2 (1-3), 3 (4-9), 4 (10-20). Regains one on a Short Rest, all on a Long Rest.
+  secondWind: {
+    key: "secondWind", label: "Second Wind", class: "Fighter",
+    max: c => { const l = classLevel(c, "Fighter"); return l >= 10 ? 4 : l >= 4 ? 3 : 2; },
+    regain: { short: 1, long: "full" },
+  },
+  actionSurge: {
+    key: "actionSurge", label: "Action Surge", class: "Fighter", minLevel: 2,
+    max: c => (classLevel(c, "Fighter") >= 17 ? 2 : 1),
+    regain: { short: "full", long: "full" },
+  },
+  indomitable: {
+    key: "indomitable", label: "Indomitable", class: "Fighter", minLevel: 9,
+    max: c => { const l = classLevel(c, "Fighter"); return l >= 17 ? 3 : l >= 13 ? 2 : 1; },
     regain: { long: "full" },
   },
-  // 2024 PHB Artificer: uses equal to Intelligence modifier (minimum 1), all regained on a Long Rest only.
-  tinkersMagic: {
-    key: "tinkersMagic",
-    label: "Tinker's Magic",
-    class: "Artificer",
-    max: character => Math.max(1, statMod(character.stats.int)),
+  // ── Monk ──
+  // 2024 PHB Monk's Focus: Focus Points equal to Monk level from 2, all back on a Short or Long Rest.
+  focusPoints: { key: "focusPoints", label: "Focus Points", class: "Monk", minLevel: 2, max: c => classLevel(c, "Monk"), regain: { short: "full", long: "full" } },
+  uncannyMetabolism: { key: "uncannyMetabolism", label: "Uncanny Metabolism", class: "Monk", minLevel: 2, max: () => 1, regain: { long: "full" } },
+  wholenessOfBody: { key: "wholenessOfBody", label: "Wholeness of Body", class: "Monk", subclass: "Warrior of the Open Hand", minLevel: 6, max: c => modUses(c, "wis"), regain: { long: "full" } },
+  // ── Paladin ──
+  // 2024 PHB: pool of 5 HP per Paladin level, spent in any amount up to what remains. Long Rest only.
+  layOnHands: { key: "layOnHands", label: "Lay on Hands", class: "Paladin", max: c => 5 * classLevel(c, "Paladin"), regain: { long: "full" } },
+  // 2024 PHB Paladin Channel Divinity: 2 (3-10), 3 (11-20). Regains one on a Short Rest, all on a Long Rest.
+  channelDivinityPaladin: {
+    key: "channelDivinityPaladin", label: "Channel Divinity", class: "Paladin", minLevel: 3,
+    max: c => (classLevel(c, "Paladin") >= 11 ? 3 : 2),
+    regain: { short: 1, long: "full" },
+  },
+  // Paladin's Smite (2): a free Divine Smite once per Long Rest — its spellSources label is this pool's label.
+  paladinsSmite: { key: "paladinsSmite", label: "Paladin's Smite", class: "Paladin", minLevel: 2, max: () => 1, regain: { long: "full" } },
+  holyNimbus: { key: "holyNimbus", label: "Holy Nimbus", class: "Paladin", subclass: "Oath of Devotion", minLevel: 20, max: () => 1, regain: { long: "full" } },
+  faithfulSteed: { key: "faithfulSteed", label: "Faithful Steed", class: "Paladin", minLevel: 5, max: () => 1, regain: { long: "full" } },
+  // ── Ranger ──
+  // 2024 PHB Favored Enemy (free Hunter's Mark casts): 2 (1-4), 3 (5-8), 4 (9-12), 5 (13-16), 6 (17-20). Long Rest only.
+  favoredEnemy: {
+    key: "favoredEnemy", label: "Favored Enemy", class: "Ranger",
+    max: c => 2 + Math.floor((classLevel(c, "Ranger") - 1) / 4),
     regain: { long: "full" },
   },
-  // 2024 PHB Paladin: pool of 5 HP per Paladin level, spent in any amount up to what remains.
-  // No Short Rest regain — only a Long Rest tops it back up.
-  layOnHands: {
-    key: "layOnHands",
-    label: "Lay on Hands",
-    class: "Paladin",
-    max: character => 5 * (character.level ?? 1),
-    regain: { long: "full" },
-  },
+  tireless: { key: "tireless", label: "Tireless", class: "Ranger", minLevel: 10, max: c => modUses(c, "wis"), regain: { long: "full" } },
+  naturesVeil: { key: "naturesVeil", label: "Nature's Veil", class: "Ranger", minLevel: 14, max: c => modUses(c, "wis"), regain: { long: "full" } },
+  // ── Rogue ──
+  strokeOfLuck: { key: "strokeOfLuck", label: "Stroke of Luck", class: "Rogue", minLevel: 20, max: () => 1, regain: { short: "full", long: "full" } },
+  // ── Sorcerer ──
+  // 2024 PHB Innate Sorcery: twice per Long Rest.
+  innateSorcery: { key: "innateSorcery", label: "Innate Sorcery", class: "Sorcerer", max: () => 2, regain: { long: "full" } },
+  // 2024 PHB Font of Magic: Sorcery Points equal to Sorcerer level from 2. Long Rest only.
+  sorceryPoints: { key: "sorceryPoints", label: "Sorcery Points", class: "Sorcerer", minLevel: 2, max: c => classLevel(c, "Sorcerer"), regain: { long: "full" } },
+  sorcerousRestoration: { key: "sorcerousRestoration", label: "Sorcerous Restoration", class: "Sorcerer", minLevel: 5, max: () => 1, regain: { long: "full" } },
+  dragonWings: { key: "dragonWings", label: "Dragon Wings", class: "Sorcerer", subclass: "Draconic Sorcery", minLevel: 14, max: () => 1, regain: { long: "full" } },
+  // ── Warlock ──
+  magicalCunning: { key: "magicalCunning", label: "Magical Cunning", class: "Warlock", minLevel: 2, max: () => 1, regain: { long: "full" } },
+  contactPatron: { key: "contactPatron", label: "Contact Patron", class: "Warlock", minLevel: 9, max: () => 1, regain: { long: "full" } },
+  // 2024 PHB Mystic Arcanum: one spell of each level, cast once per Long Rest without a slot.
+  mysticArcanum6: { key: "mysticArcanum6", label: "Mystic Arcanum (6th)", class: "Warlock", minLevel: 11, max: () => 1, regain: { long: "full" } },
+  mysticArcanum7: { key: "mysticArcanum7", label: "Mystic Arcanum (7th)", class: "Warlock", minLevel: 13, max: () => 1, regain: { long: "full" } },
+  mysticArcanum8: { key: "mysticArcanum8", label: "Mystic Arcanum (8th)", class: "Warlock", minLevel: 15, max: () => 1, regain: { long: "full" } },
+  mysticArcanum9: { key: "mysticArcanum9", label: "Mystic Arcanum (9th)", class: "Warlock", minLevel: 17, max: () => 1, regain: { long: "full" } },
+  darkOnesOwnLuck: { key: "darkOnesOwnLuck", label: "Dark One's Own Luck", class: "Warlock", subclass: "Fiend Patron", minLevel: 6, max: c => modUses(c, "cha"), regain: { long: "full" } },
+  hurlThroughHell: { key: "hurlThroughHell", label: "Hurl Through Hell", class: "Warlock", subclass: "Fiend Patron", minLevel: 14, max: () => 1, regain: { long: "full" } },
+  // ── Artificer / Wizard ──
+  // 2024 Artificer: Intelligence modifier (minimum 1) uses, Long Rest only.
+  flashOfGenius: { key: "flashOfGenius", label: "Flash of Genius", class: "Artificer", minLevel: 7, max: c => modUses(c, "int"), regain: { long: "full" } },
+  tinkersMagic: { key: "tinkersMagic", label: "Tinker's Magic", class: "Artificer", max: c => modUses(c, "int"), regain: { long: "full" } },
   // 2024 PHB Wizard: usable once per Long Rest, but only by finishing a Short Rest — see
-  // applyShortRest (rest.ts), which is the only place this ever gets spent. max:1 rather than a
-  // boolean so it reads through the same resourceCurrent/resourceMax plumbing as every other pool.
-  arcaneRecovery: {
-    key: "arcaneRecovery",
-    label: "Arcane Recovery",
-    class: "Wizard",
-    max: () => 1,
-    regain: { long: "full" },
-  },
+  // applyShortRest (rest.ts), the only place it's spent. max:1 rather than a boolean so it reads
+  // through the same resourceCurrent/resourceMax plumbing as every other pool.
+  arcaneRecovery: { key: "arcaneRecovery", label: "Arcane Recovery", class: "Wizard", max: () => 1, regain: { long: "full" } },
   // Origin feat Lucky: uses equal to proficiency bonus, spent on a d20 Test for Advantage or on
   // an incoming attack roll for Disadvantage. All regained on a Long Rest only.
   luckPoints: {
@@ -783,11 +877,25 @@ export function magicInitiateResourceKey(character: Pick<Character, "background"
 export function magicInitiateKeyForSpell(character: Character, spellName: string): string | undefined {
   const source = character.spellSources?.[spellName];
   if (source) return source in FEAT_SPELL_GRANTS ? Object.values(RESOURCE_DEFS).find(d => d.featGate === source)?.key : undefined;
-  return spellSlotsForCharacter(character) === 0 ? magicInitiateResourceKey(character) : undefined;
+  return !hasSpellSlots(character) ? magicInitiateResourceKey(character) : undefined;
+}
+
+/**
+ * The limited-use pool a cast of `spellName` draws on before any slot: the class pool whose label
+ * it was learned under (Mystic Arcanum (6th), Paladin's Smite, Faithful Steed, Contact Patron —
+ * see classProgression.ts spellSource), else its Magic Initiate charge.
+ */
+export function freeCastKeyForSpell(character: Character, spellName: string): string | undefined {
+  const source = character.spellSources?.[spellName];
+  const pool = source ? Object.values(RESOURCE_DEFS).find(d => d.class && d.label === source)?.key : undefined;
+  return pool ?? magicInitiateKeyForSpell(character, spellName);
 }
 
 function ownsResource(character: Character, def: ResourceDef): boolean {
-  if (def.class) return hasClassLevel(character, def.class);
+  if (def.class) {
+    const entry = characterClasses(character).find(c => c.class === def.class);
+    return !!entry && entry.level >= (def.minLevel ?? 1) && (!def.subclass || entry.subclass === def.subclass);
+  }
   if (def.featGate) return hasOriginFeat(character, def.featGate);
   if (def.speciesGate) return character.species === def.speciesGate;
   return false;
@@ -799,7 +907,7 @@ export function resourceMax(character: Character, key: string): number {
   return def.max(character);
 }
 
-/** Unspent (never touched this character) reads as full, same convention as currentSpellSlots1. */
+/** Unspent (never touched this character) reads as full, same convention as spellSlotsUsed. */
 export function resourceCurrent(character: Character, key: string): number {
   return character.resourceUses?.[key] ?? resourceMax(character, key);
 }
@@ -823,7 +931,8 @@ export function applyResourceRestRegain(character: Character, restType: "short" 
   const next: Record<string, number> = { ...(character.resourceUses ?? {}) };
   for (const def of Object.values(RESOURCE_DEFS)) {
     if (!ownsResource(character, def)) continue;
-    const regain = def.regain[restType];
+    const rule = def.regain[restType];
+    const regain = typeof rule === "function" ? rule(character) : rule;
     if (regain === undefined) continue;
     const max = def.max(character);
     const current = next[def.key] ?? max;

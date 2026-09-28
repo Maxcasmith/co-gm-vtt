@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { randomUUID } from 'crypto';
 import type { WorldConcept, Character, Quest, HouseRules } from 'shared';
-import { spellSlotsForCharacter, DEFAULT_HOUSE_RULES, grantComponentPouch } from 'shared';
+import { DEFAULT_HOUSE_RULES, grantComponentPouch } from 'shared';
 import {
   CAMPAIGNS_DIR,
   getConfig, writeCampaignFile, listCampaigns,
@@ -664,17 +664,14 @@ campaignsRouter.get('/:id/party/:charId', async (req, res) => {
   const char = await getCharacter(req.params.id ?? '', req.params.charId ?? '');
   if (!char) { res.status(404).json({ error: 'Character not found' }); return; }
   const maxHp = calcMaxHp(char);
-  const maxSpellSlots1 = spellSlotsForCharacter(char);
-  res.json({
-    ...char,
-    maxHp, currentHp: char.currentHp ?? maxHp,
-    maxSpellSlots1, currentSpellSlots1: char.currentSpellSlots1 ?? maxSpellSlots1,
-  });
+  res.json({ ...char, maxHp, currentHp: char.currentHp ?? maxHp });
 });
 
 campaignsRouter.patch('/:id/party/:charId', async (req, res) => {
   const { id, charId } = req.params as { id: string; charId: string };
-  const allowed = ['xp', 'level', 'proficiencyBonus', 'maxHp', 'currentHp', 'classes', 'maxSpellSlots1', 'currentSpellSlots1'] as const;
+  const allowed = ['xp', 'level', 'proficiencyBonus', 'maxHp', 'currentHp', 'classes', 'spellSlotsUsed',
+    // Level-up picks (LevelUpScreen) — ability scores, new spells, Expertise, Invocations, feats.
+    'stats', 'spells', 'spellSources', 'skillProficiencies', 'expertiseSkills', 'invocations', 'feats', 'featureChoices', 'fightingStyle'] as const;
   const patch = Object.fromEntries(allowed.filter(k => k in req.body).map(k => [k, (req.body as Record<string, unknown>)[k]]));
   const updated = await updateCharacter(id, charId, char => ({ ...char, ...patch }));
   if (!updated) { res.status(404).json({ error: 'Character not found' }); return; }

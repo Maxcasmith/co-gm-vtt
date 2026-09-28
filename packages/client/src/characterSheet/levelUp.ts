@@ -1,0 +1,283 @@
+import type { AbilityKey, Character, CharacterClassLevel, CharacterStats, Spell } from "shared";
+import { INVOCATION_SPELLS } from "shared";
+import type { ChoiceOption, LevelChoice } from "../character-creation/classProgression.ts";
+import { CLASS_PROGRESSION, invocationPicks, isSpellcaster, levelGains, maxSpellLevel, spellPicks, subclassesFor } from "../character-creation/classProgression.ts";
+import { ASI_FEAT, featAbilityCap, meetsFeatPrerequisite } from "../character-creation/feats.ts";
+import type { Feat } from "../character-creation/feats.ts";
+import { ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME, SKILLS, invocationPrerequisiteMet, invocationPrerequisiteText, playable } from "../character-creation/srd.ts";
+
+// The level-up screen's rules, kept pure so the self-check can drive them: which picks a level
+// asks for (sections), and the character patch the finished picks produce (applyLevelUp).
+
+/** Picks per section id. Ability increases are AbilityKeys under ABILITIES_ID — the same key twice is +2 to it. */
+export type Picks = Record<string, string[]>;
+
+export interface PickSection {
+  id: string;
+  title: string;
+  /** How many to pick; the section is complete at min(count, options.length). */
+  count: number;
+  /** Optional sections (a spell swap) never block Confirm. */
+  optional?: boolean;
+  options: ChoiceOption[];
+  /** "abilities" renders as ability-score steppers instead of a list, capped at `cap`. */
+  kind?: "abilities";
+  cap?: number;
+  /** Spells picked here are learned (prepared) and recorded under this spellSources label. */
+  spellSource?: string;
+}
+
+export interface LevelUpContext {
+  character: Character;
+  /** The character's classes before this level. */
+  classes: CharacterClassLevel[];
+  className: string;
+  /** Every spell (the /api/spells list) — spell sections filter it. */
+  allSpells: Spell[];
+  srdOnly: boolean;
+}
+
+export const ABILITIES_ID = "abilities";
+const FEAT_ID = "feat";
+const SWAP_OUT_ID = "swapOut";
+const ABILITY_NAMES: Record<AbilityKey, string> = { str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom", cha: "Charisma" };
+
+/** The class level being taken, and its subclass (existing, or picked on this screen). */
+function taking(ctx: LevelUpContext, picks: Picks) {
+  const existing = ctx.classes.find(c => c.class === ctx.className);
+  const level = (existing?.level ?? 0) + 1;
+  const subclass = existing?.subclass ?? picks["subclass"]?.[0];
+  return { from: existing?.level ?? 0, level, subclass };
+}
+
+function characterLevelAfter(ctx: LevelUpContext): number {
+  return ctx.classes.reduce((sum, c) => sum + c.level, 0) + 1;
+}
+
+function spellOption(s: Spell): ChoiceOption {
+  return { name: s.name, description: `${s.level === 0 ? "Cantrip" : `Level ${s.level}`} ${s.school} · ${s.castingTime} · ${s.range}. ${s.text}` };
+}
+
+function knownSpells(ctx: LevelUpContext, picks: Picks): Set<string> {
+  const swappedOut = picks[SWAP_OUT_ID] ?? [];
+  return new Set((ctx.character.spells ?? []).filter(s => !swappedOut.includes(s)));
+}
+
+/** Every fighting style the character has already — the Fighter pick, any extra, any taken as a feat. */
+function knownFightingStyles(character: Character): string[] {
+  return [character.fightingStyle, ...Object.entries(character.featureChoices ?? {}).filter(([k]) => k.startsWith("Fighting Style") || k === "Additional Fighting Style").flatMap(([, v]) => v), ...(character.feats ?? [])]
+    .filter((s): s is string => !!s);
+}
+
+/** Feats offered for a "feat" choice: the categories' feats the character qualifies for, plus Fighting Style feats for anyone with the Fighting Style feature. */
+function featOptions(ctx: LevelUpContext, categories: string[]): (Feat | { name: string; description: string; category: "fightingStyle" })[] {
+  const level = characterLevelAfter(ctx);
+  const { feats, fightingStyles } = playable(ctx.srdOnly);
+  const eligible = feats.filter(f => categories.includes(f.category) && meetsFeatPrerequisite(f, ctx.character, level));
+  const hasStyleFeature = knownFightingStyles(ctx.character).length > 0;
+  const styles = categories.includes("general") && hasStyleFeature
+    ? fightingStyles.filter(s => !knownFightingStyles(ctx.character).includes(s.name)).map(s => ({ name: s.name, description: `Fighting Style feat. ${s.description}`, category: "fightingStyle" as const }))
+    : [];
+  return [...eligible, ...styles];
+}
+
+function spellPool(ctx: LevelUpContext, picks: Picks, opts: { classes: string[]; minLevel: number; maxLevel: number; school?: string | undefined; ritualOnly?: boolean }): ChoiceOption[] {
+  const known = knownSpells(ctx, picks);
+  return ctx.allSpells
+    .filter(s => s.level >= opts.minLevel && s.level <= opts.maxLevel && !known.has(s.name))
+    .filter(s => opts.classes.length === 0 || s.classes.some(c => opts.classes.includes(c)))
+    .filter(s => !opts.school || s.school === opts.school)
+    .filter(s => !opts.ritualOnly || s.isRitual)
+    .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
+    .map(spellOption);
+}
+
+/** The picks one LevelChoice asks for (and any follow-up its picked option unlocks). */
+function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, index: number): PickSection[] {
+  const { level } = taking(ctx, picks);
+  const proficient = ctx.character.skillProficiencies;
+  switch (choice.kind) {
+    case "subclass": {
+      const options = subclassesFor(ctx.className, ctx.srdOnly).map(s => ({ name: s.name, description: s.description }));
+      return [{ id: "subclass", title: `${ctx.className} Subclass`, count: 1, options }];
+    }
+    case "feat": {
+      const options = featOptions(ctx, choice.categories);
+      const picked = options.find(f => f.name === picks[FEAT_ID]?.[0]);
+      const sections: PickSection[] = [{ id: FEAT_ID, title: choice.categories.includes("epicBoon") ? "Epic Boon" : "Ability Score Improvement or Feat", count: 1, options }];
+      if (picked && "abilityIncrease" in picked && picked.abilityIncrease.length) {
+        sections.push({
+          id: ABILITIES_ID, kind: "abilities", cap: featAbilityCap(picked), title: picked.name === ASI_FEAT ? "Increase Ability Scores (+2 total)" : "Increase an Ability Score (+1)",
+          count: picked.name === ASI_FEAT ? 2 : 1,
+          options: picked.abilityIncrease.map(a => ({ name: a, description: ABILITY_NAMES[a] })),
+        });
+      }
+      return sections;
+    }
+    case "fightingStyle": {
+      const known = knownFightingStyles(ctx.character);
+      const options: ChoiceOption[] = [...playable(ctx.srdOnly).fightingStyles.filter(s => !known.includes(s.name)), ...(choice.extra ?? [])];
+      return [{ id: `fs:${choice.key}`, title: choice.key, count: 1, options }, ...followUps(ctx, picks, `fs:${choice.key}`, options)];
+    }
+    case "expertise": {
+      const options = proficient
+        .filter(s => !ctx.character.expertiseSkills?.includes(s) && (!choice.skills || choice.skills.includes(s)))
+        .map(s => ({ name: s, description: "Double your Proficiency Bonus for this skill." }));
+      return [{ id: `expertise:${level}:${index}`, title: "Expertise", count: choice.count, options }];
+    }
+    case "skill": {
+      const options = SKILLS.filter(s => !proficient.includes(s.name) && (choice.skills.length === 0 || choice.skills.includes(s.name)))
+        .map(s => ({ name: s.name, description: `Proficiency in ${s.name} (${s.stat}).` }));
+      return [{ id: `skill:${level}:${index}`, title: "Skill Proficiency", count: choice.count, options }];
+    }
+    case "option":
+      return [{ id: `option:${choice.key}`, title: choice.label, count: choice.count, options: choice.options }, ...followUps(ctx, picks, `option:${choice.key}`, choice.options)];
+    case "spell":
+      return [spellChoiceSection(ctx, picks, choice)];
+  }
+}
+
+function spellChoiceSection(ctx: LevelUpContext, picks: Picks, choice: Extract<LevelChoice, { kind: "spell" }>): PickSection {
+  const { level } = taking(ctx, picks);
+  const top = maxSpellLevel(ctx.className, level);
+  const [minLevel, maxLevel] = choice.spellLevel === "castable" ? [0, top] : [choice.spellLevel, choice.spellLevel];
+  // Picks that add a spell (Mystic Arcanum, Magical Discoveries) come from the lists; ones that
+  // mark a spell you already have (Spell Mastery, Signature Spells) come from your own spells.
+  const options = choice.prepare
+    ? spellPool(ctx, picks, { classes: choice.fromClasses ?? [ctx.className], minLevel, maxLevel, school: choice.school })
+    : ctx.allSpells.filter(s => ctx.character.spells?.includes(s.name) && s.level >= minLevel && s.level <= maxLevel).map(spellOption);
+  return { id: `spell:${choice.key}`, title: choice.label, count: choice.count, options, ...(choice.prepare ? { spellSource: choice.key } : {}) };
+}
+
+/** Sections unlocked by the option picked in `parentId` (Blessed Warrior's two Cleric cantrips). */
+function followUps(ctx: LevelUpContext, picks: Picks, parentId: string, options: ChoiceOption[]): PickSection[] {
+  const unlocked = options.flatMap(o => (o.then && picks[parentId]?.includes(o.name) ? [o.then] : []));
+  return unlocked.flatMap((then, i) => choiceSections(ctx, picks, then, 100 + i));
+}
+
+/** Every pick this level asks for, in display order. Later sections can depend on earlier picks (subclass → its level-3 choices). */
+export function levelUpSections(ctx: LevelUpContext, picks: Picks): PickSection[] {
+  const { from, level, subclass } = taking(ctx, picks);
+  const gains = levelGains(ctx.className, level, subclass, { ...ctx.character.featureChoices, ...optionPicks(picks) });
+  const sections = gains.choices.flatMap((c, i) => choiceSections(ctx, picks, c, i));
+
+  const invocationsNew = invocationPicks(ctx.className, from, level);
+  if (invocationsNew > 0) {
+    const known = [...(ctx.character.invocations ?? [])];
+    const options = ELDRITCH_INVOCATIONS
+      .filter(inv => !known.includes(inv.name))
+      .map(inv => {
+        const met = invocationPrerequisiteMet(inv, level, [...known, ...(picks["invocations"] ?? [])]);
+        return { name: inv.name, description: inv.description, ...(met ? {} : { disabledReason: `Requires ${invocationPrerequisiteText(inv)}` }) };
+      });
+    sections.push({ id: "invocations", title: "Eldritch Invocations", count: invocationsNew, options });
+    if (picks["invocations"]?.includes(PACT_OF_THE_TOME.label)) {
+      sections.push(
+        { id: "tome:cantrips", title: "Book of Shadows — Cantrips", count: PACT_OF_THE_TOME.cantrips, spellSource: PACT_OF_THE_TOME.label, options: spellPool(ctx, picks, { classes: [], minLevel: 0, maxLevel: 0 }) },
+        { id: "tome:spells", title: "Book of Shadows — Level 1 Rituals", count: PACT_OF_THE_TOME.spells, spellSource: PACT_OF_THE_TOME.label, options: spellPool(ctx, picks, { classes: [], minLevel: 1, maxLevel: 1, ritualOnly: true }) },
+      );
+    }
+  }
+
+  if (isSpellcaster(ctx.className)) {
+    const counts = spellPicks(ctx.className, from, level);
+    // Bard Magical Secrets (10): Cleric, Druid, and Wizard lists count as Bard spells.
+    const lists = ctx.className === "Bard" && level >= 10 ? ["Bard", "Cleric", "Druid", "Wizard"] : [ctx.className];
+    // Bard, Sorcerer, Warlock: one known spell may be swapped for another each level gained.
+    const canSwap = from > 0 && ["Bard", "Sorcerer", "Warlock"].includes(ctx.className);
+    const swapping = (picks[SWAP_OUT_ID]?.length ?? 0) > 0;
+    if (canSwap) {
+      const own = ctx.allSpells.filter(s => s.level > 0 && ctx.character.spellSources?.[s.name] === ctx.className && ctx.character.spells?.includes(s.name));
+      sections.push({ id: SWAP_OUT_ID, title: "Replace a Spell (optional)", count: 1, optional: true, options: own.map(spellOption) });
+    }
+    if (counts.cantrips > 0) sections.push({ id: "cantrips", title: "New Cantrips", count: counts.cantrips, spellSource: ctx.className, options: spellPool(ctx, picks, { classes: lists, minLevel: 0, maxLevel: 0 }) });
+    const spellCount = counts.spells + (swapping ? 1 : 0);
+    if (spellCount > 0) {
+      const top = maxSpellLevel(ctx.className, level);
+      const title = CLASS_PROGRESSION[ctx.className]?.spellbook ? "Add to Your Spellbook" : "New Prepared Spells";
+      sections.push({ id: "spells", title, count: spellCount, spellSource: ctx.className, options: spellPool(ctx, picks, { classes: lists, minLevel: 1, maxLevel: top }) });
+    }
+  }
+  return sections;
+}
+
+/** featureChoices-shaped view of the option picks made on this screen (Circle of the Land's land). */
+function optionPicks(picks: Picks): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(picks).filter(([id]) => id.startsWith("option:")).map(([id, v]) => [id.slice("option:".length), v]));
+}
+
+/** Whether every required section has all its picks. */
+export function levelUpComplete(sections: PickSection[], picks: Picks): boolean {
+  return sections.every(s => s.optional || (picks[s.id]?.length ?? 0) >= Math.min(s.count, s.kind === ABILITIES_ID ? s.count : s.options.filter(o => !o.disabledReason).length));
+}
+
+/** Ability scores after the picked increases, each capped by the feat's limit (ASI 20, Epic Boon 30). */
+function statsAfter(stats: CharacterStats, increases: string[], cap: number): CharacterStats {
+  const next = { ...stats };
+  for (const a of increases as AbilityKey[]) next[a] = Math.min(cap, next[a] + 1);
+  return next;
+}
+
+/**
+ * The character after this level: classes (with any subclass), ability scores, feats, feature
+ * picks, skills, invocations, and spells with their sources. HP is added by the caller.
+ */
+export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character, "classes" | "stats" | "feats" | "featureChoices" | "fightingStyle" | "expertiseSkills" | "skillProficiencies" | "invocations" | "spells" | "spellSources"> {
+  const c = ctx.character;
+  const { level, subclass } = taking(ctx, picks);
+  const existing = ctx.classes.some(x => x.class === ctx.className);
+  const classes = existing
+    ? ctx.classes.map(x => (x.class === ctx.className ? { ...x, level, ...(subclass ? { subclass } : {}) } : x))
+    : [...ctx.classes, { class: ctx.className, level: 1 }];
+
+  const sections = levelUpSections(ctx, picks);
+  const pickedIn = (prefix: string) => sections.filter(s => s.id.startsWith(prefix)).flatMap(s => picks[s.id] ?? []);
+
+  // Feat + ability increases.
+  const feat = playable(ctx.srdOnly).feats.find(f => f.name === picks[FEAT_ID]?.[0]);
+  const featName = picks[FEAT_ID]?.[0];
+  const stats = statsAfter(c.stats, picks[ABILITIES_ID] ?? [], feat ? featAbilityCap(feat) : 20);
+  const feats = featName ? [...(c.feats ?? []), featName] : c.feats;
+
+  // Fighting styles: the first one fills the mechanical `fightingStyle`; later ones are recorded by feature key.
+  const featureChoices: Record<string, string[]> = { ...c.featureChoices };
+  let fightingStyle = c.fightingStyle;
+  for (const s of sections.filter(s => s.id.startsWith("fs:"))) {
+    const style = picks[s.id]?.[0];
+    if (!style) continue;
+    if (!fightingStyle && playable(false).fightingStyles.some(f => f.name === style)) fightingStyle = style;
+    featureChoices[s.id.slice(3)] = [style];
+  }
+  for (const s of sections.filter(s => s.id.startsWith("option:") || s.id.startsWith("spell:"))) {
+    const key = s.id.slice(s.id.indexOf(":") + 1);
+    const picked = picks[s.id] ?? [];
+    if (picked.length) featureChoices[key] = [...(featureChoices[key] ?? []), ...picked];
+  }
+
+  // Spells, each recorded under the source that governs it — picked ones, granted lists
+  // (subclass spells, Paladin's Smite), and invocation grants (Armor of Shadows' Mage Armor).
+  const swapOut = picks[SWAP_OUT_ID] ?? [];
+  const spellSources: Record<string, string> = Object.fromEntries(Object.entries(c.spellSources ?? {}).filter(([n]) => !swapOut.includes(n)));
+  const learned: string[] = [];
+  const add = (names: string[], source: string) => {
+    for (const n of names) { spellSources[n] ??= source; learned.push(n); }
+  };
+  for (const s of sections) if (s.spellSource) add(picks[s.id] ?? [], s.spellSource);
+  const newInvocations = picks["invocations"] ?? [];
+  for (const inv of newInvocations) { const grant = INVOCATION_SPELLS[inv]; if (grant) add([grant.spell], inv); }
+  for (const g of levelGains(ctx.className, level, subclass, featureChoices).spells) add([g.name], g.source);
+  const spells = [...new Set([...(c.spells ?? []).filter(n => !swapOut.includes(n)), ...learned])];
+
+  return {
+    classes,
+    stats,
+    feats,
+    featureChoices,
+    fightingStyle,
+    expertiseSkills: [...(c.expertiseSkills ?? []), ...pickedIn("expertise:")],
+    skillProficiencies: [...c.skillProficiencies, ...pickedIn("skill:")],
+    invocations: [...(c.invocations ?? []), ...newInvocations],
+    spells,
+    spellSources,
+  };
+}

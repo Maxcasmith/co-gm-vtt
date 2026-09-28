@@ -58,7 +58,7 @@ const TEMPLATES: Record<string, string> = {
   "description": "string",
   "quantity": 1,
   "effect": "string — e.g. heals 2d4+2 HP",
-  "actionCost": "action"
+  "actionCost": "bonusAction"
 }`,
   PICKED_UP_AMMO: `{
   "id": "string — kebab-case unique id",

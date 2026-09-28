@@ -10,10 +10,6 @@ const WEAPON_NAMES =
   /sword|dagger|axe|mace|staff|bow|spear|lance|rapier|club|flail|hammer|trident|whip|blade/i;
 const ARMOUR_NAMES = /armou?r|shield|helmet|gauntlet|boot|plate|chain|mail/i;
 const CONSUMABLE_NAMES = /potion|scroll|ration|herb|tincture|elixir|berry/i;
-const POTION_OF_HEALING_NAME = /potion of healing/i;
-const GOODBERRY_NAME = /goodberry/i;
-const LOCKPICK_NAME = /lockpick/i;
-const TRAP_DISARM_KIT_NAME = /trap disarm kit/i;
 
 const SECTIONS = [
   {
@@ -168,28 +164,7 @@ export function InventoryTab({
     if (!sessionActive) return;
     dispatch("vtt:sheet:closed", {});
     dispatch("vtt:consumable:used", { item, characterId: character.id });
-    if (POTION_OF_HEALING_NAME.test(item.name)) {
-      dispatch("vtt:consumable:heal", {
-        characterId: character.id,
-        characterName: character.name,
-      });
-    } else if (GOODBERRY_NAME.test(item.name)) {
-      dispatch("vtt:consumable:heal", {
-        characterId: character.id,
-        characterName: character.name,
-        healDice: "1d1",
-      });
-    } else if (LOCKPICK_NAME.test(item.name)) {
-      dispatch("vtt:consumable:lockpick", {
-        characterId: character.id,
-        characterName: character.name,
-      });
-    } else if (TRAP_DISARM_KIT_NAME.test(item.name)) {
-      dispatch("vtt:consumable:trapdisarm", {
-        characterId: character.id,
-        characterName: character.name,
-      });
-    }
+    // Server resolves the rest — action cost, heal/lockpick/trap effect (resolvePlayerItemUse).
   }
 
   function handleEquipDrop(slot: EquipSlotName) {

@@ -51,7 +51,7 @@ export class LeatherArmour extends Armor {
 export class PotionOfHealing extends Consumable {
   static readonly DEFAULTS: ConsumableProps = {
     id: "potion-of-healing", name: "Potion of Healing", description: "Restores 2d4+4 HP.",
-    quantity: 1, cost: 50, weight: 0.5, effect: "Restores 2d4+4 HP.", actionCost: "action",
+    quantity: 1, cost: 50, weight: 0.5, effect: "Restores 2d4+4 HP.", actionCost: "bonusAction", // 2024 PHB: drinking a potion is a Bonus Action
   };
   constructor(overrides: Partial<ConsumableProps> = {}) { super({ ...PotionOfHealing.DEFAULTS, ...overrides }); }
 }

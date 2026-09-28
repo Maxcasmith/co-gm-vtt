@@ -1,5 +1,5 @@
 import type { AttackResult, Character, Weapon } from 'shared';
-import { calcAC, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
+import { calcAC, grappleAttackSources, grapplerOf, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, listCharacters, getConfig, getHouseRules } from '../../storage.ts';
 import { getFeatureProvider } from '../../providers/index.ts';
 import { generateCombatFlavour } from '../../session-processor/imagePrompts.ts';
@@ -8,6 +8,7 @@ import type { Creature } from '../../domain/creature.ts';
 import { io, campaignRoom, fightOf, toFight, positionsOf, getStateEngine } from '../../state.ts';
 import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, maxDiceValue } from '../dice.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
+import { tryEscapeGrapple } from './grapple.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import type { AttackerDisadvantageHook } from '../stateEngine/hooks/AttackerDisadvantageHook.ts';
 import type { TacticalContext } from '../ai/types.ts';
@@ -123,8 +124,14 @@ export async function runEnemyAI(cid: string, actor: Participant): Promise<void>
   const targetPosKey = target.isPlayer ? target.name : target.id;
   const targetPos = positions[targetPosKey];
 
-  // Restrained: speed 0, can't move — still gets its action if already in range.
-  const maxFt = creature.conditions?.some(c => c.name === 'Restrained') ? 0 : creature.speed;
+  // A creature held by a grapple spends its action trying to break free unless it's going after
+  // the grappler itself (no Disadvantage against them). Breaking free leaves its move, no action.
+  const grappler = grapplerOf(creature.conditions);
+  const escaped = grappler && grappler !== target.id ? await tryEscapeGrapple(cid, actor) : undefined;
+  if (encounter.ended) return;
+
+  // Restrained / Grappled: speed 0, can't move — still gets its action if already in range.
+  const maxFt = creature.conditions?.some(c => c.name === 'Restrained' || c.name === 'Grappled') ? 0 : creature.speed;
   const rangeFt = actionRangeFt(creature, plan.actionRef);
 
   const { gx, gy } = plan.movement !== 'hold' && targetPos && maxFt > 0
@@ -134,7 +141,9 @@ export async function runEnemyAI(cid: string, actor: Participant): Promise<void>
 
   const finalDistFt = targetPos ? Math.max(Math.abs(targetPos.gx - gx), Math.abs(targetPos.gy - gy)) * 5 : 0;
 
-  if (finalDistFt <= rangeFt) {
+  if (escaped !== undefined) {
+    // Its action went on the escape attempt.
+  } else if (finalDistFt <= rangeFt) {
     if (plan.actionRef.source === 'action') {
       const action = findAction(creature, plan.actionRef);
       if (action) await executeSpecialAction(cid, actor, action, target, round);
@@ -231,6 +240,7 @@ export async function resolveCreatureAttack(
   const attackBonus = sumModifiers(toHitLines);
   let breakdown = withModifiers(rollD20([
     ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}),
+    ...grappleAttackSources({ id: actor.id, conditions: creature.conditions }, { id: targetKeyId, conditions: targetHolder?.conditions }),
     wardedAgainst && dis('Protection from Evil and Good'), protectedAgainst && dis('Protection Fighting Style'),
     luckDisadvantage && dis('Luck Point'),
   ]), toHitLines);
@@ -330,7 +340,7 @@ export async function resolveCreatureAttack(
   {
     const flavour = await generateCombatFlavour(atkResult, cfgAdapter);
     if (flavour) {
-      const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() };
+      const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' as const };
       void postChat(cid, msg, [actor.id]);
     }
   }

@@ -68,6 +68,35 @@ delete RESOURCE_DEFS['featPool'];
 // Restore the real defs so a script running after this one in the same process sees them.
 Object.assign(RESOURCE_DEFS, realDefs);
 
+// Real class pools read that class's own level, never total level, and respect minLevel/subclass.
+const multi = (classes: { class: string; level: number; subclass?: string }[], extra: Partial<Character> = {}): Character =>
+  ({ ...char(), class: classes[0]!.class, level: classes.reduce((a, c) => a + c.level, 0), classes, ...extra });
+assert.strictEqual(resourceMax(multi([{ class: 'Fighter', level: 1 }, { class: 'Wizard', level: 9 }]), 'secondWind'), 2); // Fighter 1, not level 10
+assert.strictEqual(resourceMax(multi([{ class: 'Fighter', level: 4 }]), 'secondWind'), 3);
+assert.strictEqual(resourceMax(multi([{ class: 'Fighter', level: 10 }]), 'secondWind'), 4);
+assert.strictEqual(resourceMax(multi([{ class: 'Fighter', level: 1 }]), 'actionSurge'), 0); // arrives at 2
+assert.strictEqual(resourceMax(multi([{ class: 'Fighter', level: 17 }]), 'actionSurge'), 2);
+assert.strictEqual(resourceMax(multi([{ class: 'Fighter', level: 13 }]), 'indomitable'), 2);
+assert.strictEqual(resourceMax(multi([{ class: 'Barbarian', level: 3 }, { class: 'Rogue', level: 10 }]), 'rage'), 3);
+assert.strictEqual(resourceMax(multi([{ class: 'Barbarian', level: 20 }]), 'rage'), 6);
+assert.deepStrictEqual(applyResourceRestRegain(multi([{ class: 'Barbarian', level: 6 }], { resourceUses: { rage: 0 } }), 'short').rage, 1);
+assert.strictEqual(resourceMax(multi([{ class: 'Ranger', level: 9 }]), 'favoredEnemy'), 4);
+assert.strictEqual(resourceMax(multi([{ class: 'Ranger', level: 17 }]), 'favoredEnemy'), 6);
+assert.strictEqual(resourceMax(multi([{ class: 'Paladin', level: 3 }, { class: 'Fighter', level: 5 }]), 'layOnHands'), 15);
+assert.strictEqual(resourceMax(multi([{ class: 'Monk', level: 7 }]), 'focusPoints'), 7);
+assert.strictEqual(resourceMax(multi([{ class: 'Sorcerer', level: 1 }]), 'sorceryPoints'), 0);
+assert.strictEqual(resourceMax(multi([{ class: 'Cleric', level: 6 }]), 'channelDivinityCleric'), 3);
+assert.strictEqual(resourceMax(multi([{ class: 'Warlock', level: 13 }]), 'mysticArcanum7'), 1);
+assert.strictEqual(resourceMax(multi([{ class: 'Warlock', level: 12 }]), 'mysticArcanum7'), 0);
+// Subclass-gated: Open Hand only, from Monk 6.
+assert.strictEqual(resourceMax(multi([{ class: 'Monk', level: 6, subclass: 'Warrior of the Open Hand' }], { stats: { ...stats, wis: 16 } }), 'wholenessOfBody'), 3);
+assert.strictEqual(resourceMax(multi([{ class: 'Monk', level: 6 }]), 'wholenessOfBody'), 0);
+// Bardic Inspiration: Cha mod uses; Short Rest regain only from Bard 5 (Font of Inspiration).
+const bard = (level: number) => multi([{ class: 'Bard', level }], { stats: { ...stats, cha: 16 }, resourceUses: { bardicInspiration: 0 } });
+assert.strictEqual(resourceMax(bard(1), 'bardicInspiration'), 3);
+assert.strictEqual(applyResourceRestRegain(bard(4), 'short').bardicInspiration, 0);
+assert.strictEqual(applyResourceRestRegain(bard(5), 'short').bardicInspiration, 3);
+
 // Species-gated pool (Dragonborn Breath Weapon): only with a resolved ancestry; PB uses.
 const redDragon = { ...char(), species: 'Dragonborn', subspecies: 'Chromatic', draconicAncestry: 'Red', proficiencyBonus: 3 };
 assert.strictEqual(resourceMax(redDragon, 'breathWeapon'), 3);

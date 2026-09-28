@@ -1,5 +1,5 @@
-import type { StoredFamiliar, TurnOrderEntry, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec } from 'shared';
-import { effectiveWeaponProfs, CLASS_SPELLCASTING_ABILITY, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, parseRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, crossesObscuredArea, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES } from 'shared';
+import type { StoredFamiliar, TurnOrderEntry, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode } from 'shared';
+import { effectiveWeaponProfs, CLASS_SPELLCASTING_ABILITY, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, parseRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, crossesObscuredArea, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, saveEncounter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -26,6 +26,7 @@ import { startConcentrating, isConcentratingOn, breakConcentration } from '../co
 import { rollSavingThrow, rollSave, effectConditions, investigateIllusion, emitCombatRoll } from '../combat/runtime/rolls.ts';
 import { checkTrapAt } from '../combat/runtime/traps.ts';
 import { canMove, applyElevationChange, checkMovementTriggers } from '../combat/runtime/movement.ts';
+import { resolveUnarmedSpecial, tryPunchAndGrab, releaseGrapple, dragGrappled, endBrokenGrapples } from '../combat/runtime/grapple.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { stabilizeParticipant, revivifyBlocker, reviveCharacter } from '../combat/runtime/deathSaves.ts';
 import { checkDungeonProximity, toggleDoor, useStairs } from '../dungeon/runtime.ts';
@@ -507,8 +508,8 @@ function updateFollowingObjects(cid: string, tokenId: string, gx: number, gy: nu
 
 export async function resolvePlayerAttack(
   campaignId: string,
-  { attackerId, attackerName, targetId, weapon, bonusSpell, isOffhand, actionType, useInspiration }: {
-    attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean;
+  { attackerId, attackerName, targetId, weapon, bonusSpell, isOffhand, actionType, useInspiration, unarmedMode }: {
+    attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode;
   },
 ): Promise<{ hit: boolean } | undefined> {
       const cid = campaignId;
@@ -518,6 +519,11 @@ export async function resolvePlayerAttack(
       const char = await getCharacter(cid, attackerId);
       const creature = encounter.findCreature(targetId);
       if (!char || !creature || creature.isDead()) return;
+      // Unarmed Strike's Grapple/Shove options replace the attack roll with the target's save.
+      if (weapon.id === 'unarmed-strike' && unarmedMode && unarmedMode !== 'damage') {
+        await resolveUnarmedSpecial(cid, char, targetId, unarmedMode);
+        return;
+      }
       const inspirationSpent = await trySpendHeroicInspiration(cid, attackerId, char, useInspiration);
 
       // Two-Weapon Fighting: the off-hand attack costs the bonus action instead of the action.
@@ -614,6 +620,7 @@ export async function resolvePlayerAttack(
         inDarkness && dis("Can't see target"), attackerSelfDisadvantage && dis(attackerSelfDisadvantage),
         targetAdvantageGrant && adv(targetAdvantageGrant), attackerSelfAdvantage && adv(attackerSelfAdvantage),
         inspirationSpent && adv('Heroic Inspiration'),
+        ...grappleAttackSources({ ...char, id: attackerId }, { id: targetId, conditions: creature.conditions }),
       ], char), toHitLines);
       let roll = keptDie(breakdown);
       const atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {
@@ -875,6 +882,8 @@ export async function resolvePlayerAttack(
           }
           if (attackerParticipant) attackerParticipant.tavernBrawlerPushUsed = true;
         }
+        // Grappler's Punch and Grab: an Unarmed Strike hit with the Attack action can also Grapple.
+        if (weapon.id === 'unarmed-strike' && actionType !== 'bonusAction') await tryPunchAndGrab(cid, char, attackerParticipant, targetId);
       }
 
       const atkResult = {
@@ -910,7 +919,7 @@ export async function resolvePlayerAttack(
           if (!hasFeatureProvider(config, 'combatNarration')) return;
           const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'));
           if (!flavour) return;
-          const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() };
+          const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' as const };
           await postChat(cid, msg, [attackerId]);
         } catch (err) { logError('index:combatFlavour', err); }
       })();
@@ -1166,7 +1175,7 @@ export async function resolvePlayerSpellAttack(
               if (!hasFeatureProvider(config, 'combatNarration')) return;
               const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'));
               if (!flavour) return;
-              const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() };
+              const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' as const };
               await postChat(cid, msg, [casterId]);
             } catch (err) { logError('index:combatFlavour', err); }
           })();
@@ -1232,6 +1241,14 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       positions[tokenId] = { gx, gy };
       toDungeon(campaignId, dungeon.id).except(socket.id).emit('token:moved', { tokenId, gx, gy });
       updateFollowingObjects(campaignId, tokenId, gx, gy);
+      // A grappler drags whoever they hold; any grapple now out of reach (the held creature was
+      // dragged by the GM, say) ends.
+      const moverFight = fightOf(campaignId, tokenId);
+      const mover = moverFight?.turnOrder.find(p => p.id === tokenId || (p.isPlayer && p.name === tokenId));
+      if (moverFight && mover) {
+        if (origin) dragGrappled(campaignId, moverFight, mover, origin, { gx, gy });
+        await endBrokenGrapples(campaignId, moverFight);
+      }
       if (origin) void checkMovementTriggers(campaignId, tokenId, origin.gx, origin.gy, gx, gy);
 
       if (connected.has(tokenId)) {
@@ -1382,8 +1399,16 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     void saveEncounter(cid, encounter);
   });
 
-  socket.on('combat:attack', (payload: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean }) => {
+  socket.on('combat:attack', (payload: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode }) => {
     void resolvePlayerAttack(campaignId, payload);
+  });
+
+  // Letting go of a grapple is free (2024 PHB) — only the grappler can release their own hold.
+  socket.on('combat:grapple:release', ({ grapplerId, targetId }) => {
+    void (async () => {
+      const held = fightOf(campaignId, grapplerId)?.findCreature(targetId);
+      if (grapplerOf(held?.conditions) === grapplerId) await releaseGrapple(campaignId, targetId);
+    })();
   });
 
   socket.on('character:familiar:delete', ({ characterId, name }) => {
@@ -2066,7 +2091,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
             if (!hasFeatureProvider(config, 'combatNarration')) return;
             const flavour = await generateSpellSaveFlavour(result, getFeatureProvider(config, 'combatNarration'));
             if (!flavour) return;
-            const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() };
+            const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' as const };
             await postChat(cid, msg, [casterId]);
           } catch (err) { logError('index:combatFlavour', err); }
         })();

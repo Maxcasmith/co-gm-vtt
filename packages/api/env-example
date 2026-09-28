@@ -26,6 +26,20 @@ MYSQL_DATABASE=ai-vtt
 
 DEPLOY_TARGET=saas
 
+# AI provider keys — SaaS (DEPLOY_TARGET=saas) reads these only; Settings' key fields are hidden
+# and nothing key-related is stored in config.json or sent to the browser. Desktop ignores them.
+# Only the providers your AI workflows use need a key; leave the rest blank.
+# ChatGPT (OpenAI): text models, image generation and narration voices (gpt-4o-mini-tts)
+OPENAI_API_KEY=your-openai-api-key
+# Claude (Anthropic)
+ANTHROPIC_API_KEY=your-anthropic-api-key
+# DeepSeek
+DEEPSEEK_API_KEY=your-deepseek-api-key
+# Kimi (Moonshot AI)
+KIMI_API_KEY=your-kimi-api-key
+# Qwen (Alibaba)
+QWEN_API_KEY=your-qwen-api-key
+
 # Admin panel password fallback — only used if no admin password is set in-app (Settings)
 ADMIN_PASSWORD=admin
 

@@ -1,4 +1,4 @@
-import type { RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar } from 'shared';
+import type { RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -59,11 +59,12 @@ export interface SceneReadyPayload { ready: boolean }
 export interface CombatStatePayload { active: boolean }
 export type TargetingStartPayload =
   // viaFamiliar: Pact of the Chain — the click sends combat:familiar:attack instead; `weapon` is only a stand-in for the range ring.
-  | { kind: 'weapon'; weapon: Weapon; actionType: 'action' | 'bonusAction' | 'reaction'; bonusSpell?: Spell; isOffhand?: boolean; useInspiration?: boolean; viaFamiliar?: true }
+  // unarmedMode: Unarmed Strike's Grapple/Shove option instead of damage (2024 PHB).
+  | { kind: 'weapon'; weapon: Weapon; actionType: 'action' | 'bonusAction' | 'reaction'; bonusSpell?: Spell; isOffhand?: boolean; useInspiration?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode }
   | { kind: 'spell'; spell: Spell; casterId: string; actionType: 'action' | 'bonusAction' | 'reaction'; slotLevel?: number; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; casterLevel?: number }
   | { kind: 'ability'; abilityKey: string; label: string; casterId: string; actionCost: 'action' | 'bonusAction' | 'reaction'; chosenAmount?: number; cureCondition?: boolean; includeSelf?: boolean };
 export type TargetingCancelPayload = Record<string, never>;
-export interface CombatAttackPayload { attackerName: string; attackerId: string; targetId: string; targetName: string; weapon: Weapon; bonusSpell?: Spell; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean }
+export interface CombatAttackPayload { attackerName: string; attackerId: string; targetId: string; targetName: string; weapon: Weapon; bonusSpell?: Spell; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode }
 export interface CombatAbilityUsePayload { casterId: string; casterName: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: boolean }
 export interface CombatAttackResultPayload extends AttackResult {}
 export interface CombatSpellAttackPayload { casterName: string; casterId: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string }
@@ -85,15 +86,12 @@ export interface DamageDealtPayload { targetId: string; targetName: string; dama
 export interface CombatConcentrationPayload { targetId: string; targetName: string; spellName: string | null }
 export interface CombatMarkPayload { casterId: string; targetId: string; targetName: string; spellName: string; active: boolean }
 export interface CombatRagingPayload { targetId: string; targetName: string; active: boolean }
-export interface PlayerSlotsPayload { characterId: string; currentSpellSlots1: number; maxSpellSlots1: number }
-export interface RestResultPayload { resting: boolean; restType: 'short' | 'long'; currentHp?: number; maxHp?: number; hpGained?: number; currentSpellSlots1?: number; maxSpellSlots1?: number; worldEvents?: string }
+export interface PlayerSlotsPayload { characterId: string; spellSlotsUsed: number[]; pactSlotsUsed: number }
+export interface RestResultPayload { resting: boolean; restType: 'short' | 'long'; currentHp?: number; maxHp?: number; hpGained?: number; spellSlotsUsed?: number[]; pactSlotsUsed?: number; worldEvents?: string }
 export interface DeathSavePayload { characterName: string; roll: number; isNatural20: boolean; isNatural1: boolean; success: boolean; successes: number; failures: number; stable: boolean; dead: boolean }
 export type CombatDefeatPayload = Record<string, never>;
 export interface PlayerDeadPayload { characterId: string; characterName: string }
 export interface ConsumableUsedPayload { item: Consumable; characterId: string }
-export interface ConsumableHealPayload { characterId: string; characterName: string; healDice?: string }
-export interface ConsumableLockpickPayload { characterId: string; characterName: string }
-export interface ConsumableTrapDisarmPayload { characterId: string; characterName: string }
 export interface ConsumableHealResultPayload { characterId: string; characterName: string; healAmount: number; currentHp: number; maxHp: number }
 export interface EquipmentUpdatePayload { characterId: string; slot: 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand'; itemId: string | null }
 export interface InventoryMovePayload { characterId: string; itemId: string; toContainerId: string | null }
@@ -104,6 +102,9 @@ export interface GoalsFetchPayload { characterId: string }
 export interface CombatTurnPayload { actorId: string; actorName: string; speedMultiplier?: number; speedBonusFt?: number; buffs?: string[]; resync?: boolean; movementRemainingFt?: number }
 export type CombatTurnEndPayload = Record<string, never>
 export interface ConditionEscapeAttemptPayload { targetId: string; name: Condition }
+export interface GrappleReleasePayload { grapplerId: string; targetId: string }
+/** Re-read this client's character from the API (after a sheet-side write like level-up). */
+export type CharacterRefetchPayload = Record<string, never>;
 /** Origin feat Alert pause — your live pick (select) or final answer (resolve); null = nobody / Cancel. */
 export interface AlertChoicePayload { characterId: string; targetId: string | null }
 export type AlertPausePayload = AlertPause;
@@ -216,6 +217,8 @@ export interface ChatMessageReceivedPayload {
   /** Party Groups split tagging, passed through from ChatPayload — see SplitBlock. */
   splitId?: string | undefined;
   trackIds?: GroupColor[] | undefined;
+  /** Passed through from ChatPayload — which audio feature (if any) reads this line aloud. */
+  voiceAs?: AudioFeature | undefined;
 }
 
 export type RollResultPayload = RollResult;
@@ -284,9 +287,6 @@ export interface VTTEventMap {
   'vtt:combat:defeat':          CombatDefeatPayload;
   'vtt:combat:player:dead':     PlayerDeadPayload;
   'vtt:consumable:used':        ConsumableUsedPayload;
-  'vtt:consumable:heal':        ConsumableHealPayload;
-  'vtt:consumable:lockpick':    ConsumableLockpickPayload;
-  'vtt:consumable:trapdisarm':  ConsumableTrapDisarmPayload;
   'vtt:consumable:heal:result': ConsumableHealResultPayload;
   'vtt:equipment:update':       EquipmentUpdatePayload;
   'vtt:inventory:move':         InventoryMovePayload;
@@ -297,6 +297,8 @@ export interface VTTEventMap {
   'vtt:combat:turn':            CombatTurnPayload;
   'vtt:combat:turn:end':        CombatTurnEndPayload;
   'vtt:condition:escape:attempt': ConditionEscapeAttemptPayload;
+  'vtt:combat:grapple:release': GrappleReleasePayload;
+  'vtt:character:refetch': CharacterRefetchPayload;
   'vtt:combat:alert:select':    AlertChoicePayload;
   'vtt:combat:alert:resolve':   AlertChoicePayload;
   'vtt:combat:alert:pause':     AlertPausePayload;

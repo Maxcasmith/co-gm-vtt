@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Character, Spell } from "shared";
-import { FEAT_SPELL_GRANTS } from "shared";
+import { FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { API, ActionCostDot } from "./helpers.tsx";
 import { BACKGROUND_FEAT } from "../character-creation/srd.ts";
@@ -29,8 +29,6 @@ export function SpellsTab({
   actionAvailable,
   bonusActionAvailable,
   reactionAvailable,
-  maxSpellSlots1,
-  currentSpellSlots1,
 }: {
   character: Character;
   combatActive: boolean;
@@ -38,8 +36,6 @@ export function SpellsTab({
   actionAvailable: boolean;
   bonusActionAvailable: boolean;
   reactionAvailable: boolean;
-  maxSpellSlots1: number;
-  currentSpellSlots1: number;
 }) {
   const learnedNames = character.spells ?? [];
   const [spells, setSpells] = useState<Spell[]>([]);
@@ -71,8 +67,9 @@ export function SpellsTab({
     combatActive,
     isMyTurn,
     resources: { action: actionAvailable, bonusAction: bonusActionAvailable, reaction: reactionAvailable },
-    currentSpellSlots1,
   };
+  const slotTable = spellSlotTable(character);
+  const slotsLeft = spellSlotsLeft(character);
 
   function handleCast(spell: Spell) {
     if (spell.name === "Find Familiar") {
@@ -83,7 +80,7 @@ export function SpellsTab({
   }
 
   useEffect(() => {
-    setChoices(selected ? defaultSpellChoices(selected) : {});
+    setChoices(selected ? defaultSpellChoices(character, selected) : {});
     setCustomCommand("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.name]);
@@ -153,6 +150,7 @@ export function SpellsTab({
 
   return (
     <>
+      <p className="sheet-feature-group-title">Prepared Spells</p>
       <input
         className="sheet-spells-search"
         placeholder="Search spells…"
@@ -195,6 +193,7 @@ export function SpellsTab({
             </p>
           )}
           <SpellOptions
+            character={character}
             spell={selected}
             choices={choices}
             customCommand={customCommand}
@@ -247,27 +246,33 @@ export function SpellsTab({
         </div>
       )}
       {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((level) => {
-        const group = byLevel.get(level);
-        if (!group?.length) return null;
+        const group = byLevel.get(level) ?? [];
+        const maxSlots = level > 0 ? slotTable.slots[level - 1] ?? 0 : 0;
+        const pactHere = slotTable.pact?.level === level ? slotTable.pact : undefined;
+        // A slot level with nothing prepared at it still shows its pips — it's what upcasts spend.
+        if (!group.length && (search.trim() || (!maxSlots && !pactHere))) return null;
         return (
           <div key={level} className="sheet-inv-section">
             <p className="sheet-inv-section-title">
               {LEVEL_HEADINGS[level]}
-              {level === 1 && maxSpellSlots1 > 0 && (
-                <span className="sheet-spell-slots">
-                  {Array.from({ length: maxSpellSlots1 }, (_, i) => (
-                    <span
-                      key={i}
-                      className={`sheet-spell-slot${i < currentSpellSlots1 ? " sheet-spell-slot--filled" : ""}`}
-                    />
-                  ))}
-                </span>
-              )}
+              {maxSlots > 0 && <SlotPips max={maxSlots} left={slotsLeft.slots[level - 1] ?? 0} />}
+              {pactHere && <SlotPips max={pactHere.count} left={slotsLeft.pact} label="Pact" />}
             </p>
-            <div className="sheet-inventory">{group.map(spellCard)}</div>
+            {group.length > 0 && <div className="sheet-inventory">{group.map(spellCard)}</div>}
           </div>
         );
       })}
     </>
+  );
+}
+
+function SlotPips({ max, left, label }: { max: number; left: number; label?: string }) {
+  return (
+    <span className="sheet-spell-slots">
+      {label && <span className="sheet-spell-slots-label">{label}</span>}
+      {Array.from({ length: max }, (_, i) => (
+        <span key={i} className={`sheet-spell-slot${i < left ? " sheet-spell-slot--filled" : ""}`} />
+      ))}
+    </span>
   );
 }

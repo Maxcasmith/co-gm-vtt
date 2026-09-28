@@ -132,7 +132,8 @@ export async function canMove(cid: string, tokenId: string): Promise<boolean> {
     const char = (await listCharacters(cid)).find(c => c.name === tokenId);
     if (char) holder = await conditionsHolder(cid, char.id);
   }
-  return !holder?.conditions?.some(c => c.name === 'Restrained');
+  // Grappled is Speed 0 too.
+  return !holder?.conditions?.some(c => c.name === 'Restrained' || c.name === 'Grappled');
 }
 
 // ── Movement triggers & Opportunity Attacks ─────────────────────────────────

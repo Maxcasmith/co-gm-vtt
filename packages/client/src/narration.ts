@@ -1,59 +1,98 @@
-import type { NarrationModel } from 'shared';
+import type { AiWorkflow, AudioFeature, VoiceTier } from 'shared';
 import { API } from './characterSheet/helpers.tsx';
 
 interface State {
-  model: NarrationModel;
-  voice: string;
-  queue: string[];
+  /** Each audio feature's voice, from the enabled audio workflow that owns it. Missing = silent. */
+  voices: Partial<Record<AudioFeature, VoiceTier>>;
+  /** One queue for every feature, so a combat line never talks over the DM. */
+  queue: { text: string; feature: AudioFeature; done: () => void }[];
   playing: boolean;
+  /** The line being spoken right now, and how to cut it off. */
+  current: { feature: AudioFeature; stop: () => void } | null;
 }
 
-const state: State = { model: 'none', voice: 'onyx', queue: [], playing: false };
+const state: State = { voices: {}, queue: [], playing: false, current: null };
 
-export function initNarration(model: NarrationModel, voice: string): void {
-  state.model = model;
-  state.voice = voice;
+export function initNarration(workflows: AiWorkflow[]): void {
+  state.voices = {};
+  for (const w of workflows) {
+    if (w.type !== 'audio' || !w.enabled || !w.voices[0]) continue;
+    for (const f of w.features) state.voices[f] = w.voices[0];
+  }
 }
 
-export function narrate(text: string): void {
-  if (state.model === 'none') return;
-  state.queue.push(text);
-  if (!state.playing) void drain();
+/** Whether an enabled audio workflow owns `feature` — nothing is spoken for it otherwise. */
+export const hasVoice = (feature: AudioFeature) => !!state.voices[feature];
+
+/** Queues `text`; resolves once it has been spoken, cut off or dropped (immediately if `feature` has no voice). */
+export function narrate(text: string, feature: AudioFeature): Promise<void> {
+  if (!state.voices[feature]) return Promise.resolve();
+  return new Promise(done => {
+    state.queue.push({ text, feature, done });
+    if (!state.playing) void drain();
+  });
 }
 
-export async function previewVoice(voice: string): Promise<void> {
-  await playOpenAI(`Hi, I'm ${voice}, I will be your narrator today.`, voice);
+/** Drops `feature`'s queued lines and cuts off its line if one is speaking — e.g. a skipped storyboard. */
+export function stopNarration(feature: AudioFeature): void {
+  for (const l of state.queue) if (l.feature === feature) l.done();
+  state.queue = state.queue.filter(l => l.feature !== feature);
+  if (state.current?.feature === feature) state.current.stop();
+}
+
+/** `adminPassword` is only used by custom voices, whose unsaved host the API only fetches for the admin. */
+export async function previewVoice(voice: VoiceTier, adminPassword: string): Promise<void> {
+  const name = voice.provider === 'openai' ? voice.voice : voice.provider === 'custom' ? voice.voiceName : 'your browser';
+  const text = `Hi, I'm ${name}, I will be your narrator today.`;
+  if (voice.provider !== 'custom') { await playText(text, voice, 'dmNarration'); return; }
+  const r = await fetch(`${API}/api/narration/tts/custom/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-password': adminPassword },
+    body: JSON.stringify({ text, voice }),
+  }).catch(() => null);
+  if (!r?.ok) return;
+  const url = URL.createObjectURL(await r.blob());
+  await playUrl(url);
+  URL.revokeObjectURL(url);
 }
 
 async function drain(): Promise<void> {
-  const text = state.queue.shift();
-  if (!text) { state.playing = false; return; }
+  const line = state.queue.shift();
+  if (!line) { state.playing = false; return; }
   state.playing = true;
-  await playText(text);
+  const voice = state.voices[line.feature];
+  if (voice) await playText(line.text, voice, line.feature, stop => { state.current = { feature: line.feature, stop }; });
+  state.current = null;
+  line.done();
   void drain();
 }
 
-function playText(text: string): Promise<void> {
-  if (state.model === 'browser') return playBrowser(text);
-  return playOpenAI(text, state.voice);
+type OnStart = (stop: () => void) => void;
+
+function playText(text: string, voice: VoiceTier, feature: AudioFeature, onStart?: OnStart): Promise<void> {
+  if (voice.provider === 'browser') return playBrowser(text, onStart);
+  // The API looks the custom host up from saved config by feature, so only the text travels.
+  if (voice.provider === 'custom') return playUrl(`${API}/api/narration/tts/custom?${new URLSearchParams({ text, feature })}`, onStart);
+  return playUrl(`${API}/api/narration/tts?${new URLSearchParams({ text, voice: voice.voice })}`, onStart);
 }
 
-function playBrowser(text: string): Promise<void> {
+function playBrowser(text: string, onStart?: OnStart): Promise<void> {
   return new Promise(resolve => {
     const utt = new SpeechSynthesisUtterance(text);
     utt.onend = () => resolve();
-    utt.onerror = () => resolve();
+    utt.onerror = () => resolve(); // cancel() lands here too
+    onStart?.(() => speechSynthesis.cancel());
     speechSynthesis.speak(utt);
   });
 }
 
-// The API proxies OpenAI's chunked response, so <audio> starts playing on the first chunk.
-function playOpenAI(text: string, voice: string): Promise<void> {
-  const params = new URLSearchParams({ text, voice });
+// The API proxies the TTS server's chunked response, so <audio> starts playing on the first chunk.
+function playUrl(url: string, onStart?: OnStart): Promise<void> {
   return new Promise<void>(resolve => {
-    const audio = new Audio(`${API}/api/narration/tts?${params}`);
+    const audio = new Audio(url);
     audio.onended = () => resolve();
     audio.onerror = () => resolve(); // narration is ambient, never block the game
+    onStart?.(() => { audio.pause(); audio.removeAttribute('src'); resolve(); });
     void audio.play().catch(() => resolve());
   });
 }

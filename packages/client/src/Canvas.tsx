@@ -33,6 +33,8 @@ interface Props {
   tokenUrls?: Record<string, string>;
   tokenPositions?: Record<string, { gx: number; gy: number }>;
   movementRemaining?: number;
+  /** Feet each foot of movement costs right now — 2 while dragging a grappled creature (dragCostMultiplier). */
+  moveCostMultiplier?: number;
   deadCreatureIds?: Set<string>;
   downPlayerNames?: Set<string>;
   deadPlayerNames?: Set<string>;
@@ -41,7 +43,7 @@ interface Props {
   sessionActive?: boolean;
 }
 
-export default function Canvas({ player, characterId, character, connected, showBattleMap, encounter, companions = [], elevations = {}, tokenUrls, tokenPositions, movementRemaining = 0, deadCreatureIds, downPlayerNames, deadPlayerNames, dungeon, speed = 30, sessionActive = true }: Props) {
+export default function Canvas({ player, characterId, character, connected, showBattleMap, encounter, companions = [], elevations = {}, tokenUrls, tokenPositions, movementRemaining = 0, moveCostMultiplier = 1, deadCreatureIds, downPlayerNames, deadPlayerNames, dungeon, speed = 30, sessionActive = true }: Props) {
   const ref            = useRef<HTMLCanvasElement>(null);
   const tokenImgCache  = useRef<Record<string, HTMLImageElement>>({});
   // Keyed by portraitSrc URL (not enemy id/name) — multiple entities of the same creature share
@@ -79,6 +81,8 @@ export default function Canvas({ player, characterId, character, connected, show
   useEffect(() => { playerRef.current = player; },               [player]);
   useEffect(() => { tokenPositionsRef.current = tokenPositions; }, [tokenPositions]);
   useEffect(() => { movementRef.current = movementRemaining; },   [movementRemaining]);
+  const moveCostRef = useRef(moveCostMultiplier);
+  useEffect(() => { moveCostRef.current = moveCostMultiplier; }, [moveCostMultiplier]);
   useEffect(() => { dungeonRef.current = dungeon; },              [dungeon]);
   useEffect(() => { showBattleMapRef.current = showBattleMap; },  [showBattleMap]);
   useEffect(() => { connectedRef.current = connected; },          [connected]);
@@ -86,7 +90,7 @@ export default function Canvas({ player, characterId, character, connected, show
 
   const {
     dungeonPanRef, dungeonZoomRef, isPanningRef, panStartRef, dragRef, dragOffset, reachableRef, dragTick, sizeTick, armStairsRecenter,
-  } = useCanvasPointerControls(ref, player, tokenPositions, dungeon, playerRef, tokenPositionsRef, movementRef, dungeonRef, showBattleMapRef, visibleCellsRef);
+  } = useCanvasPointerControls(ref, player, tokenPositions, dungeon, playerRef, tokenPositionsRef, movementRef, dungeonRef, showBattleMapRef, visibleCellsRef, moveCostRef);
 
   // Wall-aware combat move-reach highlight — computed once when the player's own token drag
   // starts (movementRemaining doesn't change mid-drag), not re-walked by drawScene every redraw.
@@ -488,7 +492,7 @@ export default function Canvas({ player, characterId, character, connected, show
               if (targetingNow.kind === 'weapon' && targetingNow.viaFamiliar) {
                 dispatch('vtt:combat:familiar:attack', { attackerId: characterId, targetId: enemy.id });
               } else if (targetingNow.kind === 'weapon') {
-                dispatch('vtt:combat:attack', { attackerName: player, attackerId: characterId, targetId: enemy.id, targetName: enemy.name, weapon: targetingNow.weapon, actionType: targetingNow.actionType === 'bonusAction' ? 'bonusAction' : 'action', ...(targetingNow.bonusSpell ? { bonusSpell: targetingNow.bonusSpell } : {}), ...(targetingNow.isOffhand ? { isOffhand: true } : {}), ...(targetingNow.useInspiration ? { useInspiration: true } : {}) });
+                dispatch('vtt:combat:attack', { attackerName: player, attackerId: characterId, targetId: enemy.id, targetName: enemy.name, weapon: targetingNow.weapon, actionType: targetingNow.actionType === 'bonusAction' ? 'bonusAction' : 'action', ...(targetingNow.bonusSpell ? { bonusSpell: targetingNow.bonusSpell } : {}), ...(targetingNow.isOffhand ? { isOffhand: true } : {}), ...(targetingNow.useInspiration ? { useInspiration: true } : {}), ...(targetingNow.unarmedMode ? { unarmedMode: targetingNow.unarmedMode } : {}) });
               } else {
                 tryCastOnTarget(enemy.id);
               }
@@ -547,7 +551,7 @@ export default function Canvas({ player, characterId, character, connected, show
           ? bfsReachable(dungeon.cells, pos.gx, pos.gy, Math.max(1, Math.floor(speed / 5)), doorBlocked, visibleCells ?? undefined)
           : null;
         combatReachableRef.current = !exploring && dungeon && movementRemaining > 0
-          ? bfsReachable(dungeon.cells, pos.gx, pos.gy, Math.floor(movementRemaining / 5), doorBlocked, visibleCells ?? undefined)
+          ? bfsReachable(dungeon.cells, pos.gx, pos.gy, Math.floor(movementRemaining / (5 * moveCostMultiplier)), doorBlocked, visibleCells ?? undefined)
           : null;
         // Store drag position in screen space (includes pan so drag line renders correctly)
         dragRef.current = { id: player, x: cx + panX, y: cy + panY };

@@ -104,6 +104,9 @@ export class Participant {
   /** Origin feat Tavern Brawler's "once per turn" push — cleared on refillResources like every other per-turn flag. */
   tavernBrawlerPushUsed = false;
 
+  /** Grappler feat's Punch and Grab, once per turn — cleared on refillResources like every other per-turn flag. */
+  punchAndGrabUsed = false;
+
   /** Origin feat Alert's initiative-swap clause — once per combat, not per-turn, so this is never cleared by refillResources. */
   alertSwapUsed = false;
 
@@ -186,6 +189,7 @@ export class Participant {
     this.disengaging = false;
     this.savageAttackerUsed = false;
     this.tavernBrawlerPushUsed = false;
+    this.punchAndGrabUsed = false;
   }
 
   hasResource(kind: ActionResource): boolean {

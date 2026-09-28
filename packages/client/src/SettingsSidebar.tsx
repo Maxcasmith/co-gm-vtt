@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AppConfig, NarrationModel } from 'shared';
-import { previewVoice } from './narration.ts';
+import type { AppConfig } from 'shared';
 import ConfigureAiWorkflowsModal from './ConfigureAiWorkflowsModal.tsx';
 import { Button } from './components/Button/Button.tsx';
+import { useAppMeta } from './AppMetaContext.tsx';
 
 interface Props {
   open: boolean;
@@ -11,33 +11,10 @@ interface Props {
   onPasswordChanged: (password: string) => void;
 }
 
-const NARRATION_MODELS: { id: NarrationModel; label: string }[] = [
-  { id: 'none', label: 'None' },
-  { id: 'browser', label: 'Browser Speech Synthesis (Free)' },
-  { id: 'gpt-4o-mini-tts', label: 'OpenAI TTS — GPT-4o Mini (gpt-4o-mini-tts)' },
-];
-
-const OPENAI_VOICES = [
-  { id: 'alloy', label: 'Alloy' },
-  { id: 'ash', label: 'Ash' },
-  { id: 'ballad', label: 'Ballad' },
-  { id: 'cedar', label: 'Cedar' },
-  { id: 'coral', label: 'Coral' },
-  { id: 'echo', label: 'Echo' },
-  { id: 'fable', label: 'Fable' },
-  { id: 'marin', label: 'Marin' },
-  { id: 'nova', label: 'Nova' },
-  { id: 'onyx', label: 'Onyx' },
-  { id: 'sage', label: 'Sage' },
-  { id: 'shimmer', label: 'Shimmer' },
-  { id: 'verse', label: 'Verse' },
-];
-
 const DEFAULT_CONFIG: AppConfig = {
   workflows: [],
   apiKeys: { openai: '', anthropic: '', deepseek: '', kimi: '', qwen: '' },
   image: { generateWorldMap: false, generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
-  narration: { model: 'none', voice: 'onyx' },
   adminPassword: '',
   dmBatchWindowSeconds: 2,
 };
@@ -48,10 +25,11 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
   const [config, setConfig] = useState<AppConfig>(DEFAULT_CONFIG);
   const [saved, setSaved] = useState<AppConfig>(DEFAULT_CONFIG);
   const [imageStatus, setImageStatus] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
-  const [narrationPreviewing, setNarrationPreviewing] = useState(false);
   const [workflowsModalOpen, setWorkflowsModalOpen] = useState(false);
   const [applyError, setApplyError] = useState('');
   const discardRef = useRef<HTMLDialogElement>(null);
+  // SaaS keys come from server env (packages/api/env-example); only desktop edits them here.
+  const keysFromEnv = useAppMeta().platform === 'web';
 
   useEffect(() => {
     if (!open) return;
@@ -82,7 +60,8 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
       body: JSON.stringify(config),
     });
     if (!r.ok) {
-      setApplyError(r.status === 401 ? 'Incorrect admin password — changes were not saved.' : 'Failed to save settings.');
+      const reason = r.status === 400 ? ((await r.json().catch(() => ({}))) as { error?: string }).error : undefined;
+      setApplyError(r.status === 401 ? 'Incorrect admin password — changes were not saved.' : reason ? `Not saved: ${reason}` : 'Failed to save settings.');
       return;
     }
     setApplyError('');
@@ -106,15 +85,6 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
     }
   }
 
-  const isOpenAIVoice = config.narration.model === 'gpt-4o-mini-tts';
-
-  async function handleNarrationPreview() {
-    if (!isOpenAIVoice || narrationPreviewing) return;
-    setNarrationPreviewing(true);
-    await previewVoice(config.narration.voice);
-    setNarrationPreviewing(false);
-  }
-
   return (
     <>
       {open && <div className="sidebar-backdrop" onClick={handleCancel} />}
@@ -126,6 +96,9 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
         <div className="settings-body">
           <section className="settings-section">
             <h3 className="settings-section-title">API Keys</h3>
+            {keysFromEnv ? (
+              <p className="settings-section-note">Provider keys are managed in the server environment and never sent to the browser.</p>
+            ) : (<>
             <label className="modal-label">
               ChatGPT (OpenAI)
               <input
@@ -176,6 +149,7 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
                 placeholder="sk-..."
               />
             </label>
+            </>)}
           </section>
 
           <div className="settings-divider" />
@@ -331,46 +305,6 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
               )}
             </div>
           </section>
-
-          <div className="settings-divider" />
-
-          <section className="settings-section">
-            <h3 className="settings-section-title">Narration</h3>
-            <label className="modal-label">
-              Voice Provider
-              <select
-                className="modal-select"
-                value={config.narration.model}
-                onChange={e => setConfig(c => ({ ...c, narration: { ...c.narration, model: e.target.value as NarrationModel } }))}
-              >
-                {NARRATION_MODELS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
-              </select>
-            </label>
-            {isOpenAIVoice && (
-              <>
-                <label className="modal-label">
-                  Voice
-                  <div className="settings-voice-row">
-                    <select
-                      className="modal-select"
-                      value={config.narration.voice}
-                      onChange={e => setConfig(c => ({ ...c, narration: { ...c.narration, voice: e.target.value } }))}
-                    >
-                      {OPENAI_VOICES.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
-                    </select>
-                    <Button
-                      variant="ghost"
-                      className="btn-test"
-                      onClick={() => void handleNarrationPreview()}
-                      disabled={narrationPreviewing || !config.apiKeys.openai}
-                    >
-                      {narrationPreviewing ? '▶ Playing…' : '▶ Preview'}
-                    </Button>
-                  </div>
-                </label>
-              </>
-            )}
-          </section>
         </div>
 
         <div className={`settings-footer${applyError ? ' modal-actions--split' : ''}`}>
@@ -394,6 +328,8 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
       <ConfigureAiWorkflowsModal
         open={workflowsModalOpen}
         workflows={config.workflows}
+        hasOpenAIKey={!!saved.apiKeys.openai}
+        adminPassword={password}
         onCancel={() => setWorkflowsModalOpen(false)}
         onSave={newWorkflows => {
           setConfig(c => ({ ...c, workflows: newWorkflows }));

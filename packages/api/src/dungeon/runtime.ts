@@ -315,9 +315,9 @@ export async function unlockDoorNear(cid: string, characterName: string): Promis
 // A consumable Lockpick's whole job — unlike unlockDoorNear (the key/narration path, AI-trusted,
 // no roll), this always rolls a real DEX check (labeled Thieves' Tools; no tool-proficiency bonus
 // is modeled — this codebase has no tool-proficiency concept on Character at all) against the
-// nearest locked door's lockpickDC. Shared by both the inventory-click path (socketHandlers/
-// inventory.ts's consumable:lockpick) and the narrated path ([[ITEM_USED]], see effects.ts) — the
-// item itself is consumed by the caller either way, this only resolves what the roll does.
+// nearest locked door's lockpickDC. Called from resolvePlayerItemUse (socketHandlers/inventory.ts),
+// which every consumable use routes through — the item is already spent and consumed there,
+// this only resolves what the roll does.
 export async function resolveLockpickAttempt(cid: string, characterId: string, characterName: string): Promise<void> {
   const char = await getCharacter(cid, characterId);
   const dungeon = dungeonOf(cid, characterName);
@@ -566,7 +566,7 @@ export function joinReinforcements(cid: string, encounter: Encounter, triggerEnt
   }
 
   for (const e of joined) {
-    void postChat(cid, { text: `${e.name} joins the fight!`, senderName: 'Combat', timestamp: Date.now() }, [e.id]);
+    void postChat(cid, { text: `${e.name} joins the fight!`, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' }, [e.id]);
   }
 }
 
@@ -581,5 +581,5 @@ dungeonEvents.on('room_entered', ({ cid, room, characterName }) => {
   if (!dungeon) return;
   const text = templateRoomEntry(room);
   if (!text) return;
-  void postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now() }, [characterName]);
+  void postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'dungeonRoomVoice' }, [characterName]);
 });

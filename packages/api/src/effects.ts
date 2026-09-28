@@ -1,5 +1,5 @@
 import type { AppConfig, Character, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
-import { addCurrency, removeCurrency, trackOf } from 'shared';
+import { addCurrency, castableSlotLevels, removeCurrency, trackOf } from 'shared';
 import { randomUUID } from 'crypto';
 import { updateCharacter, listCharacters, readEntity, writeEntity, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, writeQuests, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName } from './storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
@@ -19,7 +19,8 @@ import { rollPlayerInitiatives, addToTurnOrder, syncFight } from './combat/runti
 import { sweepGameTimeExpiries } from './combat/runtime/environment.ts';
 import { trySpendSpellCast } from './combat/runtime/resources.ts';
 import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts';
-import { generateAndBroadcastEnemies, openArena, unlockDoorNear, resolveLockpickAttempt, resolveTrapDisarmAttempt } from './dungeon/runtime.ts';
+import { generateAndBroadcastEnemies, openArena, unlockDoorNear } from './dungeon/runtime.ts';
+import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { chainDungeonOf, checkQuestChainTriggers, completeChain, onStageSuccess } from './dungeon/questChain.ts';
 import { advancePlotArc } from './plotArcs.ts';
 import { findSpell } from './routes/spells.ts';
@@ -34,11 +35,6 @@ function findCharByName(chars: Character[], name: string): Character | undefined
   const norm = name.trim().toLowerCase();
   return chars.find(c => c.name.trim().toLowerCase() === norm);
 }
-
-// Mirrors InventoryTab's click-handler name match (no general item-effects table exists — see
-// socketHandlers/inventory.ts's identical POTION_OF_HEALING_NAME comment) — kept in sync manually.
-const LOCKPICK_NAME = /lockpick/i;
-const TRAP_DISARM_KIT_NAME = /trap disarm kit/i;
 
 type QuestEffect = Extract<TagEffect, { type: 'quest_add' | 'quest_update' | 'quest_resolve' }>;
 const isQuestEffect = (e: TagEffect): e is QuestEffect =>
@@ -284,27 +280,12 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
     } else if (effect.type === 'door_unlock') {
       await unlockDoorNear(cid, effect.characterName);
     } else if (effect.type === 'item_used') {
-      // Narrated equivalent of InventoryTab's click (consumable:used decrements, then a bespoke
-      // handler applies the effect) — this does both in one step since there's no UI event pair
-      // to split it across. Anything other than Lockpick/Trap Disarm Kit just gets consumed with
-      // no mechanical effect, same as any other consumable with no bespoke handler.
+      // Narrated equivalent of InventoryTab's click — same resolver (cost, consume, effect).
       const chars = await listCharacters(cid);
       const char = findCharByName(chars, effect.characterName);
       const item = char?.inventory?.find(i => i.name.toLowerCase() === effect.itemName.toLowerCase());
       if (!char || !item) { console.warn(`[item_used] no "${effect.itemName}" in ${effect.characterName}'s inventory`); logTagDebug(`DROPPED item_used — no "${effect.itemName}" in ${effect.characterName}'s inventory`); return; }
-
-      const quantity = item.quantity - 1;
-      await updateCharacter(cid, char.id, c => ({
-        ...c,
-        inventory: quantity > 0
-          ? (c.inventory ?? []).map(i => i.id === item.id ? { ...i, quantity } : i)
-          : (c.inventory ?? []).filter(i => i.id !== item.id),
-      }));
-      const sid = playerSocketIds.get(char.id);
-      if (sid) io.to(sid).emit('character:inventory:remove', { itemId: item.id, quantity: Math.max(0, quantity) });
-
-      if (LOCKPICK_NAME.test(item.name)) await resolveLockpickAttempt(cid, char.id, char.name);
-      else if (TRAP_DISARM_KIT_NAME.test(item.name)) await resolveTrapDisarmAttempt(cid, char.id, char.name);
+      await resolvePlayerItemUse(cid, { characterId: char.id, characterName: char.name, itemId: item.id });
     } else if (effect.type === 'party_join') {
       const currentAllies = await loadPartyAllies(cid);
       const alreadyPresent = currentAllies.some(a => a.name === effect.ally.name);
@@ -328,7 +309,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         playerTeam.addParticipant(p);
         encounter.expectedParticipantCount += 1;
         addToTurnOrder(cid, encounter, [p]);
-        const joinMsg = { text: `${creature.name} joins the fight!`, senderName: 'Combat', timestamp: Date.now() };
+        const joinMsg = { text: `${creature.name} joins the fight!`, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' as const };
         void postChat(cid, joinMsg, [creature.id]);
       }
     } else if (effect.type === 'clock') {
@@ -485,7 +466,10 @@ export async function resolveSpellCast(cid: string, playerName: string, spellNam
   const char = findCharByName(chars, playerName);
   if (!char) { console.warn(`[spell_cast] no character named "${playerName}"`); return { ok: false }; }
   const spell = findSpell(spellName);
-  const slotLevel = spell?.level ?? 0; // unknown spell name — treat as free rather than blocking a real cast over a lookup miss
+  // Unknown spell name — treat as free rather than blocking a real cast over a lookup miss. A
+  // leveled spell goes in the lowest free slot that fits (no upcast picker out of combat); with
+  // none free it asks at its own level so trySpendSpellCast refuses or spends Magic Initiate.
+  const slotLevel = !spell || spell.level === 0 ? 0 : castableSlotLevels(char, spell.level)[0] ?? spell.level;
   const castRefusal = slotLevel === 0 ? null : await trySpendSpellCast(cid, char.id, char, slotLevel, spell?.name ?? spellName);
   if (castRefusal) {
     const sid = playerSocketIds.get(char.id);

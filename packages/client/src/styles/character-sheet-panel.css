@@ -721,6 +721,11 @@ button.spells-learned-name {
   background: transparent;
 }
 .sheet-spell-slot--filled { background: #60a5fa; }
+.sheet-spell-slots-label {
+  font-size: 0.7em;
+  color: var(--text-muted);
+  margin-left: 6px;
+}
 
 /* ── skill picker ── */
 .skill-picker {

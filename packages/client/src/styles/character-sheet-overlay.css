@@ -222,11 +222,36 @@
   margin: 0 0 6px;
 }
 
-.level-up-placeholder {
+.level-up-feature {
   font-family: 'Crimson Pro', Georgia, serif;
   font-size: 13px;
-  color: var(--text-muted);
-  margin: 0;
+  color: var(--text);
+  margin: 0 0 6px;
+}
+
+.level-up-abilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.level-up-ability {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.level-up-ability-name {
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  color: var(--gold);
+  width: 32px;
+}
+
+.level-up-ability-score {
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 14px;
+  min-width: 52px;
 }
 
 .level-up-hp-gain {
@@ -421,6 +446,7 @@ button.sheet-save-row {
 .sheet-feature:last-child { margin-bottom: 0; }
 .sheet-feature-name { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
 .sheet-feature-desc { font-size: 12px; color: var(--text-muted); line-height: 1.55; }
+.sheet-feature-level { font-size: 11px; font-weight: 400; color: var(--text-muted); }
 .sheet-feature-uses {
   margin-left: 8px;
   font-size: 11px;
@@ -442,6 +468,11 @@ button.sheet-save-row {
   border-bottom: 1px solid var(--border);
 }
 .sheet-info-header .sheet-feature-group-title { margin: 0; padding: 0; border-bottom: none; }
+
+.sheet-info-actions {
+  display: flex;
+  gap: 8px;
+}
 
 .sheet-backstory-text {
   font-size: 13px;

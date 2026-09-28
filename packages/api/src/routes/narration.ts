@@ -1,8 +1,11 @@
 import { Readable } from 'node:stream';
 import type { ReadableStream } from 'node:stream/web';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
+import type { AudioFeature, CustomVoice } from 'shared';
+import { AUDIO_FEATURES } from 'shared';
 import { getConfig } from '../storage.ts';
-import { logError } from '../logger.ts';
+import { logDebug, logError } from '../logger.ts';
+import { requireAdmin } from './admin.ts';
 
 export const narrationRouter = Router();
 
@@ -34,3 +37,92 @@ narrationRouter.get('/tts', async (req, res) => {
     if (!res.headersSent) res.status(502).end();
   }
 });
+
+// Custom voices only ever hit the host saved in config, never one named by the caller — otherwise
+// this route would fetch any URL for anyone who can reach the API.
+narrationRouter.get('/tts/custom', async (req, res) => {
+  const { text, feature } = req.query;
+  if (typeof text !== 'string' || !text.trim() || !(AUDIO_FEATURES as readonly unknown[]).includes(feature)) { res.status(400).end(); return; }
+  const narrator = (await getConfig()).workflows.find(w => w.type === 'audio' && w.enabled && w.features.includes(feature as AudioFeature));
+  const voice = narrator?.type === 'audio' ? narrator.voices[0] : undefined;
+  if (voice?.provider !== 'custom') { res.status(404).end(); return; }
+  await proxyCustom(voice, text, res);
+});
+
+// Previewing an unsaved voice does take the host from the caller, so it's admin-only like the save.
+narrationRouter.post('/tts/custom/preview', async (req, res) => {
+  if (!await requireAdmin(req, res)) return;
+  const { text, voice } = req.body as { text?: string; voice?: CustomVoice };
+  if (!text?.trim() || voice?.provider !== 'custom') { res.status(400).end(); return; }
+  await proxyCustom(voice, text, res);
+});
+
+// ponytail: assumes the server answers with raw audio. The logs show what it actually sends back
+// (storage/logs/<date>.log) so the handling can be adjusted to match.
+async function proxyCustom(voice: CustomVoice, text: string, res: Response) {
+  const url = `${voice.host.replace(/\/+$/, '')}/${voice.endpoint.replace(/^\/+/, '')}`;
+  const line = text.slice(0, 4096);
+  const body = { [voice.textAttribute]: line, [voice.voiceAttribute]: voice.voiceName };
+  logDebug(`custom-tts → POST ${url} ${JSON.stringify({ ...body, [voice.textAttribute]: `<${line.length} chars>` })}`);
+  const started = Date.now();
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const type = r.headers.get('content-type') ?? '(none)';
+    const head = `custom-tts ← ${r.status} ${type} length=${r.headers.get('content-length') ?? '?'} transfer=${r.headers.get('transfer-encoding') ?? '-'} after ${Date.now() - started}ms`;
+    const audio = type.startsWith('audio/') || type.startsWith('application/octet-stream');
+    if (!r.ok || !r.body || !audio) {
+      // Not playable audio (an error, JSON, base64…): log what came back so the format is visible.
+      const raw = await r.text();
+      logDebug(`${head} body: ${raw.slice(0, 2000)}${raw.length > 2000 ? `… (${raw.length} chars)` : ''}`);
+      res.status(502).end();
+      return;
+    }
+    logDebug(head);
+    let bytes = 0;
+    const stream = Readable.fromWeb(r.body as ReadableStream);
+    stream.on('data', (chunk: Buffer) => { bytes += chunk.length; });
+    stream.on('end', () => logDebug(`custom-tts ✓ ${bytes} bytes in ${Date.now() - started}ms`));
+    // <audio> can't play bare PCM samples, so give them a WAV header and stream them as a .wav.
+    const pcm = pcmFormat(type);
+    if (pcm) {
+      res.type('audio/wav');
+      res.write(wavHeader(pcm.rate, pcm.channels));
+    } else {
+      res.type(type);
+    }
+    stream.pipe(res);
+  } catch (err) {
+    logError(`routes/narration:custom ${url}`, err);
+    if (!res.headersSent) res.status(502).end();
+  }
+}
+
+/** Sample rate and channels of a raw 16-bit PCM type (`audio/L16;rate=24000;channels=1`, `audio/pcm`), or null. */
+export function pcmFormat(type: string): { rate: number; channels: number } | null {
+  const [mime, ...params] = type.toLowerCase().split(';').map(p => p.trim());
+  if (mime !== 'audio/l16' && mime !== 'audio/pcm') return null;
+  const param = (key: string) => Number(params.find(p => p.startsWith(`${key}=`))?.slice(key.length + 1)) || undefined;
+  return { rate: param('rate') ?? 24000, channels: param('channels') ?? 1 };
+}
+
+// ponytail: assumes little-endian samples. RFC 2586 says L16 is big-endian, but the servers this was
+// built against (uvicorn TTS on the LAN) send little-endian, which is also what WAV expects. A
+// big-endian server would play as loud static; byte-swap each sample if one ever turns up.
+/** 44-byte WAV header for a 16-bit PCM stream of unknown length (sizes set to the max, which browsers accept). */
+export function wavHeader(rate: number, channels: number): Buffer {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0);
+  h.writeUInt32LE(0xffffffff, 4);
+  h.write('WAVE', 8);
+  h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16); // fmt chunk size
+  h.writeUInt16LE(1, 20); // PCM
+  h.writeUInt16LE(channels, 22);
+  h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * channels * 2, 28); // byte rate
+  h.writeUInt16LE(channels * 2, 32); // block align
+  h.writeUInt16LE(16, 34); // bits per sample
+  h.write('data', 36);
+  h.writeUInt32LE(0xffffffff - 36, 40);
+  return h;
+}
