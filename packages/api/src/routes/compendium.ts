@@ -5,6 +5,7 @@ import {
   loadCompendiumMeta, loadCompendiumRaw,
 } from '../compendium/storage.ts';
 import { logError } from '../logger.ts';
+import { requireAdmin } from './admin.ts';
 
 export const compendiumRouter = Router();
 
@@ -52,6 +53,7 @@ async function streamPipeline(
 }
 
 compendiumRouter.post('/upload', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return; // admin panel only (Modules tab)
   const { markdown, name } = req.body as {
     markdown?: string;
     name?: string;
@@ -69,6 +71,7 @@ compendiumRouter.post('/upload', async (req, res) => {
 });
 
 compendiumRouter.post('/:slug/resume', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return; // admin panel only (Modules tab)
   const { slug } = req.params;
   const meta = await loadCompendiumMeta(slug);
   if (!meta || meta.status !== 'draft') {
@@ -86,12 +89,14 @@ compendiumRouter.post('/:slug/resume', async (req, res) => {
     runPipeline(slug, meta.name, meta.source, raw, onProgress, onToken, meta.resumeFromChunk));
 });
 
-compendiumRouter.post('/:slug/pause', (req, res) => {
+compendiumRouter.post('/:slug/pause', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return; // admin panel only (Modules tab)
   requestPause(req.params.slug);
   res.json({ ok: true });
 });
 
 compendiumRouter.delete('/:slug', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return; // admin panel only (Modules tab)
   try {
     await deleteCompendiumAdventure(req.params.slug);
     res.json({ ok: true });

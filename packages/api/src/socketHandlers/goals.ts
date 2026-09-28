@@ -49,6 +49,7 @@ export function registerGoalHandlers(ctx: JoinContext): void {
   // Explicit save, not live-as-you-type — the character sheet holds edits in local draft state;
   // nothing reaches goals.json (and no other client can spoof it) until this fires.
   socket.on('goal:save', ({ characterId, id, tier, description }) => {
+    if (characterId !== ctx.charId) return; // your own goals only
     void (async () => {
       const goals = upsertPlayerGoal(await readGoals(campaignId), characterId, {
         tier, description,
@@ -61,6 +62,7 @@ export function registerGoalHandlers(ctx: JoinContext): void {
   });
 
   socket.on('goal:delete', ({ characterId, id }) => {
+    if (characterId !== ctx.charId) return; // your own goals only
     void (async () => {
       const goals = removePlayerGoal(await readGoals(campaignId), characterId, id);
       await writeGoals(campaignId, goals);
@@ -71,6 +73,7 @@ export function registerGoalHandlers(ctx: JoinContext): void {
 
   // Loads this character's goals when their sheet is opened — no separate REST fetch, goals only exist in goals.json.
   socket.on('goals:fetch', ({ characterId }) => {
+    if (characterId !== ctx.charId) return; // your own goals only
     void readGoals(campaignId).then(goals => {
       const sid = playerSocketIds.get(characterId);
       if (sid) io.to(sid).emit('goals:update', { characterId, goals: playerGoalsFor(goals, characterId) });

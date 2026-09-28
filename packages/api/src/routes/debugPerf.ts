@@ -9,6 +9,8 @@ import { logDebug } from '../logger.ts';
 export const debugPerfRouter = Router();
 
 debugPerfRouter.post('/', (req, res) => {
+  // Same switch as the client's dev tools (/api/debug/mode) — anyone could otherwise fill the logs.
+  if (process.env.DEBUG_MODE !== 'true') { res.sendStatus(404); return; }
   logDebug(`[perf] ${JSON.stringify(req.body)}`);
   res.sendStatus(204);
 });

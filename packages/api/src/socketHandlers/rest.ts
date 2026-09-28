@@ -9,6 +9,7 @@ import { applyEffects } from '../effects.ts';
 import { applyLongRest, applyShortRest, restDurationHours } from '../rest.ts';
 import { logError } from '../logger.ts';
 import type { JoinContext } from './context.ts';
+import { inSession } from './context.ts';
 
 export function registerRestHandlers(ctx: JoinContext): void {
   const { socket } = ctx;
@@ -16,6 +17,9 @@ export function registerRestHandlers(ctx: JoinContext): void {
   socket.on('rest:open', () => { io.to(campaignRoom(ctx.campaignId)).emit('rest:open'); });
 
   socket.on('rest:choice', ({ campaignId, characterId, resting, restType, hitDiceSpent, craftedItem, grantInspiration }) => {
+    if (!inSession(ctx)) return;
+    // Only for yourself, in your own campaign — the socket's bound identity (socketHandlers/index.ts).
+    if (campaignId !== ctx.campaignId || characterId !== ctx.charId) return;
     let votes = pendingRests.get(campaignId);
     if (!votes) { votes = new Map<string, RestChoice>(); pendingRests.set(campaignId, votes); }
     votes.set(characterId, { resting, restType, hitDiceSpent, ...(craftedItem ? { craftedItem } : {}), ...(grantInspiration ? { grantInspiration } : {}) });
@@ -25,6 +29,7 @@ export function registerRestHandlers(ctx: JoinContext): void {
 
   // Lets a player retract a vote they haven't been resolved on yet (changed their mind while waiting).
   socket.on('rest:cancel', ({ campaignId, characterId }) => {
+    if (campaignId !== ctx.campaignId || characterId !== ctx.charId) return;
     const votes = pendingRests.get(campaignId);
     if (!votes?.delete(characterId)) return;
     void broadcastRestProgress(campaignId);

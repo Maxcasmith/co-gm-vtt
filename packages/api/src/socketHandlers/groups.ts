@@ -1,5 +1,5 @@
 import { listCharacters } from '../storage.ts';
-import { io, campaignRoom, fightOf, locationOf, sessionState } from '../state.ts';
+import { io, campaignRoom, fightOf, locationOf, activeSessions } from '../state.ts';
 import { trackOf, locationOfTrack } from 'shared';
 import { getPartyGroups, savePartyGroups, moveMember, addTrack, removeTrack, chatHistoryFor, summarizeClosedSplit, foldScenesOnReunion } from '../partyGroups.ts';
 import { logError } from '../logger.ts';
@@ -18,7 +18,7 @@ export function registerGroupHandlers(ctx: JoinContext): void {
   // no narration, no DM turns and nothing to keep apart, so every group change is refused. A solo
   // party has nothing to split either (the client hides the control entirely); refused here too,
   // so the rule doesn't live only in the UI.
-  const sessionRunning = () => sessionState.get(campaignId) === true;
+  const sessionRunning = () => activeSessions.has(campaignId);
   const canSplit = async () => sessionRunning() && (await rosterNames(campaignId)).length > 1;
 
   // Only ever moves the requester's own character — the payload carries no "who".

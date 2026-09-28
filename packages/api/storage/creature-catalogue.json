@@ -201,6 +201,39 @@
             "path": "creatures/modern/horror/monstrosity/large/fused-abomination"
           }
         }
+      },
+      "Humanoid": {
+        "Medium": {
+          "brawny-laborer": {
+            "statBlock": {
+              "id": "brawny-laborer",
+              "name": "Brawny Laborer",
+              "cr": 0.25,
+              "hp": 18,
+              "ac": 11,
+              "speed": 25,
+              "stats": {
+                "str": 15,
+                "dex": 10,
+                "con": 14,
+                "int": 9,
+                "wis": 10,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Heavy Fist",
+                  "bonus": 4,
+                  "damage": "1d6+2"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "A heavyset middle-aged human with a broad frame, bare thick forearms, and a weathered, scar-marked face set in a scowl. Wears a plain canvas work shirt with rolled sleeves, dusty trousers, and a worn leather apron."
+            },
+            "path": "creatures/modern/horror/humanoid/medium/brawny-laborer"
+          }
+        }
       }
     }
   },

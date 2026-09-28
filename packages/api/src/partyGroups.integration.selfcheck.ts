@@ -17,10 +17,11 @@ import { Diamond } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
 import { deleteCampaign, writeCharacter, getCharacter, updateCharacter, readChatLog, saveDungeon, listFallen } from './storage.ts';
 import { setTrackLocations } from './partyGroups.ts';
-import { httpServer, sessionState, registerDungeon, unregisterDungeon, dungeonsIn, locationOf, fightOf, fightsIn } from './state.ts';
+import { httpServer, activeSessions, registerDungeon, unregisterDungeon, dungeonsIn, locationOf, fightOf, fightsIn } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from './combat/runtime/damage.ts';
 import { endSession } from './session.ts';
+import { issueToken } from './characterAuth.ts';
 import { applyEffects } from './effects.ts';
 
 if (!LLM_STUB) throw new Error('run with LLM_STUB=1 — this check must never call a real model');
@@ -100,17 +101,19 @@ async function main(): Promise<void> {
   await saveDungeon(SLUG, dungeon);
   // Everyone starts inside the fixture dungeon (every track located there).
   await setTrackLocations(SLUG, null, dungeon.id);
-  sessionState.set(SLUG, true);
+  activeSessions.set(SLUG, 'fixture-session');
 
   registerSocketHandlers();
   await new Promise<void>(r => httpServer.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}`;
 
   for (const n of NAMES) {
-    const s = connect(url, { transports: ['websocket'], forceNew: true });
+    // A login token straight onto the fixture — the socket guard (socketHandlers/index.ts) needs one.
+    const { token, fields } = issueToken({}, 'x');
+    await updateCharacter(SLUG, idOf(n), c => ({ ...c, ...fields }));
+    const s = connect(url, { transports: ['websocket'], forceNew: true, auth: { campaignId: SLUG, characterId: idOf(n), token } });
     s.onAny((ev: string, ...args: unknown[]) => inbox[n].push({ ev, args }));
     await new Promise<void>(r => s.on('connect', () => r()));
-    s.emit('player:join', { name: n, id: idOf(n), campaignId: SLUG });
     sockets[n] = s;
   }
   await waitFor('everyone gets groups:update on join', () => NAMES.every(n => got(n, 'groups:update')));
@@ -120,13 +123,13 @@ async function main(): Promise<void> {
   // ── 1. Tracks + chat routing ──────────────────────────────────────────────────────────────
   console.info('\nTracks & chat');
   await check('outside a running session, splitting and rejoining is refused', async () => {
-    sessionState.set(SLUG, false);
+    activeSessions.delete(SLUG);
     clear();
     groupsMove('Aria', 'red');
     sockets.Aria.emit('groups:track:add');
     await sleep(500);
     assert.ok(!got('Aria', 'groups:update'), 'a group change went through with no session running');
-    sessionState.set(SLUG, true);
+    activeSessions.set(SLUG, 'fixture-session');
   });
 
   await check('moving Aria to red opens a split and tells everyone', async () => {
@@ -296,13 +299,13 @@ async function main(): Promise<void> {
   await check('a solo party is refused any group change (the client hides the control)', async () => {
     const SOLO = `${SLUG}-solo`;
     await deleteCampaign(SOLO);
-    await writeCharacter(SOLO, idOf('Solo'), { ...character('Solo'), campaignId: SOLO });
-    sessionState.set(SOLO, true);
-    const s = connect(url, { transports: ['websocket'], forceNew: true });
+    const { token, fields } = issueToken({}, 'x');
+    await writeCharacter(SOLO, idOf('Solo'), { ...character('Solo'), campaignId: SOLO, ...fields });
+    activeSessions.set(SOLO, 'fixture-session');
+    const s = connect(url, { transports: ['websocket'], forceNew: true, auth: { campaignId: SOLO, characterId: idOf('Solo'), token } });
     const seen: string[] = [];
     s.onAny((ev: string) => seen.push(ev));
     await new Promise<void>(r => s.on('connect', () => r()));
-    s.emit('player:join', { name: 'Solo', id: idOf('Solo'), campaignId: SOLO });
     await waitFor('the solo player joins', () => seen.includes('groups:update'));
     seen.length = 0;
     s.emit('groups:move', { track: 'red' as never });
@@ -413,19 +416,18 @@ async function main(): Promise<void> {
     assert.equal(daxDead?.deathState, 'permadead');
     assert.equal(daxDead?.death?.killedBy, foe.name, 'the Memorial would not name who dropped Dax');
     assert.ok(daxDead?.death?.diedAt, 'the Memorial would not say where Dax fell');
-    assert.equal(sessionState.get(SLUG), true, "one group's wipe ended the whole session");
+    assert.ok(activeSessions.has(SLUG), "one group's wipe ended the whole session");
     await sleep(300);
     assert.equal((await getCharacter(SLUG, idOf('Bex')))?.deathState, 'dead', "another group's dead member was made permadead");
   });
 
-  await check('a permadead character rejoining is kicked back to the lobby', async () => {
-    const s = connect(url, { transports: ['websocket'], forceNew: true });
-    const seen: string[] = [];
-    s.onAny((ev: string) => seen.push(ev));
-    await new Promise<void>(r => s.on('connect', () => r()));
-    s.emit('player:join', { name: 'Dax', id: idOf('Dax'), campaignId: SLUG });
-    await waitFor('session:kicked', () => seen.includes('session:kicked'));
+  await check('a permadead character is refused at connection, even with a valid login token', async () => {
+    const { token, fields } = issueToken({}, 'x');
+    await updateCharacter(SLUG, idOf('Dax'), c => ({ ...c, ...fields }));
+    const s = connect(url, { transports: ['websocket'], forceNew: true, auth: { campaignId: SLUG, characterId: idOf('Dax'), token } });
+    const refused = await new Promise<boolean>(r => { s.on('connect_error', () => r(true)); s.on('connect', () => r(false)); });
     s.close();
+    assert.ok(refused, 'a permadead character got a game socket');
   });
 
   await check('session end buries the dead — off the roster', async () => {

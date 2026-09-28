@@ -1,74 +1,5 @@
-import type { AbilityKey } from "shared";
 import { CLASS_SAVING_THROWS as CLASS_SAVING_THROWS_SHARED } from "shared";
-import { CLASS_PROGRESSION, isSpellcaster, spellPicks } from "./classProgression.ts";
-import { FEATS } from "./feats.ts";
-
-export const SPECIES = [
-  "Aasimar",
-  "Dragonborn",
-  "Dwarf",
-  "Elf",
-  "Gnome",
-  "Goliath",
-  "Halfling",
-  "Human",
-  "Orc",
-  "Tiefling",
-];
-
-export const BACKGROUNDS = [
-  "Acolyte",
-  "Artisan",
-  "Charlatan",
-  "Criminal",
-  "Entertainer",
-  "Farmer",
-  "Guard",
-  "Guide",
-  "Hermit",
-  "Merchant",
-  "Noble",
-  "Sage",
-  "Sailor",
-  "Scribe",
-  "Soldier",
-  "Wayfarer",
-];
-
-export const CLASSES = [
-  "Artificer",
-  "Barbarian",
-  "Bard",
-  "Cleric",
-  "Druid",
-  "Fighter",
-  "Monk",
-  "Paladin",
-  "Ranger",
-  "Rogue",
-  "Sorcerer",
-  "Warlock",
-  "Wizard",
-];
-
-// Content outside SRD 5.1 / 5.2.1 stays fully defined (existing characters keep working) but is
-// hidden from every picker a player can reach — creation tiles/selects and the level-up
-// multiclass list — unless the API runs with NODE_ENV=development (AppMeta's srdOnly).
-const NON_SRD_CLASSES = ["Artificer"];
-const NON_SRD_SPECIES = ["Aasimar"];
-const SRD_BACKGROUNDS = ["Acolyte", "Criminal", "Sage", "Soldier"];
-const SRD_ORIGIN_FEATS = ["Alert", "Magic Initiate (Cleric)", "Magic Initiate (Druid)", "Magic Initiate (Wizard)", "Savage Attacker", "Skilled"];
-export function playable(srdOnly: boolean) {
-  if (!srdOnly) return { classes: CLASSES, species: SPECIES, backgrounds: BACKGROUNDS, originFeats: ORIGIN_FEATS, fightingStyles: FIGHTING_STYLES, feats: FEATS };
-  return {
-    classes: CLASSES.filter(c => !NON_SRD_CLASSES.includes(c)),
-    species: SPECIES.filter(s => !NON_SRD_SPECIES.includes(s)),
-    backgrounds: BACKGROUNDS.filter(b => SRD_BACKGROUNDS.includes(b)),
-    originFeats: ORIGIN_FEATS.filter(f => SRD_ORIGIN_FEATS.includes(f)),
-    fightingStyles: FIGHTING_STYLES.filter(f => f.srd),
-    feats: FEATS.filter(f => f.srd),
-  };
-}
+import { CLASS_PROGRESSION, isSpellcaster, spellPicks } from "shared";
 
 export const STAT_NAMES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"] as const;
 export type StatName = (typeof STAT_NAMES)[number];
@@ -526,38 +457,6 @@ export const HIT_DICE: Record<string, number> = {
   Wizard: 6,
 };
 
-/** 2024 PHB multiclass prerequisites — the ability score(s) needed in a class you don't already have levels in before you can take your first level in it. 'all' = every listed stat needs 13+, 'any' = just one of them (Fighter's Str-or-Dex). No prereq is checked against classes you already have levels in — only the new one. */
-export const MULTICLASS_PREREQS: Record<
-  string,
-  { stats: AbilityKey[]; mode: "all" | "any" }
-> = {
-  Artificer: { stats: ["int"], mode: "all" },
-  Barbarian: { stats: ["str"], mode: "all" },
-  Bard: { stats: ["cha"], mode: "all" },
-  Cleric: { stats: ["wis"], mode: "all" },
-  Druid: { stats: ["wis"], mode: "all" },
-  Fighter: { stats: ["str", "dex"], mode: "any" },
-  Monk: { stats: ["dex", "wis"], mode: "all" },
-  Paladin: { stats: ["str", "cha"], mode: "all" },
-  Ranger: { stats: ["dex", "wis"], mode: "all" },
-  Rogue: { stats: ["dex"], mode: "all" },
-  Sorcerer: { stats: ["cha"], mode: "all" },
-  Warlock: { stats: ["cha"], mode: "all" },
-  Wizard: { stats: ["int"], mode: "all" },
-};
-
-export function meetsMulticlassPrereq(
-  className: string,
-  stats: Record<AbilityKey, number>,
-): boolean {
-  const req = MULTICLASS_PREREQS[className];
-  if (!req) return true;
-  const scores = req.stats.map((s) => stats[s]);
-  return req.mode === "any"
-    ? scores.some((v) => v >= 13)
-    : scores.every((v) => v >= 13);
-}
-
 export const CLASS_BLURBS: Record<string, string> = {
   Artificer:
     "Think mad scientist crossed with a spellcaster — Artificers turn ordinary junk into magic gadgets, then cast spells on top of that.",
@@ -698,62 +597,6 @@ export const CLASS_ATTRIBUTE_ADVICE: Record<string, string> = {
 };
 
 // Class features live in the 2024 class tables (classProgression.ts); level 1 is what creation shows.
-export { CLASS_FEATURES } from './classProgression.ts';
-export type { ClassFeature } from './classProgression.ts';
-
-// ── Fighting Styles (Fighter level 1 choice; the Fighting Style feat category) ──
-// 2024 PHB Fighting Style feats. `srd` = in SRD 5.2.1; the rest are hidden outside development
-// (playable()). Dueling/Protection/Blind Fighting/... have no mechanics yet — wired per class later.
-
-export interface FightingStyle {
-  name: string;
-  description: string;
-  srd: boolean;
-}
-
-export const FIGHTING_STYLES: FightingStyle[] = [
-  {
-    name: "Archery",
-    srd: true,
-    description:
-      "You gain a +2 bonus to attack rolls you make with Ranged weapons.",
-  },
-  {
-    name: "Defense",
-    srd: true,
-    description:
-      "While you are wearing Armor, you gain a +1 bonus to Armor Class.",
-  },
-  {
-    name: "Dueling",
-    srd: false,
-    description:
-      "While you are wielding a Melee weapon in one hand and no other weapons, you gain a +2 bonus to damage rolls with that weapon.",
-  },
-  {
-    name: "Great Weapon Fighting",
-    srd: true,
-    description:
-      "When you roll a 1 or 2 on a damage die for an attack you make with a Melee weapon that you are wielding with two hands, you can reroll the die and must use the new roll, even if the new roll is a 1 or a 2. The weapon must have the Two-Handed or Versatile property to gain this benefit.",
-  },
-  {
-    name: "Protection",
-    srd: false,
-    description:
-      "When a creature you can see attacks a target other than you that is within 5 feet of you, you can take a Reaction to impose Disadvantage on the attack roll. You must be wielding a Shield.",
-  },
-  {
-    name: "Two-Weapon Fighting",
-    srd: true,
-    description:
-      "When you engage in Two-Weapon Fighting, you can add your ability modifier to the damage of the second attack.",
-  },
-  { name: "Blind Fighting", srd: false, description: "You have Blindsight with a range of 10 feet." },
-  { name: "Interception", srd: false, description: "When a creature you can see hits another creature within 5 feet of you, you can take a Reaction to reduce the damage by 1d10 + your Proficiency Bonus. You must be holding a Shield or a Simple or Martial weapon." },
-  { name: "Thrown Weapon Fighting", srd: false, description: "When you hit with a ranged attack using a weapon that has the Thrown property, you gain a +2 bonus to the damage roll, and you can draw the weapon as part of the attack." },
-  { name: "Unarmed Fighting", srd: false, description: "Your Unarmed Strikes deal 1d6 + Strength modifier Bludgeoning damage (1d8 if you have no weapon or Shield in hand), and at the start of each of your turns you can deal 1d4 Bludgeoning damage to one creature Grappled by you." },
-];
-
 // ── Divine Order / Primal Order (Cleric / Druid level 1 choice) ──────────────
 // Only the mechanically-wired half of each description is asserted here (weapon/armor
 // proficiency, the bonus cantrip) — see effectiveWeaponProfs/effectiveArmorTraining (shared) and
@@ -789,113 +632,6 @@ export const PRIMAL_ORDERS: ClassOrder[] = [
       "Trained for battle, you gain proficiency with Martial weapons.",
   },
 ];
-
-// ── Eldritch Invocations (Warlock level 1 choice, choose 1) ──────────────────
-// The 2024 PHB's full invocation list. Only the five with no prerequisite are choosable at level
-// 1; the rest carry a `prerequisite` and are hidden at creation (ClassFeaturesTab).
-// None of the gated ones have mechanics yet — they'll matter once level-up grants invocations.
-// Mechanics: Eldritch Mind (rollSave), Armor of Shadows / Pact of the Chain (INVOCATION_SPELLS,
-// PACT_FAMILIAR_FORMS, combat:familiar:attack), Pact of the Tome (SpellsTab's tome pool), Pact of
-// the Blade (isPactWeapon, combat:pact:bond).
-
-export interface Invocation {
-  name: string;
-  description: string;
-  /** 2024 PHB prerequisite — a Warlock level, another invocation, and/or a free-text condition. Unset = none. */
-  prerequisite?: { level?: number; invocation?: string; note?: string };
-}
-
-/** "Level 5+ Warlock, Pact of the Blade" — the prerequisite as the PHB prints it. */
-export function invocationPrerequisiteText(inv: Invocation): string | undefined {
-  const p = inv.prerequisite;
-  if (!p) return undefined;
-  return [p.level && `Level ${p.level}+ Warlock`, p.invocation, p.note].filter(Boolean).join(", ");
-}
-
-/** Whether a Warlock of `level` with `invocations` meets inv's prerequisite. A `note` (e.g. "a damaging Warlock cantrip") isn't checked — it only ever rides alongside a level gate. */
-export function invocationPrerequisiteMet(inv: Invocation, level: number, invocations: readonly string[]): boolean {
-  const p = inv.prerequisite;
-  return !p || ((p.level ?? 0) <= level && (!p.invocation || invocations.includes(p.invocation)));
-}
-
-export const ELDRITCH_INVOCATIONS: Invocation[] = [
-  {
-    name: "Armor of Shadows",
-    description:
-      "You can cast Mage Armor on yourself without expending a spell slot.",
-  },
-  {
-    name: "Eldritch Mind",
-    description:
-      "You have Advantage on Constitution saving throws that you make to maintain Concentration.",
-  },
-  {
-    name: "Pact of the Blade",
-    description:
-      "As a Bonus Action, you can conjure a pact weapon in your hand — a Simple or Martial Melee weapon of your choice with which you bond — or create a bond with a magic weapon you touch. Until the bond ends, you have proficiency with the weapon, and you can use it as a Spellcasting Focus. Whenever you attack with the bonded weapon, you can use your Charisma modifier for the attack and damage rolls instead of Strength or Dexterity, and you can make it deal Necrotic, Psychic, or Radiant damage instead of its normal type. The bond ends if you use this Bonus Action again, if you're more than 5 feet from the weapon for 1 minute or more, or if you die.",
-  },
-  {
-    name: "Pact of the Chain",
-    description:
-      "You learn the Find Familiar spell and can cast it as a Magic action without expending a spell slot. Your familiar can take a normal form or a special one: Imp, Pseudodragon, Quasit, Skeleton, Slaad Tadpole, Sphinx of Wonder, Sprite, or Venomous Snake. When you take the Attack action, you can forgo one of your own attacks to let your familiar make one attack with its Reaction.",
-  },
-  {
-    name: "Pact of the Tome",
-    description:
-      "A Book of Shadows appears in your hand at the end of a Short or Long Rest. Choose three cantrips and two level 1 spells with the Ritual tag from any class's spell list — while the book is on your person, you have them prepared as Warlock spells. You can also use the book as a Spellcasting Focus.",
-  },
-  // ── Gated behind Warlock level 2+ or another invocation — shown at creation, but disabled ──
-  { name: "Agonizing Blast", prerequisite: { level: 2, note: "a Warlock cantrip that deals damage" },
-    description: "Choose one of your known Warlock cantrips that deals damage. You can add your Charisma modifier to that spell's damage rolls. You can gain this invocation more than once, choosing a different eligible cantrip each time." },
-  { name: "Devil's Sight", prerequisite: { level: 2 },
-    description: "You can see normally in Dim Light and Darkness — both magical and nonmagical — within 120 feet of yourself." },
-  { name: "Eldritch Spear", prerequisite: { level: 2, note: "a Warlock cantrip that deals damage" },
-    description: "Choose one of your known Warlock cantrips that deals damage and has a range of 10+ feet. When you cast that spell, its range increases by a number of feet equal to 30 times your Warlock level. You can gain this invocation more than once, choosing a different eligible cantrip each time." },
-  { name: "Fiendish Vigor", prerequisite: { level: 2 },
-    description: "You can cast False Life on yourself without expending a spell slot. When you cast it with this feature, you don't roll the die for the Temporary Hit Points; you automatically get the highest number on the die." },
-  { name: "Lessons of the First Ones", prerequisite: { level: 2 },
-    description: "You have received knowledge from an elder entity of the multiverse, allowing you to gain one Origin feat of your choice. You can gain this invocation more than once, choosing a different Origin feat each time." },
-  { name: "Mask of Many Faces", prerequisite: { level: 2 },
-    description: "You can cast Disguise Self without expending a spell slot." },
-  { name: "Misty Visions", prerequisite: { level: 2 },
-    description: "You can cast Silent Image without expending a spell slot." },
-  { name: "Otherworldly Leap", prerequisite: { level: 2 },
-    description: "You can cast Jump on yourself without expending a spell slot." },
-  { name: "Repelling Blast", prerequisite: { level: 2, note: "a Warlock cantrip that deals damage via an attack roll" },
-    description: "Choose one of your known Warlock cantrips that requires an attack roll. When you hit a Large or smaller creature with that cantrip, you can push the creature up to 10 feet straight away from you. You can gain this invocation more than once, choosing a different eligible cantrip each time." },
-  { name: "Ascendant Step", prerequisite: { level: 5 },
-    description: "You can cast Levitate on yourself without expending a spell slot." },
-  { name: "Eldritch Smite", prerequisite: { level: 5, invocation: "Pact of the Blade" },
-    description: "Once per turn when you hit a creature with your pact weapon, you can expend a Pact Magic spell slot to deal an extra 1d8 Force damage to the target, plus another 1d8 per level of the spell slot, and you can give the target the Prone condition if it is Huge or smaller." },
-  { name: "Gaze of Two Minds", prerequisite: { level: 5 },
-    description: "You can use a Bonus Action to touch a willing creature and perceive through its senses until the end of your next turn. As long as the creature is on the same plane of existence as you, you can take a Bonus Action on subsequent turns to maintain this connection. While perceiving through the other creature's senses, you benefit from any special senses it has, and you can cast spells as if you were in your space or the other creature's space if the two of you are within 60 feet of each other." },
-  { name: "Gift of the Depths", prerequisite: { level: 5 },
-    description: "You can breathe underwater, and you gain a Swim Speed equal to your Speed. You can also cast Water Breathing once without expending a spell slot. You regain the ability to cast it in this way again when you finish a Long Rest." },
-  { name: "Investment of the Chain Master", prerequisite: { level: 5, invocation: "Pact of the Chain" },
-    description: "Your familiar gains a Fly or Swim Speed of 40 feet, you can take a Bonus Action to command it to take the Attack action, its attacks can deal Necrotic or Radiant damage, it uses your spell save DC, and you can take a Reaction to grant it Resistance when it takes damage." },
-  { name: "Master of Myriad Forms", prerequisite: { level: 5 },
-    description: "You can cast Alter Self without expending a spell slot." },
-  { name: "One with Shadows", prerequisite: { level: 5 },
-    description: "While you're in an area of Dim Light or Darkness, you can cast Invisibility on yourself without expending a spell slot." },
-  { name: "Thirsting Blade", prerequisite: { level: 5, invocation: "Pact of the Blade" },
-    description: "You gain the Extra Attack feature for your pact weapon only. With that feature, you can attack twice with the weapon instead of once when you take the Attack action on your turn." },
-  { name: "Whispers of the Grave", prerequisite: { level: 7 },
-    description: "You can cast Speak with Dead without expending a spell slot." },
-  { name: "Gift of the Protectors", prerequisite: { level: 9, invocation: "Pact of the Tome" },
-    description: "A new page appears in your Book of Shadows. With your permission, a creature can take an action to write its name on it (up to your Charisma modifier). When any creature whose name is on the page is reduced to 0 Hit Points but not killed outright, it magically drops to 1 Hit Point instead. Once triggered, it can't be used again until you finish a Long Rest." },
-  { name: "Lifedrinker", prerequisite: { level: 9, invocation: "Pact of the Blade" },
-    description: "Once per turn when you hit a creature with your pact weapon, you can deal an extra 1d6 Necrotic, Psychic, or Radiant damage (your choice) to the creature, and you can expend one of your Hit Point Dice to roll it and regain Hit Points equal to the roll plus your Constitution modifier." },
-  { name: "Visions of Distant Realms", prerequisite: { level: 9 },
-    description: "You can cast Arcane Eye without expending a spell slot." },
-  { name: "Devouring Blade", prerequisite: { level: 12, invocation: "Thirsting Blade" },
-    description: "The Extra Attack of your Thirsting Blade invocation confers two extra attacks rather than one." },
-  { name: "Witch Sight", prerequisite: { level: 15 },
-    description: "You have Truesight with a range of 30 feet." },
-];
-
-// Pact of the Tome's Book of Shadows: any class's cantrips + level 1 Ritual spells, learned under
-// the invocation's name (SpellsTab's tome pool). They're Warlock spells, so Charisma casts them.
-export const PACT_OF_THE_TOME = { label: "Pact of the Tome", cantrips: 3, spells: 2 } as const;
 
 // Sourced from shared (server needs the same table for spell save resolution);
 // re-cased to uppercase here since StatName/STAT_NAMES are uppercase throughout this file.
@@ -1099,21 +835,6 @@ export const CLASS_SKILLS: Record<string, { skills: string[]; count: number }> =
 };
 
 // ── Origin Feats (Human Versatile + chooseable) ───────────────────────────────
-
-export const ORIGIN_FEATS = [
-  "Alert",
-  "Crafter",
-  "Healer",
-  "Lucky",
-  "Magic Initiate (Cleric)",
-  "Magic Initiate (Druid)",
-  "Magic Initiate (Wizard)",
-  "Musician",
-  "Savage Attacker",
-  "Skilled",
-  "Tavern Brawler",
-  "Tough",
-];
 
 export const ORIGIN_FEAT_DETAILS: Record<string, BackgroundFeat> = {
   Alert: {

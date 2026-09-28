@@ -1,7 +1,8 @@
 import { readQuests, readManifest, getConfig } from '../storage.ts';
 import { postChat } from '../partyGroups.ts';
 import { ensureSessionQuests } from '../session-processor/index.ts';
-import { io, campaignRoom, sessionState } from '../state.ts';
+import { randomUUID } from 'node:crypto';
+import { io, campaignRoom, activeSessions } from '../state.ts';
 import { runRecap, endSession, isFirstSession } from '../session.ts';
 import { getStoryboardQueue } from '../dungeon/storyboard.ts';
 import { logError } from '../logger.ts';
@@ -11,7 +12,11 @@ export function registerSessionHandlers(ctx: JoinContext): void {
   const { socket } = ctx;
 
   socket.on('session:start', ({ campaignId: cid }) => {
-    sessionState.set(cid, true);
+    if (cid !== ctx.campaignId) return;
+    if (activeSessions.has(cid)) return; // already running — keep its id
+    const sessionId = randomUUID();
+    activeSessions.set(cid, sessionId);
+    console.log(`[session] ${cid} started session ${sessionId}`);
     io.to(campaignRoom(cid)).emit('session:state', true);
     io.to(campaignRoom(cid)).emit('dm:thinking', true);
     void (async () => {
@@ -42,5 +47,5 @@ export function registerSessionHandlers(ctx: JoinContext): void {
     })();
   });
 
-  socket.on('session:end', ({ campaignId: cid }) => { endSession(cid); });
+  socket.on('session:end', ({ campaignId: cid }) => { if (cid === ctx.campaignId) endSession(cid); });
 }

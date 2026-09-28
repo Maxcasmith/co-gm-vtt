@@ -1,9 +1,7 @@
 import { useState } from "react";
 import type { Character } from "shared";
-import { characterClasses, RESOURCE_DEFS, resourceCurrent, resourceMax } from "shared";
-import { featuresUpTo } from "../character-creation/classProgression.ts";
-import { FEATS } from "../character-creation/feats.ts";
-import { SPECIES_FEATURES, BACKGROUND_FEAT, BACKGROUND_SKILLS, ORIGIN_FEAT_DETAILS, FIGHTING_STYLES, ELDRITCH_INVOCATIONS } from "../character-creation/srd.ts";
+import { characterClasses, RESOURCE_DEFS, resourceCurrent, resourceMax, ELDRITCH_INVOCATIONS, FEATS, FIGHTING_STYLES, featuresUpTo } from "shared";
+import { SPECIES_FEATURES, BACKGROUND_FEAT, BACKGROUND_SKILLS, ORIGIN_FEAT_DETAILS } from "../character-creation/srd.ts";
 import { Button } from "../components/Button/Button.tsx";
 import { ActionCostDot } from "./helpers.tsx";
 import { PactWeaponModal, startFamiliarAttack } from "./PactActions.tsx";

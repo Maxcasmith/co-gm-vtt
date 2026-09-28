@@ -370,16 +370,13 @@ export interface ServerToClientEvents {
   "rest:result": (payload: RestResultBroadcast) => void;
   "rest:progress": (payload: { allCommitted: boolean }) => void;
   "goals:update": (data: { characterId: string; goals: Goal[] }) => void;
+  /** Answer to character:levelUp — refused with why, or applied with the HP the server rolled. */
+  "character:levelUp:result": (data: { ok: true; hpGain: number; hpDie: number } | { ok: false; error: string }) => void;
   /** Full replacement, broadcast to the whole campaign on any track change. */
   "groups:update": (groups: PartyGroups) => void;
 }
 
 export interface ClientToServerEvents {
-  "player:join": (payload: {
-    name: Player;
-    id: string;
-    campaignId: string;
-  }) => void;
   "roll:check": (payload: {
     campaignId: string;
     characterId: string;
@@ -416,7 +413,6 @@ export interface ClientToServerEvents {
   /** Warps the requester to the paired stairs entity's coordinates — a no-op server-side if the requester isn't within 5ft of it. See useStairs. */
   "stairs:use": (payload: { campaignId: string; stairsId: string; characterName: string }) => void;
   "combat:turn:end": () => void;
-  "combat:initiative:roll": (entry: TurnOrderEntry) => void;
   /** Removes a familiar from Character.familiars by name (the Find Familiar modal's stored list). Doesn't dismiss a summoned one. */
   "character:familiar:delete": (payload: { characterId: string; name: string }) => void;
   /** Pact of the Blade (Bonus Action in combat): conjure a catalog weapon (`weaponId`, PACT_WEAPON_CHOICES) or bond a magic one already carried (`itemId`), optionally swapping its damage type (PACT_WEAPON_DAMAGE_TYPES). */
@@ -496,8 +492,6 @@ export interface ClientToServerEvents {
   "combat:alert:resolve": (payload: { campaignId: string; characterId: string; targetId: string | null }) => void;
   /** Origin feat Healer — Utilize action, expend a Healer's Kit use to tend an ally within 5ft. */
   "combat:healerKit:use": (payload: { casterId: string; casterName: string; targetId: string }) => void;
-  "combat:condition:add": (payload: { targetId: string; name: Condition }) => void;
-  "combat:condition:remove": (payload: { targetId: string; name: Condition }) => void;
   /** Player-initiated escape attempt against a recurringDamage hook's escapeSkillCheck (Ensnaring Strike/Entangle's Restrained) — spends the actor's action. */
   "combat:condition:escape": (payload: { targetId: string; name: Condition }) => void;
   /** Sets a token's height off the ground — dropping it 10+ft triggers fall damage (see applyElevationChange, runtime.ts), gated by any 'Falling'-named damageResistance hook (Feather Fall). */
@@ -526,6 +520,8 @@ export interface ClientToServerEvents {
   "goal:delete": (payload: { characterId: string; id: string }) => void;
   /** Requests this character's goals via `goals:update` — the character sheet's Goals tab fetches on open rather than caching from join, since goals can change (session-end review) while the sheet is closed. */
   "goals:fetch": (payload: { characterId: string }) => void;
+  /** Take one level in `className` with the level-up screen's picks (shared levelUpSections ids). The server validates and applies it, and rolls the HP. */
+  "character:levelUp": (payload: { className: string; picks: Record<string, string[]> }) => void;
   /** Moves the sender's own character onto `track` — no payload for whom, the server only ever moves the requester. Rejected mid-fight. */
   "groups:move": (payload: { track: GroupColor }) => void;
   /** Adds the next unused colour from GROUP_COLORS as a new, empty track. */

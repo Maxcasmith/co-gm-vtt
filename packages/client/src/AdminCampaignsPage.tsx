@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { clearLogin } from './login.ts';
 import type { Campaign } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import AdminPageShell from './AdminPageShell.tsx';
@@ -41,25 +42,14 @@ export default function AdminCampaignsPage({ password, onHome }: Props) {
   useEffect(() => { fetchCampaigns(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function onCampaignDeleted(campaignId: string) {
-    // Clear any session/local storage the player may have for this campaign
-    try {
-      const sessionRaw = sessionStorage.getItem(`vtt-session:${campaignId}`);
-      if (sessionRaw) {
-        const char = JSON.parse(sessionRaw) as { id?: string };
-        if (char.id) {
-          const passwords = JSON.parse(localStorage.getItem('vtt-passwords') ?? '{}') as Record<string, string>;
-          delete passwords[`${campaignId}:${char.id}`];
-          localStorage.setItem('vtt-passwords', JSON.stringify(passwords));
-        }
-      }
-    } catch { /* ignore */ }
-    sessionStorage.removeItem(`vtt-session:${campaignId}`);
+    // This browser's login for the deleted campaign is useless now.
+    clearLogin(campaignId);
     setCampaigns(cs => cs.filter(c => c.id !== campaignId));
   }
 
   async function toggleReveal(campaignId: string) {
     if (!revealed[campaignId] && !(campaignId in gamePasswords)) {
-      const r = await fetch(`${API}/api/campaigns/${campaignId}/game-password`);
+      const r = await fetch(`${API}/api/campaigns/${campaignId}/game-password`, { headers: adminHeaders(password) });
       const { gamePassword } = await r.json() as { gamePassword?: string };
       setGamePasswords(p => ({ ...p, [campaignId]: gamePassword ?? '' }));
     }
@@ -69,7 +59,7 @@ export default function AdminCampaignsPage({ password, onHome }: Props) {
   async function copyPassword(campaignId: string) {
     let value = gamePasswords[campaignId];
     if (value === undefined) {
-      const r = await fetch(`${API}/api/campaigns/${campaignId}/game-password`);
+      const r = await fetch(`${API}/api/campaigns/${campaignId}/game-password`, { headers: adminHeaders(password) });
       const { gamePassword } = await r.json() as { gamePassword?: string };
       value = gamePassword ?? '';
       setGamePasswords(p => ({ ...p, [campaignId]: value }));

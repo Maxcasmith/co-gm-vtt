@@ -1,7 +1,7 @@
-import type { StoredFamiliar, TurnOrderEntry, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode } from 'shared';
+import type { StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode } from 'shared';
 import { effectiveWeaponProfs, CLASS_SPELLCASTING_ABILITY, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, parseRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, crossesObscuredArea, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf } from 'shared';
 import { randomUUID } from 'crypto';
-import { getCharacter, updateCharacter, saveEncounter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
+import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateCombatFlavour, generateSpellSaveFlavour } from '../session-processor/imagePrompts.ts';
 import { Participant, type Encounter } from '../domain/encounter.ts';
@@ -17,7 +17,7 @@ import { resolveReaction } from '../combat/stateEngine/reactionPrompt.ts';
 import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollDiceRerollLow, fmtMod, rollApplicableDamage, rollApplicableHeal, rollChainableDamage, resolveHit, maxDiceValue } from '../combat/dice.ts';
 import { conditionModeSources, targetModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, bladeWardPenalty } from '../combat/runtime/damage.ts';
-import { advanceTurn, tryBeginCombat, updateAlertSelection, resolveAlertPause } from '../combat/runtime/lifecycle.ts';
+import { advanceTurn, updateAlertSelection, resolveAlertPause } from '../combat/runtime/lifecycle.ts';
 import { trySpendSpellCast, offerLuckAttackReroll, trySpendHeroicInspiration } from '../combat/runtime/resources.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
 import { resolveCreatureAttack } from '../combat/runtime/ai.ts';
@@ -32,6 +32,7 @@ import { stabilizeParticipant, revivifyBlocker, reviveCharacter } from '../comba
 import { checkDungeonProximity, toggleDoor, useStairs } from '../dungeon/runtime.ts';
 import { applyEffects } from '../effects.ts';
 import type { JoinContext } from './context.ts';
+import { inSession } from './context.ts';
 import { postChat } from '../partyGroups.ts';
 
 /** Staggers multi-target spell resolution (Magic Missile's darts, Bless's allies, ...) so results land one at a time rather than all at once. */
@@ -1203,6 +1204,12 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       if (at) socket.emit('token:moved', { tokenId, ...at });
     };
     void (async () => {
+      if (!inSession(ctx)) return refuse();
+      // Your own token, or a companion you own (Find Familiar, Unseen Servant) — nobody else's.
+      const ownsToken = tokenId === ctx.player
+        || fightOf(campaignId, tokenId)?.findParticipant(tokenId)?.ownerId === charId
+        || (await loadPartyAllies(campaignId)).some(a => a.id === tokenId && a.ownerId === charId);
+      if (!ownsToken) return refuse();
       if (!(await canMove(campaignId, tokenId))) return refuse();
       // A fight still being set up (sides, initiative — no turn order yet) holds everyone in it
       // where aggro caught them; the loading screen is already up (dungeon/runtime.ts's startDungeonCombat).
@@ -1254,9 +1261,9 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       if (connected.has(tokenId)) {
         void checkDungeonProximity(campaignId, gx, gy, tokenId);
       } else {
-        // GM-dragged enemy/ally token — the AI's own movement loop checks traps step-by-step as
-        // it walks, but a manual drag jumps straight to the destination with no loop to hook, so
-        // it needs its own check here. No-ops safely if tokenId isn't a live participant.
+        // A dragged companion token — the AI's own movement loop checks traps step-by-step as it
+        // walks, but a manual drag jumps straight to the destination with no loop to hook, so it
+        // needs its own check here. No-ops safely if tokenId isn't a live participant.
         const name = fightOf(campaignId, tokenId)?.findParticipant(tokenId)?.name ?? tokenId;
         void checkTrapAt(campaignId, gx, gy, tokenId, name, false);
       }
@@ -1264,22 +1271,15 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   });
 
   socket.on('door:toggle', ({ doorId, characterName }) => {
+    if (characterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void toggleDoor(campaignId, doorId, characterName);
   });
 
   socket.on('stairs:use', ({ stairsId, characterName }) => {
+    if (characterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void useStairs(campaignId, stairsId, characterName);
-  });
-
-  // Manual GM-driven condition control — traps, cures, anything outside the spell-save path
-  // that already applies conditions on a failed save. Works on players and creatures, in or
-  // out of combat (see applyCondition/clearCondition in runtime.ts for target resolution).
-  socket.on('combat:condition:add', ({ targetId, name }) => {
-    void applyCondition(campaignId, targetId, name);
-  });
-
-  socket.on('combat:condition:remove', ({ targetId, name }) => {
-    void clearCondition(campaignId, targetId, name);
   });
 
   // Player-initiated escape attempt (Ensnaring Strike/Entangle's "make a Strength (Athletics)
@@ -1288,6 +1288,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // reach attempt it on someone else's behalf, not modeled here (no reach/adjacency check exists
   // for a non-attack action yet).
   socket.on('combat:condition:escape', ({ targetId, name }) => {
+    if (targetId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void (async () => {
       const cid = campaignId;
       if (!fightOf(cid, targetId)) return;
@@ -1321,6 +1323,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // No permission gate on who can set whose: GM narration ("you fall") and a player's own
   // Jump/climb both need to move it, same trust model as token:move.
   socket.on('combat:elevation:set', ({ targetId, elevationFt }) => {
+    if (targetId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     if (!fightOf(campaignId, targetId)) return;
     void applyElevationChange(campaignId, targetId, elevationFt);
   });
@@ -1334,6 +1338,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // Disengage — makes this actor's movement not provoke Opportunity Attacks for the rest of
   // their turn (checkOpportunityAttacks reads Participant.disengaging directly, no hook needed).
   socket.on('combat:disengage', ({ actorId }) => {
+    if (actorId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     const participant = fightOf(campaignId, actorId)?.findParticipant(actorId);
     if (participant) participant.disengaging = true;
   });
@@ -1347,6 +1353,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // side effect that's actually theirs (disengaging flag / bonus movement) — this only owns the
   // shared action spend.
   socket.on('combat:standardAction:used', ({ actorId, key, effect }) => {
+    if (actorId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     if (!trySpendAction(campaignId, actorId, 'action')) return;
     if (key === 'dash') {
       void getCharacter(campaignId, actorId).then(char => socket.emit('movement:granted', { ft: char?.speed ?? 30 }));
@@ -1363,6 +1371,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // the spell itself does. Results go only to the investigator's own socket: RAW's "you see
   // through it" is knowledge specific to them, not a public reveal to the whole table.
   socket.on('combat:illusion:investigate', ({ targetId, investigatorId }) => {
+    if (investigatorId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void (async () => {
       const cid = campaignId;
       const tags = await investigateIllusion(cid, targetId, investigatorId);
@@ -1374,37 +1384,16 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     })();
   });
 
-  socket.on('combat:initiative:roll', (entry: TurnOrderEntry) => {
-    const cid = campaignId;
-    // The fight this entry's owner belongs to (their pending claim, if they haven't rolled yet).
-    const encounter = fightOf(cid, entry.id) ?? fightOf(cid, entry.name);
-    if (!encounter) return;
-
-    let participant = encounter.findParticipant(entry.id);
-    if (!participant) {
-      encounter.expectedParticipantCount++;
-      participant = new Participant({
-        id: entry.id,
-        name: entry.name,
-        initiative: entry.initiative,
-        isPlayer: entry.isPlayer,
-      });
-    } else {
-      participant.initiative = entry.initiative;
-    }
-
-    encounter.addToTurnOrder(participant);
-    toFight(encounter).emit('combat:initiative', entry);
-    tryBeginCombat(cid, encounter);
-    void saveEncounter(cid, encounter);
-  });
-
   socket.on('combat:attack', (payload: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode }) => {
+    if (payload.attackerId !== charId || payload.attackerName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void resolvePlayerAttack(campaignId, payload);
   });
 
   // Letting go of a grapple is free (2024 PHB) — only the grappler can release their own hold.
   socket.on('combat:grapple:release', ({ grapplerId, targetId }) => {
+    if (grapplerId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void (async () => {
       const held = fightOf(campaignId, grapplerId)?.findCreature(targetId);
       if (grapplerOf(held?.conditions) === grapplerId) await releaseGrapple(campaignId, targetId);
@@ -1412,6 +1401,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   });
 
   socket.on('character:familiar:delete', ({ characterId, name }) => {
+    if (characterId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
     void (async () => {
       if (typeof name !== 'string') return;
       const key = name.toLowerCase();
@@ -1426,6 +1416,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // weapon just stops being the pact weapon. ponytail: RAW also ends the bond after a minute more
   // than 5 ft from the weapon, or on death — neither tracked; re-bonding is the only way it ends.
   socket.on('combat:pact:bond', ({ characterId, weaponId, itemId, damageType }) => {
+    if (characterId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void (async () => {
       const cid = campaignId;
       const char = await getCharacter(cid, characterId);
@@ -1468,6 +1460,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // Pact of the Chain: forgo your attack (the Attack action, one attack at this level) so your
   // familiar makes one attack with its Reaction. It must already be within 5 ft of the target.
   socket.on('combat:familiar:attack', ({ attackerId, targetId }) => {
+    if (attackerId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void (async () => {
       const cid = campaignId;
       const encounter = fightOf(cid, attackerId);
@@ -1502,12 +1496,16 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // defaults to {min:1,max:1}), darts/blasts send one per accumulated target, and Chaos
   // Bolt/Chromatic Orb's dice-triggered leap pushes extra entries onto the queue mid-resolution.
   socket.on('combat:spell:attack', (payload: { casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string }) => {
+    if (payload.casterId !== charId || payload.casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void resolvePlayerSpellAttack(campaignId, payload);
   });
 
   // Save-based spell (single-target or AoE) — computes the DC once, then rolls each
   // affected target's save mechanically and applies damage/conditions behind the curtain.
   socket.on('combat:spell:cast', ({ casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenFamiliar, originGx, originGy }) => {
+    if (casterId !== charId || casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void (async () => {
       const cid = campaignId;
       const familiar = sanitizeFamiliar(chosenFamiliar);
@@ -2105,6 +2103,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // pipeline above uses (rollApplicableHeal, applyHealingToPlayer, ...) against onUse's
   // EffectSpec list, rather than a parallel resolution path.
   socket.on('combat:ability:use', ({ casterId, casterName, abilityKey, targetId, chosenItem, chosenAmount, cureCondition }: { casterId: string; casterName: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: boolean }) => {
+    if (casterId !== charId || casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void (async () => {
       const cid = campaignId;
       const encounter = fightOf(cid, casterId);
@@ -2218,15 +2218,17 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   });
 
   socket.on('combat:reaction:respond', ({ requestId, spellName }) => {
-    resolveReaction(requestId, spellName);
+    resolveReaction(requestId, spellName, socket.id);
   });
 
   socket.on('combat:alert:select', ({ characterId, targetId }) => {
+    if (characterId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
     const encounter = fightOf(campaignId, characterId);
     if (encounter) updateAlertSelection(encounter, characterId, targetId);
   });
 
   socket.on('combat:alert:resolve', ({ characterId, targetId }) => {
+    if (characterId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
     const encounter = fightOf(campaignId, characterId);
     if (encounter) resolveAlertPause(campaignId, encounter, characterId, targetId);
   });
@@ -2235,6 +2237,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // That ally spends one of their own Hit Dice, rolled here (rerollable once on a 1) + the
   // healer's Proficiency Bonus. Hit Dice only exist for player characters, so the target must be one.
   socket.on('combat:healerKit:use', ({ casterId, casterName, targetId }) => {
+    if (casterId !== charId || casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
     void (async () => {
       const cid = campaignId;
       const encounter = fightOf(cid, casterId);

@@ -105,6 +105,8 @@ export interface ConditionEscapeAttemptPayload { targetId: string; name: Conditi
 export interface GrappleReleasePayload { grapplerId: string; targetId: string }
 /** Re-read this client's character from the API (after a sheet-side write like level-up). */
 export type CharacterRefetchPayload = Record<string, never>;
+export interface CharacterLevelUpPayload { className: string; picks: Record<string, string[]> }
+export type CharacterLevelUpResultPayload = { ok: true; hpGain: number; hpDie: number } | { ok: false; error: string };
 /** Origin feat Alert pause — your live pick (select) or final answer (resolve); null = nobody / Cancel. */
 export interface AlertChoicePayload { characterId: string; targetId: string | null }
 export type AlertPausePayload = AlertPause;
@@ -115,7 +117,6 @@ export interface ElevationSetPayload { targetId: string; elevationFt: number }
 export interface DisengagePayload { actorId: string }
 export interface StandardActionUsedPayload { actorId: string; key: string; effect?: string }
 export interface CombatInitiativePayload { entry: TurnOrderEntry }
-export interface CombatInitiativeRollPayload { entry: TurnOrderEntry }
 export interface CombatTurnOrderPayload { entries: TurnOrderEntry[] }
 export interface MovementUsedPayload  { ft: number }
 /** Server is holding an attack open, waiting to hear whether this player spends their reaction. */
@@ -299,6 +300,8 @@ export interface VTTEventMap {
   'vtt:condition:escape:attempt': ConditionEscapeAttemptPayload;
   'vtt:combat:grapple:release': GrappleReleasePayload;
   'vtt:character:refetch': CharacterRefetchPayload;
+  'vtt:character:levelUp': CharacterLevelUpPayload;
+  'vtt:character:levelUp:result': CharacterLevelUpResultPayload;
   'vtt:combat:alert:select':    AlertChoicePayload;
   'vtt:combat:alert:resolve':   AlertChoicePayload;
   'vtt:combat:alert:pause':     AlertPausePayload;
@@ -310,7 +313,6 @@ export interface VTTEventMap {
   'vtt:combat:disengage': DisengagePayload;
   'vtt:combat:standardAction:used': StandardActionUsedPayload;
   'vtt:combat:initiative':      CombatInitiativePayload;
-  'vtt:combat:initiative:roll': CombatInitiativeRollPayload;
   'vtt:combat:turn:order':      CombatTurnOrderPayload;
   'vtt:combat:player:resources': PlayerResourcesPayload;
   'vtt:combat:reaction:offer':  ReactionOfferPayload;

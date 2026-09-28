@@ -1,9 +1,9 @@
 import type { Character, SenseKind } from "shared";
-import { effectiveWeaponProfs, effectiveArmorTraining, getSenses, characterDamageResistances } from "shared";
+import { effectiveWeaponProfs, effectiveArmorTraining, getSenses, characterDamageResistances, proficiencyBonusForLevel } from "shared";
 import { dispatch } from "../events.ts";
 import { PipCounter } from "../components/PipCounter/PipCounter.tsx";
 import { STAT_NAMES, CLASS_SAVING_THROWS, BACKGROUND_SKILLS, SKILLS } from "../character-creation/srd.ts";
-import { mod, modNum, profBonusForLevel } from "./helpers.tsx";
+import { mod, modNum } from "./helpers.tsx";
 
 const SENSE_LABEL: Record<SenseKind, string> = {
   darkvision: "Darkvision",
@@ -24,7 +24,7 @@ const STAT_KEYS: Array<keyof Character["stats"]> = [
 
 export function AbilitiesTab({ character }: { character: Character }) {
   const PROF =
-    character.proficiencyBonus ?? profBonusForLevel(character.level ?? 1);
+    character.proficiencyBonus ?? proficiencyBonusForLevel(character.level ?? 1);
   const deathSuccesses = character.deathSaves?.successes ?? 0;
   const deathFailures = character.deathSaves?.failures ?? 0;
 

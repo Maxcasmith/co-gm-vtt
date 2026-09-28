@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRules, StoryboardQueuePayload, WorldMeta } from "shared";
-import { calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES } from "shared";
+import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRules, StoryboardQueuePayload, WorldMeta, Picks } from "shared";
+import { calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel } from "shared";
 import { on, dispatch } from "./events.ts";
 import { Button } from "./components/Button/Button.tsx";
 import { HIT_DICE } from "./character-creation/srd.ts";
-import { classLabel } from "./character-creation/classProgression.ts";
-import { API, modNum, profBonusForLevel } from "./characterSheet/helpers.tsx";
+import { API, modNum } from "./characterSheet/helpers.tsx";
 import { AbilitiesTab } from "./characterSheet/AbilitiesTab.tsx";
 import { FeaturesTab } from "./characterSheet/FeaturesTab.tsx";
 import { InventoryTab } from "./characterSheet/InventoryTab.tsx";
@@ -16,7 +15,6 @@ import { InfoTab } from "./characterSheet/InfoTab.tsx";
 import { GoalsTab } from "./characterSheet/GoalsTab.tsx";
 import StoryboardOverlay from "./StoryboardOverlay.tsx";
 import { LevelUpScreen } from "./characterSheet/LevelUpScreen.tsx";
-import type { applyLevelUp } from "./characterSheet/levelUp.ts";
 
 type SheetTab = "abilities" | "features" | "inventory" | "spells" | "ai" | "scores" | "info" | "goals";
 
@@ -39,12 +37,6 @@ const TAB_ORDER: { id: SheetTab; label: string }[] = [
   { id: "info", label: "Info" },
   { id: "ai", label: "Combat AI" },
   { id: "scores", label: "Scores" },
-];
-
-// XP required to reach each level (index = level, so index 1 = 300 XP to reach level 2)
-const XP_THRESHOLDS = [
-  0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000,
-  120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000,
 ];
 
 export default function CharacterSheetOverlay({
@@ -122,7 +114,7 @@ export default function CharacterSheetOverlay({
   const [currentXp, setCurrentXp] = useState(character.xp ?? 0);
   const [currentLevel, setCurrentLevel] = useState(character.level ?? 1);
   const [profBonus, setProfBonus] = useState(
-    character.proficiencyBonus ?? profBonusForLevel(character.level ?? 1),
+    character.proficiencyBonus ?? proficiencyBonusForLevel(character.level ?? 1),
   );
   const hitDie = HIT_DICE[character.class] ?? 8;
   const conMod = modNum(character.stats.con);
@@ -138,7 +130,7 @@ export default function CharacterSheetOverlay({
   useEffect(() => {
     setCurrentLevel(character.level ?? 1);
     setProfBonus(
-      character.proficiencyBonus ?? profBonusForLevel(character.level ?? 1),
+      character.proficiencyBonus ?? proficiencyBonusForLevel(character.level ?? 1),
     );
   }, [character.level, character.proficiencyBonus]);
   useEffect(() => {
@@ -148,31 +140,19 @@ export default function CharacterSheetOverlay({
     setCurrentClasses(characterClasses(character));
   }, [character.classes, character.class, character.level]);
 
-  async function handleLevelUp(hpGain: number, changes: ReturnType<typeof applyLevelUp>) {
-    const newClasses = changes.classes ?? currentClasses;
-    const newLevel = newClasses.reduce((sum, c) => sum + c.level, 0);
-    const newProf = profBonusForLevel(newLevel);
-    const newMaxHp = currentMaxHp + hpGain;
-    setCurrentClasses(newClasses);
-    setCurrentLevel(newLevel);
-    setProfBonus(newProf);
-    setCurrentMaxHp(newMaxHp);
-    await fetch(
-      `${API}/api/campaigns/${character.campaignId}/party/${character.id}`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...changes,
-          level: newLevel,
-          proficiencyBonus: newProf,
-          maxHp: newMaxHp,
-          currentHp: (character.currentHp ?? newMaxHp - hpGain) + hpGain,
-        }),
-      },
-    );
-    // Spells, features and ability scores all come from the character — re-read it everywhere.
-    dispatch("vtt:character:refetch", {});
+  // The server validates and applies the level-up and rolls the HP (api socketHandlers/levelUp.ts);
+  // GamePage relays both ways. On success the refetched character updates the sheet.
+  function handleLevelUp(className: string, picks: Picks): Promise<string | null> {
+    return new Promise(resolve => {
+      const unsub = on("vtt:character:levelUp:result", result => {
+        unsub();
+        if (!result.ok) { resolve(result.error); return; }
+        dispatch("vtt:character:refetch", {});
+        setLevelingUp(false);
+        resolve(null);
+      });
+      dispatch("vtt:character:levelUp", { className, picks });
+    });
   }
 
   useEffect(() => {
@@ -219,10 +199,7 @@ export default function CharacterSheetOverlay({
         currentMaxHp={currentMaxHp}
         conMod={conMod}
         levelUpHpMode={houseRules.levelUpHp}
-        onConfirm={(hpGain, changes) => {
-          void handleLevelUp(hpGain, changes);
-          setLevelingUp(false);
-        }}
+        onConfirm={handleLevelUp}
         onClose={() => setLevelingUp(false)}
       />
     );

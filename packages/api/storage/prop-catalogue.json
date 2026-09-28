@@ -219,6 +219,14 @@
             1,
             1
           ]
+        },
+        "iron-tankard": {
+          "path": "props/modern/horror/iron-tankard",
+          "description": "A squat metal drinking tankard viewed from above, darkened iron with a bruised, oily patina, ringed by old dried spills and a faint crust of grime around the lip.",
+          "sizeXY": [
+            1,
+            1
+          ]
         }
       },
       "appliance": {
@@ -455,6 +463,14 @@
             2,
             2
           ]
+        },
+        "cold-hearth": {
+          "path": "props/modern/horror/cold-hearth",
+          "description": "An open rectangular hearth from above, its stone surround cracked and ash-choked, the fire pit dead and grey with cold soot, as if something once burned here and then was abruptly extinguished.",
+          "sizeXY": [
+            1,
+            1
+          ]
         }
       },
       "lighting": {
@@ -469,6 +485,14 @@
         "battery-lantern": {
           "path": "props/modern/horror/battery-lantern",
           "description": "A squat battery camping lantern seen from above, plastic housing scuffed, warm amber glow diffusing through its frosted lens, standing in a small dry ring amid the damp.",
+          "sizeXY": [
+            1,
+            1
+          ]
+        },
+        "tallow-candle": {
+          "path": "props/modern/horror/tallow-candle",
+          "description": "A stubby wax candle seen from overhead, off-white and melted into a lopsided puddle with a dark burnt wick, its rim smeared with old grease and dripped wax that looks unsettlingly like congealed fat.",
           "sizeXY": [
             1,
             1

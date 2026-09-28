@@ -1,15 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import type { AbilityKey, Character, CharacterClassLevel, HouseRules, Spell } from "shared";
-import { hasOriginFeat, hpBonusPerLevel, RESOURCE_DEFS, resourceMax } from "shared";
+import type { AbilityKey, Character, CharacterClassLevel, HouseRules, Spell, LevelUpContext, PickSection, Picks } from "shared";
+import { hasOriginFeat, RESOURCE_DEFS, resourceMax, ABILITIES_ID, CLASSES, CLASS_PROGRESSION, applyLevelUp, classLabel, columnChanges, invocationPicks, levelGains, levelUpComplete, levelUpHitPoints, levelUpSections, meetsMulticlassPrereq, playable, proficiencyBonusForLevel } from "shared";
 import { useAppMeta } from "../AppMetaContext.tsx";
-import { CLASSES, playable, HIT_DICE, meetsMulticlassPrereq } from "../character-creation/srd.ts";
-import { CLASS_PROGRESSION, classLabel, columnChanges, invocationPicks, levelGains } from "../character-creation/classProgression.ts";
+import { HIT_DICE } from "../character-creation/srd.ts";
 import ChoicePicker from "../character-creation/ChoicePicker.tsx";
 import { Button } from "../components/Button/Button.tsx";
 import { API } from "./helpers.tsx";
 import { slotSummary } from "./spellCasting.ts";
-import { ABILITIES_ID, applyLevelUp, levelUpComplete, levelUpSections } from "./levelUp.ts";
-import type { LevelUpContext, Picks, PickSection } from "./levelUp.ts";
 
 interface Props {
   character: Character;
@@ -19,23 +16,9 @@ interface Props {
   currentMaxHp: number;
   conMod: number;
   levelUpHpMode: HouseRules["levelUpHp"];
-  onConfirm: (hpGain: number, changes: ReturnType<typeof applyLevelUp>) => void;
+  /** Sends the level-up to the server (character:levelUp) — resolves with its refusal, or null once applied. */
+  onConfirm: (className: string, picks: Picks) => Promise<string | null>;
   onClose: () => void;
-}
-
-// ponytail: HP roll happens client-side, so a player could in principle edit local state to
-// reroll before hitting Confirm — server-side authoritative roll if that's ever abused.
-function rollHitDie(hitDie: number): number {
-  return Math.floor(Math.random() * hitDie) + 1;
-}
-
-function hpDieResult(mode: HouseRules["levelUpHp"], hitDie: number): number {
-  switch (mode) {
-    case "average": return Math.floor(hitDie / 2) + 1;
-    case "max": return hitDie;
-    case "min": return 1;
-    default: return rollHitDie(hitDie);
-  }
 }
 
 const HP_MODE_LABEL: Record<HouseRules["levelUpHp"], string> = {
@@ -72,8 +55,9 @@ export function LevelUpScreen({
   const { srdOnly } = useAppMeta();
   const playableClasses = playable(srdOnly).classes;
   const [selectedClass, setSelectedClass] = useState(classes[0]?.class ?? character.class);
-  const [dieResult, setDieResult] = useState(() => hpDieResult(levelUpHpMode, HIT_DICE[selectedClass] ?? 8));
   const [picks, setPicks] = useState<Picks>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const [allSpells, setAllSpells] = useState<Spell[]>([]);
 
   useEffect(() => {
@@ -85,8 +69,8 @@ export function LevelUpScreen({
 
   function handleClassChange(cls: string) {
     setSelectedClass(cls);
-    setDieResult(hpDieResult(levelUpHpMode, HIT_DICE[cls] ?? 8));
     setPicks({});
+    setRefusal(null);
   }
 
   const ctx: LevelUpContext = useMemo(
@@ -105,12 +89,18 @@ export function LevelUpScreen({
     setPicks(prune(levelUpSections(ctx, nextPicks), nextPicks));
   }
 
+  // The server rolls the HP on Confirm (same shared rule) — this is only the preview.
   const hitDie = HIT_DICE[selectedClass] ?? 8;
-  const levelHpBonus = hpBonusPerLevel(character);
-  const hpGain = Math.max(1, dieResult + conMod + levelHpBonus);
-  const minHpGain = Math.max(1, 1 + conMod + levelHpBonus);
-  const maxHpGain = Math.max(1, hitDie + conMod + levelHpBonus);
+  const { die: dieResult, gain: hpGain } = levelUpHitPoints(levelUpHpMode === "roll" ? "average" : levelUpHpMode, hitDie, character);
+  const minHpGain = levelUpHitPoints("min", hitDie, character).gain;
+  const maxHpGain = levelUpHitPoints("max", hitDie, character).gain;
   const isHidden = levelUpHpMode === "roll";
+
+  async function confirm() {
+    setSubmitting(true);
+    setRefusal(await onConfirm(selectedClass, picks));
+    setSubmitting(false);
+  }
   const hasTough = hasOriginFeat(character, "Tough");
   const isDwarf = character.species === "Dwarf";
 
@@ -118,7 +108,7 @@ export function LevelUpScreen({
   const classLevelTo = classLevelFrom + 1;
   const isNewClass = classLevelFrom === 0;
   const changes = applyLevelUp(ctx, picks);
-  const after: Character = { ...character, ...changes, level: toLevel, proficiencyBonus: Math.ceil(toLevel / 4) + 1 };
+  const after: Character = { ...character, ...changes, level: toLevel, proficiencyBonus: proficiencyBonusForLevel(toLevel) };
   const before: Character = { ...character, classes, level: fromLevel };
   const gains = levelGains(selectedClass, classLevelTo, changes.classes?.find(c => c.class === selectedClass)?.subclass, changes.featureChoices);
 
@@ -275,17 +265,18 @@ export function LevelUpScreen({
         </div>
 
         <div className="level-up-actions">
+          {refusal && <p className="modal-error">{refusal}</p>}
           <Button variant="ghost" className="sheet-rest-btn" onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="ghost"
             className={`sheet-levelup-btn${complete ? " sheet-levelup-btn--ready" : ""}`}
-            disabled={!complete}
+            disabled={!complete || submitting}
             title={complete ? undefined : "Make every choice above first"}
-            onClick={() => onConfirm(hpGain, changes)}
+            onClick={() => void confirm()}
           >
-            Confirm
+            {submitting ? "Levelling up…" : "Confirm"}
           </Button>
         </div>
       </div>

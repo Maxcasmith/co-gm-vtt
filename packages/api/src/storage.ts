@@ -1,4 +1,5 @@
 import path from 'path';
+import { LLM_STUB } from './providers/stub.ts';
 import { randomUUID } from 'crypto';
 import type { AppConfig, AiWorkflow, ApiKeys, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, StoryboardTestRecord, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue } from 'shared';
 import { DEFAULT_HOUSE_RULES, slugifyTheme, grantComponentPouch } from 'shared';
@@ -90,6 +91,9 @@ function envApiKeys(): ApiKeys {
 
 export async function getConfig(): Promise<AppConfig> {
   const config = await readConfig();
+  // LLM_STUB stands in for text models only — image, TTS and describe calls read the keys straight
+  // off config, so a stub run gets none: nothing paid can fire, whatever the local config holds.
+  if (LLM_STUB) return { ...config, apiKeys: DEFAULT_CONFIG.apiKeys };
   return keysFromEnv() ? { ...config, apiKeys: envApiKeys() } : config;
 }
 
@@ -341,15 +345,6 @@ async function allCharacters(slug: string): Promise<Character[]> {
 
 export function isListed(c: Character, includeDead: boolean): boolean {
   return !c.deathState || (includeDead && c.deathState !== 'buried');
-}
-
-export async function findCharacterByPassword(slug: string, password: string): Promise<Character | null> {
-  const ids = await getTextStore().list(path.join(CAMPAIGNS_DIR, slug, 'party'));
-  for (const id of ids) {
-    const char = await getCharacter(slug, id);
-    if (char?.password === password && isListed(char, true) && char.deathState !== 'permadead') return char;
-  }
-  return null;
 }
 
 export async function readChatLog(slug: string): Promise<ChatPayload[]> {

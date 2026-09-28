@@ -5,6 +5,7 @@ import { listSavedAdventures, deleteSavedAdventure, SAVED_ADVENTURES_DIR } from 
 import { getTextStore } from '../storage/index.ts';
 import { deleteUnusedResources, type ResourceCleanupRequest } from '../resourceUsage.ts';
 import { logError } from '../logger.ts';
+import { requireAdmin } from './admin.ts';
 
 export const adventuresRouter = Router();
 
@@ -18,6 +19,7 @@ adventuresRouter.get('/', async (_req, res) => {
 });
 
 adventuresRouter.delete('/:slug', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return; // admin only — no game screen deletes saved adventures
   const slug = req.params.slug;
   try {
     const { resources } = req.body as { resources?: ResourceCleanupRequest };

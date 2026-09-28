@@ -1,15 +1,10 @@
 import { useRef, useState } from 'react';
+import { playable } from "shared";
 import type { AttributeGenerationMethods } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { useCharacter, type AttributeMethod } from './CharacterContext.tsx';
 import { useAppMeta } from '../AppMetaContext.tsx';
-import {
-  playable, STAT_NAMES, CLASS_SAVING_THROWS, CLASS_ATTRIBUTE_ADVICE,
-  BACKGROUND_ASI, BACKGROUND_FEAT,
-  ORIGIN_FEAT_DETAILS,
-  POINT_BUY_BUDGET, POINT_BUY_MIN, POINT_BUY_MAX, POINT_BUY_COSTS,
-  type StatName,
-} from './srd.ts';
+import { STAT_NAMES, CLASS_SAVING_THROWS, CLASS_ATTRIBUTE_ADVICE, BACKGROUND_ASI, BACKGROUND_FEAT, ORIGIN_FEAT_DETAILS, POINT_BUY_BUDGET, POINT_BUY_MIN, POINT_BUY_MAX, POINT_BUY_COSTS, type StatName } from './srd.ts';
 import SkillPicker, { pruneSkills } from './SkillPicker.tsx';
 
 const METHOD_LABEL: Record<AttributeMethod, string> = {

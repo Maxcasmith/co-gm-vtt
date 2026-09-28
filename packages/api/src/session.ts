@@ -8,7 +8,7 @@ import { processSession, getDMResponse, getDungeonNarrationResponse } from './se
 import { describeDungeonState, describeDungeonGroundTruth, describeCombatLocation } from './dungeon/index.ts';
 import { processVdmResponse, repairMissedPickup } from './tag-processor.ts';
 import { logError } from './logger.ts';
-import { io, campaignRoom, sessionState, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, type Audience } from './state.ts';
+import { io, campaignRoom, activeSessions, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, type Audience } from './state.ts';
 import { batchWindow } from './utils/batchWindow.ts';
 import { endCombat } from './combat/runtime/lifecycle.ts';
 import { applyEffects } from './effects.ts';
@@ -30,8 +30,10 @@ export async function broadcastRoster(cid: string, to: Audience = io.to(campaign
 }
 
 export function endSession(cid: string): void {
-  if (!sessionState.get(cid)) return;
-  sessionState.set(cid, false);
+  const sessionId = activeSessions.get(cid);
+  if (!sessionId) return;
+  activeSessions.delete(cid);
+  console.log(`[session] ${cid} ended session ${sessionId}`);
   io.to(campaignRoom(cid)).emit('session:state', false);
   // This session's dead are buried — off the roster for good (CLAUDE-README "Character death").
   void listCharacters(cid, { includeDead: true })
@@ -239,7 +241,7 @@ export function detectMissedSkillCheck(recentLog: ChatPayload[], existing: Check
 /** `audience` — who the DM is answering (see ChatAudience): while the party is split, only their
  * track(s) see the reply, and the DM only sees the chat those tracks saw. */
 export function dispatchDMResponse(cid: string, audience: ChatAudience, combatEndedNear?: { gx: number; gy: number }[]): void {
-  if (!sessionState.get(cid)) return;
+  if (!activeSessions.has(cid)) return;
   void audienceTracks(cid, audience).then(async tracks => {
     const to = await toTracks(cid, tracks);
     // A combat-victory aftermath is its own turn — nothing to wait for.
@@ -251,7 +253,7 @@ export function dispatchDMResponse(cid: string, audience: ChatAudience, combatEn
     to.emit('dm:thinking', true);
     const windowMs = Math.max(0, Number((await getConfig()).dmBatchWindowSeconds) || 0) * 1000;
     batchWindow(dmBatch, dmQueueKey(cid, tracks), windowMs, windowMs * 3, audience, mergeAudience, merged => {
-      if (!sessionState.get(cid)) { to.emit('dm:thinking', false); return; }
+      if (!activeSessions.has(cid)) { to.emit('dm:thinking', false); return; }
       void toTracks(cid, tracks).then(liveTo => dispatchToTracks(cid, merged, tracks, liveTo));
     });
   }).catch(err => logError('session:dispatchDMResponse', err));

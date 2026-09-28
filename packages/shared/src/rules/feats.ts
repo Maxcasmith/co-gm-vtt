@@ -1,5 +1,5 @@
-import type { AbilityKey, ArmorTraining, Character } from "shared";
-import { characterClasses, effectiveArmorTraining } from "shared";
+import type { AbilityKey, ArmorTraining, Character } from "../types/character.ts";
+import { characterClasses, effectiveArmorTraining } from "../types/character.ts";
 import type { FeatCategory } from "./classProgression.ts";
 import { isSpellcaster } from "./classProgression.ts";
 

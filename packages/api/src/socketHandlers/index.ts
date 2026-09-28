@@ -1,4 +1,6 @@
 import { io } from '../state.ts';
+import { getCharacter } from '../storage.ts';
+import { tokenMatches } from '../characterAuth.ts';
 import { registerJoin, registerDisconnectHandler } from './connection.ts';
 import { registerSessionHandlers } from './session.ts';
 import { registerRollHandlers } from './rolls.ts';
@@ -9,23 +11,40 @@ import { registerInventoryHandlers } from './inventory.ts';
 import { registerRestHandlers } from './rest.ts';
 import { registerGoalHandlers } from './goals.ts';
 import { registerGroupHandlers } from './groups.ts';
+import { registerLevelUpHandlers } from './levelUp.ts';
 import type { JoinContext } from './context.ts';
 
+/** What a game socket must present in its handshake (`io(url, { auth })`) — issued by POST /party/auth or creation. */
+interface HandshakeAuth { campaignId?: unknown; characterId?: unknown; token?: unknown }
+
 export function registerSocketHandlers(): void {
+  // The only way into the game: a character's current login token. The socket is bound to that
+  // character and campaign for its whole life — every handler below reads identity from here,
+  // never from an event payload (CLAUDE-README "Character auth").
+  io.use((socket, next) => {
+    const { campaignId, characterId, token } = (socket.handshake.auth ?? {}) as HandshakeAuth;
+    if (typeof campaignId !== 'string' || typeof characterId !== 'string') return next(new Error('unauthorized'));
+    void getCharacter(campaignId, characterId).then(char => {
+      const finished = char?.deathState === 'permadead' || char?.deathState === 'buried';
+      if (!char || finished || !tokenMatches(char, token)) return next(new Error('unauthorized'));
+      socket.data = { campaignId, charId: char.id, player: char.name };
+      next();
+    }, () => next(new Error('unauthorized')));
+  });
+
   io.on('connection', (socket) => {
-    socket.on('player:join', ({ name: player, id: charId, campaignId }) => {
-      const ctx: JoinContext = { socket, player, charId, campaignId };
-      registerJoin(ctx);
-      registerSessionHandlers(ctx);
-      registerRollHandlers(ctx);
-      registerChatHandlers(ctx);
-      registerNoteHandlers(ctx);
-      registerCombatHandlers(ctx);
-      registerInventoryHandlers(ctx);
-      registerRestHandlers(ctx);
-      registerGoalHandlers(ctx);
-      registerGroupHandlers(ctx);
-      registerDisconnectHandler(ctx);
-    });
+    const ctx: JoinContext = { socket, ...socket.data };
+    registerJoin(ctx);
+    registerSessionHandlers(ctx);
+    registerRollHandlers(ctx);
+    registerChatHandlers(ctx);
+    registerNoteHandlers(ctx);
+    registerCombatHandlers(ctx);
+    registerInventoryHandlers(ctx);
+    registerRestHandlers(ctx);
+    registerGoalHandlers(ctx);
+    registerGroupHandlers(ctx);
+    registerLevelUpHandlers(ctx);
+    registerDisconnectHandler(ctx);
   });
 }

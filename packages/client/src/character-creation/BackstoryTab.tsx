@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { gamePasswordFor } from '../login.ts';
 import { Button } from '../components/Button/Button.tsx';
 import { useCharacter } from './CharacterContext.tsx';
 
@@ -24,6 +25,7 @@ export default function BackstoryTab({ campaignId }: { campaignId: string }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          gamePassword: gamePasswordFor(campaignId),
           name: c.name,
           species: c.species,
           background: c.background,
@@ -49,6 +51,7 @@ export default function BackstoryTab({ campaignId }: { campaignId: string }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          gamePassword: gamePasswordFor(campaignId),
           name: c.name,
           species: c.species,
           background: c.background,
@@ -75,6 +78,7 @@ export default function BackstoryTab({ campaignId }: { campaignId: string }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          gamePassword: gamePasswordFor(campaignId),
           name: c.name,
           species: c.species,
           background: c.background,

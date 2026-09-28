@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { gamePasswordFor } from '../login.ts';
 import { Button } from '../components/Button/Button.tsx';
 import { useCharacter, type ConceptSuggestions } from './CharacterContext.tsx';
 import ImageCropModal from './ImageCropModal.tsx';
@@ -22,7 +23,7 @@ export default function ProfileTab({ campaignId }: { campaignId: string }) {
       const r = await fetch(`${API}/api/campaigns/${campaignId}/party/concept-suggest`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ concept: c.aiConcept }),
+        body: JSON.stringify({ gamePassword: gamePasswordFor(campaignId), concept: c.aiConcept }),
       });
       const data = await r.json() as ConceptSuggestions & { error?: string };
       if (data.error) throw new Error(data.error);
@@ -43,7 +44,7 @@ export default function ProfileTab({ campaignId }: { campaignId: string }) {
       const r = await fetch(`${API}/api/campaigns/${campaignId}/party/portrait`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ charId: c.id, base64image }),
+        body: JSON.stringify({ gamePassword: gamePasswordFor(campaignId), charId: c.id, base64image }),
       });
       const data = await r.json() as { portraitPath?: string; tokenPath?: string; error?: string };
       if (data.error) throw new Error(data.error);

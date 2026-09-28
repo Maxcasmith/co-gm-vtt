@@ -5,6 +5,7 @@ import SaveAdventureModal from './SaveAdventureModal.tsx';
 import DeleteResourcesModal from './DeleteResourcesModal.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
 import { Button } from './components/Button/Button.tsx';
+import { clearLogin, gamePasswordFor, logIn, readLogin, rememberGamePassword } from './login.ts';
 import './app.css';
 
 interface Props { campaignId: string }
@@ -25,7 +26,11 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const [party, setParty] = useState<Character[]>([]);
   // The Memorial button only appears once someone has fallen for good.
   const [hasFallen, setHasFallen] = useState(false);
+  // Character login: pick who you're playing, then its password. A saved login joins straight away.
+  const [savedLogin, setSavedLogin] = useState(() => readLogin(campaignId));
+  const [characterId, setCharacterId] = useState('');
   const [password, setPassword] = useState('');
+  const [joinError, setJoinError] = useState('');
   const [loading, setLoading] = useState(false);
   const [savingAdventure, setSavingAdventure] = useState(false);
   const [deletingCampaign, setDeletingCampaign] = useState(false);
@@ -56,7 +61,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
       const data = await r.json() as { ok?: boolean; error?: string };
       const ok = r.ok && !data.error;
       setGameAuthed(ok);
-      if (ok && pw) sessionStorage.setItem(`vtt-game-password:${campaignId}`, pw);
+      if (ok && pw) rememberGamePassword(campaignId, pw);
       return ok;
     } catch {
       setGameAuthed(false);
@@ -73,7 +78,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
   }
 
   useEffect(() => {
-    const remembered = sessionStorage.getItem(`vtt-game-password:${campaignId}`) ?? '';
+    const remembered = gamePasswordFor(campaignId);
     void tryGameAuth(remembered);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaignId]);
@@ -88,7 +93,10 @@ export default function GameLobbyPage({ campaignId }: Props) {
       .catch(() => setCampaignName(campaignId));
     fetch(`${API}/api/campaigns/${campaignId}/party`)
       .then(r => r.json())
-      .then((chars: Character[]) => setParty(chars))
+      .then((chars: Character[]) => {
+        setParty(chars);
+        setCharacterId(prev => prev || chars[0]?.id || '');
+      })
       .catch(() => {});
     fetch(`${API}/api/campaigns/${campaignId}/memorial`)
       .then(r => r.json())
@@ -98,30 +106,29 @@ export default function GameLobbyPage({ campaignId }: Props) {
       .then(r => (r.ok ? r.json() : null))
       .then((data: ScenarioStoryboard | null) => setScenarioStoryboard(data))
       .catch(() => {});
-
-    const store = JSON.parse(localStorage.getItem('vtt-passwords') ?? '{}') as Record<string, string>;
-    const saved = Object.entries(store).find(([k]) => k.startsWith(`${campaignId}:`));
-    if (saved) setPassword(saved[1]);
   }, [campaignId]);
 
+  // A saved login for someone no longer in the party (died, buried) is dead weight.
+  const savedMember = savedLogin && party.find(c => c.id === savedLogin.characterId);
+
   async function handleJoin() {
-    if (!password || loading) return;
+    if (savedMember) { window.location.href = `/${campaignId}/game`; return; }
+    if (!characterId || !password || loading) return;
     setLoading(true);
+    setJoinError('');
     try {
-      const r = await fetch(`${API}/api/campaigns/${campaignId}/party/auth`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
-      const data = await r.json() as Character & { error?: string };
-      if (!r.ok || data.error) { alert(data.error ?? 'Invalid password'); return; }
-      sessionStorage.setItem(`vtt-session:${campaignId}`, JSON.stringify(data));
+      await logIn(campaignId, characterId, password);
       window.location.href = `/${campaignId}/game`;
-    } catch {
-      alert('Could not connect to server');
+    } catch (err) {
+      setJoinError(err instanceof Error ? err.message : 'Could not connect to server');
     } finally {
       setLoading(false);
     }
+  }
+
+  function switchCharacter() {
+    clearLogin(campaignId);
+    setSavedLogin(null);
   }
 
   if (gameAuthed === null) return null;
@@ -196,19 +203,33 @@ export default function GameLobbyPage({ campaignId }: Props) {
               ))}
             </ul>
           )}
-          <div className="modal-form">
-            <label className="modal-label">
-              Character Password
-              <input
-                className="modal-input"
-                type="password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') void handleJoin(); }}
-                placeholder="Your character password"
-              />
-            </label>
-          </div>
+          {savedMember ? (
+            <div className="modal-form">
+              <p className="lobby-synopsis">Playing as <strong>{savedMember.name}</strong>.</p>
+              <Button variant="ghost" className="btn-create-player-link" onClick={switchCharacter}>Not you? Switch character</Button>
+            </div>
+          ) : party.length > 0 && (
+            <div className="modal-form">
+              <label className="modal-label">
+                Character
+                <select className="settings-select" value={characterId} onChange={e => setCharacterId(e.target.value)}>
+                  {party.map(char => <option key={char.id} value={char.id}>{char.name}</option>)}
+                </select>
+              </label>
+              <label className="modal-label">
+                Character Password
+                <input
+                  className="modal-input"
+                  type="password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') void handleJoin(); }}
+                  placeholder="Your character password"
+                />
+              </label>
+              {joinError && <p className="modal-error">{joinError}</p>}
+            </div>
+          )}
         </div>
 
         <div className="modal-actions modal-actions--split settings-footer">
@@ -219,7 +240,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
             <Button variant="outline" color="secondary" onClick={copyLobbyLink}>{linkCopied ? '✓ Copied' : '🔗 Copy Link'}</Button>
             {hasFallen && <Button variant="outline" color="secondary" navigate={`/${campaignId}/memorial`}>Memorial</Button>}
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/game-settings`}>Game Settings</Button>
-            <Button onClick={() => void handleJoin()} disabled={!password || loading}>Join</Button>
+            <Button onClick={() => void handleJoin()} disabled={!savedMember && (!characterId || !password || loading)}>Join</Button>
           </div>
         </div>
       </div>

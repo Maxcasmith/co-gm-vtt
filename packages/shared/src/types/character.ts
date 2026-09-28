@@ -60,7 +60,12 @@ export interface Character {
   stats: CharacterStats;
   skillProficiencies: string[];
   expertiseSkills?: string[];
-  password: string;
+  /** Legacy plain-text login password — only on characters saved before hashing; moved to passwordHash at their next login. Never sent to a client. */
+  password?: string | undefined;
+  /** scrypt hash of the character's login password (api characterAuth.ts). Never sent to a client. */
+  passwordHash?: string | undefined;
+  /** sha256 of the current login token — a new login replaces it. Never sent to a client. */
+  authTokenHash?: string | undefined;
   portraitPath: string;
   tokenPath: string;
   createdAt: string;

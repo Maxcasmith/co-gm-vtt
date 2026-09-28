@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { Campaign, Character } from 'shared';
+import { allLogins } from './login.ts';
+import type { Campaign } from 'shared';
 import { useAppMeta } from './AppMetaContext.tsx';
 import { Button } from './components/Button/Button.tsx';
 import Badge from './create-campaign/Badge.tsx';
@@ -35,20 +36,10 @@ function coverGradientClass(id: string): string {
   return `game-card-cover--g${Math.abs(hash) % COVER_GRADIENTS}`;
 }
 
-function readSessions(): Character[] {
-  const out: Character[] = [];
-  for (let i = 0; i < sessionStorage.length; i++) {
-    const key = sessionStorage.key(i);
-    if (!key?.startsWith('vtt-session:')) continue;
-    try { out.push(JSON.parse(sessionStorage.getItem(key) ?? '') as Character); } catch { /* skip */ }
-  }
-  return out;
-}
-
 export default function HomePage() {
   const { platform } = useAppMeta();
   const [games, setGames] = useState<Game[] | null>(null);
-  const [sessions] = useState<Character[]>(readSessions);
+  const [sessions] = useState(allLogins);
   const [coverErrors, setCoverErrors] = useState<Set<string>>(new Set());
 
   function fetchCampaigns() {
@@ -135,10 +126,10 @@ export default function HomePage() {
               {sessions.map(char => {
                 const campaignName = games?.find(g => g.id === char.campaignId)?.name ?? char.campaignId;
                 const portraitCharId = char.portraitPath
-                  ? char.portraitPath.split('/')[1] ?? char.id
-                  : char.id;
+                  ? char.portraitPath.split('/')[1] ?? char.characterId
+                  : char.characterId;
                 return (
-                  <a key={char.id} className="continue-card" href={`/${char.campaignId}/game`}>
+                  <a key={char.characterId} className="continue-card" href={`/${char.campaignId}/game`}>
                     <div className="continue-portrait">
                       {char.portraitPath
                         ? <img

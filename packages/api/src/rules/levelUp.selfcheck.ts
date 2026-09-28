@@ -1,9 +1,8 @@
 // Level-up picks and the patch they produce (levelUp.ts) — no test framework in this repo, so this
-// is the one runnable check: `npx tsx src/characterSheet/levelUp.selfcheck.ts` from packages/client.
+// is the one runnable check: `npx tsx src/rules/levelUp.selfcheck.ts` from packages/api.
 import assert from "node:assert";
-import type { Character, CharacterClassLevel, Spell } from "shared";
-import { ABILITIES_ID, applyLevelUp, levelUpComplete, levelUpSections } from "./levelUp.ts";
-import type { LevelUpContext, Picks } from "./levelUp.ts";
+import type { Character, CharacterClassLevel, LevelUpContext, Picks, Spell } from "shared";
+import { ABILITIES_ID, applyLevelUp, levelUpComplete, levelUpHitPoints, levelUpPicksError, levelUpSections, proficiencyBonusForLevel } from "shared";
 
 const spell = (name: string, level: number, classes: string[], extra: Partial<Spell> = {}): Spell => ({
   name, source: "", level, levelLabel: "", castingTime: "Action", duration: "", school: "Evocation", range: "60 feet",
@@ -142,6 +141,34 @@ const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).
   const out = applyLevelUp(c, { ...land, "option:Land": ["Polar"], spells: [] });
   assert.deepStrictEqual(out.featureChoices?.["Land"], ["Polar"]);
   assert.ok(["Fog Cloud", "Hold Person", "Ray of Frost"].every(s => out.spellSources?.[s] === "Circle of the Land"));
+}
+
+// levelUpPicksError: what the server refuses before applying anything.
+{
+  const c = ctx(char([{ class: "Fighter", level: 3 }], { fightingStyle: "Defense" }), "Fighter");
+  const err = (p: Picks) => levelUpPicksError(levelUpSections(c, p), p);
+  assert.strictEqual(err({}), "Some choices are still missing");
+  assert.strictEqual(err({ feat: ["Grappler"], [ABILITIES_ID]: ["str"] }), null);
+  assert.match(err({ feat: ["Grappler"], [ABILITIES_ID]: ["str"], spells: ["Shield"] })!, /Nothing to choose/);
+  assert.match(err({ feat: ["Not A Feat"] })!, /isn't an option/);
+  assert.match(err({ feat: ["Grappler"], [ABILITIES_ID]: ["int"] })!, /isn't an option/, "Grappler only raises Str or Dex");
+  assert.match(err({ feat: ["Ability Score Improvement"], [ABILITIES_ID]: ["str", "str", "dex"] })!, /Too many/);
+  assert.match(err({ feat: ["Defense"] })!, /isn't an option/, "a fighting style you already have");
+  const w = ctx(char([{ class: "Warlock", level: 1 }], { invocations: [] }), "Warlock");
+  const werr = (p: Picks) => levelUpPicksError(levelUpSections(w, p), p);
+  assert.match(werr({ invocations: ["Thirsting Blade", "Devil's Sight"] })!, /isn't available yet/, "a level-5 invocation at 2");
+  assert.match(werr({ invocations: ["Devil's Sight", "Devil's Sight"] })!, /duplicate/);
+}
+
+// HP by house rule, and Proficiency Bonus by level.
+{
+  const hero = char([{ class: "Fighter", level: 1 }]); // Con 14 → +2
+  assert.deepStrictEqual(levelUpHitPoints("average", 10, hero), { die: 6, gain: 8 });
+  assert.deepStrictEqual(levelUpHitPoints("max", 10, hero), { die: 10, gain: 12 });
+  assert.deepStrictEqual(levelUpHitPoints("min", 10, hero), { die: 1, gain: 3 });
+  assert.deepStrictEqual(levelUpHitPoints("roll", 10, hero, () => 4), { die: 4, gain: 6 });
+  assert.strictEqual(levelUpHitPoints("min", 6, { ...hero, stats: { ...hero.stats, con: 3 } }).gain, 1, "never below 1");
+  assert.deepStrictEqual([1, 4, 5, 8, 9, 13, 17, 20].map(proficiencyBonusForLevel), [2, 2, 3, 3, 4, 5, 6, 6]);
 }
 
 console.log("levelUp.selfcheck: all assertions passed");

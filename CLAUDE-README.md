@@ -152,7 +152,7 @@ Decided with Max; `Character.deathState` (`shared/src/types/character.ts`):
   whole group: a member already `dead` from an earlier fight (so not in this one) goes too, since
   nobody's left to revive them — a dead member of a *different* group stays revivable. No revive;
   the fight ends, the player gets the defeat screen, then the lobby to make a new character. The
-  server kicks a permadead character that tries to rejoin.
+  socket guard refuses a permadead character's connection outright (`socketHandlers/index.ts`).
 - **`buried`** — every `dead`/`permadead` character at session end (`session.ts` `endSession`):
   permadead *and* off the roster. A `dead` nobody revived that session is lost for good.
 - `listCharacters` leaves all of them out by default (the living party); `{ includeDead: true }`
@@ -242,3 +242,34 @@ Decided with Max; don't re-flag:
   (Sneak Attack) register once per class held.
 - **Grapple/Shove are player-only** (creatures escape but don't grapple — Laterbase). Grappler feat
   is fully wired; other feats only apply their ability increase.
+
+### Character auth — confirmed design, 2026-09-28
+
+Decided with Max; don't re-flag:
+
+- **Login:** the lobby lists the party; the player picks their character and gives its password
+  plus the game password (`POST /party/auth`). Creation also returns a login. Passwords are stored
+  as scrypt hashes (old plain-text ones convert at their next login); the login token only as a
+  sha256 hash (`api/src/characterAuth.ts`). A new login replaces the token — one active login per
+  character; the old tab is sent back to the lobby when it reconnects.
+- **The browser** keeps `{ campaignId, characterId, name, portraitPath, token }` in localStorage
+  (`client/src/login.ts`) — never a character password, never shown. A saved login joins straight
+  from the lobby.
+- **The game socket** must present the token in its handshake (`socketHandlers/index.ts`); it is
+  bound to that character and campaign for life. Every handler acts only as that character (or a
+  companion it owns — token moves), in that campaign, under that name — ids, names and campaignIds
+  in payloads are checked, never trusted. There is no `player:join` event any more.
+- **Sessions:** `activeSessions` holds a new random id per session start. Moving, combat, spells,
+  rolls, rests, doors/stairs, consumables and level-up are refused outside a running session;
+  chat, notes, goals, equipment and tactics stay open between sessions.
+- **Level-up** is the `character:levelUp` socket event: the server rebuilds the choices from the
+  shared rules, rejects invalid or missing picks, checks XP and multiclass requirements, rolls HP
+  by house rule, and saves. There is no PATCH route.
+- **REST:** character responses never carry password/token hashes; the game password is readable
+  only with the admin password (others see `hasPassword`); portraits need the character's token
+  (or the game password before the character exists); creation and its AI helpers need the game
+  password; compendium/adventure writes need the admin password; `/admin` chat commands and the
+  perf-log route are development-only.
+- **Tests:** `LLM_STUB=1 npx tsx src/auth.integration.selfcheck.ts` (api) drives every player
+  endpoint and the refusals over a real in-process server. Under `LLM_STUB` the config hands out no
+  API keys, so no paid model/image/TTS call can fire.

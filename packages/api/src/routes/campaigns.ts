@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { randomUUID } from 'crypto';
 import type { WorldConcept, Character, Quest, HouseRules } from 'shared';
 import { DEFAULT_HOUSE_RULES, grantComponentPouch } from 'shared';
@@ -6,7 +6,7 @@ import {
   CAMPAIGNS_DIR,
   getConfig, writeCampaignFile, listCampaigns,
   getWorldMeta, writeWorldMeta,
-  writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, findCharacterByPassword, writeCharacterImage, getCharacterStoryboard,
+  writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, isListed, writeCharacterImage, getCharacterStoryboard,
   getScenarioStoryboard,
   readCampaignFile, writeEntity,
   listEntitySlugs, readEntity, saveDungeon, saveDungeonAscii, writeManifest, readManifest, emptyManifest, readQuests, writeQuests,
@@ -23,8 +23,10 @@ import { getFeatureProvider } from '../providers/index.ts';
 import { copyCompendiumToCampaign, loadCompendiumMeta } from '../compendium/storage.ts';
 import { copyAdventureToCampaign, saveCampaignAsAdventure, slugifyAdventureName, uniqueAdventureSlug } from '../adventures/storage.ts';
 import { buildConceptsPrompt, buildWorldGenPrompt, buildDungeonCrawlPremisePrompt, buildDungeonScenarioSynopsisPrompt, buildDungeonScenarioGoalPrompt, buildBackstoryCheckPrompt, buildBackstoryGeneratePrompt, buildBackstoryRewritePrompt, buildBackstoryExtractPrompt, buildCharacterConceptPrompt, BACKSTORY_HOOKS } from '../prompts.ts';
-import { processSession, generateDmBrief } from '../session-processor/index.ts';
+import { generateDmBrief } from '../session-processor/index.ts';
 import { processPortrait } from '../utils/image.ts';
+import { gamePasswordMatches, hashPassword, issueToken, passwordMatches, publicCharacter, tokenMatches } from '../characterAuth.ts';
+import { getAdminPassword } from './admin.ts';
 import { buildWorldMapPrompt } from '../session-processor/imagePrompts.ts';
 import { generateTilesetAtlas } from '../providers/openai.ts';
 import path from 'path';
@@ -50,18 +52,6 @@ async function uniqueSlug(base: string): Promise<string> {
   }
   return slug;
 }
-
-// ── session processing ────────────────────────────────────────────────────────
-
-campaignsRouter.post('/:slug/session/process', async (req, res) => {
-  try {
-    const result = await processSession(req.params.slug ?? '');
-    res.json(result);
-  } catch (err) {
-    logError('routes/campaigns:session/process', err);
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Processing failed' });
-  }
-});
 
 // ── list ──────────────────────────────────────────────────────────────────────
 
@@ -127,10 +117,13 @@ campaignsRouter.post('/:id/auth', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Anyone may learn whether a password is set; only the admin (the campaign list's reveal/copy)
+// gets the password itself.
 campaignsRouter.get('/:id/game-password', async (req, res) => {
   const meta = await getWorldMeta(req.params.id ?? '');
   if (!meta) { res.status(404).json({ error: 'Campaign not found' }); return; }
-  res.json({ gamePassword: meta.gamePassword ?? '' });
+  const isAdmin = req.headers['x-admin-password'] === await getAdminPassword();
+  res.json({ hasPassword: !!meta.gamePassword, ...(isAdmin ? { gamePassword: meta.gamePassword ?? '' } : {}) });
 });
 
 campaignsRouter.put('/:id/game-password', async (req, res) => {
@@ -476,26 +469,39 @@ campaignsRouter.post('/from-adventure', licenseOrJwtMiddleware, async (req, res)
 
 // ── character endpoints ───────────────────────────────────────────────────────
 
+/** Character-creation helpers that call a (paid) AI model — only for people who know the game password. */
+async function requireGamePassword(req: Request<{ id: string }>, res: Response, next: NextFunction): Promise<void> {
+  if (gamePasswordMatches(await getWorldMeta(req.params.id ?? ''), (req.body as { gamePassword?: unknown })?.gamePassword)) { next(); return; }
+  res.status(401).json({ error: 'Wrong game password' });
+}
+
 campaignsRouter.get('/:id/party', async (req, res) => {
   const chars = await listCharacters(req.params.id ?? '');
-  res.json(chars.map(({ password: _pw, ...c }) => c));
+  res.json(chars.map(publicCharacter));
 });
 
 campaignsRouter.get('/:id/memorial', async (req, res) => {
   const chars = await listFallen(req.params.id ?? '');
-  res.json(chars.map(({ password: _pw, ...c }) => c));
+  res.json(chars.map(publicCharacter));
 });
 
 campaignsRouter.post('/:id/party', async (req, res) => {
   const slug = req.params.id ?? '';
-  const data = req.body as Omit<Character, 'createdAt'> & { id?: string };
+  // Secrets and server-owned credentials never come from the body; the plain password is only read to hash it.
+  const { gamePassword, password, passwordHash: _ph, authTokenHash: _th, ...data } = req.body as Omit<Character, 'createdAt'> & { id?: string; gamePassword?: string };
+  if (!gamePasswordMatches(await getWorldMeta(slug), gamePassword)) { res.status(401).json({ error: 'Wrong game password' }); return; }
+  if (!password) { res.status(400).json({ error: 'A character password is required' }); return; }
   const existing = await listCharacters(slug, { includeDead: true });
   if (existing.some(c => c.name.toLowerCase() === data.name?.toLowerCase())) {
     res.status(409).json({ error: 'A character with that name already exists in this campaign' });
     return;
   }
+  // The client picks the id (its portrait is uploaded under it before this call) — but never one
+  // already taken, or creating would overwrite someone else's character.
   const charId = data.id ?? randomUUID();
-  const character: Character = { ...data, id: charId, campaignId: slug, createdAt: new Date().toISOString() };
+  if (await getCharacter(slug, charId)) { res.status(409).json({ error: 'That character id is already taken' }); return; }
+  const { token, fields } = issueToken({}, password);
+  const character: Character = { ...data, ...fields, passwordHash: hashPassword(password), id: charId, campaignId: slug, createdAt: new Date().toISOString() };
   // 2024 PHB Artificer (Tinker's Magic): always knows Mending, free of the normal cantrip
   // choices — granted here rather than as a pickable option, since it's automatic per RAW.
   if (character.class === 'Artificer' && !(character.spells ?? []).includes('Mending')) {
@@ -504,7 +510,7 @@ campaignsRouter.post('/:id/party', async (req, res) => {
   }
   // Every picked spell's material goes in a Component Pouch, one use each (the pouch isn't sold).
   await writeCharacter(slug, charId, grantComponentPouch(character, character.spells ?? []));
-  res.json({ id: charId });
+  res.json({ id: charId, token });
   void syncCharacterToWorldLore(slug, character);
   void generateCharacterStoryboard(slug, character);
 });
@@ -579,7 +585,7 @@ async function syncCharacterToWorldLore(slug: string, character: Character): Pro
   }
 }
 
-campaignsRouter.post('/:id/party/concept-suggest', async (req, res) => {
+campaignsRouter.post('/:id/party/concept-suggest', requireGamePassword, async (req, res) => {
   const { concept } = req.body as { concept: string };
   if (!concept?.trim()) { res.status(400).json({ error: 'A character concept is required' }); return; }
   const config = await getConfig();
@@ -596,7 +602,7 @@ campaignsRouter.post('/:id/party/concept-suggest', async (req, res) => {
   }
 });
 
-campaignsRouter.post('/:id/party/backstory-check', async (req, res) => {
+campaignsRouter.post('/:id/party/backstory-check', requireGamePassword, async (req, res) => {
   const slug = req.params.id ?? '';
   const { name, species, background, characterClass, backstory } = req.body as
     { name: string; species: string; background: string; characterClass: string; backstory: string };
@@ -616,7 +622,7 @@ campaignsRouter.post('/:id/party/backstory-check', async (req, res) => {
   }
 });
 
-campaignsRouter.post('/:id/party/backstory-generate', async (req, res) => {
+campaignsRouter.post('/:id/party/backstory-generate', requireGamePassword, async (req, res) => {
   const slug = req.params.id ?? '';
   const { name, species, background, characterClass } = req.body as
     { name: string; species: string; background: string; characterClass: string };
@@ -637,7 +643,7 @@ campaignsRouter.post('/:id/party/backstory-generate', async (req, res) => {
   }
 });
 
-campaignsRouter.post('/:id/party/backstory-rewrite', async (req, res) => {
+campaignsRouter.post('/:id/party/backstory-rewrite', requireGamePassword, async (req, res) => {
   const slug = req.params.id ?? '';
   const { name, species, background, characterClass, backstory, suggestions } = req.body as
     { name: string; species: string; background: string; characterClass: string; backstory: string; suggestions: string[] };
@@ -664,18 +670,7 @@ campaignsRouter.get('/:id/party/:charId', async (req, res) => {
   const char = await getCharacter(req.params.id ?? '', req.params.charId ?? '');
   if (!char) { res.status(404).json({ error: 'Character not found' }); return; }
   const maxHp = calcMaxHp(char);
-  res.json({ ...char, maxHp, currentHp: char.currentHp ?? maxHp });
-});
-
-campaignsRouter.patch('/:id/party/:charId', async (req, res) => {
-  const { id, charId } = req.params as { id: string; charId: string };
-  const allowed = ['xp', 'level', 'proficiencyBonus', 'maxHp', 'currentHp', 'classes', 'spellSlotsUsed',
-    // Level-up picks (LevelUpScreen) — ability scores, new spells, Expertise, Invocations, feats.
-    'stats', 'spells', 'spellSources', 'skillProficiencies', 'expertiseSkills', 'invocations', 'feats', 'featureChoices', 'fightingStyle'] as const;
-  const patch = Object.fromEntries(allowed.filter(k => k in req.body).map(k => [k, (req.body as Record<string, unknown>)[k]]));
-  const updated = await updateCharacter(id, charId, char => ({ ...char, ...patch }));
-  if (!updated) { res.status(404).json({ error: 'Character not found' }); return; }
-  res.json({ ok: true });
+  res.json(publicCharacter({ ...char, maxHp, currentHp: char.currentHp ?? maxHp }));
 });
 
 campaignsRouter.get('/:id/party/:charId/portrait', async (req, res) => {
@@ -740,18 +735,35 @@ campaignsRouter.get('/:id/scenario-storyboard/:n', async (req, res) => {
   res.type('.jpg').send(data);
 });
 
+// Lobby login: pick the character, give its password and the game's. Returns a fresh login token
+// (replacing any older one) that the game socket presents at connection — never shown to the player.
 campaignsRouter.post('/:id/party/auth', async (req, res) => {
-  const { password } = req.body as { password: string };
-  const char = await findCharacterByPassword(req.params.id ?? '', password);
-  if (!char) { res.status(401).json({ error: 'Invalid password' }); return; }
-  res.json(char);
+  const slug = req.params.id ?? '';
+  const { characterId, password, gamePassword } = req.body as { characterId?: string; password?: string; gamePassword?: string };
+  if (!gamePasswordMatches(await getWorldMeta(slug), gamePassword)) { res.status(401).json({ error: 'Wrong game password' }); return; }
+  const char = characterId ? await getCharacter(slug, characterId) : null;
+  // Same answer for a wrong character or a wrong password — don't confirm which ids exist.
+  if (!char || !password || !passwordMatches(char, password) || !isListed(char, true) || char.deathState === 'permadead') {
+    res.status(401).json({ error: 'Invalid character or password' });
+    return;
+  }
+  const { token, fields } = issueToken(char, password);
+  const updated = await updateCharacter(slug, char.id, c => ({ ...c, ...fields }));
+  res.json({ token, character: publicCharacter(updated ?? char) });
 });
 
 // ── portrait processing ───────────────────────────────────────────────────────
 
+// A character's own portrait needs its login token (x-character-token); one being made — no
+// character with that id yet — needs the game password, like the rest of creation.
 campaignsRouter.post('/:id/party/portrait', async (req, res) => {
-  const { charId, base64image } = req.body as { charId: string; base64image: string };
+  const { charId, base64image, gamePassword } = req.body as { charId: string; base64image: string; gamePassword?: string };
   if (!charId || !base64image) { res.status(400).json({ error: 'charId and base64image required' }); return; }
+  const owner = await getCharacter(req.params.id ?? '', charId);
+  const allowed = owner
+    ? tokenMatches(owner, req.headers['x-character-token'])
+    : gamePasswordMatches(await getWorldMeta(req.params.id ?? ''), gamePassword);
+  if (!allowed) { res.status(401).json({ error: 'Not allowed to change this portrait' }); return; }
 
   try {
     const input = Buffer.from(base64image, 'base64');

@@ -3,11 +3,12 @@ import { io, campaignRoom } from '../state.ts';
 import type { JoinContext } from './context.ts';
 
 export function registerNoteHandlers(ctx: JoinContext): void {
-  const { socket, campaignId } = ctx;
+  const { socket, campaignId, player } = ctx;
 
-  socket.on('note:add', ({ text, authorName, pinnedBy }) => {
+  // Signed with the socket's own character name — the payload's authorName isn't trusted.
+  socket.on('note:add', ({ text, pinnedBy }) => {
     void (async () => {
-      const payload = { text, authorName, timestamp: Date.now(), ...(pinnedBy ? { pinnedBy } : {}) };
+      const payload = { text, authorName: player, timestamp: Date.now(), ...(pinnedBy ? { pinnedBy } : {}) };
       await appendNote(campaignId, payload);
       io.to(campaignRoom(campaignId)).emit('note:added', payload);
     })();

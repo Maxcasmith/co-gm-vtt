@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import { CLASS_FEATURES, PACT_OF_THE_TOME } from "shared";
 import type { Spell } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
-import { CLASS_FEATURES, STAT_NAMES, BACKGROUND_ASI, BACKGROUND_SKILLS, CLASS_SPELL_ALLOWANCE, SPECIES_SUBSPECIES, PACT_OF_THE_TOME } from './srd.ts';
+import { STAT_NAMES, BACKGROUND_ASI, BACKGROUND_SKILLS, CLASS_SPELL_ALLOWANCE, SPECIES_SUBSPECIES } from './srd.ts';
 import { skillSources } from './SkillPicker.tsx';
 
 const API = `http://${window.location.hostname}:3001`;

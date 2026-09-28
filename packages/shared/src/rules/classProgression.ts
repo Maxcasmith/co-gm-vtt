@@ -1,5 +1,5 @@
-import type { Character } from "shared";
-import { spellSlotTable } from "shared";
+import type { Character } from "../types/character.ts";
+import { spellSlotTable } from "../types/character.ts";
 import type { ClassFeature, ClassProgression, LevelChoice, Subclass } from "./classes/common.ts";
 import { artificer } from "./classes/artificer.ts";
 import { barbarian, pathOfTheBerserker } from "./classes/barbarian.ts";

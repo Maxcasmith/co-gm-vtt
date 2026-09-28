@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { hasOriginFeat } from 'shared';
+import { hasOriginFeat, CLASS_FEATURES } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { useCharacter } from './CharacterContext.tsx';
-import { HIT_DICE, CLASS_FEATURES, SPECIES_FEATURES, BACKGROUND_FEAT, ORIGIN_FEAT_DETAILS, STAT_NAMES } from './srd.ts';
+import { HIT_DICE, SPECIES_FEATURES, BACKGROUND_FEAT, ORIGIN_FEAT_DETAILS, STAT_NAMES } from './srd.ts';
 
 function conMod(stats: number[], backgroundAsi: Record<string, number>): number {
   const con = (stats[STAT_NAMES.indexOf('CON')] ?? 0) + (backgroundAsi['CON'] ?? 0);

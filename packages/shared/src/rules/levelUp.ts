@@ -1,10 +1,13 @@
-import type { AbilityKey, Character, CharacterClassLevel, CharacterStats, Spell } from "shared";
-import { INVOCATION_SPELLS } from "shared";
-import type { ChoiceOption, LevelChoice } from "../character-creation/classProgression.ts";
-import { CLASS_PROGRESSION, invocationPicks, isSpellcaster, levelGains, maxSpellLevel, spellPicks, subclassesFor } from "../character-creation/classProgression.ts";
-import { ASI_FEAT, featAbilityCap, meetsFeatPrerequisite } from "../character-creation/feats.ts";
-import type { Feat } from "../character-creation/feats.ts";
-import { ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME, SKILLS, invocationPrerequisiteMet, invocationPrerequisiteText, playable } from "../character-creation/srd.ts";
+import type { AbilityKey, Character, CharacterClassLevel, CharacterStats } from "../types/character.ts";
+import { INVOCATION_SPELLS, SKILL_ABILITY } from "../types/character.ts";
+import type { Spell } from "../types/spells.ts";
+import type { HouseRules } from "../types/world.ts";
+import { hpBonusPerLevel, statMod } from "../types/character.ts";
+import type { ChoiceOption, LevelChoice } from "./classProgression.ts";
+import { CLASS_PROGRESSION, invocationPicks, isSpellcaster, levelGains, maxSpellLevel, spellPicks, subclassesFor } from "./classProgression.ts";
+import { ASI_FEAT, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";
+import type { Feat } from "./feats.ts";
+import { ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME, invocationPrerequisiteMet, invocationPrerequisiteText, playable } from "./srd.ts";
 
 // The level-up screen's rules, kept pure so the self-check can drive them: which picks a level
 // asks for (sections), and the character patch the finished picks produce (applyLevelUp).
@@ -126,8 +129,8 @@ function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, 
       return [{ id: `expertise:${level}:${index}`, title: "Expertise", count: choice.count, options }];
     }
     case "skill": {
-      const options = SKILLS.filter(s => !proficient.includes(s.name) && (choice.skills.length === 0 || choice.skills.includes(s.name)))
-        .map(s => ({ name: s.name, description: `Proficiency in ${s.name} (${s.stat}).` }));
+      const options = Object.entries(SKILL_ABILITY).filter(([name]) => !proficient.includes(name) && (choice.skills.length === 0 || choice.skills.includes(name)))
+        .map(([name, ability]) => ({ name, description: `Proficiency in ${name} (${ability.toUpperCase()}).` }));
       return [{ id: `skill:${level}:${index}`, title: "Skill Proficiency", count: choice.count, options }];
     }
     case "option":
@@ -280,4 +283,45 @@ export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character,
     spells,
     spellSources,
   };
+}
+
+/** 2024 PHB Proficiency Bonus by total character level. */
+export function proficiencyBonusForLevel(level: number): number {
+  return Math.ceil(level / 4) + 1;
+}
+
+/**
+ * Hit Points gained taking a level with a `hitDie` class, per the campaign's house rule:
+ * the die (rolled, average, max or min) + Constitution modifier + per-level bonuses (Tough,
+ * Dwarven Toughness), minimum 1. `roll` is only called in "roll" mode — the server passes a real
+ * die; the level-up preview shows the range instead.
+ */
+export function levelUpHitPoints(
+  mode: HouseRules["levelUpHp"], hitDie: number, character: Pick<Character, "stats" | "background" | "species" | "speciesOriginFeat">,
+  roll: (sides: number) => number = sides => Math.floor(Math.random() * sides) + 1,
+): { die: number; gain: number } {
+  const die = mode === "average" ? Math.floor(hitDie / 2) + 1 : mode === "max" ? hitDie : mode === "min" ? 1 : roll(hitDie);
+  return { die, gain: Math.max(1, die + statMod(character.stats.con) + hpBonusPerLevel(character)) };
+}
+
+/**
+ * Why these picks can't be applied, or null if they can: every pick answers a section this level
+ * actually asks, names an offered (not locked) option, stays within its count, and every required
+ * section is complete. The server runs this before applying a level-up — the client's picks are
+ * never trusted as-is.
+ */
+export function levelUpPicksError(sections: PickSection[], picks: Picks): string | null {
+  const byId = new Map(sections.map(s => [s.id, s]));
+  for (const [id, values] of Object.entries(picks)) {
+    const section = byId.get(id);
+    if (!section) return `Nothing to choose for "${id}" at this level`;
+    if (values.length > section.count) return `Too many picks for ${section.title}`;
+    if (section.kind !== ABILITIES_ID && new Set(values).size !== values.length) return `${section.title} has a duplicate pick`;
+    for (const value of values) {
+      const option = section.options.find(o => o.name === value);
+      if (!option) return `${value} isn't an option for ${section.title}`;
+      if (option.disabledReason) return `${value} isn't available yet: ${option.disabledReason}`;
+    }
+  }
+  return levelUpComplete(sections, picks) ? null : "Some choices are still missing";
 }

@@ -9,13 +9,15 @@ import { StateEngine } from './combat/stateEngine/StateEngine.ts';
 import { logError } from './logger.ts';
 import type { PendingBatch } from './utils/batchWindow.ts';
 import type { ChatAudience } from './partyGroups.ts';
+import type { SocketIdentity } from './socketHandlers/context.ts';
 
 export const app = express();
 app.use(cors());
 app.use(express.json({ limit: '15mb' }));
 
 export const httpServer = createServer(app);
-export const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
+// SocketIdentity: the verified character a game socket belongs to (socketHandlers/index.ts's guard).
+export const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketIdentity>(httpServer, {
   cors: { origin: '*' },
 });
 
@@ -37,7 +39,9 @@ console.log = (...args: unknown[]) => {
 };
 
 export const connected = new Set<Player>();
-export const sessionState = new Map<string, boolean>();
+/** cid → the id of its running session: a new random id every session start, gone at session end.
+ * No entry = no session running. Game actions are gated on it (socketHandlers/context.ts inSession). */
+export const activeSessions = new Map<string, string>();
 // cid → fightId → Encounter. A campaign runs any number of independent fights at once (split
 // groups in different parts of a dungeon); every combatant is in at most one of them. Per-fight
 // state (scores, marks, readiness, …) lives on the Encounter itself.
@@ -200,7 +204,7 @@ export const pendingRests = new Map<string, Map<string, RestChoice>>(); // campa
 // right after (same adventure recreated under the same name) doesn't resume from the erased
 // predecessor's cached dungeon/combat state still sitting in these Maps.
 export function clearCampaignRuntimeState(cid: string): void {
-  sessionState.delete(cid);
+  activeSessions.delete(cid);
   fights.delete(cid);
   stateEngines.delete(cid);
   dmQueue.delete(cid);

@@ -1,5 +1,6 @@
 import { useCharacter } from './CharacterContext.tsx';
-import { playable, CLASS_BLURBS, CLASS_PLAIN_PERKS } from './srd.ts';
+import { playable } from "shared";
+import { CLASS_BLURBS, CLASS_PLAIN_PERKS } from './srd.ts';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import TileGrid from './TileGrid.tsx';
 import TileDetailPanel from './TileDetailPanel.tsx';

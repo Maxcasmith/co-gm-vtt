@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { gamePasswordFor, saveCreatedLogin } from './login.ts';
 import type { WorldMeta } from 'shared';
-import { DEFAULT_HOUSE_RULES } from 'shared';
+import { DEFAULT_HOUSE_RULES, CLASS_FEATURES } from 'shared';
 import { CharacterProvider, useCharacter, type AttributeMethod } from './character-creation/CharacterContext.tsx';
 import { Button } from './components/Button/Button.tsx';
 import { Journey } from './components/Journey/Journey.tsx';
@@ -14,7 +15,7 @@ import BackstoryTab from './character-creation/BackstoryTab.tsx';
 import SpellsTab from './character-creation/SpellsTab.tsx';
 import ShopTab from './character-creation/ShopTab.tsx';
 import FinishedTab from './character-creation/FinishedTab.tsx';
-import { BACKGROUND_SKILLS, BACKGROUND_FEAT, CLASS_FEATURES, FEAT_SPELL_GRANTS, speciesSpellGrant } from './character-creation/srd.ts';
+import { BACKGROUND_SKILLS, BACKGROUND_FEAT, FEAT_SPELL_GRANTS, speciesSpellGrant } from './character-creation/srd.ts';
 import './app.css';
 
 type Tab = 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'spells' | 'shop' | 'backstory' | 'finished';
@@ -122,15 +123,13 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           level: 1,
           proficiencyBonus: 2,
           campaignId,
+          gamePassword: gamePasswordFor(campaignId),
         }),
       });
-      const data = await r.json() as { id?: string; error?: string };
-      if (data.error) throw new Error(data.error);
-
-      // persist to localStorage for autofill
-      const store = JSON.parse(localStorage.getItem('vtt-passwords') ?? '{}') as Record<string, string>;
-      store[`${campaignId}:${data.id}`] = c.password;
-      localStorage.setItem('vtt-passwords', JSON.stringify(store));
+      const data = await r.json() as { id?: string; token?: string; error?: string };
+      if (data.error || !data.id || !data.token) throw new Error(data.error ?? 'Failed to create character');
+      // Logged straight in as the new character — the lobby's Join goes into the game.
+      saveCreatedLogin(campaignId, { id: data.id, name: c.name, portraitPath: c.portraitPath }, data.token);
 
       setCreatedPassword(c.password);
       successDialogRef.current?.showModal();

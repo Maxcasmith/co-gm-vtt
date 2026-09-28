@@ -1,8 +1,9 @@
 import { useEffect, useState, useMemo } from 'react';
+import { CLASS_FEATURES, PACT_OF_THE_TOME } from "shared";
 import type { Spell } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
 import TileGrid from './TileGrid.tsx';
-import { CLASS_FEATURES, CLASS_SPELL_ALLOWANCE, FEAT_SPELL_GRANTS, BACKGROUND_FEAT, PACT_OF_THE_TOME, speciesSpellGrant } from './srd.ts';
+import { CLASS_SPELL_ALLOWANCE, FEAT_SPELL_GRANTS, BACKGROUND_FEAT, speciesSpellGrant } from './srd.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 

@@ -27,9 +27,12 @@ export function registerChatHandlers(ctx: JoinContext): void {
     })();
   });
 
-  socket.on('chat:message', ({ text, senderName }) => {
+  socket.on('chat:message', ({ text }) => {
+    // Always the socket's own character — the payload's senderName isn't trusted.
+    const senderName = player;
     if (text.startsWith('/admin ')) {
-      void handleAdminCommand(campaignId, charId, senderName, text.slice(7).trim());
+      // Spawns items and speaks as the DM — a development tool, never available in a real game.
+      if (process.env.NODE_ENV === 'development') void handleAdminCommand(campaignId, charId, senderName, text.slice(7).trim());
       return;
     }
 

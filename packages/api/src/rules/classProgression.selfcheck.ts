@@ -1,13 +1,13 @@
 // Invariants for the 2024 class tables (classProgression.ts) — no test framework in this repo, so
-// this is the one runnable check: `npx tsx src/character-creation/classProgression.selfcheck.ts`
-// from packages/client.
+// this is the one runnable check: `npx tsx src/rules/classProgression.selfcheck.ts`
+// from packages/api.
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import {
   CLASS_PROGRESSION, SUBCLASSES, classLabel, columnChanges, invocationPicks, levelGains, maxSpellLevel, spellPicks,
-} from "./classProgression.ts";
+} from "shared";
 
-const csv = readFileSync(new URL("../../../api/storage/spells/Spells.csv", import.meta.url), "utf8");
+const csv = readFileSync(new URL("../../storage/spells/Spells.csv", import.meta.url), "utf8");
 const SPELL_NAMES = new Set([...csv.matchAll(/^"([^"]+)"/gm)].map(m => m[1]));
 assert.ok(SPELL_NAMES.size > 300, "Spells.csv should parse");
 

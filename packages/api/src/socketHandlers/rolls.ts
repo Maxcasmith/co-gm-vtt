@@ -10,11 +10,14 @@ import { templateSearchResult } from '../dungeon/narrateEvents.ts';
 import { dispatchDMResponse } from '../session.ts';
 import { resolveSpellCast } from '../effects.ts';
 import type { JoinContext } from './context.ts';
+import { inSession } from './context.ts';
 
 export function registerRollHandlers(ctx: JoinContext): void {
   const { socket } = ctx;
 
   socket.on('roll:check', ({ campaignId, characterId, stat, skill, useLuckPoint, useInspiration }) => {
+    if (campaignId !== ctx.campaignId || characterId !== ctx.charId) return;
+    if (!inSession(ctx)) return;
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
       if (!char) return;
@@ -49,6 +52,8 @@ export function registerRollHandlers(ctx: JoinContext): void {
   });
 
   socket.on('roll:save', ({ campaignId, characterId, stat, useLuckPoint, useInspiration }) => {
+    if (campaignId !== ctx.campaignId || characterId !== ctx.charId) return;
+    if (!inSession(ctx)) return;
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
       if (!char) return;
@@ -74,6 +79,8 @@ export function registerRollHandlers(ctx: JoinContext): void {
   // resolveSpellCast so a UI-triggered cast and a narration-triggered one cost the same thing.
   // Combat has its own turn-based casting (combat:spell:cast) — this is exploration-only.
   socket.on('spell:cast:exploration', ({ campaignId, characterId, spellName }) => {
+    if (campaignId !== ctx.campaignId || characterId !== ctx.charId) return;
+    if (!inSession(ctx)) return;
     void (async () => {
       if (fightOf(campaignId, characterId)) return;
       const char = await getCharacter(campaignId, characterId);

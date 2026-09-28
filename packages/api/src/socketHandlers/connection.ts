@@ -1,7 +1,7 @@
 import { characterLightRangeFt, trackOf } from 'shared';
 import { readNotes, readQuests, readManifest, listCharacters, loadDungeons, loadEncounters, getCharacter } from '../storage.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
-import { io, campaignRoom, DEBUG_LOG_ROOM, connected, playerSocketIds, playerCharIds, campaignPlayers, sessionState, dungeonsIn, dungeonOf, registerDungeon, fightOf, fightsIn, registerFight, isDungeonGeneratingFor, isFightGenerating } from '../state.ts';
+import { io, campaignRoom, DEBUG_LOG_ROOM, connected, playerSocketIds, playerCharIds, campaignPlayers, activeSessions, dungeonsIn, dungeonOf, registerDungeon, fightOf, fightsIn, registerFight, isDungeonGeneratingFor, isFightGenerating } from '../state.ts';
 import { maybeResolveRest, broadcastRestProgress } from './rest.ts';
 import { turnPayload } from '../combat/runtime/lifecycle.ts';
 import { broadcastRoster } from '../session.ts';
@@ -27,7 +27,7 @@ export function registerJoin(ctx: JoinContext): void {
 
   void chatHistoryFor(campaignId, player).then(history => socket.emit('chat:history', history));
   void readNotes(campaignId).then(notes => socket.emit('note:history', notes));
-  socket.emit('session:state', sessionState.get(campaignId) ?? false);
+  socket.emit('session:state', activeSessions.has(campaignId));
   socket.emit('combat:state', !!fightOf(campaignId, player));
   void Promise.all([readQuests(campaignId), readManifest(campaignId)]).then(([quests, manifest]) => {
     socket.emit('quest:update', { quests, act: manifest?.act ?? 1 });

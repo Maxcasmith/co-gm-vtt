@@ -5,9 +5,10 @@ import { getHouseRules } from '../../storage.ts';
 /** Fallback if a campaign somehow has no house rules on record — matches DEFAULT_HOUSE_RULES. */
 const DEFAULT_REACTION_WINDOW_MS = 15000;
 
-// requestId → resolver for the in-flight offer. Module-level rather than per-engine because the
-// socket handler that answers has no engine reference — it only knows the requestId it was sent.
-const pending = new Map<string, (spellName: string | null) => void>();
+// requestId → the socket it was offered to + resolver for the in-flight offer. Module-level rather
+// than per-engine because the socket handler that answers has no engine reference — it only knows
+// the requestId it was sent. Only that socket may answer.
+const pending = new Map<string, { socketId: string; resolve: (spellName: string | null) => void }>();
 
 /**
  * Offers one player every reaction spell currently eligible at once (a hit landing might make
@@ -39,15 +40,19 @@ export async function offerReaction(
       resolve(null);
     }, timeoutMs);
 
-    pending.set(requestId, spellName => {
-      clearTimeout(timer);
-      pending.delete(requestId);
-      resolve(spellName);
+    pending.set(requestId, {
+      socketId,
+      resolve: spellName => {
+        clearTimeout(timer);
+        pending.delete(requestId);
+        resolve(spellName);
+      },
     });
   });
 }
 
-/** Called by the socket handler when a player answers. Unknown ids are ignored (already timed out). */
-export function resolveReaction(requestId: string, spellName: string | null): void {
-  pending.get(requestId)?.(spellName);
+/** Called by the socket handler when a player answers. Unknown ids (already timed out) and answers from any other socket are ignored. */
+export function resolveReaction(requestId: string, spellName: string | null, fromSocketId: string): void {
+  const offer = pending.get(requestId);
+  if (offer?.socketId === fromSocketId) offer.resolve(spellName);
 }

@@ -502,19 +502,104 @@ outside development. Max needs a licensing deal before non-SRD subclasses/feats 
 
 ---
 
-### Creatures never start a grapple; level-up is client-authoritative
+### Creatures never start a grapple
 
 **What we accepted:** Unarmed Strike's Grapple/Shove and the Grappler feat work for players against
 creatures (`combat/runtime/grapple.ts`); creatures escape, lose Speed and get Disadvantage, but no
-creature AI grapples or shoves a player. Separately, `PATCH /party/:charId` now accepts `stats`,
-`spells`, feats and skill picks from the level-up screen with no server-side validation — the same
-trust the HP roll already had.
+creature AI grapples or shoves a player.
 
-**Why deferred:** enemy grappling needs AI plan support and player escape UI; server-side level-up
-validation duplicates the whole class table on the API for a trusted-table game.
+**Why deferred:** enemy grappling needs AI plan support and player escape UI.
 
-**Trigger to revisit:** a grappler-type monster in the catalogue; SaaS with untrusted players or a
-report of edited stats.
+**Trigger to revisit:** a grappler-type monster in the catalogue.
+
+**Progress log:**
+- 2026-09-28 — entry created (it also covered level-up being client-authoritative).
+- 2026-09-28 — level-up half resolved: `PATCH /party/:charId` is gone; level-up is the
+  `character:levelUp` socket event, validated against the shared rules with HP rolled server-side
+  (`socketHandlers/levelUp.ts`). Only the grappling half remains.
+
+---
+
+### New characters aren't checked against the rules
+
+**What we accepted:** `POST /party` saves what the creation screen sends — stats, skills, spells,
+items, gold — without checking it's a legal level-1 character (and ability-score rolls happen in
+the browser). Only the id (no overwriting someone else) and the game password are enforced.
+
+**Why deferred:** Max, 2026-09-28 — a player who edits their own creation only cheats themselves.
+The fix is known: server-side rules checks (the shared rules already hold most of them), a
+server-side stat roll, and catalogue-priced starting gear.
+
+**Trigger to revisit:** strangers playing together (SaaS matchmaking), or a character sheet that
+visibly broke a game.
+
+**Progress log:**
+- 2026-09-28 — entry created with the character-auth migration.
+
+---
+
+### Movement budget is tracked by the browser
+
+**What we accepted:** how far a player may move on their turn (`movementRemaining`, drag cost,
+difficult terrain, grapple drag cost) is counted client-side; the server only checks the route is
+walkable and within sight. `combat:movement:sync` just reports the client's number.
+
+**Why deferred:** Max, 2026-09-28 — out of scope for the auth pass; server-authoritative movement is
+its own change (Participant speed, terrain and drag costs on the server).
+
+**Trigger to revisit:** SaaS with untrusted players, or reports of tokens moving further than their
+speed.
 
 **Progress log:**
 - 2026-09-28 — entry created.
+
+---
+
+### The DM can't apply a condition from narration
+
+**What we accepted:** conditions (Poisoned, Prone, ...) come only from spells, traps, hooks and
+grapples. There is no DM tag, so "the wine leaves you ill" can't make someone Poisoned. The old
+manual `combat:condition:add/remove` socket events (no caller ever existed) were deleted with the
+auth pass.
+
+**Trigger to revisit:** wanting narration-driven conditions — add a `[[CONDITION:Player:Name]]`
+style tag through `applyCondition`.
+
+**Progress log:**
+- 2026-09-28 — entry created.
+
+---
+
+### Campaigns aren't linked to their owner on SaaS
+
+**What we accepted:** owner actions (`DELETE /:id`, `PUT game-password`, `PUT house-rules`,
+`POST save-adventure`) stay open. Locally the owner is whoever runs the machine, which is fine. On
+SaaS the game client (`packages/client`) holds no user login — accounts live in `packages/web`,
+which links out to it — so the server can't tell who created a campaign or who's asking.
+
+**Why deferred:** needs the game client to know the SaaS user (hand the web app's access token over,
+or serve both from one origin). Decided 2026-09-28.
+
+**Trigger to revisit:** SaaS going public, or game-client login being built. Then: store the user id
+on `WorldMeta` at generation (the routes already have `req.user`) and gate the owner routes on it.
+
+**Progress log:**
+- 2026-09-28 — entry created.
+
+---
+
+### Game password kept in the tab; plain HTTP on desktop
+
+**What we accepted:** the lobby keeps the game password in `sessionStorage` for the tab
+(`client/src/login.ts` `gamePasswordFor`) so character creation and its AI helpers can send it —
+creation happens on another page, before any character token exists. It's never shown and dies
+with the tab. Separately, desktop serves everything over plain HTTP/WS on the LAN, so tokens and
+passwords are readable on the local network.
+
+**Why deferred:** a creation-scoped token would remove the stored game password but is its own
+flow; LAN transport is out of scope by decision (Max, 2026-09-28).
+
+**Trigger to revisit:** SaaS (needs TLS regardless), or untrusted people on the host's network.
+
+**Progress log:**
+- 2026-09-28 — entry created with the character-auth migration.

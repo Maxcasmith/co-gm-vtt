@@ -10,7 +10,10 @@ const API = `http://${window.location.hostname}:3001`;
 
 export default function GameSettingsPage({ campaignId }: Props) {
   const [rules, setRules] = useState<HouseRules>(DEFAULT_HOUSE_RULES);
-  const [gamePassword, setGamePassword] = useState('');
+  // The current password is never sent here (only the admin can read it) — just whether one is set.
+  const [hasPassword, setHasPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [removePassword, setRemovePassword] = useState(false);
 
   useEffect(() => {
     fetch(`${API}/api/campaigns/${campaignId}`)
@@ -19,7 +22,7 @@ export default function GameSettingsPage({ campaignId }: Props) {
       .catch(() => {});
     fetch(`${API}/api/campaigns/${campaignId}/game-password`)
       .then(r => r.json())
-      .then((d: { gamePassword?: string }) => setGamePassword(d.gamePassword ?? ''))
+      .then((d: { hasPassword?: boolean }) => setHasPassword(!!d.hasPassword))
       .catch(() => {});
   }, [campaignId]);
 
@@ -31,11 +34,14 @@ export default function GameSettingsPage({ campaignId }: Props) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(rules),
     });
-    await fetch(`${API}/api/campaigns/${campaignId}/game-password`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ gamePassword }),
-    });
+    // Left blank = keep the current one.
+    if (removePassword || newPassword) {
+      await fetch(`${API}/api/campaigns/${campaignId}/game-password`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gamePassword: removePassword ? '' : newPassword }),
+      });
+    }
     window.location.href = `/${campaignId}/lobby`;
   }
 
@@ -52,15 +58,34 @@ export default function GameSettingsPage({ campaignId }: Props) {
           <section className="settings-section">
             <h3 className="settings-section-title">Game Password</h3>
             <label className="modal-label">
-              Password
+              {hasPassword ? 'New password' : 'Password'}
               <input
                 className="modal-input"
                 type="text"
-                value={gamePassword}
-                onChange={e => setGamePassword(e.target.value)}
-                placeholder="No password — anyone can join"
+                value={newPassword}
+                disabled={removePassword}
+                onChange={e => setNewPassword(e.target.value)}
+                placeholder={hasPassword ? 'A password is set — leave blank to keep it' : 'No password — anyone can join'}
               />
             </label>
+            {hasPassword && (
+              <div className="settings-toggle-row">
+                <div className="settings-toggle-text">
+                  <span className="settings-toggle-label">Remove password</span>
+                  <span className="settings-toggle-desc">
+                    {removePassword ? 'On Apply the game opens — anyone can join.' : 'Off — the current password stays.'}
+                  </span>
+                </div>
+                <Button
+                  variant="ghost"
+                  className={`settings-toggle ${removePassword ? 'settings-toggle--on' : ''}`}
+                  onClick={() => setRemovePassword(r => !r)}
+                  aria-pressed={removePassword}
+                >
+                  <span className="settings-toggle-thumb" />
+                </Button>
+              </div>
+            )}
           </section>
           <section className="settings-section">
             <h3 className="settings-section-title">House Rules</h3>

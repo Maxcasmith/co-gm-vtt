@@ -1,6 +1,6 @@
-import { DRACONIC_ANCESTRIES } from 'shared';
+import { DRACONIC_ANCESTRIES, playable } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
-import { playable, SPECIES_SUBSPECIES, SPECIES_BLURBS, SPECIES_PLAIN_PERKS, ORIGIN_FEAT_DETAILS, speciesSpellGrant } from './srd.ts';
+import { SPECIES_SUBSPECIES, SPECIES_BLURBS, SPECIES_PLAIN_PERKS, ORIGIN_FEAT_DETAILS, speciesSpellGrant } from './srd.ts';
 import { pruneSkills } from './SkillPicker.tsx';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import TileGrid from './TileGrid.tsx';

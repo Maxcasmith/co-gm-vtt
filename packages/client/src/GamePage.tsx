@@ -4,6 +4,8 @@ import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dun
 import { DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf } from 'shared';
 import { HIT_DICE } from './character-creation/srd.ts';
 import { Button } from './components/Button/Button.tsx';
+import { clearLogin, readLogin } from './login.ts';
+import type { Login } from './login.ts';
 import Canvas from './Canvas.tsx';
 import EncounterLoadingOverlay from './EncounterLoadingOverlay.tsx';
 import DungeonLoadingOverlay from './DungeonLoadingOverlay.tsx';
@@ -36,17 +38,11 @@ import { loadRuntimeTilesets } from './dungeonThemes.ts';
 import './app.css';
 
 const API = `http://${window.location.hostname}:3001`;
-const sessionKey = (id: string) => `vtt-session:${id}`;
 
-function readSession(campaignId: string): Character | null {
-  try {
-    const raw = sessionStorage.getItem(sessionKey(campaignId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Character;
-    return parsed.stats ? parsed : null;
-  } catch {
-    return null;
-  }
+/** No login, or the server refused it (token replaced by a newer login, character gone) — back to the lobby to log in. */
+function signOutToLobby(campaignId: string): void {
+  clearLogin(campaignId);
+  window.location.href = `/${campaignId}/lobby`;
 }
 
 // ── game canvas once authenticated ───────────────────────────────────────────
@@ -62,7 +58,7 @@ function formatWorldTime(secs: number): string {
   return `Day ${day}  •  ${h12}:${String(m).padStart(2, '0')} ${period}`;
 }
 
-function GameCanvas({ character, onCharacterUpdate }: { character: Character; onCharacterUpdate: (c: Character) => void }) {
+function GameCanvas({ character, login, onCharacterUpdate }: { character: Character; login: Login; onCharacterUpdate: (c: Character) => void }) {
   const [connected, setConnected] = useState<Player[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteOpens, setPaletteOpens] = useState(() => {
@@ -99,8 +95,7 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
   // Your character fell in a split group's wipe — the defeat screen leads back to the lobby.
   const [permadead, setPermadead] = useState(false);
   function leaveForLobby() {
-    sessionStorage.removeItem(sessionKey(character.campaignId));
-    window.location.href = `/${character.campaignId}/lobby`;
+    signOutToLobby(character.campaignId);
   }
   const selfDead = deadPlayerNames.has(character.name);
   const [playerHpState, setPlayerHpState] = useState<{ current: number; max: number; temp?: number } | null>(null);
@@ -280,9 +275,11 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
   }), []);
 
   useEffect(() => {
-    const socket = io(API);
+    // The login token is the only way in (api socketHandlers/index.ts) — a refused one means it's
+    // stale (a newer login replaced it) or the character is gone.
+    const socket = io(API, { auth: { campaignId: login.campaignId, characterId: login.characterId, token: login.token } });
     socketRef.current = socket;
-    socket.emit('player:join', { name: character.name, id: character.id, campaignId: character.campaignId });
+    socket.on('connect_error', err => { if (err.message === 'unauthorized') signOutToLobby(character.campaignId); });
     fetch(`${API}/api/campaigns/${character.campaignId}/party/${character.id}`)
       .then(r => r.json())
       .then((c: Character) => {
@@ -642,12 +639,13 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
       setTokenPositions(prev => ({ ...prev, [pos.tokenId]: { gx: pos.gx, gy: pos.gy } }));
     });
     const unsubTurnEnd      = on('vtt:combat:turn:end', () => socket.emit('combat:turn:end'));
-    const unsubInitRoll     = on('vtt:combat:initiative:roll', ({ entry }) => socket.emit('combat:initiative:roll', entry));
     const unsubRestChoice   = on('vtt:rest:choice', payload => socket.emit('rest:choice', { ...payload, campaignId: character.campaignId, characterId: character.id }));
     const unsubRestCancel   = on('vtt:rest:cancel', () => socket.emit('rest:cancel', { campaignId: character.campaignId, characterId: character.id }));
     const unsubRestRequest  = on('vtt:rest:request', () => socket.emit('rest:open'));
     const unsubEscape       = on('vtt:condition:escape:attempt', payload => socket.emit('combat:condition:escape', payload));
     const unsubRelease      = on('vtt:combat:grapple:release', payload => socket.emit('combat:grapple:release', payload));
+    const unsubLevelUp      = on('vtt:character:levelUp', payload => socket.emit('character:levelUp', payload));
+    socket.on('character:levelUp:result', result => dispatch('vtt:character:levelUp:result', result));
     const unsubElevation    = on('vtt:combat:elevation:set', payload => socket.emit('combat:elevation:set', payload));
     const unsubDisengage    = on('vtt:combat:disengage', payload => socket.emit('combat:disengage', payload));
     const unsubStdAction    = on('vtt:combat:standardAction:used', payload => socket.emit('combat:standardAction:used', payload));
@@ -669,12 +667,12 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
       unsubNoteAdd();
       unsubTokenMove();
       unsubTurnEnd();
-      unsubInitRoll();
       unsubRestChoice();
       unsubRestCancel();
       unsubRestRequest();
       unsubEscape();
       unsubRelease();
+      unsubLevelUp();
       unsubRefetch();
       unsubElevation();
       unsubDisengage();
@@ -1103,85 +1101,30 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
 // ── auth gate ─────────────────────────────────────────────────────────────────
 
 export default function GamePage({ campaignId }: { campaignId: string }) {
-  const [character, setCharacter] = useState<Character | null>(() => readSession(campaignId));
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [login] = useState(() => readLogin(campaignId));
+  const [character, setCharacter] = useState<Character | null>(null);
 
-  // Autofill password from localStorage if the user created a character here
   useEffect(() => {
-    if (character) return;
-    const store = JSON.parse(localStorage.getItem('vtt-passwords') ?? '{}') as Record<string, string>;
-    const saved = Object.entries(store).find(([k]) => k.startsWith(`${campaignId}:`));
-    if (saved?.[1]) setPassword(saved[1]);
-    setTimeout(() => inputRef.current?.focus(), 50);
-  }, [campaignId, character]);
+    if (!login) { signOutToLobby(campaignId); return; }
+    fetch(`${API}/api/campaigns/${campaignId}/party/${login.characterId}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then((c: Character | null) => (c?.stats ? setCharacter(c) : signOutToLobby(campaignId)))
+      .catch(() => signOutToLobby(campaignId));
+  }, [campaignId, login]);
 
-  async function handleJoin() {
-    if (!password || loading) return;
-    if (password === 'admin') { window.location.href = '/admin'; return; }
-    setLoading(true);
-    setError('');
-    try {
-      const r = await fetch(`${API}/api/campaigns/${campaignId}/party/auth`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
-      const data = await r.json() as Character & { error?: string };
-      if (!r.ok || data.error) throw new Error(data.error ?? 'Invalid password');
-      sessionStorage.setItem(sessionKey(campaignId), JSON.stringify(data));
-      setCharacter(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not connect to server');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  if (character) return (
+  if (!login || !character) return null;
+  return (
     <GameCanvas
       character={character}
+      login={login}
       onCharacterUpdate={c => {
         // Every character refetch in GameCanvas lands here unchecked (no r.ok/shape guard at the
         // call site) — an error body (404/500 JSON) would otherwise fully replace a good character
         // with one missing `stats`, crashing every consumer that reads it (CharacterSheetOverlay,
         // the HP-derivation effect, ...). This is the one place all of those updates funnel through.
         if (!c?.stats) { console.error('[character] dropped update with no stats:', c); return; }
-        sessionStorage.setItem(sessionKey(campaignId), JSON.stringify(c));
         setCharacter(c);
       }}
     />
-  );
-
-  return (
-    <div className="auth-gate">
-      <div className="auth-gate-card">
-        <h1 className="auth-gate-title">Join Game</h1>
-        <p className="auth-gate-sub">Enter your character password to continue.</p>
-        <label className="modal-label">
-          Password
-          <input
-            ref={inputRef}
-            className="modal-input"
-            type="password"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') void handleJoin(); }}
-            placeholder="Your character password"
-          />
-        </label>
-        {error && <p className="modal-error">{error}</p>}
-        <div className="auth-gate-actions">
-          <Button variant="ghost" className="btn-create-player-link" navigate={`/${campaignId}/player/create`}>
-            New here? Create a character
-          </Button>
-          <Button onClick={() => void handleJoin()} disabled={!password || loading}>
-            {loading ? 'Joining…' : 'Join'}
-          </Button>
-        </div>
-      </div>
-    </div>
   );
 }

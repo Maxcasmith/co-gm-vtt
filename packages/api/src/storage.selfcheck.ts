@@ -6,7 +6,7 @@ import path from 'path';
 import type { Character, WorldMeta, ChatPayload, Quest, Dungeon, CompendiumMeta } from 'shared';
 import {
   campaignDir, writeWorldMeta, getWorldMeta, listCampaigns,
-  writeCharacter, getCharacter, listCharacters, updateCharacter, findCharacterByPassword,
+  writeCharacter, getCharacter, listCharacters, updateCharacter,
   appendChatLog, readChatLog, writeCharacterImage, writeCampaignImage,
   saveMap, appendMapIndex, listMaps, saveDungeon, loadDungeons, clearDungeon,
   writeQuests, readQuests, writeEntity, readEntity, listEntitySlugs, deleteCampaign,
@@ -61,8 +61,6 @@ async function main() {
   assert(readChar?.name === 'Fixture Hero', 'character round-trip failed');
   const chars = await listCharacters(SLUG);
   assert(chars.length === 1 && chars[0]!.id === CHAR_ID, 'listCharacters should return the fixture character');
-  const found = await findCharacterByPassword(SLUG, 'secret');
-  assert(found?.id === CHAR_ID, 'findCharacterByPassword should find the fixture character');
 
   const updated = await updateCharacter(SLUG, CHAR_ID, c => ({ ...c, name: 'Renamed Hero' }));
   assert(updated?.name === 'Renamed Hero', 'updateCharacter should apply the updater');

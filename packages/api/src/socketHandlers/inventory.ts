@@ -6,6 +6,7 @@ import { rollDice, calcMaxHp } from '../combat/dice.ts';
 import { setLightSourceFor } from '../combat/runtime/environment.ts';
 import { resolveLockpickAttempt, resolveTrapDisarmAttempt } from '../dungeon/runtime.ts';
 import type { JoinContext } from './context.ts';
+import { inSession } from './context.ts';
 import { trySpendAction } from './combat.ts';
 
 // Consumable.effect is free text and there's no shared item-effects table, so effects key off the
@@ -75,6 +76,7 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
   const { socket, campaignId } = ctx;
 
   socket.on('character:equipment:update', ({ characterId, slot, itemId }: { characterId: string; slot: 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand'; itemId: string | null }) => {
+    if (characterId !== ctx.charId) return; // only your own character (the socket's bound identity)
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
       if (!char) return;
@@ -130,6 +132,8 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
 
   // Any consumable click, in and out of combat.
   socket.on('consumable:used', ({ characterId, itemId }: { characterId: string; itemId: string }) => {
+    if (characterId !== ctx.charId) return; // only your own character (the socket's bound identity)
+    if (!inSession(ctx)) return;
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
       if (char) await resolvePlayerItemUse(campaignId, { characterId, characterName: char.name, itemId });
@@ -139,6 +143,7 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
   // Drag between containers (Component Pouch) and the top-level inventory. Private like
   // consumable:used — the owner gets the whole new inventory back, or a chat notice if refused.
   socket.on('character:inventory:move', ({ characterId, itemId, toContainerId }: { characterId: string; itemId: string; toContainerId: string | null }) => {
+    if (characterId !== ctx.charId) return; // only your own character (the socket's bound identity)
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
       if (!char) return;
@@ -157,6 +162,7 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
   // AI tab (character sheet): persists the manoeuvre list + the offline/AI-controlled toggle.
   // Private like consumable:used — only the owning character's own client needs to hear it back.
   socket.on('character:tactics:update', ({ characterId, tactics, aiControlled }: { characterId: string; tactics: Manoeuvre[]; aiControlled: boolean }) => {
+    if (characterId !== ctx.charId) return; // only your own character (the socket's bound identity)
     void (async () => {
       await updateCharacter(campaignId, characterId, c => ({ ...c, tactics, aiControlled }));
       const sid = playerSocketIds.get(characterId);

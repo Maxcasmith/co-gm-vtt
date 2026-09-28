@@ -77,7 +77,7 @@ export default function AdminLayout({ initialTab }: { initialTab: AdminTab }) {
     <>
       {tab === 'home' && <AdminHomePage onNavigate={goTo} onOpenSettings={() => setSettingsOpen(true)} />}
       {tab === 'campaigns' && <AdminCampaignsPage password={password} onHome={onHome} />}
-      {tab === 'modules' && <AdminModulesPage onHome={onHome} />}
+      {tab === 'modules' && <AdminModulesPage password={password} onHome={onHome} />}
       {tab === 'tiles' && <AdminTilesPage password={password} onHome={onHome} />}
       {tab === 'props' && <AdminPropsPage password={password} onHome={onHome} />}
       {tab === 'icons' && <AdminIconsPage onHome={onHome} />}
