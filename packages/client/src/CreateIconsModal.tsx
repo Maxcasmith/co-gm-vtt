@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { iconSlug } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 
@@ -23,16 +23,31 @@ export default function CreateIconsModal({ open, password, candidates, onClose, 
   const streamRef = useRef<HTMLPreElement>(null);
 
   const [step, setStep] = useState<Step>('select');
-  const [checked, setChecked] = useState<Set<string>>(() => new Set(candidates.map(c => c.name)));
+  const [checked, setChecked] = useState<Set<string>>(new Set());
   const [progressLines, setProgressLines] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [generated, setGenerated] = useState<IconCandidate[]>([]);
   const [keep, setKeep] = useState<Set<string>>(new Set());
   const [committing, setCommitting] = useState(false);
 
+  // Pre-select only what has no generated icon yet, per the icons manifest. Re-runs on every open
+  // so icons made since the last one aren't picked again. Keyed on `open` only: the parent rebuilds
+  // `candidates` every render, which would otherwise wipe the admin's manual picks.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch(`${API}/api/icons/manifest`)
+      .then(res => res.json() as Promise<{ icons: Record<string, string> }>)
+      .then(({ icons }) => {
+        if (!cancelled) setChecked(new Set(candidates.filter(c => !icons[iconSlug(c.name)]).map(c => c.name)));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function reset() {
     setStep('select');
-    setChecked(new Set(candidates.map(c => c.name)));
+    setChecked(new Set());
     setProgressLines([]);
     setError('');
     setGenerated([]);
@@ -215,14 +230,14 @@ export default function CreateIconsModal({ open, password, candidates, onClose, 
                 <Button variant="outline" color="secondary" onClick={() => setKeep(new Set())}>Select None</Button>
               </div>
 
-              <div className="tile-grid">
+              <div className="admin-gallery-grid">
                 {generated.map(c => (
-                  <div key={c.name} className="tile-card">
+                  <div key={c.name} className="admin-gallery-card">
                     <label className="icon-confirm-toggle">
                       <input type="checkbox" checked={keep.has(c.name)} onChange={() => toggleKeep(c.name)} />
                       <span>{c.name}</span>
                     </label>
-                    <img src={`${API}/api/icons/${iconSlug(c.name)}/icon.jpg`} alt={c.name} title={c.name} className="tile-img" />
+                    <img src={`${API}/api/icons/${iconSlug(c.name)}/icon.jpg`} alt={c.name} title={c.name} className="admin-gallery-img" />
                   </div>
                 ))}
               </div>

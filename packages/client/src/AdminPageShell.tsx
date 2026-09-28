@@ -9,7 +9,7 @@ interface Props {
   children: ReactNode;
 }
 
-// Shared chrome for every admin page — the tile-grid home and each resource page all render
+// Shared chrome for every admin page — the admin-tile-grid home and each resource page all render
 // through this so the gate/header/atmosphere never drifts out of sync between them.
 export default function AdminPageShell({ title, onHome, homeLabel = '← Admin Home', actions, children }: Props) {
   return (

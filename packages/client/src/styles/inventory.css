@@ -103,6 +103,10 @@
 .sheet-accessory-slot:nth-child(-n+5) { margin-top: 0; }
 
 .sheet-inv-section { margin-bottom: 16px; }
+.sheet-inv-container { margin-bottom: 16px; border: 1px solid transparent; border-radius: 4px; }
+.sheet-inv-container > summary { cursor: pointer; }
+.sheet-inv-container--target,
+.sheet-inv-root--target { border: 1px dashed var(--gold); border-radius: 4px; }
 .sheet-inv-section-title { display: flex; align-items: center; justify-content: space-between; font-family: 'Cinzel', serif; font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 8px; }
 .sheet-inventory { padding: 4px 0; color: var(--text); }
 .sheet-inventory {

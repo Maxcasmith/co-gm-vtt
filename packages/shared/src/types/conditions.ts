@@ -17,6 +17,7 @@ export const CONDITIONS = [
   "Poisoned",
   "Prone",
   "Restrained",
+  "Silenced",
   "Stunned",
   "Unconscious",
 ] as const;

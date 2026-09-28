@@ -11,7 +11,7 @@ import InfoTooltip from './create-campaign/InfoTooltip.tsx';
 import TileGrid from './character-creation/TileGrid.tsx';
 import { PactWeaponModal, startFamiliarAttack } from './characterSheet/PactActions.tsx';
 import { FindFamiliarModal } from './characterSheet/FindFamiliarModal.tsx';
-import { castBlocked, castSpell, defaultSpellChoices, hasSpellChoices, spellActionCost } from './characterSheet/spellCasting.ts';
+import { castBlocked, castSpell, componentBlockReason, defaultSpellChoices, hasSpellChoices, spellActionCost } from './characterSheet/spellCasting.ts';
 import type { CastContext, SpellChoices } from './characterSheet/spellCasting.ts';
 import { SpellOptions } from './characterSheet/SpellOptions.tsx';
 import './app.css';
@@ -707,7 +707,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
                 variant="ghost"
                 data-action-cost={spellActionCost(spell)}
                 className={btnClass(castBlocked(castCtx, spell), targeting?.kind === 'spell' && targeting.spell.name === spell.name)}
-                title={`${spell.name} (${spell.levelLabel})`}
+                title={[`${spell.name} (${spell.levelLabel})`, componentBlockReason(castCtx, spell)].filter(Boolean).join(' — ')}
                 onClick={() => handleSpellClick(spell)}
               >
                 <ItemIcon className="combat-dock-weapon-icon" name={spell.name} alt={spell.name} />

@@ -3,30 +3,26 @@ import sharp from 'sharp';
 import type { AppConfig, Character, CharacterStoryboard, ScenarioStoryboard, StoryboardQueuePayload } from 'shared';
 import { CAMPAIGNS_DIR, getConfig, writeCharacterImage, writeCampaignImage, getCharacterStoryboard, getScenarioStoryboard, listCharacters } from '../storage.ts';
 import { getMediaStore } from '../storage/index.ts';
-import { generateTilesetAtlas, describeImage } from '../providers/openai.ts';
+import { generateTilesetAtlas, generateImageFromReference, describeImage } from '../providers/openai.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { buildStoryboardPrompt, buildStoryboardBeatsPrompt, buildScenarioStoryboardPrompt, buildScenarioStoryboardBeatsPrompt } from '../session-processor/imagePrompts.ts';
 import type { StoryboardSubject, StoryboardBeat, ScenarioStoryboardSubject } from '../session-processor/imagePrompts.ts';
 import { logError } from '../logger.ts';
 
 const COLS = 3;
-const ROWS = 3;
+const ROWS = 2;
 export const SLIDE_COUNT = COLS * ROWS;
 
-// Explicit 16:9 atlas, requested outright rather than left to atlasSizeFor(model)'s per-model
-// default (the extended tileset/prop/creature pipelines all skip that default too, for the same
-// reason: a size never confirmed to suit THIS grid shouldn't be assumed). Old bug (confirmed live,
-// "stretched, bad quality" slides): no explicit size was requested at all, so it silently fell back
-// to e.g. 1152x576 (2:1) for gpt-image-2, the prompt never told the model any pixel dimensions
-// either, and the crop math then force-stretched (fit:'fill') whatever came back onto an unrelated
-// hardcoded 3072x864 target — double distortion, model composing blind AND getting squashed after.
-// Now the requested size, the prompt's stated dimensions, and the crop math are all the same numbers.
-const ATLAS_W = 3840, ATLAS_H = 2160; // exact 16:9 overall (4K)
+// Explicit atlas size, requested outright. Old bug (confirmed live, "stretched, bad quality"
+// slides): no explicit size was requested, the prompt never told the model any pixel dimensions,
+// and the crop math then force-stretched whatever came back onto an unrelated target. Now the
+// requested size, the prompt's stated dimensions, and the crop math are all the same numbers.
+// 3x2 grid of 16:9 cells = 8:3 overall — inside gpt-image-2's 3:1 aspect and 8.3MP limits.
+const ATLAS_W = 3840, ATLAS_H = 1440;
 const TILE_W = ATLAS_W / COLS, TILE_H = ATLAS_H / ROWS; // 1280 x 720 — exact 16:9 per cell too
 
-// Scenario (dungeon-crawl cold open) storyboards use a smaller 2x2 grid, not the 3x3 character
-// grid above — there's one scenario slideshow per campaign vs. one per character, so 9 slides of
-// "why are we here" is excessive next to each party member's own 9-slide backstory. Character
+// Scenario (dungeon-crawl cold open) storyboards use a smaller 2x2 grid, not the 3x2 character
+// grid above — one scenario slideshow per campaign plays before every party member's own. Character
 // storyboards are untouched by this — separate consts, not a shared COLS/ROWS made variable.
 const SCENARIO_COLS = 2, SCENARIO_ROWS = 2;
 export const SCENARIO_SLIDE_COUNT = SCENARIO_COLS * SCENARIO_ROWS;
@@ -82,8 +78,9 @@ function logStep(label: string, body: string): void {
 }
 
 // The reusable core: portrait appearance → ONE beats-extraction call (backstory condensed into
-// exactly SLIDE_COUNT distinct visual/narration pairs) → image atlas built from those same beats →
-// slice into 8 cells at the fixed TILE_W x TILE_H computed above. Beats extraction must finish
+// exactly SLIDE_COUNT distinct visual/narration pairs) → image atlas built from those same beats,
+// with the portrait itself sent as a reference image so likeness and art style carry over →
+// slice into SLIDE_COUNT cells at the fixed TILE_W x TILE_H computed above. Beats extraction must finish
 // before the image call, since the image prompt is built from its output — no longer run in
 // parallel with a separate caption call the way this used to work. That separate call (each
 // independently condensing the same raw backstory) is exactly what caused redundant slides and
@@ -113,23 +110,24 @@ export async function runStoryboardPipeline(
   const beats = parseStoryboardBeats(beatsRaw, SLIDE_COUNT);
   logStep('beats extracted', beats.map((b, i) => `  ${i + 1}. visual: ${b.visual}\n     narration: ${b.narration}`).join('\n'));
 
-  const imagePrompt = buildStoryboardPrompt(subject, appearanceDescription, beats.map(b => b.visual), COLS, ROWS, ATLAS_W, ATLAS_H, TILE_W, TILE_H);
+  const imagePrompt = buildStoryboardPrompt(subject, appearanceDescription, beats.map(b => b.visual), !!portraitBuffer, COLS, ROWS, ATLAS_W, ATLAS_H, TILE_W, TILE_H);
   logStep('image prompt sent', imagePrompt);
 
-  onProgress?.(`Requesting storyboard atlas from ${config.image.model}…`);
-  const rawAtlas = await generateTilesetAtlas(imagePrompt, apiKey, config.image.model, `${ATLAS_W}x${ATLAS_H}`);
+  onProgress?.('Requesting storyboard atlas…');
+  logStep('portrait reference', portraitBuffer ? `attached (${portraitBuffer.length} bytes) — /images/edits` : 'NONE — text-only /images/generations fallback');
+  const size = `${ATLAS_W}x${ATLAS_H}`;
+  const rawAtlas = portraitBuffer
+    ? await generateImageFromReference(imagePrompt, portraitBuffer, apiKey, size)
+    : await generateTilesetAtlas(imagePrompt, apiKey, size);
   const rawMeta = await sharp(rawAtlas).metadata();
   logStep('atlas received', `${rawMeta.width}x${rawMeta.height} (${rawMeta.format})`);
 
   onProgress?.('Cropping atlas into slides…');
   // Force-resized to the exact requested size before cropping — same "whatever size the model
   // actually returned, resize to a deterministic target" step every atlas pipeline uses, since the
-  // API doesn't reliably return the exact requested pixel count. Same idea as tilesets.ts's
-  // computeGridRects, but not that function itself — it hard-assumes square tiles (derives one
-  // tileSize from width alone and reuses it for height), which is correct for texture tiles but
-  // would silently crop these 768x864 panels down to 768x768, losing the bottom of every one. Once
-  // resized to the atlas size we explicitly requested above, dimensions are exact and cols/rows
-  // divide evenly (3072/4, 1728/2) — no clamping or mismatch is possible here to warn about.
+  // API doesn't reliably return the exact requested pixel count. Not tilesets.ts's computeGridRects
+  // — it hard-assumes square tiles, which would crop these 16:9 panels. Once resized to the atlas
+  // size requested above, cols/rows divide evenly — no clamping or mismatch is possible here.
   const atlas = await sharp(rawAtlas).resize(ATLAS_W, ATLAS_H, { fit: 'fill' }).toBuffer();
 
   const slides = await Promise.all(beats.map(async (beat, i) => {
@@ -154,7 +152,10 @@ export async function generateCharacterStoryboard(campaignId: string, character:
     if (!config.image.generateStoryboard) return;
     if (!config.apiKeys.openai || !character.backstory?.trim()) return;
 
-    const portraitBuffer = await getMediaStore().get(path.join(CAMPAIGNS_DIR, character.portraitPath));
+    // portraitPath is campaign-relative (party/<id>/portrait.jpg) — the campaign id segment is
+    // required. It used to be missing, so every portrait read came back null and every storyboard
+    // silently fell back to the text-only, hardcoded-style path.
+    const portraitBuffer = await getMediaStore().get(path.join(CAMPAIGNS_DIR, campaignId, character.portraitPath));
     const { slides: results } = await runStoryboardPipeline(character, portraitBuffer, config);
 
     const slides = await Promise.all(results.map(async ({ buffer, caption }, i) => {
@@ -219,8 +220,8 @@ export async function runScenarioStoryboardPipeline(
   const imagePrompt = buildScenarioStoryboardPrompt(subject, beats.map(b => b.visual), SCENARIO_COLS, SCENARIO_ROWS, SCENARIO_ATLAS_W, SCENARIO_ATLAS_H, SCENARIO_TILE_W, SCENARIO_TILE_H);
   logStep('image prompt sent', imagePrompt);
 
-  onProgress?.(`Requesting scenario storyboard atlas from ${config.image.model}…`);
-  const rawAtlas = await generateTilesetAtlas(imagePrompt, apiKey, config.image.model, `${SCENARIO_ATLAS_W}x${SCENARIO_ATLAS_H}`);
+  onProgress?.('Requesting scenario storyboard atlas…');
+  const rawAtlas = await generateTilesetAtlas(imagePrompt, apiKey, `${SCENARIO_ATLAS_W}x${SCENARIO_ATLAS_H}`);
   const rawMeta = await sharp(rawAtlas).metadata();
   logStep('atlas received', `${rawMeta.width}x${rawMeta.height} (${rawMeta.format})`);
 

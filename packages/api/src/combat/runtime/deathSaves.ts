@@ -14,7 +14,9 @@ export async function runDeathSave(cid: string, actor: Participant): Promise<voi
   if (!participant) return;
   const saves = participant.deathSaves;
 
-  if (saves.stable) { advanceTurn(cid, encounter); return; }
+  // Dead players keep their slot in the turn order (Revivify can still bring them back mid-fight),
+  // but have nothing left to roll — a natural 20 here must not raise them.
+  if (saves.stable || participant.isDead()) { advanceTurn(cid, encounter); return; }
 
   // A death save is a saving throw, so Halfling Luck applies.
   const breakdown = rollD20([], (await getCharacter(cid, actor.id)) ?? undefined);
@@ -111,13 +113,25 @@ export async function stabilizeParticipant(cid: string, participant: Participant
   void postChat(cid, stableMsg, [participant.id]);
 }
 
+/** Display name of whoever dealt a blow to `charId` — a combatant in their fight, else undefined. */
+export function combatantName(cid: string, charId: string, sourceId: string | undefined): string | undefined {
+  return sourceId ? fightOf(cid, charId)?.findParticipant(sourceId)?.name : undefined;
+}
+
 /**
  * Single place a player character is declared dead. Both routes here (failing a third death save,
  * and being hit while already at 0 HP) used to inline these same three emits, which meant an
  * `onKill` hook wired into one would silently miss the other.
  */
-export async function markPlayerDead(cid: string, participant: Participant, charId: string, sourceId?: string): Promise<void> {
-  io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: charId, characterName: participant.name });
+export async function markPlayerDead(cid: string, participant: Participant, charId: string, sourceId?: string, permanent = false): Promise<void> {
+  participant.deathSaves = { ...participant.deathSaves, failures: 3, stable: false };
+  // A killing blow on the downed (not whoever dropped them) is the one the Memorial names.
+  const killedBy = combatantName(cid, charId, sourceId);
+  await updateCharacter(cid, charId, c => ({
+    ...c, currentHp: 0, deathState: permanent ? 'permadead' : 'dead',
+    ...(killedBy && { death: { ...c.death, killedBy } }),
+  }));
+  io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: charId, characterName: participant.name, ...(permanent ? { permanent } : {}) });
   const deadMsg = { text: `${participant.name} has perished.`, senderName: 'Combat', timestamp: Date.now() };
   void postChat(cid, deadMsg, [participant.id]);
   await getStateEngine(cid).trigger('onKill', {
@@ -125,3 +139,45 @@ export async function markPlayerDead(cid: string, participant: Participant, char
   });
 }
 
+
+const DIAMOND = /^diamond$/i;
+// Worth 300+ GP — Chromatic Orb's 50 GP "Diamond" (SPELL_MATERIALS) mustn't pass. A DM/AI-given one with no cost set is trusted.
+const isRevivifyDiamond = (i: { name: string; quantity: number; cost?: number }) => DIAMOND.test(i.name) && i.quantity > 0 && (i.cost ?? 300) >= 300;
+
+/** Why Revivify can't bring `target` back right now, or null if it can — checked before any slot is spent. */
+export async function revivifyBlocker(cid: string, casterId: string, targetId: string): Promise<string | null> {
+  const [caster, target] = await Promise.all([getCharacter(cid, casterId), getCharacter(cid, targetId)]);
+  if (!caster || !target) return 'No such character.';
+  if (target.deathState !== 'dead') return `${target.name} ${target.deathState ? 'is beyond saving.' : 'is not dead.'}`;
+  if (!caster.inventory?.some(isRevivifyDiamond)) return 'Revivify needs a Diamond (300 GP), consumed by the spell.';
+  return null;
+}
+
+/** Revivify: burns the caster's Diamond and brings a dead (not permadead) character back at 1 HP. Call revivifyBlocker first. */
+export async function reviveCharacter(cid: string, casterId: string, targetId: string): Promise<void> {
+  const caster = await getCharacter(cid, casterId);
+  const diamond = caster?.inventory?.find(isRevivifyDiamond);
+  if (!diamond) return;
+  const quantity = diamond.quantity - 1;
+  await updateCharacter(cid, casterId, c => ({
+    ...c,
+    inventory: quantity > 0
+      ? (c.inventory ?? []).map(i => i.id === diamond.id ? { ...i, quantity } : i)
+      : (c.inventory ?? []).filter(i => i.id !== diamond.id),
+  }));
+  const casterSid = playerSocketIds.get(casterId);
+  if (casterSid) io.to(casterSid).emit('character:inventory:remove', { itemId: diamond.id, quantity: Math.max(0, quantity) });
+
+  const deathSaves = { successes: 0, failures: 0, stable: false };
+  const target = await updateCharacter(cid, targetId, ({ deathState: _dead, ...c }) => ({ ...c, currentHp: 1, deathSaves }));
+  const participant = fightOf(cid, targetId)?.findParticipant(targetId);
+  if (participant) { participant.currentHp = 1; participant.deathSaves = deathSaves; }
+
+  const name = target?.name ?? participant?.name ?? targetId;
+  const maxHp = participant?.maxHp ?? target?.maxHp ?? 1;
+  io.to(campaignRoom(cid)).emit('combat:player:heal', { characterId: targetId, characterName: name, healAmount: 1, currentHp: 1, maxHp, sourceName: 'Revivify' });
+  io.to(campaignRoom(cid)).emit('party:revived', { characterName: name });
+  const sid = playerSocketIds.get(targetId);
+  if (sid) io.to(sid).emit('character:reward:update', { characterId: targetId });
+  void postChat(cid, { text: `${caster?.name ?? 'Someone'} casts Revivify — ${name} gasps back to life!`, senderName: 'Combat', timestamp: Date.now() }, [targetId]);
+}

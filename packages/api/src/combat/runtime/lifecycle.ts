@@ -21,7 +21,7 @@ import { endSession } from '../../session.ts';
 import { findOpenAdjacent } from '../ai/executor.ts';
 import { runEnemyAI, runPlayerTactics } from './ai.ts';
 import { applyDamageToCreature } from './damage.ts';
-import { runDeathSave } from './deathSaves.ts';
+import { markPlayerDead, runDeathSave } from './deathSaves.ts';
 import { recomputeIllumination } from './environment.ts';
 import { delay, emitResources } from './shared.ts';
 import { getPartyGroups, postChat } from '../../partyGroups.ts';
@@ -246,6 +246,11 @@ export async function endCombat(cid: string, encounter: Encounter): Promise<void
   void clearEncounter(cid, encounter);
 }
 
+function makePermadead(cid: string, charId: string, name: string): void {
+  void updateCharacter(cid, charId, c => ({ ...c, currentHp: 0, deathState: 'permadead' }));
+  io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: charId, characterName: name, permanent: true });
+}
+
 // Guards endCombatDefeated against firing twice for the same wipe — `ended` can't serve that
 // purpose here since this also fires with no active combat (an exploration death).
 const defeatedFights = new Set<string>();
@@ -258,10 +263,29 @@ export function endCombatDefeated(cid: string, encounter?: Encounter): void {
   defeatedFights.add(key);
   if (encounter) encounter.ended = true;
   const audience = encounter ? toFight(encounter) : io.to(campaignRoom(cid));
-  // Solo-party / whole-party wipe = game over (see CLAUDE-README). One split group falling while
-  // another is still up somewhere is just that group's defeat.
+  // The session only ends when that was everyone (no other group still standing somewhere else).
   const online = (campaignPlayers.get(cid) ?? []).filter(name => connected.has(name));
   const wholeParty = !encounter || online.every(name => encounter.findParticipant(name));
+  // Any wipe — one split group or the whole party — is permanent for everyone in it: no death saves
+  // left to roll, no Revivify, back to the lobby (CLAUDE-README "Character death").
+  const fighters = new Set<string>();
+  if (encounter) {
+    for (const p of encounter.players) {
+      if (!p.isPlayer) continue;
+      fighters.add(p.name);
+      if (!p.isDead()) void markPlayerDead(cid, p, p.id, undefined, true);
+      else makePermadead(cid, p.id, p.name); // already dead — no second "has perished"
+    }
+  }
+  // The rest of the fallen group: members who died in an earlier fight (and so sat this one out)
+  // have nobody left to revive them. No fight = a wipe outside combat (a trap): everyone who's left.
+  void Promise.all([getPartyGroups(cid), listCharacters(cid, { includeDead: true })]).then(([groups, chars]) => {
+    const tracks = new Set([...fighters].map(n => trackOf(groups, n)));
+    for (const c of chars) {
+      if (fighters.has(c.name) || c.deathState === 'permadead') continue;
+      if (!encounter || (c.deathState === 'dead' && tracks.has(trackOf(groups, c.name)))) makePermadead(cid, c.id, c.name);
+    }
+  });
   audience.emit('combat:defeat');
   setTimeout(() => {
     if (encounter) void endCombat(cid, encounter);
@@ -403,7 +427,8 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
 export function addPlayersToFight(cid: string, encounter: Encounter, chars: Character[], names: string[], baseDelay = 0): Participant[] {
   const team = encounter.team(PLAYERS_TEAM_ID, 'Players');
   // Not already in this fight, and not claimed by a different one (this fight's own pending claims are fine).
-  const entries = [...new Set(names)].filter(name => !encounter.findParticipant(name) && (fightOf(cid, name) ?? encounter) === encounter).map(name => {
+  // `chars` is the living party (listCharacters' default), so a dead character never joins a fight.
+  const entries = [...new Set(names)].filter(name => chars.some(c => c.name === name) && !encounter.findParticipant(name) && (fightOf(cid, name) ?? encounter) === encounter).map(name => {
     const participant = buildPlayerParticipant(cid, name, chars.find(c => c.name === name));
     team.addParticipant(participant);
     return participant;

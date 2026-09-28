@@ -1,4 +1,4 @@
-import type { EnemyStatBlock } from "./combat.ts";
+import type { CreatureSize, CreatureType, EnemyStatBlock } from "./combat.ts";
 import type { EffectSpec } from "./spells.ts";
 import type { AbilityKey } from "./character.ts";
 import type { GenreSetting, GenreTone } from "./world.ts";
@@ -160,6 +160,20 @@ export function propSizeXY(entry: Pick<PropCatalogueEntry, 'sizeXY' | 'widthFt' 
 
 export type PropCategoryMap = Partial<Record<PropCategory, Record<string, PropCatalogueEntry>>>;
 export type PropCatalogue = Partial<Record<GenreSetting, Partial<Record<GenreTone, PropCategoryMap>>>>;
+
+// setting -> tone -> type -> size -> template slug -> the reusable creature drawn for that bucket.
+// Same lifecycle as PropCatalogue (api/storage.ts's readCreatureCatalogue/writeCreatureCatalogue,
+// api/dungeon/creatureCatalogue.ts). A template is a canonical, complete stat block plus one portrait;
+// encounters reuse it under their own display names ("Mechanic Zombie", "Waitress Husk") with tweaked
+// numbers, so twenty flavours of zombie cost one portrait.
+export interface CreatureTemplate {
+  statBlock: EnemyStatBlock;
+  /** Storage dir holding portrait_01.jpg — see creatureCatalogue.ts's templateDir. */
+  path: string;
+}
+export type CreatureSizeMap = Partial<Record<CreatureSize, Record<string, CreatureTemplate>>>;
+export type CreatureTypeMap = Partial<Record<CreatureType, CreatureSizeMap>>;
+export type CreatureCatalogue = Partial<Record<GenreSetting, Partial<Record<GenreTone, CreatureTypeMap>>>>;
 
 // The 3 curated, built-in packs — not an exhaustive list. DungeonStylePack is a free-form
 // theme keyword (e.g. "gothic_horror"); anything outside this list is checked/generated

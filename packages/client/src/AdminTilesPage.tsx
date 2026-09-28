@@ -93,7 +93,7 @@ export default function AdminTilesPage({ password, onHome }: Props) {
                         title={`Source atlas — ${titleCase(theme)}`}
                         className="tile-source-img"
                       />
-                      <span className="tile-label">Source Atlas (unmodified AI output)</span>
+                      <span className="admin-gallery-label">Source Atlas (unmodified AI output)</span>
                     </div>
                   )}
                   {sourceExtended?.[0] && (
@@ -104,19 +104,19 @@ export default function AdminTilesPage({ password, onHome }: Props) {
                         title={`Source atlas (extended) — ${titleCase(theme)}`}
                         className="tile-source-img"
                       />
-                      <span className="tile-label">Source Atlas — Extended (unmodified AI output)</span>
+                      <span className="admin-gallery-label">Source Atlas — Extended (unmodified AI output)</span>
                     </div>
                   )}
-                  <div className="tile-grid">
+                  <div className="admin-gallery-grid">
                     {Object.entries(materials).map(([material, urls]) => urls.map(url => (
-                      <div key={url} className="tile-card">
+                      <div key={url} className="admin-gallery-card">
                         <img
                           src={`${API}${url}`}
                           alt={`${titleCase(material)} — ${titleCase(theme)}`}
                           title={`${titleCase(material)} — ${titleCase(theme)}`}
-                          className="tile-img"
+                          className="admin-gallery-img"
                         />
-                        <span className="tile-label">{titleCase(material)}</span>
+                        <span className="admin-gallery-label">{titleCase(material)}</span>
                       </div>
                     )))}
                   </div>

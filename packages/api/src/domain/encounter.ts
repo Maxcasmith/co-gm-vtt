@@ -163,6 +163,8 @@ export class Participant {
       this.creature?.heal(amount);
       return false;
     }
+    // A dead player comes back only through reviveCharacter (Revivify), never a plain heal.
+    if (this.isDead()) return false;
     const wasDown = this.isDown();
     this.currentHp = Math.min(this.maxHp, this.currentHp + amount);
     const revived = wasDown && !this.isDown();

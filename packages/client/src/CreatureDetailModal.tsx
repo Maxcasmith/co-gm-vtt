@@ -6,12 +6,16 @@ interface EnemyAttack {
   damage: string;
 }
 
-interface CreatureDetail {
+/** One creature-catalogue template, as listed by /api/creatures/manifest. */
+export interface CreatureDetail {
+  /** Storage key — "<setting>/<tone>/<type>/<size>/<slug>". */
   slug: string;
   name: string;
+  setting: string;
+  tone: string;
   cr?: number;
   creatureType?: string;
-  role?: string;
+  size?: string;
   hp?: number;
   ac?: number;
   speed?: number;
@@ -56,13 +60,13 @@ export default function CreatureDetailModal({ creature, onClose, onDelete, delet
             {creature.portraitSrc ? (
               <img src={`${API}${creature.portraitSrc}`} alt={creature.name} />
             ) : (
-              <div className="tile-img tile-img--placeholder">{creature.name[0]}</div>
+              <div className="admin-gallery-img admin-gallery-img--placeholder">{creature.name[0]}</div>
             )}
           </div>
 
           <div className="creature-detail-stats">
             <p className="creature-detail-subtitle">
-              {creature.creatureType ?? 'Unknown type'}{creature.cr !== undefined ? ` — CR ${creature.cr}` : ''}{creature.role ? ` — ${creature.role}` : ''}
+              {creature.size ? `${creature.size} ` : ''}{creature.creatureType ?? 'Unknown type'}{creature.cr !== undefined ? ` — CR ${creature.cr}` : ''} — {creature.setting} / {creature.tone}
             </p>
 
             <div className="creature-detail-vitals">

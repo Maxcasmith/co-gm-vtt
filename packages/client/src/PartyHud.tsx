@@ -11,6 +11,8 @@ interface Props {
   characterIds: Record<string, string>;
   self: Player;
   hp: Record<string, { current: number; max: number }>;
+  /** This session's dead party members — skull over the portrait until they're revived or buried. */
+  dead: Set<string>;
   selfTempHp?: number;
   onSelectMember: (characterId: string) => void;
   /** Your current Party Groups track — tints the groups button beside your portrait. */
@@ -20,7 +22,7 @@ interface Props {
   groups?: { enabled: boolean; onOpen: () => void } | undefined;
 }
 
-export default function PartyHud({ roster, connected, aiControlled, portraitUrls, characterIds, self, hp, selfTempHp, onSelectMember, selfTrack, groups }: Props) {
+export default function PartyHud({ roster, connected, aiControlled, portraitUrls, characterIds, self, hp, dead, selfTempHp, onSelectMember, selfTrack, groups }: Props) {
   if (!roster.length) return null;
 
   const connectedSet = new Set(connected);
@@ -38,7 +40,9 @@ export default function PartyHud({ roster, connected, aiControlled, portraitUrls
             className={[
               'party-hud-card',
               name === self && 'party-hud-card--self',
+              name !== self && characterIds[name] && 'party-hud-card--member',
               offline && 'party-hud-card--offline',
+              dead.has(name) && 'party-hud-card--dead',
             ].filter(Boolean).join(' ')}
             onClick={name === self
               ? () => dispatch('vtt:sheet:opened', {})
@@ -48,6 +52,7 @@ export default function PartyHud({ roster, connected, aiControlled, portraitUrls
               {portraitUrls[name]
                 ? <img src={portraitUrls[name]} alt={name} onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
                 : null}
+              {dead.has(name) && <span className="party-hud-skull" aria-label="Dead">💀</span>}
               {aiControlled[name] && <span className="party-hud-ai-pip" />}
               {!!tempHp && tempHp > 0 && <span className="party-hud-temp-hp">+{tempHp}</span>}
             </div>

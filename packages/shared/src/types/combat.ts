@@ -63,6 +63,26 @@ export const CREATURE_TYPES = [
 ] as const;
 export type CreatureType = (typeof CREATURE_TYPES)[number];
 
+// Unrecognized/missing falls back to Humanoid — the one type no spell hook singles out, so a
+// misclassified creature loses no rules interaction it should have had.
+export function normalizeCreatureType(t: unknown): CreatureType {
+  return CREATURE_TYPES.includes(t as CreatureType) ? (t as CreatureType) : "Humanoid";
+}
+
+// Printed D&D size — the creature catalogue's second layer (type -> size -> template, see
+// api/dungeon/creatureCatalogue.ts). Chosen over body shape/rank axes because it's a fact printed on
+// every stat block rather than a judgement call, and it's what actually decides whether two creatures
+// can share a portrait (a Large undead troll can't wear a Medium zombie's art).
+export const CREATURE_SIZES = ["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"] as const;
+export type CreatureSize = (typeof CREATURE_SIZES)[number];
+
+// Case-insensitive ("medium" from a model is fine); anything else defaults to Medium, the size of
+// the overwhelming majority of generated enemies.
+export function normalizeCreatureSize(s: unknown): CreatureSize {
+  const lower = typeof s === "string" ? s.trim().toLowerCase() : "";
+  return CREATURE_SIZES.find(size => size.toLowerCase() === lower) ?? "Medium";
+}
+
 // Combat-role templates (Infantry/Brute/etc) — drive the tactical AI's decision layer
 // (packages/api/src/combat/ai/) instead of every enemy running the same nearest-target/
 // random-attack loop. Optional: old saved encounters/nemeses predate this and fall back
@@ -99,6 +119,11 @@ export interface EnemyStatBlock {
   xp?: number;
   level?: number;
   creatureType?: CreatureType;
+  size?: CreatureSize;
+  /** "<type>/<size>/<slug>" of the creature-catalogue template this block was built from (see
+   * api/dungeon/creatureCatalogue.ts) — the instance keeps its own display name and tweaked numbers,
+   * but shares the template's portrait. Absent for nemeses and pre-catalogue saved blocks. */
+  templateKey?: string;
   isBoss?: boolean;
   role?: EnemyRole;
   actions?: EnemyAction[];
@@ -113,9 +138,9 @@ export interface EnemyStatBlock {
   damageResistances?: string[];
   damageVulnerabilities?: string[];
   damageImmunities?: string[];
-  /** 1-2 sentence physical description — dungeon-generated creatures only for now (manifest.ts). Feeds the fire-and-forget portrait pipeline (api/dungeon/creaturePortraits.ts) as the AI prompt's visual reference. */
+  /** 1-2 sentence physical description. For a catalogue-built block this is the TEMPLATE's generic appearance (what the shared portrait was drawn from), not the instance's flavour. */
   appearance?: string;
-  /** Deterministic path (slugify(name)-keyed, global across dungeons/campaigns) to this creature's generated token portrait — set synchronously at dungeon-gen time regardless of whether the file exists yet; the client falls back to the plain colored-token look if it 404s. */
+  /** Deterministic path to this creature's token portrait — the catalogue template's (per genre bucket) or, for a nemesis, one keyed by its own name. Set before the file necessarily exists; the client falls back to the plain colored-token look if it 404s. */
   portraitSrc?: string;
 }
 

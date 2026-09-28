@@ -39,6 +39,10 @@ interface Props {
 
 // Combat-dock buttons that aren't ABILITY_DEFS entries but still show an icon.
 const DOCK_ONLY_ICONS = [
+  { name: 'Dash', description: 'Dash, a standard combat action icon.' },
+  { name: 'Disengage', description: 'Disengage, a standard combat action icon.' },
+  { name: 'Dodge', description: 'Dodge, a standard combat action icon.' },
+  { name: 'Hide', description: 'Hide, a standard combat action icon.' },
   { name: 'Breath Weapon', description: 'Breath Weapon, a Dragonborn species combat ability icon.' },
   { name: 'Pact Weapon', description: 'Pact Weapon, a Warlock Pact of the Blade combat ability icon.' },
   { name: 'Familiar Attack', description: 'Familiar Attack, a Warlock Pact of the Chain combat ability icon.' },

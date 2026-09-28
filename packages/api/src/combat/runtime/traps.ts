@@ -95,7 +95,7 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
   let damage: number | undefined;
   if (rolledDamage && (!saved || trapDef.save?.halfOnSave)) {
     damage = saved ? Math.floor(rolledDamage.total / 2) : rolledDamage.total;
-    if (isPlayer) await applyDamageToPlayer(cid, participant, damage, { charId: targetId });
+    if (isPlayer) await applyDamageToPlayer(cid, participant, damage, { charId: targetId, sourceName: entity.name });
     else await applyDamageToCreature(cid, targetId, damage);
   }
 

@@ -82,6 +82,10 @@
       {
         "type": "condition",
         "condition": "Deafened"
+      },
+      {
+        "type": "condition",
+        "condition": "Silenced"
       }
     ]
   }

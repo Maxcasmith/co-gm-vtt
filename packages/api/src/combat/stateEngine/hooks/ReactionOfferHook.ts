@@ -4,7 +4,7 @@ import type { StateEngine } from '../StateEngine.ts';
 import { fightOf } from '../../../state.ts';
 import { getCharacter } from '../../../storage.ts';
 import { offerReaction } from '../reactionPrompt.ts';
-import { trySpendSpellSlot } from '../../runtime/resources.ts';
+import { trySpendSpellCast } from '../../runtime/resources.ts';
 import { emitResources } from '../../runtime/shared.ts';
 import { registerSpellHooks } from '../registerSpellHooks.ts';
 import { findSpell } from '../../../routes/spells.ts';
@@ -76,7 +76,7 @@ export class ReactionOfferHook extends Hook<'afterAttackRoll'> {
     // Re-check after the await — the player spent the whole window deciding, and anything could
     // have changed in it (another reaction resolved, the fight ended, the last slot went).
     if (!fightOf(cid, this.ownerId) || !participant.hasResource('reaction')) return;
-    if (!(await trySpendSpellSlot(cid, this.ownerId, char, chosen.spell.level, chosen.spell.name))) return;
+    if (await trySpendSpellCast(cid, this.ownerId, char, chosen.spell.level, chosen.spell.name)) return;
     participant.trySpend('reaction');
     emitResources(cid, participant);
 

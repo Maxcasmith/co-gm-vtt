@@ -10,7 +10,7 @@ import { generateGrid, type DoorRect } from './generator.ts';
 import { generateBuildingLayout } from './buildingLayout.ts';
 import { collectPendingSpawns, pendingSpawnEntity, placeEntities, placeEncounterEntities } from './placer.ts';
 import { ensureTilesetSupport, type TilesetResolution } from './tilesets.ts';
-import { assignPortraitSrcs, generateCreaturePortraits } from './creaturePortraits.ts';
+import { generateCreaturePortraits } from './creaturePortraits.ts';
 import { assignPropSpriteSrcs, generatePropSprites } from './props.ts';
 import { readPropBucket } from './propCatalogue.ts';
 import { logDebug, timed } from '../logger.ts';
@@ -105,13 +105,9 @@ export async function generateDungeon(
       ...(lockpickDC ? { lockpickDC } : {}),
     });
   }
-  // Synchronous/deterministic — every creature entity gets a portraitSrc before this function
-  // returns, regardless of whether the file exists yet (see creaturePortraits.ts).
-  assignPortraitSrcs(withHeld);
-
   // Creatures never gate dungeon return — fired first, resolves in the background regardless of
   // how long tilesets/props take (errors caught/logged inside generateCreaturePortraits itself).
-  if (config) void generateCreaturePortraits(withHeld, config);
+  if (config) void generateCreaturePortraits(withHeld, config, opts?.genre);
 
   // Tilesets, prop sprites and pass 3 (room layout) must all exist before the dungeon ships — the
   // client draws them synchronously, no background fill like creature portraits get. None of the

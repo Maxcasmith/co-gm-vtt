@@ -1,0 +1,306 @@
+# Spells — what to review when building a spell into the game
+
+Built from a full review of the 81 level-1 spells (2026-09-27). Use it as the checklist for
+level 2+ spells: every system a level-1 spell touches is listed here with where it lives, and
+which level-1 spells already exercise it. If a spell needs something not listed, that's new
+engine work — say so rather than forcing it into the wrong field.
+
+Rules source is the **2024 PHB** (see root `CLAUDE.md`). `Spells.csv` mixes sources (PHB'24,
+PHB'14-era XGE/TCE, AI, FRHoF...); prefer the PHB'24 text when both exist.
+
+---
+
+## 1. Where a spell's data comes from
+
+| Piece | File | Notes |
+|---|---|---|
+| Name, level, school, casting time, range, **components**, duration, classes, text | `Spells.csv` | Loaded once at startup by `loadSpells()` in `packages/api/src/routes/spells.ts` (`ALL_SPELLS`, `findSpell`). `(ritual)` is stripped from the school into `isRitual`. |
+| Engine metadata (`SpellCombatMeta`) | `overrides/<level>-level-<school>.json` (e.g. `first-level-evocation.json`) | Keyed by exact spell name, merged onto the CSV row as `spell.combat`. Schema + per-field docs: `packages/shared/src/types/spells.ts` (`SpellCombatMeta`, `EffectSpec`, `HookSpec`, `Scaling`). |
+| Material component as an item | `SPELL_MATERIALS` in `packages/shared/src/types/spellComponents.ts` | Required for every spell with an `M (...)`. See §3. |
+| Class spell lists / what's learnable at creation | `packages/client/src/character-creation/srd.ts`, `SpellsTab.tsx` | Also feat/species/invocation grants (`FEAT_SPELL_GRANTS`, `INVOCATION_SPELLS` in `shared/types/character.ts`). |
+
+Every level-1 spell has an override entry (even pure-narrative ones: `resolution: "none"` plus
+`explorationCastable`). Keep that true for new levels — a spell with no entry has no mechanics.
+
+---
+
+## 2. Per-spell checklist (work through in order)
+
+1. **RAW (2024).** Read the CSV text. Note every mechanical clause; anything you can't model
+   goes in the override's `todo` (GM/engine-only note, never player-facing) — be specific about
+   *why* (which system is missing), like the existing level-1 todos in §6.
+2. **Components (V/S/M)** — §3. Add the `SPELL_MATERIALS` entry and extend the self-check.
+3. **Casting time → action economy.** `actionCostFromCastingTime` (`shared/types/spells.ts`):
+   Action / Bonus Action / Reaction; anything longer (1 minute, 1 hour) costs a full action mid-fight
+   (combat.ts, "Longer casting times") and is usually `explorationCastable` too. Override with
+   `actionCostOverride` when the resolved cast should cost more than the casting time says
+   (Produce Flame). Reactions need `reactionTrigger` (§4.6).
+4. **Range and targets.** `parseRangeFeet` (Self→0, Touch→5). Multi-target: `targetsMin`/`targetsMax`,
+   `targetsScaleWithSlot` (+1 per upcast level), read by `spellTargetCount` (shared) and Canvas
+   targeting. ⚠️ `isBundledSmite` (`client/src/characterSheet/spellCasting.ts`) classifies any spell
+   with **range 0 + onHit damage + no `save` + not `resolution:"attack"`** as a "next weapon hit"
+   smite. A new Self-range damage spell without a save will be misrouted — check it.
+5. **Resolution branch** (`resolution`) — decides which code path in
+   `packages/api/src/socketHandlers/combat.ts` (`combat:spell:cast` / `combat:spell:attack`) runs.
+   See §4.1.
+6. **Effects** (`onHit`/`onSave`, `EffectSpec`) and **scaling** (`Scaling`) — §4.2.
+7. **Persistent behaviour → hooks** (`hooks`, `HookSpec`) — §4.3. Reuse an existing `HookType`
+   before adding one; the HookType doc comment in `spells.ts` explains each.
+8. **Duration** — §4.4. Concentration comes from the CSV `duration` text ("Concentration, ...").
+9. **Conditions** — §4.5. New condition = add to `CONDITIONS` and check every consumer.
+10. **Area / battlefield objects** — §4.7 (areas, terrain, obscurement, traps, illusions, summons,
+    following objects, granted items).
+11. **Out-of-combat casting** — §4.8 (`explorationCastable`, `journalOnly`, gameTime durations,
+    the AI GM's `CAST_SPELL` tag).
+12. **Cast-time choices** (damage type, Command word, skill) — §4.9 client pickers.
+13. **Name-based special cases** — §5. If a spell needs one, prefer a data field instead.
+14. **Enemy casters** — §4.10.
+15. **Tests** — §7. Run `spellComponents.selfcheck.ts` + the hook/roll self-checks.
+16. **Docs** — record intentional simplifications in root `CLAUDE-README.md`, deferred risks in
+    `ADD-IT-TO-THE-LATERBASE.md`, and gaps in the spell's own `todo`.
+
+---
+
+## 3. Components — V / S / M (enforced for level 1 only today)
+
+- **Parser:** `parseComponents()` in `shared/types/spellComponents.ts` reads the CSV string
+  (`V, S, M (…)`). Cost = `N gp` / `N+ GP` in the M text; consumed = "consumes".
+- **Rules (2024 RAW):** a focus replaces an M only if it has **no cost and isn't consumed**.
+  Costed/consumed materials are hard-required; consumed ones are burned on cast
+  (`consumeSpellMaterial`, searches inside containers).
+  - **V:** blocked by the `Silenced` condition (Silence applies it).
+  - **S:** needs a free hand (`equipment.mainHand/offHand`; two-handed weapons fill both) or a
+    held item with `spellcastingFocus`.
+  - **M:** material item (name match, `cost` ≥ required; uncosted DM/AI-given items are trusted)
+    anywhere in inventory incl. containers, else any focus if not hard-required.
+- **Server gate:** `trySpendSpellCast` (`api/src/combat/runtime/resources.ts`) — components →
+  slot → burn material. Every slot-spending cast path calls it (5× combat.ts, Reaction/Retaliation
+  OfferHooks, `resolveSpellCast` in effects.ts). Gated on `slotLevel === 1`.
+- **Client gate:** `componentBlockReason` → `castBlocked` (`client/.../spellCasting.ts`), used by
+  both the sheet's Cast button and the combat hotbar (greyed + reason). Gated on `spell.level === 1`.
+- **Foci:** `itemCatalog.ts` (Orb/Wand/Crystal/Rod, Holy Symbol, Druidic Focus, Lute,
+  ComponentPouch). Any class may use any focus (deliberate simplification).
+- **Character creation:** `grantComponentPouch` (POST `/party` in `routes/campaigns.ts`) puts one
+  use of every material for the picked spells into a Component Pouch (not sold in the shop).
+- **Level 2+ TODO when slots arrive:** add every M spell to `SPELL_MATERIALS` (the self-check
+  asserts entry ⇔ M component), then lift the `=== 1` gates in `trySpendSpellCast` and
+  `componentBlockReason`. Note Revivify's Diamond is still its own check (`deathSaves.ts`
+  `isRevivifyDiamond`, 300 GP floor) — fold it in or keep the name/cost consistent.
+
+Level-1 hard-required materials: Bless (Holy Symbol 5 GP), Chromatic Orb (Diamond 50 GP),
+Identify (Pearl 100 GP), Ceremony (Powdered Silver 25 GP, consumed), Find Familiar (Incense 10 GP,
+consumed), Illusory Script (Ink 10 GP, consumed), Protection from Evil and Good (Holy Water 25 GP,
+consumed), Snare (Rope, consumed).
+
+---
+
+## 4. Systems a spell can touch
+
+### 4.1 Resolution paths (`combat.ts`)
+
+| `resolution` | Path | Level-1 users |
+|---|---|---|
+| `attack` | `combat:spell:attack` → `resolvePlayerSpellAttack` (one roll per entry in `targetIds`; Chaos Bolt/Chromatic Orb leap re-queue via `pickChainTarget`) | Chaos Bolt, Chromatic Orb, Guiding Bolt, Ice Knife, Ray of Sickness, Spellfire Flare, Witch Bolt |
+| `save` | save branch of `combat:spell:cast` (`rollSavingThrow`, DC = 8 + PB + ability + `dcBonusFor`), `halfOnSave` | 29 spells (Burning Hands, Thunderwave, Sleep, Entangle, Bane, …) |
+| `none` + `autoHit` | caster-owned hooks (marks/curses), concentration linked to caster | Hex, Hunter's Mark, Magic Missile |
+| `none` (plain) | each **target** owns its buff hooks; concentration linked to the targets | Bless, Heroism, Shield of Faith, Sanctuary, Longstrider, … |
+| `none`, range 0, onHit damage | **bundled smite** — armed for the caster's next weapon hit this turn (`pendingWeaponBonuses`); `save` + `gatedBySave` resolve when the weapon lands | Divine Smite, Searing/Thunderous/Wrathful Smite, Divine Favor, Zephyr Strike |
+| `none` + self buff | registers immediately (tempHp + hooks) | Armor of Agathys, False Life, Mage Armor, Expeditious Retreat |
+
+Special branches in the same handler, in order: `journalOnly`, exploration-castable, Revivify,
+Breath Weapon, free recast (already concentrating on it), Favored Enemy (Hunter's Mark), traps,
+self-buffs/summons, autoHit/plain, save.
+
+### 4.2 Effects and scaling (`EffectSpec`, `Scaling`)
+
+- Types: `damage` (27 spells), `heal` (Cure Wounds, Healing Word), `tempHp` (Armor of Agathys,
+  False Life), `condition` (Earth Tremor, Grease, Snare, Thunderous Smite), `push` (Thunderwave,
+  Thunderous Smite), `pull` (cantrips only so far).
+- Fields used at level 1: `damageTypeOptions` (Absorb Elements, Chaos Bolt, Chromatic Orb → client
+  picker), `appliesIf.creatureType` (Divine Smite vs Fiend/Undead), `gatedBySave` (Hail of Thorns,
+  Thunderous Smite), `distance`.
+- **Scaling:** `spell-slot` tiers (`atLevel` 2–9) are authored for upcasting, but **only level-1
+  slots exist today** so upcast tiers are never hit yet. `ability-mod` for flat mod values
+  (Heroism). Flat numbers use the `1d1+N` idiom (Armor of Agathys).
+- Splash: `splashRadiusFt` (Hail of Thorns, Ice Knife → `resolveSplashAoE`); `splashOnHit`
+  (Green-Flame Blade, cantrip).
+- Healing/damage application: `api/src/combat/runtime/damage.ts` (`applyDamageToPlayer/Creature`,
+  `applyHealingTo*`, `grantTempHpToPlayer`).
+
+### 4.3 Hooks (StateEngine)
+
+Spec → class: `hookFromSpec` in `api/src/combat/stateEngine/registerSpellHooks.ts`; classes in
+`stateEngine/hooks/`; engine + stages (`beforeTurn`, `afterAttackRoll`, `afterDamage`, `afterSave`,
+…) in `StateEngine.ts` / `shared/types/combat-hooks.ts`. `SpellHookContext` freezes caster
+level, slot, DC, ability mod, round, world time and cast-time choices at registration.
+
+| HookType | Class | Level-1 users |
+|---|---|---|
+| `recurringDamage` (also conditions, saveToEnd, escapeSkillCheck, tempHp ticks, endsIfCasterDamages) | RecurringDamageHook | Animal Friendship, Cause Fear, Charm Person, Color Spray, Ensnaring Strike, Entangle, Heroism, Ray of Sickness, Searing Smite, Sleep, Tasha's Caustic Brew, Tasha's Hideous Laughter, Wrathful Smite |
+| `onHitBonusDamage` | OnHitBonusDamageHook | Divine Favor, Hex, Hunter's Mark, Zephyr Strike |
+| `grantAdvantage` (`self`, `consumeOnUse`, `speedBonusOnUseFt`) | GrantAdvantageHook | Faerie Fire, Guiding Bolt, Zephyr Strike |
+| `acModifier` | AcModifierHook | Shield, Shield of Faith |
+| `acOverride` (`baseValue`, `requiresUnarmored`) | AcOverrideHook | Mage Armor |
+| `damageResistance` (`resistanceMode`, `spellName`) | DamageResistanceHook | Feather Fall, Shield (vs Magic Missile) |
+| `rollModifier` (`dieSize`, `sign`) | RollModifierHook | Bane, Bless |
+| `speedModifier` (`multiplier`, `bonusFt`) | SpeedModifierHook | Longstrider, Magnify Gravity, Wardaway |
+| `actionUnlock` (`action`) | ActionUnlockHook (+ `ACTION_UNLOCKS` in CombatDock.tsx) | Expeditious Retreat, Jump |
+| `retaliateDamage` | RetaliationDamageHook | Armor of Agathys |
+| `attackerDisadvantage` (`creatureTypes`) | AttackerDisadvantageHook (checked pre-roll in `runtime/ai.ts`) | Protection from Evil and Good |
+| `sanctuaryWard` | SanctuaryWardHook (`checkSanctuary`/`breakSanctuaryOn`, runtime/statusEffects.ts) | Sanctuary |
+| `linkedActionEconomy` | LinkedActionEconomyHook | Wardaway |
+| `reactionLock` | ReactionLockHook | Arms of Hadar |
+| `conditionImmunity` | ConditionImmunityHook (read by `applyCondition`) | Heroism |
+| `illusionTag` | IllusionTagHook (`investigateIllusion`, runtime/rolls.ts) | Disguise Self |
+
+Not yet used at level 1 (cantrip/feature only): `dcModifier`, `movementDamage`,
+`illuminationSource`, `weaponAttackOverride`. Hook-spec gates worth knowing: `gatedBySave`,
+`appliesIf` (Cause Fear), `recurringStage: "afterTurn"` for "repeat the save at the end of each
+of its turns".
+
+**Who owns the hook matters:** caster-owned (autoHit curses, self buffs) vs target-owned (plain
+buffs, failed-save debuffs). It decides what concentration breaks and whose turn a
+`beforeTurn` hook fires on. Read the combat.ts branch comments before choosing.
+
+### 4.4 Durations and concentration
+
+`HookDuration.until` (`shared/types/combat-hooks.ts`):
+- `rounds` — most combat spells (10 rounds = 1 minute; 2 = "until end of its next turn" cap).
+- `startOfOwnerTurn` (Shield, Arms of Hadar), `startOfCasterNextTurn` (Wardaway).
+- `endOfCombat` — self-managed / "lasts the fight" (Armor of Agathys, Hex, Hunter's Mark).
+- `gameTime` + `gameSecs` — anything castable out of combat that must actually run out
+  (Mage Armor 8h, Longstrider/Charm Person/Disguise Self 1h, Shield of Faith/PfE 10 min, Animal
+  Friendship 24h); swept by `sweepGameTimeExpiries` (runtime/environment.ts).
+
+Concentration: `requiresConcentration(spell)` (duration text) → `startConcentrating` /
+`breakConcentration` / `checkConcentration` on damage (`runtime/concentration.ts`), `Concentrating`
+condition carries a `ConcentrationLink` (spell + target ids). Casting a new concentration spell
+breaks the old one **before** registering new hooks (see combat.ts comments — ordering bug risk).
+Free recast/redirect of a sustained spell (Hunter's Mark, Witch Bolt, Hex) spends no slot —
+`isConcentratingOn` server-side, `isFreeRecast` client-side.
+
+### 4.5 Conditions
+
+`CONDITIONS` in `shared/types/conditions.ts`. Applied/cleared via `applyCondition`/`clearCondition`
+(`runtime/statusEffects.ts`, respects `conditionImmunity`). Roll-mode effects of conditions:
+`api/src/combat/conditions/` (`rollModeFor.ts`, `Poisoned`, `Restrained`, `Concentrating`).
+Adding a condition: update `CONDITIONS`, any roll-mode class, the spell-component blocker if it
+blocks casting (Silenced blocks V), and the AI GM prompt if it should narrate it.
+
+Level-1 conditions used: Blinded (Color Spray), Charmed (Animal Friendship, Charm Person),
+Frightened (Cause Fear, Wrathful Smite), Incapacitated (Sleep, Tasha's Hideous Laughter), Poisoned
+(Ray of Sickness), Prone (Earth Tremor, Grease, Thunderous Smite, Tasha's Hideous Laughter),
+Restrained (Ensnaring Strike, Entangle, Snare), Burning (Searing Smite).
+
+### 4.6 Reactions
+
+`reactionTrigger` on the spell: `beingHit` → ReactionOfferHook (afterAttackRoll; Shield),
+`takingDamage` → RetaliationOfferHook (afterDamage; Hellish Rebuke `retaliate`, Absorb Elements
+`resist`). Player choice via `combat:reaction:respond`, prompt in `stateEngine/reactionPrompt.ts`.
+Both hooks spend through `trySpendSpellCast` and silently drop the offer if components/slot fail.
+Silvery Barbs is unimplemented (needs a "react to any d20" trigger).
+
+### 4.7 Battlefield effects
+
+| Field | What / where | Level-1 users |
+|---|---|---|
+| `area` (sphere/cone/cube/line/cylinder/emanation, origin point/self) | Client templates `client/src/canvas/aoe.ts`, Canvas targeting; server `participantsNearPoint` | 18 spells |
+| `difficultTerrain` + `hazardVisual` | `placeHazardCells` → `Dungeon.hazardCells`; movement cost is **client-side** (Canvas drag cost) | Entangle, Grease |
+| `obscuresArea` | Heavily Obscured cells, disadvantage via line crossing (`isLineObscured`) — combat only | Fog Cloud |
+| `placesTrap` (+ `trapRadiusFt`) | `placeTrapSpell`, fires through `checkTrapAt` (`runtime/traps.ts`) | Snare, Alarm |
+| `placesIllusion` | `placeIllusionMarker` — static labelled object | Silent Image |
+| `followingObject` | `placeFollowingObject` / `updateFollowingObjects` | Tenser's Floating Disk |
+| `grantsCompanion` | `grantCompanion` (party-ally pipeline); Find Familiar forms via `companionFor` + `FindFamiliarModal` | Find Familiar, Unseen Servant |
+| `grantsItem` | `grantItem` → inventory Consumable | Goodberry |
+| push/pull | `resolveForcedMovement` (`shared/types/dungeon.ts`) | Thunderwave, Thunderous Smite |
+| visuals `auraColor`/`impactColor`/`auraStyle`/`impactStyle` | `impactVisualFor`, pending weapon bonus aura | smites, Faerie Fire, Tasha's Caustic Brew |
+
+### 4.8 Out of combat
+
+- `explorationCastable` (21 level-1 spells): skips the action gate outside combat, still spends a
+  slot. Client `castBlocked` honours it; server branch in `combat:spell:cast`.
+- `journalOnly` (Ceremony): never resolves mechanically, blocked while combat is active.
+- Journal/exploration cast: `spell:cast:exploration` (`socketHandlers/rolls.ts`) and the AI GM's
+  `[[CAST_SPELL:Player:Spell]]` tag (`session-processor/prompts.ts`, applied by `effects.ts`) both go
+  through `resolveSpellCast` → `trySpendSpellCast`.
+- Anything that should persist after the cast out of combat needs a `gameTime` duration, not
+  `rounds` (rounds never advance outside an encounter).
+
+### 4.9 Client surfaces
+
+- `client/src/characterSheet/spellCasting.ts` — shared cast gate (`castBlocked`, slots,
+  components, smites, free recast) and dispatch (`castSpell`) for sheet + hotbar.
+- `characterSheet/SpellsTab.tsx` (sheet), `CombatDock.tsx` (hotbar: action/bonus-action spells
+  only; Hunter's Mark/Favored Enemy button), `characterSheet/SpellOptions.tsx` (cast-time pickers
+  for `damageTypeOptions`, `commandOptions`, `skillOptions`), `FindFamiliarModal.tsx`.
+- `Canvas.tsx` — targeting (multi-target accumulation, AoE origin click, trap placement cell),
+  `canvas/tokenIcons.ts` (marked-target icon for Hex/Hunter's Mark).
+
+### 4.10 Enemy spellcasting
+
+Minimal: `api/src/combat/ai/roleTemplates.ts` names a few spells by role (Bless, Cure Wounds,
+Hex). There is no general enemy spell system — which is why several PfE/Charm todos are blocked.
+Check whether a new spell should be in an enemy template.
+
+---
+
+## 5. Name-based special cases in code (grep before adding more)
+
+| Spell | Where | Why |
+|---|---|---|
+| Chaos Bolt, Chromatic Orb | combat.ts `resolvePlayerSpellAttack` | dice-triggered leap to another target |
+| Command | combat.ts `commandEffectsFor` | effect depends on chosen word |
+| Find Familiar | combat.ts `companionFor`, CombatDock/SpellsTab (opens modal), `INVOCATION_SPELLS` | stored familiars, Pact of the Chain |
+| Hunter's Mark | combat.ts (Favored Enemy), CombatDock, tokenIcons.ts | Ranger resource instead of slot |
+| Hex | tokenIcons.ts, roleTemplates.ts | marked icon, enemy template |
+| Jump | ActionUnlockHook.ts, CombatDock `ACTION_UNLOCKS` | HUD action |
+| Mage Armor | `INVOCATION_SPELLS` (Armor of Shadows, self only, no slot) | invocation |
+| Protection from Evil and Good | runtime/ai.ts | pre-roll disadvantage check |
+| Revivify (L3) | combat.ts, effects.ts, deathSaves.ts | targets the dead |
+
+---
+
+## 6. Level-1 gaps already recorded (`todo` in the overrides)
+
+Partial: Animal Friendship (ally damage doesn't end it), Charm Person (no advantage if fighting),
+Command (Halt action-lock, narrative words), Disguise Self (no token change), Find Familiar /
+Unseen Servant (token control, not RAW link/tasks), Fog Cloud (600-round cap), Grease (no
+enter/end-turn re-save), Hex / Hunter's Mark (no ability-check riders), Jump (flat movement
+discount), Magnify Gravity (no object Strength check), Protection from Evil and Good (no
+charm/fear immunity), Silent Image (static marker), Sleep (no Unconscious escalation), Tasha's
+Hideous Laughter (no damage-triggered re-save), Create or Destroy Water (no terrain state).
+Unimplemented: Beast Bond, Compelled Duel, Dissonant Whispers' forced move, Distort Value,
+Gift of Alacrity's initiative die, Silvery Barbs.
+
+**Possibly stale — re-check before relying on them:** Tenser's Floating Disk's todo and the
+`followingObject` doc comment in `spells.ts` both say there's "no item-weight field anywhere" —
+`Item.weight` now exists (added with containers), so the 500 lb cap could be modelled. Zephyr
+Strike's todo says no opportunity-attack system exists — `checkOpportunityAttacks`
+(`runtime/movement.ts`) now does.
+
+---
+
+## 7. Checks to run
+
+From `packages/api`:
+- `npx tsx src/spellComponents.selfcheck.ts [School]` — V/S/M per spell (entry ⇔ M, costs,
+  consumption, focus, Silenced, hands). Currently level 1 only (`s.level === 1` filter) — widen it
+  as levels are added.
+- `npx tsx src/combat/stateEngine/stateEngine.selfcheck.ts`,
+  `src/combat/stateEngine/hooks/rollAndDcModifier.selfcheck.ts`,
+  `src/combat/runtime/rolls.modifiers.selfcheck.ts`, `src/combat/conditions/conditions.selfcheck.ts`,
+  `src/spellSlots.selfcheck.ts`, `src/resources.selfcheck.ts`.
+- `npx tsx src/effects.integration.selfcheck.ts` (exploration cast / slots on real storage) and
+  `LLM_STUB=1 npx tsx src/partyGroups.integration.selfcheck.ts` (sockets end-to-end).
+
+---
+
+## 8. Before level 2+ spells can work at all
+
+- **Slots:** only level-1 slots exist (`currentSpellSlots1`, `spellSlotsForCharacter`).
+  Server-side `trySpendSpellCast` returns early for any other `slotLevel`, so a higher-level cast
+  spends nothing; the client's `noSlotFor` only looks at the level-1 pool. Slot tracking per level + upcasting (`slotLevel` choice in the client) is a
+  prerequisite, and it's what makes the authored `spell-slot` scaling tiers matter.
+- **Components:** extend `SPELL_MATERIALS` and lift the level-1 gates (§3).
+- **Level-up:** no per-level spells-known growth yet (see Laterbase "Level-up grants no per-level
+  class/species features").

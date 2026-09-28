@@ -23,6 +23,8 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const [scenarioStoryboard, setScenarioStoryboard] = useState<ScenarioStoryboard | null>(null);
   const [playingStoryboard, setPlayingStoryboard] = useState(false);
   const [party, setParty] = useState<Character[]>([]);
+  // The Memorial button only appears once someone has fallen for good.
+  const [hasFallen, setHasFallen] = useState(false);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [savingAdventure, setSavingAdventure] = useState(false);
@@ -87,6 +89,10 @@ export default function GameLobbyPage({ campaignId }: Props) {
     fetch(`${API}/api/campaigns/${campaignId}/party`)
       .then(r => r.json())
       .then((chars: Character[]) => setParty(chars))
+      .catch(() => {});
+    fetch(`${API}/api/campaigns/${campaignId}/memorial`)
+      .then(r => r.json())
+      .then((fallen: Character[]) => setHasFallen(fallen.length > 0))
       .catch(() => {});
     fetch(`${API}/api/campaigns/${campaignId}/scenario-storyboard`)
       .then(r => (r.ok ? r.json() : null))
@@ -211,6 +217,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
           </Button>
           <div className="modal-action-btns">
             <Button variant="outline" color="secondary" onClick={copyLobbyLink}>{linkCopied ? '✓ Copied' : '🔗 Copy Link'}</Button>
+            {hasFallen && <Button variant="outline" color="secondary" navigate={`/${campaignId}/memorial`}>Memorial</Button>}
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/game-settings`}>Game Settings</Button>
             <Button onClick={() => void handleJoin()} disabled={!password || loading}>Join</Button>
           </div>

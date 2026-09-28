@@ -4,7 +4,7 @@ import { FEAT_SPELL_GRANTS } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { API, ActionCostDot } from "./helpers.tsx";
 import { BACKGROUND_FEAT } from "../character-creation/srd.ts";
-import { castBlocked, castSpell, defaultSpellChoices, isBundledSmite, spellActionCost } from "./spellCasting.ts";
+import { castBlocked, castSpell, componentBlockReason, defaultSpellChoices, isBundledSmite, spellActionCost } from "./spellCasting.ts";
 import type { CastContext, SpellChoices } from "./spellCasting.ts";
 import { SpellOptions } from "./SpellOptions.tsx";
 import { FindFamiliarModal } from "./FindFamiliarModal.tsx";
@@ -204,23 +204,27 @@ export function SpellsTab({
           {(() => {
             const cost = spellActionCost(selected);
             const disabled = castBlocked(castCtx, selected);
+            const componentReason = componentBlockReason(castCtx, selected);
             return (
-              <Button
-                variant="ghost"
-                className={`sheet-spell-cast-btn${disabled ? " sheet-spell-cast-btn--disabled" : ""}`}
-                disabled={disabled}
-                onClick={() => handleCast(selected)}
-              >
-                {isBundledSmite(selected) ? (
-                  <>
-                    <ActionCostDot cost="action" />
-                    <ActionCostDot cost="bonusAction" />
-                  </>
-                ) : (
-                  <ActionCostDot cost={cost} />
-                )}
-                Cast
-              </Button>
+              <>
+                <Button
+                  variant="ghost"
+                  className={`sheet-spell-cast-btn${disabled ? " sheet-spell-cast-btn--disabled" : ""}`}
+                  disabled={disabled}
+                  onClick={() => handleCast(selected)}
+                >
+                  {isBundledSmite(selected) ? (
+                    <>
+                      <ActionCostDot cost="action" />
+                      <ActionCostDot cost="bonusAction" />
+                    </>
+                  ) : (
+                    <ActionCostDot cost={cost} />
+                  )}
+                  Cast
+                </Button>
+                {componentReason && <p className="sheet-empty-hint">{componentReason}</p>}
+              </>
             );
           })()}
           {familiarSpell && (

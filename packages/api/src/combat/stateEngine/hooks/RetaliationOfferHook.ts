@@ -5,7 +5,7 @@ import type { StateEngine } from '../StateEngine.ts';
 import { positionsOf, pendingWeaponBonuses, fightOf, toFightOf } from '../../../state.ts';
 import { getCharacter } from '../../../storage.ts';
 import { offerReaction } from '../reactionPrompt.ts';
-import { trySpendSpellSlot } from '../../runtime/resources.ts';
+import { trySpendSpellCast } from '../../runtime/resources.ts';
 import { emitResources } from '../../runtime/shared.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from '../../runtime/damage.ts';
 import { rollSavingThrow } from '../../runtime/rolls.ts';
@@ -95,7 +95,7 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
 
     // Re-check after the await — the player spent the whole window deciding.
     if (!fightOf(cid, this.ownerId) || !participant.hasResource('reaction') || attacker.isDead()) return;
-    if (!(await trySpendSpellSlot(cid, this.ownerId, char, spell.level, spell.name))) return;
+    if (await trySpendSpellCast(cid, this.ownerId, char, spell.level, spell.name)) return;
     participant.trySpend('reaction');
     emitResources(cid, participant);
 

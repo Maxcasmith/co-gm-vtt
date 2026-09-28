@@ -328,10 +328,14 @@ button.tiles-accordion-toggle {
   color: var(--text-muted);
 }
 
-.tile-grid {
+/* Admin image galleries (bestiary, tiles, props, icons, storyboards). Deliberately its own class —
+   the character creator's .tile-grid (character-creation/TileGrid.css) used to share this name, and
+   whichever stylesheet loaded last set both screens' tile width. */
+.admin-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 14px;
+  align-items: start;
   margin-top: 14px;
 }
 
@@ -400,27 +404,29 @@ button.tiles-accordion-toggle {
   margin-bottom: 6px;
 }
 
-.tile-card {
+.admin-gallery-card {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-start; /* Button's base centers vertically — a short label sank below its neighbours */
   gap: 6px;
 }
 
-button.tile-card-button {
+button.admin-gallery-card-button {
   background: none;
   border: none;
   padding: 0;
   font: inherit;
   cursor: pointer;
   width: 100%;
+  min-width: 0; /* let the grid cell, not the label's longest word, set the width */
 }
 
-.tile-card-button:hover .tile-img {
+.admin-gallery-card-button:hover .admin-gallery-img {
   border-color: var(--gold);
 }
 
-.tile-img {
+.admin-gallery-img {
   width: 100%;
   aspect-ratio: 1 / 1;
   object-fit: cover;
@@ -428,7 +434,7 @@ button.tile-card-button {
   border: 1px solid var(--border);
 }
 
-.tile-img--contain {
+.admin-gallery-img--contain {
   object-fit: contain;
   background: rgba(0, 0, 0, 0.15);
 }
@@ -437,11 +443,16 @@ button.tile-card-button {
   cursor: pointer;
 }
 
-.tile-label {
+.admin-gallery-label {
   font-size: 11px;
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
+  /* Labels sit inside Buttons, whose base style is nowrap — long names overlapped the next tile. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.3;
 }
 
 .material-row {
@@ -482,7 +493,7 @@ button.tile-card-button {
   padding: 4px 10px;
 }
 
-.tile-img--placeholder {
+.admin-gallery-img--placeholder {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -713,3 +724,24 @@ button.tile-card-button {
 .creature-detail-appearance p {
   margin: 4px 0;
 }
+
+/* Bestiary filter chips — multi-select toggles; unpressed is the neutral default, pressed filters. */
+.bestiary-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.bestiary-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.bestiary-filter-label {
+  min-width: 48px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.bestiary-filter-chip { text-transform: capitalize; opacity: 0.55; }
+.bestiary-filter-chip[aria-pressed="true"] { opacity: 1; border-color: var(--accent, currentColor); }

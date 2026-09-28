@@ -47,10 +47,10 @@ export default function PreviewCellsModal({ file, password, onClose }: Props) {
           {error && <p className="modal-error">{error}</p>}
 
           {!loading && !error && (
-            <div className="tile-grid">
+            <div className="admin-gallery-grid">
               {cells.map((src, i) => (
-                <div key={i} className="tile-card">
-                  <img src={src} alt={`Cell ${i + 1}`} className="tile-img tile-img--contain" />
+                <div key={i} className="admin-gallery-card">
+                  <img src={src} alt={`Cell ${i + 1}`} className="admin-gallery-img admin-gallery-img--contain" />
                 </div>
               ))}
             </div>

@@ -30,7 +30,7 @@ function titleCase(s: string): string {
 }
 
 // Synchronous/deterministic — every decorative prop entity gets a spriteSrc before generateDungeon
-// returns, regardless of whether the file exists yet, same contract as assignPortraitSrcs. `object`
+// returns, regardless of whether the file exists yet, same contract as a creature's portraitSrc. `object`
 // entities WITH followsId are Tenser's Floating Disk (spell-placed, no sprite) — never touched here.
 //
 // A genre is required to address a sprite now that art is per setting/tone (see propCatalogue.ts).
@@ -127,8 +127,8 @@ function isMagenta(r: number, g: number, b: number): boolean {
 // generation against an already-saved source atlas, with no AI call and no names/slugs involved
 // (every _source file already cost real money once; this lets prompt/crop tweaks get tested for
 // free against it afterward). Returns every detected cell as a small PNG buffer, row-major.
-// Transparent-vs-magenta is auto-detected from the source file itself (real generation knows this
-// from which model/config produced it, but a saved file carries no such metadata): an alpha channel
+// Transparent-vs-magenta is auto-detected from the source file itself: real generation is always
+// transparent now, but older _source atlases were drawn on a magenta chroma key. An alpha channel
 // with any fully-transparent pixel means it's a real-alpha source, otherwise it's treated as magenta.
 export async function previewGridCells(sourceBuffer: Buffer): Promise<Buffer[]> {
   const stats = await sharp(sourceBuffer).stats();
@@ -186,7 +186,7 @@ export async function generatePropSprites(propSpecs: PropSpec[], config: AppConf
   const drawn: PropSpec[] = [];
   for (const [i, batch] of chunk(needed, REAL_CAP).entries()) {
     try {
-      await generatePropSpriteBatch(batch, apiKey, config.image.model, undefined, genre);
+      await generatePropSpriteBatch(batch, apiKey, undefined, genre);
       drawn.push(...fresh.slice(i * REAL_CAP, i * REAL_CAP + batch.length));
     } catch (err) {
       logError('dungeon/props:generatePropSprites', err);
@@ -201,35 +201,20 @@ export async function generatePropSprites(propSpecs: PropSpec[], config: AppConf
 // for the admin "test the prompt" flow — trying prompt tweaks against a hand-picked batch of real
 // prop names without needing to spend money generating an entire dungeon to trigger it. Always
 // overwrites sprite_01.png for every slug in `batch`, existing or not — the caller decides scope.
-export async function generatePropSpriteBatch(batch: PendingProp[], apiKey: string, model: string, onProgress?: (message: string) => void, genre?: CampaignGenre): Promise<void> {
+export async function generatePropSpriteBatch(batch: PendingProp[], apiKey: string, onProgress?: (message: string) => void, genre?: CampaignGenre): Promise<void> {
   function report(message: string) {
     console.log(`[props] ${message}`);
     onProgress?.(message);
   }
   report(`generating sprites for: ${batch.map(b => b.name).join(', ')}`);
-  // Explicit allowlist, not a `gpt-image` prefix guess — dall-e models have no real alpha-channel
-  // option at all. gpt-image-2 was previously excluded after a live rejection ("Transparent
-  // background is not supported for this model"), but OpenAI's images.generate docs confirm
-  // gpt-image-2 supports background:'transparent' (in preview) provided output_format is explicitly
-  // 'png'/'webp' — that param was missing from the request (see providers/openai.ts), which is the
-  // more likely cause of that rejection than a hard model restriction. Re-included here on that
-  // basis; flag as unverified until a live gpt-image-2 run is confirmed to actually return alpha.
-  const transparent = model === 'gpt-image-1' || model === 'gpt-image-1.5' || model === 'gpt-image-2';
-  // gpt-image-2 can return a true 2048x2048 atlas directly; every other model here is locked to a
-  // fixed size enum topping out at 1024x1024 square (see providers/openai.ts's atlasSizeFor notes)
-  // — those get force-resized up to ATLAS_SIZE below regardless, same pattern tilesets.ts uses.
-  const requestSize = model === 'gpt-image-2' ? '2048x2048' : '1024x1024';
-  // The prompt must describe whichever size is actually being requested this call — it used to
-  // hardcode 2048, which was simply false for the 1024 branch and fed the model a wrong canvas
-  // size to lay its grid out against.
+  const requestSize = 2048;
   const prompt = buildPropSpritePrompt(
     batch.map(b => ({ name: b.name, description: b.description, ...(b.sizeXY ? { sizeXY: b.sizeXY } : {}) })),
-    transparent,
-    parseInt(requestSize, 10),
+    requestSize,
   );
 
-  report(`requesting atlas from ${model}…`);
-  const rawAtlas = await generateTilesetAtlas(prompt, apiKey, model, requestSize, transparent ? 'transparent' : undefined);
+  report('requesting atlas…');
+  const rawAtlas = await generateTilesetAtlas(prompt, apiKey, `${requestSize}x${requestSize}`, 'transparent');
 
   // Persisted unmodified, before the resize below, same review purpose as tilesets.ts's
   // source_extended save. Props have no per-batch slug to nest under (global-by-name reuse, not
@@ -267,7 +252,7 @@ export async function generatePropSpriteBatch(batch: PendingProp[], apiKey: stri
   await Promise.all(rects.map(async rect => {
     if (rect.width <= 0 || rect.height <= 0) return;
     const dir = genre ? propDir(genre, rect.material) : path.join(PROPS_DIR, rect.material);
-    const final = await cropCell(atlas, rect, transparent);
+    const final = await cropCell(atlas, rect, true);
     await getMediaStore().put(path.join(dir, 'sprite_01.png'), final);
   }));
   console.log(`[props] wrote ${batch.length} sprites to storage/props/`);

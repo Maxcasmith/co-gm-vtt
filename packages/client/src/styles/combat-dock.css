@@ -160,13 +160,32 @@
   width: fit-content;
 }
 
-.party-hud-card--self {
+.party-hud-card--self,
+.party-hud-card--member {
   pointer-events: auto;
   cursor: pointer;
 }
 
 .party-hud-card--offline {
   opacity: 0.45;
+}
+
+.party-hud-card--dead .party-hud-avatar img {
+  filter: grayscale(1) brightness(0.55);
+}
+
+.party-hud-skull {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+}
+
+.party-hud-card--self .party-hud-skull {
+  font-size: 36px;
 }
 
 .party-hud-ai-pip {

@@ -1,15 +1,13 @@
 import { randomUUID } from 'crypto';
-import { calcAC, CREATURE_TYPES, ENEMY_ROLES, MATERIAL_CATEGORIES, PROP_ART_ORIENTATION, slugifyTheme } from 'shared';
-import type { ChatPayload, Character, EnemyStatBlock, CreatureType, EnemyRole, AttackResult, SpellAttackResult, SpellSaveResult, WorldState, WorldActor, Goal, NemesisRecord, DungeonMaterialSpec, MaterialCategory, CampaignGenre, AbilityKey } from 'shared';
+import { calcAC, CREATURE_SIZES, CREATURE_TYPES, ENEMY_ROLES, MATERIAL_CATEGORIES, PROP_ART_ORIENTATION, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
+import type { ChatPayload, Character, EnemyStatBlock, EnemyRole, AttackResult, SpellAttackResult, SpellSaveResult, WorldState, WorldActor, Goal, NemesisRecord, DungeonMaterialSpec, MaterialCategory, CampaignGenre, AbilityKey } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from '../dungeon/genreTiles.ts';
 import { logError } from '../logger.ts';
 import { writeGoals } from '../storage.ts';
 import { renderRoleTemplatesForPrompt } from '../combat/ai/roleTemplates.ts';
-
-function normalizeCreatureType(t: unknown): CreatureType {
-  return CREATURE_TYPES.includes(t as CreatureType) ? (t as CreatureType) : 'Humanoid';
-}
+import { FALLBACK_STATS, resolveCreatures } from '../dungeon/creatureResolve.ts';
+import type { CreatureConcept } from '../dungeon/creatureResolve.ts';
 
 // Unlike creatureType, an unrecognized/missing role stays undefined rather than defaulting —
 // Creature/planGenerator already treat "no role" as plain melee-only (today's pre-role behavior).
@@ -18,12 +16,34 @@ function normalizeRole(r: unknown): EnemyRole | undefined {
 }
 
 const FALLBACK_ENEMY: EnemyStatBlock = {
-  id: 'fallback-1', name: 'Brigand', cr: 0.125, hp: 11, ac: 12, speed: 30,
-  stats: { str: 11, dex: 12, con: 12, int: 10, wis: 10, cha: 10 },
-  attacks: [{ name: 'Scimitar', bonus: 3, damage: '1d6+1' }],
+  id: 'fallback-1', name: 'Brigand', ...FALLBACK_STATS,
   creatureType: 'Humanoid',
+  size: 'Medium',
   role: 'Infantry',
 };
+
+/** What the encounter model writes per enemy now — a concept for the catalogue resolve step, or a
+ * pointer to a returning nemesis (whose stat block is reused exactly, never through the catalogue). */
+type RawEncounterEnemy = Partial<CreatureConcept> & { nemesis?: string };
+
+function enemyId(raw: RawEncounterEnemy, i: number): string {
+  return typeof raw.id === 'string' && raw.id ? raw.id : `enemy-${i + 1}`;
+}
+
+// Positional concept id for the resolve call — the model's own ids aren't trusted to be unique.
+function toEncounterConcept(raw: RawEncounterEnemy, i: number): CreatureConcept {
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : `Enemy ${i + 1}`;
+  const role = normalizeRole(raw.role);
+  return {
+    id: `concept-${i}`,
+    name,
+    creatureType: normalizeCreatureType(raw.creatureType),
+    size: normalizeCreatureSize(raw.size),
+    targetCr: typeof raw.targetCr === 'number' && Number.isFinite(raw.targetCr) && raw.targetCr >= 0 ? raw.targetCr : 0.25,
+    appearance: typeof raw.appearance === 'string' && raw.appearance.trim() ? raw.appearance.trim() : name,
+    ...(role !== undefined ? { role } : {}),
+  };
+}
 
 /** The arena floor an open-world fight is played on, authored by the same call that picks the
  * enemies — it's the only model call on that path and it already has the transcript describing
@@ -52,11 +72,11 @@ export async function generateEncounterEnemies(
   const transcript = messages.slice(-10).map(m => `[${m.senderName}]: ${m.text}`).join('\n');
 
   const nemesisBlock = availableNemeses.length
-    ? `\nReturning nemeses available for this encounter (recurring enemies the party has met before):\n${availableNemeses.map(n => `- ${n.name}: exact stat block ${JSON.stringify(n.statBlock)}`).join('\n')}\nIf narratively fitting given the recent transcript, you may include one of these as one of the enemies — reuse its stat block exactly, do not alter the numbers. Do not force it if there's no good reason for them to appear.\n`
+    ? `\nReturning nemeses available for this encounter (recurring enemies the party has met before):\n${availableNemeses.map(n => `- ${n.name}`).join('\n')}\nIf narratively fitting given the recent transcript, you may include one of these as one of the enemies — write that entry as just { "id": "...", "nemesis": "<exact name above>" }; its own stat block is reused as-is. Do not force it if there's no good reason for them to appear.\n`
     : '';
 
   const combatantBlock = combatants.length
-    ? `\nThe narrative DM has already established these exact combatants in the scene: ${combatants.join(', ')}.\nGenerate one stat block per entry listed, matching what it describes (species, role, apparent equipment) — do not invent additional or different creatures, and do not drop any entry.\nException: if an entry is a named creature that matches one of the returning nemeses listed below, use that exact stat block instead of generating a new one — do not alter its numbers to fit the party.\n`
+    ? `\nThe narrative DM has already established these exact combatants in the scene: ${combatants.join(', ')}.\nGenerate one enemy per entry listed, matching what it describes (species, role, apparent equipment) — do not invent additional or different creatures, and do not drop any entry.\nException: if an entry is a named creature that matches one of the returning nemeses listed below, write it as that nemesis entry instead.\n`
     : '';
 
   const genreBlock = await buildGenreTileBlock(genre);
@@ -66,16 +86,12 @@ export async function generateEncounterEnemies(
   "enemies": [
     {
       "id": "enemy-1",
-      "name": "string",
-      "cr": 0.25,
-      "hp": 11,
-      "ac": 13,
-      "speed": 30,
-      "stats": { "str": 11, "dex": 12, "con": 12, "int": 10, "wis": 10, "cha": 10 },
-      "attacks": [{ "name": "Attack", "bonus": 3, "damage": "1d6+1" }],
-      "creatureType": "one of: ${CREATURE_TYPES.join('|')}",
-      "role": "one of: ${ENEMY_ROLES.join('|')}",
-      "actions": "optional — only for roles whose kit needs more than attacks[], see role reference below"
+      "name": "string — this enemy's own name, flavoured to the scene (e.g. 'Mechanic Zombie'). No stat numbers — they are written in a later step.",
+      "creatureType": "one of: ${CREATURE_TYPES.join('|')} — the D&D creature type as printed (an undead dragon is Undead)",
+      "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
+      "targetCr": "number — the CR this enemy should be, scaled to the party below (e.g. 0.25)",
+      "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing — this feeds an image generator. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
+      "role": "one of: ${ENEMY_ROLES.join('|')}"
     }
   ],
   "terrain": {
@@ -89,7 +105,7 @@ export async function generateEncounterEnemies(
 }
 ${nemesisBlock}${combatantBlock}${genreBlock}
 "terrain" describes where this fight is physically happening — read the recent transcript and use the actual location (a tavern floor, a forest track, a rain-slick street), not a generic dungeon. Always return it.
-Rules: 1-3 enemies, MEDIUM difficulty scaled to the party's ACTUAL current state below — real level, AC, and current HP, not an assumed standard 4-person party. A party of one gets a correspondingly lighter encounter than a party of four; a party already down HP from a prior fight gets a lighter encounter than a party at full HP. Use official 5e monster stat blocks as reference for the base numbers, then adjust to fit the party size and state given.${combatants.length ? '' : ' Base the enemies on whoever/whatever is described as hostile in the recent transcript below — do not introduce a creature type unconnected to what has already been narrated.'}
+Rules: 1-3 enemies, MEDIUM difficulty scaled to the party's ACTUAL current state below — real level, AC, and current HP, not an assumed standard 4-person party. A party of one gets a correspondingly lighter encounter than a party of four; a party already down HP from a prior fight gets a lighter encounter than a party at full HP. Use official 5e monsters as reference for what fits, and pick each targetCr to fit the party size and state given.${combatants.length ? '' : ' Base the enemies on whoever/whatever is described as hostile in the recent transcript below — do not introduce a creature type unconnected to what has already been narrated.'}
 
 Every enemy needs a role — pick whichever fits what's actually being narrated, and vary roles across a multi-enemy group rather than giving them all the same one:
 ${renderRoleTemplatesForPrompt()}
@@ -99,17 +115,22 @@ Return ONLY valid JSON, no markdown fences, no explanation.`;
   try {
     const raw = await adapter.complete(`${systemPrompt}\n\nParty:\n${partyLines}\n\nRecent events:\n${transcript}`);
     const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
-    const parsed = JSON.parse(cleaned) as { enemies?: EnemyStatBlock[]; terrain?: Record<string, unknown> };
-    const enemies = parsed.enemies ?? [];
-    const normalized = enemies.length
-      ? enemies.map((e, i) => {
-        const { role: rawRole, ...rest } = e;
-        const role = normalizeRole(rawRole);
-        return { ...rest, id: e.id || `enemy-${i + 1}`, creatureType: normalizeCreatureType(e.creatureType), ...(role !== undefined ? { role } : {}) };
-      })
-      : [FALLBACK_ENEMY];
+    const parsed = JSON.parse(cleaned) as { enemies?: RawEncounterEnemy[]; terrain?: Record<string, unknown> };
+    const raws = parsed.enemies ?? [];
     const terrain = normalizeArenaTerrain(parsed.terrain);
-    return { enemies: normalized, ...(terrain ? { terrain } : {}) };
+    if (!raws.length) return { enemies: [FALLBACK_ENEMY], ...(terrain ? { terrain } : {}) };
+
+    // Nemeses bypass the catalogue — they're the one enemy meant to look and fight like itself.
+    const nemesisFor = (raw: RawEncounterEnemy) => availableNemeses.find(n => n.name === raw.nemesis || n.name === raw.name);
+    const concepts = raws.map((raw, i) => ({ raw, i })).filter(({ raw }) => !nemesisFor(raw)).map(({ raw, i }) => toEncounterConcept(raw, i));
+    const resolved = new Map((await resolveCreatures(concepts, genre, partyLines, adapter)).map(b => [b.id, b]));
+    const enemies = raws.map((raw, i): EnemyStatBlock => {
+      const nemesis = nemesisFor(raw);
+      // Its stored block already points at its own campaign-local portrait (set in effects.ts).
+      if (nemesis) return { ...nemesis.statBlock, id: enemyId(raw, i) };
+      return { ...resolved.get(`concept-${i}`)!, id: enemyId(raw, i) }; // every non-nemesis raw became concept-${i}, and resolveCreatures answers every concept
+    });
+    return { enemies, ...(terrain ? { terrain } : {}) };
   } catch (err) {
     logError('session-processor/imagePrompts:generateEncounterEnemies', err);
     return { enemies: [FALLBACK_ENEMY] };
@@ -611,6 +632,16 @@ Every portrait, regardless of the creature's natural size or proportions, must b
 
 No environment, no scenery, no props beyond what's held/worn by the creature itself.
 
+# CONTENT GUIDELINES
+
+These are stylized token portraits for a fantasy tabletop role-playing game — illustrated game art, never photorealistic. Every portrait must be suitable for a general audience:
+
+* Convey menace through silhouette, posture, expression, colour, lighting and costume — never through graphic injury
+* NO blood, gore, open wounds, exposed organs, exposed bone or muscle, severed body parts, or mutilation — undead and monsters read as pale, withered, discoloured, ragged or unnatural instead
+* NO violence being carried out — weapons may be held, never striking, and no victims
+* NO nudity — every humanoid figure is clothed, armoured or covered
+* If a description below includes anything graphic, depict a toned-down version of it that fits these rules
+
 Consistent lighting direction and art style across all 16 — same rendering technique, same level of detail, same color saturation — so they read as one cohesive set, not 16 unrelated images.
 
 There must be:
@@ -654,27 +685,21 @@ function shapeClause(entry: PropSpriteEntry): string {
 
 // Always exactly 36 slots (6x6) — the grid the prop atlas pipeline uses (see dungeon/props.ts),
 // padded with a blank filler cell so crop math stays fixed regardless of batch size, same pattern
-// as buildCreaturePortraitPrompt. `transparent` selects a real alpha-channel background (gpt-image
-// family, via the provider's `background: 'transparent'` param) vs. a flat magenta chroma-key
-// background that dungeon/props.ts strips out afterward (dall-e models, which have no real
-// transparency option).
-export function buildPropSpritePrompt(entries: PropSpriteEntry[], transparent: boolean, atlasSize: number): string {
+// as buildCreaturePortraitPrompt. Real alpha-channel background via the provider's
+// `background: 'transparent'` param.
+export function buildPropSpritePrompt(entries: PropSpriteEntry[], atlasSize: number): string {
   const real = entries.slice(0, 36);
   const lines = real.map((e, i) => `${i + 1}. **${e.name}** — ${e.description}${shapeClause(e)}`);
   if (real.length < 36) {
     const from = real.length + 1;
     const rangeLabel = from === 36 ? '36' : `${from}-36`;
-    lines.push(`${rangeLabel}. Blank ${transparent ? 'transparent' : 'magenta'} square — this sprite is just blank. The purpose of this sprite is to keep the crop grid of the others consistent.`);
+    lines.push(`${rangeLabel}. Blank transparent square — this sprite is just blank. The purpose of this sprite is to keep the crop grid of the others consistent.`);
   }
   const tileSize = Math.round(atlasSize / 6);
 
-  const backgroundSection = transparent
-    ? `# BACKGROUND
+  const backgroundSection = `# BACKGROUND
 
-Every single sprite must have a **fully transparent background** (real alpha channel, not a solid color) — no ground plane, no shadow cast onto anything, no scenery. Just the isolated object floating on transparency, identical treatment in all 36 cells.`
-    : `# BACKGROUND
-
-Every single sprite must sit on the exact same **flat, solid, saturated magenta background** (hex approximately #FF00FF, no gradient, no texture, no vignette, no shadow falloff onto the background) — identical magenta value in all 36 cells, edge to edge, so each sprite can be cleanly chroma-keyed out later. The object itself must never contain this exact magenta color anywhere in its own materials/design.`;
+Every single sprite must have a **fully transparent background** (real alpha channel, not a solid color) — no ground plane, no shadow cast onto anything, no scenery. Just the isolated object floating on transparency, identical treatment in all 36 cells.`;
 
   return `Generate a **2D object/prop sprite atlas** for a dungeon crawler's map furniture and decor.
 
@@ -737,7 +762,7 @@ There must be:
 * NO frame, border, or line of any kind around the outer edge of the atlas — the grid lines exist ONLY between cells, never along the top, bottom, left, or right edge of the whole image
 * NO text or labels
 * NO numbering
-* NO shadow of any kind${transparent ? ' beyond a soft contact shadow directly beneath the object, offset consistently in the same direction in all 36 cells — this is what reads as height in an overhead view' : ' — not even a small contact shadow. A shadow fading into the magenta background stops being pure magenta, which breaks clean chroma-keying and leaves a visible ring around the object. The object must sit directly on the flat magenta with nothing under it'}
+* NO shadow of any kind beyond a soft contact shadow directly beneath the object, offset consistently in the same direction in all 36 cells — this is what reads as height in an overhead view
 * NO part of any object extending past its own cell's grid line into a neighboring cell — shrink the object to fit instead
 
 # PRIORITIES
@@ -748,7 +773,7 @@ There must be:
 4. Each object drawn at the proportions stated with it, so relative sizes read truthfully
 5. Instantly readable object silhouette/identity at small size
 6. Every object fits entirely within its own grid-lined cell with margin on all sides — no overflow into neighboring cells
-7. ${transparent ? 'Fully transparent background in every cell' : 'Exact same flat magenta background in every cell'}
+7. Fully transparent background in every cell
 8. Consistent art style and lighting across all 36 sprites
 9. Correct left-to-right, top-to-bottom order as listed above`;
 }
@@ -844,6 +869,11 @@ export interface StoryboardBeat {
   narration: string;
 }
 
+// Shared by the character and scenario beats prompts. Earlier versions banned ornamental language
+// outright and read as "sharp and short" — this deliberately allows some purple prose, with
+// first-hearing clarity as the hard limit.
+const STORYBOARD_NARRATION_STYLE = `Narration style — this is a story being told aloud, not a summary and not a report. Let the language breathe: sensory detail, atmosphere, a touch of the poetic where it earns its place (the smell of smoke, the weight of a silence, how the light fell). A little purple is welcome — but clarity comes first: a listener hearing each line once must follow exactly what happened. No stacked metaphors, no obscure words, no sentence that has to be read twice. Vary sentence length; let a short line land hard after a longer one. Each line should leave the viewer wanting the next — end on something unresolved: a question, a threat, a door not yet opened. The final line lands right on the edge of the adventure beginning.`;
+
 // Single condensation pass — read once, split once. Runs BEFORE buildStoryboardPrompt; its
 // "visual" fields become that prompt's per-panel breakdown, and its "narration" fields become the
 // slide captions directly, with no second independent read of the backstory. Fixes two problems
@@ -868,9 +898,9 @@ Each moment must:
 
 For each moment, produce a matched pair:
 * "visual": a concrete scene description for an image generator — subject, action, setting, mood, 1-2 sentences, no dialogue, no text-in-image
-* "narration": a first-person voiceover line spoken by ${character.name}, describing EXACTLY what's shown in that same "visual" — never narrating something the image doesn't depict. 1-3 short sentences, never a full paragraph.
+* "narration": a first-person voiceover line spoken by ${character.name}, telling the story of EXACTLY what's shown in that same "visual" — never narrating something the image doesn't depict. 2-4 sentences.
 
-Narration style — grounded storytelling, not a police report and not a poem. Write like someone who actually lived it, telling it well: concrete events, real stakes, some natural rhythm and weight to the sentences — but every line still has to sound like something a real person would actually say out loud, not a novelist reaching for effect. Avoid ornamental metaphor/simile that stands IN PLACE of the fact ("the old wood began", "bleed quietly enough", "the fog swallowed the road") — but a plain image tied directly to something actually in the scene (a locked gate, a burned house, a name on a grave) is fine and often stronger than the bare fact alone. Vary sentence length for rhythm — don't force every line into the same flat subject-verb-object shape. The events should carry the emotional weight; the wording supports them, it doesn't perform instead of them.
+${STORYBOARD_NARRATION_STYLE}
 
 Respond with ONLY a JSON array of exactly ${count} objects, no other text:
 [{ "visual": "...", "narration": "..." }, ...]`;
@@ -880,6 +910,7 @@ export function buildStoryboardPrompt(
   character: StoryboardSubject,
   appearanceDescription: string,
   beats: string[], // one "visual" description per panel, already condensed — see buildStoryboardBeatsPrompt
+  hasReference: boolean, // portrait attached as a reference image (see generateImageFromReference)
   cols: number,
   rows: number,
   atlasW: number,
@@ -893,7 +924,12 @@ export function buildStoryboardPrompt(
   // for materials: a numbered list reads as loose ordering to the model, a table reads as fixed
   // grid position.
   const panelTable = beats.map((b, i) => `Panel ${i + 1}: ${b}`).join('\n');
-  return `Create a **cinematic opening storyboard** for a tabletop RPG character, in the style of a survival-horror game's cold-open cutscene (like Resident Evil 2/3's title sequence) — a grid of moody, painterly panels that tell the character's backstory up to the start of the game.
+  // With a reference, the portrait's own style wins — a hardcoded "dark painterly" style here used to
+  // override it, so panels never matched the avatar the player actually picked.
+  const style = hasReference
+    ? `Match the attached reference portrait's art style exactly — same medium, linework, rendering technique, palette, and level of detail — in all ${count} panels. The character must be unmistakably the person in the reference portrait: same face, hair, skin, build, and signature clothing. Keep the mood cinematic with dramatic lighting, but never change the art style to get there.`
+    : `Dark, painterly, moody illustration — heavy shadow, restrained desaturated palette, dramatic single-source lighting. Same rendering technique, same level of detail, same color grade across all ${count} panels, so they read as one cohesive sequence rather than unrelated images.`;
+  return `Create a **cinematic opening storyboard** for a tabletop RPG character, in the style of a cold-open cutscene — a grid of cinematic panels that tell the character's backstory up to the start of the game.${hasReference ? ' The attached image is the character\'s portrait: use it as the reference for both their appearance and the art style.' : ''}
 
 # CHARACTER
 
@@ -919,7 +955,7 @@ Create a single storyboard atlas:
 
 # STYLE
 
-Dark, painterly, moody illustration — heavy shadow, restrained desaturated palette, dramatic single-source lighting. Same rendering technique, same level of detail, same color grade across all ${count} panels, so they read as one cohesive sequence rather than unrelated images.
+${style}
 
 # RULES
 
@@ -958,9 +994,9 @@ Each moment must:
 
 For each moment, produce a matched pair:
 * "visual": a concrete scene description for an image generator — subject, action, setting, mood, 1-2 sentences, no dialogue, no text-in-image, no protagonist figure
-* "narration": a second-person voiceover line describing EXACTLY what's shown in that same "visual" — "you" and "your", present or immediate-past tense, never narrating something the image doesn't depict. 1-3 short sentences, never a full paragraph.
+* "narration": a second-person voiceover line describing EXACTLY what's shown in that same "visual" — "you" and "your", present or immediate-past tense, never narrating something the image doesn't depict. 2-4 sentences.
 
-Narration style — grounded and dramatic, not a police report and not a poem. Concrete events, real stakes, some natural rhythm and weight — but every line still has to sound like something that could be said out loud, not a novelist reaching for effect. A plain image tied directly to something actually in the scene (a locked gate, a burning street, a name on a sign) is fine and often stronger than the bare fact alone. Vary sentence length for rhythm.
+${STORYBOARD_NARRATION_STYLE}
 
 Respond with ONLY a JSON array of exactly ${count} objects, no other text:
 [{ "visual": "...", "narration": "..." }, ...]`;

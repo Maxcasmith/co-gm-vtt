@@ -34,7 +34,8 @@
     ]
   },
   "Revivify": {
-    "resolution": "none"
+    "resolution": "none",
+    "revivesTarget": true
   },
   "Speak with Dead": {
     "resolution": "none"

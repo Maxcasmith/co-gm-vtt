@@ -198,7 +198,7 @@ export async function resolveCreatureAttack(
   let targetCharForAttack: Awaited<ReturnType<typeof listCharacters>>[number] | undefined;
 
   if (targetParticipant.isPlayer) {
-    const chars = await listCharacters(cid);
+    const chars = await listCharacters(cid, { includeDead: true });
     targetCharForAttack = chars.find(c => c.name === targetParticipant.name);
     targetAc = targetCharForAttack ? calcAC(targetCharForAttack) : 10;
   } else {

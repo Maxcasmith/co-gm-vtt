@@ -1,5 +1,4 @@
 export type StoryProvider = "claude" | "openai" | "deepseek" | "kimi" | "qwen";
-export type ImageModel = "gpt-image-1" | "gpt-image-1.5" | "gpt-image-2" | "dall-e-3" | "dall-e-2";
 
 export type ReasoningEffort = "low" | "medium" | "high" | "maximum";
 
@@ -26,7 +25,6 @@ export interface AiWorkflow {
 }
 
 export interface ImageConfig {
-  model: ImageModel;
   generateWorldMap: boolean;
   generateTilesets: boolean;
   generateStoryboard: boolean;
@@ -34,7 +32,7 @@ export interface ImageConfig {
   generatePropImages: boolean;
 }
 
-export type NarrationModel = "none" | "browser" | "tts-1" | "tts-1-hd";
+export type NarrationModel = "none" | "browser" | "gpt-4o-mini-tts";
 
 export interface NarrationConfig {
   model: NarrationModel;
@@ -55,4 +53,6 @@ export interface AppConfig {
   image: ImageConfig;
   narration: NarrationConfig;
   adminPassword: string;
+  /** How long the DM waits for more player messages on the same track before replying, so near-simultaneous posts get one response. 0 = reply immediately. */
+  dmBatchWindowSeconds: number;
 }

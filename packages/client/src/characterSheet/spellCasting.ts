@@ -1,5 +1,5 @@
 import type { ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { isWeapon, actionCostFromCastingTime, parseRangeFeet, magicInitiateKeyForSpell, resourceCurrent, invocationSpell } from "shared";
+import { isWeapon, actionCostFromCastingTime, parseRangeFeet, magicInitiateKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -82,12 +82,19 @@ function isFreeRecast(character: Character, spell: Spell): boolean {
 
 // Only level-1 slots are tracked today, so a leveled spell is castable only while that
 // pool has slots left — no higher tier exists yet to upcast into when it's empty. A Magic
-// Initiate spell with its once-per-Long-Rest charge unspent needs no slot (trySpendSpellSlot),
+// Initiate spell with its once-per-Long-Rest charge unspent needs no slot (trySpendSpellCast),
 // nor does an invocation's at-will spell (Armor of Shadows, Pact of the Chain).
 function noSlotFor(ctx: CastContext, spell: Spell): boolean {
   const miKey = magicInitiateKeyForSpell(ctx.character, spell.name);
   const miCharge = !!miKey && resourceCurrent(ctx.character, miKey) > 0;
   return spell.level >= 1 && ctx.currentSpellSlots1 <= 0 && !miCharge && !isFreeRecast(ctx.character, spell) && !invocationSpell(ctx.character, spell.name);
+}
+
+/** Why V/S/M stops this cast (Silenced, no free hand, missing material/focus), or null — the same
+ * shared check the server's trySpendSpellCast runs, gated the same way: level-1, slot-spending
+ * casts only (a free recast never reaches it). */
+export function componentBlockReason(ctx: CastContext, spell: Spell): string | null {
+  return spell.level === 1 && !isFreeRecast(ctx.character, spell) ? spellComponentBlocker(ctx.character, spell) : null;
 }
 
 export function castBlocked(ctx: CastContext, spell: Spell): boolean {
@@ -99,6 +106,7 @@ export function castBlocked(ctx: CastContext, spell: Spell): boolean {
   return (
     (!explorationCast && (!ctx.combatActive || !ctx.isMyTurn || !ctx.resources[spellActionCost(spell)])) ||
     noSlotFor(ctx, spell) ||
+    !!componentBlockReason(ctx, spell) ||
     (isBundledSmite(spell) && (!mainHandWeaponOf(ctx.character) || !ctx.resources.action))
   );
 }

@@ -6,7 +6,7 @@ import { logError } from '../logger.ts';
 import type { JoinContext } from './context.ts';
 
 async function rosterNames(cid: string): Promise<string[]> {
-  return (await listCharacters(cid)).map(c => c.name);
+  return (await listCharacters(cid, { includeDead: true })).map(c => c.name);
 }
 
 export function registerGroupHandlers(ctx: JoinContext): void {

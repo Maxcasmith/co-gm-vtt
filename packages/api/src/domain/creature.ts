@@ -1,4 +1,4 @@
-import { statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type ActiveCondition, type EnemyRole, type EnemyAction } from 'shared';
+import { statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction } from 'shared';
 
 /**
  * LLM-authored stat blocks (dungeon manifest, world entities) sometimes come back with attacks[]
@@ -37,6 +37,10 @@ export class Creature {
   lastDamagedRound: number;
   appearance: string | undefined;
   portraitSrc: string | undefined;
+  // Catalogue identity (see dungeon/creatureCatalogue.ts) — carried through so a block that round-trips
+  // through a Creature (encounter save, nemesis creation) keeps its size and template link.
+  size: CreatureSize | undefined;
+  templateKey: string | undefined;
 
   constructor(data: EnemyStatBlock) {
     this.id = data.id;
@@ -67,6 +71,8 @@ export class Creature {
     this.lastDamagedRound = 0;
     this.appearance = data.appearance;
     this.portraitSrc = data.portraitSrc;
+    this.size = data.size;
+    this.templateKey = data.templateKey;
   }
 
   static from(data: EnemyStatBlock): Creature {
@@ -110,6 +116,8 @@ export class Creature {
       actions: this.actions,
       ...(this.appearance !== undefined ? { appearance: this.appearance } : {}),
       ...(this.portraitSrc !== undefined ? { portraitSrc: this.portraitSrc } : {}),
+      ...(this.size !== undefined ? { size: this.size } : {}),
+      ...(this.templateKey !== undefined ? { templateKey: this.templateKey } : {}),
     };
   }
 }

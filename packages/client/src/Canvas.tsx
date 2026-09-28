@@ -440,8 +440,8 @@ export default function Canvas({ player, characterId, character, connected, show
           return;
         }
 
-        // Discrete multi-target casts (Magic Missile darts, Bless/Aid allies, Jim's Magic
-        // Missile's darts, Spellfire Flare's blasts) — accumulate one click per target until
+        // Discrete multi-target casts (Magic Missile darts, Bless/Aid allies, Spellfire
+        // Flare's blasts) — accumulate one click per target until
         // spellTargetCount's max is reached, then fire once with the whole batch; below max, stay
         // in targeting mode for the next click. Shared by both the enemy and ally click loops below,
         // and by both resolution shapes: attack-roll spells route to combat:spell:attack (one roll

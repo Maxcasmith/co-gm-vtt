@@ -14,7 +14,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  animation: storyboard-ken-burns 12s ease-out forwards, storyboard-fade-in 0.6s ease-out;
+  animation: storyboard-ken-burns 16s ease-out forwards, storyboard-fade-in 0.6s ease-out;
 }
 
 /* Duration must track SLIDE_DURATION_MS in StoryboardOverlay.tsx — the slide's own React `key`
@@ -45,6 +45,32 @@
 
 .storyboard-curtain--lifted {
   opacity: 0;
+}
+
+/* Chapter card before each character's slides — sits above the (opaque) curtain. 7s total: 1s
+   fade in, 5s hold, 1s fade out. StoryboardOverlay clears it on animationend, so this keyframe
+   timing IS the card's duration — no matching JS constant. */
+.storyboard-title-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-size: clamp(28px, 5vw, 56px);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--text, #ddd0bb);
+  opacity: 0;
+  animation: storyboard-title-card 7s ease-in-out forwards;
+}
+
+@keyframes storyboard-title-card {
+  0%    { opacity: 0; }
+  14.3% { opacity: 1; }
+  85.7% { opacity: 1; }
+  100%  { opacity: 0; }
 }
 
 /* Stacked after the curtain in the DOM (see StoryboardOverlay.tsx), so it stays visible/clickable
@@ -79,7 +105,7 @@
   bottom: 48px;
   left: 50%;
   transform: translateX(-50%);
-  max-width: min(70vw, 760px);
+  max-width: min(80vw, 900px);
   margin: 0;
   padding: 14px 28px;
   font-family: 'Crimson Pro', serif;

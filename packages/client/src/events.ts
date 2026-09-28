@@ -96,6 +96,7 @@ export interface ConsumableLockpickPayload { characterId: string; characterName:
 export interface ConsumableTrapDisarmPayload { characterId: string; characterName: string }
 export interface ConsumableHealResultPayload { characterId: string; characterName: string; healAmount: number; currentHp: number; maxHp: number }
 export interface EquipmentUpdatePayload { characterId: string; slot: 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand'; itemId: string | null }
+export interface InventoryMovePayload { characterId: string; itemId: string; toContainerId: string | null }
 export interface TacticsUpdatePayload { characterId: string; tactics: Manoeuvre[]; aiControlled: boolean }
 export interface GoalSavePayload { characterId: string; id?: string; tier: GoalTier; description: string }
 export interface GoalDeletePayload { characterId: string; id: string }
@@ -288,6 +289,7 @@ export interface VTTEventMap {
   'vtt:consumable:trapdisarm':  ConsumableTrapDisarmPayload;
   'vtt:consumable:heal:result': ConsumableHealResultPayload;
   'vtt:equipment:update':       EquipmentUpdatePayload;
+  'vtt:inventory:move':         InventoryMovePayload;
   'vtt:tactics:update':         TacticsUpdatePayload;
   'vtt:goal:save':              GoalSavePayload;
   'vtt:goal:delete':            GoalDeletePayload;

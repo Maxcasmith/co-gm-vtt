@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { CompendiumMeta, SavedAdventureMeta, WorldConcept } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
-import { CreateRail } from '../components/CreateRail/CreateRail.tsx';
+import { Journey } from '../components/Journey/Journey.tsx';
 import ChooseSourceStep, { type Choice } from './ChooseSourceStep.tsx';
 import PromptsStep from './PromptsStep.tsx';
 import ConceptsStep from './ConceptsStep.tsx';
@@ -10,7 +10,6 @@ import NameStep from './NameStep.tsx';
 import GeneratingStep from './GeneratingStep.tsx';
 import { passwordsMismatch } from './passwordUtils.ts';
 import '../app.css';
-import '../styles/create-campaign.css';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -62,7 +61,6 @@ export default function CreateCampaignPage() {
   const [done, setDone] = useState(false);
   const [campaignId, setCampaignId] = useState('');
   const [error, setError] = useState('');
-  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   async function generateConcepts(force = false) {
     if (!tags.length) return;
@@ -280,13 +278,6 @@ export default function CreateCampaignPage() {
     }
   }
 
-  function handleBack() {
-    if (step === 'prompts') setStep('choose');
-    else if (step === 'concepts') setStep('prompts');
-    else if (step === 'title') setStep(campaignType === 'campaign' ? 'concepts' : 'prompts');
-    else if (step === 'name') setStep('choose');
-  }
-
   const nextDisabled = {
     choose: choice === null,
     prompts: tags.length === 0 || loadingConcepts,
@@ -319,146 +310,118 @@ export default function CreateCampaignPage() {
   const visibleRailSteps = railSteps.slice(0, railIndex + 1);
 
   return (
-    <div className="create-page">
-      <CreateRail
-        wordmark="Untitled AI VTT"
-        steps={visibleRailSteps.map(s => ({ key: s, label: titleFor(s) }))}
-        currentIndex={railIndex}
-      />
+    <Journey
+      wordmark="Untitled AI VTT"
+      steps={visibleRailSteps.map(s => ({ key: s, label: titleFor(s) }))}
+      step={step}
+      onStepChange={setStep}
+      exitHref="/"
+      cancelTitle="Cancel campaign creation?"
+      // Locked once generation starts — backing out can't undo a campaign that's already being created.
+      locked={step === 'generating'}
+      actions={step === 'generating' ? (
+        done ? (
+          <Button navigate={`/${campaignId}/lobby`}>Enter the Lobby</Button>
+        ) : error ? (
+          <Button navigate="/create">Back to Create</Button>
+        ) : (
+          <Button disabled>Generating…</Button>
+        )
+      ) : (
+        <Button onClick={() => void handleNext()} disabled={nextDisabled}>
+          {loadingConcepts ? 'Generating…' : 'Next'}
+        </Button>
+      )}
+    >
+      {step === 'choose' && (
+        <ChooseSourceStep
+          title={titleFor('choose')}
+          selected={choice}
+          onChoose={handleChoose}
+        />
+      )}
 
-      <div className="create-page-main">
-        <div className="create-page-atmosphere" aria-hidden="true" />
-        <div className="create-page-body">
-          {step === 'choose' && (
-          <ChooseSourceStep
-            title={titleFor('choose')}
-            selected={choice}
-            onChoose={handleChoose}
-          />
-        )}
+      {step === 'prompts' && (
+        <PromptsStep
+          title={titleFor('prompts')}
+          campaignType={campaignType}
+          tags={tags}
+          onTagsChange={setTags}
+          partySize={partySize}
+          onPartySizeChange={setPartySize}
+        />
+      )}
 
-        {step === 'prompts' && (
-          <PromptsStep
-            title={titleFor('prompts')}
-            campaignType={campaignType}
-            tags={tags}
-            onTagsChange={setTags}
-            partySize={partySize}
-            onPartySizeChange={setPartySize}
-          />
-        )}
+      {step === 'concepts' && (
+        <ConceptsStep
+          title={titleFor('concepts')}
+          concepts={concepts}
+          selectedConcept={selectedConcept}
+          onSelect={setSelectedConcept}
+          onRefresh={refreshConcepts}
+          loading={loadingConcepts}
+        />
+      )}
 
-        {step === 'concepts' && (
-          <ConceptsStep
-            title={titleFor('concepts')}
-            concepts={concepts}
-            selectedConcept={selectedConcept}
-            onSelect={setSelectedConcept}
-            onRefresh={refreshConcepts}
-            loading={loadingConcepts}
-          />
-        )}
+      {step === 'title' && (
+        <TitleStep
+          title={titleFor('title')}
+          campaignType={campaignType}
+          campaignName={campaignName}
+          onCampaignNameChange={setCampaignName}
+          password={password}
+          onPasswordChange={setPassword}
+          confirmPassword={confirmPassword}
+          onConfirmPasswordChange={setConfirmPassword}
+          onSubmit={() => void handleNext()}
+        />
+      )}
 
-        {step === 'title' && (
-          <TitleStep
-            title={titleFor('title')}
-            campaignType={campaignType}
-            campaignName={campaignName}
-            onCampaignNameChange={setCampaignName}
-            password={password}
-            onPasswordChange={setPassword}
-            confirmPassword={confirmPassword}
-            onConfirmPasswordChange={setConfirmPassword}
-            onSubmit={() => void handleNext()}
-          />
-        )}
+      {step === 'name' && source === 'module' && selectedModule && (
+        <NameStep
+          title={titleFor('name')}
+          sourceType="module"
+          entityCount={selectedModule.entityCount}
+          campaignName={campaignName}
+          onCampaignNameChange={setCampaignName}
+          placeholder={selectedModule.name}
+          password={password}
+          onPasswordChange={setPassword}
+          confirmPassword={confirmPassword}
+          onConfirmPasswordChange={setConfirmPassword}
+          onSubmit={() => void handleNext()}
+        />
+      )}
 
-        {step === 'name' && source === 'module' && selectedModule && (
-          <NameStep
-            title={titleFor('name')}
-            sourceType="module"
-            entityCount={selectedModule.entityCount}
-            campaignName={campaignName}
-            onCampaignNameChange={setCampaignName}
-            placeholder={selectedModule.name}
-            password={password}
-            onPasswordChange={setPassword}
-            confirmPassword={confirmPassword}
-            onConfirmPasswordChange={setConfirmPassword}
-            onSubmit={() => void handleNext()}
-          />
-        )}
+      {step === 'name' && source === 'adventure' && selectedAdventure && (
+        <NameStep
+          title={titleFor('name')}
+          sourceType={selectedAdventure.sourceType}
+          scenarioSynopsis={selectedAdventure.scenarioSynopsis}
+          partySize={selectedAdventure.partySize}
+          theme={selectedAdventure.theme}
+          entityCount={selectedAdventure.entityCount}
+          campaignName={campaignName}
+          onCampaignNameChange={setCampaignName}
+          placeholder={selectedAdventure.name}
+          password={password}
+          onPasswordChange={setPassword}
+          confirmPassword={confirmPassword}
+          onConfirmPasswordChange={setConfirmPassword}
+          onSubmit={() => void handleNext()}
+        />
+      )}
 
-        {step === 'name' && source === 'adventure' && selectedAdventure && (
-          <NameStep
-            title={titleFor('name')}
-            sourceType={selectedAdventure.sourceType}
-            scenarioSynopsis={selectedAdventure.scenarioSynopsis}
-            partySize={selectedAdventure.partySize}
-            theme={selectedAdventure.theme}
-            entityCount={selectedAdventure.entityCount}
-            campaignName={campaignName}
-            onCampaignNameChange={setCampaignName}
-            placeholder={selectedAdventure.name}
-            password={password}
-            onPasswordChange={setPassword}
-            confirmPassword={confirmPassword}
-            onConfirmPasswordChange={setConfirmPassword}
-            onSubmit={() => void handleNext()}
-          />
-        )}
-
-        {step === 'generating' && (
-          <GeneratingStep
-            title={titleFor('generating')}
-            done={done}
-            error={error}
-            progressLines={progressLines}
-            rawOutput={rawOutput}
-            campaignId={campaignId}
-          />
-        )}
-        </div>
-
-        <footer className="create-page-footer">
-          <Button variant="outline" color="danger" onClick={() => setShowCancelConfirm(true)}>Cancel</Button>
-          <div className="create-page-footer-actions">
-            {step !== 'generating' && (
-              <Button variant="outline" color="secondary" onClick={handleBack} disabled={step === 'choose'}>Back</Button>
-            )}
-            {step === 'generating' ? (
-              done ? (
-                <Button navigate={`/${campaignId}/lobby`}>Enter the Lobby</Button>
-              ) : error ? (
-                <Button navigate="/create">Back to Create</Button>
-              ) : (
-                <Button disabled>Generating…</Button>
-              )
-            ) : (
-              <Button onClick={() => void handleNext()} disabled={nextDisabled}>
-                {loadingConcepts ? 'Generating…' : 'Next'}
-              </Button>
-            )}
-          </div>
-        </footer>
-
-        {showCancelConfirm && (
-          <div className="modal-overlay" onClick={() => setShowCancelConfirm(false)}>
-            <dialog className="modal campaign-modal" open onClick={e => e.stopPropagation()}>
-              <div className="modal-header">
-                <h2 className="modal-title">Cancel campaign creation?</h2>
-                <p className="modal-hint">Your progress on this page will be lost.</p>
-              </div>
-              <div className="modal-actions">
-                <Button variant="outline" color="secondary" onClick={() => setShowCancelConfirm(false)}>
-                  Keep Going
-                </Button>
-                <Button variant="outline" color="danger" navigate="/">Discard</Button>
-              </div>
-            </dialog>
-          </div>
-        )}
-      </div>
-    </div>
+      {step === 'generating' && (
+        <GeneratingStep
+          title={titleFor('generating')}
+          done={done}
+          error={error}
+          progressLines={progressLines}
+          rawOutput={rawOutput}
+          campaignId={campaignId}
+        />
+      )}
+    </Journey>
   );
 }

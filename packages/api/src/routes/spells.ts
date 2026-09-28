@@ -100,7 +100,7 @@ function loadSpells(): Spell[] {
 }
 
 // Load once at startup
-const ALL_SPELLS = loadSpells();
+export const ALL_SPELLS = loadSpells();
 
 /**
  * Case-insensitive lookup against the startup-loaded catalogue. Used by combat to resolve the

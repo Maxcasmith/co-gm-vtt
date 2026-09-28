@@ -1,7 +1,8 @@
 import path from 'path';
 import type { Dungeon } from 'shared';
 import { slugifyTheme } from 'shared';
-import { CAMPAIGNS_DIR, TILESETS_DIR, CREATURES_DIR, PROPS_DIR, getWorldMeta, loadDungeons } from './storage.ts';
+import { CAMPAIGNS_DIR, TILESETS_DIR, PROPS_DIR, getWorldMeta, loadDungeons } from './storage.ts';
+import { creatureStorageKey, deleteCreatureResource } from './dungeon/creatureCatalogue.ts';
 import { getTextStore, getMediaStore } from './storage/index.ts';
 import { SAVED_ADVENTURES_DIR, listSavedAdventures } from './adventures/storage.ts';
 import { logError } from './logger.ts';
@@ -19,15 +20,15 @@ export interface ResourceSlugs {
    * Counted as usage so a borrowed tileset survives its original dungeon being deleted, never
    * deleted on this dungeon's behalf. */
   borrowedTilesetSlugs: string[];
+  /** Creature storage keys (see dungeon/creatureCatalogue.ts's creatureStorageKey) — a catalogue
+   * template's "<setting>/<tone>/<type>/<size>/<slug>". Nemesis portraits live in (and die with) their
+   * campaign, so they're never collected here. */
   creatureSlugs: string[];
   propSlugs: string[];
 }
 
-// Same slug math as dungeon/creaturePortraits.ts's portraitSlug, a plain slugifyTheme(name) wrapper,
-// so calling it directly here avoids exporting that internal helper just for this cross-cutting scan.
-//
-// Props are the exception: their sprites live under a setting/tone bucket now (see
-// dungeon/propCatalogue.ts), so the name alone no longer identifies a file. The key is taken from
+// Creatures and props both live under genre buckets (see dungeon/creatureCatalogue.ts and
+// dungeon/propCatalogue.ts), so an entity's name alone no longer identifies a file. The key is taken from
 // spriteSrc — which already encodes the full path the sprite was written to — rather than
 // reconstructed from the entity's genre, which the dungeon doesn't carry. Legacy entities from
 // before bucketing yield a bare slug, which is still exactly their folder name.
@@ -39,7 +40,7 @@ export function collectResourceSlugs(dungeon: Dungeon): ResourceSlugs {
   const creatureSlugs = new Set<string>();
   const propSlugs = new Set<string>();
   for (const e of dungeon.entities) {
-    if (e.type === 'creature' && e.statBlock) creatureSlugs.add(slugifyTheme(e.statBlock.name));
+    if (e.type === 'creature' && e.statBlock?.portraitSrc?.startsWith('/api/creatures/')) creatureSlugs.add(creatureStorageKey(e.statBlock.portraitSrc));
     else if (e.type === 'object' && e.spriteSrc && !e.followsId) propSlugs.add(propStorageKey(e.spriteSrc));
   }
   const tilesetSlug = dungeon.tilesetSlug ?? (dungeon.theme ? slugifyTheme(dungeon.theme) : undefined);
@@ -143,10 +144,7 @@ export async function deleteUnusedResources(dungeon: Dungeon, requested: Resourc
     for (const slug of slugs.creatureSlugs) {
       const usage = await findCreatureUsage(slug, owner);
       if (usage.length) messages.push(`Creature "${slug}" kept — still used in ${describeUsage(usage)}.`);
-      else {
-        const dir = path.join(CREATURES_DIR, slug);
-        await Promise.all([getTextStore().deletePrefix(dir), getMediaStore().deletePrefix(dir)]);
-      }
+      else await deleteCreatureResource(slug);
     }
   }
 

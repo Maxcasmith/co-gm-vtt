@@ -1,0 +1,186 @@
+/* Memorial — a crypt wall of carved slate, lit by one candle. Inscriptions are "cut" into the stone:
+   dark shadow above the letter, a chisel-light edge below. */
+:root {
+  --memorial-slate:       #17181c;
+  --memorial-stone:       #26272d;
+  --memorial-stone-edge:  #34353c;
+  --memorial-cut:         #08080a;
+  --memorial-bone:        #cdbf9f;
+  --memorial-candle:      #d9a441;
+}
+
+.memorial {
+  position: relative;
+  min-height: 100vh;
+  padding: 72px 24px 96px;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 118px, rgba(0, 0, 0, 0.35) 118px 120px),
+    var(--memorial-slate);
+  color: var(--memorial-bone);
+  font-family: 'Crimson Pro', Georgia, serif;
+  overflow-x: hidden;
+}
+
+/* The one moving thing on the page: a low candle glow breathing at the foot of the header. */
+.memorial-candlelight {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 900px;
+  height: 560px;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse at 50% 40%, rgba(217, 164, 65, 0.16), transparent 65%);
+  pointer-events: none;
+  animation: memorial-flicker 5s ease-in-out infinite;
+}
+
+@keyframes memorial-flicker {
+  0%, 100% { opacity: 0.85; }
+  40%      { opacity: 1; }
+  55%      { opacity: 0.7; }
+  70%      { opacity: 0.95; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memorial-candlelight { animation: none; }
+}
+
+.memorial-back {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+}
+
+.memorial-header {
+  position: relative;
+  max-width: 640px;
+  margin: 0 auto 56px;
+  text-align: center;
+}
+
+.memorial-title {
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: clamp(2.6rem, 7vw, 4.4rem);
+  letter-spacing: 0.08em;
+  color: var(--memorial-bone);
+  text-shadow: 0 -2px 1px var(--memorial-cut), 0 1px 0 rgba(255, 240, 210, 0.12), 0 0 32px rgba(217, 164, 65, 0.25);
+}
+
+.memorial-dedication {
+  margin: 12px 0 0;
+  font-style: italic;
+  font-size: 1.2rem;
+  line-height: 1.6;
+  opacity: 0.75;
+}
+
+.memorial-empty {
+  text-align: center;
+  font-style: italic;
+  opacity: 0.6;
+}
+
+.memorial-wall {
+  position: relative;
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  max-width: 1120px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 40px 28px;
+}
+
+/* Each hero is a round-topped headstone. */
+.memorial-stone {
+  padding: 28px 24px 24px;
+  border-radius: 140px 140px 6px 6px;
+  background: linear-gradient(180deg, var(--memorial-stone-edge), var(--memorial-stone) 30%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.05), inset 0 -10px 24px rgba(0, 0, 0, 0.45), 0 18px 30px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+.memorial-niche {
+  width: 132px;
+  height: 160px;
+  margin: 0 auto 18px;
+  border-radius: 66px 66px 4px 4px;
+  overflow: hidden;
+  background: var(--memorial-cut);
+  box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.memorial-niche img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(1) sepia(0.35) contrast(1.05) brightness(0.8);
+}
+
+.memorial-initial {
+  font-family: 'Cinzel', serif;
+  font-size: 3rem;
+  opacity: 0.5;
+}
+
+.memorial-name {
+  margin: 0 0 6px;
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 1.5rem;
+  letter-spacing: 0.06em;
+  color: var(--memorial-bone);
+  text-shadow: 0 -1px 0 var(--memorial-cut), 0 1px 0 rgba(255, 240, 210, 0.1);
+}
+
+.memorial-lineage {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.45;
+  opacity: 0.8;
+}
+
+.memorial-epitaph {
+  margin: 18px 0;
+  padding: 14px 0;
+  border-block: 1px solid var(--memorial-cut);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  font-style: italic;
+  line-height: 1.6;
+}
+
+.memorial-epitaph p { margin: 0; }
+
+.memorial-epitaph strong {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--memorial-candle);
+}
+
+.memorial-tallies {
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+
+.memorial-tallies dt {
+  font-size: 0.85rem;
+  opacity: 0.6;
+}
+
+.memorial-tallies dd {
+  margin: 2px 0 0;
+  font-family: 'Cinzel', serif;
+  font-size: 1.3rem;
+}
+
+@media (max-width: 480px) {
+  .memorial { padding: 72px 16px 64px; }
+  .memorial-tallies { gap: 14px; }
+}

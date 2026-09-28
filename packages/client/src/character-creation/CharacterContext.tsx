@@ -56,7 +56,6 @@ export interface ConceptSuggestions {
 
 interface CharacterContextValue extends CharacterDraft {
   set: <K extends keyof CharacterDraft>(key: K, value: CharacterDraft[K]) => void;
-  isDirty: boolean;
   toStats: () => CharacterStats;
   activeStats: number[];
   attributesComplete: boolean;
@@ -103,8 +102,6 @@ export function CharacterProvider({ children, id, initialAttributeMethod }: { ch
     setDraft(d => ({ ...d, [key]: value }));
   }
 
-  const isDirty = draft.name !== '' || draft.rolled || draft.portraitBase64 !== '';
-
   const activeStats =
     draft.attributeMethod === 'pointBuy' ? draft.pointBuyStats
     : draft.attributeMethod === 'standardArray' ? draft.standardArrayStats
@@ -123,7 +120,7 @@ export function CharacterProvider({ children, id, initialAttributeMethod }: { ch
   }
 
   return (
-    <CharacterContext.Provider value={{ ...draft, set, isDirty, toStats, activeStats, attributesComplete }}>
+    <CharacterContext.Provider value={{ ...draft, set, toStats, activeStats, attributesComplete }}>
       {children}
     </CharacterContext.Provider>
   );

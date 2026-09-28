@@ -135,6 +135,9 @@ last_updated: <YYYY-MM-DD>
   }
 }
 
+// dispatchDMResponse batches near-simultaneous player lines into one turn (session.ts).
+const MULTI_PLAYER_TURN = `- Several players acting in the same turn (their lines arrive together, before your reply): resolve every one of them in this single response, addressing each by name ("Gabriel, the lock clicks open. Bjorn, the stairs creak under you.") — the sentence limit applies per player. Never answer only the last speaker.`;
+
 // Body of the open-world VDM narration prompt (decision tree, narrative style, structured tags).
 // Dungeon play no longer routes through here at all — buildDungeonNarrationPrompt is a separate,
 // closed-world prompt, so this one's "improvise consistently when you don't know" stance and its
@@ -213,7 +216,8 @@ When all enemies are defeated, flee, or the situation resolves without a fight: 
 These tokens are stripped before players see them — include them alongside your normal narration.
 
 ## Narrative style
-- HARD LIMIT: 2 sentences per response. No exceptions. A third sentence is a failure.
+- HARD LIMIT: 2 sentences per response. No exceptions beyond the per-player allowance below. A third sentence is a failure.
+${MULTI_PLAYER_TURN}
 - Scene-opening narration (first message of a scene or location): up to 3 sentences maximum.
 - Physical descriptions: concrete objects and facts ONLY. NO metaphors, NO emotional atmosphere, NO abstract qualities. "Three mismatched tables, a bar along the left wall, a jukebox by the door" — not "the air reeks of broken dreams." Atmosphere is shown through facts: ten empty mugs on one table tells you more than any adjective.
 - Never use phrases like "the weight of", "the air is thick with", "echoes of", "shadows of", or any variant. These are banned.
@@ -339,6 +343,8 @@ Format: [[DUNGEON_EXIT]]
 
 Only emit it for an unambiguous, explicit exit ("we leave the dungeon", "we head back outside", "we return to town"). Do NOT emit it for movement within the same dungeon, a temporary retreat to a previous room, or any action that isn't clearly leaving the whole location.
 
+${REVIVIFY_TAG_DOC}
+
 ## Roll request tags
 When the situation calls for a player to make a skill check or saving throw, embed a tag in your response so the system can surface an inline roll button for them. Do not ask them to open their character sheet — the button handles it.
 
@@ -390,6 +396,10 @@ Always emit exactly one [[CLOCK:N]] per response. Place it anywhere in the respo
 - If you don't know something about the world, improvise consistently — don't contradict what's been established.
 - Do not summarise what just happened. React and move forward.`;
 }
+
+// Shared by the open-world and dungeon narrators — the only out-of-combat way to cast Revivify.
+const REVIVIFY_TAG_DOC = `## Revivify tag
+A player definitively casts Revivify on a party member who died this session (the log shows "<name> has perished.")? Emit [[REVIVIFY:CasterName|TargetName]] alongside your narration. This is NOT judged by you — the system checks the target can still be saved (a whole group's fall can't be undone), that the caster carries a Diamond (consumed) and a spell slot, and posts the result to chat. Narrate only the attempt, never whether it worked. It replaces CAST_SPELL for this spell — never emit both. In combat, don't tag it — the combat UI casts it.`;
 
 const OPEN_WORLD_COMBAT = `When combat is about to begin or breaks out (enemies attack, an ambush is sprung, a fight starts): you MUST include [[COMBAT_INIT:combatant1,combatant2]] in your response, listing the exact hostile(s) your narration just established (species/role, e.g. "the armored knight" or "2 dockside thugs") — the combat system generates stat blocks from this list, so it must match what you narrated, not something new. This is a system requirement, not optional.`;
 
@@ -502,6 +512,7 @@ When all enemies are defeated, flee, or the fight resolves without one: include 
 
 ## Style — matter of fact, not prose
 - HARD LIMIT: 2 sentences per response. A third is a failure.
+${MULTI_PLAYER_TURN}
 - Concrete objects and facts ONLY. No metaphors, no emotional atmosphere, no abstract qualities. No "the weight of", "the air is thick with", "echoes of", "shadows of", or any variant.
 - Second person, present tense.
 - Never end on a question or a list of options. Describe what's perceived and stop — the players decide what to do.
@@ -522,6 +533,8 @@ Coins are NEVER an item tag — use the currency tags below instead, even for a 
 ## Currency tags
 [[CURRENCY_ADD:PlayerName:amount:denomination]] on a definitive coin/currency pickup, [[CURRENCY_REMOVE:PlayerName:amount:denomination]] on a definitive spend/loss. denomination MUST be exactly one of: platinum, gold, electrum, silver, bronze — these are the only five buckets the system tracks, no others are recognized and the tag is silently dropped if you use anything else. Example: the party finds a few silver coins in a chest → [[CURRENCY_ADD:Hades:3:silver]] alongside your narration.
 In a non-fantasy setting (dollars, credits, or any currency that isn't literal coinage), narrate it in-fiction as whatever fits — dollars, credits, whatever the world calls it — but the tag itself still MUST use "gold" as the denomination (the system's general-purpose currency bucket). [[CURRENCY_ADD:Lee Kendy:80:gold]] is correct even when your narration says "80 dollars"; [[CURRENCY_ADD:Lee Kendy:80:dollars]] is not a valid denomination and will be silently dropped, so it never reaches the player's sheet.
+
+${REVIVIFY_TAG_DOC}
 
 ## Spellcasting tags
 [[CAST_SPELL:PlayerName:Spell Name]] whenever a player definitively casts a spell that costs a resource (not a cantrip) outside combat — e.g. forcing a door with Thunderwave, lighting something with Fire Bolt is a cantrip and does NOT need this tag. Only on the actual cast, never on a player asking what a spell does. The system checks and deducts a spell slot server-side; if none remain, it will tell the player directly rather than through your narration — you don't need to track slot counts yourself.

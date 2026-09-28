@@ -1,6 +1,6 @@
 import path from 'path';
 import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor } from 'shared';
-import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, appendChatLog, appendNote } from './storage.ts';
+import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, appendChatLog, appendNote, listCharacters, updateCharacter } from './storage.ts';
 import { getTextStore } from './storage/index.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { buildRecapPrompt, buildDungeonRecapPrompt } from './session-processor/prompts.ts';
@@ -8,7 +8,8 @@ import { processSession, getDMResponse, getDungeonNarrationResponse } from './se
 import { describeDungeonState, describeDungeonGroundTruth, describeCombatLocation } from './dungeon/index.ts';
 import { processVdmResponse, repairMissedPickup } from './tag-processor.ts';
 import { logError } from './logger.ts';
-import { io, campaignRoom, sessionState, dungeonsIn, dungeonOf, connected, dmQueue, fightOf, toFight, type Audience } from './state.ts';
+import { io, campaignRoom, sessionState, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, type Audience } from './state.ts';
+import { batchWindow } from './utils/batchWindow.ts';
 import { endCombat } from './combat/runtime/lifecycle.ts';
 import { applyEffects } from './effects.ts';
 import { dungeonEvents } from './dungeon/events.ts';
@@ -21,10 +22,21 @@ export function queueDMResponse(key: string, fn: () => Promise<void>): void {
   dmQueue.set(key, prev.then(fn).catch(err => logError('index:queueDMResponse', err)));
 }
 
+/** The HUD roster (living + this session's dead) and which of them wear a skull — to `to`, or the whole campaign. */
+export async function broadcastRoster(cid: string, to: Audience = io.to(campaignRoom(cid))): Promise<void> {
+  const chars = await listCharacters(cid, { includeDead: true });
+  to.emit('players:characters', Object.fromEntries(chars.map(c => [c.name, c.id])));
+  to.emit('party:dead', chars.filter(c => c.deathState).map(c => c.name));
+}
+
 export function endSession(cid: string): void {
   if (!sessionState.get(cid)) return;
   sessionState.set(cid, false);
   io.to(campaignRoom(cid)).emit('session:state', false);
+  // This session's dead are buried — off the roster for good (CLAUDE-README "Character death").
+  void listCharacters(cid, { includeDead: true })
+    .then(chars => Promise.all(chars.filter(c => c.deathState).map(c => updateCharacter(cid, c.id, x => ({ ...x, deathState: 'buried' })))))
+    .then(() => broadcastRoster(cid));
   // Positions live on each dungeon already — just flush every loaded map.
   for (const dungeon of dungeonsIn(cid)) void saveDungeon(cid, dungeon);
   void readManifest(cid).then(manifest => {
@@ -203,33 +215,59 @@ const CHECK_ASK_RE = /\b(check|roll)\b/i;
 // A player who names a skill and asks to check/roll it should always get a [[REQUEST_CHECK]]
 // button — but that's a prompt instruction, not a guarantee, and it's been observed skipped
 // (a player asked to "insight check" someone and got narrated tells with no roll offered).
-// Backstop: if the DM's own tags produced no check/save request for this player this turn,
-// and their triggering message names a skill alongside check/roll wording, synthesize the
-// request directly. No second LLM pass needed — a CheckRequest is just {player, skill, type},
-// nothing here requires anything an LLM would need to invent.
-export function detectMissedSkillCheck(recentLog: ChatPayload[], existing: CheckRequest[]): CheckRequest | undefined {
-  const last = [...recentLog].reverse().find(m =>
-    m.senderName !== 'System' && m.senderName !== 'Combat' && m.senderName !== 'Virtual DM' && !m.senderName.endsWith('(Virtual DM)')
-  );
-  if (!last || !CHECK_ASK_RE.test(last.text)) return undefined;
+// Backstop: if the DM's own tags produced no check/save request for a player this turn, and
+// their message names a skill alongside check/roll wording, synthesize the request directly.
+// A turn can batch several players' lines (dispatchDMResponse's window), so every player line
+// since the DM last spoke is considered, not just the final one. No second LLM pass needed — a
+// CheckRequest is just {player, skill, type}, nothing an LLM would need to invent.
+export function detectMissedSkillCheck(recentLog: ChatPayload[], existing: CheckRequest[]): CheckRequest[] {
+  const isDm = (m: ChatPayload) => m.senderName === 'Virtual DM' || m.senderName.endsWith('(Virtual DM)');
+  const sinceDm = recentLog.slice(recentLog.findLastIndex(isDm) + 1)
+    .filter(m => m.senderName !== 'System' && m.senderName !== 'Combat');
 
-  const lower = last.text.toLowerCase();
-  const skill = Object.keys(SKILL_ABILITY).find(s => new RegExp(`\\b${s.toLowerCase().replace(/ /g, '\\s+')}\\b`, 'i').test(lower));
-  if (!skill || existing.some(c => c.player === last.senderName && c.skill === skill)) return undefined;
-
-  return { player: last.senderName, skill, type: 'check' };
+  const found: CheckRequest[] = [];
+  for (const m of sinceDm) {
+    if (!CHECK_ASK_RE.test(m.text)) continue;
+    const lower = m.text.toLowerCase();
+    const skill = Object.keys(SKILL_ABILITY).find(s => new RegExp(`\\b${s.toLowerCase().replace(/ /g, '\\s+')}\\b`, 'i').test(lower));
+    if (!skill || [...existing, ...found].some(c => c.player === m.senderName && c.skill === skill)) continue;
+    found.push({ player: m.senderName, skill, type: 'check' });
+  }
+  return found;
 }
 
 /** `audience` — who the DM is answering (see ChatAudience): while the party is split, only their
  * track(s) see the reply, and the DM only sees the chat those tracks saw. */
 export function dispatchDMResponse(cid: string, audience: ChatAudience, combatEndedNear?: { gx: number; gy: number }[]): void {
   if (!sessionState.get(cid)) return;
-  void audienceTracks(cid, audience).then(async tracks => dispatchToTracks(cid, audience, tracks, await toTracks(cid, tracks), combatEndedNear));
+  void audienceTracks(cid, audience).then(async tracks => {
+    const to = await toTracks(cid, tracks);
+    // A combat-victory aftermath is its own turn — nothing to wait for.
+    if (combatEndedNear) return dispatchToTracks(cid, audience, tracks, to, combatEndedNear);
+
+    // Players on the same track posting within the window get one reply covering all of them
+    // (buildChatMessages merges their consecutive lines into one turn). Sliding window, capped at
+    // 3× so a busy table can't hold the DM back indefinitely.
+    to.emit('dm:thinking', true);
+    const windowMs = Math.max(0, Number((await getConfig()).dmBatchWindowSeconds) || 0) * 1000;
+    batchWindow(dmBatch, dmQueueKey(cid, tracks), windowMs, windowMs * 3, audience, mergeAudience, merged => {
+      if (!sessionState.get(cid)) { to.emit('dm:thinking', false); return; }
+      void toTracks(cid, tracks).then(liveTo => dispatchToTracks(cid, merged, tracks, liveTo));
+    });
+  }).catch(err => logError('session:dispatchDMResponse', err));
+}
+
+function dmQueueKey(cid: string, tracks: GroupColor[] | null): string {
+  return tracks ? `${cid}:${[...tracks].sort().join(',')}` : cid;
+}
+
+function mergeAudience(a: ChatAudience, b: ChatAudience): ChatAudience {
+  return a === 'all' || b === 'all' ? 'all' : [...new Set([...a, ...b])];
 }
 
 function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColor[] | null, to: Audience, combatEndedNear?: { gx: number; gy: number }[]): void {
   to.emit('dm:thinking', true);
-  queueDMResponse(tracks ? `${cid}:${[...tracks].sort().join(',')}` : cid, async () => {
+  queueDMResponse(dmQueueKey(cid, tracks), async () => {
     try {
       // Only this audience's own group — a split group's narrator mustn't treat the others' tokens
       // as "the party", and it only ever describes the map its own group is standing on.
@@ -298,9 +336,9 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
         }
       }
 
-      const missedCheck = detectMissedSkillCheck(recentLog, checkRequests);
-      const finalCheckRequests = missedCheck ? [...checkRequests, missedCheck] : checkRequests;
-      if (missedCheck) console.warn(`[dm] cid=${cid} ${missedCheck.player} asked for a ${missedCheck.skill} check but no REQUEST_CHECK tag was emitted — synthesizing one`);
+      const missedChecks = detectMissedSkillCheck(recentLog, checkRequests);
+      const finalCheckRequests = [...checkRequests, ...missedChecks];
+      for (const missed of missedChecks) console.warn(`[dm] cid=${cid} ${missed.player} asked for a ${missed.skill} check but no REQUEST_CHECK tag was emitted — synthesizing one`);
 
       const senderName = speakingAs ? `${speakingAs} (Virtual DM)` : 'Virtual DM';
       const tags = await tagForSplit(cid, tracks);

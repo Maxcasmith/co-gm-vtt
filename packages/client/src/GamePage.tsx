@@ -17,7 +17,6 @@ import CombatLogOverlay from './CombatLogOverlay.tsx';
 import CombatLogWidget from './CombatLogWidget.tsx';
 import NotesOverlay from './NotesOverlay.tsx';
 import ChatWidget from './ChatWidget.tsx';
-import QuickChat from './QuickChat.tsx';
 import ShortcutsOverlay from './ShortcutsOverlay.tsx';
 import DevModal from './DevModal.tsx';
 import RestModal from './RestModal.tsx';
@@ -66,12 +65,15 @@ function formatWorldTime(secs: number): string {
 function GameCanvas({ character, onCharacterUpdate }: { character: Character; onCharacterUpdate: (c: Character) => void }) {
   const [connected, setConnected] = useState<Player[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteOpens, setPaletteOpens] = useState(() => {
+    try { return Number(sessionStorage.getItem('vtt-palette-opens')) || 0; } catch { return 0; }
+  });
+  useEffect(() => { try { sessionStorage.setItem('vtt-palette-opens', String(paletteOpens)); } catch { /* storage blocked */ } }, [paletteOpens]);
   const [journalOpen, setJournalOpen] = useState(false);
   const [journalVariant, setJournalVariant] = useState<'full' | 'side'>('side');
   const [combatLogOpen, setCombatLogOpen] = useState(false);
   const [combatLogWidgetOpen, setCombatLogWidgetOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
-  const [quickChatOpen, setQuickChatOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [devModalOpen, setDevModalOpen] = useState(false);
   // DEBUG_MODE (server env) gates the dev tools; it's also the default for the combat log's plain-text lines.
@@ -91,7 +93,16 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
   const [defeated, setDefeated] = useState(false);
   const [deadCreatureIds, setDeadCreatureIds] = useState<Set<string>>(new Set());
   const [downPlayerNames, setDownPlayerNames] = useState<Set<string>>(new Set());
+  // This session's dead party members (skull on the HUD) — outlives any one fight; the server
+  // resends it on join (party:dead) and clears it when the session ends and they're buried.
   const [deadPlayerNames, setDeadPlayerNames] = useState<Set<string>>(new Set());
+  // Your character fell in a split group's wipe — the defeat screen leads back to the lobby.
+  const [permadead, setPermadead] = useState(false);
+  function leaveForLobby() {
+    sessionStorage.removeItem(sessionKey(character.campaignId));
+    window.location.href = `/${character.campaignId}/lobby`;
+  }
+  const selfDead = deadPlayerNames.has(character.name);
   const [playerHpState, setPlayerHpState] = useState<{ current: number; max: number; temp?: number } | null>(null);
   const [playerSlotsState, setPlayerSlotsState] = useState<{ current: number; max: number } | null>(null);
   const [partyHp, setPartyHp] = useState<Record<string, { current: number; max: number }>>({});
@@ -110,6 +121,9 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
   const canSplitParty = Object.keys(partyCharacterIds).length > 1;
   const [acquisitions, setAcquisitions] = useState<Character['inventory']>([]);
   const [itemQtyOverrides, setItemQtyOverrides] = useState<Record<string, number>>({});
+  // Whole-inventory snapshot from character:inventory:set (container moves, a spell burning a
+  // pouched material) — replaces the base inventory; later add/remove events layer on top as usual.
+  const [inventoryOverride, setInventoryOverride] = useState<Character['inventory'] | null>(null);
   const [resourceOverrides, setResourceOverrides] = useState<Record<string, number> | null>(null);
   const [inspirationOverride, setInspirationOverride] = useState<boolean | null>(null);
   const [pactWeapon, setPactWeapon] = useState<Character['pactWeapon']>(character.pactWeapon);
@@ -218,8 +232,8 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
     fetch(`${API}/api/config`)
       .then(r => r.json())
       .then((c: import('shared').AppConfig) => {
-        const { model, voice, apiKey } = c.narration;
-        initNarration(model, voice, apiKey);
+        const { model, voice } = c.narration;
+        initNarration(model, voice);
       })
       .catch(() => {});
   }, []);
@@ -327,6 +341,12 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
     socket.on('character:inventory:remove', ({ itemId, quantity }) => {
       setItemQtyOverrides(prev => ({ ...prev, [itemId]: quantity }));
     });
+    socket.on('character:inventory:set', ({ characterId, inventory }) => {
+      if (characterId !== character.id) return;
+      setInventoryOverride(inventory);
+      setAcquisitions([]);
+      setItemQtyOverrides({});
+    });
     // Generic resource-pool pushes (Rage, Second Wind, Luck Points, ...) — keeps CombatDock's
     // resourceCurrent()-driven pips (and Lucky's point count) live without a full character
     // refetch. Kept as a separate override (see itemQtyOverrides above) rather than merged into
@@ -379,7 +399,7 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
     const unsubCastExploration = on('vtt:spell:cast:exploration', payload => socket.emit('spell:cast:exploration', payload));
 
     // DM text arrives with its [[TAG:...]] effect tags intact (kept for the DM's own prompt context) —
-    // strip them here, the one place every chat display (log, quick chat, narration, pinned notes) reads from.
+    // strip them here, the one place every chat display (log, narration, pinned notes) reads from.
     // Persisted history, as one replacement — on join, and again whenever Party Groups changes what this player may see.
     socket.on('chat:history', messages => dispatch('vtt:chat:history', messages.map((m: ChatPayload) => ({ ...m, text: stripDmTags(m.text) }))));
 
@@ -483,13 +503,20 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
         if (p.id === character.id) setPlayerHpState({ current: p.currentHp, max: p.maxHp, temp: p.tempHp });
       }
       setDownPlayerNames(new Set(downNames));
-      setDeadPlayerNames(new Set(deadNames));
+      setDeadPlayerNames(prev => new Set([...prev, ...deadNames]));
       setDeadCreatureIds(new Set(ids));
     });
     socket.on('combat:death:save', data => dispatch('vtt:combat:death:save', data));
     socket.on('combat:defeat', () => { dispatch('vtt:combat:defeat', {}); setDefeated(true); });
+    socket.on('party:dead', names => setDeadPlayerNames(new Set(names)));
+    socket.on('party:revived', ({ characterName }) => {
+      setDeadPlayerNames(prev => { const s = new Set(prev); s.delete(characterName); return s; });
+      setDownPlayerNames(prev => { const s = new Set(prev); s.delete(characterName); return s; });
+    });
+    socket.on('session:kicked', () => leaveForLobby());
     socket.on('combat:player:dead', data => {
       dispatch('vtt:combat:player:dead', data);
+      if (data.permanent && data.characterId === character.id) setPermadead(true);
       setDeadPlayerNames(prev => new Set([...prev, data.characterName]));
       setDownPlayerNames(prev => { const s = new Set(prev); s.delete(data.characterName); return s; });
     });
@@ -660,8 +687,8 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
 
   useEffect(() => on('vtt:combat:state', ({ active }) => {
     setCombatActive(active);
-    if (active) { setJournalOpen(false); setQuickChatOpen(false); }
-    if (!active) { setIsMyTurn(false); setVictory(null); setDefeated(false); setDeadCreatureIds(new Set()); setDownPlayerNames(new Set()); setDeadPlayerNames(new Set()); setPlayerHpState(null); setCompanions([]); setActiveBuffs([]); setElevations({}); }
+    if (active) setJournalOpen(false);
+    if (!active) { setIsMyTurn(false); setVictory(null); setDefeated(false); setDeadCreatureIds(new Set()); setDownPlayerNames(new Set()); setPlayerHpState(null); setCompanions([]); setActiveBuffs([]); setElevations({}); }
   }), []);
   // Ally roster (teamId 'players') — recruited NPCs, spell-summoned companions, and offline
   // party members who opted into AI control (see the AI tab) all flow through the same
@@ -698,6 +725,9 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
   }), []);
   useEffect(() => on('vtt:equipment:update', payload => {
     socketRef.current?.emit('character:equipment:update', payload);
+  }), []);
+  useEffect(() => on('vtt:inventory:move', payload => {
+    socketRef.current?.emit('character:inventory:move', payload);
   }), []);
   useEffect(() => on('vtt:tactics:update', payload => {
     socketRef.current?.emit('character:tactics:update', payload);
@@ -808,13 +838,11 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
       if (e.code === 'Space') {
         if (now - lastSpaceRef.current < DOUBLE_TAP_MS) {
           setPaletteOpen(true);
+          setPaletteOpens(n => n + 1);
           lastSpaceRef.current = 0;
         } else {
           lastSpaceRef.current = now;
         }
-      } else if (e.key === 'c' && !journalOpen && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
-        lastSpaceRef.current = 0;
-        setQuickChatOpen(true);
       } else if (e.key === 'q' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         setQuestLogOpen(o => !o);
@@ -829,7 +857,10 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
         lastSpaceRef.current = 0;
         // Same gate as the HUD button — splitting and rejoining only happens in play.
         if (sessionActive && canSplitParty) setGroupsOpen(o => !o);
-      } else if (e.key === 'l' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
+      } else if (e.key === 's' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
+        lastSpaceRef.current = 0;
+        dispatch('vtt:sheet:opened', { characterId: character.id });
+      } else if (e.key === 'c' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         setCombatLogWidgetOpen(o => !o);
       } else if (e.key === 'D' && e.shiftKey && debugMode) {
@@ -907,7 +938,7 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
 
   const liveCharacter: Character = {
     ...character,
-    inventory: [...(character.inventory ?? []), ...(acquisitions ?? [])]
+    inventory: [...(inventoryOverride ?? character.inventory ?? []), ...(acquisitions ?? [])]
       .map(item => itemQtyOverrides[item.id] != null ? { ...item, quantity: itemQtyOverrides[item.id] } : item)
       .filter(item => item.quantity > 0),
     equipment,
@@ -952,6 +983,7 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
         characterIds={partyCharacterIds}
         self={character.name}
         hp={partyHp}
+        dead={deadPlayerNames}
         selfTempHp={playerHpState?.temp}
         onSelectMember={setViewingMemberId}
         selfTrack={partyGroups ? trackOf(partyGroups, character.name) : undefined}
@@ -985,15 +1017,15 @@ function GameCanvas({ character, onCharacterUpdate }: { character: Character; on
         sessionActive={sessionActive}
         goals={goals}
       />
-      <JournalOverlay open={journalOpen} variant={journalVariant} onClose={() => setJournalOpen(false)} character={character} sessionActive={sessionActive} dmThinking={dmThinking} typers={typers} liveSplitId={partyGroups ? activeSplit(partyGroups)?.id : undefined} />
+      <JournalOverlay open={journalOpen} variant={journalVariant} onClose={() => setJournalOpen(false)} character={character} sessionActive={sessionActive} dead={selfDead} dmThinking={dmThinking} typers={typers} liveSplitId={partyGroups ? activeSplit(partyGroups)?.id : undefined} />
       <QuestLog open={questLogOpen} onClose={() => setQuestLogOpen(false)} quests={quests} act={act} />
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />
       <NotesOverlay open={notesOpen} onClose={() => setNotesOpen(false)} character={character} />
       <DevModal open={devModalOpen && debugMode} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} />
       {!journalOpen && <ChatWidget />}
-      <QuickChat open={quickChatOpen} onClose={() => setQuickChatOpen(false)} senderName={character.name} sessionActive={sessionActive} disabled={(combatActive && !isMyTurn) || generationLocked} />
+      {!combatActive && paletteOpens < 3 && <p className="menu-hint">Double tap Space to open Menu</p>}
       {victory && <VictoryScreen data={victory} onDismiss={() => setVictory(null)} />}
-      {defeated && <DefeatScreen onDismiss={() => setDefeated(false)} />}
+      {(defeated || permadead) && <DefeatScreen onDismiss={permadead ? leaveForLobby : () => setDefeated(false)} />}
       {congrats && (
         <CongratsScreen
           dungeonName={congrats.dungeonName}

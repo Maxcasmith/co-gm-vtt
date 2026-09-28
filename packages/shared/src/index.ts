@@ -6,6 +6,7 @@ export * from "./types/combat.ts";
 export * from "./types/combat-hooks.ts";
 export * from "./types/conditions.ts";
 export * from "./types/spells.ts";
+export * from "./types/spellComponents.ts";
 export * from "./types/abilities.ts";
 export * from "./types/dungeon.ts";
 export * from "./types/config.ts";

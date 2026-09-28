@@ -32,11 +32,11 @@ export default function AdminIconsPage({ onHome }: Props) {
       </div>
       <p className="modal-hint">The bundled base frame every generated icon reuses — everything else here is generative (see Items tab).</p>
 
-      <div className="tile-grid">
+      <div className="admin-gallery-grid">
         {ICONS.map(icon => (
-          <div key={icon.name} className="tile-card">
-            <img src={icon.url} alt={icon.name} title={icon.name} className="tile-img" />
-            <span className="tile-label">{icon.name}</span>
+          <div key={icon.name} className="admin-gallery-card">
+            <img src={icon.url} alt={icon.name} title={icon.name} className="admin-gallery-img" />
+            <span className="admin-gallery-label">{icon.name}</span>
           </div>
         ))}
       </div>
@@ -46,11 +46,11 @@ export default function AdminIconsPage({ onHome }: Props) {
       </div>
 
       {iconsManifest.sources.length > 0 && (
-        <div className="tile-grid">
+        <div className="admin-gallery-grid">
           {iconsManifest.sources.map(url => (
             <div key={url} className="tile-source">
               <img src={`${API}${url}`} alt="Icon source atlas" className="tile-source-img" />
-              <span className="tile-label">Source Atlas (unmodified AI output)</span>
+              <span className="admin-gallery-label">Source Atlas (unmodified AI output)</span>
             </div>
           ))}
         </div>
@@ -60,11 +60,11 @@ export default function AdminIconsPage({ onHome }: Props) {
         <div className="admin-table-card"><p className="admin-empty">No icons generated yet — use the Items tab's Create Icons button.</p></div>
       )}
 
-      <div className="tile-grid">
+      <div className="admin-gallery-grid">
         {Object.entries(iconsManifest.icons).map(([slug, url]) => (
-          <div key={slug} className="tile-card">
-            <img src={`${API}${url}`} alt={titleCase(slug)} title={titleCase(slug)} className="tile-img" />
-            <span className="tile-label">{titleCase(slug)}</span>
+          <div key={slug} className="admin-gallery-card">
+            <img src={`${API}${url}`} alt={titleCase(slug)} title={titleCase(slug)} className="admin-gallery-img" />
+            <span className="admin-gallery-label">{titleCase(slug)}</span>
           </div>
         ))}
       </div>

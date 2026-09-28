@@ -1,4 +1,4 @@
-import { isWeapon, isArmor, effectiveWeaponProfs, effectiveArmorTraining, characterLightRangeFt, isPactWeapon } from 'shared';
+import { isWeapon, isArmor, moveInventoryItem, effectiveWeaponProfs, effectiveArmorTraining, characterLightRangeFt, isPactWeapon } from 'shared';
 import type { Manoeuvre } from 'shared';
 import { getCharacter, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, playerSocketIds, fightOf } from '../state.ts';
@@ -24,7 +24,7 @@ export async function resolvePlayerItemUse(
 ): Promise<void> {
   const char = await getCharacter(campaignId, characterId);
   const item = char?.inventory?.find(i => i.id === itemId);
-  if (!char || !item) return;
+  if (!char || !item || char.deathState) return;
 
   const quantity = item.quantity - 1;
   await updateCharacter(campaignId, characterId, c => ({
@@ -70,8 +70,8 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
         const item = char.inventory?.find(i => i.id === itemId);
         if (!item) return;
         const validForSlot =
-          slot === 'mainHand' ? isWeapon(item) || !!item.lightEmissionRangeFt :
-          slot === 'offHand'  ? isWeapon(item) || (isArmor(item) && item.isShield) || !!item.lightEmissionRangeFt :
+          slot === 'mainHand' ? isWeapon(item) || !!item.lightEmissionRangeFt || !!item.spellcastingFocus :
+          slot === 'offHand'  ? isWeapon(item) || (isArmor(item) && item.isShield) || !!item.lightEmissionRangeFt || !!item.spellcastingFocus :
           isArmor(item) && item.slot === slot;
         if (!validForSlot) return;
 
@@ -132,6 +132,24 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
     })();
   });
 
+  // Drag between containers (Component Pouch) and the top-level inventory. Private like
+  // consumable:used — the owner gets the whole new inventory back, or a chat notice if refused.
+  socket.on('character:inventory:move', ({ characterId, itemId, toContainerId }: { characterId: string; itemId: string; toContainerId: string | null }) => {
+    void (async () => {
+      const char = await getCharacter(campaignId, characterId);
+      if (!char) return;
+      const equippedIds = Object.values(char.equipment ?? {}).filter((id): id is string => !!id);
+      const next = moveInventoryItem(char.inventory ?? [], itemId, toContainerId, equippedIds);
+      const sid = playerSocketIds.get(characterId);
+      if (typeof next === 'string') {
+        if (sid) io.to(sid).emit('chat:message', { text: next, senderName: 'System', timestamp: Date.now() });
+        return;
+      }
+      await updateCharacter(campaignId, characterId, c => ({ ...c, inventory: next }));
+      if (sid) io.to(sid).emit('character:inventory:set', { characterId, inventory: next });
+    })();
+  });
+
   // AI tab (character sheet): persists the manoeuvre list + the offline/AI-controlled toggle.
   // Private like consumable:used — only the owning character's own client needs to hear it back.
   socket.on('character:tactics:update', ({ characterId, tactics, aiControlled }: { characterId: string; tactics: Manoeuvre[]; aiControlled: boolean }) => {
@@ -151,7 +169,7 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
   socket.on('consumable:heal', ({ characterId, characterName, healDice }: { characterId: string; characterName: string; healDice?: string }) => {
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
-      if (!char) return;
+      if (!char || char.deathState) return;
 
       const maxHp = calcMaxHp(char);
       const healAmount = rollDice(healDice ?? '2d4+4');

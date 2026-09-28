@@ -1,10 +1,10 @@
 import path from 'path';
 import sharp from 'sharp';
-import type { AppConfig, DungeonEntity, EnemyStatBlock } from 'shared';
-import { slugifyTheme } from 'shared';
+import type { AppConfig, CampaignGenre, CreatureTypeMap, DungeonEntity } from 'shared';
 import type { GridRect } from './tilesets.ts';
-import { CREATURES_DIR } from '../storage.ts';
-import { getTextStore, getMediaStore } from '../storage/index.ts';
+import { CAMPAIGNS_DIR, CREATURES_DIR } from '../storage.ts';
+import { getMediaStore } from '../storage/index.ts';
+import { catalogueGenre, parseTemplateKey, readCreatureBucket, slotTemplates, templateDir } from './creatureCatalogue.ts';
 import { generateTilesetAtlas } from '../providers/openai.ts';
 import { buildCreaturePortraitPrompt } from '../session-processor/imagePrompts.ts';
 import { detectGridBoundaries } from './gridDetect.ts';
@@ -41,97 +41,113 @@ function isBackgroundOrBlank(r: number, g: number, b: number): boolean {
   return isRed(r, g, b) || isMagenta(r, g, b);
 }
 
-// slugifyTheme is a generic slugifier despite the name (see shared/types/dungeon.ts) — reused
-// here for creature names so "Giant Fire Beetle" -> "giant-fire-beetle", same dedup/matching
-// philosophy tilesets.ts uses for theme keywords.
-function portraitSlug(name: string): string {
-  return slugifyTheme(name);
-}
-
-function portraitUrl(slug: string): string {
-  return `/api/creatures/${slug}/portrait_01.jpg`;
-}
-
-function hasPortrait(slug: string): Promise<boolean> {
-  return getMediaStore().exists(path.join(CREATURES_DIR, slug, 'portrait_01.jpg'));
-}
-
-// Sidecar next to the portrait — the bestiary manifest reads storage/creatures/<slug>/stats.json
-// the same way tilesets.ts reads directory names, so a creature only needs to appear here once.
-// Only "printed stat block" fields survive here (not id/ownerId/conditions/portraitSrc, which are
-// per-encounter runtime state) — first-seen wins, same global-reuse contract as the portrait itself,
-// so a "Skeleton" from one dungeon's stat block is what every future encounter's bestiary entry shows.
-async function writeStatsIfMissing(slug: string, statBlock: EnemyStatBlock): Promise<void> {
-  const statsKey = path.join(CREATURES_DIR, slug, 'stats.json');
-  if (await getTextStore().exists(statsKey)) return;
-  const { name, cr, creatureType, hp, ac, speed, stats, attacks, actions, appearance, role, damageResistances, damageVulnerabilities, damageImmunities } = statBlock;
-  await getTextStore().put(statsKey, JSON.stringify({ name, cr, creatureType, hp, ac, speed, stats, attacks, actions, appearance, role, damageResistances, damageVulnerabilities, damageImmunities }, null, 2));
-}
-
-// Synchronous, deterministic — sets every creature entity's portraitSrc to where its portrait
-// lives (or will live), regardless of whether the file exists yet. Called before generateDungeon()
-// returns, so the dungeon shipped to the client always has a src to try; generateCreaturePortraits
-// below is what actually gets a file to exist at that path, in the background. Same name always
-// resolves to the same slug/path — that's the cross-dungeon/cross-campaign dedup.
-export function assignPortraitSrcs(entities: DungeonEntity[]): void {
-  for (const entity of entities) {
-    if (entity.type !== 'creature' || !entity.statBlock) continue;
-    entity.statBlock.portraitSrc = portraitUrl(portraitSlug(entity.statBlock.name));
-  }
-}
-
 function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
 }
 
+/**
+ * A nemesis skips the catalogue — it's the one enemy meant to look like itself — so its portrait is
+ * stored against the nemesis, inside its campaign: campaigns/<cid>/nemeses/<id>/portrait_01.jpg. Drawn
+ * the first time the nemesis appears in a fight, then reused on every return; deleted with the campaign.
+ * Set on the NemesisRecord's stat block at creation (effects.ts), so the URL itself says where the file
+ * lives and nothing downstream needs the campaign id.
+ */
+export function nemesisPortraitUrl(campaignId: string, nemesisId: string): string {
+  return `/api/campaigns/${campaignId}/nemeses/${nemesisId}/portrait`;
+}
+
+export function nemesisPortraitDir(campaignId: string, nemesisId: string): string {
+  return path.join(CAMPAIGNS_DIR, campaignId, 'nemeses', nemesisId);
+}
+
+const NEMESIS_URL = /^\/api\/campaigns\/([^/]+)\/nemeses\/([^/]+)\/portrait$/;
+
 interface PendingPortrait {
-  slug: string;
+  /** Storage dir the portrait lands in — a catalogue template's, or a nemesis's own. */
+  dir: string;
   name: string;
   appearance: string;
   isBoss: boolean | undefined;
 }
 
-// Fire-and-forget — called unawaited from generateDungeon(), never blocks dungeon generation
-// (unlike tilesets/props, which the dungeon now waits on — see dungeon/index.ts). Takes the raw
-// entity list rather than a built Dungeon so it can fire before the Dungeon record exists, letting
-// its atlas request overlap with the tileset/prop ones instead of queueing behind them. Dedupes by
-// creature name (global across every dungeon/campaign — a "Skeleton" generated once is reused
-// everywhere, same reuse philosophy as tilesets.ts), skips anything already on disk, batches
-// whatever's left into groups of 16, and reuses the exact atlas-request/resize/crop shape
-// tilesets.ts uses for tile textures (generateTilesetAtlas, computeGridRects).
-export async function generateCreaturePortraits(entities: DungeonEntity[], config: AppConfig): Promise<void> {
-  if (!config.image.generateBestiaryPortraits) return;
-
-  const statsWrites: Promise<void>[] = [];
-  const seen = new Set<string>();
-  const needed: PendingPortrait[] = [];
-  for (const entity of entities) {
-    if (entity.type !== 'creature' || !entity.statBlock) continue;
-    const slug = portraitSlug(entity.statBlock.name);
-    statsWrites.push(writeStatsIfMissing(slug, entity.statBlock));
-    if (!entity.statBlock.appearance || seen.has(slug) || await hasPortrait(slug)) continue;
-    seen.add(slug);
-    needed.push({ slug, name: entity.statBlock.name, appearance: entity.statBlock.appearance, isBoss: entity.statBlock.isBoss });
+/**
+ * Where each creature's portrait should come from. A catalogue-built creature draws its TEMPLATE —
+ * generic name and appearance ("Zombie"), never the instance's flavour ("Mechanic Zombie") — so the
+ * one image passes for every creature that reuses it. A nemesis draws itself. Anything else (a
+ * fallback-stats creature, a summon) has no portraitSrc and gets none.
+ */
+function pendingFor(entity: DungeonEntity, genre: CampaignGenre, bucket: CreatureTypeMap): PendingPortrait | undefined {
+  const sb = entity.statBlock;
+  if (entity.type !== 'creature' || !sb?.portraitSrc) return undefined;
+  const parsed = parseTemplateKey(sb.templateKey);
+  if (parsed) {
+    const template = slotTemplates(bucket, parsed.type, parsed.size)[parsed.slug];
+    const appearance = template?.statBlock.appearance ?? sb.appearance;
+    if (!appearance) return undefined;
+    return { dir: templateDir(genre, sb.templateKey!), name: template?.statBlock.name ?? sb.name, appearance, isBoss: sb.isBoss };
   }
-  await Promise.all(statsWrites);
+  const nemesis = NEMESIS_URL.exec(sb.portraitSrc);
+  if (nemesis && sb.appearance) {
+    return { dir: nemesisPortraitDir(nemesis[1]!, nemesis[2]!), name: sb.name, appearance: sb.appearance, isBoss: sb.isBoss };
+  }
+  return undefined;
+}
+
+// Called unawaited from generateDungeon() (never blocks dungeon generation) and awaited by the
+// encounter start (the party enters a finished arena). Every creature already carries its
+// portraitSrc from the resolve step (creatureResolve.ts) or the nemesis path, so this only has to
+// make the file exist: dedupe by target dir, skip anything already on disk, batch the rest into
+// groups of 16 through the same atlas-request/resize/crop shape tilesets.ts uses.
+export async function generateCreaturePortraits(entities: DungeonEntity[], config: AppConfig, genre: CampaignGenre | undefined): Promise<void> {
+  if (!config.image.generateBestiaryPortraits) return;
+  const g = catalogueGenre(genre);
+
+  const bucket = await readCreatureBucket(g);
+  const needed = new Map<string, PendingPortrait>();
+  for (const entity of entities) {
+    const pending = pendingFor(entity, g, bucket);
+    if (!pending || needed.has(pending.dir)) continue;
+    if (await getMediaStore().exists(path.join(pending.dir, 'portrait_01.jpg'))) continue;
+    needed.set(pending.dir, pending);
+  }
 
   const apiKey = config.apiKeys.openai;
-  if (!apiKey || !needed.length) return;
+  if (!apiKey || !needed.size) return;
 
-  for (const batch of chunk(needed, BATCH_SIZE)) {
-    try {
-      await generateBatch(batch, apiKey, config.image.model);
-    } catch (err) {
-      logError('dungeon/creaturePortraits:generateCreaturePortraits', err);
+  for (const batch of chunk([...needed.values()], BATCH_SIZE)) {
+    await generateIsolatingRejections(batch, apiKey);
+  }
+}
+
+function isSafetyRejection(err: unknown): boolean {
+  return err instanceof Error && /safety system/i.test(err.message);
+}
+
+// One flagged description rejects the whole atlas — and since the same creatures batch together
+// again next time, it would keep blocking the other 15 forever. On a safety rejection, split the
+// batch in half and retry each half, down to single creatures, so only the flagged one goes
+// without (and the log names it).
+// ponytail: worst case one flagged creature in 16 costs ~9 image calls instead of 1; fine while
+// rejections are rare (3 in the logs to 2026-09-27). Pre-screening descriptions is the upgrade.
+async function generateIsolatingRejections(batch: PendingPortrait[], apiKey: string): Promise<void> {
+  try {
+    await generateBatch(batch, apiKey);
+  } catch (err) {
+    if (!isSafetyRejection(err) || batch.length === 1) {
+      logError(`dungeon/creaturePortraits:generateCreaturePortraits [${batch.map(b => b.name).join(', ')}]`, err);
+      return;
     }
+    const mid = Math.ceil(batch.length / 2);
+    await generateIsolatingRejections(batch.slice(0, mid), apiKey);
+    await generateIsolatingRejections(batch.slice(mid), apiKey);
   }
 }
 
 const MAX_ATLAS_ATTEMPTS = 3;
 
-async function generateBatch(batch: PendingPortrait[], apiKey: string, model: string): Promise<void> {
+async function generateBatch(batch: PendingPortrait[], apiKey: string): Promise<void> {
   console.log(`[creaturePortraits] generating portraits for: ${batch.map(b => b.name).join(', ')}`);
   const prompt = buildCreaturePortraitPrompt(batch.map(b => ({ name: b.name, appearance: b.appearance, ...(b.isBoss ? { isBoss: true } : {}) })));
 
@@ -147,8 +163,8 @@ async function generateBatch(batch: PendingPortrait[], apiKey: string, model: st
   // wrong on its own — never crop against a shape we didn't ask for.
   let atlas: Buffer | undefined, rows: number[] | undefined, cols: number[] | undefined;
   for (let attempt = 1; attempt <= MAX_ATLAS_ATTEMPTS; attempt++) {
-    console.log(`[creaturePortraits] requesting atlas from ${model}… (attempt ${attempt}/${MAX_ATLAS_ATTEMPTS})`);
-    const rawAtlas = await generateTilesetAtlas(prompt, apiKey, model, '1024x1024');
+    console.log(`[creaturePortraits] requesting atlas… (attempt ${attempt}/${MAX_ATLAS_ATTEMPTS})`);
+    const rawAtlas = await generateTilesetAtlas(prompt, apiKey, '1024x1024');
 
     // Persisted unmodified, before the resize/crop below — same review purpose as props.ts's _source
     // save. Not exposed through any route or the bestiary manifest (routes/creatures.ts skips this
@@ -196,12 +212,12 @@ async function generateBatch(batch: PendingPortrait[], apiKey: string, model: st
   const rects: GridRect[] = [];
   batch.forEach((b, i) => {
     const r = Math.floor(i / GRID_SIZE), c = i % GRID_SIZE;
-    rects.push({ material: b.slug, left: cols[c]!, top: rows[r]!, width: cols[c + 1]! - cols[c]!, height: rows[r + 1]! - rows[r]! });
+    rects.push({ material: b.dir, left: cols[c]!, top: rows[r]!, width: cols[c + 1]! - cols[c]!, height: rows[r + 1]! - rows[r]! });
   });
 
   await Promise.all(rects.map(async rect => {
     if (rect.width <= 0 || rect.height <= 0) return;
-    const dir = path.join(CREATURES_DIR, rect.material);
+    const dir = rect.material;
     const insetX = Math.round(rect.width * INSET_FRACTION);
     const insetY = Math.round(rect.height * INSET_FRACTION);
     const tile = await sharp(atlas).extract({

@@ -159,15 +159,12 @@ export async function describeImage(base64image: string, apiKey: string, instruc
   return data.choices[0]?.message.content ?? '';
 }
 
-export async function generateBattleMap(prompt: string, apiKey: string, model: string): Promise<Buffer> {
-  const isGptImage = model.startsWith('gpt-image-');
-  const size = isGptImage ? '1536x1024' : '1792x1024';
+// The only image model — gpt-image-2 takes arbitrary WIDTHxHEIGHT (both divisible by 16, aspect
+// ratio 1:3-3:1, total pixels 655,360-8,294,400) and real alpha-channel output, which every
+// pipeline here relies on (exact atlas sizes, transparent prop sprites).
+const IMAGE_MODEL = 'gpt-image-2';
 
-  const res = await fetch(`${API_BASE}/images/generations`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, prompt, n: 1, size }),
-  });
+async function readImageResponse(res: Response): Promise<Buffer> {
   if (!res.ok) {
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
@@ -181,68 +178,30 @@ export async function generateBattleMap(prompt: string, apiKey: string, model: s
   throw new Error('No image data in response');
 }
 
-// Widest/cheapest exact-2:1 size each model actually supports. dall-e-2 has no widescreen option
-// at all, so its atlas comes back squarer/more-cropped than the prompt asks for — computeGridRects
-// works off whatever width actually comes back, so that's a quality tradeoff, not a correctness one.
-//
-// gpt-image-1/1.5 are locked to a fixed size enum (1024x1024/1024x1536/1536x1024/auto — confirmed
-// live, 2048x1024 400s with "Invalid size"), none of which is exact 2:1 — 1536x1024 is the closest.
-// gpt-image-2 takes arbitrary WIDTHxHEIGHT (both divisible by 16, aspect ratio 1:3-3:1, total
-// pixels 655,360-8,294,400) — 1152x576 is the smallest exact-2:1 size clearing that pixel floor,
-// landing in the cheapest ~1K pricing tier with no squash needed downstream.
-export function atlasSizeFor(model: string): string {
-  if (model === 'gpt-image-2') return '1152x576';
-  if (model.startsWith('gpt-image-')) return '1536x1024';
-  if (model === 'dall-e-3') return '1792x1024';
-  return '1024x1024';
-}
-
-// size override: the extended (4x4/16) pipeline always wants '1024x1024' — the one size confirmed
-// valid across every model here — so it skips atlasSizeFor's per-model 2:1-ish picks entirely.
-//
-// background: only meaningful for the gpt-image family (real alpha-channel output) — dall-e models
-// don't support the param, so callers must only pass it when the model actually supports it (see
-// dungeon/props.ts, the only caller that needs real transparency). Per OpenAI's images.generate
-// docs, background:'transparent' requires output_format to be explicitly 'png' or 'webp' — omitting
-// it is a likely cause of an earlier live rejection ("Transparent background is not supported for
-// this model") that had been read as gpt-image-2 flatly refusing transparency.
-export async function generateTilesetAtlas(prompt: string, apiKey: string, model: string, size?: string, background?: 'transparent'): Promise<Buffer> {
+// background:'transparent' requires output_format to be explicitly 'png' or 'webp' (per OpenAI's
+// images.generate docs) — only dungeon/props.ts passes it.
+export async function generateTilesetAtlas(prompt: string, apiKey: string, size: string, background?: 'transparent'): Promise<Buffer> {
   const res = await fetch(`${API_BASE}/images/generations`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, prompt, n: 1, size: size ?? atlasSizeFor(model), ...(background ? { background, output_format: 'png' } : {}) }),
+    body: JSON.stringify({ model: IMAGE_MODEL, prompt, n: 1, size, ...(background ? { background, output_format: 'png' } : {}) }),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
-  const data = await res.json() as { data: { url?: string; b64_json?: string; b64?: string }[] };
-  const item = data.data[0];
-  if (!item) throw new Error('No image returned');
-  if (item.b64)      return Buffer.from(item.b64, 'base64');
-  if (item.b64_json) return Buffer.from(item.b64_json, 'base64');
-  if (item.url)      return Buffer.from(await (await fetch(item.url)).arrayBuffer());
-  throw new Error('No image data in response');
+  return readImageResponse(res);
 }
 
-export async function generatePortraitImage(prompt: string, apiKey: string, model: string): Promise<Buffer> {
-  const res = await fetch(`${API_BASE}/images/generations`, {
+// Image-conditioned generation: the reference image is sent to the model directly rather than
+// described in text first, so the output keeps the reference's actual likeness and art style
+// (storyboard.ts passes the character's portrait). Multipart, unlike the JSON generations call.
+export async function generateImageFromReference(prompt: string, reference: Buffer, apiKey: string, size: string): Promise<Buffer> {
+  const form = new FormData();
+  form.append('model', IMAGE_MODEL);
+  form.append('prompt', prompt);
+  form.append('size', size);
+  form.append('image[]', new Blob([new Uint8Array(reference)], { type: 'image/jpeg' }), 'reference.jpg');
+  const res = await fetch(`${API_BASE}/images/edits`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model,
-      prompt,
-      n: 1,
-      size: '1024x1792',
-      response_format: 'b64_json',
-    }),
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form,
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
-  const data = await res.json() as { data: { b64_json: string }[] };
-  const b64 = data.data[0]?.b64_json;
-  if (!b64) throw new Error('No image returned from DALL-E');
-  return Buffer.from(b64, 'base64');
+  return readImageResponse(res);
 }

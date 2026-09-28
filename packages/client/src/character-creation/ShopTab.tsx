@@ -11,9 +11,11 @@ const CATEGORY_LABELS: Record<string, string> = {
   armor: 'Armor',
   ammunition: 'Ammunition',
   consumable: 'Consumables',
+  gear: 'Gear & Foci',
 };
-const CATEGORY_ORDER = ['weapon', 'armor', 'ammunition', 'consumable'];
-const categoryOf = (item: Item) => item.type && item.type in CATEGORY_LABELS ? item.type : 'consumable';
+const CATEGORY_ORDER = ['weapon', 'armor', 'ammunition', 'consumable', 'gear'];
+const categoryOf = (item: Item) =>
+  item.spellcastingFocus ? 'gear' : item.type && item.type in CATEGORY_LABELS ? item.type : 'consumable';
 
 export default function ShopTab() {
   const c = useCharacter();

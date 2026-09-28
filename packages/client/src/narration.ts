@@ -1,21 +1,18 @@
 import type { NarrationModel } from 'shared';
-
-const OPENAI_TTS_URL = 'https://api.openai.com/v1/audio/speech';
+import { API } from './characterSheet/helpers.tsx';
 
 interface State {
   model: NarrationModel;
   voice: string;
-  apiKey: string;
   queue: string[];
   playing: boolean;
 }
 
-const state: State = { model: 'none', voice: 'onyx', apiKey: '', queue: [], playing: false };
+const state: State = { model: 'none', voice: 'onyx', queue: [], playing: false };
 
-export function initNarration(model: NarrationModel, voice: string, apiKey: string): void {
+export function initNarration(model: NarrationModel, voice: string): void {
   state.model = model;
   state.voice = voice;
-  state.apiKey = apiKey;
 }
 
 export function narrate(text: string): void {
@@ -24,8 +21,8 @@ export function narrate(text: string): void {
   if (!state.playing) void drain();
 }
 
-export async function previewVoice(model: 'tts-1' | 'tts-1-hd', voice: string, apiKey: string): Promise<void> {
-  await playOpenAI(`Hi, I'm ${voice}, I will be your narrator today.`, model, voice, apiKey);
+export async function previewVoice(voice: string): Promise<void> {
+  await playOpenAI(`Hi, I'm ${voice}, I will be your narrator today.`, voice);
 }
 
 async function drain(): Promise<void> {
@@ -38,7 +35,7 @@ async function drain(): Promise<void> {
 
 function playText(text: string): Promise<void> {
   if (state.model === 'browser') return playBrowser(text);
-  return playOpenAI(text, state.model as 'tts-1' | 'tts-1-hd', state.voice, state.apiKey);
+  return playOpenAI(text, state.voice);
 }
 
 function playBrowser(text: string): Promise<void> {
@@ -50,23 +47,13 @@ function playBrowser(text: string): Promise<void> {
   });
 }
 
-async function playOpenAI(text: string, model: 'tts-1' | 'tts-1-hd', voice: string, apiKey: string): Promise<void> {
-  try {
-    const r = await fetch(OPENAI_TTS_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, voice, input: text }),
-    });
-    if (!r.ok) return;
-    const blob = await r.blob();
-    const url = URL.createObjectURL(blob);
-    await new Promise<void>(resolve => {
-      const audio = new Audio(url);
-      audio.onended = () => { URL.revokeObjectURL(url); resolve(); };
-      audio.onerror = () => { URL.revokeObjectURL(url); resolve(); };
-      void audio.play().catch(() => resolve());
-    });
-  } catch {
-    // silently skip — narration is ambient, never block the game
-  }
+// The API proxies OpenAI's chunked response, so <audio> starts playing on the first chunk.
+function playOpenAI(text: string, voice: string): Promise<void> {
+  const params = new URLSearchParams({ text, voice });
+  return new Promise<void>(resolve => {
+    const audio = new Audio(`${API}/api/narration/tts?${params}`);
+    audio.onended = () => resolve();
+    audio.onerror = () => resolve(); // narration is ambient, never block the game
+    void audio.play().catch(() => resolve());
+  });
 }

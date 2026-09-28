@@ -24,6 +24,7 @@ const fixture = {
   tokenPath: '',
   createdAt: new Date().toISOString(),
   spells: ['Thunderwave', 'Fire Bolt'],
+  componentPouchGranted: true, // else getCharacter's read-time repair hands it a pouch and the inventory assertions below trip
   currentSpellSlots1: 1,
   maxSpellSlots1: 1,
 } as Parameters<typeof writeCharacter>[2];

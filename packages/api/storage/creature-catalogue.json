@@ -1,0 +1,959 @@
+{
+  "modern": {
+    "horror": {
+      "Undead": {
+        "Medium": {
+          "zombie": {
+            "statBlock": {
+              "id": "zombie",
+              "name": "Zombie",
+              "cr": 0.25,
+              "hp": 15,
+              "ac": 8,
+              "speed": 20,
+              "stats": {
+                "str": 13,
+                "dex": 6,
+                "con": 16,
+                "int": 3,
+                "wis": 6,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Slam",
+                  "bonus": 3,
+                  "damage": "1d8+1"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A shambling rotting corpse in torn, filthy clothes, grey-green skin sloughing, eyes clouded and jaw slack.",
+              "damageImmunities": [
+                "Poison"
+              ]
+            },
+            "path": "creatures/modern/horror/undead/medium/zombie"
+          }
+        },
+        "Large": {
+          "bloated-brute": {
+            "statBlock": {
+              "id": "bloated-brute",
+              "name": "Bloated Brute",
+              "cr": 2,
+              "hp": 85,
+              "ac": 8,
+              "speed": 30,
+              "stats": {
+                "str": 19,
+                "dex": 6,
+                "con": 18,
+                "int": 3,
+                "wis": 6,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Slam",
+                  "bonus": 6,
+                  "damage": "2d8+4"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Large",
+              "appearance": "A hulking corpse swollen to twice human size, grey-green skin stretched and split over trapped rot-gas, fists like cinderblocks."
+            },
+            "path": "creatures/modern/horror/undead/large/bloated-brute"
+          }
+        }
+      },
+      "Monstrosity": {
+        "Medium": {
+          "assimilated-host": {
+            "statBlock": {
+              "id": "assimilated-host",
+              "name": "Assimilated Host",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 14,
+                "dex": 11,
+                "con": 13,
+                "int": 10,
+                "wis": 10,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Slam",
+                  "bonus": 4,
+                  "damage": "1d6+2"
+                }
+              ],
+              "creatureType": "Monstrosity",
+              "size": "Medium",
+              "appearance": "A gaunt figure in ordinary clothes, skin subtly wrong and glistening, something alien moving just beneath it."
+            },
+            "path": "creatures/modern/horror/monstrosity/medium/assimilated-host"
+          },
+          "licker": {
+            "statBlock": {
+              "id": "licker",
+              "name": "Licker",
+              "cr": 1,
+              "hp": 40,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 14,
+                "dex": 15,
+                "con": 14,
+                "int": 3,
+                "wis": 10,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Claw",
+                  "bonus": 4,
+                  "damage": "1d8+2"
+                },
+                {
+                  "name": "Tongue Lash",
+                  "bonus": 4,
+                  "damage": "1d4+2"
+                }
+              ],
+              "creatureType": "Monstrosity",
+              "size": "Medium",
+              "appearance": "a skinless humanoid predator crouched on all fours, exposed red muscle and bone claws, no eyes, an enormous prehensile tongue coiling from its lipless maw"
+            },
+            "path": "creatures/modern/horror/monstrosity/medium/licker"
+          }
+        },
+        "Small": {
+          "thawed-specimen": {
+            "statBlock": {
+              "id": "thawed-specimen",
+              "name": "Thawed Specimen",
+              "cr": 0.5,
+              "hp": 22,
+              "ac": 11,
+              "speed": 25,
+              "stats": {
+                "str": 13,
+                "dex": 9,
+                "con": 14,
+                "int": 4,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Lashing Pseudopod",
+                  "bonus": 4,
+                  "damage": "1d8+1"
+                }
+              ],
+              "creatureType": "Monstrosity",
+              "size": "Small",
+              "appearance": "A waist-high mass of grey-pink tissue half-melted out of a cracked specimen tank, studded with half-formed dog limbs and one milky human-looking eye, trailing ropes of ice-slush as it pulls itself along."
+            },
+            "path": "creatures/modern/horror/monstrosity/small/thawed-specimen"
+          }
+        },
+        "Large": {
+          "fused-abomination": {
+            "statBlock": {
+              "id": "fused-abomination",
+              "name": "Fused Abomination",
+              "cr": 2,
+              "hp": 45,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 17,
+                "dex": 12,
+                "con": 16,
+                "int": 7,
+                "wis": 11,
+                "cha": 6
+              },
+              "attacks": [
+                {
+                  "name": "Rending Claws",
+                  "bonus": 5,
+                  "damage": "1d8+3"
+                },
+                {
+                  "name": "Whipping Tendril",
+                  "bonus": 5,
+                  "damage": "1d6+3"
+                }
+              ],
+              "creatureType": "Monstrosity",
+              "size": "Large",
+              "appearance": "A writhing bear-sized mass of fused animal bodies, extra legs and snapping heads jutting at wrong angles."
+            },
+            "path": "creatures/modern/horror/monstrosity/large/fused-abomination"
+          }
+        }
+      }
+    }
+  },
+  "fantasy": {
+    "horror": {
+      "Ooze": {
+        "Medium": {
+          "bilge-slime": {
+            "statBlock": {
+              "id": "bilge-slime",
+              "name": "Bilge Slime",
+              "cr": 0.25,
+              "hp": 22,
+              "ac": 8,
+              "speed": 10,
+              "stats": {
+                "str": 12,
+                "dex": 6,
+                "con": 16,
+                "int": 1,
+                "wis": 6,
+                "cha": 2
+              },
+              "attacks": [
+                {
+                  "name": "Pseudopod",
+                  "bonus": 3,
+                  "damage": "1d6+1"
+                }
+              ],
+              "creatureType": "Ooze",
+              "size": "Medium",
+              "appearance": "a glistening mound of translucent gray-green sludge shot through with flecks of black, slowly rippling, with half-dissolved fish bones suspended inside it"
+            },
+            "path": "creatures/fantasy/horror/ooze/medium/bilge-slime"
+          }
+        }
+      },
+      "Undead": {
+        "Tiny": {
+          "crawling-claw": {
+            "statBlock": {
+              "id": "crawling-claw",
+              "name": "Crawling Claw",
+              "cr": 0,
+              "hp": 2,
+              "ac": 12,
+              "speed": 20,
+              "stats": {
+                "str": 13,
+                "dex": 14,
+                "con": 11,
+                "int": 5,
+                "wis": 10,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Claw",
+                  "bonus": 3,
+                  "damage": "1d4+1"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Tiny",
+              "appearance": "A severed, withered human hand scuttling on its fingers.",
+              "damageImmunities": [
+                "Poison"
+              ]
+            },
+            "path": "creatures/fantasy/horror/undead/tiny/crawling-claw"
+          }
+        },
+        "Medium": {
+          "drowned-dead": {
+            "statBlock": {
+              "id": "drowned-dead",
+              "name": "Drowned Dead",
+              "cr": 0.25,
+              "hp": 22,
+              "ac": 8,
+              "speed": 20,
+              "stats": {
+                "str": 16,
+                "dex": 6,
+                "con": 16,
+                "int": 3,
+                "wis": 6,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Slam",
+                  "bonus": 3,
+                  "damage": "1d6+1"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A bloated waterlogged corpse in rotted clothes, skin grey-green and pruned, eyes clouded white, seawater dribbling from its mouth."
+            },
+            "path": "creatures/fantasy/horror/undead/medium/drowned-dead"
+          },
+          "veiled-ghost": {
+            "statBlock": {
+              "id": "veiled-ghost",
+              "name": "Veiled Ghost",
+              "cr": 2,
+              "hp": 44,
+              "ac": 12,
+              "speed": 40,
+              "stats": {
+                "str": 1,
+                "dex": 14,
+                "con": 11,
+                "int": 10,
+                "wis": 12,
+                "cha": 17
+              },
+              "attacks": [
+                {
+                  "name": "Withering Touch",
+                  "bonus": 4,
+                  "damage": "2d6+2"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A translucent woman in a yellowed mourning gown and veil, gaunt and wet-eyed, drifting a handspan above the floor."
+            },
+            "path": "creatures/fantasy/horror/undead/medium/veiled-ghost"
+          },
+          "skeleton": {
+            "statBlock": {
+              "id": "skeleton",
+              "name": "Skeleton",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 16,
+                "con": 15,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 5,
+                  "damage": "1d6+3"
+                },
+                {
+                  "name": "Shortbow",
+                  "bonus": 5,
+                  "damage": "1d6+3"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A clattering human skeleton held together by dark magic, rusted shortsword in hand.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ]
+            },
+            "path": "creatures/fantasy/horror/undead/medium/skeleton"
+          },
+          "ghoul": {
+            "statBlock": {
+              "id": "ghoul",
+              "name": "Ghoul",
+              "cr": 1,
+              "hp": 22,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 16,
+                "dex": 15,
+                "con": 10,
+                "int": 7,
+                "wis": 10,
+                "cha": 6
+              },
+              "attacks": [
+                {
+                  "name": "Claws",
+                  "bonus": 4,
+                  "damage": "2d4+2"
+                },
+                {
+                  "name": "Bite",
+                  "bonus": 2,
+                  "damage": "2d6+2"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "An emaciated grey-skinned thing with cracked lips stretched over jagged teeth, ribs showing through torn funeral linen."
+            },
+            "path": "creatures/fantasy/horror/undead/medium/ghoul"
+          },
+          "bound-spirit": {
+            "statBlock": {
+              "id": "bound-spirit",
+              "name": "Bound Spirit",
+              "cr": 1,
+              "hp": 24,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 14,
+                "dex": 12,
+                "con": 14,
+                "int": 8,
+                "wis": 12,
+                "cha": 14
+              },
+              "attacks": [
+                {
+                  "name": "Grasping Echo",
+                  "bonus": 4,
+                  "damage": "1d8+2"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A half-formed figure of smoke, chain-light, and old school robes, its face a blank oval split by a screaming mouth. Silver ward-runes orbit its torso like a tightening cage."
+            },
+            "path": "creatures/fantasy/horror/undead/medium/bound-spirit"
+          }
+        },
+        "Large": {
+          "drowned-priest": {
+            "statBlock": {
+              "id": "drowned-priest",
+              "name": "Drowned Priest",
+              "cr": 2,
+              "hp": 45,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 16,
+                "dex": 10,
+                "con": 15,
+                "int": 12,
+                "wis": 14,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Barnacled Claw",
+                  "bonus": 5,
+                  "damage": "1d8+3"
+                },
+                {
+                  "name": "Drowning Grasp",
+                  "bonus": 5,
+                  "damage": "1d10+3"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Large",
+              "appearance": "a towering corpse in the rotted vestments of a sea-priest, its ribcage split open and filled with living barnacles, a crown of fused coral sunk into its skull, seawater pouring ceaselessly from its mouth"
+            },
+            "path": "creatures/fantasy/horror/undead/large/drowned-priest"
+          }
+        }
+      },
+      "Monstrosity": {
+        "Medium": {
+          "deep-spawn": {
+            "statBlock": {
+              "id": "deep-spawn",
+              "name": "Deep Spawn",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 13,
+                "dex": 12,
+                "con": 12,
+                "int": 8,
+                "wis": 10,
+                "cha": 6
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 3,
+                  "damage": "1d4+1"
+                }
+              ],
+              "creatureType": "Monstrosity",
+              "size": "Medium",
+              "appearance": "a squat humanoid with mottled slate-colored skin, bulging glassy eyes, needle teeth in a too-wide mouth, and finned ridges along its forearms"
+            },
+            "path": "creatures/fantasy/horror/monstrosity/medium/deep-spawn"
+          }
+        },
+        "Large": {
+          "tide-horror": {
+            "statBlock": {
+              "id": "tide-horror",
+              "name": "Tide Horror",
+              "cr": 2,
+              "hp": 39,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 16,
+                "dex": 12,
+                "con": 15,
+                "int": 8,
+                "wis": 12,
+                "cha": 6
+              },
+              "attacks": [
+                {
+                  "name": "Claw",
+                  "bonus": 5,
+                  "damage": "1d8+3"
+                },
+                {
+                  "name": "Tentacle Lash",
+                  "bonus": 5,
+                  "damage": "1d6+3"
+                }
+              ],
+              "creatureType": "Monstrosity",
+              "size": "Large",
+              "appearance": "a towering amphibious horror with mottled gray-green flesh, a crest of quivering fins, bulging luminous eyes, and a torso split by a second mouth ringed with tendrils; barnacles crust its shoulders and seawater streams constantly from its bulk"
+            },
+            "path": "creatures/fantasy/horror/monstrosity/large/tide-horror"
+          }
+        }
+      },
+      "Humanoid": {
+        "Medium": {
+          "drowned-cultist": {
+            "statBlock": {
+              "id": "drowned-cultist",
+              "name": "Drowned Cultist",
+              "cr": 0.25,
+              "hp": 9,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 11,
+                "dex": 12,
+                "con": 10,
+                "int": 10,
+                "wis": 11,
+                "cha": 13
+              },
+              "attacks": [
+                {
+                  "name": "Rusted Scimitar",
+                  "bonus": 3,
+                  "damage": "1d6+1"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "a hunched cultist with webbed fingers and bulging eyes, gill slits fluttering at the jawline, wrapped in rags that drip black water"
+            },
+            "path": "creatures/fantasy/horror/humanoid/medium/drowned-cultist"
+          }
+        },
+        "Small": {
+          "frightened-child": {
+            "statBlock": {
+              "id": "frightened-child",
+              "name": "Frightened Child",
+              "cr": 0,
+              "hp": 4,
+              "ac": 10,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 10,
+                "con": 10,
+                "int": 10,
+                "wis": 10,
+                "cha": 10
+              },
+              "attacks": [
+                {
+                  "name": "Terrified Swat",
+                  "bonus": 0,
+                  "damage": "1"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Small",
+              "appearance": "A small, frightened village child in plain clothes, cheeks tear-streaked."
+            },
+            "path": "creatures/fantasy/horror/humanoid/small/frightened-child"
+          }
+        }
+      },
+      "Beast": {
+        "Medium": {
+          "giant-crab": {
+            "statBlock": {
+              "id": "giant-crab",
+              "name": "Giant Crab",
+              "cr": 0.125,
+              "hp": 13,
+              "ac": 15,
+              "speed": 30,
+              "stats": {
+                "str": 13,
+                "dex": 15,
+                "con": 11,
+                "int": 1,
+                "wis": 9,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Claw",
+                  "bonus": 3,
+                  "damage": "1d6+1"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A giant crab with a barnacled shell and heavy snapping claws."
+            },
+            "path": "creatures/fantasy/horror/beast/medium/giant-crab"
+          },
+          "swarm-of-rats": {
+            "statBlock": {
+              "id": "swarm-of-rats",
+              "name": "Swarm of Rats",
+              "cr": 0.25,
+              "hp": 24,
+              "ac": 10,
+              "speed": 30,
+              "stats": {
+                "str": 9,
+                "dex": 11,
+                "con": 9,
+                "int": 2,
+                "wis": 10,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Bites",
+                  "bonus": 2,
+                  "damage": "2d6"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "a churning mass of dozens of common rats, brown and grey fur slick with filth, moving as one writhing tide of teeth and tails"
+            },
+            "path": "creatures/fantasy/horror/beast/medium/swarm-of-rats"
+          }
+        }
+      },
+      "Plant": {
+        "Medium": {
+          "needle-blight": {
+            "statBlock": {
+              "id": "needle-blight",
+              "name": "Needle Blight",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 12,
+                "dex": 12,
+                "con": 13,
+                "int": 4,
+                "wis": 8,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Claws",
+                  "bonus": 3,
+                  "damage": "2d4+1"
+                }
+              ],
+              "creatureType": "Plant",
+              "size": "Medium",
+              "appearance": "a humanoid-shaped bundle of dead pine needles and twigs, rustling as it moves, with splintered claw-hands"
+            },
+            "path": "creatures/fantasy/horror/plant/medium/needle-blight"
+          }
+        },
+        "Small": {
+          "twig-blight": {
+            "statBlock": {
+              "id": "twig-blight",
+              "name": "Twig Blight",
+              "cr": 0.125,
+              "hp": 4,
+              "ac": 13,
+              "speed": 20,
+              "stats": {
+                "str": 6,
+                "dex": 13,
+                "con": 12,
+                "int": 4,
+                "wis": 8,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Claws",
+                  "bonus": 3,
+                  "damage": "1d4+1"
+                }
+              ],
+              "creatureType": "Plant",
+              "size": "Small",
+              "appearance": "a small gnarled knot of dead branches given twitching life, root-legs skittering"
+            },
+            "path": "creatures/fantasy/horror/plant/small/twig-blight"
+          }
+        }
+      },
+      "Construct": {
+        "Medium": {
+          "scarecrow": {
+            "statBlock": {
+              "id": "scarecrow",
+              "name": "Scarecrow",
+              "cr": 1,
+              "hp": 36,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 11,
+                "dex": 13,
+                "con": 11,
+                "int": 10,
+                "wis": 10,
+                "cha": 13
+              },
+              "attacks": [
+                {
+                  "name": "Claw",
+                  "bonus": 3,
+                  "damage": "2d4+1"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Medium",
+              "appearance": "a ragged scarecrow of sackcloth and straw stuffed with dead leaves, its burlap head stitched into a fixed grin, rusted shears for one hand"
+            },
+            "path": "creatures/fantasy/horror/construct/medium/scarecrow"
+          }
+        }
+      },
+      "Fey": {
+        "Large": {
+          "woods-hag": {
+            "statBlock": {
+              "id": "woods-hag",
+              "name": "Woods Hag",
+              "cr": 3,
+              "hp": 82,
+              "ac": 17,
+              "speed": 30,
+              "stats": {
+                "str": 18,
+                "dex": 12,
+                "con": 16,
+                "int": 13,
+                "wis": 14,
+                "cha": 14
+              },
+              "attacks": [
+                {
+                  "name": "Claws",
+                  "bonus": 6,
+                  "damage": "2d8+4"
+                }
+              ],
+              "creatureType": "Fey",
+              "size": "Large",
+              "appearance": "A stooped crone far taller than any person, bark-brown skin, long twig-like fingers, moss hanging from her hair."
+            },
+            "path": "creatures/fantasy/horror/fey/large/woods-hag"
+          }
+        }
+      }
+    },
+    "standard": {
+      "Beast": {
+        "Small": {
+          "giant-centipede": {
+            "statBlock": {
+              "id": "giant-centipede",
+              "name": "Giant Centipede",
+              "cr": 0.25,
+              "hp": 4,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 5,
+                "dex": 14,
+                "con": 12,
+                "int": 1,
+                "wis": 7,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 4,
+                  "damage": "1d4+2"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Small",
+              "appearance": "A centipede as long as a person, glossy segmented plates and venom-dripping mandibles."
+            },
+            "path": "creatures/fantasy/standard/beast/small/giant-centipede"
+          },
+          "giant-fire-beetle": {
+            "statBlock": {
+              "id": "giant-fire-beetle",
+              "name": "Giant Fire Beetle",
+              "cr": 0,
+              "hp": 4,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 10,
+                "con": 12,
+                "int": 1,
+                "wis": 7,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 1,
+                  "damage": "1d6-1"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Small",
+              "appearance": "A dog-sized beetle with a dark carapace and two glowing orange glands above its eyes."
+            },
+            "path": "creatures/fantasy/standard/beast/small/giant-fire-beetle"
+          },
+          "giant-rat": {
+            "statBlock": {
+              "id": "giant-rat",
+              "name": "Giant Rat",
+              "cr": 0.125,
+              "hp": 7,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 7,
+                "dex": 15,
+                "con": 11,
+                "int": 2,
+                "wis": 10,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 4,
+                  "damage": "1d4+2"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Small",
+              "appearance": "A dog-sized rat with matted brown fur and yellow incisors."
+            },
+            "path": "creatures/fantasy/standard/beast/small/giant-rat"
+          }
+        },
+        "Medium": {
+          "giant-poisonous-snake": {
+            "statBlock": {
+              "id": "giant-poisonous-snake",
+              "name": "Giant Poisonous Snake",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 14,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 18,
+                "con": 13,
+                "int": 2,
+                "wis": 10,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 6,
+                  "damage": "1d4+4"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A long green-banded viper as thick as a person's arm, fangs bared."
+            },
+            "path": "creatures/fantasy/standard/beast/medium/giant-poisonous-snake"
+          }
+        },
+        "Large": {
+          "giant-spider": {
+            "statBlock": {
+              "id": "giant-spider",
+              "name": "Giant Spider",
+              "cr": 1,
+              "hp": 26,
+              "ac": 14,
+              "speed": 30,
+              "stats": {
+                "str": 14,
+                "dex": 16,
+                "con": 12,
+                "int": 2,
+                "wis": 11,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 5,
+                  "damage": "1d8+3"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Large",
+              "appearance": "a wolf-sized spider with a bulbous grey-black abdomen and bristly legs, its many eyes reflecting a dull sheen, crouched among thick webs"
+            },
+            "path": "creatures/fantasy/standard/beast/large/giant-spider"
+          }
+        }
+      }
+    }
+  }
+}

@@ -13,6 +13,7 @@ import { iconsRouter } from './routes/icons.ts';
 import { debugPerfRouter } from './routes/debugPerf.ts';
 import { licensesRouter } from './routes/licenses.ts';
 import { modelsRouter } from './routes/models.ts';
+import { narrationRouter } from './routes/narration.ts';
 import authRouter from './presentation/routes/AuthRoutes.ts';
 import userRouter from './presentation/routes/UserRoutes.ts';
 import { initLicensesTable } from './licenses/db.ts';
@@ -37,6 +38,7 @@ app.use('/api/debug/perf-log', debugPerfRouter);
 app.get('/api/debug/mode', (_req, res) => { res.json({ debugMode: process.env.DEBUG_MODE === 'true' }); });
 app.use('/api/licenses', licensesRouter);
 app.use('/api/models', modelsRouter);
+app.use('/api/narration', narrationRouter);
 app.use('/api', authRouter);
 app.use('/api', userRouter);
 

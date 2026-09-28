@@ -4,7 +4,7 @@ import { readPartyGroups, writePartyGroups, listCharacters, appendChatLog, readC
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { buildSplitBranchSummaryPrompt } from './session-processor/prompts.ts';
 import { logError } from './logger.ts';
-import { io, partyGroups, campaignRoom, fightOf, dungeonById, playerSocketIds, toSockets, type Audience } from './state.ts';
+import { io, partyGroups, campaignRoom, fightOf, dungeonById, dungeonOf, playerSocketIds, toSockets, type Audience } from './state.ts';
 import { roomAt } from './dungeon/index.ts';
 
 export function defaultPartyGroups(): PartyGroups {
@@ -89,7 +89,7 @@ export async function audienceTracks(cid: string, audience: ChatAudience): Promi
   const groups = await getPartyGroups(cid);
   if (audience === 'all' || !activeSplit(groups)) return null;
 
-  const chars = await listCharacters(cid);
+  const chars = await listCharacters(cid, { includeDead: true });
   const names = new Set<string>();
   for (const key of audience) {
     // A fight's audience is all its players — including ones still only claimed (pending), who
@@ -112,7 +112,7 @@ export async function audienceTracks(cid: string, audience: ChatAudience): Promi
 /** Everyone on `tracks` (live sockets, resolved now — never stale room membership), or the whole campaign for null. */
 export async function toTracks(cid: string, tracks: GroupColor[] | null): Promise<Audience> {
   if (!tracks) return io.to(campaignRoom(cid));
-  const [groups, chars] = await Promise.all([getPartyGroups(cid), listCharacters(cid)]);
+  const [groups, chars] = await Promise.all([getPartyGroups(cid), listCharacters(cid, { includeDead: true })]);
   return toSockets(chars
     .filter(c => tracks.includes(trackOf(groups, c.name)))
     .map(c => playerSocketIds.get(c.id))
@@ -240,6 +240,25 @@ const OTHER_GROUP_HISTORY = 40;
 
 const titleCase = (slug: string) => slug.split('-').map(w => (w[0] ?? '').toUpperCase() + w.slice(1)).join(' ');
 
+/** Where a group (or one member of it) stands — described from the map it's actually on: the room
+ * under the first positioned member in a dungeon, else the track's scene location slug. */
+function placeOf(cid: string, groups: PartyGroups, manifest: SessionManifest | null, track: GroupColor, members: string[]) {
+  const dungeon = dungeonById(cid, groups.locations?.[track]);
+  const pos = members.map(n => dungeon?.positions?.[n]).find(p => !!p);
+  const room = dungeon && pos ? roomAt(dungeon, pos.gx, pos.gy)?.name : undefined;
+  const location = room ?? (groups.scenes?.[track] ?? manifest)?.currentLocation ?? undefined;
+  return { dungeon, room, location };
+}
+
+/** One character's whereabouts for the Memorial: "Room, Dungeon" inside a dungeon, else the scene's
+ * location, else the open-world fight's arena. */
+export async function whereIs(cid: string, name: string): Promise<string | undefined> {
+  const [groups, manifest] = await Promise.all([getPartyGroups(cid), readManifest(cid)]);
+  const { dungeon, room, location } = placeOf(cid, groups, manifest, trackOf(groups, name), [name]);
+  if (room) return dungeon ? `${room}, ${dungeon.name}` : room;
+  return dungeon?.name ?? (location ? titleCase(location) : dungeonOf(cid, name)?.name);
+}
+
 /** One line per other occupied track — who, where, fighting or not — so a split group's narrator
  * knows the rest of the party exists elsewhere (distant noise, a shared goal) without ever placing
  * them in this scene. Deterministic, no LLM call. Empty when the party isn't split. */
@@ -252,11 +271,7 @@ export async function describeOtherGroups(cid: string, audience: ChatAudience): 
   for (const track of others) {
     const members = chars.map(c => c.name).filter(n => trackOf(groups, n) === track);
     if (!members.length) continue;
-    // Each group is described from the map it's actually standing on.
-    const dungeon = dungeonById(cid, groups.locations?.[track]);
-    const pos = members.map(n => dungeon?.positions?.[n]).find(p => !!p);
-    const room = dungeon && pos ? roomAt(dungeon, pos.gx, pos.gy)?.name : undefined;
-    const location = room ?? (groups.scenes?.[track] ?? manifest)?.currentLocation ?? undefined;
+    const { room, location } = placeOf(cid, groups, manifest, track, members);
     const fighting = members.some(n => fightOf(cid, n));
     lines.push(`- ${track} group (${members.join(', ')}): ${location ? `at ${room ?? titleCase(location)}` : 'location unknown'}, ${fighting ? 'in a fight' : 'exploring'}.`);
   }

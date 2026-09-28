@@ -1,9 +1,10 @@
 import type { Character } from 'shared';
-import { spellSlotsForCharacter, hasOriginFeat, trySpendResource, resourceCurrent, magicInitiateKeyForSpell, invocationSpell } from 'shared';
+import { spellSlotsForCharacter, hasOriginFeat, trySpendResource, resourceCurrent, magicInitiateKeyForSpell, invocationSpell, spellComponentBlocker, consumeSpellMaterial } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { io, campaignRoom, fightOf, playerSocketIds } from '../../state.ts';
 import { rollD20, keptDie } from '../dice.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
+import { findSpell } from '../../routes/spells.ts';
 
 /**
  * Origin feat Lucky, offensive half: spends a Luck Point for `char` if they asked for one and
@@ -63,10 +64,32 @@ export async function trySpendHeroicInspiration(cid: string, characterId: string
   return true;
 }
 
+/**
+ * The one gate every slot-spending cast goes through: V/S/M components (spellComponentBlocker),
+ * then the slot, then burning a consumed material. Returns why the cast was refused, or null if
+ * it went ahead. Only level-1 casts are gated today — cantrips (slotLevel 0) and any untracked tier
+ * pass free, same as slots.
+ */
+export async function trySpendSpellCast(cid: string, charId: string, char: Character, slotLevel: number, spellName: string): Promise<string | null> {
+  if (slotLevel !== 1) return null;
+  const spell = findSpell(spellName);
+  const blocker = spell ? spellComponentBlocker(char, spell) : null;
+  if (blocker) return blocker;
+  if (!(await trySpendSpellSlot(cid, charId, char, spellName))) return 'No spell slots left';
+
+  const inventory = char.inventory ?? [];
+  const next = consumeSpellMaterial(inventory, spellName);
+  if (next !== inventory) {
+    await updateCharacter(cid, charId, c => ({ ...c, inventory: consumeSpellMaterial(c.inventory ?? [], spellName) }));
+    const sid = playerSocketIds.get(charId);
+    if (sid) io.to(sid).emit('character:inventory:set', { characterId: charId, inventory: next });
+  }
+  return null;
+}
+
 // Only level-1 slots are tracked today (no spells-known growth past level 1 exists yet
-// either — see spellSlotsForCharacter). Cantrips (slotLevel 0) and any untracked tier are free.
-export async function trySpendSpellSlot(cid: string, charId: string, char: Character, slotLevel: number, spellName: string): Promise<boolean> {
-  if (slotLevel !== 1) return true;
+// either — see spellSlotsForCharacter).
+async function trySpendSpellSlot(cid: string, charId: string, char: Character, spellName: string): Promise<boolean> {
   // Armor of Shadows / Pact of the Chain: cast at will, no slot (INVOCATION_SPELLS).
   if (invocationSpell(char, spellName)) return true;
 

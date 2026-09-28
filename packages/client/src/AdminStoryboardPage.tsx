@@ -66,7 +66,7 @@ export default function AdminStoryboardPage({ password, onHome }: Props) {
             </div>
           </div>
           {storyboardRecord.sourceUrl && (
-            <div className="tile-grid">
+            <div className="admin-gallery-grid">
               <div className="tile-source">
                 <img
                   src={`${API}${storyboardRecord.sourceUrl}`}
@@ -74,15 +74,15 @@ export default function AdminStoryboardPage({ password, onHome }: Props) {
                   title="Unmodified atlas straight from the model, before crop/resize"
                   className="tile-source-img"
                 />
-                <span className="tile-label">Source Atlas (unmodified, before crop)</span>
+                <span className="admin-gallery-label">Source Atlas (unmodified, before crop)</span>
               </div>
             </div>
           )}
-          <div className="tile-grid">
+          <div className="admin-gallery-grid">
             {storyboardRecord.slides.map((slide, i) => (
-              <div key={slide.url} className="tile-card">
-                <img src={`${API}${slide.url}`} alt={`Slide ${i + 1}`} title={slide.caption} className="tile-img" />
-                <span className="tile-label">Slide {i + 1}</span>
+              <div key={slide.url} className="admin-gallery-card">
+                <img src={`${API}${slide.url}`} alt={`Slide ${i + 1}`} title={slide.caption} className="admin-gallery-img" />
+                <span className="admin-gallery-label">Slide {i + 1}</span>
               </div>
             ))}
           </div>

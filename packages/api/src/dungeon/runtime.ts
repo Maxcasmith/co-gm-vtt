@@ -7,7 +7,7 @@ import { conditionModeSources } from '../combat/conditions/rollModeFor.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateEncounterEnemies, assignCombatTeams, DEFAULT_ENEMY_SIDE, type CombatSide } from '../session-processor/imagePrompts.ts';
 import { generateEncounterDungeon, placeArenaEnemies, applyArenaTerrain, furnishArena, roomAt, chainClosure } from './index.ts';
-import { assignPortraitSrcs, generateCreaturePortraits } from './creaturePortraits.ts';
+import { generateCreaturePortraits } from './creaturePortraits.ts';
 import { templateRoomEntry, type SearchFind } from './narrateEvents.ts';
 import { dungeonEvents } from './events.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from '../domain/encounter.ts';
@@ -437,7 +437,6 @@ export async function generateAndBroadcastEnemies(campaignId: string, encounter:
       for (const entity of placeArenaEnemies(arena, uniqueStatBlocks)) {
         toDungeonOf(campaignId, entity.id).emit('token:moved', { tokenId: entity.id, gx: entity.x, gy: entity.y });
       }
-      assignPortraitSrcs(arena.entities);
     }
 
     // Everything the fight needs, all at once and all awaited: sides, portraits, floor art and
@@ -449,7 +448,7 @@ export async function generateAndBroadcastEnemies(campaignId: string, encounter:
     await Promise.all([
       timed('encounter: side assignment', assignSides(campaignId, encounter, uniqueStatBlocks, encounter.players.map(p => p.id))),
       ...(arena.arena ? [
-        timed('encounter: portraits', generateCreaturePortraits(arena.entities, config)),
+        timed('encounter: portraits', generateCreaturePortraits(arena.entities, config, worldMeta?.genre)),
         terrain ? timed('encounter: floor tiles', applyArenaTerrain(arena, terrain, config, worldMeta?.genre)) : Promise.resolve(),
         // A furnishing failure costs the arena its props, never the fight.
         terrain ? timed('encounter: furnishing (total)', furnishArena(arena, terrain, encounter.players.length, config, furnishAdapter, worldMeta?.genre)).catch(err => logError('dungeon/runtime:furnishArena', err)) : Promise.resolve(),

@@ -321,6 +321,8 @@ export interface SpellCombatMeta {
   onHitIfTargetMissingHp?: EffectSpec[];
   /** Spare the Dying — sets the target's death saves to Stable directly instead of dealing damage or granting a hook. Player-only; a no-op against a creature target (see stabilizeParticipant, combat/runtime/deathSaves.ts). */
   stabilizesTarget?: boolean;
+  /** Revivify — brings a dead (not permadead) party member back at 1 HP, consuming the caster's Diamond. See reviveCharacter, combat/runtime/deathSaves.ts. */
+  revivesTarget?: boolean;
 }
 
 export interface Spell {

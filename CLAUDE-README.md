@@ -19,6 +19,8 @@ mode — until then, don't propose changing it.
 With Party Groups (2026-09-19): a wipe ends the *session* only when the defeated fight held every
 online player (`lifecycle.ts` `endCombatDefeated`'s `wholeParty`). One split group falling while
 another is still up elsewhere just ends that group's fight — intentional, not a missed TPK.
+Since 2026-09-27 every wipe — split group or whole party, solo included — is **permadeath** for
+everyone in it, and they're sent back to the lobby. See "Character death" below.
 
 ### Combat system — reviewed, no open issues
 
@@ -29,7 +31,7 @@ solid. Don't re-review from scratch; only look here if a specific new symptom sh
 
 `storage.ts:43` — default config ships with `generateTilesets: false` and
 `generateBestiaryPortraits: false`. A campaign with no `tilesetSlug` (`dungeon.json`) and no
-`portraitSrc` on enemy stat blocks (`nemeses.json`) is very likely just running with these
+portrait file behind an enemy's `portraitSrc` is very likely just running with these
 flags off (or no image API key), not evidence the tileset/portrait pipeline
 (`dungeon/tilesets.ts`, `dungeon/creaturePortraits.ts`) is unbuilt. Check `config.image.*`
 before diagnosing further. Player character portraits/tokens (`party/<id>/portrait.jpg`,
@@ -134,3 +136,89 @@ dead participants don't occupy their cell (anyone may walk through or stop on a 
 client paints dead tokens first and faded, so the live one on top gets the click/nameplate), and a
 `closed` door no longer blocks an AI walker — it opens the door as it steps in. `locked` doors
 still wall off. Downed-but-alive players still block.
+
+### Character death — confirmed design, 2026-09-27
+
+Decided with Max; `Character.deathState` (`shared/src/types/character.ts`):
+
+- **`dead`** — failed three death saves while their group was still standing. Stays in the game,
+  skull on every player's PartyHud, but can't chat (`chat.ts`), move (`movement.ts` `canMove`) or
+  join a new fight (`lifecycle.ts` `addPlayersToFight`). Still a member of their Party Groups track.
+  Revivify brings them back at 1 HP, consuming the caster's Diamond — loot only, no shop sells one (`deathSaves.ts`
+  `reviveCharacter`) — combat UI in a fight, the DM's `[[REVIVIFY:Caster|Target]]` tag outside.
+  No 1-minute window, by choice. The player may leave whenever they like.
+- **`permadead`** — was in a wipe (`endCombatDefeated`): a split group's or the whole party's (Max,
+  2026-09-27 — same process either way; the whole-party case also ends the session). Covers the
+  whole group: a member already `dead` from an earlier fight (so not in this one) goes too, since
+  nobody's left to revive them — a dead member of a *different* group stays revivable. No revive;
+  the fight ends, the player gets the defeat screen, then the lobby to make a new character. The
+  server kicks a permadead character that tries to rejoin.
+- **`buried`** — every `dead`/`permadead` character at session end (`session.ts` `endSession`):
+  permadead *and* off the roster. A `dead` nobody revived that session is lost for good.
+- `listCharacters` leaves all of them out by default (the living party); `{ includeDead: true }`
+  adds dead/permadead for the roster and group membership. Never buried.
+- A plain heal never raises the dead (`Participant.heal`), and a dead player's turn in a fight
+  rolls no death save (a natural 20 used to raise them).
+
+### Memorial — confirmed design, 2026-09-28
+
+`/{campaignId}/memorial` (`MemorialPage.tsx`), linked from the lobby only once someone qualifies.
+Lists `permadead`/`buried` characters that carry a `Character.death` record (`storage.ts`
+`listFallen`, `GET /:id/memorial`). Intentional, don't re-flag:
+
+- **Permanent deaths only.** A `dead` character can still be revived, so isn't listed.
+- **Deaths from before 2026-09-28 are left out**, no backfill (Max). They have no `death` record.
+- **The record is written on every drop to 0 HP** (`applyDamageToPlayer`): `killedBy` is whoever
+  dropped them, `diedAt` is from `partyGroups.ts` `whereIs`. It's overwritten on the next drop and
+  goes stale after a revive or heal, which is harmless since only permanent deaths show it. A killing
+  blow while down renames the killer (`markPlayerDead`). A source with no `sourceId`/`sourceName`
+  shows "an unknown hand".
+- **Scores are read live** from `SCORE_FIELDS` (shared), the same list as the Scores screen, so a
+  new tally shows in both.
+
+### Spell components, foci and containers — confirmed design, 2026-09-27
+
+- **2024 RAW for materials:** a focus replaces a Material component only if it has no GP cost
+  *and* isn't consumed. Costed (Chromatic Orb 50 GP diamond, Identify 100 GP pearl, Bless 5 GP
+  Holy Symbol) and consumed (Protection from Evil and Good, Find Familiar, Ceremony, Illusory
+  Script, Snare) materials are hard-required, and consumed ones are burned on cast. Level 1 only
+  (see the Laterbase).
+- **Any class can use any focus** (Orb/Wand/Crystal/Rod, Holy Symbol, Druidic Focus, Lute,
+  Component Pouch). This is a deliberate simplification of RAW's per-class focus types.
+- **M checks the whole inventory**, containers included; the focus doesn't have to be held (Max's
+  call, not RAW). **S** needs a free hand or a *held* focus. **V** is blocked by the `Silenced`
+  condition (Silence applies it alongside Deafened).
+- **Items in a container are stowed**: equip/use/sell/ammo only see the top level, so an item has
+  to be dragged out first. Only the spell-material/focus check looks inside.
+- **Component Pouch at creation:** anyone with spells gets one (POST /party), holding one use of
+  every material their picked spells need. Neither the pouch nor materials are sold in the shop;
+  containers have no item icon (they're a drag-and-drop accordion on the sheet's Inventory tab).
+  Characters made before this get an empty pouch through a read-time repair in `getCharacter`.
+  The `componentPouchGranted` flag keeps it one-time, so a sold or dropped pouch never comes back.
+- Revivify's Diamond must be worth 300+ GP, so Chromatic Orb's 50 GP "Diamond" can't raise the dead.
+- Jim's Magic Missile (AI source, a joke spell) was removed on purpose.
+
+### Creature catalogue — confirmed design, 2026-09-27
+
+Enemies are built in two steps: the encounter/dungeon call **conceives** each creature (display
+name, `creatureType`, `size`, `targetCr`, `appearance`, no numbers), then `dungeon/creatureResolve.ts`
+shows it the templates in its catalogue slot and reuses one (renamed, stats tweaked) or writes a
+new one. Catalogue = `creature-catalogue.json`, keyed setting → tone → type → size → template
+(`dungeon/creatureCatalogue.ts`). Intentional, don't re-flag:
+
+- **Many display names, one portrait.** "Mechanic Zombie" and "Waitress Husk" are both the `zombie`
+  template — same `portraitSrc`, drawn from the template's *generic* appearance, not theirs.
+- **Only type and size filter.** Body-shape and rank (drone/elite, mindless/sentient) axes were
+  tried in SCOPING and rejected as judgement calls. Zombie and vampire share `undead/medium`; the
+  resolve call gets every template there as a one-liner plus full sheets for the 5 nearest by CR.
+- **Type is never crossed.** A dracolich is Undead and never reuses a Dragon template — type drives
+  spell hooks (smite vs Undead), and the template's type is forced onto the instance.
+- **Templates carry no `actions`/`role`.** Role is picked per instance and its kit written fresh.
+- **Nemeses skip the catalogue** — exact stat block, and a portrait stored against the nemesis in
+  its campaign (`campaigns/<cid>/nemeses/<id>/portrait_01.jpg`, set as `portraitSrc` on creation in
+  `effects.ts`). Drawn on its first return, reused after, deleted with the campaign.
+- **Instances keep their own flavour `appearance`**; the template's generic one lives in the catalogue
+  and is what the shared portrait is drawn from.
+- **Every resolved block is complete** (`missingStatFields`): one repair retry, then the nearest
+  template untweaked, then `FALLBACK_STATS` (which gets no portrait).
+

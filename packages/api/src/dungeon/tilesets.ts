@@ -93,9 +93,8 @@ interface PipelineOpts {
   title: string;
   theme: string;
   apiKey: string;
-  model: string;
   prompt: string;
-  atlasSize: string | undefined; // explicit override, or undefined to use the model's per-model default
+  atlasSize: string;
   resizeWidth: number;
   resizeHeight: number;
   cols: number;
@@ -118,8 +117,8 @@ async function runTilesetPipeline(opts: PipelineOpts): Promise<void> {
 
   report(`Building prompt for theme "${opts.theme}"…`);
 
-  report(`Requesting atlas from ${opts.model}…`);
-  const rawAtlas = await generateTilesetAtlas(opts.prompt, opts.apiKey, opts.model, opts.atlasSize);
+  report('Requesting atlas…');
+  const rawAtlas = await generateTilesetAtlas(opts.prompt, opts.apiKey, opts.atlasSize);
 
   const rawMeta = await sharp(rawAtlas).metadata();
   report(`Atlas received (${rawMeta.width}x${rawMeta.height})`);
@@ -183,14 +182,12 @@ function padMaterials(materials: DungeonMaterialSpec[]): PaddedMaterial[] {
 }
 
 // 4x4-grid, 1:1, materials driven by whatever this dungeon's rooms actually asked for (see
-// dungeon/manifest.ts's collectDungeonMaterials). Always requests a literal 1024x1024 atlas — the
-// one size confirmed valid across every model this app supports — so there's no per-model size
-// branching needed here at all. `title` is the already-resolved folder key (see
+// dungeon/manifest.ts's collectDungeonMaterials). Always requests a literal 1024x1024 atlas. `title` is the already-resolved folder key (see
 // ensureTilesetSupport) — slugifyTheme is idempotent on it so no special-casing is needed.
-export async function generateExtendedTileset(title: string, theme: string, materials: DungeonMaterialSpec[], apiKey: string, model: string, onProgress?: (message: string) => void): Promise<void> {
+export async function generateExtendedTileset(title: string, theme: string, materials: DungeonMaterialSpec[], apiKey: string, onProgress?: (message: string) => void): Promise<void> {
   const padded = padMaterials(materials);
   await runTilesetPipeline({
-    title, theme, apiKey, model,
+    title, theme, apiKey,
     prompt: buildDynamicTilesetPrompt(theme, padded),
     atlasSize: '1024x1024',
     resizeWidth: 512, resizeHeight: 512,
@@ -308,7 +305,7 @@ export async function ensureTilesetSupport(theme: string, materials: DungeonMate
   const apiKey = config.apiKeys.openai;
   if (!apiKey) return { tilesetSlug: slug, ...sources };
   try {
-    await generateExtendedTileset(tilesetSlug, theme, fresh, apiKey, config.image.model);
+    await generateExtendedTileset(tilesetSlug, theme, fresh, apiKey);
     if (genre) await recordGenreTileset(genre, fresh, tilesetSlug, reused);
     return { tilesetSlug, ...sources };
   } catch (err) {

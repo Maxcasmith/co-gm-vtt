@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/Button/Button';
 import { Submit } from '../../components/Button/Submit/Submit';
 import { Form, useFormContext } from '../../components/Form/Form';
@@ -8,7 +8,7 @@ import { ProductStep } from './steps/ProductStep';
 import { InfoStep } from './steps/InfoStep';
 import { PaymentStep } from './steps/PaymentStep';
 import { TermsStep } from './steps/TermsStep';
-import { STEPS, defaultSignupForm, type SignupForm } from './journeyForm';
+import { STEPS, defaultSignupForm, type SignupForm, type StepId } from './journeyForm';
 import { consumeJourneySelection, consumePendingCampaignTags } from './journeySession';
 import { redirectToClientCreate } from '../../createCampaignHandoff';
 import api from '../../api/client';
@@ -60,10 +60,23 @@ function SignupJourney() {
   const formContext = useFormContext() as
     | { form: SignupForm; formActive: boolean; setForm: (f: Partial<SignupForm>) => void }
     | undefined;
-  const [stepIndex, setStepIndex] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [cancelOpen, setCancelOpen] = useState(false);
-  const step = STEPS[stepIndex]!;
   const form = formContext?.form ?? defaultSignupForm;
+
+  // The current step lives in the URL (?step=info) so the browser's back/forward buttons walk the
+  // journey. Form state is in memory only, so a refresh or a hand-typed URL can point past what's
+  // filled in — clamp to the first step that can't be advanced from yet.
+  const firstBlocked = STEPS.findIndex(s => !canAdvanceStep(s.id, form));
+  const maxReachable = firstBlocked === -1 ? STEPS.length - 1 : firstBlocked;
+  const requested = Math.max(0, STEPS.findIndex(s => s.id === searchParams.get('step')));
+  const stepIndex = Math.min(requested, maxReachable);
+  const step = STEPS[stepIndex]!;
+  const canAdvance = canAdvanceStep(step.id, form);
+
+  useEffect(() => {
+    if (requested > stepIndex) setSearchParams(stepParams(stepIndex), { replace: true });
+  }, [requested, stepIndex, setSearchParams]);
 
   // Consumed exactly once per mount — the appliedRef guard keeps a StrictMode double-effect
   // from reading the (already-cleared) sessionStorage a second time and wiping the selection.
@@ -81,22 +94,14 @@ function SignupJourney() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const canAdvance = step.id === 'product'
-    ? form.productId !== ''
-    : step.id === 'info'
-    ? form.firstName.trim() !== '' && form.lastName.trim() !== '' && form.email.trim() !== ''
-      && (form.googleCode !== '' || (form.password !== '' && form.password === form.confirmPassword))
-    : step.id === 'payment'
-    ? form.cardholderName.trim() !== '' && form.cardNumber.trim() !== ''
-      && form.expiry.trim() !== '' && form.cvc.trim() !== ''
-    : form.acceptedTerms;
-
+  // Steps are only ever pushed one at a time from the start, so the previous history entry is the
+  // previous step — going back through history keeps the in-app Back and the browser's in sync.
   function goBack() {
-    if (stepIndex > 0) setStepIndex(i => i - 1);
+    if (stepIndex > 0) navigate(-1);
   }
 
   function goNext() {
-    if (stepIndex < STEPS.length - 1) setStepIndex(i => i + 1);
+    if (stepIndex < STEPS.length - 1) setSearchParams(stepParams(stepIndex + 1));
   }
 
   return (
@@ -150,4 +155,20 @@ function SignupJourney() {
       </Modal>
     </div>
   );
+}
+
+function stepParams(index: number) {
+  return index === 0 ? {} : { step: STEPS[index]!.id };
+}
+
+function canAdvanceStep(id: StepId, form: SignupForm) {
+  return id === 'product'
+    ? form.productId !== ''
+    : id === 'info'
+    ? form.firstName.trim() !== '' && form.lastName.trim() !== '' && form.email.trim() !== ''
+      && (form.googleCode !== '' || (form.password !== '' && form.password === form.confirmPassword))
+    : id === 'payment'
+    ? form.cardholderName.trim() !== '' && form.cardNumber.trim() !== ''
+      && form.expiry.trim() !== '' && form.cvc.trim() !== ''
+    : form.acceptedTerms;
 }

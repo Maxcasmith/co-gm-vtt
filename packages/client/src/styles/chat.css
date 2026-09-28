@@ -92,49 +92,20 @@
   color: var(--text-muted);
 }
 
-/* ── quick chat ── */
-.quick-chat {
+/* ── menu hint (where quick chat used to sit) ── */
+.menu-hint {
   position: fixed;
   bottom: 48px;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 480px;
-  z-index: 200;
-}
-
-.quick-chat-last {
-  font-family: 'Crimson Pro', Georgia, serif;
-  font-size: 16px;
-  font-style: italic;
-  color: rgba(255, 255, 255, 0.55);
   margin: 0;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
-  text-align: center;
-}
-
-.quick-chat-input {
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
-  color: #fff;
   font-family: 'Crimson Pro', Georgia, serif;
   font-size: 20px;
-  padding: 6px 0;
-  outline: none;
-  text-align: center;
+  font-style: italic;
+  color: rgba(255, 255, 255, 0.85);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
-  width: 100%;
-}
-
-.quick-chat-input::placeholder {
-  color: rgba(255, 255, 255, 0.25);
-}
-
-.quick-chat-input--disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 200;
 }
 

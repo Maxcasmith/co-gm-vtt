@@ -2,6 +2,10 @@ Before diagnosing a gameplay/session issue as a bug, check `CLAUDE-README.md` in
 root first — it tracks confirmed-intentional behavior and already-reviewed subsystems so they
 don't get re-flagged.
 
+Before building or fixing any spell (overrides, hooks, V/S/M components, a new spell level),
+read `packages/api/storage/spells/CLAUDE-README.md` — it maps every system a spell touches and
+which level-1 spells already use each one.
+
 # Research Before Asking
 
 Whenever a question comes up (SCOPING open questions included), research codebase first —

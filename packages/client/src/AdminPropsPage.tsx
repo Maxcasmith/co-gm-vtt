@@ -45,7 +45,7 @@ export default function AdminPropsPage({ password, onHome }: Props) {
       {propsSources.length > 0 && (
         <details className="admin-collapsible">
           <summary className="admin-collapsible-summary">Source Atlas</summary>
-          <div className="tile-grid">
+          <div className="admin-gallery-grid">
             {propsSources.map(url => (
               <div key={url} className="tile-source">
                 <img
@@ -55,7 +55,7 @@ export default function AdminPropsPage({ password, onHome }: Props) {
                   className="tile-source-img tile-source-clickable"
                   onClick={() => setPreviewFile(url.split('/').pop() ?? null)}
                 />
-                <span className="tile-label">Source Atlas (click to preview cells)</span>
+                <span className="admin-gallery-label">Source Atlas (click to preview cells)</span>
               </div>
             ))}
           </div>
@@ -66,11 +66,11 @@ export default function AdminPropsPage({ password, onHome }: Props) {
         {props => props.length === 0 ? (
           <div className="admin-table-card"><p className="admin-empty">No props generated yet.</p></div>
         ) : (
-          <div className="tile-grid">
+          <div className="admin-gallery-grid">
             {props.map(({ slug, url }) => (
-              <div key={slug} className="tile-card">
-                <img src={`${API}${url}`} alt={titleCase(slug)} title={titleCase(slug)} className="tile-img" />
-                <span className="tile-label">{titleCase(slug)}</span>
+              <div key={slug} className="admin-gallery-card">
+                <img src={`${API}${url}`} alt={titleCase(slug)} title={titleCase(slug)} className="admin-gallery-img" />
+                <span className="admin-gallery-label">{titleCase(slug)}</span>
               </div>
             ))}
           </div>

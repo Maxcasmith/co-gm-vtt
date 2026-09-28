@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 import sharp from 'sharp';
 import { slugifyTheme, iconSlug } from 'shared';
 import type { Dungeon, DungeonMaterialSpec, StoryboardTestRecord, PlotHook } from 'shared';
-import { CAMPAIGNS_DIR, PROPS_DIR, TILESETS_DIR, CREATURES_DIR, ICONS_DIR, STORYBOARD_TEST_DIR, getConfig, getWorldMeta, listCampaigns, loadDungeons, writeStoryboardTestFile, getStoryboardTestRecord, readPlotHooks, writePlotHooks, deleteCampaign } from '../storage.ts';
+import { CAMPAIGNS_DIR, PROPS_DIR, TILESETS_DIR, ICONS_DIR, STORYBOARD_TEST_DIR, getConfig, getWorldMeta, listCampaigns, loadDungeons, writeStoryboardTestFile, getStoryboardTestRecord, readPlotHooks, writePlotHooks, deleteCampaign } from '../storage.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { saveCampaignAsAdventure, slugifyAdventureName, uniqueAdventureSlug, SAVED_ADVENTURES_DIR } from '../adventures/storage.ts';
 import { findCreatureUsage, deleteUnusedResources, type ResourceCleanupRequest } from '../resourceUsage.ts';
@@ -14,6 +14,7 @@ import { generatePropSpriteBatch, previewGridCells } from '../dungeon/props.ts';
 import type { PendingProp } from '../dungeon/props.ts';
 import { generateIconsForItems } from '../dungeon/icons.ts';
 import type { PendingIcon } from '../dungeon/icons.ts';
+import { deleteCreatureResource, parseStorageKey } from '../dungeon/creatureCatalogue.ts';
 import { runStoryboardPipeline, SLIDE_COUNT } from '../dungeon/storyboard.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { buildPlotHookNormalizePrompt } from '../prompts.ts';
@@ -69,20 +70,26 @@ adminRouter.delete('/campaigns/:id', async (req, res) => {
   }
 });
 
-// Global reuse across every dungeon (see dungeon/creaturePortraits.ts) — refuse to delete a
-// creature's portrait/stats while any campaign or saved adventure still references it, same
-// guard shape deleteUnusedResources uses for the bulk campaign-delete cleanup path.
-adminRouter.delete('/creatures/:slug', async (req, res) => {
+// Catalogue templates are reused across every dungeon (see dungeon/creatureCatalogue.ts) — refuse to
+// delete one while any campaign or saved adventure still references it, same guard shape
+// deleteUnusedResources uses for the bulk campaign-delete cleanup path. Takes the storage key
+// ("<setting>/<tone>/<type>/<size>/<slug>") the bestiary manifest lists as `slug`.
+adminRouter.delete('/creatures/*splat', async (req, res) => {
   if (!(await requireAdmin(req, res))) return;
-  const slug = req.params['slug']!;
+  const raw = (req.params as { splat?: string[] | string }).splat;
+  const segments = (Array.isArray(raw) ? raw : String(raw ?? '').split('/')).filter(Boolean);
+  const key = segments.join('/');
+  if (!parseStorageKey(key) || !segments.every(s => slugifyTheme(s) === s)) {
+    res.status(404).json({ ok: false, error: 'Creature not found' });
+    return;
+  }
   try {
-    const usage = await findCreatureUsage(slug);
+    const usage = await findCreatureUsage(key);
     if (usage.length) {
       res.status(409).json({ ok: false, error: 'Still in use', usage });
       return;
     }
-    const dir = path.join(CREATURES_DIR, slug);
-    await Promise.all([getTextStore().deletePrefix(dir), getMediaStore().deletePrefix(dir)]);
+    await deleteCreatureResource(key);
     res.json({ ok: true });
   } catch (err) {
     logError('routes/admin:deleteCreature', err);
@@ -162,7 +169,7 @@ adminRouter.post('/tilesets/generate', async (req, res) => {
   function send(data: object) { res.write(`data: ${JSON.stringify(data)}\n\n`); }
 
   try {
-    await generateExtendedTileset(title, theme, materials, apiKey, config.image.model, message => send({ type: 'progress', message }));
+    await generateExtendedTileset(title, theme, materials, apiKey, message => send({ type: 'progress', message }));
     send({ type: 'complete' });
   } catch (err) {
     logError('routes/admin:generateExtendedTileset', err);
@@ -252,7 +259,7 @@ adminRouter.post('/props/generate', async (req, res) => {
   function send(data: object) { res.write(`data: ${JSON.stringify(data)}\n\n`); }
 
   try {
-    await generatePropSpriteBatch(props, apiKey, config.image.model, message => send({ type: 'progress', message }));
+    await generatePropSpriteBatch(props, apiKey, message => send({ type: 'progress', message }));
     send({ type: 'complete' });
   } catch (err) {
     logError('routes/admin:generatePropSpriteBatch', err);
@@ -289,7 +296,7 @@ adminRouter.post('/icons/generate', async (req, res) => {
   function send(data: object) { res.write(`data: ${JSON.stringify(data)}\n\n`); }
 
   try {
-    await generateIconsForItems(items, apiKey, config.image.model, message => send({ type: 'progress', message }));
+    await generateIconsForItems(items, apiKey, message => send({ type: 'progress', message }));
     send({ type: 'complete' });
   } catch (err) {
     logError('routes/admin:generateIconsForItems', err);

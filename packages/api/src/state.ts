@@ -7,6 +7,8 @@ import { trackOf, locationOfTrack } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { StateEngine } from './combat/stateEngine/StateEngine.ts';
 import { logError } from './logger.ts';
+import type { PendingBatch } from './utils/batchWindow.ts';
+import type { ChatAudience } from './partyGroups.ts';
 
 export const app = express();
 app.use(cors());
@@ -152,6 +154,8 @@ export function getStateEngine(cid: string): StateEngine {
   return engine;
 }
 export const dmQueue = new Map<string, Promise<void>>();
+// Same keys as dmQueue — player messages waiting out the batch window before one DM dispatch (session.ts).
+export const dmBatch = new Map<string, PendingBatch<ChatAudience>>();
 export const campaignPlayers = new Map<string, string[]>();
 export const playerSocketIds = new Map<string, string>(); // charId → socketId (for private events)
 // cid → player name → charId, filled on join — lets name-keyed audiences (a dungeon's occupants) reach sockets.
@@ -200,6 +204,9 @@ export function clearCampaignRuntimeState(cid: string): void {
   fights.delete(cid);
   stateEngines.delete(cid);
   dmQueue.delete(cid);
+  for (const [key, batch] of dmBatch) {
+    if (key === cid || key.startsWith(`${cid}:`)) { clearTimeout(batch.timer); dmBatch.delete(key); }
+  }
   campaignPlayers.delete(cid);
   dungeonRegistry.delete(cid);
   playerCharIds.delete(cid);

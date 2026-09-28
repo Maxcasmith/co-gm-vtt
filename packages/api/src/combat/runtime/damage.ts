@@ -12,9 +12,9 @@ import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts
 import { rollModLine, type RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
 import { dispatchDMResponse } from '../../session.ts';
 import { breakConcentration, checkConcentration } from './concentration.ts';
-import { markPlayerDead, runDeathSave } from './deathSaves.ts';
+import { markPlayerDead, runDeathSave, combatantName } from './deathSaves.ts';
 import { advanceTurn, emitTurn, endCombat, endCombatDefeated } from './lifecycle.ts';
-import { postChat } from '../../partyGroups.ts';
+import { postChat, whereIs } from '../../partyGroups.ts';
 
 /**
  * Blade Ward's "-1d4 from the attacker's roll" — sums every rollModifierVsAttacker hook the
@@ -71,7 +71,7 @@ export async function applyDamageToPlayer(
   cid: string,
   participant: Participant,
   damage: number,
-  opts?: { charId?: string; sourceId?: string; isCrit?: boolean },
+  opts?: { charId?: string; sourceId?: string; sourceName?: string; isCrit?: boolean },
 ): Promise<void> {
   const charId = opts?.charId ?? participant.id;
   const wasDown = participant.isDown();
@@ -90,7 +90,12 @@ export async function applyDamageToPlayer(
       void postChat(cid, { text: `${participant.name} refuses to fall — Relentless Endurance leaves them at 1 HP.`, senderName: 'System', timestamp: Date.now() }, [charId]);
     }
   }
-  void updateCharacter(cid, charId, c => ({ ...c, currentHp: participant.currentHp, tempHp: participant.tempHp }));
+  // Memorial record: who dropped them and where. Written on every drop to 0 so whichever death finally
+  // sticks (failed saves, a wipe) already carries it — markPlayerDead only overrides the killer.
+  const death = !wasDown && participant.isDown()
+    ? { killedBy: opts?.sourceName ?? combatantName(cid, charId, opts?.sourceId), diedAt: await whereIs(cid, participant.name) }
+    : undefined;
+  void updateCharacter(cid, charId, c => ({ ...c, currentHp: participant.currentHp, tempHp: participant.tempHp, ...(death && { death }) }));
   io.to(campaignRoom(cid)).emit('combat:player:damage', {
     characterId: charId,
     characterName: participant.name,

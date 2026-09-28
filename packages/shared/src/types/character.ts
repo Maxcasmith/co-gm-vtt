@@ -77,6 +77,13 @@ export interface Character {
   currentHp?: number;
   tempHp?: number;
   deathSaves?: { successes: number; failures: number; stable: boolean };
+  /** `dead`: failed their death saves while their group stood — Revivify can still bring them back.
+   * `permadead`: fell in a split group's wipe, gone for good. Both become `buried` (dropped from the
+   * roster) when the session ends. Unset = alive. See CLAUDE-README "Character death". */
+  deathState?: 'dead' | 'permadead' | 'buried';
+  /** Memorial record — written each time they drop to 0 HP (applyDamageToPlayer), so whichever death
+   * finally sticks carries who dropped them and where. Only shown once deathState is permanent. */
+  death?: { killedBy?: string | undefined; diedAt?: string | undefined };
   // Innate damage-type modifiers from species/class features (e.g. a Tiefling's Fire resistance).
   // Same shape and application path as EnemyStatBlock's — see DamageResistanceHook.
   damageResistances?: string[];
@@ -103,6 +110,8 @@ export interface Character {
   familiars?: StoredFamiliar[];
   /** Pact of the Blade's bond (2024 PHB): the inventory item it's on, whether it was conjured (vanishes when the bond moves), and the Necrotic/Psychic/Radiant swap if picked. */
   pactWeapon?: { itemId: string; conjured: boolean; damageType?: string };
+  /** Set once the one-time Component Pouch has been handed out (grantComponentPouch) — never re-granted after. */
+  componentPouchGranted?: boolean;
   equipment?: {
     head?: string;
     body?: string;
@@ -124,6 +133,15 @@ export interface Character {
   /** Competing manoeuvre chains, scored step-by-step each turn when `aiControlled` — see combat/tactics/. */
   tactics?: Manoeuvre[];
 }
+
+export type ScoreField = 'enemiesKilled' | 'damageDealt' | 'damageReceived';
+
+/** The lifetime tallies above, in display order — the Scores screen and the Memorial both render this list. */
+export const SCORE_FIELDS: { field: ScoreField; label: string }[] = [
+  { field: 'enemiesKilled', label: 'Kills' },
+  { field: 'damageDealt', label: 'Damage Dealt' },
+  { field: 'damageReceived', label: 'Damage Taken' },
+];
 
 /**
  * Grants temp HP per 5e/5.5e rules: a grant replaces the current pool, it never stacks

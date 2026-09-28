@@ -26,7 +26,8 @@ export type TagEffect =
   | { type: 'ally_learn'; allyName: string; attackName: string; bonus: number; damageFormula: string }
   | { type: 'currency_add'; player: string; denom: CurrencyDenomination; amount: number }
   | { type: 'currency_remove'; player: string; denom: CurrencyDenomination; amount: number }
-  | { type: 'spell_cast'; player: string; spellName: string };
+  | { type: 'spell_cast'; player: string; spellName: string }
+  | { type: 'revivify'; caster: string; target: string };
 
 interface ProcessResult {
   effects: TagEffect[];
@@ -260,6 +261,16 @@ export async function processVdmResponse(
     if (characterName && itemName) {
       console.log(`[tag] ITEM_USED: ${characterName} uses ${itemName}`);
       effects.push({ type: 'item_used', characterName, itemName });
+    }
+  }
+
+  const REVIVIFY_RE = /\[\[REVIVIFY:([^|[\]]+)\|([^\]]+)\]\]/g;
+  for (const match of [...text.matchAll(REVIVIFY_RE)]) {
+    const caster = match[1]?.trim();
+    const target = match[2]?.trim();
+    if (caster && target) {
+      console.log(`[tag] REVIVIFY: ${caster} → ${target}`);
+      effects.push({ type: 'revivify', caster, target });
     }
   }
 

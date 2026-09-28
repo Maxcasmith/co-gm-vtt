@@ -12,7 +12,11 @@ export default function GeneratingStep({ title, done, error, progressLines, rawO
     <div className="create-step create-step-generating">
       <div className="modal-header">
         <h1 className="modal-title">{title}</h1>
-        {!done && !error && <p className="modal-hint">Building your campaign — this may take a moment.</p>}
+        {!done && !error && (
+          <p className="modal-hint">
+            This may take a moment. Don't close this tab or go back until you see the green success message.
+          </p>
+        )}
       </div>
       <pre className="stream-output stream-output-steps">
         {progressLines.join('\n') || 'Generating world…'}

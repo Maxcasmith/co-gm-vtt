@@ -20,7 +20,7 @@ const dungeon: Dungeon = {
   // 'cosmic-horror-borrowed' without owning it (see Dungeon.materialSources).
   materialSources: { 'wet-stone': 'cosmic-horror-borrowed' },
   entities: [
-    { id: 'e1', type: 'creature', x: 0, y: 0, name: 'Giant Fire Beetle', discovered: true, statBlock: { name: 'Giant Fire Beetle' } as never },
+    { id: 'e1', type: 'creature', x: 0, y: 0, name: 'Giant Fire Beetle', discovered: true, statBlock: { name: 'Giant Fire Beetle', portraitSrc: '/api/creatures/fantasy/standard/beast/small/giant-fire-beetle/portrait_01.jpg' } as never },
     { id: 'e2', type: 'object', x: 1, y: 0, name: 'Rusty Cauldron', discovered: true, spriteSrc: '/api/props/rusty-cauldron/sprite_01.png' },
     { id: 'e3', type: 'object', x: 2, y: 0, name: 'Floating Trinket', discovered: true, followsId: 'char-1' }, // has no spriteSrc/never a prop — must never register as one
   ],
@@ -32,14 +32,14 @@ async function main() {
 
   const slugs = collectResourceSlugs(dungeon);
   if (slugs.tilesetSlug !== 'gothic-horror') throw new Error(`expected tilesetSlug passthrough, got ${slugs.tilesetSlug}`);
-  if (!slugs.creatureSlugs.includes('giant-fire-beetle')) throw new Error('creature slug not collected');
+  if (!slugs.creatureSlugs.includes('fantasy/standard/beast/small/giant-fire-beetle')) throw new Error('creature slug not collected');
   if (!slugs.propSlugs.includes('rusty-cauldron')) throw new Error('prop slug not collected');
   if (slugs.propSlugs.includes('floating-trinket')) throw new Error('a followed object (Floating Disk) must never register as a decorative prop');
 
-  const creatureUsage = await findCreatureUsage('giant-fire-beetle');
+  const creatureUsage = await findCreatureUsage('fantasy/standard/beast/small/giant-fire-beetle');
   if (!creatureUsage.some(u => u.kind === 'campaign' && u.id === SLUG)) throw new Error('fixture campaign should show up as a creature user');
 
-  const excluded = await findCreatureUsage('giant-fire-beetle', { excludeId: SLUG, excludeKind: 'campaign' });
+  const excluded = await findCreatureUsage('fantasy/standard/beast/small/giant-fire-beetle', { excludeId: SLUG, excludeKind: 'campaign' });
   if (excluded.some(u => u.id === SLUG)) throw new Error('excludeId/excludeKind should filter the fixture campaign out');
 
   const tilesetUsage = await findTilesetUsage('gothic-horror', { excludeId: SLUG, excludeKind: 'campaign' });

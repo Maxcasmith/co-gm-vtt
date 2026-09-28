@@ -1,9 +1,10 @@
 import { characterLightRangeFt, trackOf } from 'shared';
-import { readNotes, readQuests, readManifest, listCharacters, loadDungeons, loadEncounters } from '../storage.ts';
+import { readNotes, readQuests, readManifest, listCharacters, loadDungeons, loadEncounters, getCharacter } from '../storage.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
 import { io, campaignRoom, DEBUG_LOG_ROOM, connected, playerSocketIds, playerCharIds, campaignPlayers, sessionState, dungeonsIn, dungeonOf, registerDungeon, fightOf, fightsIn, registerFight, isDungeonGeneratingFor, isFightGenerating } from '../state.ts';
 import { maybeResolveRest, broadcastRestProgress } from './rest.ts';
 import { turnPayload } from '../combat/runtime/lifecycle.ts';
+import { broadcastRoster } from '../session.ts';
 import { conditionsHolder } from '../combat/runtime/statusEffects.ts';
 import { chatHistoryFor, getPartyGroups, setTrackLocations } from '../partyGroups.ts';
 import type { JoinContext } from './context.ts';
@@ -33,10 +34,13 @@ export function registerJoin(ctx: JoinContext): void {
     socket.emit('clock:update', { worldTimeSecs: manifest?.worldTimeSecs ?? 43200 });
   });
 
-  void listCharacters(campaignId).then(chars => {
-    const map: Record<string, string> = {};
-    for (const c of chars) map[c.name] = c.id;
-    io.to(campaignRoom(campaignId)).emit('players:characters', map);
+  void broadcastRoster(campaignId);
+  // Permadead (or buried) — an old tab can't sneak a finished character back into play. The
+  // disconnect handler cleans up the join above as for any other leaver.
+  void getCharacter(campaignId, charId).then(char => {
+    if (char?.deathState !== 'permadead' && char?.deathState !== 'buried') return;
+    socket.emit('session:kicked');
+    socket.disconnect();
   });
 
   // Restores dungeon + combat state for a reconnecting player. Prefers in-memory state (may

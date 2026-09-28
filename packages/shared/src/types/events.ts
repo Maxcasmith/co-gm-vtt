@@ -1,7 +1,7 @@
 import type { CheckRequest, RollResult, RollBreakdown, EnemyStatBlock, TokenPosition, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, CombatVictory } from "./combat.ts";
 import type { Dungeon, DungeonEntity } from "./dungeon.ts";
 import type { Quest } from "./world.ts";
-import type { Weapon } from "./items.ts";
+import type { Weapon, Item } from "./items.ts";
 import type { Spell } from "./spells.ts";
 import type { Condition, ActiveCondition } from "./conditions.ts";
 import type { Manoeuvre } from "./tactics.ts";
@@ -294,6 +294,8 @@ export interface ServerToClientEvents {
   "combat:player:dead": (data: {
     characterId: string;
     characterName: string;
+    /** Fell in a split group's wipe — no revive, the player is sent back to the lobby. */
+    permanent?: boolean;
   }) => void;
   /**
    * Sent to a single player mid-attack-resolution, offering a reaction that would change the
@@ -317,11 +319,19 @@ export interface ServerToClientEvents {
   /** A d20 roll with no card of its own (concentration, Sanctuary, trap and end-of-effect saves, escape checks) — the Combat Log's generic roll entry. */
   "combat:roll": (data: CombatRollEvent) => void;
   "players:characters": (map: Record<string, string>) => void;
+  /** Names of this session's dead party members (dead or permadead, not yet buried) — sent on join. */
+  "party:dead": (names: string[]) => void;
+  /** A dead party member was brought back (Revivify). */
+  "party:revived": (data: { characterName: string }) => void;
+  /** This character can't play any more (permadead) — back to the lobby. */
+  "session:kicked": () => void;
   "character:inventory:add": (items: unknown[]) => void;
   "character:inventory:remove": (data: {
     itemId: string;
     quantity: number;
   }) => void;
+  /** Whole-inventory snapshot, private to the owner — for changes inside containers (a spell's consumed material, a drag between containers) that the flat add/remove events can't express. */
+  "character:inventory:set": (data: { characterId: string; inventory: Item[] }) => void;
   /** A summon upserted Character.familiars (Find Familiar modal). */
   "character:familiars:update": (data: { characterId: string; familiars: StoredFamiliar[] }) => void;
   /** Pact of the Blade's bond moved (combat:pact:bond) — see Character.pactWeapon. */
@@ -424,7 +434,7 @@ export interface ClientToServerEvents {
   "combat:spell:attack": (payload: {
     casterId: string;
     casterName: string;
-    /** One entry per attack roll — darts (Jim's Magic Missile), blasts (Spellfire Flare), or the
+    /** One entry per attack roll — blasts (Spellfire Flare) or the
      * plain single-target case (most attack spells) all go through the same array. */
     targetIds: string[];
     spell: Spell;
@@ -469,6 +479,8 @@ export interface ClientToServerEvents {
     healDice?: string;
   }) => void;
   "consumable:used": (payload: { characterId: string; itemId: string }) => void;
+  /** Drag an item into a container (`toContainerId`) or back out to the top-level inventory (null). */
+  "character:inventory:move": (payload: { characterId: string; itemId: string; toContainerId: string | null }) => void;
   /** Lockpick — a real DEX ("Thieves' Tools") check rolled server-side against the nearest locked door in range. Result arrives as chat messages, not a dedicated event (see resolveLockpickAttempt). */
   "consumable:lockpick": (payload: { characterId: string; characterName: string }) => void;
   /** Trap Disarm Kit — same convention as consumable:lockpick, rolled against the nearest discovered trap in range. */

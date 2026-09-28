@@ -1,6 +1,6 @@
 import type { AttackResult, CharacterStats } from 'shared';
 import { Weapon as WeaponClass, statMod } from 'shared';
-import { listCharacters, getConfig } from '../storage.ts';
+import { listCharacters, getConfig, getCharacter } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { resolveImprovisedAction, generateCombatFlavour } from '../session-processor/imagePrompts.ts';
 import { handleAdminCommand } from '../effects.ts';
@@ -34,6 +34,8 @@ export function registerChatHandlers(ctx: JoinContext): void {
     }
 
     void (async () => {
+      // The dead watch but don't speak — the client disables the input too (GamePage's deathState check).
+      if ((await getCharacter(campaignId, charId))?.deathState) return;
       await postChat(campaignId, { text, senderName, timestamp: Date.now() }, [player]);
 
       const encounter = fightOf(campaignId, player);

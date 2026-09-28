@@ -1,9 +1,11 @@
-import type { EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, CreatureType, DungeonQuestStage, DungeonQuestTrigger, DungeonQuestTriggerKind, MaterialCategory, PropCategory, CampaignGenre } from 'shared';
-import { CREATURE_TYPES, MATERIAL_CATEGORIES, slugifyTheme } from 'shared';
+import type { EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, DungeonQuestStage, DungeonQuestTrigger, DungeonQuestTriggerKind, MaterialCategory, PropCategory, CampaignGenre } from 'shared';
+import { CREATURE_SIZES, CREATURE_TYPES, MATERIAL_CATEGORIES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
 import { logError } from '../logger.ts';
+import { resolveCreatures } from './creatureResolve.ts';
+import type { CreatureConcept } from './creatureResolve.ts';
 
 export interface ManifestHazard {
   name: string;
@@ -111,10 +113,6 @@ function isGeneric(name: string): boolean {
   return GENERIC_RE.test(name.trim());
 }
 
-function normalizeCreatureType(t: unknown): CreatureType {
-  return CREATURE_TYPES.includes(t as CreatureType) ? (t as CreatureType) : 'Humanoid';
-}
-
 // 'stone' is a reasonable generic default for the rare case the model returns something outside
 // the enum (should be rare — the prompt lists the exact fixed set) rather than dropping the room's
 // material categorization entirely.
@@ -159,12 +157,46 @@ const GENERIC_WOOD_DESC = 'Worn wooden floor planks, warm honey-brown tone, fain
 
 const GENERIC_ROOMS: ManifestRoom[] = [
   { name: 'Entrance', size: 'medium', role: 'entrance', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood' },
-  { name: 'Guard Room', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'guard-1', name: 'Guard', cr: 0.25, hp: 11, ac: 12, speed: 30, stats: { str: 13, dex: 12, con: 12, int: 10, wis: 10, cha: 10 }, attacks: [{ name: 'Spear', bonus: 3, damage: '1d6+1' }], creatureType: 'Humanoid', appearance: 'A weary human guard in scuffed leather armor, iron spear in hand, a plain steel cap pulled low.' }] },
+  { name: 'Guard Room', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'guard-1', name: 'Guard', cr: 0.25, hp: 11, ac: 12, speed: 30, stats: { str: 13, dex: 12, con: 12, int: 10, wis: 10, cha: 10 }, attacks: [{ name: 'Spear', bonus: 3, damage: '1d6+1' }], creatureType: 'Humanoid', size: 'Medium', appearance: 'A weary human guard in scuffed leather armor, iron spear in hand, a plain steel cap pulled low.' }] },
   { name: 'Storage Room', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', loot: [{ name: 'Supplies', hideDC: 8, contents: ['a coil of rope', 'a half-empty waterskin'] }] },
   { name: 'Junction', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood' },
   { name: 'Vault', size: 'medium', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', traps: [{ name: 'Trapped Chest', hideDC: 15, kind: 'damage', saveAbility: 'dex', dc: 13, damageFormula: '1d4', damageType: 'Piercing' }], loot: [{ name: 'Treasure Chest', hideDC: 12, contents: ['a small pouch of gold coins'] }] },
-  { name: 'Inner Chamber', size: 'large', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'boss-1', name: 'Boss', cr: 1, hp: 27, ac: 14, speed: 30, stats: { str: 15, dex: 13, con: 14, int: 10, wis: 11, cha: 12 }, attacks: [{ name: 'Greatsword', bonus: 5, damage: '2d6+3' }], creatureType: 'Humanoid', isBoss: true, appearance: 'A towering armored warlord, a notched greatsword resting on one shoulder, a battle-scarred face set in a cold glare.' }], role: 'exit' },
+  { name: 'Inner Chamber', size: 'large', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'boss-1', name: 'Boss', cr: 1, hp: 27, ac: 14, speed: 30, stats: { str: 15, dex: 13, con: 14, int: 10, wis: 11, cha: 12 }, attacks: [{ name: 'Greatsword', bonus: 5, damage: '2d6+3' }], creatureType: 'Humanoid', size: 'Medium', isBoss: true, appearance: 'A towering armored warlord, a notched greatsword resting on one shoulder, a battle-scarred face set in a cold glare.' }], role: 'exit' },
 ];
+
+/** What the manifest model writes for a creature now — a concept, not a stat block. */
+type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string };
+
+function toConcept(raw: RawCreatureConcept, id: string): CreatureConcept {
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Creature';
+  return {
+    id,
+    name,
+    creatureType: normalizeCreatureType(raw.creatureType),
+    size: normalizeCreatureSize(raw.size),
+    targetCr: typeof raw.targetCr === 'number' && Number.isFinite(raw.targetCr) && raw.targetCr >= 0 ? raw.targetCr : 0.25,
+    appearance: typeof raw.appearance === 'string' && raw.appearance.trim() ? raw.appearance.trim() : name,
+    ...(raw.isBoss ? { isBoss: true } : {}),
+  };
+}
+
+// One batched resolve call for the whole dungeon. Concepts get positional ids for the call (the
+// model's own ids aren't trusted to be unique); each result is put back under its original id, with
+// its `appears` stage, in the same room it came from.
+async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyContext: string, adapter: StoryProviderAdapter): Promise<ManifestRoom[]> {
+  const raws = rooms.flatMap(r => (r.creatures ?? []) as RawCreatureConcept[]);
+  const blocks = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`)), genre, partyContext, adapter);
+  let n = 0;
+  return rooms.map(room => room.creatures?.length
+    ? {
+      ...room,
+      creatures: (room.creatures as RawCreatureConcept[]).map((raw, i) => {
+        const block = blocks[n++]!; // resolveCreatures returns exactly one block per concept, in order
+        return { ...block, id: typeof raw.id === 'string' && raw.id ? raw.id : `${slugifyTheme(room.name)}-creature-${i}`, ...(raw.appears ? { appears: raw.appears } : {}) };
+      }),
+    }
+    : room);
+}
 
 // A-Z, deterministic — up to 26 rooms, well past the largest room range we ask for (20).
 function assignKeys(rooms: ManifestRoom[]): ManifestRoom[] {
@@ -238,15 +270,11 @@ Return ONLY valid JSON, no markdown fences, no explanation:
       "description": "string — 1-2 sentence read-aloud description for the moment a party first steps into this room. Evocative, sensory, scene-setting. Never mention who is present or what they do — this text is shown verbatim regardless of which characters enter or when.",
       "creatures": [{
         "id": "string, unique per creature",
-        "name": "string",
-        "cr": 0.25,
-        "hp": 11,
-        "ac": 12,
-        "speed": 30,
-        "stats": { "str": 11, "dex": 12, "con": 12, "int": 10, "wis": 10, "cha": 10 },
-        "attacks": [{ "name": "string", "bonus": 3, "damage": "1d6+1" }],
-        "creatureType": "one of: ${CREATURE_TYPES.join('|')}",
-        "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text.",
+        "name": "string — this creature's own name, flavoured to the location (e.g. 'Mechanic Zombie'). No stat numbers here — they are written in a later step.",
+        "creatureType": "one of: ${CREATURE_TYPES.join('|')} — the D&D creature type as printed (an undead dragon is Undead)",
+        "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
+        "targetCr": "number — the CR this creature should be for this party (e.g. 0.25)",
+        "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
         "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a questChain stage: the creature is NOT on the map until that stage begins, then appears in this room. Use it for threats the story brings in later — reinforcements, something that followed the party, a boss that arrives for its stage."
       }],
       "traps": [{
@@ -288,14 +316,14 @@ Produce the ${minRooms}-${maxRooms} REAL rooms a location of this exact type wou
 
 A ROOM IS A PLACE, NEVER A THING. A wrecked bus, an overturned ambulance, a crashed car or a statue is an object standing IN a place — it belongs to that place's description and furnishing, not in the room list. Only make a vehicle a room when the party truly walks around inside a large one (a ship's deck, a train carriage). Every connection must make physical sense: two rooms connect only where a person could really walk straight from one into the other.
 
-Omit "creatures"/"traps"/"loot" for rooms that don't have any — not every room needs them. Match creature types and stat blocks (use official 5e monster stat blocks as reference) to the genre. hideDC ranges 1-22 (higher = harder to spot); scale it to how well-concealed the trap/item narratively is. If the story context implies a non-hostile purpose (e.g. sneaking in to gather information), it's fine for rooms to have no creatures at all — don't force combat that doesn't fit.
+Omit "creatures"/"traps"/"loot" for rooms that don't have any — not every room needs them. Match creature types (use official 5e monsters as reference) to the genre. hideDC ranges 1-22 (higher = harder to spot); scale it to how well-concealed the trap/item narratively is. If the story context implies a non-hostile purpose (e.g. sneaking in to gather information), it's fine for rooms to have no creatures at all — don't force combat that doesn't fit.
 Most traps should be "seal" kind, not "damage" — an environmental obstacle (a door that slams shut, a passage that collapses, an alarm) makes for better play than a random damage roll on discovery. Reach for "damage" only when the trap's whole concept is physically hurting whoever sets it off (a dart trap, a pressure-plate blade). Never let "name" hint at the DC or the way past it — that's the players' problem to solve, not something you hand them.
 
 Give most rooms the "propCategories" a real room of that type would need — furnishing is what makes a room feel inhabited rather than empty. Leave it off only for rooms that are truly bare (hallways, a stripped cell, a collapsed passage). Never give an isStairwell room creatures, traps, loot, or propCategories — it's a fixed 2x2 passage, not a destination, and anything placed there is dropped anyway.
 
 Give most rooms 2-5 "dressing" entries and, where it fits, 0-2 "hiddenDressing" entries — mundane, concrete sensory texture (temperature, smell, sound, wear, small clutter) that makes the room feel inhabited without needing an image or a stat block. Dressing must never imply a named person, faction, event, or plot thread that isn't already established by the story context or "questChain" below — an unresolvable hint left dangling in a dungeon with no way to follow up on it misleads the players, it's not atmosphere. "Scorch marks on the ceiling" is fine anywhere; "scorch marks matching the Ashcult's ritual brand" is only fine if the Ashcult is actually part of this dungeon's story context.
 
-This dungeon is built for a party of ${partySize} level ${partyLevel} player characters. Scale creature counts and CRs per room to that party size and level using standard 5e encounter-building guidance — a larger party can handle more/tougher creatures per room, a smaller party needs fewer/weaker ones. The final room (or wherever the boss sits) should be a genuine threat for ${partySize} characters, not a single trivial monster.
+This dungeon is built for a party of ${partySize} level ${partyLevel} player characters. Scale creature counts and targetCrs per room to that party size and level using standard 5e encounter-building guidance — a larger party can handle more/tougher creatures per room, a smaller party needs fewer/weaker ones. The final room (or wherever the boss sits) should be a genuine threat for ${partySize} characters, not a single trivial monster.
 
 At most ONE creature in the entire dungeon may have "isBoss": true — only set it when the scenario genuinely supports a climactic final threat (a named leader, the thing the story context is building toward). Leave every other creature without the field entirely; not every dungeon needs a boss.
 
@@ -320,7 +348,7 @@ Genre: ${dungeonType}`;
     const rawTheme = typeof parsed.theme === 'string' ? parsed.theme.trim().toLowerCase() : '';
     const theme: DungeonStylePack = rawTheme || 'high_fantasy';
     let bossSeen = false;
-    const rooms: ManifestRoom[] = (parsed.rooms?.length ? parsed.rooms : GENERIC_ROOMS).map((r, i) => {
+    const draftRooms: ManifestRoom[] = (parsed.rooms?.length ? parsed.rooms : GENERIC_ROOMS).map((r, i) => {
       const { material, materialDescription, materialCategory, materialReuse, creatures, propCategories, dressing, hiddenDressing, ...rest } = r;
       const materialed = typeof material === 'string' && material.trim()
         ? { ...rest, material: slugifyTheme(material), materialCategory: normalizeMaterialCategory(materialCategory), ...(materialReuse === false ? { materialReuse: false } : {}), ...(typeof materialDescription === 'string' && materialDescription.trim() ? { materialDescription: materialDescription.trim() } : {}) }
@@ -339,11 +367,14 @@ Genre: ${dungeonType}`;
           // rather than dropped, so a model that over-marks doesn't lose the creature entirely.
           const isBoss = !!c.isBoss && !bossSeen;
           if (isBoss) bossSeen = true;
-          const { isBoss: _rawIsBoss, ...normalized } = { ...c, creatureType: normalizeCreatureType(c.creatureType) };
+          const { isBoss: _rawIsBoss, ...normalized } = { ...c, creatureType: normalizeCreatureType(c.creatureType), size: normalizeCreatureSize(c.size) };
           return isBoss ? { ...normalized, isBoss: true } : normalized;
         }),
       };
     });
+    // The model only conceived the creatures; the numbers come from the catalogue resolve step (see
+    // creatureResolve.ts). GENERIC_ROOMS already carry complete hand-authored blocks.
+    const rooms = parsed.rooms?.length ? await resolveRoomCreatures(draftRooms, genre, `a party of ${partySize} level ${partyLevel} player characters`, adapter) : draftRooms;
     const lockedRooms = dropUnreachableLocks(resolveStairLinks(resolveDoorLocks(rooms)));
     const roomNames = new Set(lockedRooms.map(r => r.name));
     const entityNames = new Set(lockedRooms.flatMap(r => [

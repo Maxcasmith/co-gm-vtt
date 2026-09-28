@@ -51,6 +51,8 @@ interface Props {
   onClose: () => void;
   character: Character;
   sessionActive: boolean;
+  /** Your character is dead — you can read the log but not add to it. */
+  dead?: boolean;
   dmThinking: boolean;
   /** Other players in your audience currently typing — never includes you (the server skips the typer). */
   typers: string[];
@@ -74,7 +76,7 @@ function typingLabel(typers: string[]): string {
 // Heartbeat interval while typing — receivers expire a typer after 4s without one (see GamePage).
 const TYPING_HEARTBEAT_MS = 2000;
 
-export default function JournalOverlay({ open, variant = 'full', onClose, character, sessionActive, dmThinking, typers, liveSplitId }: Props) {
+export default function JournalOverlay({ open, variant = 'full', onClose, character, sessionActive, dead = false, dmThinking, typers, liveSplitId }: Props) {
   const [input, setInput] = useState('');
   const lastTypingSent = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -305,10 +307,10 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
             value={input}
             onChange={e => changeInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') send(); }}
-            placeholder={sessionActive ? 'Say something…' : 'Session hasn\'t started yet'}
-            disabled={!sessionActive}
+            placeholder={dead ? 'The dead cannot speak' : sessionActive ? 'Say something…' : 'Session hasn\'t started yet'}
+            disabled={!sessionActive || dead}
           />
-          <Button onClick={send} disabled={!sessionActive || !input.trim()}>Send</Button>
+          <Button onClick={send} disabled={!sessionActive || dead || !input.trim()}>Send</Button>
         </div>
       </div>
     </div>

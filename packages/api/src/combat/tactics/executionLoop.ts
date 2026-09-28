@@ -1,12 +1,12 @@
 import type { ActionResource, Character, Directive, Group, Manoeuvre, TargetRef } from 'shared';
-import { actionCostFromCastingTime, isConsumable } from 'shared';
+import { actionCostFromCastingTime, isConsumable, parseRangeFeet } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { evaluateCondition, nearestEnemy, resolveTarget, type TurnState } from './conditionEvaluator.ts';
 import { scoreDirective } from './scorer.ts';
 import { walkParticipant } from '../runtime/movement.ts';
 import { weaponFor } from '../runtime/ai.ts';
-import { resolvePlayerAttack, resolvePlayerSpellAttack } from '../../socketHandlers/combat.ts';
+import { resolvePlayerAttack, resolvePlayerSpellAttack, trySpendAction } from '../../socketHandlers/combat.ts';
 import { resolvePlayerItemUse } from '../../socketHandlers/inventory.ts';
 import { findSpell } from '../../routes/spells.ts';
 import { fightOf } from '../../state.ts';
@@ -128,13 +128,31 @@ async function executeDirective(
   return undefined;
 }
 
+/** Farthest a directive's target can be and still be acted on this instant — the weapon's long range, or the spell's range ('Self'/0 skips the check, the spell centres on the caster). Infinity for directives that don't need a target in reach. */
+function reachFt(directive: Directive, character: Character): number {
+  if (directive.kind === 'attackWithWeapon') {
+    const weapon = weaponFor(character);
+    return weapon.extendedRange ?? weapon.range;
+  }
+  if (directive.kind === 'castSpell') {
+    const spell = directive.spellName ? findSpell(directive.spellName) : undefined;
+    const ft = spell ? parseRangeFeet(spell.range) : 0;
+    return ft > 0 ? ft : Infinity;
+  }
+  return Infinity;
+}
+
 /**
- * Plays out an aiControlled character's turn. Every manoeuvre's tree is walked fresh each
- * decision point (a Directive is eligible whenever its enclosing when/and/or gate currently holds
- * and its resource is still free) — every eligible directive across every manoeuvre competes on
- * score (combat/tactics/scorer.ts), the winner executes and its resource is spent, then the whole
- * thing repeats, so the plan can pivot mid-turn as the situation changes (a miss, a kill, having
- * moved) without being locked into whichever manoeuvre "started."
+ * Plays out an aiControlled character's turn as a loop: while the actor still has any of action /
+ * bonus action / reaction / movement, every manoeuvre's tree is walked fresh, directives whose
+ * resource is already spent (read off the Participant's real budget, not a shadow copy) or whose
+ * target is out of reach are filtered out, the survivors are scored (combat/tactics/scorer.ts), the
+ * winner executes and its resource is spent, then it looks again — so the plan can pivot mid-turn
+ * (a miss, a kill, having moved). The turn ends only when nothing is left that can execute.
+ *
+ * A directive that ran without changing anything (a Move that went 0ft, an attack the resolver
+ * refused — no ammo, no slot, dead target) is struck for the rest of the turn, otherwise it would
+ * win every re-score and starve everything below it.
  */
 export async function runManoeuvres(cid: string, actor: Participant, character: Character, ctx: TacticalContext): Promise<void> {
   // Drops any pre-tree manoeuvre saved before `root` existed — stale shape, not real player data.
@@ -143,25 +161,29 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
     .filter(m => m.root?.type === 'group')
     .map(m => ({ ...m, defaultTarget: (m.defaultTarget && typeof m.defaultTarget === 'object') ? m.defaultTarget : { strategy: 'closestEnemy' as const } }));
   const turnState: TurnState = { lastActionMissed: false };
+  const struck = new Set<Directive>();
 
   let movementFt = character.conditions?.some(c => c.name === 'Restrained') ? 0 : (character.speed ?? 30);
-  let actionAvailable = true;
-  let bonusActionAvailable = true;
+  const hasResource = (r: Resource): boolean => r === 'movement' ? movementFt > 0 : actor.hasResource(r);
 
   for (let i = 0; i < SAFETY_MAX_ITERATIONS; i++) {
     if (!fightOf(cid, actor.id)) return;
-    if (!actionAvailable && !bonusActionAvailable && movementFt <= 0) return;
+    if (!(['action', 'bonusAction', 'reaction', 'movement'] as const).some(hasResource)) return;
 
     const candidates: Candidate[] = [];
     for (const manoeuvre of manoeuvres) {
       const manoeuvreTarget = resolveTarget(manoeuvre.defaultTarget, ctx) ?? nearestEnemy(ctx);
       walkGroup(manoeuvre.root, true, true, character, manoeuvreTarget, ctx, turnState, manoeuvre.id, candidates, undefined);
     }
-    const eligible = candidates.filter(c =>
-      (c.resource === 'movement' && movementFt > 0) ||
-      (c.resource === 'action' && actionAvailable) ||
-      (c.resource === 'bonusAction' && bonusActionAvailable),
-    );
+    const selfPos = posOf(ctx, ctx.actor);
+    const eligible = candidates.filter(c => {
+      // Reaction-cast spells are offered mid-resolution by ReactionOfferHook, never initiated on the actor's own turn.
+      if (struck.has(c.directive) || c.resource === 'reaction' || !hasResource(c.resource)) return false;
+      const reach = reachFt(c.directive, character);
+      if (reach === Infinity) return true;
+      const targetPos = c.target && posOf(ctx, c.target);
+      return !selfPos || !targetPos || distanceFt(selfPos, targetPos) <= reach;
+    });
     if (!eligible.length) return;
 
     const scored = eligible.map(c => ({ ...c, score: scoreDirective(c.directive, character) }));
@@ -171,32 +193,38 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
     if (chosen.directive.kind === 'move') {
       const moveTarget = (chosen.targetRef ? resolveTarget(chosen.targetRef, ctx) : undefined) ?? chosen.target;
       const intent = chosen.directive.direction === 'away' ? 'retreat' : 'approach';
-      if (moveTarget) {
-        const selfPos = posOf(ctx, ctx.actor);
-        const targetPos = posOf(ctx, moveTarget);
-        if (selfPos && targetPos) {
-          const stopAtRangeFt = intent === 'approach' ? weaponFor(character).range : 0;
-          const newPos = await walkParticipant(cid, actor, selfPos, intent, targetPos, movementFt, stopAtRangeFt, character.conditions);
-          movementFt = Math.max(0, movementFt - distanceFt(selfPos, newPos));
-          ctx.positions[tokenKey(actor)] = newPos;
-        }
-      } else {
-        movementFt = 0;
+      const targetPos = moveTarget && posOf(ctx, moveTarget);
+      let movedFt = 0;
+      if (selfPos && targetPos) {
+        const stopAtRangeFt = intent === 'approach' ? weaponFor(character).range : 0;
+        const newPos = await walkParticipant(cid, actor, selfPos, intent, targetPos, movementFt, stopAtRangeFt, character.conditions);
+        movedFt = distanceFt(selfPos, newPos);
+        movementFt = Math.max(0, movementFt - movedFt);
+        ctx.positions[tokenKey(actor)] = newPos;
       }
+      if (movedFt === 0) struck.add(chosen.directive);
       continue;
+    }
+
+    if (chosen.resource === 'movement') continue; // unreachable — only "move" costs movement
+    const cost = chosen.resource;
+    const budget = (): string => `${actor.actionsRemaining}/${actor.bonusActionsRemaining}/${actor.reactionsRemaining}`;
+    const before = budget();
+    if (chosen.directive.kind === 'dash' || chosen.directive.kind === 'disengage' || chosen.directive.kind === 'dodge' || chosen.directive.kind === 'useConsumable') {
+      // These resolvers don't touch the action economy themselves — spend here, same gate the
+      // human path uses. Attacks/spells spend inside resolvePlayerAttack/resolvePlayerSpellAttack.
+      if (!trySpendAction(cid, actor.id, cost)) { struck.add(chosen.directive); continue; }
     }
     if (chosen.directive.kind === 'dash') {
       // No server-side hook exists for human Dash either (client-only `vtt:movement:gained`, see
       // CombatDock) — the AI turn is server-authoritative already, so this just grants it directly.
       movementFt += character.speed ?? 30;
-      actionAvailable = false;
       continue;
     }
-    if (!fightOf(cid, actor.id)) return;
 
     const hit = await executeDirective(cid, actor, character, chosen.directive, chosen.target);
     if (hit !== undefined) turnState.lastActionMissed = !hit;
-    if (chosen.resource === 'action') actionAvailable = false;
-    else if (chosen.resource === 'bonusAction') bonusActionAvailable = false;
+    // Resolver bailed before spending (blocked, no slot, target already dead) — don't retry it.
+    if (budget() === before) struck.add(chosen.directive);
   }
 }

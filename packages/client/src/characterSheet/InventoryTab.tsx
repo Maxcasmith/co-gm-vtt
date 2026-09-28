@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Character, Item, Weapon, Armor, Consumable } from "shared";
-import { isWeapon, isArmor, isConsumable, isAmmunition } from "shared";
+import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import ItemIcon from "../ItemIcon.tsx";
@@ -46,16 +46,19 @@ type EquipSlotName =
   | "offHand";
 type DragItem = {
   id: string;
-  kind: "weapon" | "armor";
+  /** "item" drags only between containers — no equip slot takes it. */
+  kind: "weapon" | "armor" | "focus" | "item";
   slot?: "head" | "body" | "gloves" | "boots";
   isShield?: boolean;
+  /** Set when dragged out of a container, so the top-level list becomes a drop target. */
+  fromContainerId?: string;
 };
 
 function slotAccepts(slotName: EquipSlotName, drag: DragItem | null): boolean {
-  if (!drag) return false;
-  if (slotName === "mainHand") return drag.kind === "weapon";
+  if (!drag || drag.fromContainerId) return false;
+  if (slotName === "mainHand") return drag.kind === "weapon" || drag.kind === "focus";
   if (slotName === "offHand")
-    return drag.kind === "weapon" || (drag.kind === "armor" && !!drag.isShield);
+    return drag.kind === "weapon" || drag.kind === "focus" || (drag.kind === "armor" && !!drag.isShield);
   return drag.kind === "armor" && drag.slot === slotName;
 }
 
@@ -126,9 +129,16 @@ function asConsumable(item: Item | Weapon | Armor | Consumable): Consumable {
   };
 }
 
-function targetSlotFor(item: Weapon | Armor): EquipSlotName {
+function targetSlotFor(item: Item): EquipSlotName {
   if (isArmor(item)) return item.isShield ? "offHand" : (item.slot ?? "body");
   return "mainHand";
+}
+
+function dragItemFor(item: Item, fromContainerId?: string): DragItem {
+  const base = fromContainerId ? { id: item.id, fromContainerId } : { id: item.id };
+  if (isArmor(item)) return { ...base, kind: "armor", slot: item.slot, isShield: item.isShield };
+  if (isWeapon(item)) return { ...base, kind: "weapon" };
+  return { ...base, kind: item.spellcastingFocus ? "focus" : "item" };
 }
 
 export function InventoryTab({
@@ -147,8 +157,12 @@ export function InventoryTab({
     const all = character.inventory ?? [];
     if (!search.trim()) return all;
     const q = search.toLowerCase();
-    return all.filter((item) => item.name.toLowerCase().includes(q));
+    // Containers always show (their contents are filtered instead) so there's somewhere to drop.
+    return all
+      .map((item) => (isContainer(item) ? { ...item, contents: item.contents.filter((c) => c.name.toLowerCase().includes(q)) } : item))
+      .filter((item) => isContainer(item) || item.name.toLowerCase().includes(q));
   }, [character.inventory, search]);
+  const containers = items.filter(isContainer);
 
   function handleConsumableClick(item: Consumable) {
     if (!sessionActive) return;
@@ -188,7 +202,13 @@ export function InventoryTab({
     setDragItem(null);
   }
 
-  function handleToggleEquip(item: Weapon | Armor) {
+  function handleContainerDrop(toContainerId: string | null) {
+    if (!dragItem || dragItem.id === toContainerId) return;
+    dispatch("vtt:inventory:move", { characterId: character.id, itemId: dragItem.id, toContainerId });
+    setDragItem(null);
+  }
+
+  function handleToggleEquip(item: Item) {
     if (!sessionActive) return;
     const entries = Object.entries(character.equipment ?? {}) as [
       EquipSlotName,
@@ -222,10 +242,54 @@ export function InventoryTab({
   // Assign each item to its first matching section
   const grouped = new Map<string, Array<Item | Weapon | Armor | Consumable>>();
   for (const item of items) {
+    if (isContainer(item)) continue;
     const section = SECTIONS.find((s) => s.test(item))!;
     const bucket = grouped.get(section.label) ?? [];
     bucket.push(item);
     grouped.set(section.label, bucket);
+  }
+
+  function renderCard(item: Item | Weapon | Armor | Consumable, containerId?: string) {
+    const section = SECTIONS.find((s) => s.test(item))!;
+    const isWeaponCard = section.label === "Weapons";
+    const isArmourCard = section.label === "Armour";
+    const isConsumableCard = section.label === "Consumables";
+    const equipped = equippedIds.has(item.id);
+    return (
+      <div
+        key={item.id}
+        className={`sheet-inv-card${isWeaponCard ? " sheet-inv-card--weapon" : ""}${isArmourCard ? " sheet-inv-card--armor" : ""}${isConsumableCard ? " sheet-inv-card--consumable" : ""}${selected?.id === item.id ? " sheet-inv-card--spell-active" : ""}`}
+        onClick={() => setSelected((s) => (s?.id === item.id ? null : item))}
+        draggable={sessionActive}
+        onDragStart={sessionActive ? () => setDragItem(dragItemFor(item, containerId)) : undefined}
+        onDragEnd={sessionActive ? () => setDragItem(null) : undefined}
+      >
+        {equipped && (
+          <span className="sheet-inv-badge" title="Equipped">
+            <svg viewBox="0 0 16 16">
+              <path d="M8 1 L14 3 V8 C14 12 11 14.5 8 15 C5 14.5 2 12 2 8 V3 Z" />
+            </svg>
+          </span>
+        )}
+        <div className="sheet-inv-card-header">
+          <ItemIcon
+            className="sheet-inv-icon"
+            name={item.name}
+            iconPath={item.iconPath}
+          />
+          <span className="sheet-inv-name">{item.name}</span>
+          <div className="sheet-inv-card-header-right">
+            {isWeaponCard && <ActionCostDot cost="action" />}
+            {item.quantity > 1 && (
+              <span className="sheet-inv-qty">×{item.quantity}</span>
+            )}
+          </div>
+        </div>
+        {item.description && (
+          <p className="sheet-inv-desc">{item.description}</p>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -337,6 +401,9 @@ export function InventoryTab({
           const consumable =
             section.label === "Consumables" ? asConsumable(selected) : null;
           const equipped = equippedIds.has(selected.id);
+          // Stowed in a container: nothing but a drag back out works on it (see Container).
+          const stowed = !(character.inventory ?? []).some((i) => i.id === selected.id);
+          const equippable = !stowed && (weapon || armor || selected.spellcastingFocus);
           return (
             <div className="sheet-spell-detail">
               <div className="sheet-spell-detail-header">
@@ -379,19 +446,17 @@ export function InventoryTab({
                   {selected.description}
                 </p>
               )}
-              {(weapon || armor) && (
+              {equippable && (
                 <Button
                   variant="ghost"
                   className={`sheet-spell-cast-btn${!sessionActive ? " sheet-spell-cast-btn--disabled" : ""}`}
                   disabled={!sessionActive}
-                  onClick={() =>
-                    handleToggleEquip((weapon ?? armor) as Weapon | Armor)
-                  }
+                  onClick={() => handleToggleEquip(weapon ?? armor ?? selected)}
                 >
                   {equipped ? "Unequip" : "Equip"}
                 </Button>
               )}
-              {consumable && (
+              {consumable && !stowed && (
                 <Button
                   variant="ghost"
                   className={`sheet-spell-cast-btn${!sessionActive ? " sheet-spell-cast-btn--disabled" : ""}`}
@@ -419,84 +484,68 @@ export function InventoryTab({
           )}
         </div>
       ) : (
-        SECTIONS.map((section) => {
-          const bucket = grouped.get(section.label);
-          if (!bucket?.length) return null;
-          return (
-            <div key={section.label} className="sheet-inv-section">
-              <p className="sheet-inv-section-title">{section.label}</p>
-              <div className="sheet-inventory">
-                {bucket.map((item) => {
-                  const isWeaponCard = section.label === "Weapons";
-                  const isArmourCard = section.label === "Armour";
-                  const isConsumableCard = section.label === "Consumables";
-                  const itemKind: DragItem["kind"] | null = isWeapon(item)
-                    ? "weapon"
-                    : isArmor(item)
-                      ? "armor"
-                      : null;
-                  const equippable = sessionActive ? itemKind : null;
-                  const equipped = itemKind && equippedIds.has(item.id);
-                  return (
-                    <div
-                      key={item.id}
-                      className={`sheet-inv-card${isWeaponCard ? " sheet-inv-card--weapon" : ""}${isArmourCard ? " sheet-inv-card--armor" : ""}${isConsumableCard ? " sheet-inv-card--consumable" : ""}${selected?.id === item.id ? " sheet-inv-card--spell-active" : ""}`}
-                      onClick={() =>
-                        setSelected((s) => (s?.id === item.id ? null : item))
-                      }
-                      draggable={!!equippable}
-                      onDragStart={
-                        equippable
-                          ? () =>
-                            setDragItem(
-                              isArmor(item)
-                                ? {
-                                  id: item.id,
-                                  kind: "armor",
-                                  slot: item.slot,
-                                  isShield: item.isShield,
-                                }
-                                : { id: item.id, kind: "weapon" },
-                            )
-                          : undefined
-                      }
-                      onDragEnd={
-                        equippable ? () => setDragItem(null) : undefined
-                      }
-                    >
-                      {equipped && (
-                        <span className="sheet-inv-badge" title="Equipped">
-                          <svg viewBox="0 0 16 16">
-                            <path d="M8 1 L14 3 V8 C14 12 11 14.5 8 15 C5 14.5 2 12 2 8 V3 Z" />
-                          </svg>
-                        </span>
-                      )}
-                      <div className="sheet-inv-card-header">
-                        <ItemIcon
-                          className="sheet-inv-icon"
-                          name={item.name}
-                          iconPath={item.iconPath}
-                        />
-                        <span className="sheet-inv-name">{item.name}</span>
-                        <div className="sheet-inv-card-header-right">
-                          {isWeaponCard && <ActionCostDot cost="action" />}
-                          {item.quantity > 1 && (
-                            <span className="sheet-inv-qty">
-                              ×{item.quantity}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      {item.description && (
-                        <p className="sheet-inv-desc">{item.description}</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })
+        <>
+          {containers.map((container) => {
+            const used = container.contents.reduce((sum, c) => sum + itemWeight(c), 0);
+            const target = !!dragItem && dragItem.id !== container.id && dragItem.fromContainerId !== container.id;
+            return (
+              <details
+                key={container.id}
+                open
+                className={`sheet-inv-container${target ? " sheet-inv-container--target" : ""}`}
+                onDragOver={(e) => {
+                  if (target) e.preventDefault();
+                }}
+                onDrop={() => {
+                  if (target) handleContainerDrop(container.id);
+                }}
+              >
+                <summary className="sheet-inv-section-title">
+                  <span
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setSelected((s) => (s?.id === container.id ? null : container));
+                    }}
+                  >
+                    {container.name}
+                  </span>
+                  <span className="sheet-inv-qty">
+                    {used} / {container.maxWeight} lb
+                  </span>
+                </summary>
+                {container.contents.length === 0 ? (
+                  <p className="sheet-empty-hint">Empty — drag items here</p>
+                ) : (
+                  <div className="sheet-inventory">
+                    {container.contents.map((item) => renderCard(item, container.id))}
+                  </div>
+                )}
+              </details>
+            );
+          })}
+          <div
+            className={dragItem?.fromContainerId ? "sheet-inv-root--target" : undefined}
+            onDragOver={(e) => {
+              if (dragItem?.fromContainerId) e.preventDefault();
+            }}
+            onDrop={() => {
+              if (dragItem?.fromContainerId) handleContainerDrop(null);
+            }}
+          >
+            {SECTIONS.map((section) => {
+              const bucket = grouped.get(section.label);
+              if (!bucket?.length) return null;
+              return (
+                <div key={section.label} className="sheet-inv-section">
+                  <p className="sheet-inv-section-title">{section.label}</p>
+                  <div className="sheet-inventory">
+                    {bucket.map((item) => renderCard(item))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
     </>
   );

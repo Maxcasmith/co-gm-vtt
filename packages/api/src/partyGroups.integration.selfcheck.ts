@@ -13,12 +13,14 @@ import assert from 'node:assert';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
 import type { Character, Dungeon, EnemyStatBlock } from 'shared';
+import { Diamond } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
-import { deleteCampaign, writeCharacter, getCharacter, readChatLog, saveDungeon } from './storage.ts';
+import { deleteCampaign, writeCharacter, getCharacter, updateCharacter, readChatLog, saveDungeon, listFallen } from './storage.ts';
 import { setTrackLocations } from './partyGroups.ts';
 import { httpServer, sessionState, registerDungeon, unregisterDungeon, dungeonsIn, locationOf, fightOf, fightsIn } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
-import { applyDamageToCreature } from './combat/runtime/damage.ts';
+import { applyDamageToCreature, applyDamageToPlayer } from './combat/runtime/damage.ts';
+import { endSession } from './session.ts';
 import { applyEffects } from './effects.ts';
 
 if (!LLM_STUB) throw new Error('run with LLM_STUB=1 — this check must never call a real model');
@@ -376,6 +378,65 @@ async function main(): Promise<void> {
     assert.ok(!got('Dax', 'dungeon:cleared'), "Dax (world) got the dungeon group's cleared event");
     assert.ok(!dungeonsIn(SLUG).some(d => d.id === dungeon.id), 'the emptied dungeon should be discarded');
     assert.equal(locationOf(SLUG, 'Aria'), undefined, 'the group that left should be out in the world');
+  });
+
+  // ── 6. Character death (CLAUDE-README "Character death") ─────────────────────────────────
+  console.info('\nCharacter death');
+  await check('Revivify out of combat: refused without a Diamond, then raises a dead member at 1 HP', async () => {
+    clear();
+    await updateCharacter(SLUG, idOf('Bex'), c => ({ ...c, currentHp: 0, deathState: 'dead' }));
+    await applyEffects(SLUG, [{ type: 'revivify', caster: 'Aria', target: 'Bex' }], ['Aria']);
+    await waitFor('Aria told she needs a Diamond', () => texts('Aria', 'chat:message').some(t => t.includes('Diamond')));
+    assert.equal((await getCharacter(SLUG, idOf('Bex')))?.deathState, 'dead', 'Bex was raised without a Diamond');
+
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: [new Diamond()] }));
+    await applyEffects(SLUG, [{ type: 'revivify', caster: 'Aria', target: 'Bex' }], ['Aria']);
+    await waitFor('everyone told Bex is back', () => got('Cal', 'party:revived', a => (a[0] as { characterName: string }).characterName === 'Bex'));
+    const bex = await getCharacter(SLUG, idOf('Bex'));
+    assert.equal(bex?.deathState, undefined);
+    assert.equal(bex?.currentHp, 1);
+    assert.equal((await getCharacter(SLUG, idOf('Aria')))?.inventory?.length, 0, 'the Diamond was not consumed');
+  });
+
+  await check("a split group's wipe is permadeath: skull for everyone, lobby for the fallen, session goes on", async () => {
+    clear();
+    const fight = fightOf(SLUG, 'Dax')!;
+    await waitFor('Dax has a participant', () => !!fight.findParticipant('Dax'), 15000);
+    const dax = fight.findParticipant('Dax')!;
+    // Bex (another group) lies dead elsewhere — Dax's group falling must not take her chance of Revivify.
+    await updateCharacter(SLUG, idOf('Bex'), c => ({ ...c, currentHp: 0, deathState: 'dead' }));
+    const foe = fight.enemies[0]!;
+    while (!dax.isDown()) await applyDamageToPlayer(SLUG, dax, 9999, { sourceId: foe.id });
+    await waitFor('Dax told his death is permanent', () => got('Dax', 'combat:player:dead', a => (a[0] as { permanent?: boolean }).permanent === true));
+    assert.ok(got('Aria', 'combat:player:dead', a => (a[0] as { characterName: string }).characterName === 'Dax'), "Aria never heard Dax died (no skull on her HUD)");
+    const daxDead = await getCharacter(SLUG, idOf('Dax'));
+    assert.equal(daxDead?.deathState, 'permadead');
+    assert.equal(daxDead?.death?.killedBy, foe.name, 'the Memorial would not name who dropped Dax');
+    assert.ok(daxDead?.death?.diedAt, 'the Memorial would not say where Dax fell');
+    assert.equal(sessionState.get(SLUG), true, "one group's wipe ended the whole session");
+    await sleep(300);
+    assert.equal((await getCharacter(SLUG, idOf('Bex')))?.deathState, 'dead', "another group's dead member was made permadead");
+  });
+
+  await check('a permadead character rejoining is kicked back to the lobby', async () => {
+    const s = connect(url, { transports: ['websocket'], forceNew: true });
+    const seen: string[] = [];
+    s.onAny((ev: string) => seen.push(ev));
+    await new Promise<void>(r => s.on('connect', () => r()));
+    s.emit('player:join', { name: 'Dax', id: idOf('Dax'), campaignId: SLUG });
+    await waitFor('session:kicked', () => seen.includes('session:kicked'));
+    s.close();
+  });
+
+  await check('session end buries the dead — off the roster', async () => {
+    clear();
+    endSession(SLUG);
+    await waitFor('a roster without Dax', () => got('Aria', 'players:characters', a => !('Dax' in (a[0] as Record<string, string>))));
+    assert.equal((await getCharacter(SLUG, idOf('Dax')))?.deathState, 'buried');
+    await sleep(300);
+    assert.equal((await getCharacter(SLUG, idOf('Bex')))?.deathState, 'buried', 'an unrevived dead member survived the session end');
+    // Bex's death was forced straight onto her file (no drop to 0 HP, so no record) — same as a pre-Memorial death.
+    assert.deepEqual((await listFallen(SLUG)).map(c => c.name), ['Dax'], 'the Memorial should list Dax only');
   });
 }
 

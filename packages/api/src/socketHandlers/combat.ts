@@ -18,7 +18,7 @@ import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rol
 import { conditionModeSources, targetModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, bladeWardPenalty } from '../combat/runtime/damage.ts';
 import { advanceTurn, tryBeginCombat, updateAlertSelection, resolveAlertPause } from '../combat/runtime/lifecycle.ts';
-import { trySpendSpellSlot, offerLuckAttackReroll, trySpendHeroicInspiration } from '../combat/runtime/resources.ts';
+import { trySpendSpellCast, offerLuckAttackReroll, trySpendHeroicInspiration } from '../combat/runtime/resources.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
 import { resolveCreatureAttack } from '../combat/runtime/ai.ts';
 import { applyCondition, clearCondition, breakSanctuaryOn } from '../combat/runtime/statusEffects.ts';
@@ -27,7 +27,7 @@ import { rollSavingThrow, rollSave, effectConditions, investigateIllusion, emitC
 import { checkTrapAt } from '../combat/runtime/traps.ts';
 import { canMove, applyElevationChange, checkMovementTriggers } from '../combat/runtime/movement.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
-import { stabilizeParticipant } from '../combat/runtime/deathSaves.ts';
+import { stabilizeParticipant, revivifyBlocker, reviveCharacter } from '../combat/runtime/deathSaves.ts';
 import { checkDungeonProximity, toggleDoor, useStairs } from '../dungeon/runtime.ts';
 import { applyEffects } from '../effects.ts';
 import type { JoinContext } from './context.ts';
@@ -939,9 +939,10 @@ export async function resolvePlayerSpellAttack(
       const castCost = free ? 'bonusAction' : (spell.combat?.actionCostOverride ?? actionCostFromCastingTime(spell.castingTime));
       if (castCost && castCost !== 'reaction' && !trySpendAction(cid, casterId, castCost)) return;
 
-      if (!free && !(await trySpendSpellSlot(cid, casterId, char, slotLevel, spell.name))) {
+      const castRefusal = free ? null : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
+      if (castRefusal) {
         const sid = playerSocketIds.get(casterId);
-        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: 'No spell slots left' });
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
         return;
       }
 
@@ -1470,7 +1471,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     })();
   });
 
-  // Spell attack (e.g. Fire Bolt, or Jim's Magic Missile's 3 darts) — mirrors combat:attack but
+  // Spell attack (e.g. Fire Bolt, or Spellfire Flare's blasts) — mirrors combat:attack but
   // uses the caster's spellcasting modifier for the attack roll and adds no stat mod to damage.
   // One attack roll per entry in targetIds — most spells send a single entry (spellTargetCount
   // defaults to {min:1,max:1}), darts/blasts send one per accumulated target, and Chaos
@@ -1496,9 +1497,10 @@ export function registerCombatHandlers(ctx: JoinContext): void {
         }
         const char = await getCharacter(cid, casterId);
         if (!char) return;
-        if (!(await trySpendSpellSlot(cid, casterId, char, slotLevel, spell.name))) {
+        const castRefusal = await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
+        if (castRefusal) {
           const sid = playerSocketIds.get(casterId);
-          if (sid) io.to(sid).emit('combat:attack:blocked', { reason: 'No spell slots left' });
+          if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
           return;
         }
         const msg = { text: `${casterName} performs the rite of ${spell.name}.`, senderName: 'System', timestamp: Date.now() };
@@ -1515,9 +1517,10 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       if (spell.combat?.explorationCastable && !fightOf(cid, casterId)) {
         const char = await getCharacter(cid, casterId);
         if (!char) return;
-        if (!(await trySpendSpellSlot(cid, casterId, char, slotLevel, spell.name))) {
+        const castRefusal = await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
+        if (castRefusal) {
           const sid = playerSocketIds.get(casterId);
-          if (sid) io.to(sid).emit('combat:attack:blocked', { reason: 'No spell slots left' });
+          if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
           return;
         }
         if (spell.combat.placesTrap) {
@@ -1552,6 +1555,23 @@ export function registerCombatHandlers(ctx: JoinContext): void {
 
       const char = await getCharacter(cid, casterId);
       if (!char) return;
+
+      // Revivify — the one cast that targets the dead, so it can't go through the target loop
+      // below (which skips them). Checked before the action and slot are spent.
+      if (spell.combat?.revivesTarget) {
+        const target = encounter.findParticipant(targetIds[0] ?? '');
+        const blocker = target?.isPlayer ? await revivifyBlocker(cid, casterId, target.id) : 'Revivify only works on a fallen party member.';
+        const sid = playerSocketIds.get(casterId);
+        if (blocker) { if (sid) io.to(sid).emit('combat:attack:blocked', { reason: blocker }); return; }
+        if (!trySpendAction(cid, casterId, 'action')) return;
+        const castRefusal = await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
+        if (castRefusal) {
+          if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
+          return;
+        }
+        await reviveCharacter(cid, casterId, target!.id);
+        return;
+      }
 
       // Dragonborn Breath Weapon (breathWeaponSpell): rebuilt from the saved ancestry so the
       // client's damage/area can't be spoofed — only the cone/line pick comes from the payload.
@@ -1601,9 +1621,10 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       }
 
       const free = spentFavoredEnemy || alreadySustaining || isBreath;
-      if (!free && !(await trySpendSpellSlot(cid, casterId, char, slotLevel, spell.name))) {
+      const castRefusal = free ? null : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
+      if (castRefusal) {
         const sid = playerSocketIds.get(casterId);
-        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: 'No spell slots left' });
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
         return;
       }
 

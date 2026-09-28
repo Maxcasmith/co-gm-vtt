@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { randomUUID } from 'crypto';
 import type { WorldConcept, Character, Quest, HouseRules } from 'shared';
-import { spellSlotsForCharacter, DEFAULT_HOUSE_RULES } from 'shared';
+import { spellSlotsForCharacter, DEFAULT_HOUSE_RULES, grantComponentPouch } from 'shared';
 import {
   CAMPAIGNS_DIR,
   getConfig, writeCampaignFile, listCampaigns,
   getWorldMeta, writeWorldMeta,
-  writeCharacter, updateCharacter, getCharacter, listCharacters, findCharacterByPassword, writeCharacterImage, getCharacterStoryboard,
+  writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, findCharacterByPassword, writeCharacterImage, getCharacterStoryboard,
   getScenarioStoryboard,
   readCampaignFile, writeEntity,
   listEntitySlugs, readEntity, saveDungeon, saveDungeonAscii, writeManifest, readManifest, emptyManifest, readQuests, writeQuests,
@@ -16,6 +16,7 @@ import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { deleteUnusedResources, type ResourceCleanupRequest } from '../resourceUsage.ts';
 import { generateDungeon } from '../dungeon/index.ts';
 import { classifyCampaignGenre } from '../dungeon/genreTiles.ts';
+import { nemesisPortraitDir } from '../dungeon/creaturePortraits.ts';
 import { generateCharacterStoryboard, generateScenarioStoryboard, SLIDE_COUNT, SCENARIO_SLIDE_COUNT } from '../dungeon/storyboard.ts';
 import { calcMaxHp } from '../combat/dice.ts';
 import { getFeatureProvider } from '../providers/index.ts';
@@ -25,7 +26,7 @@ import { buildConceptsPrompt, buildWorldGenPrompt, buildDungeonCrawlPremisePromp
 import { processSession, generateDmBrief } from '../session-processor/index.ts';
 import { processPortrait } from '../utils/image.ts';
 import { buildWorldMapPrompt } from '../session-processor/imagePrompts.ts';
-import { generateBattleMap } from '../providers/openai.ts';
+import { generateTilesetAtlas } from '../providers/openai.ts';
 import path from 'path';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { logError } from '../logger.ts';
@@ -356,7 +357,7 @@ campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
             };
           });
           const prompt = buildWorldMapPrompt(worldMd, locations, tags);
-          const buffer = await generateBattleMap(prompt, apiKey, config.image.model);
+          const buffer = await generateTilesetAtlas(prompt, apiKey, '1536x1024');
           await getMediaStore().put(path.join(CAMPAIGNS_DIR, slug, 'world-map.jpg'), buffer);
           console.log('[world-map] generated for:', slug);
         } catch (err) {
@@ -480,10 +481,15 @@ campaignsRouter.get('/:id/party', async (req, res) => {
   res.json(chars.map(({ password: _pw, ...c }) => c));
 });
 
+campaignsRouter.get('/:id/memorial', async (req, res) => {
+  const chars = await listFallen(req.params.id ?? '');
+  res.json(chars.map(({ password: _pw, ...c }) => c));
+});
+
 campaignsRouter.post('/:id/party', async (req, res) => {
   const slug = req.params.id ?? '';
   const data = req.body as Omit<Character, 'createdAt'> & { id?: string };
-  const existing = await listCharacters(slug);
+  const existing = await listCharacters(slug, { includeDead: true });
   if (existing.some(c => c.name.toLowerCase() === data.name?.toLowerCase())) {
     res.status(409).json({ error: 'A character with that name already exists in this campaign' });
     return;
@@ -496,7 +502,8 @@ campaignsRouter.post('/:id/party', async (req, res) => {
     character.spells = [...(character.spells ?? []), 'Mending'];
     character.spellSources = { ...(character.spellSources ?? {}), Mending: "Tinker's Magic" };
   }
-  await writeCharacter(slug, charId, character);
+  // Every picked spell's material goes in a Component Pouch, one use each (the pouch isn't sold).
+  await writeCharacter(slug, charId, grantComponentPouch(character, character.spells ?? []));
   res.json({ id: charId });
   void syncCharacterToWorldLore(slug, character);
   void generateCharacterStoryboard(slug, character);
@@ -683,6 +690,16 @@ campaignsRouter.get('/:id/party/:charId/portrait', async (req, res) => {
   const png = await store.get(path.join(CAMPAIGNS_DIR, id, 'party', charId, 'portrait.png'));
   if (!png) { res.status(404).json({ error: 'Portrait not found' }); return; }
   res.type('.png').send(png);
+});
+
+// A nemesis's own portrait, stored against it in this campaign (see dungeon/creaturePortraits.ts's
+// nemesisPortraitUrl). Both params reach path.join, so anything not already slug-shaped 404s.
+campaignsRouter.get('/:id/nemeses/:nemesisId/portrait', async (req, res) => {
+  const { id, nemesisId } = req.params as { id: string; nemesisId: string };
+  if (!/^[\w-]+$/.test(id) || !/^[\w-]+$/.test(nemesisId)) { res.status(404).json({ error: 'Portrait not found' }); return; }
+  const data = await getMediaStore().get(path.join(nemesisPortraitDir(id, nemesisId), 'portrait_01.jpg'));
+  if (!data) { res.status(404).json({ error: 'Portrait not found' }); return; }
+  res.type('.jpg').send(data);
 });
 
 campaignsRouter.get('/:id/party/:charId/token', async (req, res) => {

@@ -238,6 +238,10 @@ not extending the loading screen to cover it.
 - 2026-09-23 — correction: prop sprites are **not** fire-and-forget. `generatePropSprites` is
   awaited inside `generateDungeon`'s `Promise.all` alongside tilesets, so prop art exists before
   the map ships. This entry now only covers creature portraits.
+- 2026-09-27 — made better: portraits are now per catalogue template, not per creature name
+  (`dungeon/creatureCatalogue.ts`), so most enemies reuse an existing file and the "still being
+  drawn" window only applies to a genuinely new template. Encounter (arena) portraits were already
+  awaited; dungeon ones remain fire-and-forget.
 
 ### Room layout (pass 3) fires one model call per room with no concurrency cap
 
@@ -301,3 +305,101 @@ removing the wrong level-1 grant was the correct fix on its own.
 **Trigger to revisit:** players regularly levelling past 1 and noticing missing features, or the
 next time any level-2+ feature needs to actually work mechanically. Ranger characters created before
 2026-09-25 still carry their two persisted `expertiseSkills` — leave them or clean up at that point.
+
+---
+
+### A player message sent while the DM is mid-reply still gets its own second reply
+
+**What we accepted:** `dispatchDMResponse` (`packages/api/src/session.ts`) batches player lines on
+the same track that arrive within `dmBatchWindowSeconds` (default 2s, sliding, capped at 3×) into
+one DM turn. That only covers lines that land *before* the batch fires. A line posted while the DM
+call is already generating starts a fresh window and queues behind it, so the table sees two
+replies back-to-back, and the second can re-cover ground the first just narrated.
+
+**Why deferred:** fixing it means holding the next batch open until the running call finishes (or
+cancelling and re-issuing it), which couples the batch window to `queueDMResponse`'s promise chain.
+The plain window already catches the common case: two players typing at the same moment.
+
+**Trigger to revisit:** players reporting double DM replies or replies that ignore someone, or DM
+latency growing enough (slower model, longer prompt) that the mid-reply gap becomes the common case.
+
+**Progress log:**
+- 2026-09-26 — entry created alongside the DM response batch window.
+
+---
+
+### Character death: Revivify only, no range check out of combat
+
+**What we accepted:** a `dead` character (see CLAUDE-README "Character death") can only come back
+through Revivify — no Raise Dead / Resurrection / True Resurrection, and no 1-minute window
+(Max, 2026-09-27: revivable any time until the session ends and they're buried). Out of combat
+Revivify is only reachable through the DM's `[[REVIVIFY:Caster|Target]]` tag (there's no
+exploration target picker on the canvas), and that path doesn't check the caster is within touch
+range of the body. In combat, only a *connected* dead ally's token is clickable (Canvas's ally loop
+walks `connected`), so an offline/AI-controlled member who died can't be targeted.
+
+**Why it's deferred:** the higher-level revival spells need a "how long dead / body present"
+model we don't have, and nothing in play has hit the range or offline-target gaps yet.
+
+**Trigger to revisit:** a party reaching Raise Dead levels, the DM tagging a Revivify across a
+room, or an AI-controlled member dying and nobody being able to raise them.
+
+**Progress log:**
+- 2026-09-27 — entry created alongside split-group permadeath + Revivify.
+
+### Spell components (V/S/M) only gate level-1 casts, and a refused cast can still cost the action
+
+**What we accepted:** `spellComponentBlocker` (shared `spellComponents.ts`) runs inside
+`trySpendSpellCast`, which, like slots, only gates `slotLevel === 1`. Cantrips and anything
+higher cast with no V/S/M check, and `SPELL_MATERIALS` only has level-1 entries. Several combat cast
+paths spend the action *before* the cast gate (`combat.ts` `trySpendAction` then
+`trySpendSpellCast`), so a cast refused for a missing material or Silenced still uses up the
+action. That ordering already existed for "No spell slots left". Reaction/retaliation casts
+(Shield, Hellish Rebuke) that fail the gate are dropped silently, as they were when out of slots.
+The client doesn't pre-check components, so the refusal only shows up after clicking.
+
+**Why it's deferred:** slot tracking itself stops at level 1, so gating higher levels means
+authoring their materials along with it. There's no action-refund mechanism to reorder around.
+
+**Trigger to revisit:** slot tracking past level 1; players reporting a lost action after a
+refused cast (fix: have the client grey out the cast button with the shared blocker, or pre-check
+before `trySpendAction`); or cantrip materials mattering (e.g. Booming Blade's 1 SP weapon).
+
+**Progress log:**
+- 2026-09-27 — entry created alongside level-1 V/S/M enforcement + containers.
+
+### Creature catalogue writes are serialized in-process only
+
+**What we accepted:** `recordCreatureTemplates` / `deleteCreatureResource`
+(`dungeon/creatureCatalogue.ts`) run their read-modify-write of `creature-catalogue.json` through a
+module-level promise chain, so two encounters in one API process can't drop each other's new
+templates. Two API instances sharing one store (S3) can still race and lose an update. The prop
+catalogue (`recordPropSprites`) has the same shape and no lock at all.
+
+**Why we accepted the tradeoff:** one process is the deployment today; a lost template only costs
+one redundant portrait later, never a broken fight.
+
+**What would tell us it's time to act:** running more than one API instance, or a template visibly
+disappearing from the bestiary. Fix: conditional writes (S3 ETag / If-Match) or moving the
+catalogue into the NoSQL store per the data-architecture plan.
+
+**Progress log:**
+- 2026-09-27 — entry created with the creature catalogue.
+
+### A creature catalogue slot's one-line index is unbounded
+
+**What we accepted:** the resolve call (`dungeon/creatureResolve.ts`) lists EVERY template in a
+concept's type/size slot, one line each (~10 tokens), and full sheets only for the 5 nearest by CR.
+Nothing prunes a slot. `undead/medium` in a horror bucket is the one expected to grow fastest.
+
+**Why we accepted the tradeoff:** listing everything means no existing template can be hidden
+from the model (which would otherwise create a duplicate and pay for its portrait); at ~10 tokens a
+line it takes hundreds of templates before this costs anything real.
+
+**What would tell us it's time to act:** any slot past ~50 templates. Fix: send only the nearest
+N by CR in the index too, or split the slot by a further factual axis.
+
+**Progress log:**
+- 2026-09-27 — entry created. Largest slot after migration: `modern/horror` `Undead/Medium`, 1
+  template (60 old per-name folders collapsed into `zombie`).
+

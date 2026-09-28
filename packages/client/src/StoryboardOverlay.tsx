@@ -16,7 +16,7 @@ interface Props {
 }
 
 const API = `http://${window.location.hostname}:3001`;
-const SLIDE_DURATION_MS = 12000;
+const SLIDE_DURATION_MS = 16000;
 // Must track the CSS transition-duration on .storyboard-curtain — the curtain's own opacity
 // transition is what's actually playing; this is just how long we wait before calling onDone so
 // the fade-to-black finishes on screen instead of getting cut off by the next view mounting.
@@ -37,22 +37,29 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
   const [slideIndex, setSlideIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>('black');
   const [done, setDone] = useState(false);
+  // Chapter card: the upcoming character's name fades in and out on black before their first slide.
+  // Driven entirely by the CSS animation on .storyboard-title-card — onAnimationEnd clears it. The
+  // scenario entry has no name, so it goes straight to slides.
+  const [showCard, setShowCard] = useState(() => !!queue.entries[0]?.characterName);
 
   const entry = queue.entries[charIndex];
   const slide = entry?.slides[slideIndex];
+  const titleCard = showCard && !done ? entry?.characterName : undefined;
 
   // Curtain lifts a beat after every slide change (including the very first) rather than on the
   // same tick — flipping the class immediately can get coalesced with the paint by the browser,
   // skipping the transition entirely instead of visibly fading in from black.
   useEffect(() => {
+    if (showCard) return;
     const timer = setTimeout(() => setPhase('visible'), 50);
     return () => clearTimeout(timer);
-  }, [charIndex, slideIndex]);
+  }, [charIndex, slideIndex, showCard]);
 
   // Owns advancing to the next slide. Deliberately does NOT depend on `phase` — it only sets phase,
   // never reads it, so flipping to 'black' here can't re-trigger this same effect and stack timers.
   useEffect(() => {
     if (!entry) { onDone(); return; } // nothing to show at all — skip the fade, there's nothing to fade from
+    if (showCard) return;
     const showTimer = setTimeout(() => {
       setPhase('black'); // fade out
       const advanceTimer = setTimeout(() => {
@@ -61,6 +68,7 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
         } else if (charIndex + 1 < queue.entries.length) {
           setCharIndex(i => i + 1);
           setSlideIndex(0);
+          setShowCard(!!queue.entries[charIndex + 1]?.characterName);
         } else {
           setDone(true); // held on black — the fade-in effect above never fires again
         }
@@ -68,7 +76,7 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
       return () => clearTimeout(advanceTimer);
     }, SLIDE_DURATION_MS);
     return () => clearTimeout(showTimer);
-  }, [charIndex, slideIndex, entry, queue.entries.length, onDone]);
+  }, [charIndex, slideIndex, entry, queue.entries, onDone, showCard]);
 
   // Held on black for the fade's full duration before actually handing off to whatever's next.
   useEffect(() => {
@@ -90,9 +98,17 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
 
   return (
     <div className="encounter-overlay storyboard-overlay">
-      <img key={`${charIndex}-${slideIndex}`} src={`${API}${slide.url}`} alt="" className="storyboard-slide" />
-      <p key={`caption-${charIndex}-${slideIndex}`} className="storyboard-caption">{slide.caption}</p>
+      {/* Not mounted under the card, so the slide's Ken Burns animation starts when it's actually seen. */}
+      {!showCard && (
+        <>
+          <img key={`${charIndex}-${slideIndex}`} src={`${API}${slide.url}`} alt="" className="storyboard-slide" />
+          <p key={`caption-${charIndex}-${slideIndex}`} className="storyboard-caption">{slide.caption}</p>
+        </>
+      )}
       <div className={`storyboard-curtain${phase === 'visible' && !done ? ' storyboard-curtain--lifted' : ''}`} />
+      {titleCard && (
+        <p key={`card-${charIndex}`} className="storyboard-title-card" onAnimationEnd={() => setShowCard(false)}>{titleCard}</p>
+      )}
       {skippable && <Button variant="ghost" className="storyboard-skip" onClick={handleSkip}>Skip</Button>}
     </div>
   );

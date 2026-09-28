@@ -135,7 +135,7 @@ export default function StoryboardTestModal({ open, password, record, onClose, o
                 rows={8}
                 value={backstory}
                 onChange={e => setBackstory(e.target.value)}
-                placeholder="The character's backstory, condensed into 9 first-person storyboard slides…"
+                placeholder="The character's backstory, condensed into 6 first-person storyboard slides…"
               />
             </label>
 

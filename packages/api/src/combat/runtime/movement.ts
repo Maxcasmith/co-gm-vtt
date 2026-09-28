@@ -3,7 +3,7 @@ import { statMod, calcAC, effectiveWeaponProfs, findPath, isWeapon, isMonkWeapon
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
-import { io, campaignRoom, fightOf, toFightOf, positionsOf, dungeonOf, toDungeonOf, getStateEngine } from '../../state.ts';
+import { io, campaignRoom, fightOf, toFightOf, positionsOf, dungeonOf, toDungeonOf, getStateEngine, playerCharIds } from '../../state.ts';
 import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, maxDiceValue } from '../dice.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
@@ -124,6 +124,9 @@ export async function walkParticipant(
  * token-position convention uses (see checkTrapAt for the same dual-path lookup).
  */
 export async function canMove(cid: string, tokenId: string): Promise<boolean> {
+  // A dead player's token stays where they fell (allies need to reach it for Revivify).
+  const playerId = playerCharIds.get(cid)?.get(tokenId);
+  if (playerId && (await getCharacter(cid, playerId))?.deathState) return false;
   let holder = await conditionsHolder(cid, tokenId);
   if (!holder) {
     const char = (await listCharacters(cid)).find(c => c.name === tokenId);
@@ -298,7 +301,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   let targetAc: number;
   let targetChar: Character | undefined;
   if (target.isPlayer) {
-    targetChar = (await listCharacters(cid)).find(c => c.id === target.id || c.name === target.name);
+    targetChar = (await listCharacters(cid, { includeDead: true })).find(c => c.id === target.id || c.name === target.name);
     targetAc = targetChar ? calcAC(targetChar) : 10;
   } else {
     targetAc = target.creature?.ac ?? 10;
@@ -398,7 +401,7 @@ export async function applyElevationChange(cid: string, targetId: string, elevat
   });
   const damage = Math.max(0, dmgCtx.amount);
   if (damage > 0) {
-    if (participant.isPlayer) await applyDamageToPlayer(cid, participant, damage, { sourceId: targetId });
+    if (participant.isPlayer) await applyDamageToPlayer(cid, participant, damage, { sourceId: targetId, sourceName: 'Falling' });
     else await applyDamageToCreature(cid, targetId, damage);
   }
   await engine.trigger('afterDamage', dmgCtx);

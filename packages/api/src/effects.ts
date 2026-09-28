@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { updateCharacter, listCharacters, readEntity, writeEntity, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, writeQuests, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName } from './storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon } from './dungeon/index.ts';
+import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
 import { generateDungeonQuests } from './session-processor/index.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from './domain/encounter.ts';
 import { Creature } from './domain/creature.ts';
@@ -16,7 +17,8 @@ import {
 import { rollInitiative, dexLine, toSlug, escalateCr } from './combat/dice.ts';
 import { rollPlayerInitiatives, addToTurnOrder, syncFight } from './combat/runtime/lifecycle.ts';
 import { sweepGameTimeExpiries } from './combat/runtime/environment.ts';
-import { trySpendSpellSlot } from './combat/runtime/resources.ts';
+import { trySpendSpellCast } from './combat/runtime/resources.ts';
+import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts';
 import { generateAndBroadcastEnemies, openArena, unlockDoorNear, resolveLockpickAttempt, resolveTrapDisarmAttempt } from './dungeon/runtime.ts';
 import { chainDungeonOf, checkQuestChainTriggers, completeChain, onStageSuccess } from './dungeon/questChain.ts';
 import { advancePlotArc } from './plotArcs.ts';
@@ -192,6 +194,20 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       });
     } else if (effect.type === 'spell_cast') {
       await resolveSpellCast(cid, effect.player, effect.spellName);
+    } else if (effect.type === 'revivify') {
+      // Narrated counterpart of combat's Revivify cast (socketHandlers/combat.ts) — same checks,
+      // then the slot, then the revive. Mid-fight casts go through the combat UI instead.
+      const chars = await listCharacters(cid, { includeDead: true });
+      const caster = findCharByName(chars, effect.caster);
+      const target = findCharByName(chars, effect.target);
+      if (!caster || !target || caster.deathState || fightOf(cid, caster.id)) { logTagDebug(`DROPPED revivify — ${effect.caster} → ${effect.target}`); return; }
+      const blocker = await revivifyBlocker(cid, caster.id, target.id);
+      if (blocker) {
+        const sid = playerSocketIds.get(caster.id);
+        if (sid) io.to(sid).emit('chat:message', { text: blocker, senderName: 'System', timestamp: Date.now() });
+        return;
+      }
+      if ((await resolveSpellCast(cid, caster.name, 'Revivify')).ok) await reviveCharacter(cid, caster.id, target.id);
     } else if (effect.type === 'scene_build') {
       const locationSlug = effect.locationName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const existing = await readEntity(cid, 'location', locationSlug);
@@ -348,8 +364,11 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
           console.log(`[nemesis] cap reached for ${effect.boundTo}, skipping ${effect.name}`);
           return;
         }
+        // The nemesis leaves the catalogue here: its template link is dropped and its portrait is its
+        // own, stored against it in this campaign (drawn on its first return, then reused).
+        const { templateKey: _template, portraitSrc: _templatePortrait, ...own } = effect.statBlock ?? {} as Partial<EnemyStatBlock>;
         const statBlock: EnemyStatBlock = effect.statBlock
-          ? { ...effect.statBlock, id: randomUUID(), name: effect.name }
+          ? { ...own as EnemyStatBlock, id: randomUUID(), name: effect.name, portraitSrc: nemesisPortraitUrl(cid, slug) }
           : { id: randomUUID(), name: effect.name, cr: 0.25, hp: 11, ac: 12, speed: 30, stats: { str: 11, dex: 11, con: 11, int: 8, wis: 8, cha: 8 }, attacks: [{ name: 'Attack', bonus: 3, damage: '1d6+1' }], creatureType: 'Humanoid' };
 
         records.push({
@@ -456,8 +475,8 @@ async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: Gr
 
 /**
  * The one place an exploration-mode spell cast resolves its resource cost — cantrips are free,
- * anything else spends a real slot via the same trySpendSpellSlot combat uses, and blocks
- * privately if none remain. Both the DM's own [[CAST_SPELL:...]] tag (a freeform journal message)
+ * anything else goes through the same trySpendSpellCast combat uses (components, then a slot),
+ * and blocks privately if either is missing. Both the DM's own [[CAST_SPELL:...]] tag (a freeform journal message)
  * and the journal's cast-spell UI control route through this exact function, so there's one
  * source of truth for "did this cast actually cost anything" regardless of which one triggered it.
  */
@@ -467,12 +486,12 @@ export async function resolveSpellCast(cid: string, playerName: string, spellNam
   if (!char) { console.warn(`[spell_cast] no character named "${playerName}"`); return { ok: false }; }
   const spell = findSpell(spellName);
   const slotLevel = spell?.level ?? 0; // unknown spell name — treat as free rather than blocking a real cast over a lookup miss
-  const spent = slotLevel === 0 ? true : await trySpendSpellSlot(cid, char.id, char, slotLevel, spell?.name ?? spellName);
-  if (!spent) {
+  const castRefusal = slotLevel === 0 ? null : await trySpendSpellCast(cid, char.id, char, slotLevel, spell?.name ?? spellName);
+  if (castRefusal) {
     const sid = playerSocketIds.get(char.id);
     // Private to the caster, not persisted — matches checkTrapAt's alert-only message, the
     // one other "blocked" style notice outside combat's own combat:attack:blocked convention.
-    if (sid) io.to(sid).emit('chat:message', { text: `No spell slots left to cast ${spellName}.`, senderName: 'System', timestamp: Date.now() });
+    if (sid) io.to(sid).emit('chat:message', { text: castRefusal === 'No spell slots left' ? `No spell slots left to cast ${spellName}.` : castRefusal, senderName: 'System', timestamp: Date.now() });
     return { ok: false, charId: char.id };
   }
   return { ok: true, charId: char.id };

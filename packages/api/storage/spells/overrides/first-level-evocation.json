@@ -269,24 +269,6 @@
       }
     ]
   },
-  "Jim's Magic Missile": {
-    "resolution": "attack",
-    "attackType": "ranged",
-    "targetsMin": 1,
-    "targetsMax": 3,
-    "targetsScaleWithSlot": true,
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Force",
-        "scaling": {
-          "mode": "spell-slot",
-          "base": "2d4",
-          "tiers": []
-        }
-      }
-    ]
-  },
   "Magic Missile": {
     "autoHit": true,
     "resolution": "none",

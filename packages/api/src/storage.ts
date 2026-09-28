@@ -1,7 +1,7 @@
 import path from 'path';
 import { randomUUID } from 'crypto';
-import type { AppConfig, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, StoryboardTestRecord, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue } from 'shared';
-import { DEFAULT_HOUSE_RULES, slugifyTheme } from 'shared';
+import type { AppConfig, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, StoryboardTestRecord, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue } from 'shared';
+import { DEFAULT_HOUSE_RULES, slugifyTheme, grantComponentPouch } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
 import { logError } from './logger.ts';
@@ -15,6 +15,7 @@ const CONFIG_KEY = 'config.json';
 const PLOT_HOOKS_KEY = 'plot-hooks.json';
 const GENRE_TILE_MAP_KEY = 'genre-tile-map.json';
 const PROP_CATALOGUE_KEY = 'prop-catalogue.json';
+const CREATURE_CATALOGUE_KEY = 'creature-catalogue.json';
 
 // Key prefixes for the TextStore/MediaStore abstraction below — same relative shape the old
 // flat on-disk layout always used, now backend-agnostic (local disk, S3, or RDS depending on
@@ -43,9 +44,10 @@ const DEFAULT_CONFIG: AppConfig = {
     { id: 'default-combat', name: 'Combat & World', enabled: true, models: [{ provider: 'openai', model: 'gpt-4o-mini' }], features: WORLD_AND_COMBAT_FEATURES },
   ],
   apiKeys:  { openai: '', anthropic: '', deepseek: '', kimi: '', qwen: '' },
-  image:    { model: 'gpt-image-1', generateWorldMap: false, generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
+  image:    { generateWorldMap: false, generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
   narration: { model: 'none', voice: 'onyx' },
   adminPassword: '',
+  dmBatchWindowSeconds: 2,
 };
 
 // Legacy config.json (pre-workflows) used `tiers`/`tasks` instead of `workflows`.
@@ -68,7 +70,11 @@ export async function getConfig(): Promise<AppConfig> {
     if (raw === null) return DEFAULT_CONFIG;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if ('tiers' in parsed && !('workflows' in parsed)) return migrateLegacyConfig(parsed);
-    return { ...DEFAULT_CONFIG, ...parsed } as AppConfig;
+    const config = { ...DEFAULT_CONFIG, ...parsed } as AppConfig;
+    // tts-1 / tts-1-hd were dropped as narration options; saved configs still carrying one move to their replacement.
+    const legacyModel = config.narration.model as string;
+    if (legacyModel === 'tts-1' || legacyModel === 'tts-1-hd') config.narration = { ...config.narration, model: 'gpt-4o-mini-tts' };
+    return config;
   } catch (err) {
     logError('storage:getConfig', err);
     return DEFAULT_CONFIG;
@@ -182,6 +188,23 @@ export async function writePropCatalogue(catalogue: PropCatalogue): Promise<void
   await getTextStore().put(PROP_CATALOGUE_KEY, JSON.stringify(catalogue, null, 2));
 }
 
+// Same document lifecycle as the prop catalogue above — see api/dungeon/creatureCatalogue.ts, the
+// only writer (it serializes its read-modify-write so concurrent encounters can't drop each other's
+// new templates).
+export async function readCreatureCatalogue(): Promise<CreatureCatalogue> {
+  try {
+    const raw = await getTextStore().get(CREATURE_CATALOGUE_KEY);
+    return raw === null ? {} : (JSON.parse(raw) as CreatureCatalogue);
+  } catch (err) {
+    logError('storage:readCreatureCatalogue', err);
+    return {};
+  }
+}
+
+export async function writeCreatureCatalogue(catalogue: CreatureCatalogue): Promise<void> {
+  await getTextStore().put(CREATURE_CATALOGUE_KEY, JSON.stringify(catalogue, null, 2));
+}
+
 export async function writeCampaignFile(slug: string, filename: string, content: string): Promise<void> {
   await getTextStore().put(path.join(campaignDir(slug), filename), content);
 }
@@ -241,7 +264,10 @@ export async function writeCharacter(slug: string, charId: string, data: Charact
 export async function getCharacter(slug: string, charId: string): Promise<Character | null> {
   try {
     const raw = await getTextStore().get(path.join(partyDir(slug, charId), 'character.json'));
-    return raw === null ? null : (JSON.parse(raw) as Character);
+    // Read-time repair (same as migrateLegacyGenre): characters made before spell components were
+    // enforced get an empty Component Pouch so their spells aren't suddenly blocked. Persists on
+    // the next updateCharacter.
+    return raw === null ? null : grantComponentPouch(JSON.parse(raw) as Character, []);
   } catch (err) {
     logError('storage:getCharacter', err);
     return null;
@@ -267,17 +293,33 @@ export async function updateCharacter(
   return run;
 }
 
-export async function listCharacters(slug: string): Promise<Character[]> {
+/** The living party by default — a dead character sits out fights, rests, XP and the rest of play.
+ * `includeDead` adds this session's dead/permadead (still group members, still shown on the HUD).
+ * Buried characters are never listed. */
+export async function listCharacters(slug: string, opts?: { includeDead?: boolean }): Promise<Character[]> {
+  return (await allCharacters(slug)).filter(c => isListed(c, !!opts?.includeDead));
+}
+
+/** The Memorial: everyone gone for good who carries a death record (deaths from before it existed don't). */
+export async function listFallen(slug: string): Promise<Character[]> {
+  return (await allCharacters(slug)).filter(c => (c.deathState === 'permadead' || c.deathState === 'buried') && c.death);
+}
+
+async function allCharacters(slug: string): Promise<Character[]> {
   const ids = await getTextStore().list(path.join(CAMPAIGNS_DIR, slug, 'party'));
   const chars = await Promise.all(ids.map(id => getCharacter(slug, id)));
   return chars.filter((c): c is Character => c !== null);
+}
+
+export function isListed(c: Character, includeDead: boolean): boolean {
+  return !c.deathState || (includeDead && c.deathState !== 'buried');
 }
 
 export async function findCharacterByPassword(slug: string, password: string): Promise<Character | null> {
   const ids = await getTextStore().list(path.join(CAMPAIGNS_DIR, slug, 'party'));
   for (const id of ids) {
     const char = await getCharacter(slug, id);
-    if (char?.password === password) return char;
+    if (char?.password === password && isListed(char, true) && char.deathState !== 'permadead') return char;
   }
   return null;
 }

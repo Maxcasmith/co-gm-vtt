@@ -12,6 +12,8 @@ export interface ItemProps {
   lightEmissionRangeFt?: number;
   expiresOnLongRest?: boolean;
   cost?: number;
+  weight?: number;
+  spellcastingFocus?: boolean;
 }
 
 export class Item {
@@ -27,6 +29,10 @@ export class Item {
   expiresOnLongRest?: boolean;
   /** Base market value in gold — what a shop charges to buy it and the basis for buyback pricing. */
   cost?: number;
+  /** Pounds per unit (2024 PHB). Unset counts as 0 — AI/DM-granted items rarely carry one. */
+  weight?: number;
+  /** Stands in for a spell's Material component (2024 PHB: arcane focus, holy symbol, druidic focus, instrument, component pouch). See spellComponentBlocker. */
+  spellcastingFocus?: boolean;
 
   constructor(props: ItemProps) {
     this.id = props.id;
@@ -38,6 +44,8 @@ export class Item {
     this.lightEmissionRangeFt = props.lightEmissionRangeFt;
     this.expiresOnLongRest = props.expiresOnLongRest;
     this.cost = props.cost;
+    this.weight = props.weight;
+    this.spellcastingFocus = props.spellcastingFocus;
   }
 }
 
@@ -128,6 +136,37 @@ export class Ammunition extends Item {
   }
 }
 
+/**
+ * Holds other items (Component Pouch). Contents are stowed: equip/use/sell/ammo only
+ * look at the top-level inventory, so an item has to be dragged out before it can be used —
+ * the one exception is spell materials/foci, which spellComponentBlocker finds anywhere.
+ */
+export class Container extends Item {
+  declare type: "container";
+  contents: Item[];
+  maxWeight: number;
+
+  constructor(props: Omit<ItemProps, "type"> & {
+    contents?: Item[];
+    maxWeight: number;
+  }) {
+    super({ ...props, type: "container" as const });
+    this.contents = props.contents ?? [];
+    this.maxWeight = props.maxWeight;
+  }
+}
+
+/** A spell's Material component (SPELL_MATERIALS). `cost` doubles as the RAW "worth N+ GP" floor; `consumed` ones are burned on cast. */
+export class SpellMaterial extends Item {
+  declare type: "spellMaterial";
+  consumed: boolean;
+
+  constructor(props: Omit<ItemProps, "type"> & { consumed?: boolean }) {
+    super({ ...props, type: "spellMaterial" as const });
+    this.consumed = props.consumed ?? false;
+  }
+}
+
 // Discriminant-based guards — not instanceof, since items cross the socket/JSON
 // boundary as plain objects and won't satisfy instanceof on the receiving side.
 export function isWeapon(item: Item): item is Weapon {
@@ -146,6 +185,52 @@ export function isConsumable(item: Item): item is Consumable {
 }
 export function isAmmunition(item: Item): item is Ammunition {
   return item.type === "ammunition";
+}
+
+export function isContainer(item: Item): item is Container {
+  return item.type === "container";
+}
+
+/** Total pounds of a stack, including everything packed inside it if it's a container. */
+export function itemWeight(item: Item): number {
+  const own = (item.weight ?? 0) * item.quantity;
+  return isContainer(item) ? own + item.contents.reduce((sum, i) => sum + itemWeight(i), 0) : own;
+}
+
+/** Every item in an inventory, containers' contents included (depth-first). */
+export function flattenInventory(items: Item[]): Item[] {
+  return items.flatMap(i => (isContainer(i) ? [i, ...flattenInventory(i.contents)] : [i]));
+}
+
+/**
+ * `itemId` moved (whole stack) into container `toContainerId`, or out to the top level when null.
+ * Returns the new inventory, or why the move is refused. Equipped items can't be stowed — unequip first.
+ */
+export function moveInventoryItem(inventory: Item[], itemId: string, toContainerId: string | null, equippedIds: string[] = []): Item[] | string {
+  if (equippedIds.includes(itemId)) return "Unequip it first.";
+  let moving: Item | undefined;
+  const detach = (items: Item[]): Item[] =>
+    items.flatMap(i => {
+      if (i.id === itemId) { moving = i; return []; }
+      return isContainer(i) ? [{ ...i, contents: detach(i.contents) }] : [i];
+    });
+  const rest = detach(inventory);
+  if (!moving) return "No such item.";
+  const item = moving;
+  if (toContainerId === null) return [...rest, item];
+
+  let placed: string | null = "Can't put a container inside itself.";
+  const attach = (items: Item[]): Item[] =>
+    items.map(i => {
+      if (!isContainer(i)) return i;
+      if (i.id !== toContainerId) return { ...i, contents: attach(i.contents) };
+      const used = i.contents.reduce((sum, c) => sum + itemWeight(c), 0);
+      if (used + itemWeight(item) > i.maxWeight) { placed = `${i.name} can only hold ${i.maxWeight} lb.`; return i; }
+      placed = null;
+      return { ...i, contents: [...i.contents, item] };
+    });
+  const next = attach(rest);
+  return placed ?? next;
 }
 
 export type InventoryItem = Item;
