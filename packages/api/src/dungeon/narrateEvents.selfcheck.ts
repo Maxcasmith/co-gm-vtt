@@ -1,9 +1,9 @@
 // Standalone check for narrateEvents — no test framework in this repo, so this is the one runnable
 // check: `tsx src/dungeon/narrateEvents.selfcheck.ts` from packages/api.
-// Asserts: a room with description + dressing + a discovered entity concatenates all three (and
-// leaves out the undiscovered one), a bare room templates to null, each entity type produces a
+// Asserts: first-entry fallback text is description + dressing only (no entity roll-call), a bare
+// room falls back to null, each entity type produces a
 // distinct found-line, a hiddenDressing hit reports its text, and a miss produces a plain line.
-import { templateRoomEntry, templateSearchResult } from './narrateEvents.ts';
+import { fallbackRoomText, pendingOf, templateSearchResult } from './narrateEvents.ts';
 import type { Dungeon } from 'shared';
 
 const dungeon: Dungeon = {
@@ -26,13 +26,13 @@ const roomA = dungeon.rooms[0]!;
 const roomB = dungeon.rooms[1]!;
 
 // ── room entry ────────────────────────────────────────────────────────────────
-const entry = templateRoomEntry(roomA);
+const entry = fallbackRoomText(roomA, pendingOf(roomA), true);
 // Description and dressing only — never a roll-call of what's in the room, discovered or not.
 if (entry !== 'A low vaulted chamber.\nCracked flagstones underfoot.\nA toppled bench.') {
   throw new Error(`unexpected room-entry text:\n${entry}`);
 }
 
-if (templateRoomEntry(roomB) !== null) {
+if (fallbackRoomText(roomB, pendingOf(roomB), true) !== null) {
   throw new Error('expected null for a room with no description or dressing');
 }
 

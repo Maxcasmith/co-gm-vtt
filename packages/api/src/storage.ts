@@ -35,7 +35,7 @@ const NARRATIVE_FEATURES: TextFeature[] = [
 ];
 const WORLD_AND_COMBAT_FEATURES: TextFeature[] = [
   'worldGeneration', 'dungeonGeneration', 'worldStateAdvance', 'genreClassification',
-  'combatNarration', 'encounterGeneration', 'improvisedResolution',
+  'combatNarration', 'encounterGeneration', 'improvisedResolution', 'roomDescription',
   'compendium',
 ];
 

@@ -219,9 +219,10 @@ export interface DungeonRoom {
   dressing?: string[];
   /** Set-dressing that needs a hard search to notice — same discovered/hideDC gate as DungeonEntity, but text-only (no sprite, no combat-grid presence). */
   hiddenDressing?: { id: string; text: string; hideDC: number; discovered: boolean }[];
-  /** Creatures killed in this room before anyone entered it (shot from a doorway) — its
-   * pre-written description still has them alive, so first entry rewrites it (runtime.ts). */
-  slain?: string[];
+  /** Details in `dressing` not yet told to the party — written up by the roomDescription model the
+   * next time someone walks in, then emptied. Absent on rooms saved before this field: read through
+   * narrateEvents.pendingOf (unvisited = all dressing, visited = none). */
+  pending?: string[];
 }
 
 /**

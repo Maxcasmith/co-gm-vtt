@@ -106,6 +106,10 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
     description: 'Arranges the picked props inside each room as a grid drawing — grouping, facing, keeping doorways clear. Spatial work: needs a reasoning model, and a weak one sends more rooms to the plain zone placer. One call per room, all rooms at once. Falls back to the Dungeon Generation model if unassigned.',
   },
   {
+    id: 'roomDescription', label: 'Room Descriptions', group: 'World',
+    description: 'Writes the few sentences a party reads on walking into a dungeon room, from its list of new details (smells, sounds, a fresh body). Small job, fires on room entry while players wait — the fastest cheap model is ideal. Unassigned = the plain detail list is posted instead.',
+  },
+  {
     id: 'worldStateAdvance', label: 'World State Advance', group: 'World',
     description: 'Advances world state and narrative events when the party takes a long rest. Runs in the background, not time-critical.',
   },

@@ -308,3 +308,11 @@ Decided with Max; don't re-flag:
 - **Dungeon narrator replies are one paragraph.** Anything after the first line break is dropped (tags
   kept), and every room's description/dressing counts as already said (`session.ts` `dropPastedBlock`).
 
+- **Room text is written from a list, not pasted** (2026-09-30). `room.dressing` holds every
+  established detail; `room.pending` is the part not yet told. Walking into a room (a room change, not
+  every step) with anything pending, or for the first time, empties the list and asks the
+  `roomDescription` model for 2–4 sentences (1–2 on a return visit) (`runtime.ts` `describeRoom`). The
+  hidden `description` is context only. An unchanged room posts nothing when you walk back in. Kills
+  ("the body of X"), sprung traps (not alarms) and the DM's `[[ROOM_DETAIL:Player|detail]]` add to the
+  list (`narrateEvents.ts` `addRoomDetail`). Spawned creatures are left off on purpose: listing them
+  would skip the sight check. If no `roomDescription` provider is set, the plain lines are posted.

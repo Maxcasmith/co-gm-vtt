@@ -5,7 +5,9 @@ import type { Dungeon, DungeonEntity, DungeonRoom } from 'shared';
 // (e.g. enemy_discovered, trap_triggered) — each gets a payload shape and an emit call
 // at its trigger site, same as room_entered below.
 export interface DungeonEventMap {
-  room_entered: { cid: string; room: DungeonRoom; characterName: string };
+  /** Someone walked into a room with untold details (or a first-time description). `items` is what
+   * was pending — already emptied from room.pending by the time this fires. */
+  room_entered: { cid: string; room: DungeonRoom; characterName: string; items: string[]; firstEntry: boolean };
   /** A dungeon crawl's final quest stage succeeded — the game is won (questChain.ts's completeChain). */
   game_complete: { cid: string; dungeon: Dungeon };
   /** Creatures held for a quest stage just arrived on the map (questChain.ts's onStageSuccess). */

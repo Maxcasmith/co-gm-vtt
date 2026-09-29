@@ -17,6 +17,7 @@ export type TagEffect =
   | { type: 'dungeon_gen'; name: string; dungeonType: string; reopen?: boolean }
   | { type: 'dungeon_exit' }
   | { type: 'door_unlock'; characterName: string }
+  | { type: 'room_detail'; characterName: string; detail: string }
   | { type: 'item_used'; characterName: string; itemName: string }
   | { type: 'quest_add'; id: string; name: string; description: string; relatedNpc?: string }
   | { type: 'quest_update'; id: string; entry: string }
@@ -278,6 +279,16 @@ export async function processVdmResponse(
     if (characterName) {
       console.log(`[tag] DOOR_UNLOCK: ${characterName}`);
       effects.push({ type: 'door_unlock', characterName });
+    }
+  }
+
+  const ROOM_DETAIL_RE = /\[\[ROOM_DETAIL:([^|[\]]+)\|([^\]]+)\]\]/g;
+  for (const match of [...text.matchAll(ROOM_DETAIL_RE)]) {
+    const characterName = match[1]?.trim();
+    const detail = match[2]?.trim();
+    if (characterName && detail) {
+      console.log(`[tag] ROOM_DETAIL: ${characterName}'s room gets "${detail}"`);
+      effects.push({ type: 'room_detail', characterName, detail });
     }
   }
 

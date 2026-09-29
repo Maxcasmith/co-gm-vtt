@@ -671,4 +671,25 @@ where each read costs real latency.
 
 **Progress log:**
 - 2026-09-29 — entry created.
+- 2026-09-30 — `runtime.ts` now keeps an in-memory last-room map (`lastRoom`) for room descriptions.
+  The quest trigger still fires on every step on purpose: a stage that opens while the party is
+  already standing in its room needs it.
+
+### Room-entry "last room" map lives in memory
+
+**What we accepted:** room text fires when a character moves into a different room, tracked by an
+in-memory `lastRoom` map in `dungeon/runtime.ts`. A server restart forgets it, so the first step
+afterwards counts as walking in. That only posts if the room still has untold details, which it
+normally doesn't. The map also never drops entries for campaigns that are gone (one short string per
+character).
+
+**Why deferred:** persisting it means a field on every position write, just to cover a restart edge
+that is almost always silent.
+
+**Trigger to revisit:** players seeing a room described again right after a deploy or restart, or a
+long-lived server with a visible memory creep from this map.
+
+**Progress log:**
+- 2026-09-30 — entry created.
+
 

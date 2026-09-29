@@ -1,9 +1,9 @@
-// Deterministic dungeon narration — the zero-LLM trunk. Room entry and search outcomes are
-// assembled straight from what's already stored on the dungeon (room.description, room.dressing,
-// discovered entities, hiddenDressing text), never rephrased and never embellished:
-// room.description in particular is documented as static pre-authored text (see manifest.ts), so
-// this concatenates rather than narrates. The closed-world LLM pathway
-// (buildDungeonNarrationPrompt) only fires for turns these two functions can't fully cover.
+// Deterministic dungeon narration — the zero-LLM trunk. Search outcomes are assembled straight
+// from what's already stored on the dungeon (discovered entities, hiddenDressing text), never
+// rephrased. Room entry is the one exception: a room's unannounced details (room.pending) are
+// written up by the roomDescription model (runtime.ts's describeRoom), with fallbackRoomText
+// below as the no-model path. The closed-world LLM pathway (buildDungeonNarrationPrompt) only
+// fires for turns these can't fully cover.
 import type { DungeonEntity, DungeonRoom } from 'shared';
 
 /** A hiddenDressing entry — same discovery gate as DungeonEntity, but text-only. */
@@ -16,13 +16,25 @@ function isEntity(found: DungeonEntity | HiddenDressing): found is DungeonEntity
   return 'type' in found;
 }
 
-// Factual block for the party's first steps into a room: the pre-authored description and its
-// ambient dressing. Deliberately no roll-call of what's in the room — a "crate, crate, shelving and
-// crate are here." list read as a debug dump players skipped past; the map shows the furniture, and
-// creatures announce themselves when they join a fight. Returns null when the room has neither, so
-// the caller stays silent rather than posting an empty message.
-export function templateRoomEntry(room: DungeonRoom): string | null {
-  const lines = [...(room.description ? [room.description] : []), ...(room.dressing ?? [])];
+// What the party hasn't been told about this room yet. Rooms saved before `pending` existed read as
+// "unvisited = its whole dressing, visited = nothing", so old dungeons need no migration.
+export function pendingOf(room: DungeonRoom): string[] {
+  return room.pending ?? (room.visited ? [] : [...(room.dressing ?? [])]);
+}
+
+// Something lasting changed in the room (a body, a sprung trap, a DM-narrated change): it joins the
+// room's established facts (dressing — what the DM's floor plan reads) and waits to be told on the
+// next entry. Seeds pending first, or an unvisited legacy room would lose its dressing to the new line.
+export function addRoomDetail(room: DungeonRoom, text: string): void {
+  room.pending = [...pendingOf(room), text];
+  room.dressing = [...(room.dressing ?? []), text];
+}
+
+// The no-model room text: the stored description (first entry only) and the details, one per line.
+// Deliberately no roll-call of what's in the room — the map shows the furniture, and creatures
+// announce themselves when they join a fight. Null = nothing to say, so the caller stays silent.
+export function fallbackRoomText(room: DungeonRoom, items: string[], firstEntry: boolean): string | null {
+  const lines = [...(firstEntry && room.description ? [room.description] : []), ...items];
   return lines.length ? lines.join('\n') : null;
 }
 

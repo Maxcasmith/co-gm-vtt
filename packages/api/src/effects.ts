@@ -20,7 +20,7 @@ import { sweepGameTimeExpiries } from './combat/runtime/environment.ts';
 import { expireConcentration } from './combat/runtime/concentration.ts';
 import { trySpendSpellCast } from './combat/runtime/resources.ts';
 import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts';
-import { generateAndBroadcastEnemies, openArena, unlockDoorNear } from './dungeon/runtime.ts';
+import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding } from './dungeon/runtime.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { chainDungeonOf, checkQuestChainTriggers, completeChain, onStageSuccess } from './dungeon/questChain.ts';
 import { advancePlotArc } from './plotArcs.ts';
@@ -287,6 +287,8 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       }
     } else if (effect.type === 'door_unlock') {
       await unlockDoorNear(cid, effect.characterName);
+    } else if (effect.type === 'room_detail') {
+      await addDetailWhereStanding(cid, effect.characterName, effect.detail);
     } else if (effect.type === 'item_used') {
       // Narrated equivalent of InventoryTab's click — same resolver (cost, consume, effect).
       const chars = await listCharacters(cid);
@@ -530,7 +532,8 @@ const ADMIN_HELP = `Admin commands:
 World-building (written to entity files, injected into future DM context):
 • [[SCENE_BUILD:Location Name:physical details]] — add spatial facts to a location
 • [[NPC_BUILD:NPC Name:observed detail]] — add observed facts to an NPC
-• [[SCENE_STATE:Location Name:current state]] / [[NPC_STATE:NPC Name:current state]] — replace its ## Current State`;
+• [[SCENE_STATE:Location Name:current state]] / [[NPC_STATE:NPC Name:current state]] — replace its ## Current State
+• [[ROOM_DETAIL:PlayerName|detail]] — dungeon only: a lasting change to the room that player stands in, told on the next walk-in`;
 
 export async function handleAdminCommand(cid: string, senderId: string, senderName: string, command: string): Promise<void> {
   if (command === 'help') {

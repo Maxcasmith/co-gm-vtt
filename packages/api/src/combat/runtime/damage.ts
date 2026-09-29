@@ -4,6 +4,7 @@ import { getCharacter, updateCharacter, saveEncounter, clearDungeon, saveDungeon
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
 import { generateCombatAftermath } from '../../session-processor/imagePrompts.ts';
 import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
+import { addRoomDetail } from '../../dungeon/narrateEvents.ts';
 import { checkQuestChainTriggers } from '../../dungeon/questChain.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
 import { io, campaignRoom, positionsOf, dungeonOf, fightDungeon, unregisterDungeon, playerSocketIds, getStateEngine, fightOf, toFight, toFightOf, isRegisteredFight } from '../../state.ts';
@@ -304,12 +305,13 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
       const liveDungeon = fightMap;
       if (liveDungeon) {
         const killedIds = new Set(enemyStatBlocks.map(e => e.id));
-        // Killed from outside a room nobody has entered yet → its description goes stale; note who.
+        // The body stays part of the room: told on the next walk-in (describeRoom), and it overrides
+        // anything the room's brief says the creature was doing while alive.
         for (const e of liveDungeon.entities) {
           if (e.type !== 'creature' || !killedIds.has(e.id)) continue;
           const pos = liveDungeon.positions?.[e.id] ?? { gx: e.x, gy: e.y };
           const room = roomAt(liveDungeon, pos.gx, pos.gy);
-          if (room && !room.visited) (room.slain ??= []).push(e.name);
+          if (room) addRoomDetail(room, `the body of ${e.name}`);
         }
         liveDungeon.entities = liveDungeon.entities.filter(e => !(e.type === 'creature' && killedIds.has(e.id)));
       }

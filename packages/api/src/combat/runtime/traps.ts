@@ -1,6 +1,7 @@
 import type { CreatureType, SpellSaveResult, TrapEffect } from 'shared';
 import { saveDungeon, listCharacters } from '../../storage.ts';
-import { toClientDungeon, broadcastDungeon } from '../../dungeon/index.ts';
+import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
+import { addRoomDetail } from '../../dungeon/narrateEvents.ts';
 import { Participant } from '../../domain/encounter.ts';
 import { logDebug } from '../../logger.ts';
 import { fightOf, toFightOf, playerSocketIds, dungeonOf, io } from '../../state.ts';
@@ -37,6 +38,12 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
   // alarm sounding) outlasts the trigger, so the entity stays in place with its hidden
   // escapeSkill/escapeDC intact for the DM's ground truth to keep reasoning about (see
   // describeDungeonGroundTruth's entityStatus). No save, no damage: just narrate the trigger, plain.
+  // A sprung trap stays part of the room — told on the next walk-in (describeRoom). Not an alarm:
+  // that one's a secret between the trap and whoever set it.
+  const alarm = trapDef.kind !== 'seal' && !trapDef.save && trapDef.effects.length === 0;
+  const room = alarm ? undefined : roomAt(dungeon, entity.x, entity.y);
+  if (room) addRoomDetail(room, `${entity.name} — already sprung`);
+
   if (trapDef.kind === 'seal') {
     entity.discovered = true;
     void saveDungeon(cid, dungeon);
@@ -53,7 +60,7 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
 
   // Alert-only trap (Alarm) — no save, no effects, nothing to resolve. Notify just the caster
   // who set it rather than broadcasting a "triggers!" line to the whole table.
-  if (!trapDef.save && trapDef.effects.length === 0) {
+  if (alarm) {
     const caster = entity.placedBy ? (await listCharacters(cid)).find(c => c.name === entity.placedBy) : undefined;
     const sid = caster ? playerSocketIds.get(caster.id) : undefined;
     if (sid) {
