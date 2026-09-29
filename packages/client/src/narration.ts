@@ -9,9 +9,11 @@ interface State {
   playing: boolean;
   /** The line being spoken right now, and how to cut it off. */
   current: { feature: AudioFeature; stop: () => void } | null;
+  /** While set, only this feature's lines play; everything else waits its turn (a storyboard holding the screen). */
+  exclusive: AudioFeature | null;
 }
 
-const state: State = { voices: {}, queue: [], playing: false, current: null };
+const state: State = { voices: {}, queue: [], playing: false, current: null, exclusive: null };
 
 export function initNarration(workflows: AiWorkflow[]): void {
   state.voices = {};
@@ -40,6 +42,12 @@ export function stopNarration(feature: AudioFeature): void {
   if (state.current?.feature === feature) state.current.stop();
 }
 
+/** Lets only `feature` speak until called again with null — other lines stay queued, then play in order. */
+export function holdNarrationFor(feature: AudioFeature | null): void {
+  state.exclusive = feature;
+  if (!state.playing) void drain();
+}
+
 /** `adminPassword` is only used by custom voices, whose unsaved host the API only fetches for the admin. */
 export async function previewVoice(voice: VoiceTier, adminPassword: string): Promise<void> {
   const name = voice.provider === 'openai' ? voice.voice : voice.provider === 'custom' ? voice.voiceName : 'your browser';
@@ -57,8 +65,9 @@ export async function previewVoice(voice: VoiceTier, adminPassword: string): Pro
 }
 
 async function drain(): Promise<void> {
-  const line = state.queue.shift();
-  if (!line) { state.playing = false; return; }
+  const i = state.queue.findIndex(l => !state.exclusive || l.feature === state.exclusive);
+  if (i < 0) { state.playing = false; return; }
+  const [line] = state.queue.splice(i, 1);
   state.playing = true;
   const voice = state.voices[line.feature];
   if (voice) await playText(line.text, voice, line.feature, stop => { state.current = { feature: line.feature, stop }; });

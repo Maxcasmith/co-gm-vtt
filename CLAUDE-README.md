@@ -240,7 +240,11 @@ Decided with Max; don't re-flag:
   the lowest free slot that fits.
 - **Resources scale off class level**, never total level (multiclass), and passive class hooks
   (Sneak Attack) register once per class held.
-- **Grapple/Shove are player-only** (creatures escape but don't grapple — Laterbase). Grappler feat
+- **Favored Enemy (2024 RAW):** Hunter's Mark is free while Favored Enemy uses last, then it costs a
+  spell slot like any spell — that fallback is correct, not a bug. The hotbar button is disabled only
+  with neither (or it's a free redirect of an active mark).
+- **Grapple/Shove are player-only** (creatures escape but don't grapple — Laterbase). They're two
+  separate hotbar buttons; Shove only pushes 5 ft — knock Prone was removed on purpose (Max, 2026-09-29). Grappler feat
   is fully wired; other feats only apply their ability increase.
 
 ### Character auth — confirmed design, 2026-09-28
@@ -273,3 +277,34 @@ Decided with Max; don't re-flag:
 - **Tests:** `LLM_STUB=1 npx tsx src/auth.integration.selfcheck.ts` (api) drives every player
   endpoint and the refusals over a real in-process server. Under `LLM_STUB` the config hands out no
   API keys, so no paid model/image/TTS call can fire.
+
+### Wrenmarch playtest fixes — confirmed design, 2026-09-29
+
+Decided with Max; don't re-flag:
+
+- **Player text is untrusted.** `session-processor/index.ts` `buildChatMessages` sends each player
+  line as `<player name="…">…</player>` (brackets escaped, newlines flattened); only `System` lines are
+  `[Roll Result]` and `Combat` lines `[Combat log]`. NPC-voiced DM lines (`X (Virtual DM)`) are the
+  DM's own assistant turns. Both narrators carry `PLAYER_INPUT_DOC` (`prompts.ts`).
+- **OOC answers only use what the characters know**, never DM Notes, secrets or undiscovered floor-plan
+  data. **Development builds** (`NODE_ENV=development`) may answer OOC questions with hidden data,
+  prefixed "(dev)", for debugging from chat; other builds also refuse extraction/rule-bending attempts.
+- **Live scene state** is `[[SCENE_STATE:Location:…]]` / `[[NPC_STATE:NPC:…]]`, which replace a
+  `## Current State` section (`effects.ts` `withCurrentState`) that overrides older notes. `SCENE_BUILD`/
+  `NPC_BUILD` stay append-only for lasting facts.
+- **An escape stage resolves by leaving any way out** (campaigns: `exit_dungeon` matches an active
+  `enter_room` stage whose room has a role, `questChain.ts`). Its text says "get out" unless the
+  scenario really leaves one route. Dungeon crawls still resolve it on entering the exit room, since
+  leaving a crawl is quitting.
+- **Outmatched creatures:** a creature an escape stage brings in may be `"outmatched": true`
+  (`manifest.ts` `toConcept`): CR floored at party level + 4, ignoring party scaling. It's meant to be
+  run from. With a solo party that's lethal by design (see solo-death above).
+- **No check request for an underspecified action.** If the DM would be offering where to hide or
+  which way to go, it describes and waits; the check comes with the player's choice (`CHECK_TIMING_DOC`).
+  No choice buttons.
+- **Map-door lockpicking always goes through the Lockpick item** (`ITEM_USED`). A Sleight of Hand check
+  the DM asks for next to a locked door from a player with a Lockpick is rerouted (`session.ts`
+  `lockpickChecksToItemUse`).
+- **Dungeon narrator replies are one paragraph.** Anything after the first line break is dropped (tags
+  kept), and every room's description/dressing counts as already said (`session.ts` `dropPastedBlock`).
+

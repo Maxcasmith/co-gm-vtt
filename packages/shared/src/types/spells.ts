@@ -365,6 +365,14 @@ export function requiresConcentration(spell: Spell): boolean {
   return spell.duration.trim().toLowerCase().startsWith("concentration");
 }
 
+const DURATION_UNIT_SECS: Record<string, number> = { round: 6, minute: 60, hour: 3600, day: 86400 };
+
+/** Seconds a concentration spell's "Concentration, up to N unit" duration lasts, or undefined if it doesn't say. */
+export function concentrationSecs(spell: Spell): number | undefined {
+  const m = spell.duration.toLowerCase().match(/^concentration, up to (\d+) (round|minute|hour|day)s?/);
+  return m ? Number(m[1]) * DURATION_UNIT_SECS[m[2]!]! : undefined;
+}
+
 /** Parses a spell's `range` field into feet for targeting math. 'Self'→0, 'Touch'→5, 'Sight'/'Unlimited'→Infinity. */
 export function parseRangeFeet(range: string): number {
   const t = range.trim().toLowerCase();

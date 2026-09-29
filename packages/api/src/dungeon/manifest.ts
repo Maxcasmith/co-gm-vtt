@@ -1,5 +1,5 @@
 import type { EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, DungeonQuestStage, DungeonQuestTrigger, DungeonQuestTriggerKind, MaterialCategory, PropCategory, CampaignGenre } from 'shared';
-import { CREATURE_SIZES, CREATURE_TYPES, MATERIAL_CATEGORIES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
+import { CREATURE_SIZES, CREATURE_TYPES, MATERIAL_CATEGORIES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
@@ -167,25 +167,33 @@ const GENERIC_ROOMS: ManifestRoom[] = [
 /** What the manifest model writes for a creature now — a concept, not a stat block. */
 type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string };
 
-function toConcept(raw: RawCreatureConcept, id: string): CreatureConcept {
+/** How far above the party's level an outmatched creature's CR is floored — "run", not "fight". */
+const OUTMATCHED_CR_ABOVE_LEVEL = 4;
+
+export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: number): CreatureConcept {
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Creature';
+  const targetCr = typeof raw.targetCr === 'number' && Number.isFinite(raw.targetCr) && raw.targetCr >= 0 ? raw.targetCr : 0.25;
+  // Only a creature a stage brings in can be outmatched — one sitting there from the start would
+  // just be an unwinnable room.
+  const outmatched = raw.outmatched === true && typeof raw.appears === 'string';
   return {
     id,
     name,
     creatureType: normalizeCreatureType(raw.creatureType),
     size: normalizeCreatureSize(raw.size),
-    targetCr: typeof raw.targetCr === 'number' && Number.isFinite(raw.targetCr) && raw.targetCr >= 0 ? raw.targetCr : 0.25,
+    targetCr: outmatched ? Math.max(targetCr, partyLevel + OUTMATCHED_CR_ABOVE_LEVEL) : targetCr,
     appearance: typeof raw.appearance === 'string' && raw.appearance.trim() ? raw.appearance.trim() : name,
     ...(raw.isBoss ? { isBoss: true } : {}),
+    ...(outmatched ? { outmatched: true } : {}),
   };
 }
 
 // One batched resolve call for the whole dungeon. Concepts get positional ids for the call (the
 // model's own ids aren't trusted to be unique); each result is put back under its original id, with
 // its `appears` stage, in the same room it came from.
-async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyContext: string, adapter: StoryProviderAdapter): Promise<ManifestRoom[]> {
+async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partyContext: string, adapter: StoryProviderAdapter): Promise<ManifestRoom[]> {
   const raws = rooms.flatMap(r => (r.creatures ?? []) as RawCreatureConcept[]);
-  const blocks = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`)), genre, partyContext, adapter);
+  const blocks = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`, partyLevel)), genre, partyContext, adapter);
   let n = 0;
   return rooms.map(room => room.creatures?.length
     ? {
@@ -227,6 +235,7 @@ export async function fetchManifest(
   // "if nothing fits, use high_fantasy" theme fallback with a genre-aware one — this is the actual
   // fix for themes drifting to high_fantasy regardless of a campaign's real tone.
   genre?: CampaignGenre,
+  worldTimeSecs?: number,
 ): Promise<DungeonManifest> {
   if (isGeneric(name)) {
     // Test/debug dungeons never reach a real LLM call, so there's no way to author a trigger that
@@ -242,6 +251,7 @@ export async function fetchManifest(
   const questsBlock = predefinedChain.length
     ? `\nThis dungeon's opening quest stage is already decided — do not invent a different one, and design rooms, creatures, and loot to actually serve it (a "rescue" stage needs a captive placed somewhere; a "retrieve X" stage needs X seeded as loot). Its id/name/description are fixed; YOU decide its "trigger" (below) plus every stage that follows it:\n${predefinedChain.map(q => `- ${q.id} — ${q.name}: ${q.description}`).join('\n')}\n`
     : '';
+  const timeBlock = worldTimeSecs === undefined ? '' : `\nCurrent in-world time: ${formatWorldTime(worldTimeSecs)} (${timeOfDay(worldTimeSecs)}). Anything that reaches in from outside — light through a window, grate or open door, street or yard noise — must fit this time (no daylight at night), and "illumination" must account for it.\n`;
   const genreBlock = await buildGenreTileBlock(genre);
   const themeFallback = genre ? `a theme fitting a ${genre.tone} ${genre.setting} world` : 'high_fantasy';
 
@@ -280,7 +290,8 @@ Return ONLY valid JSON, no markdown fences, no explanation:
         "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
         "targetCr": "number — the CR this creature should be for this party (e.g. 0.25)",
         "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
-        "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a questChain stage: the creature is NOT on the map until that stage begins, then appears in this room. Use it for threats the story brings in later — reinforcements, something that followed the party, a boss that arrives for its stage."
+        "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a questChain stage: the creature is NOT on the map until that stage begins, then appears in this room. Use it for threats the story brings in later — reinforcements, something that followed the party, a boss that arrives for its stage.",
+        "outmatched": "boolean — omit unless this creature \"appears\" for an escape stage and the scenario means the party to RUN from it, not fight it (the chase in a survival-horror beat). true puts it far beyond the party (CR at least party level + ${OUTMATCHED_CR_ABOVE_LEVEL}), ignoring the party-scaling rule below. Its stage's text must make fleeing the clear call."
       }],
       "traps": [{
         "name": "string — pure sensory/flavor description of the trap. NEVER include a DC, a skill name, or how to beat it — e.g. write 'a swollen door with a rusted latch', never 'a swollen door (DC 14 Athletics to force)'.",
@@ -309,7 +320,7 @@ Return ONLY valid JSON, no markdown fences, no explanation:
       "name": "Short, evocative quest title (2-6 words) — a proper name for the stage, not a restatement of its description, e.g. 'The Cellar Key', 'Silence the Ritual'.",
       "description": "2-3 short bullet points, one per line, each starting with '- ' — concrete, distinct beats of what the party needs to do for this stage specifically.",
       "trigger": {
-        "kind": "enter_room|discover_entity|defeat_boss|exit_dungeon — what mechanically resolves this stage and advances to the next one. An escape or extraction goal (get out, reach the evac point) is enter_room on the room the party escapes through — never exit_dungeon, which is only for walking off to somewhere else in a wider campaign.",
+        "kind": "enter_room|discover_entity|defeat_boss|exit_dungeon — what mechanically resolves this stage and advances to the next one. An escape or extraction goal (get out, reach the evac point) is enter_room on the room the party escapes through — never exit_dungeon, which is only for walking off to somewhere else in a wider campaign. Leaving by any way out also counts for it, so its description says "get out" — never tell the party which route to take unless the scenario truly leaves only one (the entrance collapsed or sealed, a helicopter on the roof).",
         "roomName": "enter_room ONLY — must be the EXACT \"name\" of one of the rooms in \"rooms\" above.",
         "entityName": "discover_entity ONLY — must be the EXACT \"name\" of a creature, loot, or trap nested inside one of the rooms above. Never a prop: props are always visible, so nothing ever 'discovers' one and a stage triggered on it can never resolve."
       }
@@ -326,7 +337,7 @@ Most traps should be "seal" kind, not "damage" — an environmental obstacle (a 
 
 Give most rooms the "propCategories" a real room of that type would need — furnishing is what makes a room feel inhabited rather than empty. Leave it off only for rooms that are truly bare (hallways, a stripped cell, a collapsed passage). Never give an isStairwell room creatures, traps, loot, or propCategories — it's a fixed 2x2 passage, not a destination, and anything placed there is dropped anyway.
 
-Give most rooms 2-5 "dressing" entries and, where it fits, 0-2 "hiddenDressing" entries — mundane, concrete sensory texture (temperature, smell, sound, wear, small clutter) that makes the room feel inhabited without needing an image or a stat block. Dressing must never imply a named person, faction, event, or plot thread that isn't already established by the story context or "questChain" below — an unresolvable hint left dangling in a dungeon with no way to follow up on it misleads the players, it's not atmosphere. "Scorch marks on the ceiling" is fine anywhere; "scorch marks matching the Ashcult's ritual brand" is only fine if the Ashcult is actually part of this dungeon's story context.
+Give most rooms 2-5 "dressing" entries and, where it fits, 0-2 "hiddenDressing" entries — mundane, concrete sensory texture (temperature, smell, sound, wear, small clutter) that makes the room feel inhabited without needing an image or a stat block. The description and its dressing are posted together, so a dressing entry must never restate something the description already says (description "smells of ale and yeast" → no "ale and yeast hang in the air" dressing), and no two dressing entries may repeat each other. Dressing must never imply a named person, faction, event, or plot thread that isn't already established by the story context or "questChain" below — an unresolvable hint left dangling in a dungeon with no way to follow up on it misleads the players, it's not atmosphere. "Scorch marks on the ceiling" is fine anywhere; "scorch marks matching the Ashcult's ritual brand" is only fine if the Ashcult is actually part of this dungeon's story context.
 
 This dungeon is built for a party of ${partySize} level ${partyLevel} player characters. Scale creature counts and targetCrs per room to that party size and level using standard 5e encounter-building guidance — a larger party can handle more/tougher creatures per room, a smaller party needs fewer/weaker ones. The final room (or wherever the boss sits) should be a genuine threat for ${partySize} characters, not a single trivial monster.
 
@@ -335,7 +346,7 @@ At most ONE creature in the entire dungeon may have "isBoss": true — only set 
 "questChain" (${chainCount}, ordered — this is the sequence a party actually plays through, not a flat wishlist): a mutating quest, each stage replacing the last as it resolves. Pace it in bites, the way a survival-horror scenario does: each stage is one concrete step that opens the next, not the same pattern repeated. The last stage can be reaching a way out, or a final confrontation, or anything else the story ends on — whatever this scenario really ends with. When a stage begins, creatures whose "appears" names it arrive; a "defeat_boss" stage's boss always arrives when that stage begins, so it is never met early. Design the ROOMS/CREATURES/LOOT above and this CHAIN together, as one coherent plan — a stage's trigger must reference something you actually placed (a real room name, or a real creature/loot/trap/prop name), never something invented only in the quest text. "defeat_boss" is only valid if you actually set a creature "isBoss": true above. Keep stages concrete and distinct from each other — never generic filler like "explore the dungeon" or "find the exit" as their own stage (a real "escape" stage should mean something specific happened first: supplies gathered, a threat that wasn't there before).
 
 "doors" decides what stands between two connected rooms. Put a door wherever a real place would have one — between rooms of a building, at a building's street entrance — and "none" wherever it wouldn't (open ground, a passage, a hallway opening onto its rooms). Locked doors make a map worth exploring: a locked door whose key lies elsewhere turns a straight walk into a search, and stops the party skipping half the map. Use a few where they make sense; the goal rooms do NOT need to be locked away. Whenever you write a "locked" entry, its keyName's loot item must actually be reachable — place it somewhere the party can get to WITHOUT needing to go through this same locked door, and never behind a second lock whose own key sits behind this one (no circular locks). A key is always trivially found once its loot is discovered, so don't hesitate to place it plainly — the difficulty is in finding the room, not in the search roll once there.
-${questsBlock}${contextBlock}${genreBlock}
+${questsBlock}${contextBlock}${timeBlock}${genreBlock}
 Location: ${name}
 Genre: ${dungeonType}`;
 
@@ -379,7 +390,7 @@ Genre: ${dungeonType}`;
     });
     // The model only conceived the creatures; the numbers come from the catalogue resolve step (see
     // creatureResolve.ts). GENERIC_ROOMS already carry complete hand-authored blocks.
-    const rooms = parsed.rooms?.length ? await resolveRoomCreatures(draftRooms, genre, `a party of ${partySize} level ${partyLevel} player characters`, adapter) : draftRooms;
+    const rooms = parsed.rooms?.length ? await resolveRoomCreatures(draftRooms, genre, partyLevel, `a party of ${partySize} level ${partyLevel} player characters`, adapter) : draftRooms;
     const lockedRooms = dropUnreachableLocks(resolveStairLinks(resolveDoorLocks(rooms)));
     const roomNames = new Set(lockedRooms.map(r => r.name));
     const entityNames = new Set(lockedRooms.flatMap(r => [

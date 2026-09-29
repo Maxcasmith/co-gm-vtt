@@ -6,7 +6,7 @@ import { listCharacters, updateCharacter, getConfig, readWorldState, writeWorldS
 import { getFeatureProvider } from '../providers/index.ts';
 import { generateWorldState, tickWorldNarrative } from '../session-processor/imagePrompts.ts';
 import { applyEffects } from '../effects.ts';
-import { applyLongRest, applyShortRest, restDurationHours } from '../rest.ts';
+import { applyLongRest, applyShortRest, offlineHitDiceToSpend, restDurationHours } from '../rest.ts';
 import { logError } from '../logger.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
@@ -125,6 +125,21 @@ export async function maybeResolveRest(campaignId: string): Promise<void> {
       spellSlotsUsed: outcome.spellSlotsUsed, pactSlotsUsed: outcome.pactSlotsUsed,
       resourceUses: outcome.resourceUses,
       worldEvents,
+    });
+  }
+
+  // Offline party members rest with everyone else: the same rest (a Long Rest if anyone took one),
+  // and on a Short Rest they spend Hit Dice as offlineHitDiceToSpend picks.
+  if (!restingEntries.length) return;
+  const restType = longRestHappened ? 'long' : 'short';
+  for (const char of party.filter(c => !votes.has(c.id))) {
+    const outcome = restType === 'long' ? applyLongRest(char) : applyShortRest(char, offlineHitDiceToSpend(char));
+    await updateCharacter(campaignId, char.id, fresh => ({ ...fresh, ...outcome }));
+    io.to(campaignRoom(campaignId)).emit('rest:result', {
+      characterId: char.id, characterName: char.name, resting: true, restType,
+      ...(outcome.hpGained !== undefined ? { hpGained: outcome.hpGained } : {}), currentHp: outcome.currentHp, maxHp: outcome.maxHp,
+      spellSlotsUsed: outcome.spellSlotsUsed, pactSlotsUsed: outcome.pactSlotsUsed,
+      resourceUses: outcome.resourceUses,
     });
   }
 }

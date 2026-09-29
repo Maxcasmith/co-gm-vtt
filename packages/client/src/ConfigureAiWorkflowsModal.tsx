@@ -134,7 +134,7 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
   },
   {
     id: 'combatVoice', label: 'Combat Narration', group: 'Voice',
-    description: 'Reads the combat flavour lines (hits, misses, spell saves), “joins the fight!” announcements and the post-fight aftermath aloud.',
+    description: 'Reads “joins the fight!” announcements and the post-fight aftermath aloud. Per-hit flavour lines (hits, misses, spell saves) stay text-only.',
   },
   {
     id: 'dungeonRoomVoice', label: 'Dungeon Room Text', group: 'Voice',
@@ -325,6 +325,16 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, hasOpenAIKe
     setSummary('');
   }
 
+  function updateBaseUrl(index: number, baseUrl: string) {
+    updateText(w => ({ ...w, models: w.models.map((node, i) => i === index ? { ...node, baseUrl } : node) }));
+    setSummary('');
+  }
+
+  function updateApiKey(index: number, apiKey: string) {
+    updateText(w => ({ ...w, models: w.models.map((node, i) => i === index ? { ...node, apiKey } : node) }));
+    setSummary('');
+  }
+
   function updateTimeout(index: number, value: string) {
     const timeoutSeconds = value === '' ? undefined : Math.max(1, Number(value));
     updateText(w => ({
@@ -430,14 +440,36 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, hasOpenAIKe
                         onChange={e => updateProvider(i, e.target.value as StoryProvider)}
                       >
                         {storyProviders.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                        <option value="custom">Custom (OpenAI-compatible)</option>
                       </select>
-                      <select
-                        className="modal-select chain-node-select"
-                        value={node.model}
-                        onChange={e => updateModel(i, e.target.value)}
-                      >
-                        {provider.models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
-                      </select>
+                      {node.provider === 'custom' ? (<>
+                        <input
+                          className="modal-input chain-node-select"
+                          placeholder="Base URL (http://192.168.0.118:3000)"
+                          value={node.baseUrl ?? ''}
+                          onChange={e => updateBaseUrl(i, e.target.value)}
+                        />
+                        <input
+                          className="modal-input chain-node-select"
+                          placeholder="Model (openai/gpt-oss-20b)"
+                          value={node.model}
+                          onChange={e => updateModel(i, e.target.value)}
+                        />
+                        <input
+                          className="modal-input chain-node-select"
+                          placeholder="API key (local)"
+                          value={node.apiKey ?? ''}
+                          onChange={e => updateApiKey(i, e.target.value)}
+                        />
+                      </>) : (
+                        <select
+                          className="modal-select chain-node-select"
+                          value={node.model}
+                          onChange={e => updateModel(i, e.target.value)}
+                        >
+                          {provider.models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                        </select>
+                      )}
                       {supportsEffort(storyProviders, node.provider, node.model) && (
                         <select
                           className="modal-select chain-node-select"

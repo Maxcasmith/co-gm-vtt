@@ -25,6 +25,14 @@
             1,
             1
           ]
+        },
+        "old-hand-pump": {
+          "path": "props/modern/horror/old-hand-pump",
+          "description": "An old floor-mounted hand pump viewed from above, its iron body slick with age, lever arm scarred and greened with corrosion, base sealed in white mineral crust.",
+          "sizeXY": [
+            1,
+            1
+          ]
         }
       },
       "storage": {
@@ -41,6 +49,38 @@
           "description": "A tall metal shelving unit seen from above as a grid of shelf edges, loaded with dented cans, boxes and stock in leaning disarray, one shelf bowed in the middle, dust thick on everything except a single swept-clear gap.",
           "sizeXY": [
             2,
+            1
+          ]
+        },
+        "wooden-crate": {
+          "path": "props/modern/horror/wooden-crate",
+          "description": "A scuffed pine crate seen from above, lidless and warped by damp, its gray boards stamped with half-peeled delivery labels and dark water rings that look like bruises.",
+          "sizeXY": [
+            1,
+            1
+          ]
+        },
+        "barrel-rack": {
+          "path": "props/modern/horror/barrel-rack",
+          "description": "A low wooden cradle for a cask, its stained rails polished slick by hands and damp, with rust-dark stain marks where leaking liquid has soaked the grain.",
+          "sizeXY": [
+            1,
+            1
+          ]
+        },
+        "bottle-rack": {
+          "path": "props/modern/horror/bottle-rack",
+          "description": "A tall wire bottle rack seen from above, its grid of slots packed tight with glass necks and dusty shoulders, metal frame spotted with rust and fine cobweb strands.",
+          "sizeXY": [
+            1,
+            1
+          ]
+        },
+        "wall-of-crates": {
+          "path": "props/modern/horror/wall-of-crates",
+          "description": "A clustered stack of crates viewed from overhead as one mass, boards mismatched and damp-swollen, labels peeling in layers and corners braced by grime-dark gaps.",
+          "sizeXY": [
+            1,
             1
           ]
         }
@@ -227,6 +267,14 @@
             1,
             1
           ]
+        },
+        "glass-carafe": {
+          "path": "props/modern/horror/glass-carafe",
+          "description": "A clear glass carafe seen from above, its mouth ringed with mineral haze and fingerprints, the liquid inside catching light like a thin, uneasy film.",
+          "sizeXY": [
+            1,
+            1
+          ]
         }
       },
       "appliance": {
@@ -344,6 +392,14 @@
           "sizeXY": [
             1,
             2
+          ]
+        },
+        "chair": {
+          "path": "props/modern/horror/chair",
+          "description": "A plain hard chair seen from directly above, its seat worn pale at the center and its legs dragging dark scrape marks, as if it has recently been pulled away from something unwanted.",
+          "sizeXY": [
+            1,
+            1
           ]
         }
       },
@@ -471,6 +527,46 @@
             1,
             1
           ]
+        },
+        "pavement-grate": {
+          "path": "props/modern/horror/pavement-grate",
+          "description": "A heavy iron pavement grate viewed from directly above, bars slick with damp and lined with pale dust, the openings beneath reading as deep, airless seams.",
+          "sizeXY": [
+            1,
+            1
+          ]
+        },
+        "slanted-metal-chute": {
+          "path": "props/modern/horror/slanted-metal-chute",
+          "description": "A long sloped metal chute seen from overhead, its galvanized surface scuffed bright along the center and dusted with black coal smears that gather in the seams.",
+          "sizeXY": [
+            1,
+            1
+          ]
+        },
+        "brick-pier": {
+          "path": "props/modern/horror/brick-pier",
+          "description": "A rectangular brick pier viewed from directly above, mortar joints dark with seepage and brick faces mottled by old moisture, as if the masonry is sweating upward.",
+          "sizeXY": [
+            1,
+            1
+          ]
+        },
+        "floor-hatch": {
+          "path": "props/modern/horror/floor-hatch",
+          "description": "A flush square floor hatch seen from above, its metal plate scratched dull and bordered by a thin gasket line, with a central lift ring that catches the dim light like an eye.",
+          "sizeXY": [
+            1,
+            1
+          ]
+        },
+        "round-stone-cistern": {
+          "path": "props/modern/horror/round-stone-cistern",
+          "description": "A broad circular stone basin seen from directly above, its rim worn smooth and damp, inner stones darkened by constant seepage and ringed with mineral pale growth.",
+          "sizeXY": [
+            1,
+            1
+          ]
         }
       },
       "lighting": {
@@ -506,6 +602,32 @@
           "sizeXY": [
             2,
             2
+          ]
+        }
+      },
+      "ritual": {
+        "salt-twine-wrap": {
+          "path": "props/modern/horror/salt-twine-wrap",
+          "description": "A tight bundle of twine laid on a surface, pale with salt crust and twisted unevenly, its fibers frayed as if rubbed repeatedly for luck or restraint.",
+          "sizeXY": [
+            1,
+            1
+          ]
+        },
+        "ritual-stone-ring": {
+          "path": "props/modern/horror/ritual-stone-ring",
+          "description": "A low circle of fitted stones on the floor, each piece damp and darkened, the ring precise enough to feel deliberate and old in a way that suggests repetition.",
+          "sizeXY": [
+            1,
+            1
+          ]
+        },
+        "stone-plinth": {
+          "path": "props/modern/horror/stone-plinth",
+          "description": "A squat stone plinth viewed from directly above, surface pitted and wet, edges rounded by time, with a faint chalky halo as if something heavy once rested here.",
+          "sizeXY": [
+            1,
+            1
           ]
         }
       }

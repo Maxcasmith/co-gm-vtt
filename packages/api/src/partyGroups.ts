@@ -166,7 +166,7 @@ export async function chatHistoryFor(cid: string, name: string): Promise<ChatPay
     && (!m.splitId || m.splitId !== liveSplitId || !!m.trackIds?.includes(track)));
 }
 
-const NON_PLAYER_SENDERS = new Set(['System', 'Combat', 'Virtual DM']);
+export const NON_PLAYER_SENDERS = new Set(['System', 'Combat', 'Virtual DM']);
 
 /** On reunion: one DM-only note per track summarising its branch, appended untagged so every
  * narrator from here on sees it (bracket-wrapped System lines are context the players never see).

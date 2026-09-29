@@ -16,9 +16,11 @@ interface Props {
   /** One id for single-select grids, or every selected id for multi-select ones. */
   selectedId: string | string[];
   onSelect: (id: string) => void;
+  /** Pointer or keyboard focus landing on a tile — e.g. to preview its details before picking. */
+  onHover?: (id: string) => void;
 }
 
-export default function TileGrid({ items, selectedId, onSelect }: Props) {
+export default function TileGrid({ items, selectedId, onSelect, onHover }: Props) {
   const selected = Array.isArray(selectedId) ? selectedId : [selectedId];
   return (
     <div className="tile-grid">
@@ -28,6 +30,8 @@ export default function TileGrid({ items, selectedId, onSelect }: Props) {
           variant="ghost"
           className={`tile-grid-item ${selected.includes(item.id) ? 'tile-grid-item--selected' : ''} ${item.dimmed ? 'tile-grid-item--dimmed' : ''}`}
           onClick={() => onSelect(item.id)}
+          onMouseEnter={onHover && (() => onHover(item.id))}
+          onFocus={onHover && (() => onHover(item.id))}
         >
           <span className="tile-grid-item-name">{item.name}</span>
           {item.meta}

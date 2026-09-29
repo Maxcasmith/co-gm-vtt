@@ -219,6 +219,9 @@ export interface DungeonRoom {
   dressing?: string[];
   /** Set-dressing that needs a hard search to notice — same discovered/hideDC gate as DungeonEntity, but text-only (no sprite, no combat-grid presence). */
   hiddenDressing?: { id: string; text: string; hideDC: number; discovered: boolean }[];
+  /** Creatures killed in this room before anyone entered it (shot from a doorway) — its
+   * pre-written description still has them alive, so first entry rewrites it (runtime.ts). */
+  slain?: string[];
 }
 
 /**
@@ -395,6 +398,9 @@ export interface Dungeon {
    * placement only places this dungeon's own group, not the whole party. */
   occupants?: string[];
   arena?: boolean;
+  /** Arenas only — the scene location slug the fight broke out at. Its furnished layout is saved
+   * against that location and reopened for the next fight there (storage.ts readLocationArena). */
+  arenaLocation?: string;
   /** Ordered narrative quest chain for this dungeon — may be empty, never forced. See DungeonQuestStage. */
   questChain?: DungeonQuestStage[];
   /** Creatures held back until a quest stage opens — server-only, stripped by toClientDungeon. See PendingSpawn. */

@@ -1,4 +1,4 @@
-import { CLASS_SPELLCASTING_ABILITY, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
+import { ABILITY_DEFS, CLASS_SPELLCASTING_ABILITY, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
 import type { Character, Directive, RollModeSource, Spell, Weapon } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
@@ -7,7 +7,7 @@ import { findSpell } from '../../routes/spells.ts';
 import { consumableHealDice } from '../../socketHandlers/inventory.ts';
 import { getStateEngine } from '../../state.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
-import { averageDamage, distanceFt, hpOf, livingOpposing, MELEE_REACH_FT, posOf } from '../ai/planEvaluator.ts';
+import { averageDamage, distanceFt, hpOf, livingOpposing, maxHpOf, MELEE_REACH_FT, posOf } from '../ai/planEvaluator.ts';
 import { selfHpPct } from './conditionEvaluator.ts';
 
 /**
@@ -26,6 +26,12 @@ const HEAL_BASE_WEIGHT = 0.5;
  * than the first. ponytail: flat guess in damage units, tune once played.
  */
 const SLOT_VALUE = 3;
+/**
+ * A buff feature with no HP number of its own (Rage, Hunter's Mark, Bardic Inspiration) — about one
+ * solid hit's worth, so it's taken ahead of a Move but a real heal or attack can still beat it.
+ * ponytail: flat guess in damage units, tune once played.
+ */
+const FEATURE_SCORE = 5;
 /** Target with no stat-block AC (shouldn't happen — attacks only resolve against creatures). */
 const FALLBACK_AC = 12;
 
@@ -180,6 +186,18 @@ export function scoreDirective(
       const weapon = offhand?.weapon ?? weaponFor(character);
       const addStat = !offhand?.isOffhand || character.fightingStyle === 'Two-Weapon Fighting';
       return weaponValue(character, weapon, addStat, target, ctx);
+    }
+    case 'useFeature': {
+      // Only usable features get here (executionLoop's featureUsable). A heal is worth what it restores.
+      const ability = ABILITY_DEFS[directive.featureKey ?? ''];
+      const heal = ability?.onUse.find(e => e.type === 'heal')?.scaling;
+      if (!ability || (!heal && !ability.amountChoice)) return FEATURE_SCORE;
+      const who = ability.target === 'self' ? ctx.actor : target;
+      if (!who) return 0;
+      const missing = Math.max(0, maxHpOf(who) - hpOf(who));
+      const level = character.level ?? 1;
+      const restores = heal ? averageDamage(resolveSpellDamageDice(heal, level, 0) ?? '0') + (ability.addLevelToHeal ? level : 0) : missing;
+      return Math.min(restores, missing) * (HEAL_BASE_WEIGHT + risk);
     }
     case 'castSpell': {
       const spell = directive.spellName ? findSpell(directive.spellName) : undefined;

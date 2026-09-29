@@ -30,17 +30,25 @@ export async function checkQuestChainTriggers(cid: string, event: QuestChainEven
   if (activeIdx === -1) return;
 
   const { trigger } = chain[activeIdx]!;
+  // Leaving the dungeon any way at all also satisfies a "reach the way out" stage: an escape is
+  // about getting out, and the party may well leave by the door they came in (Wrenmarch: the
+  // stage said Coal Chute, the player walked out through the hatch they'd propped open).
+  const exitRoom = trigger.kind === 'enter_room' && dungeon.rooms.find(r => r.name === trigger.roomName)?.role;
   const matches =
     (trigger.kind === 'enter_room' && event.kind === 'enter_room' && trigger.roomName === event.roomName) ||
+    (!!exitRoom && event.kind === 'exit_dungeon') ||
     (trigger.kind === 'discover_entity' && event.kind === 'discover_entity' && trigger.entityName === event.entityName) ||
     (trigger.kind === 'defeat_boss' && event.kind === 'defeat_boss') ||
     (trigger.kind === 'exit_dungeon' && event.kind === 'exit_dungeon');
   if (!matches) return;
 
+  const before = new Set(quests.map(q => q.id));
   const final = await onStageSuccess(cid, dungeon, quests, chain[activeIdx]!.id);
   await writeQuests(cid, quests);
   const manifest = await readManifest(cid);
-  io.to(campaignRoom(cid)).emit('quest:update', { quests, act: manifest?.act ?? 1 });
+  // The stage that just opened gets the same "new quest" toast a DM-added quest does.
+  const newQuests = quests.filter(q => !before.has(q.id)).map(q => ({ id: q.id, name: q.name }));
+  io.to(campaignRoom(cid)).emit('quest:update', { quests, act: manifest?.act ?? 1, ...(newQuests.length ? { newQuests } : {}) });
   if (final) await completeChain(cid, dungeon);
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination } from 'shared';
-import { DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf } from 'shared';
+import { DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf, formatWorldTime } from 'shared';
 import { HIT_DICE } from './character-creation/srd.ts';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
@@ -49,14 +49,6 @@ function signOutToLobby(campaignId: string): void {
 
 const DOUBLE_TAP_MS = 350;
 
-function formatWorldTime(secs: number): string {
-  const day = Math.floor(secs / 86400) + 1;
-  const h = Math.floor((secs % 86400) / 3600);
-  const m = Math.floor((secs % 3600) / 60);
-  const period = h < 12 ? 'AM' : 'PM';
-  const h12 = h % 12 || 12;
-  return `Day ${day}  •  ${h12}:${String(m).padStart(2, '0')} ${period}`;
-}
 
 function GameCanvas({ character, login, onCharacterUpdate }: { character: Character; login: Login; onCharacterUpdate: (c: Character) => void }) {
   const [connected, setConnected] = useState<Player[]>([]);
@@ -1019,7 +1011,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <DungeonLoadingOverlay visible={mapLoading} generating={dungeonGenerating} />
       {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => setStoryboardQueue(null)} skippable={false} />}
       <PartyMemberOverlay characterId={viewingMemberId} campaignId={character.campaignId} onClose={() => setViewingMemberId(null)} />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{formatWorldTime(worldTimeSecs)}</span>} />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{formatWorldTime(worldTimeSecs, '  •  ')}</span>} />
       <CharacterSheetOverlay
         character={liveCharacter}
         currentHp={playerHpState?.current} maxHp={playerHpState?.max} tempHp={playerHpState?.temp}

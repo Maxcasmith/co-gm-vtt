@@ -1,7 +1,7 @@
 import type { AppConfig, Character, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
 import { addCurrency, castableSlotLevels, removeCurrency, trackOf } from 'shared';
 import { randomUUID } from 'crypto';
-import { updateCharacter, listCharacters, readEntity, writeEntity, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, writeQuests, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName } from './storage.ts';
+import { updateCharacter, listCharacters, readEntity, writeEntity, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, writeQuests, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readLocationArena } from './storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon } from './dungeon/index.ts';
 import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
@@ -17,6 +17,7 @@ import {
 import { rollInitiative, dexLine, toSlug, escalateCr } from './combat/dice.ts';
 import { rollPlayerInitiatives, addToTurnOrder, syncFight } from './combat/runtime/lifecycle.ts';
 import { sweepGameTimeExpiries } from './combat/runtime/environment.ts';
+import { expireConcentration } from './combat/runtime/concentration.ts';
 import { trySpendSpellCast } from './combat/runtime/resources.ts';
 import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts';
 import { generateAndBroadcastEnemies, openArena, unlockDoorNear } from './dungeon/runtime.ts';
@@ -92,12 +93,12 @@ async function generateDungeonForTracks(
     const predefinedQuests = await generateDungeonQuests(cid, dungeonId, effect.name, effect.dungeonType, storyContext, config);
     if (predefinedQuests.length) {
       await writeQuests(cid, [...(await readQuests(cid)), ...predefinedQuests]);
-      io.to(campaignRoom(cid)).emit('quest:update', { quests: await readQuests(cid), act: (await readManifest(cid))?.act ?? 1 });
+      io.to(campaignRoom(cid)).emit('quest:update', { quests: await readQuests(cid), act: (await readManifest(cid))?.act ?? 1, newQuests: predefinedQuests.map(q => ({ id: q.id, name: q.name })) });
     }
     const predefinedChain = predefinedQuests.map(q => ({ id: q.id, name: q.name, description: q.description }));
 
     const worldMeta = await getWorldMeta(cid);
-    const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partySize, partyLevel, id: dungeonId, predefinedChain, ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}) }, undefined, config);
+    const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partySize, partyLevel, id: dungeonId, predefinedChain, ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}), worldTimeSecs: (await readManifest(cid))?.worldTimeSecs ?? 43200 }, undefined, config);
     registerDungeon(cid, dungeon);
     // The groups this narration was for are the ones who walked in; everyone else stays put.
     await setTrackLocations(cid, tracks, dungeon.id);
@@ -163,7 +164,9 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       await rollPlayerInitiatives(cid, fight, await listCharacters(cid), fighters);
       // Arena first, enemies second: generating them is a model call, and the fight's players
       // should be looking at the battle map while it runs, not at the map they just left.
-      openArena(cid, fight);
+      // A location they've fought at before reopens that arena rather than building a new one.
+      const location = (await sceneFor(cid, await readManifest(cid) ?? emptyManifest(), tracks)).currentLocation ?? undefined;
+      openArena(cid, fight, location, location ? await readLocationArena(cid, location) : null);
       syncFight(fight);
       void generateAndBroadcastEnemies(cid, fight, effect.combatants);
     } else if (effect.type === 'inventory_add') {
@@ -222,6 +225,11 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         for (const faction of links.factions) { if (!scene.factions.includes(faction)) scene.factions.push(faction); }
       });
       console.log(`[scene] location → ${locationSlug}${tracks ? ` (tracks ${tracks.join(',')})` : ''}, zones: [${links.locations.join(', ')}]`);
+    } else if (effect.type === 'scene_state' || effect.type === 'npc_state') {
+      const [kind, name] = effect.type === 'scene_state' ? ['location', effect.locationName] as const : ['npc', effect.npcName] as const;
+      const slug = toSlug(name);
+      await writeEntity(cid, kind, slug, withCurrentState(await readEntity(cid, kind, slug), name, effect.state));
+      console.log(`[state] ${kind}/${slug} → ${effect.state}`);
     } else if (effect.type === 'npc_build') {
       const npcSlug = effect.npcName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const existing = await readEntity(cid, 'npc', npcSlug);
@@ -319,6 +327,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       await writeManifest(cid, manifest);
       io.to(campaignRoom(cid)).emit('clock:update', { worldTimeSecs: manifest.worldTimeSecs });
       sweepGameTimeExpiries(cid, manifest.worldTimeSecs);
+      await expireConcentration(cid, manifest.worldTimeSecs);
     } else if (effect.type === 'nemesis_create') {
       const slug = toSlug(effect.name);
       const manifest = await readManifest(cid) ?? emptyManifest();
@@ -438,7 +447,9 @@ async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: Gr
       // showed the Congrats screen).
       const chainDungeon = chainDungeonOf(cid, effect.id);
       if (chainDungeon) {
+        const before = new Set(quests.map(q => q.id));
         if (await onStageSuccess(cid, chainDungeon, quests, effect.id)) finishedChain = chainDungeon;
+        for (const q of quests) if (!before.has(q.id)) newQuests.push({ id: q.id, name: q.name });
         continue;
       }
       const q = quests.find(q => q.id === effect.id);
@@ -452,6 +463,17 @@ async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: Gr
   await writeQuests(cid, quests);
   io.to(campaignRoom(cid)).emit('quest:update', { quests, act: manifest?.act ?? 1, ...(newQuests.length ? { newQuests } : {}) });
   if (finishedChain) await completeChain(cid, finishedChain);
+}
+
+/** An entity file with its ## Current State section replaced, or added before its first ##
+ * section (never last — SCENE_BUILD/NPC_BUILD append facts to the end of the file). Unlike those
+ * append-only facts this is overwritten on every change, so the next read sees the scene as it is
+ * now, not as it was on arrival. */
+export function withCurrentState(content: string | null, name: string, state: string): string {
+  const section = `## Current State\n${state.trim()}\n\n`;
+  const base = (content ?? `# ${name}\n\n## Scene Notes\n`).replace(/## Current State\n[\s\S]*?(?=## |$)/, '');
+  const at = base.search(/^## /m);
+  return at === -1 ? `${base.trimEnd()}\n\n${section}` : `${base.slice(0, at)}${section}${base.slice(at)}`;
 }
 
 /**
@@ -507,7 +529,8 @@ const ADMIN_HELP = `Admin commands:
 
 World-building (written to entity files, injected into future DM context):
 • [[SCENE_BUILD:Location Name:physical details]] — add spatial facts to a location
-• [[NPC_BUILD:NPC Name:observed detail]] — add observed facts to an NPC`;
+• [[NPC_BUILD:NPC Name:observed detail]] — add observed facts to an NPC
+• [[SCENE_STATE:Location Name:current state]] / [[NPC_STATE:NPC Name:current state]] — replace its ## Current State`;
 
 export async function handleAdminCommand(cid: string, senderId: string, senderName: string, command: string): Promise<void> {
   if (command === 'help') {

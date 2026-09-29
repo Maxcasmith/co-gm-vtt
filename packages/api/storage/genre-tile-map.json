@@ -140,7 +140,8 @@
     "horror": {
       "stone": {
         "algae-stone": {
-          "path": "tilesets/cosmic-horror-2d20b8bc08/algae-stone"
+          "path": "tilesets/cosmic-horror-2d20b8bc08/algae-stone",
+          "description": "old stone blocks glazed with green-black algae, every surface shining beneath a thin film of creeping water"
         },
         "barnacled-stone": {
           "path": "tilesets/cosmic-horror-2d20b8bc08/barnacled-stone"
@@ -159,7 +160,8 @@
           "path": "tilesets/gothic-horror-d42fd63791/marble"
         },
         "cracked-stone": {
-          "path": "tilesets/gothic-horror-f0fc6ae428/cracked-stone"
+          "path": "tilesets/gothic-horror-f0fc6ae428/cracked-stone",
+          "description": "dark slate flagstones split and buckled with age, black water gleaming in the cracks and pooling along the uneven joints"
         }
       },
       "tile": {

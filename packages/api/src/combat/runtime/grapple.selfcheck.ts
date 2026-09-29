@@ -90,7 +90,7 @@ async function main(): Promise<void> {
     dungeon.positions!.goblin = { gx: 3, gy: 2 };
     const hands = hero({ equipment: { mainHand: 'sword', offHand: 'shield' } });
     assert.strictEqual(await resolveUnarmedSpecial(SLUG, hands, 'goblin', 'grapple'), false);
-    assert.ok(await resolveUnarmedSpecial(SLUG, hands, 'goblin', 'shoveProne'), 'Shove needs no free hand');
+    assert.ok(await resolveUnarmedSpecial(SLUG, hands, 'goblin', 'shovePush'), 'Shove needs no free hand');
     assert.strictEqual(player.actionsRemaining, 0);
     teardown();
   }
@@ -101,13 +101,11 @@ async function main(): Promise<void> {
     teardown();
   }
 
-  // Shove: Prone, or pushed 5 feet straight away.
+  // Shove: pushed 5 feet straight away (knock Prone is deliberately not offered).
   {
-    const { enc, creature, dungeon, teardown } = setup(stats(1, 1));
-    await resolveUnarmedSpecial(SLUG, hero(), 'goblin', 'shoveProne');
-    assert.ok(creature.conditions.some(c => c.name === 'Prone'));
-    enc.findParticipant('hero')!.refillResources();
+    const { creature, dungeon, teardown } = setup(stats(1, 1));
     await resolveUnarmedSpecial(SLUG, hero(), 'goblin', 'shovePush');
+    assert.ok(!creature.conditions.some(c => c.name === 'Prone'));
     assert.deepStrictEqual(dungeon.positions!.goblin, { gx: 4, gy: 2 });
     teardown();
   }

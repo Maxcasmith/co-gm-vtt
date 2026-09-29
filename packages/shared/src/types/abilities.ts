@@ -1,5 +1,5 @@
 import type { ActionResource, EffectSpec, HookSpec, Spell } from "./spells.ts";
-import { draconicDamageType, type Character } from "./character.ts";
+import { draconicDamageType, resourceMax, type Character } from "./character.ts";
 
 /**
  * A non-spell class feature a player can trigger mid-combat (Rage, Second Wind, Bardic
@@ -176,6 +176,9 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
   },
 };
 
+/** Abilities that stay "on" after use (their hooks outlive the activation) — what a "Feature active" tactic condition can check for. */
+export const ACTIVATABLE_FEATURES: AbilityDef[] = Object.values(ABILITY_DEFS).filter(a => a.hooks?.length);
+
 export type BreathShape = "cone" | "line";
 
 /**
@@ -204,4 +207,23 @@ export function breathWeaponSpell(character: Pick<Character, "species" | "subspe
       }],
     },
   };
+}
+
+/** Favored Enemy isn't an AbilityDef — it's a free Hunter's Mark cast — but it's a feature all the same. */
+export const FAVORED_ENEMY_FEATURE = "favoredEnemy";
+
+export interface CombatFeature { key: string; label: string; actionCost: ActionResource }
+
+/**
+ * What an aiControlled character's "Use Feature" tactic can pick from: every owned ABILITY_DEFS
+ * entry with a pool (Rage, Second Wind, ...) except pick-an-item ones (Tinker's Magic), plus
+ * Favored Enemy's free Hunter's Mark.
+ */
+export function combatFeatures(character: Character): CombatFeature[] {
+  const abilities = Object.values(ABILITY_DEFS)
+    .filter(a => ownsAbility(character, a) && !a.itemChoices && resourceMax(character, a.resourceKey) > 0)
+    .map(a => ({ key: a.key, label: a.label, actionCost: a.actionCost }));
+  return resourceMax(character, FAVORED_ENEMY_FEATURE) > 0
+    ? [...abilities, { key: FAVORED_ENEMY_FEATURE, label: "Favored Enemy (Hunter's Mark)", actionCost: "bonusAction" }]
+    : abilities;
 }

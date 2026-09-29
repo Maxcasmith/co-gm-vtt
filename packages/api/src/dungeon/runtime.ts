@@ -1,7 +1,7 @@
 import type { Dungeon, DungeonEntity, EnemyStatBlock, RollBreakdown } from 'shared';
 import { hasLineOfSight, closedDoorCells } from 'shared';
 import { randomUUID } from 'crypto';
-import { saveDungeon, saveEncounter, getConfig, listCharacters, getCharacter, readNemeses, readManifest, getWorldMeta } from '../storage.ts';
+import { saveDungeon, saveEncounter, getConfig, listCharacters, getCharacter, readNemeses, readManifest, getWorldMeta, saveLocationArena } from '../storage.ts';
 import { rollD20, withModifiers, dexLine } from '../combat/dice.ts';
 import { conditionModeSources } from '../combat/conditions/rollModeFor.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -58,11 +58,18 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
 
   const room = roomAt(dungeon, gx, gy);
   if (room && !room.visited) {
+    // The first room is where the party is placed on arrival — the DM's own opening already sets
+    // that scene, and posting it too landed in the Adventure Log before play had begun.
+    const arriving = !dungeon.rooms.some(r => r.visited);
     room.visited = true;
     changed = true;
-    dungeonEvents.emit('room_entered', { cid, room, characterName });
-    void checkQuestChainTriggers(cid, { kind: 'enter_room', roomName: room.name }, dungeon);
+    if (!arriving) dungeonEvents.emit('room_entered', { cid, room, characterName });
   }
+  // Every entry, not just the first: a stage can open after its room was already visited
+  // (Wrenmarch: Coal Chute seen at 21:10, "escape through the Coal Chute" opened at 21:27).
+  // ponytail: fires on every step inside the room too — one small quests.json read per move;
+  // track the mover's previous room if that ever shows up in a profile.
+  if (room) void checkQuestChainTriggers(cid, { kind: 'enter_room', roomName: room.name }, dungeon);
 
   await checkTrapAt(cid, gx, gy, characterName, characterName, true);
 
@@ -139,9 +146,11 @@ async function checkSpawnAggro(cid: string, dungeon: Dungeon, spawned: DungeonEn
 /** Opens an empty combat arena for an open-world fight and puts it on its players' screens right
  * away — the enemies themselves take a model call, and until step 15 the map only appeared once
  * that returned, leaving players in combat mode staring at the map they'd just left. */
-export function openArena(cid: string, fight: Encounter): Dungeon {
-  const arena = generateEncounterDungeon();
+export function openArena(cid: string, fight: Encounter, location?: string, saved?: Dungeon | null): Dungeon {
+  // A location fought at before reopens its furnished arena (props, floor art) under a fresh id.
+  const arena = saved ? { ...structuredClone(saved), id: randomUUID(), positions: {} } : generateEncounterDungeon();
   arena.arena = true;
+  if (location) arena.arenaLocation = location;
   // The fight owns its arena — its players stand in it (locationOf) until it's discarded on
   // victory, so two groups can each have their own open-world fight at once.
   fight.arenaId = arena.id;
@@ -297,6 +306,13 @@ export async function useStairs(cid: string, stairsId: string, characterName: st
 // doesn't re-check key discovery or compare a roll against lockpickDC itself — same trust model
 // already used for a seal trap's escapeDC (resolved by the DM's own judgment, never re-verified in
 // code) — proximity is the only thing enforced server-side. No-op if nothing locked is in range.
+/** Is a locked door within 5ft of this character? For session.ts's lockpick backstop. */
+export function lockedDoorNear(cid: string, characterName: string): boolean {
+  const dungeon = dungeonOf(cid, characterName);
+  const pos = dungeon?.positions?.[characterName];
+  return !!dungeon && !!pos && dungeon.entities.some(e => e.type === 'door' && e.doorState === 'locked' && feetToEntity(pos, e) <= 5);
+}
+
 export async function unlockDoorNear(cid: string, characterName: string): Promise<void> {
   const dungeon = dungeonOf(cid, characterName);
   const pos = dungeon?.positions?.[characterName];
@@ -433,6 +449,9 @@ export async function generateAndBroadcastEnemies(campaignId: string, encounter:
     // took a model call to arrive. Place them on it now. A fight with no arena at all (shouldn't
     // happen) gets one here rather than being left mapless.
     const arena = fightDungeon(campaignId, encounter) ?? openArena(campaignId, encounter);
+    // A reopened location arena already has its floor art and props (only applyArenaTerrain sets
+    // tilesetSlug on a fresh one), so it skips both and keeps the layout the party saw last time.
+    const reused = !!arena.tilesetSlug;
     if (arena.arena) {
       for (const entity of placeArenaEnemies(arena, uniqueStatBlocks)) {
         toDungeonOf(campaignId, entity.id).emit('token:moved', { tokenId: entity.id, gx: entity.x, gy: entity.y });
@@ -449,9 +468,9 @@ export async function generateAndBroadcastEnemies(campaignId: string, encounter:
       timed('encounter: side assignment', assignSides(campaignId, encounter, uniqueStatBlocks, encounter.players.map(p => p.id))),
       ...(arena.arena ? [
         timed('encounter: portraits', generateCreaturePortraits(arena.entities, config, worldMeta?.genre)),
-        terrain ? timed('encounter: floor tiles', applyArenaTerrain(arena, terrain, config, worldMeta?.genre)) : Promise.resolve(),
+        terrain && !reused ? timed('encounter: floor tiles', applyArenaTerrain(arena, terrain, config, worldMeta?.genre)) : Promise.resolve(),
         // A furnishing failure costs the arena its props, never the fight.
-        terrain ? timed('encounter: furnishing (total)', furnishArena(arena, terrain, encounter.players.length, config, furnishAdapter, worldMeta?.genre)).catch(err => logError('dungeon/runtime:furnishArena', err)) : Promise.resolve(),
+        terrain && !reused ? timed('encounter: furnishing (total)', furnishArena(arena, terrain, encounter.players.length, config, furnishAdapter, worldMeta?.genre)).catch(err => logError('dungeon/runtime:furnishArena', err)) : Promise.resolve(),
       ] : []),
     ]);
 
@@ -459,6 +478,7 @@ export async function generateAndBroadcastEnemies(campaignId: string, encounter:
     await saveEncounter(campaignId, encounter);
     if (arena.arena) {
       await saveDungeon(campaignId, arena);
+      if (!reused && arena.arenaLocation && arena.tilesetSlug) await saveLocationArena(campaignId, arena.arenaLocation, arena);
       broadcastDungeon(campaignId, arena);
     }
 
@@ -581,5 +601,26 @@ dungeonEvents.on('room_entered', ({ cid, room, characterName }) => {
   if (!dungeon) return;
   const text = templateRoomEntry(room);
   if (!text) return;
-  void postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'dungeonRoomVoice' }, [characterName]);
+  void (room.slain?.length ? rewriteForSlain(text, room.slain) : Promise.resolve(text)).then(posted =>
+    postChat(cid, { text: posted, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'dungeonRoomVoice' }, [characterName]));
 });
+
+// The one room-entry path that needs a model call: a room whose creature was killed before anyone
+// walked in still says it's humming/moving. Falls back to the stored text plus a plain line.
+export async function rewriteForSlain(text: string, slain: string[]): Promise<string> {
+  const fallback = `${text}\n${slain.join(' and ')} lies dead here.`;
+  const config = await getConfig();
+  if (!hasFeatureProvider(config, 'combatNarration')) return fallback;
+  try {
+    const out = await getFeatureProvider(config, 'combatNarration').complete(`A dungeon room's pre-written description (first line) and ambient details (one per line) were written while ${slain.join(' and ')} was alive here. It is now dead — killed before anyone entered.
+Rewrite the text so nothing describes it, or anything it was doing (a hum, a sound, movement), as still alive or ongoing; add one plain line noting the body. Keep every other fact exactly. Same format: description first line, then one detail per line. Concrete and plain, no metaphors. Return only the text.
+
+${text}`);
+    // Every line survives (reworded) plus the body line — fewer means the model dropped facts.
+    const lines = (t: string) => t.trim().split('\n').filter(Boolean).length;
+    return lines(out) >= lines(text) ? out.trim() : fallback;
+  } catch (err) {
+    logError('dungeon/runtime:rewriteForSlain', err);
+    return fallback;
+  }
+}

@@ -1,4 +1,4 @@
-import type { StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode } from 'shared';
+import type { StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition } from 'shared';
 import { effectiveWeaponProfs, CLASS_SPELLCASTING_ABILITY, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, parseRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, crossesObscuredArea, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
@@ -22,7 +22,7 @@ import { trySpendSpellCast, offerLuckAttackReroll, trySpendHeroicInspiration } f
 import { emitResources } from '../combat/runtime/shared.ts';
 import { resolveCreatureAttack } from '../combat/runtime/ai.ts';
 import { applyCondition, clearCondition, breakSanctuaryOn } from '../combat/runtime/statusEffects.ts';
-import { startConcentrating, isConcentratingOn, breakConcentration } from '../combat/runtime/concentration.ts';
+import { startConcentrating, isConcentratingOn, breakConcentration, linkConcentrationCondition } from '../combat/runtime/concentration.ts';
 import { rollSavingThrow, rollSave, effectConditions, investigateIllusion, emitCombatRoll } from '../combat/runtime/rolls.ts';
 import { checkTrapAt } from '../combat/runtime/traps.ts';
 import { canMove, applyElevationChange, checkMovementTriggers } from '../combat/runtime/movement.ts';
@@ -507,6 +507,127 @@ function updateFollowingObjects(cid: string, tokenId: string, gx: number, gy: nu
   }
 }
 
+/**
+ * Generic "use ability" action (AbilityDef) — Rage, Second Wind, Bardic Inspiration, ... — the
+ * counterpart to resolvePlayerAttack/resolvePlayerSpellAttack for class features that spend a
+ * RESOURCE_DEFS pool instead of a spell slot. Shared by the combat:ability:use socket event and an
+ * aiControlled character's "Use Feature" tactic (combat/tactics/executionLoop.ts). Reuses the
+ * spell pipeline's dice/apply helpers (rollApplicableHeal, applyHealingToPlayer, ...) against
+ * onUse's EffectSpec list, rather than a parallel resolution path.
+ */
+export async function resolvePlayerAbilityUse(
+  cid: string,
+  { casterId, abilityKey, targetId, chosenItem, chosenAmount, cureCondition }: { casterId: string; abilityKey: string; targetId?: string | undefined; chosenItem?: string | undefined; chosenAmount?: number | undefined; cureCondition?: boolean | undefined },
+): Promise<void> {
+  const encounter = fightOf(cid, casterId);
+  if (!encounter) return;
+
+  const ability = ABILITY_DEFS[abilityKey];
+  if (!ability) return;
+
+  const char = await getCharacter(cid, casterId);
+  if (!char || !ownsAbility(char, ability)) return;
+
+  const casterParticipant = encounter.findParticipant(casterId);
+  if (!casterParticipant || casterParticipant.isDead()) return;
+
+  // 'self' abilities (Rage, Second Wind) apply to the caster; 'ally' ones (Bardic
+  // Inspiration, Lay on Hands) need a real targetId naming who receives onUse/hooks.
+  const rawTargetId = ability.target === 'self' ? casterId : targetId;
+  if (!rawTargetId) return;
+  const effectParticipant = ability.target === 'self' ? casterParticipant : encounter.findParticipant(rawTargetId);
+  if (!effectParticipant || effectParticipant.isDead()) return;
+  // The client sends a player's display NAME for an ally pick (Canvas's targeting loop keys
+  // off `connected: Player[]`, which is names — see Dungeon.positions), not their character id.
+  // findParticipant resolves either, but everything past this point (persisting HP,
+  // registering a hook by owner) needs the real id, which only the resolved participant has.
+  const effectId = effectParticipant.id;
+
+  if (!trySpendAction(cid, casterId, ability.actionCost)) return;
+
+  // Lay on Hands spends a chosen amount out of an HP pool rather than one fixed "use" —
+  // trySpendResourceAmount is the variable-amount counterpart to trySpendResource. The cure
+  // option spends a flat cureCost instead of an arbitrary heal amount (see AbilityDef.cureCost).
+  const isCure = !!cureCondition && ability.cureCost !== undefined;
+  const pool = ability.amountChoice ? resourceCurrent(char, ability.resourceKey) : 0;
+  const spentAmount = ability.amountChoice
+    ? (cureCondition && ability.cureCost !== undefined ? ability.cureCost : Math.max(1, Math.min(chosenAmount ?? pool, pool)))
+    : 1;
+  const nextResourceUses = ability.amountChoice
+    ? (pool > 0 ? trySpendResourceAmount(char, ability.resourceKey, spentAmount) : undefined)
+    : trySpendResource(char, ability.resourceKey);
+  if (!nextResourceUses) {
+    const sid = playerSocketIds.get(casterId);
+    if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `No uses of ${ability.label} left` });
+    return;
+  }
+  await updateCharacter(cid, casterId, fresh => ({ ...fresh, resourceUses: nextResourceUses }));
+  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: casterId, resourceUses: nextResourceUses });
+
+  // Second Wind's "1d10 + Fighter level" reuses the ability-mod dice idiom (base die +
+  // a flat number added once) with the caster's level standing in for an ability modifier —
+  // resolveSpellDamageDice doesn't care what the number represents, only that it's added.
+  const rolledHeal = rollApplicableHeal(ability.onUse, char.level ?? 1, 0, ability.addLevelToHeal ? char.level ?? 1 : 0);
+  if (rolledHeal) {
+    if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, rolledHeal.total, ability.label);
+    else if (effectParticipant.creature) applyHealingToCreature(cid, effectId, rolledHeal.total);
+  }
+
+  // Temp HP onUse (Adrenaline Rush) — same resolve-then-grant as a tempHp spell's cast path.
+  const tempHpDice = resolveSpellDamageDice(ability.onUse.find(e => e.type === 'tempHp')?.scaling, char.level ?? 1, 0);
+  if (tempHpDice && effectParticipant.isPlayer) grantTempHpToPlayer(cid, effectParticipant, rollDice(tempHpDice));
+
+  // Adrenaline Rush's Dash — same movement grant the standard Dash action sends.
+  if (ability.grantsDash) {
+    const sid = playerSocketIds.get(casterId);
+    if (sid) io.to(sid).emit('movement:granted', { ft: char.speed ?? 30 });
+  }
+
+  // Lay on Hands: heal the chosen amount straight out of the pool — no dice, no scaling.
+  // The cure option spends cureCost instead of healing, clearing Poisoned off the target.
+  if (ability.amountChoice) {
+    if (isCure) {
+      await clearCondition(cid, effectId, 'Poisoned');
+    } else if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, spentAmount, ability.label);
+    else if (effectParticipant.creature) applyHealingToCreature(cid, effectId, spentAmount);
+  }
+
+  // Self-buff or ally-buff hooks (Rage, Bardic Inspiration) — identical path a buff spell
+  // (Mage Armor, Bless) already registers through; reactivating replaces rather than stacks.
+  if (ability.hooks?.length) {
+    const needsWorldTime = ability.hooks.some(h => h.duration.until === 'gameTime');
+    await registerSpellHooks(getStateEngine(cid), ability.hooks, ability.label, {
+      ownerId: effectId, casterId, casterLevel: char.level ?? 1, slotLevel: 0,
+      currentRound: encounter.currentRound?.number ?? 1,
+      currentWorldTimeSecs: needsWorldTime ? await getWorldTimeSecs(cid) : undefined,
+    });
+  }
+
+  // Rage's damage-resistance hooks have no visible client state otherwise — drives the
+  // "raging" token icon the same way combat:mark drives the marked-creature icon.
+  if (abilityKey === 'rage') {
+    toFight(encounter).emit('combat:raging', { targetId: effectId, targetName: effectParticipant.name, active: true });
+  }
+
+  // Tinker's Magic — a "pick a name from the list" ability grants that item to inventory
+  // instead of running onUse/hooks (which are empty for it). See AbilityDef.itemChoices.
+  let craftedItem: string | undefined;
+  if (ability.itemChoices?.length && chosenItem && ability.itemChoices.includes(chosenItem)) {
+    const item = {
+      id: randomUUID(), type: 'consumable' as const, name: chosenItem,
+      description: `Crafted with ${ability.label}. Vanishes at your next Long Rest.`,
+      quantity: 1, effect: '', actionCost: 'action' as const, expiresOnLongRest: true,
+    };
+    await updateCharacter(cid, casterId, c => ({ ...c, inventory: [...(c.inventory ?? []), item] }));
+    const sid = playerSocketIds.get(casterId);
+    if (sid) io.to(sid).emit('character:inventory:add', [item]);
+    craftedItem = chosenItem;
+  }
+
+  const msg = { text: `${casterParticipant.name} uses ${ability.label}${craftedItem ? ` to craft a ${craftedItem}` : ability.amountChoice ? (isCure ? ` on ${effectParticipant.name}, curing Poisoned` : ` on ${effectParticipant.name}, restoring ${spentAmount} HP`) : ability.target === 'ally' ? ` on ${effectParticipant.name}` : ''}.`, senderName: 'System', timestamp: Date.now() };
+  void postChat(cid, msg, [casterId]);
+}
+
 export async function resolvePlayerAttack(
   campaignId: string,
   { attackerId, attackerName, targetId, weapon, bonusSpell, isOffhand, actionType, useInspiration, unarmedMode }: {
@@ -793,7 +914,11 @@ export async function resolvePlayerAttack(
               if (!saved) {
                 const gated = pending.effects.filter(e => e.type !== 'damage' && e.gatedBySave);
                 for (const e of gated) {
-                  if (e.type === 'condition' && e.condition) await applyCondition(cid, targetId, e.condition);
+                  if (e.type === 'condition' && e.condition) {
+                    await applyCondition(cid, targetId, e.condition);
+                    // No-op unless the smite is a concentration spell the attacker is holding (Banishing Smite).
+                    await linkConcentrationCondition(cid, attackerId, pending.spellName, targetId, e.condition);
+                  }
                   if ((e.type === 'push' || e.type === 'pull') && e.distance) {
                     const positions2 = positionsOf(cid, attackerName);
                     const casterPos = positions2[attackerName] ?? positions2[attackerId];
@@ -920,7 +1045,7 @@ export async function resolvePlayerAttack(
           if (!hasFeatureProvider(config, 'combatNarration')) return;
           const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'));
           if (!flavour) return;
-          const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' as const };
+          const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
           await postChat(cid, msg, [attackerId]);
         } catch (err) { logError('index:combatFlavour', err); }
       })();
@@ -1176,7 +1301,7 @@ export async function resolvePlayerSpellAttack(
               if (!hasFeatureProvider(config, 'combatNarration')) return;
               const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'));
               if (!flavour) return;
-              const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' as const };
+              const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
               await postChat(cid, msg, [casterId]);
             } catch (err) { logError('index:combatFlavour', err); }
           })();
@@ -1893,6 +2018,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       const chars = await listCharacters(cid);
       const outcomes: SpellSaveOutcome[] = [];
       const hookedTargetIds: string[] = [];
+      const directConditions: { targetId: string; name: Condition }[] = [];
       const currentWorldTimeSecs = effectiveHooks?.length ? await getWorldTimeSecs(cid) : undefined;
 
       let firstTarget = true;
@@ -2009,7 +2135,11 @@ export function registerCombatHandlers(ctx: JoinContext): void {
           : undefined;
 
         if (conditionsApplied?.length) {
-          for (const name of conditionsApplied) await applyCondition(cid, targetId, name);
+          for (const name of conditionsApplied) {
+            await applyCondition(cid, targetId, name);
+            // Linked to the concentration below so they end with the spell (clearing twice is harmless).
+            directConditions.push({ targetId, name });
+          }
         }
 
         // Lingering effects attach to whoever failed — Tasha's Caustic Brew coating a creature
@@ -2076,7 +2206,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       }
 
       if (requiresConcentration(spell)) {
-        await startConcentrating(cid, casterId, spell.name, hookedTargetIds);
+        await startConcentrating(cid, casterId, spell.name, hookedTargetIds, directConditions);
       }
 
       const result: SpellSaveResult = { casterName, spellName: spell.name, dc, saveAbility, slotLevel: spell.level, outcomes };
@@ -2089,7 +2219,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
             if (!hasFeatureProvider(config, 'combatNarration')) return;
             const flavour = await generateSpellSaveFlavour(result, getFeatureProvider(config, 'combatNarration'));
             if (!flavour) return;
-            const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' as const };
+            const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
             await postChat(cid, msg, [casterId]);
           } catch (err) { logError('index:combatFlavour', err); }
         })();
@@ -2097,124 +2227,11 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     })();
   });
 
-  // Generic "use ability" action (AbilityDef) — Rage, Second Wind, Bardic Inspiration, ... —
-  // the counterpart to combat:attack/combat:spell:cast for class features that spend a
-  // RESOURCE_DEFS pool instead of a spell slot. Reuses the same dice/apply helpers the spell
-  // pipeline above uses (rollApplicableHeal, applyHealingToPlayer, ...) against onUse's
-  // EffectSpec list, rather than a parallel resolution path.
+  // Generic "use ability" action — see resolvePlayerAbilityUse.
   socket.on('combat:ability:use', ({ casterId, casterName, abilityKey, targetId, chosenItem, chosenAmount, cureCondition }: { casterId: string; casterName: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: boolean }) => {
     if (casterId !== charId || casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
-    void (async () => {
-      const cid = campaignId;
-      const encounter = fightOf(cid, casterId);
-      if (!encounter) return;
-
-      const ability = ABILITY_DEFS[abilityKey];
-      if (!ability) return;
-
-      const char = await getCharacter(cid, casterId);
-      if (!char || !ownsAbility(char, ability)) return;
-
-      const casterParticipant = encounter.findParticipant(casterId);
-      if (!casterParticipant || casterParticipant.isDead()) return;
-
-      // 'self' abilities (Rage, Second Wind) apply to the caster; 'ally' ones (Bardic
-      // Inspiration, Lay on Hands) need a real targetId naming who receives onUse/hooks.
-      const rawTargetId = ability.target === 'self' ? casterId : targetId;
-      if (!rawTargetId) return;
-      const effectParticipant = ability.target === 'self' ? casterParticipant : encounter.findParticipant(rawTargetId);
-      if (!effectParticipant || effectParticipant.isDead()) return;
-      // The client sends a player's display NAME for an ally pick (Canvas's targeting loop keys
-      // off `connected: Player[]`, which is names — see Dungeon.positions), not their character id.
-      // findParticipant resolves either, but everything past this point (persisting HP,
-      // registering a hook by owner) needs the real id, which only the resolved participant has.
-      const effectId = effectParticipant.id;
-
-      if (!trySpendAction(cid, casterId, ability.actionCost)) return;
-
-      // Lay on Hands spends a chosen amount out of an HP pool rather than one fixed "use" —
-      // trySpendResourceAmount is the variable-amount counterpart to trySpendResource. The cure
-      // option spends a flat cureCost instead of an arbitrary heal amount (see AbilityDef.cureCost).
-      const isCure = !!cureCondition && ability.cureCost !== undefined;
-      const pool = ability.amountChoice ? resourceCurrent(char, ability.resourceKey) : 0;
-      const spentAmount = ability.amountChoice
-        ? (cureCondition && ability.cureCost !== undefined ? ability.cureCost : Math.max(1, Math.min(chosenAmount ?? pool, pool)))
-        : 1;
-      const nextResourceUses = ability.amountChoice
-        ? (pool > 0 ? trySpendResourceAmount(char, ability.resourceKey, spentAmount) : undefined)
-        : trySpendResource(char, ability.resourceKey);
-      if (!nextResourceUses) {
-        const sid = playerSocketIds.get(casterId);
-        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `No uses of ${ability.label} left` });
-        return;
-      }
-      await updateCharacter(cid, casterId, fresh => ({ ...fresh, resourceUses: nextResourceUses }));
-      io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: casterId, resourceUses: nextResourceUses });
-
-      // Second Wind's "1d10 + Fighter level" reuses the ability-mod dice idiom (base die +
-      // a flat number added once) with the caster's level standing in for an ability modifier —
-      // resolveSpellDamageDice doesn't care what the number represents, only that it's added.
-      const rolledHeal = rollApplicableHeal(ability.onUse, char.level ?? 1, 0, ability.addLevelToHeal ? char.level ?? 1 : 0);
-      if (rolledHeal) {
-        if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, rolledHeal.total, ability.label);
-        else if (effectParticipant.creature) applyHealingToCreature(cid, effectId, rolledHeal.total);
-      }
-
-      // Temp HP onUse (Adrenaline Rush) — same resolve-then-grant as a tempHp spell's cast path.
-      const tempHpDice = resolveSpellDamageDice(ability.onUse.find(e => e.type === 'tempHp')?.scaling, char.level ?? 1, 0);
-      if (tempHpDice && effectParticipant.isPlayer) grantTempHpToPlayer(cid, effectParticipant, rollDice(tempHpDice));
-
-      // Adrenaline Rush's Dash — same movement grant the standard Dash action sends.
-      if (ability.grantsDash) {
-        const sid = playerSocketIds.get(casterId);
-        if (sid) io.to(sid).emit('movement:granted', { ft: char.speed ?? 30 });
-      }
-
-      // Lay on Hands: heal the chosen amount straight out of the pool — no dice, no scaling.
-      // The cure option spends cureCost instead of healing, clearing Poisoned off the target.
-      if (ability.amountChoice) {
-        if (isCure) {
-          await clearCondition(cid, effectId, 'Poisoned');
-        } else if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, spentAmount, ability.label);
-        else if (effectParticipant.creature) applyHealingToCreature(cid, effectId, spentAmount);
-      }
-
-      // Self-buff or ally-buff hooks (Rage, Bardic Inspiration) — identical path a buff spell
-      // (Mage Armor, Bless) already registers through; reactivating replaces rather than stacks.
-      if (ability.hooks?.length) {
-        const needsWorldTime = ability.hooks.some(h => h.duration.until === 'gameTime');
-        await registerSpellHooks(getStateEngine(cid), ability.hooks, ability.label, {
-          ownerId: effectId, casterId, casterLevel: char.level ?? 1, slotLevel: 0,
-          currentRound: encounter.currentRound?.number ?? 1,
-          currentWorldTimeSecs: needsWorldTime ? await getWorldTimeSecs(cid) : undefined,
-        });
-      }
-
-      // Rage's damage-resistance hooks have no visible client state otherwise — drives the
-      // "raging" token icon the same way combat:mark drives the marked-creature icon.
-      if (abilityKey === 'rage') {
-        toFight(encounter).emit('combat:raging', { targetId: effectId, targetName: effectParticipant.name, active: true });
-      }
-
-      // Tinker's Magic — a "pick a name from the list" ability grants that item to inventory
-      // instead of running onUse/hooks (which are empty for it). See AbilityDef.itemChoices.
-      let craftedItem: string | undefined;
-      if (ability.itemChoices?.length && chosenItem && ability.itemChoices.includes(chosenItem)) {
-        const item = {
-          id: randomUUID(), type: 'consumable' as const, name: chosenItem,
-          description: `Crafted with ${ability.label}. Vanishes at your next Long Rest.`,
-          quantity: 1, effect: '', actionCost: 'action' as const, expiresOnLongRest: true,
-        };
-        await updateCharacter(cid, casterId, c => ({ ...c, inventory: [...(c.inventory ?? []), item] }));
-        const sid = playerSocketIds.get(casterId);
-        if (sid) io.to(sid).emit('character:inventory:add', [item]);
-        craftedItem = chosenItem;
-      }
-
-      const msg = { text: `${casterName} uses ${ability.label}${craftedItem ? ` to craft a ${craftedItem}` : ability.amountChoice ? (isCure ? ` on ${effectParticipant.name}, curing Poisoned` : ` on ${effectParticipant.name}, restoring ${spentAmount} HP`) : ability.target === 'ally' ? ` on ${effectParticipant.name}` : ''}.`, senderName: 'System', timestamp: Date.now() };
-      void postChat(cid, msg, [casterId]);
-    })();
+    void resolvePlayerAbilityUse(campaignId, { casterId, abilityKey, targetId, chosenItem, chosenAmount, cureCondition });
   });
 
   socket.on('combat:reaction:respond', ({ requestId, spellName }) => {

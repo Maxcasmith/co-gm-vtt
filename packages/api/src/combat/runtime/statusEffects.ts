@@ -17,7 +17,7 @@ import { postChat } from '../../partyGroups.ts';
  * concentration) goes through this so there's one place that knows how to find + persist either kind.
  */
 export async function conditionsHolder(cid: string, targetId: string): Promise<
-  | { label: string; conditions: ActiveCondition[] | undefined; write: (c: ActiveCondition[]) => void }
+  | { label: string; conditions: ActiveCondition[] | undefined; update: (fn: (current: ActiveCondition[] | undefined) => ActiveCondition[]) => Promise<ActiveCondition[]> }
   | undefined
 > {
   const encounter = fightOf(cid, targetId);
@@ -28,7 +28,11 @@ export async function conditionsHolder(cid: string, targetId: string): Promise<
     return {
       label: participant.name,
       conditions: creature.conditions,
-      write: c => { creature.conditions = c; if (encounter) void saveEncounter(cid, encounter); },
+      update: async fn => {
+        creature.conditions = fn(creature.conditions);
+        if (encounter) void saveEncounter(cid, encounter);
+        return creature.conditions;
+      },
     };
   }
 
@@ -38,7 +42,13 @@ export async function conditionsHolder(cid: string, targetId: string): Promise<
   return {
     label: char.name,
     conditions: char.conditions,
-    write: c => { void updateCharacter(cid, charId, cur => ({ ...cur, conditions: c })); },
+    // Applied to the character as it is inside the write lock, never to `conditions` above: that
+    // snapshot can be stale by write time, and writing it back resurrected a just-broken
+    // Concentrating (and with it a free Hunter's Mark recast).
+    update: async fn => {
+      const updated = await updateCharacter(cid, charId, cur => ({ ...cur, conditions: fn(cur.conditions) }));
+      return updated?.conditions ?? [];
+    },
   };
 }
 
@@ -47,8 +57,7 @@ async function setCondition(
 ): Promise<string | undefined> {
   const holder = await conditionsHolder(cid, targetId);
   if (!holder) return undefined;
-  const conditions = fn(holder.conditions, name);
-  holder.write(conditions);
+  const conditions = await holder.update(c => fn(c, name));
   io.to(campaignRoom(cid)).emit('character:condition:update', { targetId, conditions });
   return holder.label;
 }

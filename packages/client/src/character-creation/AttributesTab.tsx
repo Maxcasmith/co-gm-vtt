@@ -6,6 +6,7 @@ import { useCharacter, type AttributeMethod } from './CharacterContext.tsx';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import { STAT_NAMES, CLASS_SAVING_THROWS, CLASS_ATTRIBUTE_ADVICE, BACKGROUND_ASI, BACKGROUND_FEAT, ORIGIN_FEAT_DETAILS, POINT_BUY_BUDGET, POINT_BUY_MIN, POINT_BUY_MAX, POINT_BUY_COSTS, type StatName } from './srd.ts';
 import SkillPicker, { pruneSkills } from './SkillPicker.tsx';
+import { pruneSpells } from './SpellsTab.tsx';
 
 const METHOD_LABEL: Record<AttributeMethod, string> = {
   roll: 'Dice Roll',
@@ -249,6 +250,7 @@ export default function AttributesTab({ attributeMethods }: Props) {
             c.set('backgroundAsi', {});
             c.set('skillProficiencies', pruned.skillProficiencies);
             c.set('expertiseSkills', pruned.expertiseSkills);
+            c.set('learnedSpells', pruneSpells({ ...c, background: e.target.value }));
           }}>
             <option value="">Select background…</option>
             {backgrounds.map(b => <option key={b} value={b}>{b}</option>)}

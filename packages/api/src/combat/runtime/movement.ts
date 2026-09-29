@@ -96,6 +96,7 @@ export async function walkParticipant(
       if (!next) break;
     }
 
+    const prev = { gx, gy };
     gx = next.gx;
     gy = next.gy;
 
@@ -106,7 +107,11 @@ export async function walkParticipant(
     updatedPos[key] = { gx, gy };
     toDungeonOf(cid, key).emit('token:moved', { tokenId: key, gx, gy });
     await checkTrapAt(cid, gx, gy, key, actor.name, actor.isPlayer);
-    if (!fightOf(cid, actor.id)) break;
+    if (!fightOf(cid, actor.id) || actor.isDown()) break;
+    // Step by step, so walking past a reactor provokes (a player gets the reaction prompt) and
+    // onMove hooks (Booming Blade) fire — same checks a player's own token:move runs.
+    await checkMovementTriggers(cid, actor.id, prev.gx, prev.gy, gx, gy);
+    if (!fightOf(cid, actor.id) || actor.isDown()) break;
     // maxSteps was fixed before this loop started off the pre-move speed — a trap sprung
     // mid-walk (Snare) needs its own check here, or a restrained actor just keeps stepping
     // for the rest of its already-decided move.
@@ -147,7 +152,7 @@ function cellDistFt(ax: number, ay: number, bx: number, by: number): number {
 
 /**
  * The movement counterpart to advanceTurn's beforeTurn/afterTurn firing — called once from
- * token:move whenever a tracked participant's token actually lands somewhere new. Drives two
+ * token:move (and per step of an AI walk) whenever a tracked participant's token actually lands somewhere new. Drives two
  * independent things: spell-registered `onMove` hooks (Booming Blade) via the normal
  * StateEngine.trigger(), and the innate Opportunity Attack check, which isn't hook-registered at
  * all since every creature with a reaction has it, not just ones a spell touched.
@@ -183,7 +188,8 @@ const REACTION_LOCKING_CONDITIONS = new Set(['Incapacitated', 'Stunned', 'Paraly
  * no reaction available, a reactionLock (Shocking Grasp), or one of the conditions that already
  * strip reactions outright (REACTION_LOCKING_CONDITIONS).
  *
- * ponytail: only checks the two endpoints, not the path between them — a mover who steps into
+ * AI walks (walkParticipant) call this once per step, so they provoke along their whole path.
+ * ponytail: a player's own drag only checks the two endpoints, not the path between them — a mover who steps into
  * and back out of the same reach zone within one drag won't provoke, and one who passes through
  * a second reach zone mid-move without ending outside it won't either. Real path-stepping would
  * need the client to send intermediate cells (it only ever sends the final destination); upgrade

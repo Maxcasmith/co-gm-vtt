@@ -627,6 +627,35 @@ export async function findVisitedDungeonByName(slug: string, name: string): Prom
   return matches[matches.length - 1] ?? null;
 }
 
+/**
+ * The furnished arena last fought on at a scene location (`arenas/<location>.json`) — props, floor
+ * art and layout, no creatures or positions. A fresh open-world fight at the same location opens
+ * a copy of it instead of generating a new one (dungeon/runtime.ts openArena).
+ */
+export async function readLocationArena(slug: string, location: string): Promise<Dungeon | null> {
+  const raw = await readCampaignFile(slug, `arenas/${location}.json`);
+  return raw === null ? null : JSON.parse(raw) as Dungeon;
+}
+
+export async function saveLocationArena(slug: string, location: string, arena: Dungeon): Promise<void> {
+  const layout: Dungeon = { ...arena, entities: arena.entities.filter(e => e.type !== 'creature'), positions: {} };
+  delete layout.occupants;
+  await writeCampaignFile(slug, `arenas/${location}.json`, JSON.stringify(layout, null, 2));
+}
+
+/** Every saved location arena — resource GC counts their tilesets and prop art as in use. */
+export async function loadLocationArenas(slug: string): Promise<Dungeon[]> {
+  const dir = path.join(campaignDir(slug), 'arenas');
+  const out: Dungeon[] = [];
+  try {
+    for (const name of (await getTextStore().list(dir)).filter(n => n.endsWith('.json'))) {
+      const raw = await getTextStore().get(path.join(dir, name));
+      if (raw !== null) out.push(JSON.parse(raw) as Dungeon);
+    }
+  } catch (err) { logError('storage:loadLocationArenas', err); }
+  return out;
+}
+
 /** Deletes one dungeon — and a legacy dungeon.json, which only ever held the campaign's one dungeon. */
 export async function clearDungeon(slug: string, dungeonId: string): Promise<void> {
   const key = path.join(campaignDir(slug), 'dungeons', `${dungeonId}.json`);

@@ -5,7 +5,7 @@ import { useAppMeta } from '../AppMetaContext.tsx';
 import TileGrid from './TileGrid.tsx';
 import TileDetailPanel from './TileDetailPanel.tsx';
 import { pruneSkills } from './SkillPicker.tsx';
-import { withInvocationSpells } from './ClassFeaturesTab.tsx';
+import { pruneSpells } from './SpellsTab.tsx';
 
 export default function ClassTab() {
   const c = useCharacter();
@@ -22,10 +22,10 @@ export default function ClassTab() {
           c.set('characterClass', id);
           c.set('skillProficiencies', pruned.skillProficiencies);
           c.set('expertiseSkills', pruned.expertiseSkills);
-          if (id !== 'Warlock') {
-            c.set('invocations', []);
-            c.set('learnedSpells', withInvocationSpells(c.learnedSpells));
-          }
+          // Drops the old class's spells (and its invocations' spells when leaving Warlock).
+          const invocations = id === 'Warlock' ? c.invocations : [];
+          c.set('invocations', invocations);
+          c.set('learnedSpells', pruneSpells({ ...c, characterClass: id, invocations }));
         }}
       />
       {c.characterClass && (

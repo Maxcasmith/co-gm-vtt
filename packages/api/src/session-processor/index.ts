@@ -12,7 +12,7 @@ import { getFeatureProvider, type ChatMessage, type StoryProviderAdapter } from 
 import { toSlug } from '../combat/dice.ts';
 import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, type EntityType, type ExistingEntitySummary } from './prompts.ts';
-import { PLOT_HOOK_TAGS } from 'shared';
+import { PLOT_HOOK_TAGS, formatWorldTime } from 'shared';
 import type { AppConfig, ChatPayload, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag } from 'shared';
 import { logError } from '../logger.ts';
 
@@ -216,13 +216,7 @@ async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience
 
   if (!manifest || !here) return lines.join('\n\n') || '(no entity notes yet)';
 
-  const totalSecs = manifest.worldTimeSecs ?? 43200;
-  const day = Math.floor(totalSecs / 86400) + 1;
-  const h = Math.floor((totalSecs % 86400) / 3600);
-  const m = Math.floor((totalSecs % 3600) / 60);
-  const period = h < 12 ? 'AM' : 'PM';
-  const h12 = h % 12 || 12;
-  lines.push(`### World Time\nDay ${day}, ${h12}:${String(m).padStart(2, '0')} ${period}`);
+  lines.push(`### World Time\n${formatWorldTime(manifest.worldTimeSecs ?? 43200)}`);
 
   if (!here.currentLocation) {
     // Cold start — no scene established yet. Build a compact world index so the DM
@@ -507,16 +501,29 @@ const DM_SENDER = 'Virtual DM';
 // established (a scene it forgot, an NPC's name) — far more expensive than the tokens saved.
 const HISTORY_LIMIT = 60;
 
-// Build alternating user/assistant turns from the recent chat log
-// Player messages → user role; DM messages → assistant role; System (rolls) → user role labelled as roll
-function buildChatMessages(log: ChatPayload[]): ChatMessage[] {
+function isDmSender(senderName: string): boolean {
+  return senderName === DM_SENDER || senderName.endsWith(' (Virtual DM)');
+}
+
+/** Player text goes to the model inside <player> tags so it can never pass for a system line
+ * ("[Roll Result]: ..." typed into chat) or close the tag early — angle brackets are escaped and
+ * newlines flattened, so nothing typed can start a line of its own. */
+function wrapPlayerText(name: string, text: string): string {
+  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\s*\n\s*/g, ' ');
+  return `<player name="${esc(name)}">${esc(text)}</player>`;
+}
+
+// Build alternating user/assistant turns from the recent chat log.
+// DM lines (plain or NPC-voiced "X (Virtual DM)") → assistant; System/Combat → user, labelled as
+// system output; players → user, wrapped in <player> tags (see the prompt's Player input section).
+export function buildChatMessages(log: ChatPayload[]): ChatMessage[] {
   const messages: ChatMessage[] = [];
   for (const msg of log.slice(-HISTORY_LIMIT)) {
-    const isRoll = msg.senderName === 'System';
-    const role = msg.senderName === DM_SENDER ? 'assistant' : 'user';
-    const content = isRoll
-      ? `[Roll Result]: ${msg.text}`
-      : role === 'user' ? `[${msg.senderName}]: ${msg.text}` : msg.text;
+    const role = isDmSender(msg.senderName) ? 'assistant' : 'user';
+    const content = role === 'assistant' ? msg.text
+      : msg.senderName === 'System' ? `[Roll Result]: ${msg.text}`
+      : msg.senderName === 'Combat' ? `[Combat log]: ${msg.text}`
+      : wrapPlayerText(msg.senderName, msg.text);
     // Merge consecutive same-role messages (can happen if multiple players speak before DM responds)
     const last = messages[messages.length - 1];
     if (last?.role === role) {

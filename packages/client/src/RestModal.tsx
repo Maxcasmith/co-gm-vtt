@@ -6,6 +6,7 @@ import { on, dispatch } from './events.ts';
 import type { RestResultPayload } from './events.ts';
 import { HIT_DICE } from './character-creation/srd.ts';
 import { Button } from './components/Button/Button.tsx';
+import { narrate } from './narration.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -35,6 +36,8 @@ export default function RestModal({ character }: Props) {
     if (!data.resting) { setOpen(false); return; }
     setResult(data);
     setWaiting(false);
+    // Read aloud with the DM's voice, if one is set up (narrate is a no-op otherwise).
+    if (data.worldEvents) void narrate(`While you slept… ${data.worldEvents}`, 'dmNarration');
   }), []);
 
   useEffect(() => on('vtt:rest:progress', ({ allCommitted }) => setAllCommitted(allCommitted)), []);

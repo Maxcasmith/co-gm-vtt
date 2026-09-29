@@ -137,7 +137,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
                 if (hasFeatureProvider(config, 'combatNarration')) {
                   const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'), text);
                   if (flavour) {
-                    const flavourMsg = { text: flavour, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' as const };
+                    const flavourMsg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
                     await postChat(campaignId, flavourMsg, [player]);
                   }
                 }

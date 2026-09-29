@@ -37,6 +37,9 @@ export async function generateDungeon(
      * predating the field. Threaded through to fetchManifest (narrows the room-material prompt to
      * what's already reusable) and ensureTilesetSupport (records new materials against it). */
     genre?: CampaignGenre;
+    /** The campaign clock at generation (WorldManifest.worldTimeSecs) — so light and sound from
+     * outside (a grate, a window) match the hour. Omitted by a dungeon crawl, which has no clock. */
+    worldTimeSecs?: number;
     /** Surfaced to whoever is watching the loading screen. Generation is several minutes of
      * sequential model and image calls, and a single "Generating dungeon…" for all of them leaves
      * both the player and us unable to tell a slow stage from a hung one. */
@@ -57,7 +60,7 @@ export async function generateDungeon(
   const progress = (message: string): void => opts?.onProgress?.(message);
 
   progress('Designing the floor plan…');
-  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.predefinedChain, opts?.genre);
+  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.predefinedChain, opts?.genre, opts?.worldTimeSecs);
   logDebug(`dungeon "${name}": manifest (${manifest.rooms.length} rooms) ${since()}`);
   // Man-made structures get a deterministic floor-plan layout driven by the manifest's adjacency
   // graph; natural/carved spaces (cave, crypt, tomb) go straight to the procedural row-packer —
@@ -296,14 +299,15 @@ export async function furnishArena(arena: Dungeon, terrain: ArenaTerrain, partyS
   logDebug(`arena: ${props.length} props from ${plan.props.length} types`);
 }
 
-/** Drops freshly generated enemies into an existing arena, returning the entities placed. */
+/** Drops freshly generated enemies into an existing arena (keeping a reopened arena's props), returning the entities placed. */
 export function placeArenaEnemies(arena: Dungeon, statBlocks: EnemyStatBlock[]): DungeonEntity[] {
   const room = arena.rooms[0];
   if (!room) return [];
-  arena.entities = placeEncounterEntities(room, statBlocks);
+  const placed = placeEncounterEntities(room, statBlocks);
+  arena.entities = [...arena.entities.filter(e => e.type !== 'creature'), ...placed];
   const positions = arena.positions ??= {};
-  for (const entity of arena.entities) positions[entity.id] = { gx: entity.x, gy: entity.y };
-  return arena.entities;
+  for (const entity of placed) positions[entity.id] = { gx: entity.x, gy: entity.y };
+  return placed;
 }
 
 export function roomAt(dungeon: Dungeon, gx: number, gy: number): DungeonRoom | undefined {
@@ -385,7 +389,7 @@ export function describeCombatLocation(dungeon: Dungeon, defeatedAt: { gx: numbe
 function entityStatus(e: DungeonEntity): string {
   if (!e.discovered) return `undiscovered, hideDC ${e.hideDC ?? '?'}`;
   if (e.type === 'door' && e.doorState === 'locked') {
-    return `discovered — locked (DM eyes only, NEVER state the DC: opens if a player narrates using the key once it's discovered, or on a Thieves' Tools/DEX check beating DC ${e.lockpickDC ?? '?'} — tag [[DOOR_UNLOCK:PlayerName]] the moment either happens, within 5ft)`;
+    return `discovered — locked (DM eyes only, NEVER state the DC ${e.lockpickDC ?? '?'}: a player picking it with a Lockpick from their inventory → [[ITEM_USED:PlayerName|Lockpick]], the system rolls and unlocks; using the key once it's discovered, or an improvised bypass with no Lockpick that beats the DC → [[DOOR_UNLOCK:PlayerName]]; within 5ft either way)`;
   }
   if (e.type === 'door') return `discovered — ${e.doorState ?? 'closed'}`;
   if (e.type === 'stairs') return 'discovered — stairs to another floor, always usable, no lock';

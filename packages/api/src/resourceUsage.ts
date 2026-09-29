@@ -1,7 +1,7 @@
 import path from 'path';
 import type { Dungeon } from 'shared';
 import { slugifyTheme } from 'shared';
-import { CAMPAIGNS_DIR, TILESETS_DIR, PROPS_DIR, getWorldMeta, loadDungeons } from './storage.ts';
+import { CAMPAIGNS_DIR, TILESETS_DIR, PROPS_DIR, getWorldMeta, loadDungeons, loadLocationArenas } from './storage.ts';
 import { creatureStorageKey, deleteCreatureResource } from './dungeon/creatureCatalogue.ts';
 import { getTextStore, getMediaStore } from './storage/index.ts';
 import { SAVED_ADVENTURES_DIR, listSavedAdventures } from './adventures/storage.ts';
@@ -62,9 +62,10 @@ async function allDungeonRefs(): Promise<{ ref: ResourceUsageRef; slugs: Resourc
     // EVERY dungeon the campaign has, not just the first. Dungeons are kept after the party leaves
     // (so a return visit re-opens the same map), so a campaign routinely holds several — scanning
     // only ds[0] would report art used by the others as unused and collect it out from under them.
-    const [meta, dungeons] = await Promise.all([getWorldMeta(slug), loadDungeons(slug)]);
+    // Saved location arenas too — they're reopened for the next fight at that place.
+    const [meta, dungeons, arenas] = await Promise.all([getWorldMeta(slug), loadDungeons(slug), loadLocationArenas(slug)]);
     if (!meta) return;
-    for (const dungeon of dungeons) {
+    for (const dungeon of [...dungeons, ...arenas]) {
       out.push({ ref: { kind: 'campaign', id: slug, name: meta.name }, slugs: collectResourceSlugs(dungeon) });
     }
   }));

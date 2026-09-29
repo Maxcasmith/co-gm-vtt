@@ -12,6 +12,22 @@ const LEVEL_LABELS: Record<number, string> = {
   5: '5th', 6: '6th', 7: '7th', 8: '8th', 9: '9th',
 };
 
+type SpellSourceInputs = Pick<ReturnType<typeof useCharacter>, 'characterClass' | 'background' | 'species' | 'subspecies' | 'speciesOriginFeat' | 'invocations' | 'learnedSpells'>;
+
+/** learnedSpells minus every pick whose source the character no longer has — an old class, a
+ * background's or Versatile's old Magic Initiate, a lineage, an invocation. Call it with the new
+ * choice applied whenever any of those changes (same pattern as SkillPicker's pruneSkills). */
+export function pruneSpells(c: SpellSourceInputs): Record<string, string> {
+  const valid = new Set<string | undefined>([
+    c.characterClass,
+    c.background ? BACKGROUND_FEAT[c.background] : undefined,
+    c.species === 'Human' ? c.speciesOriginFeat : undefined,
+    speciesSpellGrant(c.species, c.subspecies)?.label,
+    ...c.invocations,
+  ]);
+  return Object.fromEntries(Object.entries(c.learnedSpells).filter(([, src]) => valid.has(src)));
+}
+
 export default function SpellsTab() {
   const c = useCharacter();
 
@@ -227,7 +243,7 @@ export default function SpellsTab() {
                   return {
                     id: spell.name,
                     name: spell.name,
-                    // A full pool doesn't block the click — it still opens the details.
+                    // A full pool doesn't block the click — the details still show on hover.
                     dimmed: !learnedSet.has(spell.name) && limitReached(spell),
                     meta: (
                       <span className="spells-tile-tags">
@@ -242,10 +258,9 @@ export default function SpellsTab() {
                 selectedId={[...learnedSet]}
                 onSelect={name => {
                   const spell = filtered.find(s => s.name === name);
-                  if (!spell) return;
-                  setSelected(spell);
-                  toggleLearn(spell);
+                  if (spell) toggleLearn(spell);
                 }}
+                onHover={name => setSelected(filtered.find(s => s.name === name) ?? null)}
               />
             </div>
           )}
@@ -257,7 +272,7 @@ export default function SpellsTab() {
             <h3 className="spells-section-title">Spell Details</h3>
           </div>
           {!selected ? (
-            <p className="spells-empty">Click a spell to learn it and see its details — click it again to forget it.</p>
+            <p className="spells-empty">Hover a spell to see its details — click it to learn it, click again to forget it.</p>
           ) : (
             <div className="spells-detail">
               <div className="spells-detail-header">

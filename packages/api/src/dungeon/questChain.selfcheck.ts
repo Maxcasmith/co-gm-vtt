@@ -78,6 +78,25 @@ async function main() {
   if (!await onStageSuccess(SLUG, dungeon, byHand, 'stage-3')) throw new Error('resolving the last stage must report the chain finished');
   if (byHand.find(q => q.id === 'stage-3')?.status !== 'resolved') throw new Error('the hook must resolve the stage');
   if (await onStageSuccess(SLUG, dungeon, byHand, 'not-a-stage')) throw new Error('an unknown id must no-op');
+
+  // An escape stage names the exit room, but leaving by any way out counts (Wrenmarch: the party
+  // left through the hatch, not the Coal Chute). A stage naming an ordinary room still doesn't.
+  const escape: Dungeon = {
+    ...dungeon, id: 'fixture-escape', pendingSpawns: [],
+    rooms: [{ id: 'cellar', name: 'Cellar', x: 0, y: 0, width: 2, height: 2 }, { id: 'chute', name: 'Coal Chute', x: 4, y: 4, width: 2, height: 2, role: 'exit' }],
+    questChain: [
+      { id: 'esc-1', name: 'Reach the Cellar', description: '- Go down', trigger: { kind: 'enter_room', roomName: 'Cellar' } },
+      { id: 'esc-2', name: 'Run for the Coal Chute', description: '- Get out', trigger: { kind: 'enter_room', roomName: 'Coal Chute' } },
+    ],
+  };
+  registerDungeon(SLUG, escape);
+  await writeQuests(SLUG, [{ id: 'esc-1', name: 'Reach the Cellar', description: '- Go down', status: 'open', log: [], addedAt: '2026-01-01', sourceDungeonId: escape.id }]);
+  await checkQuestChainTriggers(SLUG, { kind: 'exit_dungeon' }, escape);
+  if ((await readQuests(SLUG)).find(q => q.id === 'esc-1')?.status !== 'open') throw new Error('leaving must not resolve a stage about an ordinary room');
+  await checkQuestChainTriggers(SLUG, { kind: 'enter_room', roomName: 'Cellar' }, escape);
+  await checkQuestChainTriggers(SLUG, { kind: 'exit_dungeon' }, escape);
+  if ((await readQuests(SLUG)).find(q => q.id === 'esc-2')?.status !== 'resolved') throw new Error('leaving by any way out must resolve a reach-the-exit stage');
+  unregisterDungeon(SLUG, escape.id);
 }
 
 main()

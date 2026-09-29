@@ -1,17 +1,17 @@
 import type { ActionResource, Character, Directive, Group, Manoeuvre, TargetRef } from 'shared';
-import { actionCostFromCastingTime, castableSlotLevels, isConsumable, offhandAttackFor, parseRangeFeet } from 'shared';
+import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, actionCostFromCastingTime, castableSlotLevels, combatFeatures, isConsumable, offhandAttackFor, parseRangeFeet, resourceCurrent } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { evaluateCondition, nearestEnemy, resolveTarget } from './conditionEvaluator.ts';
 import { scoreDirective } from './scorer.ts';
 import { walkParticipant } from '../runtime/movement.ts';
 import { weaponFor } from '../runtime/ai.ts';
-import { resolvePlayerAttack, resolvePlayerSpellAttack, trySpendAction } from '../../socketHandlers/combat.ts';
+import { resolvePlayerAbilityUse, resolvePlayerAttack, resolvePlayerSpellAttack, trySpendAction } from '../../socketHandlers/combat.ts';
 import { resolvePlayerItemUse } from '../../socketHandlers/inventory.ts';
 import { findSpell } from '../../routes/spells.ts';
-import { fightOf } from '../../state.ts';
+import { fightOf, getStateEngine } from '../../state.ts';
 import { getCharacter } from '../../storage.ts';
-import { distanceFt, posOf, tokenKey } from '../ai/planEvaluator.ts';
+import { distanceFt, hpOf, maxHpOf, posOf, tokenKey } from '../ai/planEvaluator.ts';
 
 const SAFETY_MAX_ITERATIONS = 20;
 
@@ -45,6 +45,7 @@ function directiveResource(directive: Directive, character: Character): Resource
     const item = character.inventory?.find(i => i.id === directive.itemId);
     return item && isConsumable(item) ? item.actionCost : 'action';
   }
+  if (directive.kind === 'useFeature') return combatFeatures(character).find(f => f.key === directive.featureKey)?.actionCost ?? 'action';
   const spell = directive.spellName ? findSpell(directive.spellName) : undefined;
   return spell ? (spell.combat?.actionCostOverride ?? actionCostFromCastingTime(spell.castingTime) ?? 'action') : 'action';
 }
@@ -127,6 +128,26 @@ async function executeDirective(
     });
     return;
   }
+  if (directive.kind === 'useFeature') {
+    // Favored Enemy is a Hunter's Mark cast (combat.ts spends the free use instead of a slot).
+    if (directive.featureKey === FAVORED_ENEMY_FEATURE) {
+      const spell = findSpell("Hunter's Mark");
+      if (!target || !spell) return;
+      await resolvePlayerSpellAttack(cid, { casterId: actor.id, casterName: actor.name, targetIds: [target.id], spell, slotLevel: 1 });
+      return;
+    }
+    const ability = directive.featureKey ? ABILITY_DEFS[directive.featureKey] : undefined;
+    if (!ability) return;
+    // An ally ability (Lay on Hands, Bardic Inspiration) acts on the directive's target; a pool
+    // ability spends only what the target is missing rather than the whole pool.
+    const ally = ability.target === 'ally' ? target : undefined;
+    if (ability.target === 'ally' && !ally) return;
+    await resolvePlayerAbilityUse(cid, {
+      casterId: actor.id, abilityKey: ability.key, targetId: ally?.id,
+      chosenAmount: ally && ability.amountChoice ? Math.max(1, maxHpOf(ally) - hpOf(ally)) : undefined,
+    });
+    return;
+  }
   if (directive.kind === 'disengage') {
     // Real hook: blocks Opportunity Attacks against the actor for the rest of this turn (checkOpportunityAttacks in runtime.ts), cleared automatically at their next refillResources.
     actor.disengaging = true;
@@ -146,12 +167,26 @@ function reachFt(directive: Directive, character: Character): number {
     const weapon = directive.kind === 'attackWithWeapon' ? weaponFor(character) : offhandAttackFor(character)?.weapon;
     return weapon ? (weapon.extendedRange ?? weapon.range) : -1;
   }
-  if (directive.kind === 'castSpell') {
-    const spell = directive.spellName ? findSpell(directive.spellName) : undefined;
+  if (directive.kind === 'castSpell' || (directive.kind === 'useFeature' && directive.featureKey === FAVORED_ENEMY_FEATURE)) {
+    const spell = findSpell(directive.kind === 'castSpell' ? directive.spellName ?? '' : "Hunter's Mark");
     const ft = spell ? parseRangeFeet(spell.range) : 0;
     return ft > 0 ? ft : Infinity;
   }
   return Infinity;
+}
+
+/**
+ * A "Use Feature" directive only fires with a use left and when it isn't already running — a
+ * second Rage would just burn a use, and a mark already held moves free through "Cast a spell".
+ */
+function featureUsable(cid: string, actor: Participant, character: Character, directive: Directive): boolean {
+  if (directive.featureKey === FAVORED_ENEMY_FEATURE) {
+    const marking = character.conditions?.some(c => c.name === 'Concentrating' && c.concentration?.spellName === "Hunter's Mark");
+    return resourceCurrent(character, FAVORED_ENEMY_FEATURE) > 0 && !marking;
+  }
+  const ability = directive.featureKey ? ABILITY_DEFS[directive.featureKey] : undefined;
+  if (!ability || !combatFeatures(character).some(f => f.key === ability.key)) return false;
+  return resourceCurrent(character, ability.resourceKey) > 0 && !getStateEngine(cid).hasHookFromSource(actor.id, ability.label);
 }
 
 /**
@@ -178,7 +213,7 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
   const hasResource = (r: Resource): boolean => r === 'movement' ? movementFt > 0 : actor.hasResource(r);
 
   for (let i = 0; i < SAFETY_MAX_ITERATIONS; i++) {
-    if (!fightOf(cid, actor.id)) return;
+    if (!fightOf(cid, actor.id) || actor.isDown()) return;
     if (!(['action', 'bonusAction', 'reaction', 'movement'] as const).some(hasResource)) return;
     // Re-read every pass — the last directive may have changed HP (potion), slots (spell) or inventory (ammo, item used up).
     character = (await getCharacter(cid, actor.id)) ?? character;
@@ -192,6 +227,7 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
     const eligible = candidates.filter(c => {
       // Reaction-cast spells are offered mid-resolution by ReactionOfferHook, never initiated on the actor's own turn.
       if (struck.has(c.directive) || c.resource === 'reaction' || !hasResource(c.resource)) return false;
+      if (c.directive.kind === 'useFeature' && !featureUsable(cid, actor, character, c.directive)) return false;
       const reach = reachFt(c.directive, character);
       if (reach < 0) return false; // off-hand directive with nothing in the off hand to swing
       if (reach === Infinity) return true;

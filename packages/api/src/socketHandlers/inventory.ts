@@ -109,6 +109,8 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
           updates.offHand = itemId;
         } else {
           updates[slot] = itemId;
+          // One item can't be in both hands — dragging it across moves it, unless it's a stack of two or more.
+          if (isHandSlot && char.equipment?.[otherHand] === itemId && item.quantity < 2) updates[otherHand] = undefined;
         }
       } else {
         updates[slot] = undefined;

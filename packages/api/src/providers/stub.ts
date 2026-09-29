@@ -6,13 +6,14 @@ import type { ChatMessage } from './claude.ts';
 // reply exposes what the caller fed it, so routing/context bugs are visible in the output itself.
 export const LLM_STUB = process.env.LLM_STUB === '1';
 
-const SPEAKER_RE = /^\[([^\]]+)\]:/gm;
+// Player lines reach the model as <player name="...">...</player> (buildChatMessages).
+const SPEAKER_RE = /<player name="([^"]+)">/g;
 
 /** DM turn: names every speaker in the context it was given (per-track DM context is checkable),
  * notes whether the "Elsewhere" block reached it, and starts a fight when the last line says "attack!". */
 function stubChat(system: string, messages: ChatMessage[]): string {
   const userText = messages.filter(m => m.role === 'user').map(m => m.content).join('\n');
-  const heard = [...new Set([...userText.matchAll(SPEAKER_RE)].map(m => m[1]!).filter(s => s !== 'Roll Result'))];
+  const heard = [...new Set([...userText.matchAll(SPEAKER_RE)].map(m => m[1]!))];
   const last = messages.at(-1)?.content.split('\n').at(-1) ?? '';
   const elsewhere = system.includes('Elsewhere — the party is split') ? ' elsewhere:yes' : '';
   // Reports the other groups' transcripts it was handed (the world connector), so a test can prove

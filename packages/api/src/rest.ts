@@ -61,6 +61,23 @@ export function applyShortRest(char: Character, hitDiceSpent: number): RestOutco
   return { hpGained, currentHp, maxHp, spellSlotsUsed, pactSlotsUsed: 0, hitDiceUsed: (char.hitDiceUsed ?? 0) + spend, resourceUses };
 }
 
+/** Target an offline party member's Short Rest aims for, as a fraction of max HP. */
+const OFFLINE_REST_TARGET = 0.9;
+
+/**
+ * Hit Dice an offline party member spends on a Short Rest: the fewest that, at the die's average
+ * roll plus Con, bring them to at least 90% of max HP — capped by the dice they have left.
+ * (d12, Con +0, 2/20 HP: 18 wanted, 6.5 a die, so 3 dice.)
+ */
+export function offlineHitDiceToSpend(char: Character): number {
+  const maxHp = calcMaxHp(char);
+  const missing = Math.ceil(maxHp * OFFLINE_REST_TARGET) - (char.currentHp ?? maxHp);
+  if (missing <= 0) return 0;
+  const perDie = Math.max(1, (HIT_DICE[char.class] ?? 8) / 2 + 0.5 + statMod(char.stats.con));
+  const remaining = Math.max(0, (char.level ?? 1) - (char.hitDiceUsed ?? 0));
+  return Math.min(remaining, Math.ceil(missing / perDie));
+}
+
 /** Arcane Recovery's pick: highest spent slot that still fits the remaining level budget first, 5th level at most. Returns the next used-counts. */
 export function arcaneRecovery(spellSlotsUsed: number[], budget: number): number[] {
   const used = [...spellSlotsUsed];

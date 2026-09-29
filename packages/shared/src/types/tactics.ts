@@ -11,6 +11,10 @@ export type TacticCondition =
   | { kind: "hpBelowPct"; unit: "percent" | "hp"; amount: number }
   | { kind: "statusPresent"; status: Condition }
   | { kind: "inRange"; ft: number }
+  /** Target holds the "Concentrating" condition — on `spellName`, or on anything when "any". */
+  | { kind: "concentrating"; spellName: string | "any" }
+  /** Target has an ACTIVATABLE_FEATURES buff live (Rage, Innate Sorcery, ...) — `featureKey` or any of them. */
+  | { kind: "featureActive"; featureKey: string | "any" }
   | { kind: "always" };
 
 /** Which participant a "target" directive (or a "move" directive referencing one) resolves to — see combat/tactics/conditionEvaluator.ts's resolveTarget. */
@@ -29,7 +33,7 @@ export interface TargetRef {
  * its immediately preceding sibling moves toward/away from whatever that target resolves to,
  * instead of the default nearest enemy.
  */
-export type DirectiveKind = "move" | "attackWithWeapon" | "attackWithOffhand" | "castSpell" | "target" | "dash" | "disengage" | "dodge" | "useConsumable";
+export type DirectiveKind = "move" | "attackWithWeapon" | "attackWithOffhand" | "castSpell" | "useFeature" | "target" | "dash" | "disengage" | "dodge" | "useConsumable";
 
 /** A leaf action — fires when every enclosing Group's gate (see Group) currently holds. */
 export interface Directive {
@@ -44,6 +48,8 @@ export interface Directive {
   target?: TargetRef;
   /** Only set (and only meaningful) when kind === "useConsumable" — an id into the character's own inventory. */
   itemId?: string;
+  /** Only set (and only meaningful) when kind === "useFeature" — a CombatFeature key (Rage, Favored Enemy, ...), see combatFeatures. */
+  featureKey?: string;
 }
 
 /**

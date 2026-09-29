@@ -6,7 +6,7 @@ import { statMod } from "./character.ts";
 import type { CreatureSize, RollModeSource } from "./combat.ts";
 import { CREATURE_SIZES } from "./combat.ts";
 
-export type UnarmedMode = "damage" | "grapple" | "shovePush" | "shoveProne";
+export type UnarmedMode = "damage" | "grapple" | "shovePush";
 
 /** 2024 PHB species sizes — Halflings and Gnomes are Small, everyone else Medium (Human/Tiefling/Aasimar may pick Small, not tracked). */
 export function characterSize(character: Pick<Character, "species">): CreatureSize {

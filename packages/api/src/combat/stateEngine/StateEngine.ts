@@ -79,6 +79,11 @@ export class StateEngine {
     }
   }
 
+  /** A participant's hooks from one source — what unregisterBySource is about to drop. */
+  hooksFrom(ownerId: string, source: string): Hook[] {
+    return [...this.hooks.values()].flat().filter(h => h.ownerId === ownerId && h.source === source);
+  }
+
   has(id: string): boolean {
     for (const list of this.hooks.values()) {
       if (list.some(h => h.id === id)) return true;
@@ -95,6 +100,14 @@ export class StateEngine {
   hasHookOwnedBy(ownerId: string, kind: string): boolean {
     for (const list of this.hooks.values()) {
       if (list.some(h => h.ownerId === ownerId && h.kind === kind)) return true;
+    }
+    return false;
+  }
+
+  /** True if ownerId has any hook from `source` (a spell or ability label) — "already raging". */
+  hasHookFromSource(ownerId: string, source: string): boolean {
+    for (const list of this.hooks.values()) {
+      if (list.some(h => h.ownerId === ownerId && h.source === source)) return true;
     }
     return false;
   }

@@ -91,7 +91,7 @@ configRouter.post('/test-chain', async (req, res) => {
   const config = await getConfig();
   const results = await Promise.all(chain.map(async node => {
     try {
-      const apiKey = getTierApiKey(config.apiKeys, node.provider);
+      const apiKey = getTierApiKey(config.apiKeys, node);
       if (!apiKey) return 'fail' as const;
       const ok = await buildAdapter(node, apiKey).validateKey();
       return ok ? 'ok' as const : 'fail' as const;

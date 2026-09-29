@@ -138,6 +138,8 @@ export async function runEnemyAI(cid: string, actor: Participant): Promise<void>
     ? await walkParticipant(cid, actor, epos, plan.movement === 'retreat' ? 'retreat' : 'approach', targetPos, maxFt, rangeFt, creature.conditions)
     : epos;
   if (encounter.ended) return;
+  // Cut down mid-walk (an Opportunity Attack, a trap) — nothing ends a creature's turn for it.
+  if (actor.isDown()) return advanceTurn(cid, encounter);
 
   const finalDistFt = targetPos ? Math.max(Math.abs(targetPos.gx - gx), Math.abs(targetPos.gy - gy)) * 5 : 0;
 
@@ -187,6 +189,8 @@ export async function runPlayerTactics(cid: string, actor: Participant): Promise
   const tacticalCtx: TacticalContext = { cid, actor, positions, allParticipants: encounter.turnOrder, round };
 
   await runManoeuvres(cid, actor, char, tacticalCtx);
+  // Dropped mid-turn (an Opportunity Attack on the walk) — applyDamageToPlayer already ended the turn.
+  if (actor.isDown()) return;
 
   await delay(600);
   advanceTurn(cid, encounter);
@@ -340,7 +344,7 @@ export async function resolveCreatureAttack(
   {
     const flavour = await generateCombatFlavour(atkResult, cfgAdapter);
     if (flavour) {
-      const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now(), voiceAs: 'combatVoice' as const };
+      const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
       void postChat(cid, msg, [actor.id]);
     }
   }

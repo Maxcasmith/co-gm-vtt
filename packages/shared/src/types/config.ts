@@ -1,4 +1,4 @@
-export type StoryProvider = "claude" | "openai" | "deepseek" | "kimi" | "qwen";
+export type StoryProvider = "claude" | "openai" | "deepseek" | "kimi" | "qwen" | "custom";
 
 export type ReasoningEffort = "low" | "medium" | "high" | "maximum";
 
@@ -7,6 +7,10 @@ export interface ModelTier {
   model: string;
   effort?: ReasoningEffort;
   timeoutSeconds?: number; // undefined/empty = no timeout
+  /** provider: "custom" only — an OpenAI-compatible server, POST `baseUrl + /chat/completions`. */
+  baseUrl?: string;
+  /** provider: "custom" only — sent as `Authorization: Bearer <apiKey>`. */
+  apiKey?: string;
 }
 
 export type TextFeature =

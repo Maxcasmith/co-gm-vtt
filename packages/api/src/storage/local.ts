@@ -1,4 +1,5 @@
-import { readFile, writeFile, mkdir, readdir, rm, cp } from 'fs/promises';
+import { readFile, writeFile, mkdir, readdir, rm, cp, rename } from 'fs/promises';
+import { randomUUID } from 'crypto';
 import { existsSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -8,6 +9,8 @@ const __dir = path.dirname(fileURLToPath(import.meta.url));
 // Same physical directory the old flat storage.ts always used — keeps existing on-disk data
 // valid with zero migration when STORAGE_TEXT_BACKEND/STORAGE_MEDIA_BACKEND are left at `local`.
 export const STORAGE_ROOT = path.resolve(__dir, '../../storage');
+
+const TMP_SUFFIX = '.tmp';
 
 function sharedOps() {
   return {
@@ -20,7 +23,8 @@ function sharedOps() {
     async list(prefix: string): Promise<string[]> {
       const dir = path.join(STORAGE_ROOT, prefix);
       if (!existsSync(dir)) return [];
-      return readdir(dir);
+      // A write in flight is a .tmp sibling (see put) — never a real entry.
+      return (await readdir(dir)).filter(name => !name.endsWith(TMP_SUFFIX));
     },
     async copyPrefix(srcPrefix: string, dstPrefix: string): Promise<void> {
       const srcPath = path.join(STORAGE_ROOT, srcPrefix);
@@ -41,10 +45,21 @@ export const localTextStore: TextStore = {
     try { return await readFile(path.join(STORAGE_ROOT, key), 'utf-8'); }
     catch { return null; }
   },
+  // Write-then-rename: a reader never sees a half-written file (getCharacter once parsed one
+  // mid-combat — "Unexpected end of JSON input"). rename is atomic within a directory.
   async put(key: string, content: string): Promise<void> {
     const full = path.join(STORAGE_ROOT, key);
     await mkdir(path.dirname(full), { recursive: true });
-    await writeFile(full, content, 'utf-8');
+    const tmp = `${full}.${randomUUID()}${TMP_SUFFIX}`;
+    try {
+      await writeFile(tmp, content, 'utf-8');
+      await rename(tmp, full);
+    } catch (err) {
+      // The folder was deleted mid-write (a campaign deleted while a fire-and-forget chat post was
+      // in flight) — there's nothing left to write into. Anything else is a real failure.
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT' && !existsSync(path.dirname(full))) return;
+      throw err;
+    }
   },
 };
 

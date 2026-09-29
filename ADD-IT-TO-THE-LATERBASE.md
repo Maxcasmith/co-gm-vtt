@@ -48,6 +48,11 @@ latency/cost creeping up on campaigns with several long-lived recurring NPCs in 
 - 2026-09-15 — slice removed, tradeoff accepted, this entry created. No compaction mechanism exists
   yet. Baseline: largest entity file across all fixture campaigns was 5.3KB
   (`vesper-hollow/entities/npc/widow-salome-fenn.md`).
+- 2026-09-29 — `[[SCENE_STATE]]`/`[[NPC_STATE]]` added: each writes a `## Current State` section
+  that is *replaced* on every change (`effects.ts` `withCurrentState`), so it adds one short
+  paragraph per entity rather than growing. Largest files now: 7.4KB
+  (`vesper-hollow/entities/character/dalia.md`), 6.0KB (`sooted-swan.md`), 5.3KB
+  (`the-hollowed-parish-of-wrenmarch/entities/npc/widow-marjorie-fell.md`). Still well under the trigger.
 
 ---
 
@@ -535,6 +540,11 @@ visibly broke a game.
 
 **Progress log:**
 - 2026-09-28 — entry created with the character-auth migration.
+- 2026-09-29 — visibly bit: a Ranger kept Tasha's Hideous Laughter (source "Wizard") after switching
+  class during creation. Fixed client-side (`SpellsTab.tsx` `pruneSpells`, called on every class/
+  background/species/origin-feat change); the server still accepts whatever is sent. `POST /party`
+  now refuses system sender names (System/Combat/Virtual DM) and names with brackets, since the DM
+  tells players from the system by sender name.
 
 ---
 
@@ -603,3 +613,62 @@ flow; LAN transport is out of scope by decision (Max, 2026-09-28).
 
 **Progress log:**
 - 2026-09-28 — entry created with the character-auth migration.
+
+---
+
+### Saved location arenas are reused as-is
+
+**What we accepted:** an open-world fight saves its furnished arena against the scene location
+(`campaigns/<cid>/arenas/<location>.json`, `storage.ts` `saveLocationArena`), and the next fight
+there reopens it (`dungeon/runtime.ts` `openArena`) — skipping the floor-art and furnishing calls.
+The new fight's `terrain` from the encounter call is ignored, so a location's arena never changes
+once saved, and new enemies are dropped at their usual spots without checking props (props are
+decorative and don't block, so it's only visual overlap). One file per location, never pruned.
+
+**Why deferred:** cheap, and it's what was asked for — the same place looks the same. Refreshing or
+blending in the new terrain is guesswork until a real campaign shows a stale arena.
+
+**Trigger to revisit:** a location that changes in play (burned down, flooded) keeps its old arena,
+or enemies noticeably spawn on top of furniture.
+
+**Progress log:**
+- 2026-09-29 — entry created.
+
+---
+
+### Vague coin amounts guess 3; currency buckets never make change
+
+**What we accepted:** when the DM tags coins as an item ("a few silver coins"), `tag-processor.ts`
+`coinPickup` reroutes it to currency, guessing 3 for "a few/some/several" since no number was given.
+And each denomination is its own bucket (`shared` `removeCurrency` clamps at 0): paying 3 copper with
+no copper takes nothing. The prompt now tells the DM to hand over a bigger coin and tag the change
+(`prompts.ts` `CURRENCY_TAG_DOC`), but that's an instruction, not a guarantee.
+
+**Why deferred:** both are backstops for the DM ignoring the prompt. Asking the model for an amount,
+or auto-converting between denominations, is more machinery than one playtest justifies.
+
+**Trigger to revisit:** players noticing coin totals that don't match the story, or a purchase that
+cost nothing because they lacked the exact coin.
+
+**Progress log:**
+- 2026-09-29 — entry created after the Wrenmarch playtest (ale bought with no deduction; silver coins
+  landed as an inventory item).
+
+---
+
+### Quest-chain room triggers are checked on every step
+
+**What we accepted:** `dungeon/runtime.ts` `checkDungeonProximity` used to fire the `enter_room` quest
+trigger only on a room's first visit, so a stage that opened after its room was already seen could
+never resolve (Wrenmarch: Coal Chute seen at 21:10, "escape through the Coal Chute" opened at 21:27).
+It now fires on every move inside a room, which reads `quests.json` once per step.
+
+**Why deferred:** tracking each mover's previous room to fire only on the doorway crossing is more
+state for a small file read.
+
+**Trigger to revisit:** dungeon movement showing up slow in the perf log, or a store backend (S3/NoSQL)
+where each read costs real latency.
+
+**Progress log:**
+- 2026-09-29 — entry created.
+

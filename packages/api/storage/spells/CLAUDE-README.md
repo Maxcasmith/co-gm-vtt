@@ -178,6 +178,20 @@ condition carries a `ConcentrationLink` (spell + target ids). Casting a new conc
 breaks the old one **before** registering new hooks (see combat.ts comments — ordering bug risk).
 Free recast/redirect of a sustained spell (Hunter's Mark, Witch Bolt, Hex) spends no slot —
 `isConcentratingOn` server-side, `isFreeRecast` client-side.
+Concentration outlasts the fight: `endCombat` drops the hooks but not the `Concentrating`
+condition, so a Hunter's Mark carried into the next fight is moved there for free. It ends when
+lost, cancelled, or when the world clock passes `ConcentrationLink.expiresAtSecs` (the spell's
+"up to N" duration, `concentrationSecs`; swept by `expireConcentration` on every clock advance).
+**Breaking concentration ends the whole spell** (`breakConcentration`, 2026-09-29): each linked
+target's hooks from that spell are torn down with `RecurringDamageHook.forceEnd` (clearing the
+conditions they hold: Entangle's Restrained, Tasha's Prone + Incapacitated, Sleep, Cause Fear), and
+every condition the spell applied *without* a hook is cleared from `ConcentrationLink.conditions`.
+Those are recorded at cast by the save branch (Hold Person, Web, Hypnotic Pattern…), and by
+`linkConcentrationCondition` when a concentration smite lands later (Banishing/Shining Smite). A new
+cast path that applies a condition for a concentration spell must link it the same way.
+Condition writes go through `conditionsHolder(...).update(fn)`, which applies `fn` to the conditions
+as they are inside the write lock. Never write back a list read earlier: that brought a broken
+`Concentrating` back to life, and with it a free Hunter's Mark recast.
 
 ### 4.5 Conditions
 

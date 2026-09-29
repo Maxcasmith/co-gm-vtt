@@ -196,3 +196,17 @@ export interface WorldState {
   totalHoursElapsed: number;
   actors: WorldActor[];
 }
+
+/** In-world clock (WorldManifest.worldTimeSecs: seconds since Day 1 midnight) as "Day 2, 8:05 PM". */
+export function formatWorldTime(secs: number, separator = ', '): string {
+  const day = Math.floor(secs / 86400) + 1;
+  const h = Math.floor((secs % 86400) / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  return `Day ${day}${separator}${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** Rough light period for the in-world clock — what generation needs to get windows and grates right. */
+export function timeOfDay(secs: number): 'night' | 'dawn' | 'day' | 'dusk' {
+  const h = Math.floor((secs % 86400) / 3600);
+  return h < 5 || h >= 21 ? 'night' : h < 7 ? 'dawn' : h < 18 ? 'day' : 'dusk';
+}

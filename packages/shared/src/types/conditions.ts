@@ -33,6 +33,12 @@ export type Condition = (typeof CONDITIONS)[number];
 export interface ConcentrationLink {
   spellName: string;
   targetIds: string[];
+  /** World time (worldTimeSecs) the spell's "up to ..." duration runs out — concentration outlasts a
+   * fight and ends here, when lost, or when cancelled. Unset = no timed limit known. */
+  expiresAtSecs?: number | undefined;
+  /** Conditions the spell put on targets directly, not through a hook (Hold Person's Paralyzed,
+   * Web's Restrained) — cleared when concentration breaks, since the spell ends with it. */
+  conditions?: { targetId: string; name: Condition }[] | undefined;
 }
 
 /** A condition currently affecting a character. No duration tracking yet — add/remove is manual. */

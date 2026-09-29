@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { StoryboardQueuePayload } from 'shared';
 import { Button } from './components/Button/Button.tsx';
-import { narrate, stopNarration } from './narration.ts';
+import { hasVoice, holdNarrationFor, narrate, stopNarration } from './narration.ts';
 
 interface Props {
   queue: StoryboardQueuePayload;
@@ -18,6 +18,10 @@ interface Props {
 
 const API = `http://${window.location.hostname}:3001`;
 const SLIDE_DURATION_MS = 16000;
+// With a storyboard voice the slide waits on its caption instead — but never shorter than this,
+// and holds a short beat after the last word before fading.
+const MIN_SLIDE_MS = 4000;
+const CAPTION_TAIL_MS = 1200;
 // Must track the CSS transition-duration on .storyboard-curtain — the curtain's own opacity
 // transition is what's actually playing; this is just how long we wait before calling onDone so
 // the fade-to-black finishes on screen instead of getting cut off by the next view mounting.
@@ -29,7 +33,7 @@ const CURTAIN_FADE_MS = 1000;
 type Phase = 'visible' | 'black';
 
 // Full-screen cold-open slideshow (RE2/RE3-style): plays each character's storyboard in the order
-// the queue arrived in (server already sorted by createdAt), one slide at a time on a fixed timer,
+// the queue arrived in (server already sorted by createdAt), one slide at a time for as long as its caption is read (a fixed timer with no voice),
 // fading to black and back between every slide (and at the very start/end). Auto-advances with no
 // per-slide manual control, per the "toggle it off in settings, otherwise it auto-advances"
 // decision — the Skip button is the one exception, for leaving the whole sequence early.
@@ -47,31 +51,33 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
   const slide = entry?.slides[slideIndex];
   const titleCard = showCard && !done ? entry?.characterName : undefined;
 
-  // Curtain lifts a beat after every slide change (including the very first) rather than on the
-  // same tick — flipping the class immediately can get coalesced with the paint by the browser,
-  // skipping the transition entirely instead of visibly fading in from black.
-  // The caption is read from the same timer, so StrictMode's mount-unmount-mount clears the first
-  // one instead of reading the opening caption twice.
-  useEffect(() => {
-    if (showCard) return;
-    const timer = setTimeout(() => {
-      setPhase('visible');
-      if (slide?.caption) narrate(slide.caption, 'storyboardVoice');
-    }, 50);
-    return () => clearTimeout(timer);
-  }, [charIndex, slideIndex, showCard]);
+  // Latest onDone without re-running the slide effect (and restarting its caption) when the parent re-renders.
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
 
-  // Leaving early (Skip, or closing the view) silences the caption rather than reading on over the game.
-  useEffect(() => () => stopNarration('storyboardVoice'), []);
-
-  // Owns advancing to the next slide. Deliberately does NOT depend on `phase` — it only sets phase,
-  // never reads it, so flipping to 'black' here can't re-trigger this same effect and stack timers.
+  // While the storyboard holds the screen, every other narration (the session recap, say) waits
+  // behind it. Leaving early (Skip, or closing the view) silences the caption rather than reading on.
   useEffect(() => {
-    if (!entry) { onDone(); return; } // nothing to show at all — skip the fade, there's nothing to fade from
-    if (showCard) return;
-    const showTimer = setTimeout(() => {
+    holdNarrationFor('storyboardVoice');
+    return () => { stopNarration('storyboardVoice'); holdNarrationFor(null); };
+  }, []);
+
+  // Owns one slide: lift the curtain, read the caption, then fade out and advance. With a voice the
+  // slide stays up until its caption finishes (never less than MIN_SLIDE_MS, so a failed line doesn't
+  // flash it past); without one it's the fixed timer.
+  // The curtain lifts a beat after the slide change rather than on the same tick — flipping the class
+  // immediately can get coalesced with the paint, skipping the fade-in. The caption is read from the
+  // same timer, so StrictMode's mount-unmount-mount clears the first one instead of reading it twice.
+  useEffect(() => {
+    if (!entry) { onDoneRef.current(); return; } // nothing to show at all — skip the fade, there's nothing to fade from
+    if (showCard || done) return; // done: Skip cancels this slide's pending timers and caption via the cleanup
+    let cancelled = false;
+    const timers: number[] = [];
+    const later = (fn: () => void, ms: number) => { timers.push(window.setTimeout(fn, ms)); };
+    const advance = () => {
+      if (cancelled) return;
       setPhase('black'); // fade out
-      const advanceTimer = setTimeout(() => {
+      later(() => {
         if (slideIndex + 1 < entry.slides.length) {
           setSlideIndex(i => i + 1);
         } else if (charIndex + 1 < queue.entries.length) {
@@ -79,20 +85,25 @@ export default function StoryboardOverlay({ queue, onDone, skippable = true }: P
           setSlideIndex(0);
           setShowCard(!!queue.entries[charIndex + 1]?.characterName);
         } else {
-          setDone(true); // held on black — the fade-in effect above never fires again
+          setDone(true); // held on black — this effect never lifts the curtain again
         }
       }, CURTAIN_FADE_MS);
-      return () => clearTimeout(advanceTimer);
-    }, SLIDE_DURATION_MS);
-    return () => clearTimeout(showTimer);
-  }, [charIndex, slideIndex, entry, queue.entries, onDone, showCard]);
+    };
+    later(() => {
+      setPhase('visible');
+      if (!slide?.caption || !hasVoice('storyboardVoice')) { later(advance, SLIDE_DURATION_MS); return; }
+      const minShown = new Promise<void>(r => later(r, MIN_SLIDE_MS));
+      void Promise.all([narrate(slide.caption, 'storyboardVoice'), minShown]).then(() => later(advance, CAPTION_TAIL_MS));
+    }, 50);
+    return () => { cancelled = true; timers.forEach(clearTimeout); stopNarration('storyboardVoice'); };
+  }, [charIndex, slideIndex, showCard, done]);
 
   // Held on black for the fade's full duration before actually handing off to whatever's next.
   useEffect(() => {
     if (!done) return;
-    const timer = setTimeout(onDone, CURTAIN_FADE_MS);
+    const timer = setTimeout(() => onDoneRef.current(), CURTAIN_FADE_MS);
     return () => clearTimeout(timer);
-  }, [done, onDone]);
+  }, [done]);
 
   if (!entry || !slide) return null;
 

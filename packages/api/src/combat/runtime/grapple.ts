@@ -1,4 +1,4 @@
-import type { ActiveCondition, Character, UnarmedMode } from 'shared';
+import type { Character, UnarmedMode } from 'shared';
 import {
   characterSize, closedDoorCells, grapplerOf, hasFeat, hasFreeHand, resolveForcedMovement, statMod, unarmedSaveAbility, unarmedSaveDc, withinGrappleSize,
 } from 'shared';
@@ -10,7 +10,7 @@ import { applyCondition, clearCondition, conditionsHolder } from './statusEffect
 import { trySpendAction } from '../../socketHandlers/combat.ts';
 
 // 2024 PHB Unarmed Strike: instead of damage, Grapple (target makes a Str/Dex save or is Grappled)
-// or Shove (save or pushed 5 feet / knocked Prone), DC 8 + Str mod + PB. Players grapple
+// or Shove (save or pushed 5 feet), DC 8 + Str mod + PB. Players grapple
 // creatures; creatures don't start grapples yet (see the Laterbase). Grappler-feat bonuses read
 // shared/types/grapple.ts.
 
@@ -43,7 +43,7 @@ async function contestUnarmed(cid: string, char: Character, target: Participant,
   const dc = unarmedSaveDc(char);
   const ability = unarmedSaveAbility(creature.stats);
   const label = mode === 'grapple' ? 'Grapple' : 'Shove';
-  const { saved, breakdown } = await rollSavingThrow(cid, target.id, ability, dc, mode === 'grapple' ? ['Grappled'] : mode === 'shoveProne' ? ['Prone'] : []);
+  const { saved, breakdown } = await rollSavingThrow(cid, target.id, ability, dc, mode === 'grapple' ? ['Grappled'] : []);
   emitCombatRoll(cid, target.id, { actorName: target.name, label: `${ability.toUpperCase()} save vs ${char.name}'s ${label}`, dc, success: saved, breakdown });
   if (saved) {
     void postChat(cid, { text: `${target.name} resists ${char.name}'s ${label}.`, senderName: 'System', timestamp: Date.now() }, [char.id]);
@@ -51,7 +51,6 @@ async function contestUnarmed(cid: string, char: Character, target: Participant,
   }
 
   if (mode === 'grapple') await grapple(cid, target.id, char.id, dc);
-  else if (mode === 'shoveProne') await applyCondition(cid, target.id, 'Prone');
   else {
     const positions = positionsOf(cid, target.id);
     const from = positions[char.name];
@@ -73,8 +72,7 @@ async function grapple(cid: string, targetId: string, grapplerId: string, dc: nu
   await applyCondition(cid, targetId, 'Grappled');
   const holder = await conditionsHolder(cid, targetId);
   if (!holder) return;
-  const conditions: ActiveCondition[] = (holder.conditions ?? []).map(c => (c.name === 'Grappled' ? { ...c, grappledBy: grapplerId, escapeDc: dc } : c));
-  holder.write(conditions);
+  const conditions = await holder.update(current => (current ?? []).map(c => (c.name === 'Grappled' ? { ...c, grappledBy: grapplerId, escapeDc: dc } : c)));
   io.to(campaignRoom(cid)).emit('character:condition:update', { targetId, conditions });
 }
 

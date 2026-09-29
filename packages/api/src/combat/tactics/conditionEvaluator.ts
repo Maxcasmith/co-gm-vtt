@@ -1,4 +1,5 @@
-import type { Character, TacticCondition, TargetRef } from 'shared';
+import { ACTIVATABLE_FEATURES, type Character, type TacticCondition, type TargetRef } from 'shared';
+import { getStateEngine } from '../../state.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { distanceFt, hpOf, livingAllies, livingOpposing, maxHpOf, posOf, tokenKey } from '../ai/planEvaluator.ts';
@@ -73,6 +74,18 @@ export function targetHpPct(target: Participant | undefined): number {
   return max <= 0 ? 0 : (hpOf(target) / max) * 100;
 }
 
+/**
+ * Creature-backed targets (enemies, creature-allies) track conditions on the Creature; players
+ * track them on their Character record instead — but evaluateCondition only ever has the *acting*
+ * character's own record in hand, not an arbitrary player target's. That's fine for the common
+ * case (a "Target: Self" directive resolving target to the actor), but a status/concentration
+ * check on a *different* player (an ally PC) has no live conditions source here and reads as
+ * absent — a real gap, not a silent-wrong: it just never matches rather than crashing.
+ */
+function targetConditions(target: Participant | undefined, character: Character) {
+  return target?.creature?.conditions ?? (target?.id === character.id ? character.conditions : undefined);
+}
+
 /** True when a step's gate is satisfied right now — eligibility only; executionLoop.ts scores every eligible step and executes the winner, so this doesn't decide priority, just "is this legal to consider." */
 export function evaluateCondition(
   condition: TacticCondition, character: Character, target: Participant | undefined, ctx: TacticalContext,
@@ -83,15 +96,18 @@ export function evaluateCondition(
       const value = condition.unit === 'hp' ? (target ? hpOf(target) : Infinity) : targetHpPct(target);
       return value < condition.amount;
     }
-    case 'statusPresent': {
-      // Creature-backed targets (enemies, creature-allies) track conditions on the Creature;
-      // players track them on their Character record instead — but evaluateCondition only ever
-      // has the *acting* character's own record in hand, not an arbitrary player target's. That's
-      // fine for the common case (a "Target: Self" directive resolving target to the actor), but a
-      // status check on a *different* player (an ally PC) has no live conditions source here and
-      // reads as absent — a real gap, not a silent-wrong: it just never matches rather than crashing.
-      const conditions = target?.creature?.conditions ?? (target?.id === character.id ? character.conditions : undefined);
-      return conditions?.some(c => c.name === condition.status) ?? false;
+    case 'statusPresent':
+      return targetConditions(target, character)?.some(c => c.name === condition.status) ?? false;
+    case 'concentrating': {
+      const link = targetConditions(target, character)?.find(c => c.name === 'Concentrating')?.concentration;
+      return !!link && (condition.spellName === 'any' || link.spellName === condition.spellName);
+    }
+    case 'featureActive': {
+      if (!target) return false;
+      const engine = getStateEngine(ctx.cid);
+      // Same "already raging" check the use-ability handler relies on — hooks are sourced by the ability's label.
+      return ACTIVATABLE_FEATURES.some(a =>
+        (condition.featureKey === 'any' || a.key === condition.featureKey) && engine.hasHookFromSource(target.id, a.label));
     }
     case 'inRange': {
       if (!target) return false;

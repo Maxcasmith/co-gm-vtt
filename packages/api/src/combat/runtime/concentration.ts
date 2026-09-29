@@ -1,10 +1,14 @@
-import { } from '../../storage.ts';
+import { concentrationSecs, type Condition } from 'shared';
+import { listCharacters } from '../../storage.ts';
+import { findSpell } from '../../routes/spells.ts';
+import { getWorldTimeSecs } from './environment.ts';
 import { io, campaignRoom, fightOf, toFightOf, getStateEngine } from '../../state.ts';
 import { fmtMod } from '../dice.ts';
 import { removeCondition } from '../conditions/rollModeFor.ts';
 import { rollSavingThrow, emitCombatRoll } from './rolls.ts';
-import { applyCondition, conditionsHolder } from './statusEffects.ts';
+import { applyCondition, clearCondition, conditionsHolder } from './statusEffects.ts';
 import { postChat } from '../../partyGroups.ts';
+import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
 
 /** Ends whatever targetId is concentrating on — tears down its linked hooks. No-op if not concentrating. */
 export async function breakConcentration(cid: string, targetId: string): Promise<void> {
@@ -12,12 +16,20 @@ export async function breakConcentration(cid: string, targetId: string): Promise
   const link = holder?.conditions?.find(c => c.name === 'Concentrating')?.concentration;
   if (!holder || !link) return;
 
+  // The spell ends with its concentration: every condition its hooks put on a target (Entangle's
+  // Restrained, Tasha's Prone + Incapacitated, Sleep, Cause Fear) goes with them. unregisterBySource
+  // alone just deleted the hooks and left those conditions on with nothing left to end them.
   const engine = getStateEngine(cid);
-  for (const ownerId of link.targetIds) engine.unregisterBySource(ownerId, link.spellName);
-  const conditions = removeCondition(holder.conditions, 'Concentrating');
-  holder.write(conditions);
+  for (const ownerId of link.targetIds) {
+    for (const hook of engine.hooksFrom(ownerId, link.spellName)) {
+      if (hook instanceof RecurringDamageHook) await hook.forceEnd(engine);
+    }
+    engine.unregisterBySource(ownerId, link.spellName);
+  }
+  for (const { targetId: heldId, name } of link.conditions ?? []) await clearCondition(cid, heldId, name);
+  const conditions = await holder.update(c => removeCondition(c, 'Concentrating'));
   // Unlike setCondition's other callers (applyCondition/removeConditionByName), this wrote
-  // directly via holder.write and skipped the broadcast — the client's own copy of `conditions`
+  // directly via the holder and skipped the broadcast — the client's own copy of `conditions`
   // (character.conditions, what the Spells tab's free-recast check reads) never found out
   // concentration ended, so a caster who wanted to redirect Hex/Hunter's Mark to a new target for
   // free (RAW: no slot spent while already concentrating) saw the Cast button disabled once their
@@ -50,16 +62,36 @@ export async function isConcentratingOn(cid: string, casterId: string, spellName
  */
 export async function startConcentrating(
   cid: string, casterId: string, spellName: string, hookedTargetIds: string[],
+  linkedConditions: { targetId: string; name: Condition }[] = [],
 ): Promise<void> {
   await breakConcentration(cid, casterId);
   const holder = await conditionsHolder(cid, casterId);
   if (!holder) return;
-  const withoutOld = removeCondition(holder.conditions, 'Concentrating');
-  const conditions = [...withoutOld, { name: 'Concentrating' as const, concentration: { spellName, targetIds: hookedTargetIds } }];
-  holder.write(conditions);
+  // Concentration isn't a per-fight thing: it outlasts the encounter until lost, cancelled, or the
+  // spell's duration runs out on the world clock (expireConcentration).
+  const secs = (() => { const spell = findSpell(spellName); return spell && concentrationSecs(spell); })();
+  const expiresAtSecs = secs ? await getWorldTimeSecs(cid) + secs : undefined;
+  const conditions = await holder.update(c => [...removeCondition(c, 'Concentrating'), { name: 'Concentrating' as const, concentration: { spellName, targetIds: hookedTargetIds, ...(expiresAtSecs ? { expiresAtSecs } : {}), ...(linkedConditions.length ? { conditions: linkedConditions } : {}) } }]);
   console.log(`[concentration] ${holder.label} begins concentrating on ${spellName}`);
   io.to(campaignRoom(cid)).emit('character:condition:update', { targetId: casterId, conditions });
   toFightOf(cid, casterId).emit('combat:concentration', { targetId: casterId, targetName: holder.label, spellName });
+}
+
+/** Records a condition casterId's concentration spell just applied without a hook — a bundled
+ * smite landing after concentration already started (Banishing Smite) — so breaking it clears it. */
+export async function linkConcentrationCondition(cid: string, casterId: string, spellName: string, targetId: string, name: Condition): Promise<void> {
+  const holder = await conditionsHolder(cid, casterId);
+  await holder?.update(current => (current ?? []).map(c => c.name === 'Concentrating' && c.concentration?.spellName === spellName
+    ? { ...c, concentration: { ...c.concentration, conditions: [...(c.concentration.conditions ?? []), { targetId, name }] } }
+    : c));
+}
+
+/** Ends every character's concentration whose duration has run out — called whenever the world clock advances. */
+export async function expireConcentration(cid: string, nowSecs: number): Promise<void> {
+  for (const c of await listCharacters(cid)) {
+    const expiresAt = c.conditions?.find(x => x.name === 'Concentrating')?.concentration?.expiresAtSecs;
+    if (expiresAt !== undefined && expiresAt <= nowSecs) await breakConcentration(cid, c.id);
+  }
 }
 
 const CONCENTRATION_MIN_DC = 10;

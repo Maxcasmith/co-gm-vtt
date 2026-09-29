@@ -12,6 +12,8 @@ export type TagEffect =
   | { type: 'combat_init'; combatants: string[] }
   | { type: 'scene_build'; locationName: string; detail: string }
   | { type: 'npc_build'; npcName: string; detail: string }
+  | { type: 'scene_state'; locationName: string; state: string }
+  | { type: 'npc_state'; npcName: string; state: string }
   | { type: 'dungeon_gen'; name: string; dungeonType: string; reopen?: boolean }
   | { type: 'dungeon_exit' }
   | { type: 'door_unlock'; characterName: string }
@@ -75,6 +77,23 @@ const TEMPLATES: Record<string, string> = {
   "quantity": 1
 }`,
 };
+
+const COIN_DENOMS: Record<string, CurrencyDenomination> = {
+  platinum: 'platinum', gold: 'gold', electrum: 'electrum', silver: 'silver', bronze: 'bronze', copper: 'bronze',
+};
+const COIN_RE = /^(?:(\d+)|(an?|one)|a few|a couple(?: of)?|some|several|a handful of|a small pile of|a pouch of)?\s*(platinum|gold|electrum|silver|bronze|copper)\s+(?:coins?|pieces?)$/i;
+
+/** An item-tag name that is really coinage ("a few silver coins", "12 gold pieces") → the currency
+ * it should have been, else null. Anything else — "a gold ring", "silver coin purse" — stays an item. */
+export function coinPickup(name: string): { denom: CurrencyDenomination; amount: number } | null {
+  const m = name.trim().match(COIN_RE);
+  if (!m) return null;
+  const denom = COIN_DENOMS[m[3]!.toLowerCase()]!;
+  // ponytail: vague quantities ("a few", "some") guess 3 — the DM gave no number. Ask the model
+  // for one if players notice the amounts feel off.
+  const amount = m[1] ? parseInt(m[1], 10) : m[2] ? 1 : 3;
+  return amount > 0 ? { denom, amount } : null;
+}
 
 async function structureItems(
   tagType: string,
@@ -183,6 +202,14 @@ export async function processVdmResponse(
 
   const NPC_BUILD_RE = /\[\[NPC_BUILD:([^:[\]]+):([^\]]+)\]\]/g;
   const npcBuildMatches = [...text.matchAll(NPC_BUILD_RE)];
+
+  // Live state — who's here, lights, where an NPC is now. Replaces the entity's ## Current State.
+  for (const [, kind, name, state] of text.matchAll(/\[\[(SCENE|NPC)_STATE:([^:[\]]+):([^\]]+)\]\]/g)) {
+    console.log(`[tag] ${kind}_STATE: ${name!.trim()}`);
+    effects.push(kind === 'SCENE'
+      ? { type: 'scene_state', locationName: name!.trim(), state: state!.trim() }
+      : { type: 'npc_state', npcName: name!.trim(), state: state!.trim() });
+  }
 
   const SPEAKING_AS_RE = /\[\[SPEAKING_AS:([^\]]+)\]\]/;
   const speakingAsMatch = text.match(SPEAKING_AS_RE);
@@ -374,7 +401,17 @@ export async function processVdmResponse(
       const player = match[2];
       const rawItems = match[3];
       if (!tagType || !player || !rawItems || !TEMPLATES[tagType]) return;
-      const itemNames = rawItems.split(',').map(s => s.trim()).filter(Boolean);
+      const allNames = rawItems.split(',').map(s => s.trim()).filter(Boolean);
+      // The prompt says coins are never an item tag; the model sometimes tags them anyway
+      // ("a few silver coins" became a Silver Coins inventory item). Route those to currency.
+      const itemNames = allNames.filter(name => {
+        const coins = coinPickup(name);
+        if (!coins) return true;
+        console.warn(`[tag] ${tagType} "${name}" is coinage — rerouted to CURRENCY_ADD ${coins.amount} ${coins.denom}`);
+        effects.push({ type: 'currency_add', player: player.trim(), ...coins });
+        return false;
+      });
+      if (!itemNames.length) return;
       console.log(`[tag] ${tagType} for ${player}: ${itemNames.join(', ')}`);
       const items = await structureItems(tagType, itemNames, adapter);
       if (items.length) effects.push({ type: 'inventory_add', player: player.trim(), items });

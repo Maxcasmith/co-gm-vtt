@@ -6,12 +6,13 @@ import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { buildRecapPrompt, buildDungeonRecapPrompt } from './session-processor/prompts.ts';
 import { processSession, getDMResponse, getDungeonNarrationResponse } from './session-processor/index.ts';
 import { describeDungeonState, describeDungeonGroundTruth, describeCombatLocation } from './dungeon/index.ts';
-import { processVdmResponse, repairMissedPickup } from './tag-processor.ts';
+import { processVdmResponse, repairMissedPickup, type TagEffect } from './tag-processor.ts';
 import { logError } from './logger.ts';
 import { io, campaignRoom, activeSessions, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, type Audience } from './state.ts';
 import { batchWindow } from './utils/batchWindow.ts';
 import { endCombat } from './combat/runtime/lifecycle.ts';
 import { applyEffects } from './effects.ts';
+import { lockedDoorNear } from './dungeon/runtime.ts';
 import { dungeonEvents } from './dungeon/events.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, type ChatAudience } from './partyGroups.ts';
 
@@ -212,6 +213,16 @@ export function stripRepeatedSentences(newText: string, recentDmText: string): s
   return result.length ? result : newText;
 }
 
+// A dungeon narrator reply is one short paragraph. Anything after its first line break has only
+// ever been the floor plan pasted back (room descriptions, dressing lines) — drop it, keeping any
+// tags it carried so their effects still show as applied in the stored text.
+export function dropPastedBlock(text: string): string {
+  const [first, ...rest] = text.trim().split(/\n+/);
+  if (!rest.length) return text;
+  const tags = rest.join(' ').match(/\[\[[^\]]+\]\]/g) ?? [];
+  return [first!.trim(), ...tags].join(' ');
+}
+
 const CHECK_ASK_RE = /\b(check|roll)\b/i;
 
 // A player who names a skill and asks to check/roll it should always get a [[REQUEST_CHECK]]
@@ -236,6 +247,26 @@ export function detectMissedSkillCheck(recentLog: ChatPayload[], existing: Check
     found.push({ player: m.senderName, skill, type: 'check' });
   }
   return found;
+}
+
+// The dungeon prompt says a Lockpick attempt on a floor-plan door is [[ITEM_USED]], never a
+// REQUEST_CHECK — but the model sometimes asks for Sleight of Hand anyway, and a plain check result
+// can't open a map door (Wrenmarch cellar: rolled 16 vs DC 16, narrated open, door stayed locked).
+// Any such check from a player with a Lockpick next to a locked door becomes the real lockpick path.
+const LOCKPICK_SKILL_RE = /sleight of hand|thieves|dexterity/i;
+export function lockpickChecksToItemUse(
+  checkRequests: CheckRequest[],
+  narration: string,
+  canPick: (player: string) => boolean,
+): { checkRequests: CheckRequest[]; lockpickers: string[] } {
+  if (!/\block|\bpick/i.test(narration)) return { checkRequests, lockpickers: [] };
+  const lockpickers: string[] = [];
+  const kept = checkRequests.filter(c => {
+    if (c.type !== 'check' || !LOCKPICK_SKILL_RE.test(c.skill) || !canPick(c.player)) return true;
+    lockpickers.push(c.player);
+    return false;
+  });
+  return { checkRequests: kept, lockpickers };
 }
 
 /** `audience` — who the DM is answering (see ChatAudience): while the party is split, only their
@@ -312,15 +343,33 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
 
       const rawResponse = response.replace(/\[COMBAT END\]/g, '').trim();
       const config = await getConfig();
-      const { effects, speakingAs, checkRequests } = hasFeatureProvider(config, 'tagEffectProcessing')
+      const processed = hasFeatureProvider(config, 'tagEffectProcessing')
         ? await processVdmResponse(rawResponse, getFeatureProvider(config, 'tagEffectProcessing'))
-        : { effects: [], speakingAs: undefined, checkRequests: [] };
+        : { effects: [] as TagEffect[], speakingAs: undefined, checkRequests: [] as CheckRequest[] };
+      const { effects, speakingAs } = processed;
+      let { checkRequests } = processed;
+      if (dungeon) {
+        const chars = await listCharacters(cid);
+        const canPick = (player: string) => lockedDoorNear(cid, player) &&
+          !!chars.find(c => c.name === player)?.inventory?.some(i => i.name.toLowerCase() === 'lockpick' && (i.quantity ?? 1) > 0);
+        const converted = lockpickChecksToItemUse(checkRequests, stripDmTags(rawResponse), canPick);
+        checkRequests = converted.checkRequests;
+        for (const player of converted.lockpickers) {
+          if (effects.some(e => e.type === 'item_used' && e.characterName === player)) continue;
+          console.warn(`[dm] cid=${cid} asked ${player} for a lockpicking check instead of ITEM_USED — rerouted to the Lockpick`);
+          effects.push({ type: 'item_used', characterName: player, itemName: 'Lockpick' });
+        }
+      }
 
       const recentLog = await readChatContext(cid, audience);
       const recentDmText = recentLog.slice(-12).filter(m => m.senderName === 'Virtual DM' || m.senderName.endsWith('(Virtual DM)')).map(m => m.text).join(' ');
       // Stored and sent with its tags intact (the client strips them for display) — cleanResponse is
       // only for the prose heuristics below.
-      const taggedResponse = stripRepeatedSentences(rawResponse, recentDmText);
+      // Inside a dungeon the room texts count as already said: the narrator has every room's
+      // description in its floor plan and has pasted them back, unentered rooms included (Wrenmarch [100]).
+      const roomText = dungeon ? dungeon.rooms.flatMap(r => [r.description ?? '', ...(r.dressing ?? [])]).join(' ') : '';
+      const deduped = stripRepeatedSentences(rawResponse, `${recentDmText} ${roomText}`);
+      const taggedResponse = dungeon ? dropPastedBlock(deduped) : deduped;
       const cleanResponse = stripDmTags(taggedResponse);
 
       await applyEffects(cid, effects, audience);

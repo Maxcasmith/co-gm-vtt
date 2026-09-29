@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { BreathShape, Character, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
-import { actionCostFromCastingTime, hasFreeHand, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, ownsAbility } from 'shared';
+import { actionCostFromCastingTime, castableSlotLevels, hasFreeHand, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, ownsAbility } from 'shared';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
@@ -87,8 +87,6 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const [amountModal, setAmountModal] = useState<{ key: string; amount: number; cure: boolean } | null>(null);
   // Dragonborn Breath Weapon's cone-or-line pick, asked before targeting starts.
   const [breathModal, setBreathModal] = useState(false);
-  // Unarmed Strike's Grapple/Shove picker (2024 PHB) — picks the option, then targets like an attack.
-  const [unarmedModal, setUnarmedModal] = useState(false);
   const [pactModal, setPactModal] = useState(false);
   const [inspirationArmed, setInspirationArmed] = useState(false);
   // Origin feat Healer — which ally (or self) to tend with a Healer's Kit charge.
@@ -106,10 +104,13 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   // Favored Enemy grants Hunter's Mark automatically — "prepared... doesn't count against your
   // prepared spells" (srd.ts) — so it's never in character.spells; gate on the class feature only.
   const favoredEnemyRanger = resourceMax(character, 'favoredEnemy') > 0;
-  // Whether THIS character is currently concentrating on their own Hunter's Mark — redirecting an
-  // active mark to a new target is a free recast (see combat.ts), so the button reads "More
-  // Favored Enemy" rather than implying it'll spend another of the limited uses below.
-  const [huntersMarkActive, setHuntersMarkActive] = useState(false);
+  // Whether THIS character is concentrating on a spell — read off its Concentrating condition, which
+  // outlasts a fight (concentration.ts), so a mark carried into the next fight still redirects free.
+  const concentratingOn = (spellName: string) =>
+    character.conditions?.some(c => c.name === 'Concentrating' && c.concentration?.spellName === spellName) ?? false;
+  // Redirecting an active mark to a new target is a free recast (see combat.ts), so the button reads
+  // "Move Hunter's Mark" rather than implying it'll spend another of the limited uses below.
+  const huntersMarkActive = concentratingOn("Hunter's Mark");
 
   const learnedNames = character.spells ?? [];
   useEffect(() => {
@@ -128,11 +129,6 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [learnedNames.join(','), favoredEnemyRanger]);
 
-  useEffect(() => on('vtt:combat:concentration', ({ targetId, targetName, spellName }) => {
-    if (targetId !== character.id && targetName !== character.name) return;
-    setHuntersMarkActive(spellName === "Hunter's Mark");
-  }), [character.id, character.name]);
-
   // When combat ends, clear storage and reset
   useEffect(() => {
     if (!combatActive) {
@@ -142,7 +138,6 @@ export default function CombatDock({ character, combatActive, movementRemaining,
       setIsMyTurn(false);
       setInspirationArmed(false);
       setHealerPicker(false);
-      setHuntersMarkActive(false);
       setSpellModal(null);
     }
   }, [combatActive, character.id]);
@@ -245,9 +240,16 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const huntersMarkCost = huntersMark ? (actionCostFromCastingTime(huntersMark.castingTime) ?? 'action') : undefined;
   // Which resource pool the current targeting flow is about to spend — pulses that resource's
   // pips the same way the actionType pip already pulses (see the PIPS.map data-active check).
+  // 2024 PHB Favored Enemy: a free Hunter's Mark while uses last, then it costs a slot like any spell.
+  const favoredEnemyLeft = resourceCurrent(character, 'favoredEnemy') > 0;
+  const huntersMarkFree = huntersMarkActive || favoredEnemyLeft;
+  const huntersMarkUnusable = !huntersMarkFree && castableSlotLevels(character, 1).length === 0;
+  const targetingHuntersMark = targeting?.kind === 'spell' && !!huntersMark && targeting.spell.name === huntersMark.name;
+  // A redirect (already concentrating) or a free Favored Enemy cast spends no slot — don't pulse the slot pips for it.
+  const castSpendsSlot = targeting?.kind === 'spell' && !concentratingOn(targeting.spell.name) && !(targetingHuntersMark && favoredEnemyLeft);
   const activeResourceKey = targeting?.kind === 'ability'
     ? ABILITY_DEFS[targeting.abilityKey]?.resourceKey
-    : targeting?.kind === 'spell' && huntersMark && targeting.spell.name === huntersMark.name ? 'favoredEnemy'
+    : targetingHuntersMark && !huntersMarkActive && favoredEnemyLeft ? 'favoredEnemy'
     : targeting?.kind === 'spell' && targeting.spell.name === 'Breath Weapon' ? 'breathWeapon'
     : undefined;
 
@@ -257,8 +259,8 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     dispatch('vtt:targeting:start', { kind: 'weapon', weapon, actionType: 'action', ...(inspirationArmed ? { useInspiration: true } : {}) });
   }
 
+  // Unarmed Strike's Grapple/Shove options (2024 PHB) — targets like an attack, the target saves instead.
   function handleUnarmedMode(unarmedMode: UnarmedMode) {
-    setUnarmedModal(false);
     if (actionsDisabled || !resources.action) return;
     dispatch('vtt:sheet:closed', {});
     dispatch('vtt:targeting:start', { kind: 'weapon', weapon: unarmedStrikeFor(character), actionType: 'action', unarmedMode });
@@ -395,12 +397,11 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     setHealerPicker(false);
   }
 
-  // No resourceCurrent('favoredEnemy') <= 0 gate here — unlike an ABILITY_DEFS pool, running out
-  // of free Favored Enemy casts doesn't block Hunter's Mark, it just spends a spell slot instead
-  // (see combat.ts's fall-through to trySpendSpellSlot).
+  // Out of free Favored Enemy casts, Hunter's Mark still casts with a spell slot (2024 PHB — it's
+  // always prepared; combat.ts falls through to trySpendSpellCast). Blocked only with neither.
   function handleCastHuntersMark() {
     if (!huntersMark || !huntersMarkCost) return;
-    if (actionsDisabled || !resources[huntersMarkCost]) return;
+    if (actionsDisabled || !resources[huntersMarkCost] || huntersMarkUnusable) return;
     dispatch('vtt:sheet:closed', {});
     dispatch('vtt:targeting:start', { kind: 'spell', spell: huntersMark, casterId: character.id, actionType: huntersMarkCost, casterLevel: character.level });
   }
@@ -511,7 +512,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
             shape="square"
             max={max}
             current={slotsLeft.slots[i] ?? 0}
-            active={targeting?.kind === 'spell' && (targeting.slotLevel ?? targeting.spell.level) === i + 1}
+            active={castSpendsSlot && (targeting.slotLevel ?? targeting.spell.level) === i + 1}
             title={`Level ${i + 1} Spell Slots`}
           />
         ))}
@@ -521,7 +522,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
             shape="square"
             max={slotTable.pact.count}
             current={slotsLeft.pact}
-            active={targeting?.kind === 'spell' && (targeting.slotLevel ?? targeting.spell.level) === slotTable.pact.level}
+            active={castSpendsSlot && (targeting.slotLevel ?? targeting.spell.level) === slotTable.pact.level}
             title={`Pact Magic Slots (level ${slotTable.pact.level})`}
           />
         )}
@@ -596,11 +597,20 @@ export default function CombatDock({ character, combatActive, movementRemaining,
           <Button
             variant="ghost"
             data-action-cost="action"
-            className={btnClass(!actionUsable, !!targetingWeapon?.unarmedMode)}
-            title="Grapple / Shove — an Unarmed Strike that forces a Strength or Dexterity save"
-            onClick={() => setUnarmedModal(true)}
+            className={btnClass(!actionUsable, targetingWeapon?.unarmedMode === 'grapple')}
+            title={'Grapple — an Unarmed Strike; the target makes a Strength or Dexterity save or is Grappled' + (hasFreeHand(character) ? '' : ' (needs a free hand)')}
+            onClick={() => handleUnarmedMode('grapple')}
           >
-            <ItemIcon className="combat-dock-weapon-icon" name="Grapple" alt="Grapple / Shove" />
+            <ItemIcon className="combat-dock-weapon-icon" name="Grapple" alt="Grapple" />
+          </Button>
+          <Button
+            variant="ghost"
+            data-action-cost="action"
+            className={btnClass(!actionUsable, targetingWeapon?.unarmedMode === 'shovePush')}
+            title="Shove — an Unarmed Strike; the target makes a Strength or Dexterity save or is pushed 5 feet"
+            onClick={() => handleUnarmedMode('shovePush')}
+          >
+            <ItemIcon className="combat-dock-weapon-icon" name="Shove" alt="Shove" />
           </Button>
           {grappling.map(held => (
             <Button
@@ -687,8 +697,12 @@ export default function CombatDock({ character, combatActive, movementRemaining,
                 <Button
                   variant="ghost"
                   data-action-cost={huntersMarkCost}
-                  className={`combat-dock-ability-btn${(actionsDisabled || !resources[huntersMarkCost!]) ? ' combat-dock-ability-btn--spent' : ''}${targeting?.kind === 'spell' && targeting.spell.name === huntersMark.name ? ' combat-dock-ability-btn--active' : ''}`}
-                  title={huntersMarkActive ? 'More Favored Enemy' : "Hunter's Mark (Favored Enemy)"}
+                  className={`combat-dock-ability-btn${(actionsDisabled || !resources[huntersMarkCost!] || huntersMarkUnusable) ? ' combat-dock-ability-btn--spent' : ''}${targetingHuntersMark ? ' combat-dock-ability-btn--active' : ''}`}
+                  title={huntersMarkActive ? "Move Hunter's Mark (free)"
+                    : favoredEnemyLeft ? "Hunter's Mark (Favored Enemy — no spell slot)"
+                    : huntersMarkUnusable ? "Hunter's Mark — no Favored Enemy uses or spell slots left"
+                    : "Hunter's Mark (no Favored Enemy uses left — spends a spell slot)"}
+                  disabled={huntersMarkUnusable}
                   onClick={handleCastHuntersMark}
                 >
                   <ItemIcon className="combat-dock-weapon-icon" name="Hunter's Mark" alt="Hunter's Mark" />
@@ -787,31 +801,6 @@ export default function CombatDock({ character, combatActive, movementRemaining,
         <div className="modal-actions">
           <Button variant="outline" color="secondary" onClick={() => setSpellModal(null)}>Cancel</Button>
           <Button onClick={confirmSpellModal}>Cast</Button>
-        </div>
-      </dialog>
-    </div>,
-    document.body
-  )}
-
-  {unarmedModal && createPortal(
-    <div className="modal-overlay" onClick={() => setUnarmedModal(false)}>
-      <dialog className="modal campaign-modal" open onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2 className="modal-title">Unarmed Strike</h2>
-        </div>
-        <div className="modal-form">
-          <TileGrid
-            items={[
-              { id: 'grapple', name: 'Grapple' + (hasFreeHand(character) ? '' : ' (needs a free hand)') },
-              { id: 'shovePush', name: 'Shove: Push 5 ft' },
-              { id: 'shoveProne', name: 'Shove: Knock Prone' },
-            ]}
-            selectedId=""
-            onSelect={id => handleUnarmedMode(id as UnarmedMode)}
-          />
-        </div>
-        <div className="modal-actions">
-          <Button variant="outline" color="secondary" onClick={() => setUnarmedModal(false)}>Cancel</Button>
         </div>
       </dialog>
     </div>,

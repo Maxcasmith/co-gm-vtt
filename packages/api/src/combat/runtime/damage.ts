@@ -3,7 +3,7 @@ import { resourceMax, trySpendResource } from 'shared';
 import { getCharacter, updateCharacter, saveEncounter, clearDungeon, saveDungeon, listCharacters, getConfig } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
 import { generateCombatAftermath } from '../../session-processor/imagePrompts.ts';
-import { toClientDungeon, broadcastDungeon } from '../../dungeon/index.ts';
+import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
 import { checkQuestChainTriggers } from '../../dungeon/questChain.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
 import { io, campaignRoom, positionsOf, dungeonOf, fightDungeon, unregisterDungeon, playerSocketIds, getStateEngine, fightOf, toFight, toFightOf, isRegisteredFight } from '../../state.ts';
@@ -304,6 +304,13 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
       const liveDungeon = fightMap;
       if (liveDungeon) {
         const killedIds = new Set(enemyStatBlocks.map(e => e.id));
+        // Killed from outside a room nobody has entered yet → its description goes stale; note who.
+        for (const e of liveDungeon.entities) {
+          if (e.type !== 'creature' || !killedIds.has(e.id)) continue;
+          const pos = liveDungeon.positions?.[e.id] ?? { gx: e.x, gy: e.y };
+          const room = roomAt(liveDungeon, pos.gx, pos.gy);
+          if (room && !room.visited) (room.slain ??= []).push(e.name);
+        }
         liveDungeon.entities = liveDungeon.entities.filter(e => !(e.type === 'creature' && killedIds.has(e.id)));
       }
 
@@ -351,7 +358,7 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
           } else {
             // No combatNarration provider configured — fall back to the general narrator rather
             // than leaving the aftermath beat silent.
-            const summary = `[Combat over — party victorious. Defeated: ${kills.join(', ')}. ${xpPerPlayer} XP awarded per player. Describe the immediate aftermath and give the party something to act on.]`;
+            const summary = `[Combat over — party victorious. Defeated: ${kills.join(', ')}. ${xpPerPlayer} XP awarded per player. Describe the immediate aftermath. Never ask what the party does next.]`;
             // DM-only context line (bracketed — see connection.ts's history filter): logged, never emitted.
             await postChat(cid, { text: summary, senderName: 'System', timestamp: Date.now() }, fightPlayers, () => {});
             dispatchDMResponse(cid, fightPlayers, enemyPositions);

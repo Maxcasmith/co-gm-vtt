@@ -34,6 +34,7 @@ import { parseLlmJson } from '../utils/llmJson.ts';
 import { logError } from '../logger.ts';
 import { licenseOrJwtMiddleware } from '../presentation/middleware/AuthMiddleware/AuthMiddleware.ts';
 import { clearCampaignRuntimeState } from '../state.ts';
+import { NON_PLAYER_SENDERS } from '../partyGroups.ts';
 
 export const campaignsRouter = Router();
 
@@ -491,6 +492,13 @@ campaignsRouter.post('/:id/party', async (req, res) => {
   const { gamePassword, password, passwordHash: _ph, authTokenHash: _th, ...data } = req.body as Omit<Character, 'createdAt'> & { id?: string; gamePassword?: string };
   if (!gamePasswordMatches(await getWorldMeta(slug), gamePassword)) { res.status(401).json({ error: 'Wrong game password' }); return; }
   if (!password) { res.status(400).json({ error: 'A character password is required' }); return; }
+  // The DM tells players from the system by sender name, so a character can't take a system name
+  // (a "System" character's chat would read as roll results) or carry markup/brackets.
+  const name = data.name?.trim() ?? '';
+  if (!name || [...NON_PLAYER_SENDERS].some(n => n.toLowerCase() === name.toLowerCase()) || /[<>[\]]|\(virtual dm\)/i.test(name)) {
+    res.status(400).json({ error: 'That character name is not allowed' });
+    return;
+  }
   const existing = await listCharacters(slug, { includeDead: true });
   if (existing.some(c => c.name.toLowerCase() === data.name?.toLowerCase())) {
     res.status(409).json({ error: 'A character with that name already exists in this campaign' });

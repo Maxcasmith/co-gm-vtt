@@ -4,6 +4,7 @@ import { openaiComplete, openaiStream, openaiValidateKey, openaiValidateImageKey
 import { deepseekComplete, deepseekStream, deepseekValidateKey, deepseekChat } from './deepseek.ts';
 import { kimiComplete, kimiStream, kimiValidateKey, kimiChat } from './kimi.ts';
 import { qwenComplete, qwenStream, qwenValidateKey, qwenChat } from './qwen.ts';
+import { customComplete, customStream, customValidateKey, customChat } from './custom.ts';
 import { logError } from '../logger.ts';
 import { LLM_STUB, stubAdapter } from './stub.ts';
 
@@ -16,7 +17,7 @@ export interface StoryProviderAdapter {
   validateKey: () => Promise<boolean>;
 }
 
-const PROVIDER_KEY_MAP: Record<StoryProvider, keyof ApiKeys> = {
+const PROVIDER_KEY_MAP: Record<Exclude<StoryProvider, 'custom'>, keyof ApiKeys> = {
   claude: 'anthropic',
   openai: 'openai',
   deepseek: 'deepseek',
@@ -24,12 +25,14 @@ const PROVIDER_KEY_MAP: Record<StoryProvider, keyof ApiKeys> = {
   qwen: 'qwen',
 };
 
-export function getTierApiKey(apiKeys: AppConfig['apiKeys'], provider: StoryProvider): string {
-  return apiKeys[PROVIDER_KEY_MAP[provider]] ?? '';
+// "custom" carries its own key on the tier (self-hosted server, not a saved account key).
+export function getTierApiKey(apiKeys: AppConfig['apiKeys'], tier: ModelTier): string {
+  if (tier.provider === 'custom') return tier.apiKey ?? '';
+  return apiKeys[PROVIDER_KEY_MAP[tier.provider]] ?? '';
 }
 
 export function buildAdapter(tier: ModelTier, apiKey: string): StoryProviderAdapter {
-  const { provider, model, effort, timeoutSeconds } = tier;
+  const { provider, model, effort, timeoutSeconds, baseUrl } = tier;
   const adapters: Record<StoryProvider, StoryProviderAdapter> = {
     claude: {
       complete: p => claudeComplete(p, apiKey, model, timeoutSeconds),
@@ -61,6 +64,12 @@ export function buildAdapter(tier: ModelTier, apiKey: string): StoryProviderAdap
       chat: (sys, msgs) => qwenChat(sys, msgs, apiKey, model, timeoutSeconds),
       validateKey: () => qwenValidateKey(apiKey),
     },
+    custom: {
+      complete: p => customComplete(p, baseUrl ?? '', apiKey, model, timeoutSeconds),
+      stream: (p, cb) => customStream(p, baseUrl ?? '', apiKey, model, cb, timeoutSeconds),
+      chat: (sys, msgs) => customChat(sys, msgs, baseUrl ?? '', apiKey, model, timeoutSeconds),
+      validateKey: () => customValidateKey(baseUrl ?? '', apiKey),
+    },
   };
   return adapters[provider];
 }
@@ -87,7 +96,7 @@ export function buildChainAdapter(chain: ModelTier[], apiKeys: ApiKeys): StoryPr
   async function withFallback<T>(label: string, call: (adapter: StoryProviderAdapter) => Promise<T>): Promise<T> {
     let lastErr: unknown = new Error('No models configured');
     for (const tier of chain) {
-      const apiKey = getTierApiKey(apiKeys, tier.provider);
+      const apiKey = getTierApiKey(apiKeys, tier);
       if (!apiKey) {
         lastErr = new Error(`No API key configured for ${tier.provider}`);
         logError(`providers/index:chain:${label}:${tier.provider}/${tier.model}`, lastErr);
@@ -110,7 +119,7 @@ export function buildChainAdapter(chain: ModelTier[], apiKeys: ApiKeys): StoryPr
     validateKey: async () => {
       const first = chain[0];
       if (!first) return false;
-      const apiKey = getTierApiKey(apiKeys, first.provider);
+      const apiKey = getTierApiKey(apiKeys, first);
       if (!apiKey) return false;
       return buildAdapter(first, apiKey).validateKey();
     },

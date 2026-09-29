@@ -24,6 +24,8 @@ export interface CreatureConcept {
   appearance: string;
   role?: EnemyRole;
   isBoss?: boolean;
+  /** Brought in by an escape stage to be run from — its CR ignores party scaling (manifest.ts). */
+  outmatched?: boolean;
 }
 
 /** Last-resort numbers for a concept whose slot is empty and whose model output never came back
@@ -144,7 +146,7 @@ function describeSlot(concept: CreatureConcept, bucket: CreatureTypeMap): string
 
 function buildPrompt(concepts: CreatureConcept[], bucket: CreatureTypeMap, partyContext: string): string {
   const conceptBlocks = concepts.map(c =>
-    `Creature id "${c.id}": ${c.name} — ${c.creatureType}, ${c.size}, target CR ${c.targetCr}${c.isBoss ? ', BOSS' : ''}${c.role ? `, role ${c.role}` : ''}.\n  Looks like: ${c.appearance}\n${describeSlot(c, bucket)}`,
+    `Creature id "${c.id}": ${c.name} — ${c.creatureType}, ${c.size}, target CR ${c.targetCr}${c.isBoss ? ', BOSS' : ''}${c.outmatched ? ', OUTMATCHED — the party is meant to flee it, not fight it: hit the target CR exactly, never scale it down to suit the party' : ''}${c.role ? `, role ${c.role}` : ''}.\n  Looks like: ${c.appearance}\n${describeSlot(c, bucket)}`,
   ).join('\n\n');
 
   return `You are writing D&D 2024 (5.5e) stat blocks for creatures that have already been conceived. Each creature below comes with the reusable templates that already exist for its creature type and size — each template is a stat block with a portrait already drawn.

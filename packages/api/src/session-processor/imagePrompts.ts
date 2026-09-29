@@ -201,16 +201,18 @@ export async function generateCombatFlavour(result: AttackResult | SpellAttackRe
 // the full chat history and open-ended DM instructions and tends to recap the whole fight instead
 // of just landing this one short beat.
 export async function generateCombatAftermath(defeatedNames: string[], adapter: StoryProviderAdapter): Promise<string | null> {
-  return llmText([
+  const text = await llmText([
     {
       role: 'system',
-      content: 'You are narrating the immediate aftermath of a combat encounter that just ended in the party\'s total victory, in a tabletop RPG. Write 2-4 sentences covering ONLY the beat right after the last blow lands: the enemy falling, the immediate physical/sensory aftermath (sound, smell, the sudden quiet), then hand the moment back to the players. Do NOT recap the fight blow-by-blow, do NOT restate earlier narration, do NOT list every enemy killed, do NOT introduce new plot hooks or NPCs. This is a short beat, not a scene.',
+      content: 'You are narrating the immediate aftermath of a combat encounter that just ended in the party\'s total victory, in a tabletop RPG. Write 2-4 sentences covering ONLY the beat right after the last blow lands: the enemy falling, the immediate physical/sensory aftermath (sound, smell, the sudden quiet). End on the scene itself — never ask the players what they do, in any phrasing ("What do you do?", "What now?", ...). Do NOT recap the fight blow-by-blow, do NOT restate earlier narration, do NOT list every enemy killed, do NOT introduce new plot hooks or NPCs. This is a short beat, not a scene.',
     },
     {
       role: 'user',
       content: `Defeated: ${defeatedNames.join(', ')}.`,
     },
   ], adapter);
+  // The prompt forbids it, but a closing "What do you do?" still slips through — cut it.
+  return text?.replace(/\s*[^.!?]*\bwhat\b[^.!?]*\b(you|we)\b[^.!?]*\?\s*$/i, '').trim() || null;
 }
 
 export async function generateSpellSaveFlavour(result: SpellSaveResult, adapter: StoryProviderAdapter): Promise<string | null> {

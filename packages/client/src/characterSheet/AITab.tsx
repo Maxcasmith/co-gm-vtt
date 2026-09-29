@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { ActionResource, Character, Directive, DirectiveKind, Group, Manoeuvre, Spell, TacticCondition, TargetRef, TargetStrategy } from "shared";
-import { CONDITIONS, actionCostFromCastingTime, isConsumable } from "shared";
+import type { ActionResource, Character, CombatFeature, Directive, DirectiveKind, Group, Manoeuvre, Spell, TacticCondition, TargetRef, TargetStrategy } from "shared";
+import { ACTIVATABLE_FEATURES, CONDITIONS, actionCostFromCastingTime, combatFeatures, isConsumable, requiresConcentration } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import { API } from "./helpers.tsx";
@@ -80,23 +80,24 @@ function moveChildNode(group: Group, id: string, dir: -1 | 1): Group {
 type Resource = "movement" | ActionResource;
 
 /** Same classification executionLoop.ts uses server-side (a spell's/item's real action/bonus-action/reaction cost, not a blanket guess) — `spellCosts`/`itemCosts` are looked up once, see AITab's fetch effect and `items`. A "target" directive isn't itself an action, so it's never classified — see hasConflict, which skips it entirely. */
-function directiveResource(d: Directive, spellCosts: Record<string, ActionResource>, itemCosts: Record<string, ActionResource>): Resource {
+function directiveResource(d: Directive, spellCosts: Record<string, ActionResource>, itemCosts: Record<string, ActionResource>, features: CombatFeature[]): Resource {
   if (d.kind === "move") return "movement";
   if (d.kind === "attackWithOffhand") return "bonusAction";
   if (d.kind === "attackWithWeapon" || d.kind === "dash" || d.kind === "disengage" || d.kind === "dodge") return "action";
   if (d.kind === "useConsumable") return itemCosts[d.itemId ?? ""] ?? "action";
+  if (d.kind === "useFeature") return features.find(f => f.key === d.featureKey)?.actionCost ?? "action";
   return spellCosts[d.spellName ?? ""] ?? "action";
 }
-function hasConflict(group: Group, spellCosts: Record<string, ActionResource>, itemCosts: Record<string, ActionResource>): boolean {
+function hasConflict(group: Group, spellCosts: Record<string, ActionResource>, itemCosts: Record<string, ActionResource>, features: CombatFeature[]): boolean {
   const counts: Partial<Record<Resource, number>> = {};
   for (const c of group.children) {
     if (c.type === "directive" && c.kind !== "target") {
-      const r = directiveResource(c, spellCosts, itemCosts);
+      const r = directiveResource(c, spellCosts, itemCosts, features);
       counts[r] = (counts[r] ?? 0) + 1;
     }
   }
   if (Object.values(counts).some(n => (n ?? 0) >= 2)) return true;
-  return group.children.some(c => c.type === "group" && hasConflict(c, spellCosts, itemCosts));
+  return group.children.some(c => c.type === "group" && hasConflict(c, spellCosts, itemCosts, features));
 }
 
 interface TreeCallbacks {
@@ -124,15 +125,17 @@ export function AITab({ character }: { character: Character }) {
   const items = (character.inventory ?? []).filter(i => isConsumable(i) || CONSUMABLE_NAMES.test(i.name));
   // Real action/bonus-action cost per consumable, straight off the item where it's actually typed as one — falls back to "action" for the name-matched-only stragglers above, which have no actionCost field at all.
   const itemCosts: Record<string, ActionResource> = Object.fromEntries(items.map(i => [i.id, isConsumable(i) ? i.actionCost : "action"]));
+  // Rage, Second Wind, Favored Enemy, ... — what "Use feature" can pick.
+  const features = combatFeatures(character);
 
   // Real action/bonus-action/reaction cost per known spell, for the conflict check below — same
-  // classification resolvePlayerSpellAttack uses server-side. Unresolved (still loading, or a
-  // feat-granted spell from a class not covered by this fetch) falls back to "action" — see
-  // directiveResource.
+  // classification resolvePlayerSpellAttack uses server-side. Unresolved (still loading) falls
+  // back to "action" — see directiveResource. Fetches every spell, not just this class's, because
+  // the "Concentrating" condition can check any creature for any concentration spell.
   const [spellCosts, setSpellCosts] = useState<Record<string, ActionResource>>({});
+  const [concentrationSpells, setConcentrationSpells] = useState<string[]>([]);
   useEffect(() => {
-    if (!knownSpells.length) return;
-    fetch(`${API}/api/spells?class=${encodeURIComponent(character.class)}`)
+    fetch(`${API}/api/spells`)
       .then(r => r.json())
       .then((all: Spell[]) => {
         const costs: Record<string, ActionResource> = {};
@@ -141,10 +144,11 @@ export function AITab({ character }: { character: Character }) {
           costs[s.name] = s.combat?.actionCostOverride ?? actionCostFromCastingTime(s.castingTime) ?? "action";
         }
         setSpellCosts(costs);
+        setConcentrationSpells(all.filter(requiresConcentration).map(s => s.name));
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [character.class, knownSpells.join(",")]);
+  }, [knownSpells.join(",")]);
 
   function persist(nextTactics: Manoeuvre[], nextAiControlled: boolean) {
     setTactics(nextTactics);
@@ -187,6 +191,8 @@ export function AITab({ character }: { character: Character }) {
               spellCosts={spellCosts}
               items={items}
               itemCosts={itemCosts}
+              features={features}
+              concentrationSpells={concentrationSpells}
               onChange={patch => updateManoeuvre(m.id, patch)}
               onRemove={() => persist(tactics.filter(t => t.id !== m.id), aiControlled)}
             />
@@ -206,13 +212,15 @@ export function AITab({ character }: { character: Character }) {
 }
 
 function ManoeuvreCard({
-  manoeuvre, knownSpells, spellCosts, items, itemCosts, onChange, onRemove,
+  manoeuvre, knownSpells, spellCosts, items, itemCosts, features, concentrationSpells, onChange, onRemove,
 }: {
   manoeuvre: Manoeuvre;
   knownSpells: string[];
   spellCosts: Record<string, ActionResource>;
   items: { id: string; name: string }[];
   itemCosts: Record<string, ActionResource>;
+  features: CombatFeature[];
+  concentrationSpells: string[];
   onChange: (patch: Partial<Manoeuvre>) => void;
   onRemove: () => void;
 }) {
@@ -224,7 +232,7 @@ function ManoeuvreCard({
     remove: id => onChange({ root: removeChildNode(manoeuvre.root, id) }),
     move: (id, dir) => onChange({ root: moveChildNode(manoeuvre.root, id, dir) }),
   };
-  const conflicted = hasConflict(manoeuvre.root, spellCosts, itemCosts);
+  const conflicted = hasConflict(manoeuvre.root, spellCosts, itemCosts, features);
 
   return (
     <div className={`sheet-manoeuvre-card${conflicted ? " sheet-manoeuvre-card--conflict" : ""}`}>
@@ -249,7 +257,7 @@ function ManoeuvreCard({
 
       <GroupBlock
         group={manoeuvre.root} isRoot isFirst canMoveUp={false} canMoveDown={false}
-        knownSpells={knownSpells} items={items} inheritedTargetRef={undefined} cb={cb}
+        knownSpells={knownSpells} items={items} features={features} concentrationSpells={concentrationSpells} inheritedTargetRef={undefined} cb={cb}
       />
 
       {conflicted && (
@@ -262,7 +270,7 @@ function ManoeuvreCard({
 }
 
 function GroupBlock({
-  group, isRoot, isFirst, canMoveUp, canMoveDown, knownSpells, items, inheritedTargetRef, cb,
+  group, isRoot, isFirst, canMoveUp, canMoveDown, knownSpells, items, features, concentrationSpells, inheritedTargetRef, cb,
 }: {
   group: Group;
   isRoot: boolean;
@@ -271,6 +279,8 @@ function GroupBlock({
   canMoveDown: boolean;
   knownSpells: string[];
   items: { id: string; name: string }[];
+  features: CombatFeature[];
+  concentrationSpells: string[];
   /** Nearest "target" directive found so far, scanning backward through this group's own preceding siblings first, then its ancestors' — see DirectiveBlock's inferredTargetRef doc. */
   inheritedTargetRef: TargetRef | undefined;
   cb: TreeCallbacks;
@@ -287,7 +297,7 @@ function GroupBlock({
         >
           Not
         </Button>
-        <ConditionEditor condition={group.condition} onChange={c => cb.updateGroup(group.id, { condition: c })} />
+        <ConditionEditor condition={group.condition} concentrationSpells={concentrationSpells} onChange={c => cb.updateGroup(group.id, { condition: c })} />
         {!isRoot && (
           <div className="sheet-tactic-controls">
             <Button variant="ghost" onClick={() => cb.move(group.id, -1)} disabled={!canMoveUp}>↑</Button>
@@ -309,14 +319,14 @@ function GroupBlock({
                 <GroupBlock
                   key={child.id} group={child} isRoot={false} isFirst={i === 0}
                   canMoveUp={i > 0} canMoveDown={i < group.children.length - 1}
-                  knownSpells={knownSpells} items={items} inheritedTargetRef={nearestTargetRef} cb={cb}
+                  knownSpells={knownSpells} items={items} features={features} concentrationSpells={concentrationSpells} inheritedTargetRef={nearestTargetRef} cb={cb}
                 />
               );
             }
             if (child.kind === "target") nearestTargetRef = child.target;
             return (
               <DirectiveBlock
-                key={child.id} directive={child} knownSpells={knownSpells} items={items} inferredTargetRef={nearestTargetRef}
+                key={child.id} directive={child} knownSpells={knownSpells} items={items} features={features} inferredTargetRef={nearestTargetRef}
                 canMoveUp={i > 0} canMoveDown={i < group.children.length - 1} cb={cb}
               />
             );
@@ -333,11 +343,12 @@ function GroupBlock({
 }
 
 function DirectiveBlock({
-  directive, knownSpells, items, inferredTargetRef, canMoveUp, canMoveDown, cb,
+  directive, knownSpells, items, features, inferredTargetRef, canMoveUp, canMoveDown, cb,
 }: {
   directive: Directive;
   knownSpells: string[];
   items: { id: string; name: string }[];
+  features: CombatFeature[];
   /** Nearest "target" directive in scope — this group's own preceding siblings first, then each ancestor group's preceding siblings in turn. Only "move" reads it; undefined means nothing upstream, so it falls back to the manoeuvre's fixed Target. */
   inferredTargetRef: TargetRef | undefined;
   canMoveUp: boolean;
@@ -356,6 +367,7 @@ function DirectiveBlock({
               spellName: kind === "castSpell" ? (knownSpells[0] ?? "") : undefined,
               target: kind === "target" ? defaultTargetRef("closestEnemy") : undefined,
               itemId: kind === "useConsumable" ? items[0]?.id : undefined,
+              featureKey: kind === "useFeature" ? features[0]?.key : undefined,
             });
           }}
         >
@@ -363,6 +375,7 @@ function DirectiveBlock({
           <option value="attackWithWeapon">Attack with weapon</option>
           <option value="attackWithOffhand">Attack with off-hand</option>
           <option value="castSpell" disabled={knownSpells.length === 0}>Cast a spell</option>
+          <option value="useFeature" disabled={features.length === 0}>Use feature</option>
           <option value="dash">Dash</option>
           <option value="disengage">Disengage</option>
           <option value="dodge">Dodge</option>
@@ -373,6 +386,12 @@ function DirectiveBlock({
         {directive.kind === "castSpell" && (
           <select value={directive.spellName ?? ""} onChange={e => cb.updateDirective(directive.id, { spellName: e.target.value })}>
             {knownSpells.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        )}
+
+        {directive.kind === "useFeature" && (
+          <select value={directive.featureKey ?? ""} onChange={e => cb.updateDirective(directive.id, { featureKey: e.target.value })}>
+            {features.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
           </select>
         )}
 
@@ -434,7 +453,7 @@ function TargetRefEditor({ targetRef, onChange }: { targetRef: TargetRef; onChan
   );
 }
 
-function ConditionEditor({ condition, onChange }: { condition: TacticCondition; onChange: (c: TacticCondition) => void }) {
+function ConditionEditor({ condition, concentrationSpells, onChange }: { condition: TacticCondition; concentrationSpells: string[]; onChange: (c: TacticCondition) => void }) {
   return (
     <div className="sheet-tactic-editor">
       <select
@@ -445,6 +464,8 @@ function ConditionEditor({ condition, onChange }: { condition: TacticCondition; 
             nextKind === "hpBelowPct" ? { kind: "hpBelowPct", unit: "percent", amount: 50 } :
             nextKind === "statusPresent" ? { kind: "statusPresent", status: CONDITIONS[0] } :
             nextKind === "inRange" ? { kind: "inRange", ft: 30 } :
+            nextKind === "concentrating" ? { kind: "concentrating", spellName: "any" } :
+            nextKind === "featureActive" ? { kind: "featureActive", featureKey: "any" } :
             { kind: "always" },
           );
         }}
@@ -453,6 +474,8 @@ function ConditionEditor({ condition, onChange }: { condition: TacticCondition; 
         <option value="hpBelowPct">HP below</option>
         <option value="statusPresent">Status present</option>
         <option value="inRange">In range</option>
+        <option value="concentrating">Concentrating</option>
+        <option value="featureActive">Feature active</option>
       </select>
 
       {condition.kind === "hpBelowPct" && (
@@ -474,6 +497,20 @@ function ConditionEditor({ condition, onChange }: { condition: TacticCondition; 
       {condition.kind === "statusPresent" && (
         <select value={condition.status} onChange={e => onChange({ ...condition, status: e.target.value as typeof condition.status })}>
           {CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+      )}
+
+      {condition.kind === "concentrating" && (
+        <select value={condition.spellName} onChange={e => onChange({ ...condition, spellName: e.target.value })}>
+          <option value="any">Any</option>
+          {concentrationSpells.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+      )}
+
+      {condition.kind === "featureActive" && (
+        <select value={condition.featureKey} onChange={e => onChange({ ...condition, featureKey: e.target.value })}>
+          <option value="any">Any</option>
+          {ACTIVATABLE_FEATURES.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
         </select>
       )}
 
