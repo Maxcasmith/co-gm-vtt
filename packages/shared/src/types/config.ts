@@ -53,7 +53,7 @@ export type CustomProvider = CustomTextProvider | CustomAudioProvider;
 export type TextFeature =
   | "campaignConcepts" | "dungeonPremise" | "dungeonScenarioSynopsis" | "backstoryGeneration" | "backstoryCheck" | "characterConceptSuggestion" | "worldLoreSync" | "storyboardCaptions"
   | "nemesisGeneration" | "dmBrief" | "questGeneration" | "dmChatResponse" | "sessionTriage" | "sessionRecap" | "tagEffectProcessing" | "plotHookNormalize"
-  | "worldGeneration" | "dungeonGeneration" | "worldStateAdvance" | "genreClassification" | "propSelection" | "roomLayout"
+  | "worldGeneration" | "worldFrame" | "worldSeed" | "worldLore" | "dungeonGeneration" | "worldStateAdvance" | "genreClassification" | "propSelection" | "roomLayout"
   | "combatNarration" | "encounterGeneration" | "improvisedResolution" | "roomDescription"
   | "compendium";
 

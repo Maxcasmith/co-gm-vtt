@@ -9,7 +9,7 @@ import {
   writeCharacter, getCharacter, listCharacters, updateCharacter,
   appendChatLog, readChatLog, writeCharacterImage, writeCampaignImage,
   saveMap, appendMapIndex, listMaps, saveDungeon, loadDungeons, clearDungeon,
-  writeQuests, readQuests, writeEntity, readEntity, listEntitySlugs, deleteCampaign,
+  upsertQuests, readQuests, readQuest, listQuestIds, VISIBLE_QUEST_STATUSES, writeEntityPart, appendEntityNotes, addEntityQuestId, readEntityQuestIds, readEntity, listEntitySlugs, deleteCampaign,
   getConfig, saveConfig, readPlotHooks, writePlotHooks,
 } from './storage.ts';
 import { getMediaStore } from './storage/index.ts';
@@ -100,24 +100,36 @@ async function main() {
   assert((await loadDungeons(SLUG)).length === 0, 'clearDungeon should remove the dungeon file');
 
   // --- quests ---
-  const quests: Quest[] = [
-    { id: 'q1', title: 'Fixture Quest', status: 'open', log: [] } as unknown as Quest,
-    // Templates saved before e2e16b3 hold these; readQuests must un-hide them or the log stays empty.
-    { id: 'q2', title: 'Hidden Dungeon Quest', status: 'undiscovered', sourceDungeonId: 'd1', log: [] } as unknown as Quest,
-    { id: 'q3', title: 'Hidden Story Quest', status: 'undiscovered', log: [] } as unknown as Quest,
-  ];
-  await writeQuests(SLUG, quests);
-  const readQuestsResult = await readQuests(SLUG);
-  assert(readQuestsResult.length === 3 && readQuestsResult[0]!.id === 'q1', 'quests round-trip failed');
-  assert(readQuestsResult[1]!.status === 'open', 'undiscovered dungeon quest must read back as open');
-  assert(readQuestsResult[2]!.status === 'undiscovered', 'campaign quest without a dungeon stays undiscovered');
+  const quest = (id: string, status: Quest['status'], extra: Partial<Quest> = {}): Quest =>
+    ({ id, name: id, description: '', status, log: [], addedAt: '2026-01-01', ...extra });
+  await upsertQuests(SLUG, [quest('q1', 'open'), quest('q2', 'undiscovered', { relatedNpc: 'fixture-npc', relatedLocation: 'fixture-inn' })]);
+  assert((await readQuests(SLUG, VISIBLE_QUEST_STATUSES)).map(q => q.id).join() === 'q1', 'visible read must skip undiscovered');
+  assert((await listQuestIds(SLUG, 'undiscovered')).join() === 'q2', 'undiscovered quest filed under its status');
+  assert((await readEntityQuestIds(SLUG, 'location', 'fixture-inn')).join() === 'q2', 'new quest hooked onto its location');
+  // A status change is a move: the file leaves its old folder.
+  await upsertQuests(SLUG, [quest('q2', 'resolved')]);
+  assert((await listQuestIds(SLUG, 'undiscovered')).length === 0, 'resolving must move the quest out of undiscovered');
+  assert((await readQuest(SLUG, 'q2'))?.status === 'resolved', 'moved quest reads back resolved');
 
   // --- entities (storage.ts's own, campaign-scoped) ---
-  await writeEntity(SLUG, 'npc', 'fixture-npc', '# Fixture NPC\nA test entity.');
+  await writeEntityPart(SLUG, 'npc', 'fixture-npc', 'profile', '# Fixture NPC\nA test entity.');
   const entityContent = await readEntity(SLUG, 'npc', 'fixture-npc');
   assert(entityContent?.includes('Fixture NPC'), 'entity round-trip failed');
   const entitySlugs = await listEntitySlugs(SLUG, 'npc');
   assert(entitySlugs.includes('fixture-npc'), 'listEntitySlugs should include the fixture entity');
+  // Parts join in fixed order whatever order they were written in; notes append; parts filter.
+  await appendEntityNotes(SLUG, 'npc', 'fixture-npc', 'Seen at the gate.', '## Observed');
+  await appendEntityNotes(SLUG, 'npc', 'fixture-npc', 'Paid in silver.', '## Observed');
+  await writeEntityPart(SLUG, 'npc', 'fixture-npc', 'current-state', '## Current State\nAsleep.');
+  await writeEntityPart(SLUG, 'npc', 'fixture-npc', 'background', '## Background\nBorn in the hills.');
+  const joined = (await readEntity(SLUG, 'npc', 'fixture-npc'))!;
+  const order = ['Fixture NPC', 'Born in the hills', 'Asleep', '- Seen at the gate.\n- Paid in silver.'].map(t => joined.indexOf(t));
+  assert(order.every((at, i) => at !== -1 && (i === 0 || at > order[i - 1]!)), `entity parts joined out of order:\n${joined}`);
+  assert((await readEntity(SLUG, 'npc', 'fixture-npc', ['notes']))?.startsWith('## Observed'), 'parts filter should return only notes');
+  await addEntityQuestId(SLUG, 'npc', 'fixture-npc', 'q1');
+  await addEntityQuestId(SLUG, 'npc', 'fixture-npc', 'q1');
+  assert((await readEntityQuestIds(SLUG, 'npc', 'fixture-npc')).filter(id => id === 'q1').length === 1, 'quest ids should dedupe');
+  assert(!joined.includes('q1'), 'quest id list must not join into entity text');
 
   // --- compendium/storage.ts ---
   const compMeta: CompendiumMeta = {

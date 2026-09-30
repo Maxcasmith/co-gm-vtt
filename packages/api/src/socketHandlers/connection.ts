@@ -1,5 +1,5 @@
 import { characterLightRangeFt, trackOf } from 'shared';
-import { readNotes, readQuests, readManifest, listCharacters, loadDungeons, loadEncounters, getCharacter } from '../storage.ts';
+import { readNotes, readQuests, VISIBLE_QUEST_STATUSES, readManifest, listCharacters, loadDungeons, loadEncounters, getCharacter } from '../storage.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
 import { io, campaignRoom, DEBUG_LOG_ROOM, connected, playerSocketIds, playerCharIds, campaignPlayers, activeSessions, dungeonsIn, dungeonOf, registerDungeon, fightOf, fightsIn, registerFight, isDungeonGeneratingFor, isFightGenerating } from '../state.ts';
 import { maybeResolveRest, broadcastRestProgress } from './rest.ts';
@@ -29,7 +29,7 @@ export function registerJoin(ctx: JoinContext): void {
   void readNotes(campaignId).then(notes => socket.emit('note:history', notes));
   socket.emit('session:state', activeSessions.has(campaignId));
   socket.emit('combat:state', !!fightOf(campaignId, player));
-  void Promise.all([readQuests(campaignId), readManifest(campaignId)]).then(([quests, manifest]) => {
+  void Promise.all([readQuests(campaignId, VISIBLE_QUEST_STATUSES), readManifest(campaignId)]).then(([quests, manifest]) => {
     socket.emit('quest:update', { quests, act: manifest?.act ?? 1 });
     socket.emit('clock:update', { worldTimeSecs: manifest?.worldTimeSecs ?? 43200 });
   });

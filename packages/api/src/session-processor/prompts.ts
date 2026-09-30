@@ -858,7 +858,7 @@ Write 2–4 sentences in plain past tense, third person, naming the characters. 
 }
 
 // Dungeon-crawl session open, closed-world — mirrors buildDungeonNarrationPrompt's constraints
-// rather than buildRecapPrompt's: no world.md/factions.md/entitySummaries reach this pathway,
+// rather than buildRecapPrompt's: no world.md/faction/entitySummaries reach this pathway,
 // only the dungeon's own seeded quests and its floor plan.
 export function buildDungeonRecapPrompt(opts: {
   dungeonName: string;
@@ -949,30 +949,37 @@ notes:
 If nothing is worth noting, output notes: []`;
 }
 
+/** Session-end triage rewrites only an entity's notes part (entities/<type>/<slug>/notes.md) —
+ * the rest of the entity (generated profile, world-pass background) is read-only context here, so
+ * background passes and triage never overwrite each other. */
 export function buildResolvePrompt(
   type: EntityType,
   slug: string,
-  currentContent: string | null,
+  entityContext: string | null,
+  currentNotes: string | null,
   chatExcerpts: string,
   characters: string[],
   today: string,
 ): string {
   const schema = getSchema(type, characters);
-  const isNew = currentContent === null;
 
   return `You maintain a campaign knowledge base for a tabletop RPG. Today: ${today}.
 
 STEP 1 — Read the session events (do NOT copy these into your output):
 ${chatExcerpts || '(no direct mentions — this entity was implicated by a connected entity)'}
 
-STEP 2 — ${isNew ? `Create a new ${type} file for "${slug}" using this schema` : `Update this ${type} file for "${slug}"`}:
-${isNew ? schema : currentContent}
+${entityContext ? `STEP 2a — Everything already on file for this ${type} (read-only context — do NOT repeat it in your output):
+${entityContext}
 
-STEP 3 — Write the updated file following these rules:
+` : ''}STEP 2 — ${currentNotes ? `Update the tracking notes for ${type} "${slug}"` : `Write the tracking notes for ${type} "${slug}" using this schema`}:
+${currentNotes ?? schema}
+
+STEP 3 — Write the updated tracking notes following these rules:
 - Raw markdown only. No code fences. No backticks.
 - YAML frontmatter between --- markers, then prose, then ## Session Notes, then ## DM Notes.
+- Fold any loose bullets (## Observed / ## Scene Notes jotted during play) into Session Notes or DM Notes — don't keep those headings.
 - Relationships: every party member must have an entry — ${characters.length > 0 ? characters.join(', ') : 'see schema'}. Default score 50, note "Neutral — no significant interaction yet". Update score and note based on session events.
-- If the file has a ## Current State section, keep it, updated to how things stand at the end of these events (it's the live scene/whereabouts the narrator reads next session).
+- If the context has a ## Current State section, end your notes with one, updated to how things stand at the end of these events (it's the live scene/whereabouts the narrator reads next session).
 - If ## DM Notes is missing from an existing file, add it at the end. Use it to record: true identity if unknown to players (e.g. "True name: Elyan — players know her only as the tortured soul"), links to related entities using [[slug]] notation, and any planned reveals or narrative hooks.
 - Session notes: summarise what happened in your own words. Do NOT copy chat text verbatim. Do NOT include any headings or text from these instructions.
 - last_updated: ${today}

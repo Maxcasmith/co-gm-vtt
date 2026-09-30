@@ -1,7 +1,7 @@
 import type { GroupColor, Hex, LocationDetail, TravelEventSign, WorldMapState } from 'shared';
 import { EXHAUSTION_MAX, hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf } from 'shared';
 import { io, campaignRoom, fightOf, locationOf, playerSocketIds, availableNemeses, getStateEngine } from '../state.ts';
-import { listCharacters, listEntitySlugs, placeNameKey, readEntity, readManifest, readNemeses, readNotes, readQuests, readWorldMap, updateCharacter, updateWorldMap, writeEntity } from '../storage.ts';
+import { listCharacters, listEntitySlugs, placeNameKey, readEntity, readManifest, readNemeses, readNotes, readQuests, VISIBLE_QUEST_STATUSES, readWorldMap, updateCharacter, updateWorldMap, writeEntityPart } from '../storage.ts';
 import { advanceClock } from '../effects.ts';
 import { audienceTracks, getPartyGroups, postChat, toTracks, updateScene } from '../partyGroups.ts';
 import { endCombatDefeated } from '../combat/runtime/lifecycle.ts';
@@ -42,7 +42,7 @@ export async function locationDetail(cid: string, map: WorldMapState, slug: stri
 
   const [md, quests, notes, npcSlugs, placeFiles] = await Promise.all([
     readEntity(cid, 'location', slug),
-    readQuests(cid),
+    readQuests(cid, VISIBLE_QUEST_STATUSES),
     readNotes(cid),
     listEntitySlugs(cid, 'npc'),
     Promise.all([...places].map(s => readEntity(cid, 'location', s))),
@@ -128,7 +128,7 @@ async function settleEvent(cid: string, track: GroupColor, started: StartedEvent
   const { event, created } = started;
   if (created && !(await readEntity(cid, 'location', created))) {
     const site = (await readWorldMap(cid))?.locations[created];
-    if (site) await writeEntity(cid, 'location', created, `# ${site.name}\n\n## DM Notes\n- Home or haunt of ${event.actor} — ${event.motive}. Met on the road; not yet found by the party.\n`);
+    if (site) await writeEntityPart(cid, 'location', created, 'profile', `# ${site.name}\n\n## DM Notes\n- Home or haunt of ${event.actor} — ${event.motive}. Met on the road; not yet found by the party.\n`);
   }
   if (event.kind !== 'hostile') return;
 

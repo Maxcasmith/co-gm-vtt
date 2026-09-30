@@ -1,9 +1,9 @@
 import path from 'path';
 import { randomUUID } from 'crypto';
 import {
-  readChatLog, listEntitySlugs, readEntity, writeEntity, archiveChatLog, resolveLocationSlug, readWorldMap,
+  readChatLog, listEntitySlugs, readEntity, writeEntityPart, appendEntityNotes, archiveChatLog, resolveLocationSlug, readWorldMap,
   getCharacter, getWorldMeta, writeWorldMeta, CAMPAIGNS_DIR, readManifest, writeManifest,
-  readQuests, writeQuests, readCampaignFile, readGoals, writeGoals,
+  readQuests, readQuestsById, listQuestIds, upsertQuests, readEntityQuestIds, QUEST_STATUSES, VISIBLE_QUEST_STATUSES, readCampaignFile, readGoals, writeGoals,
   readPlotHooks, readPlotArcs, writePlotArcs, markPlotHookUsed, listVisitedDungeons,
 } from '../storage.ts';
 import { getTextStore } from '../storage/index.ts';
@@ -11,10 +11,11 @@ import { getConfig } from '../storage.ts';
 import { getFeatureProvider, type ChatMessage, type StoryProviderAdapter } from '../providers/index.ts';
 import { toSlug } from '../combat/dice.ts';
 import { readChatContext, sceneFor, audienceTracks, groupTrack, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
-import { eventBrief, mapContext } from '../worldMap.ts';
+import { eventBrief, mapContext, nearbyPlaceSlugs, placeAt, trackHex } from '../worldMap.ts';
+import { factionsDigest } from '../worldGen.ts';
 import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, type EntityType, type ExistingEntitySummary } from './prompts.ts';
-import { PLOT_HOOK_TAGS, formatWorldTime } from 'shared';
-import type { AppConfig, ChatPayload, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag } from 'shared';
+import { PLOT_HOOK_TAGS, formatWorldTime, regionAt } from 'shared';
+import type { AppConfig, ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag } from 'shared';
 import { logError } from '../logger.ts';
 
 const ENTITY_TYPES: EntityType[] = ['npc', 'faction', 'location', 'character', 'nemesis'];
@@ -147,9 +148,12 @@ async function resolveEntity(
   today: string,
   provider: { complete: (p: string) => Promise<string> },
 ): Promise<{ cascade: TriageEntity[] }> {
-  const current = await readEntity(campaignSlug, type, slug);
+  const [context, notes] = await Promise.all([
+    readEntity(campaignSlug, type, slug, ['profile', 'background', 'current-state']),
+    readEntity(campaignSlug, type, slug, ['notes']),
+  ]);
   const chatExcerpts = excerpts(log, slug);
-  const prompt = buildResolvePrompt(type, slug, current, chatExcerpts, characters, today);
+  const prompt = buildResolvePrompt(type, slug, context, notes, chatExcerpts, characters, today);
   const response = await provider.complete(prompt);
 
   const [fileContent, cascadeSection] = response.split('===CASCADE===');
@@ -157,7 +161,10 @@ async function resolveEntity(
     const clean = fileContent.trim()
       .replace(/^```(?:yaml|markdown|md)?\n?/i, '')
       .replace(/\n?```\s*$/, '');
-    await writeEntity(campaignSlug, type, slug, clean);
+    // A trailing ## Current State is the live-state part's, not the notes'.
+    const at = clean.search(/^## Current State\s*$/m);
+    await writeEntityPart(campaignSlug, type, slug, 'notes', (at === -1 ? clean : clean.slice(0, at)).trim() + '\n');
+    if (at !== -1) await writeEntityPart(campaignSlug, type, slug, 'current-state', clean.slice(at).trim() + '\n');
   }
   const cascade = cascadeSection ? parseCascadeYaml(cascadeSection) : [];
   return { cascade };
@@ -178,8 +185,8 @@ const slugToName = (slug: string) => slug.split('-').map(w => w[0]!.toUpperCase(
 async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience = 'all'): Promise<string> {
   const lines: string[] = [];
 
-  // World bible — generated campaigns use world.md/factions.md; modules use dm-brief.md
-  for (const filename of ['world.md', 'factions.md', 'dm-brief.md']) {
+  // World bible — generated campaigns use world.md (factions are entities, below); modules use dm-brief.md
+  for (const filename of ['world.md', 'dm-brief.md']) {
     const content = await readWorldFile(campaignSlug, filename);
     const cap = filename === 'dm-brief.md' ? 4000 : 1000;
     if (content) lines.push(`### ${filename}\n${content.slice(0, cap)}`);
@@ -197,15 +204,18 @@ async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience
   const scene = manifest ? await sceneFor(campaignSlug, manifest, tracks) : null;
 
   // Quests — pending shown as story beats to trigger, active shown as ongoing goals
-  const quests = await readQuests(campaignSlug);
   // Only hooks tied to where the party is (or to an NPC standing there) — a quest based across
-  // town isn't the DM's to push mid-scene. No location yet (cold start) = nothing to scope by.
+  // town isn't the DM's to push mid-scene. Found through the ids hooked on those entities, so the
+  // world's pile of undiscovered quests is never read. No location yet (cold start) = any three.
   const here = scene ?? manifest;
-  const isLocal = (q: Quest) => !here?.currentLocation
-    || q.relatedLocation === here.currentLocation
-    || (!!q.relatedNpc && here.npcs.includes(q.relatedNpc));
-  const pendingQuests = quests.filter(q => q.status === 'undiscovered' && isLocal(q)).slice(0, 3);
-  const activeQuests = quests.filter(q => q.status === 'open');
+  const localIds = here?.currentLocation
+    ? (await Promise.all([
+      readEntityQuestIds(campaignSlug, 'location', here.currentLocation),
+      ...here.npcs.map(n => readEntityQuestIds(campaignSlug, 'npc', n)),
+    ])).flat()
+    : (await listQuestIds(campaignSlug, 'undiscovered')).slice(0, 3);
+  const pendingQuests = (await readQuestsById(campaignSlug, localIds)).filter(q => q.status === 'undiscovered').slice(0, 3);
+  const activeQuests = await readQuests(campaignSlug, ['open']);
   if (pendingQuests.length) {
     const section = pendingQuests.map(q => {
       // A quest's relatedNpc is a concrete cross-reference to an entity file — spell it out when
@@ -232,18 +242,27 @@ async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience
   // Before the cold-start branch — a group out in open country has no current location but is
   // still somewhere on the map.
   const worldMap = await readWorldMap(campaignSlug);
+  const track = await groupTrack(campaignSlug, tracks);
+  // Places near the group — every place-name list below is scoped to these, never the whole world.
+  const nearby = worldMap ? new Set(nearbyPlaceSlugs(worldMap, trackHex(worldMap, track))) : null;
   if (worldMap) {
-    const track = await groupTrack(campaignSlug, tracks);
     lines.push(`### World map (hex = 1 league)\n${mapContext(worldMap, track)}`);
     const brief = eventBrief(worldMap, track);
     if (brief) lines.push(`### Travel event — DM EYES ONLY (play this now)\n${brief}`);
+    lines.push(...await regionContext(campaignSlug, worldMap, trackHex(worldMap, track), here.currentLocation));
+  } else {
+    // No map (one-shots, modules): no regions to scope by — the world's powers, in brief.
+    const factions = await factionsDigest(campaignSlug);
+    if (factions) lines.push(`### Factions\n${factions.slice(0, 1000)}`);
   }
 
   if (!here.currentLocation) {
     // Cold start — no scene established yet. Build a compact world index so the DM
     // knows the geography and can place the players correctly from turn one.
-    const locationSlugs = await listEntitySlugs(campaignSlug, 'location');
-    const npcSlugs = await listEntitySlugs(campaignSlug, 'npc');
+    const locationSlugs = (await listEntitySlugs(campaignSlug, 'location')).filter(s => !nearby || nearby.has(s));
+    // ponytail: NPCs aren't placed on the map, so this can't be scoped by region — capped instead.
+    // Cold start is rare (world gen sets a starting location); scope by the NPC's location if it bites.
+    const npcSlugs = (await listEntitySlugs(campaignSlug, 'npc')).slice(0, 40);
     const factionSlugs = await listEntitySlugs(campaignSlug, 'faction');
     if (locationSlugs.length) lines.push(`### World Locations\n${locationSlugs.map(slugToName).join('\n')}`);
     if (npcSlugs.length) lines.push(`### Key NPCs\n${npcSlugs.map(slugToName).join('\n')}`);
@@ -277,13 +296,34 @@ async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience
   // Every place already on file, so the DM reuses an existing name instead of inventing a variant
   // that forks a second file for the same place. resolveLocationSlug catches loose variants anyway;
   // this stops the ones it can't ("the Swan" for "The Sooted Swan").
-  // ponytail: grows with the campaign — cap or scope by region if a long campaign's list gets big.
-  const knownPlaces = await listEntitySlugs(campaignSlug, 'location');
+  const knownPlaces = (await listEntitySlugs(campaignSlug, 'location')).filter(s => !nearby || nearby.has(s));
   if (knownPlaces.length) {
     lines.push(`### Known places (reuse these exact names in tags — never a variant of one)\n${knownPlaces.map(slugToName).join(', ')}`);
   }
 
   return lines.join('\n\n') || '(no entity notes yet)';
+}
+
+/** The region, its faction, and the settlement the group is in — how the world works right here
+ * (world generation's profile and background parts). Same size wherever the group is, however big
+ * the world. A place inside a town counts as the town. */
+export async function regionContext(campaignSlug: string, map: WorldMapState, hex: Hex, currentLocation: string | null): Promise<string[]> {
+  const lines: string[] = [];
+  const region = regionAt(map, hex);
+  const current = currentLocation ? map.locations[currentLocation] : undefined;
+  const settlement = current?.kind === 'settlement' ? currentLocation : current?.parent && map.locations[current.parent]?.kind === 'settlement' ? current.parent : placeAt(map, hex);
+  if (region) {
+    const md = await readEntity(campaignSlug, 'location', region, ['profile', 'background']);
+    if (md) lines.push(`### Region — ${map.locations[region]!.name}\n${md}`);
+    const faction = md?.match(/\*\*Faction:\*\* \[\[([^\]]+)\]\]/)?.[1];
+    const factionMd = faction ? await readEntity(campaignSlug, 'faction', faction, ['profile', 'background', 'current-state']) : null;
+    if (factionMd) lines.push(`### Region's faction\n${factionMd}`);
+  }
+  if (settlement && settlement !== currentLocation && settlement !== region) {
+    const md = await readEntity(campaignSlug, 'location', settlement, ['profile', 'background', 'current-state']);
+    if (md) lines.push(`### Settlement — ${map.locations[settlement]!.name}\n${md}`);
+  }
+  return lines;
 }
 
 // ── DM brief generation ───────────────────────────────────────────────────────
@@ -331,9 +371,8 @@ async function seedNamedEntities(
     const slug = e.type === 'location' ? await resolveLocationSlug(campaignSlug, e.name) : toSlug(e.name);
     const existingSlugs = await listEntitySlugs(campaignSlug, e.type);
     if (!existingSlugs.includes(slug)) {
-      const heading = e.type === 'location' ? '## Scene Notes' : '## Observed';
-      const content = `# ${e.name}\n\n${e.description}\n\n${heading}\n- Introduced by "${originLabel}".\n`;
-      await writeEntity(campaignSlug, e.type, slug, content);
+      await writeEntityPart(campaignSlug, e.type, slug, 'profile', `# ${e.name}\n\n${e.description}\n`);
+      await appendEntityNotes(campaignSlug, e.type, slug, `Introduced by "${originLabel}".`, e.type === 'location' ? '## Scene Notes' : '## Observed');
     }
     return { name: e.name, type: e.type, slug };
   }));
@@ -365,9 +404,9 @@ export async function ensureSessionQuests(campaignSlug: string): Promise<void> {
   const meta = await getWorldMeta(campaignSlug);
   if (meta?.type === 'dungeon-crawl') return;
 
-  const quests = await readQuests(campaignSlug);
-  const undiscovered = quests.filter(q => q.status === 'undiscovered');
-  if (undiscovered.length >= UNDISCOVERED_THRESHOLD) return;
+  const undiscoveredIds = await listQuestIds(campaignSlug, 'undiscovered');
+  if (undiscoveredIds.length >= UNDISCOVERED_THRESHOLD) return;
+  const quests = await readQuests(campaignSlug, VISIBLE_QUEST_STATUSES);
 
   try {
     const [manifest, actsRaw] = await Promise.all([
@@ -379,7 +418,7 @@ export async function ensureSessionQuests(campaignSlug: string): Promise<void> {
     const currentAct = manifest?.act ?? 1;
     const actConditions = acts.find(a => a.act === currentAct)?.conditions ?? [];
 
-    const existingIds = quests.map(q => q.id);
+    const existingIds = [...undiscoveredIds, ...quests.map(q => q.id)];
     const openNames = quests.filter(q => q.status === 'open').map(q => q.name);
     const resolvedNames = quests.filter(q => q.status === 'resolved').map(q => q.name);
 
@@ -389,7 +428,7 @@ export async function ensureSessionQuests(campaignSlug: string): Promise<void> {
 
     // Pool contributes at most one quest per call — the rest of `needed` (if any) still comes from
     // plain invention below, same as before this feature existed.
-    let remainingNeeded = UNDISCOVERED_THRESHOLD - undiscovered.length;
+    let remainingNeeded = UNDISCOVERED_THRESHOLD - undiscoveredIds.length;
     const newQuests: Quest[] = [];
 
     const entitySummaries = await buildEntitySummaries(campaignSlug);
@@ -489,7 +528,7 @@ export async function ensureSessionQuests(campaignSlug: string): Promise<void> {
     }
 
     if (newQuests.length) {
-      await writeQuests(campaignSlug, [...quests, ...newQuests]);
+      await upsertQuests(campaignSlug, newQuests);
       console.log(`[session-quests] added ${newQuests.length} undiscovered quest(s): ${newQuests.map(q => q.id).join(', ')}`);
     }
   } catch (err) {
@@ -505,7 +544,7 @@ export async function generateDungeonQuests(
   cid: string, dungeonId: string, name: string, dungeonType: string, storyContext: string, config: AppConfig,
 ): Promise<Quest[]> {
   try {
-    const existingIds = (await readQuests(cid)).map(q => q.id);
+    const existingIds = (await Promise.all(QUEST_STATUSES.map(s => listQuestIds(cid, s)))).flat();
     const provider = getFeatureProvider(config, 'questGeneration');
     const prompt = buildDungeonQuestPrompt({ locationName: name, dungeonType, storyContext, existingIds });
     const raw = await provider.complete(prompt);
@@ -604,7 +643,7 @@ export async function getDMResponse(campaignSlug: string, audience: ChatAudience
 
 // Dungeon narration, closed-world — the single entry point for anything happening inside a
 // dungeon, combat or not (combatActive covers both). Deliberately does NOT call buildEntitySummaries — no world.md,
-// factions.md, dm-brief.md, or campaign-wide quests reach this pathway, only what's seeded on the
+// faction entities, dm-brief.md, or campaign-wide quests reach this pathway, only what's seeded on the
 // dungeon itself (goals) and quests actually sourced from it (sourceDungeonId match).
 export async function getDungeonNarrationResponse(
   campaignSlug: string,
@@ -615,7 +654,7 @@ export async function getDungeonNarrationResponse(
 ): Promise<string> {
   const [config, quests, log, characterNames, characterSummaries, elsewhere] = await Promise.all([
     getConfig(),
-    readQuests(campaignSlug),
+    readQuests(campaignSlug, VISIBLE_QUEST_STATUSES),
     readChatContext(campaignSlug, audience),
     getCharacterNames(campaignSlug),
     getCharacterSummaries(campaignSlug),
@@ -717,7 +756,7 @@ async function reviewSessionGoals(campaignSlug: string, chatLogText: string, pro
   const { goals: updatedGoals, newQuests } = applyGoalReview(goals, result);
   await writeGoals(campaignSlug, updatedGoals);
   if (newQuests.length) {
-    await writeQuests(campaignSlug, [...(await readQuests(campaignSlug)), ...newQuests]);
+    await upsertQuests(campaignSlug, newQuests);
   }
 
   const vagueCount = result.goalUpdates.filter(u => u.action === 'vague').length;
@@ -743,10 +782,15 @@ export async function processSession(campaignSlug: string): Promise<ProcessResul
   const today = new Date().toISOString().slice(0, 10);
   const characters = await getCharacterNames(campaignSlug);
 
-  // Build existing entity map for triage
+  // Existing entities the triage model matches against — only the ones this session's chat names
+  // (or the scene holds, or the party), so the prompt tracks the session, not the world's size.
+  const said = ` ${log.map(m => `${m.senderName} ${m.text}`).join(' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  const named = (slug: string) => said.includes(` ${slug.replace(/-/g, ' ')} `) || said.includes(` ${slug.replace(/^the-/, '').replace(/-/g, ' ')} `);
+  const sceneManifest = await readManifest(campaignSlug);
+  const inScene = new Set([sceneManifest?.currentLocation, ...(sceneManifest?.npcs ?? []), ...(sceneManifest?.factions ?? [])]);
   const existingEntities: Record<EntityType, ExistingEntitySummary[]> = { npc: [], faction: [], location: [], character: [], nemesis: [] };
   for (const type of ENTITY_TYPES) {
-    const slugs = await listEntitySlugs(campaignSlug, type);
+    const slugs = (await listEntitySlugs(campaignSlug, type)).filter(s => type === 'character' || inScene.has(s) || named(s));
     existingEntities[type] = await Promise.all(slugs.map(async slug => ({
       slug,
       summary: summarizeEntity((await readEntity(campaignSlug, type, slug)) ?? ''),

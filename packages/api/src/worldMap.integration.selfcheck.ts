@@ -15,13 +15,13 @@ import { io as connect, type Socket } from 'socket.io-client';
 import type { Character, LocationDetail, PlayerWorldMap, RoutePreview } from 'shared';
 import { findRoute, hexDistance, hexEquals, hexNeighbours } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
-import { deleteCampaign, getCharacter, writeCharacter, updateCharacter, updateWorldMap, writeWorldMap, writeManifest, emptyManifest, readWorldMap, readManifest, readEntity, listEntitySlugs, writeEntity, writeQuests } from './storage.ts';
+import { deleteCampaign, getCharacter, writeCharacter, updateCharacter, updateWorldMap, writeWorldMap, writeManifest, emptyManifest, readWorldMap, readManifest, readEntity, listEntitySlugs, writeEntityPart, upsertQuests } from './storage.ts';
 import { applyEffects } from './effects.ts';
 import { processVdmResponse } from './tag-processor.ts';
 import { httpServer, activeSessions } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { issueToken } from './characterAuth.ts';
-import { buildWorldMap, eventBrief, terrainFor, trackHex } from './worldMap.ts';
+import { addPlacesInside, buildWorldMap, eventBrief, terrainFor, trackHex } from './worldMap.ts';
 import { getPartyGroups } from './partyGroups.ts';
 
 if (!LLM_STUB) throw new Error('run with LLM_STUB=1 — this check must never call a real model');
@@ -41,16 +41,14 @@ function character(name: string): Character {
   } as unknown as Character;
 }
 
-const map = buildWorldMap('integration-seed', {
-  regions: [
-    { name: 'The Pembroke Coast', hex: { q: 0, r: 0 }, keyLocations: [
-      { name: 'Saundersfoot', kind: 'settlement', hex: { q: 0, r: 0 }, water: 'coast' },
-      { name: 'Tenby', kind: 'settlement', hex: { q: 5, r: -2 }, known: true },
-    ] },
-    { name: 'Preseli Hills', hex: { q: -2, r: -20 }, known: false, keyLocations: [{ name: 'Crymych', kind: 'settlement', hex: { q: -1, r: -24 } }] },
-  ],
-  startingLocation: { name: 'The Hope and Anchor', within: 'Saundersfoot' },
-}, START_SECS);
+const map = buildWorldMap('integration-seed', [
+  { slug: 'the-pembroke-coast', name: 'The Pembroke Coast', grid: { col: 2, row: 1 }, places: [
+    { slug: 'saundersfoot', name: 'Saundersfoot', kind: 'settlement', hint: 'heart', water: 'coast' },
+    { slug: 'tenby', name: 'Tenby', kind: 'settlement', hint: 'north-east, 4 leagues', known: true },
+  ] },
+  { slug: 'preseli-hills', name: 'Preseli Hills', grid: { col: 2, row: 0 }, known: false, places: [{ slug: 'crymych', name: 'Crymych', kind: 'settlement', hint: 'north, 3 leagues' }] },
+], 'saundersfoot', START_SECS);
+addPlacesInside(map, 'saundersfoot', [{ slug: 'the-hope-and-anchor', name: 'The Hope and Anchor' }]);
 
 type Received = { ev: string; args: unknown[] };
 const inbox: Record<Name, Received[]> = { Aria: [], Bex: [] };
@@ -101,7 +99,8 @@ async function main(): Promise<void> {
     assert.ok(m.locations['saundersfoot'], 'start sent');
     assert.ok(!m.locations['crymych'], 'hidden place never sent');
     assert.ok(!m.locations['preseli-hills'], 'hidden region never sent');
-    assert.ok(m.anchors.some(a => a.hex.q === -1 && a.hex.r === -24), 'but its terrain anchor is, so terrain matches');
+    const crymych = map.locations['crymych']!.hex;
+    assert.ok(m.anchors.some(a => a.hex.q === crymych.q && a.hex.r === crymych.r), 'but its terrain anchor is, so terrain matches');
   });
 
   await check('travel is refused outside a running session', async () => {
@@ -192,10 +191,10 @@ async function main(): Promise<void> {
   });
 
   await check('a place\'s panel has its town, NPCs met, open quests and tagged notes — never DM notes or hidden places', async () => {
-    await writeEntity(SLUG, 'location', 'tenby', '# Tenby\n\nA walled harbour town.\n\n## Session Notes\nWe met the harbourmaster.\n\n## DM Notes\n- SECRET: the harbourmaster smuggles.\n');
-    await writeEntity(SLUG, 'npc', 'harbourmaster-rhys', '# Harbourmaster Rhys\n\n**Role:** Harbourmaster | **Race:** Human\n**Secret:** SECRET smuggler\n\n## Observed\n- Met at [[tenby]] quay.\n');
-    await writeEntity(SLUG, 'npc', 'unmet-bishop', '# The Bishop\n\n**Role:** Bishop\n\n## Observed\n');
-    await writeQuests(SLUG, [
+    await writeEntityPart(SLUG, 'location', 'tenby', 'profile', '# Tenby\n\nA walled harbour town.\n\n## Session Notes\nWe met the harbourmaster.\n\n## DM Notes\n- SECRET: the harbourmaster smuggles.\n');
+    await writeEntityPart(SLUG, 'npc', 'harbourmaster-rhys', 'profile', '# Harbourmaster Rhys\n\n**Role:** Harbourmaster | **Race:** Human\n**Secret:** SECRET smuggler\n\n## Observed\n- Met at [[tenby]] quay.\n');
+    await writeEntityPart(SLUG, 'npc', 'unmet-bishop', 'profile', '# The Bishop\n\n**Role:** Bishop\n\n## Observed\n');
+    await upsertQuests(SLUG, [
       { id: 'q1', name: 'Harbour dues', description: 'Pay or dodge.', status: 'open', log: [], addedAt: '2026-09-30', relatedLocation: 'tenby' },
       { id: 'q2', name: 'Hidden hook', description: 'Not yet found.', status: 'undiscovered', log: [], addedAt: '2026-09-30', relatedLocation: 'tenby' },
     ]);

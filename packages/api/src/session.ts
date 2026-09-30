@@ -1,7 +1,8 @@
 import path from 'path';
 import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor } from 'shared';
-import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, appendChatLog, appendNote, listCharacters, updateCharacter } from './storage.ts';
+import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, VISIBLE_QUEST_STATUSES, appendChatLog, appendNote, listCharacters, updateCharacter } from './storage.ts';
 import { getTextStore } from './storage/index.ts';
+import { factionsDigest } from './worldGen.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { buildRecapPrompt, buildDungeonRecapPrompt } from './session-processor/prompts.ts';
 import { processSession, getDMResponse, getDungeonNarrationResponse } from './session-processor/index.ts';
@@ -53,7 +54,7 @@ export function endSession(cid: string): void {
       ? 'Session ended — no chat to process.'
       : `Session ended — notes updated: ${names.join(', ') || 'nothing new'}`;
     io.to(campaignRoom(cid)).emit('chat:message', { text, senderName: 'System', timestamp: Date.now() });
-    const [quests, manifest] = await Promise.all([readQuests(cid), readManifest(cid)]);
+    const [quests, manifest] = await Promise.all([readQuests(cid, VISIBLE_QUEST_STATUSES), readManifest(cid)]);
     io.to(campaignRoom(cid)).emit('quest:update', { quests, act: manifest?.act ?? 1 });
 
     for (const noteText of result.notes ?? []) {
@@ -70,7 +71,7 @@ export function endSession(cid: string): void {
 // gets the Congrats screen with the chain they finished, and the session ends — same end-of-session
 // processing as the menu's End Session.
 dungeonEvents.on('game_complete', ({ cid, dungeon }) => {
-  void readQuests(cid).then(quests => {
+  void readQuests(cid, ['resolved']).then(quests => {
     const chainIds = new Set(dungeon.questChain?.map(s => s.id));
     io.to(campaignRoom(cid)).emit('game:complete', {
       dungeonName: dungeon.name,
@@ -85,12 +86,12 @@ async function buildEntitySummaries(campaignId: string): Promise<string> {
   const lines: string[] = [];
 
   // World bible — generated campaigns; absent for modules, that's fine
-  for (const filename of ['world.md', 'factions.md']) {
-    try {
-      const content = await getTextStore().get(path.join(CAMPAIGNS_DIR, campaignId, filename));
-      if (content !== null) lines.push(`### ${filename}\n${content.slice(0, 1000)}`);
-    } catch (err) { logError('index:buildEntitySummaries', err); }
-  }
+  try {
+    const worldMd = await getTextStore().get(path.join(CAMPAIGNS_DIR, campaignId, 'world.md'));
+    if (worldMd !== null) lines.push(`### world.md\n${worldMd.slice(0, 1000)}`);
+    const factions = await factionsDigest(campaignId);
+    if (factions) lines.push(`### factions\n${factions.slice(0, 1000)}`);
+  } catch (err) { logError('index:buildEntitySummaries', err); }
 
   // Characters — always load (the active party)
   const charSlugs = await listEntitySlugs(campaignId, 'character');
@@ -153,14 +154,14 @@ export async function runRecap(campaignId: string): Promise<{ text: string; isFi
   const provider = getFeatureProvider(config, 'sessionRecap');
 
   // Dungeon-crawl worlds are closed-world (see getDungeonNarrationResponse) — the open-world recap
-  // pulls in world.md/factions.md/NPC notes and improvises freely, which is exactly what invented
+  // pulls in world.md/faction/NPC notes and improvises freely, which is exactly what invented
   // the hallucinated rope-ladder/gills prose. Route through the dungeon's own seeded goals/quests
   // and floor plan instead, same as every other narration path into a dungeon.
   if (meta?.type === 'dungeon-crawl') {
     // Skip arenas: they live in the same dungeons/ store, and a transient combat map is never what
     // a dungeon-crawl recap is about.
     const dungeon = dungeonsIn(campaignId).find(d => !d.arena) ?? (await loadDungeons(campaignId)).find(d => !d.arena);
-    const dungeonQuests = dungeon ? (await readQuests(campaignId)).filter(q => q.sourceDungeonId === dungeon.id) : [];
+    const dungeonQuests = dungeon ? (await readQuests(campaignId, VISIBLE_QUEST_STATUSES)).filter(q => q.sourceDungeonId === dungeon.id) : [];
     const groundTruth = dungeon ? describeDungeonGroundTruth(dungeon, {}) : '(no dungeon generated yet)';
     const text = await provider.complete(buildDungeonRecapPrompt({
       dungeonName: dungeon?.name ?? meta.name ?? 'the dungeon',

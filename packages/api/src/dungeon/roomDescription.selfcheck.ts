@@ -29,7 +29,7 @@ if (fallbackRoomText(fresh, pendingOf(fresh), false) !== null) throw new Error('
 addRoomDetail(fresh, 'a smashed barrel');
 if (fallbackRoomText(fresh, pendingOf(fresh), false) !== 'a smashed barrel') throw new Error('return visit should tell only the new detail, no description');
 
-// Stub adapter: the tag path never calls the model. Cast is the same one effects.withCurrentState.selfcheck uses.
+// Stub adapter: the tag path never calls the model.
 const { effects } = await processVdmResponse('x [[ROOM_DETAIL:Bjorn|a smashed barrel]]', { complete: async () => '' } as unknown as StoryProviderAdapter);
 const tag = effects.find(e => e.type === 'room_detail');
 if (tag?.type !== 'room_detail' || tag.characterName !== 'Bjorn' || tag.detail !== 'a smashed barrel') throw new Error(`ROOM_DETAIL parse: ${JSON.stringify(tag)}`);

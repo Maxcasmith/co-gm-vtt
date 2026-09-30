@@ -10,26 +10,41 @@ import { eventStrikes, startEvent } from './travelEvents.ts';
 
 const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-interface GenLocation { name?: string; kind?: string; type?: unknown; hex?: unknown; known?: unknown; water?: unknown; terrain?: unknown }
-interface GenRegion extends GenLocation { keyLocations?: GenLocation[] }
-export interface GenGeography { regions?: unknown[]; startingLocation?: GenLocation & { within?: unknown } }
+/** One place from world generation (worldGen.ts). The slug is decided by the caller so the place's
+ * entity folder and its map entry always match. */
+export interface GenPlace { slug: string; name: string; kind: 'settlement' | 'site'; type?: unknown; hint?: unknown; terrain?: unknown; water?: unknown; known?: unknown }
+export interface GenRegion { slug: string; name: string; grid?: unknown; known?: unknown; places: GenPlace[] }
 
-const asHex = (v: unknown): Hex | null => {
-  const h = v as { q?: unknown; r?: unknown } | null;
-  return h && Number.isFinite(Number(h.q)) && Number.isFinite(Number(h.r)) ? { q: Math.round(Number(h.q)), r: Math.round(Number(h.r)) } : null;
+const asGrid = (v: unknown): { col: number; row: number } | null => {
+  const g = v as { col?: unknown; row?: unknown } | null;
+  return g && Number.isFinite(Number(g.col)) && Number.isFinite(Number(g.row)) ? { col: Number(g.col), row: Number(g.row) } : null;
 };
 const asWater = (v: unknown): WaterHint | undefined => (v === 'coast' || v === 'lake' ? v : undefined);
 const asTerrain = (v: unknown): LandTerrain | undefined => (LAND_TERRAINS as readonly unknown[]).includes(v) ? v as LandTerrain : undefined;
 /** Unknown or missing type = seen in passing (isConcealed is false for it). */
 const asType = (v: unknown): PlaceType | undefined => (PLACE_TYPES as readonly unknown[]).includes(v) ? v as PlaceType : undefined;
 
+/** Hexes between neighbouring region hearts on the model's region grid — inside the 15–30 the
+ * regions are meant to sit apart, and under REGION_RADIUS so every hex has a region. */
+const REGION_SPACING = 22;
+/** Furthest a region's place may lie from its heart. */
+const MAX_PLACE_HEXES = 10;
+
+/** The hex `dist` hexes from `from` along a compass bearing (0° = east, counter-clockwise). */
+function hexAlong(from: Hex, degrees: number, dist: number): Hex {
+  const angle = (degrees * Math.PI) / 180;
+  const origin = hexToPixel(from, 1);
+  return pixelToHex(origin.x + Math.cos(angle) * dist * Math.sqrt(3), origin.y - Math.sin(angle) * dist * Math.sqrt(3), 1);
+}
+
 /**
- * The initial map.json for a newly generated campaign, from the world-gen JSON's `geography`
- * (prompts.ts buildWorldGenPrompt, campaign branch). Model output is taken as a suggestion:
- * missing hexes get a seeded spot near their region, two places on one hex are pushed apart, and
- * the party starts on the starting location with it and its neighbours lit.
+ * The initial map.json for a newly generated campaign (worldGen.ts pass 1). Model output is taken
+ * as a suggestion: regions sit on the model's grid, the starting region's heart at 0,0; each place
+ * lies along its compass-and-leagues hint from its region's heart (a seeded spot when the hint
+ * doesn't parse); no two places share a hex; the party starts on the starting settlement with it
+ * and its neighbours lit.
  */
-export function buildWorldMap(seed: string, geo: GenGeography | undefined, worldTimeSecs: number): WorldMapState {
+export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: string, worldTimeSecs: number): WorldMapState {
   const rand = seededRandom(`${seed}:placement`);
   const locations: Record<string, MapLocation> = {};
   const taken = new Set<string>();
@@ -49,64 +64,50 @@ export function buildWorldMap(seed: string, geo: GenGeography | undefined, world
     }
     return want;
   };
-  const around = (centre: Hex, min: number, max: number): Hex => {
-    const angle = rand() * Math.PI * 2, dist = min + rand() * (max - min);
-    // Axial from a hex-space offset (inverse of hexToPixel at unit size).
-    const x = Math.cos(angle) * dist, y = Math.sin(angle) * dist;
-    const r = Math.round(y / (Math.sqrt(3) / 2));
-    return { q: Math.round(centre.q + x - r / 2), r: centre.r + r };
+
+  // Grid cells to hex hearts, the starting region's cell at the origin. No grid: a ring round it.
+  const startRegion = regions.find(r => r.places.some(p => p.slug === startSlug));
+  const startCell = asGrid(startRegion?.grid) ?? { col: 0, row: 0 };
+  const heartOf = (region: GenRegion, i: number): Hex => {
+    const cell = asGrid(region.grid);
+    if (region === startRegion) return { q: 0, r: 0 };
+    if (!cell) {
+      const angle = (i / Math.max(1, regions.length)) * 360;
+      return hexAlong({ q: 0, r: 0 }, angle, REGION_SPACING);
+    }
+    // Columns run east, rows south; a little seeded jitter so the grid doesn't show.
+    const east = (cell.col - startCell.col) * REGION_SPACING + Math.round((rand() - 0.5) * 6);
+    const south = (cell.row - startCell.row) * REGION_SPACING + Math.round((rand() - 0.5) * 6);
+    return pixelToHex(east * Math.sqrt(3), south * Math.sqrt(3), 1);
   };
 
-  const regions = (geo?.regions ?? []) as GenRegion[];
   regions.forEach((region, i) => {
-    if (!region.name) return;
-    const slug = slugify(region.name);
-    // Regions are areas, not pins — they don't claim a hex, so a town can sit at a region's heart.
-    // No hex given: spread them evenly on a ring round the start.
-    const angle = (i / Math.max(1, regions.length)) * Math.PI * 2;
-    const hex = asHex(region.hex) ?? { q: Math.round(Math.cos(angle) * 20), r: Math.round(Math.sin(angle) * 20) };
-    locations[slug] = { name: region.name, hex, kind: 'region', known: region.known !== false, revealed: false, aliases: [] };
-    for (const l of region.keyLocations ?? []) {
-      if (!l.name) continue;
-      const lSlug = slugify(l.name);
-      if (locations[lSlug]) continue;
-      locations[lSlug] = {
-        name: l.name,
-        hex: claim(asHex(l.hex) ?? around(hex, 3, 10)),
-        kind: l.kind === 'site' ? 'site' : 'settlement',
-        type: asType(l.type),
-        parent: slug,
-        known: l.known === true,
-        water: asWater(l.water),
-        terrain: asTerrain(l.terrain),
+    const heart = heartOf(region, i);
+    // Regions are areas, not pins — they don't claim a hex, so the capital can sit at the heart.
+    locations[region.slug] = { name: region.name, hex: heart, kind: 'region', known: region.known !== false, revealed: false, aliases: [] };
+    for (const p of region.places) {
+      if (locations[p.slug]) continue;
+      const hint = typeof p.hint === 'string' ? p.hint : '';
+      const { degrees, hexes } = parseHint(hint);
+      const want = /\bheart\b/i.test(hint)
+        ? heart
+        : hexAlong(heart, degrees ?? rand() * 360, Math.min(MAX_PLACE_HEXES, Math.max(2, hexes ?? 3 + Math.floor(rand() * 7))));
+      locations[p.slug] = {
+        name: p.name,
+        hex: claim(want),
+        kind: p.kind,
+        type: asType(p.type),
+        parent: region.slug,
+        known: p.known === true,
+        water: asWater(p.water),
+        terrain: asTerrain(p.terrain),
         revealed: false,
         aliases: [],
       };
     }
   });
 
-  const start = geo?.startingLocation;
-  let startHex: Hex = { q: 0, r: 0 };
-  if (start?.name) {
-    const slug = slugify(start.name);
-    const within = typeof start.within === 'string' ? locations[slugify(start.within)] : undefined;
-    const withinSlug = within && typeof start.within === 'string' ? slugify(start.within) : undefined;
-    if (locations[slug]) {
-      // The starting location is itself one of the key locations — already placed.
-      startHex = locations[slug].hex;
-    } else if (within && withinSlug) {
-      startHex = within.hex;
-      locations[slug] = { name: start.name, hex: startHex, kind: 'site', parent: withinSlug, known: false, revealed: false, aliases: [] };
-    } else {
-      startHex = claim(asHex(start.hex) ?? { q: 0, r: 0 });
-      const parent = nearestRegion(locations, startHex);
-      locations[slug] = {
-        name: start.name, hex: startHex, kind: 'settlement', known: false, revealed: false, aliases: [],
-        water: asWater(start.water), terrain: asTerrain(start.terrain), ...(parent ? { parent } : {}),
-      };
-    }
-  }
-
+  const startHex = locations[startSlug]?.hex ?? { q: 0, r: 0 };
   const map: WorldMapState = { seed, locations, groupHexes: { [PERMANENT_GROUP_TRACKS[0]!]: startHex }, roads: buildRoads(seed, locations) };
 
   for (const l of Object.values(locations)) {
@@ -116,30 +117,46 @@ export function buildWorldMap(seed: string, geo: GenGeography | undefined, world
   return map;
 }
 
-function nearestRegion(locations: Record<string, MapLocation>, hex: Hex): string | undefined {
-  return Object.entries(locations)
-    .filter(([, l]) => l.kind === 'region')
-    .sort(([, a], [, b]) => hexDistance(a.hex, hex) - hexDistance(b.hex, hex))[0]?.[0];
+/** Places inside a settlement or site (an inn in a town) — on its hex, so they never reshape the
+ * terrain. Lit, and already visited, when the parent has been visited. Existing slugs untouched.
+ * Mutates `map`. */
+export function addPlacesInside(map: WorldMapState, parentSlug: string, places: Array<{ slug: string; name: string }>): void {
+  const parent = map.locations[parentSlug];
+  if (!parent) return;
+  for (const p of places) {
+    if (map.locations[p.slug]) continue;
+    map.locations[p.slug] = {
+      name: p.name, hex: parent.hex, kind: 'site', parent: parentSlug, known: false,
+      revealed: parent.visitedAt !== undefined, aliases: [],
+      ...(parent.visitedAt !== undefined ? { visitedAt: parent.visitedAt } : {}),
+    };
+  }
 }
 
-/** Each settlement joined to its nearest other settlement by the cheapest route over bare terrain.
- * Settlement hexes themselves stay their own terrain. Only run at generation — see the Laterbase. */
+/** Settlements joined by a minimum spanning tree (shortest links first, by hex distance), each link
+ * the cheapest route over bare terrain — so every town is reachable by road, however many there
+ * are. Settlement hexes themselves stay their own terrain. Only run at generation — see the Laterbase. */
 function buildRoads(seed: string, locations: Record<string, MapLocation>): string[] {
   const terrainAt = createTerrain({ seed, anchors: terrainAnchors({ seed, locations, groupHexes: {}, roads: [] }), roads: [] });
-  const settlements = Object.values(locations).filter(l => l.kind === 'settlement');
   const anchorHexes = new Set(Object.values(locations).map(l => hexKey(l.hex)));
+  const settlements = [...new Map(Object.values(locations).filter(l => l.kind === 'settlement').map(l => [hexKey(l.hex), l.hex])).values()];
   const roads = new Set<string>();
-  const joined = new Set<string>();
-  for (const a of settlements) {
-    const b = settlements
-      .filter(o => o !== a && hexDistance(o.hex, a.hex) > 0)
-      .sort((x, y) => hexDistance(x.hex, a.hex) - hexDistance(y.hex, a.hex))[0];
-    if (!b) continue;
-    const pair = [a.name, b.name].sort().join('|');
-    if (joined.has(pair)) continue;
-    joined.add(pair);
-    for (const h of findRoute(terrainAt, a.hex, b.hex)?.hexes ?? []) {
+  if (!settlements.length) return [];
+  // Prim's: grow the tree from the first settlement, always adding the nearest one not yet in it.
+  // ponytail: O(n²) — fine for a few hundred settlements.
+  const best = settlements.map(h => ({ dist: hexDistance(h, settlements[0]!), from: settlements[0]! }));
+  const inTree = settlements.map((_, i) => i === 0);
+  for (let added = 1; added < settlements.length; added++) {
+    let next = -1;
+    for (let i = 0; i < settlements.length; i++) if (!inTree[i] && (next === -1 || best[i]!.dist < best[next]!.dist)) next = i;
+    inTree[next] = true;
+    const to = settlements[next]!;
+    for (const h of findRoute(terrainAt, best[next]!.from, to)?.hexes ?? []) {
       if (!anchorHexes.has(hexKey(h))) roads.add(hexKey(h));
+    }
+    for (let i = 0; i < settlements.length; i++) {
+      const d = hexDistance(settlements[i]!, to);
+      if (!inTree[i] && d < best[i]!.dist) best[i] = { dist: d, from: to };
     }
   }
   return [...roads];
@@ -359,10 +376,7 @@ export function parseHint(hint: string | undefined): { degrees?: number; hexes?:
 export function hintedHex(map: WorldMapState, from: Hex, hint: string | undefined, key: string): Hex {
   const rand = seededRandom(`${map.seed}:rumor:${key}`);
   const { degrees, hexes } = parseHint(hint);
-  const angle = ((degrees ?? rand() * 360) * Math.PI) / 180;
-  const dist = hexes ?? 3 + Math.floor(rand() * 4);
-  const origin = hexToPixel(from, 1);
-  const want = pixelToHex(origin.x + Math.cos(angle) * dist * Math.sqrt(3), origin.y - Math.sin(angle) * dist * Math.sqrt(3), 1);
+  const want = hexAlong(from, degrees ?? rand() * 360, hexes ?? 3 + Math.floor(rand() * 4));
   const terrainAt = terrainFor(map);
   const taken = new Set(Object.values(map.locations).filter(l => l.kind !== 'region').map(l => hexKey(l.hex)));
   const seen = new Set([hexKey(want)]);
@@ -455,6 +469,15 @@ export const npcLocationField = (md: string): string | undefined => md.match(/^l
 
 /** Where a group stands on the world map, for the DM prompt: the ground, the region, and the
  * places the party knows nearby with rough bearings — so narration fits the map players see. */
+/** Places the DM may name from here: everything in this hex's region plus anything within
+ * `radius` leagues — so the list tracks where the group is, not how big the world has grown. */
+export function nearbyPlaceSlugs(map: WorldMapState, hex: Hex, radius = 8): string[] {
+  const region = regionAt(map, hex);
+  return Object.entries(map.locations)
+    .filter(([slug, l]) => slug === region || (l.kind !== 'region' && (hexDistance(l.hex, hex) <= radius || (!!region && regionAt(map, l.hex) === region))))
+    .map(([slug]) => slug);
+}
+
 export function mapContext(map: WorldMapState, track: GroupColor): string {
   const hex = trackHex(map, track);
   const terrain = terrainFor(map)(hex);

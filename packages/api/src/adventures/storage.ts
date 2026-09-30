@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import path from 'path';
 import type { SavedAdventureMeta, WorldMeta, Dungeon, Quest, ScenarioStoryboard } from 'shared';
-import { campaignDir, emptyManifest } from '../storage.ts';
+import { campaignDir, emptyManifest, QUEST_STATUSES } from '../storage.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { scenarioSlideUrl } from '../dungeon/storyboard.ts';
 import { logError } from '../logger.ts';
@@ -38,7 +38,7 @@ async function countEntities(entitiesDir: string): Promise<SavedAdventureMeta['e
   const counts = await Promise.all(
     types.map(async type => {
       const entries = await getTextStore().list(path.join(entitiesDir, type));
-      return entries.filter(f => f.endsWith('.md')).length;
+      return entries.filter(f => !f.includes('.')).length;
     }),
   );
   return { npc: counts[0]!, creature: counts[1]!, faction: counts[2]!, location: counts[3]! };
@@ -70,13 +70,19 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
   // QUEST_ADD to un-hide it, so resetting it to 'undiscovered' would hide it forever. Only
   // campaign-level narrative quests (no sourceDungeonId — discovered mid-session via QUEST_ADD)
   // reset to 'undiscovered'.
-  const questsKey = path.join(dstDir, 'quests.json');
+  // Quests are filed by status (quests/<status>/<id>.json), so a reset is a move between folders.
   try {
-    const raw = await textStore.get(questsKey);
-    if (raw !== null) {
-      const quests = JSON.parse(raw) as Quest[];
-      const reset = quests.map(q => ({ ...q, status: q.sourceDungeonId ? 'open' as const : 'undiscovered' as const, log: [] }));
-      await textStore.put(questsKey, JSON.stringify(reset, null, 2));
+    const questsDir = path.join(dstDir, 'quests');
+    for (const status of QUEST_STATUSES) {
+      for (const file of (await textStore.list(path.join(questsDir, status))).filter(f => f.endsWith('.json'))) {
+        const key = path.join(questsDir, status, file);
+        const raw = await textStore.get(key);
+        if (raw === null) continue;
+        const quest = JSON.parse(raw) as Quest;
+        const reset: Quest = { ...quest, status: quest.sourceDungeonId ? 'open' : 'undiscovered', log: [] };
+        await textStore.put(path.join(questsDir, reset.status, file), JSON.stringify(reset, null, 2));
+        if (reset.status !== status) await textStore.delete(key);
+      }
     }
   } catch (err) { logError('adventures/storage:saveCampaignAsAdventure:quests', err); }
 

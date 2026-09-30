@@ -8,11 +8,11 @@ import {
   getWorldMeta, writeWorldMeta,
   writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, isListed, writeCharacterImage, getCharacterStoryboard,
   getScenarioStoryboard,
-  readCampaignFile, writeEntity,
-  listEntitySlugs, saveDungeon, saveDungeonAscii, writeManifest, readManifest, emptyManifest, readQuests, writeQuests,
-  loadDungeons, deleteCampaign, resolveLocationSlug, writeWorldMap,
+  readCampaignFile, writeEntityPart, appendEntityNotes,
+  listEntitySlugs, saveDungeon, saveDungeonAscii, writeManifest, readManifest, emptyManifest, readQuestsById, upsertQuests,
+  loadDungeons, deleteCampaign, resolveLocationSlug, updateCampaignFile,
 } from '../storage.ts';
-import { buildWorldMap, type GenGeography } from '../worldMap.ts';
+import { runPass1, runBackgroundPasses, worldGenProviders } from '../worldGen.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { deleteUnusedResources, type ResourceCleanupRequest } from '../resourceUsage.ts';
 import { generateDungeon } from '../dungeon/index.ts';
@@ -283,7 +283,7 @@ campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
       const goalQuests: Quest[] = stage0
         ? [{ id: stage0.id, name: stage0.name, description: stage0.description, status: 'open' as const, log: [], addedAt: today, sourceDungeonId: dungeonId }]
         : [];
-      await writeQuests(slug, [...(await readQuests(slug)), ...goalQuests]);
+      await upsertQuests(slug, goalQuests);
 
       send({ type: 'progress', message: 'Finishing scenario storyboard…' });
       await storyboardDone;
@@ -293,43 +293,48 @@ campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
     }
 
     const slug = await uniqueSlug(slugify(name || concept.name));
+    const worldId = randomUUID();
+    const progress = (message: string) => send({ type: 'progress', message });
 
-    let accumulated = '';
-    send({ type: 'progress', message: 'Generating world…' });
-    await getFeatureProvider(config, 'worldGeneration').stream(
-      buildWorldGenPrompt(tags, concept.name, concept.description, type),
-      token => { accumulated += token; send({ type: 'token', text: token }); },
-    );
-
-    const start = accumulated.indexOf('{');
-    const end   = accumulated.lastIndexOf('}');
-    if (start === -1 || end === -1) throw new Error('Model did not return a JSON object');
-    const jsonStr = accumulated.slice(start, end + 1);
-    const world = parseLlmJson<Record<string, unknown> & { world?: { name?: string } }>(jsonStr);
-
-    await writeVault(slug, world, tags, concept, msg => send({ type: 'progress', message: msg }));
+    let worldName: string | undefined;
+    if (type === 'campaign') {
+      // Layered generation (worldGen.ts): pass 1 here while the user waits; passes 2 and 3 run in
+      // the background once the campaign exists, and are usually done before character creation is.
+      worldName = await runPass1(slug, { tags, conceptName: concept.name, conceptDescription: concept.description, worldId }, worldGenProviders(config), progress);
+    } else {
+      let accumulated = '';
+      progress('Generating world…');
+      await getFeatureProvider(config, 'worldGeneration').stream(
+        buildWorldGenPrompt(tags, concept.name, concept.description),
+        token => { accumulated += token; send({ type: 'token', text: token }); },
+      );
+      const start = accumulated.indexOf('{');
+      const end   = accumulated.lastIndexOf('}');
+      if (start === -1 || end === -1) throw new Error('Model did not return a JSON object');
+      const world = parseLlmJson<Record<string, unknown> & { world?: { name?: string } }>(accumulated.slice(start, end + 1));
+      await writeVault(slug, world, concept, progress);
+      worldName = world.world?.name;
+    }
 
     // write world.json with stable id + display name
     // The client's rename step gives the user final say over the title — an explicitly-provided
     // name wins over whatever the world-generation step invented on its own.
-    const campaignName = name || world.world?.name || concept.name;
+    const campaignName = name || worldName || concept.name;
     const genre = await genrePromise;
-    const worldId = randomUUID();
-    await writeWorldMeta(slug, {
-      id: worldId,
-      name: campaignName,
-      campaignDir: slug,
-      type,
-      concept: { name: concept.name, description: concept.description },
-      genre,
-    });
-
-    if (type === 'campaign') {
-      const manifest = await readManifest(slug);
-      await writeWorldMap(slug, buildWorldMap(worldId, (world as { geography?: GenGeography }).geography, manifest?.worldTimeSecs ?? 43200));
-    }
+    await Promise.all([
+      writeWorldMeta(slug, {
+        id: worldId,
+        name: campaignName,
+        campaignDir: slug,
+        type,
+        concept: { name: concept.name, description: concept.description },
+        genre,
+      }),
+      writeCampaignFile(slug, 'meta.json', JSON.stringify({ tags, concept, createdAt: new Date().toISOString() }, null, 2)),
+    ]);
 
     send({ type: 'complete', id: slug, name: campaignName });
+    if (type === 'campaign') void runBackgroundPasses(slug);
   } catch (err) {
     logError('routes/campaigns:generate', err);
     send({ type: 'error', message: err instanceof Error ? err.message : 'Generation failed' });
@@ -402,7 +407,7 @@ campaignsRouter.post('/from-module', licenseOrJwtMiddleware, async (req, res) =>
     await Promise.all([
       writeCampaignFile(slug, 'dm-brief.md', brief.dmBrief),
       writeManifest(slug, manifest),
-      writeQuests(slug, initialQuests),
+      upsertQuests(slug, initialQuests),
       writeCampaignFile(slug, 'acts.json', JSON.stringify(brief.acts ?? [], null, 2)),
       ...(worldMeta ? [writeWorldMeta(slug, { ...worldMeta, genre })] : []),
     ]);
@@ -516,16 +521,15 @@ async function syncCharacterToWorldLore(slug: string, character: Character): Pro
     if (extracted.worldEntry) {
       const heading = '## Party Arrivals';
       const bullet = `- ${extracted.worldEntry.trim().replace(/\n+/g, ' ')}`;
-      const updated = worldMd.includes(heading)
-        ? `${worldMd.trimEnd()}\n${bullet}\n`
-        : `${worldMd.trimEnd()}\n\n${heading}\n${bullet}\n`;
-      await writeCampaignFile(slug, 'world.md', updated);
+      // Queued: the background world passes append to world.md during character creation too.
+      await updateCampaignFile(slug, 'world.md', md => (md ?? '').includes(heading)
+        ? `${(md ?? '').trimEnd()}\n${bullet}\n`
+        : `${(md ?? '').trimEnd()}\n\n${heading}\n${bullet}\n`);
     }
 
-    const [existingNpcSlugs, existingLocationSlugs, existingQuests] = await Promise.all([
+    const [existingNpcSlugs, existingLocationSlugs] = await Promise.all([
       listEntitySlugs(slug, 'npc'),
       listEntitySlugs(slug, 'location'),
-      readQuests(slug),
     ]);
 
     // Skip anything that collides with an existing slug — a same-named NPC/location is almost
@@ -533,8 +537,10 @@ async function syncCharacterToWorldLore(slug: string, character: Character): Pro
     const npcWrites = (extracted.npcs ?? [])
       .filter(n => n.name && !existingNpcSlugs.includes(toEntitySlug(n.name)))
       .map(n => {
-        const content = `# ${n.name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Occupation:** ${n.occupation ?? ''}\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}\n\n## Observed\n- Connected to ${character.name} (${character.class})\n`;
-        return writeEntity(slug, 'npc', toEntitySlug(n.name), content);
+        const content = `# ${n.name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Occupation:** ${n.occupation ?? ''}\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}\n`;
+        const npcSlug = toEntitySlug(n.name);
+        return writeEntityPart(slug, 'npc', npcSlug, 'profile', content)
+          .then(() => appendEntityNotes(slug, 'npc', npcSlug, `Connected to ${character.name} (${character.class})`, '## Observed'));
       });
 
     const locationWrites = (extracted.locations ?? [])
@@ -542,12 +548,11 @@ async function syncCharacterToWorldLore(slug: string, character: Character): Pro
       .map(async l => {
         const locationSlug = await resolveLocationSlug(slug, l.name);
         if (existingLocationSlugs.includes(locationSlug)) return false;
-        const content = `# ${l.name}\n\n${l.description ?? ''}\n\n## Scene Notes\n`;
-        await writeEntity(slug, 'location', locationSlug, content);
+        await writeEntityPart(slug, 'location', locationSlug, 'profile', `# ${l.name}\n\n${l.description ?? ''}\n`);
         return true;
       });
 
-    const existingQuestIds = new Set(existingQuests.map(q => q.id));
+    const existingQuestIds = new Set((await readQuestsById(slug, (extracted.quests ?? []).map(q => q.id).filter(Boolean))).map(q => q.id));
     const today = new Date().toISOString().slice(0, 10);
     const newQuests: Quest[] = (extracted.quests ?? [])
       .filter(q => q.id && !existingQuestIds.has(q.id))
@@ -556,7 +561,7 @@ async function syncCharacterToWorldLore(slug: string, character: Character): Pro
     const [locationsWritten] = await Promise.all([
       Promise.all(locationWrites),
       ...npcWrites,
-      ...(newQuests.length ? [writeQuests(slug, [...existingQuests, ...newQuests])] : []),
+      upsertQuests(slug, newQuests),
     ]);
 
     console.log(`[lore-sync] ${character.name}: +${npcWrites.length} npcs, +${locationsWritten.filter(Boolean).length} locations, +${newQuests.length} quests`);
@@ -764,7 +769,8 @@ campaignsRouter.post('/:id/party/portrait', async (req, res) => {
   }
 });
 
-// ── vault writer ──────────────────────────────────────────────────────────────
+// ── vault writer (one-shots) ──────────────────────────────────────────────────
+// Campaign worlds are written by worldGen.ts, pass by pass.
 
 interface WorldData {
   world?: { name?: string; overview?: string; history?: string; currentState?: string; hooks?: string[]; countdown?: string };
@@ -774,7 +780,7 @@ interface WorldData {
   scenario?: { objective?: string; climax?: string; resolution?: string };
 }
 
-async function writeVault(slug: string, data: Record<string, unknown>, tags: string[], concept: WorldConcept, onProgress: (msg: string) => void = () => {}): Promise<void> {
+async function writeVault(slug: string, data: Record<string, unknown>, concept: WorldConcept, onProgress: (msg: string) => void = () => {}): Promise<void> {
   const w = data as WorldData;
 
   const hooksSection = (w.world?.hooks?.length)
@@ -786,9 +792,6 @@ async function writeVault(slug: string, data: Record<string, unknown>, tags: str
 
   const worldMd = `# ${w.world?.name ?? 'World'}\n\n## Overview\n${w.world?.overview ?? ''}\n\n## History\n${w.world?.history ?? ''}\n\n## Current State\n${w.world?.currentState ?? ''}${hooksSection}${countdownSection}`;
 
-  const factionsMd = `# Factions\n\n${(w.factions ?? []).map(f =>
-    `## ${f.name ?? 'Unknown'}\n${f.description ?? ''}\n\n**Goals:** ${f.goals ?? ''}\n**Methods:** ${f.methods ?? ''}\n`
-  ).join('\n')}`;
 
   const toSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -796,8 +799,8 @@ async function writeVault(slug: string, data: Record<string, unknown>, tags: str
   const npcFiles = npcs.map(n => {
     const name = n.name ?? 'Unknown';
     const crossTie = n.crossFactionTie ? `\n**Cross-faction tie:** ${n.crossFactionTie}` : '';
-    const content = `# ${name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Occupation:** ${n.occupation ?? ''}\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}${crossTie}\n\n## Observed\n`;
-    return writeEntity(slug, 'npc', toSlug(name), content);
+    const content = `# ${name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Occupation:** ${n.occupation ?? ''}\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}${crossTie}\n`;
+    return writeEntityPart(slug, 'npc', toSlug(name), 'profile', content);
   });
 
   const geo = w.geography;
@@ -811,8 +814,7 @@ async function writeVault(slug: string, data: Record<string, unknown>, tags: str
     }
   }
   const locationFiles = allLocations.map(({ name, description }) => {
-    const content = `# ${name}\n\n${description}\n\n## Scene Notes\n`;
-    return writeEntity(slug, 'location', toSlug(name), content);
+    return writeEntityPart(slug, 'location', toSlug(name), 'profile', `# ${name}\n\n${description}\n`);
   });
 
   const scenarioFiles: Promise<void>[] = [];
@@ -863,13 +865,13 @@ async function writeVault(slug: string, data: Record<string, unknown>, tags: str
 
   await Promise.all([
     writeCampaignFile(slug, 'world.md', worldMd),
-    writeCampaignFile(slug, 'factions.md', factionsMd),
+    ...(w.factions ?? []).filter(f => f.name).map(f => writeEntityPart(slug, 'faction', toSlug(f.name!), 'profile',
+      `# ${f.name}\n\n${f.description ?? ''}\n\n**Goals:** ${f.goals ?? ''}\n**Methods:** ${f.methods ?? ''}\n`)),
     writeCampaignFile(slug, 'manifest.json', JSON.stringify(manifest, null, 2)),
-    writeQuests(slug, initialQuests),
+    upsertQuests(slug, initialQuests),
     writeCampaignFile(slug, 'acts.json', JSON.stringify(rawActs, null, 2)),
     ...npcFiles,
     ...locationFiles,
     ...scenarioFiles,
-    writeCampaignFile(slug, 'meta.json', JSON.stringify({ tags, concept, createdAt: new Date().toISOString() }, null, 2)),
   ]);
 }

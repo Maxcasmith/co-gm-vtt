@@ -1,7 +1,7 @@
 import type { AppConfig, Character, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
 import { addCurrency, castableSlotLevels, removeCurrency, trackOf } from 'shared';
 import { randomUUID } from 'crypto';
-import { updateCharacter, listCharacters, readEntity, writeEntity, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, writeQuests, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readLocationArena, resolveLocationSlug, updateWorldMap } from './storage.ts';
+import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, readQuestsById, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readLocationArena, resolveLocationSlug, updateWorldMap } from './storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon } from './dungeon/index.ts';
 import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
@@ -94,8 +94,8 @@ async function generateDungeonForTracks(
     const dungeonId = randomUUID();
     const predefinedQuests = await generateDungeonQuests(cid, dungeonId, effect.name, effect.dungeonType, storyContext, config);
     if (predefinedQuests.length) {
-      await writeQuests(cid, [...(await readQuests(cid)), ...predefinedQuests]);
-      io.to(campaignRoom(cid)).emit('quest:update', { quests: await readQuests(cid), act: (await readManifest(cid))?.act ?? 1, newQuests: predefinedQuests.map(q => ({ id: q.id, name: q.name })) });
+      await upsertQuests(cid, predefinedQuests);
+      io.to(campaignRoom(cid)).emit('quest:update', { quests: await readQuests(cid, VISIBLE_QUEST_STATUSES), act: (await readManifest(cid))?.act ?? 1, newQuests: predefinedQuests.map(q => ({ id: q.id, name: q.name })) });
     }
     const predefinedChain = predefinedQuests.map(q => ({ id: q.id, name: q.name, description: q.description }));
 
@@ -133,7 +133,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
   const otherEffects = consolidated.filter(e => !isQuestEffect(e) && !isMapEffect(e));
   const tracks = await audienceTracks(cid, audience);
 
-  // Quest effects all read-modify-write the same quests.json — run them as one sequential
+  // Quest effects read-modify-write the same quests — run them as one sequential
   // batch (single read, single write) instead of racing inside the Promise.all below, where
   // two quest tags from the same DM turn could otherwise clobber each other's write.
   if (questEffects.length) await applyQuestEffects(cid, questEffects, tracks);
@@ -228,10 +228,9 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       const now = (await readManifest(cid))?.worldTimeSecs ?? 43200;
       const track = await groupTrack(cid, tracks);
       if (await updateWorldMap(cid, map => placeAtGroup(map, track, locationSlug, effect.locationName, now))) await broadcastWorldMap(cid);
-      const updated = existing
-        ? `${existing.trimEnd()}\n- ${effect.detail}`
-        : `# ${effect.locationName}\n\n## Scene Notes\n- ${effect.detail}`;
-      await writeEntity(cid, 'location', locationSlug, updated);
+      if (!existing) await writeEntityPart(cid, 'location', locationSlug, 'profile', `# ${effect.locationName}\n`);
+      await appendEntityNotes(cid, 'location', locationSlug, effect.detail, '## Scene Notes');
+      const updated = (await readEntity(cid, 'location', locationSlug)) ?? '';
       console.log(`[scene] updated location notes: ${locationSlug}`);
 
       // Update the scene (the group's own while split, else the manifest): new current location, parse linked entities from the file
@@ -246,15 +245,13 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
     } else if (effect.type === 'scene_state' || effect.type === 'npc_state') {
       const [kind, name] = effect.type === 'scene_state' ? ['location', effect.locationName] as const : ['npc', effect.npcName] as const;
       const slug = kind === 'location' ? await resolveLocationSlug(cid, name) : toSlug(name);
-      await writeEntity(cid, kind, slug, withCurrentState(await readEntity(cid, kind, slug), name, effect.state));
+      if (!(await readEntity(cid, kind, slug))) await writeEntityPart(cid, kind, slug, 'profile', `# ${name}\n`);
+      await writeEntityPart(cid, kind, slug, 'current-state', `## Current State\n${effect.state.trim()}\n`);
       console.log(`[state] ${kind}/${slug} → ${effect.state}`);
     } else if (effect.type === 'npc_build') {
       const npcSlug = effect.npcName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      const existing = await readEntity(cid, 'npc', npcSlug);
-      const updated = existing
-        ? `${existing.trimEnd()}\n- ${effect.detail}`
-        : `# ${effect.npcName}\n\n## Observed\n- ${effect.detail}`;
-      await writeEntity(cid, 'npc', npcSlug, updated);
+      if (!(await readEntity(cid, 'npc', npcSlug))) await writeEntityPart(cid, 'npc', npcSlug, 'profile', `# ${effect.npcName}\n`);
+      await appendEntityNotes(cid, 'npc', npcSlug, effect.detail, '## Observed');
       console.log(`[npc] updated npc notes: ${npcSlug}`);
 
       // Add to the scene so this NPC loads in future prompts
@@ -387,8 +384,9 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         });
 
         const today = new Date().toISOString().slice(0, 10);
-        const stub = `---\ntype: nemesis\nname: ${effect.name}\nboundTo: ${effect.boundTo}\nstatus: active\ndeathCount: 0\nlast_updated: ${today}\n---\n\n${effect.detail}\n\n## Session Notes\n- ${today}: ${effect.detail}`;
-        await writeEntity(cid, 'nemesis', slug, stub);
+        const stub = `---\ntype: nemesis\nname: ${effect.name}\nboundTo: ${effect.boundTo}\nstatus: active\ndeathCount: 0\nlast_updated: ${today}\n---\n\n${effect.detail}\n`;
+        await writeEntityPart(cid, 'nemesis', slug, 'profile', stub);
+        await appendEntityNotes(cid, 'nemesis', slug, `${today}: ${effect.detail}`, '## Session Notes');
         console.log(`[nemesis] created: ${effect.name} (bound to ${effect.boundTo})`);
       }
       await writeNemeses(cid, records);
@@ -444,7 +442,9 @@ async function takeEventHook(cid: string, tracks: GroupColor[] | null): Promise<
 }
 
 async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: GroupColor[] | null): Promise<void> {
-  const quests = await readQuests(cid);
+  // Players' quests plus any hidden hook a tag names — never the whole undiscovered pile.
+  const visible = await readQuests(cid, VISIBLE_QUEST_STATUSES);
+  const quests = [...visible, ...await readQuestsById(cid, effects.map(e => e.id).filter(id => !visible.some(q => q.id === id)))];
   const today = new Date().toISOString().slice(0, 10);
   // Read once for the whole batch — a live guess should never clobber a better-grounded
   // pre-seeded relatedLocation, and there's no need to re-read per effect for that.
@@ -493,20 +493,9 @@ async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: Gr
     }
   }
 
-  await writeQuests(cid, quests);
-  io.to(campaignRoom(cid)).emit('quest:update', { quests, act: manifest?.act ?? 1, ...(newQuests.length ? { newQuests } : {}) });
+  await upsertQuests(cid, quests);
+  io.to(campaignRoom(cid)).emit('quest:update', { quests: quests.filter(q => q.status !== 'undiscovered'), act: manifest?.act ?? 1, ...(newQuests.length ? { newQuests } : {}) });
   if (finishedChain) await completeChain(cid, finishedChain);
-}
-
-/** An entity file with its ## Current State section replaced, or added before its first ##
- * section (never last — SCENE_BUILD/NPC_BUILD append facts to the end of the file). Unlike those
- * append-only facts this is overwritten on every change, so the next read sees the scene as it is
- * now, not as it was on arrival. */
-export function withCurrentState(content: string | null, name: string, state: string): string {
-  const section = `## Current State\n${state.trim()}\n\n`;
-  const base = (content ?? `# ${name}\n\n## Scene Notes\n`).replace(/## Current State\n[\s\S]*?(?=## |$)/, '');
-  const at = base.search(/^## /m);
-  return at === -1 ? `${base.trimEnd()}\n\n${section}` : `${base.slice(0, at)}${section}${base.slice(at)}`;
 }
 
 /**
@@ -664,7 +653,8 @@ async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupC
     if (effect.type === 'rumor') {
       const isNew = await updateWorldMap(cid, map => rumor(map, slug, effect.locationName, effect.hint, trackHex(map, track)));
       if (isNew && !(await readEntity(cid, 'location', slug))) {
-        await writeEntity(cid, 'location', slug, `# ${effect.locationName}\n\n## Scene Notes\n- Heard of${effect.hint ? `: ${effect.hint}` : ''}.\n`);
+        await writeEntityPart(cid, 'location', slug, 'profile', `# ${effect.locationName}\n`);
+        await appendEntityNotes(cid, 'location', slug, `Heard of${effect.hint ? `: ${effect.hint}` : ''}.`, '## Scene Notes');
       }
     } else if (await updateWorldMap(cid, map => travelTo(map, track, slug, now))) {
       await updateScene(cid, tracks, scene => { scene.currentLocation = slug; scene.npcs = []; scene.factions = []; scene.connectedZones = []; });

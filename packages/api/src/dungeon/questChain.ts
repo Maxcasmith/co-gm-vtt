@@ -1,5 +1,5 @@
 import type { Dungeon, Quest } from 'shared';
-import { readQuests, writeQuests, readManifest, saveDungeon, getWorldMeta } from '../storage.ts';
+import { readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, readManifest, saveDungeon, getWorldMeta } from '../storage.ts';
 import { io, campaignRoom, dungeonsIn } from '../state.ts';
 import { broadcastDungeon } from './index.ts';
 import { dungeonEvents } from './events.ts';
@@ -25,7 +25,8 @@ export async function checkQuestChainTriggers(cid: string, event: QuestChainEven
   const chain = dungeon?.questChain;
   if (!dungeon || !chain?.length) return;
 
-  const quests = await readQuests(cid);
+  // Chain stages are never hidden — written open, then resolved.
+  const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
   const activeIdx = chain.findIndex(stage => quests.find(q => q.id === stage.id)?.status === 'open');
   if (activeIdx === -1) return;
 
@@ -44,7 +45,7 @@ export async function checkQuestChainTriggers(cid: string, event: QuestChainEven
 
   const before = new Set(quests.map(q => q.id));
   const final = await onStageSuccess(cid, dungeon, quests, chain[activeIdx]!.id);
-  await writeQuests(cid, quests);
+  await upsertQuests(cid, quests);
   const manifest = await readManifest(cid);
   // The stage that just opened gets the same "new quest" toast a DM-added quest does.
   const newQuests = quests.filter(q => !before.has(q.id)).map(q => ({ id: q.id, name: q.name }));

@@ -4,31 +4,35 @@
 // over land without paving any location's own hex.
 import assert from 'node:assert';
 import { MAX_MARCH_HOURS, TRAVEL_HOURS, createTerrain, exhaustionPenalty, findRoute, hexDistance, hexKey, hexNeighbours, marchUsed, overtimeHours, parseHexKey, speedFt, terrainAnchors } from 'shared';
-import { buildWorldMap, forcedMarchExhaustion, mapContext, marchRefusal, npcMet, playerDescription, hintedHex, parseHint, placeAt, placeAtGroup, rumor, searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, travelTo } from './worldMap.ts';
+import { addPlacesInside, buildWorldMap, forcedMarchExhaustion, mapContext, marchRefusal, nearbyPlaceSlugs, npcMet, playerDescription, hintedHex, parseHint, placeAt, placeAtGroup, rumor, searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, travelTo } from './worldMap.ts';
 
-const map = buildWorldMap('check-seed', {
-  regions: [
-    { name: 'The Pembroke Coast', hex: { q: 0, r: 0 }, keyLocations: [
-      { name: 'Saundersfoot', kind: 'settlement', hex: { q: 0, r: 0 }, water: 'coast' },
-      { name: 'Tenby', kind: 'settlement', hex: { q: 5, r: -2 }, known: true },
-      { name: 'Old Chapel', kind: 'site', hex: { q: 5, r: -2 } },          // collides with Tenby
-    ] },
-    { name: 'Preseli Hills', hex: { q: -2, r: -20 }, keyLocations: [
-      { name: 'Crymych', kind: 'settlement' },                              // no hex at all
-      { name: 'Carn Menyn', kind: 'site', hex: { q: '-3', r: '-22' }, terrain: 'mountain' },
-    ] },
-  ],
-  startingLocation: { name: 'The Hope and Anchor', within: 'Saundersfoot' },
-}, 50400);
+const map = buildWorldMap('check-seed', [
+  { slug: 'the-pembroke-coast', name: 'The Pembroke Coast', grid: { col: 2, row: 1 }, places: [
+    { slug: 'saundersfoot', name: 'Saundersfoot', kind: 'settlement', hint: 'heart', water: 'coast' },
+    { slug: 'tenby', name: 'Tenby', kind: 'settlement', hint: 'north-east, 4 leagues', known: true },
+    { slug: 'old-chapel', name: 'Old Chapel', kind: 'site', hint: 'north-east, 4 leagues' },  // collides with Tenby
+  ] },
+  { slug: 'preseli-hills', name: 'Preseli Hills', grid: { col: 2, row: 0 }, places: [
+    { slug: 'crymych', name: 'Crymych', kind: 'settlement' },                                // no hint at all
+    { slug: 'carn-menyn', name: 'Carn Menyn', kind: 'site', hint: 'west, 2 leagues', terrain: 'mountain' },
+  ] },
+], 'saundersfoot', 50400);
+addPlacesInside(map, 'saundersfoot', [{ slug: 'the-hope-and-anchor', name: 'The Hope and Anchor' }]);
 
 const L = map.locations;
+assert.deepStrictEqual(L['saundersfoot']!.hex, { q: 0, r: 0 }, 'starting region heart at the origin, capital on it');
+assert.ok(Math.abs(hexDistance(L['tenby']!.hex, L['saundersfoot']!.hex) - 4) <= 1, 'placed along its hint (off-axis bearings round by a hex)');
+assert.ok(L['tenby']!.hex.r < 0 && L['tenby']!.hex.q > 0, 'north-east is +q -r');
+const northHeart = L['preseli-hills']!.hex;
+assert.ok(hexDistance(northHeart, { q: 0, r: 0 }) >= 15 && hexDistance(northHeart, { q: 0, r: 0 }) <= 30, `next grid row sits 15–30 hexes away: ${JSON.stringify(northHeart)}`);
+assert.ok(northHeart.r < 0, 'row above is north');
 assert.deepStrictEqual(L['the-hope-and-anchor']!.hex, L['saundersfoot']!.hex, 'inn shares the town hex');
 assert.strictEqual(L['the-hope-and-anchor']!.parent, 'saundersfoot');
 assert.strictEqual(L['the-hope-and-anchor']!.kind, 'site');
+assert.ok(L['the-hope-and-anchor']!.revealed && L['the-hope-and-anchor']!.visitedAt === 50400, 'inside the visited start town: lit and visited');
 assert.notDeepStrictEqual(L['old-chapel']!.hex, L['tenby']!.hex, 'collision pushed apart');
 assert.strictEqual(hexDistance(L['old-chapel']!.hex, L['tenby']!.hex), 1, 'pushed to the nearest free hex');
-assert.ok(hexDistance(L['crymych']!.hex, L['preseli-hills']!.hex) <= 10, 'missing hex placed near its region');
-assert.deepStrictEqual(L['carn-menyn']!.hex, { q: -3, r: -22 }, 'string numbers coerced');
+assert.ok(hexDistance(L['crymych']!.hex, northHeart) <= 10, 'no hint: placed near its region');
 assert.strictEqual(L['carn-menyn']!.terrain, 'mountain');
 
 // Reveal: start + adjacent + known lit; far unknown places hidden; the start is visited.
@@ -86,9 +90,9 @@ assert.deepStrictEqual(forcedMarchExhaustion(['Ana'], 0), {});
 
 {
   // A fresh map with nothing near Home.
-  const m = buildWorldMap('march-seed', { regions: [{ name: 'Wilds', hex: { q: 0, r: 0 }, keyLocations: [
-    { name: 'Home', kind: 'settlement', hex: { q: 0, r: 0 } },
-  ] }], startingLocation: { name: 'Home' } }, 0);
+  const m = buildWorldMap('march-seed', [{ slug: 'wilds', name: 'Wilds', places: [
+    { slug: 'home', name: 'Home', kind: 'settlement', hint: 'heart' },
+  ] }], 'home', 0);
   // A straight dry line of 6 hexes out from Home; a camp off one side of its 3rd hex, a cave off
   // the other side of its 1st.
   const dirs = hexNeighbours({ q: 0, r: 0 });
@@ -190,5 +194,10 @@ const ctx = mapContext(map, 'red');
 assert.ok(ctx.startsWith('At: Saundersfoot. Ground: '), ctx);
 assert.ok(ctx.includes('Region: The Pembroke Coast'), ctx);
 assert.ok(/Tenby \(\d+ leagues [a-z-]+\)/.test(ctx), ctx);
+
+// Place names the DM gets are scoped to the group's region and surroundings, not the whole world.
+const near = nearbyPlaceSlugs(map, L['saundersfoot']!.hex);
+assert.ok(near.includes('tenby') && near.includes('the-pembroke-coast'), `own region's places listed: ${near}`);
+assert.ok(!near.includes('carn-menyn') && !near.includes('preseli-hills'), `a far region's places are not: ${near}`);
 
 console.log('worldMap (api) selfcheck passed —', map.roads.length, 'road hexes;', travelMessage(map, t));

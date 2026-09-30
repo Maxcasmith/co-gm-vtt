@@ -256,9 +256,9 @@ Return ONLY a JSON array — no markdown, no explanation:
 ]`;
 }
 
-export function buildWorldGenPrompt(tags: string[], conceptName: string, conceptDescription: string, type: CampaignType): string {
-  if (type === 'one-shot') {
-    return `You are a tabletop RPG designer. Build a tight, self-contained one-shot adventure setting based on this concept.
+/** One-shots only — a campaign world is built in passes (buildWorldFramePrompt and friends). */
+export function buildWorldGenPrompt(tags: string[], conceptName: string, conceptDescription: string): string {
+  return `You are a tabletop RPG designer. Build a tight, self-contained one-shot adventure setting based on this concept.
 
 Concept: "${conceptName}" — ${conceptDescription}
 Tags: ${tags.join(', ')}
@@ -313,9 +313,49 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 Requirements: 4–6 factions, 8–12 NPCs. Keep scope tight — one location cluster, one central conflict, one session. Every element should directly serve the scenario objective. Do NOT pad with backstory that has no bearing on the session. initialQuests: 4–8 hooks the DM will surface during play.
 
 This document is for the DM's eyes only — climax, resolution, and secrets are meant to be discovered at the table, not disclosed to players ahead of play.`;
-  }
+}
 
-  return `You are a master world-builder for tabletop RPGs. Build a rich, specific sandbox world based on this concept.
+// ── Layered campaign world generation (worldGen.ts) ──────────────────────────────────────────────
+// Planning VDM (docs/VDM-ROLES.md). Pass 1 builds the frame — regions, their factions, every
+// settlement and wilderness site with a short brief — then seeds the starting settlement while the
+// players wait. Pass 2 (background) works out how each place actually runs. Pass 3 (background)
+// seeds every other settlement from that lore. Later passes only add places INSIDE a settlement —
+// a new hex would reshape the terrain under the players (terrain is derived from placed places).
+
+/** Where session one opens — picked server-side, one per campaign. Left to the model, it's a
+ * tavern with a widow nearly every time. Genre-neutral: the model dresses it for the world. */
+export const STARTING_SCENES = [
+  'a caravan or transport yard at first light, as a convoy is being loaded',
+  'the steps of a temple or shrine during a crowded festival',
+  'a customs hall or checkpoint at a busy harbour or gate',
+  'a guard post at the edge of town, as a patrol comes back short-handed',
+  'an auction or market-day sale that turns heated',
+  'a ferry, barge or crossing, midway across',
+  'a wake or funeral gathering for someone locally important',
+  'a debtors\' court or public hearing in session',
+  'a workshop, forge or mill during a rush order',
+  'a hiring hall or notice board where work is posted',
+  'a bathhouse, public well or laundry where gossip flows',
+  'a crowded coaching inn\'s stable yard as a delayed coach finally arrives',
+] as const;
+
+const PLACE_TYPE_RULE = `"type" is exactly one of: ${PASSING_PLACES.join(', ')} (seen by anyone passing nearby) or ${SEARCH_PLACES.join(', ')} (hidden — only found by searching that very spot).`;
+const TERRAIN_RULE = `"terrain": the ground it sits on — plains | hills | forest | bog | mountain. "water": "coast" (on the sea), "lake", or null.`;
+const HINT_RULE = `"hint": where it lies from the region's heart as a compass direction and a distance in leagues (1 league = 3 miles), e.g. "north-east, 4 leagues". Keep everything within 10 leagues of the heart, spread around it, never two places on the same spot. The capital's hint is "heart".`;
+const NPC_SHAPE = `{
+          "name": "string", "role": "string", "race": "string", "occupation": "string",
+          "personality": "string — 2–3 traits that visibly show up at the table",
+          "motivation": "string — what they want and the personal reason behind it",
+          "secret": "string — hidden information that, if revealed, would change another NPC's behaviour or a faction's plans",
+          "factionAffiliation": "string or null — exact faction name",
+          "crossFactionTie": "string or null — a named relationship, debt or tension with someone outside their faction",
+          "quest": { "id": "kebab-slug", "name": "Quest Name", "description": "1–2 sentences, player-facing — what this NPC asks, offers, or lets slip" },
+          "castRole": "string or null — only when casting a role from a CAST list"
+        }`;
+
+/** Pass 1a, first call: the world, every region, and each region's faction and capital. */
+export function buildWorldFramePrompt(tags: string[], conceptName: string, conceptDescription: string, regionCount: number): string {
+  return `You are a master world-builder for tabletop RPGs, laying out the skeleton of a sandbox world. Later passes flesh out every place — here you set the frame they all hang on, so names, conflicts and geography must be specific and consistent.
 
 Concept: "${conceptName}" — ${conceptDescription}
 Tags: ${tags.join(', ')}
@@ -329,50 +369,303 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 {
   "world": {
     "name": "string",
-    "overview": "string — 2–3 paragraphs: what this world is (with specific proper nouns), what is actively breaking down or in conflict right now, and what makes this an interesting moment for outsiders to arrive. Avoid generic mood-setting — give concrete detail.",
-    "history": "string — 3–5 specific named events (with actors, locations, and consequences) that explain how the world arrived at its current state. Use proper nouns throughout.",
-    "currentState": "string — the immediate pressure: one concrete thing actively happening that players will encounter or must respond to in their first session. Name the actors and the stakes.",
-    "hooks": ["string — a specific situation players could stumble into without being pushed", "string — another hook with a named person or place", "string — a third hook that cuts across faction lines"],
-    "countdown": "string — one bad outcome that will occur within a week of in-game time unless someone intervenes; name who is driving it, how far along they are, and what happens if it succeeds"
+    "overview": "string — 2–3 paragraphs: what this world is (specific proper nouns), what is breaking down or in conflict right now, and why this is an interesting moment for outsiders to arrive",
+    "currentState": "string — the immediate pressure: one concrete thing happening now that players will meet in their first session. Name the actors and stakes.",
+    "hooks": ["string — a situation players could stumble into", "string — another, with a named person or place", "string — a third that cuts across faction lines"]
   },
-  "geography": {
-    "regions": [
-      { "name": "string", "description": "string", "hex": { "q": 0, "r": 0 }, "known": true, "keyLocations": [{ "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }, { "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }, { "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }] },
-      { "name": "string", "description": "string", "hex": { "q": 0, "r": 0 }, "known": true, "keyLocations": [{ "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }, { "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }, { "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }] },
-      { "name": "string", "description": "string", "hex": { "q": 0, "r": 0 }, "known": true, "keyLocations": [{ "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }, { "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }, { "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }] },
-      { "name": "string", "description": "string", "hex": { "q": 0, "r": 0 }, "known": true, "keyLocations": [{ "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }, { "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }, { "name": "string", "description": "string", "kind": "settlement | site", "type": "string — one of the place types below", "hex": { "q": 0, "r": 0 }, "known": false, "water": "coast | lake | null", "terrain": "plains | hills | forest | bog | mountain | null" }] }
-    ],
-    "startingLocation": { "name": "string — a specific named place that fits the world", "hex": { "q": 0, "r": 0 }, "within": "string or null — the exact name of the key location it stands inside (an inn inside a town), or null if it is a place of its own", "description": "string — reference notes on the place, not a narrated scene. Two short parts, each on its own line: 'Arrival:' the specific room or spot the party first stands in and only what is directly perceivable from there; 'Elsewhere here:' other rooms, floors, and what is going on behind closed doors — kept separate so the DM reveals them only when the party goes there. Grounded in the world's specifics. Enough to open play immediately." }
-  },
-  "factions": [
-    { "name": "string", "description": "string", "goals": "string — what they are actively doing right now, not just what they want long-term", "methods": "string" }
-  ],
-  "npcs": [
+  "regions": [
     {
-      "name": "string", "role": "string", "race": "string", "occupation": "string",
-      "personality": "string — 2–3 specific traits that would visibly show up when players interact with them",
-      "motivation": "string — what they want and the specific personal reason behind it",
-      "secret": "string — a piece of hidden information that, if revealed to players, would directly change another NPC's behaviour or a faction's plans. Not backstory — actionable hidden information.",
-      "factionAffiliation": "string or null",
-      "crossFactionTie": "string or null — a named relationship, debt, or tension with a specific person outside their own faction"
+      "name": "string",
+      "description": "string — 2–3 sentences: the land, its people, what it is known for",
+      "grid": { "col": 0, "row": 0 },
+      "terrain": "plains | hills | forest | bog | mountain — the region's dominant ground",
+      "water": "coast | lake | null",
+      "known": true,
+      "capital": "string — name of the region's capital city",
+      "faction": { "name": "string", "description": "string", "goals": "string — what they are actively doing right now", "methods": "string" },
+      "tension": "string — one live grievance, rivalry or dependency with a named neighbouring region"
     }
   ],
-  "acts": [
-    { "act": 1, "conditions": ["string — a concrete, observable scene-level event signalling the opening arc is complete"] },
-    { "act": 2, "conditions": ["string — the escalation arc's turning point has occurred"] },
-    { "act": 3, "conditions": ["string — the climax arc is resolved"] }
-  ],
-  "initialQuests": [
-    { "id": "kebab-slug", "name": "Quest Name", "description": "string — 1-2 sentences, player-facing, what the party knows or is being asked to do" }
-  ],
-  "startingTime": "HH:MM — the in-world time when play begins (e.g. '09:00' for morning, '20:30' for evening)"
+  "startingRegion": "string — exact name of the region play begins in",
+  "startingTime": "HH:MM — the in-world time play begins"
 }
 
-MAP: the world is a hex map, one hex = 3 miles (a league). "hex" is axial coordinates { q, r } — whole numbers. The starting location is at q 0, r 0 (or, when "within" is set, it shares that key location's hex and the key location is at 0, 0). Place everything else relative to it so the geography in your descriptions holds (north is negative r). Region "hex" is the region's heart; regions sit 15–30 hexes apart. Key locations lie within 12 hexes of their region's hex, never two on one hex. "kind": "settlement" for a town, village, city, or outpost people live in; "site" for anything else (ruin, shrine, mine, tower). "known": true only for places everyone in the world has heard of — capital cities, great landmarks — false for the rest. "water": "coast" for a place on the sea, "lake" for one on a lake, null otherwise. "terrain": the ground the place sits on when it matters (a mountain hold is "mountain", a fen village is "bog"), else null. "type" is exactly one of: ${PASSING_PLACES.join(', ')} (seen by anyone passing nearby) or ${SEARCH_PLACES.join(', ')} (hidden — only found by searching that very hex). Give each region at least one hidden key location (a cave, lair, hideout, treasure, grave…) the party would have to search out.
+Requirements:
+- Exactly ${regionCount} regions. Each has exactly one faction — the power that runs it or contests it — and one capital.
+- "grid" places the region on a map grid 5 columns wide (col 0 = west, 4 = east) and as many rows as needed (row 0 = north). Neighbours on the grid border each other; no two regions share a cell. Make the layout match the descriptions (coasts on the edges, mountain ranges forming borders).
+- "known": true for regions everyone has heard of — almost always true.
+- Factions must have conflicting goals that create drama without anyone forcing it. Every faction pursuable on its own.
+- Do NOT generate a plot — generate world state. The players will make the story.`;
+}
 
-Requirements: at least 6 factions, at least 12 NPCs. Include at least 2 NPCs with no faction affiliation or whose loyalty is genuinely divided. Factions should have conflicting goals that create natural drama without the GM needing to force it. initialQuests: 6–10 opening hooks written as pending story beats the DM will surface in early sessions.
+/** Pass 1a, one call per region: its settlements and wilderness sites, each with a brief the later
+ * passes build on. */
+export function buildRegionSettlementsPrompt(
+  worldSummary: string,
+  region: { name: string; description: string; capital: string; faction: string; tension: string },
+  neighbours: string[],
+  townCount: number,
+  withLesserCity: boolean,
+): string {
+  return `You are a tabletop RPG world-builder filling in one region of a sandbox world. Everything here is a short planning brief — later passes will flesh each place out, so give them specific, usable material, not prose.
 
-Do NOT generate a plot or overarching story — the players will create that. Generate world state, not narrative. Every NPC and faction should be pursuable independently.`;
+WORLD:
+${worldSummary}
+
+REGION: ${region.name} — ${region.description}
+Faction: ${region.faction}
+Capital: ${region.capital}
+Tension: ${region.tension}
+Neighbouring regions: ${neighbours.join(', ') || 'none'}
+
+${LORE_INSTRUCTION}
+
+Return ONLY a single valid JSON object — no markdown fences, no explanation:
+
+{
+  "settlements": [
+    {
+      "name": "string",
+      "tier": "capital | city | town",
+      "type": "city | town | village | hamlet | port | fort | castle",
+      "hint": "string",
+      "terrain": "string", "water": "coast | lake | null",
+      "known": false,
+      "brief": {
+        "character": "string — one sentence: what the place is like and what it is for",
+        "defences": "string — how it is protected, and by whom",
+        "economy": "string — what it makes, sells, needs and who it trades with",
+        "tension": "string — the local trouble right now, naming people or groups",
+        "notable": ["string — a named place of note and one line on it", "string", "string"]
+      }
+    }
+  ],
+  "sites": [
+    { "name": "string", "type": "string", "hint": "string", "terrain": "string", "water": "coast | lake | null", "brief": "string — one line: what is there and why it matters" }
+  ]
+}
+
+Requirements:
+- Settlements: the capital "${region.capital}" (tier "capital", known true)${withLesserCity ? ', one lesser city (tier "city" — a real city, but clearly smaller and less important than the capital)' : ''}, and exactly ${townCount} towns (tier "town"; type town, village, hamlet, port, fort or castle as fits).
+- Sites: 3–6 wilderness places (ruins, shrines, mines, towers, lairs…). At least one must be a hidden type (${SEARCH_PLACES.join(', ')}).
+- ${PLACE_TYPE_RULE}
+- ${TERRAIN_RULE} Match the region's land — a mountain hold is "mountain", a fen village is "bog".
+- ${HINT_RULE}
+- Names must be new — never reuse a region, capital or faction name above for a different place.`;
+}
+
+export interface SettlementSeedContext {
+  worldSummary: string;
+  region: string;
+  faction: string;
+  settlement: { name: string; tier: string; brief: string };
+  /** Pass 3: the settlement's pass-2 background — how it runs. */
+  background?: string;
+  /** Names already used nearby, so nothing is duplicated. */
+  existingNames: string[];
+  locationCount: number;
+  /** Pass 1b only: the scene session one opens on (a STARTING_SCENES entry). */
+  startingScene?: string;
+  /** Pass 3: secret-holders pass 2 worked out, to be cast as NPCs here. */
+  cast?: Array<{ role: string; knows: string; quest: { name: string; description: string } }>;
+}
+
+/** Passes 1b and 3: one settlement's places of note, each with the NPCs found there — every NPC
+ * carries a quest. Pass 1b also picks the spot session one opens on. */
+export function buildSettlementSeedPrompt(ctx: SettlementSeedContext): string {
+  return `You are a tabletop RPG world-builder stocking one settlement with its places of note and people, as reference notes the live game master will improvise from. Enough to run a scene at each place — not narration.
+
+WORLD:
+${ctx.worldSummary}
+
+REGION: ${ctx.region}
+Faction: ${ctx.faction}
+SETTLEMENT: ${ctx.settlement.name} (${ctx.settlement.tier})
+${ctx.settlement.brief}
+${ctx.background ? `\nDESIGN, SECRETS AND HOW IT RUNS (build on this — it is established; the people and places you create should express its theme):\n${ctx.background}\n` : ''}${ctx.cast?.length ? `\nCAST — create exactly one NPC for each role below, at a fitting location. Put what they know in "secret", set "castRole" to the role exactly as written, and use the given quest as theirs:\n${ctx.cast.map(c => `- ${c.role}: ${c.knows} — quest "${c.quest.name}": ${c.quest.description}`).join('\n')}\n` : ''}
+Names already in use nearby (do not reuse): ${ctx.existingNames.join(', ') || 'none'}
+
+${LORE_INSTRUCTION}
+
+Return ONLY a single valid JSON object — no markdown fences, no explanation:
+
+{
+  "locations": [
+    {
+      "name": "string",
+      "kind": "string — inn, tavern, temple, market, smithy, guildhall, barracks, docks, manor, shop, workshop, square…",
+      "description": "string — what a visitor sees: what is here, who runs it, one concrete detail the party notices",
+      "hidden": "string — what goes on out of sight (back rooms, schemes, what the staff know) — the game master reveals it only when the party digs",
+      "npcs": [
+        ${NPC_SHAPE}
+      ]
+    }
+  ]${ctx.startingScene ? `,
+  "startingLocation": {
+    "name": "string — exactly one of the location names above",
+    "description": "string — two short parts, each on its own line: 'Arrival:' the spot the party first stands in and only what is perceivable from there; 'Elsewhere here:' other rooms and what goes on behind closed doors"
+  }` : ''}
+}
+
+Requirements:
+- Exactly ${ctx.locationCount} locations — the places a visitor would hear about: somewhere to sleep, somewhere to drink, worship, trade, the seat of power, and what makes this place itself. Use the brief's notable places.
+- 1–2 NPCs per location, each tied to it${ctx.cast?.length ? ' (the CAST count toward this; give every other NPC "castRole": null)' : ''}. EVERY NPC has a quest — a hook they would offer, need help with, or let slip. Quests vary in size and tone (errands, favours, mysteries, dangers); several should touch the faction or the local tension.
+- Quest ids are unique kebab-case slugs.
+${ctx.startingScene ? `- Session one opens at ${ctx.startingScene}. One location must be that place; name it in "startingLocation". Avoid the cliché of a tavern with a widow.\n` : ''}- Every name is new. Everything is consistent with the world, region, faction and brief above.`;
+}
+
+const DESIGN_RULE = `Write design notes the way a game master writes them for themselves — the authorial intent, not flavour text. Why does this place deserve to exist in THIS world? What role does it play in the world's central conflict, and what would change if it fell? What question or theme does it embody (e.g. "can you profit from a war and stay innocent of it?")? What was it, what is it now, where is it heading if nobody intervenes? What should players feel or realise by the time they leave, and how does it contrast with its neighbours? Look for the truth under the surface — a place that seems simple should turn out to have more to it, something both the party and the world's villains could discover over time.`;
+
+/** Pass 2, one call per region: its design intent and how it runs. Settlements get their own call
+ * (buildSettlementLorePrompt) with this as context. */
+export function buildRegionLorePrompt(
+  worldSummary: string,
+  region: { name: string; description: string; faction: string; tension: string },
+  neighbours: string[],
+  settlements: Array<{ name: string; tier: string; terrain?: string; water?: string; brief: string }>,
+  sites: Array<{ name: string; brief: string }>,
+): string {
+  return `You are a tabletop RPG world designer working out one region of a sandbox world — why it matters to the story, and how it really works. The live game master will use this to improvise consistent answers to "why", "how" and "who benefits", and to steer the tone of play.
+
+WORLD:
+${worldSummary}
+
+REGION: ${region.name} — ${region.description}
+Faction: ${region.faction}
+Tension: ${region.tension}
+Neighbouring regions: ${neighbours.join(', ') || 'none'}
+
+SETTLEMENTS:
+${settlements.map(s => `- ${s.name} (${s.tier}; ${[s.terrain, s.water].filter(Boolean).join(', ') || 'open ground'}): ${s.brief}`).join('\n')}
+
+SITES:
+${sites.map(s => `- ${s.name}: ${s.brief}`).join('\n') || '- none'}
+
+${DESIGN_RULE}
+
+Then reason about consequences, so the logistics follow from the design. If a city is carved into a mountain: is it a stronghold? What can't it grow, so what must it import, from whom, by which route, and who controls that route? How does the faction use the land? Who profits and who is squeezed?
+
+Return ONLY a single valid JSON object — no markdown fences, no explanation:
+
+{
+  "design": "string — markdown, no top heading, sections **Why it's here**, **Theme**, **Its story**, **What players should come away with**, **Contrast with neighbours**",
+  "background": "string — markdown, no heading: terrain and what it means for travel and war; the faction's hold and how it uses the land; the economy (exports, imports, currency of power); trade and supply routes to named neighbours; logistics chokepoints; what would break the region"
+}
+
+Stay consistent with every brief; deepen, don't contradict.`;
+}
+
+/** Pass 2 (pass 1 for the starting town), one call per settlement: design intent first, then the
+ * secrets under it — each held by named roles with a quest apiece — then the logistics that follow.
+ * Stocking the settlement later casts those roles as NPCs. */
+export function buildSettlementLorePrompt(
+  worldSummary: string,
+  region: { name: string; faction: string; lore: string },
+  settlement: { name: string; tier: string; terrain?: string; water?: string; brief: string },
+  neighbours: string[],
+): string {
+  return `You are a tabletop RPG world designer working out one settlement of a sandbox world: why it is in this world, what is really going on there, who knows it, and how the place runs. The live game master improvises from this; later passes create the settlement's people from it.
+
+WORLD:
+${worldSummary}
+
+REGION: ${region.name} — ${region.faction}
+${region.lore}
+
+SETTLEMENT: ${settlement.name} (${settlement.tier}; ${[settlement.terrain, settlement.water].filter(Boolean).join(', ') || 'open ground'})
+${settlement.brief}
+
+Other settlements in the region: ${neighbours.join(', ') || 'none'}
+
+${DESIGN_RULE}
+
+Then the secrets: 1–3 hidden truths under the surface of this place (a failing resource, a buried crime, a quiet deal, a false creed). A secret only works at the table if particular people hold it for their own reasons, so for each one name 3–6 holders across different levels of knowledge — someone who knows everything and hides it, someone who suspects, an outsider who worked it out, someone unaware who will be hurt by it — so the party can reach it by more than one road. Each holder offers the party a quest that leads toward the secret or tests the theme.
+
+Then the logistics, following from the design and the secrets.
+
+Return ONLY a single valid JSON object — no markdown fences, no explanation:
+
+{
+  "design": "string — markdown, no top heading, sections **Why it's here**, **Theme**, **Its story**, **What players should come away with**, **Contrast with neighbours**, **How it shows up at the table** (scenes, dilemmas, NPC types — never have an NPC explain the theme)",
+  "secrets": [
+    {
+      "secret": "string — the hidden truth, stated plainly for the game master",
+      "holders": [
+        {
+          "role": "string — who holds it, as a role (e.g. 'head of the Mine-Council', 'foreman of the deepest seam')",
+          "knowledge": "knows | suspects | outsider | unaware",
+          "knows": "string — exactly what they know or believe",
+          "silence": "string — why they keep quiet, and what they are doing about it",
+          "talks": "string — what would make them talk (or, if unaware, how it will hurt them)",
+          "quest": { "id": "kebab-slug", "name": "Quest Name", "description": "1–2 sentences, player-facing — what they ask of the party" }
+        }
+      ]
+    }
+  ],
+  "background": "string — markdown, no heading: defence and why it works; food, water and supply; what it trades, with whom, by what route; who really holds power; how the faction uses this place; one pressure point",
+  "additions": [
+    { "location": { "name": "string", "kind": "string", "description": "string — what a visitor sees", "hidden": "string — what goes on out of sight" }, "npcs": [${NPC_SHAPE}] }
+  ]
+}
+
+Requirements:
+- "additions": 0–2 places and people the logistics REQUIRE and the brief lacks (a toll house on the only pass, a caravan master). Every NPC has a quest.
+- Stay consistent with the brief and the region; deepen, don't contradict.`;
+}
+
+/** Pass 2, last call: the world's history, its countdown, how the regions trade, and story acts. */
+export function buildWorldLorePrompt(worldSummary: string, regions: Array<{ name: string; faction: string; lore: string }>): string {
+  return `You are a tabletop RPG world designer tying a sandbox world's regions together into one history and one economy.
+
+WORLD:
+${worldSummary}
+
+REGIONS (how each runs):
+${regions.map(r => `### ${r.name} — ${r.faction}\n${r.lore}`).join('\n\n')}
+
+Return ONLY a single valid JSON object — no markdown fences, no explanation:
+
+{
+  "history": "string — 3–5 named events (actors, places, consequences) that explain how the world reached its current state, consistent with every region above",
+  "tradeRoutes": ["string — one route per line: from, to, goods, the road or sea lane, and who controls or threatens it"],
+  "countdown": "string — one bad outcome within a week of in-game time unless someone intervenes: who drives it, how far along, what happens if it succeeds",
+  "acts": [
+    { "act": 1, "conditions": ["string — a concrete, observable event signalling the opening arc is complete"] },
+    { "act": 2, "conditions": ["string — the escalation's turning point has occurred"] },
+    { "act": 3, "conditions": ["string — the climax is resolved"] }
+  ]
+}
+
+Requirements: 6–12 trade routes covering every region. Acts describe world pressure building, not a plot the players must follow.`;
+}
+
+/** Pass 3, one call per region: what each wilderness site actually holds. */
+export function buildSiteSeedPrompt(worldSummary: string, region: string, regionLore: string, sites: Array<{ name: string; type?: string; brief: string }>): string {
+  return `You are a tabletop RPG world-builder writing reference notes for the wilderness sites of one region, for the live game master to improvise from.
+
+WORLD:
+${worldSummary}
+
+REGION: ${region}
+${regionLore}
+
+SITES:
+${sites.map(s => `- ${s.name}${s.type ? ` (${s.type})` : ''}: ${s.brief}`).join('\n')}
+
+Return ONLY a single valid JSON object — no markdown fences, no explanation:
+
+{
+  "sites": [
+    {
+      "name": "string — exactly as listed",
+      "description": "string — what a visitor sees on arrival",
+      "hidden": "string — what is really here (inhabitants, dangers, treasure, secrets) and how it ties to the region",
+      "quest": { "id": "kebab-slug", "name": "Quest Name", "description": "1–2 sentences, player-facing" }
+    }
+  ]
+}
+
+Requirements: every site listed, each with a quest someone nearby would give or the site itself would suggest.`;
 }
 
 // Dungeon crawl: no world, no factions, no NPC roster — the dungeon itself is the content.

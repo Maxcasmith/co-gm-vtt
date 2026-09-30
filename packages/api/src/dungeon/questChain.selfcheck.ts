@@ -4,7 +4,7 @@
 // in-memory `dungeons` map directly (checkQuestChainTriggers reads live dungeon state, not
 // storage), exercises the actual code path, then deletes the throwaway campaign directory.
 import type { Dungeon } from 'shared';
-import { deleteCampaign, writeQuests, readQuests } from '../storage.ts';
+import { deleteCampaign, upsertQuests, readQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
 import { registerDungeon, unregisterDungeon } from '../state.ts';
 import { chainDungeonOf, checkQuestChainTriggers, onStageSuccess } from './questChain.ts';
 
@@ -29,32 +29,32 @@ const dungeon: Dungeon = {
 
 async function main() {
   registerDungeon(SLUG, dungeon);
-  await writeQuests(SLUG, [
+  await upsertQuests(SLUG, [
     { id: 'stage-1', name: 'Find the Cellar', description: '- Get into the cellar', status: 'open', log: [], addedAt: '2026-01-01', sourceDungeonId: dungeon.id },
   ]);
 
   // Wrong kind entirely (defeat_boss) while stage-1 (enter_room) is active — must no-op.
   await checkQuestChainTriggers(SLUG, { kind: 'defeat_boss' }, dungeon);
-  let quests = await readQuests(SLUG);
+  let quests = await readQuests(SLUG, VISIBLE_QUEST_STATUSES);
   if (quests.find(q => q.id === 'stage-1')?.status !== 'open') throw new Error('an unrelated event kind must never resolve the active stage');
   if (quests.length !== 1) throw new Error(`expected still just 1 quest, got ${quests.length}`);
 
   // A later stage's trigger firing early (stage-3's defeat_boss, or stage-2's discover_entity for
   // the wrong entity) must never skip ahead — only the CURRENT active stage's exact trigger counts.
   await checkQuestChainTriggers(SLUG, { kind: 'discover_entity', entityName: 'Iron Rations' }, dungeon);
-  quests = await readQuests(SLUG);
+  quests = await readQuests(SLUG, VISIBLE_QUEST_STATUSES);
   if (quests.length !== 1) throw new Error('a future stage\'s trigger must never resolve anything while an earlier stage is still active');
 
   // The right trigger for the active stage — resolves stage-1, opens stage-2.
   await checkQuestChainTriggers(SLUG, { kind: 'enter_room', roomName: 'Cellar' }, dungeon);
-  quests = await readQuests(SLUG);
+  quests = await readQuests(SLUG, VISIBLE_QUEST_STATUSES);
   if (quests.find(q => q.id === 'stage-1')?.status !== 'resolved') throw new Error('stage-1 should resolve on its own enter_room trigger');
   if (quests.find(q => q.id === 'stage-2')?.status !== 'open') throw new Error('stage-2 should open immediately once stage-1 resolves');
   if (quests.length !== 2) throw new Error(`expected exactly 2 quests after stage-1 resolves, got ${quests.length}`);
 
   // stage-2's trigger — resolves it, opens stage-3.
   await checkQuestChainTriggers(SLUG, { kind: 'discover_entity', entityName: 'Iron Rations' }, dungeon);
-  quests = await readQuests(SLUG);
+  quests = await readQuests(SLUG, VISIBLE_QUEST_STATUSES);
   if (quests.find(q => q.id === 'stage-2')?.status !== 'resolved') throw new Error('stage-2 should resolve on discover_entity');
   if (quests.find(q => q.id === 'stage-3')?.status !== 'open') throw new Error('stage-3 should open once stage-2 resolves');
   if (!dungeon.entities.some(e => e.name === 'Pit Boss')) throw new Error('stage-3 opening must spawn the creature held for it');
@@ -62,13 +62,13 @@ async function main() {
 
   // stage-3's trigger — resolves it, and since there's no stage-4, no new quest is added.
   await checkQuestChainTriggers(SLUG, { kind: 'defeat_boss' }, dungeon);
-  quests = await readQuests(SLUG);
+  quests = await readQuests(SLUG, VISIBLE_QUEST_STATUSES);
   if (quests.find(q => q.id === 'stage-3')?.status !== 'resolved') throw new Error('stage-3 should resolve on defeat_boss');
   if (quests.length !== 3) throw new Error(`expected exactly 3 quests total (the whole chain, nothing extra), got ${quests.length}`);
 
   // Chain fully resolved — a further event must no-op rather than throw or resurrect anything.
   await checkQuestChainTriggers(SLUG, { kind: 'exit_dungeon' }, dungeon);
-  quests = await readQuests(SLUG);
+  quests = await readQuests(SLUG, VISIBLE_QUEST_STATUSES);
   if (quests.length !== 3) throw new Error('an event with no active stage left must no-op');
 
   // The DM path ([[QUEST_RESOLVE]] in effects.ts) goes through the same hook: resolving the last
@@ -90,12 +90,12 @@ async function main() {
     ],
   };
   registerDungeon(SLUG, escape);
-  await writeQuests(SLUG, [{ id: 'esc-1', name: 'Reach the Cellar', description: '- Go down', status: 'open', log: [], addedAt: '2026-01-01', sourceDungeonId: escape.id }]);
+  await upsertQuests(SLUG, [{ id: 'esc-1', name: 'Reach the Cellar', description: '- Go down', status: 'open', log: [], addedAt: '2026-01-01', sourceDungeonId: escape.id }]);
   await checkQuestChainTriggers(SLUG, { kind: 'exit_dungeon' }, escape);
-  if ((await readQuests(SLUG)).find(q => q.id === 'esc-1')?.status !== 'open') throw new Error('leaving must not resolve a stage about an ordinary room');
+  if ((await readQuests(SLUG, VISIBLE_QUEST_STATUSES)).find(q => q.id === 'esc-1')?.status !== 'open') throw new Error('leaving must not resolve a stage about an ordinary room');
   await checkQuestChainTriggers(SLUG, { kind: 'enter_room', roomName: 'Cellar' }, escape);
   await checkQuestChainTriggers(SLUG, { kind: 'exit_dungeon' }, escape);
-  if ((await readQuests(SLUG)).find(q => q.id === 'esc-2')?.status !== 'resolved') throw new Error('leaving by any way out must resolve a reach-the-exit stage');
+  if ((await readQuests(SLUG, VISIBLE_QUEST_STATUSES)).find(q => q.id === 'esc-2')?.status !== 'resolved') throw new Error('leaving by any way out must resolve a reach-the-exit stage');
   unregisterDungeon(SLUG, escape.id);
 }
 

@@ -75,7 +75,7 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
   }
   // Every entry, not just the first: a stage can open after its room was already visited
   // (Wrenmarch: Coal Chute seen at 21:10, "escape through the Coal Chute" opened at 21:27).
-  // ponytail: fires on every step inside the room too — one small quests.json read per move;
+  // ponytail: fires on every step inside the room too — one small quest-folder read per move;
   // track the mover's previous room if that ever shows up in a profile.
   if (room) void checkQuestChainTriggers(cid, { kind: 'enter_room', roomName: room.name }, dungeon);
 

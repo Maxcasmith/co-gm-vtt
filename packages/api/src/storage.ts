@@ -39,7 +39,7 @@ const NARRATIVE_FEATURES: TextFeature[] = [
   'nemesisGeneration', 'dmBrief', 'questGeneration', 'dmChatResponse', 'sessionTriage', 'sessionRecap', 'tagEffectProcessing', 'plotHookNormalize',
 ];
 const WORLD_AND_COMBAT_FEATURES: TextFeature[] = [
-  'worldGeneration', 'dungeonGeneration', 'worldStateAdvance', 'genreClassification',
+  'worldGeneration', 'worldFrame', 'worldSeed', 'worldLore', 'dungeonGeneration', 'worldStateAdvance', 'genreClassification',
   'combatNarration', 'encounterGeneration', 'improvisedResolution', 'roomDescription',
   'compendium',
 ];
@@ -264,6 +264,14 @@ export async function writeCampaignFile(slug: string, filename: string, content:
   await getTextStore().put(path.join(campaignDir(slug), filename), content);
 }
 
+/** Read-modify-write of a campaign file, one at a time per file — for files more than one writer
+ * appends to (world.md: the background world passes and character lore sync). */
+export async function updateCampaignFile(slug: string, filename: string, mutate: (current: string | null) => string): Promise<void> {
+  await campaignWriteQueue(slug, filename)(async () => {
+    await writeCampaignFile(slug, filename, mutate(await readCampaignFile(slug, filename)));
+  });
+}
+
 export async function getWorldMeta(slug: string): Promise<WorldMeta | null> {
   try {
     const raw = await getTextStore().get(path.join(campaignDir(slug), 'world.json'));
@@ -437,22 +445,65 @@ export async function getStoryboardTestRecord(): Promise<StoryboardTestRecord | 
   return raw === null ? null : (JSON.parse(raw) as StoryboardTestRecord);
 }
 
+// ── Entities ─────────────────────────────────────────────────────────────────
+// Each entity is a folder of parts (entities/<type>/<slug>/<part>.md), one part per writer, so a
+// background world pass, a DM tag and session-end triage never overwrite each other's text.
+// readEntity joins the parts; a caller that only wants some of them names them.
+
+/** Known parts, in the order readEntity joins them. Any other .md part follows alphabetically. */
+export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes'] as const;
+export type EntityPart = typeof ENTITY_PARTS[number];
+
+const entityDir = (slug: string, type: string, entitySlug: string) => path.join(CAMPAIGNS_DIR, slug, 'entities', type, entitySlug);
+
 export async function listEntitySlugs(slug: string, type: string): Promise<string[]> {
   const names = await getTextStore().list(path.join(CAMPAIGNS_DIR, slug, 'entities', type));
-  return names.filter(n => n.endsWith('.md')).map(n => n.replace(/\.md$/, ''));
+  return names.filter(n => !n.includes('.'));
 }
 
-export async function readEntity(slug: string, type: string, entitySlug: string): Promise<string | null> {
+/** The entity's parts joined into one document, or null when it has none. `parts` limits it to those. */
+export async function readEntity(slug: string, type: string, entitySlug: string, parts?: string[]): Promise<string | null> {
   try {
-    return await getTextStore().get(path.join(CAMPAIGNS_DIR, slug, 'entities', type, `${entitySlug}.md`));
+    const dir = entityDir(slug, type, entitySlug);
+    const onDisk = (await getTextStore().list(dir)).filter(n => n.endsWith('.md')).map(n => n.slice(0, -3));
+    const known: string[] = [...ENTITY_PARTS];
+    const ordered = [...known.filter(p => onDisk.includes(p)), ...onDisk.filter(p => !known.includes(p)).sort()]
+      .filter(p => !parts || parts.includes(p));
+    const texts = await Promise.all(ordered.map(p => getTextStore().get(path.join(dir, `${p}.md`))));
+    const joined = texts.filter(t => t?.trim()).map(t => t!.trim()).join('\n\n');
+    return joined || null;
   } catch (err) {
     logError('storage:readEntity', err);
     return null;
   }
 }
 
-export async function writeEntity(slug: string, type: string, entitySlug: string, content: string): Promise<void> {
-  await getTextStore().put(path.join(CAMPAIGNS_DIR, slug, 'entities', type, `${entitySlug}.md`), content);
+export async function writeEntityPart(slug: string, type: string, entitySlug: string, part: EntityPart, content: string): Promise<void> {
+  await getTextStore().put(path.join(entityDir(slug, type, entitySlug), `${part}.md`), content);
+}
+
+/** Adds one bullet to the entity's notes part, one write at a time per entity. `heading` starts a
+ * missing notes part ("## Observed" for people, "## Scene Notes" for places). */
+export async function appendEntityNotes(slug: string, type: string, entitySlug: string, line: string, heading: string): Promise<void> {
+  const key = path.join(entityDir(slug, type, entitySlug), 'notes.md');
+  await campaignWriteQueue(slug, key)(async () => {
+    const current = await getTextStore().get(key);
+    await getTextStore().put(key, `${(current ?? `${heading}\n`).trimEnd()}\n- ${line.trim()}\n`);
+  });
+}
+
+/** Quest ids hooked on this entity (entities/<type>/<slug>/quests.json) — never joined into its text. */
+export async function readEntityQuestIds(slug: string, type: string, entitySlug: string): Promise<string[]> {
+  const raw = await getTextStore().get(path.join(entityDir(slug, type, entitySlug), 'quests.json'));
+  return raw ? JSON.parse(raw) as string[] : [];
+}
+
+export async function addEntityQuestId(slug: string, type: string, entitySlug: string, questId: string): Promise<void> {
+  const key = path.join(entityDir(slug, type, entitySlug), 'quests.json');
+  await campaignWriteQueue(slug, key)(async () => {
+    const ids = await readEntityQuestIds(slug, type, entitySlug);
+    if (!ids.includes(questId)) await getTextStore().put(key, JSON.stringify([...ids, questId]));
+  });
 }
 
 export async function listPremadeMaps(): Promise<string[]> {
@@ -728,24 +779,57 @@ export async function writePartyGroups(slug: string, groups: PartyGroups): Promi
   await writeCampaignFile(slug, 'groups.json', JSON.stringify(groups, null, 2));
 }
 
-/** A dungeon-sourced quest can never be 'undiscovered': dungeon narration is closed-world and
- * never fires a QUEST_ADD, so nothing exists to un-hide it and the quest log stays empty forever.
- * saveCampaignAsAdventure has reset these to 'open' since e2e16b3, but templates saved before that
- * (and every campaign cloned from one) still carry the hidden state — and SaaS reads them from S3,
- * where they can't be hand-edited. Same read-time repair as migrateLegacyGenre. */
-export function migrateHiddenDungeonQuests(quests: Quest[]): Quest[] {
-  return quests.map(q => q.sourceDungeonId && q.status === 'undiscovered' ? { ...q, status: 'open' as const } : q);
+// ── Quests ───────────────────────────────────────────────────────────────────
+// One file per quest, filed under its status: quests/<status>/<id>.json. A world holds thousands of
+// undiscovered hooks, so nothing reads them wholesale — the DM gets the ones hooked on the scene's
+// location and NPCs (entity quests.json), and players only ever see open and resolved ones.
+
+export const QUEST_STATUSES: readonly Quest['status'][] = ['undiscovered', 'open', 'resolved'];
+/** What players can see — the quest log, toasts and map panels. */
+export const VISIBLE_QUEST_STATUSES: readonly Quest['status'][] = ['open', 'resolved'];
+
+const questKey = (slug: string, status: Quest['status'], id: string) => path.join(campaignDir(slug), 'quests', status, `${id}.json`);
+
+/** Quest ids filed under `status` — names only, no file reads. */
+export async function listQuestIds(slug: string, status: Quest['status']): Promise<string[]> {
+  const names = await getTextStore().list(path.join(campaignDir(slug), 'quests', status));
+  return names.filter(n => n.endsWith('.json')).map(n => n.slice(0, -5));
 }
 
-export async function readQuests(slug: string): Promise<Quest[]> {
+export async function readQuest(slug: string, id: string): Promise<Quest | null> {
+  for (const status of QUEST_STATUSES) {
+    const raw = await getTextStore().get(questKey(slug, status, id));
+    if (raw !== null) return JSON.parse(raw) as Quest;
+  }
+  return null;
+}
+
+export async function readQuestsById(slug: string, ids: string[]): Promise<Quest[]> {
+  return (await Promise.all([...new Set(ids)].map(id => readQuest(slug, id)))).filter(q => q !== null);
+}
+
+/** Every quest filed under the given statuses. Never pass 'undiscovered' on a per-turn path. */
+export async function readQuests(slug: string, statuses: readonly Quest['status'][]): Promise<Quest[]> {
   try {
-    const raw = await getTextStore().get(path.join(campaignDir(slug), 'quests.json'));
-    return raw === null ? [] : migrateHiddenDungeonQuests(JSON.parse(raw) as Quest[]);
+    const perStatus = await Promise.all(statuses.map(async status => {
+      const ids = await listQuestIds(slug, status);
+      const raws = await Promise.all(ids.map(id => getTextStore().get(questKey(slug, status, id))));
+      return raws.filter(r => r !== null).map(r => JSON.parse(r) as Quest);
+    }));
+    return perStatus.flat().sort((a, b) => a.addedAt.localeCompare(b.addedAt));
   } catch (err) { logError('storage:readQuests', err); return []; }
 }
 
-export async function writeQuests(slug: string, quests: Quest[]): Promise<void> {
-  await writeCampaignFile(slug, 'quests.json', JSON.stringify(quests, null, 2));
+/** Writes each quest to its status folder, moving it out of any other (a status change is a move),
+ * and hooks a new one onto its related NPC and location so the DM can find it from the scene.
+ * Upsert only — a quest not passed is left alone. */
+export async function upsertQuests(slug: string, quests: Quest[]): Promise<void> {
+  await Promise.all(quests.map(q => campaignWriteQueue(slug, `quest:${q.id}`)(async () => {
+    await getTextStore().put(questKey(slug, q.status, q.id), JSON.stringify(q, null, 2));
+    await Promise.all(QUEST_STATUSES.filter(s => s !== q.status).map(s => getTextStore().delete(questKey(slug, s, q.id))));
+    if (q.relatedNpc) await addEntityQuestId(slug, 'npc', q.relatedNpc, q.id);
+    if (q.relatedLocation) await addEntityQuestId(slug, 'location', q.relatedLocation, q.id);
+  })));
 }
 
 // ── World map (map.json) ─────────────────────────────────────────────────────

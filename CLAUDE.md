@@ -2,6 +2,9 @@ Before diagnosing a gameplay/session issue as a bug, check `CLAUDE-README.md` in
 root first — it tracks confirmed-intentional behavior and already-reviewed subsystems so they
 don't get re-flagged.
 
+The VDM has two roles — Planning VDM (generation + post-session hydration) and Playing VDM
+(live improv). See `docs/VDM-ROLES.md` before designing any VDM-side system.
+
 Before building or fixing any spell (overrides, hooks, V/S/M components, a new spell level),
 read `packages/api/storage/spells/CLAUDE-README.md` — it maps every system a spell touches and
 which level-1 spells already use each one.

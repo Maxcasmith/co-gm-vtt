@@ -21,6 +21,7 @@ import { app, httpServer } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { logError } from './logger.ts';
 import { LLM_STUB } from './providers/stub.ts';
+import { resumeWorldGen } from './worldGen.ts';
 
 app.use('/api/config', configRouter);
 app.use('/api/campaigns', campaignsRouter);
@@ -52,4 +53,6 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   // Says plainly which mode this server is in — a test run that expects the stub but silently
   // reaches a real model costs money (and contacts an external service) without saying so.
   console.log(LLM_STUB ? '[llm] STUB mode — no model calls will be made' : '[llm] live models — real API calls');
+  // A restart mid-generation leaves a campaign's world half-built — finish it.
+  void resumeWorldGen();
 });

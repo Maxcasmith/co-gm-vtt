@@ -1,5 +1,5 @@
 import type { CompendiumMeta, WorldMeta } from 'shared';
-import { CAMPAIGNS_DIR, emptyManifest } from '../storage.ts';
+import { CAMPAIGNS_DIR, emptyManifest, writeEntityPart } from '../storage.ts';
 import { getTextStore } from '../storage/index.ts';
 import { logError } from '../logger.ts';
 import path from 'path';
@@ -217,7 +217,15 @@ export async function copyCompendiumToCampaign(
   const srcEntities = path.join(COMPENDIUM_DIR, adventureSlug, 'entities');
   const dstDir = path.join(CAMPAIGNS_DIR, campaignSlug);
 
-  await store.copyPrefix(srcEntities, path.join(dstDir, 'entities'));
+  // The compendium keeps one flat .md per entity; a campaign keeps a folder of parts per entity,
+  // so each compendium file becomes that entity's profile part.
+  for (const type of await store.list(srcEntities)) {
+    const files = (await store.list(path.join(srcEntities, type))).filter(f => f.endsWith('.md'));
+    await Promise.all(files.map(async f => {
+      const content = await store.get(path.join(srcEntities, type, f));
+      if (content !== null) await writeEntityPart(campaignSlug, type, f.slice(0, -3), 'profile', content);
+    }));
+  }
 
   const meta = await loadCompendiumMeta(adventureSlug);
   const worldMeta: WorldMeta = {

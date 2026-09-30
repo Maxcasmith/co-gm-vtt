@@ -86,7 +86,19 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
   // ── World ──
   {
     id: 'worldGeneration', label: 'World Generation', group: 'World',
-    description: 'Generates the full world (locations, factions, NPCs) for a new campaign. Runs once at creation — quality over speed.',
+    description: 'Generates the whole world for a one-shot in a single call. Runs once at creation — quality over speed. Campaign worlds fall back to this model for any World pass left unassigned.',
+  },
+  {
+    id: 'worldFrame', label: 'World Frame (pass 1)', group: 'World',
+    description: 'A new campaign\'s skeleton: every region, its faction, and every settlement and wilderness site with a short brief. Lists more than prose, but every later pass builds on it — a mid-tier model is a good fit. The players wait on it.',
+  },
+  {
+    id: 'worldSeed', label: 'World Seeding (passes 1 & 3)', group: 'World',
+    description: 'Fills each settlement with places, NPCs and their quests — the starting town while players wait, then every other town in the background. Around 160 calls per campaign, so a cheap, fast model is ideal.',
+  },
+  {
+    id: 'worldLore', label: 'World Lore (pass 2)', group: 'World',
+    description: 'Works out how each region and settlement actually runs — defence, economy, trade and logistics — then the world\'s history and story acts. A few calls per campaign, in the background: a strong reasoning model earns its cost here.',
   },
   {
     id: 'dungeonGeneration', label: 'Dungeon Generation', group: 'World',

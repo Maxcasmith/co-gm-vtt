@@ -6,6 +6,7 @@ import { listCharacters, updateCharacter, getConfig, readWorldState, writeWorldS
 import { broadcastWorldMap } from './worldMap.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { generateWorldState, tickWorldNarrative } from '../session-processor/imagePrompts.ts';
+import { factionsDigest } from '../worldGen.ts';
 import { applyEffects } from '../effects.ts';
 import { applyLongRest, applyShortRest, offlineHitDiceToSpend, restDurationHours } from '../rest.ts';
 import { logError } from '../logger.ts';
@@ -191,11 +192,9 @@ async function tickWorldForRest(campaignId: string, hours: number): Promise<stri
     const adapter = getFeatureProvider(config, 'worldStateAdvance');
 
     if (!state) {
-      const [worldMd, factionsMd] = await Promise.all([
-        readCampaignFile(campaignId, 'world.md'),
-        readCampaignFile(campaignId, 'factions.md'),
-      ]);
-      state = await generateWorldState(campaignId, worldMd ?? '', factionsMd ?? '', adapter);
+      // Campaign worlds make this in background pass 2 (worldGen.ts); this covers the rest.
+      const [worldMd, factionsMd] = await Promise.all([readCampaignFile(campaignId, 'world.md'), factionsDigest(campaignId)]);
+      state = await generateWorldState(campaignId, worldMd ?? '', factionsMd, adapter);
       if (state) { state.dayNumber = 1; state.totalHoursElapsed = 0; }
     }
     if (!state) return undefined;

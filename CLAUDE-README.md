@@ -359,8 +359,8 @@ Decided with Max; don't re-flag:
 - **OOC answers only use what the characters know**, never DM Notes, secrets or undiscovered floor-plan
   data. **Development builds** (`NODE_ENV=development`) may answer OOC questions with hidden data,
   prefixed "(dev)", for debugging from chat; other builds also refuse extraction/rule-bending attempts.
-- **Live scene state** is `[[SCENE_STATE:Location:…]]` / `[[NPC_STATE:NPC:…]]`, which replace a
-  `## Current State` section (`effects.ts` `withCurrentState`) that overrides older notes. `SCENE_BUILD`/
+- **Live scene state** is `[[SCENE_STATE:Location:…]]` / `[[NPC_STATE:NPC:…]]`, which replace the
+  entity's `current-state.md` part (see "Campaign storage layout" below) that overrides older notes. `SCENE_BUILD`/
   `NPC_BUILD` stay append-only for lasting facts.
 - **An escape stage resolves by leaving any way out** (campaigns: `exit_dungeon` matches an active
   `enter_room` stage whose room has a role, `questChain.ts`). Its text says "get out" unless the
@@ -407,3 +407,60 @@ end, to save tokens while testing. The API ignores it outside development. It do
 "No backstory recorded." One-shots, modules and dungeon crawls never show it. Don't add a
 `hasBackstory` gate back (it was added and removed once already). The type is refetched each time
 the sheet opens, so an API restart during page load can't hide the tab until reload.
+
+### Campaign storage layout — entity folders and quest folders (2026-09-30)
+
+Old campaigns and saved adventures (flat `entities/<type>/<slug>.md`, one `quests.json`, `factions.md`)
+are **not supported and not migrated** — Max's call; start new ones. Don't add fallback readers.
+
+- **Every entity is a folder:** `entities/<type>/<slug>/`, one file per writer, joined by `readEntity`
+  (`storage.ts`) in this order: `profile.md` (generation, module import, first mention) →
+  `background.md` (world-gen pass 2) → `current-state.md` (`SCENE_STATE`/`NPC_STATE`, and triage's
+  trailing `## Current State`) → `notes.md` (`SCENE_BUILD`/`NPC_BUILD` bullets; session-end triage
+  rewrites only this part). `readEntity(…, parts)` picks parts. `quests.json` in the folder lists the
+  quest ids hooked on the entity and is never joined into the text.
+- **Quests:** `quests/<status>/<id>.json`, status = `undiscovered` | `open` | `resolved`. A status change
+  is a file move (`upsertQuests`). Nothing per-turn reads `undiscovered/` wholesale: the DM gets the
+  quests hooked on the current location and in-scene NPCs; players get `open` + `resolved` only.
+- **Factions** are entities (`entities/faction/<slug>/`). `factionsDigest` (`worldGen.ts`) joins them
+  when a prompt needs every power.
+
+### Campaign world generation is layered — Planning VDM (2026-09-30)
+
+`worldGen.ts`, prompts in `prompts.ts` (`buildWorldFramePrompt` onward). See `docs/VDM-ROLES.md`.
+
+- **Pass 1 (players wait):** frame (10–20 regions, one faction each, one capital) → per region: capital,
+  1-in-3 chance of one lesser city, 6–12 towns, 3–6 wilderness sites, each with a brief → map →
+  the **starting region's and starting town's pass-2 lore** (design notes, secrets, logistics — done
+  here so the first town has real flavour; pass 2 skips them) → the starting town stocked around
+  it, secret-holders cast (10–16 places, 1–2 NPCs each, **every NPC has a quest**). Start is a
+  random *town* of the starting region (capital stays a destination); the opening spot comes from
+  `STARTING_SCENES`, picked server-side — no more tavern-with-a-widow.
+- **Pass 2 (background, straight after) — design first, logistics second.** One call per region,
+  then one per settlement (`buildRegionLorePrompt`, `buildSettlementLorePrompt`), each writing
+  `background.md` as **Design Notes** (why it's in this world, its theme, its story, what players
+  should come away with, how it shows at the table) → **Secrets** → **Background** (defence, supply,
+  trade, power — following from the design). Each secret has 3–6 *holders* by role and knowledge
+  level (knows / suspects / outsider / unaware), each with why they're silent, what makes them talk,
+  and a quest — so the party can reach a secret by several roads. Holders are saved in
+  `worldgen.json` (`cast`) and cast as NPCs when the town is stocked. Then world history, trade routes,
+  countdown and acts; then world-state + goals, which see the regions' design notes but **not the
+  settlement secrets** — villains discover those in play, like the party (Max's design, 2026-09-30).
+  (`rest.ts` still makes world-state for campaigns without it.)
+- **Pass 3 (background):** every other settlement stocked like the start, nearest first, with its
+  pass-2 design/secrets/background as context and its secret-holders to cast: each cast NPC carries
+  its piece of the secret (`background.md` "What they know") and its holder quest. Then wilderness
+  site descriptions + a quest each.
+- **Later passes never add a new hex** — only places inside a settlement or site (`addPlacesInside`),
+  because terrain is derived from placed places and would shift under the players.
+- **Placement:** the model gives a region grid cell and compass-and-leagues hints; code places
+  (`buildWorldMap`). Roads are a minimum spanning tree over settlements, so every town is reachable.
+- **Progress** is in `worldgen.json`; anything that failed stays undone and is retried on the next
+  server start (`resumeWorldGen`). A half-seeded world is normal while passes run — the Playing VDM
+  improvises an unstocked town from its profile brief.
+- **Models:** AI Workflows features `worldFrame` (pass 1a), `worldSeed` (1b + 3, ~160 calls — cheap
+  and fast), `worldLore` (pass 2, one call per region and per settlement — deep reasoning). Unticked ones fall back to `worldGeneration`,
+  which one-shots still use for their single call.
+- **The DM's per-turn context** adds the group's region, its faction and the settlement it's in
+  (`regionContext`); Known places are scoped to the region + 8 hexes (`nearbyPlaceSlugs`).
+

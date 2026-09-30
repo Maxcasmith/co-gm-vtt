@@ -37,6 +37,9 @@ under the party; one fixed network is enough to prove the travel-time model.
 
 **Progress log:**
 - 2026-09-30 — entry created during world-map scoping.
+- 2026-09-30 — layered world generation: settlements now number ~100–260, so roads became a minimum
+  spanning tree (every town reachable; nearest-neighbour left whole regions cut off). Places added by
+  background passes 2/3 sit inside existing settlements, so they need no roads.
 
 ---
 
@@ -88,6 +91,10 @@ climbs. Fix: only places within N hexes of the group plus the current region's.
 
 **Progress log:**
 - 2026-09-30 — entry created with the world map.
+- 2026-09-30 — **mitigated** (layered world generation, Phase A): the list is now the group's region
+  plus anything within 8 hexes (`worldMap.ts` `nearbyPlaceSlugs`). Campaigns without a map still get
+  every place. Session-end triage's existing-entity list is scoped the same way — only entities the
+  session's chat names, the scene holds, or the party. Cold start's NPC list is capped at 40.
 
 ---
 
@@ -209,6 +216,11 @@ latency/cost creeping up on campaigns with several long-lived recurring NPCs in 
   paragraph per entity rather than growing. Largest files now: 7.4KB
   (`vesper-hollow/entities/character/dalia.md`), 6.0KB (`sooted-swan.md`), 5.3KB
   (`the-hollowed-parish-of-wrenmarch/entities/npc/widow-marjorie-fell.md`). Still well under the trigger.
+- 2026-09-30 — entities are now folders of parts (`profile`/`background`/`current-state`/`notes`),
+  and generated campaigns add a pass-2 `background.md` to places, so an in-scene *place* now carries
+  more text. The DM also gets the current region + settlement profile/background every turn (a fixed
+  ~2–5KB, not growing). `readEntity(…, parts)` can now drop parts when this trigger hits — no
+  compaction built yet.
 
 ---
 
@@ -820,7 +832,8 @@ cost nothing because they lacked the exact coin.
 **What we accepted:** `dungeon/runtime.ts` `checkDungeonProximity` used to fire the `enter_room` quest
 trigger only on a room's first visit, so a stage that opened after its room was already seen could
 never resolve (Wrenmarch: Coal Chute seen at 21:10, "escape through the Coal Chute" opened at 21:27).
-It now fires on every move inside a room, which reads `quests.json` once per step.
+It now fires on every move inside a room, which reads the `quests/open` + `quests/resolved` folders
+once per step (was one `quests.json`; since 2026-09-30 that's a list plus a small read per quest).
 
 **Why deferred:** tracking each mover's previous room to fire only on the doorway crossing is more
 state for a small file read.
@@ -911,3 +924,63 @@ public, or starting the client move to user-account auth.
 
 **Progress log:**
 - 2026-09-30 — entry created with Phase 1 of travel events.
+
+---
+
+### The map's place panel scans every NPC file to find who's there
+
+**What we accepted:** `socketHandlers/worldMap.ts` `locationDetail` reads every NPC entity in the
+campaign each time a player opens a place's panel, to find the met NPCs linked to it. NPCs aren't
+on the map, so there's no index to ask.
+
+**Why deferred:** found while scoping prompts for layered world generation (2026-09-30). It runs on a
+click, not every DM turn, and local disk reads are fast. A world now starts with thousands of NPCs,
+though.
+
+**Trigger to revisit:** the panel feels slow to open, or storage moves to S3 (one request per file
+makes the scan expensive). Fix: keep a met-NPC list per place, written when an NPC gets notes.
+
+**Progress log:**
+- 2026-09-30 — entry created.
+
+---
+
+### World generation pass 3 is ~160 model calls per campaign, 4 at a time
+
+**What we accepted:** `worldGen.ts` stocks every settlement (100–260 of them) with its own model call,
+plus a call per region for pass 2 and for sites — roughly 180–300 calls per new campaign, run 4 at a
+time in the background. Output tokens ≈ 700k+ for a mid-size world. Assumed cost is roughly $10–20
+per campaign on a frontier model — an estimate, not measured. A cheap `worldSeed` model cuts most of it.
+
+**Why deferred:** Max's call (2026-09-30) — generate the whole world up front so the Playing VDM
+always has real data; lazy per-town generation was the alternative.
+
+**Trigger to revisit:** real campaigns show the passes costing too much, taking longer than character
+creation, or hitting provider rate limits. Levers: raise/lower `CONCURRENCY`, stock only the starting
+region eagerly and the rest when a group comes within N hexes.
+
+**Progress log:**
+- 2026-09-30 — entry created with layered world generation.
+- 2026-09-30 — pass 2 now also makes one `worldLore` (deep-reasoning) call **per settlement** — design
+  notes, secrets with their holders, logistics — so ~100–260 more calls on the expensive model. Split
+  from per-region because one region's worth of that depth is ~12k output tokens, too much for one
+  reliable reply. Lever if cost bites: run capitals/cities on `worldLore` and towns on a cheaper model.
+
+---
+
+### Duplicate place names across towns get qualified slugs, but play-time writes match by name
+
+**What we accepted:** two towns can each have "The Red Lion"; generation files the second as
+`the-red-lion-<town>`. But a DM tag during play resolves a place by loose name (`resolveLocationSlug`),
+so "The Red Lion" lands on whichever file matches first, not necessarily the one in the town the group
+is in.
+
+**Why deferred:** found building world gen (2026-09-30); rare within one region, and name resolution
+by position needs the map in `resolveLocationSlug`.
+
+**Trigger to revisit:** a scene's notes turn up on a same-named place in another town. Fix: prefer the
+match on (or nearest to) the group's hex.
+
+**Progress log:**
+- 2026-09-30 — entry created.
+
