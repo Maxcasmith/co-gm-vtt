@@ -1,5 +1,5 @@
 import { createNoise2D, type NoiseFunction2D } from "simplex-noise";
-import type { GroupColor } from "./types/partyGroups.ts";
+import { PERMANENT_GROUP_TRACKS, type GroupColor } from "./types/partyGroups.ts";
 import type { Quest } from "./types/world.ts";
 import type { NotePayload } from "./types/events.ts";
 
@@ -85,6 +85,9 @@ export interface WorldMapState {
   hoursSinceEvent?: Partial<Record<GroupColor, number>> | undefined;
   /** Anchors (site slugs, `nemesis:<id>`) past events have used, so none is met twice. */
   usedAnchors?: string[] | undefined;
+  /** The settlement each track is inside (its town map shows, hex travel is refused). Unset = out
+   * in the world — standing on a town's hex after a LEAVE is outside its walls. */
+  towns?: Partial<Record<GroupColor, string>> | undefined;
 }
 
 export type TravelEventKind = "hostile" | "peaceful";
@@ -389,6 +392,11 @@ export function hiddenAt(state: WorldMapState, h: Hex): string[] {
 
 export const marchUsed = (state: { marchHours?: WorldMapState["marchHours"] }, track: GroupColor): number => state.marchHours?.[track] ?? 0;
 
+/** The settlement a track is inside, or undefined. A track that hasn't moved yet (no hex of its
+ * own) is wherever the first track is — same fallback as the api's trackHex. */
+export const trackTown = (state: { groupHexes: WorldMapState["groupHexes"]; towns?: WorldMapState["towns"] }, track: GroupColor): string | undefined =>
+  state.towns?.[state.groupHexes[track] ? track : PERMANENT_GROUP_TRACKS[0]!];
+
 export const isVisibleLocation = (l: MapLocation): boolean => l.revealed || l.known;
 
 /** What a player's browser gets: terrain inputs for the whole map, but only the locations they can
@@ -400,6 +408,7 @@ export interface PlayerWorldMap {
   locations: Record<string, MapLocation>;
   groupHexes: WorldMapState["groupHexes"];
   marchHours: NonNullable<WorldMapState["marchHours"]>;
+  towns: NonNullable<WorldMapState["towns"]>;
 }
 
 export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
@@ -410,6 +419,7 @@ export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
     locations: Object.fromEntries(Object.entries(state.locations).filter(([, l]) => isVisibleLocation(l))),
     groupHexes: state.groupHexes,
     marchHours: state.marchHours ?? {},
+    towns: state.towns ?? {},
   };
 }
 

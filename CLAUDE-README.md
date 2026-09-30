@@ -120,6 +120,35 @@ have none and show no map). Shared maths in `shared/src/worldMap.ts`, server in 
   `attackBonus` is summed, or `reconcile` cancels it) and `speedFt` for speed.
 - **Split groups:** each track has its own hex; you can only switch to a track on your hex.
 
+### Town maps — how it works (2026-09-30)
+
+While a group is **in a town** (`map.json` `towns[track]`), its players see that town's map instead
+of the hex map. Layout in `api/src/townMap.ts` (pure, seeded), glue + per-track `town:state` in
+`socketHandlers/worldMap.ts` (`townStateFor`, sent with every `broadcastWorldMap`), client in
+`client/src/townMap/`. Pan/zoom is shared with the world map (`worldMap/useMapCamera.ts`).
+- **In town is explicit, not "on the town's hex".** Set on arriving at a settlement (map travel or
+  `TRAVEL` to it or anything inside it), and for the starting town at generation; cleared by
+  `[[LEAVE:Town]]` (group stands just outside, hex map back) or by travelling off. A track with no
+  hex of its own falls back to the first track's town, same as `trackHex` (`trackTown`, shared).
+- **Hex travel and search are refused in town, intentional** — the Adventure Log moves the party
+  (Max). No "leave town" button either. A town whose places aren't generated yet shows the hex map
+  with Travel disabled.
+- **View only, intentional** (Max, for now): no clicking places to move. The pin follows the
+  group's scene (`currentLocation`, walked up to the town's direct child — a room in an inn pins the inn).
+- **Layout = tube map.** Hubs are the settlement's direct children on the world map. Kind (`**Kind:**`
+  in the place's file) picks a ring: seat of power / temple / market central, docks on the shore,
+  barracks / stables out at the edge. Stops are pushed apart, then joined by their relative
+  neighbourhood graph — planar by construction, so streets never cross. Lanes and buildings fill in.
+  Tier (`**Tier:**` on the settlement) sets size (~140 / ~310 / ~570 buildings) and walls (cities
+  and capitals; they stop at the shore and break around a named place in their way). Gates face the
+  world-map roads leaving the town's hex.
+- **Saved whole on first view** (`town-maps/<slug>.json`), never re-laid-out — changing the
+  generator doesn't touch existing towns. Deliberately far more buildings than places: a place
+  added in play (SCENE_BUILD) moves into the empty building nearest the group's current place;
+  only a full town grows a new building. Nothing else ever moves.
+- **Unlit places are just buildings** — their names never reach the browser (`playerTownMap`).
+- Parchment look only for now; tone-driven styling is planned next (Max).
+
 ### Quest engagement doesn't reliably fire QUEST_ADD
 
 Player explicitly accepted a quest hook in dialogue ("I'll find Liora for you", took

@@ -1,12 +1,12 @@
 import type { GroupColor, Hex, MapLocation, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
 import { createTerrain, findRoute, hexEquals, hexKey, hexNeighbours, hexToPixel, parseHexKey, pixelToHex, regionAt, type Route } from 'shared';
+import { toScreen, toWorld, type Camera } from './useMapCamera.ts';
 
 /** Hex size (centre to corner) in world pixels at zoom 1. */
 export const HEX = 16;
 export const MIN_ZOOM = 0.35;
 export const MAX_ZOOM = 3;
 
-export interface Camera { x: number; y: number; zoom: number }
 
 const TERRAIN_COLOURS: Record<Terrain, string> = {
   plains: '#6f8f4e',
@@ -44,10 +44,6 @@ export type HexInfo = ReturnType<typeof createHexInfo>;
 /** Cheapest route by travel hours over the cached terrain — the server re-checks the hours. */
 export const planRoute = (info: HexInfo, from: Hex, to: Hex): Route | null => findRoute(h => info(h).terrain, from, to);
 
-const toScreen = (cam: Camera, w: number, h: number, p: { x: number; y: number }) =>
-  ({ x: (p.x - cam.x) * cam.zoom + w / 2, y: (p.y - cam.y) * cam.zoom + h / 2 });
-const toWorld = (cam: Camera, w: number, h: number, sx: number, sy: number) =>
-  ({ x: (sx - w / 2) / cam.zoom + cam.x, y: (sy - h / 2) / cam.zoom + cam.y });
 export const hexAtScreen = (cam: Camera, w: number, h: number, sx: number, sy: number): Hex => {
   const p = toWorld(cam, w, h, sx, sy);
   return pixelToHex(p.x, p.y, HEX);

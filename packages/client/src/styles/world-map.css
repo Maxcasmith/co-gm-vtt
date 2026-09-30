@@ -171,3 +171,15 @@
 .world-map-view .btn--secondary { --btn-color: var(--text); }
 .place-panel-list .btn--ghost { text-align: left; font-size: 0.95rem; letter-spacing: normal; text-transform: none; font-family: 'Crimson Pro', Georgia, serif; }
 .place-panel-quest { margin: 2px 0 0; }
+
+/* ── Town map ─────────────────────────────────────────────────────────── */
+
+.town-map {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: #eadcb8; /* the parchment runs on past the drawn town */
+}
+.town-map-dock { flex-direction: row; align-items: center; justify-content: space-between; }
+.town-map-title { display: flex; flex-direction: column; min-width: 0; }
+.town-map-name { font-family: 'Cinzel', serif; font-size: 1.1rem; color: var(--text); }

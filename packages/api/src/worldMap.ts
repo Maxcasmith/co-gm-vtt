@@ -1,7 +1,7 @@
 import type { GroupColor, Hex, LandTerrain, MapLocation, PlaceType, Terrain, TravelEvent, WaterHint, WorldMapState } from 'shared';
 import {
   LAND_TERRAINS, MAX_MARCH_HOURS, PERMANENT_GROUP_TRACKS, PLACE_TYPES, TRAVEL_HOURS, createTerrain, findRoute, hexDistance,
-  hexEquals, hexKey, hexNeighbours, hexToPixel, hiddenAt, isConcealed, marchUsed, overtimeHours, pixelToHex, regionAt,
+  hexEquals, hexKey, hexNeighbours, hexToPixel, hiddenAt, isConcealed, marchUsed, overtimeHours, pixelToHex, regionAt, trackTown,
   routeHours, seededRandom, terrainAnchors, unrevealedAround,
 } from 'shared';
 import { eventStrikes, startEvent } from './travelEvents.ts';
@@ -114,6 +114,7 @@ export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: str
     if (l.known || (!isConcealed(l) && hexDistance(l.hex, startHex) <= 1)) l.revealed = true;
     if (l.kind !== 'region' && hexDistance(l.hex, startHex) === 0) l.visitedAt = worldTimeSecs;
   }
+  setTown(map, PERMANENT_GROUP_TRACKS[0]!, settlementOf(map, startSlug));
   return map;
 }
 
@@ -178,6 +179,28 @@ export function placeAt(map: WorldMapState, hex: Hex): string | null {
   const here = Object.entries(map.locations).filter(([, l]) => l.kind !== 'region' && hexEquals(l.hex, hex));
   const outer = here.find(([, l]) => !here.some(([slug]) => slug === l.parent));
   return outer?.[0] ?? null;
+}
+
+/** The settlement a place is (or is inside, any parent up the chain), or null. */
+export function settlementOf(map: WorldMapState, slug: string | null): string | null {
+  for (let s = slug; s; s = map.locations[s]?.parent ?? null) if (map.locations[s]?.kind === 'settlement') return s;
+  return null;
+}
+
+/** Puts a track inside a settlement (its town map shows), or out in the world with null. Mutates `map`. */
+function setTown(map: WorldMapState, track: GroupColor, settlement: string | null): void {
+  map.groupHexes[track] = trackHex(map, track); // pin the hex so trackTown stops falling back
+  const towns = { ...map.towns };
+  if (settlement) towns[track] = settlement; else delete towns[track];
+  map.towns = towns;
+}
+
+/** LEAVE: the group walks out of its town and stands just outside, on the town's hex, free to
+ * travel. False when it wasn't in one. Mutates `map`. */
+export function leaveTown(map: WorldMapState, track: GroupColor): boolean {
+  if (!trackTown(map, track)) return false;
+  setTown(map, track, null);
+  return true;
 }
 
 export interface TravelResult {
@@ -271,6 +294,8 @@ export function travel(map: WorldMapState, track: GroupColor, hexes: Hex[], arri
   for (const l of Object.values(map.locations)) {
     if (l.kind !== 'region' && hexEquals(l.hex, to)) l.visitedAt ??= secs;
   }
+  // Arriving at a town walks in through its gates; anywhere else is out in the world.
+  setTown(map, track, settlementOf(map, arrivedAt));
   return { hours, from, to, walked, remaining: hexes.slice(stop + 1), terrains: [...new Set(walked.map(terrainAt))], arrivedAt, revealed, overtime, event };
 }
 
@@ -405,6 +430,7 @@ export function travelTo(map: WorldMapState, track: GroupColor, slug: string, no
   const place = map.locations[slug];
   if (!place || place.kind === 'region') return false;
   map.groupHexes[track] = place.hex;
+  setTown(map, track, settlementOf(map, slug));
   for (const s of unrevealedAround(map, place.hex)) map.locations[s]!.revealed = true;
   place.revealed = true;
   place.visitedAt ??= nowSecs;
@@ -412,11 +438,13 @@ export function travelTo(map: WorldMapState, track: GroupColor, slug: string, no
 }
 
 /** SCENE_BUILD for a place the map doesn't have yet: it's where the group is standing — inside
- * whatever place already occupies that hex. Mutates `map`. */
+ * the town it's in, or whatever non-town place already occupies that hex. Mutates `map`. */
 export function placeAtGroup(map: WorldMapState, track: GroupColor, slug: string, name: string, nowSecs: number): boolean {
   if (map.locations[slug]) return false;
   const hex = trackHex(map, track);
-  const parent = placeAt(map, hex);
+  // In town: one of its places. Just outside its walls (after a LEAVE): not part of it.
+  const at = placeAt(map, hex);
+  const parent = trackTown(map, track) ?? (at && map.locations[at]?.kind !== 'settlement' ? at : null);
   map.locations[slug] = {
     name, hex, kind: 'site', known: false, revealed: true, visitedAt: nowSecs, aliases: [],
     ...(parent ? { parent } : {}),
@@ -488,8 +516,11 @@ export function mapContext(map: WorldMapState, track: GroupColor): string {
     .sort(([, a], [, b]) => hexDistance(a.hex, hex) - hexDistance(b.hex, hex))
     .slice(0, 8)
     .map(([, l]) => `${l.name} (${hexDistance(l.hex, hex)} league${hexDistance(l.hex, hex) === 1 ? '' : 's'} ${compassBearing(hex, l.hex)})`);
+  const town = trackTown(map, track);
+  const where = town ? `inside ${map.locations[town]?.name ?? at} (emit [[LEAVE:${map.locations[town]?.name}]] if they walk out into open country)`
+    : at && map.locations[at]?.kind === 'settlement' ? `just outside ${map.locations[at]!.name}` : at ? map.locations[at]!.name : 'open country';
   return [
-    `At: ${at ? map.locations[at]!.name : 'open country'}. Ground: ${terrain}. Region: ${region ? map.locations[region]!.name : 'uncharted wilds'}.`,
+    `At: ${where}. Ground: ${terrain}. Region: ${region ? map.locations[region]!.name : 'uncharted wilds'}.`,
     nearby.length ? `Known places nearby: ${nearby.join(', ')}.` : 'No known places within a day\'s travel.',
   ].join('\n');
 }

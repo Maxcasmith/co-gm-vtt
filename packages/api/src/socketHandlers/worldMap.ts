@@ -1,7 +1,7 @@
-import type { GroupColor, Hex, LocationDetail, TravelEventSign, WorldMapState } from 'shared';
-import { EXHAUSTION_MAX, hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf } from 'shared';
+import type { GroupColor, Hex, LocationDetail, TownState, TravelEventSign, WorldMapState } from 'shared';
+import { EXHAUSTION_MAX, hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf, trackTown } from 'shared';
 import { io, campaignRoom, fightOf, locationOf, playerSocketIds, availableNemeses, getStateEngine } from '../state.ts';
-import { listCharacters, listEntitySlugs, placeNameKey, readEntity, readManifest, readNemeses, readNotes, readQuests, VISIBLE_QUEST_STATUSES, readWorldMap, updateCharacter, updateWorldMap, writeEntityPart } from '../storage.ts';
+import { listCharacters, listEntitySlugs, placeNameKey, readEntity, readManifest, readNemeses, readNotes, readQuests, VISIBLE_QUEST_STATUSES, readWorldMap, updateCharacter, updateTownMap, updateWorldMap, writeEntityPart } from '../storage.ts';
 import { advanceClock } from '../effects.ts';
 import { audienceTracks, getPartyGroups, postChat, toTracks, updateScene } from '../partyGroups.ts';
 import { endCombatDefeated } from '../combat/runtime/lifecycle.ts';
@@ -10,6 +10,7 @@ import {
   searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, type EventRoll, type StartedEvent,
 } from '../worldMap.ts';
 import { noticeTrouble, type Watcher } from '../travelEvents.ts';
+import { claimBuilding, entityField, hubOf, layoutTown, playerTownMap, townGates, townHubs, townTier } from '../townMap.ts';
 import { rollCheck } from '../combat/runtime/rolls.ts';
 import { keptDie } from '../combat/dice.ts';
 import { dispatchDMResponse } from '../session.ts';
@@ -17,11 +18,43 @@ import { logError } from '../logger.ts';
 import { LLM_STUB } from '../providers/stub.ts';
 import { inSession, type JoinContext } from './context.ts';
 
-/** Sends every player the map as they may see it. No-op for a campaign without a map. The whole
- * party shares one map even while split — a place one group lights stays lit for everyone. */
+/** Hex travel and search are for the open world — in town the Adventure Log moves the party. */
+const IN_TOWN = 'You\'re in town — tell the DM where you\'re heading';
+
+/** Sends every player the map as they may see it, and each group its town. No-op for a campaign
+ * without a map. The whole party shares one map even while split — a place one group lights stays
+ * lit for everyone. */
 export async function broadcastWorldMap(cid: string): Promise<void> {
   const map = await readWorldMap(cid);
-  if (map) io.to(campaignRoom(cid)).emit('map:state', playerWorldMap(map));
+  if (!map) return;
+  io.to(campaignRoom(cid)).emit('map:state', playerWorldMap(map));
+  const [groups, manifest] = await Promise.all([getPartyGroups(cid), readManifest(cid)]);
+  for (const track of groups.tracks) {
+    const location = (groups.scenes?.[track] ?? manifest)?.currentLocation ?? null;
+    (await toTracks(cid, [track])).emit('town:state', await townStateFor(cid, map, track, location));
+  }
+}
+
+/** A group's town as its players see it — laid out and saved the first time it's asked for (once
+ * the town has places), with any place added since moved into a building near where the group is.
+ * Null town out in the world, or while the town's places are still being generated. */
+async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, location: string | null): Promise<TownState> {
+  const settlement = trackTown(map, track);
+  const hubs = settlement ? townHubs(map, settlement) : [];
+  if (!settlement || !map.locations[settlement] || !hubs.length) return { town: null, hub: null };
+  const hub = hubOf(map, settlement, location);
+  const town = await updateTownMap(cid, settlement, async current => {
+    const t = current ?? layoutTown({
+      slug: settlement, name: map.locations[settlement]!.name, seed: `${map.seed}:${settlement}`, water: map.locations[settlement]!.water,
+      tier: townTier(map, settlement, await readEntity(cid, 'location', settlement)),
+      hubs: await Promise.all(hubs.map(async slug => ({ slug, kind: entityField(await readEntity(cid, 'location', slug), 'Kind') }))),
+      gates: townGates(map, settlement),
+    });
+    const near = t.buildings.find(b => hub && b.place === hub) ?? { x: 0, y: 0 };
+    for (const h of hubs) claimBuilding(t, h, near);
+    return t;
+  });
+  return { town: town && playerTownMap(town, map), hub };
 }
 
 /** A visible place's (or region's) panel — null for anything hidden, so nothing about an unseen
@@ -156,7 +189,14 @@ async function settleEvent(cid: string, track: GroupColor, started: StartedEvent
 export function registerWorldMapHandlers(ctx: JoinContext): void {
   const { socket, campaignId, charId, player } = ctx;
 
-  void readWorldMap(campaignId).then(map => { if (map) socket.emit('map:state', playerWorldMap(map)); });
+  void (async () => {
+    const map = await readWorldMap(campaignId);
+    if (!map) return;
+    socket.emit('map:state', playerWorldMap(map));
+    const [groups, manifest] = await Promise.all([getPartyGroups(campaignId), readManifest(campaignId)]);
+    const track = trackOf(groups, player);
+    socket.emit('town:state', await townStateFor(campaignId, map, track, (groups.scenes?.[track] ?? manifest)?.currentLocation ?? null));
+  })().catch(err => logError('worldMap:join', err));
 
   const blocked = (reason: string) => socket.emit('combat:attack:blocked', { reason });
 
@@ -210,6 +250,7 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
       const events = await eventRoll(campaignId, forceEvent);
 
       const result = await updateWorldMap(campaignId, map => {
+        if (trackTown(map, track)) return { refusal: IN_TOWN };
         const hours = routeHours(terrainFor(map), trackHex(map, track), hexes);
         const refusal = hours === null ? 'That route can\'t be travelled' : marchRefusal(map, track, hours);
         if (refusal) return { refusal };
@@ -243,6 +284,7 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
       const now = (await readManifest(campaignId))?.worldTimeSecs ?? 43200;
       const events = await eventRoll(campaignId, payload?.forceEvent);
       const result = await updateWorldMap(campaignId, map => {
+        if (trackTown(map, track)) return { refusal: IN_TOWN };
         const r = searchHex(map, track, now, events);
         return r ? { r, message: searchMessage(map, r) } : { refusal: 'Too exhausted to search — the group needs a long rest' };
       });

@@ -2,6 +2,7 @@ import type { CheckRequest, RollResult, RollBreakdown, EnemyStatBlock, TokenPosi
 import type { Dungeon, DungeonEntity } from "./dungeon.ts";
 import type { Quest } from "./world.ts";
 import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
+import type { TownState } from "../townMap.ts";
 import type { Weapon, Item } from "./items.ts";
 import type { Spell } from "./spells.ts";
 import type { Condition, ActiveCondition } from "./conditions.ts";
@@ -149,6 +150,8 @@ export interface ServerToClientEvents {
   "note:history": (notes: NotePayload[]) => void;
   /** The world hex map as this campaign's players may see it — on join and after every change. */
   "map:state": (map: PlayerWorldMap) => void;
+  /** This socket's group's town map (null out in the world) — on join and after every map change. */
+  "town:state": (state: TownState) => void;
   /** A groupmate's proposed route (hours already checked server-side); empty hexes = withdrawn. */
   "map:route:preview": (preview: RoutePreview) => void;
   /** Reply to map:location:get — never sent for a place the players can't see. */

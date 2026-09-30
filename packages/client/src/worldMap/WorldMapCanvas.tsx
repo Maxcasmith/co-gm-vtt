@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GroupColor, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
 import { GROUP_COLORS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, TRAVEL_HOURS, hexDistance, hexEquals, hexKey, hexToPixel, marchUsed, overtimeHours } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
-import { on } from '../events.ts';
 import LocationPanel from './LocationPanel.tsx';
-import { HEX, MAX_ZOOM, MIN_ZOOM, drawWorldMap, hexAtScreen, pinsByHex, planRoute, type Camera, type HexInfo } from './drawWorldMap.ts';
+import { HEX, MAX_ZOOM, MIN_ZOOM, drawWorldMap, hexAtScreen, pinsByHex, planRoute, type HexInfo } from './drawWorldMap.ts';
+import { useMapCamera } from './useMapCamera.ts';
 
 interface Props {
   map: PlayerWorldMap;
@@ -19,7 +19,8 @@ interface Props {
   detail: LocationDetail | null;
   /** Party notes about empty hexes — the open hex's show in its panel. */
   hexNotes: NotePayload[];
-  canTravel: boolean;
+  /** Why the group can't travel or search right now (no session, in town), if it can't. */
+  travelBlocked: string | undefined;
   onSelect: (slug: string | null) => void;
   onPreview: (hexes: Hex[]) => void;
   onTravel: (hexes: Hex[]) => void;
@@ -28,7 +29,6 @@ interface Props {
   onAddNote: (text: string, hex: Hex | null) => void;
 }
 
-const DRAG_PX = 4;
 const TERRAIN_LABEL: Record<Terrain, string> = { plains: 'Plains', hills: 'Hills', forest: 'Forest', bog: 'Bog', mountain: 'Mountains', water: 'Water', road: 'Road' };
 const hoursText = (n: number) => `${n} hour${n === 1 ? '' : 's'}`;
 /** One pip per march hour, split at the safe limit. */
@@ -39,14 +39,10 @@ type Pending = { hours: number; overtime: number; go: () => void };
 
 /** The world hex map — the canvas outside combat and dungeons. Click a hex to open its panel (and
  * the place on it) and plan a route there; drag to pan, wheel to zoom. */
-export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, canTravel, onSelect, onPreview, onTravel, onSearch, onAddNote }: Props) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, travelBlocked, onSelect, onPreview, onTravel, onSearch, onAddNote }: Props) {
   const probeRefs = useRef<Partial<Record<GroupColor, HTMLSpanElement | null>>>({});
-  const camRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
-  const dragRef = useRef<{ sx: number; sy: number; cx: number; cy: number; moved: boolean } | null>(null);
   const frameRef = useRef(0);
   const [hover, setHover] = useState<Hex | null>(null);
-  const [camTick, setCamTick] = useState(0);
   /** The hex last clicked — its popup shows until cancelled. */
   const [picked, setPicked] = useState<Hex | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -55,13 +51,24 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
   const myHex = myTrack ? map.groupHexes[myTrack] : undefined;
   const myPreview = previews.find(p => p.track === myTrack && p.player === player && p.hexes.length);
 
+  const { canvasRef, camRef, tick, size, moveTo, zoomBy, handlers } = useMapCamera({
+    minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM,
+    onHover: e => { const h = hexAt(e); setHover(prev => (prev && prev.q === h.q && prev.r === h.r ? prev : h)); },
+    // Every click plans a route there (your own hex: none) and opens the hex's panel, with the
+    // place on it if there is one.
+    onTap: e => {
+      const h = hexAt(e);
+      onSelect(pins.get(hexKey(h))?.[0] ?? null);
+      setPicked(h);
+      if (!myHex) return;
+      onPreview(hexEquals(h, myHex) ? [] : planRoute(info, myHex, h)?.hexes ?? []);
+    },
+  });
+
   // Centre on my group when the map first loads and whenever it moves.
   const myHexKey = myHex ? hexKey(myHex) : '';
   function centreOnParty() {
-    if (!myHex) return;
-    const p = hexToPixel(myHex, HEX);
-    camRef.current = { ...camRef.current, x: p.x, y: p.y };
-    setCamTick(t => t + 1);
+    if (myHex) moveTo(hexToPixel(myHex, HEX));
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(centreOnParty, [myHexKey]);
@@ -85,90 +92,14 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
       drawWorldMap({ ctx, width, height, cam: camRef.current, map, info, pins, trackColours, myTrack, previews, selected, hover, picked });
     });
     return () => cancelAnimationFrame(frameRef.current);
-  }, [map, info, pins, myTrack, previews, selected, hover, picked, camTick]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, info, pins, myTrack, previews, selected, hover, picked, tick]);
 
-  useEffect(() => {
-    const redraw = () => setCamTick(t => t + 1);
-    window.addEventListener('resize', redraw);
-    const off = on('vtt:dev:redraw', redraw);
-    return () => { window.removeEventListener('resize', redraw); off(); };
-  }, []);
-
-  const size = () => ({ w: canvasRef.current?.clientWidth ?? 0, h: canvasRef.current?.clientHeight ?? 0 });
-  const hexAt = (e: { clientX: number; clientY: number }) => {
+  function hexAt(e: { clientX: number; clientY: number }) {
     const rect = canvasRef.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
     const { w, h } = size();
     return hexAtScreen(camRef.current, w, h, e.clientX - rect.left, e.clientY - rect.top);
-  };
-  const zoomBy = (factor: number, sx?: number, sy?: number) => {
-    const cam = camRef.current;
-    const { w, h } = size();
-    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, cam.zoom * factor));
-    // Keep the point under the cursor (or the centre) fixed while zooming.
-    const px = (sx ?? w / 2) - w / 2, py = (sy ?? h / 2) - h / 2;
-    camRef.current = { zoom, x: cam.x + px / cam.zoom - px / zoom, y: cam.y + py / cam.zoom - py / zoom };
-    setCamTick(t => t + 1);
-  };
-  const panBy = (dx: number, dy: number) => {
-    camRef.current = { ...camRef.current, x: camRef.current.x + dx / camRef.current.zoom, y: camRef.current.y + dy / camRef.current.zoom };
-    setCamTick(t => t + 1);
-  };
-
-  function onPointerDown(e: React.PointerEvent) {
-    canvasRef.current?.setPointerCapture(e.pointerId);
-    dragRef.current = { sx: e.clientX, sy: e.clientY, cx: camRef.current.x, cy: camRef.current.y, moved: false };
   }
-  function onPointerMove(e: React.PointerEvent) {
-    const drag = dragRef.current;
-    if (drag) {
-      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > DRAG_PX) drag.moved = true;
-      if (drag.moved) {
-        const z = camRef.current.zoom;
-        camRef.current = { ...camRef.current, x: drag.cx - (e.clientX - drag.sx) / z, y: drag.cy - (e.clientY - drag.sy) / z };
-        setCamTick(t => t + 1);
-        return;
-      }
-    }
-    const h = hexAt(e);
-    setHover(prev => (prev && prev.q === h.q && prev.r === h.r ? prev : h));
-  }
-  function onPointerUp(e: React.PointerEvent) {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    if (!drag || drag.moved) return;
-    // Every click plans a route there (your own hex: none) and opens the hex's panel, with the
-    // place on it if there is one.
-    const h = hexAt(e);
-    onSelect(pins.get(hexKey(h))?.[0] ?? null);
-    setPicked(h);
-    if (!myHex) return;
-    onPreview(hexEquals(h, myHex) ? [] : planRoute(info, myHex, h)?.hexes ?? []);
-  }
-
-  function onKeyDown(e: React.KeyboardEvent) {
-    const step = 80;
-    const keys: Record<string, () => void> = {
-      ArrowLeft: () => panBy(-step, 0), ArrowRight: () => panBy(step, 0),
-      ArrowUp: () => panBy(0, -step), ArrowDown: () => panBy(0, step),
-      '+': () => zoomBy(1.2), '=': () => zoomBy(1.2), '-': () => zoomBy(1 / 1.2),
-    };
-    const action = keys[e.key];
-    if (action) { e.preventDefault(); action(); }
-  }
-
-  // Wheel needs a non-passive listener to stop the page scrolling.
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
-      zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - rect.left, e.clientY - rect.top);
-    };
-    canvas.addEventListener('wheel', onWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // The action bar follows the clicked hex, or a route the server handed back (the rest of a trip
   // that stopped at a discovery).
@@ -203,7 +134,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
   /** Hours the planned trip (or a search, on your own hex) would take — lit on the March meter. */
   const planned = route ? route.hours : onMyHex ? searchHours : 0;
   const tooTired = (hours: number) => used + hours > MAX_MARCH_HOURS;
-  const blockedReason = (hours: number) => !canTravel ? 'Start the session to travel' : tooTired(hours) ? 'Too exhausted — the group needs a long rest' : undefined;
+  const blockedReason = (hours: number) => travelBlocked ?? (tooTired(hours) ? 'Too exhausted — the group needs a long rest' : undefined);
 
   return (
     <div className="world-map">
@@ -213,11 +144,8 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
         tabIndex={0}
         role="application"
         aria-label="World map. Arrow keys pan, plus and minus zoom. Click a hex to see it and plan a route there."
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
+        {...handlers}
         onPointerLeave={() => setHover(null)}
-        onKeyDown={onKeyDown}
         onContextMenu={e => e.preventDefault()}
       />
       {/* Track colours live in CSS (party-groups.css) — read back here for the canvas. */}

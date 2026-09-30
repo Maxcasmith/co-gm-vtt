@@ -12,10 +12,10 @@
 import assert from 'node:assert';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
-import type { Character, LocationDetail, PlayerWorldMap, RoutePreview } from 'shared';
-import { findRoute, hexDistance, hexEquals, hexNeighbours } from 'shared';
+import type { Character, LocationDetail, PlayerWorldMap, RoutePreview, TownMap, TownState } from 'shared';
+import { findRoute, hexDistance, hexEquals, hexNeighbours, trackTown } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
-import { deleteCampaign, getCharacter, writeCharacter, updateCharacter, updateWorldMap, writeWorldMap, writeManifest, emptyManifest, readWorldMap, readManifest, readEntity, listEntitySlugs, writeEntityPart, upsertQuests } from './storage.ts';
+import { deleteCampaign, readCampaignFile, getCharacter, writeCharacter, updateCharacter, updateWorldMap, writeWorldMap, writeManifest, emptyManifest, readWorldMap, readManifest, readEntity, listEntitySlugs, writeEntityPart, upsertQuests } from './storage.ts';
 import { applyEffects } from './effects.ts';
 import { processVdmResponse } from './tag-processor.ts';
 import { httpServer, activeSessions } from './state.ts';
@@ -103,6 +103,18 @@ async function main(): Promise<void> {
     assert.ok(m.anchors.some(a => a.hex.q === crymych.q && a.hex.r === crymych.r), 'but its terrain anchor is, so terrain matches');
   });
 
+  await check('on join, the party (in Saundersfoot) gets its town map, laid out and saved', async () => {
+    await waitFor('town:state on join', () => NAMES.every(n => got(n, 'town:state')));
+    const { town, hub } = last<TownState>('Bex', 'town:state')!;
+    assert.ok(town, 'Saundersfoot has a place, so it is laid out');
+    assert.strictEqual(town.name, 'Saundersfoot');
+    assert.strictEqual(hub, 'the-hope-and-anchor', 'the marker is at the inn');
+    assert.strictEqual(town.names['the-hope-and-anchor'], 'The Hope and Anchor');
+    assert.ok(town.buildings.filter(b => !b.place).length > 20, 'plenty of empty buildings');
+    assert.ok(!('seed' in town) && !('hubs' in town), 'no layout internals sent');
+    assert.ok(await readCampaignFile(SLUG, 'town-maps/saundersfoot.json'), 'saved');
+  });
+
   await check('travel is refused outside a running session', async () => {
     clear();
     sockets.Aria.emit('map:travel', { hexes: route.hexes });
@@ -133,6 +145,22 @@ async function main(): Promise<void> {
     assert.strictEqual(p.track, 'red');
     await sleep(300);
     assert.ok(!got('Bex', 'map:route:preview'), 'Bex is on another track');
+  });
+
+  await check('in town, hex travel is refused; LEAVE walks red out onto the hex map', async () => {
+    assert.strictEqual(trackTown((await readWorldMap(SLUG))!, 'red'), 'saundersfoot', 'an unmoved track is where the party started');
+    clear();
+    sockets.Aria.emit('map:travel', { hexes: route.hexes });
+    await waitFor('blocked', () => got('Aria', 'combat:attack:blocked', a => (a[0] as { reason: string }).reason.includes('in town')));
+    assert.deepStrictEqual((await readWorldMap(SLUG))!.groupHexes.red ?? map.groupHexes.blue, map.groupHexes.blue, 'red did not move');
+    const { effects } = await processVdmResponse('You pass the gatehouse. [[LEAVE:Saundersfoot]]', { complete: async () => '{}', stream: async () => {} } as never);
+    await applyEffects(SLUG, effects, ['Aria']);
+    const after = (await readWorldMap(SLUG))!;
+    assert.strictEqual(after.towns?.red, undefined, 'red is out');
+    assert.strictEqual(after.towns?.blue, 'saundersfoot', 'blue is still in town');
+    assert.strictEqual((await getPartyGroups(SLUG)).scenes?.red?.currentLocation, null, 'red stands nowhere in particular');
+    await waitFor('red\'s town map goes', () => got('Aria', 'town:state', a => (a[0] as TownState).town === null));
+    assert.ok(last<TownState>('Bex', 'town:state')!.town, 'blue still sees Saundersfoot');
   });
 
   await check('red travels to Tenby: clock moves by the route hours, blue stays put, Aria\'s line is posted', async () => {
@@ -188,6 +216,21 @@ async function main(): Promise<void> {
     assert.deepStrictEqual(w.groupHexes.red, w.locations['tenby']!.hex, 'red (Aria) stayed in Tenby');
     assert.deepStrictEqual(w.locations['the-drover-s-arms']?.hex, w.locations['crymych']!.hex, 'inn placed at the group');
     assert.strictEqual(w.locations['the-drover-s-arms']?.parent, 'crymych');
+    assert.strictEqual(w.towns?.blue, 'crymych', 'blue is in Crymych');
+    await waitFor('Crymych laid out on its first place', () => got('Bex', 'town:state', a => (a[0] as TownState).town?.name === 'Crymych'));
+    assert.strictEqual(last<TownState>('Bex', 'town:state')!.hub, 'the-drover-s-arms');
+  });
+
+  await check('a place added later moves into an empty building; nothing else moves', async () => {
+    const before = JSON.parse((await readCampaignFile(SLUG, 'town-maps/crymych.json'))!) as TownMap;
+    clear();
+    await applyEffects(SLUG, [{ type: 'scene_build', locationName: 'The Tollhouse', detail: 'A squat stone booth.' }], ['Bex']);
+    await waitFor('town:state', () => got('Bex', 'town:state'));
+    const after = JSON.parse((await readCampaignFile(SLUG, 'town-maps/crymych.json'))!) as TownMap;
+    assert.strictEqual(after.buildings.length, before.buildings.length, 'no new building while empty ones remain');
+    const moved = after.buildings.filter((b, i) => b.place !== before.buildings[i]!.place);
+    assert.deepStrictEqual(moved.map(b => b.place), ['the-tollhouse'], 'only the tollhouse changed');
+    assert.strictEqual(last<TownState>('Bex', 'town:state')!.hub, 'the-tollhouse', 'the marker follows the scene');
   });
 
   await check('a place\'s panel has its town, NPCs met, open quests and tagged notes — never DM notes or hidden places', async () => {
@@ -229,6 +272,12 @@ async function main(): Promise<void> {
     sockets.Bex.emit('groups:move', { track: 'red' });
     await sleep(500);
     assert.ok(!got('Bex', 'groups:update'), 'Bex teleported into red');
+  });
+
+  await check('red walks out of Tenby', async () => {
+    assert.ok(trackTown((await readWorldMap(SLUG))!, 'red'), 'TRAVEL to the inn put red in town');
+    await applyEffects(SLUG, [{ type: 'leave', locationName: 'Tenby' }], ['Aria']);
+    assert.strictEqual(trackTown((await readWorldMap(SLUG))!, 'red'), undefined);
   });
 
   await check('red stops at a newly sighted camp, keeps the rest of the route drawn, and the Virtual DM says so', async () => {

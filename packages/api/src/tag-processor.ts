@@ -25,6 +25,7 @@ export type TagEffect =
   | { type: 'clock'; secs: number }
   | { type: 'rumor'; locationName: string; hint?: string }
   | { type: 'travel'; locationName: string }
+  | { type: 'leave'; locationName: string }
   | { type: 'nemesis_create'; boundTo: string; name: string; detail: string; statBlock?: EnemyStatBlock }
   | { type: 'nemesis_retire'; name: string }
   | { type: 'ally_xp'; allyName: string; amount: number }
@@ -322,6 +323,10 @@ export async function processVdmResponse(
   for (const [, name] of text.matchAll(/\[\[TRAVEL:([^:[\]]+)\]\]/g)) {
     console.log(`[tag] TRAVEL: ${name!.trim()}`);
     effects.push({ type: 'travel', locationName: name!.trim() });
+  }
+  for (const [, name] of text.matchAll(/\[\[LEAVE:([^:[\]]+)\]\]/g)) {
+    console.log(`[tag] LEAVE: ${name!.trim()}`);
+    effects.push({ type: 'leave', locationName: name!.trim() });
   }
 
   const CLOCK_RE = /\[\[CLOCK:(\d+)\]\]/g;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview } from 'shared';
-import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf, formatWorldTime, speedFt } from 'shared';
+import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState } from 'shared';
+import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf, formatWorldTime, speedFt, trackTown } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
 import type { Login } from './login.ts';
@@ -31,6 +31,7 @@ import CongratsScreen from './CongratsScreen.tsx';
 import ReactionPrompt from './ReactionPrompt.tsx';
 import AlertSwapSidebar from './AlertSwapSidebar.tsx';
 import WorldMapCanvas from './worldMap/WorldMapCanvas.tsx';
+import TownMapCanvas from './townMap/TownMapCanvas.tsx';
 import { createHexInfo } from './worldMap/drawWorldMap.ts';
 import { dispatch, on } from './events.ts';
 import { initNarration, narrate } from './narration.ts';
@@ -104,6 +105,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [viewingMemberId, setViewingMemberId] = useState<string | null>(null);
   const [partyGroups, setPartyGroups] = useState<PartyGroups | null>(null);
   const [worldMap, setWorldMap] = useState<PlayerWorldMap | null>(null);
+  /** My group's town (null out in the world, or before its map is laid out). */
+  const [townState, setTownState] = useState<TownState>({ town: null, hub: null });
   const worldMapInfo = useMemo(() => worldMap && createHexInfo(worldMap), [worldMap]);
   // Latest route each player has proposed — only my own group's ever arrive.
   const [routePreviews, setRoutePreviews] = useState<Record<string, RoutePreview>>({});
@@ -632,6 +635,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     socket.on('clock:update', ({ worldTimeSecs: t }) => { setWorldTimeSecs(t); });
     socket.on('groups:update', setPartyGroups);
     socket.on('map:state', setWorldMap);
+    socket.on('town:state', setTownState);
     socket.on('map:route:preview', preview => setRoutePreviews(prev => ({ ...prev, [preview.player]: preview })));
     socket.on('map:location', setPlaceDetail);
     // A note written about the open place — refresh its panel so the note shows there too.
@@ -970,11 +974,14 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
 
   const showBattleMap = combatActive || dungeon != null;
   const myTrack = partyGroups ? trackOf(partyGroups, character.name) : undefined;
+  // In a town whose map isn't laid out yet, the hex map shows — but travel still waits on the DM.
+  const inTown = !!worldMap && !!myTrack && !!trackTown(worldMap, myTrack);
   const emitRoutePreview = (hexes: Hex[]) => socketRef.current?.emit('map:route:preview', { hexes });
 
   return (
     <>
-      {!showBattleMap && worldMap && worldMapInfo && (
+      {!showBattleMap && townState.town && <TownMapCanvas town={townState.town} hub={townState.hub} myTrack={myTrack} />}
+      {!showBattleMap && !townState.town && worldMap && worldMapInfo && (
         <WorldMapCanvas
           map={worldMap}
           info={worldMapInfo}
@@ -984,7 +991,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           selected={selectedPlace}
           detail={placeDetail?.slug === selectedPlace ? placeDetail : null}
           hexNotes={hexNotes}
-          canTravel={sessionActive}
+          travelBlocked={!sessionActive ? 'Start the session to travel' : inTown ? 'You\'re in town — tell the DM where you\'re heading' : undefined}
           onSelect={setSelectedPlace}
           onPreview={emitRoutePreview}
           onTravel={hexes => socketRef.current?.emit('map:travel', { hexes, forceEvent: forceEvents })}

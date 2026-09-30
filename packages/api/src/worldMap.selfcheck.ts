@@ -4,7 +4,7 @@
 // over land without paving any location's own hex.
 import assert from 'node:assert';
 import { MAX_MARCH_HOURS, TRAVEL_HOURS, createTerrain, exhaustionPenalty, findRoute, hexDistance, hexKey, hexNeighbours, marchUsed, overtimeHours, parseHexKey, speedFt, terrainAnchors } from 'shared';
-import { addPlacesInside, buildWorldMap, forcedMarchExhaustion, mapContext, marchRefusal, nearbyPlaceSlugs, npcMet, playerDescription, hintedHex, parseHint, placeAt, placeAtGroup, rumor, searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, travelTo } from './worldMap.ts';
+import { addPlacesInside, buildWorldMap, forcedMarchExhaustion, mapContext, marchRefusal, nearbyPlaceSlugs, npcMet, playerDescription, hintedHex, parseHint, placeAt, placeAtGroup, rumor, searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, travelTo, leaveTown, settlementOf } from './worldMap.ts';
 
 const map = buildWorldMap('check-seed', [
   { slug: 'the-pembroke-coast', name: 'The Pembroke Coast', grid: { col: 2, row: 1 }, places: [
@@ -41,6 +41,9 @@ assert.ok(L['tenby']!.revealed, 'known place lit');
 assert.ok(!L['crymych']!.revealed, 'far unknown place hidden');
 assert.strictEqual(L['saundersfoot']!.visitedAt, 50400);
 assert.deepStrictEqual(map.groupHexes.blue, L['saundersfoot']!.hex, 'party starts on the start hex');
+assert.strictEqual(map.towns?.blue, 'saundersfoot', 'party starts inside its starting town');
+assert.strictEqual(settlementOf(map, 'the-hope-and-anchor'), 'saundersfoot', 'an inn is inside its town');
+assert.strictEqual(settlementOf(map, 'carn-menyn'), null, 'a wilderness site is in no town');
 
 // Roads: exist, avoid water and every location hex, and touch a neighbour of each joined settlement.
 const terrainAt = createTerrain({ seed: map.seed, anchors: terrainAnchors(map), roads: map.roads });
@@ -66,6 +69,7 @@ const route = findRoute(terrainFor(map), trackHex(map, 'blue'), L['tenby']!.hex)
 const t = travel(map, 'blue', route.hexes, hours => 50400 + hours * 3600)!;
 assert.strictEqual(t.hours, route.hours);
 assert.strictEqual(t.arrivedAt, 'tenby');
+assert.strictEqual(map.towns?.blue, 'tenby', 'arriving at a town walks into it');
 assert.deepStrictEqual(map.groupHexes.blue, L['tenby']!.hex);
 assert.ok(L['old-chapel']!.revealed && t.revealed.includes('old-chapel'), 'adjacent place lit on arrival');
 assert.strictEqual(L['tenby']!.visitedAt, 50400 + t.hours * 3600);
@@ -172,6 +176,14 @@ assert.ok(L['caldey-priory']!.revealed && L['caldey-priory']!.hex.r > tenby.r, '
 
 // TRAVEL (narrated): moves to a place on the map, refuses one that isn't.
 assert.strictEqual(travelTo(map, 'blue', 'nowhere-at-all', 1), false);
+assert.ok(leaveTown(map, 'blue') && map.towns?.blue === undefined, 'LEAVE: out of Tenby, still on its hex');
+assert.ok(placeAtGroup(map, 'blue', 'roadside-shrine', 'Roadside Shrine', 1));
+assert.strictEqual(L['roadside-shrine']!.parent, undefined, 'a place found just outside the walls is not in the town');
+delete L['roadside-shrine'];
+assert.deepStrictEqual(map.groupHexes.blue, L['tenby']!.hex);
+assert.strictEqual(leaveTown(map, 'blue'), false, 'already outside');
+assert.strictEqual(travelTo(map, 'blue', 'the-hope-and-anchor', 90), true);
+assert.strictEqual(map.towns?.blue, 'saundersfoot', 'TRAVEL to a place in a town puts the group in that town');
 assert.strictEqual(travelTo(map, 'blue', 'crymych', 99), true);
 assert.deepStrictEqual(map.groupHexes.blue, L['crymych']!.hex);
 assert.strictEqual(L['crymych']!.visitedAt, 99);
@@ -191,7 +203,9 @@ assert.ok(!npcMet('# Gault\n\n**Secret:** tunnel\n\n## Observed\n'), 'world-gen 
 // DM context: where the group is, the ground, region, and known places nearby with bearings.
 map.groupHexes.red = L['saundersfoot']!.hex;
 const ctx = mapContext(map, 'red');
-assert.ok(ctx.startsWith('At: Saundersfoot. Ground: '), ctx);
+assert.ok(ctx.startsWith('At: just outside Saundersfoot. Ground: '), ctx);
+map.towns = { ...map.towns, red: 'saundersfoot' };
+assert.ok(mapContext(map, 'red').startsWith('At: inside Saundersfoot (emit [[LEAVE:Saundersfoot]]'), mapContext(map, 'red'));
 assert.ok(ctx.includes('Region: The Pembroke Coast'), ctx);
 assert.ok(/Tenby \(\d+ leagues [a-z-]+\)/.test(ctx), ctx);
 

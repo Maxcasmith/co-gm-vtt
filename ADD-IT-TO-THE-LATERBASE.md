@@ -74,6 +74,8 @@ adventures have no `map.json`; the canvas shows an empty hex map with no pins fo
 
 **Progress log:**
 - 2026-09-30 — entry created during world-map scoping.
+- 2026-09-30 — town maps follow the same rule: a campaign whose `map.json` predates them has no
+  `towns`, so its party only sees a town map after its next arrival at one (or a TRAVEL into one).
 
 ---
 
@@ -924,6 +926,9 @@ public, or starting the client move to user-account auth.
 
 **Progress log:**
 - 2026-09-30 — entry created with Phase 1 of travel events.
+- 2026-09-30 — the "City maps land" trigger is hit: town maps shipped (view only, towns laid out
+  as tube-map hubs). Settlements are still skipped as event anchors — flagged to Max whether towns
+  should now get their own events, rather than building it unasked.
 
 ---
 
@@ -984,3 +989,27 @@ match on (or nearest to) the group's hex.
 **Progress log:**
 - 2026-09-30 — entry created.
 
+---
+
+### Town maps are resent whole on every map change, and never re-laid-out
+
+**What we accepted:**
+- Every `broadcastWorldMap` (every map travel, TRAVEL, LEAVE, SCENE_BUILD) re-reads each group's
+  town file and sends the whole player town map (~10–40KB) to that group, even when only the pin moved.
+- A town is laid out once and saved whole; generator improvements never reach towns already laid
+  out, and a town that fills up grows new buildings one at a time wherever there's room (can look
+  scattered after many additions).
+- Placement heuristics are a keyword match on the place's `Kind` (temple, docks, barracks…); a
+  place with no Kind (most SCENE_BUILD places) lands mid-town. Squares and markets are drawn as
+  buildings, not open plazas.
+
+**Why deferred:** Max's call (2026-09-30) — get town maps into play first; payloads are small and
+consistency (never reshuffling a town) matters more than picking up generator tweaks.
+
+**Trigger to revisit:**
+- Town payloads show up in network profiling, or towns grow past ~100KB.
+- A town visibly fills up and sprawls with late additions.
+- A generator change is worth backporting (would need an explicit, opt-in relayout).
+
+**Progress log:**
+- 2026-09-30 — entry created with town maps.

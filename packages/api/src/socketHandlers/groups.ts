@@ -68,6 +68,8 @@ export function registerGroupHandlers(ctx: JoinContext): void {
       await updateWorldMap(campaignId, map => {
         map.groupHexes[added] = trackHex(map, creatorTrack);
         map.marchHours = { ...map.marchHours, [added]: marchUsed(map, creatorTrack) };
+        const town = map.towns?.[creatorTrack];
+        if (town) map.towns = { ...map.towns, [added]: town };
       });
       await broadcastWorldMap(campaignId);
     })().catch(err => logError('groups:track:add', err));

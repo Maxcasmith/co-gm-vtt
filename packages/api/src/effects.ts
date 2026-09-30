@@ -23,7 +23,7 @@ import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts
 import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding } from './dungeon/runtime.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
-import { placeAtGroup, rumor, trackHex, travelTo } from './worldMap.ts';
+import { leaveTown, placeAtGroup, rumor, trackHex, travelTo } from './worldMap.ts';
 import { chainDungeonOf, checkQuestChainTriggers, completeChain, onStageSuccess } from './dungeon/questChain.ts';
 import { advancePlotArc } from './plotArcs.ts';
 import { findSpell } from './routes/spells.ts';
@@ -227,7 +227,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       const existing = await readEntity(cid, 'location', locationSlug);
       const now = (await readManifest(cid))?.worldTimeSecs ?? 43200;
       const track = await groupTrack(cid, tracks);
-      if (await updateWorldMap(cid, map => placeAtGroup(map, track, locationSlug, effect.locationName, now))) await broadcastWorldMap(cid);
+      await updateWorldMap(cid, map => placeAtGroup(map, track, locationSlug, effect.locationName, now));
       if (!existing) await writeEntityPart(cid, 'location', locationSlug, 'profile', `# ${effect.locationName}\n`);
       await appendEntityNotes(cid, 'location', locationSlug, effect.detail, '## Scene Notes');
       const updated = (await readEntity(cid, 'location', locationSlug)) ?? '';
@@ -242,6 +242,8 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         for (const faction of links.factions) { if (!scene.factions.includes(faction)) scene.factions.push(faction); }
       });
       console.log(`[scene] location → ${locationSlug}${tracks ? ` (tracks ${tracks.join(',')})` : ''}, zones: [${links.locations.join(', ')}]`);
+      // After the scene moves, so the town map's marker follows the group (and a new place is shown).
+      await broadcastWorldMap(cid);
     } else if (effect.type === 'scene_state' || effect.type === 'npc_state') {
       const [kind, name] = effect.type === 'scene_state' ? ['location', effect.locationName] as const : ['npc', effect.npcName] as const;
       const slug = kind === 'location' ? await resolveLocationSlug(cid, name) : toSlug(name);
@@ -555,6 +557,7 @@ World-building (written to entity files, injected into future DM context):
 • [[SCENE_STATE:Location Name:current state]] / [[NPC_STATE:NPC Name:current state]] — replace its ## Current State
 • [[RUMOR:Place Name:hint]] — light a place on the world map (new places placed along the hint)
 • [[TRAVEL:Place Name]] — move your group to a place already on the world map
+• [[LEAVE:Town Name]] — walk your group out of its town into open country (hex travel works again)
 • [[ROOM_DETAIL:PlayerName|detail]] — dungeon only: a lasting change to the room that player stands in, told on the next walk-in`;
 
 export async function handleAdminCommand(cid: string, senderId: string, senderName: string, command: string): Promise<void> {
@@ -642,13 +645,22 @@ export async function advanceClock(cid: string, secs: number): Promise<number> {
   return manifest.worldTimeSecs;
 }
 
-type MapEffect = Extract<TagEffect, { type: 'rumor' | 'travel' }>;
-const isMapEffect = (e: TagEffect): e is MapEffect => e.type === 'rumor' || e.type === 'travel';
+type MapEffect = Extract<TagEffect, { type: 'rumor' | 'travel' | 'leave' }>;
+const isMapEffect = (e: TagEffect): e is MapEffect => e.type === 'rumor' || e.type === 'travel' || e.type === 'leave';
 
 async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupColor[] | null): Promise<void> {
   const track = await groupTrack(cid, tracks);
   const now = (await readManifest(cid))?.worldTimeSecs ?? 43200;
   for (const effect of effects) {
+    if (effect.type === 'leave') {
+      // Out through the gates: on the town's hex, but in open country — no place, nobody around.
+      if (await updateWorldMap(cid, map => leaveTown(map, track))) {
+        await updateScene(cid, tracks, scene => { scene.currentLocation = null; scene.npcs = []; scene.factions = []; scene.connectedZones = []; });
+      } else {
+        logTagDebug(`DROPPED leave — the group isn't in a town`);
+      }
+      continue;
+    }
     const slug = await resolveLocationSlug(cid, effect.locationName);
     if (effect.type === 'rumor') {
       const isNew = await updateWorldMap(cid, map => rumor(map, slug, effect.locationName, effect.hint, trackHex(map, track)));

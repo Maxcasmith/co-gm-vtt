@@ -1,7 +1,7 @@
 import path from 'path';
 import { LLM_STUB } from './providers/stub.ts';
 import { randomUUID } from 'crypto';
-import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, StoryboardTestRecord, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue, WorldMapState } from 'shared';
+import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, StoryboardTestRecord, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue, TownMap, WorldMapState } from 'shared';
 import { DEFAULT_HOUSE_RULES, slugifyTheme, grantComponentPouch } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
@@ -866,6 +866,23 @@ export async function updateWorldMap<T>(slug: string, mutate: (map: WorldMapStat
     const result = mutate(map);
     await writeWorldMap(slug, map);
     return result;
+  });
+}
+
+// ── Town maps (town-maps/<settlement>.json) ──────────────────────────────────
+// Saved whole once laid out (townMap.ts), so a town never changes under the players even if the
+// layout code does.
+
+const townMapFile = (town: string) => `town-maps/${town}.json`;
+
+/** Read-modify-write of one settlement's town map, one at a time per town. Writes only when the
+ * result differs (it's read on every map broadcast). `mutate` gets null before the first layout. */
+export async function updateTownMap(slug: string, town: string, mutate: (current: TownMap | null) => Promise<TownMap | null>): Promise<TownMap | null> {
+  return campaignWriteQueue(slug, townMapFile(town))(async () => {
+    const raw = await readCampaignFile(slug, townMapFile(town));
+    const next = await mutate(raw === null ? null : (JSON.parse(raw) as TownMap));
+    if (next && JSON.stringify(next) !== raw) await writeCampaignFile(slug, townMapFile(town), JSON.stringify(next));
+    return next;
   });
 }
 
