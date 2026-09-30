@@ -89,6 +89,16 @@
   border-radius: 5px;
 }
 
+.combat-log-breakdown-boxes {
+  display: flex;
+  gap: 4px;
+}
+
+.combat-log-resistances-title {
+  font-weight: 700;
+  color: #93c5fd;
+}
+
 .combat-log-attack-vs {
   display: flex;
   justify-content: space-between;

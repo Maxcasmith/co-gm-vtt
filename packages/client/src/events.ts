@@ -156,6 +156,8 @@ export interface CombatLogAttackPayload {
   bonusSpellName?: string;
   bonusDamage?: number;
   bonusDamageType?: string;
+  critRolls?: number[] | undefined;
+  resistances?: { label: string; before: number; after: number }[] | undefined;
   targetName: string;
 }
 export interface CombatLogSpellAttackPayload {
@@ -175,6 +177,8 @@ export interface CombatLogSpellAttackPayload {
   bonusSpellName?: string;
   bonusDamage?: number;
   bonusDamageType?: string;
+  critRolls?: number[] | undefined;
+  resistances?: { label: string; before: number; after: number }[] | undefined;
   targetName: string;
 }
 export interface CombatLogSpellSavePayload {

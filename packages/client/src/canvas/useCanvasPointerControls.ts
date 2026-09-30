@@ -187,14 +187,18 @@ export function useCanvasPointerControls(
           let steps = 0;
           let spentFt = 0;
           if (path) {
-            for (const cell of path) {
-              // A route can walk toward an unseen tile, but never past the edge of what's
-              // currently visible — same treatment as running out of movement budget below.
-              if (visible && !visible.has(`${cell.gx},${cell.gy}`)) break;
-              const stepCost = costOf(cell.gx, cell.gy);
-              if (spentFt + stepCost > movementRef.current) break;
-              spentFt += stepCost;
-              steps++;
+            // Lands on the furthest cell within budget that's currently visible — the server only
+            // accepts a destination in sight. A route may pass cells hidden behind a door jamb on
+            // its way (stopping at the first one parked you in the doorway); walking toward an
+            // unseen tile still stops at the last visible cell before it.
+            let walkedFt = 0;
+            for (let i = 0; i < path.length; i++) {
+              const cell = path[i]!;
+              walkedFt += costOf(cell.gx, cell.gy);
+              if (walkedFt > movementRef.current) break;
+              if (visible && !visible.has(`${cell.gx},${cell.gy}`)) continue;
+              steps = i + 1;
+              spentFt = walkedFt;
             }
           } else {
             steps = Math.min(Math.max(Math.abs(gx - oldPos.gx), Math.abs(gy - oldPos.gy)), Math.floor(movementRef.current / (5 * moveCostRef.current)));

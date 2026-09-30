@@ -3,7 +3,7 @@
 export type { ChoiceOption, ClassColumn, ClassFeature, ClassProgression, FeatCategory, LevelChoice, ProgressionLevel, Subclass } from "./classes/common.ts";
 export {
   CLASS_FEATURES, CLASS_PROGRESSION, SUBCLASSES, classLabel, columnChanges, featuresUpTo, invocationPicks, isSpellcaster,
-  levelGains, maxSpellLevel, spellPicks, subclassesFor,
+  levelGains, maxSpellLevel, spellcastingAbilityFor, spellPicks, subclassesFor,
 } from "./classProgression.ts";
 export type { Feat } from "./feats.ts";
 export { ASI_FEAT, FEATS, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";
@@ -11,6 +11,6 @@ export type { LevelUpContext, Picks, PickSection } from "./levelUp.ts";
 export { ABILITIES_ID, applyLevelUp, levelUpComplete, levelUpHitPoints, levelUpPicksError, levelUpSections, proficiencyBonusForLevel } from "./levelUp.ts";
 export type { FightingStyle, Invocation } from "./srd.ts";
 export {
-  BACKGROUNDS, CLASSES, ELDRITCH_INVOCATIONS, FIGHTING_STYLES, MULTICLASS_PREREQS, ORIGIN_FEATS, PACT_OF_THE_TOME, SPECIES, XP_THRESHOLDS,
+  BACKGROUNDS, CLASSES, CLASS_SKILLS, DIVINE_ORDERS, ELDRITCH_INVOCATIONS, FIGHTING_STYLES, MULTICLASS_PREREQS, ORIGIN_FEATS, PACT_OF_THE_TOME, PRIMAL_ORDERS, SPECIES, XP_THRESHOLDS,
   invocationPrerequisiteMet, invocationPrerequisiteText, meetsMulticlassPrereq, playable,
 } from "./srd.ts";

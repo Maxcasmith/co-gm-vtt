@@ -29,13 +29,17 @@ export function conditionModeSources(actor: HasConditions, rollType: RollType, a
 }
 
 /**
- * Conditions that grant the ATTACKER advantage, checked against the TARGET rather than the
- * roller — a second axis conditionModeSources doesn't cover (it only ever looks at the actor
- * making the roll). Restrained today ("Attack rolls against you have Advantage" — 2024 PHB
- * unifies this across melee/ranged, no more melee-only split).
+ * Advantage/Disadvantage on an attack that comes from the TARGET rather than the roller — a
+ * second axis conditionModeSources doesn't cover (it only ever looks at the actor making the
+ * roll). Restrained ("Attack rolls against you have Advantage" — 2024 PHB unifies this across
+ * melee/ranged), and the Dodge action (Participant.activeEffects, cleared at the start of the
+ * dodger's next turn). ponytail: Dodge doesn't drop on Incapacitated/Speed 0, nor give Dex saves Advantage.
  */
-export function targetModeSources(target: HasConditions): RollModeSource[] {
-  return (target.conditions ?? []).some(c => c.name === 'Restrained') ? [{ label: 'Target Restrained', sign: 1 }] : [];
+export function targetModeSources(target: HasConditions, participant?: { activeEffects: string[] } | undefined): RollModeSource[] {
+  return [
+    ...((target.conditions ?? []).some(c => c.name === 'Restrained') ? [{ label: 'Target Restrained', sign: 1 as const }] : []),
+    ...(participant?.activeEffects.includes('Dodging') ? [{ label: 'Target Dodging', sign: -1 as const }] : []),
+  ];
 }
 
 /** Adds a condition if not already present — a character can't have the same condition twice. */

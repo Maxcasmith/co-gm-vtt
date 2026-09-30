@@ -1,4 +1,5 @@
 import type { ClassProgression, Subclass } from "./common.ts";
+import { PRIMAL_ORDERS } from "../srd.ts";
 import { ASI_LEVEL, EPIC_BOON_LEVEL, FULL_CASTER_PREPARED, steps, subclassLevel } from "./common.ts";
 
 export const druid: ClassProgression = {
@@ -11,6 +12,13 @@ export const druid: ClassProgression = {
         { name: "Spellcasting", description: "Attuned to the natural world, you can cast Druid spells. Wisdom is your spellcasting ability. You prepare spells each long rest from the full Druid spell list." },
         { name: "Druidic", description: "You know Druidic, the secret language of Druids. You can speak it and use it to leave hidden messages, which require a DC 15 Perception check to find and a DC 15 Arcana check to decode." },
       ],
+      // Only ever reached by multiclassing in — creation asks for these itself (2024 PHB Multiclassing).
+      choices: [{
+        kind: "option", key: "Primal Order", label: "Primal Order", count: 1,
+        options: PRIMAL_ORDERS.map(o => o.name === "Magician"
+          ? { ...o, then: { kind: "spell" as const, key: "Magician", label: "Magician Cantrip", count: 1, spellLevel: 0, prepare: true, fromClasses: ["Druid"] } }
+          : o),
+      }],
     },
     2: {
       features: [

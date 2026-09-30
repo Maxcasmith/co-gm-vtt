@@ -17,7 +17,7 @@ import { io, campaignRoom, positionsOf, dungeonOf, occupantsOf, fightDungeon, re
 import { addToTurnOrder, rollPlayerInitiatives, rollEnemyInitiatives, resolveFightChains, syncFight } from '../combat/runtime/lifecycle.ts';
 import { checkTrapAt } from '../combat/runtime/traps.ts';
 import { checkQuestChainTriggers } from './questChain.ts';
-import { postChat, readChatContext } from '../partyGroups.ts';
+import { audienceTracks, postChat, readChatContext, toTracks } from '../partyGroups.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
 
 // Live cell positions of every participant currently in the fight — players keyed by name,
@@ -617,11 +617,18 @@ const lastRoom = new Map<string, string>();
 // model, or the plain stored lines when none is configured. senderName is 'Virtual DM' so the line
 // lands as an assistant turn in the LLM's chat history rather than being replayed back to it as if
 // a player had said it.
+// The DM "..." shows while the model writes it, to the walker's own track only.
 dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry }) => {
   void (async () => {
-    const genre = (await getWorldMeta(cid))?.genre;
-    const text = await describeRoom(room, items, firstEntry, genre && `${genre.setting}, ${genre.tone} tone`);
-    if (text) await postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'dungeonRoomVoice' }, [characterName]);
+    const to = await toTracks(cid, await audienceTracks(cid, [characterName]));
+    to.emit('dm:thinking', true);
+    try {
+      const genre = (await getWorldMeta(cid))?.genre;
+      const text = await describeRoom(room, items, firstEntry, genre && `${genre.setting}, ${genre.tone} tone`);
+      if (text) await postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'dungeonRoomVoice' }, [characterName]);
+    } finally {
+      to.emit('dm:thinking', false);
+    }
   })().catch(err => logError('dungeon/runtime:room_entered', err));
 });
 

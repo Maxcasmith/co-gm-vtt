@@ -101,6 +101,9 @@ export interface DamageContext {
    * can show it as its own line instead of it silently vanishing into the opaque total.
    */
   bonusSources?: { sourceName: string; amount: number; damageType?: string | undefined }[] | undefined;
+  /** Every resistance/vulnerability/immunity DamageResistanceHook applied, in order, with the amount
+   * either side of it — the combat log's "Resistances" section. */
+  resistances?: { label: string; before: number; after: number }[] | undefined;
 }
 
 export interface SaveContext {

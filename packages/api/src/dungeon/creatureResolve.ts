@@ -172,7 +172,7 @@ Return ONLY valid JSON:
       "statBlock": {
         "cr": 0.25, "hp": 22, "ac": 8, "speed": 20,
         "stats": { "str": 16, "dex": 6, "con": 16, "int": 3, "wis": 6, "cha": 5 },
-        "attacks": [{ "name": "Slam", "bonus": 3, "damage": "1d6+1" }],
+        "attacks": [{ "name": "Slam", "bonus": 3, "damage": "1d6+1", "damageType": "Bludgeoning" }],
         "actions": "optional — only for roles whose kit needs more than attacks[], see role reference",
         "damageResistances": ["optional"], "damageImmunities": ["optional"], "damageVulnerabilities": ["optional"]
       },

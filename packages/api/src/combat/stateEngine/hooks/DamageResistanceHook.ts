@@ -44,9 +44,14 @@ export class DamageResistanceHook extends Hook<'beforeDamage'> {
   }
 
   apply(ctx: DamageContext): void {
+    const before = ctx.amount;
     if (this.mode === 'immunity') ctx.amount = 0;
     else if (this.mode === 'resistance') ctx.amount = Math.floor(ctx.amount / 2);
     else if (this.mode === 'reduceFlat') ctx.amount = Math.max(0, ctx.amount - rollDice(`1d${this.reduceDieSize ?? 4}`));
     else ctx.amount *= 2;
+    const source = this.source.startsWith('innate:') ? 'Innate' : this.source;
+    const what = this.spellName ?? this.damageType;
+    const label = this.mode === 'reduceFlat' ? `${source} (reduce 1d${this.reduceDieSize ?? 4})` : `${source} (${what ? `${what} ` : ''}${this.mode})`;
+    (ctx.resistances ??= []).push({ label, before, after: ctx.amount });
   }
 }

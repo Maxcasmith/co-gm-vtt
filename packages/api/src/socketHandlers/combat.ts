@@ -1,12 +1,12 @@
-import type { StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition } from 'shared';
-import { effectiveWeaponProfs, CLASS_SPELLCASTING_ABILITY, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, parseRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, crossesObscuredArea, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf } from 'shared';
+import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition } from 'shared';
+import { effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, parseRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, crossesObscuredArea, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateCombatFlavour, generateSpellSaveFlavour } from '../session-processor/imagePrompts.ts';
 import { Participant, type Encounter } from '../domain/encounter.ts';
 import { logError, logDebug } from '../logger.ts';
-import { io, campaignRoom, fightOf, toFight, toFightOf, positionsOf, dungeonOf, fightDungeon, toDungeon, playerSocketIds, pendingWeaponBonuses, connected, getStateEngine, STAT_FULL, HIT_DICE, PLAYER_SIGHT_RADIUS, toDungeonOf } from '../state.ts';
+import { io, campaignRoom, fightOf, toFight, toFightOf, positionsOf, dungeonOf, fightDungeon, toDungeon, playerSocketIds, pendingWeaponBonuses, connected, getStateEngine, STAT_FULL, PLAYER_SIGHT_RADIUS, toDungeonOf } from '../state.ts';
 import { toClientDungeon, broadcastDungeon } from '../dungeon/index.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
 import { RecurringDamageHook } from '../combat/stateEngine/hooks/RecurringDamageHook.ts';
@@ -14,7 +14,7 @@ import { rollAndConsumeRollMods, type RollModifierHook } from '../combat/stateEn
 import { dcBonusFor } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
 import { resolveReaction } from '../combat/stateEngine/reactionPrompt.ts';
-import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollDiceRerollLow, fmtMod, rollApplicableDamage, rollApplicableHeal, rollChainableDamage, resolveHit, maxDiceValue } from '../combat/dice.ts';
+import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollDiceRerollLow, fmtMod, rollApplicableDamage, rollApplicableHeal, rollChainableDamage, resolveHit, maxDiceValue, rollCritDamage } from '../combat/dice.ts';
 import { conditionModeSources, targetModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, bladeWardPenalty } from '../combat/runtime/damage.ts';
 import { advanceTurn, updateAlertSelection, resolveAlertPause } from '../combat/runtime/lifecycle.ts';
@@ -320,7 +320,7 @@ function placeTrapSpell(cid: string, char: Character, casterName: string, spell:
     logDebug(`[trap] placesTrap cast blocked — dungeon=${!!dungeon} originGx=${originGx} originGy=${originGy}`);
     return;
   }
-  const spellAbility = CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int';
+  const spellAbility = spellcastingAbilityFor(char, spell.name);
   const dc = 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[spellAbility]) + dcBonusFor(getStateEngine(cid), char.id);
   const entity: DungeonEntity = {
     id: randomUUID(), type: 'trap', x: originGx, y: originGy, name: spell.name,
@@ -692,7 +692,8 @@ export async function resolvePlayerAttack(
       // off-hand disqualifies it regardless of which hand is actually attacking.
       const offhandItem = char.inventory?.find(i => i.id === char.equipment?.offHand);
       const hasOffhandWeapon = !!offhandItem && isWeapon(offhandItem);
-      const spellAbilityKey = CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int';
+      // The override's source is the spell that set it (Shillelagh) — cast with that spell's own class ability.
+      const spellAbilityKey = spellcastingAbilityFor(char, weaponOverride?.source ?? '');
       // Pact of the Blade: proficient with the bonded weapon, and Charisma may stand in for Str/Dex.
       const pact = isPactWeapon(char, weapon);
       const usePactCha = pact && !weaponOverride && statMod(char.stats.cha) > (useDex ? dexMod : strMod);
@@ -737,7 +738,7 @@ export async function resolvePlayerAttack(
       // no senses data, so there's nothing to gate on (see targetBeyondAttackerVisionInDarkness).
       const inDarkness = !!attackerPos && !!targetPos && targetBeyondAttackerVisionInDarkness(cid, char, attackerPos.gx, attackerPos.gy, targetPos.gx, targetPos.gy);
       let breakdown = withModifiers(rollD20([
-        ...conditionModeSources(char, 'attack'), ...targetModeSources(creature),
+        ...conditionModeSources(char, 'attack'), ...targetModeSources(creature, encounter.findParticipant(targetId)),
         inExtendedRange && dis('Long range'), obscured && dis('Obscured'), rangedThreatened && dis('Hostile within 5 ft'),
         inDarkness && dis("Can't see target"), attackerSelfDisadvantage && dis(attackerSelfDisadvantage),
         targetAdvantageGrant && adv(targetAdvantageGrant), attackerSelfAdvantage && adv(attackerSelfAdvantage),
@@ -781,6 +782,8 @@ export async function resolvePlayerAttack(
       let damage: number | undefined;
       let damageRoll: number | undefined;
       let damageStatBonus: number | undefined;
+      let critRolls: number[] | undefined;
+      let resistances: DamageContext['resistances'];
       let bonus: { spellName: string; damageType: string | undefined; total: number } | undefined;
       if (hit) {
         // Martial Arts Die: rolled in place of the weapon's own damage on Unarmed Strikes/Monk
@@ -793,21 +796,20 @@ export async function resolvePlayerAttack(
           (weapon.twoHanded || weapon.properties?.includes('versatile'));
         // Tavern Brawler: the unarmed strike's damage die can be rerolled once if it comes up 1.
         const usesTavernBrawlerReroll = weapon.id === 'unarmed-strike' && hasOriginFeat(char, 'Tavern Brawler');
-        const rollDamageDie = () => usesGwf ? rollDiceRerollLow(damageFormula)
-          : usesTavernBrawlerReroll ? rollDiceRerollLow(damageFormula, 1)
-          : rollDice(damageFormula);
+        const rollDamageDie = (f: string) => usesGwf ? rollDiceRerollLow(f)
+          : usesTavernBrawlerReroll ? rollDiceRerollLow(f, 1)
+          : rollDice(f);
         // Savage Attacker: once per turn, roll the weapon's damage dice twice and keep the higher
         // total — capped via the attacker's Participant flag, cleared at the start of their turn.
         const attackerParticipant = encounter.findParticipant(attackerId);
         const usesSavageAttacker = hasOriginFeat(char, 'Savage Attacker') && !attackerParticipant?.savageAttackerUsed;
         // Crit: roll the (Savage-Attacker-adjusted) dice pool twice and sum — 5e doubles dice, not the flat bonus.
-        const rollPool = () => usesSavageAttacker
-          ? Math.max(rollDamageDie(), rollDamageDie())
-          : rollDamageDie();
+        const rollPool = (f: string) => usesSavageAttacker
+          ? Math.max(rollDamageDie(f), rollDamageDie(f))
+          : rollDamageDie(f);
         const houseRules = await getHouseRules(cid);
-        damageRoll = isCrit
-          ? rollPool() + (houseRules.perkinsCrit ? maxDiceValue(damageFormula) : rollPool())
-          : rollPool();
+        if (isCrit) ({ total: damageRoll, critRolls } = rollCritDamage(damageFormula, !!houseRules.perkinsCrit, rollPool));
+        else damageRoll = rollPool(damageFormula);
         if (usesSavageAttacker && attackerParticipant) attackerParticipant.savageAttackerUsed = true;
         // Two-Weapon Fighting: the off-hand attack skips the ability-mod damage bonus unless the
         // attacker has the Two-Weapon Fighting style.
@@ -844,7 +846,7 @@ export async function resolvePlayerAttack(
             let saved = false;
             let dc = 0;
             if (pending.save) {
-              const casterAbility = CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int';
+              const casterAbility = spellcastingAbilityFor(char, pending.spellName);
               dc = 8 + charProf + statMod(char.stats[casterAbility]) + dcBonusFor(getStateEngine(cid), attackerId);
               const { saved: s, roll: saveRoll, bonus: saveBonus, total: saveTotal, breakdown: saveBreakdown } =
                 await rollSavingThrow(cid, targetId, pending.save.ability, dc, effectConditions(pending.effects, pending.hooks));
@@ -957,7 +959,7 @@ export async function resolvePlayerAttack(
             // regardless of pending.save above.
             const ungatedHooks = pending.hooks?.filter(h => !h.gatedBySave);
             if (ungatedHooks?.length) {
-              const casterAbility = CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int';
+              const casterAbility = spellcastingAbilityFor(char, pending.spellName);
               const dc = 8 + charProf + statMod(char.stats[casterAbility]) + dcBonusFor(engine, attackerId);
               await registerSpellHooks(engine, ungatedHooks, pending.spellName, {
                 ownerId: targetId, casterId: attackerId,
@@ -979,6 +981,7 @@ export async function resolvePlayerAttack(
           allyAdjacentToTargetNotIncapacitated: helpfulAllyNearTarget,
         });
         damage = Math.max(0, dmgCtx.amount);
+        resistances = dmgCtx.resistances;
         // Hunter's Mark, Divine Favor, ... — OnHitBonusDamageHook already folded these into
         // `damage` above; itemized here too so the combat log shows them as their own line
         // instead of the total silently growing past weapon-die + stat-bonus with no explanation.
@@ -1034,6 +1037,8 @@ export async function resolvePlayerAttack(
         bonusSpellName: bonus?.spellName,
         bonusDamage: bonus?.total,
         bonusDamageType: bonus?.damageType,
+        critRolls,
+        resistances,
         remainingHp: hit ? encounter.findCreature(targetId)?.currentHp : undefined,
         targetDead: encounter.findCreature(targetId)?.isDead() ?? false,
       };
@@ -1081,7 +1086,7 @@ export async function resolvePlayerSpellAttack(
         return;
       }
 
-      const spellAbility = CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int';
+      const spellAbility = spellcastingAbilityFor(char, spell.name);
       const abilityMod = statMod(char.stats[spellAbility]);
       const charProf = char.proficiencyBonus ?? 2;
       // Bless/Bane — rerolled fresh against every attack, not fixed at cast time (see RollModifierHook).
@@ -1152,7 +1157,7 @@ export async function resolvePlayerSpellAttack(
           const targetPos = positions[targetId];
           const obscured = !!(casterPos && targetPos && isLineObscured(cid, casterName, casterPos.gx, casterPos.gy, targetPos.gx, targetPos.gy));
           breakdown = withModifiers(rollD20([
-            ...conditionModeSources(char, 'attack'), ...targetModeSources(creature), obscured && dis('Obscured'),
+            ...conditionModeSources(char, 'attack'), ...targetModeSources(creature, encounter.findParticipant(targetId)), obscured && dis('Obscured'),
             targetAdvantageGrant && adv(targetAdvantageGrant), casterSelfAdvantage && adv(casterSelfAdvantage),
           ], char), toHitLines);
           roll = keptDie(breakdown);
@@ -1179,19 +1184,20 @@ export async function resolvePlayerSpellAttack(
           ? rollChainableDamage(primaryEffect, char.level ?? 1, slotLevel, { deriveTypeFromRoll: spell.name === 'Chaos Bolt', chosenDamageType })
           : rollApplicableDamage(spell.combat?.onHit, creature.creatureType, char.level ?? 1, slotLevel, chosenDamageType, abilityMod);
         let rolledDamage = rollSpellDamage();
+        let critRolls: number[] | undefined;
         if (isCrit && rolledDamage) {
-          if ((await getHouseRules(cid)).perkinsCrit) {
-            const bonus = maxDiceValue(rolledDamage.formula);
-            rolledDamage = { ...rolledDamage, total: rolledDamage.total + bonus, formula: `${rolledDamage.formula} + ${bonus} (crit)` };
-          } else {
-            // Crit: roll the spell's damage dice a second time and sum — 5e doubles dice, not the flat total.
-            const second = rollSpellDamage();
-            if (second) rolledDamage = { ...rolledDamage, total: rolledDamage.total + second.total, formula: `${rolledDamage.formula} + ${second.formula}` };
+          // Crit: a second pass of the spell's damage dice (maxed under Perkins Crit), summed — 5e
+          // doubles dice, not the flat total. The formula stays the one pass; the log doubles it.
+          const second = (await getHouseRules(cid)).perkinsCrit ? maxDiceValue(rolledDamage.formula) : rollSpellDamage()?.total;
+          if (second !== undefined) {
+            critRolls = [rolledDamage.total, second];
+            rolledDamage = { ...rolledDamage, total: rolledDamage.total + second };
           }
         }
 
         let damage: number | undefined;
         let damageRoll: number | undefined;
+        let resistances: DamageContext['resistances'];
         let bonus: { spellName: string; damageType: string | undefined; total: number } | undefined;
         if (hit && rolledDamage) {
           damageRoll = rolledDamage.total;
@@ -1201,6 +1207,7 @@ export async function resolvePlayerSpellAttack(
             damageType: rolledDamage.damageType, sourceName: spell.name,
           });
           damage = Math.max(0, dmgCtx.amount);
+          resistances = dmgCtx.resistances;
           // Hex, Hunter's Mark redirected onto a spell-attack cast, ... — OnHitBonusDamageHook
           // already folded these into `damage` above; itemized here too so the combat log shows
           // them as their own line instead of the total silently growing with no explanation,
@@ -1282,6 +1289,8 @@ export async function resolvePlayerSpellAttack(
           bonusSpellName: bonus?.spellName,
           bonusDamage: bonus?.total,
           bonusDamageType: bonus?.damageType,
+          critRolls,
+          resistances,
           remainingHp: hit ? encounter.findCreature(targetId)?.currentHp : undefined,
           targetDead: encounter.findCreature(targetId)?.isDead() ?? false,
         };
@@ -1684,7 +1693,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
         if (spell.combat.hooks?.length) {
           // Self-only (Disguise Self) — nothing in this exploration-cast branch targets anyone
           // else, unlike the combat-gated paths below.
-          const abilityMod = statMod(char.stats[CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int']);
+          const abilityMod = statMod(char.stats[spellcastingAbilityFor(char, spell.name)]);
           await registerSpellHooks(getStateEngine(cid), spell.combat.hooks, spell.name, {
             ownerId: casterId, casterId, casterLevel: char.level ?? 1, slotLevel,
             currentRound: 1,
@@ -1837,7 +1846,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
             impactStyle: combat?.impactStyle,
             splashRadiusFt: combat?.splashRadiusFt,
             splashOnHit: combat?.splashOnHit,
-            casterAbilityMod: statMod(char.stats[CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int']),
+            casterAbilityMod: statMod(char.stats[spellcastingAbilityFor(char, spell.name)]),
           };
           pendingWeaponBonuses.set(cid, bonuses);
           if (combat?.auraColor) {
@@ -1851,7 +1860,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
             ownerId: casterId, casterId, casterLevel: char.level ?? 1, slotLevel,
             currentRound: encounter.currentRound?.number ?? 1,
             currentWorldTimeSecs: await getWorldTimeSecs(cid),
-            casterAbilityMod: statMod(char.stats[CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int']),
+            casterAbilityMod: statMod(char.stats[spellcastingAbilityFor(char, spell.name)]),
           });
         } else {
           // Pure narrative self-cast (Detect Magic, Detect Evil and Good, ...) — no mechanical
@@ -1900,12 +1909,12 @@ export function registerCombatHandlers(ctx: JoinContext): void {
 
       if (combat?.autoHit || !combat?.save) {
         const hookOwnerIsCaster = !!combat?.autoHit;
-        const healAbility = CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int';
+        const healAbility = spellcastingAbilityFor(char, spell.name);
         const healAbilityMod = statMod(char.stats[healAbility]);
         // Computed even for spells with no save of their own — a plain-hooks spell can still
         // carry a hook that rolls its own save later (Sanctuary's sanctuaryWard, read via ctx.dc
         // same as recurringDamage's saveToEnd), frozen at the caster's stats now same as any DC.
-        const dc = 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int']) + dcBonusFor(engine, casterId);
+        const dc = 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[healAbility]) + dcBonusFor(engine, casterId);
         const currentWorldTimeSecs = combat?.hooks?.length ? await getWorldTimeSecs(cid) : undefined;
         // Tear down whatever this caster was concentrating on BEFORE registering this cast's
         // hooks below — startConcentrating does this too, but only after the loop, by which point
@@ -1999,7 +2008,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       });
 
       // Breath Weapon's DC is 8 + CON + PB (2024 PHB), not the class spellcasting ability.
-      const casterSpellAbility = isBreath ? 'con' : CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int';
+      const casterSpellAbility = isBreath ? 'con' : spellcastingAbilityFor(char, spell.name);
       const casterAbilityMod = statMod(char.stats[casterSpellAbility]);
       const charProf = char.proficiencyBonus ?? 2;
       const dc = 8 + charProf + casterAbilityMod + dcBonusFor(engine, casterId);
@@ -2277,8 +2286,8 @@ export function registerCombatHandlers(ctx: JoinContext): void {
 
       const targetChar = await getCharacter(cid, targetId);
       if (!targetChar) return;
-      const hitDiceRemaining = Math.max(0, (targetChar.level ?? 1) - (targetChar.hitDiceUsed ?? 0));
-      if (hitDiceRemaining <= 0) return;
+      const dieSize = hitDiceLeft(targetChar)[0];
+      if (!dieSize) return;
 
       if (!trySpendAction(cid, casterId, 'action')) return;
 
@@ -2292,7 +2301,6 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       const casterSid = playerSocketIds.get(casterId);
       if (casterSid) io.to(casterSid).emit('character:inventory:remove', { itemId: kit.id, quantity: Math.max(0, quantity) });
 
-      const dieSize = HIT_DICE[targetChar.class] ?? 8;
       const healAmount = rollDiceRerollLow(`1d${dieSize}`, 1) + (char.proficiencyBonus ?? 2);
       await updateCharacter(cid, targetId, c => ({ ...c, hitDiceUsed: (c.hitDiceUsed ?? 0) + 1 }));
       applyHealingToPlayer(cid, targetParticipant, targetId, healAmount, 'Healer');

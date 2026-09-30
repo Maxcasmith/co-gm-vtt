@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import { CLASS_FEATURES } from "shared";
+import { CLASS_FEATURES, CLASS_SKILLS } from "shared";
 import { Button } from '../components/Button/Button.tsx';
 import { useCharacter } from './CharacterContext.tsx';
-import { SKILLS, CLASS_SKILLS, BACKGROUND_FEAT, BACKGROUND_SKILLS } from './srd.ts';
+import { SKILLS, BACKGROUND_FEAT, BACKGROUND_SKILLS } from './srd.ts';
 
 export interface SkillSource {
   key: string;

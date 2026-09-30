@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRules, StoryboardQueuePayload, WorldMeta, Picks } from "shared";
-import { calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel } from "shared";
+import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel } from "shared";
 import { on, dispatch } from "./events.ts";
 import { Button } from "./components/Button/Button.tsx";
-import { HIT_DICE } from "./character-creation/srd.ts";
 import { API, modNum } from "./characterSheet/helpers.tsx";
 import { AbilitiesTab } from "./characterSheet/AbilitiesTab.tsx";
 import { FeaturesTab } from "./characterSheet/FeaturesTab.tsx";
@@ -56,15 +55,20 @@ export default function CharacterSheetOverlay({
   // dungeon-crawls don't carry a character arc the same way).
   const [worldType, setWorldType] = useState<WorldMeta["type"] | null>(null);
   const [houseRules, setHouseRules] = useState<HouseRules>(DEFAULT_HOUSE_RULES);
+  // Refetched on every open, not just mount: a one-shot fetch that failed (API restarting while the
+  // page loaded) left worldType null and hid the Info tab until a full reload. A failed refetch
+  // keeps the last known type rather than wiping it.
   useEffect(() => {
+    if (!visible) return;
     fetch(`${API}/api/campaigns/${character.campaignId}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((m: WorldMeta | null) => {
-        setWorldType(m?.type ?? null);
-        setHouseRules({ ...DEFAULT_HOUSE_RULES, ...m?.houseRules });
+        if (!m) return;
+        setWorldType(m.type);
+        setHouseRules({ ...DEFAULT_HOUSE_RULES, ...m.houseRules });
       })
-      .catch(() => setWorldType(null));
-  }, [character.campaignId]);
+      .catch(() => {});
+  }, [character.campaignId, visible]);
   const showInfoTab = worldType === "campaign";
   const TABS = TAB_ORDER.filter((t) => (t.id !== "spells" || hasSpells) && (t.id !== "info" || showInfoTab) && (t.id !== "goals" || worldType !== "dungeon-crawl"));
   const [combatActive, setCombatActive] = useState(false);

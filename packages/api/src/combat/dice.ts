@@ -1,6 +1,6 @@
 import type { EffectSpec, CreatureType, Character, CharacterStats, ActiveCondition, RollBreakdown, RollModeSource, RollModifier } from 'shared';
-import { resolveSpellDamageDice, effectApplies, statMod, hpBonusPerLevel } from 'shared';
-import { HIT_DICE, CR_XP, CR_STEPS } from '../state.ts';
+import { HIT_DICE, resolveSpellDamageDice, effectApplies, statMod, hpBonusPerLevel } from 'shared';
+import { CR_XP, CR_STEPS } from '../state.ts';
 import { conditionModeSources } from './conditions/rollModeFor.ts';
 
 export const adv = (label: string): RollModeSource => ({ label, sign: 1 });
@@ -85,6 +85,16 @@ export function maxDiceValue(formula: string): number {
   let total = 0;
   for (const m of formula.matchAll(/(\d+)d(\d+)/gi)) total += parseInt(m[1]!) * parseInt(m[2]!);
   return total;
+}
+
+/** A crit's damage: the dice rolled twice (the second pass maxed under Perkins Crit), any flat bonus
+ * once — 5e doubles dice, not modifiers. `critRolls` is each pass, for the combat log's two boxes.
+ * `rollPass` lets a caller swap in its own reroll rules (Great Weapon Fighting, Savage Attacker). */
+export function rollCritDamage(formula: string, perkins: boolean, rollPass: (dice: string) => number = rollDice): { total: number; critRolls: number[] } {
+  const flat = parseInt(formula.match(/([+-]\d+)$/)?.[1] ?? '0');
+  const dice = formula.replace(/[+-]\d+$/, '');
+  const critRolls = [rollPass(dice), perkins ? maxDiceValue(dice) : rollPass(dice)];
+  return { total: critRolls[0]! + critRolls[1]! + flat, critRolls };
 }
 
 /** Great Weapon Fighting: reroll each damage die that comes up at or below `threshold` once, keeping the reroll. */

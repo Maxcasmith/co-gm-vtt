@@ -1,12 +1,12 @@
-import type { AttackResult, Character, Weapon } from 'shared';
-import { calcAC, grappleAttackSources, grapplerOf, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
+import type { AttackResult, Character, DamageContext, Weapon } from 'shared';
+import { attackDamageType, calcAC, grappleAttackSources, grapplerOf, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, listCharacters, getConfig, getHouseRules } from '../../storage.ts';
 import { getFeatureProvider } from '../../providers/index.ts';
 import { generateCombatFlavour } from '../../session-processor/imagePrompts.ts';
 import { Participant } from '../../domain/encounter.ts';
 import type { Creature } from '../../domain/creature.ts';
 import { io, campaignRoom, fightOf, toFight, positionsOf, getStateEngine } from '../../state.ts';
-import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, maxDiceValue } from '../dice.ts';
+import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, rollCritDamage } from '../dice.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
 import { tryEscapeGrapple } from './grapple.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
@@ -243,7 +243,7 @@ export async function resolveCreatureAttack(
   const toHitLines = [{ label: 'Attack bonus', value: atk.bonus }, ...bladeWardPenalty(cid, targetKeyId)];
   const attackBonus = sumModifiers(toHitLines);
   let breakdown = withModifiers(rollD20([
-    ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}),
+    ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant),
     ...grappleAttackSources({ id: actor.id, conditions: creature.conditions }, { id: targetKeyId, conditions: targetHolder?.conditions }),
     wardedAgainst && dis('Protection from Evil and Good'), protectedAgainst && dis('Protection Fighting Style'),
     luckDisadvantage && dis('Luck Point'),
@@ -288,22 +288,25 @@ export async function resolveCreatureAttack(
   targetAc = atkCtx.ac;
   let damage: number | undefined;
   let damageRoll: number | undefined;
+  let critRolls: number[] | undefined;
+  let resistances: DamageContext['resistances'];
   let remainingHp: number | undefined;
   let targetDead = false;
+  const damageType = attackDamageType(atk);
 
   if (hit) {
-    damageRoll = isCrit
-      ? rollDice(atk.damage) + (houseRules.perkinsCrit ? maxDiceValue(atk.damage) : rollDice(atk.damage))
-      : rollDice(atk.damage);
+    if (isCrit) ({ total: damageRoll, critRolls } = rollCritDamage(atk.damage, !!houseRules.perkinsCrit));
+    else damageRoll = rollDice(atk.damage);
     const dmgCtx = await engine.trigger('beforeDamage', {
       sourceId: actor.id,
       targetId: targetKeyId,
       targetName: targetParticipant.name,
       amount: damageRoll,
-      damageType: undefined,
+      damageType,
       sourceName: atk.name,
     });
     damage = Math.max(0, dmgCtx.amount);
+    resistances = dmgCtx.resistances;
 
     if (targetParticipant.isPlayer && targetCharForAttack) {
       const playerParticipant = encounter.players.find(p => p.id === targetCharForAttack!.id);
@@ -335,7 +338,7 @@ export async function resolveCreatureAttack(
     // Monster attacks aren't modeled with a range yet (see EnemyStatBlock.attacks) — the client
     // only reads isMelee for player-sourced swing effects, so this is inert here regardless.
     weaponName: atk.name, isMelee: true, d20: atkCtx.d20, breakdown, attackBonus: atkCtx.attackBonus, statName: 'Attack', total, ac: targetAc,
-    hit, isCrit, damage, damageRoll, damageFormula: hit ? atk.damage : undefined, remainingHp, targetDead,
+    hit, isCrit, damage, damageRoll, damageType: hit ? damageType : undefined, damageFormula: hit ? atk.damage : undefined, critRolls, resistances, remainingHp, targetDead,
   };
   toFight(encounter).emit('combat:attack:result', atkResult);
 

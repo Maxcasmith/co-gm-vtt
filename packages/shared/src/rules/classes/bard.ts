@@ -13,6 +13,8 @@ export const bard: ClassProgression = {
         { name: "Bardic Inspiration", description: "As a Bonus Action you can give one creature within 60 feet a Bardic Inspiration die (d6, growing with level). The creature can add the die to one ability check, attack roll, or saving throw within the next hour. Uses equal to your Charisma modifier (minimum 1) per Long Rest." },
         { name: "Spellcasting", description: "You have learned to cast spells through your bardic arts. Charisma is your spellcasting ability. You can cast any of your prepared Bard spells using your spell slots." },
       ],
+      // Only ever reached by multiclassing in — creation asks for these itself (2024 PHB Multiclassing).
+      choices: [{ kind: "skill", count: 1, skills: [] }],
     },
     2: {
       features: [

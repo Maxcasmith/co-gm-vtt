@@ -6,6 +6,7 @@ import { evaluateCondition, nearestEnemy, resolveTarget } from './conditionEvalu
 import { scoreDirective } from './scorer.ts';
 import { walkParticipant } from '../runtime/movement.ts';
 import { weaponFor } from '../runtime/ai.ts';
+import { emitResources } from '../runtime/shared.ts';
 import { resolvePlayerAbilityUse, resolvePlayerAttack, resolvePlayerSpellAttack, trySpendAction } from '../../socketHandlers/combat.ts';
 import { resolvePlayerItemUse } from '../../socketHandlers/inventory.ts';
 import { findSpell } from '../../routes/spells.ts';
@@ -157,8 +158,12 @@ async function executeDirective(
     if (!directive.itemId) return;
     await resolvePlayerItemUse(cid, { characterId: actor.id, characterName: actor.name, itemId: directive.itemId });
   }
-  // 'dodge' — no mechanical effect exists anywhere in this engine yet, for AI or human play (see
-  // CombatDock's Dodge button); spends the action and stops there rather than faking a real one.
+  // 'dodge' — same badge the human Dodge button sets (combat:standardAction:used); attacks against
+  // a 'Dodging' participant roll with Disadvantage (targetModeSources).
+  if (directive.kind === 'dodge' && !actor.activeEffects.includes('Dodging')) {
+    actor.activeEffects.push('Dodging');
+    emitResources(cid, actor);
+  }
 }
 
 /** Farthest a directive's target can be and still be acted on this instant — the weapon's long range, or the spell's range ('Self'/0 skips the check, the spell centres on the caster). Infinity for directives that don't need a target in reach. */

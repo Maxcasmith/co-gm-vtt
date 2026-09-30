@@ -1,10 +1,10 @@
-import type { Character, ActiveCondition, RollModifier } from 'shared';
-import { statMod, calcAC, effectiveWeaponProfs, findPath, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
+import type { Character, ActiveCondition, DamageContext, RollModifier } from 'shared';
+import { attackDamageType, statMod, calcAC, effectiveWeaponProfs, findPath, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
 import { io, campaignRoom, fightOf, toFightOf, positionsOf, dungeonOf, toDungeonOf, getStateEngine, playerCharIds } from '../../state.ts';
-import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, maxDiceValue } from '../dice.ts';
+import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, rollCritDamage } from '../dice.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import { tokenKey } from '../ai/planEvaluator.ts';
@@ -298,7 +298,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     if (!atk) return;
     weaponName = atk.name;
     damageFormula = atk.damage;
-    damageType = undefined;
+    damageType = attackDamageType(atk);
     toHitLines = [{ label: 'Attack bonus', value: atk.bonus }];
     statName = 'Attack';
   } else {
@@ -323,7 +323,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   const attackBonus = sumModifiers(toHitLines);
   let breakdown = withModifiers(rollD20([
     ...conditionModeSources(reactorChar ?? reactor.creature ?? {}, 'attack'),
-    ...targetModeSources(targetChar ?? target.creature ?? {}),
+    ...targetModeSources(targetChar ?? target.creature ?? {}, target),
     luckDisadvantage && dis('Luck Point'),
   ], reactorChar), toHitLines);
   const roll = keptDie(breakdown);
@@ -342,19 +342,21 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
 
   let damage: number | undefined;
   let damageRoll: number | undefined;
+  let critRolls: number[] | undefined;
+  let resistances: DamageContext['resistances'];
   let remainingHp: number | undefined;
   let targetDead = false;
   const damageStatBonus = reactor.isPlayer ? statBonus : undefined;
   if (atkCtx.hit) {
-    damageRoll = isCrit
-      ? rollDice(damageFormula) + (houseRules.perkinsCrit ? maxDiceValue(damageFormula) : rollDice(damageFormula))
-      : rollDice(damageFormula);
+    if (isCrit) ({ total: damageRoll, critRolls } = rollCritDamage(damageFormula, !!houseRules.perkinsCrit));
+    else damageRoll = rollDice(damageFormula);
     const dmgCtx = await engine.trigger('beforeDamage', {
       sourceId: reactor.id, targetId: targetKeyId, targetName: target.name,
       amount: damageRoll + (damageStatBonus ?? 0),
       damageType, sourceName: weaponName,
     });
     damage = Math.max(0, dmgCtx.amount);
+    resistances = dmgCtx.resistances;
     if (target.isPlayer && targetChar) {
       await applyDamageToPlayer(cid, target, damage, { charId: targetChar.id, sourceId: reactor.id, isCrit });
       remainingHp = target.currentHp;
@@ -371,8 +373,8 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   toFightOf(cid, reactor.id).emit('combat:attack:result', {
     attackerName: reactor.name, targetName: target.name, targetId: targetKeyId,
     weaponName, isMelee: true, d20: atkCtx.d20, breakdown, attackBonus: atkCtx.attackBonus, statName,
-    total: atkCtx.total, ac: targetAc, hit: atkCtx.hit, isCrit, damage, damageRoll, damageFormula: atkCtx.hit ? damageFormula : undefined,
-    damageStatBonus, remainingHp, targetDead,
+    total: atkCtx.total, ac: targetAc, hit: atkCtx.hit, isCrit, damage, damageRoll, damageType: atkCtx.hit ? damageType : undefined, damageFormula: atkCtx.hit ? damageFormula : undefined,
+    damageStatBonus, critRolls, resistances, remainingHp, targetDead,
   });
   const msg = { text: `${reactor.name} makes an Opportunity Attack on ${target.name}${atkCtx.hit ? ` — hit for ${damage}!` : ' — misses.'}`, senderName: 'System', timestamp: Date.now(), breakdown };
   void postChat(cid, msg, [reactor.id]);

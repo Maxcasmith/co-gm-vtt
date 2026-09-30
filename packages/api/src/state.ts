@@ -230,12 +230,6 @@ export const NEMESIS_MAX_DEATHS = 3;
 export const ALLY_XP_PER_LEVEL = 100;
 export const CR_STEPS = [0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6, 7, 8];
 
-export const HIT_DICE: Record<string, number> = {
-  Artificer: 8, Barbarian: 12, Bard: 8, Cleric: 8, Druid: 8,
-  Fighter: 10, Monk: 8, Paladin: 10, Ranger: 10, Rogue: 8,
-  Sorcerer: 6, Warlock: 8, Wizard: 6,
-};
-
 export const CR_XP: [number, number][] = [
   [0, 10], [0.125, 25], [0.25, 50], [0.5, 100],
   [1, 200], [2, 450], [3, 700], [4, 1100], [5, 1800],

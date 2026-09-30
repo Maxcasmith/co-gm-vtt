@@ -29,10 +29,10 @@ export async function executeSpecialAction(cid: string, actor: Participant, acti
   }
 }
 
-async function dealDamage(cid: string, sourceId: string, sourceName: string, target: Participant, amount: number): Promise<void> {
+async function dealDamage(cid: string, sourceId: string, sourceName: string, target: Participant, amount: number, damageType: string | undefined): Promise<void> {
   const engine = getStateEngine(cid);
   const dmgCtx = await engine.trigger('beforeDamage', {
-    sourceId, targetId: target.id, targetName: target.name, amount, damageType: undefined, sourceName,
+    sourceId, targetId: target.id, targetName: target.name, amount, damageType, sourceName,
   });
   const damage = Math.max(0, dmgCtx.amount);
   if (target.isPlayer) await applyDamageToPlayer(cid, target, damage, { sourceId });
@@ -65,7 +65,7 @@ async function executeAoe(cid: string, actor: Participant, action: Extract<Enemy
       emitCombatRoll(cid, p.id, { actorName: p.name, label: `${action.saveAbility.toUpperCase()} save vs ${action.name}`, dc: action.saveDC, success: saved, breakdown });
       if (saved) damage = Math.floor(damage / 2);
     }
-    await dealDamage(cid, actor.id, action.name, p, damage);
+    await dealDamage(cid, actor.id, action.name, p, damage, action.damageType);
   }
   announce(cid, actor, `${actor.name} unleashes ${action.name}!`);
 }

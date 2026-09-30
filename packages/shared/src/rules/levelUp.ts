@@ -98,7 +98,8 @@ function spellPool(ctx: LevelUpContext, picks: Picks, opts: { classes: string[];
 /** The picks one LevelChoice asks for (and any follow-up its picked option unlocks). */
 function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, index: number): PickSection[] {
   const { level } = taking(ctx, picks);
-  const proficient = ctx.character.skillProficiencies;
+  // A skill picked this level counts — multiclassing into Rogue picks a skill, then Expertise.
+  const proficient = [...ctx.character.skillProficiencies, ...Object.entries(picks).filter(([id]) => id.startsWith("skill:")).flatMap(([, v]) => v)];
   switch (choice.kind) {
     case "subclass": {
       const options = subclassesFor(ctx.className, ctx.srdOnly).map(s => ({ name: s.name, description: s.description }));

@@ -2,7 +2,7 @@
 // is the one runnable check: `npx tsx src/rules/levelUp.selfcheck.ts` from packages/api.
 import assert from "node:assert";
 import type { Character, CharacterClassLevel, LevelUpContext, Picks, Spell } from "shared";
-import { ABILITIES_ID, applyLevelUp, levelUpComplete, levelUpHitPoints, levelUpPicksError, levelUpSections, proficiencyBonusForLevel } from "shared";
+import { ABILITIES_ID, ABILITY_DEFS, classOrderOf, effectiveArmorTraining, effectiveWeaponProfs, hitDiceLeft, hitDicePool, ownsAbility, spellcastingAbilityFor, applyLevelUp, levelUpComplete, levelUpHitPoints, levelUpPicksError, levelUpSections, proficiencyBonusForLevel } from "shared";
 
 const spell = (name: string, level: number, classes: string[], extra: Partial<Spell> = {}): Spell => ({
   name, source: "", level, levelLabel: "", castingTime: "Action", duration: "", school: "Evocation", range: "60 feet",
@@ -169,6 +169,48 @@ const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).
   assert.deepStrictEqual(levelUpHitPoints("roll", 10, hero, () => 4), { die: 4, gain: 6 });
   assert.strictEqual(levelUpHitPoints("min", 6, { ...hero, stats: { ...hero.stats, con: 3 } }).gain, 1, "never below 1");
   assert.deepStrictEqual([1, 4, 5, 8, 9, 13, 17, 20].map(proficiencyBonusForLevel), [2, 2, 3, 3, 4, 5, 6, 6]);
+}
+
+// Multiclassing into Fighter: the Fighting Style pick creation would have asked for, and Second Wind.
+{
+  const c = ctx(char([{ class: "Barbarian", level: 3 }]), "Fighter");
+  assert.deepStrictEqual(ids(c), ["fs:Fighting Style"]);
+  const out = applyLevelUp(c, { "fs:Fighting Style": ["Defense"] });
+  assert.strictEqual(out.fightingStyle, "Defense");
+  assert.ok(ownsAbility({ ...c.character, ...out }, ABILITY_DEFS["secondWind"]!), "Second Wind from a second class");
+  const after = { ...c.character, ...out };
+  assert.ok(effectiveArmorTraining(after).includes("medium") && !effectiveArmorTraining(after).includes("heavy"), "Fighter multiclass: medium armor, not heavy");
+  assert.deepStrictEqual(hitDicePool(after), [12, 12, 12, 10], "Barbarian d12s then the Fighter d10");
+  assert.deepStrictEqual(hitDiceLeft({ ...after, hitDiceUsed: 1 }), [12, 12, 10], "spending takes the biggest die");
+}
+
+// Multiclassing into Rogue: a Rogue skill, then Expertise that can include it.
+{
+  const c = ctx(char([{ class: "Fighter", level: 2 }]), "Rogue");
+  assert.deepStrictEqual(ids(c), ["skill:1:0", "expertise:1:1"]);
+  const expertise = (picks: Picks) => levelUpSections(c, picks)[1]!.options.map(o => o.name);
+  assert.ok(!expertise({}).includes("Stealth"));
+  assert.ok(expertise({ "skill:1:0": ["Stealth"] }).includes("Stealth"), "the skill just picked is Expertise-eligible");
+  const out = applyLevelUp(c, { "skill:1:0": ["Stealth"], "expertise:1:1": ["Stealth", "Athletics"] });
+  assert.deepStrictEqual(out.expertiseSkills, ["Stealth", "Athletics"]);
+  assert.ok(out.skillProficiencies.includes("Stealth"));
+}
+
+// Multiclassing into Cleric: Divine Order, a Thaumaturge's extra cantrip cast off Wisdom, Protector's armor.
+{
+  const wizard = char([{ class: "Wizard", level: 2 }], { spells: ["Fire Bolt"], spellSources: { "Fire Bolt": "Wizard" } });
+  const c = ctx(wizard, "Cleric");
+  assert.ok(ids(c).includes("option:Divine Order"));
+  const picks: Picks = { "option:Divine Order": ["Thaumaturge"] };
+  assert.ok(ids(c, picks).includes("spell:Thaumaturge"), "Thaumaturge unlocks its cantrip pick");
+  const cantrip = levelUpSections(c, picks).find(s => s.id === "spell:Thaumaturge")!.options[0]!.name;
+  const out = { ...wizard, ...applyLevelUp(c, { ...picks, "spell:Thaumaturge": [cantrip] }) };
+  assert.deepStrictEqual(out.featureChoices?.["Divine Order"], ["Thaumaturge"]);
+  assert.strictEqual(spellcastingAbilityFor(out, cantrip), "wis", "Cleric cantrip off Wisdom");
+  assert.strictEqual(spellcastingAbilityFor(out, "Fire Bolt"), "int", "Wizard spell still off Intelligence");
+  const protector = { ...wizard, ...applyLevelUp(c, { "option:Divine Order": ["Protector"] }) };
+  assert.strictEqual(classOrderOf(protector, "Cleric"), "Protector");
+  assert.ok(effectiveArmorTraining(protector).includes("heavy") && effectiveWeaponProfs(protector).includes("martial"));
 }
 
 console.log("levelUp.selfcheck: all assertions passed");

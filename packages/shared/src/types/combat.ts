@@ -103,6 +103,19 @@ export type EnemyAction =
   | { id: string; kind: "debuff"; name: string; range: number; durationRounds: number; saveAbility?: AbilityKey; saveDC?: number; rollPenaltyDie?: number; acPenalty?: number }
   | { id: string; kind: "summon"; name: string; templateRole: EnemyRole; count: number; triggerRoundsUnchallenged: number };
 
+/** A creature attack's damage type: its own, else read off the attack's name (Slam → Bludgeoning).
+ * Without one no resistance ever matches — Rage, a skeleton's, anything.
+ * ponytail: keyword guess, undefined for a name it can't place ("Grasp of Rot"); the creature prompts
+ * ask for damageType so new blocks don't need it. */
+export function attackDamageType(atk: { name: string; damageType?: string | undefined }): string | undefined {
+  if (atk.damageType) return atk.damageType;
+  const n = atk.name.toLowerCase();
+  if (/bite|fang|spear|dagger|knife|arrow|bolt|pierc|stab|sting|gore|horn|tusk|pike|rapier|trident|javelin|dart|needle|spike|impale|lance|bayonet|shiv/.test(n)) return 'Piercing';
+  if (/claw|talon|slash|sword|axe|scimitar|blade|rake|rend|cleave|scythe|sickle|glaive|halberd|machete|cut|scratch|tear/.test(n)) return 'Slashing';
+  if (/slam|fist|punch|club|mace|hammer|maul|staff|tail|kick|headbutt|stomp|bash|flail|rock|crush|unarmed|pummel|shove|morningstar|bat\b|pipe|crowbar|tentacle|tackle|ram\b/.test(n)) return 'Bludgeoning';
+  return undefined;
+}
+
 export interface EnemyStatBlock {
   id: string;
   name: string;
@@ -111,9 +124,10 @@ export interface EnemyStatBlock {
   ac: number;
   speed: number;
   stats: CharacterStats;
-  attacks: { name: string; bonus: number; damage: string }[];
+  /** damageType is optional — most generated blocks predate it; see attackDamageType for the fallback. */
+  attacks: { name: string; bonus: number; damage: string; damageType?: string }[];
   /** An attack it never makes on its own turn — only when its owner forgoes one of theirs (Pact of the Chain familiar), spending its Reaction. The AI never sees it. */
-  reactionAttack?: { name: string; bonus: number; damage: string };
+  reactionAttack?: { name: string; bonus: number; damage: string; damageType?: string };
   /** Summoned by Find Familiar — a caster has at most one, so a new summon replaces the one tagged here. */
   familiar?: true;
   xp?: number;
@@ -195,6 +209,10 @@ export interface AttackResult {
   bonusSpellName?: string | undefined;
   bonusDamage?: number | undefined;
   bonusDamageType?: string | undefined;
+  /** A crit's two passes of the damage dice (flat bonus excluded) — damageRoll is their sum plus any flat part. */
+  critRolls?: number[] | undefined;
+  /** See DamageContext.resistances — `damage` is already the amount after them. */
+  resistances?: { label: string; before: number; after: number }[] | undefined;
 }
 
 export interface CombatVictory {
@@ -228,6 +246,10 @@ export interface SpellAttackResult {
   bonusSpellName?: string | undefined;
   bonusDamage?: number | undefined;
   bonusDamageType?: string | undefined;
+  /** A crit's two passes of the damage dice (flat bonus excluded) — damageRoll is their sum plus any flat part. */
+  critRolls?: number[] | undefined;
+  /** See DamageContext.resistances — `damage` is already the amount after them. */
+  resistances?: { label: string; before: number; after: number }[] | undefined;
 }
 
 export interface SpellSaveOutcome {

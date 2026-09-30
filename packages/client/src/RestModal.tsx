@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Character } from 'shared';
-import { hasOriginFeat, hasSpellSlots, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
+import { HIT_DICE, hitDiceLeft, hasOriginFeat, hasSpellSlots, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
 import { slotSummary } from './characterSheet/spellCasting.ts';
 import { on, dispatch } from './events.ts';
 import type { RestResultPayload } from './events.ts';
-import { HIT_DICE } from './character-creation/srd.ts';
 import { Button } from './components/Button/Button.tsx';
 import { narrate } from './narration.ts';
 
@@ -77,8 +76,10 @@ export default function RestModal({ character }: Props) {
 
   if (!open) return null;
 
-  const hitDiceRemaining = Math.max(0, (character.level ?? 1) - (character.hitDiceUsed ?? 0));
-  const dieSize    = HIT_DICE[character.class] ?? 8;
+  // Multiclass: one die per class level at that class's size, spent biggest first (hitDicePool).
+  const diceLeft   = hitDiceLeft(character);
+  const hitDiceRemaining = diceLeft.length;
+  const dieSizes   = [...new Set(diceLeft)].map(d => `d${d}`).join('/') || `d${HIT_DICE[character.class] ?? 8}`;
   const conMod     = modNum(character.stats.con);
 
   // ── Result view ──────────────────────────────────────────────────────────────
@@ -164,7 +165,7 @@ export default function RestModal({ character }: Props) {
 
                 {isSelf && resting && restType === 'short' && (
                   <div className="rest-hitdice">
-                    <span className="rest-hitdice-label">Hit Dice (d{dieSize}{conMod >= 0 ? `+${conMod}` : conMod} each)</span>
+                    <span className="rest-hitdice-label">Hit Dice ({dieSizes}{conMod >= 0 ? `+${conMod}` : conMod} each)</span>
                     <div className="rest-hitdice-controls">
                       <Button variant="ghost" className="rest-hitdice-btn" onClick={() => setHitDiceSpent(Math.max(0, hitDiceSpent - 1))}>−</Button>
                       <span className="rest-hitdice-count">{hitDiceSpent}</span>

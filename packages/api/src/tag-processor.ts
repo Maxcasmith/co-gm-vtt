@@ -172,7 +172,7 @@ Return ONLY valid JSON, no markdown fences, no explanation:
   "ac": 11,
   "speed": 30,
   "stats": { "str": 11, "dex": 12, "con": 12, "int": 10, "wis": 10, "cha": 10 },
-  "attacks": [{ "name": "string", "bonus": 2, "damage": "1d6" }]
+  "attacks": [{ "name": "string", "bonus": 2, "damage": "1d6", "damageType": "Bludgeoning|Piercing|Slashing|Fire|..." }]
 }
 
 Name: ${name}

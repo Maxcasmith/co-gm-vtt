@@ -1,4 +1,5 @@
 import type { ClassProgression, Subclass } from "./common.ts";
+import { CLASS_SKILLS } from "../srd.ts";
 import { ASI_LEVEL, EPIC_BOON_LEVEL, HALF_CASTER_PREPARED, subclassLevel } from "./common.ts";
 
 export const ranger: ClassProgression = {
@@ -10,6 +11,8 @@ export const ranger: ClassProgression = {
         { name: "Spellcasting", description: "You have learned to channel the magic of the wilderness. Wisdom is your spellcasting ability. You prepare spells from the Ranger spell list each long rest." },
         { name: "Weapon Mastery", description: "You can use the Mastery property of two kinds of weapons. You may change your choices whenever you finish a Long Rest." },
       ],
+      // Only ever reached by multiclassing in — creation asks for these itself (2024 PHB Multiclassing).
+      choices: [{ kind: "skill", count: 1, skills: CLASS_SKILLS["Ranger"]!.skills }],
     },
     2: {
       features: [

@@ -1,5 +1,6 @@
 import type { AbilityKey } from "../types/character.ts";
 import { FEATS } from "./feats.ts";
+import type { ChoiceOption } from "./classes/common.ts";
 
 // Game content lists and pickers shared by the client (creation, level-up screen) and the server
 // (level-up validation). Content outside SRD 5.2.1 stays fully defined (existing characters keep
@@ -285,3 +286,179 @@ export const XP_THRESHOLDS = [
 ];
 
 export const PACT_OF_THE_TOME = { label: "Pact of the Tome", cantrips: 3, spells: 2 } as const;
+
+// Skill proficiencies a class lets you pick at creation — empty skills array = any skill allowed.
+export const CLASS_SKILLS: Record<string, { skills: string[]; count: number }> =
+{
+  Artificer: {
+    count: 2,
+    skills: [
+      "Arcana",
+      "History",
+      "Investigation",
+      "Medicine",
+      "Nature",
+      "Perception",
+      "Sleight of Hand",
+    ],
+  },
+  Barbarian: {
+    count: 2,
+    skills: [
+      "Animal Handling",
+      "Athletics",
+      "Intimidation",
+      "Nature",
+      "Perception",
+      "Survival",
+    ],
+  },
+  Bard: { count: 3, skills: [] },
+  Cleric: {
+    count: 2,
+    skills: ["History", "Insight", "Medicine", "Persuasion", "Religion"],
+  },
+  Druid: {
+    count: 2,
+    skills: [
+      "Arcana",
+      "Animal Handling",
+      "Insight",
+      "Medicine",
+      "Nature",
+      "Perception",
+      "Religion",
+      "Survival",
+    ],
+  },
+  Fighter: {
+    count: 2,
+    skills: [
+      "Acrobatics",
+      "Animal Handling",
+      "Athletics",
+      "History",
+      "Insight",
+      "Intimidation",
+      "Perception",
+      "Survival",
+    ],
+  },
+  Monk: {
+    count: 2,
+    skills: [
+      "Acrobatics",
+      "Athletics",
+      "History",
+      "Insight",
+      "Religion",
+      "Stealth",
+    ],
+  },
+  Paladin: {
+    count: 2,
+    skills: [
+      "Athletics",
+      "Insight",
+      "Intimidation",
+      "Medicine",
+      "Persuasion",
+      "Religion",
+    ],
+  },
+  Ranger: {
+    count: 3,
+    skills: [
+      "Animal Handling",
+      "Athletics",
+      "Insight",
+      "Investigation",
+      "Nature",
+      "Perception",
+      "Stealth",
+      "Survival",
+    ],
+  },
+  Rogue: {
+    count: 4,
+    skills: [
+      "Acrobatics",
+      "Athletics",
+      "Deception",
+      "Insight",
+      "Intimidation",
+      "Investigation",
+      "Perception",
+      "Performance",
+      "Persuasion",
+      "Sleight of Hand",
+      "Stealth",
+    ],
+  },
+  Sorcerer: {
+    count: 2,
+    skills: [
+      "Arcana",
+      "Deception",
+      "Insight",
+      "Intimidation",
+      "Persuasion",
+      "Religion",
+    ],
+  },
+  Warlock: {
+    count: 2,
+    skills: [
+      "Arcana",
+      "Deception",
+      "History",
+      "Intimidation",
+      "Investigation",
+      "Nature",
+      "Religion",
+    ],
+  },
+  Wizard: {
+    count: 2,
+    skills: [
+      "Arcana",
+      "History",
+      "Insight",
+      "Investigation",
+      "Medicine",
+      "Religion",
+    ],
+  },
+};
+
+
+// ── Divine Order / Primal Order (Cleric / Druid level 1 choice) ──────────────
+// Only the mechanically-wired half of each description is asserted here (weapon/armor
+// proficiency, the bonus cantrip) — see effectiveWeaponProfs/effectiveArmorTraining, creation's
+// SpellsTab orderCantripBonus, and the Cleric/Druid level-1 choice a multiclass takes (cleric.ts, druid.ts).
+
+export const DIVINE_ORDERS: ChoiceOption[] = [
+  {
+    name: "Protector",
+    description:
+      "You are trained for battle. You gain proficiency with Martial weapons and Heavy armor.",
+  },
+  {
+    name: "Thaumaturge",
+    description:
+      "You know one extra cantrip from the Cleric spell list, on top of the cantrips granted by Spellcasting.",
+  },
+];
+
+export const PRIMAL_ORDERS: ChoiceOption[] = [
+  {
+    name: "Magician",
+    description:
+      "You know one extra cantrip from the Druid spell list, on top of the cantrips granted by Spellcasting.",
+  },
+  {
+    name: "Warden",
+    description:
+      "Trained for battle, you gain proficiency with Martial weapons.",
+  },
+];

@@ -112,7 +112,7 @@ export interface Character {
   speciesOriginFeat?: string;
   /** Fighting Style feature pick at creation (Fighter's level 1 choice) — e.g. 'Archery', 'Dueling'. */
   fightingStyle?: string;
-  /** Divine Order (Cleric) or Primal Order (Druid) pick at creation — e.g. 'Protector', 'Thaumaturge', 'Magician', 'Warden'. See effectiveWeaponProfs/effectiveArmorTraining. */
+  /** Divine Order (Cleric) or Primal Order (Druid) pick at creation — e.g. 'Protector', 'Thaumaturge', 'Magician', 'Warden'. One taken by multiclassing lives in featureChoices instead — read through classOrderOf. */
   classOrder?: string;
   /** General / Fighting Style / Epic Boon feats taken at level-up, in the order taken — "Ability Score Improvement" can repeat. The score changes themselves are applied straight to `stats`. See FEATS (client feats.ts). */
   feats?: string[];
@@ -169,6 +169,27 @@ export function setTempHp(current: number | undefined, granted: number): number 
 /** Every class the character has levels in — falls back to a single-class breakdown from `class`/`level` for characters with no `classes` array yet (i.e. every character predating multiclassing). */
 export function characterClasses(character: Pick<Character, "class" | "level" | "classes">): CharacterClassLevel[] {
   return character.classes ?? [{ class: character.class, level: character.level ?? 1 }];
+}
+
+export const HIT_DICE: Record<string, number> = {
+  Artificer: 8, Barbarian: 12, Bard: 8, Cleric: 8, Druid: 8,
+  Fighter: 10, Monk: 8, Paladin: 10, Ranger: 10, Rogue: 8,
+  Sorcerer: 6, Warlock: 8, Wizard: 6,
+};
+
+/**
+ * Every Hit Die the character has, one per level in each class at that class's size, largest first.
+ * hitDiceUsed counts off the front: spending takes the biggest unspent die, a Long Rest gives back
+ * the smallest spent ones. ponytail: a player can't pick which size to spend — add a per-size used
+ * count if a multiclass ever wants its d6s first.
+ */
+export function hitDicePool(character: Pick<Character, "class" | "level" | "classes">): number[] {
+  return characterClasses(character).flatMap(c => Array<number>(c.level).fill(HIT_DICE[c.class] ?? 8)).sort((a, b) => b - a);
+}
+
+/** The unspent Hit Dice, largest first — see hitDicePool. */
+export function hitDiceLeft(character: Pick<Character, "class" | "level" | "classes" | "hitDiceUsed">): number[] {
+  return hitDicePool(character).slice(character.hitDiceUsed ?? 0);
 }
 
 export function hasClassLevel(character: Pick<Character, "class" | "level" | "classes">, className: string): boolean {
@@ -554,26 +575,58 @@ export const CLASS_ARMOR_TRAINING: Record<string, ArmorTraining[]> = {
   Wizard: [],
 };
 
+/** 2024 PHB Multiclassing — the weapon training a class adds when it isn't the first one (simple weapons every class already has). */
+export const MULTICLASS_WEAPON_PROFS: Record<string, WeaponProficiency[]> = {
+  Barbarian: ["martial"], Fighter: ["martial"], Paladin: ["martial"], Ranger: ["martial"],
+};
+
+/** 2024 PHB Multiclassing — the armor training a class adds when it isn't the first one. Artificer per Eberron: Forge of the Artificer. */
+export const MULTICLASS_ARMOR_TRAINING: Record<string, ArmorTraining[]> = {
+  Artificer: ["light", "medium", "shield"],
+  Barbarian: ["shield"],
+  Bard: ["light"],
+  Cleric: ["light", "medium", "shield"],
+  Druid: ["light", "shield"],
+  Fighter: ["light", "medium", "shield"],
+  Paladin: ["light", "medium", "shield"],
+  Ranger: ["light", "medium", "shield"],
+  Rogue: ["light"],
+  Warlock: ["light"],
+};
+
+/** The level-1 order key a class records its pick under — also its featureChoices key when taken by multiclassing. */
+export const CLASS_ORDER_KEY: Record<string, string> = { Cleric: "Divine Order", Druid: "Primal Order" };
+
 /**
- * Weapon/armor proficiency, adjusted for a Cleric's Divine Order or Druid's Primal Order pick
- * (Character.classOrder) — Protector and Warden are the only picks that widen the class's base
- * table (Martial weapons for both, Heavy armor for Protector only). Every consumer of
- * CLASS_WEAPON_PROFS/CLASS_ARMOR_TRAINING that checks a specific character's proficiency (not
- * just "what does this class get by default") should read through these instead of the raw
- * tables, or a Protector/Warden pick silently has no effect.
+ * A Cleric's Divine Order or Druid's Primal Order pick — same split as fightingStyle: the first
+ * class's pick (made at creation) is `classOrder`, one taken by multiclassing in is
+ * featureChoices["Divine Order"/"Primal Order"]. Undefined without levels in that class.
  */
-export function effectiveWeaponProfs(character: Pick<Character, "class" | "classOrder">): WeaponProficiency[] {
-  const base = CLASS_WEAPON_PROFS[character.class] ?? [];
-  const grantsMartial =
-    (character.class === "Cleric" && character.classOrder === "Protector") ||
-    (character.class === "Druid" && character.classOrder === "Warden");
-  return grantsMartial && !base.includes("martial") ? [...base, "martial"] : base;
+export function classOrderOf(character: Pick<Character, "class" | "classOrder" | "featureChoices">, className: "Cleric" | "Druid"): string | undefined {
+  return character.featureChoices?.[CLASS_ORDER_KEY[className]!]?.[0] ?? (character.class === className ? character.classOrder : undefined);
 }
 
-export function effectiveArmorTraining(character: Pick<Character, "class" | "classOrder">): ArmorTraining[] {
-  const base = CLASS_ARMOR_TRAINING[character.class] ?? [];
-  const grantsHeavy = character.class === "Cleric" && character.classOrder === "Protector";
-  return grantsHeavy && !base.includes("heavy") ? [...base, "heavy"] : base;
+type TrainingSource = Pick<Character, "class" | "level" | "classes" | "classOrder" | "featureChoices">;
+
+/**
+ * Weapon/armor proficiency across every class the character has levels in: the first class's full
+ * table, each later one's multiclass grant, plus a Protector/Warden order pick (Martial weapons for
+ * both, Heavy armor for Protector only). Every consumer that checks a specific character's
+ * proficiency (not just "what does this class get by default") reads through these instead of the
+ * raw tables, or a multiclass or order pick silently has no effect.
+ */
+export function effectiveWeaponProfs(character: TrainingSource): WeaponProficiency[] {
+  const profs = new Set(CLASS_WEAPON_PROFS[character.class] ?? []);
+  for (const c of characterClasses(character)) if (c.class !== character.class) for (const p of MULTICLASS_WEAPON_PROFS[c.class] ?? []) profs.add(p);
+  if (classOrderOf(character, "Cleric") === "Protector" || classOrderOf(character, "Druid") === "Warden") profs.add("martial");
+  return [...profs];
+}
+
+export function effectiveArmorTraining(character: TrainingSource): ArmorTraining[] {
+  const training = new Set(CLASS_ARMOR_TRAINING[character.class] ?? []);
+  for (const c of characterClasses(character)) if (c.class !== character.class) for (const t of MULTICLASS_ARMOR_TRAINING[c.class] ?? []) training.add(t);
+  if (classOrderOf(character, "Cleric") === "Protector") training.add("heavy");
+  return [...training];
 }
 
 /** The 5 currency denominations tracked on a Character sheet — see InventoryTab's currency block. */

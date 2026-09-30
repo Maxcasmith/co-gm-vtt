@@ -35,6 +35,8 @@ export function useCombatLogEntries(showText: boolean): CombatLogPayload[] {
         bonusSpellName: result.bonusSpellName,
         bonusDamage: result.bonusDamage,
         bonusDamageType: result.bonusDamageType,
+        critRolls: result.critRolls,
+        resistances: result.resistances,
         targetName: result.targetName,
       }]);
     });
@@ -58,6 +60,8 @@ export function useCombatLogEntries(showText: boolean): CombatLogPayload[] {
         bonusSpellName: result.bonusSpellName,
         bonusDamage: result.bonusDamage,
         bonusDamageType: result.bonusDamageType,
+        critRolls: result.critRolls,
+        resistances: result.resistances,
         targetName: result.targetName,
       }]);
     });
@@ -77,6 +81,51 @@ export function useCombatLogEntries(showText: boolean): CombatLogPayload[] {
   }, []);
 
   return entries;
+}
+
+/** A crit doubles the dice: "1d8" reads "2d8", "2d6+1" reads "4d6+1". */
+const doubleDice = (formula: string) => formula.replace(/^(\d+)d/, (_, n: string) => `${Number(n) * 2}d`);
+
+/** The damage-dice line — on a crit, one box per pass of the dice side by side, plus any flat part. */
+function DamageDiceRow({ name, formula, damageRoll, critRolls }: { name: string; formula: string | undefined; damageRoll: number; critRolls: number[] | undefined }) {
+  if (!critRolls?.length) {
+    return (
+      <div className="combat-log-breakdown-row">
+        <span>{name} ({formula ?? 'die'})</span>
+        <span className="combat-log-breakdown-box">{damageRoll}</span>
+      </div>
+    );
+  }
+  const flat = damageRoll - critRolls.reduce((sum, r) => sum + r, 0);
+  return (
+    <div className="combat-log-breakdown-row">
+      <span>{name} ({formula ? doubleDice(formula) : 'dice'})</span>
+      <span className="combat-log-breakdown-boxes">
+        {critRolls.map((r, i) => <span key={i} className="combat-log-breakdown-box">{r}</span>)}
+        {flat !== 0 && <span className="combat-log-breakdown-box">{fmtBonus(flat)}</span>}
+      </span>
+    </div>
+  );
+}
+
+/** Every resistance/vulnerability/immunity that changed the hit, then what actually landed. */
+function ResistanceRows({ resistances, damage, damageType }: { resistances: { label: string; before: number; after: number }[] | undefined; damage: number; damageType: string | undefined }) {
+  if (!resistances?.length) return null;
+  return (
+    <div className="combat-log-attack-breakdown combat-log-attack-breakdown--damage">
+      <div className="combat-log-resistances-title">Resistances</div>
+      {resistances.map((r, i) => (
+        <div key={i} className="combat-log-breakdown-row">
+          <span>{r.label}</span>
+          <span>{r.before} → {r.after}</span>
+        </div>
+      ))}
+      <div className="combat-log-attack-vs">
+        <span>Final</span>
+        <span>{damage} {damageType ?? 'damage'}</span>
+      </div>
+    </div>
+  );
 }
 
 export function CombatLogEntries({ entries }: { entries: CombatLogPayload[] }) {
@@ -112,10 +161,7 @@ export function CombatLogEntries({ entries }: { entries: CombatLogPayload[] }) {
                       {entry.damage} {entry.damageType ?? 'damage'}
                     </div>
                     <div className="combat-log-attack-breakdown combat-log-attack-breakdown--damage">
-                      <div className="combat-log-breakdown-row">
-                        <span>{entry.weaponName} ({entry.damageFormula ?? 'die'})</span>
-                        <span className="combat-log-breakdown-box">{entry.damageRoll}</span>
-                      </div>
+                      <DamageDiceRow name={entry.weaponName} formula={entry.damageFormula} damageRoll={entry.damageRoll} critRolls={entry.critRolls} />
                       {entry.damageStatBonus != null && entry.damageStatBonus !== 0 && (
                         <div className="combat-log-breakdown-row">
                           <span>{entry.statName} bonus</span>
@@ -129,6 +175,7 @@ export function CombatLogEntries({ entries }: { entries: CombatLogPayload[] }) {
                         </div>
                       )}
                     </div>
+                    <ResistanceRows resistances={entry.resistances} damage={entry.damage} damageType={entry.damageType} />
                   </div>
                 ) : !entry.hit ? (
                   <div className="combat-log-attack-miss">Miss</div>
@@ -166,10 +213,7 @@ export function CombatLogEntries({ entries }: { entries: CombatLogPayload[] }) {
                       {entry.damage} {entry.damageType ?? 'damage'}
                     </div>
                     <div className="combat-log-attack-breakdown combat-log-attack-breakdown--damage">
-                      <div className="combat-log-breakdown-row">
-                        <span>{entry.spellName} ({entry.damageFormula ?? 'die'})</span>
-                        <span className="combat-log-breakdown-box">{entry.damageRoll}</span>
-                      </div>
+                      <DamageDiceRow name={entry.spellName} formula={entry.damageFormula} damageRoll={entry.damageRoll} critRolls={entry.critRolls} />
                       {entry.bonusDamage != null && (
                         <div className="combat-log-breakdown-row">
                           <span>{entry.bonusSpellName} ({entry.bonusDamageType ?? 'bonus'})</span>
@@ -177,6 +221,7 @@ export function CombatLogEntries({ entries }: { entries: CombatLogPayload[] }) {
                         </div>
                       )}
                     </div>
+                    <ResistanceRows resistances={entry.resistances} damage={entry.damage} damageType={entry.damageType} />
                   </div>
                 ) : !entry.hit ? (
                   <div className="combat-log-attack-miss">Miss</div>

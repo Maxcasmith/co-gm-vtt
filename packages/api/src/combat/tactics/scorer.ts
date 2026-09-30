@@ -1,4 +1,4 @@
-import { ABILITY_DEFS, CLASS_SPELLCASTING_ABILITY, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
+import { ABILITY_DEFS, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
 import type { Character, Directive, RollModeSource, Spell, Weapon } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
@@ -82,7 +82,7 @@ function attackMode(character: Character, target: Participant, ctx: TacticalCont
   const dist = self && there ? distanceFt(self, there) : 0;
   const hostileAdjacent = !!self && livingOpposing(ctx).some(p => { const q = posOf(ctx, p); return !!q && distanceFt(self, q) <= MELEE_REACH_FT; });
   return modeOf([
-    ...conditionModeSources(character, 'attack'), ...targetModeSources(target.creature ?? {}),
+    ...conditionModeSources(character, 'attack'), ...targetModeSources(target.creature ?? {}, target),
     dist > normalRangeFt && { label: 'Long range', sign: -1 },
     isRanged && hostileAdjacent && { label: 'Hostile within 5 ft', sign: -1 },
     !!engine.getHooksOwnedBy(target.id, 'grantAdvantage')[0] && { label: 'target', sign: 1 },
@@ -122,7 +122,7 @@ function weaponValue(character: Character, weapon: Weapon, addStat: boolean, tar
 function spellValue(character: Character, spell: Spell, target: Participant, ctx: TacticalContext): number {
   const dmgEffect = spell.combat?.onHit?.find(e => e.type === 'damage');
   if (!dmgEffect) return 0;
-  const abilityMod = statMod(character.stats[CLASS_SPELLCASTING_ABILITY[character.class] ?? 'int']);
+  const abilityMod = statMod(character.stats[spellcastingAbilityFor(character, spell.name)]);
   const dice = resolveSpellDamageDice(dmgEffect.scaling, character.level ?? 1, spell.level, abilityMod) ?? dmgEffect.scaling?.base;
   if (!dice) return 0;
   const prof = character.proficiencyBonus ?? 2;
@@ -168,7 +168,7 @@ export function scoreDirective(
     case 'disengage':
       return risk * adjacentThreat(character, ctx);
     case 'dash':
-    case 'dodge': // no mechanical effect in this engine yet — see executeDirective
+    case 'dodge': // Disadvantage on attacks against them — see targetModeSources
       return UTILITY_BASELINE_SCORE;
     case 'target':
       return 0; // unreachable — walkGroup never pushes a "target" directive as a candidate

@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AbilityKey, Character, CharacterClassLevel, HouseRules, Spell, LevelUpContext, PickSection, Picks } from "shared";
-import { hasOriginFeat, RESOURCE_DEFS, resourceMax, ABILITIES_ID, CLASSES, CLASS_PROGRESSION, applyLevelUp, classLabel, columnChanges, invocationPicks, levelGains, levelUpComplete, levelUpHitPoints, levelUpSections, meetsMulticlassPrereq, playable, proficiencyBonusForLevel } from "shared";
+import { HIT_DICE, hasOriginFeat, RESOURCE_DEFS, resourceMax, ABILITIES_ID, CLASSES, CLASS_PROGRESSION, applyLevelUp, classLabel, columnChanges, invocationPicks, levelGains, levelUpComplete, levelUpHitPoints, levelUpSections, meetsMulticlassPrereq, playable, proficiencyBonusForLevel } from "shared";
 import { useAppMeta } from "../AppMetaContext.tsx";
-import { HIT_DICE } from "../character-creation/srd.ts";
 import ChoicePicker from "../character-creation/ChoicePicker.tsx";
 import { Button } from "../components/Button/Button.tsx";
 import { API } from "./helpers.tsx";

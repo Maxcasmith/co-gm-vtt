@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { GROUP_COLORS, PERMANENT_GROUP_TRACKS, trackOf, activeSplit, type ChatPayload, type GroupColor, type PartyGroups, type PartySplit, type SessionManifest, type TrackScene } from 'shared';
-import { readPartyGroups, writePartyGroups, listCharacters, appendChatLog, readChatLog, getConfig, readManifest, writeManifest, emptyManifest } from './storage.ts';
+import { readPartyGroups, writePartyGroups, listCharacters, appendChatLog, readChatLog, getConfig, readManifest, writeManifest, emptyManifest, getWorldMeta } from './storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { buildSplitBranchSummaryPrompt } from './session-processor/prompts.ts';
 import { logError } from './logger.ts';
@@ -257,11 +257,12 @@ function placeOf(cid: string, groups: PartyGroups, manifest: SessionManifest | n
 }
 
 /** One character's whereabouts for the Memorial: "Room, Dungeon" inside a dungeon, else the scene's
- * location, else the open-world fight's arena. */
+ * location, else the open-world fight's arena. A dungeon crawl's dungeon is named after the campaign
+ * title (a player's label, not a place), so there it's just the room. */
 export async function whereIs(cid: string, name: string): Promise<string | undefined> {
-  const [groups, manifest] = await Promise.all([getPartyGroups(cid), readManifest(cid)]);
+  const [groups, manifest, meta] = await Promise.all([getPartyGroups(cid), readManifest(cid), getWorldMeta(cid)]);
   const { dungeon, room, location } = placeOf(cid, groups, manifest, trackOf(groups, name), [name]);
-  if (room) return dungeon ? `${room}, ${dungeon.name}` : room;
+  if (room) return dungeon && meta?.type !== 'dungeon-crawl' ? `${room}, ${dungeon.name}` : room;
   return dungeon?.name ?? (location ? titleCase(location) : dungeonOf(cid, name)?.name);
 }
 

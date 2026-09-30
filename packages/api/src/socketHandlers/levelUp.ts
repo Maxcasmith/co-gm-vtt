@@ -1,10 +1,10 @@
 import type { Picks } from 'shared';
 import {
-  XP_THRESHOLDS, applyLevelUp, characterClasses, levelUpHitPoints, levelUpPicksError, levelUpSections, meetsMulticlassPrereq,
+  HIT_DICE, XP_THRESHOLDS, applyLevelUp, characterClasses, levelUpHitPoints, levelUpPicksError, levelUpSections, meetsMulticlassPrereq,
   playable, proficiencyBonusForLevel,
 } from 'shared';
 import { getCharacter, getHouseRules, updateCharacter } from '../storage.ts';
-import { activeSessions, HIT_DICE } from '../state.ts';
+import { activeSessions } from '../state.ts';
 import { ALL_SPELLS } from '../routes/spells.ts';
 import { calcMaxHp } from '../combat/dice.ts';
 import type { JoinContext } from './context.ts';

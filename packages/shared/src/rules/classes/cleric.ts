@@ -1,4 +1,5 @@
 import type { ClassProgression, Subclass } from "./common.ts";
+import { DIVINE_ORDERS } from "../srd.ts";
 import { ASI_LEVEL, EPIC_BOON_LEVEL, FULL_CASTER_PREPARED, steps, subclassLevel } from "./common.ts";
 
 export const cleric: ClassProgression = {
@@ -13,6 +14,13 @@ export const cleric: ClassProgression = {
         { name: "Divine Order", description: "You have dedicated yourself to one of two sacred roles. Protector grants proficiency with Martial weapons and Heavy armor. Thaumaturge grants one additional cantrip and extra languages from the Divine domain." },
         { name: "Spellcasting", description: "You draw magic from the divine. Wisdom is your spellcasting ability. You prepare spells from the entire Cleric spell list each long rest, choosing from spells of levels you can cast." },
       ],
+      // Only ever reached by multiclassing in — creation asks for these itself (2024 PHB Multiclassing).
+      choices: [{
+        kind: "option", key: "Divine Order", label: "Divine Order", count: 1,
+        options: DIVINE_ORDERS.map(o => o.name === "Thaumaturge"
+          ? { ...o, then: { kind: "spell" as const, key: "Thaumaturge", label: "Thaumaturge Cantrip", count: 1, spellLevel: 0, prepare: true, fromClasses: ["Cleric"] } }
+          : o),
+      }],
     },
     2: { features: [{ name: "Channel Divinity", description: "You can channel divine energy: Divine Spark (heal or deal Necrotic/Radiant damage, 1d8 per scaling) or Turn Undead (Undead within 30 feet make a Wisdom save or are Frightened and Incapacitated for 1 minute). Regain one use on a Short Rest, all on a Long Rest." }] },
     3: subclassLevel("Cleric"),

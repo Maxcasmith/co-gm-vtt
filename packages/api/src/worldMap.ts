@@ -196,11 +196,15 @@ export function travel(map: WorldMapState, track: GroupColor, hexes: Hex[], arri
 
 const COMPASS = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'];
 
+/** Eight-way compass heading of a screen-space offset (north is up, so dy grows southward). */
+export function compassHeading(dx: number, dy: number): string {
+  return COMPASS[(Math.round(Math.atan2(-dy, dx) / (Math.PI / 4)) + 8) % 8]!;
+}
+
 /** Rough compass heading from one hex to another (north is up the map, negative r). */
 export function compassBearing(from: Hex, to: Hex): string {
   const a = hexToPixel(from, 1), b = hexToPixel(to, 1);
-  const angle = Math.atan2(-(b.y - a.y), b.x - a.x);
-  return COMPASS[(Math.round(angle / (Math.PI / 4)) + 8) % 8]!;
+  return compassHeading(b.x - a.x, b.y - a.y);
 }
 
 /** The travelling player's own chat line — the DM narrates the journey from it. */

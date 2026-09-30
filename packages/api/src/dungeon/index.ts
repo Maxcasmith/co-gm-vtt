@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import type { AppConfig, Dungeon, DungeonEntity, DungeonRoom, EnemyStatBlock, CampaignGenre, ClientToServerEvents, ServerToClientEvents } from 'shared';
 import type { Socket } from 'socket.io';
-import { toDungeon, occupantsOf, type Audience } from '../state.ts';
+import { toDungeon, occupantsOf, PLAYER_SIGHT_RADIUS, type Audience } from '../state.ts';
 import { slugifyTheme, hasLineOfSight, closedDoorCells } from 'shared';
 import { getFeatureProviderOr, type StoryProviderAdapter } from '../providers/index.ts';
 import type { ArenaTerrain } from '../session-processor/imagePrompts.ts';
@@ -16,6 +16,7 @@ import { readPropBucket } from './propCatalogue.ts';
 import { logDebug, timed } from '../logger.ts';
 import { EMPTY_PROP_PLAN, generatePropDressing } from './propDressing.ts';
 import { furnishRooms } from './roomLayout.ts';
+import { compassHeading } from '../worldMap.ts';
 
 export async function generateDungeon(
   name: string,
@@ -447,6 +448,20 @@ export function describeDungeonGroundTruth(dungeon: Dungeon, positions: Record<s
     entitiesByLabel.set(label, list);
   }
 
+  // A creature isn't found by a search roll like loot or a trap — whether anyone can see it right
+  // now is what decides if the DM may describe it, and an unseen one can still be heard or smelt,
+  // so a player asking "anything to the east?" gets warned rather than told only about the rubble.
+  const blocked = closedDoorCells(dungeon);
+  const status = (e: DungeonEntity): string => {
+    if (e.type !== 'creature') return entityStatus(e);
+    const seers = Object.entries(positions)
+      .filter(([, p]) => Math.max(Math.abs(p.gx - e.x), Math.abs(p.gy - e.y)) <= PLAYER_SIGHT_RADIUS && hasLineOfSight(dungeon.cells, p.gx, p.gy, e.x, e.y, blocked))
+      .map(([name]) => name);
+    return seers.length
+      ? `in plain sight of ${seers.join(', ')} — describe it when they look its way`
+      : 'out of sight of everyone right now — never name or describe it, but when a player looks or listens that way, hint at it (a shuffle, a groan, a smell, a shadow moving) so they are warned';
+  };
+
   const lines = [`Full floor plan — ${dungeon.name} (ground truth, not what players have necessarily perceived):`];
 
   if (Object.keys(positions).length) {
@@ -454,12 +469,14 @@ export function describeDungeonGroundTruth(dungeon: Dungeon, positions: Record<s
     for (const [name, pos] of Object.entries(positions)) {
       const { room, label } = resolveRoom(dungeon, pos.gx, pos.gy);
       lines.push(`- ${name} is in ${label}`);
-      for (const e of entitiesByLabel.get(label) ?? []) lines.push(`  - ${e.name} (${e.type}) — ${entityStatus(e)}`);
+      for (const e of entitiesByLabel.get(label) ?? []) lines.push(`  - ${e.name} (${e.type}) — ${status(e)}`);
       for (const connected of room?.connectsTo ?? []) {
-        lines.push(`  - through to ${connected}:`);
+        const next = dungeon.rooms.find(r => r.name === connected);
+        const heading = next ? ` (to the ${compassHeading(next.x + next.width / 2 - pos.gx, next.y + next.height / 2 - pos.gy)})` : '';
+        lines.push(`  - through to ${connected}${heading}:`);
         const there = entitiesByLabel.get(connected) ?? [];
         if (!there.length) lines.push('    - nothing of note');
-        for (const e of there) lines.push(`    - ${e.name} (${e.type}) — ${entityStatus(e)}`);
+        for (const e of there) lines.push(`    - ${e.name} (${e.type}) — ${status(e)}`);
       }
     }
   } else {
@@ -486,7 +503,7 @@ export function describeDungeonGroundTruth(dungeon: Dungeon, positions: Record<s
     lines.push('Entities (includes undiscovered — hideDC is the Perception/Investigation DC to spot it; never state an undiscovered entity outright in narration):');
     for (const e of dungeon.entities) {
       const { label } = resolveRoom(dungeon, e.x, e.y);
-      lines.push(`- ${e.name} (${e.type}) in ${label} — ${entityStatus(e)}`);
+      lines.push(`- ${e.name} (${e.type}) in ${label} — ${status(e)}`);
     }
   }
 

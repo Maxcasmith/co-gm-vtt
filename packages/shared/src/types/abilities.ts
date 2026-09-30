@@ -1,5 +1,5 @@
 import type { ActionResource, EffectSpec, HookSpec, Spell } from "./spells.ts";
-import { draconicDamageType, resourceMax, type Character } from "./character.ts";
+import { draconicDamageType, hasClassLevel, resourceMax, type Character } from "./character.ts";
 
 /**
  * A non-spell class feature a player can trigger mid-combat (Rage, Second Wind, Bardic
@@ -39,8 +39,9 @@ export interface AbilityDef {
   grantsDash?: true;
 }
 
-export function ownsAbility(character: Pick<Character, "class" | "species">, ability: AbilityDef): boolean {
-  return ability.species ? character.species === ability.species : character.class === ability.class;
+/** Class abilities count from any class the character has levels in, not just the first (a Barbarian multiclassed into Fighter gets Second Wind). */
+export function ownsAbility(character: Pick<Character, "class" | "level" | "classes" | "species">, ability: AbilityDef): boolean {
+  return ability.species ? character.species === ability.species : !!ability.class && hasClassLevel(character, ability.class);
 }
 
 /** Populated per-feature as each is wired up (see build audit) — empty is a valid, fully-functional state. */

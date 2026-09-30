@@ -1,5 +1,5 @@
 import type { DamageContext, Spell, SpellSaveResult, CreatureType, AbilityKey, HookSpec } from 'shared';
-import { CLASS_SPELLCASTING_ABILITY, statMod, effectApplies, parseRangeFeet } from 'shared';
+import { spellcastingAbilityFor, statMod, effectApplies, parseRangeFeet } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
 import { positionsOf, pendingWeaponBonuses, fightOf, toFightOf } from '../../../state.ts';
@@ -105,7 +105,7 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
     }
 
     const combat = spell.combat;
-    const spellAbility = CLASS_SPELLCASTING_ABILITY[char.class] ?? 'int';
+    const spellAbility = spellcastingAbilityFor(char, spell.name);
     const dc = 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[spellAbility]);
     const saveAbility: AbilityKey = combat?.save?.ability ?? spellAbility;
     const halfOnSave = combat?.save?.halfOnSave ?? false;

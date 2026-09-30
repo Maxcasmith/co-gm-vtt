@@ -13,6 +13,8 @@ export const fighter: ClassProgression = {
         { name: "Second Wind", description: "As a Bonus Action you can regain Hit Points equal to 1d10 + your Fighter level. Regain one use on a Short Rest, all on a Long Rest." },
         { name: "Weapon Mastery", description: "You can use the Mastery property of three kinds of weapons. You may change your choices whenever you finish a Long Rest." },
       ],
+      // Only ever reached by multiclassing in — a Fighter made at creation picks its style there.
+      choices: [{ kind: "fightingStyle", key: "Fighting Style" }],
     },
     2: {
       features: [

@@ -1,5 +1,6 @@
-import type { Character } from "../types/character.ts";
-import { spellSlotTable } from "../types/character.ts";
+import type { AbilityKey, Character } from "../types/character.ts";
+import { CLASS_SPELLCASTING_ABILITY, spellSlotTable } from "../types/character.ts";
+import { ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME } from "./srd.ts";
 import type { ClassFeature, ClassProgression, LevelChoice, Subclass } from "./classes/common.ts";
 import { artificer } from "./classes/artificer.ts";
 import { barbarian, pathOfTheBerserker } from "./classes/barbarian.ts";
@@ -43,6 +44,38 @@ export function subclassesFor(className: string, srdOnly: boolean): Subclass[] {
 
 function findSubclass(className: string, subclass: string | undefined): Subclass | undefined {
   return subclass ? SUBCLASSES[className]?.find(s => s.name === subclass) : undefined;
+}
+
+/** Every spellSources label a level's choices can record under — spell picks' keys, including ones an option unlocks (Blessed Warrior, Thaumaturge). */
+function choiceSpellKeys(choices: LevelChoice[] | undefined): string[] {
+  return (choices ?? []).flatMap(c => {
+    const unlocked = c.kind === "option" ? c.options : c.kind === "fightingStyle" ? c.extra ?? [] : [];
+    return [...(c.kind === "spell" ? [c.key] : []), ...choiceSpellKeys(unlocked.flatMap(o => (o.then ? [o.then] : [])))];
+  });
+}
+
+/** The class a spellSources label belongs to: the class itself, one of its subclasses, a label one of
+ * its levels records spells under (Mystic Arcanum, Paladin's Smite, Blessed Warrior), or a Warlock
+ * invocation/pact. Undefined for a feat or species source. */
+function classOfSpellSource(source: string): string | undefined {
+  if (source in CLASS_SPELLCASTING_ABILITY) return source;
+  if (source === PACT_OF_THE_TOME.label || ELDRITCH_INVOCATIONS.some(i => i.name === source)) return "Warlock";
+  const levelsOf = (cls: string) => [CLASS_PROGRESSION[cls]!.levels, ...(SUBCLASSES[cls] ?? []).map(s => s.levels)].flatMap(l => Object.values(l));
+  return Object.keys(CLASS_PROGRESSION).find(cls =>
+    (SUBCLASSES[cls] ?? []).some(s => s.name === source) ||
+    levelsOf(cls).some(l => l.spellSource === source || choiceSpellKeys(l.choices).includes(source)));
+}
+
+/**
+ * The ability a known spell is cast with (attack bonus, save DC, ability-mod damage and healing): its
+ * source class's, so a Wizard with a level of Cleric casts Cleric spells off Wisdom (2024 PHB
+ * multiclassing). ponytail: feat and species spells (Magic Initiate, a Tiefling's legacy) let the
+ * player pick Int/Wis/Cha, which isn't recorded — they fall back to the first class, as before.
+ */
+export function spellcastingAbilityFor(character: Pick<Character, "class" | "spellSources">, spellName: string): AbilityKey {
+  const source = character.spellSources?.[spellName];
+  const cls = (source && classOfSpellSource(source)) || character.class;
+  return CLASS_SPELLCASTING_ABILITY[cls] ?? CLASS_SPELLCASTING_ABILITY[character.class] ?? "int";
 }
 
 interface SourcedFeature extends ClassFeature {

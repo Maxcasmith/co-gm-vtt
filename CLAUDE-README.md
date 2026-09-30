@@ -22,6 +22,22 @@ another is still up elsewhere just ends that group's fight — intentional, not 
 Since 2026-09-27 every wipe — split group or whole party, solo included — is **permadeath** for
 everyone in it, and they're sent back to the lobby. See "Character death" below.
 
+### Multiclassing — how level-1 features are handled (2026-09-30)
+
+- Level-1 `choices` in the class tables (`shared/src/rules/classes/*.ts`) are **only ever reached by
+  multiclassing in** — creation asks for those picks itself. Fighter's Fighting Style, Cleric's
+  Divine Order (+ Thaumaturge cantrip), Druid's Primal Order (+ Magician cantrip), Rogue's skill +
+  Expertise, Bard's and Ranger's skill.
+- An order taken by multiclassing lives in `featureChoices["Divine Order"/"Primal Order"]`; the
+  first class's is `classOrder`. Read through `classOrderOf` (same split as `fightingStyle`).
+- Weapon/armor training: first class's full table + later classes' `MULTICLASS_*` grants (2024 PHB).
+  Saving throws stay first-class only — that's RAW, not a bug.
+- A spell is cast with its **source class's** ability (`spellcastingAbilityFor`, via `spellSources`).
+  Feat/species spells fall back to the first class (the chosen ability isn't recorded).
+- Hit Dice: one pool, one die per class level, spent biggest first (`hitDicePool`).
+- Not built: Weapon Mastery (any class), tool/instrument proficiencies, languages (Thieves' Cant,
+  Druidic are description-only — no language system).
+
 ### Combat system — reviewed, no open issues
 
 Full pass done on turn order, damage application, death saves, nemesis binding. Confirmed
@@ -194,7 +210,8 @@ Lists `permadead`/`buried` characters that carry a `Character.death` record (`st
 - **Permanent deaths only.** A `dead` character can still be revived, so isn't listed.
 - **Deaths from before 2026-09-28 are left out**, no backfill (Max). They have no `death` record.
 - **The record is written on every drop to 0 HP** (`applyDamageToPlayer`): `killedBy` is whoever
-  dropped them, `diedAt` is from `partyGroups.ts` `whereIs`. It's overwritten on the next drop and
+  dropped them, `diedAt` is from `partyGroups.ts` `whereIs`. In a dungeon crawl that's just the room
+  (2026-09-30) — the crawl's dungeon is named after the campaign title, a player's label, not a place. It's overwritten on the next drop and
   goes stale after a revive or heal, which is harmless since only permanent deaths show it. A killing
   blow while down renames the killer (`markPlayerDead`). A source with no `sourceId`/`sourceName`
   shows "an unknown hand".
@@ -354,3 +371,11 @@ re-flag "crawl has no entity notes / nemeses" as a bug.
 The Settings "Development" section (shown only when the API runs with `NODE_ENV=development`) has a
 separate `devSkipSessionProcessing` toggle. It gives any campaign type the same archive-only session
 end, to save tokens while testing. The API ignores it outside development. It does not affect nemeses.
+
+### Character sheet Info (backstory) tab — confirmed design, 2026-09-30
+
+`CharacterSheetOverlay.tsx` shows the Info tab if and only if the campaign's `world.json` `type` is
+`'campaign'`. It does not depend on whether the character has a backstory: an empty one shows
+"No backstory recorded." One-shots, modules and dungeon crawls never show it. Don't add a
+`hasBackstory` gate back (it was added and removed once already). The type is refetched each time
+the sheet opens, so an API restart during page load can't hide the tab until reload.

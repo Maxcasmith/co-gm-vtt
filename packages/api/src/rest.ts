@@ -1,6 +1,5 @@
 import type { Character, InventoryItem } from 'shared';
-import { classLevel, hasClassLevel, statMod, applyResourceRestRegain, resourceCurrent, trySpendResource } from 'shared';
-import { HIT_DICE } from './state.ts';
+import { classLevel, hasClassLevel, hitDiceLeft, statMod, applyResourceRestRegain, resourceCurrent, trySpendResource } from 'shared';
 import { calcMaxHp } from './combat/dice.ts';
 
 // Elves have Trance — a 4-hour long rest instead of the usual 8. Short rest is always 1 hour.
@@ -34,16 +33,15 @@ export function applyLongRest(char: Character): RestOutcome {
 }
 
 export function applyShortRest(char: Character, hitDiceSpent: number): RestOutcome {
-  const dieSize = HIT_DICE[char.class] ?? 8;
   const conMod = statMod(char.stats.con);
   const maxHp = calcMaxHp(char);
   const current = char.currentHp ?? maxHp;
-  const level = char.level ?? 1;
-  const remaining = Math.max(0, level - (char.hitDiceUsed ?? 0));
-  const spend = Math.max(0, Math.min(hitDiceSpent ?? 0, remaining));
+  // Multiclass: each die is its own class's size, biggest spent first (hitDicePool).
+  const dice = hitDiceLeft(char);
+  const spend = Math.max(0, Math.min(hitDiceSpent ?? 0, dice.length));
 
   let hpGained = 0;
-  for (let i = 0; i < spend; i++) hpGained += Math.floor(Math.random() * dieSize) + 1 + conMod;
+  for (const dieSize of dice.slice(0, spend)) hpGained += Math.floor(Math.random() * dieSize) + 1 + conMod;
   hpGained = Math.max(0, hpGained);
   const currentHp = Math.min(maxHp, current + hpGained);
 
@@ -71,11 +69,15 @@ const OFFLINE_REST_TARGET = 0.9;
  */
 export function offlineHitDiceToSpend(char: Character): number {
   const maxHp = calcMaxHp(char);
-  const missing = Math.ceil(maxHp * OFFLINE_REST_TARGET) - (char.currentHp ?? maxHp);
+  let missing = Math.ceil(maxHp * OFFLINE_REST_TARGET) - (char.currentHp ?? maxHp);
   if (missing <= 0) return 0;
-  const perDie = Math.max(1, (HIT_DICE[char.class] ?? 8) / 2 + 0.5 + statMod(char.stats.con));
-  const remaining = Math.max(0, (char.level ?? 1) - (char.hitDiceUsed ?? 0));
-  return Math.min(remaining, Math.ceil(missing / perDie));
+  let spend = 0;
+  for (const dieSize of hitDiceLeft(char)) {
+    if (missing <= 0) break;
+    missing -= Math.max(1, dieSize / 2 + 0.5 + statMod(char.stats.con));
+    spend++;
+  }
+  return spend;
 }
 
 /** Arcane Recovery's pick: highest spent slot that still fits the remaining level budget first, 5th level at most. Returns the next used-counts. */
