@@ -9,10 +9,11 @@ interface Props {
   onTagsChange: (tags: string[]) => void;
   partySize: number;
   onPartySizeChange: (size: number) => void;
+  error?: string;
 }
 
 export default function PromptsStep({
-  title, campaignType, tags, onTagsChange, partySize, onPartySizeChange,
+  title, campaignType, tags, onTagsChange, partySize, onPartySizeChange, error,
 }: Props) {
   const [tagInput, setTagInput] = useState('');
 
@@ -88,6 +89,7 @@ export default function PromptsStep({
           </Button>
         )}
       </div>
+      {error && <p className="modal-error">{error}</p>}
     </div>
   );
 }

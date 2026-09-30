@@ -1055,46 +1055,6 @@ Dark, painterly, moody illustration — heavy shadow, restrained desaturated pal
 * Panels progress in a clear visual chronology, ending on the moment of arrival at the dungeon`;
 }
 
-export interface WorldMapLocation {
-  name: string;
-  description: string;
-}
-
-// Per-entry cap (not a whole-blob slice) — so the list scales with however many locations the
-// world actually has instead of silently dropping entries once the joined text got long, the way
-// a single slice(0, N) over the whole blob used to (same failure buildCreaturePortraitPrompt /
-// buildPropSpritePrompt avoid by enumerating fixed entries instead of a free-text summary).
-export function buildWorldMapPrompt(worldMd: string, locations: WorldMapLocation[], tags: string[]): string {
-  const tagLine = tags.length ? tags.join(', ') : 'dark fantasy';
-  const locationLines = locations.map((l, i) => `${i + 1}. **${l.name}** — ${l.description.slice(0, 200) || 'no further detail given'}`);
-
-  return `Create a FANTASY WORLD MAP in the style of classic RPG cartography. This map must be scoped exclusively to the world described below — no generic fantasy tropes that contradict the setting. Every visual choice (palette, terrain, iconography, atmosphere) must reflect the specific tone and themes of this campaign.
-
-CAMPAIGN TAGS (these define the mood, genre, and visual identity of this world — the map must embody them):
-${tagLine}
-
-STYLE RULES (MANDATORY):
-- Hand-drawn or painterly top-down world map aesthetic (like classic D&D sourcebook maps)
-- Illustrated terrain features: mountains, forests, coastlines, rivers, deserts — styled to match the campaign tags above
-- Colour palette, linework, and overall aesthetic derived from the campaign tags — not generic parchment if the setting doesn't call for it
-- Decorative compass rose in a style matching the world's tone
-- Rich, dense detail — no empty areas
-- No grid, no UI, no text labels, no borders
-
-WORLD CONTEXT
-
-${worldMd.slice(0, 1500)}
-
-LOCATIONS (exactly ${locations.length} total — every single one below MUST appear on the map as its own marked landmark or settlement with a small illustrative icon matching its description. Do not omit, merge, or substitute any entry, and do not add a location that isn't listed.)
-
-${locationLines.join('\n')}
-
-PRIORITIES
-1. Every one of the ${locations.length} listed locations is present and individually identifiable on the map — completeness beats density
-2. Palette, terrain, and iconography faithfully reflect the campaign tags and world context above
-3. Rich, cohesive, hand-drawn cartography aesthetic with no empty/dead space`;
-}
-
 export interface CombatSide { id: string; name: string }
 
 /** The generic side, used when there's nothing to judge (one creature, no provider, a bad reply). */

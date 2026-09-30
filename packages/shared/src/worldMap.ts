@@ -1,0 +1,364 @@
+import { createNoise2D, type NoiseFunction2D } from "simplex-noise";
+import type { GroupColor } from "./types/partyGroups.ts";
+import type { Quest } from "./types/world.ts";
+import type { NotePayload } from "./types/events.ts";
+
+// The campaign world map: an unbounded hex grid, one hex = 1 league (3 miles). Terrain is never
+// stored — it's derived from the campaign seed plus a few anchors (placed locations' forced terrain
+// and water hints) and the stored road hexes, so the server (routing, travel time, DM context) and
+// the client (rendering) compute exactly the same map. Pointy-top hexes, axial coordinates.
+
+export interface Hex { q: number; r: number }
+
+export const LAND_TERRAINS = ["plains", "hills", "forest", "bog", "mountain"] as const;
+export type LandTerrain = (typeof LAND_TERRAINS)[number];
+export type Terrain = LandTerrain | "road" | "water";
+
+/** Hours to enter a hex of this terrain. Fixed rules, whole hours only. Water can't be entered. */
+export const TRAVEL_HOURS: Record<Exclude<Terrain, "water">, number> = {
+  road: 1,
+  plains: 2,
+  hills: 2,
+  forest: 4,
+  bog: 4,
+  mountain: 8,
+};
+
+export type LocationKind = "region" | "settlement" | "site";
+export type WaterHint = "coast" | "lake";
+
+export interface MapLocation {
+  name: string;
+  hex: Hex;
+  kind: LocationKind;
+  /** Containing location's slug (a site's settlement, a settlement's region). */
+  parent?: string;
+  /** Famous enough that everyone has heard of it — always visible. */
+  known: boolean;
+  water?: WaterHint | undefined;
+  /** Forces this hex's terrain (a mountain hold sits on a mountain). */
+  terrain?: LandTerrain | undefined;
+  /** Lit on the player map — seen from an adjacent hex or heard of. Never un-lit. */
+  revealed: boolean;
+  /** worldTimeSecs of the party's first arrival. */
+  visitedAt?: number;
+  /** Other names this place has been called — see resolveLocationSlug (api storage). */
+  aliases: string[];
+}
+
+/** One campaign's `map.json`. */
+export interface WorldMapState {
+  seed: string;
+  locations: Record<string, MapLocation>;
+  /** Each party group's hex, by track. A track with no entry yet stands wherever its creator was
+   * (see partyGroups.ts — a new track starts wherever its creator is). */
+  groupHexes: Partial<Record<GroupColor, Hex>>;
+  /** Road hexes, as hexKey strings. */
+  roads: string[];
+}
+
+/** Everything terrain depends on besides the seed and roads. Sent to clients for every location,
+ * hidden ones included (no name or kind), so their map matches the server's. */
+export interface TerrainAnchor { hex: Hex; terrain?: LandTerrain | undefined; water?: WaterHint | undefined }
+
+export interface TerrainInput { seed: string; anchors: TerrainAnchor[]; roads: string[] }
+
+// ── Hex maths ────────────────────────────────────────────────────────────────
+
+export const hexKey = (h: Hex): string => `${h.q},${h.r}`;
+export const parseHexKey = (k: string): Hex => { const [q, r] = k.split(",").map(Number); return { q: q!, r: r! }; };
+export const hexEquals = (a: Hex, b: Hex): boolean => a.q === b.q && a.r === b.r;
+
+const DIRECTIONS: Hex[] = [{ q: 1, r: 0 }, { q: 1, r: -1 }, { q: 0, r: -1 }, { q: -1, r: 0 }, { q: -1, r: 1 }, { q: 0, r: 1 }];
+export const hexNeighbours = (h: Hex): Hex[] => DIRECTIONS.map(d => ({ q: h.q + d.q, r: h.r + d.r }));
+
+export function hexDistance(a: Hex, b: Hex): number {
+  const dq = a.q - b.q, dr = a.r - b.r;
+  return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
+}
+
+/** Centre of a hex in pixels, for a hex of the given size (centre to corner). */
+export function hexToPixel(h: Hex, size: number): { x: number; y: number } {
+  return { x: size * Math.sqrt(3) * (h.q + h.r / 2), y: size * 1.5 * h.r };
+}
+
+export function pixelToHex(x: number, y: number, size: number): Hex {
+  const q = (Math.sqrt(3) / 3 * x - y / 3) / size;
+  const r = (2 / 3 * y) / size;
+  // Cube rounding: round all three, then fix the one with the largest rounding error.
+  const s = -q - r;
+  let rq = Math.round(q), rr = Math.round(r);
+  const rs = Math.round(s);
+  const dq = Math.abs(rq - q), dr = Math.abs(rr - r), ds = Math.abs(rs - s);
+  if (dq > dr && dq > ds) rq = -rr - rs;
+  else if (dr > ds) rr = -rq - rs;
+  return { q: rq + 0, r: rr + 0 };
+}
+
+// ── Seeded randomness ────────────────────────────────────────────────────────
+
+function hashString(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+/** mulberry32 — a deterministic [0,1) generator from a string seed. */
+export function seededRandom(seed: string): () => number {
+  let a = hashString(seed);
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ── Terrain ──────────────────────────────────────────────────────────────────
+
+// Noise runs in "hex space" (hex centres at unit size) so features aren't skewed by axial coords.
+const hexSpace = (h: Hex) => ({ x: h.q + h.r / 2, y: h.r * (Math.sqrt(3) / 2) });
+
+interface Blob { x: number; y: number; radius: number }
+
+const CHUNK = 24;          // hex-space units per background-water chunk
+const MAX_BG_RADIUS = 9;   // < CHUNK, so a point only needs its own and the 8 surrounding chunks
+const WOBBLE = 0.25;       // how far a blob's shore strays from a circle, as a fraction of its radius
+
+/** Returns a terrain lookup for one map. Build once per map state and reuse — it holds the noise
+ * functions and caches background water per chunk. */
+export function createTerrain({ seed, anchors, roads }: TerrainInput): (h: Hex) => Terrain {
+  const elevation = createNoise2D(seededRandom(`${seed}:elevation`));
+  const moisture = createNoise2D(seededRandom(`${seed}:moisture`));
+  const shore = createNoise2D(seededRandom(`${seed}:shore`));
+  const anchorAt = new Map(anchors.map(a => [hexKey(a.hex), a]));
+  // A place with no water hint keeps its neighbours dry too — otherwise a neighbouring town's coast
+  // can swallow everything round it and leave it an unreachable island.
+  const dry = new Set(anchors.filter(a => !a.water).flatMap(a => hexNeighbours(a.hex).map(hexKey)));
+  const roadSet = new Set(roads);
+  const anchorPoints = anchors.map(a => hexSpace(a.hex));
+
+  // A coast/lake location gets a body of water beside it, facing whichever way leaves the most room
+  // from every dry location (seeded tie-break), shrunk if even that would reach one — so one town's
+  // sea never swallows the country round its neighbour.
+  const dryPoints = anchors.filter(a => !a.water).map(a => hexSpace(a.hex));
+  const required: Blob[] = anchors.filter(a => a.water).map(a => {
+    const rand = seededRandom(`${seed}:water:${hexKey(a.hex)}`);
+    let radius = a.water === "coast" ? 7 + rand() * 5 : 2 + rand();
+    const p = hexSpace(a.hex);
+    const centreAt = (angle: number, rad: number) => ({ x: p.x + Math.cos(angle) * rad * 0.9, y: p.y + Math.sin(angle) * rad * 0.9 });
+    const clearance = (c: { x: number; y: number }, rad: number) =>
+      Math.min(Infinity, ...dryPoints.map(d => Math.hypot(d.x - c.x, d.y - c.y) - rad * (1 + WOBBLE)));
+    const offset = rand() * Math.PI * 2;
+    const angles = Array.from({ length: 12 }, (_, i) => offset + (i / 12) * Math.PI * 2);
+    const angle = angles.reduce((best, t) => clearance(centreAt(t, radius), radius) > clearance(centreAt(best, radius), radius) ? t : best);
+    while (radius > 1.5 && clearance(centreAt(angle, radius), radius) < 2) radius -= 0.5;
+    return { ...centreAt(angle, radius), radius };
+  });
+
+  // Background lakes and seas, one chance per chunk, so the world never runs out. A blob that
+  // would reach any location is dropped rather than drowning it.
+  const chunkCache = new Map<string, Blob | null>();
+  const chunkBlob = (cx: number, cy: number): Blob | null => {
+    const key = `${cx},${cy}`;
+    if (chunkCache.has(key)) return chunkCache.get(key)!;
+    const rand = seededRandom(`${seed}:chunk:${key}`);
+    let blob: Blob | null = null;
+    if (rand() < 0.3) {
+      const radius = 3 + rand() * (MAX_BG_RADIUS - 3);
+      const b = { x: (cx + rand()) * CHUNK, y: (cy + rand()) * CHUNK, radius };
+      const reach = radius * (1 + WOBBLE) + 2;
+      if (!anchorPoints.some(p => Math.hypot(p.x - b.x, p.y - b.y) < reach)) blob = b;
+    }
+    chunkCache.set(key, blob);
+    return blob;
+  };
+
+  const inBlob = (b: Blob, x: number, y: number) =>
+    Math.hypot(x - b.x, y - b.y) < b.radius * (1 + WOBBLE * shore(x * 0.25, y * 0.25));
+
+  const fbm = (n: NoiseFunction2D, x: number, y: number) => n(x * 0.05, y * 0.05) * 0.7 + n(x * 0.15, y * 0.15) * 0.3;
+
+  return (h: Hex): Terrain => {
+    const anchor = anchorAt.get(hexKey(h));
+    const { x, y } = hexSpace(h);
+    if (anchor) return anchor.terrain ?? landAt(fbm(elevation, x, y), fbm(moisture, x, y));
+    if (roadSet.has(hexKey(h))) return "road";
+    if (dry.has(hexKey(h))) return landAt(fbm(elevation, x, y), fbm(moisture, x, y));
+    if (required.some(b => inBlob(b, x, y))) return "water";
+    const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const b = chunkBlob(cx + dx, cy + dy);
+      if (b && inBlob(b, x, y)) return "water";
+    }
+    return landAt(fbm(elevation, x, y), fbm(moisture, x, y));
+  };
+}
+
+function landAt(e: number, m: number): LandTerrain {
+  if (e > 0.55) return "mountain";
+  if (e > 0.3) return "hills";
+  if (m > 0.35) return "forest";
+  if (m < -0.45 && e < -0.2) return "bog";
+  return "plains";
+}
+
+/** One anchor per placed hex. Regions are areas, not places, so they don't shape terrain; places
+ * sharing a hex (an inn inside its town) merge, so the town's water hint isn't cancelled out. */
+export function terrainAnchors(state: WorldMapState): TerrainAnchor[] {
+  const byHex = new Map<string, TerrainAnchor>();
+  for (const l of Object.values(state.locations)) {
+    if (l.kind === "region") continue;
+    const a = byHex.get(hexKey(l.hex)) ?? { hex: l.hex };
+    byHex.set(hexKey(l.hex), { hex: l.hex, terrain: a.terrain ?? l.terrain, water: a.water ?? l.water });
+  }
+  return [...byHex.values()];
+}
+
+// ── Routing ──────────────────────────────────────────────────────────────────
+
+export interface Route { hexes: Hex[]; hours: number }
+
+/** Cheapest route by travel hours, excluding the start hex, entering each hex costs its terrain's
+ * TRAVEL_HOURS. Null when the target is water or nothing reaches it within the search budget. */
+export function findRoute(terrainAt: (h: Hex) => Terrain, from: Hex, to: Hex, maxExpanded = 20000): Route | null {
+  if (terrainAt(to) === "water") return null;
+  if (hexEquals(from, to)) return { hexes: [], hours: 0 };
+  const cost = new Map<string, number>([[hexKey(from), 0]]);
+  const prev = new Map<string, Hex>();
+  // Heuristic: a road hex (1h) is the cheapest possible step, so distance never overestimates.
+  const heap = new MinHeap<Hex>();
+  heap.push(from, hexDistance(from, to));
+  let expanded = 0;
+  while (heap.size && expanded++ < maxExpanded) {
+    const cur = heap.pop()!;
+    const curKey = hexKey(cur);
+    if (hexEquals(cur, to)) {
+      const hexes: Hex[] = [];
+      for (let h: Hex | undefined = cur; h && !hexEquals(h, from); h = prev.get(hexKey(h))) hexes.unshift(h);
+      return { hexes, hours: cost.get(curKey)! };
+    }
+    for (const n of hexNeighbours(cur)) {
+      const t = terrainAt(n);
+      if (t === "water") continue;
+      const c = cost.get(curKey)! + TRAVEL_HOURS[t];
+      const nKey = hexKey(n);
+      if (c < (cost.get(nKey) ?? Infinity)) {
+        cost.set(nKey, c);
+        prev.set(nKey, cur);
+        heap.push(n, c + hexDistance(n, to));
+      }
+    }
+  }
+  return null;
+}
+
+/** Total hours for a given hex-by-hex route, or null if it isn't a connected land path from `from`. */
+export function routeHours(terrainAt: (h: Hex) => Terrain, from: Hex, hexes: Hex[]): number | null {
+  let hours = 0, cur = from;
+  for (const h of hexes) {
+    const t = terrainAt(h);
+    if (hexDistance(cur, h) !== 1 || t === "water") return null;
+    hours += TRAVEL_HOURS[t];
+    cur = h;
+  }
+  return hours;
+}
+
+class MinHeap<T> {
+  private items: Array<{ v: T; p: number }> = [];
+  get size() { return this.items.length; }
+  push(v: T, p: number) {
+    const a = this.items;
+    a.push({ v, p });
+    for (let i = a.length - 1; i > 0;) {
+      const up = (i - 1) >> 1;
+      if (a[up]!.p <= a[i]!.p) break;
+      [a[up], a[i]] = [a[i]!, a[up]!];
+      i = up;
+    }
+  }
+  pop(): T | undefined {
+    const a = this.items;
+    const top = a[0];
+    const last = a.pop();
+    if (a.length && last) {
+      a[0] = last;
+      for (let i = 0; ;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < a.length && a[l]!.p < a[m]!.p) m = l;
+        if (r < a.length && a[r]!.p < a[m]!.p) m = r;
+        if (m === i) break;
+        [a[m], a[i]] = [a[i]!, a[m]!];
+        i = m;
+      }
+    }
+    return top?.v;
+  }
+}
+
+// ── Regions and visibility ───────────────────────────────────────────────────
+
+/** Max hexes from a region's centre it can claim — beyond every region is uncharted wilds. */
+export const REGION_RADIUS = 20;
+
+/** Clipped Voronoi: the nearest region centre within REGION_RADIUS, or null. */
+export function regionAt(state: WorldMapState, h: Hex): string | null {
+  let best: string | null = null, bestD = REGION_RADIUS + 1;
+  for (const [slug, l] of Object.entries(state.locations)) {
+    if (l.kind !== "region") continue;
+    const d = hexDistance(l.hex, h);
+    if (d < bestD) { best = slug; bestD = d; }
+  }
+  return best;
+}
+
+/** Slugs of not-yet-revealed locations on or next to a hex — what the party lights by standing there. */
+export function unrevealedAround(state: WorldMapState, h: Hex): string[] {
+  return Object.entries(state.locations)
+    .filter(([, l]) => !l.revealed && hexDistance(l.hex, h) <= 1)
+    .map(([slug]) => slug);
+}
+
+export const isVisibleLocation = (l: MapLocation): boolean => l.revealed || l.known;
+
+/** What a player's browser gets: terrain inputs for the whole map, but only the locations they can
+ * see — hidden places never leave the server, only their anonymous terrain anchor does. */
+export interface PlayerWorldMap {
+  seed: string;
+  anchors: TerrainAnchor[];
+  roads: string[];
+  locations: Record<string, MapLocation>;
+  groupHexes: WorldMapState["groupHexes"];
+}
+
+export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
+  return {
+    seed: state.seed,
+    anchors: terrainAnchors(state),
+    roads: state.roads,
+    locations: Object.fromEntries(Object.entries(state.locations).filter(([, l]) => isVisibleLocation(l))),
+    groupHexes: state.groupHexes,
+  };
+}
+
+export interface PlaceRef { slug: string; name: string }
+
+/** A place's (or region's) panel on the world map — only what players may know. */
+export interface LocationDetail extends PlaceRef {
+  kind: LocationKind;
+  visited: boolean;
+  description: string;
+  /** What's happened here so far (the location's Session Notes). */
+  sessionNotes: string;
+  parent?: PlaceRef;
+  region?: PlaceRef;
+  children: Array<PlaceRef & { visited: boolean }>;
+  npcs: Array<PlaceRef & { role?: string }>;
+  quests: Array<Pick<Quest, "id" | "name" | "status" | "description">>;
+  notes: NotePayload[];
+}
+
+/** A route a player has drawn but not yet committed, shown to their whole group. Empty `hexes` clears it. */
+export interface RoutePreview { player: string; track: GroupColor; hexes: Hex[]; hours: number }

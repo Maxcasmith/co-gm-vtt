@@ -1,0 +1,120 @@
+/* ── World hex map (the canvas outside combat and dungeons) ───────────────── */
+
+.world-map {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: #6f8f4e; /* plains — the land runs on past the edge of the drawn hexes */
+}
+
+.world-map-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.world-map-canvas:active { cursor: grabbing; }
+.world-map-canvas:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+.world-map-route {
+  position: fixed;
+  bottom: 88px; /* above the "Double tap Space" hint */
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 160;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.world-map-route-text { display: flex; flex-direction: column; min-width: 0; margin-right: 4px; }
+.world-map-route-dest {
+  font-family: 'Cinzel', serif;
+  color: var(--platinum);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.world-map-route-meta { font-size: 0.85rem; color: var(--text); }
+
+.world-map-controls {
+  position: fixed;
+  bottom: 24px;
+  left: 16px;
+  z-index: 160;
+  display: flex;
+  gap: 6px;
+}
+
+/* ── Place panel ───────────────────────────────────────────────────────── */
+
+.place-panel {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 700;
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100dvh - 240px); /* clear of the chat widget below */
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: 'Crimson Pro', Georgia, serif;
+}
+.place-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 16px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.place-panel-title { margin: 0; font-family: 'Cinzel', serif; font-size: 1.2rem; color: var(--platinum); }
+.place-panel-kind { margin: 2px 0 0; font-size: 0.85rem; color: var(--gold); }
+.place-panel-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+}
+.place-panel-body section { width: 100%; }
+.place-panel-trail { display: flex; flex-wrap: wrap; gap: 4px; }
+.place-panel-heading {
+  margin: 0 0 6px;
+  font-family: 'Cinzel', serif;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.place-panel-text { margin: 0; line-height: 1.45; white-space: pre-line; }
+.place-panel-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.place-panel-muted { color: var(--silver); font-size: 0.9rem; }
+.place-panel-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
+.place-panel-input {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 6px 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font: inherit;
+}
+
+/* Secondary buttons default to --text-muted, too dark to read over the map or in the panel. */
+.place-panel .btn--secondary { --btn-color: var(--silver); }
+.world-map-controls .btn--secondary,
+.world-map-route .btn--secondary { --btn-color: var(--text); background: var(--surface); }
+.place-panel-list .btn--ghost { text-align: left; font-size: 0.95rem; letter-spacing: normal; text-transform: none; font-family: 'Crimson Pro', Georgia, serif; }
+.place-panel-quest { margin: 2px 0 0; }

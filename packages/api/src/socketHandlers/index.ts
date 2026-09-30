@@ -12,6 +12,7 @@ import { registerRestHandlers } from './rest.ts';
 import { registerGoalHandlers } from './goals.ts';
 import { registerGroupHandlers } from './groups.ts';
 import { registerLevelUpHandlers } from './levelUp.ts';
+import { registerWorldMapHandlers } from './worldMap.ts';
 import type { JoinContext } from './context.ts';
 
 /** What a game socket must present in its handshake (`io(url, { auth })`) — issued by POST /party/auth or creation. */
@@ -45,6 +46,7 @@ export function registerSocketHandlers(): void {
     registerGoalHandlers(ctx);
     registerGroupHandlers(ctx);
     registerLevelUpHandlers(ctx);
+    registerWorldMapHandlers(ctx);
     registerDisconnectHandler(ctx);
   });
 }

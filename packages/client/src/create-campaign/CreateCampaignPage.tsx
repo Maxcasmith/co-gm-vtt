@@ -349,6 +349,7 @@ export default function CreateCampaignPage() {
           onTagsChange={setTags}
           partySize={partySize}
           onPartySizeChange={setPartySize}
+          error={error}
         />
       )}
 

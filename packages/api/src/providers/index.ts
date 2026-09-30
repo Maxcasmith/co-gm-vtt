@@ -1,10 +1,10 @@
-import type { AppConfig, StoryProvider, ModelTier, ApiKeys, TextFeature, TextWorkflow } from 'shared';
+import type { AppConfig, StoryProvider, ModelTier, TextFeature, TextWorkflow, CustomProvider } from 'shared';
 import { claudeComplete, claudeStream, claudeValidateKey, claudeChat } from './claude.ts';
 import { openaiComplete, openaiStream, openaiValidateKey, openaiValidateImageKey, openaiChat } from './openai.ts';
 import { deepseekComplete, deepseekStream, deepseekValidateKey, deepseekChat } from './deepseek.ts';
 import { kimiComplete, kimiStream, kimiValidateKey, kimiChat } from './kimi.ts';
 import { qwenComplete, qwenStream, qwenValidateKey, qwenChat } from './qwen.ts';
-import { customComplete, customStream, customValidateKey, customChat } from './custom.ts';
+import { customComplete, customStream, customValidateKey, customChat, paramsBody } from './custom.ts';
 import { logError } from '../logger.ts';
 import { LLM_STUB, stubAdapter } from './stub.ts';
 
@@ -17,7 +17,7 @@ export interface StoryProviderAdapter {
   validateKey: () => Promise<boolean>;
 }
 
-const PROVIDER_KEY_MAP: Record<Exclude<StoryProvider, 'custom'>, keyof ApiKeys> = {
+const PROVIDER_KEY_MAP: Record<Exclude<StoryProvider, 'custom' | 'customProvider'>, keyof AppConfig['apiKeys']> = {
   claude: 'anthropic',
   openai: 'openai',
   deepseek: 'deepseek',
@@ -26,14 +26,29 @@ const PROVIDER_KEY_MAP: Record<Exclude<StoryProvider, 'custom'>, keyof ApiKeys> 
 };
 
 // "custom" carries its own key on the tier (self-hosted server, not a saved account key).
+// "customProvider" tiers go through resolveTier first, which turns them into "custom" ones.
 export function getTierApiKey(apiKeys: AppConfig['apiKeys'], tier: ModelTier): string {
   if (tier.provider === 'custom') return tier.apiKey ?? '';
+  if (tier.provider === 'customProvider') return '';
   return apiKeys[PROVIDER_KEY_MAP[tier.provider]] ?? '';
 }
 
-export function buildAdapter(tier: ModelTier, apiKey: string): StoryProviderAdapter {
+export interface ResolvedTier { tier: ModelTier; extra: Record<string, unknown> }
+
+/** A Custom Providers tier as the plain "custom" tier it stands for, plus its params as body
+ * fields; null if the provider was deleted. Any other tier passes through untouched. */
+export function resolveTier(tier: ModelTier, providers: CustomProvider[]): ResolvedTier | null {
+  if (tier.provider !== 'customProvider') return { tier, extra: {} };
+  const p = providers.find(c => c.id === tier.providerId);
+  if (p?.type !== 'text') return null;
+  const timeout = tier.timeoutSeconds ? { timeoutSeconds: tier.timeoutSeconds } : {};
+  return { tier: { provider: 'custom', model: tier.model, baseUrl: p.baseUrl, apiKey: p.apiKey, ...timeout }, extra: paramsBody(p.params) };
+}
+
+export function buildAdapter(tier: ModelTier, apiKey: string, extra: Record<string, unknown> = {}): StoryProviderAdapter {
   const { provider, model, effort, timeoutSeconds, baseUrl } = tier;
-  const adapters: Record<StoryProvider, StoryProviderAdapter> = {
+  if (provider === 'customProvider') throw new Error('customProvider tiers must go through resolveTier first');
+  const adapters: Record<Exclude<StoryProvider, 'customProvider'>, StoryProviderAdapter> = {
     claude: {
       complete: p => claudeComplete(p, apiKey, model, timeoutSeconds),
       stream: (p, cb) => claudeStream(p, apiKey, model, cb, timeoutSeconds),
@@ -65,9 +80,9 @@ export function buildAdapter(tier: ModelTier, apiKey: string): StoryProviderAdap
       validateKey: () => qwenValidateKey(apiKey),
     },
     custom: {
-      complete: p => customComplete(p, baseUrl ?? '', apiKey, model, timeoutSeconds),
-      stream: (p, cb) => customStream(p, baseUrl ?? '', apiKey, model, cb, timeoutSeconds),
-      chat: (sys, msgs) => customChat(sys, msgs, baseUrl ?? '', apiKey, model, timeoutSeconds),
+      complete: p => customComplete(p, baseUrl ?? '', apiKey, model, timeoutSeconds, extra),
+      stream: (p, cb) => customStream(p, baseUrl ?? '', apiKey, model, cb, timeoutSeconds, extra),
+      chat: (sys, msgs) => customChat(sys, msgs, baseUrl ?? '', apiKey, model, timeoutSeconds, extra),
       validateKey: () => customValidateKey(baseUrl ?? '', apiKey),
     },
   };
@@ -92,17 +107,25 @@ export async function retry<T>(fn: () => Promise<T>, context: string): Promise<T
 
 // Walks a fallback chain of models: each node gets MAX_ATTEMPTS retries before
 // moving to the next node. Throws the last error once the whole chain is exhausted.
-export function buildChainAdapter(chain: ModelTier[], apiKeys: ApiKeys): StoryProviderAdapter {
+export function buildChainAdapter(chain: ModelTier[], config: Pick<AppConfig, 'apiKeys' | 'customProviders'>): StoryProviderAdapter {
   async function withFallback<T>(label: string, call: (adapter: StoryProviderAdapter) => Promise<T>): Promise<T> {
     let lastErr: unknown = new Error('No models configured');
-    for (const tier of chain) {
-      const apiKey = getTierApiKey(apiKeys, tier);
-      if (!apiKey) {
+    for (const node of chain) {
+      const resolved = resolveTier(node, config.customProviders);
+      if (!resolved) {
+        lastErr = new Error(`Custom provider ${node.providerId ?? ''} no longer exists`);
+        logError(`providers/index:chain:${label}:${node.provider}/${node.model}`, lastErr);
+        continue;
+      }
+      const { tier, extra } = resolved;
+      const apiKey = getTierApiKey(config.apiKeys, tier);
+      // A custom provider's key is optional — local servers usually ignore Authorization.
+      if (!apiKey && node.provider !== 'customProvider') {
         lastErr = new Error(`No API key configured for ${tier.provider}`);
         logError(`providers/index:chain:${label}:${tier.provider}/${tier.model}`, lastErr);
         continue;
       }
-      const adapter = buildAdapter(tier, apiKey);
+      const adapter = buildAdapter(tier, apiKey, extra);
       try {
         return await retry(() => call(adapter), `providers/index:chain:${label}:${tier.provider}/${tier.model}`);
       } catch (err) {
@@ -117,11 +140,12 @@ export function buildChainAdapter(chain: ModelTier[], apiKeys: ApiKeys): StoryPr
     stream: (p, cb) => withFallback('stream', a => a.stream(p, cb)),
     chat: (sys, msgs) => withFallback('chat', a => a.chat(sys, msgs)),
     validateKey: async () => {
-      const first = chain[0];
-      if (!first) return false;
-      const apiKey = getTierApiKey(apiKeys, first);
-      if (!apiKey) return false;
-      return buildAdapter(first, apiKey).validateKey();
+      const node = chain[0];
+      const first = node && resolveTier(node, config.customProviders);
+      if (!node || !first) return false;
+      const apiKey = getTierApiKey(config.apiKeys, first.tier);
+      if (!apiKey && node.provider !== 'customProvider') return false;
+      return buildAdapter(first.tier, apiKey, first.extra).validateKey();
     },
   };
 }
@@ -141,7 +165,7 @@ export function getFeatureProvider(config: AppConfig, feature: TextFeature): Sto
   if (LLM_STUB) return stubAdapter;
   const workflow = getWorkflowForFeature(config, feature);
   if (!workflow) throw new Error(`No enabled workflow configured for "${feature}"`);
-  return buildChainAdapter(workflow.models, config.apiKeys);
+  return buildChainAdapter(workflow.models, config);
 }
 
 /** `feature`'s own model when a workflow has it ticked, otherwise `fallback`. For features split out

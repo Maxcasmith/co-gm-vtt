@@ -9,19 +9,22 @@ interface Props {
   password: string;
   onClose: () => void;
   onPasswordChanged: (password: string) => void;
+  onOpenCustomProviders: () => void;
 }
 
 const DEFAULT_CONFIG: AppConfig = {
   workflows: [],
+  customProviders: [],
   apiKeys: { openai: '', anthropic: '', deepseek: '', kimi: '', qwen: '' },
-  image: { generateWorldMap: false, generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
+  image: { generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
   adminPassword: '',
   dmBatchWindowSeconds: 2,
+  devSkipSessionProcessing: false,
 };
 
 const API = `http://${window.location.hostname}:3001`;
 
-export default function SettingsSidebar({ open, password, onClose, onPasswordChanged }: Props) {
+export default function SettingsSidebar({ open, password, onClose, onPasswordChanged, onOpenCustomProviders }: Props) {
   const [config, setConfig] = useState<AppConfig>(DEFAULT_CONFIG);
   const [saved, setSaved] = useState<AppConfig>(DEFAULT_CONFIG);
   const [imageStatus, setImageStatus] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
@@ -29,7 +32,10 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
   const [applyError, setApplyError] = useState('');
   const discardRef = useRef<HTMLDialogElement>(null);
   // SaaS keys come from server env (packages/api/env-example); only desktop edits them here.
-  const keysFromEnv = useAppMeta().platform === 'web';
+  const { platform, srdOnly } = useAppMeta();
+  const keysFromEnv = platform === 'web';
+  // srdOnly is false exactly when the API runs with NODE_ENV=development.
+  const isDevApi = !srdOnly;
 
   useEffect(() => {
     if (!open) return;
@@ -51,6 +57,12 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
     discardRef.current?.close();
     setConfig(saved);
     onClose();
+  }
+
+  function openCustomProviders() {
+    if (isDirty && !window.confirm('Discard unsaved settings?')) return;
+    setConfig(saved);
+    onOpenCustomProviders();
   }
 
   async function handleApply() {
@@ -175,6 +187,11 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
             <h3 className="settings-section-title">AI Workflows</h3>
             <p className="settings-section-note">Configure named workflows, each with its own model chain, and assign which AI features each one handles.</p>
             <Button variant="outline" color="secondary" onClick={() => setWorkflowsModalOpen(true)}>Configure AI Workflows</Button>
+            {/* Local LAN servers only — the SaaS build never offers them. */}
+            {!keysFromEnv && (<>
+              <p className="settings-section-note">Add your own OpenAI-compatible LLM or TTS server, then pick it in a workflow.</p>
+              <Button variant="outline" color="secondary" onClick={openCustomProviders}>Custom Providers</Button>
+            </>)}
           </section>
 
           <div className="settings-divider" />
@@ -204,24 +221,6 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
 
           <section className="settings-section">
             <h3 className="settings-section-title">Image Generation</h3>
-            <div className="settings-toggle-row">
-              <div className="settings-toggle-text">
-                <span className="settings-toggle-label">Generate world map for campaigns</span>
-                <span className="settings-toggle-desc">
-                  {config.image.generateWorldMap
-                    ? 'A world map will be generated after campaign creation and used as the canvas background outside of combat.'
-                    : 'No world map will be generated. The canvas will be blank outside of combat.'}
-                </span>
-              </div>
-              <Button
-                variant="ghost"
-                className={`settings-toggle ${config.image.generateWorldMap ? 'settings-toggle--on' : ''}`}
-                onClick={() => setConfig(c => ({ ...c, image: { ...c.image, generateWorldMap: !c.image.generateWorldMap } }))}
-                aria-pressed={config.image.generateWorldMap}
-              >
-                <span className="settings-toggle-thumb" />
-              </Button>
-            </div>
             <div className="settings-toggle-row">
               <div className="settings-toggle-text">
                 <span className="settings-toggle-label">Generate custom tilesets for dungeon themes</span>
@@ -305,6 +304,32 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
               )}
             </div>
           </section>
+
+          {isDevApi && (<>
+            <div className="settings-divider" />
+
+            <section className="settings-section">
+              <h3 className="settings-section-title">Development</h3>
+              <div className="settings-toggle-row">
+                <div className="settings-toggle-text">
+                  <span className="settings-toggle-label">Skip session-end processing</span>
+                  <span className="settings-toggle-desc">
+                    {config.devSkipSessionProcessing
+                      ? 'Ending a session only archives the chat log — no entity notes, relationships, session notes, act checks or goal review.'
+                      : 'Ending a session runs the full notes pass (entity notes, relationships, session notes, act checks, goal review).'}
+                  </span>
+                </div>
+                <Button
+                  variant="ghost"
+                  className={`settings-toggle ${config.devSkipSessionProcessing ? 'settings-toggle--on' : ''}`}
+                  onClick={() => setConfig(c => ({ ...c, devSkipSessionProcessing: !c.devSkipSessionProcessing }))}
+                  aria-pressed={config.devSkipSessionProcessing}
+                >
+                  <span className="settings-toggle-thumb" />
+                </Button>
+              </div>
+            </section>
+          </>)}
         </div>
 
         <div className={`settings-footer${applyError ? ' modal-actions--split' : ''}`}>
@@ -328,6 +353,7 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
       <ConfigureAiWorkflowsModal
         open={workflowsModalOpen}
         workflows={config.workflows}
+        customProviders={config.customProviders}
         hasOpenAIKey={!!saved.apiKeys.openai}
         adminPassword={password}
         onCancel={() => setWorkflowsModalOpen(false)}

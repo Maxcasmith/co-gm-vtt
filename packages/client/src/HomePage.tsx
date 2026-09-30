@@ -40,7 +40,6 @@ export default function HomePage() {
   const { platform } = useAppMeta();
   const [games, setGames] = useState<Game[] | null>(null);
   const [sessions] = useState(allLogins);
-  const [coverErrors, setCoverErrors] = useState<Set<string>>(new Set());
 
   function fetchCampaigns() {
     fetch(`${API}/api/campaigns`)
@@ -89,18 +88,9 @@ export default function HomePage() {
             {games.map(game => (
               <li key={game.id} className="game-card">
                 <a className="game-card-link" href={`/${game.id}/lobby`}>
-                  {coverErrors.has(game.id) ? (
-                    <div className={`game-card-cover game-card-cover--fallback ${coverGradientClass(game.id)}`}>
-                      {game.name[0]?.toUpperCase()}
-                    </div>
-                  ) : (
-                    <img
-                      className="game-card-cover"
-                      src={`${API}/api/campaigns/${game.id}/world-map`}
-                      alt=""
-                      onError={() => setCoverErrors(prev => new Set(prev).add(game.id))}
-                    />
-                  )}
+                  <div className={`game-card-cover game-card-cover--fallback ${coverGradientClass(game.id)}`}>
+                    {game.name[0]?.toUpperCase()}
+                  </div>
                   <div className="game-card-body">
                     <div className="game-card-header">
                       <span className="game-name">{game.name}</span>

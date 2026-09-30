@@ -1,0 +1,86 @@
+// Standalone check for the world hex map — no test framework in this repo, so this is the one
+// runnable check: `tsx src/worldMap.selfcheck.ts` from packages/shared. Asserts: terrain is
+// deterministic per seed, no water ever lands on a location, coast locations get water beside
+// them, routing costs follow TRAVEL_HOURS and never cross water, regions are clipped Voronoi, and
+// pixel <-> hex round-trips.
+import {
+  createTerrain, findRoute, routeHours, regionAt, unrevealedAround, hexNeighbours, hexToPixel, pixelToHex,
+  hexKey, hexDistance, TRAVEL_HOURS, type Hex, type Terrain, type WorldMapState, terrainAnchors,
+} from './worldMap.ts';
+
+// shared has no node types, so no node:assert — same plain-throw style as dungeon.findPath.selfcheck.ts.
+function check(ok: unknown, msg: string): void { if (!ok) throw new Error(msg); }
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+const state: WorldMapState = {
+  seed: 'selfcheck-seed',
+  locations: {
+    'north-reach': { name: 'North Reach', hex: { q: 0, r: -10 }, kind: 'region', known: true, revealed: true, aliases: [] },
+    'south-fens': { name: 'South Fens', hex: { q: 0, r: 10 }, kind: 'region', known: true, revealed: true, aliases: [] },
+    'saundersfoot': { name: 'Saundersfoot', hex: { q: 3, r: 2 }, kind: 'settlement', parent: 'south-fens', known: false, water: 'coast', revealed: false, aliases: [] },
+    'peak-hold': { name: 'Peak Hold', hex: { q: -4, r: -8 }, kind: 'settlement', parent: 'north-reach', known: true, terrain: 'mountain', revealed: true, aliases: [] },
+  },
+  groupHexes: { blue: { q: 0, r: 0 } },
+  roads: [],
+};
+const input = { seed: state.seed, anchors: terrainAnchors(state), roads: state.roads };
+const terrainAt = createTerrain(input);
+
+// Deterministic: a second terrain built from the same input agrees everywhere.
+const again = createTerrain(input);
+const area: Hex[] = [];
+for (let q = -60; q <= 60; q++) for (let r = -60; r <= 60; r++) area.push({ q, r });
+check(area.every(h => terrainAt(h) === again(h)), 'same seed, same map');
+const other = createTerrain({ ...input, seed: 'another-seed' });
+check(area.some(h => terrainAt(h) !== other(h)), 'a different seed gives a different map');
+
+// Variety: a 121x121 area isn't all one terrain, and has some background water.
+const counts = new Map<Terrain, number>();
+for (const h of area) counts.set(terrainAt(h), (counts.get(terrainAt(h)) ?? 0) + 1);
+check(counts.size >= 4, `expected varied terrain, got ${[...counts.keys()].join(',')}`);
+check((counts.get('water') ?? 0) > 0, 'some water exists');
+
+// Locations are never water; forced terrain is honoured; a coast location has water next to it.
+const places = Object.values(state.locations).filter(l => l.kind !== 'region'); // regions are areas — their heart may be sea
+for (const l of places) check(terrainAt(l.hex) !== 'water', `${l.name} is not drowned`);
+check(terrainAt(state.locations['peak-hold']!.hex) === 'mountain', 'forced terrain is honoured');
+for (const l of places.filter(l => !l.water)) {
+  check(hexNeighbours(l.hex).every(h => terrainAt(h) !== 'water'), `${l.name} is not cut off by water`);
+}
+const nearCoast = area.filter(h => Math.abs(h.q - 3) + Math.abs(h.r - 2) <= 6);
+check(nearCoast.some(h => terrainAt(h) === 'water'), 'coast location has water nearby');
+
+// Roads override terrain and cost 1h.
+const roaded = createTerrain({ ...input, roads: [hexKey({ q: 1, r: 0 })] });
+check(roaded({ q: 1, r: 0 }) === 'road', 'road hexes read as road');
+check(routeHours(roaded, { q: 0, r: 0 }, [{ q: 1, r: 0 }]) === TRAVEL_HOURS.road, 'a road hex costs 1h');
+
+// Routing: result is a connected land path whose hours match routeHours, and never beats straight-line road cost.
+const from = { q: 0, r: 0 };
+const to = area.find(h => hexDistance(h, from) === 8 && terrainAt(h) !== 'water')!;
+const route = findRoute(terrainAt, from, to);
+if (!route) throw new Error('route found');
+check(same(route.hexes.at(-1), to), 'route ends at the target');
+check(route.hexes.every(h => terrainAt(h) !== 'water'), 'route avoids water');
+check(routeHours(terrainAt, from, route.hexes) === route.hours, 'route cost matches routeHours');
+check(route.hours >= route.hexes.length, 'at least 1h per hex');
+check(routeHours(terrainAt, from, [{ q: 2, r: 0 }]) === null, 'a non-adjacent step is rejected');
+const water = area.find(h => terrainAt(h) === 'water')!;
+check(findRoute(terrainAt, from, water) === null, 'water is never a destination');
+
+// Clipped Voronoi regions.
+check(regionAt(state, { q: 0, r: -12 }) === 'north-reach', 'nearest region claims the hex');
+check(regionAt(state, { q: 1, r: 9 }) === 'south-fens', 'nearest region claims the hex');
+check(regionAt(state, { q: 200, r: 0 }) === null, 'far away is uncharted');
+
+// Standing next to Saundersfoot lights it; standing far away doesn't.
+check(same(unrevealedAround(state, hexNeighbours({ q: 3, r: 2 })[0]!), ['saundersfoot']), 'adjacent hex lights Saundersfoot');
+check(same(unrevealedAround(state, { q: 0, r: 0 }), []), 'distant hex lights nothing');
+
+// Pixel <-> hex round-trip.
+for (const h of [{ q: 0, r: 0 }, { q: 5, r: -3 }, { q: -7, r: 11 }]) {
+  const p = hexToPixel(h, 20);
+  check(same(pixelToHex(p.x, p.y, 20), h), `pixel round-trip for ${hexKey(h)}`);
+}
+
+console.log('worldMap selfcheck passed', Object.fromEntries(counts));

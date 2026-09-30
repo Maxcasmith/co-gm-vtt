@@ -1,7 +1,7 @@
 import type { Character } from 'shared';
 import { characterClasses, hasOriginFeat, trackOf, characterDamageResistances } from 'shared';
 import { endBrokenGrapples } from './grapple.ts';
-import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules } from '../../storage.ts';
+import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
 import { evaluateNemesisCandidates } from '../../session-processor/imagePrompts.ts';
 import { toClientDungeon, chainClosure, broadcastDungeon } from '../../dungeon/index.ts';
@@ -158,6 +158,8 @@ export async function evaluateNemesisAfterCombat(cid: string, encounter: Encount
     );
 
     const startedAt = encounter.startedAt;
+    // Dungeon crawls are self-contained, one or two sessions — no later arc for a recurring enemy to return in.
+    if ((await getWorldMeta(cid))?.type === 'dungeon-crawl') return;
     const fullLog = await readChatLog(cid);
     const transcript = fullLog.filter(m => m.timestamp >= startedAt);
     if (!transcript.length) return;

@@ -1,4 +1,5 @@
-export type StoryProvider = "claude" | "openai" | "deepseek" | "kimi" | "qwen" | "custom";
+/** "customProvider" = a provider from the Custom Providers page, looked up by `ModelTier.providerId`. */
+export type StoryProvider = "claude" | "openai" | "deepseek" | "kimi" | "qwen" | "custom" | "customProvider";
 
 export type ReasoningEffort = "low" | "medium" | "high" | "maximum";
 
@@ -11,7 +12,43 @@ export interface ModelTier {
   baseUrl?: string;
   /** provider: "custom" only — sent as `Authorization: Bearer <apiKey>`. */
   apiKey?: string;
+  /** provider: "customProvider" only — the CustomTextProvider id; `model` is one of its `models`. */
+  providerId?: string;
 }
+
+/** An extra key/value merged into a custom provider's request body. Values are typed as text and
+ * sent JSON-coerced ("0.7" → 0.7, "true" → true), anything unparseable stays a string. */
+export interface CustomParam {
+  key: string;
+  value: string;
+}
+
+/** An OpenAI-compatible server (local LLM etc.): POST `baseUrl + /chat/completions`. */
+export interface CustomTextProvider {
+  id: string;
+  name: string;
+  type: "text";
+  baseUrl: string;
+  apiKey: string;
+  models: string[];
+  params: CustomParam[];
+}
+
+/** A TTS server: POST `host + endpoint` with `{ ...params, [textAttribute]: line, [voiceAttribute]: voice }`. */
+export interface CustomAudioProvider {
+  id: string;
+  name: string;
+  type: "audio";
+  host: string;
+  endpoint: string;
+  textAttribute: string;
+  voiceAttribute: string;
+  voices: string[];
+  params: CustomParam[];
+}
+
+/** Saved to a local file on the API machine only — never config.json, a DB or S3. */
+export type CustomProvider = CustomTextProvider | CustomAudioProvider;
 
 export type TextFeature =
   | "campaignConcepts" | "dungeonPremise" | "dungeonScenarioSynopsis" | "backstoryGeneration" | "backstoryCheck" | "characterConceptSuggestion" | "worldLoreSync" | "storyboardCaptions"
@@ -42,7 +79,8 @@ export interface CustomVoice {
 export type VoiceTier =
   | { provider: "openai"; model: "gpt-4o-mini-tts"; voice: string }
   | { provider: "browser" }
-  | CustomVoice;
+  | CustomVoice
+  | { provider: "customProvider"; providerId: string; voice: string };
 
 interface WorkflowBase {
   id: string;
@@ -66,7 +104,6 @@ export interface AudioWorkflow extends WorkflowBase {
 export type AiWorkflow = TextWorkflow | AudioWorkflow;
 
 export interface ImageConfig {
-  generateWorldMap: boolean;
   generateTilesets: boolean;
   generateStoryboard: boolean;
   generateBestiaryPortraits: boolean;
@@ -83,9 +120,13 @@ export interface ApiKeys {
 
 export interface AppConfig {
   workflows: AiWorkflow[];
+  /** Merged in from the local custom-providers file on read, stripped on save. API keys are blanked in GET /api/config. */
+  customProviders: CustomProvider[];
   apiKeys: ApiKeys;
   image: ImageConfig;
   adminPassword: string;
   /** How long the DM waits for more player messages on the same track before replying, so near-simultaneous posts get one response. 0 = reply immediately. */
   dmBatchWindowSeconds: number;
+  /** Development only: session end archives the chat log but skips every LLM pass (entity notes, acts, story tags, session notes, goal review). The API ignores it outside NODE_ENV=development. */
+  devSkipSessionProcessing: boolean;
 }

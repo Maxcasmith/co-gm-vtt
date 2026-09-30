@@ -10,7 +10,7 @@ import AdminLayout, { type AdminTab } from './AdminLayout.tsx';
 import LicenseGate from './LicenseGate.tsx';
 import { AppMetaProvider } from './AppMetaContext.tsx';
 
-const ADMIN_TABS: AdminTab[] = ['campaigns', 'modules', 'tiles', 'props', 'icons', 'items', 'bestiary', 'storyboard', 'plot-hooks'];
+const ADMIN_TABS: AdminTab[] = ['campaigns', 'modules', 'tiles', 'props', 'icons', 'items', 'bestiary', 'storyboard', 'plot-hooks', 'custom-providers'];
 
 export default function App() {
   const parts = window.location.pathname.split('/').filter(Boolean);

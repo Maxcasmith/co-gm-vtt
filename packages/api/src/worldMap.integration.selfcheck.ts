@@ -1,0 +1,243 @@
+// End-to-end check for world-map travel over real sockets against a real in-process server, with
+// no LLM (LLM_STUB — see providers/stub.ts). No test framework in this repo, so this is the one
+// runnable check:
+//   LLM_STUB=1 npx tsx src/worldMap.integration.selfcheck.ts   (from packages/api)
+// Writes a throwaway campaign (never a real one) and deletes it afterwards, pass or fail.
+//
+// Covers: players only ever receive visible locations, travel is refused outside a session and
+// for a broken route, a split group travels alone (the other group's hex doesn't move), the shared
+// clock moves by the route's hours, the traveller's own chat line is posted, route previews reach
+// only the traveller's group, and you can't join a group standing on another hex.
+import assert from 'node:assert';
+import type { AddressInfo } from 'node:net';
+import { io as connect, type Socket } from 'socket.io-client';
+import type { Character, LocationDetail, PlayerWorldMap, RoutePreview } from 'shared';
+import { findRoute } from 'shared';
+import { LLM_STUB } from './providers/stub.ts';
+import { deleteCampaign, writeCharacter, updateCharacter, writeWorldMap, writeManifest, emptyManifest, readWorldMap, readManifest, readEntity, listEntitySlugs, writeEntity, writeQuests } from './storage.ts';
+import { applyEffects } from './effects.ts';
+import { processVdmResponse } from './tag-processor.ts';
+import { httpServer, activeSessions } from './state.ts';
+import { registerSocketHandlers } from './socketHandlers/index.ts';
+import { issueToken } from './characterAuth.ts';
+import { buildWorldMap, terrainFor, trackHex } from './worldMap.ts';
+import { getPartyGroups } from './partyGroups.ts';
+
+if (!LLM_STUB) throw new Error('run with LLM_STUB=1 — this check must never call a real model');
+
+const SLUG = '__selfcheck-world-map__';
+const NAMES = ['Aria', 'Bex'] as const;
+type Name = (typeof NAMES)[number];
+const idOf = (n: string) => `fixture-${n.toLowerCase()}`;
+const START_SECS = 50400;
+
+function character(name: string): Character {
+  return {
+    id: idOf(name), campaignId: SLUG, name, species: 'Human', background: 'Soldier', class: 'Fighter', level: 3,
+    stats: { str: 14, dex: 12, con: 14, int: 10, wis: 10, cha: 10 }, skillProficiencies: [],
+    password: 'x', portraitPath: '', tokenPath: '', createdAt: new Date().toISOString(),
+    currentHp: 30, maxHp: 30, xp: 0, inventory: [],
+  } as unknown as Character;
+}
+
+const map = buildWorldMap('integration-seed', {
+  regions: [
+    { name: 'The Pembroke Coast', hex: { q: 0, r: 0 }, keyLocations: [
+      { name: 'Saundersfoot', kind: 'settlement', hex: { q: 0, r: 0 }, water: 'coast' },
+      { name: 'Tenby', kind: 'settlement', hex: { q: 5, r: -2 }, known: true },
+    ] },
+    { name: 'Preseli Hills', hex: { q: -2, r: -20 }, known: false, keyLocations: [{ name: 'Crymych', kind: 'settlement', hex: { q: -1, r: -24 } }] },
+  ],
+  startingLocation: { name: 'The Hope and Anchor', within: 'Saundersfoot' },
+}, START_SECS);
+
+type Received = { ev: string; args: unknown[] };
+const inbox: Record<Name, Received[]> = { Aria: [], Bex: [] };
+const sockets = {} as Record<Name, Socket>;
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+async function waitFor(what: string, pred: () => boolean, ms = 8000): Promise<void> {
+  const until = Date.now() + ms;
+  while (!pred()) {
+    if (Date.now() > until) throw new Error(`timed out waiting for: ${what}`);
+    await sleep(50);
+  }
+}
+const got = (n: Name, ev: string, match: (a: unknown[]) => boolean = () => true) => inbox[n].some(r => r.ev === ev && match(r.args));
+const last = <T>(n: Name, ev: string) => inbox[n].filter(r => r.ev === ev).at(-1)?.args[0] as T | undefined;
+const clear = () => { for (const n of NAMES) inbox[n].length = 0; };
+
+const results: { name: string; ok: boolean }[] = [];
+async function check(name: string, fn: () => Promise<void>): Promise<void> {
+  try { await fn(); results.push({ name, ok: true }); console.info(`  ✔ ${name}`); }
+  catch (err) { results.push({ name, ok: false }); console.info(`  ✘ ${name}\n      ${(err as Error).message}`); }
+}
+
+async function main(): Promise<void> {
+  if (process.env.VERBOSE !== '1') console.log = () => {};
+  await deleteCampaign(SLUG);
+  for (const n of NAMES) await writeCharacter(SLUG, idOf(n), character(n));
+  await writeWorldMap(SLUG, map);
+  await writeManifest(SLUG, { ...emptyManifest(), worldTimeSecs: START_SECS, currentLocation: 'the-hope-and-anchor' });
+
+  registerSocketHandlers();
+  await new Promise<void>(r => httpServer.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}`;
+  for (const n of NAMES) {
+    const { token, fields } = issueToken({}, 'x');
+    await updateCharacter(SLUG, idOf(n), c => ({ ...c, ...fields }));
+    const s = connect(url, { transports: ['websocket'], forceNew: true, auth: { campaignId: SLUG, characterId: idOf(n), token } });
+    s.onAny((ev: string, ...args: unknown[]) => inbox[n].push({ ev, args }));
+    await new Promise<void>(r => s.on('connect', () => r()));
+    sockets[n] = s;
+  }
+
+  const route = findRoute(terrainFor(map), trackHex(map, 'blue'), map.locations['tenby']!.hex)!;
+
+  await check('on join, players get the map with hidden places stripped', async () => {
+    await waitFor('map:state on join', () => NAMES.every(n => got(n, 'map:state')));
+    const m = last<PlayerWorldMap>('Aria', 'map:state')!;
+    assert.ok(m.locations['tenby'], 'known place sent');
+    assert.ok(m.locations['saundersfoot'], 'start sent');
+    assert.ok(!m.locations['crymych'], 'hidden place never sent');
+    assert.ok(!m.locations['preseli-hills'], 'hidden region never sent');
+    assert.ok(m.anchors.some(a => a.hex.q === -1 && a.hex.r === -24), 'but its terrain anchor is, so terrain matches');
+  });
+
+  await check('travel is refused outside a running session', async () => {
+    clear();
+    sockets.Aria.emit('map:travel', { hexes: route.hexes });
+    await waitFor('blocked', () => got('Aria', 'combat:attack:blocked'));
+    assert.deepStrictEqual((await readWorldMap(SLUG))!.groupHexes.blue, map.groupHexes.blue);
+  });
+
+  activeSessions.set(SLUG, 'fixture-session');
+
+  await check('a broken route is refused and changes nothing', async () => {
+    clear();
+    sockets.Aria.emit('map:travel', { hexes: [{ q: 30, r: 30 }] });
+    await waitFor('blocked', () => got('Aria', 'combat:attack:blocked'));
+    assert.strictEqual((await readManifest(SLUG))!.worldTimeSecs, START_SECS);
+  });
+
+  await check('Aria splits off to red', async () => {
+    sockets.Aria.emit('groups:move', { track: 'red' });
+    await waitFor('Aria on red', () => got('Bex', 'groups:update', a => (a[0] as { members: Record<string, string> }).members['Aria'] === 'red'));
+  });
+
+  await check('a route preview reaches only the sender\'s group, with server-checked hours', async () => {
+    clear();
+    sockets.Aria.emit('map:route:preview', { hexes: route.hexes });
+    await waitFor('Aria sees her preview', () => got('Aria', 'map:route:preview'));
+    const p = last<RoutePreview>('Aria', 'map:route:preview')!;
+    assert.strictEqual(p.hours, route.hours);
+    assert.strictEqual(p.track, 'red');
+    await sleep(300);
+    assert.ok(!got('Bex', 'map:route:preview'), 'Bex is on another track');
+  });
+
+  await check('red travels to Tenby: clock moves by the route hours, blue stays put, Aria\'s line is posted', async () => {
+    clear();
+    sockets.Aria.emit('map:travel', { hexes: route.hexes });
+    await waitFor('map:state after travel', () => got('Bex', 'map:state'));
+    const m = last<PlayerWorldMap>('Bex', 'map:state')!;
+    assert.deepStrictEqual(m.groupHexes.red, map.locations['tenby']!.hex);
+    assert.deepStrictEqual(m.groupHexes.blue ?? map.groupHexes.blue, map.groupHexes.blue, 'blue did not move');
+    assert.strictEqual((await readManifest(SLUG))!.worldTimeSecs, START_SECS + route.hours * 3600);
+    await waitFor('clock:update', () => got('Bex', 'clock:update', a => (a[0] as { worldTimeSecs: number }).worldTimeSecs === START_SECS + route.hours * 3600));
+    await waitFor('travel line in chat', () => got('Aria', 'chat:message', a => (a[0] as { text: string; senderName: string }).senderName === 'Aria' && (a[0] as { text: string }).text.includes('at Tenby')));
+    assert.strictEqual((await getPartyGroups(SLUG)).scenes?.red?.currentLocation, 'tenby');
+    assert.ok((await readWorldMap(SLUG))!.locations['tenby']!.visitedAt === START_SECS + route.hours * 3600);
+  });
+
+  await check('RUMOR / TRAVEL tags parse out of DM text', async () => {
+    const { effects } = await processVdmResponse(
+      'The ferryman spits. "Caldey Priory lies two days south." [[RUMOR:Caldey Priory:two days south]] [[RUMOR:Manorbier]] You ride on. [[TRAVEL:Tenby]] [[CLOCK:60]]',
+      { complete: async () => '{}', stream: async () => {} } as never,
+    );
+    assert.deepStrictEqual(effects.filter(e => e.type === 'rumor' || e.type === 'travel'), [
+      { type: 'rumor', locationName: 'Caldey Priory', hint: 'two days south' },
+      { type: 'rumor', locationName: 'Manorbier' },
+      { type: 'travel', locationName: 'Tenby' },
+    ]);
+  });
+
+  await check('RUMOR lights a hidden place for everyone, and places + files a brand-new one', async () => {
+    clear();
+    await applyEffects(SLUG, [{ type: 'rumor', locationName: 'Crymych' }, { type: 'rumor', locationName: 'Caldey Priory', hint: 'two days south' }], ['Bex']);
+    await waitFor('map:state', () => got('Aria', 'map:state'));
+    const m = last<PlayerWorldMap>('Aria', 'map:state')!;
+    assert.ok(m.locations['crymych'], 'Crymych now sent to players');
+    assert.ok(m.locations['caldey-priory'], 'new place on the map');
+    assert.ok((await readEntity(SLUG, 'location', 'caldey-priory'))?.includes('two days south'), 'stub entity written');
+  });
+
+  await check('a variant name in a tag resolves to the existing place (no fork)', async () => {
+    await applyEffects(SLUG, [{ type: 'rumor', locationName: 'The Caldey Priory, on the island' }], ['Bex']);
+    const priories = (await listEntitySlugs(SLUG, 'location')).filter(s => s.includes('caldey'));
+    assert.deepStrictEqual(priories, ['caldey-priory']);
+  });
+
+  await check('TRAVEL moves only the narrated group, and SCENE_BUILD then places the new inn there', async () => {
+    clear();
+    await applyEffects(SLUG, [
+      { type: 'travel', locationName: 'Crymych' },
+      { type: 'scene_build', locationName: "The Drover's Arms", detail: 'Low beams, a peat fire.' },
+    ], ['Bex']);
+    const w = (await readWorldMap(SLUG))!;
+    assert.deepStrictEqual(w.groupHexes.blue, w.locations['crymych']!.hex, 'blue (Bex) moved');
+    assert.deepStrictEqual(w.groupHexes.red, w.locations['tenby']!.hex, 'red (Aria) stayed in Tenby');
+    assert.deepStrictEqual(w.locations['the-drover-s-arms']?.hex, w.locations['crymych']!.hex, 'inn placed at the group');
+    assert.strictEqual(w.locations['the-drover-s-arms']?.parent, 'crymych');
+  });
+
+  await check('a place\'s panel has its town, NPCs met, open quests and tagged notes — never DM notes or hidden places', async () => {
+    await writeEntity(SLUG, 'location', 'tenby', '# Tenby\n\nA walled harbour town.\n\n## Session Notes\nWe met the harbourmaster.\n\n## DM Notes\n- SECRET: the harbourmaster smuggles.\n');
+    await writeEntity(SLUG, 'npc', 'harbourmaster-rhys', '# Harbourmaster Rhys\n\n**Role:** Harbourmaster | **Race:** Human\n**Secret:** SECRET smuggler\n\n## Observed\n- Met at [[tenby]] quay.\n');
+    await writeEntity(SLUG, 'npc', 'unmet-bishop', '# The Bishop\n\n**Role:** Bishop\n\n## Observed\n');
+    await writeQuests(SLUG, [
+      { id: 'q1', name: 'Harbour dues', description: 'Pay or dodge.', status: 'open', log: [], addedAt: '2026-09-30', relatedLocation: 'tenby' },
+      { id: 'q2', name: 'Hidden hook', description: 'Not yet found.', status: 'undiscovered', log: [], addedAt: '2026-09-30', relatedLocation: 'tenby' },
+    ]);
+    sockets.Aria.emit('note:add', { text: 'Rhys owes us', authorName: 'Aria', locationSlug: 'tenby' });
+    sockets.Aria.emit('note:add', { text: 'General note', authorName: 'Aria' });
+    await waitFor('notes saved', () => got('Bex', 'note:added', a => (a[0] as { text: string }).text === 'General note'));
+    clear();
+    sockets.Bex.emit('map:location:get', { slug: 'tenby' });
+    await waitFor('map:location', () => got('Bex', 'map:location'));
+    const d = last<LocationDetail>('Bex', 'map:location')!;
+    assert.strictEqual(d.description, 'A walled harbour town.');
+    assert.strictEqual(d.sessionNotes, 'We met the harbourmaster.');
+    assert.ok(!JSON.stringify(d).includes('SECRET'), 'no DM notes or NPC secrets');
+    assert.deepStrictEqual(d.npcs, [{ slug: 'harbourmaster-rhys', name: 'Harbourmaster Rhys', role: 'Harbourmaster' }]);
+    assert.deepStrictEqual(d.quests.map(q => q.id), ['q1']);
+    assert.deepStrictEqual(d.notes.map(n => n.text), ['Rhys owes us']);
+    assert.strictEqual(d.region?.slug ?? d.parent?.slug, 'the-pembroke-coast');
+  });
+
+  await check('asking for a hidden place gets no answer', async () => {
+    const w = (await readWorldMap(SLUG))!;
+    w.locations['secret-cove'] = { name: 'Secret Cove', hex: { q: 9, r: 9 }, kind: 'site', known: false, revealed: false, aliases: [] };
+    await writeWorldMap(SLUG, w);
+    clear();
+    sockets.Bex.emit('map:location:get', { slug: 'secret-cove' });
+    await sleep(500);
+    assert.ok(!got('Bex', 'map:location'));
+  });
+
+  await check('Bex can\'t join red while red is on another hex', async () => {
+    clear();
+    sockets.Bex.emit('groups:move', { track: 'red' });
+    await sleep(500);
+    assert.ok(!got('Bex', 'groups:update'), 'Bex teleported into red');
+  });
+}
+
+main()
+  .catch(err => { console.info('fatal:', err); results.push({ name: 'fatal', ok: false }); })
+  .finally(async () => {
+    for (const s of Object.values(sockets)) s.disconnect();
+    await deleteCampaign(SLUG).catch(() => {});
+    const failed = results.filter(r => !r.ok);
+    console.info(`\n${results.length - failed.length}/${results.length} passed`);
+    process.exit(failed.length ? 1 : 0);
+  });

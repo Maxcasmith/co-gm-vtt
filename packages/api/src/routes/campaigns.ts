@@ -9,9 +9,10 @@ import {
   writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, isListed, writeCharacterImage, getCharacterStoryboard,
   getScenarioStoryboard,
   readCampaignFile, writeEntity,
-  listEntitySlugs, readEntity, saveDungeon, saveDungeonAscii, writeManifest, readManifest, emptyManifest, readQuests, writeQuests,
-  loadDungeons, deleteCampaign,
+  listEntitySlugs, saveDungeon, saveDungeonAscii, writeManifest, readManifest, emptyManifest, readQuests, writeQuests,
+  loadDungeons, deleteCampaign, resolveLocationSlug, writeWorldMap,
 } from '../storage.ts';
+import { buildWorldMap, type GenGeography } from '../worldMap.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { deleteUnusedResources, type ResourceCleanupRequest } from '../resourceUsage.ts';
 import { generateDungeon } from '../dungeon/index.ts';
@@ -27,8 +28,6 @@ import { generateDmBrief } from '../session-processor/index.ts';
 import { processPortrait } from '../utils/image.ts';
 import { gamePasswordMatches, hashPassword, issueToken, passwordMatches, publicCharacter, tokenMatches } from '../characterAuth.ts';
 import { getAdminPassword } from './admin.ts';
-import { buildWorldMapPrompt } from '../session-processor/imagePrompts.ts';
-import { generateTilesetAtlas } from '../providers/openai.ts';
 import path from 'path';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { logError } from '../logger.ts';
@@ -58,12 +57,6 @@ async function uniqueSlug(base: string): Promise<string> {
 
 campaignsRouter.get('/', async (_req, res) => {
   res.json(await listCampaigns());
-});
-
-campaignsRouter.get('/:id/world-map', async (req, res) => {
-  const data = await getMediaStore().get(path.join(CAMPAIGNS_DIR, req.params.id ?? '', 'world-map.jpg'));
-  if (!data) { res.status(404).json({ error: 'No world map' }); return; }
-  res.type('.jpg').send(data);
 });
 
 // Same delete as the admin panel's, but reachable from the game lobby, which has no admin
@@ -321,8 +314,9 @@ campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
     // name wins over whatever the world-generation step invented on its own.
     const campaignName = name || world.world?.name || concept.name;
     const genre = await genrePromise;
+    const worldId = randomUUID();
     await writeWorldMeta(slug, {
-      id: randomUUID(),
+      id: worldId,
       name: campaignName,
       campaignDir: slug,
       type,
@@ -330,34 +324,9 @@ campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
       genre,
     });
 
-    if (type === 'campaign' && config.image.generateWorldMap) {
-      const apiKey = config.apiKeys.openai;
-      if (apiKey) {
-        send({ type: 'progress', message: 'Generating world map...' });
-        try {
-          const worldMd = await readCampaignFile(slug, 'world.md') ?? '';
-          const locationSlugs = await listEntitySlugs(slug, 'location');
-          const locationContents = await Promise.all(locationSlugs.map(s => readEntity(slug, 'location', s)));
-          const locations = locationContents.filter(Boolean).map(c => {
-            // Written by writeVault as "# Name\n\n<description>\n\n## Scene Notes\n..." — split
-            // off the heading for the map's name field and everything up to Scene Notes as description.
-            const text = c!.trim();
-            const cutoff = text.indexOf('\n## ');
-            const body = (cutoff === -1 ? text : text.slice(0, cutoff)).trim();
-            const nameMatch = body.match(/^#\s*(.+)/);
-            return {
-              name: nameMatch?.[1]?.trim() || 'Unnamed Location',
-              description: body.replace(/^#.*\n?/, '').trim(),
-            };
-          });
-          const prompt = buildWorldMapPrompt(worldMd, locations, tags);
-          const buffer = await generateTilesetAtlas(prompt, apiKey, '1536x1024');
-          await getMediaStore().put(path.join(CAMPAIGNS_DIR, slug, 'world-map.jpg'), buffer);
-          console.log('[world-map] generated for:', slug);
-        } catch (err) {
-          logError('routes/campaigns:generate:worldMap', err);
-        }
-      }
+    if (type === 'campaign') {
+      const manifest = await readManifest(slug);
+      await writeWorldMap(slug, buildWorldMap(worldId, (world as { geography?: GenGeography }).geography, manifest?.worldTimeSecs ?? 43200));
     }
 
     send({ type: 'complete', id: slug, name: campaignName });
@@ -569,10 +538,13 @@ async function syncCharacterToWorldLore(slug: string, character: Character): Pro
       });
 
     const locationWrites = (extracted.locations ?? [])
-      .filter(l => l.name && !existingLocationSlugs.includes(toEntitySlug(l.name)))
-      .map(l => {
+      .filter(l => l.name)
+      .map(async l => {
+        const locationSlug = await resolveLocationSlug(slug, l.name);
+        if (existingLocationSlugs.includes(locationSlug)) return false;
         const content = `# ${l.name}\n\n${l.description ?? ''}\n\n## Scene Notes\n`;
-        return writeEntity(slug, 'location', toEntitySlug(l.name), content);
+        await writeEntity(slug, 'location', locationSlug, content);
+        return true;
       });
 
     const existingQuestIds = new Set(existingQuests.map(q => q.id));
@@ -581,13 +553,13 @@ async function syncCharacterToWorldLore(slug: string, character: Character): Pro
       .filter(q => q.id && !existingQuestIds.has(q.id))
       .map(q => ({ id: q.id, name: q.name, description: q.description, status: 'undiscovered', log: [], addedAt: today }));
 
-    await Promise.all([
+    const [locationsWritten] = await Promise.all([
+      Promise.all(locationWrites),
       ...npcWrites,
-      ...locationWrites,
       ...(newQuests.length ? [writeQuests(slug, [...existingQuests, ...newQuests])] : []),
     ]);
 
-    console.log(`[lore-sync] ${character.name}: +${npcWrites.length} npcs, +${locationWrites.length} locations, +${newQuests.length} quests`);
+    console.log(`[lore-sync] ${character.name}: +${npcWrites.length} npcs, +${locationsWritten.filter(Boolean).length} locations, +${newQuests.length} quests`);
   } catch (err) {
     logError('routes/campaigns:syncCharacterToWorldLore', err);
   }

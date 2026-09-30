@@ -137,6 +137,16 @@
   margin-bottom: 20px;
 }
 
+.custom-provider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.custom-provider-row .modal-input {
+  flex: 1;
+}
+
 .plot-hook-intro {
   margin-bottom: 14px;
 }

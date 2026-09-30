@@ -85,6 +85,12 @@ export type ChatAudience = 'all' | string[];
 
 /** null = the whole campaign: the party isn't split, the message is for everyone, or nobody in
  * `audience` could be traced to a track (logged — better to over-share than silently drop). */
+/** The one track a DM turn was about — the audience's own while split (audienceTracks), else the
+ * track the whole party is on. */
+export async function groupTrack(cid: string, tracks: GroupColor[] | null): Promise<GroupColor> {
+  return tracks?.[0] ?? trackOf(await getPartyGroups(cid), (await listCharacters(cid))[0]?.name ?? '');
+}
+
 export async function audienceTracks(cid: string, audience: ChatAudience): Promise<GroupColor[] | null> {
   const groups = await getPartyGroups(cid);
   if (audience === 'all' || !activeSplit(groups)) return null;

@@ -51,6 +51,31 @@ the sparse one instead. Worth a real fix (rename-in-place or merge-on-name-revea
 session processor) rather than a one-off note — flagged here so it's not re-discovered from
 scratch next time.
 
+**Partly fixed (2026-09-30):** every location write now goes through `storage.ts`
+`resolveLocationSlug` — case, a leading "the", and anything after a comma are ignored, so "The
+Sooted Swan, Spindle Row" lands in `sooted-swan`. The DM also gets a "Known places" name list.
+A genuinely new name for a known place (Widdershins Lane for the unnamed lane) still forks —
+that needs merge-on-reveal. Existing forks (vesper-hollow's three Swans) were not merged.
+
+### World hex map — how it works (2026-09-30)
+
+Campaign-type games only, created after this date (`map.json` in the campaign dir; older ones
+have none and show no map). Shared maths in `shared/src/worldMap.ts`, server in `api/src/worldMap.ts`
++ `socketHandlers/worldMap.ts`, client in `client/src/worldMap/`.
+- **Terrain is never stored** — derived from the seed, the placed locations' terrain/water hints,
+  and the stored road hexes, so server and client compute the same map. Regions don't shape terrain.
+- **Placement data lives in `map.json`, not the location .md** — session-end `resolveEntity`
+  rewrites the .md whole and would drop it.
+- **Visibility, intentional:** players see places that are `known` (famous), or lit — by standing
+  on/next to them, or a `[[RUMOR:...]]`. Lit never un-lights. Terrain is always visible; hidden
+  places are never sent to the browser (only an anonymous terrain anchor). The whole party shares
+  one map even while split.
+- **Travel:** hours per hex entered are fixed (road 1, plains/hills 2, forest/bog 4, mountain 8);
+  water is impassable. Map travel advances the shared clock and posts a "(Travel) ..." line as the
+  player so the DM narrates it — the DM is told that time is already on the clock.
+  `[[TRAVEL:Place]]` is for narration-driven moves and doesn't touch the clock.
+- **Split groups:** each track has its own hex; you can only switch to a track on your hex.
+
 ### Quest engagement doesn't reliably fire QUEST_ADD
 
 Player explicitly accepted a quest hook in dialogue ("I'll find Liora for you", took
@@ -316,3 +341,16 @@ Decided with Max; don't re-flag:
   ("the body of X"), sprung traps (not alarms) and the DM's `[[ROOM_DETAIL:Player|detail]]` add to the
   list (`narrateEvents.ts` `addRoomDetail`). Spawned creatures are left off on purpose: listing them
   would skip the sight check. If no `roomDescription` provider is set, the plain lines are posted.
+
+### Dungeon crawls skip session-end processing and nemeses — intentional (2026-09-30)
+
+Dungeon crawls are self-contained, one or two sessions. `session-processor/index.ts` `processSession`
+only archives the chat log for `type: 'dungeon-crawl'`. There is no triage, no entity/relationship/DM
+notes, no act check, no story tags, no `notes.json` session notes and no goal review. The crawl recap
+(`session.ts` `runRecap`) reads only the archived log and the dungeon, so nothing is lost.
+`combat/runtime/lifecycle.ts` `evaluateNemesisAfterCombat` also returns early for crawls. Don't
+re-flag "crawl has no entity notes / nemeses" as a bug.
+
+The Settings "Development" section (shown only when the API runs with `NODE_ENV=development`) has a
+separate `devSkipSessionProcessing` toggle. It gives any campaign type the same archive-only session
+end, to save tokens while testing. The API ignores it outside development. It does not affect nemeses.

@@ -1,6 +1,7 @@
 import type { CheckRequest, RollResult, RollBreakdown, EnemyStatBlock, TokenPosition, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, CombatVictory } from "./combat.ts";
 import type { Dungeon, DungeonEntity } from "./dungeon.ts";
 import type { Quest } from "./world.ts";
+import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
 import type { Weapon, Item } from "./items.ts";
 import type { Spell } from "./spells.ts";
 import type { Condition, ActiveCondition } from "./conditions.ts";
@@ -46,6 +47,8 @@ export interface NotePayload {
   /** Set when this note was pinned from the Adventure Log rather than typed directly — the
    * character who pinned it. `authorName` stays whoever originally wrote the pinned message. */
   pinnedBy?: string;
+  /** Written from a place's world-map panel — shown there as well as in the party notes. */
+  locationSlug?: string;
 }
 
 export interface BattleMap {
@@ -142,6 +145,12 @@ export interface ServerToClientEvents {
   "chat:typing": (payload: { name: string; typing: boolean }) => void;
   "note:added": (payload: NotePayload) => void;
   "note:history": (notes: NotePayload[]) => void;
+  /** The world hex map as this campaign's players may see it — on join and after every change. */
+  "map:state": (map: PlayerWorldMap) => void;
+  /** A groupmate's proposed route (hours already checked server-side); empty hexes = withdrawn. */
+  "map:route:preview": (preview: RoutePreview) => void;
+  /** Reply to map:location:get — never sent for a place the players can't see. */
+  "map:location": (detail: LocationDetail) => void;
   "session:state": (active: boolean) => void;
   "session:recap": (payload: {
     text: string;
@@ -404,7 +413,7 @@ export interface ClientToServerEvents {
   "chat:message": (payload: { text: string; senderName: string }) => void;
   /** Adventure Log input activity — re-sent as a heartbeat while typing, false on send/clear. */
   "chat:typing": (typing: boolean) => void;
-  "note:add": (payload: { text: string; authorName: string; pinnedBy?: string }) => void;
+  "note:add": (payload: { text: string; authorName: string; pinnedBy?: string; locationSlug?: string }) => void;
   "session:start": (payload: { campaignId: string }) => void;
   "session:end": (payload: { campaignId: string }) => void;
   "token:move": (pos: TokenPosition) => void;
@@ -528,4 +537,10 @@ export interface ClientToServerEvents {
   "groups:track:add": () => void;
   /** Deletes an added (non-permanent) track — a no-op unless it's empty. */
   "groups:track:remove": (payload: { track: GroupColor }) => void;
+  /** Show a route to the sender's group before travelling it; empty hexes withdraws it. */
+  "map:route:preview": (payload: { hexes: Hex[] }) => void;
+  /** Travel the sender's group along `hexes` (each adjacent to the last, starting beside the group's hex). */
+  "map:travel": (payload: { hexes: Hex[] }) => void;
+  /** Ask for a visible place's (or region's) panel; answered with map:location. */
+  "map:location:get": (payload: { slug: string }) => void;
 }

@@ -21,3 +21,4 @@ export * from "./types/plotHooks.ts";
 export * from "./types/auth.ts";
 export * from "./types/license.ts";
 export * from "./rules/index.ts";
+export * from "./worldMap.ts";

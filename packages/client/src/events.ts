@@ -15,6 +15,7 @@ export interface NoteAddPayload {
   text: string;
   authorName: string;
   pinnedBy?: string;
+  locationSlug?: string;
 }
 
 export interface NoteReceivedPayload {

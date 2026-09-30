@@ -1,7 +1,7 @@
 import type { AppConfig, Character, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
 import { addCurrency, castableSlotLevels, removeCurrency, trackOf } from 'shared';
 import { randomUUID } from 'crypto';
-import { updateCharacter, listCharacters, readEntity, writeEntity, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, writeQuests, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readLocationArena } from './storage.ts';
+import { updateCharacter, listCharacters, readEntity, writeEntity, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, writeQuests, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readLocationArena, resolveLocationSlug, updateWorldMap } from './storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon } from './dungeon/index.ts';
 import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
@@ -22,10 +22,12 @@ import { trySpendSpellCast } from './combat/runtime/resources.ts';
 import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts';
 import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding } from './dungeon/runtime.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
+import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
+import { placeAtGroup, rumor, trackHex, travelTo } from './worldMap.ts';
 import { chainDungeonOf, checkQuestChainTriggers, completeChain, onStageSuccess } from './dungeon/questChain.ts';
 import { advancePlotArc } from './plotArcs.ts';
 import { findSpell } from './routes/spells.ts';
-import { postChat, audienceTracks, updateScene, sceneFor, readChatContext, getPartyGroups, setTrackLocations, locationsOfTracks, toTracks, type ChatAudience } from './partyGroups.ts';
+import { postChat, audienceTracks, groupTrack, updateScene, sceneFor, readChatContext, getPartyGroups, setTrackLocations, locationsOfTracks, toTracks, type ChatAudience } from './partyGroups.ts';
 
 // A player name in a tag comes from the model's narration, not a dropdown — it's never going to
 // reproduce a stored name's exact casing/whitespace byte-for-byte (a character sheet with a
@@ -127,13 +129,17 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
   const consolidated = consolidateEffects(effects);
   for (const effect of consolidated) logTagDebug(`apply ${cid} audience=${audience === 'all' ? 'all' : audience.join(',')} ${JSON.stringify(effect)}`);
   const questEffects = consolidated.filter(isQuestEffect);
-  const otherEffects = consolidated.filter(e => !isQuestEffect(e));
+  const mapEffects = consolidated.filter(isMapEffect);
+  const otherEffects = consolidated.filter(e => !isQuestEffect(e) && !isMapEffect(e));
   const tracks = await audienceTracks(cid, audience);
 
   // Quest effects all read-modify-write the same quests.json — run them as one sequential
   // batch (single read, single write) instead of racing inside the Promise.all below, where
   // two quest tags from the same DM turn could otherwise clobber each other's write.
   if (questEffects.length) await applyQuestEffects(cid, questEffects, tracks);
+  // Same for the world map, and first: a TRAVEL must land before a same-turn SCENE_BUILD places
+  // the new scene on the group's hex.
+  if (mapEffects.length) await applyMapEffects(cid, mapEffects, tracks);
 
   await Promise.all(otherEffects.map(async effect => {
     if (effect.type === 'combat_init') {
@@ -208,8 +214,11 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       }
       if ((await resolveSpellCast(cid, caster.name, 'Revivify')).ok) await reviveCharacter(cid, caster.id, target.id);
     } else if (effect.type === 'scene_build') {
-      const locationSlug = effect.locationName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const locationSlug = await resolveLocationSlug(cid, effect.locationName);
       const existing = await readEntity(cid, 'location', locationSlug);
+      const now = (await readManifest(cid))?.worldTimeSecs ?? 43200;
+      const track = await groupTrack(cid, tracks);
+      if (await updateWorldMap(cid, map => placeAtGroup(map, track, locationSlug, effect.locationName, now))) await broadcastWorldMap(cid);
       const updated = existing
         ? `${existing.trimEnd()}\n- ${effect.detail}`
         : `# ${effect.locationName}\n\n## Scene Notes\n- ${effect.detail}`;
@@ -227,7 +236,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       console.log(`[scene] location → ${locationSlug}${tracks ? ` (tracks ${tracks.join(',')})` : ''}, zones: [${links.locations.join(', ')}]`);
     } else if (effect.type === 'scene_state' || effect.type === 'npc_state') {
       const [kind, name] = effect.type === 'scene_state' ? ['location', effect.locationName] as const : ['npc', effect.npcName] as const;
-      const slug = toSlug(name);
+      const slug = kind === 'location' ? await resolveLocationSlug(cid, name) : toSlug(name);
       await writeEntity(cid, kind, slug, withCurrentState(await readEntity(cid, kind, slug), name, effect.state));
       console.log(`[state] ${kind}/${slug} → ${effect.state}`);
     } else if (effect.type === 'npc_build') {
@@ -323,13 +332,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         void postChat(cid, joinMsg, [creature.id]);
       }
     } else if (effect.type === 'clock') {
-      const manifest = await readManifest(cid) ?? emptyManifest();
-      manifest.worldTimeSecs = (manifest.worldTimeSecs ?? 43200) + effect.secs;
-      manifest.updatedAt = new Date().toISOString();
-      await writeManifest(cid, manifest);
-      io.to(campaignRoom(cid)).emit('clock:update', { worldTimeSecs: manifest.worldTimeSecs });
-      sweepGameTimeExpiries(cid, manifest.worldTimeSecs);
-      await expireConcentration(cid, manifest.worldTimeSecs);
+      await advanceClock(cid, effect.secs);
     } else if (effect.type === 'nemesis_create') {
       const slug = toSlug(effect.name);
       const manifest = await readManifest(cid) ?? emptyManifest();
@@ -533,6 +536,8 @@ World-building (written to entity files, injected into future DM context):
 • [[SCENE_BUILD:Location Name:physical details]] — add spatial facts to a location
 • [[NPC_BUILD:NPC Name:observed detail]] — add observed facts to an NPC
 • [[SCENE_STATE:Location Name:current state]] / [[NPC_STATE:NPC Name:current state]] — replace its ## Current State
+• [[RUMOR:Place Name:hint]] — light a place on the world map (new places placed along the hint)
+• [[TRAVEL:Place Name]] — move your group to a place already on the world map
 • [[ROOM_DETAIL:PlayerName|detail]] — dungeon only: a lasting change to the room that player stands in, told on the next walk-in`;
 
 export async function handleAdminCommand(cid: string, senderId: string, senderName: string, command: string): Promise<void> {
@@ -605,4 +610,39 @@ function consolidateEffects(effects: TagEffect[]): TagEffect[] {
   for (const [npcName, details] of npcByName) result.push({ type: 'npc_build', npcName, detail: details.join('\n- ') });
 
   return result;
+}
+
+/** Moves the campaign clock forward (one clock for the whole party, split or not) and runs
+ * everything keyed to it. Returns the new worldTimeSecs. */
+export async function advanceClock(cid: string, secs: number): Promise<number> {
+  const manifest = await readManifest(cid) ?? emptyManifest();
+  manifest.worldTimeSecs = (manifest.worldTimeSecs ?? 43200) + secs;
+  manifest.updatedAt = new Date().toISOString();
+  await writeManifest(cid, manifest);
+  io.to(campaignRoom(cid)).emit('clock:update', { worldTimeSecs: manifest.worldTimeSecs });
+  sweepGameTimeExpiries(cid, manifest.worldTimeSecs);
+  await expireConcentration(cid, manifest.worldTimeSecs);
+  return manifest.worldTimeSecs;
+}
+
+type MapEffect = Extract<TagEffect, { type: 'rumor' | 'travel' }>;
+const isMapEffect = (e: TagEffect): e is MapEffect => e.type === 'rumor' || e.type === 'travel';
+
+async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupColor[] | null): Promise<void> {
+  const track = await groupTrack(cid, tracks);
+  const now = (await readManifest(cid))?.worldTimeSecs ?? 43200;
+  for (const effect of effects) {
+    const slug = await resolveLocationSlug(cid, effect.locationName);
+    if (effect.type === 'rumor') {
+      const isNew = await updateWorldMap(cid, map => rumor(map, slug, effect.locationName, effect.hint, trackHex(map, track)));
+      if (isNew && !(await readEntity(cid, 'location', slug))) {
+        await writeEntity(cid, 'location', slug, `# ${effect.locationName}\n\n## Scene Notes\n- Heard of${effect.hint ? `: ${effect.hint}` : ''}.\n`);
+      }
+    } else if (await updateWorldMap(cid, map => travelTo(map, track, slug, now))) {
+      await updateScene(cid, tracks, scene => { scene.currentLocation = slug; scene.npcs = []; scene.factions = []; scene.connectedZones = []; });
+    } else {
+      logTagDebug(`DROPPED travel — "${effect.locationName}" isn't on the map`);
+    }
+  }
+  await broadcastWorldMap(cid);
 }

@@ -1,18 +1,23 @@
 import path from 'path';
 import { LLM_STUB } from './providers/stub.ts';
 import { randomUUID } from 'crypto';
-import type { AppConfig, AiWorkflow, ApiKeys, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, StoryboardTestRecord, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue } from 'shared';
+import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, StoryboardTestRecord, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue, WorldMapState } from 'shared';
 import { DEFAULT_HOUSE_RULES, slugifyTheme, grantComponentPouch } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
+import { serialized } from './dungeon/creatureCatalogue.ts';
 import { logError } from './logger.ts';
 import { getTextStore, getMediaStore, STORAGE_ROOT } from './storage/index.ts';
+import { localTextStore } from './storage/local.ts';
 
 // Local-disk-only, install-level state (the license cache) that never becomes part of a campaign
 // a player downloads/uploads — deliberately kept off the TextStore/MediaStore abstraction. See
 // licenses/licenseFile.ts, the only other direct consumer of STORAGE_DIR.
 export const STORAGE_DIR = STORAGE_ROOT;
 const CONFIG_KEY = 'config.json';
+// Always the local disk, never STORAGE_TEXT_BACKEND — custom providers point at the machine's own
+// LAN servers and are a desktop-only feature.
+const CUSTOM_PROVIDERS_KEY = 'custom-providers.json';
 const PLOT_HOOKS_KEY = 'plot-hooks.json';
 const GENRE_TILE_MAP_KEY = 'genre-tile-map.json';
 const PROP_CATALOGUE_KEY = 'prop-catalogue.json';
@@ -40,14 +45,16 @@ const WORLD_AND_COMBAT_FEATURES: TextFeature[] = [
 ];
 
 const DEFAULT_CONFIG: AppConfig = {
+  customProviders: [],
   workflows: [
     { id: 'default-story', name: 'Story & DM', type: 'text', enabled: true, models: [{ provider: 'claude', model: 'claude-sonnet-4-6' }], features: NARRATIVE_FEATURES },
     { id: 'default-combat', name: 'Combat & World', type: 'text', enabled: true, models: [{ provider: 'openai', model: 'gpt-4o-mini' }], features: WORLD_AND_COMBAT_FEATURES },
   ],
   apiKeys:  { openai: '', anthropic: '', deepseek: '', kimi: '', qwen: '' },
-  image:    { generateWorldMap: false, generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
+  image:    { generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
   adminPassword: '',
   dmBatchWindowSeconds: 2,
+  devSkipSessionProcessing: false,
 };
 
 // Legacy config.json (pre-workflows) used `tiers`/`tasks` instead of `workflows`.
@@ -90,7 +97,7 @@ function envApiKeys(): ApiKeys {
 }
 
 export async function getConfig(): Promise<AppConfig> {
-  const config = await readConfig();
+  const config = { ...await readConfig(), customProviders: await readCustomProviders() };
   // LLM_STUB stands in for text models only — image, TTS and describe calls read the keys straight
   // off config, so a stub run gets none: nothing paid can fire, whatever the local config holds.
   if (LLM_STUB) return { ...config, apiKeys: DEFAULT_CONFIG.apiKeys };
@@ -113,8 +120,24 @@ async function readConfig(): Promise<AppConfig> {
 }
 
 export async function saveConfig(config: AppConfig): Promise<void> {
-  const stored = keysFromEnv() ? { ...config, apiKeys: DEFAULT_CONFIG.apiKeys } : config;
+  const { customProviders: _local, ...rest } = config;
+  const stored = keysFromEnv() ? { ...rest, apiKeys: DEFAULT_CONFIG.apiKeys } : rest;
   await getTextStore().put(CONFIG_KEY, JSON.stringify(stored, null, 2));
+}
+
+export async function readCustomProviders(): Promise<CustomProvider[]> {
+  if (keysFromEnv()) return [];
+  try {
+    const raw = await localTextStore.get(CUSTOM_PROVIDERS_KEY);
+    return raw === null ? [] : (JSON.parse(raw) as CustomProvider[]);
+  } catch (err) {
+    logError('storage:readCustomProviders', err);
+    return [];
+  }
+}
+
+export async function writeCustomProviders(providers: CustomProvider[]): Promise<void> {
+  await localTextStore.put(CUSTOM_PROVIDERS_KEY, JSON.stringify(providers, null, 2));
 }
 
 // Global pool, not per-campaign — same single-document shape as config.json above.
@@ -373,10 +396,14 @@ export async function readNotes(slug: string): Promise<NotePayload[]> {
   }
 }
 
+// Queued per campaign — two notes added back to back would otherwise both read the old list and
+// the second write would drop the first.
 export async function appendNote(slug: string, note: NotePayload): Promise<void> {
-  const notes = await readNotes(slug);
-  notes.push(note);
-  await writeCampaignFile(slug, 'notes.json', JSON.stringify(notes, null, 2));
+  await campaignWriteQueue(slug, 'notes')(async () => {
+    const notes = await readNotes(slug);
+    notes.push(note);
+    await writeCampaignFile(slug, 'notes.json', JSON.stringify(notes, null, 2));
+  });
 }
 
 export async function writeCharacterImage(slug: string, charId: string, filename: string, data: Buffer): Promise<void> {
@@ -721,6 +748,70 @@ export async function writeQuests(slug: string, quests: Quest[]): Promise<void> 
   await writeCampaignFile(slug, 'quests.json', JSON.stringify(quests, null, 2));
 }
 
+// ── World map (map.json) ─────────────────────────────────────────────────────
+// Kept out of the location .md files on purpose: session-end resolveEntity rewrites those whole
+// (session-processor/index.ts), so any placement stored there would be dropped. Null for campaigns
+// created before the hex map existed — see the Laterbase ("only new campaigns get one").
+
+export async function readWorldMap(slug: string): Promise<WorldMapState | null> {
+  try {
+    const raw = await getTextStore().get(path.join(campaignDir(slug), 'map.json'));
+    return raw === null ? null : (JSON.parse(raw) as WorldMapState);
+  } catch (err) { logError('storage:readWorldMap', err); return null; }
+}
+
+export async function writeWorldMap(slug: string, map: WorldMapState): Promise<void> {
+  await writeCampaignFile(slug, 'map.json', JSON.stringify(map, null, 2));
+}
+
+const writeQueues = new Map<string, ReturnType<typeof serialized>>();
+/** One read-modify-write at a time per campaign file. See serialized() for the in-process ceiling. */
+function campaignWriteQueue(slug: string, file: string): ReturnType<typeof serialized> {
+  const key = `${slug}:${file}`;
+  let queue = writeQueues.get(key);
+  if (!queue) writeQueues.set(key, queue = serialized());
+  return queue;
+}
+
+/** Read-modify-write of map.json, one at a time per campaign — travel and DM tags both write it.
+ * No-op (returns null) for a campaign without a map. */
+export async function updateWorldMap<T>(slug: string, mutate: (map: WorldMapState) => T): Promise<T | null> {
+  return campaignWriteQueue(slug, 'map')(async () => {
+    const map = await readWorldMap(slug);
+    if (!map) return null;
+    const result = mutate(map);
+    await writeWorldMap(slug, map);
+    return result;
+  });
+}
+
+/** Loose match key for a place name: case, punctuation, a leading "the", and anything after the
+ * first comma ("The Sooted Swan, Spindle Row" → "sooted-swan") are ignored. Apostrophes slugify
+ * the same way existing entity slugs did ("Widow's" → "widow-s"), so old files still match. */
+export function placeNameKey(name: string): string {
+  return slugify(name.split(',')[0]!).replace(/^the-/, '');
+}
+
+/**
+ * The slug a location name should be written to: an existing location whose name, slug, or a
+ * recorded alias matches loosely (placeNameKey), else the name's own slug. Every location write
+ * goes through this so a place the DM calls by a slightly different name doesn't fork into a
+ * second file (CLAUDE-README.md: "Location entities can fork instead of getting renamed").
+ * ponytail: two genuinely different places that differ only after a comma ("Mill Bottom, East" /
+ * "Mill Bottom, West") merge — add a stricter match if a campaign ever needs that.
+ */
+export async function resolveLocationSlug(slug: string, name: string): Promise<string> {
+  const exact = slugify(name);
+  const [existing, map] = await Promise.all([listEntitySlugs(slug, 'location'), readWorldMap(slug)]);
+  if (existing.includes(exact)) return exact;
+  const key = placeNameKey(name);
+  const bySlug = existing.find(s => placeNameKey(s) === key);
+  if (bySlug) return bySlug;
+  const byMap = Object.entries(map?.locations ?? {})
+    .find(([, l]) => [l.name, ...l.aliases].some(n => placeNameKey(n) === key));
+  return byMap?.[0] ?? exact;
+}
+
 // A campaign's in-progress plot hooks — only the current beat of each is ever exposed as a real
 // quest (see plotArcs.ts's advancePlotArc); the rest live only here until their turn comes.
 export async function readPlotArcs(slug: string): Promise<ActivePlotArc[]> {
@@ -745,11 +836,12 @@ export async function markPlotHookUsed(hookId: string, campaignId: string): Prom
 }
 
 // Parse [[NPC:slug]], [[Location:slug]], [[Faction:slug]] links from entity file content.
+const slugify = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 export function parseEntityLinks(content: string): { npcs: string[]; locations: string[]; factions: string[] } {
-  const toSlug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const npcs      = [...content.matchAll(/\[\[NPC:([^\]]+)\]\]/g)].map(m => toSlug(m[1]!));
-  const locations = [...content.matchAll(/\[\[Location:([^\]]+)\]\]/g)].map(m => toSlug(m[1]!));
-  const factions  = [...content.matchAll(/\[\[Faction:([^\]]+)\]\]/g)].map(m => toSlug(m[1]!));
+  const npcs      = [...content.matchAll(/\[\[NPC:([^\]]+)\]\]/g)].map(m => slugify(m[1]!));
+  const locations = [...content.matchAll(/\[\[Location:([^\]]+)\]\]/g)].map(m => slugify(m[1]!));
+  const factions  = [...content.matchAll(/\[\[Faction:([^\]]+)\]\]/g)].map(m => slugify(m[1]!));
   return { npcs, locations, factions };
 }
 

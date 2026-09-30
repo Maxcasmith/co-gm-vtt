@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination } from 'shared';
+import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, PlayerWorldMap, RoutePreview } from 'shared';
 import { DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf, formatWorldTime } from 'shared';
 import { HIT_DICE } from './character-creation/srd.ts';
 import { Button } from './components/Button/Button.tsx';
@@ -22,7 +22,6 @@ import ChatWidget from './ChatWidget.tsx';
 import ShortcutsOverlay from './ShortcutsOverlay.tsx';
 import DevModal from './DevModal.tsx';
 import RestModal from './RestModal.tsx';
-import BattleMapBackground from './BattleMapBackground.tsx';
 import CombatDock from './CombatDock.tsx';
 import PartyHud from './PartyHud.tsx';
 import PartyGroupsModal from './PartyGroupsModal.tsx';
@@ -32,6 +31,9 @@ import DefeatScreen from './DefeatScreen.tsx';
 import CongratsScreen from './CongratsScreen.tsx';
 import ReactionPrompt from './ReactionPrompt.tsx';
 import AlertSwapSidebar from './AlertSwapSidebar.tsx';
+import WorldMapCanvas from './worldMap/WorldMapCanvas.tsx';
+import LocationPanel from './worldMap/LocationPanel.tsx';
+import { createHexInfo, planRoute } from './worldMap/drawWorldMap.ts';
 import { dispatch, on } from './events.ts';
 import { initNarration, narrate } from './narration.ts';
 import { loadRuntimeTilesets } from './dungeonThemes.ts';
@@ -102,6 +104,18 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [partyAiControlled, setPartyAiControlled] = useState<Record<string, boolean>>({});
   const [viewingMemberId, setViewingMemberId] = useState<string | null>(null);
   const [partyGroups, setPartyGroups] = useState<PartyGroups | null>(null);
+  const [worldMap, setWorldMap] = useState<PlayerWorldMap | null>(null);
+  const worldMapInfo = useMemo(() => worldMap && createHexInfo(worldMap), [worldMap]);
+  // Latest route each player has proposed — only my own group's ever arrive.
+  const [routePreviews, setRoutePreviews] = useState<Record<string, RoutePreview>>({});
+  const [selectedPlace, setSelectedPlace] = useState<string | null>(null);
+  const [placeDetail, setPlaceDetail] = useState<LocationDetail | null>(null);
+  const selectedPlaceRef = useRef<string | null>(null);
+  // Fetch the open place's panel — again whenever the map changes (a place lit, a visit made).
+  useEffect(() => {
+    selectedPlaceRef.current = selectedPlace;
+    if (selectedPlace) socketRef.current?.emit('map:location:get', { slug: selectedPlace });
+  }, [selectedPlace, worldMap]);
   const [groupsOpen, setGroupsOpen] = useState(false);
   // The session ending closes the modal with it — every group change is refused outside one.
   useEffect(() => { if (!sessionActive) setGroupsOpen(false); }, [sessionActive]);
@@ -139,7 +153,6 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [errorNotifications, setErrorNotifications] = useState<{ id: string; reason: string }[]>([]);
   const [currencyNotifications, setCurrencyNotifications] = useState<{ id: string; denom: CurrencyDenomination; amount: number }[]>([]);
   const [questNotifications, setQuestNotifications] = useState<{ id: string; name: string }[]>([]);
-  const [worldMapUrl, setWorldMapUrl] = useState<string | undefined>(undefined);
   const [dungeon, setDungeon] = useState<Dungeon | null>(null);
   // The big socket-setup effect below only re-registers on character.name change, so its handlers
   // close over stale state — this mirror lets the quest:update handler read the CURRENT dungeon.
@@ -237,13 +250,6 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     const current = character.currentHp ?? max;
     setPartyHp(prev => ({ ...prev, [character.name]: { current, max } }));
   }, [character.id, character.maxHp, character.currentHp]);
-
-  useEffect(() => {
-    const url = `${API}/api/campaigns/${character.campaignId}/world-map`;
-    fetch(url, { method: 'HEAD' })
-      .then(r => { if (r.ok) setWorldMapUrl(url); })
-      .catch(() => {});
-  }, [character.campaignId]);
 
   useEffect(() => {
     fetch(`${API}/api/campaigns/${character.campaignId}`)
@@ -622,6 +628,13 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     socket.on('game:left', requestLeave);
     socket.on('clock:update', ({ worldTimeSecs: t }) => { setWorldTimeSecs(t); });
     socket.on('groups:update', setPartyGroups);
+    socket.on('map:state', setWorldMap);
+    socket.on('map:route:preview', preview => setRoutePreviews(prev => ({ ...prev, [preview.player]: preview })));
+    socket.on('map:location', setPlaceDetail);
+    // A note written about the open place — refresh its panel so the note shows there too.
+    socket.on('note:added', note => {
+      if (note.locationSlug && selectedPlaceRef.current) socket.emit('map:location:get', { slug: selectedPlaceRef.current });
+    });
 
     const unsubTokenMove = on('vtt:token:move', pos => {
       // The loading screen blocks new input, but a drag already in hand when it came up still
@@ -952,14 +965,47 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     familiars,
   };
 
+  const showBattleMap = combatActive || dungeon != null;
+  const myTrack = partyGroups ? trackOf(partyGroups, character.name) : undefined;
+  const myHex = myTrack ? worldMap?.groupHexes[myTrack] : undefined;
+  const emitRoutePreview = (hexes: Hex[]) => socketRef.current?.emit('map:route:preview', { hexes });
+  function planRouteToSelected() {
+    const place = selectedPlace ? worldMap?.locations[selectedPlace] : undefined;
+    if (!place || !myHex || !worldMapInfo) return;
+    emitRoutePreview(planRoute(worldMapInfo, myHex, place.hex)?.hexes ?? []);
+  }
+
   return (
     <>
+      {!showBattleMap && worldMap && worldMapInfo && (
+        <WorldMapCanvas
+          map={worldMap}
+          info={worldMapInfo}
+          player={character.name}
+          myTrack={myTrack}
+          previews={Object.values(routePreviews).filter(p => p.track === myTrack)}
+          selected={selectedPlace}
+          canTravel={sessionActive}
+          onSelect={setSelectedPlace}
+          onPreview={emitRoutePreview}
+          onTravel={hexes => socketRef.current?.emit('map:travel', { hexes })}
+        />
+      )}
+      {!showBattleMap && selectedPlace && (
+        <LocationPanel
+          detail={placeDetail?.slug === selectedPlace ? placeDetail : null}
+          onClose={() => setSelectedPlace(null)}
+          onSelect={setSelectedPlace}
+          onPlanRoute={planRouteToSelected}
+          onAddNote={text => dispatch('vtt:note:add', { text, authorName: character.name, locationSlug: selectedPlace })}
+        />
+      )}
       <Canvas
         player={character.name}
         characterId={character.id}
         character={character}
         connected={mapAllyNames}
-        showBattleMap={combatActive || dungeon != null}
+        showBattleMap={showBattleMap}
         encounter={combatActive ? encounter : null}
         companions={combatActive ? companions : []}
         elevations={elevations}
@@ -1043,7 +1089,6 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       />
       <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <RestModal character={liveCharacter} />
-      <BattleMapBackground worldMapUrl={worldMapUrl} />
       <div className="item-notifications">
         {itemNotifications.map(n => (
           <div key={n.id} className="item-notification">

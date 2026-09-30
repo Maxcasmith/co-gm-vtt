@@ -1,0 +1,33 @@
+[
+  {
+    "id": "f422c4e7-f254-4166-8f34-70be7cb0b619",
+    "name": "Chatterbox",
+    "type": "audio",
+    "host": "http://192.168.0.118:8000",
+    "endpoint": "/tts",
+    "textAttribute": "text",
+    "voiceAttribute": "voice",
+    "voices": [
+      "Morgan",
+      "David",
+      "Mercer"
+    ],
+    "params": []
+  },
+  {
+    "id": "44049bc5-5ba6-494b-8677-d86b8c9def9b",
+    "name": "Local LLM openai/gpt-oss-20b",
+    "type": "text",
+    "baseUrl": "http://192.168.0.118:3000/v1",
+    "apiKey": "local",
+    "models": [
+      "openai/gpt-oss-20b"
+    ],
+    "params": [
+      {
+        "key": "reasoning_effort",
+        "value": "medium"
+      }
+    ]
+  }
+]

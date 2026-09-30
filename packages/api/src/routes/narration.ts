@@ -1,11 +1,12 @@
 import { Readable } from 'node:stream';
 import type { ReadableStream } from 'node:stream/web';
 import { Router, type Response } from 'express';
-import type { AudioFeature, CustomVoice } from 'shared';
+import type { AudioFeature, CustomProvider, CustomVoice, VoiceTier } from 'shared';
 import { AUDIO_FEATURES } from 'shared';
 import { getConfig } from '../storage.ts';
 import { logDebug, logError } from '../logger.ts';
 import { requireAdmin } from './admin.ts';
+import { paramsBody } from '../providers/custom.ts';
 
 export const narrationRouter = Router();
 
@@ -38,31 +39,46 @@ narrationRouter.get('/tts', async (req, res) => {
   }
 });
 
+/** Everything a POST to a custom TTS server needs: an inline custom voice as-is, a Custom
+ * Providers voice from its saved provider (null once that provider is deleted). */
+type TtsTarget = Omit<CustomVoice, 'provider'> & { extra: Record<string, unknown> };
+
+export function ttsTarget(voice: VoiceTier | undefined, providers: CustomProvider[]): TtsTarget | null {
+  if (voice?.provider === 'custom') return { ...voice, extra: {} };
+  if (voice?.provider !== 'customProvider') return null;
+  const p = providers.find(c => c.id === voice.providerId);
+  if (p?.type !== 'audio') return null;
+  return { host: p.host, endpoint: p.endpoint, textAttribute: p.textAttribute, voiceAttribute: p.voiceAttribute, voiceName: voice.voice, extra: paramsBody(p.params) };
+}
+
 // Custom voices only ever hit the host saved in config, never one named by the caller — otherwise
 // this route would fetch any URL for anyone who can reach the API.
 narrationRouter.get('/tts/custom', async (req, res) => {
   const { text, feature } = req.query;
   if (typeof text !== 'string' || !text.trim() || !(AUDIO_FEATURES as readonly unknown[]).includes(feature)) { res.status(400).end(); return; }
-  const narrator = (await getConfig()).workflows.find(w => w.type === 'audio' && w.enabled && w.features.includes(feature as AudioFeature));
-  const voice = narrator?.type === 'audio' ? narrator.voices[0] : undefined;
-  if (voice?.provider !== 'custom') { res.status(404).end(); return; }
-  await proxyCustom(voice, text, res);
+  const config = await getConfig();
+  const narrator = config.workflows.find(w => w.type === 'audio' && w.enabled && w.features.includes(feature as AudioFeature));
+  const target = ttsTarget(narrator?.type === 'audio' ? narrator.voices[0] : undefined, config.customProviders);
+  if (!target) { res.status(404).end(); return; }
+  await proxyCustom(target, text, res);
 });
 
-// Previewing an unsaved voice does take the host from the caller, so it's admin-only like the save.
+// Previewing an unsaved inline voice does take the host from the caller, so it's admin-only like the
+// save. A Custom Providers voice still resolves its host from the saved providers file.
 narrationRouter.post('/tts/custom/preview', async (req, res) => {
   if (!await requireAdmin(req, res)) return;
-  const { text, voice } = req.body as { text?: string; voice?: CustomVoice };
-  if (!text?.trim() || voice?.provider !== 'custom') { res.status(400).end(); return; }
-  await proxyCustom(voice, text, res);
+  const { text, voice } = req.body as { text?: string; voice?: VoiceTier };
+  const target = ttsTarget(voice, (await getConfig()).customProviders);
+  if (!text?.trim() || !target) { res.status(400).end(); return; }
+  await proxyCustom(target, text, res);
 });
 
 // ponytail: assumes the server answers with raw audio. The logs show what it actually sends back
 // (storage/logs/<date>.log) so the handling can be adjusted to match.
-async function proxyCustom(voice: CustomVoice, text: string, res: Response) {
+async function proxyCustom(voice: TtsTarget, text: string, res: Response) {
   const url = `${voice.host.replace(/\/+$/, '')}/${voice.endpoint.replace(/^\/+/, '')}`;
   const line = text.slice(0, 4096);
-  const body = { [voice.textAttribute]: line, [voice.voiceAttribute]: voice.voiceName };
+  const body = { ...voice.extra, [voice.textAttribute]: line, [voice.voiceAttribute]: voice.voiceName };
   logDebug(`custom-tts → POST ${url} ${JSON.stringify({ ...body, [voice.textAttribute]: `<${line.length} chars>` })}`);
   const started = Date.now();
   try {

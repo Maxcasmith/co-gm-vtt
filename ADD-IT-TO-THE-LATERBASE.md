@@ -10,6 +10,101 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Hex world map: water is impassable, no boats
+
+**What we accepted:** lake/sea hexes on the world hex map can't be entered — no boats, ferries, or
+swimming. Party travel routes around water.
+
+**Why deferred:** Max's call (2026-09-30) — boats need their own travel rules (hire, speed, ports).
+Core hex crawl first.
+
+**Trigger to revisit:** a campaign needs a sea voyage or an island, or a route is blocked only by water.
+
+**Progress log:**
+- 2026-09-30 — entry created during world-map scoping.
+
+---
+
+### Hex world map: roads only link settlements that existed at generation
+
+**What we accepted:** roads are computed once at campaign generation (cheapest hex paths between the
+generated settlements) and stored in `map.json`. Places found later in play never get roads.
+
+**Why deferred:** Max's call (2026-09-30) — rebuilding roads as the world grows risks roads shifting
+under the party; one fixed network is enough to prove the travel-time model.
+
+**Trigger to revisit:** a discovered town the party keeps returning to has no road to it.
+
+**Progress log:**
+- 2026-09-30 — entry created during world-map scoping.
+
+---
+
+### Hex world map: one shared clock while the party is split; no travel encounters
+
+**What we accepted:** hex travel advances the campaign-wide clock (`manifest.worldTimeSecs`), so one
+group riding 8 hours moves the other group's time too — same call as party-wide rests. A travel
+route is committed in one go: no stopping mid-route, no random encounters on the way.
+
+**Why deferred:** Max's call (2026-09-30) — per-group clocks would break the rest/timeline rule;
+encounters on the road are their own feature.
+
+**Trigger to revisit:** a split party's timelines visibly contradict each other, or travel feels
+empty in play.
+
+**Progress log:**
+- 2026-09-30 — entry created during world-map scoping.
+
+---
+
+### Hex world map: only new campaigns get one
+
+**What we accepted:** hex placement happens at campaign generation. Existing campaigns and saved
+adventures have no `map.json`; the canvas shows an empty hex map with no pins for them.
+
+**Why deferred:** Max's call (2026-09-30) — backdating saved adventures comes later.
+
+**Trigger to revisit:** a saved adventure is resumed and needs its world on the map.
+
+**Progress log:**
+- 2026-09-30 — entry created during world-map scoping.
+
+---
+
+### The DM's "Known places" list grows with the campaign
+
+**What we accepted:** `session-processor/index.ts` `buildEntitySummaries` lists every location slug
+on file every DM turn, so the DM reuses existing names instead of forking a new file for a variant
+("the Swan" for "The Sooted Swan"). One line of names, but it grows by one per place found.
+
+**Why deferred:** cheap now (tens of names); scoping it by region or distance needs the map to
+know every location, and places created outside play (backstory sync) aren't placed.
+
+**Trigger to revisit:** a campaign's list runs into the hundreds, or prompt cost per turn visibly
+climbs. Fix: only places within N hexes of the group plus the current region's.
+
+**Progress log:**
+- 2026-09-30 — entry created with the world map.
+
+---
+
+### Hex world map has no rivers or finer terrain features
+
+**What we accepted:** the procedural hex world map (replacing the generated world-map image) draws
+only land terrain types (plains/hills/forest/bog/mountain), road hexes, and blob-shaped lakes/seas.
+No rivers, fords, bridges, cliffs, or other intricate features.
+
+**Why deferred:** Max's call (2026-09-30) — rivers need path generation that agrees with terrain and
+placed locations, and change travel rules (crossings). Get the core hex crawl working first.
+
+**Trigger to revisit:** core hex map is working in play, or a campaign's story hinges on a river
+the map can't show.
+
+**Progress log:**
+- 2026-09-30 — entry created during world-map scoping.
+
+---
+
 ### In-scene NPC/faction entity content is no longer truncated in the live narration prompt
 
 **What we accepted:** `session-processor/index.ts`'s `buildEntitySummaries` used to hard-slice any
@@ -405,6 +500,9 @@ catalogue into the NoSQL store per the data-architecture plan.
 
 **Progress log:**
 - 2026-09-27 — entry created with the creature catalogue.
+- 2026-09-30 — same in-process serializer now also guards `map.json` (`updateWorldMap`) and
+  `notes.json` (`appendNote`, which had no lock and dropped a note when two were added back to
+  back) — `storage.ts` `campaignWriteQueue`. Same multi-instance ceiling applies to both.
 
 ### A creature catalogue slot's one-line index is unbounded
 

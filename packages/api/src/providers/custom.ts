@@ -1,15 +1,25 @@
+import type { CustomParam } from 'shared';
 import { logError } from '../logger.ts';
 
 export interface ChatMessage { role: 'user' | 'assistant'; content: string }
 
 // Self-hosted / third-party OpenAI-compatible server: POST `baseUrl + /chat/completions`.
-// No reasoning_effort — local OSS models generally don't support it.
+// No reasoning_effort — local OSS models generally don't support it. `extra` is a Custom Provider's
+// params: they can override max_tokens but never model, messages or stream.
 
-export async function customChat(system: string, messages: ChatMessage[], baseUrl: string, apiKey: string, model: string, timeoutSeconds?: number): Promise<string> {
+/** A custom provider's params as body fields. Typed as text, so JSON-coerced: "0.7" → 0.7,
+ * "true" → true, '["a"]' → an array; anything unparseable is sent as the string. */
+export function paramsBody(params: CustomParam[]): Record<string, unknown> {
+  return Object.fromEntries(params.filter(p => p.key.trim()).map(p => {
+    try { return [p.key, JSON.parse(p.value) as unknown]; } catch { return [p.key, p.value]; }
+  }));
+}
+
+export async function customChat(system: string, messages: ChatMessage[], baseUrl: string, apiKey: string, model: string, timeoutSeconds?: number, extra: Record<string, unknown> = {}): Promise<string> {
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, max_tokens: 8000, messages: [{ role: 'system', content: system }, ...messages] }),
+    body: JSON.stringify({ max_tokens: 8000, ...extra, model, messages: [{ role: 'system', content: system }, ...messages] }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
   if (!res.ok) {
@@ -21,11 +31,11 @@ export async function customChat(system: string, messages: ChatMessage[], baseUr
   return data.choices[0]?.message.content ?? '';
 }
 
-export async function customComplete(prompt: string, baseUrl: string, apiKey: string, model: string, timeoutSeconds?: number): Promise<string> {
+export async function customComplete(prompt: string, baseUrl: string, apiKey: string, model: string, timeoutSeconds?: number, extra: Record<string, unknown> = {}): Promise<string> {
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, max_tokens: 16000, messages: [{ role: 'user', content: prompt }] }),
+    body: JSON.stringify({ max_tokens: 16000, ...extra, model, messages: [{ role: 'user', content: prompt }] }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
   if (!res.ok) {
@@ -44,11 +54,12 @@ export async function customStream(
   model: string,
   onToken: (token: string) => void,
   timeoutSeconds?: number,
+  extra: Record<string, unknown> = {},
 ): Promise<string> {
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, max_tokens: 16000, stream: true, messages: [{ role: 'user', content: prompt }] }),
+    body: JSON.stringify({ max_tokens: 16000, ...extra, model, stream: true, messages: [{ role: 'user', content: prompt }] }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
   if (!res.ok) {

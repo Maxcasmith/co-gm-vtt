@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import type { AiFeature, AppConfig, ModelTier } from 'shared';
+import type { AiFeature, AppConfig, CustomParam, CustomProvider, ModelTier } from 'shared';
 import { AUDIO_FEATURES } from 'shared';
-import { getConfig, saveConfig, keysFromEnv } from '../storage.ts';
-import { getImageProvider, buildAdapter, getTierApiKey } from '../providers/index.ts';
+import { getConfig, saveConfig, keysFromEnv, readCustomProviders, writeCustomProviders } from '../storage.ts';
+import { getImageProvider, buildAdapter, getTierApiKey, resolveTier } from '../providers/index.ts';
 import { requireAdmin } from './admin.ts';
 import { logError } from '../logger.ts';
 
@@ -24,15 +24,18 @@ configRouter.get('/', async (_req, res) => {
   const apiKeys = keysFromEnv()
     ? Object.fromEntries(Object.entries(config.apiKeys).map(([k, v]) => [k, v ? ENV_KEY_PLACEHOLDER : '']))
     : config.apiKeys;
-  res.json({ ...config, apiKeys, adminPassword: '', platform, srdOnly });
+  // Custom provider keys are only read back through the admin-gated /custom-providers route.
+  const customProviders = config.customProviders.map(p => p.type === 'text' ? { ...p, apiKey: '' } : p);
+  res.json({ ...config, apiKeys, customProviders, adminPassword: '', platform, srdOnly });
 });
 
 const isHttpUrl = (s: string | undefined) => { try { return /^https?:$/.test(new URL(s ?? '').protocol); } catch { return false; } };
 const isAudioFeature = (f: AiFeature) => (AUDIO_FEATURES as readonly string[]).includes(f);
 
 // The modal already keeps these apart; this is the backstop against a hand-edited or stale client
-// save. Returns why the workflows are invalid, or null if they're fine.
-export function workflowsError(workflows: AppConfig['workflows']): string | null {
+// save. Returns why the workflows are invalid, or null if they're fine. Also run against a new
+// custom providers list, so deleting a provider (or a model/voice) a workflow still uses is refused.
+export function workflowsError(workflows: AppConfig['workflows'], providers: CustomProvider[] = []): string | null {
   const owners = new Map<AiFeature, string>();
   for (const w of workflows) {
     const { name } = w;
@@ -46,6 +49,15 @@ export function workflowsError(workflows: AppConfig['workflows']): string | null
     if (custom && ![custom.endpoint, custom.textAttribute, custom.voiceAttribute, custom.voiceName].every(f => f?.trim())) return `Audio workflow "${w.name}" needs an endpoint, text attribute, voice attribute and voice name`;
     if (custom && custom.textAttribute === custom.voiceAttribute) return `Audio workflow "${w.name}" can't send text and voice under the same attribute`;
     if (!audio && !Array.isArray(w.models)) return `Text workflow "${w.name}" has no model chain`;
+    const refs = audio
+      ? w.voices.flatMap(v => v.provider === 'customProvider' ? [{ id: v.providerId, option: v.voice }] : [])
+      : w.models.flatMap(m => m.provider === 'customProvider' ? [{ id: m.providerId, option: m.model }] : []);
+    for (const ref of refs) {
+      const p = providers.find(c => c.id === ref.id);
+      if (p?.type !== w.type) return `${audio ? 'Audio' : 'Text'} workflow "${w.name}" uses a custom ${w.type} provider that doesn't exist`;
+      const options: string[] = p.type === 'audio' ? p.voices : p.models;
+      if (!options.includes(ref.option)) return `${audio ? 'Audio' : 'Text'} workflow "${w.name}" uses "${ref.option}", which "${p.name}" no longer lists`;
+    }
     if (!w.enabled) continue;
     for (const f of w.features) {
       const other = owners.get(f);
@@ -56,12 +68,72 @@ export function workflowsError(workflows: AppConfig['workflows']): string | null
   return null;
 }
 
+// Keys a param can't take: the request fields the server sets itself.
+const RESERVED_TEXT_PARAMS = ['model', 'messages', 'stream'];
+
+function paramsError(name: string, params: CustomParam[], reserved: string[]): string | null {
+  if (!Array.isArray(params)) return `"${name}" has no params list`;
+  const keys = params.map(p => p.key?.trim());
+  if (keys.some(k => !k)) return `"${name}" has a param with no key`;
+  const dup = keys.find((k, i) => keys.indexOf(k) !== i);
+  if (dup) return `"${name}" sets "${dup}" twice`;
+  const clash = keys.find(k => reserved.includes(k!));
+  return clash ? `"${name}" can't set "${clash}" as a param — the request already sends it` : null;
+}
+
+const listError = (name: string, what: string, list: unknown) =>
+  !Array.isArray(list) || !list.length || list.some(v => typeof v !== 'string' || !v.trim()) ? `"${name}" needs at least one ${what}, none blank` : null;
+
+/** Why a custom providers list is invalid on its own terms, or null. */
+export function customProvidersError(providers: CustomProvider[]): string | null {
+  if (!Array.isArray(providers)) return 'Custom providers must be a list';
+  const ids = new Set<string>();
+  for (const p of providers) {
+    const name = p.name?.trim();
+    if (!p.id || ids.has(p.id)) return 'Every custom provider needs a unique id';
+    ids.add(p.id);
+    if (!name) return 'Every custom provider needs a name';
+    if (p.type === 'text') {
+      if (!isHttpUrl(p.baseUrl)) return `"${name}" needs a base URL starting with http:// or https://`;
+      const err = listError(name, 'model', p.models) ?? paramsError(name, p.params, RESERVED_TEXT_PARAMS);
+      if (err) return err;
+    } else if (p.type === 'audio') {
+      if (!isHttpUrl(p.host)) return `"${name}" needs a host starting with http:// or https://`;
+      if (![p.endpoint, p.textAttribute, p.voiceAttribute].every(f => f?.trim())) return `"${name}" needs an endpoint, text attribute and voice attribute`;
+      if (p.textAttribute === p.voiceAttribute) return `"${name}" can't send text and voice under the same attribute`;
+      const err = listError(name, 'voice', p.voices) ?? paramsError(name, p.params, [p.textAttribute, p.voiceAttribute]);
+      if (err) return err;
+    } else {
+      return `"${name}" has no valid type`;
+    }
+  }
+  return null;
+}
+
+// Desktop only: providers point at the machine's own LAN servers, and the file lives on its disk.
+configRouter.get('/custom-providers', async (req, res) => {
+  if (keysFromEnv()) { res.status(404).end(); return; }
+  if (!await requireAdmin(req, res)) return;
+  res.json(await readCustomProviders());
+});
+
+configRouter.put('/custom-providers', async (req, res) => {
+  if (keysFromEnv()) { res.status(404).end(); return; }
+  if (!await requireAdmin(req, res)) return;
+  const incoming = req.body as CustomProvider[];
+  const invalid = customProvidersError(incoming) ?? workflowsError((await getConfig()).workflows, incoming);
+  if (invalid) { res.status(400).json({ error: invalid }); return; }
+  await writeCustomProviders(incoming);
+  res.json({ ok: true });
+});
+
 // Only the admin Settings UI issues PUTs, so gate the write side on the current admin password —
 // otherwise an unauthenticated PUT could hand over admin access by setting a new one.
 configRouter.put('/', async (req, res) => {
   if (!await requireAdmin(req, res)) return;
   const incoming = req.body as AppConfig;
-  const invalid = workflowsError(incoming.workflows ?? []);
+  // Providers come from the local file, never the client (its copy has the keys blanked).
+  const invalid = workflowsError(incoming.workflows ?? [], await readCustomProviders());
   if (invalid) { res.status(400).json({ error: invalid }); return; }
   // Blank adminPassword field means "leave it as-is" (the current one is never sent back to the client to prefill).
   if (!incoming.adminPassword?.trim()) {
@@ -91,9 +163,12 @@ configRouter.post('/test-chain', async (req, res) => {
   const config = await getConfig();
   const results = await Promise.all(chain.map(async node => {
     try {
-      const apiKey = getTierApiKey(config.apiKeys, node);
-      if (!apiKey) return 'fail' as const;
-      const ok = await buildAdapter(node, apiKey).validateKey();
+      // Custom providers resolve from the saved file, so the host is never the caller's.
+      const resolved = resolveTier(node, config.customProviders);
+      if (!resolved) return 'fail' as const;
+      const apiKey = getTierApiKey(config.apiKeys, resolved.tier);
+      if (!apiKey && node.provider !== 'customProvider') return 'fail' as const;
+      const ok = await buildAdapter(resolved.tier, apiKey, resolved.extra).validateKey();
       return ok ? 'ok' as const : 'fail' as const;
     } catch (err) {
       logError('routes/config:test-chain', err);

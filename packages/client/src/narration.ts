@@ -48,11 +48,11 @@ export function holdNarrationFor(feature: AudioFeature | null): void {
   if (!state.playing) void drain();
 }
 
-/** `adminPassword` is only used by custom voices, whose unsaved host the API only fetches for the admin. */
+/** `adminPassword` is only used by custom voices, whose host the API only fetches for the admin. */
 export async function previewVoice(voice: VoiceTier, adminPassword: string): Promise<void> {
-  const name = voice.provider === 'openai' ? voice.voice : voice.provider === 'custom' ? voice.voiceName : 'your browser';
+  const name = voice.provider === 'openai' || voice.provider === 'customProvider' ? voice.voice : voice.provider === 'custom' ? voice.voiceName : 'your browser';
   const text = `Hi, I'm ${name}, I will be your narrator today.`;
-  if (voice.provider !== 'custom') { await playText(text, voice, 'dmNarration'); return; }
+  if (voice.provider !== 'custom' && voice.provider !== 'customProvider') { await playText(text, voice, 'dmNarration'); return; }
   const r = await fetch(`${API}/api/narration/tts/custom/preview`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-admin-password': adminPassword },
@@ -81,7 +81,7 @@ type OnStart = (stop: () => void) => void;
 function playText(text: string, voice: VoiceTier, feature: AudioFeature, onStart?: OnStart): Promise<void> {
   if (voice.provider === 'browser') return playBrowser(text, onStart);
   // The API looks the custom host up from saved config by feature, so only the text travels.
-  if (voice.provider === 'custom') return playUrl(`${API}/api/narration/tts/custom?${new URLSearchParams({ text, feature })}`, onStart);
+  if (voice.provider === 'custom' || voice.provider === 'customProvider') return playUrl(`${API}/api/narration/tts/custom?${new URLSearchParams({ text, feature })}`, onStart);
   return playUrl(`${API}/api/narration/tts?${new URLSearchParams({ text, voice: voice.voice })}`, onStart);
 }
 

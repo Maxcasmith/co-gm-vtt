@@ -1,7 +1,7 @@
 import path from 'path';
 import { randomUUID } from 'crypto';
 import {
-  readChatLog, listEntitySlugs, readEntity, writeEntity, archiveChatLog,
+  readChatLog, listEntitySlugs, readEntity, writeEntity, archiveChatLog, resolveLocationSlug, readWorldMap,
   getCharacter, getWorldMeta, writeWorldMeta, CAMPAIGNS_DIR, readManifest, writeManifest,
   readQuests, writeQuests, readCampaignFile, readGoals, writeGoals,
   readPlotHooks, readPlotArcs, writePlotArcs, markPlotHookUsed, listVisitedDungeons,
@@ -10,7 +10,8 @@ import { getTextStore } from '../storage/index.ts';
 import { getConfig } from '../storage.ts';
 import { getFeatureProvider, type ChatMessage, type StoryProviderAdapter } from '../providers/index.ts';
 import { toSlug } from '../combat/dice.ts';
-import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
+import { readChatContext, sceneFor, audienceTracks, groupTrack, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
+import { mapContext } from '../worldMap.ts';
 import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, type EntityType, type ExistingEntitySummary } from './prompts.ts';
 import { PLOT_HOOK_TAGS, formatWorldTime } from 'shared';
 import type { AppConfig, ChatPayload, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag } from 'shared';
@@ -130,6 +131,12 @@ function excerpts(log: ChatPayload[], entitySlug: string): string {
     .join('\n') || '';
 }
 
+/** A location the triage/cascade model named by a variant slug is rewritten into the existing
+ * file, not forked into a new one (resolveLocationSlug). Mutates `entity`. */
+async function canonicalizeLocation(campaignSlug: string, entity: TriageEntity): Promise<void> {
+  if (entity.type === 'location') entity.slug = await resolveLocationSlug(campaignSlug, entity.slug);
+}
+
 async function resolveEntity(
   campaignSlug: string,
   type: EntityType,
@@ -164,6 +171,8 @@ async function readWorldFile(campaignSlug: string, filename: string): Promise<st
   }
 }
 
+const slugToName = (slug: string) => slug.split('-').map(w => w[0]!.toUpperCase() + w.slice(1)).join(' ');
+
 /** `audience` picks whose scene (location, NPCs, factions) this describes — a split group's own, or the manifest's. */
 async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience = 'all'): Promise<string> {
   const lines: string[] = [];
@@ -183,7 +192,8 @@ async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience
   }
 
   const manifest = await readManifest(campaignSlug);
-  const scene = manifest ? await sceneFor(campaignSlug, manifest, await audienceTracks(campaignSlug, audience)) : null;
+  const tracks = await audienceTracks(campaignSlug, audience);
+  const scene = manifest ? await sceneFor(campaignSlug, manifest, tracks) : null;
 
   // Quests — pending shown as story beats to trigger, active shown as ongoing goals
   const quests = await readQuests(campaignSlug);
@@ -218,16 +228,20 @@ async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience
 
   lines.push(`### World Time\n${formatWorldTime(manifest.worldTimeSecs ?? 43200)}`);
 
+  // Before the cold-start branch — a group out in open country has no current location but is
+  // still somewhere on the map.
+  const worldMap = await readWorldMap(campaignSlug);
+  if (worldMap) lines.push(`### World map (hex = 1 league)\n${mapContext(worldMap, await groupTrack(campaignSlug, tracks))}`);
+
   if (!here.currentLocation) {
     // Cold start — no scene established yet. Build a compact world index so the DM
     // knows the geography and can place the players correctly from turn one.
     const locationSlugs = await listEntitySlugs(campaignSlug, 'location');
     const npcSlugs = await listEntitySlugs(campaignSlug, 'npc');
     const factionSlugs = await listEntitySlugs(campaignSlug, 'faction');
-    const toName = (slug: string) => slug.split('-').map(w => w[0]!.toUpperCase() + w.slice(1)).join(' ');
-    if (locationSlugs.length) lines.push(`### World Locations\n${locationSlugs.map(toName).join('\n')}`);
-    if (npcSlugs.length) lines.push(`### Key NPCs\n${npcSlugs.map(toName).join('\n')}`);
-    if (factionSlugs.length) lines.push(`### Factions\n${factionSlugs.map(toName).join('\n')}`);
+    if (locationSlugs.length) lines.push(`### World Locations\n${locationSlugs.map(slugToName).join('\n')}`);
+    if (npcSlugs.length) lines.push(`### Key NPCs\n${npcSlugs.map(slugToName).join('\n')}`);
+    if (factionSlugs.length) lines.push(`### Factions\n${factionSlugs.map(slugToName).join('\n')}`);
     return lines.join('\n\n') || '(no entity notes yet)';
   }
 
@@ -252,6 +266,15 @@ async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience
   // Adjacent zones — names only so DM can narrate transitions
   if (here.connectedZones.length) {
     lines.push(`### Connected zones\n${here.connectedZones.join(', ')}`);
+  }
+
+  // Every place already on file, so the DM reuses an existing name instead of inventing a variant
+  // that forks a second file for the same place. resolveLocationSlug catches loose variants anyway;
+  // this stops the ones it can't ("the Swan" for "The Sooted Swan").
+  // ponytail: grows with the campaign — cap or scope by region if a long campaign's list gets big.
+  const knownPlaces = await listEntitySlugs(campaignSlug, 'location');
+  if (knownPlaces.length) {
+    lines.push(`### Known places (reuse these exact names in tags — never a variant of one)\n${knownPlaces.map(slugToName).join(', ')}`);
   }
 
   return lines.join('\n\n') || '(no entity notes yet)';
@@ -299,7 +322,7 @@ async function seedNamedEntities(
   campaignSlug: string, originLabel: string, entities: Array<{ name: string; type: 'npc' | 'faction' | 'location'; description: string }>,
 ): Promise<Array<{ name: string; type: 'npc' | 'faction' | 'location'; slug: string }>> {
   return Promise.all(entities.filter(e => e.name?.trim()).map(async e => {
-    const slug = toSlug(e.name);
+    const slug = e.type === 'location' ? await resolveLocationSlug(campaignSlug, e.name) : toSlug(e.name);
     const existingSlugs = await listEntitySlugs(campaignSlug, e.type);
     if (!existingSlugs.includes(slug)) {
       const heading = e.type === 'location' ? '## Scene Notes' : '## Observed';
@@ -700,7 +723,16 @@ export async function processSession(campaignSlug: string): Promise<ProcessResul
   const log = await readChatLog(campaignSlug);
   if (log.length === 0) return { skipped: true, updated: [], created: [], cascaded: [], notes: [] };
 
-  const config = await getConfig();
+  const [config, meta] = await Promise.all([getConfig(), getWorldMeta(campaignSlug)]);
+  // Dungeon crawls are self-contained, one or two sessions: no entity notes, acts, story tags or
+  // goal-seeded quests to grow — the crawl recap reads only the archived log and the dungeon itself.
+  // The dev toggle skips the same LLM passes during testing; ignored outside development.
+  const devSkip = process.env.NODE_ENV === 'development' && config.devSkipSessionProcessing;
+  if (meta?.type === 'dungeon-crawl' || devSkip) {
+    await archiveChatLog(campaignSlug);
+    return { updated: [], created: [], cascaded: [], notes: [] };
+  }
+
   const provider = getFeatureProvider(config, 'sessionTriage');
   const today = new Date().toISOString().slice(0, 10);
   const characters = await getCharacterNames(campaignSlug);
@@ -732,6 +764,7 @@ export async function processSession(campaignSlug: string): Promise<ProcessResul
   const toResolve = [...triage.touched, ...triage.new];
   for (const entity of toResolve) {
     if (!ENTITY_TYPES.includes(entity.type)) continue;
+    await canonicalizeLocation(campaignSlug, entity);
     const key = `${entity.type}:${entity.slug}`;
     if (processed.has(key)) continue;
     processed.add(key);
@@ -745,6 +778,7 @@ export async function processSession(campaignSlug: string): Promise<ProcessResul
   const cascaded: string[] = [];
   for (const entity of cascadeQueue) {
     if (!ENTITY_TYPES.includes(entity.type)) continue;
+    await canonicalizeLocation(campaignSlug, entity);
     const key = `${entity.type}:${entity.slug}`;
     if (processed.has(key)) continue;
     processed.add(key);
@@ -782,12 +816,9 @@ export async function processSession(campaignSlug: string): Promise<ProcessResul
   }
 
   // Story tag growth — see WorldMeta.storyTags: what this campaign's play has actually proven to be
-  // about, used by ensureSessionQuests to filter the plot hook pool. Dungeon-crawl campaigns never
-  // read storyTags at all (ensureSessionQuests hard-skips them), so classifying here would be pure
-  // wasted cost with nothing downstream to use it.
+  // about, used by ensureSessionQuests to filter the plot hook pool.
   try {
-    const meta = await getWorldMeta(campaignSlug);
-    if (meta && meta.type !== 'dungeon-crawl') {
+    if (meta) {
       const existingTags = meta.storyTags ?? [];
       const candidateTags = PLOT_HOOK_TAGS.filter(t => !existingTags.includes(t));
       if (candidateTags.length) {

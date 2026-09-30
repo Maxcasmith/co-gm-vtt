@@ -1,8 +1,10 @@
-import { listCharacters } from '../storage.ts';
+import { listCharacters, readWorldMap, updateWorldMap } from '../storage.ts';
 import { io, campaignRoom, fightOf, locationOf, activeSessions } from '../state.ts';
-import { trackOf, locationOfTrack } from 'shared';
+import { trackOf, locationOfTrack, hexEquals } from 'shared';
 import { getPartyGroups, savePartyGroups, moveMember, addTrack, removeTrack, chatHistoryFor, summarizeClosedSplit, foldScenesOnReunion } from '../partyGroups.ts';
 import { logError } from '../logger.ts';
+import { trackHex } from '../worldMap.ts';
+import { broadcastWorldMap } from './worldMap.ts';
 import type { JoinContext } from './context.ts';
 
 async function rosterNames(cid: string): Promise<string[]> {
@@ -33,6 +35,9 @@ export function registerGroupHandlers(ctx: JoinContext): void {
       // A track belongs to the place its group is in — you can only switch between tracks where
       // you're standing. Joining a group inside a dungeon you're not in would teleport you there.
       if (locationOfTrack(groups, track) !== locationOfTrack(groups, from)) return;
+      // Same on the world map: only a group standing on your hex.
+      const map = await readWorldMap(campaignId);
+      if (map && !hexEquals(trackHex(map, track), trackHex(map, from))) return;
       const transition = moveMember(groups, player, track, await rosterNames(campaignId));
       if (!transition) return;
       if (transition.ended) await foldScenesOnReunion(campaignId, groups, track);
@@ -54,9 +59,14 @@ export function registerGroupHandlers(ctx: JoinContext): void {
     void (async () => {
       if (!(await canSplit())) return;
       const groups = await getPartyGroups(campaignId);
-      if (!addTrack(groups, locationOf(campaignId, player))) return;
+      const creatorTrack = trackOf(groups, player);
+      const added = addTrack(groups, locationOf(campaignId, player));
+      if (!added) return;
       await savePartyGroups(campaignId, groups);
       io.to(campaignRoom(campaignId)).emit('groups:update', groups);
+      // A new track starts wherever its creator is — on the world map too.
+      await updateWorldMap(campaignId, map => { map.groupHexes[added] = trackHex(map, creatorTrack); });
+      await broadcastWorldMap(campaignId);
     })().catch(err => logError('groups:track:add', err));
   });
 

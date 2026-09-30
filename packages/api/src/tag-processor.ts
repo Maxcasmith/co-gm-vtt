@@ -23,6 +23,8 @@ export type TagEffect =
   | { type: 'quest_update'; id: string; entry: string }
   | { type: 'quest_resolve'; id: string }
   | { type: 'clock'; secs: number }
+  | { type: 'rumor'; locationName: string; hint?: string }
+  | { type: 'travel'; locationName: string }
   | { type: 'nemesis_create'; boundTo: string; name: string; detail: string; statBlock?: EnemyStatBlock }
   | { type: 'nemesis_retire'; name: string }
   | { type: 'ally_xp'; allyName: string; amount: number }
@@ -310,6 +312,16 @@ export async function processVdmResponse(
       console.log(`[tag] REVIVIFY: ${caster} → ${target}`);
       effects.push({ type: 'revivify', caster, target });
     }
+  }
+
+  // World map: a place heard of (lit on the map), and narration moving the group somewhere known.
+  for (const [, name, hint] of text.matchAll(/\[\[RUMOR:([^:[\]]+)(?::([^\]]*))?\]\]/g)) {
+    console.log(`[tag] RUMOR: ${name!.trim()}`);
+    effects.push({ type: 'rumor', locationName: name!.trim(), ...(hint?.trim() ? { hint: hint.trim() } : {}) });
+  }
+  for (const [, name] of text.matchAll(/\[\[TRAVEL:([^:[\]]+)\]\]/g)) {
+    console.log(`[tag] TRAVEL: ${name!.trim()}`);
+    effects.push({ type: 'travel', locationName: name!.trim() });
   }
 
   const CLOCK_RE = /\[\[CLOCK:(\d+)\]\]/g;

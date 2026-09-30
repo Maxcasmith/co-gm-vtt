@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AiFeature, AiWorkflow, AudioWorkflow, CustomVoice, ModelTier, StoryProvider, ReasoningEffort, TextWorkflow, VoiceTier, WorkflowType } from 'shared';
+import type { AiFeature, AiWorkflow, AudioWorkflow, CustomProvider, CustomVoice, ModelTier, StoryProvider, ReasoningEffort, TextWorkflow, VoiceTier, WorkflowType } from 'shared';
 import { AUDIO_FEATURES } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { useModelCatalog, type ModelCatalog } from './useModelCatalog.ts';
@@ -8,6 +8,8 @@ import { previewVoice } from './narration.ts';
 interface Props {
   open: boolean;
   workflows: AiWorkflow[];
+  /** From the Custom Providers page — offered next to the built-in providers and voices. */
+  customProviders: CustomProvider[];
   /** Saved OpenAI key present — OpenAI voices can't speak (or preview) without one. */
   hasOpenAIKey: boolean;
   /** Custom-voice previews send an unsaved host to the API, which only fetches it for the admin. */
@@ -174,6 +176,9 @@ const CUSTOM_FIELDS: { key: Exclude<keyof CustomVoice, 'provider'>; placeholder:
   { key: 'voiceName', placeholder: 'Voice name' },
 ];
 
+// A Custom Providers entry shares the provider <select> with the built-ins, told apart by this prefix.
+const CP = 'cp:';
+
 const WORKFLOW_TYPES: { id: WorkflowType; label: string }[] = [
   { id: 'text', label: 'Text' },
   { id: 'audio', label: 'Audio' },
@@ -197,7 +202,7 @@ function newWorkflow(type: WorkflowType): AiWorkflow {
 
 type NodeStatus = 'neutral' | 'testing' | 'ok' | 'fail';
 
-export default function ConfigureAiWorkflowsModal({ open, workflows, hasOpenAIKey, adminPassword, onCancel, onSave }: Props) {
+export default function ConfigureAiWorkflowsModal({ open, workflows, customProviders, hasOpenAIKey, adminPassword, onCancel, onSave }: Props) {
   const storyProviders = useModelCatalog();
   const [draft, setDraft] = useState<AiWorkflow[]>(workflows);
   const [type, setType] = useState<WorkflowType>('text');
@@ -219,6 +224,8 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, hasOpenAIKe
   if (!open) return null;
 
   const visible = draft.filter(w => w.type === type);
+  const textProviders = customProviders.filter(p => p.type === 'text');
+  const audioProviders = customProviders.filter(p => p.type === 'audio');
   const selected = visible.find(w => w.id === selectedId);
 
   function updateSelected(fn: (w: AiWorkflow) => AiWorkflow) {
@@ -307,6 +314,20 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, hasOpenAIKe
         : node),
     }));
     setSummary('');
+  }
+
+  function selectProvider(index: number, value: string) {
+    if (!value.startsWith(CP)) { updateProvider(index, value as StoryProvider); return; }
+    const cp = textProviders.find(p => CP + p.id === value);
+    const node: ModelTier = { provider: 'customProvider', providerId: value.slice(CP.length), model: cp?.models[0] ?? '' };
+    updateText(w => ({ ...w, models: w.models.map((n, i) => i === index ? node : n) }));
+    setSummary('');
+  }
+
+  function selectVoiceProvider(value: string) {
+    const cp = audioProviders.find(p => CP + p.id === value);
+    if (cp) setVoice({ provider: 'customProvider', providerId: cp.id, voice: cp.voices[0] ?? '' });
+    else setVoice(value === 'browser' ? { provider: 'browser' } : value === 'custom' ? DEFAULT_CUSTOM_VOICE : DEFAULT_OPENAI_VOICE);
   }
 
   function updateModel(index: number, model: string) {
@@ -440,13 +461,22 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, hasOpenAIKe
                       <Button variant="ghost" className="chain-node-remove" onClick={() => removeNode(i)}>×</Button>
                       <select
                         className="modal-select chain-node-select"
-                        value={node.provider}
-                        onChange={e => updateProvider(i, e.target.value as StoryProvider)}
+                        value={node.provider === 'customProvider' ? CP + node.providerId : node.provider}
+                        onChange={e => selectProvider(i, e.target.value)}
                       >
                         {storyProviders.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
                         <option value="custom">Custom (OpenAI-compatible)</option>
+                        {textProviders.map(p => <option key={p.id} value={CP + p.id}>{p.name}</option>)}
                       </select>
-                      {node.provider === 'custom' ? (<>
+                      {node.provider === 'customProvider' ? (
+                        <select
+                          className="modal-select chain-node-select"
+                          value={node.model}
+                          onChange={e => updateModel(i, e.target.value)}
+                        >
+                          {(textProviders.find(p => p.id === node.providerId)?.models ?? [node.model]).map(m => <option key={m} value={m}>{m}</option>)}
+                        </select>
+                      ) : node.provider === 'custom' ? (<>
                         <input
                           className="modal-input chain-node-select"
                           placeholder="Base URL (http://192.168.0.118:3000)"
@@ -520,13 +550,23 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, hasOpenAIKe
                     <Button variant="ghost" className="chain-node-remove" onClick={() => setVoice(null)}>×</Button>
                     <select
                       className="modal-select chain-node-select"
-                      value={voice.provider}
-                      onChange={e => setVoice(e.target.value === 'browser' ? { provider: 'browser' } : e.target.value === 'custom' ? DEFAULT_CUSTOM_VOICE : DEFAULT_OPENAI_VOICE)}
+                      value={voice.provider === 'customProvider' ? CP + voice.providerId : voice.provider}
+                      onChange={e => selectVoiceProvider(e.target.value)}
                     >
                       <option value="openai">OpenAI (gpt-4o-mini-tts)</option>
                       <option value="browser">Browser Speech (Free)</option>
                       <option value="custom">Custom</option>
+                      {audioProviders.map(p => <option key={p.id} value={CP + p.id}>{p.name}</option>)}
                     </select>
+                    {voice.provider === 'customProvider' && (
+                      <select
+                        className="modal-select chain-node-select"
+                        value={voice.voice}
+                        onChange={e => setVoice({ ...voice, voice: e.target.value })}
+                      >
+                        {(audioProviders.find(p => p.id === voice.providerId)?.voices ?? [voice.voice]).map(v => <option key={v} value={v}>{v}</option>)}
+                      </select>
+                    )}
                     {voice.provider === 'custom' && CUSTOM_FIELDS.map(({ key, placeholder }) => (
                       <input
                         key={key}
