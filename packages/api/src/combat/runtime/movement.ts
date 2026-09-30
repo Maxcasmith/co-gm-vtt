@@ -4,7 +4,7 @@ import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../
 import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
 import { io, campaignRoom, fightOf, toFightOf, positionsOf, dungeonOf, toDungeonOf, getStateEngine, playerCharIds } from '../../state.ts';
-import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, rollCritDamage } from '../dice.ts';
+import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, rollCritDamage, exhaustionLine } from '../dice.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import { tokenKey } from '../ai/planEvaluator.ts';
@@ -289,6 +289,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
       { label: statName, value: statBonus },
       ...(isProficient ? [{ label: 'Proficiency', value: charProf }] : []),
       ...(weapon?.attackBonus ? [{ label: weapon.name, value: weapon.attackBonus }] : []),
+      ...exhaustionLine(char),
     ];
     weaponName = effectiveWeapon.name;
     damageFormula = monkActive && isMonkWeapon(effectiveWeapon) ? martialArtsDie(monkLevel(char)) : effectiveWeapon.damage;

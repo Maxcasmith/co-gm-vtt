@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRules, StoryboardQueuePayload, WorldMeta, Picks } from "shared";
-import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel } from "shared";
+import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel, exhaustionPenalty, EXHAUSTION_MAX } from "shared";
 import { on, dispatch } from "./events.ts";
 import { Button } from "./components/Button/Button.tsx";
 import { API, modNum } from "./characterSheet/helpers.tsx";
@@ -304,6 +304,18 @@ export default function CharacterSheetOverlay({
               return n >= 0 ? `+${n}` : `${n}`;
             })()}
           </span>
+          {(character.exhaustion ?? 0) > 0 && (
+            <>
+              <span className="sheet-hp-strip-sep" />
+              <span
+                className="sheet-hp-strip-label sheet-ac-tooltip"
+                data-tooltip={`${exhaustionPenalty(character.exhaustion)} to every d20 test, ${exhaustionPenalty(character.exhaustion) * 2.5} ft speed. A long rest removes one level; level ${EXHAUSTION_MAX} is death.`}
+              >
+                EXHAUSTION
+              </span>
+              <span className="sheet-hp-strip-value sheet-hp-strip-value--damaged">{character.exhaustion}</span>
+            </>
+          )}
           <span className="sheet-hp-strip-sep" />
           <span className="sheet-hp-strip-label">PROF</span>
           <span className="sheet-hp-strip-value">+{profBonus}</span>

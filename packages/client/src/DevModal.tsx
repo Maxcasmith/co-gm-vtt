@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { setLightingEnabled, isLightingEnabled, setDarkvisionEnabled, isDarkvisionEnabled } from './canvas/lighting.ts';
 import { togglePerfOverlay, isPerfOverlayEnabled } from './canvas/drawScene.ts';
+import { setRegionTintsShown, isRegionTintsShown } from './worldMap/drawWorldMap.ts';
 import { dispatch } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
 
@@ -15,6 +16,7 @@ export default function DevModal({ open, onClose, combatLogText, onCombatLogText
   const [lighting, setLighting] = useState(isLightingEnabled());
   const [darkvision, setDarkvision] = useState(isDarkvisionEnabled());
   const [perfOverlay, setPerfOverlay] = useState(isPerfOverlayEnabled());
+  const [regionTints, setRegionTints] = useState(isRegionTintsShown());
 
   if (!open) return null;
 
@@ -35,6 +37,13 @@ export default function DevModal({ open, onClose, combatLogText, onCombatLogText
   function toggleDrawData() {
     togglePerfOverlay();
     setPerfOverlay(isPerfOverlayEnabled());
+    dispatch('vtt:dev:redraw', {});
+  }
+
+  function toggleRegionTints() {
+    const next = !regionTints;
+    setRegionTints(next);
+    setRegionTintsShown(next);
     dispatch('vtt:dev:redraw', {});
   }
 
@@ -95,6 +104,24 @@ export default function DevModal({ open, onClose, combatLogText, onCombatLogText
             className={`settings-toggle ${perfOverlay ? 'settings-toggle--on' : ''}`}
             onClick={toggleDrawData}
             aria-pressed={perfOverlay}
+          >
+            <span className="settings-toggle-thumb" />
+          </Button>
+        </div>
+        <div className="settings-toggle-row">
+          <div className="settings-toggle-text">
+            <span className="settings-toggle-label">Region tints</span>
+            <span className="settings-toggle-desc">
+              {regionTints
+                ? 'Each region is tinted on the world map.'
+                : 'Regions are untinted — the map shows what players see.'}
+            </span>
+          </div>
+          <Button
+            variant="ghost"
+            className={`settings-toggle ${regionTints ? 'settings-toggle--on' : ''}`}
+            onClick={toggleRegionTints}
+            aria-pressed={regionTints}
           >
             <span className="settings-toggle-thumb" />
           </Button>

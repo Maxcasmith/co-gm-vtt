@@ -6,15 +6,16 @@
 //
 // Covers: players only ever receive visible locations, travel is refused outside a session and
 // for a broken route, a split group travels alone (the other group's hex doesn't move), the shared
-// clock moves by the route's hours, the traveller's own chat line is posted, route previews reach
-// only the traveller's group, and you can't join a group standing on another hex.
+// clock moves by the route's hours, the Virtual DM reports the trip, route previews reach
+// only the traveller's group, you can't join a group standing on another hex, a trip stops on a
+// discovery with the rest of the route kept, and a search finds a hidden cave then hits the March cap.
 import assert from 'node:assert';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
 import type { Character, LocationDetail, PlayerWorldMap, RoutePreview } from 'shared';
-import { findRoute } from 'shared';
+import { findRoute, hexDistance, hexEquals, hexNeighbours } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
-import { deleteCampaign, writeCharacter, updateCharacter, writeWorldMap, writeManifest, emptyManifest, readWorldMap, readManifest, readEntity, listEntitySlugs, writeEntity, writeQuests } from './storage.ts';
+import { deleteCampaign, getCharacter, writeCharacter, updateCharacter, updateWorldMap, writeWorldMap, writeManifest, emptyManifest, readWorldMap, readManifest, readEntity, listEntitySlugs, writeEntity, writeQuests } from './storage.ts';
 import { applyEffects } from './effects.ts';
 import { processVdmResponse } from './tag-processor.ts';
 import { httpServer, activeSessions } from './state.ts';
@@ -144,7 +145,7 @@ async function main(): Promise<void> {
     assert.deepStrictEqual(m.groupHexes.blue ?? map.groupHexes.blue, map.groupHexes.blue, 'blue did not move');
     assert.strictEqual((await readManifest(SLUG))!.worldTimeSecs, START_SECS + route.hours * 3600);
     await waitFor('clock:update', () => got('Bex', 'clock:update', a => (a[0] as { worldTimeSecs: number }).worldTimeSecs === START_SECS + route.hours * 3600));
-    await waitFor('travel line in chat', () => got('Aria', 'chat:message', a => (a[0] as { text: string; senderName: string }).senderName === 'Aria' && (a[0] as { text: string }).text.includes('at Tenby')));
+    await waitFor('Virtual DM travel line in chat', () => got('Aria', 'chat:message', a => (a[0] as { text: string; senderName: string }).senderName === 'Virtual DM' && (a[0] as { text: string }).text.includes('arriving at Tenby')));
     assert.strictEqual((await getPartyGroups(SLUG)).scenes?.red?.currentLocation, 'tenby');
     assert.ok((await readWorldMap(SLUG))!.locations['tenby']!.visitedAt === START_SECS + route.hours * 3600);
   });
@@ -229,6 +230,54 @@ async function main(): Promise<void> {
     sockets.Bex.emit('groups:move', { track: 'red' });
     await sleep(500);
     assert.ok(!got('Bex', 'groups:update'), 'Bex teleported into red');
+  });
+
+  await check('red stops at a newly sighted camp, keeps the rest of the route drawn, and the Virtual DM says so', async () => {
+    clear();
+    const m = (await readWorldMap(SLUG))!;
+    const from = trackHex(m, 'red');
+    const back = findRoute(terrainFor(m), from, m.locations['saundersfoot']!.hex)!;
+    const i = 2;
+    const earlier = [from, ...back.hexes.slice(0, i)];
+    const campHex = hexNeighbours(back.hexes[i]!).find(h => earlier.every(e => hexDistance(e, h) > 1) && !back.hexes.some(r => hexEquals(r, h)))!;
+    assert.ok(campHex, 'room for a camp beside the route');
+    await updateWorldMap(SLUG, mm => {
+      mm.locations['blackmere-camp'] = { name: 'Blackmere Camp', hex: campHex, kind: 'site', type: 'camp', known: false, revealed: false, aliases: [] };
+      mm.marchHours = {};
+    });
+    // Terrain anchors changed with the camp — re-plan over the map as it now stands.
+    const route2 = findRoute(terrainFor((await readWorldMap(SLUG))!), from, m.locations['saundersfoot']!.hex)!;
+    const stopAt = route2.hexes.findIndex(h => hexDistance(h, campHex) <= 1);
+    assert.ok(stopAt >= 0 && stopAt < route2.hexes.length - 1, 'route passes the camp before the end');
+    sockets.Aria.emit('map:travel', { hexes: route2.hexes });
+    await waitFor('discovery line', () => got('Aria', 'chat:message', a => (a[0] as { senderName: string; text: string }).senderName === 'Virtual DM' && (a[0] as { text: string }).text.includes('discovered Blackmere Camp')));
+    const after = (await readWorldMap(SLUG))!;
+    assert.deepStrictEqual(after.groupHexes.red, route2.hexes[stopAt], 'stopped on the sighting hex');
+    const kept = inbox.Aria.filter(r => r.ev === 'map:route:preview').map(r => r.args[0] as RoutePreview).at(-1)!;
+    assert.deepStrictEqual(kept.hexes, route2.hexes.slice(stopAt + 1), 'the rest of the route is re-previewed');
+    assert.ok(kept.hours > 0);
+  });
+
+  await check('searching red\'s hex finds a cave past the safe march; the cap then refuses more', async () => {
+    clear();
+    const redHex = trackHex((await readWorldMap(SLUG))!, 'red');
+    await updateWorldMap(SLUG, mm => {
+      mm.locations['sunken-cave'] = { name: 'Sunken Cave', hex: redHex, kind: 'site', type: 'cave', known: false, revealed: false, aliases: [] };
+      mm.marchHours = { red: 8 };
+    });
+    sockets.Aria.emit('map:search');
+    await waitFor('search line', () => got('Aria', 'chat:message', a => (a[0] as { senderName: string; text: string }).senderName === 'Virtual DM' && (a[0] as { text: string }).text.includes('finds Sunken Cave')));
+    await waitFor('cave on the map', () => got('Bex', 'map:state', a => !!(a[0] as PlayerWorldMap).locations['sunken-cave']));
+    const used = (await readWorldMap(SLUG))!.marchHours!.red!;
+    assert.ok(used > 8);
+    const aria = (await getCharacter(SLUG, idOf('Aria')))!;
+    assert.ok((aria.exhaustion ?? 0) <= used - 8, 'at most one level per overtime hour');
+    assert.strictEqual((await getCharacter(SLUG, idOf('Bex')))!.exhaustion ?? 0, 0, 'blue was not marching');
+
+    clear();
+    await updateWorldMap(SLUG, mm => { mm.marchHours = { red: 14 }; });
+    sockets.Aria.emit('map:search');
+    await waitFor('refused', () => got('Aria', 'combat:attack:blocked'));
   });
 }
 

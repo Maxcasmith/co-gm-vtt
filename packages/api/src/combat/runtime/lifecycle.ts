@@ -9,7 +9,7 @@ import { Participant, PLAYERS_TEAM_ID, type Encounter } from '../../domain/encou
 import { Creature } from '../../domain/creature.ts';
 import { logError } from '../../logger.ts';
 import { campaignRoom, io, positionsOf, dungeonOf, dungeonsIn, fightDungeon, occupantsOf, campaignPlayers, pendingWeaponBonuses, connected, getStateEngine, COMBAT_CHAIN_RADIUS, fightsIn, fightOf, unregisterFight, toFight, toSockets, playerSocketIds, toDungeonOf } from '../../state.ts';
-import { rollInitiative, dexLine, calcMaxHp } from '../dice.ts';
+import { rollInitiative, dexLine, calcMaxHp, exhaustionLine } from '../dice.ts';
 import { ReactionOfferHook } from '../stateEngine/hooks/ReactionOfferHook.ts';
 import { RetaliationOfferHook } from '../stateEngine/hooks/RetaliationOfferHook.ts';
 import { DamageResistanceHook } from '../stateEngine/hooks/DamageResistanceHook.ts';
@@ -408,6 +408,7 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
     dexLine(char.stats),
     ...(char.initiativeBonus ? [{ label: 'Initiative bonus', value: char.initiativeBonus }] : []),
     ...(hasOriginFeat(char, 'Alert') ? [{ label: 'Alert', value: char.proficiencyBonus ?? 2 }] : []),
+    ...exhaustionLine(char),
   ] : [];
   const maxHp = char ? calcMaxHp(char) : 0;
   const participant = new Participant({

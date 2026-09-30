@@ -6,7 +6,7 @@ import { resolveImprovisedAction, generateCombatFlavour } from '../session-proce
 import { handleAdminCommand } from '../effects.ts';
 import { logError } from '../logger.ts';
 import { fightOf, dungeonOf, STAT_FULL } from '../state.ts';
-import { rollD20, keptDie, withModifiers, rollDice, fmtMod, resolveHit } from '../combat/dice.ts';
+import { rollD20, keptDie, withModifiers, rollDice, fmtMod, resolveHit, sumModifiers, exhaustionLine } from '../combat/dice.ts';
 import { conditionModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from '../combat/runtime/damage.ts';
 import { rollSavingThrow } from '../combat/runtime/rolls.ts';
@@ -89,8 +89,9 @@ export function registerChatHandlers(ctx: JoinContext): void {
 
               if (result.type === 'attack' && result.dc && result.damageFormula && result.targetId && char) {
                 const statKey = (result.stat ?? 'str') as keyof CharacterStats;
-                const mod = statMod(char.stats[statKey]);
-                const breakdown = withModifiers(rollD20(conditionModeSources(char, 'attack'), char), [{ label: STAT_FULL[statKey.toUpperCase()] ?? statKey.toUpperCase(), value: mod }]);
+                const lines = [{ label: STAT_FULL[statKey.toUpperCase()] ?? statKey.toUpperCase(), value: statMod(char.stats[statKey]) }, ...exhaustionLine(char)];
+                const mod = sumModifiers(lines);
+                const breakdown = withModifiers(rollD20(conditionModeSources(char, 'attack'), char), lines);
                 const roll = keptDie(breakdown);
                 const { total } = breakdown;
                 const hit = resolveHit(roll, mod, result.dc);

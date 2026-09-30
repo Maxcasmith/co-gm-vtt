@@ -2,7 +2,7 @@ import type { AbilityKey, ActiveCondition, Character, CharacterStats, CombatRoll
 import { statMod, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage } from 'shared';
 import { getCharacter } from '../../storage.ts';
 import { fightOf, toFight, getStateEngine, STAT_FULL, BG_SKILLS } from '../../state.ts';
-import { rollD20, withModifiers, keptDie } from '../dice.ts';
+import { rollD20, withModifiers, keptDie, exhaustionLine } from '../dice.ts';
 import { conditionModeSources } from '../conditions/rollModeFor.ts';
 import { rollAndConsumeRollMods, type RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
 import type { StateEngine } from '../stateEngine/StateEngine.ts';
@@ -23,7 +23,7 @@ export function saveModifiers(engine: StateEngine, ownerId: string, stats: Chara
   const lines = [abilityLine(stats, ability)];
   if (char && (CLASS_SAVING_THROWS[char.class] as readonly AbilityKey[] | undefined)?.includes(ability)) lines.push({ label: 'Proficiency', value: char.proficiencyBonus ?? 2 });
   const hooks = [...engine.getHooksOwnedBy(ownerId, 'rollModifier'), ...engine.getHooksOwnedBy(ownerId, 'rollModifierSaveOnly')] as RollModifierHook[];
-  return [...lines, ...rollAndConsumeRollMods(engine, hooks)];
+  return [...lines, ...exhaustionLine(char), ...rollAndConsumeRollMods(engine, hooks)];
 }
 
 /**
@@ -43,7 +43,7 @@ export function checkModifiers(engine: StateEngine, ownerId: string, stats: Char
   }
   const guidance = skill ? (engine.getHooksOwnedBy(ownerId, 'rollModifierCheck') as RollModifierHook[]).filter(h => h.skill === skill) : [];
   const anyD20Test = (engine.getHooksOwnedBy(ownerId, 'rollModifier') as RollModifierHook[]).filter(h => h.consumeOnUse);
-  return [...lines, ...rollAndConsumeRollMods(engine, [...guidance, ...anyD20Test])];
+  return [...lines, ...exhaustionLine(char), ...rollAndConsumeRollMods(engine, [...guidance, ...anyD20Test])];
 }
 
 /** Rolls a d20 save for a known roller — the exploration roll:save and rollSavingThrow share it. */

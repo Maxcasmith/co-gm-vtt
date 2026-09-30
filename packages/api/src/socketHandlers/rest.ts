@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { hasOriginFeat, trySpendResource, FAST_CRAFTING_TABLE } from 'shared';
 import type { WorldActor, Goal } from 'shared';
 import { io, campaignRoom, playerSocketIds, pendingRests, type RestChoice } from '../state.ts';
-import { listCharacters, updateCharacter, getConfig, readWorldState, writeWorldState, readCampaignFile, readGoals, writeGoals } from '../storage.ts';
+import { listCharacters, updateCharacter, getConfig, readWorldState, writeWorldState, readCampaignFile, readGoals, writeGoals, updateWorldMap } from '../storage.ts';
+import { broadcastWorldMap } from './worldMap.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { generateWorldState, tickWorldNarrative } from '../session-processor/imagePrompts.ts';
 import { applyEffects } from '../effects.ts';
@@ -69,6 +70,10 @@ export async function maybeResolveRest(campaignId: string): Promise<void> {
   }
   if (longRestHappened) {
     worldEvents = await tickWorldForRest(campaignId, hours);
+    // A Long Rest refreshes every group's march. ponytail: the rest vote is campaign-wide, so all
+    // tracks reset; per-group rests would reset only the resters' tracks.
+    await updateWorldMap(campaignId, map => { map.marchHours = {}; });
+    await broadcastWorldMap(campaignId);
   }
 
   for (const [charId, choice] of votes) {

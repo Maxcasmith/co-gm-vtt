@@ -49,6 +49,8 @@ export interface NotePayload {
   pinnedBy?: string;
   /** Written from a place's world-map panel — shown there as well as in the party notes. */
   locationSlug?: string;
+  /** Written from an empty hex's world-map panel — shown there as well as in the party notes. */
+  hex?: Hex;
 }
 
 export interface BattleMap {
@@ -413,7 +415,7 @@ export interface ClientToServerEvents {
   "chat:message": (payload: { text: string; senderName: string }) => void;
   /** Adventure Log input activity — re-sent as a heartbeat while typing, false on send/clear. */
   "chat:typing": (typing: boolean) => void;
-  "note:add": (payload: { text: string; authorName: string; pinnedBy?: string; locationSlug?: string }) => void;
+  "note:add": (payload: { text: string; authorName: string; pinnedBy?: string; locationSlug?: string; hex?: Hex }) => void;
   "session:start": (payload: { campaignId: string }) => void;
   "session:end": (payload: { campaignId: string }) => void;
   "token:move": (pos: TokenPosition) => void;
@@ -541,6 +543,8 @@ export interface ClientToServerEvents {
   "map:route:preview": (payload: { hexes: Hex[] }) => void;
   /** Travel the sender's group along `hexes` (each adjacent to the last, starting beside the group's hex). */
   "map:travel": (payload: { hexes: Hex[] }) => void;
+  /** Search the sender's group's own hex — costs what crossing it would. */
+  "map:search": () => void;
   /** Ask for a visible place's (or region's) panel; answered with map:location. */
   "map:location:get": (payload: { slug: string }) => void;
 }

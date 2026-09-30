@@ -1,7 +1,7 @@
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { Participant } from '../../domain/encounter.ts';
 import { io, campaignRoom, fightOf, playerSocketIds, getStateEngine } from '../../state.ts';
-import { rollD20, keptDie } from '../dice.ts';
+import { rollD20, keptDie, withModifiers, exhaustionLine } from '../dice.ts';
 import { advanceTurn } from './lifecycle.ts';
 import { delay } from './shared.ts';
 import { postChat } from '../../partyGroups.ts';
@@ -19,7 +19,9 @@ export async function runDeathSave(cid: string, actor: Participant): Promise<voi
   if (saves.stable || participant.isDead()) { advanceTurn(cid, encounter); return; }
 
   // A death save is a saving throw, so Halfling Luck applies.
-  const breakdown = rollD20([], (await getCharacter(cid, actor.id)) ?? undefined);
+  const char = (await getCharacter(cid, actor.id)) ?? undefined;
+  // Exhaustion's penalty applies (it's a D20 Test); naturals 1 and 20 still read the raw die.
+  const breakdown = withModifiers(rollD20([], char), exhaustionLine(char));
   const roll = keptDie(breakdown);
   const isNat20 = roll === 20;
   const isNat1 = roll === 1;
@@ -42,7 +44,7 @@ export async function runDeathSave(cid: string, actor: Participant): Promise<voi
     saves.stable = true;
   } else if (isNat1) {
     saves.failures = Math.min(3, saves.failures + 2);
-  } else if (roll >= 10) {
+  } else if (breakdown.total >= 10) {
     saves.successes = Math.min(3, saves.successes + 1);
   } else {
     saves.failures = Math.min(3, saves.failures + 1);
@@ -53,7 +55,7 @@ export async function runDeathSave(cid: string, actor: Participant): Promise<voi
 
   const saveData = {
     characterName: actor.name, roll, breakdown, isNatural20: isNat20, isNatural1: isNat1,
-    success: roll >= 10, successes: saves.successes, failures: saves.failures, stable, dead,
+    success: !isNat1 && (isNat20 || breakdown.total >= 10), successes: saves.successes, failures: saves.failures, stable, dead,
   };
   const socketId = playerSocketIds.get(actor.id);
   if (socketId) io.to(socketId).emit('combat:death:save', saveData);

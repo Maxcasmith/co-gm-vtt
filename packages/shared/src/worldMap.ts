@@ -25,12 +25,33 @@ export const TRAVEL_HOURS: Record<Exclude<Terrain, "water">, number> = {
 };
 
 export type LocationKind = "region" | "settlement" | "site";
+
+/** A day's march (2024 PHB "Forced March"): the first SAFE_MARCH_HOURS of travel or searching
+ * before a Long Rest are free; each hour after risks Exhaustion; MAX_MARCH_HOURS is the hard cap. */
+export const SAFE_MARCH_HOURS = 8;
+export const MAX_MARCH_HOURS = 14;
+
+/** Of `added` hours on top of `used`, how many fall past the safe march (from the 9th hour on). */
+export const overtimeHours = (used: number, added: number): number =>
+  Math.max(0, used + added - SAFE_MARCH_HOURS) - Math.max(0, used - SAFE_MARCH_HOURS);
+
+/** What a place is. Passing places are seen from a neighbouring hex; search places only turn up
+ * when the party searches their own hex (or hears of them). */
+export const PASSING_PLACES = ["city", "town", "village", "hamlet", "camp", "fort", "castle", "tower", "temple", "ruin", "inn", "farm", "mill", "bridge", "monument", "port"] as const;
+export const SEARCH_PLACES = ["cave", "dungeon", "lair", "hideout", "treasure", "grave", "shrine", "spring", "grove", "mine"] as const;
+export type PlaceType = (typeof PASSING_PLACES)[number] | (typeof SEARCH_PLACES)[number];
+export const PLACE_TYPES: readonly PlaceType[] = [...PASSING_PLACES, ...SEARCH_PLACES];
+
+/** Only found by searching its hex. A place with no type is seen in passing. */
+export const isConcealed = (l: { type?: PlaceType | undefined }): boolean => (SEARCH_PLACES as readonly string[]).includes(l.type ?? "");
 export type WaterHint = "coast" | "lake";
 
 export interface MapLocation {
   name: string;
   hex: Hex;
   kind: LocationKind;
+  /** Unset = seen in passing (see isConcealed). */
+  type?: PlaceType | undefined;
   /** Containing location's slug (a site's settlement, a settlement's region). */
   parent?: string;
   /** Famous enough that everyone has heard of it — always visible. */
@@ -55,6 +76,8 @@ export interface WorldMapState {
   groupHexes: Partial<Record<GroupColor, Hex>>;
   /** Road hexes, as hexKey strings. */
   roads: string[];
+  /** Hours each track has travelled or searched since the last Long Rest. Missing = 0. */
+  marchHours?: Partial<Record<GroupColor, number>> | undefined;
 }
 
 /** Everything terrain depends on besides the seed and roads. Sent to clients for every location,
@@ -314,12 +337,22 @@ export function regionAt(state: WorldMapState, h: Hex): string | null {
   return best;
 }
 
-/** Slugs of not-yet-revealed locations on or next to a hex — what the party lights by standing there. */
+/** Slugs of not-yet-revealed locations on or next to a hex — what the party lights by standing
+ * there. Concealed places (caves, treasure…) never light this way — only by searching. */
 export function unrevealedAround(state: WorldMapState, h: Hex): string[] {
   return Object.entries(state.locations)
-    .filter(([, l]) => !l.revealed && hexDistance(l.hex, h) <= 1)
+    .filter(([, l]) => !l.revealed && !isConcealed(l) && hexDistance(l.hex, h) <= 1)
     .map(([slug]) => slug);
 }
+
+/** Slugs of concealed, not-yet-revealed locations on a hex — what searching it turns up. */
+export function hiddenAt(state: WorldMapState, h: Hex): string[] {
+  return Object.entries(state.locations)
+    .filter(([, l]) => !l.revealed && isConcealed(l) && hexEquals(l.hex, h))
+    .map(([slug]) => slug);
+}
+
+export const marchUsed = (state: { marchHours?: WorldMapState["marchHours"] }, track: GroupColor): number => state.marchHours?.[track] ?? 0;
 
 export const isVisibleLocation = (l: MapLocation): boolean => l.revealed || l.known;
 
@@ -331,6 +364,7 @@ export interface PlayerWorldMap {
   roads: string[];
   locations: Record<string, MapLocation>;
   groupHexes: WorldMapState["groupHexes"];
+  marchHours: NonNullable<WorldMapState["marchHours"]>;
 }
 
 export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
@@ -340,6 +374,7 @@ export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
     roads: state.roads,
     locations: Object.fromEntries(Object.entries(state.locations).filter(([, l]) => isVisibleLocation(l))),
     groupHexes: state.groupHexes,
+    marchHours: state.marchHours ?? {},
   };
 }
 

@@ -1,14 +1,15 @@
-import type { GroupColor, Hex, LandTerrain, MapLocation, Terrain, WaterHint, WorldMapState } from 'shared';
+import type { GroupColor, Hex, LandTerrain, MapLocation, PlaceType, Terrain, WaterHint, WorldMapState } from 'shared';
 import {
-  LAND_TERRAINS, PERMANENT_GROUP_TRACKS, createTerrain, findRoute, hexDistance, hexEquals, hexKey, hexNeighbours,
-  hexToPixel, pixelToHex, regionAt, routeHours, seededRandom, terrainAnchors, unrevealedAround,
+  LAND_TERRAINS, MAX_MARCH_HOURS, PERMANENT_GROUP_TRACKS, PLACE_TYPES, TRAVEL_HOURS, createTerrain, findRoute, hexDistance,
+  hexEquals, hexKey, hexNeighbours, hexToPixel, hiddenAt, isConcealed, marchUsed, overtimeHours, pixelToHex, regionAt,
+  routeHours, seededRandom, terrainAnchors, unrevealedAround,
 } from 'shared';
 
 // Server side of the world hex map (shared/src/worldMap.ts has the maths both sides use).
 
 const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-interface GenLocation { name?: string; kind?: string; hex?: unknown; known?: unknown; water?: unknown; terrain?: unknown }
+interface GenLocation { name?: string; kind?: string; type?: unknown; hex?: unknown; known?: unknown; water?: unknown; terrain?: unknown }
 interface GenRegion extends GenLocation { keyLocations?: GenLocation[] }
 export interface GenGeography { regions?: unknown[]; startingLocation?: GenLocation & { within?: unknown } }
 
@@ -18,6 +19,8 @@ const asHex = (v: unknown): Hex | null => {
 };
 const asWater = (v: unknown): WaterHint | undefined => (v === 'coast' || v === 'lake' ? v : undefined);
 const asTerrain = (v: unknown): LandTerrain | undefined => (LAND_TERRAINS as readonly unknown[]).includes(v) ? v as LandTerrain : undefined;
+/** Unknown or missing type = seen in passing (isConcealed is false for it). */
+const asType = (v: unknown): PlaceType | undefined => (PLACE_TYPES as readonly unknown[]).includes(v) ? v as PlaceType : undefined;
 
 /**
  * The initial map.json for a newly generated campaign, from the world-gen JSON's `geography`
@@ -70,6 +73,7 @@ export function buildWorldMap(seed: string, geo: GenGeography | undefined, world
         name: l.name,
         hex: claim(asHex(l.hex) ?? around(hex, 3, 10)),
         kind: l.kind === 'site' ? 'site' : 'settlement',
+        type: asType(l.type),
         parent: slug,
         known: l.known === true,
         water: asWater(l.water),
@@ -105,7 +109,7 @@ export function buildWorldMap(seed: string, geo: GenGeography | undefined, world
   const map: WorldMapState = { seed, locations, groupHexes: { [PERMANENT_GROUP_TRACKS[0]!]: startHex }, roads: buildRoads(seed, locations) };
 
   for (const l of Object.values(locations)) {
-    if (l.known || hexDistance(l.hex, startHex) <= 1) l.revealed = true;
+    if (l.known || (!isConcealed(l) && hexDistance(l.hex, startHex) <= 1)) l.revealed = true;
     if (l.kind !== 'region' && hexDistance(l.hex, startHex) === 0) l.visitedAt = worldTimeSecs;
   }
   return map;
@@ -162,36 +166,87 @@ export interface TravelResult {
   hours: number;
   from: Hex;
   to: Hex;
+  /** Hexes actually walked (the route up to where the group stopped). */
+  walked: Hex[];
+  /** The rest of the route when the group stopped early for a discovery — empty on arrival. */
+  remaining: Hex[];
   terrains: Terrain[];
   /** Where the group ended up, if it's a place. */
   arrivedAt: string | null;
   /** Locations lit along the way. */
   revealed: string[];
+  /** Hours of this trip past the safe march — each one risks Exhaustion. */
+  overtime: number;
+}
+
+/** Why a trip or search can't happen, or null if it can. */
+export function marchRefusal(map: WorldMapState, track: GroupColor, hours: number): string | null {
+  return marchUsed(map, track) + hours > MAX_MARCH_HOURS ? 'Too exhausted to go on — the group needs a long rest' : null;
+}
+
+function spendMarch(map: WorldMapState, track: GroupColor, hours: number): number {
+  const used = marchUsed(map, track);
+  map.marchHours = { ...map.marchHours, [track]: used + hours };
+  return overtimeHours(used, hours);
 }
 
 /**
- * Moves `track` along `hexes` (validated: adjacent steps from the group's hex, no water), lighting
- * every location on or beside each hex passed through and marking the destination visited at
- * `arrivalSecs`. Mutates `map`. Null when the route isn't travellable.
+ * Moves `track` along `hexes` (validated: adjacent steps from the group's hex, no water, within the
+ * march cap), lighting every passing place beside each hex walked. The group stops on the first
+ * hex short of the destination that lights something new — the rest comes back as `remaining`.
+ * Only walked hours count. Mutates `map`. Null when the route isn't travellable.
  */
 export function travel(map: WorldMapState, track: GroupColor, hexes: Hex[], arrivalSecs: (hours: number) => number): TravelResult | null {
   if (!hexes.length) return null;
   const terrainAt = terrainFor(map);
   const from = trackHex(map, track);
-  const hours = routeHours(terrainAt, from, hexes);
-  if (hours === null) return null;
+  const total = routeHours(terrainAt, from, hexes);
+  if (total === null || marchRefusal(map, track, total)) return null;
   const revealed: string[] = [];
-  for (const h of hexes) {
-    for (const slug of unrevealedAround(map, h)) { map.locations[slug]!.revealed = true; revealed.push(slug); }
+  let stop = hexes.length - 1;
+  for (const [i, h] of hexes.entries()) {
+    const lit = unrevealedAround(map, h);
+    for (const slug of lit) { map.locations[slug]!.revealed = true; revealed.push(slug); }
+    if (lit.length && i < hexes.length - 1) { stop = i; break; }
   }
-  const to = hexes.at(-1)!;
+  const walked = hexes.slice(0, stop + 1);
+  const hours = routeHours(terrainAt, from, walked)!; // a prefix of a valid route is valid
+  const to = walked.at(-1)!;
   map.groupHexes[track] = to;
+  const overtime = spendMarch(map, track, hours);
   const arrivedAt = placeAt(map, to);
   const secs = arrivalSecs(hours);
   for (const l of Object.values(map.locations)) {
     if (l.kind !== 'region' && hexEquals(l.hex, to)) l.visitedAt ??= secs;
   }
-  return { hours, from, to, terrains: [...new Set(hexes.map(terrainAt))], arrivedAt, revealed };
+  return { hours, from, to, walked, remaining: hexes.slice(stop + 1), terrains: [...new Set(walked.map(terrainAt))], arrivedAt, revealed, overtime };
+}
+
+export interface SearchResult { hours: number; terrain: Terrain; found: string[]; overtime: number }
+
+/** Searches the group's own hex: costs what crossing it would, reveals the concealed places on it.
+ * Mutates `map`. Null when the group is too tired (see marchRefusal). */
+export function searchHex(map: WorldMapState, track: GroupColor): SearchResult | null {
+  const hex = trackHex(map, track);
+  const terrain = terrainFor(map)(hex);
+  if (terrain === 'water') return null;
+  const hours = TRAVEL_HOURS[terrain];
+  if (marchRefusal(map, track, hours)) return null;
+  const found = hiddenAt(map, hex);
+  for (const slug of found) map.locations[slug]!.revealed = true;
+  return { hours, terrain, found, overtime: spendMarch(map, track, hours) };
+}
+
+/** Each overtime hour, every member separately has a 50% chance of a level of Exhaustion
+ * (house rule on the 2024 Forced March). Returns levels gained per name, gainers only. */
+export function forcedMarchExhaustion(names: string[], overtime: number, rand: () => number = Math.random): Record<string, number> {
+  const gained: Record<string, number> = {};
+  for (const name of names) {
+    let n = 0;
+    for (let h = 0; h < overtime; h++) if (rand() < 0.5) n++;
+    if (n) gained[name] = n;
+  }
+  return gained;
 }
 
 const COMPASS = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'];
@@ -207,14 +262,33 @@ export function compassBearing(from: Hex, to: Hex): string {
   return compassHeading(b.x - a.x, b.y - a.y);
 }
 
-/** The travelling player's own chat line — the DM narrates the journey from it. */
+const GROUND: Record<Terrain, string> = { road: 'the road', plains: 'open plains', hills: 'hills', forest: 'forest', bog: 'bog', mountain: 'mountains', water: 'water' };
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const names = (map: WorldMapState, slugs: string[]) => slugs.map(s => map.locations[s]!.name).join(', ');
+
+/** The Virtual DM's line for a trip — deterministic, no LLM. */
 export function travelMessage(map: WorldMapState, t: TravelResult): string {
-  const leagues = hexDistance(t.from, t.to);
-  const ground = t.terrains.map(x => x === 'road' ? 'the road' : x === 'hills' ? 'hills' : x === 'plains' ? 'open plains' : x === 'forest' ? 'forest' : x === 'bog' ? 'bog' : 'mountains');
-  const where = t.arrivedAt ? `at ${map.locations[t.arrivedAt]!.name}` : 'in open country';
-  const seen = t.revealed.filter(s => s !== t.arrivedAt).map(s => map.locations[s]!.name);
-  return `(Travel) We set out ${compassBearing(t.from, t.to)}, ${leagues} league${leagues === 1 ? '' : 's'} by ${ground.join(', ')}, and arrive ${where} after ${t.hours} hour${t.hours === 1 ? '' : 's'} on the move.`
-    + (seen.length ? ` Along the way we sight ${seen.join(', ')}.` : '');
+  const trip = `The party travelled ${plural(t.walked.length, 'league')} ${compassBearing(t.from, t.to)} by ${t.terrains.map(x => GROUND[x]).join(', ')} (${plural(t.hours, 'hour')})`;
+  if (t.remaining.length) return `${trip} and discovered ${names(map, t.revealed)}. They stop to take it in — the rest of the route is still marked.`;
+  const where = t.arrivedAt ? `arriving at ${map.locations[t.arrivedAt]!.name}` : 'stopping in open country';
+  const seen = t.revealed.filter(s => s !== t.arrivedAt);
+  return `${trip}, ${where}.${seen.length ? ` From here they can see ${names(map, seen)}.` : ''}`;
+}
+
+/** What an empty search turns up. Deliberately its own function: the place to hang a procedural or
+ * LLM-written find later. */
+export const emptySearchText = (): string => 'finds nothing of note';
+
+/** The Virtual DM's line for a search — deterministic, no LLM. */
+export function searchMessage(map: WorldMapState, r: SearchResult): string {
+  return `The party spends ${plural(r.hours, 'hour')} searching the ${GROUND[r.terrain]} and ${r.found.length ? `finds ${names(map, r.found)}` : emptySearchText()}.`;
+}
+
+/** Appended to a travel/search line: who the forced march wore down. */
+export function exhaustionMessage(gained: Record<string, number>, levels: Record<string, number>): string {
+  return Object.entries(gained)
+    .map(([name, n]) => levels[name]! >= 6 ? ` ${name} collapses and dies of exhaustion.` : ` ${name} gains ${plural(n, 'level')} of Exhaustion (now ${levels[name]}).`)
+    .join('');
 }
 
 // ── DM tags: RUMOR / TRAVEL / SCENE_BUILD placement ──────────────────────────

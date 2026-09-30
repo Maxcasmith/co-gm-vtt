@@ -2,7 +2,7 @@ import type { Dungeon, DungeonEntity, DungeonRoom, EnemyStatBlock, RollBreakdown
 import { hasLineOfSight, closedDoorCells } from 'shared';
 import { randomUUID } from 'crypto';
 import { saveDungeon, saveEncounter, getConfig, listCharacters, getCharacter, readNemeses, readManifest, getWorldMeta, saveLocationArena } from '../storage.ts';
-import { rollD20, withModifiers, dexLine } from '../combat/dice.ts';
+import { rollD20, withModifiers, dexLine, exhaustionLine } from '../combat/dice.ts';
 import { conditionModeSources } from '../combat/conditions/rollModeFor.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateEncounterEnemies, assignCombatTeams, DEFAULT_ENEMY_SIDE, type CombatSide } from '../session-processor/imagePrompts.ts';
@@ -359,7 +359,7 @@ export async function resolveLockpickAttempt(cid: string, characterId: string, c
   if (!char || !dungeon || !pos) return;
 
   // Thieves' Tools is a DEX check — conditions affecting checks (Poisoned) apply; no tool proficiency is modeled.
-  const breakdown = withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), [dexLine(char.stats)]);
+  const breakdown = withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), [dexLine(char.stats), ...exhaustionLine(char)]);
   const { total } = breakdown;
   await appendChatLogAndBroadcast(cid, characterName, `${characterName} rolls Thieves' Tools (DEX) to pick a lock: ${total}.`, breakdown);
 
@@ -389,7 +389,7 @@ export async function resolveTrapDisarmAttempt(cid: string, characterId: string,
   const pos = dungeon?.positions?.[characterName];
   if (!char || !dungeon || !pos) return;
 
-  const breakdown = withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), [dexLine(char.stats)]);
+  const breakdown = withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), [dexLine(char.stats), ...exhaustionLine(char)]);
   const { total } = breakdown;
   await appendChatLogAndBroadcast(cid, characterName, `${characterName} rolls Thieves' Tools (DEX) to disarm a trap: ${total}.`, breakdown);
 

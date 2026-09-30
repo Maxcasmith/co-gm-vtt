@@ -100,7 +100,8 @@ function formatCharacterSummary(char: Character): string {
     .map(d => [d, char[d] ?? 0] as const)
     .filter(([, amount]) => amount > 0)
     .map(([d, amount]) => `${amount} ${d}`);
-  return `- ${char.name}: inventory — ${items.length ? items.join(', ') : 'nothing'}; currency — ${coins.length ? coins.join(', ') : 'none'}`;
+  const exhaustion = char.exhaustion ? `; Exhaustion level ${char.exhaustion} (−${char.exhaustion * 2} to d20 tests, applied automatically)` : '';
+  return `- ${char.name}: inventory — ${items.length ? items.join(', ') : 'nothing'}; currency — ${coins.length ? coins.join(', ') : 'none'}${exhaustion}`;
 }
 
 async function getCharacterSummaries(campaignSlug: string): Promise<string> {

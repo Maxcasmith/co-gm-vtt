@@ -6,7 +6,6 @@ export const CONDITIONS = [
   "Charmed",
   "Concentrating",
   "Deafened",
-  "Exhaustion",
   "Flying",
   "Frightened",
   "Grappled",

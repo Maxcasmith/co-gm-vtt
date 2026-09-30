@@ -1,4 +1,4 @@
-import type { RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode } from 'shared';
+import type { Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -16,6 +16,7 @@ export interface NoteAddPayload {
   authorName: string;
   pinnedBy?: string;
   locationSlug?: string;
+  hex?: Hex;
 }
 
 export interface NoteReceivedPayload {

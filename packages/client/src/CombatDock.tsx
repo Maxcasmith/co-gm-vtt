@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { BreathShape, Character, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
-import { actionCostFromCastingTime, castableSlotLevels, hasFreeHand, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, ownsAbility } from 'shared';
+import { actionCostFromCastingTime, castableSlotLevels, hasFreeHand, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, ownsAbility, speedFt } from 'shared';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
@@ -210,7 +210,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
   const isDown = (playerCurrentHp ?? Infinity) <= 0;
   const isFlying = character.conditions?.some(c => c.name === 'Flying') ?? false;
-  const baseSpeed = character.speed ?? 30;
+  const baseSpeed = speedFt(character);
   const actionsDisabled = !isMyTurn || isDown;
 
   // Hand slots. An empty main hand (or one holding a non-weapon) falls back to Unarmed Strike

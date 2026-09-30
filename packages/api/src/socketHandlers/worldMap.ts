@@ -1,11 +1,14 @@
-import type { Hex, LocationDetail, WorldMapState } from 'shared';
-import { hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf } from 'shared';
-import { io, campaignRoom, fightOf, locationOf } from '../state.ts';
-import { listEntitySlugs, placeNameKey, readEntity, readManifest, readNotes, readQuests, readWorldMap, updateWorldMap } from '../storage.ts';
+import type { GroupColor, Hex, LocationDetail, WorldMapState } from 'shared';
+import { EXHAUSTION_MAX, hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf } from 'shared';
+import { io, campaignRoom, fightOf, locationOf, playerSocketIds } from '../state.ts';
+import { listCharacters, listEntitySlugs, placeNameKey, readEntity, readManifest, readNotes, readQuests, readWorldMap, updateCharacter, updateWorldMap } from '../storage.ts';
 import { advanceClock } from '../effects.ts';
 import { audienceTracks, getPartyGroups, postChat, toTracks, updateScene } from '../partyGroups.ts';
-import { dispatchDMResponse } from '../session.ts';
-import { linkedSlugs, mdSection, npcLocationField, npcMet, npcRole, playerDescription, terrainFor, trackHex, travel, travelMessage } from '../worldMap.ts';
+import { endCombatDefeated } from '../combat/runtime/lifecycle.ts';
+import {
+  exhaustionMessage, forcedMarchExhaustion, linkedSlugs, marchRefusal, mdSection, npcLocationField, npcMet, npcRole, playerDescription,
+  searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage,
+} from '../worldMap.ts';
 import { logError } from '../logger.ts';
 import { inSession, type JoinContext } from './context.ts';
 
@@ -69,6 +72,36 @@ export async function locationDetail(cid: string, map: WorldMapState, slug: stri
   };
 }
 
+/** Adds Exhaustion levels to a character (capped at 6 — which kills them, 2024 PHB). Returns the
+ * new level. A death here is outside combat, so it runs the same wipe check a trap death does. */
+async function addExhaustion(cid: string, charId: string, levels: number): Promise<number> {
+  const updated = await updateCharacter(cid, charId, c => {
+    const exhaustion = Math.min(EXHAUSTION_MAX, (c.exhaustion ?? 0) + levels);
+    return { ...c, exhaustion, ...(exhaustion >= EXHAUSTION_MAX ? { currentHp: 0, deathState: 'dead' as const } : {}) };
+  });
+  if (!updated) return 0;
+  const sid = playerSocketIds.get(charId);
+  if (sid) io.to(sid).emit('character:reward:update', { characterId: charId });
+  if (updated.deathState === 'dead') {
+    io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: charId, characterName: updated.name });
+    const alive = await listCharacters(cid);
+    if (!alive.some(c => (c.currentHp ?? 1) > 0)) endCombatDefeated(cid);
+  }
+  return updated.exhaustion ?? 0;
+}
+
+/** After a trip or search: rolls the forced march's Exhaustion for everyone in the group and
+ * returns the line to append to the Virtual DM's message. */
+async function forcedMarch(cid: string, track: GroupColor, overtime: number): Promise<string> {
+  if (!overtime) return '';
+  const groups = await getPartyGroups(cid);
+  const members = (await listCharacters(cid)).filter(c => trackOf(groups, c.name) === track);
+  const gained = forcedMarchExhaustion(members.map(c => c.name), overtime);
+  const levels: Record<string, number> = {};
+  for (const c of members) if (gained[c.name]) levels[c.name] = await addExhaustion(cid, c.id, gained[c.name]!);
+  return exhaustionMessage(gained, levels);
+}
+
 const isHexList = (v: unknown): v is Hex[] =>
   Array.isArray(v) && v.length <= 500 && v.every(h => Number.isInteger((h as Hex)?.q) && Number.isInteger((h as Hex)?.r));
 
@@ -102,37 +135,66 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
     })().catch(err => logError('worldMap:location', err));
   });
 
+  // Travel and search both need the group free to act: in a session, out of a fight and a dungeon.
+  function travelBlocked(): boolean {
+    if (!inSession(ctx)) return true;
+    if (fightOf(campaignId, charId)) { blocked('You can\'t travel mid-fight'); return true; }
+    if (locationOf(campaignId, player)) { blocked('Leave the dungeon before setting out'); return true; }
+    return false;
+  }
+
+  // The Virtual DM reports the trip — no LLM round trip (Max: deterministic travel lines).
+  async function report(track: GroupColor, hours: number, overtime: number, message: string): Promise<void> {
+    await advanceClock(campaignId, hours * 3600);
+    await broadcastWorldMap(campaignId);
+    const worn = await forcedMarch(campaignId, track, overtime);
+    await postChat(campaignId, { text: message + worn, senderName: 'Virtual DM', timestamp: Date.now() }, [player]);
+  }
+
   socket.on('map:travel', ({ hexes }) => {
     void (async () => {
-      if (!isHexList(hexes) || !inSession(ctx)) return;
-      if (fightOf(campaignId, charId)) return blocked('You can\'t travel mid-fight');
-      if (locationOf(campaignId, player)) return blocked('Leave the dungeon before setting out');
+      if (!isHexList(hexes) || travelBlocked()) return;
       const track = trackOf(await getPartyGroups(campaignId), player);
       const now = (await readManifest(campaignId))?.worldTimeSecs ?? 43200;
 
       const result = await updateWorldMap(campaignId, map => {
-        const t = travel(map, track, hexes, hours => now + hours * 3600);
-        return t && { t, message: travelMessage(map, t) };
+        const hours = routeHours(terrainFor(map), trackHex(map, track), hexes);
+        const refusal = hours === null ? 'That route can\'t be travelled' : marchRefusal(map, track, hours);
+        if (refusal) return { refusal };
+        const t = travel(map, track, hexes, h => now + h * 3600)!;
+        const next = t.remaining.length ? routeHours(terrainFor(map), t.to, t.remaining) ?? 0 : 0;
+        return { t, next, message: travelMessage(map, t) };
       });
-      if (!result) return blocked('That route can\'t be travelled');
-      const { t, message } = result;
+      if (!result) return;
+      if ('refusal' in result) return blocked(result.refusal!);
+      const { t, next, message } = result;
 
-      await advanceClock(campaignId, t.hours * 3600);
       // Leaving a place leaves its NPCs behind. Open country has no location entity of its own.
-      const tracks = await audienceTracks(campaignId, [player]);
       if (!hexEquals(t.from, t.to)) {
-        await updateScene(campaignId, tracks, scene => {
+        await updateScene(campaignId, await audienceTracks(campaignId, [player]), scene => {
           scene.currentLocation = t.arrivedAt;
           scene.npcs = [];
           scene.factions = [];
           scene.connectedZones = [];
         });
       }
-      (await toTracks(campaignId, [track])).emit('map:route:preview', { player, track, hexes: [], hours: 0 });
-      await broadcastWorldMap(campaignId);
-
-      await postChat(campaignId, { text: message, senderName: player, timestamp: Date.now() }, [player]);
-      dispatchDMResponse(campaignId, [player]);
+      // Stopped short: the rest of the route stays drawn, ready to continue.
+      (await toTracks(campaignId, [track])).emit('map:route:preview', { player, track, hexes: t.remaining, hours: next });
+      await report(track, t.hours, t.overtime, message);
     })().catch(err => logError('worldMap:travel', err));
+  });
+
+  socket.on('map:search', () => {
+    void (async () => {
+      if (travelBlocked()) return;
+      const track = trackOf(await getPartyGroups(campaignId), player);
+      const result = await updateWorldMap(campaignId, map => {
+        const r = searchHex(map, track);
+        return r ? { r, message: searchMessage(map, r) } : { refusal: 'Too exhausted to search — the group needs a long rest' };
+      });
+      if (!result) return;
+      if ('refusal' in result) return blocked(result.refusal!);
+      await report(track, result.r.hours, result.r.overtime, result.message);
+    })().catch(err => logError('worldMap:search', err));
   });
 }

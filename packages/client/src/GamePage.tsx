@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, PlayerWorldMap, RoutePreview } from 'shared';
-import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf, formatWorldTime } from 'shared';
+import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview } from 'shared';
+import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf, formatWorldTime, speedFt } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
 import type { Login } from './login.ts';
@@ -31,8 +31,7 @@ import CongratsScreen from './CongratsScreen.tsx';
 import ReactionPrompt from './ReactionPrompt.tsx';
 import AlertSwapSidebar from './AlertSwapSidebar.tsx';
 import WorldMapCanvas from './worldMap/WorldMapCanvas.tsx';
-import LocationPanel from './worldMap/LocationPanel.tsx';
-import { createHexInfo, planRoute } from './worldMap/drawWorldMap.ts';
+import { createHexInfo } from './worldMap/drawWorldMap.ts';
 import { dispatch, on } from './events.ts';
 import { initNarration, narrate } from './narration.ts';
 import { loadRuntimeTilesets } from './dungeonThemes.ts';
@@ -109,6 +108,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [routePreviews, setRoutePreviews] = useState<Record<string, RoutePreview>>({});
   const [selectedPlace, setSelectedPlace] = useState<string | null>(null);
   const [placeDetail, setPlaceDetail] = useState<LocationDetail | null>(null);
+  /** Party notes written about empty world-map hexes (place notes come with the place's detail). */
+  const [hexNotes, setHexNotes] = useState<NotePayload[]>([]);
   const selectedPlaceRef = useRef<string | null>(null);
   // Fetch the open place's panel — again whenever the map changes (a place lit, a visit made).
   useEffect(() => {
@@ -442,10 +443,12 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     // Replay persisted notes on join, bridge outgoing/incoming like chat
     socket.on('note:history', notes => {
       notes.forEach(note => dispatch('vtt:note:received', note));
+      setHexNotes(notes.filter((n: NotePayload) => n.hex));
     });
     const unsubNoteAdd = on('vtt:note:add', payload => socket.emit('note:add', payload));
     socket.on('note:added', payload => {
       dispatch('vtt:note:received', payload);
+      if (payload.hex) setHexNotes(prev => [...prev, payload]);
     });
 
     socket.on('session:state', setSessionActive);
@@ -766,8 +769,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       setMovementRemaining(movementRemainingFt);
       return;
     }
-    applyMovement(() => Math.floor(((character.speed ?? 30) + (speedBonusFt ?? 0)) * (speedMultiplier ?? 1)));
-  }), [character.name, character.speed]);
+    applyMovement(() => Math.floor((speedFt(character) + (speedBonusFt ?? 0)) * (speedMultiplier ?? 1)));
+  }), [character.name, character.speed, character.exhaustion]);
   useEffect(() => on('vtt:movement:used',   ({ ft }) => applyMovement(n => Math.max(0, n - ft))), []);
   useEffect(() => on('vtt:movement:gained', ({ ft }) => applyMovement(n => n + ft)), []);
 
@@ -966,13 +969,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
 
   const showBattleMap = combatActive || dungeon != null;
   const myTrack = partyGroups ? trackOf(partyGroups, character.name) : undefined;
-  const myHex = myTrack ? worldMap?.groupHexes[myTrack] : undefined;
   const emitRoutePreview = (hexes: Hex[]) => socketRef.current?.emit('map:route:preview', { hexes });
-  function planRouteToSelected() {
-    const place = selectedPlace ? worldMap?.locations[selectedPlace] : undefined;
-    if (!place || !myHex || !worldMapInfo) return;
-    emitRoutePreview(planRoute(worldMapInfo, myHex, place.hex)?.hexes ?? []);
-  }
 
   return (
     <>
@@ -984,19 +981,14 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           myTrack={myTrack}
           previews={Object.values(routePreviews).filter(p => p.track === myTrack)}
           selected={selectedPlace}
+          detail={placeDetail?.slug === selectedPlace ? placeDetail : null}
+          hexNotes={hexNotes}
           canTravel={sessionActive}
           onSelect={setSelectedPlace}
           onPreview={emitRoutePreview}
           onTravel={hexes => socketRef.current?.emit('map:travel', { hexes })}
-        />
-      )}
-      {!showBattleMap && selectedPlace && (
-        <LocationPanel
-          detail={placeDetail?.slug === selectedPlace ? placeDetail : null}
-          onClose={() => setSelectedPlace(null)}
-          onSelect={setSelectedPlace}
-          onPlanRoute={planRouteToSelected}
-          onAddNote={text => dispatch('vtt:note:add', { text, authorName: character.name, locationSlug: selectedPlace })}
+          onSearch={() => socketRef.current?.emit('map:search')}
+          onAddNote={(text, hex) => dispatch('vtt:note:add', { text, authorName: character.name, ...(selectedPlace ? { locationSlug: selectedPlace } : hex ? { hex } : {}) })}
         />
       )}
       <Canvas
@@ -1016,7 +1008,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         downPlayerNames={downPlayerNames}
         deadPlayerNames={deadPlayerNames}
         dungeon={dungeon ?? undefined}
-        speed={character.speed}
+        speed={speedFt(character)}
         sessionActive={sessionActive}
       />
       {currentRoomName && <div className="room-name-banner">{currentRoomName}</div>}

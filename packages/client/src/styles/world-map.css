@@ -24,32 +24,75 @@
   transform: translateX(-50%);
   z-index: 160;
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(400px, calc(100vw - 32px));
+  padding: 12px 14px 10px;
+  background: linear-gradient(180deg, var(--surface-hover), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--border));
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.04);
+  color: var(--text);
+  font-family: 'Crimson Pro', Georgia, serif;
+}
+.world-map-route-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.world-map-route-text:empty { display: none; }
+.world-map-route-meta { font-size: 1rem; color: var(--platinum); }
+.world-map-route-warn { font-size: 0.9rem; color: var(--dmg-fire); }
+/* Small gold caps heading each part of the dock. */
+.world-map-dock-label {
+  margin-right: 4px;
+  font-family: 'Cinzel', serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+/* March meter, in the dock: one pip per hour since the last long rest — gold while safe, fire past it. */
+.world-map-march { display: flex; flex-direction: column; gap: 5px; }
+.world-map-march-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.9rem; color: var(--platinum); }
+.world-map-march-pips { display: flex; gap: 3px; }
+.world-map-march-pip {
+  flex: 1;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--border);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5);
+}
+/* A gap between the safe day's march and the forced hours. */
+.world-map-march-pip--forced { outline: 1px solid var(--dmg-fire); outline-offset: -1px; }
+.world-map-march-pip:not(.world-map-march-pip--forced) + .world-map-march-pip--forced { margin-left: 6px; }
+.world-map-march-pip--used { background: linear-gradient(180deg, var(--dmg-lightning), var(--gold)); box-shadow: 0 0 4px color-mix(in srgb, var(--gold) 60%, transparent); }
+.world-map-march-pip--forced.world-map-march-pip--used { background: var(--dmg-fire); box-shadow: 0 0 4px color-mix(in srgb, var(--dmg-fire) 60%, transparent); }
+/* Hours the planned trip or search would spend — pulsing until it's taken or cancelled. */
+/* The meter runs one pulse that every planned pip reads, so pips added by a longer route pulse in step. */
+@property --march-pulse { syntax: '<number>'; inherits: true; initial-value: 1; }
+.world-map-march-pips { animation: march-pip-pulse 1.2s ease-in-out infinite; }
+.world-map-march-pip--planned { background: var(--platinum); opacity: var(--march-pulse); }
+/* …in red once it would push past a safe day's march. */
+.world-map-march-pip--forced.world-map-march-pip--planned { background: var(--dmg-fire); }
+@keyframes march-pip-pulse { 50% { --march-pulse: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .world-map-march-pips { animation: none; } }
+
+/* Map view controls (left) and the trip's actions (right). */
+.world-map-route-footer {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
   gap: 8px;
-  max-width: calc(100vw - 32px);
-  padding: 8px 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
-.world-map-route-text { display: flex; flex-direction: column; min-width: 0; margin-right: 4px; }
-.world-map-route-dest {
-  font-family: 'Cinzel', serif;
-  color: var(--platinum);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.world-map-route-meta { font-size: 0.85rem; color: var(--text); }
-
-.world-map-controls {
-  position: fixed;
-  bottom: 24px;
-  left: 16px;
-  z-index: 160;
+.world-map-view {
   display: flex;
-  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
 }
+.world-map-view .btn { border-radius: 0; min-width: 34px; padding-inline: 10px; }
+.world-map-view .btn + .btn { border-left: 1px solid var(--border); }
+.world-map-route-actions { display: flex; gap: 8px; }
 
 /* ── Place panel ───────────────────────────────────────────────────────── */
 
@@ -77,6 +120,16 @@
   border-bottom: 1px solid var(--border);
 }
 .place-panel-title { margin: 0; font-family: 'Cinzel', serif; font-size: 1.2rem; color: var(--platinum); }
+.place-panel .place-panel-region {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 0.95rem;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--silver);
+}
 .place-panel-kind { margin: 2px 0 0; font-size: 0.85rem; color: var(--gold); }
 .place-panel-body {
   display: flex;
@@ -87,6 +140,7 @@
   overflow-y: auto;
 }
 .place-panel-body section { width: 100%; }
+.place-panel-facts { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .place-panel-trail { display: flex; flex-wrap: wrap; gap: 4px; }
 .place-panel-heading {
   margin: 0 0 6px;
@@ -114,7 +168,6 @@
 
 /* Secondary buttons default to --text-muted, too dark to read over the map or in the panel. */
 .place-panel .btn--secondary { --btn-color: var(--silver); }
-.world-map-controls .btn--secondary,
-.world-map-route .btn--secondary { --btn-color: var(--text); background: var(--surface); }
+.world-map-view .btn--secondary { --btn-color: var(--text); }
 .place-panel-list .btn--ghost { text-align: left; font-size: 0.95rem; letter-spacing: normal; text-transform: none; font-family: 'Crimson Pro', Georgia, serif; }
 .place-panel-quest { margin: 2px 0 0; }

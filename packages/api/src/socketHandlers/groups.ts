@@ -1,6 +1,6 @@
 import { listCharacters, readWorldMap, updateWorldMap } from '../storage.ts';
 import { io, campaignRoom, fightOf, locationOf, activeSessions } from '../state.ts';
-import { trackOf, locationOfTrack, hexEquals } from 'shared';
+import { trackOf, locationOfTrack, hexEquals, marchUsed } from 'shared';
 import { getPartyGroups, savePartyGroups, moveMember, addTrack, removeTrack, chatHistoryFor, summarizeClosedSplit, foldScenesOnReunion } from '../partyGroups.ts';
 import { logError } from '../logger.ts';
 import { trackHex } from '../worldMap.ts';
@@ -65,7 +65,10 @@ export function registerGroupHandlers(ctx: JoinContext): void {
       await savePartyGroups(campaignId, groups);
       io.to(campaignRoom(campaignId)).emit('groups:update', groups);
       // A new track starts wherever its creator is — on the world map too.
-      await updateWorldMap(campaignId, map => { map.groupHexes[added] = trackHex(map, creatorTrack); });
+      await updateWorldMap(campaignId, map => {
+        map.groupHexes[added] = trackHex(map, creatorTrack);
+        map.marchHours = { ...map.marchHours, [added]: marchUsed(map, creatorTrack) };
+      });
       await broadcastWorldMap(campaignId);
     })().catch(err => logError('groups:track:add', err));
   });

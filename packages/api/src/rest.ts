@@ -16,6 +16,8 @@ export interface RestOutcome {
   pactSlotsUsed: number;
   hitDiceUsed: number;
   resourceUses: Record<string, number>;
+  /** Exhaustion level after the rest — omitted when the rest didn't change it. */
+  exhaustion?: number;
   /** Present only when a Long Rest removed expired items (Tinker's Magic) — omitted otherwise so a Short Rest's spread never touches inventory. */
   inventory?: InventoryItem[];
 }
@@ -29,7 +31,9 @@ export function applyLongRest(char: Character): RestOutcome {
   const resourceUses = applyResourceRestRegain(char, 'long');
   // Tinker's Magic items vanish the moment their owner finishes a Long Rest.
   const inventory = (char.inventory ?? []).filter(i => !i.expiresOnLongRest);
-  return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, resourceUses, inventory };
+  // 2024 PHB: finishing a Long Rest removes 1 Exhaustion level.
+  const exhaustion = char.exhaustion ? { exhaustion: char.exhaustion - 1 } : {};
+  return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, resourceUses, inventory, ...exhaustion };
 }
 
 export function applyShortRest(char: Character, hitDiceSpent: number): RestOutcome {
@@ -56,7 +60,9 @@ export function applyShortRest(char: Character, hitDiceSpent: number): RestOutco
     resourceUses = trySpendResource({ ...char, resourceUses }, 'arcaneRecovery') ?? resourceUses;
   }
 
-  return { hpGained, currentHp, maxHp, spellSlotsUsed, pactSlotsUsed: 0, hitDiceUsed: (char.hitDiceUsed ?? 0) + spend, resourceUses };
+  // Ranger 10 Tireless (2024): a Short Rest reduces Exhaustion by 1.
+  const exhaustion = char.exhaustion && classLevel(char, 'Ranger') >= 10 ? { exhaustion: char.exhaustion - 1 } : {};
+  return { hpGained, currentHp, maxHp, spellSlotsUsed, pactSlotsUsed: 0, hitDiceUsed: (char.hitDiceUsed ?? 0) + spend, resourceUses, ...exhaustion };
 }
 
 /** Target an offline party member's Short Rest aims for, as a fraction of max HP. */

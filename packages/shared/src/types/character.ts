@@ -88,6 +88,8 @@ export interface Character {
    * `permadead`: fell in a split group's wipe, gone for good. Both become `buried` (dropped from the
    * roster) when the session ends. Unset = alive. See CLAUDE-README "Character death". */
   deathState?: 'dead' | 'permadead' | 'buried';
+  /** Exhaustion level, 0–6 (2024 PHB) — see rules/exhaustion.ts. Unset = 0. */
+  exhaustion?: number | undefined;
   /** Memorial record — written each time they drop to 0 HP (applyDamageToPlayer), so whichever death
    * finally sticks carries who dropped them and where. Only shown once deathState is permanent. */
   death?: { killedBy?: string | undefined; diedAt?: string | undefined };

@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { statMod, effectiveWeaponProfs, CLASS_SPELLCASTING_ABILITY, isPactWeapon } from 'shared';
+import { statMod, effectiveWeaponProfs, CLASS_SPELLCASTING_ABILITY, isPactWeapon, exhaustionPenalty } from 'shared';
 import type { TargetingStartPayload } from '../events.ts';
 
 // Mirrors the server's attack-roll math (packages/api/src/index.ts combat:attack / combat:spell:attack)
@@ -19,12 +19,12 @@ export function attackBonusFor(character: Character, targeting: TargetingStartPa
     const classWeaponProfs = effectiveWeaponProfs(character);
     const isProficient = pact || weapon.properties?.some(p => classWeaponProfs.includes(p as 'simple' | 'martial'));
     const weaponBonus = (weapon.attackBonus ?? 0) + (isProficient ? charProf : 0);
-    return statBonus + weaponBonus;
+    return statBonus + weaponBonus + exhaustionPenalty(character.exhaustion);
   }
   if (targeting.kind === 'ability') return null;
   if (targeting.spell.combat?.resolution !== 'attack') return null;
   const spellAbility = CLASS_SPELLCASTING_ABILITY[character.class] ?? 'int';
-  return statMod(character.stats[spellAbility]) + charProf;
+  return statMod(character.stats[spellAbility]) + charProf + exhaustionPenalty(character.exhaustion);
 }
 
 // Mirrors resolveHit (packages/api/src/combat/dice.ts): a natural 1 always misses, a natural 20

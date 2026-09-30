@@ -1,5 +1,5 @@
 import type { ActionResource, Character, Directive, Group, Manoeuvre, TargetRef } from 'shared';
-import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, actionCostFromCastingTime, castableSlotLevels, combatFeatures, isConsumable, offhandAttackFor, parseRangeFeet, resourceCurrent } from 'shared';
+import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, actionCostFromCastingTime, castableSlotLevels, combatFeatures, isConsumable, offhandAttackFor, parseRangeFeet, resourceCurrent, speedFt } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { evaluateCondition, nearestEnemy, resolveTarget } from './conditionEvaluator.ts';
@@ -214,7 +214,7 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
     .map(m => ({ ...m, defaultTarget: (m.defaultTarget && typeof m.defaultTarget === 'object') ? m.defaultTarget : { strategy: 'closestEnemy' as const } }));
   const struck = new Set<Directive>();
 
-  let movementFt = character.conditions?.some(c => c.name === 'Restrained') ? 0 : (character.speed ?? 30);
+  let movementFt = character.conditions?.some(c => c.name === 'Restrained') ? 0 : speedFt(character);
   const hasResource = (r: Resource): boolean => r === 'movement' ? movementFt > 0 : actor.hasResource(r);
 
   for (let i = 0; i < SAFETY_MAX_ITERATIONS; i++) {
@@ -273,7 +273,7 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
     if (chosen.directive.kind === 'dash') {
       // No server-side hook exists for human Dash either (client-only `vtt:movement:gained`, see
       // CombatDock) — the AI turn is server-authoritative already, so this just grants it directly.
-      movementFt += character.speed ?? 30;
+      movementFt += speedFt(character);
       continue;
     }
 

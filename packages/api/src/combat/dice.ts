@@ -1,5 +1,5 @@
 import type { EffectSpec, CreatureType, Character, CharacterStats, ActiveCondition, RollBreakdown, RollModeSource, RollModifier } from 'shared';
-import { HIT_DICE, resolveSpellDamageDice, effectApplies, statMod, hpBonusPerLevel } from 'shared';
+import { HIT_DICE, resolveSpellDamageDice, effectApplies, statMod, hpBonusPerLevel, exhaustionPenalty } from 'shared';
 import { CR_XP, CR_STEPS } from '../state.ts';
 import { conditionModeSources } from './conditions/rollModeFor.ts';
 
@@ -57,6 +57,14 @@ export function reconcile(b: RollBreakdown, d20: number, bonus: number): RollBre
 }
 
 export function dexLine(stats: CharacterStats): RollModifier { return { label: 'Dexterity', value: statMod(stats.dex) }; }
+
+/** 2024 Exhaustion's −2 per level on every D20 Test, as a modifier line — empty when unexhausted.
+ * Attack sites must fold it into the to-hit lines before summing attackBonus, or reconcile()
+ * cancels it back out as "Other effects". */
+export function exhaustionLine(holder: { exhaustion?: number | undefined } | undefined): RollModifier[] {
+  const value = exhaustionPenalty(holder?.exhaustion);
+  return value ? [{ label: 'Exhaustion', value }] : [];
+}
 
 /** Initiative is a Dexterity check (2024 PHB), so anything affecting checks (Poisoned) applies to it too. */
 export function rollInitiative(holder: { conditions?: ActiveCondition[] | undefined; species?: string | undefined }, modifiers: RollModifier[]): RollBreakdown {

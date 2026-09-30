@@ -73,6 +73,11 @@ export function pinsByHex(map: PlayerWorldMap): Map<string, [string, MapLocation
   return pins;
 }
 
+// Dev toggle (DevModal, Shift+D) — region tints give away borders players haven't learned, so off by default.
+let regionTintsShown = false;
+export function setRegionTintsShown(on: boolean): void { regionTintsShown = on; }
+export function isRegionTintsShown(): boolean { return regionTintsShown; }
+
 export interface DrawInput {
   ctx: CanvasRenderingContext2D;
   width: number;
@@ -86,6 +91,8 @@ export interface DrawInput {
   previews: RoutePreview[];
   selected: string | null;
   hover: Hex | null;
+  /** The clicked hex, outlined until its popup closes. */
+  picked: Hex | null;
 }
 
 export function drawWorldMap(d: DrawInput): void {
@@ -111,7 +118,7 @@ export function drawWorldMap(d: DrawInput): void {
       let p = byTerrain.get(terrain);
       if (!p) byTerrain.set(terrain, p = new Path2D());
       hexPath(p, s.x, s.y, r + 0.5); // +0.5 closes hairline seams between fills
-      if (region && terrain !== 'water') {
+      if (regionTintsShown && region && terrain !== 'water') {
         let rp = byRegion.get(region);
         if (!rp) byRegion.set(region, rp = new Path2D());
         hexPath(rp, s.x, s.y, r + 0.5);
@@ -162,12 +169,13 @@ export function drawWorldMap(d: DrawInput): void {
     }
   }
 
-  // Hover highlight.
-  if (d.hover) {
-    const s = toScreen(cam, width, height, hexToPixel(d.hover, HEX));
+  // Hover and picked-hex highlights.
+  for (const [h, colour] of [[d.hover, 'rgba(240,235,222,0.8)'], [d.picked, '#c9a84c']] as const) {
+    if (!h) continue;
+    const s = toScreen(cam, width, height, hexToPixel(h, HEX));
     const p = new Path2D();
     hexPath(p, s.x, s.y, r);
-    ctx.strokeStyle = 'rgba(240,235,222,0.8)';
+    ctx.strokeStyle = colour;
     ctx.lineWidth = 2;
     ctx.stroke(p);
   }

@@ -87,9 +87,22 @@ have none and show no map). Shared maths in `shared/src/worldMap.ts`, server in 
   places are never sent to the browser (only an anonymous terrain anchor). The whole party shares
   one map even while split.
 - **Travel:** hours per hex entered are fixed (road 1, plains/hills 2, forest/bog 4, mountain 8);
-  water is impassable. Map travel advances the shared clock and posts a "(Travel) ..." line as the
-  player so the DM narrates it — the DM is told that time is already on the clock.
-  `[[TRAVEL:Place]]` is for narration-driven moves and doesn't touch the clock.
+  water is impassable. Map travel advances the shared clock and the Virtual DM posts a fixed line
+  ("The party travelled …") — no LLM call. The DM is told that time is already on the clock.
+  `[[TRAVEL:Place]]` is for narration-driven moves and touches neither the clock nor March.
+- **Stops on discovery, intentional:** a trip halts on the first hex (short of the destination)
+  that lights a new place. The clock and March count only the walked hours; the rest of the route
+  is sent back as the group's preview so Travel continues it.
+- **March / forced march:** each group's hours travelled or searched since a long rest
+  (`marchHours`). 8 are safe; each hour from the 9th, every member separately has a 50% chance of
+  a level of Exhaustion (a house rule on the 2024 Forced March); 14 is a hard cap. Any long rest
+  resets every group.
+- **Search:** searching your own hex costs that hex's crossing hours (and March) and reveals
+  places of a `SEARCH_PLACES` type on it — those are never seen in passing, only by searching or a
+  rumor. Places with no `type` are seen in passing.
+- **Exhaustion (2024) is a number on the character**, not a condition: `Character.exhaustion`,
+  applied by `exhaustionLine` at every player d20 test (attacks fold it into `toHitLines` before
+  `attackBonus` is summed, or `reconcile` cancels it) and `speedFt` for speed.
 - **Split groups:** each track has its own hex; you can only switch to a track on your hex.
 
 ### Quest engagement doesn't reliably fire QUEST_ADD

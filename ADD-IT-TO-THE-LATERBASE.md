@@ -54,6 +54,9 @@ empty in play.
 
 **Progress log:**
 - 2026-09-30 — entry created during world-map scoping.
+- 2026-09-30 — partly changed: a trip now stops on the first hex that sights a new place (the
+  rest of the route stays drawn). Still no encounters, still one shared clock. The March (hours
+  since a long rest) is per group, but a long rest resets every group's — see "Forced march".
 
 ---
 
@@ -102,6 +105,62 @@ the map can't show.
 
 **Progress log:**
 - 2026-09-30 — entry created during world-map scoping.
+
+---
+
+### Forced march: long rest resets every group; travel and search lines are fixed text
+
+**What we accepted:** each party group's March (hours travelled or searched since a long rest,
+`map.json` `marchHours`) resets for *every* group on any long rest, because the rest vote is
+campaign-wide (`socketHandlers/rest.ts`). Travel, discovery stops and searches are reported by
+fixed Virtual DM lines (`api/src/worldMap.ts` `travelMessage` / `searchMessage`), not LLM
+narration. An empty search always "finds nothing of note" (`emptySearchText`, its own function
+so a procedural or LLM find can replace it). DM `[[TRAVEL]]` moves don't use March.
+
+**Why deferred:** Max's call (2026-09-30) — deterministic and cheap first; per-group rests and
+richer search results later.
+
+**Trigger to revisit:** split groups resting apart matters in play, or searches feel empty.
+
+**Progress log:**
+- 2026-09-30 — entry created with the forced march.
+
+---
+
+### Search-only places come only from campaign generation
+
+**What we accepted:** places only a search finds (`SEARCH_PLACES` in `shared/src/worldMap.ts`:
+caves, lairs, treasure…) are seeded only by world generation. The DM can't hide a new one mid-game
+(a `[[RUMOR]]` always reveals), and nothing grows the world in the background yet. Old campaigns'
+places have no `type`, so all of them are seen in passing.
+
+**Why deferred:** Max's call (2026-09-30) — the world will grow in the background later; start
+with generation.
+
+**Trigger to revisit:** building background world growth, or the DM needing to plant a secret.
+
+**Progress log:**
+- 2026-09-30 — entry created with hex search.
+
+---
+
+### Exhaustion only comes from the forced march; creatures never have it
+
+**What we accepted:** the full 2024 Exhaustion rules are wired for player characters
+(`Character.exhaustion`, −2 per level on every d20 test, −5 ft speed per level, death at 6, a long
+rest removes one, Ranger 10 Tireless on a short rest). The only source is the forced march. Spells
+that add or remove it (Sickening Radiance, Greater Restoration, Power Word Heal…) don't touch it,
+the DM has no tag for it, and monsters have no Exhaustion. Hit chance in the combat HUD includes it;
+reviving a character who died of Exhaustion leaves them at level 6.
+
+**Why deferred:** Max asked for the forced march first (2026-09-30); those spells aren't
+implemented yet.
+
+**Trigger to revisit:** implementing any of those spells, a DM wanting to exhaust someone from
+narration, or a revive after an Exhaustion death.
+
+**Progress log:**
+- 2026-09-30 — entry created with the Exhaustion system.
 
 ---
 

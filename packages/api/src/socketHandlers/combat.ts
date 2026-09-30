@@ -1,5 +1,5 @@
 import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition } from 'shared';
-import { effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, parseRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, crossesObscuredArea, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf } from 'shared';
+import { effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, parseRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, crossesObscuredArea, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -14,7 +14,7 @@ import { rollAndConsumeRollMods, type RollModifierHook } from '../combat/stateEn
 import { dcBonusFor } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
 import { resolveReaction } from '../combat/stateEngine/reactionPrompt.ts';
-import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollDiceRerollLow, fmtMod, rollApplicableDamage, rollApplicableHeal, rollChainableDamage, resolveHit, maxDiceValue, rollCritDamage } from '../combat/dice.ts';
+import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollDiceRerollLow, fmtMod, rollApplicableDamage, rollApplicableHeal, rollChainableDamage, resolveHit, maxDiceValue, rollCritDamage, exhaustionLine } from '../combat/dice.ts';
 import { conditionModeSources, targetModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, bladeWardPenalty } from '../combat/runtime/damage.ts';
 import { advanceTurn, updateAlertSelection, resolveAlertPause } from '../combat/runtime/lifecycle.ts';
@@ -580,7 +580,7 @@ export async function resolvePlayerAbilityUse(
   // Adrenaline Rush's Dash — same movement grant the standard Dash action sends.
   if (ability.grantsDash) {
     const sid = playerSocketIds.get(casterId);
-    if (sid) io.to(sid).emit('movement:granted', { ft: char.speed ?? 30 });
+    if (sid) io.to(sid).emit('movement:granted', { ft: speedFt(char) });
   }
 
   // Lay on Hands: heal the chosen amount straight out of the pool — no dice, no scaling.
@@ -713,6 +713,7 @@ export async function resolvePlayerAttack(
         ...(char.fightingStyle === 'Archery' && !isMelee ? [{ label: 'Archery', value: 2 }] : []),
         ...rollAndConsumeRollMods(getStateEngine(cid), rollMods),
         ...bladeWardPenalty(cid, targetId),
+        ...exhaustionLine(char),
       ];
       const attackBonus = sumModifiers(toHitLines);
 
@@ -1097,6 +1098,7 @@ export async function resolvePlayerSpellAttack(
         { label: STAT_FULL[spellAbility.toUpperCase()] ?? spellAbility, value: abilityMod },
         { label: 'Proficiency', value: charProf },
         ...rollAndConsumeRollMods(getStateEngine(cid), rollMods),
+        ...exhaustionLine(char),
       ];
       const dc = 8 + charProf + abilityMod + dcBonusFor(getStateEngine(cid), casterId);
 
@@ -1491,7 +1493,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     if (!inSession(ctx)) return;
     if (!trySpendAction(campaignId, actorId, 'action')) return;
     if (key === 'dash') {
-      void getCharacter(campaignId, actorId).then(char => socket.emit('movement:granted', { ft: char?.speed ?? 30 }));
+      void getCharacter(campaignId, actorId).then(char => socket.emit('movement:granted', { ft: char ? speedFt(char) : 30 }));
       return;
     }
     if (!effect) return;
