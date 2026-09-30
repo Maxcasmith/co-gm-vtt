@@ -67,8 +67,8 @@ export function exhaustionLine(holder: { exhaustion?: number | undefined } | und
 }
 
 /** Initiative is a Dexterity check (2024 PHB), so anything affecting checks (Poisoned) applies to it too. */
-export function rollInitiative(holder: { conditions?: ActiveCondition[] | undefined; species?: string | undefined }, modifiers: RollModifier[]): RollBreakdown {
-  return withModifiers(rollD20(conditionModeSources(holder, 'check', 'dex'), holder), modifiers);
+export function rollInitiative(holder: { conditions?: ActiveCondition[] | undefined; species?: string | undefined }, modifiers: RollModifier[], extraSources: RollModeSource[] = []): RollBreakdown {
+  return withModifiers(rollD20([...conditionModeSources(holder, 'check', 'dex'), ...extraSources], holder), modifiers);
 }
 
 export function fmtMod(n: number) { return n >= 0 ? `+${n}` : `${n}`; }

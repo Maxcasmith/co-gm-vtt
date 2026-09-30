@@ -9,7 +9,7 @@ import { Participant, PLAYERS_TEAM_ID, type Encounter } from '../../domain/encou
 import { Creature } from '../../domain/creature.ts';
 import { logError } from '../../logger.ts';
 import { campaignRoom, io, positionsOf, dungeonOf, dungeonsIn, fightDungeon, occupantsOf, campaignPlayers, pendingWeaponBonuses, connected, getStateEngine, COMBAT_CHAIN_RADIUS, fightsIn, fightOf, unregisterFight, toFight, toSockets, playerSocketIds, toDungeonOf } from '../../state.ts';
-import { rollInitiative, dexLine, calcMaxHp, exhaustionLine } from '../dice.ts';
+import { rollInitiative, dexLine, calcMaxHp, exhaustionLine, dis } from '../dice.ts';
 import { ReactionOfferHook } from '../stateEngine/hooks/ReactionOfferHook.ts';
 import { RetaliationOfferHook } from '../stateEngine/hooks/RetaliationOfferHook.ts';
 import { DamageResistanceHook } from '../stateEngine/hooks/DamageResistanceHook.ts';
@@ -403,7 +403,7 @@ function registerReactionOffers(cid: string, char: Character): void {
   }
 }
 
-function buildPlayerParticipant(cid: string, name: string, char: Character | undefined): Participant {
+function buildPlayerParticipant(cid: string, name: string, char: Character | undefined, surprised: boolean): Participant {
   const initiativeLines = char ? [
     dexLine(char.stats),
     ...(char.initiativeBonus ? [{ label: 'Initiative bonus', value: char.initiativeBonus }] : []),
@@ -414,7 +414,7 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
   const participant = new Participant({
     id: char?.id ?? name,
     name,
-    initiativeRoll: rollInitiative(char ?? {}, initiativeLines),
+    initiativeRoll: rollInitiative(char ?? {}, initiativeLines, surprised ? [dis('Surprised')] : []),
     isPlayer: true,
     teamId: 'players',
     currentHp: char?.currentHp ?? maxHp,
@@ -436,7 +436,7 @@ export function addPlayersToFight(cid: string, encounter: Encounter, chars: Char
   // Not already in this fight, and not claimed by a different one (this fight's own pending claims are fine).
   // `chars` is the living party (listCharacters' default), so a dead character never joins a fight.
   const entries = [...new Set(names)].filter(name => chars.some(c => c.name === name) && !encounter.findParticipant(name) && (fightOf(cid, name) ?? encounter) === encounter).map(name => {
-    const participant = buildPlayerParticipant(cid, name, chars.find(c => c.name === name));
+    const participant = buildPlayerParticipant(cid, name, chars.find(c => c.name === name), encounter.surprised);
     team.addParticipant(participant);
     return participant;
   });
@@ -490,7 +490,7 @@ export async function rollPlayerInitiatives(cid: string, encounter: Encounter, c
     const pos = findOpenAdjacent(positions, anchorPos.gx, anchorPos.gy);
     positions[char.name] = pos;
     toDungeonOf(cid, char.name).emit('token:moved', { tokenId: char.name, gx: pos.gx, gy: pos.gy });
-    const participant = buildPlayerParticipant(cid, char.name, char);
+    const participant = buildPlayerParticipant(cid, char.name, char, encounter.surprised);
     team.addParticipant(participant);
     aiEntries.push(participant);
   }

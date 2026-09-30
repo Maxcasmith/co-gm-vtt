@@ -141,6 +141,8 @@ with generation.
 
 **Progress log:**
 - 2026-09-30 — entry created with hex search.
+- 2026-09-30 — travel events now place new hidden sites (their anchors) mid-game — see the
+  travel events entry. The DM still can't hide one itself.
 
 ---
 
@@ -881,3 +883,31 @@ public, or starting the client move to user-account auth.
 
 **Progress log:**
 - 2026-09-30 — entry created after scoping. No code written.
+
+---
+
+### Travel events: Phase 1 only — quests stay one line, towns are skipped, tables are small
+
+**What we accepted:**
+- **Quests stay one line.** A travel event's hook becomes a single-stage quest tied to its site,
+  and nothing builds it out. Phase 2, deferred: put the destination on the map first, then flesh
+  the quest out in the background from the current context and the campaign's entities, and hand
+  the site to the dungeon and quest-chain code when the party arrives.
+- **Towns are skipped.** Anything inside a settlement (quests and places) is never an event
+  anchor. That waits on city maps: regions, then towns, then boroughs, then hub spots.
+- **Tables are small and fixed.** The actor and motive tables are short and only change by
+  terrain and road; there's no weighting by region or genre.
+- **Passive Perception is simplified.** It skips the 2024 ±5 for Advantage or Disadvantage.
+- **The map can shift.** A new site is a terrain anchor, like any `[[RUMOR]]` place, so it can
+  dry out the land around it or drop a nearby background lake.
+
+**Why deferred:** Max's call (2026-09-30): get the framework running in play first.
+
+**Trigger to revisit:**
+- Accepted hooks feel thin.
+- City maps land.
+- Events start repeating.
+- A lake visibly vanishes after an event.
+
+**Progress log:**
+- 2026-09-30 — entry created with Phase 1 of travel events.

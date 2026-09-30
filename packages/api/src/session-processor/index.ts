@@ -11,7 +11,7 @@ import { getConfig } from '../storage.ts';
 import { getFeatureProvider, type ChatMessage, type StoryProviderAdapter } from '../providers/index.ts';
 import { toSlug } from '../combat/dice.ts';
 import { readChatContext, sceneFor, audienceTracks, groupTrack, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
-import { mapContext } from '../worldMap.ts';
+import { eventBrief, mapContext } from '../worldMap.ts';
 import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, type EntityType, type ExistingEntitySummary } from './prompts.ts';
 import { PLOT_HOOK_TAGS, formatWorldTime } from 'shared';
 import type { AppConfig, ChatPayload, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag } from 'shared';
@@ -232,7 +232,12 @@ async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience
   // Before the cold-start branch — a group out in open country has no current location but is
   // still somewhere on the map.
   const worldMap = await readWorldMap(campaignSlug);
-  if (worldMap) lines.push(`### World map (hex = 1 league)\n${mapContext(worldMap, await groupTrack(campaignSlug, tracks))}`);
+  if (worldMap) {
+    const track = await groupTrack(campaignSlug, tracks);
+    lines.push(`### World map (hex = 1 league)\n${mapContext(worldMap, track)}`);
+    const brief = eventBrief(worldMap, track);
+    if (brief) lines.push(`### Travel event — DM EYES ONLY (play this now)\n${brief}`);
+  }
 
   if (!here.currentLocation) {
     // Cold start — no scene established yet. Build a compact world index so the DM

@@ -21,7 +21,7 @@ import { processVdmResponse } from './tag-processor.ts';
 import { httpServer, activeSessions } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { issueToken } from './characterAuth.ts';
-import { buildWorldMap, terrainFor, trackHex } from './worldMap.ts';
+import { buildWorldMap, eventBrief, terrainFor, trackHex } from './worldMap.ts';
 import { getPartyGroups } from './partyGroups.ts';
 
 if (!LLM_STUB) throw new Error('run with LLM_STUB=1 — this check must never call a real model');
@@ -278,6 +278,30 @@ async function main(): Promise<void> {
     await updateWorldMap(SLUG, mm => { mm.marchHours = { red: 14 }; });
     sockets.Aria.emit('map:search');
     await waitFor('refused', () => got('Aria', 'combat:attack:blocked'));
+  });
+
+  await check('a forced travel event stops red on its first hex, is briefed to the DM, and a new quest ties to its site', async () => {
+    clear();
+    process.env.NODE_ENV = 'development'; // Dev Tools' switch is development-only
+    const m = (await readWorldMap(SLUG))!;
+    const from = trackHex(m, 'red');
+    const route = findRoute(terrainFor(m), from, m.locations['saundersfoot']!.hex)!;
+    await updateWorldMap(SLUG, mm => { mm.marchHours = {}; });
+    sockets.Aria.emit('map:travel', { hexes: route.hexes, forceEvent: true });
+    await waitFor('event line', () => got('Aria', 'chat:message', a => (a[0] as { senderName: string; text: string }).senderName === 'Virtual DM' && (a[0] as { text: string }).text.includes('brings them up short')));
+    const after = (await readWorldMap(SLUG))!;
+    assert.deepStrictEqual(after.groupHexes.red, route.hexes[0], 'stopped on the first hex');
+    const event = after.events?.red;
+    assert.ok(event, 'event stored for red');
+    if (event.kind === 'hostile') assert.ok(event.outcome, 'noticing settled before the DM speaks');
+    assert.ok(eventBrief(after, 'red')?.includes(event.actor), 'the DM is briefed');
+    assert.strictEqual(eventBrief(after, 'blue'), null, 'blue has no event');
+
+    // Taking the hook: a new quest ties to the event's site and puts it on the map.
+    await applyEffects(SLUG, [{ type: 'quest_add', id: 'event-hook', name: 'Event Hook', description: 'Follow it up.' }], ['Aria']);
+    const done = (await readWorldMap(SLUG))!;
+    assert.strictEqual(done.events?.red, undefined, 'event resolved');
+    if (!event.anchor.startsWith('nemesis:')) assert.ok(done.locations[event.anchor]!.revealed, 'site on the map');
   });
 }
 

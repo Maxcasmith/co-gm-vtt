@@ -1,9 +1,10 @@
-import type { GroupColor, Hex, LandTerrain, MapLocation, PlaceType, Terrain, WaterHint, WorldMapState } from 'shared';
+import type { GroupColor, Hex, LandTerrain, MapLocation, PlaceType, Terrain, TravelEvent, WaterHint, WorldMapState } from 'shared';
 import {
   LAND_TERRAINS, MAX_MARCH_HOURS, PERMANENT_GROUP_TRACKS, PLACE_TYPES, TRAVEL_HOURS, createTerrain, findRoute, hexDistance,
   hexEquals, hexKey, hexNeighbours, hexToPixel, hiddenAt, isConcealed, marchUsed, overtimeHours, pixelToHex, regionAt,
   routeHours, seededRandom, terrainAnchors, unrevealedAround,
 } from 'shared';
+import { eventStrikes, startEvent } from './travelEvents.ts';
 
 // Server side of the world hex map (shared/src/worldMap.ts has the maths both sides use).
 
@@ -168,7 +169,7 @@ export interface TravelResult {
   to: Hex;
   /** Hexes actually walked (the route up to where the group stopped). */
   walked: Hex[];
-  /** The rest of the route when the group stopped early for a discovery — empty on arrival. */
+  /** The rest of the route when the group stopped early (a discovery or an event) — empty on arrival. */
   remaining: Hex[];
   terrains: Terrain[];
   /** Where the group ended up, if it's a place. */
@@ -177,6 +178,19 @@ export interface TravelResult {
   revealed: string[];
   /** Hours of this trip past the safe march — each one risks Exhaustion. */
   overtime: number;
+  /** The travel event that stopped the group, and the site placed for it (if any). */
+  event?: StartedEvent | undefined;
+}
+
+export interface StartedEvent { event: TravelEvent; created: string | null }
+
+/** What a trip or search rolls travel events with. Omitted: no events (DM-driven moves, tests). */
+export interface EventRoll {
+  rand: () => number;
+  /** Dev Tools "Force event": the next hex entered or searched always has one. */
+  force: boolean;
+  /** Active nemeses free to act this session. */
+  nemeses: { id: string; name: string }[];
 }
 
 /** Why a trip or search can't happen, or null if it can. */
@@ -190,24 +204,45 @@ function spendMarch(map: WorldMapState, track: GroupColor, hours: number): numbe
   return overtimeHours(used, hours);
 }
 
+/** Rolls for a travel event on a hex that took `hours`; on a strike it becomes the track's active
+ * event, otherwise the hours count toward the cooldown. Mutates `map`. */
+function rollEvent(map: WorldMapState, track: GroupColor, hex: Hex, hours: number, nowSecs: number, roll: EventRoll | undefined): StartedEvent | undefined {
+  if (!roll) return undefined;
+  const terrainAt = terrainFor(map);
+  const terrain = terrainAt(hex);
+  const since = map.hoursSinceEvent?.[track];
+  if (terrain !== 'water' && eventStrikes(since, hours, terrain, roll.rand, roll.force)) {
+    return startEvent(map, track, { hex, terrain, nowSecs, terrainAt, nemeses: roll.nemeses, rand: roll.rand });
+  }
+  if (since !== undefined) map.hoursSinceEvent = { ...map.hoursSinceEvent, [track]: since + hours };
+  return undefined;
+}
+
 /**
  * Moves `track` along `hexes` (validated: adjacent steps from the group's hex, no water, within the
  * march cap), lighting every passing place beside each hex walked. The group stops on the first
- * hex short of the destination that lights something new — the rest comes back as `remaining`.
- * Only walked hours count. Mutates `map`. Null when the route isn't travellable.
+ * hex short of the destination that lights something new, or on any hex a travel event strikes —
+ * the rest comes back as `remaining`. Setting out leaves the last event behind. Only walked hours
+ * count. Mutates `map`. Null when the route isn't travellable.
  */
-export function travel(map: WorldMapState, track: GroupColor, hexes: Hex[], arrivalSecs: (hours: number) => number): TravelResult | null {
+export function travel(map: WorldMapState, track: GroupColor, hexes: Hex[], arrivalSecs: (hours: number) => number, events?: EventRoll): TravelResult | null {
   if (!hexes.length) return null;
   const terrainAt = terrainFor(map);
   const from = trackHex(map, track);
   const total = routeHours(terrainAt, from, hexes);
   if (total === null || marchRefusal(map, track, total)) return null;
+  if (map.events?.[track]) map.events = { ...map.events, [track]: undefined };
   const revealed: string[] = [];
   let stop = hexes.length - 1;
+  let event: StartedEvent | undefined;
+  let elapsed = 0;
   for (const [i, h] of hexes.entries()) {
     const lit = unrevealedAround(map, h);
     for (const slug of lit) { map.locations[slug]!.revealed = true; revealed.push(slug); }
-    if (lit.length && i < hexes.length - 1) { stop = i; break; }
+    const hexHours = TRAVEL_HOURS[terrainAt(h) as Exclude<Terrain, 'water'>]; // routeHours rejected water
+    elapsed += hexHours;
+    event = rollEvent(map, track, h, hexHours, arrivalSecs(elapsed), events);
+    if (event || (lit.length && i < hexes.length - 1)) { stop = i; break; }
   }
   const walked = hexes.slice(0, stop + 1);
   const hours = routeHours(terrainAt, from, walked)!; // a prefix of a valid route is valid
@@ -219,14 +254,15 @@ export function travel(map: WorldMapState, track: GroupColor, hexes: Hex[], arri
   for (const l of Object.values(map.locations)) {
     if (l.kind !== 'region' && hexEquals(l.hex, to)) l.visitedAt ??= secs;
   }
-  return { hours, from, to, walked, remaining: hexes.slice(stop + 1), terrains: [...new Set(walked.map(terrainAt))], arrivedAt, revealed, overtime };
+  return { hours, from, to, walked, remaining: hexes.slice(stop + 1), terrains: [...new Set(walked.map(terrainAt))], arrivedAt, revealed, overtime, event };
 }
 
-export interface SearchResult { hours: number; terrain: Terrain; found: string[]; overtime: number }
+export interface SearchResult { hours: number; terrain: Terrain; found: string[]; overtime: number; event?: StartedEvent | undefined }
 
-/** Searches the group's own hex: costs what crossing it would, reveals the concealed places on it.
- * Mutates `map`. Null when the group is too tired (see marchRefusal). */
-export function searchHex(map: WorldMapState, track: GroupColor): SearchResult | null {
+/** Searches the group's own hex: costs what crossing it would, reveals the concealed places on it,
+ * and rolls for a travel event like entering the hex would. Mutates `map`. Null when the group is
+ * too tired (see marchRefusal). */
+export function searchHex(map: WorldMapState, track: GroupColor, nowSecs = 0, events?: EventRoll): SearchResult | null {
   const hex = trackHex(map, track);
   const terrain = terrainFor(map)(hex);
   if (terrain === 'water') return null;
@@ -234,7 +270,8 @@ export function searchHex(map: WorldMapState, track: GroupColor): SearchResult |
   if (marchRefusal(map, track, hours)) return null;
   const found = hiddenAt(map, hex);
   for (const slug of found) map.locations[slug]!.revealed = true;
-  return { hours, terrain, found, overtime: spendMarch(map, track, hours) };
+  const event = rollEvent(map, track, hex, hours, nowSecs + hours * 3600, events);
+  return { hours, terrain, found, overtime: spendMarch(map, track, hours), event };
 }
 
 /** Each overtime hour, every member separately has a 50% chance of a level of Exhaustion
@@ -269,6 +306,8 @@ const names = (map: WorldMapState, slugs: string[]) => slugs.map(s => map.locati
 /** The Virtual DM's line for a trip — deterministic, no LLM. */
 export function travelMessage(map: WorldMapState, t: TravelResult): string {
   const trip = `The party travelled ${plural(t.walked.length, 'league')} ${compassBearing(t.from, t.to)} by ${t.terrains.map(x => GROUND[x]).join(', ')} (${plural(t.hours, 'hour')})`;
+  // A travel event: the DM narrates what they've run into, straight after this line.
+  if (t.event) return `${trip}, when something on the way brings them up short.${t.remaining.length ? ' The rest of the route is still marked.' : ''}`;
   if (t.remaining.length) return `${trip} and discovered ${names(map, t.revealed)}. They stop to take it in — the rest of the route is still marked.`;
   const where = t.arrivedAt ? `arriving at ${map.locations[t.arrivedAt]!.name}` : 'stopping in open country';
   const seen = t.revealed.filter(s => s !== t.arrivedAt);
@@ -281,7 +320,9 @@ export const emptySearchText = (): string => 'finds nothing of note';
 
 /** The Virtual DM's line for a search — deterministic, no LLM. */
 export function searchMessage(map: WorldMapState, r: SearchResult): string {
-  return `The party spends ${plural(r.hours, 'hour')} searching the ${GROUND[r.terrain]} and ${r.found.length ? `finds ${names(map, r.found)}` : emptySearchText()}.`;
+  const search = `The party spends ${plural(r.hours, 'hour')} searching the ${GROUND[r.terrain]}`;
+  if (r.event) return `${search}${r.found.length ? ` and finds ${names(map, r.found)}` : ''}, when something brings them up short.`;
+  return `${search} and ${r.found.length ? `finds ${names(map, r.found)}` : emptySearchText()}.`;
 }
 
 /** Appended to a travel/search line: who the forced march wore down. */
@@ -427,5 +468,32 @@ export function mapContext(map: WorldMapState, track: GroupColor): string {
   return [
     `At: ${at ? map.locations[at]!.name : 'open country'}. Ground: ${terrain}. Region: ${region ? map.locations[region]!.name : 'uncharted wilds'}.`,
     nearby.length ? `Known places nearby: ${nearby.join(', ')}.` : 'No known places within a day\'s travel.',
+  ].join('\n');
+}
+
+/** The DM's brief for a group's active travel event: the structure the server fixed, the blanks it
+ * leaves for the DM, and how to play each outcome. Hidden from players — the DM reveals it in play. */
+export function eventBrief(map: WorldMapState, track: GroupColor): string | null {
+  const e = map.events?.[track];
+  if (!e) return null;
+  const site = e.anchor.startsWith('nemesis:') ? undefined : map.locations[e.anchor];
+  const here = trackHex(map, track);
+  const tie = site
+    ? `${site.name}${site.type ? ` (a ${site.type})` : ''}, ${hexDistance(here, site.hex) ? `${plural(hexDistance(here, site.hex), 'league')} ${compassBearing(here, site.hex)}` : 'right here'} — ${site.revealed ? 'known to the party' : 'the party hasn\'t found it'}`
+    : `the party's Nemesis, ${e.anchorName} — these are their agents or their handiwork`;
+  const spotted = e.signs.filter(s => s.spottedBy).map(s => `${s.spottedBy} (${s.skill}) — ${s.sense === 'tracks' ? 'tracks' : `something by ${s.sense}`}`);
+  const play = e.fought
+    ? 'A fight has already broken out over this — don\'t start another. Carry on from where it stands.'
+    : e.kind === 'peaceful'
+    ? 'A peaceful meeting: they approach openly. Play the scene; no combat unless the party starts it.'
+    : e.outcome === 'ambush'
+      ? 'AMBUSH — nobody saw it coming. Narrate the attack springing on the party and emit [[COMBAT_INIT:...]] naming the attackers. The party is Surprised.'
+      : `The party spotted the signs before anything happened. Narrate ONLY these clues, each credited to who noticed it: ${spotted.join('; ')}. Nothing has attacked yet — do NOT emit [[COMBAT_INIT]] now. Let the players choose (approach, avoid, parley); combat only if it breaks out.`;
+  return [
+    `Kind: ${e.kind}. Who: ${e.actor}. Why: ${e.motive}.`,
+    `Tied to: ${tie}.`,
+    play,
+    'You fill the blanks: who exactly they are, names, the specifics of their motive. Through the encounter (fight or talk), give the party the exposition behind it and a hook that leads to what it\'s tied to. Don\'t name a hidden place outright unless the encounter would reveal it.',
+    'When the party\'s own words show they\'ve taken the hook up, emit [[QUEST_ADD:new-quest-id|Quest Name|what they\'ve taken on]] — the quest is tied to this place automatically. Never add it just because they heard the hook.',
   ].join('\n');
 }

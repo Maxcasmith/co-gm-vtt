@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
-import type { ServerToClientEvents, ClientToServerEvents, Player, Dungeon, EffectSpec, HookSpec, AbilityKey, PartyGroups } from 'shared';
+import type { ServerToClientEvents, ClientToServerEvents, Player, Dungeon, EffectSpec, HookSpec, AbilityKey, PartyGroups, NemesisRecord } from 'shared';
 import { trackOf, locationOfTrack } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { StateEngine } from './combat/stateEngine/StateEngine.ts';
@@ -227,6 +227,11 @@ export const COMBAT_CHAIN_RADIUS = 7;
 export const NEMESIS_COOLDOWN_SESSIONS = 2;
 export const NEMESIS_CAP_PER_TARGET = 3;
 export const NEMESIS_MAX_DEATHS = 3;
+
+/** Nemeses free to act now: active, off cooldown, and bound to the party or a living character. */
+export function availableNemeses(nemeses: NemesisRecord[], sessionsPlayed: number, characterNames: string[]): NemesisRecord[] {
+  return nemeses.filter(n => n.status === 'active' && n.cooldownUntilSession <= sessionsPlayed && (n.boundTo === 'party' || characterNames.includes(n.boundTo)));
+}
 export const ALLY_XP_PER_LEVEL = 100;
 export const CR_STEPS = [0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6, 7, 8];
 

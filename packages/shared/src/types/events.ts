@@ -541,10 +541,11 @@ export interface ClientToServerEvents {
   "groups:track:remove": (payload: { track: GroupColor }) => void;
   /** Show a route to the sender's group before travelling it; empty hexes withdraws it. */
   "map:route:preview": (payload: { hexes: Hex[] }) => void;
-  /** Travel the sender's group along `hexes` (each adjacent to the last, starting beside the group's hex). */
-  "map:travel": (payload: { hexes: Hex[] }) => void;
-  /** Search the sender's group's own hex — costs what crossing it would. */
-  "map:search": () => void;
+  /** Travel the sender's group along `hexes` (each adjacent to the last, starting beside the group's hex).
+   * `forceEvent` (Dev Tools, honoured in development only): the first hex has a travel event. */
+  "map:travel": (payload: { hexes: Hex[]; forceEvent?: boolean }) => void;
+  /** Search the sender's group's own hex — costs what crossing it would. `forceEvent` as for map:travel. */
+  "map:search": (payload?: { forceEvent?: boolean }) => void;
   /** Ask for a visible place's (or region's) panel; answered with map:location. */
   "map:location:get": (payload: { slug: string }) => void;
 }

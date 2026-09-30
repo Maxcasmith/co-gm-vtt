@@ -1,15 +1,20 @@
-import type { GroupColor, Hex, LocationDetail, WorldMapState } from 'shared';
+import type { GroupColor, Hex, LocationDetail, TravelEventSign, WorldMapState } from 'shared';
 import { EXHAUSTION_MAX, hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf } from 'shared';
-import { io, campaignRoom, fightOf, locationOf, playerSocketIds } from '../state.ts';
-import { listCharacters, listEntitySlugs, placeNameKey, readEntity, readManifest, readNotes, readQuests, readWorldMap, updateCharacter, updateWorldMap } from '../storage.ts';
+import { io, campaignRoom, fightOf, locationOf, playerSocketIds, availableNemeses, getStateEngine } from '../state.ts';
+import { listCharacters, listEntitySlugs, placeNameKey, readEntity, readManifest, readNemeses, readNotes, readQuests, readWorldMap, updateCharacter, updateWorldMap, writeEntity } from '../storage.ts';
 import { advanceClock } from '../effects.ts';
 import { audienceTracks, getPartyGroups, postChat, toTracks, updateScene } from '../partyGroups.ts';
 import { endCombatDefeated } from '../combat/runtime/lifecycle.ts';
 import {
   exhaustionMessage, forcedMarchExhaustion, linkedSlugs, marchRefusal, mdSection, npcLocationField, npcMet, npcRole, playerDescription,
-  searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage,
+  searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, type EventRoll, type StartedEvent,
 } from '../worldMap.ts';
+import { noticeTrouble, type Watcher } from '../travelEvents.ts';
+import { rollCheck } from '../combat/runtime/rolls.ts';
+import { keptDie } from '../combat/dice.ts';
+import { dispatchDMResponse } from '../session.ts';
 import { logError } from '../logger.ts';
+import { LLM_STUB } from '../providers/stub.ts';
 import { inSession, type JoinContext } from './context.ts';
 
 /** Sends every player the map as they may see it. No-op for a campaign without a map. The whole
@@ -105,6 +110,49 @@ async function forcedMarch(cid: string, track: GroupColor, overtime: number): Pr
 const isHexList = (v: unknown): v is Hex[] =>
   Array.isArray(v) && v.length <= 500 && v.every(h => Number.isInteger((h as Hex)?.q) && Number.isInteger((h as Hex)?.r));
 
+
+/** `forceEvent` is Dev Tools' switch — honoured in development only. */
+async function eventRoll(cid: string, forceEvent: unknown): Promise<EventRoll> {
+  const [nemeses, manifest, chars] = await Promise.all([readNemeses(cid), readManifest(cid), listCharacters(cid)]);
+  const free = availableNemeses(nemeses, manifest?.sessionsPlayed ?? 0, chars.map(c => c.name));
+  const force = forceEvent === true && process.env.NODE_ENV === 'development';
+  // Stubbed runs (integration checks) never roll an event by chance — only a forced one — so their
+  // trips end where they're told to. 0.999, not 1: the roll also picks table entries.
+  return { rand: LLM_STUB ? () => 0.999 : Math.random, force, nemeses: free.map(n => ({ id: n.id, name: n.name })) };
+}
+
+/** A travel event just struck: writes a new anchor site's entity file, and for a hostile one works
+ * out whether the group saw it coming (Passive Perception, then the best Perception and Survival
+ * rolled silently — see noticeTrouble) and stores the outcome for the DM's brief. */
+async function settleEvent(cid: string, track: GroupColor, started: StartedEvent): Promise<void> {
+  const { event, created } = started;
+  if (created && !(await readEntity(cid, 'location', created))) {
+    const site = (await readWorldMap(cid))?.locations[created];
+    if (site) await writeEntity(cid, 'location', created, `# ${site.name}\n\n## DM Notes\n- Home or haunt of ${event.actor} — ${event.motive}. Met on the road; not yet found by the party.\n`);
+  }
+  if (event.kind !== 'hostile') return;
+
+  const groups = await getPartyGroups(cid);
+  const members = (await listCharacters(cid)).filter(c => trackOf(groups, c.name) === track);
+  const engine = getStateEngine(cid);
+  // One silent roll per member per skill: the modifier (total less the kept die) gives the passive
+  // score, and the total is the active roll noticeTrouble uses if the passive falls short.
+  const rolls = new Map<string, number>();
+  const watchers: Watcher[] = members.map(c => {
+    const mod = (skill: TravelEventSign['skill']) => { // both Wisdom skills
+      const b = rollCheck(engine, c.id, c.stats, c, c, 'wis', skill);
+      rolls.set(`${c.name}:${skill}`, b.total);
+      return b.total - keptDie(b);
+    };
+    return { name: c.name, perception: mod('Perception'), survival: mod('Survival') };
+  });
+  const noticed = noticeTrouble(watchers, event.stealthDc, event.signs, (name, skill) => rolls.get(`${name}:${skill}`) ?? 0);
+  await updateWorldMap(cid, map => {
+    const current = map.events?.[track];
+    if (current) map.events = { ...map.events, [track]: { ...current, outcome: noticed.outcome, signs: noticed.signs } };
+  });
+}
+
 export function registerWorldMapHandlers(ctx: JoinContext): void {
   const { socket, campaignId, charId, player } = ctx;
 
@@ -144,24 +192,28 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
   }
 
   // The Virtual DM reports the trip — no LLM round trip (Max: deterministic travel lines).
-  async function report(track: GroupColor, hours: number, overtime: number, message: string): Promise<void> {
+  // A travel event hands straight over to the DM, who narrates it from the event brief.
+  async function report(track: GroupColor, hours: number, overtime: number, message: string, event?: StartedEvent): Promise<void> {
+    if (event) await settleEvent(campaignId, track, event);
     await advanceClock(campaignId, hours * 3600);
     await broadcastWorldMap(campaignId);
     const worn = await forcedMarch(campaignId, track, overtime);
     await postChat(campaignId, { text: message + worn, senderName: 'Virtual DM', timestamp: Date.now() }, [player]);
+    if (event) dispatchDMResponse(campaignId, [player]);
   }
 
-  socket.on('map:travel', ({ hexes }) => {
+  socket.on('map:travel', ({ hexes, forceEvent }) => {
     void (async () => {
       if (!isHexList(hexes) || travelBlocked()) return;
       const track = trackOf(await getPartyGroups(campaignId), player);
       const now = (await readManifest(campaignId))?.worldTimeSecs ?? 43200;
+      const events = await eventRoll(campaignId, forceEvent);
 
       const result = await updateWorldMap(campaignId, map => {
         const hours = routeHours(terrainFor(map), trackHex(map, track), hexes);
         const refusal = hours === null ? 'That route can\'t be travelled' : marchRefusal(map, track, hours);
         if (refusal) return { refusal };
-        const t = travel(map, track, hexes, h => now + h * 3600)!;
+        const t = travel(map, track, hexes, h => now + h * 3600, events)!;
         const next = t.remaining.length ? routeHours(terrainFor(map), t.to, t.remaining) ?? 0 : 0;
         return { t, next, message: travelMessage(map, t) };
       });
@@ -180,21 +232,23 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
       }
       // Stopped short: the rest of the route stays drawn, ready to continue.
       (await toTracks(campaignId, [track])).emit('map:route:preview', { player, track, hexes: t.remaining, hours: next });
-      await report(track, t.hours, t.overtime, message);
+      await report(track, t.hours, t.overtime, message, t.event);
     })().catch(err => logError('worldMap:travel', err));
   });
 
-  socket.on('map:search', () => {
+  socket.on('map:search', payload => {
     void (async () => {
       if (travelBlocked()) return;
       const track = trackOf(await getPartyGroups(campaignId), player);
+      const now = (await readManifest(campaignId))?.worldTimeSecs ?? 43200;
+      const events = await eventRoll(campaignId, payload?.forceEvent);
       const result = await updateWorldMap(campaignId, map => {
-        const r = searchHex(map, track);
+        const r = searchHex(map, track, now, events);
         return r ? { r, message: searchMessage(map, r) } : { refusal: 'Too exhausted to search — the group needs a long rest' };
       });
       if (!result) return;
       if ('refusal' in result) return blocked(result.refusal!);
-      await report(track, result.r.hours, result.r.overtime, result.message);
+      await report(track, result.r.hours, result.r.overtime, result.message, result.r.event);
     })().catch(err => logError('worldMap:search', err));
   });
 }

@@ -132,6 +132,20 @@ assert.deepStrictEqual(forcedMarchExhaustion(['Ana'], 0), {});
   assert.strictEqual(travel(m, 'blue', [line[0]!], h => h), null, 'over-cap trip refused');
   assert.strictEqual(searchHex(m, 'blue'), null, 'over-cap search refused');
   assert.strictEqual(JSON.stringify(m), snapshot);
+
+  // A forced travel event stops the group on the first hex and keeps the rest of the route; the
+  // next trip leaves it behind, and an unforced roll within the cooldown never strikes.
+  m.marchHours = {};
+  m.groupHexes.blue = { q: 0, r: 0 };
+  const forced = travel(m, 'blue', line, h => h, { rand: () => 0.99, force: true, nemeses: [] })!;
+  assert.ok(forced.event, 'event struck');
+  assert.deepStrictEqual(forced.to, line[0], 'stopped on the event hex');
+  assert.deepStrictEqual(forced.remaining, line.slice(1));
+  assert.strictEqual(m.events?.blue, forced.event!.event);
+  assert.ok(travelMessage(m, forced).includes('brings them up short'), travelMessage(m, forced));
+  const onward = travel(m, 'blue', [line[1]!], h => h, { rand: () => 0, force: false, nemeses: [] })!;
+  assert.strictEqual(onward.event, undefined, 'cooldown: no event straight after one');
+  assert.strictEqual(m.events?.blue, undefined, 'setting out leaves the event behind');
 }
 
 // Rumor hints.

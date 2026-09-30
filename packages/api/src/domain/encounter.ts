@@ -298,6 +298,8 @@ export class Encounter {
   arenaId: string | undefined = undefined;
   /** Origin feat Alert's post-initiative swap pause — holds round 1 while it's 'active'. See beginAlertPause (lifecycle.ts). */
   alertPauseState: 'none' | 'active' | 'done' = 'none';
+  /** An ambush the party didn't see coming (a travel event): players roll Initiative with Disadvantage (2024 Surprise). */
+  surprised = false;
   /** Participant ids of Alert players still deciding. */
   alertPauseIds = new Set<string>();
   alertPauseTimers = new Map<string, ReturnType<typeof setTimeout>>();

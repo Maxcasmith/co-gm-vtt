@@ -100,6 +100,21 @@ have none and show no map). Shared maths in `shared/src/worldMap.ts`, server in 
 - **Search:** searching your own hex costs that hex's crossing hours (and March) and reveals
   places of a `SEARCH_PLACES` type on it — those are never seen in passing, only by searching or a
   rumor. Places with no `type` are seen in passing.
+- **Travel events** (`api/src/travelEvents.ts`): every hex entered or searched rolls — chance
+  `1 − (7/8)^hours`, halved on roads (about one per 8 hours), none within 4 hours of travel after the
+  last (`hoursSinceEvent`). A hit stops the trip on that hex like a discovery. 40% hostile / 60%
+  peaceful. **Every event is anchored, intentional:** an unlit wilderness site within 3 hexes, the
+  Nemesis (a quarter of hostile ones), or else a new hidden site placed for it — never a quest or
+  a place inside a settlement (`inSettlement`: the Sooted Swan is one hex off the plain but in the
+  city). Anchors are used once (`usedAnchors`). Hostile: best Passive Perception vs the stealth DC
+  spots the signs; else the best Perception and best Survival roll silently; else ambush (players
+  roll Initiative with Disadvantage, "Surprised"). Spotted signs don't start a fight — the DM
+  narrates the clues credited to who noticed them and lets the players choose. The DM gets the
+  event as a DM-eyes-only brief (`eventBrief`) and fills the blanks (who, names, the motive's
+  specifics, a hook). It **infers** acceptance from the Adventure Log and emits `QUEST_ADD`; a new
+  quest while an event is live takes its site as `relatedLocation` and lights it
+  (`takeEventHook`). Leaving on the next trip drops the event. Dev Tools "Force travel events"
+  (development only) makes every hex have one. Stubbed (`LLM_STUB`) runs never roll one by chance.
 - **Exhaustion (2024) is a number on the character**, not a condition: `Character.exhaustion`,
   applied by `exhaustionLine` at every player d20 test (attacks fold it into `toHitLines` before
   `attackBonus` is summed, or `reconcile` cancels it) and `speedFt` for speed.

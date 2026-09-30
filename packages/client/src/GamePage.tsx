@@ -67,6 +67,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   // DEBUG_MODE (server env) gates the dev tools; it's also the default for the combat log's plain-text lines.
   const [debugMode, setDebugMode] = useState(false);
   const [combatLogText, setCombatLogText] = useState(false);
+  const [forceEvents, setForceEvents] = useState(false);
   const [sessionActive, setSessionActive] = useState(false);
   const [storyboardQueue, setStoryboardQueue] = useState<StoryboardQueuePayload | null>(null);
   const [combatActive, setCombatActive] = useState(false);
@@ -986,8 +987,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           canTravel={sessionActive}
           onSelect={setSelectedPlace}
           onPreview={emitRoutePreview}
-          onTravel={hexes => socketRef.current?.emit('map:travel', { hexes })}
-          onSearch={() => socketRef.current?.emit('map:search')}
+          onTravel={hexes => socketRef.current?.emit('map:travel', { hexes, forceEvent: forceEvents })}
+          onSearch={() => socketRef.current?.emit('map:search', { forceEvent: forceEvents })}
           onAddNote={(text, hex) => dispatch('vtt:note:add', { text, authorName: character.name, ...(selectedPlace ? { locationSlug: selectedPlace } : hex ? { hex } : {}) })}
         />
       )}
@@ -1059,7 +1060,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <QuestLog open={questLogOpen} onClose={() => setQuestLogOpen(false)} quests={quests} act={act} />
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />
       <NotesOverlay open={notesOpen} onClose={() => setNotesOpen(false)} character={character} />
-      <DevModal open={devModalOpen && debugMode} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} />
+      <DevModal open={devModalOpen && debugMode} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} forceEvents={forceEvents} onForceEventsChange={setForceEvents} />
       {!journalOpen && <ChatWidget />}
       {!combatActive && paletteOpens < 3 && <p className="menu-hint">Double tap Space to open Menu</p>}
       {victory && <VictoryScreen data={victory} onDismiss={() => setVictory(null)} />}

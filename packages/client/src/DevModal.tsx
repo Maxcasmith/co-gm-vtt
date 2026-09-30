@@ -10,9 +10,11 @@ interface Props {
   onClose: () => void;
   combatLogText: boolean;
   onCombatLogTextChange: (on: boolean) => void;
+  forceEvents: boolean;
+  onForceEventsChange: (on: boolean) => void;
 }
 
-export default function DevModal({ open, onClose, combatLogText, onCombatLogTextChange }: Props) {
+export default function DevModal({ open, onClose, combatLogText, onCombatLogTextChange, forceEvents, onForceEventsChange }: Props) {
   const [lighting, setLighting] = useState(isLightingEnabled());
   const [darkvision, setDarkvision] = useState(isDarkvisionEnabled());
   const [perfOverlay, setPerfOverlay] = useState(isPerfOverlayEnabled());
@@ -122,6 +124,24 @@ export default function DevModal({ open, onClose, combatLogText, onCombatLogText
             className={`settings-toggle ${regionTints ? 'settings-toggle--on' : ''}`}
             onClick={toggleRegionTints}
             aria-pressed={regionTints}
+          >
+            <span className="settings-toggle-thumb" />
+          </Button>
+        </div>
+        <div className="settings-toggle-row">
+          <div className="settings-toggle-text">
+            <span className="settings-toggle-label">Force travel events</span>
+            <span className="settings-toggle-desc">
+              {forceEvents
+                ? 'Every trip stops on its first hex with a travel event, and every search has one.'
+                : 'Travel events roll as normal (about one per 8 hours on the move).'}
+            </span>
+          </div>
+          <Button
+            variant="ghost"
+            className={`settings-toggle ${forceEvents ? 'settings-toggle--on' : ''}`}
+            onClick={() => onForceEventsChange(!forceEvents)}
+            aria-pressed={forceEvents}
           >
             <span className="settings-toggle-thumb" />
           </Button>

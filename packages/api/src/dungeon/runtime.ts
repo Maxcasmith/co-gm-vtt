@@ -13,7 +13,7 @@ import { dungeonEvents } from './events.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from '../domain/encounter.ts';
 import { Creature } from '../domain/creature.ts';
 import { logDebug, logError, timed } from '../logger.ts';
-import { io, campaignRoom, positionsOf, dungeonOf, occupantsOf, fightDungeon, registerDungeon, toDungeon, PLAYER_SIGHT_RADIUS, ENEMY_AGGRO_RADIUS, COMBAT_CHAIN_RADIUS, campaignPlayers, connected, fightOf, registerFight, toFight, toDungeonOf, markFightGenerating } from '../state.ts';
+import { io, campaignRoom, positionsOf, dungeonOf, occupantsOf, fightDungeon, registerDungeon, toDungeon, PLAYER_SIGHT_RADIUS, ENEMY_AGGRO_RADIUS, COMBAT_CHAIN_RADIUS, campaignPlayers, connected, fightOf, registerFight, toFight, toDungeonOf, markFightGenerating, availableNemeses } from '../state.ts';
 import { addToTurnOrder, rollPlayerInitiatives, rollEnemyInitiatives, resolveFightChains, syncFight } from '../combat/runtime/lifecycle.ts';
 import { checkTrapAt } from '../combat/runtime/traps.ts';
 import { checkQuestChainTriggers } from './questChain.ts';
@@ -432,15 +432,11 @@ export async function generateAndBroadcastEnemies(campaignId: string, encounter:
 
     const sessionsPlayed = manifest?.sessionsPlayed ?? 0;
     const characterNames = characters.map(c => c.name);
-    const availableNemeses = nemeses.filter(n =>
-      n.status === 'active' &&
-      n.cooldownUntilSession <= sessionsPlayed &&
-      (n.boundTo === 'party' || characterNames.includes(n.boundTo))
-    );
+    const freeNemeses = availableNemeses(nemeses, sessionsPlayed, characterNames);
 
     const worldMeta = await getWorldMeta(campaignId);
     const started = Date.now();
-    const { enemies: statBlocks, terrain } = await timed('encounter: enemies + terrain call', generateEncounterEnemies(messages, characters, adapter, availableNemeses, combatants, worldMeta?.genre));
+    const { enemies: statBlocks, terrain } = await timed('encounter: enemies + terrain call', generateEncounterEnemies(messages, characters, adapter, freeNemeses, combatants, worldMeta?.genre));
 
     // The fight was resolved while the model was still thinking. endCombat's own combat:state:false
     // normally brings the loading screen down, but emit the explicit release too rather than

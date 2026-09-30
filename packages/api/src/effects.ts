@@ -165,6 +165,15 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         return;
       }
       const fight = Encounter.empty(cid);
+      // A travel event's fight: an ambush nobody saw coming leaves the players Surprised, and the
+      // DM's brief moves on from setting the event up.
+      const track = await groupTrack(cid, tracks);
+      await updateWorldMap(cid, map => {
+        const event = map.events?.[track];
+        if (!event || event.fought) return;
+        fight.surprised = event.outcome === 'ambush';
+        map.events = { ...map.events, [track]: { ...event, fought: true } };
+      });
       fight.pendingPlayerNames.push(...fighters);
       registerFight(cid, fight);
       await rollPlayerInitiatives(cid, fight, await listCharacters(cid), fighters);
@@ -416,6 +425,24 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
   }));
 }
 
+/** A new quest while the group has a travel event in play is that event's hook taken up: the event
+ * is done, and its site (unless it's the Nemesis's doing) goes on the map as the quest's
+ * destination. Returns the site's slug. */
+async function takeEventHook(cid: string, tracks: GroupColor[] | null): Promise<string | undefined> {
+  const track = await groupTrack(cid, tracks);
+  const site = await updateWorldMap(cid, map => {
+    const event = map.events?.[track];
+    if (!event) return undefined;
+    map.events = { ...map.events, [track]: undefined };
+    const place = map.locations[event.anchor];
+    if (!place) return undefined;
+    place.revealed = true;
+    return event.anchor;
+  });
+  if (site) await broadcastWorldMap(cid);
+  return site ?? undefined;
+}
+
 async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: GroupColor[] | null): Promise<void> {
   const quests = await readQuests(cid);
   const today = new Date().toISOString().slice(0, 10);
@@ -430,7 +457,8 @@ async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: Gr
     if (effect.type === 'quest_add') {
       const existing = quests.find(q => q.id === effect.id);
       const relatedNpc = existing?.relatedNpc ?? effect.relatedNpc;
-      const relatedLocation = existing?.relatedLocation ?? scene?.currentLocation ?? undefined;
+      const hookSite = existing ? undefined : await takeEventHook(cid, tracks);
+      const relatedLocation = existing?.relatedLocation ?? hookSite ?? scene?.currentLocation ?? undefined;
       if (existing) {
         existing.status = 'open';
         if (relatedNpc) existing.relatedNpc = relatedNpc;

@@ -78,6 +78,41 @@ export interface WorldMapState {
   roads: string[];
   /** Hours each track has travelled or searched since the last Long Rest. Missing = 0. */
   marchHours?: Partial<Record<GroupColor, number>> | undefined;
+  /** Each track's travel event the DM is playing out — cleared on the next trip or once its hook
+   * becomes a quest. Server-only: never sent to players. */
+  events?: Partial<Record<GroupColor, TravelEvent>> | undefined;
+  /** Hours each track has travelled or searched since its last event (the cooldown). Missing = no event yet. */
+  hoursSinceEvent?: Partial<Record<GroupColor, number>> | undefined;
+  /** Anchors (site slugs, `nemesis:<id>`) past events have used, so none is met twice. */
+  usedAnchors?: string[] | undefined;
+}
+
+export type TravelEventKind = "hostile" | "peaceful";
+/** How the party met a hostile event: spotted by a Passive Perception, by the best Perception or
+ * Survival roll, or not at all. */
+export type TravelEventOutcome = "passive" | "rolled" | "ambush";
+export interface TravelEventSign { sense: "sight" | "sound" | "tracks"; skill: "Perception" | "Survival"; spottedBy?: string }
+
+/** A travel encounter: the server picks the structure and the why; the DM fills in the blanks. */
+export interface TravelEvent {
+  kind: TravelEventKind;
+  hex: Hex;
+  atSecs: number;
+  /** What it's tied to: a wilderness site's slug, or `nemesis:<id>`. */
+  anchor: string;
+  anchorName: string;
+  /** True when the site was placed on the map for this event. */
+  anchorCreated: boolean;
+  /** Who's met, as a type the DM names ("goblinoids", "a lone traveller"). */
+  actor: string;
+  /** Why they're here (the category — the DM writes the specifics). */
+  motive: string;
+  stealthDc: number;
+  signs: TravelEventSign[];
+  /** Hostile events only. */
+  outcome?: TravelEventOutcome | undefined;
+  /** A fight has broken out over it — the DM stops setting it up and plays the aftermath and hook. */
+  fought?: boolean | undefined;
 }
 
 /** Everything terrain depends on besides the seed and roads. Sent to clients for every location,
