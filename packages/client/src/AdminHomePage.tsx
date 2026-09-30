@@ -15,6 +15,7 @@ const TILES: Tile[] = [
   { tab: 'bestiary', label: 'Bestiary', sigil: '🐉', description: 'Generated creature portraits and stat blocks.' },
   { tab: 'storyboard', label: 'Storyboard', sigil: '🎬', description: 'Character storyboard test generation.' },
   { tab: 'plot-hooks', label: 'Plot Hooks', sigil: '📖', description: 'The pool of reusable plot hooks.' },
+  { tab: 'workflows', label: 'AI Workflows', sigil: '🔮', description: 'Model chains and voices per AI feature, plus provider API keys.' },
 ];
 
 interface Props {

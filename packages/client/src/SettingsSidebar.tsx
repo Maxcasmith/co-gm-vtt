@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppConfig } from 'shared';
-import ConfigureAiWorkflowsModal from './ConfigureAiWorkflowsModal.tsx';
 import { Button } from './components/Button/Button.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
 
@@ -9,7 +8,6 @@ interface Props {
   password: string;
   onClose: () => void;
   onPasswordChanged: (password: string) => void;
-  onOpenCustomProviders: () => void;
 }
 
 const DEFAULT_CONFIG: AppConfig = {
@@ -24,16 +22,13 @@ const DEFAULT_CONFIG: AppConfig = {
 
 const API = `http://${window.location.hostname}:3001`;
 
-export default function SettingsSidebar({ open, password, onClose, onPasswordChanged, onOpenCustomProviders }: Props) {
+export default function SettingsSidebar({ open, password, onClose, onPasswordChanged }: Props) {
   const [config, setConfig] = useState<AppConfig>(DEFAULT_CONFIG);
   const [saved, setSaved] = useState<AppConfig>(DEFAULT_CONFIG);
   const [imageStatus, setImageStatus] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
-  const [workflowsModalOpen, setWorkflowsModalOpen] = useState(false);
   const [applyError, setApplyError] = useState('');
   const discardRef = useRef<HTMLDialogElement>(null);
-  // SaaS keys come from server env (packages/api/env-example); only desktop edits them here.
-  const { platform, srdOnly } = useAppMeta();
-  const keysFromEnv = platform === 'web';
+  const { srdOnly } = useAppMeta();
   // srdOnly is false exactly when the API runs with NODE_ENV=development.
   const isDevApi = !srdOnly;
 
@@ -57,12 +52,6 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
     discardRef.current?.close();
     setConfig(saved);
     onClose();
-  }
-
-  function openCustomProviders() {
-    if (isDirty && !window.confirm('Discard unsaved settings?')) return;
-    setConfig(saved);
-    onOpenCustomProviders();
   }
 
   async function handleApply() {
@@ -107,66 +96,6 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
 
         <div className="settings-body">
           <section className="settings-section">
-            <h3 className="settings-section-title">API Keys</h3>
-            {keysFromEnv ? (
-              <p className="settings-section-note">Provider keys are managed in the server environment and never sent to the browser.</p>
-            ) : (<>
-            <label className="modal-label">
-              ChatGPT (OpenAI)
-              <input
-                className="modal-input"
-                type="password"
-                value={config.apiKeys.openai}
-                onChange={e => setConfig(c => ({ ...c, apiKeys: { ...c.apiKeys, openai: e.target.value } }))}
-                placeholder="sk-..."
-              />
-            </label>
-            <label className="modal-label">
-              Anthropic
-              <input
-                className="modal-input"
-                type="password"
-                value={config.apiKeys.anthropic}
-                onChange={e => setConfig(c => ({ ...c, apiKeys: { ...c.apiKeys, anthropic: e.target.value } }))}
-                placeholder="sk-ant-..."
-              />
-            </label>
-            <label className="modal-label">
-              DeepSeek
-              <input
-                className="modal-input"
-                type="password"
-                value={config.apiKeys.deepseek}
-                onChange={e => setConfig(c => ({ ...c, apiKeys: { ...c.apiKeys, deepseek: e.target.value } }))}
-                placeholder="sk-..."
-              />
-            </label>
-            <label className="modal-label">
-              Kimi (Moonshot AI)
-              <input
-                className="modal-input"
-                type="password"
-                value={config.apiKeys.kimi}
-                onChange={e => setConfig(c => ({ ...c, apiKeys: { ...c.apiKeys, kimi: e.target.value } }))}
-                placeholder="sk-..."
-              />
-            </label>
-            <label className="modal-label">
-              Qwen (Alibaba)
-              <input
-                className="modal-input"
-                type="password"
-                value={config.apiKeys.qwen}
-                onChange={e => setConfig(c => ({ ...c, apiKeys: { ...c.apiKeys, qwen: e.target.value } }))}
-                placeholder="sk-..."
-              />
-            </label>
-            </>)}
-          </section>
-
-          <div className="settings-divider" />
-
-          <section className="settings-section">
             <h3 className="settings-section-title">Admin Password</h3>
             <label className="modal-label">
               New Password
@@ -179,19 +108,6 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
                 autoComplete="new-password"
               />
             </label>
-          </section>
-
-          <div className="settings-divider" />
-
-          <section className="settings-section">
-            <h3 className="settings-section-title">AI Workflows</h3>
-            <p className="settings-section-note">Configure named workflows, each with its own model chain, and assign which AI features each one handles.</p>
-            <Button variant="outline" color="secondary" onClick={() => setWorkflowsModalOpen(true)}>Configure AI Workflows</Button>
-            {/* Local LAN servers only — the SaaS build never offers them. */}
-            {!keysFromEnv && (<>
-              <p className="settings-section-note">Add your own OpenAI-compatible LLM or TTS server, then pick it in a workflow.</p>
-              <Button variant="outline" color="secondary" onClick={openCustomProviders}>Custom Providers</Button>
-            </>)}
           </section>
 
           <div className="settings-divider" />
@@ -349,20 +265,6 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
           <Button onClick={handleDiscard}>Discard</Button>
         </div>
       </dialog>
-
-      <ConfigureAiWorkflowsModal
-        open={workflowsModalOpen}
-        workflows={config.workflows}
-        customProviders={config.customProviders}
-        hasOpenAIKey={!!saved.apiKeys.openai}
-        adminPassword={password}
-        onCancel={() => setWorkflowsModalOpen(false)}
-        onSave={newWorkflows => {
-          setConfig(c => ({ ...c, workflows: newWorkflows }));
-          setWorkflowsModalOpen(false);
-        }}
-      />
-
     </>
   );
 }

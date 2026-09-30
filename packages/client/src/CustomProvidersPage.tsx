@@ -7,7 +7,7 @@ const API = `http://${window.location.hostname}:3001`;
 
 interface Props {
   password: string;
-  /** Back to the Settings sidebar, where the new providers show up in Configure AI Workflows. */
+  /** Back to AI Workflows, where the new providers show up. */
   onBack: () => void;
 }
 
@@ -145,9 +145,9 @@ export default function CustomProvidersPage({ password, onBack }: Props) {
   );
 
   return (
-    <AdminPageShell title="Custom Providers" onHome={handleBack} homeLabel="← Back to Settings" actions={actions}>
+    <AdminPageShell title="Custom Providers" onHome={handleBack} homeLabel="← Back to Workflows" actions={actions}>
       <p className="modal-hint plot-hook-intro">
-        Your own LLM and TTS servers, saved on this machine only. Once saved, pick them from Configure AI Workflows.
+        Your own LLM and TTS servers, saved on this machine only. Once saved, pick them from AI Workflows.
       </p>
       {error && <p className="admin-error">{error}</p>}
 

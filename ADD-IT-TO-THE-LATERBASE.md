@@ -791,3 +791,34 @@ long-lived server with a visible memory creep from this map.
 - 2026-09-30 — entry created.
 
 
+
+---
+
+### No forgot-password / reset flow, and no email sending
+
+**What we accepted:** users can't reset a forgotten password. Only `POST /auth/change-password`
+exists, which needs the current password. The API has no email sending at all. The client
+settings still uses the shared config admin password (`routes/admin.ts` `getAdminPassword`, sent as
+`x-admin-password`), not user accounts.
+
+**Why deferred:** Max's call (2026-09-30) during scoping. Open questions blocked it:
+- Google-only accounts have `users.password` NULL. Should forgot-password let them set one, which
+  adds email login, or send nothing?
+- The client has no user login. Replacing the admin password with user-account auth means
+  migrating about 36 `requireAdmin` checks and about 25 `x-admin-password` client call sites,
+  a separate piece of work.
+- Desktop (Electron) must never ship SES credentials. Sending has to happen on a hosted API. Need
+  to confirm the desktop build always reaches one for accounts.
+
+Plan when picked up: an email provider interface picked by env var (`EMAIL_PROVIDER`), following
+`packages/api/src/providers/index.ts`. Amazon SES for prod, and a console provider that logs the
+link for dev/test. A hashed, single-use reset token that expires after about 30 minutes, in a new
+`db/up/` migration. Web `/forgot-password` and `/reset-password` pages styled like
+`pages/Login`. The same response for known and unknown emails, rate limiting, and revoking refresh
+tokens after a reset.
+
+**Trigger to revisit:** a real user locked out of their account, launching web signups to the
+public, or starting the client move to user-account auth.
+
+**Progress log:**
+- 2026-09-30 — entry created after scoping. No code written.

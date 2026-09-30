@@ -1,21 +1,18 @@
-import { useEffect, useState } from 'react';
-import type { AiFeature, AiWorkflow, AudioWorkflow, CustomProvider, CustomVoice, ModelTier, StoryProvider, ReasoningEffort, TextWorkflow, VoiceTier, WorkflowType } from 'shared';
+import { useEffect, useRef, useState } from 'react';
+import type { AiFeature, AiWorkflow, AppConfig, AudioWorkflow, CustomVoice, ModelTier, StoryProvider, ReasoningEffort, TextWorkflow, VoiceTier, WorkflowType } from 'shared';
 import { AUDIO_FEATURES } from 'shared';
+import AdminPageShell from './AdminPageShell.tsx';
+import ApiKeysSidebar from './ApiKeysSidebar.tsx';
 import { Button } from './components/Button/Button.tsx';
+import { useAppMeta } from './AppMetaContext.tsx';
 import { useModelCatalog, type ModelCatalog } from './useModelCatalog.ts';
 import { previewVoice } from './narration.ts';
 
 interface Props {
-  open: boolean;
-  workflows: AiWorkflow[];
-  /** From the Custom Providers page — offered next to the built-in providers and voices. */
-  customProviders: CustomProvider[];
-  /** Saved OpenAI key present — OpenAI voices can't speak (or preview) without one. */
-  hasOpenAIKey: boolean;
   /** Custom-voice previews send an unsaved host to the API, which only fetches it for the admin. */
-  adminPassword: string;
-  onCancel: () => void;
-  onSave: (workflows: AiWorkflow[]) => void;
+  password: string;
+  onHome: () => void;
+  onOpenCustomProviders: () => void;
 }
 
 const API = `http://${window.location.hostname}:3001`;
@@ -202,26 +199,68 @@ function newWorkflow(type: WorkflowType): AiWorkflow {
 
 type NodeStatus = 'neutral' | 'testing' | 'ok' | 'fail';
 
-export default function ConfigureAiWorkflowsModal({ open, workflows, customProviders, hasOpenAIKey, adminPassword, onCancel, onSave }: Props) {
+export default function AiWorkflowsPage({ password, onHome, onOpenCustomProviders }: Props) {
   const storyProviders = useModelCatalog();
-  const [draft, setDraft] = useState<AiWorkflow[]>(workflows);
+  const [saved, setSaved] = useState<AppConfig | null>(null);
+  const [draft, setDraft] = useState<AiWorkflow[]>([]);
   const [type, setType] = useState<WorkflowType>('text');
-  const [selectedId, setSelectedId] = useState<string>(workflows.find(w => w.type === 'text')?.id ?? '');
+  const [selectedId, setSelectedId] = useState('');
   const [previewing, setPreviewing] = useState(false);
   const [statuses, setStatuses] = useState<NodeStatus[]>([]);
   const [testing, setTesting] = useState(false);
   const [summary, setSummary] = useState('');
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const discardRef = useRef<HTMLDialogElement>(null);
+  // Discard confirm is shared by Cancel and Custom Providers — this is where it leads.
+  const [leaveTo, setLeaveTo] = useState<() => void>(() => onHome);
+  // Custom providers are LAN servers — the SaaS build never offers them.
+  const { platform } = useAppMeta();
 
   useEffect(() => {
-    if (!open) return;
-    setDraft(workflows);
-    setType('text');
-    setSelectedId(workflows.find(w => w.type === 'text')?.id ?? '');
-    setStatuses([]);
-    setSummary('');
-  }, [open, workflows]);
+    fetch(`${API}/api/config`)
+      .then(r => r.json() as Promise<AppConfig>)
+      .then(c => {
+        setSaved(c);
+        setDraft(c.workflows);
+        setSelectedId(c.workflows.find(w => w.type === 'text')?.id ?? '');
+      })
+      .catch(() => setError('Failed to load settings.'));
+  }, []);
 
-  if (!open) return null;
+  const dirty = !!saved && JSON.stringify(draft) !== JSON.stringify(saved.workflows);
+  const customProviders = saved?.customProviders ?? [];
+  const hasOpenAIKey = !!saved?.apiKeys.openai;
+
+  function leave(to: () => void) {
+    if (!dirty) { to(); return; }
+    setLeaveTo(() => to);
+    discardRef.current?.showModal();
+  }
+
+  async function handleSave() {
+    if (!saved) return;
+    setSaving(true);
+    setError('');
+    try {
+      const r = await fetch(`${API}/api/config`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-admin-password': password },
+        body: JSON.stringify({ ...saved, workflows: draft }),
+      });
+      if (!r.ok) {
+        const reason = r.status === 400 ? ((await r.json().catch(() => ({}))) as { error?: string }).error : undefined;
+        setError(r.status === 401 ? 'Incorrect admin password — changes were not saved.' : reason ? `Not saved: ${reason}` : 'Failed to save workflows.');
+        return;
+      }
+      onHome();
+    } catch {
+      setError('Failed to save workflows.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const visible = draft.filter(w => w.type === type);
   const textProviders = customProviders.filter(p => p.type === 'text');
@@ -286,7 +325,7 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, customProvi
 
   async function handlePreview(voice: VoiceTier) {
     setPreviewing(true);
-    await previewVoice(voice, adminPassword);
+    await previewVoice(voice, password);
     setPreviewing(false);
   }
 
@@ -302,6 +341,14 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, customProvi
     updateText(w => ({ ...w, models: w.models.filter((_, i) => i !== index) }));
     setStatuses(s => s.filter((_, i) => i !== index));
     setSummary('');
+  }
+
+  // Swaps node `index` with its neighbour one step left (-1) or right (+1); statuses follow their node.
+  // The arrows only render when that neighbour exists, so both `!` lookups are in range.
+  function moveNode(index: number, dir: -1 | 1) {
+    const swap = <T,>(list: T[]) => list.map((x, i) => i === index ? list[index + dir]! : i === index + dir ? list[index]! : x);
+    updateText(w => ({ ...w, models: swap(w.models) }));
+    setStatuses(s => s.length > Math.max(index, index + dir) ? swap(s) : s);
   }
 
   function updateProvider(index: number, provider: StoryProvider) {
@@ -405,241 +452,270 @@ export default function ConfigureAiWorkflowsModal({ open, workflows, customProvi
 
   const voice = selected?.type === 'audio' ? selected.voices[0] : undefined;
 
+  const actions = (
+    <>
+      <Button variant="outline" color="secondary" onClick={() => setKeysOpen(true)}>API Keys</Button>
+      {platform !== 'web' && <Button variant="outline" color="secondary" onClick={() => leave(onOpenCustomProviders)}>Custom Providers</Button>}
+      <Button variant="outline" color="secondary" onClick={() => leave(onHome)}>Cancel</Button>
+      <Button onClick={() => void handleSave()} disabled={!saved || saving}>{saving ? 'Saving…' : 'Save'}</Button>
+    </>
+  );
+
   return (
-    <div className="modal-overlay" onClick={onCancel}>
-      <dialog className="modal super-modal" open onClick={e => e.stopPropagation()}>
-        <h2 className="modal-title">Configure AI Workflows</h2>
+    <AdminPageShell title="AI Workflows" onHome={() => leave(onHome)} actions={actions}>
+      <p className="modal-hint plot-hook-intro">
+        Configure named workflows, each with its own model chain, and assign which AI features each one handles.
+      </p>
+      {error && <p className="admin-error">{error}</p>}
 
-        <div className="super-modal-body">
-        <div className="workflow-status-row">
-          {WORKFLOW_TYPES.map(t => (
-            <Button key={t.id} variant={type === t.id ? 'fill' : 'outline'} color="secondary" onClick={() => switchType(t.id)}>
-              {t.label}
+      <div className="admin-table-card admin-table-card--form">
+      <div className="workflow-status-row">
+        {WORKFLOW_TYPES.map(t => (
+          <Button key={t.id} variant={type === t.id ? 'fill' : 'outline'} color="secondary" onClick={() => switchType(t.id)}>
+            {t.label}
+          </Button>
+        ))}
+      </div>
+
+      <div className="workflow-select-row">
+        <select
+          className="modal-select workflow-select"
+          value={selectedId}
+          onChange={e => selectWorkflow(e.target.value)}
+        >
+          {!visible.length && <option value="">No {type} workflows</option>}
+          {visible.map(w => <option key={w.id} value={w.id}>{w.enabled ? w.name : `${w.name} (disabled)`}</option>)}
+        </select>
+        <input
+          className="modal-input workflow-name-input"
+          type="text"
+          value={selected?.name ?? ''}
+          onChange={e => updateSelected(w => ({ ...w, name: e.target.value }))}
+          placeholder="Workflow name"
+        />
+        <Button variant="outline" color="secondary" onClick={handleNewWorkflow}>New {type === 'audio' ? 'Audio' : 'Text'} Workflow</Button>
+      </div>
+
+      {selected && (
+        <>
+          <div className="workflow-status-row">
+            <span className={`workflow-pip ${selected.enabled ? 'workflow-pip--active' : 'workflow-pip--disabled'}`} />
+            <span className="workflow-status-label">{selected.enabled ? 'Active' : 'Disabled'}</span>
+            <Button variant="outline" color="secondary" onClick={toggleEnabled}>
+              {selected.enabled ? 'Disable' : 'Enable'}
             </Button>
-          ))}
-        </div>
+            <Button variant="outline" color="secondary" className="btn-delete-workflow" onClick={handleDeleteWorkflow}>
+              Delete
+            </Button>
+          </div>
 
-        <div className="workflow-select-row">
-          <select
-            className="modal-select workflow-select"
-            value={selectedId}
-            onChange={e => selectWorkflow(e.target.value)}
-          >
-            {!visible.length && <option value="">No {type} workflows</option>}
-            {visible.map(w => <option key={w.id} value={w.id}>{w.enabled ? w.name : `${w.name} (disabled)`}</option>)}
-          </select>
-          <input
-            className="modal-input workflow-name-input"
-            type="text"
-            value={selected?.name ?? ''}
-            onChange={e => updateSelected(w => ({ ...w, name: e.target.value }))}
-            placeholder="Workflow name"
-          />
-          <Button variant="outline" color="secondary" onClick={handleNewWorkflow}>New {type === 'audio' ? 'Audio' : 'Text'} Workflow</Button>
-        </div>
-
-        {selected && (
-          <>
-            <div className="workflow-status-row">
-              <span className={`workflow-pip ${selected.enabled ? 'workflow-pip--active' : 'workflow-pip--disabled'}`} />
-              <span className="workflow-status-label">{selected.enabled ? 'Active' : 'Disabled'}</span>
-              <Button variant="outline" color="secondary" onClick={toggleEnabled}>
-                {selected.enabled ? 'Disable' : 'Enable'}
-              </Button>
-              <Button variant="outline" color="secondary" className="btn-delete-workflow" onClick={handleDeleteWorkflow}>
-                Delete
-              </Button>
-            </div>
-
-            {selected.type === 'text' && (<>
-            <div className="chain-row">
-              {selected.models.map((node, i) => {
-                const provider = storyProviders.find(p => p.id === node.provider) ?? storyProviders[0]!;
-                return (
-                  <div className="chain-node-wrap" key={i}>
-                    <div className={`chain-node chain-node--${statuses[i] ?? 'neutral'}`}>
-                      <Button variant="ghost" className="chain-node-remove" onClick={() => removeNode(i)}>×</Button>
-                      <select
-                        className="modal-select chain-node-select"
-                        value={node.provider === 'customProvider' ? CP + node.providerId : node.provider}
-                        onChange={e => selectProvider(i, e.target.value)}
-                      >
-                        {storyProviders.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-                        <option value="custom">Custom (OpenAI-compatible)</option>
-                        {textProviders.map(p => <option key={p.id} value={CP + p.id}>{p.name}</option>)}
-                      </select>
-                      {node.provider === 'customProvider' ? (
-                        <select
-                          className="modal-select chain-node-select"
-                          value={node.model}
-                          onChange={e => updateModel(i, e.target.value)}
-                        >
-                          {(textProviders.find(p => p.id === node.providerId)?.models ?? [node.model]).map(m => <option key={m} value={m}>{m}</option>)}
-                        </select>
-                      ) : node.provider === 'custom' ? (<>
-                        <input
-                          className="modal-input chain-node-select"
-                          placeholder="Base URL (http://192.168.0.118:3000)"
-                          value={node.baseUrl ?? ''}
-                          onChange={e => updateBaseUrl(i, e.target.value)}
-                        />
-                        <input
-                          className="modal-input chain-node-select"
-                          placeholder="Model (openai/gpt-oss-20b)"
-                          value={node.model}
-                          onChange={e => updateModel(i, e.target.value)}
-                        />
-                        <input
-                          className="modal-input chain-node-select"
-                          placeholder="API key (local)"
-                          value={node.apiKey ?? ''}
-                          onChange={e => updateApiKey(i, e.target.value)}
-                        />
-                      </>) : (
-                        <select
-                          className="modal-select chain-node-select"
-                          value={node.model}
-                          onChange={e => updateModel(i, e.target.value)}
-                        >
-                          {provider.models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
-                        </select>
-                      )}
-                      {supportsEffort(storyProviders, node.provider, node.model) && (
-                        <select
-                          className="modal-select chain-node-select"
-                          value={node.effort ?? 'high'}
-                          onChange={e => updateEffort(i, e.target.value as ReasoningEffort)}
-                        >
-                          {EFFORT_LEVELS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
-                        </select>
-                      )}
-                      <input
-                        className="modal-input chain-node-timeout"
-                        type="number"
-                        min={1}
-                        placeholder="No timeout"
-                        title="Timeout in seconds — empty means no timeout"
-                        value={node.timeoutSeconds ?? ''}
-                        onChange={e => updateTimeout(i, e.target.value)}
-                      />
+          {selected.type === 'text' && (<>
+          <div className="chain-row">
+            {selected.models.map((node, i) => {
+              const provider = storyProviders.find(p => p.id === node.provider) ?? storyProviders[0]!;
+              return (
+                <div className="chain-node-wrap" key={i}>
+                  <div className={`chain-node chain-node--${statuses[i] ?? 'neutral'}`}>
+                    <Button variant="ghost" className="chain-node-remove" onClick={() => removeNode(i)}>×</Button>
+                    <div className="chain-node-move">
+                      {i > 0 && <Button variant="ghost" aria-label="Move left" onClick={() => moveNode(i, -1)}>‹</Button>}
+                      {i < selected.models.length - 1 && <Button variant="ghost" aria-label="Move right" onClick={() => moveNode(i, 1)}>›</Button>}
                     </div>
-                    <div className="chain-connector" />
-                  </div>
-                );
-              })}
-
-              <Button variant="ghost" className="chain-node chain-node--empty" onClick={addNode}>
-                <span className="chain-node-plus">+</span>
-                <span>Add Model</span>
-              </Button>
-            </div>
-
-            <div className="chain-test-row">
-              <Button variant="ghost" className="btn-test" onClick={() => void handleTest()} disabled={testing || !selected.models.length}>
-                {testing ? 'Testing…' : 'Test Connections'}
-              </Button>
-              {summary && <span className="chain-summary">{summary}</span>}
-            </div>
-            </>)}
-
-            {selected.type === 'audio' && (<>
-            <div className="chain-row">
-              {voice ? (
-                <div className="chain-node-wrap">
-                  <div className="chain-node chain-node--neutral">
-                    <Button variant="ghost" className="chain-node-remove" onClick={() => setVoice(null)}>×</Button>
                     <select
                       className="modal-select chain-node-select"
-                      value={voice.provider === 'customProvider' ? CP + voice.providerId : voice.provider}
-                      onChange={e => selectVoiceProvider(e.target.value)}
+                      value={node.provider === 'customProvider' ? CP + node.providerId : node.provider}
+                      onChange={e => selectProvider(i, e.target.value)}
                     >
-                      <option value="openai">OpenAI (gpt-4o-mini-tts)</option>
-                      <option value="browser">Browser Speech (Free)</option>
-                      <option value="custom">Custom</option>
-                      {audioProviders.map(p => <option key={p.id} value={CP + p.id}>{p.name}</option>)}
+                      {storyProviders.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                      <option value="custom">Custom (OpenAI-compatible)</option>
+                      {textProviders.map(p => <option key={p.id} value={CP + p.id}>{p.name}</option>)}
                     </select>
-                    {voice.provider === 'customProvider' && (
+                    {node.provider === 'customProvider' ? (
                       <select
                         className="modal-select chain-node-select"
-                        value={voice.voice}
-                        onChange={e => setVoice({ ...voice, voice: e.target.value })}
+                        value={node.model}
+                        onChange={e => updateModel(i, e.target.value)}
                       >
-                        {(audioProviders.find(p => p.id === voice.providerId)?.voices ?? [voice.voice]).map(v => <option key={v} value={v}>{v}</option>)}
+                        {(textProviders.find(p => p.id === node.providerId)?.models ?? [node.model]).map(m => <option key={m} value={m}>{m}</option>)}
                       </select>
-                    )}
-                    {voice.provider === 'custom' && CUSTOM_FIELDS.map(({ key, placeholder }) => (
+                    ) : node.provider === 'custom' ? (<>
                       <input
-                        key={key}
                         className="modal-input chain-node-select"
-                        aria-label={placeholder}
-                        placeholder={placeholder}
-                        value={voice[key]}
-                        onChange={e => setVoice({ ...voice, [key]: e.target.value })}
+                        placeholder="Base URL (http://192.168.0.118:3000)"
+                        value={node.baseUrl ?? ''}
+                        onChange={e => updateBaseUrl(i, e.target.value)}
                       />
-                    ))}
-                    {voice.provider === 'openai' && (
+                      <input
+                        className="modal-input chain-node-select"
+                        placeholder="Model (openai/gpt-oss-20b)"
+                        value={node.model}
+                        onChange={e => updateModel(i, e.target.value)}
+                      />
+                      <input
+                        className="modal-input chain-node-select"
+                        placeholder="API key (local)"
+                        value={node.apiKey ?? ''}
+                        onChange={e => updateApiKey(i, e.target.value)}
+                      />
+                    </>) : (
                       <select
                         className="modal-select chain-node-select"
-                        value={voice.voice}
-                        onChange={e => setVoice({ ...voice, voice: e.target.value })}
+                        value={node.model}
+                        onChange={e => updateModel(i, e.target.value)}
                       >
-                        {OPENAI_VOICES.map(v => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}</option>)}
+                        {provider.models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
                       </select>
                     )}
+                    {supportsEffort(storyProviders, node.provider, node.model) && (
+                      <select
+                        className="modal-select chain-node-select"
+                        value={node.effort ?? 'high'}
+                        onChange={e => updateEffort(i, e.target.value as ReasoningEffort)}
+                      >
+                        {EFFORT_LEVELS.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+                      </select>
+                    )}
+                    <input
+                      className="modal-input chain-node-timeout"
+                      type="number"
+                      min={1}
+                      placeholder="No timeout"
+                      title="Timeout in seconds — empty means no timeout"
+                      value={node.timeoutSeconds ?? ''}
+                      onChange={e => updateTimeout(i, e.target.value)}
+                    />
                   </div>
+                  <div className="chain-connector" />
                 </div>
-              ) : (
-                <Button variant="ghost" className="chain-node chain-node--empty" onClick={() => setVoice(DEFAULT_OPENAI_VOICE)}>
-                  <span className="chain-node-plus">+</span>
-                  <span>Add Voice</span>
-                </Button>
-              )}
-            </div>
+              );
+            })}
 
-            <div className="chain-test-row">
-              <Button
-                variant="ghost"
-                className="btn-test"
-                onClick={() => voice && void handlePreview(voice)}
-                disabled={previewing || !voice || (voice.provider === 'openai' && !hasOpenAIKey) || (voice.provider === 'custom' && !voice.host.trim())}
-              >
-                {previewing ? '▶ Playing…' : '▶ Preview'}
+            <Button variant="ghost" className="chain-node chain-node--empty" onClick={addNode}>
+              <span className="chain-node-plus">+</span>
+              <span>Add Model</span>
+            </Button>
+          </div>
+
+          <div className="chain-test-row">
+            <Button variant="ghost" className="btn-test" onClick={() => void handleTest()} disabled={testing || !selected.models.length}>
+              {testing ? 'Testing…' : 'Test Connections'}
+            </Button>
+            {summary && <span className="chain-summary">{summary}</span>}
+          </div>
+          </>)}
+
+          {selected.type === 'audio' && (<>
+          <div className="chain-row">
+            {voice ? (
+              <div className="chain-node-wrap">
+                <div className="chain-node chain-node--neutral">
+                  <Button variant="ghost" className="chain-node-remove" onClick={() => setVoice(null)}>×</Button>
+                  <select
+                    className="modal-select chain-node-select"
+                    value={voice.provider === 'customProvider' ? CP + voice.providerId : voice.provider}
+                    onChange={e => selectVoiceProvider(e.target.value)}
+                  >
+                    <option value="openai">OpenAI (gpt-4o-mini-tts)</option>
+                    <option value="browser">Browser Speech (Free)</option>
+                    <option value="custom">Custom</option>
+                    {audioProviders.map(p => <option key={p.id} value={CP + p.id}>{p.name}</option>)}
+                  </select>
+                  {voice.provider === 'customProvider' && (
+                    <select
+                      className="modal-select chain-node-select"
+                      value={voice.voice}
+                      onChange={e => setVoice({ ...voice, voice: e.target.value })}
+                    >
+                      {(audioProviders.find(p => p.id === voice.providerId)?.voices ?? [voice.voice]).map(v => <option key={v} value={v}>{v}</option>)}
+                    </select>
+                  )}
+                  {voice.provider === 'custom' && CUSTOM_FIELDS.map(({ key, placeholder }) => (
+                    <input
+                      key={key}
+                      className="modal-input chain-node-select"
+                      aria-label={placeholder}
+                      placeholder={placeholder}
+                      value={voice[key]}
+                      onChange={e => setVoice({ ...voice, [key]: e.target.value })}
+                    />
+                  ))}
+                  {voice.provider === 'openai' && (
+                    <select
+                      className="modal-select chain-node-select"
+                      value={voice.voice}
+                      onChange={e => setVoice({ ...voice, voice: e.target.value })}
+                    >
+                      {OPENAI_VOICES.map(v => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}</option>)}
+                    </select>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <Button variant="ghost" className="chain-node chain-node--empty" onClick={() => setVoice(DEFAULT_OPENAI_VOICE)}>
+                <span className="chain-node-plus">+</span>
+                <span>Add Voice</span>
               </Button>
-              {voice?.provider === 'openai' && !hasOpenAIKey && <span className="chain-summary">Save an OpenAI API key first — OpenAI voices stay silent without one.</span>}
-            </div>
-            </>)}
+            )}
+          </div>
 
-            <div className="feature-groups-grid">
-              {featureGroups(selected.type).map(({ group, features }) => (
-                <div key={group} className="feature-group">
-                  <h4 className="feature-group-title">{group}</h4>
-                  {features.map(f => {
-                    const owner = ownerOf(f.id);
-                    const checked = (selected.features as AiFeature[]).includes(f.id);
-                    return (
-                      <label key={f.id} className={`feature-checkbox ${owner ? 'feature-checkbox--claimed' : ''}`} title={f.description}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={!!owner}
-                          onChange={() => toggleFeature(f.id)}
-                        />
-                        <span>{f.label}</span>
-                        {owner && <span className="feature-checkbox-owner">claimed by {owner.name}</span>}
-                      </label>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-        </div>
+          <div className="chain-test-row">
+            <Button
+              variant="ghost"
+              className="btn-test"
+              onClick={() => voice && void handlePreview(voice)}
+              disabled={previewing || !voice || (voice.provider === 'openai' && !hasOpenAIKey) || (voice.provider === 'custom' && !voice.host.trim())}
+            >
+              {previewing ? '▶ Playing…' : '▶ Preview'}
+            </Button>
+            {voice?.provider === 'openai' && !hasOpenAIKey && <span className="chain-summary">Save an OpenAI API key first — OpenAI voices stay silent without one.</span>}
+          </div>
+          </>)}
 
+          <div className="feature-groups-grid">
+            {featureGroups(selected.type).map(({ group, features }) => (
+              <div key={group} className="feature-group">
+                <h4 className="feature-group-title">{group}</h4>
+                {features.map(f => {
+                  const owner = ownerOf(f.id);
+                  const checked = (selected.features as AiFeature[]).includes(f.id);
+                  return (
+                    <label key={f.id} className={`feature-checkbox ${owner ? 'feature-checkbox--claimed' : ''}`} title={f.description}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={!!owner}
+                        onChange={() => toggleFeature(f.id)}
+                      />
+                      <span>{f.label}</span>
+                      {owner && <span className="feature-checkbox-owner">claimed by {owner.name}</span>}
+                    </label>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      </div>
+
+      <dialog ref={discardRef} className="modal">
+        <h2 className="modal-title">Discard changes?</h2>
+        <p className="modal-body-text">You have unsaved workflow changes. Discard them?</p>
         <div className="modal-actions">
-          <Button onClick={() => onSave(draft)}>Save</Button>
+          <Button variant="outline" color="secondary" onClick={() => discardRef.current?.close()}>Keep editing</Button>
+          <Button onClick={() => { discardRef.current?.close(); leaveTo(); }}>Discard</Button>
         </div>
       </dialog>
-    </div>
+
+      {saved && (
+        <ApiKeysSidebar
+          open={keysOpen}
+          password={password}
+          config={saved}
+          onClose={() => setKeysOpen(false)}
+          onSaved={c => { setSaved(c); setKeysOpen(false); }}
+        />
+      )}
+    </AdminPageShell>
   );
 }
