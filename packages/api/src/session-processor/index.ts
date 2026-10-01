@@ -12,9 +12,10 @@ import { getFeatureProvider, type ChatMessage, type StoryProviderAdapter } from 
 import { toSlug } from '../combat/dice.ts';
 import { readChatContext, sceneFor, audienceTracks, groupTrack, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { eventBrief, mapContext, nearbyPlaceSlugs, placeAt, trackHex } from '../worldMap.ts';
+import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
 import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, type EntityType, type ExistingEntitySummary } from './prompts.ts';
-import { PLOT_HOOK_TAGS, formatWorldTime, regionAt } from 'shared';
+import { PLOT_HOOK_TAGS, formatWorldTime, regionAt, trackTown } from 'shared';
 import type { AppConfig, ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
@@ -183,7 +184,7 @@ async function readWorldFile(campaignSlug: string, filename: string): Promise<st
 const slugToName = (slug: string) => slug.split('-').map(w => w[0]!.toUpperCase() + w.slice(1)).join(' ');
 
 /** `audience` picks whose scene (location, NPCs, factions) this describes — a split group's own, or the manifest's. */
-async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience = 'all'): Promise<string> {
+export async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience = 'all'): Promise<string> {
   const lines: string[] = [];
 
   // World bible — generated campaigns use world.md (factions are entities, below); modules use dm-brief.md
@@ -247,7 +248,7 @@ async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience
   // Places near the group — every place-name list below is scoped to these, never the whole world.
   const nearby = worldMap ? new Set(nearbyPlaceSlugs(worldMap, trackHex(worldMap, track))) : null;
   if (worldMap) {
-    lines.push(`### World map (hex = 1 league)\n${mapContext(worldMap, track)}`);
+    lines.push(`### Where the group is now — world map (hex = 1 league). This is ground truth: if the chat last showed them somewhere else, they've since moved\n${mapContext(worldMap, track)}`);
     const brief = eventBrief(worldMap, track);
     if (brief) lines.push(`### Travel event — DM EYES ONLY (play this now)\n${brief}`);
     lines.push(...await regionContext(campaignSlug, worldMap, trackHex(worldMap, track), here.currentLocation));
@@ -257,8 +258,11 @@ async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience
     if (factions) lines.push(`### Factions\n${factions.slice(0, 1000)}`);
   }
 
-  if (!here.currentLocation) {
-    // Cold start — no scene established yet. Build a compact world index so the DM
+  // Out in open country on a map there's no place to describe — the map section above says where
+  // they are. Only a map-less campaign gets the cold-start index: on a map it invited the DM to
+  // "place the players", and a group 6 leagues out was put back at the last town it narrated.
+  if (!here.currentLocation && !worldMap) {
+    // Cold start, no map — no scene established yet. Build a compact world index so the DM
     // knows the geography and can place the players correctly from turn one.
     const locationSlugs = (await listEntitySlugs(campaignSlug, 'location')).filter(s => !nearby || nearby.has(s));
     // ponytail: NPCs aren't placed on the map, so this can't be scoped by region — capped instead.
@@ -271,8 +275,18 @@ async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience
     return lines.join('\n\n') || '(no entity notes yet)';
   }
 
+  // The town's missive board: where it hangs (a town without one gets one now), and a stale one
+  // cleared before the current place is read so the next read improvises fresh notices.
+  const town = worldMap ? trackTown(worldMap, track) : undefined;
+  const board = worldMap && town ? await ensureBoard(campaignSlug, worldMap, town) : null;
+  if (board) {
+    await expireBoard(campaignSlug, board, manifest.worldTimeSecs ?? 43200);
+    lines.push(`### Missive board
+In ${worldMap!.locations[town!]?.name ?? town}: at ${worldMap!.locations[board]?.name ?? slugToName(board)}.`);
+  }
+
   // Current location — full content (scene text + DM notes)
-  const locContent = await readEntity(campaignSlug, 'location', here.currentLocation);
+  const locContent = here.currentLocation && await readEntity(campaignSlug, 'location', here.currentLocation);
   if (locContent) lines.push(`### location/${here.currentLocation} [CURRENT]\n${locContent}`);
 
   // NPCs and factions in current scene — full content, not truncated. A blind character-count
@@ -570,6 +584,19 @@ const DM_SENDER = 'Virtual DM';
 // established (a scene it forgot, an NPC's name) — far more expensive than the tokens saved.
 const HISTORY_LIMIT = 60;
 
+/** A narrator turn. A reasoning model can spend its whole output on thinking and return no text
+ * (crown-faith: an OOC question went unanswered, then the next map event answered it instead) — so
+ * an empty reply is asked for once more, then thrown for dispatchToTracks to show as a DM error
+ * rather than leaving the player waiting on nothing. */
+async function narrate(provider: StoryProviderAdapter, system: string, messages: ChatMessage[]): Promise<string> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const reply = await provider.chat(system, messages);
+    if (reply.trim()) return reply;
+    console.warn(`[dm] empty narrator reply (attempt ${attempt} of 2)`);
+  }
+  throw new Error('the DM came back with nothing — say that again');
+}
+
 function isDmSender(senderName: string): boolean {
   return senderName === DM_SENDER || senderName.endsWith(' (Virtual DM)');
 }
@@ -583,13 +610,16 @@ function wrapPlayerText(name: string, text: string): string {
 }
 
 // Build alternating user/assistant turns from the recent chat log.
-// DM lines (plain or NPC-voiced "X (Virtual DM)") → assistant; System/Combat → user, labelled as
-// system output; players → user, wrapped in <player> tags (see the prompt's Player input section).
+// DM lines (plain or NPC-voiced "X (Virtual DM)") → assistant; System/Combat and the world map's
+// trip/search lines → user, labelled as system output; players → user, wrapped in <player> tags (see
+// the prompt's Player input section). A map line is never the DM's own words: kept as assistant it
+// was dropped off the end below, so a travel event's turn never learned the party had moved.
 export function buildChatMessages(log: ChatPayload[]): ChatMessage[] {
   const messages: ChatMessage[] = [];
   for (const msg of log.slice(-HISTORY_LIMIT)) {
-    const role = isDmSender(msg.senderName) ? 'assistant' : 'user';
+    const role = isDmSender(msg.senderName) && !msg.mapNote ? 'assistant' : 'user';
     const content = role === 'assistant' ? msg.text
+      : msg.mapNote ? `[Map]: ${msg.text}`
       : msg.senderName === 'System' ? `[Roll Result]: ${msg.text}`
       : msg.senderName === 'Combat' ? `[Combat log]: ${msg.text}`
       : wrapPlayerText(msg.senderName, msg.text);
@@ -645,8 +675,7 @@ export async function getDMResponse(campaignSlug: string, audience: ChatAudience
     visitedLocations,
   );
 
-  const provider = getFeatureProvider(config, 'dmChatResponse');
-  return provider.chat(system, messages);
+  return narrate(getFeatureProvider(config, 'dmChatResponse'), system, messages);
 }
 
 // Dungeon narration, closed-world — the single entry point for anything happening inside a
@@ -682,8 +711,7 @@ export async function getDungeonNarrationResponse(
     combatActive,
   });
 
-  const provider = getFeatureProvider(config, 'dmChatResponse');
-  return provider.chat(system, messages);
+  return narrate(getFeatureProvider(config, 'dmChatResponse'), system, messages);
 }
 
 // ── main export ───────────────────────────────────────────────────────────────

@@ -529,7 +529,7 @@ export async function getStoryboardTestRecord(): Promise<StoryboardTestRecord | 
 /** Known parts, in the order readEntity joins them. Any other .md part follows alphabetically. */
 /** `seal` — the starting town's alone: it's sealed, then that it isn't (worldGen.ts). Play, never
  * mirrored into the saved adventure. */
-export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes', 'seal'] as const;
+export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes', 'seal', 'missive-board'] as const;
 export type EntityPart = typeof ENTITY_PARTS[number];
 
 const entityDir = (slug: string, type: string, entitySlug: string) => path.join(CAMPAIGNS_DIR, slug, 'entities', type, entitySlug);

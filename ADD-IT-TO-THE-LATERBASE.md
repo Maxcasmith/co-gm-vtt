@@ -1172,3 +1172,27 @@ restore them on rollback.
 
 **Progress log:**
 - 2026-10-01 — entry created with background pass 1 / crawl generation.
+
+---
+
+### Missive boards: addresses next door, coin-only payouts, interest must be tagged
+
+**What we accepted:**
+- A new missive address moves into the empty town-map building nearest the party (the same
+  `claimBuilding` rule as any place added in play) — so it's usually close to the board.
+- Only coin rewards are paid automatically on `QUEST_RESOLVE`; item/favour rewards are text the DM
+  must hand over with the usual item tags.
+- The whole flow depends on the DM emitting `MISSIVE` and `MISSIVE_TAKE`. A read with no `MISSIVE`
+  tags leaves nothing to take; a take that's never tagged leaves no quest (same class of miss as
+  "Quest engagement doesn't reliably fire QUEST_ADD" in CLAUDE-README).
+- Older towns get a board placed by a Kind heuristic, not by generation.
+
+**Why deferred:** first pass at the quest-from-nothing template (Max, 2026-10-01) — prove the loop before
+spreading it.
+
+**Trigger to revisit:** players notice the address is always round the corner; a resolved missive's
+non-coin reward never arrives; or play logs show interest without a `MISSIVE_TAKE` (then add a repair
+pass like `repairMissedPickup`).
+
+**Progress log:**
+- 2026-10-01 — entry created with the missive board.

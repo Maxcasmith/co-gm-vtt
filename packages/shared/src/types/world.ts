@@ -1,5 +1,6 @@
 import type { EnemyStatBlock } from "./combat.ts";
 import type { PlotHookTag } from "./plotHooks.ts";
+import type { CurrencyDenomination } from "./character.ts";
 
 export interface WorldConcept {
   name: string;
@@ -144,6 +145,9 @@ export interface Quest {
   relatedLocation?: string;
   /** Goal.id(s) this quest was generated to serve, when it came from the session-end goal review pass — a single quest can intersect more than one party member's goal. */
   relatedGoalId?: string[];
+  /** What the quest-giver pays on QUEST_RESOLVE — haggled with QUEST_REWARD. Only `coin` is paid
+   * automatically; anything else is the DM's to hand over with item tags. */
+  reward?: { text: string; coin?: { denom: CurrencyDenomination; amount: number }; paid?: boolean };
 }
 
 export interface SessionManifest {

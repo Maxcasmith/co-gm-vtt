@@ -1,4 +1,4 @@
-import type { AppConfig, Character, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
+import type { AppConfig, Character, CurrencyDenomination, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
 import { addCurrency, castableSlotLevels, removeCurrency, trackOf, trackTown } from 'shared';
 import { randomUUID } from 'crypto';
 import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, readQuestsById, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
@@ -26,6 +26,7 @@ import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
 import { leaveTown, placeAtGroup, rumor, settlementOf, trackHex, travelTo } from './worldMap.ts';
 import { chainDungeonOf, checkQuestChainTriggers, completeChain, onStageSuccess } from './dungeon/questChain.ts';
 import { advancePlotArc } from './plotArcs.ts';
+import { parseReward, postMissives, rewardShares, takeMissive } from './missives.ts';
 import { findSpell } from './routes/spells.ts';
 import { postChat, audienceTracks, groupTrack, updateScene, sceneFor, readChatContext, getPartyGroups, setTrackLocations, locationsOfTracks, toTracks, type ChatAudience } from './partyGroups.ts';
 
@@ -39,9 +40,26 @@ function findCharByName(chars: Character[], name: string): Character | undefined
   return chars.find(c => c.name.trim().toLowerCase() === norm);
 }
 
-type QuestEffect = Extract<TagEffect, { type: 'quest_add' | 'quest_update' | 'quest_resolve' }>;
+type QuestEffect = Extract<TagEffect, { type: 'quest_add' | 'quest_update' | 'quest_resolve' | 'quest_reward' }>;
 const isQuestEffect = (e: TagEffect): e is QuestEffect =>
-  e.type === 'quest_add' || e.type === 'quest_update' || e.type === 'quest_resolve';
+  e.type === 'quest_add' || e.type === 'quest_update' || e.type === 'quest_resolve' || e.type === 'quest_reward';
+type MissiveEffect = Extract<TagEffect, { type: 'missive_post' | 'missive_take' }>;
+const isMissiveEffect = (e: TagEffect): e is MissiveEffect => e.type === 'missive_post' || e.type === 'missive_take';
+
+/** The turn's notices go up first, so a same-turn take finds its notice; each take becomes the
+ * quest_add for its new quest. One at a time — they all rewrite the same board. */
+async function applyMissiveEffects(cid: string, effects: MissiveEffect[], tracks: GroupColor[] | null): Promise<QuestEffect[]> {
+  const posts = effects.filter(e => e.type === 'missive_post');
+  if (posts.length) await postMissives(cid, tracks, posts.map(({ poster, address, reward, text }) => ({ poster, address, reward, text })), (await readManifest(cid))?.worldTimeSecs ?? 43200);
+  const added: QuestEffect[] = [];
+  for (const e of effects) {
+    if (e.type !== 'missive_take') continue;
+    const taken = await takeMissive(cid, tracks, e.poster, e.id, e.name);
+    if (taken) added.push({ type: 'quest_add', ...taken });
+  }
+  if (added.length) await broadcastWorldMap(cid);
+  return added;
+}
 
 /**
  * Puts the party back into a dungeon they've already visited, restored exactly as they left it.
@@ -128,15 +146,18 @@ async function generateDungeonForTracks(
 export async function applyEffects(cid: string, effects: TagEffect[], audience: ChatAudience): Promise<void> {
   const consolidated = consolidateEffects(effects);
   for (const effect of consolidated) logTagDebug(`apply ${cid} audience=${audience === 'all' ? 'all' : audience.join(',')} ${JSON.stringify(effect)}`);
-  const questEffects = consolidated.filter(isQuestEffect);
+  const missiveEffects = consolidated.filter(isMissiveEffect);
   const mapEffects = consolidated.filter(isMapEffect);
-  const otherEffects = consolidated.filter(e => !isQuestEffect(e) && !isMapEffect(e));
+  const otherEffects: TagEffect[] = consolidated.filter(e => !isQuestEffect(e) && !isMapEffect(e) && !isMissiveEffect(e));
   const tracks = await audienceTracks(cid, audience);
 
+  // Before the map effects: a take needs the group still in the town whose board it's on.
+  const questEffects = [...consolidated.filter(isQuestEffect), ...missiveEffects.length ? await applyMissiveEffects(cid, missiveEffects, tracks) : []];
   // Quest effects read-modify-write the same quests — run them as one sequential
   // batch (single read, single write) instead of racing inside the Promise.all below, where
   // two quest tags from the same DM turn could otherwise clobber each other's write.
-  if (questEffects.length) await applyQuestEffects(cid, questEffects, tracks);
+  // A resolved quest's coin reward comes back as currency_add effects, paid below with the rest.
+  if (questEffects.length) otherEffects.push(...await applyQuestEffects(cid, questEffects, tracks));
   // Same for the world map, and first: a TRAVEL must land before a same-turn SCENE_BUILD places
   // the new scene on the group's hex.
   if (mapEffects.length) await applyMapEffects(cid, mapEffects, tracks);
@@ -443,7 +464,7 @@ async function takeEventHook(cid: string, tracks: GroupColor[] | null): Promise<
   return site ?? undefined;
 }
 
-async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: GroupColor[] | null): Promise<void> {
+async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: GroupColor[] | null): Promise<TagEffect[]> {
   // Players' quests plus any hidden hook a tag names — never the whole undiscovered pile.
   const visible = await readQuests(cid, VISIBLE_QUEST_STATUSES);
   const quests = [...visible, ...await readQuestsById(cid, effects.map(e => e.id).filter(id => !visible.some(q => q.id === id)))];
@@ -454,27 +475,33 @@ async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: Gr
   const scene = manifest ? await sceneFor(cid, manifest, tracks) : null;
   let finishedChain: Dungeon | undefined;
   const newQuests: { id: string; name: string }[] = [];
+  const payouts: TagEffect[] = [];
 
   for (const effect of effects) {
     if (effect.type === 'quest_add') {
       const existing = quests.find(q => q.id === effect.id);
       const relatedNpc = existing?.relatedNpc ?? effect.relatedNpc;
-      const hookSite = existing ? undefined : await takeEventHook(cid, tracks);
-      const relatedLocation = existing?.relatedLocation ?? hookSite ?? scene?.currentLocation ?? undefined;
+      const hookSite = existing || effect.relatedLocation ? undefined : await takeEventHook(cid, tracks);
+      const relatedLocation = existing?.relatedLocation ?? effect.relatedLocation ?? hookSite ?? scene?.currentLocation ?? undefined;
       if (existing) {
         existing.status = 'open';
+        if (effect.reward) existing.reward = effect.reward;
         if (relatedNpc) existing.relatedNpc = relatedNpc;
         if (relatedLocation) existing.relatedLocation = relatedLocation;
       } else {
         quests.push({
           id: effect.id, name: effect.name, description: effect.description, status: 'open', log: [], addedAt: today,
-          ...(relatedNpc ? { relatedNpc } : {}), ...(relatedLocation ? { relatedLocation } : {}),
+          ...(relatedNpc ? { relatedNpc } : {}), ...(relatedLocation ? { relatedLocation } : {}), ...(effect.reward ? { reward: effect.reward } : {}),
         });
         newQuests.push({ id: effect.id, name: effect.name });
       }
     } else if (effect.type === 'quest_update') {
       const q = quests.find(q => q.id === effect.id);
       if (q) q.log.push({ date: today, text: effect.entry });
+    } else if (effect.type === 'quest_reward') {
+      const q = quests.find(q => q.id === effect.id);
+      if (q && !q.reward?.paid) q.reward = parseReward(effect.reward);
+      else logTagDebug(`DROPPED quest_reward — no unpaid quest "${effect.id}"`);
     } else if (effect.type === 'quest_resolve') {
       // A dungeon chain stage the DM declared done goes through the same onSuccess hook a
       // mechanical trigger does — next stage opens, its creatures spawn, a last stage completes the
@@ -489,6 +516,10 @@ async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: Gr
       }
       const q = quests.find(q => q.id === effect.id);
       if (q) q.status = 'resolved';
+      if (q?.reward?.coin && !q.reward.paid) {
+        payouts.push(...await rewardPayouts(cid, tracks, q.reward.coin));
+        q.reward.paid = true;
+      }
       // If this quest was the live beat of a plot arc, this pushes the next beat into `quests`
       // (or drops the finished arc) — must run before the write below picks it up.
       await advancePlotArc(cid, effect.id, quests);
@@ -498,6 +529,15 @@ async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: Gr
   await upsertQuests(cid, quests);
   io.to(campaignRoom(cid)).emit('quest:update', { quests: quests.filter(q => q.status !== 'undiscovered'), act: manifest?.act ?? 1, ...(newQuests.length ? { newQuests } : {}) });
   if (finishedChain) await completeChain(cid, finishedChain);
+  return payouts;
+}
+
+/** A resolved quest's coin, split evenly over the living members of the group that resolved it. */
+async function rewardPayouts(cid: string, tracks: GroupColor[] | null, coin: { denom: CurrencyDenomination; amount: number }): Promise<TagEffect[]> {
+  const [chars, groups] = await Promise.all([listCharacters(cid), getPartyGroups(cid)]);
+  const paid = chars.filter(c => !c.deathState && (!tracks || tracks.includes(trackOf(groups, c.name))));
+  const shares = rewardShares(coin.amount, paid.length);
+  return paid.flatMap((c, i) => shares[i] ? [{ type: 'currency_add' as const, player: c.name, denom: coin.denom, amount: shares[i]! }] : []);
 }
 
 /**

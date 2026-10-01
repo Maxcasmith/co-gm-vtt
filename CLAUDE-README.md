@@ -79,7 +79,9 @@ Campaign-type games only, created after this date (`map.json` in the campaign di
 have none and show no map). Shared maths in `shared/src/worldMap.ts`, server in `api/src/worldMap.ts`
 + `socketHandlers/worldMap.ts`, client in `client/src/worldMap/`.
 - **Terrain is never stored** — derived from the seed, the placed locations' terrain/water hints,
-  and the stored road hexes, so server and client compute the same map. Regions don't shape terrain.
+  and the stored road hexes, so server and client compute the same map. Regions don't shape terrain,
+  and nor do places added in play (`addedInPlay`: event sites, RUMOR, SCENE_BUILD) — as anchors they
+  redrew country already seen (crown-faith: one event camp drained 23 hexes of lake).
 - **Placement data lives in `map.json`, not the location .md** — session-end `resolveEntity`
   rewrites the .md whole and would drop it.
 - **Visibility, intentional:** players see places that are `known` (famous), or lit — by standing
@@ -89,6 +91,10 @@ have none and show no map). Shared maths in `shared/src/worldMap.ts`, server in 
 - **Travel:** hours per hex entered are fixed (road 1, plains/hills 2, forest/bog 4, mountain 8);
   water is impassable. Map travel advances the shared clock and the Virtual DM posts a fixed line
   ("The party travelled …") — no LLM call. The DM is told that time is already on the clock.
+  Those lines carry `mapNote` and reach the DM as `[Map]:` system lines, never as its own turns —
+  as assistant turns they were dropped off the log's end, so an event's DM turn answered the
+  player's line from before the trip. Out in open country the DM gets the map position as ground
+  truth and no cold-start index (that invited it to "place the players" back in town).
   `[[TRAVEL:Place]]` is for narration-driven moves and touches neither the clock nor March.
 - **Stops on discovery, intentional:** a trip halts on the first hex (short of the destination)
   that lights a new place. The clock and March count only the walked hours; the rest of the route
@@ -148,6 +154,29 @@ of the hex map. Layout in `api/src/townMap.ts` (pure, seeded), glue + per-track 
   only a full town grows a new building. Nothing else ever moves.
 - **Unlit places are just buildings** — their names never reach the browser (`playerTownMap`).
 - Parchment look only for now; tone-driven styling is planned next (Max).
+
+### Missive boards — how it works (2026-10-01)
+
+The template for quests that start from nothing (Max: get this right, then reuse it elsewhere).
+`api/src/missives.ts`; tags in `tag-processor.ts`, applied in `effects.ts` `applyMissiveEffects`.
+- **One board per town**, a `missive-board.md` part on one of its places, so the DM sees it whenever
+  the party stands there. Stocking (`seedSettlement`) picks the place; a town without one (older
+  campaigns, or a name that didn't match) gets one on the first DM turn there — the first tavern / inn /
+  square / market / hall by **Kind**, else the town's first place (`pickBoardPlace`). The DM also gets a
+  "Missive board: at X" line anywhere in town.
+- **Notices are improvised by the Playing VDM on a read** (`[[MISSIVE:Poster|Address|Reward|Text]]`)
+  and stored on the board. They come down a game day after they went up (`BOARD_TTL_SECS`, checked
+  when the DM's context is built — no long-rest hook), and the next read improvises fresh ones.
+- **Nothing behind a notice exists until `[[MISSIVE_TAKE:Poster|quest-id|Name]]`** (DM-inferred
+  interest). That creates an **open** quest (reward, `relatedNpc`, `relatedLocation`), a stub poster
+  NPC, and the address — reused if it's already a place, else a new place in the town with
+  `concealed: true` (never lit in passing or by a hex search; only a `RUMOR` lights it — "ask around").
+  Then a background Planning VDM call (`fleshOutMissive`) writes who the poster really is: a DM-only
+  `background` part with the truth, what they can tell the party, and what they lie about. **Lying
+  posters are intentional.** A take for a notice that isn't on the board is dropped.
+- **Rewards:** `Quest.reward` (in the quest JSON — not a quest folder). `[[QUEST_REWARD:id|15sp]]`
+  haggles it (any quest, not just missives). `QUEST_RESOLVE` pays coin once (`paid`), split evenly
+  over the resolving group's living characters, remainder to the first. Non-coin rewards are text only.
 
 ### Quest engagement doesn't reliably fire QUEST_ADD
 

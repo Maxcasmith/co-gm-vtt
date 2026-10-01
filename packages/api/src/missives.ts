@@ -1,0 +1,191 @@
+// Missive boards — every town has one, in one of its places (`missive-board.md`, a part of that
+// place's entity, so the DM sees it whenever the party is there). Nothing behind a missive exists
+// until the party takes an interest: the Playing VDM improvises notices on a read (MISSIVE tags,
+// stored here), and MISSIVE_TAKE turns one into an open quest, its poster (an NPC) and the poster's
+// address — a place in the town nobody can see until someone tells them where it is (`concealed`,
+// lit by RUMOR). The Planning VDM then fleshes out who the poster really is in the background.
+import type { CurrencyDenomination, GroupColor, Quest, WorldMapState } from 'shared';
+import { trackTown } from 'shared';
+import { appendEntityNotes, getConfig, readEntity, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from './storage.ts';
+import { entityField, townHubs } from './townMap.ts';
+import { groupTrack } from './partyGroups.ts';
+import { toSlug } from './combat/dice.ts';
+import { coinPickup } from './tag-processor.ts';
+import { getFeatureProvider } from './providers/index.ts';
+import { planningStream } from './planningProgress.ts';
+import { parseLlmJson } from './utils/llmJson.ts';
+import { logError, logTagDebug } from './logger.ts';
+
+export interface Missive { poster: string; address: string; reward: string; text: string }
+export interface Board { postedAt: number | null; missives: Missive[] }
+
+/** Notices stay up a game day, then the board is cleared for fresh ones. */
+export const BOARD_TTL_SECS = 24 * 3600;
+
+const HEADER = '## Missive Board\nA missive board hangs here — mention it among what\'s here when describing the place.';
+const LINE_RE = /^- \*\*(.+?)\*\* · (.+?) · Reward: (.+?) — (.+)$/;
+
+export function renderBoard(b: Board): string {
+  if (!b.missives.length) return `${HEADER}\n(Nothing posted — on a read, improvise fresh notices.)\n`;
+  return `${HEADER}\n**Posted at:** ${b.postedAt ?? 0}\n${b.missives.map(m => `- **${m.poster}** · ${m.address} · Reward: ${m.reward} — ${m.text}`).join('\n')}\n`;
+}
+
+export function parseBoard(md: string | null): Board {
+  const postedAt = md?.match(/\*\*Posted at:\*\* (\d+)/)?.[1];
+  const missives = (md ?? '').split('\n').flatMap(l => {
+    const m = l.match(LINE_RE);
+    return m ? [{ poster: m[1]!, address: m[2]!, reward: m[3]!, text: m[4]! }] : [];
+  });
+  return { postedAt: postedAt ? Number(postedAt) : null, missives };
+}
+
+export const isStale = (b: Board, now: number) => b.postedAt !== null && now - b.postedAt >= BOARD_TTL_SECS;
+
+const ABBREV: Record<string, CurrencyDenomination> = { pp: 'platinum', gp: 'gold', ep: 'electrum', sp: 'silver', cp: 'bronze', bp: 'bronze' };
+
+/** "10sp", "12 gold coins" → coin paid on resolve; anything else ("a favour") stays text only. */
+export function parseReward(text: string): NonNullable<Quest['reward']> {
+  const abbrev = text.trim().match(/^(\d+)\s*(pp|gp|ep|sp|cp|bp)$/i);
+  const coin = abbrev ? { denom: ABBREV[abbrev[2]!.toLowerCase()]!, amount: Number(abbrev[1]) } : coinPickup(text);
+  return { text: text.trim(), ...(coin && coin.amount > 0 ? { coin } : {}) };
+}
+
+/** An even split of `amount` over `n` people, the remainder to the first. */
+export function rewardShares(amount: number, n: number): number[] {
+  if (n <= 0) return [];
+  const each = Math.floor(amount / n);
+  return Array.from({ length: n }, (_, i) => each + (i === 0 ? amount - each * n : 0));
+}
+
+const BOARD_KINDS = /tavern|inn|square|market|hall|exchange|plaza/i;
+
+/** Fallback when generation didn't place a board: a tavern, square, market or hall, else the first place. */
+export function pickBoardPlace(hubs: Array<{ slug: string; kind?: string | undefined }>): string | null {
+  return (hubs.find(h => h.kind && BOARD_KINDS.test(h.kind)) ?? hubs[0])?.slug ?? null;
+}
+
+const readBoardMd = (cid: string, slug: string) => readEntity(cid, 'location', slug, ['missive-board']);
+const writeBoard = (cid: string, slug: string, b: Board) => writeEntityPart(cid, 'location', slug, 'missive-board', renderBoard(b));
+
+/** The town's board place, given one by the Kind fallback if it has none yet. Null for a town with no places. */
+export async function ensureBoard(cid: string, map: WorldMapState, settlement: string): Promise<string | null> {
+  const hubs = townHubs(map, settlement);
+  const mds = await Promise.all(hubs.map(slug => readBoardMd(cid, slug)));
+  const found = hubs.find((_, i) => mds[i]);
+  if (found) return found;
+  const pick = pickBoardPlace(await Promise.all(hubs.map(async slug => ({ slug, kind: entityField(await readEntity(cid, 'location', slug), 'Kind') }))));
+  if (pick) await writeBoard(cid, pick, { postedAt: null, missives: [] });
+  return pick;
+}
+
+/** Clears a stale board before the DM reads the place, so the next read improvises fresh notices. */
+export async function expireBoard(cid: string, slug: string, now: number): Promise<void> {
+  const md = await readBoardMd(cid, slug);
+  if (md && isStale(parseBoard(md), now)) await writeBoard(cid, slug, { postedAt: null, missives: [] });
+}
+
+/** The group's town and its board place — null out in the world. */
+async function townBoard(cid: string, tracks: GroupColor[] | null): Promise<{ map: WorldMapState; settlement: string; board: string } | null> {
+  const map = await readWorldMap(cid);
+  const settlement = map ? trackTown(map, await groupTrack(cid, tracks)) : undefined;
+  const board = map && settlement ? await ensureBoard(cid, map, settlement) : null;
+  return map && settlement && board ? { map, settlement, board } : null;
+}
+
+/** MISSIVE: pins this turn's notices to the group's town board — a stale or empty board starts over. */
+export async function postMissives(cid: string, tracks: GroupColor[] | null, posted: Missive[], now: number): Promise<void> {
+  const town = await townBoard(cid, tracks);
+  if (!town) { logTagDebug(`DROPPED ${posted.length} missive(s) — the group isn't in a town`); return; }
+  const current = parseBoard(await readBoardMd(cid, town.board));
+  const keep = current.postedAt === null || isStale(current, now) ? [] : current.missives;
+  const fresh = posted.filter(m => !keep.some(k => toSlug(k.poster) === toSlug(m.poster)));
+  await writeBoard(cid, town.board, { postedAt: keep.length ? current.postedAt : now, missives: [...keep, ...fresh] });
+}
+
+export interface TakenMissive { id: string; name: string; description: string; relatedNpc: string; relatedLocation: string; reward: NonNullable<Quest['reward']> }
+
+/** MISSIVE_TAKE: the party is interested — the poster, their address (hidden in the town unless it's
+ * a place already on the map) and the quest come into being, the notice comes down, and the Planning
+ * VDM fleshes the poster out in the background. Null when no such notice is on the group's board. */
+export async function takeMissive(cid: string, tracks: GroupColor[] | null, poster: string, id: string, name: string): Promise<TakenMissive | null> {
+  const town = await townBoard(cid, tracks);
+  if (!town) { logTagDebug(`DROPPED missive take "${poster}" — the group isn't in a town`); return null; }
+  const board = parseBoard(await readBoardMd(cid, town.board));
+  const missive = board.missives.find(m => toSlug(m.poster) === toSlug(poster));
+  if (!missive) { logTagDebug(`DROPPED missive take — no notice from "${poster}" on ${town.board}`); return null; }
+
+  const npc = toSlug(missive.poster);
+  const address = await resolveLocationSlug(cid, missive.address);
+  const newPlace = !town.map.locations[address];
+  if (newPlace) {
+    const hex = town.map.locations[town.settlement]!.hex;
+    await updateWorldMap(cid, map => {
+      map.locations[address] ??= { name: missive.address, hex, kind: 'site', parent: town.settlement, known: false, revealed: false, concealed: true, aliases: [] };
+    });
+  }
+  const [placeMd, npcMd] = await Promise.all([readEntity(cid, 'location', address), readEntity(cid, 'npc', npc)]);
+  await Promise.all([
+    placeMd
+      ? appendEntityNotes(cid, 'location', address, `[[${npc}]] posted a missive from here.`, '## Scene Notes')
+      : writeEntityPart(cid, 'location', address, 'profile', `# ${missive.address}\n\n## DM Notes\n**Kind:** residence | **In:** [[${town.settlement}]]\n**People here:** [[${npc}]]\n`),
+    npcMd
+      ? appendEntityNotes(cid, 'npc', npc, `Posted a missive: "${missive.text}" (Reward: ${missive.reward})`, '## Observed')
+      : writeEntityPart(cid, 'npc', npc, 'profile', `# ${missive.poster}\n\n**Found at:** [[${address}]]\n**Posted a missive:** "${missive.text}" (Reward: ${missive.reward})\n`),
+    writeBoard(cid, town.board, { ...board, missives: board.missives.filter(m => m !== missive) }),
+  ]);
+  if (!npcMd) void fleshOutMissive(cid, town.settlement, missive, npc, address, newPlace && !placeMd);
+  return { id, name, description: missive.text, relatedNpc: npc, relatedLocation: address, reward: parseReward(missive.reward) };
+}
+
+interface Fleshed {
+  npc?: { role?: string; race?: string; occupation?: string; personality?: string; motivation?: string; secret?: string; truth?: string; knows?: string[]; lies?: string };
+  address?: { description?: string; kind?: string };
+}
+
+export function buildFleshOutPrompt(townName: string, town: string, missive: Missive): string {
+  return `You are the Planning VDM of a tabletop RPG. The party just took an interest in a notice pinned to the missive board in ${townName}. Everything behind it is yours to invent now, consistently with the town below.
+
+## The notice
+Posted by ${missive.poster}, of ${missive.address}. Reward: ${missive.reward}.
+"${missive.text}"
+
+## The town
+${town}
+
+Decide who ${missive.poster} really is and what is really going on. They may be honest, mistaken, or lying outright — a lie or a hidden agenda makes a better quest, but keep it something players can uncover by asking the right questions. Never contradict the notice's surface: it is what was posted.
+
+Return ONLY JSON:
+{
+  "npc": {
+    "role": "string", "race": "string", "occupation": "string",
+    "personality": "2–3 traits that show at the table",
+    "motivation": "what they want and why",
+    "secret": "what they hide",
+    "truth": "what is really going on behind the notice — DM eyes only",
+    "knows": ["3–5 concrete things they can tell the party if asked: names, places, times, descriptions"],
+    "lies": "what they'll misstate or hold back, and what would make them come clean (\\"none\\" if honest)"
+  },
+  "address": { "description": "1–2 sentences: what the place looks like from the street", "kind": "residence | shop | workshop | ..." }
+}`;
+}
+
+/** Planning VDM, in the background: who the poster really is (truth and lies in a DM-only part) and
+ * what their address looks like, when it's a new place. Failure leaves the stubs takeMissive wrote. */
+async function fleshOutMissive(cid: string, settlement: string, missive: Missive, npc: string, address: string, newPlace: boolean): Promise<void> {
+  try {
+    const [townMd, map] = await Promise.all([readEntity(cid, 'location', settlement, ['profile']), readWorldMap(cid)]);
+    const provider = getFeatureProvider(await getConfig(), 'questGeneration');
+    const got = parseLlmJson<Fleshed | null>(await planningStream(cid, 'fleshOutMissive', `Who is ${missive.poster}?`, provider, buildFleshOutPrompt(map?.locations[settlement]?.name ?? settlement, townMd ?? '', missive)));
+    if (!got?.npc) return;
+    const n = got.npc;
+    await Promise.all([
+      writeEntityPart(cid, 'npc', npc, 'profile',
+        `# ${missive.poster}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Occupation:** ${n.occupation ?? ''}\n**Found at:** [[${address}]]\n**Posted a missive:** "${missive.text}" (Reward: ${missive.reward})\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n`),
+      writeEntityPart(cid, 'npc', npc, 'background',
+        `## Behind the missive (DM eyes only)\n**Truth:** ${n.truth ?? ''}\n**Can tell the party:**\n${(n.knows ?? []).map(k => `- ${k}`).join('\n')}\n**Lies / holds back:** ${n.lies ?? 'none'}\n`),
+      newPlace && got.address?.description
+        ? writeEntityPart(cid, 'location', address, 'profile', `# ${missive.address}\n\n${got.address.description}\n\n## DM Notes\n**Kind:** ${got.address.kind ?? 'residence'} | **In:** [[${settlement}]]\n**People here:** [[${npc}]]\n`)
+        : null,
+    ]);
+  } catch (err) { logError('missives:fleshOut', err); }
+}

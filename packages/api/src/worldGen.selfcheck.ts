@@ -64,7 +64,7 @@ function reply(prompt: string): string {
       npcs: [{ name: `${town} Keeper ${i}`, role: 'keeper', race: 'human', occupation: 'keeper', personality: 'gruff', motivation: 'coin', secret: 'debts', factionAffiliation: null, crossFactionTie: null,
         quest: { id: 'lost-ring', name: 'Lost Ring', description: 'Find my ring.' }, castRole: castRoles[i] ?? null }],
     }));
-    return JSON.stringify({ locations, ...(prompt.includes('Session one opens at') ? { startingLocation: { name: `${town} Place 3`, description: 'Arrival: a yard.\n\nElsewhere here: the office.' } } : {}) });
+    return JSON.stringify({ locations, missiveBoard: `${town} Place 2`, ...(prompt.includes('Session one opens at') ? { startingLocation: { name: `${town} Place 3`, description: 'Arrival: a yard.\n\nElsewhere here: the office.' } } : {}) });
   }
   if (prompt.includes('working out one settlement')) {
     const town = prompt.match(/SETTLEMENT: (.+) \(/)![1]!;
@@ -199,6 +199,7 @@ try {
   const undiscovered = await listQuestIds(SLUG, 'undiscovered');
   assert.strictEqual(undiscovered.length, 10, 'only the start town is stocked in pass 1 — every NPC with a quest');
   assert.strictEqual((await readEntityQuestIds(SLUG, 'location', manifest.currentLocation!)).length, 1, 'quest hooked on its location');
+  assert.ok((await readEntity(SLUG, 'location', 'millbrook-place-2', ['missive-board']))?.startsWith('## Missive Board'), 'the town\'s missive board hangs where stocking put it');
   assert.ok((await readEntity(SLUG, 'location', 'millbrook', ['background']))?.includes('## Secrets'), 'starting town design and secrets in pass 1');
   assert.ok(!(await readEntity(SLUG, 'location', 'ashmoor', ['background'])), 'the starting region\'s lore waits for pass 2');
   assert.deepStrictEqual([st.pass2.regions, st.pass2.settlements], [[], ['millbrook']], 'pass 2 skips the town, not its region');

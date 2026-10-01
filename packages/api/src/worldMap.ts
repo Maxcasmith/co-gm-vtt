@@ -422,7 +422,7 @@ export const emptySearchText = (): string => 'finds nothing of note';
 
 /** The Virtual DM's line for a search — deterministic, no LLM. */
 export function searchMessage(map: WorldMapState, r: SearchResult): string {
-  const search = `The party spends ${plural(r.hours, 'hour')} searching the ${GROUND[r.terrain]}`;
+  const search = `The party spends ${plural(r.hours, 'hour')} searching ${r.terrain === 'road' ? '' : 'the '}${GROUND[r.terrain]}`;
   if (r.event) return `${search}${r.found.length ? ` and finds ${names(map, r.found)}` : ''}, when something brings them up short.`;
   return `${search} and ${r.found.length ? `finds ${names(map, r.found)}` : emptySearchText()}.`;
 }
@@ -480,7 +480,7 @@ export function hintedHex(map: WorldMapState, from: Hex, hint: string | undefine
 export function rumor(map: WorldMapState, slug: string, name: string, hint: string | undefined, from: Hex): boolean {
   const existing = map.locations[slug];
   if (existing) { existing.revealed = true; return false; }
-  map.locations[slug] = { name, hex: hintedHex(map, from, hint, slug), kind: 'site', known: false, revealed: true, aliases: [] };
+  map.locations[slug] = { name, hex: hintedHex(map, from, hint, slug), kind: 'site', known: false, revealed: true, addedInPlay: true, aliases: [] };
   return true;
 }
 
@@ -506,7 +506,7 @@ export function placeAtGroup(map: WorldMapState, track: GroupColor, slug: string
   const at = placeAt(map, hex);
   const parent = trackTown(map, track) ?? (at && map.locations[at]?.kind !== 'settlement' ? at : null);
   map.locations[slug] = {
-    name, hex, kind: 'site', known: false, revealed: true, visitedAt: nowSecs, aliases: [],
+    name, hex, kind: 'site', known: false, revealed: true, visitedAt: nowSecs, addedInPlay: true, aliases: [],
     ...(parent ? { parent } : {}),
   };
   return true;

@@ -25,4 +25,13 @@ if (!last!.content.includes('\n[Roll Result]: Jo rolls Perception: 12') || !last
 // A log ending on an NPC-voiced DM line must not leave the DM answering itself.
 const tail = buildChatMessages([at('Jo', 'hi'), at('Marjorie (Virtual DM)', 'Evening.')]);
 if (tail.at(-1)?.role !== 'user') throw new Error('ends on an assistant turn');
+
+// A map line (a trip, a search) is the game's, not the DM's — it must survive the end of the log,
+// or a travel event's turn answers the player's last line from before they moved.
+const moved = buildChatMessages([
+  at('Jo', 'I head out past the gate'),
+  at('Virtual DM', 'The Warden waves you through.'),
+  { ...at('Virtual DM', 'The party travelled 3 leagues west.'), mapNote: true },
+]);
+if (moved.at(-1)?.content !== '[Map]: The party travelled 3 leagues west.') throw new Error(`map line lost: ${JSON.stringify(moved.at(-1))}`);
 console.log('buildChatMessages selfcheck OK');

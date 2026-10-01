@@ -47,6 +47,14 @@ check(terrainAt(state.locations['peak-hold']!.hex) === 'mountain', 'forced terra
 for (const l of places.filter(l => !l.water)) {
   check(hexNeighbours(l.hex).every(h => terrainAt(h) !== 'water'), `${l.name} is not cut off by water`);
 }
+// A place added in play (an event's site) never redraws the map — as an anchor it dried its
+// neighbours and vetoed nearby lakes (crown-faith: one camp drained 23 hexes of lake).
+const lakeside = area.find(h => terrainAt(h) === 'water' && hexNeighbours(h).some(n => terrainAt(n) !== 'water'))!;
+const shoreHex = hexNeighbours(lakeside).find(n => terrainAt(n) !== 'water')!;
+const withCamp = createTerrain({ ...input, anchors: terrainAnchors({ ...state, locations: { ...state.locations,
+  camp: { name: 'Camp', hex: shoreHex, kind: 'site', known: false, revealed: false, addedInPlay: true, aliases: [] } } }) });
+check(area.every(h => withCamp(h) === terrainAt(h)), 'a place added in play leaves terrain as it was');
+
 const nearCoast = area.filter(h => Math.abs(h.q - 3) + Math.abs(h.r - 2) <= 6);
 check(nearCoast.some(h => terrainAt(h) === 'water'), 'coast location has water nearby');
 

@@ -27,6 +27,9 @@ export interface ChatPayload {
   splitId?: string;
   /** With splitId: every track that saw this message (more than one when e.g. a merged fight spans tracks). */
   trackIds?: GroupColor[];
+  /** Posted by the world map (a trip, a search), not written by the DM — the DM's next prompt reads
+   * it as a [Map] system line, so it knows the party moved. */
+  mapNote?: true;
   /** The audio feature that reads this line aloud. Unset on a DM line means dmNarration; unset elsewhere, silent. */
   voiceAs?: AudioFeature;
 }

@@ -560,7 +560,8 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
         ${NPC_SHAPE}
       ]
     }
-  ]${ctx.startingScene ? `,
+  ],
+  "missiveBoard": "string — exactly one of the location names above: where the town's missive board (public notices, help wanted) hangs"${ctx.startingScene ? `,
   "startingLocation": {
     "name": "string — exactly one of the location names above",
     "description": "string — two short parts, each on its own line: 'Arrival:' the spot the party first stands in and only what is perceivable from there; 'Elsewhere here:' other rooms and what goes on behind closed doors"
@@ -571,6 +572,7 @@ Requirements:
 - Exactly ${ctx.locationCount} locations — the places a visitor would hear about: somewhere to sleep, somewhere to drink, worship, trade, the seat of power, and what makes this place itself. Use the brief's notable places.
 - ${span(ctx.npcsPerLocation ?? [1, 2])} NPC${(ctx.npcsPerLocation ?? [1, 2])[1] === 1 ? '' : 's'} per location, each tied to it${ctx.cast?.length ? ' (the CAST count toward this; give every other NPC "castRole": null)' : ''}. EVERY NPC has a quest — a hook they would offer, need help with, or let slip. Quests vary in size and tone (errands, favours, mysteries, dangers); several should touch the faction or the local tension.
 - Quest ids are unique kebab-case slugs.
+- "missiveBoard" goes wherever this town would post public notices — a square, an inn, a shop, the seat of power.
 ${ctx.startingScene ? `- Session one opens at ${ctx.startingScene}. One location must be that place; name it in "startingLocation". Avoid the cliché of a tavern with a widow.\n` : ''}${ctx.seal ? sealRule(ctx.seal) : ''}- Every name is new. Everything is consistent with the world, region, faction and brief above.`;
 }
 

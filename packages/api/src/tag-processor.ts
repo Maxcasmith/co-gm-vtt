@@ -1,4 +1,4 @@
-import type { Item, Weapon, Consumable, Ammunition, EnemyStatBlock, CheckRequest, CurrencyDenomination } from 'shared';
+import type { Item, Weapon, Consumable, Ammunition, EnemyStatBlock, CheckRequest, CurrencyDenomination, Quest } from 'shared';
 import { randomUUID } from 'crypto';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import { logError, logTagDebug } from './logger.ts';
@@ -19,7 +19,10 @@ export type TagEffect =
   | { type: 'door_unlock'; characterName: string }
   | { type: 'room_detail'; characterName: string; detail: string }
   | { type: 'item_used'; characterName: string; itemName: string }
-  | { type: 'quest_add'; id: string; name: string; description: string; relatedNpc?: string }
+  | { type: 'quest_add'; id: string; name: string; description: string; relatedNpc?: string; relatedLocation?: string; reward?: NonNullable<Quest['reward']> }
+  | { type: 'quest_reward'; id: string; reward: string }
+  | { type: 'missive_post'; poster: string; address: string; reward: string; text: string }
+  | { type: 'missive_take'; poster: string; id: string; name: string }
   | { type: 'quest_update'; id: string; entry: string }
   | { type: 'quest_resolve'; id: string }
   | { type: 'clock'; secs: number }
@@ -274,6 +277,22 @@ export async function processVdmResponse(
       console.log(`[tag] QUEST_RESOLVE: ${id}`);
       effects.push({ type: 'quest_resolve', id });
     }
+  }
+
+  for (const [, id, reward] of text.matchAll(/\[\[QUEST_REWARD:([^|[\]]+)\|([^\]]+)\]\]/g)) {
+    console.log(`[tag] QUEST_REWARD: ${id!.trim()} → ${reward!.trim()}`);
+    effects.push({ type: 'quest_reward', id: id!.trim(), reward: reward!.trim() });
+  }
+
+  // Missive board: one MISSIVE per notice the DM improvised on a read; MISSIVE_TAKE when the party
+  // takes an interest in one (missives.ts makes its quest, poster and address).
+  for (const [, poster, address, reward, notice] of text.matchAll(/\[\[MISSIVE:([^|[\]]+)\|([^|[\]]+)\|([^|[\]]+)\|([^\]]+)\]\]/g)) {
+    console.log(`[tag] MISSIVE: ${poster!.trim()}`);
+    effects.push({ type: 'missive_post', poster: poster!.trim(), address: address!.trim(), reward: reward!.trim(), text: notice!.trim() });
+  }
+  for (const [, poster, id, name] of text.matchAll(/\[\[MISSIVE_TAKE:([^|[\]]+)\|([^|[\]]+)\|([^\]]+)\]\]/g)) {
+    console.log(`[tag] MISSIVE_TAKE: ${poster!.trim()} → ${id!.trim()}`);
+    effects.push({ type: 'missive_take', poster: poster!.trim(), id: id!.trim(), name: name!.trim() });
   }
 
   const DOOR_UNLOCK_RE = /\[\[DOOR_UNLOCK:([^\]]+)\]\]/g;

@@ -31,6 +31,7 @@ import {
   buildSiteSeedPrompt, buildWorldLorePrompt, buildWorldSeedPrompt, STARTING_SCENES,
 } from './prompts.ts';
 import { addPlacesInside, rebuildWorldMap, startMap } from './worldMap.ts';
+import { renderBoard } from './missives.ts';
 import { generateWorldState } from './session-processor/imagePrompts.ts';
 import { serialized } from './dungeon/creatureCatalogue.ts';
 import { parseLlmJson } from './utils/llmJson.ts';
@@ -539,7 +540,7 @@ async function seedSettlement(
 ): Promise<string | undefined> {
   const background = await readEntity(slug, 'location', settlement.slug, ['background']);
   const locationCount = pick(sizesOf(st).locations[settlement.tier]);
-  const got = await ask<{ locations?: GenLocation[]; startingLocation?: { name?: string; description?: string } }>(provider, buildSettlementSeedPrompt({
+  const got = await ask<{ locations?: GenLocation[]; missiveBoard?: string; startingLocation?: { name?: string; description?: string } }>(provider, buildSettlementSeedPrompt({
     worldSummary: worldSummary(st),
     region: `${region.name} — ${region.description}`,
     faction: `${region.faction.name} — ${region.faction.description} Goals: ${region.faction.goals}`,
@@ -564,6 +565,8 @@ async function seedSettlement(
     if (isStart) startSlug = locSlug;
   }
   await updateWorldMap(slug, map => addPlacesInside(map, settlement.slug, placed));
+  const board = placed.find(p => p.name.toLowerCase() === got.missiveBoard?.toLowerCase())?.slug;
+  if (board) await writeEntityPart(slug, 'location', board, 'missive-board', renderBoard({ postedAt: null, missives: [] }));
   return startSlug;
 }
 

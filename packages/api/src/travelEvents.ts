@@ -161,7 +161,7 @@ export function startEvent(map: WorldMapState, track: GroupColor, ctx: EventCont
     const at = freeHexNear(map, ctx.hex, ctx.terrainAt, rand) ?? ctx.hex;
     let slug = toSlug(who.siteName);
     for (let n = 2; map.locations[slug]; n++) slug = `${toSlug(who.siteName)}-${n}`;
-    const site: MapLocation = { name: who.siteName, hex: at, kind: 'site', type: who.site, known: false, revealed: false, aliases: [] };
+    const site: MapLocation = { name: who.siteName, hex: at, kind: 'site', type: who.site, known: false, revealed: false, addedInPlay: true, aliases: [] };
     map.locations[slug] = site;
     anchor = created = slug;
   }

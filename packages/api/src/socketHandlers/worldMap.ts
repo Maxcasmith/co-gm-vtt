@@ -238,7 +238,7 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
     await advanceClock(campaignId, hours * 3600);
     await broadcastWorldMap(campaignId);
     const worn = await forcedMarch(campaignId, track, overtime);
-    await postChat(campaignId, { text: message + worn, senderName: 'Virtual DM', timestamp: Date.now() }, [player]);
+    await postChat(campaignId, { text: message + worn, senderName: 'Virtual DM', timestamp: Date.now(), mapNote: true }, [player]);
     if (event) dispatchDMResponse(campaignId, [player]);
   }
 

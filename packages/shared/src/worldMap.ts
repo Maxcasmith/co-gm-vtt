@@ -42,8 +42,9 @@ export const SEARCH_PLACES = ["cave", "dungeon", "lair", "hideout", "treasure", 
 export type PlaceType = (typeof PASSING_PLACES)[number] | (typeof SEARCH_PLACES)[number];
 export const PLACE_TYPES: readonly PlaceType[] = [...PASSING_PLACES, ...SEARCH_PLACES];
 
-/** Only found by searching its hex. A place with no type is seen in passing. */
-export const isConcealed = (l: { type?: PlaceType | undefined }): boolean => (SEARCH_PLACES as readonly string[]).includes(l.type ?? "");
+/** Only found by searching its hex (or, `concealed`, by being told where it is). A place with no type is seen in passing. */
+export const isConcealed = (l: { type?: PlaceType | undefined; concealed?: boolean | undefined }): boolean =>
+  !!l.concealed || (SEARCH_PLACES as readonly string[]).includes(l.type ?? "");
 export type WaterHint = "coast" | "lake";
 
 export interface MapLocation {
@@ -52,6 +53,8 @@ export interface MapLocation {
   kind: LocationKind;
   /** Unset = seen in passing (see isConcealed). */
   type?: PlaceType | undefined;
+  /** Never seen in passing whatever its type — a missive's address, lit only by a RUMOR (someone told them). */
+  concealed?: boolean | undefined;
   /** Containing location's slug (a site's settlement, a settlement's region). */
   parent?: string;
   /** Famous enough that everyone has heard of it — always visible. */
@@ -59,6 +62,10 @@ export interface MapLocation {
   water?: WaterHint | undefined;
   /** Forces this hex's terrain (a mountain hold sits on a mountain). */
   terrain?: LandTerrain | undefined;
+  /** Put on the map during play (an event's site, a rumor, a scene). Never shapes terrain — as an
+   * anchor it would dry its neighbours and veto nearby lakes, redrawing country the players have
+   * already seen. It's always placed on land, so leaving it out changes nothing under it. */
+  addedInPlay?: true | undefined;
   /** Lit on the player map — seen from an adjacent hex or heard of. Never un-lit. */
   revealed: boolean;
   /** worldTimeSecs of the party's first arrival. */
@@ -264,12 +271,13 @@ function landAt(e: number, m: number): LandTerrain {
   return "plains";
 }
 
-/** One anchor per placed hex. Regions are areas, not places, so they don't shape terrain; places
- * sharing a hex (an inn inside its town) merge, so the town's water hint isn't cancelled out. */
+/** One anchor per placed hex. Regions are areas, not places, so they don't shape terrain, and nor
+ * do places added in play (see addedInPlay); places sharing a hex (an inn inside its town) merge,
+ * so the town's water hint isn't cancelled out. */
 export function terrainAnchors(state: WorldMapState): TerrainAnchor[] {
   const byHex = new Map<string, TerrainAnchor>();
   for (const l of Object.values(state.locations)) {
-    if (l.kind === "region") continue;
+    if (l.kind === "region" || l.addedInPlay) continue;
     const a = byHex.get(hexKey(l.hex)) ?? { hex: l.hex };
     byHex.set(hexKey(l.hex), { hex: l.hex, terrain: a.terrain ?? l.terrain, water: a.water ?? l.water });
   }
@@ -383,10 +391,10 @@ export function unrevealedAround(state: WorldMapState, h: Hex): string[] {
     .map(([slug]) => slug);
 }
 
-/** Slugs of concealed, not-yet-revealed locations on a hex — what searching it turns up. */
+/** Slugs of concealed, not-yet-revealed locations on a hex — what searching it turns up. A `concealed` place (a missive address) has to be heard of instead. */
 export function hiddenAt(state: WorldMapState, h: Hex): string[] {
   return Object.entries(state.locations)
-    .filter(([, l]) => !l.revealed && isConcealed(l) && hexEquals(l.hex, h))
+    .filter(([, l]) => !l.revealed && !l.concealed && isConcealed(l) && hexEquals(l.hex, h))
     .map(([slug]) => slug);
 }
 
