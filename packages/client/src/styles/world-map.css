@@ -178,8 +178,8 @@
   position: fixed;
   inset: 0;
   z-index: 0;
-  background: #eadcb8; /* the parchment runs on past the drawn town */
+  background: #b4bf9f; /* the green-grey ground runs on past the drawn town */
 }
-.town-map-dock { flex-direction: row; align-items: center; justify-content: space-between; }
-.town-map-title { display: flex; flex-direction: column; min-width: 0; }
-.town-map-name { font-family: 'Cinzel', serif; font-size: 1.1rem; color: var(--text); }
+/* The dungeon's room-name banner, inked for parchment. */
+.town-map-banner { display: flex; flex-direction: column; color: #4a3a28; }
+.town-map-tier { font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }

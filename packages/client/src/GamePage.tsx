@@ -980,7 +980,15 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
 
   return (
     <>
-      {!showBattleMap && townState.town && <TownMapCanvas town={townState.town} hub={townState.hub} myTrack={myTrack} />}
+      {!showBattleMap && townState.town && (
+        <TownMapCanvas
+          town={townState.town}
+          hub={townState.hub}
+          myTrack={myTrack}
+          party={[...new Set([character.name, ...mapAllyNames])].filter(n => !partyGroups || trackOf(partyGroups, n) === myTrack)}
+          tokenUrls={tokenUrls}
+        />
+      )}
       {!showBattleMap && !townState.town && worldMap && worldMapInfo && (
         <WorldMapCanvas
           map={worldMap}

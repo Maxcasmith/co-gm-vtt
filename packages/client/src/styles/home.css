@@ -326,6 +326,7 @@
 
 .game-card-link {
   display: flex;
+  flex: 1;
   flex-direction: column;
   width: 100%;
   text-decoration: none;
@@ -358,16 +359,10 @@
 
 .game-card-body {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
   padding: 16px 18px 18px;
-}
-
-.game-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
 }
 
 .game-name {
@@ -390,8 +385,16 @@
   margin: 0;
 }
 
+/* Pinned to the bottom, so names line up across a row of tiles. */
 .game-card-tags {
-  margin-top: 2px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.game-card .status-dot {
+  position: absolute;
+  top: 10px;
+  left: 10px;
 }
 
 /* ── modal ── */

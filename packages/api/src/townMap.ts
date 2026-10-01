@@ -7,8 +7,8 @@
 // in play move into empty buildings instead of reshaping the town. Pure and seeded — the caller
 // saves the result whole (see townMapFor) so it never changes under the players.
 import type { PlayerTownMap, TownBuilding, TownGate, TownMap, TownPoint, TownTier, WaterHint, WorldMapState } from 'shared';
-import { TOWN_LANE_HALF as LANE_HALF, TOWN_STREET_HALF as STREET_HALF, hexKey, hexNeighbours, hexToPixel, isVisibleLocation, seededRandom, type Hex } from 'shared';
-import { compassHeading } from './worldMap.ts';
+import { TOWN_LANE_HALF as LANE_HALF, TOWN_STREET_HALF as STREET_HALF, hexKey, hexNeighbours, hexToPixel, isVisibleLocation, pointInPolygon, seededRandom, segmentDistance, type Hex } from 'shared';
+import { compassHeading, terrainFor } from './worldMap.ts';
 
 export interface TownInput {
   slug: string;
@@ -56,21 +56,6 @@ function rectsOverlap(a: Rect, b: Rect): boolean {
 /** A street segment as a rectangle `half` wide either side. */
 const segmentRect = (p: TownPoint, q: TownPoint, half: number): Rect =>
   ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, w: dist(p, q) + half, h: half * 2, a: Math.atan2(q.y - p.y, q.x - p.x) });
-
-export function pointInPolygon(p: TownPoint, poly: TownPoint[]): boolean {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i]!, b = poly[j]!;
-    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
-}
-
-function segmentDistance(p: TownPoint, a: TownPoint, b: TownPoint): number {
-  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
-  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
-}
 
 /** Whether segments pq and rs properly cross (touching at an end doesn't count). */
 export function segmentsCross(p: TownPoint, q: TownPoint, r: TownPoint, s: TownPoint): boolean {
@@ -400,8 +385,12 @@ export function townTier(map: WorldMapState, settlement: string, md: string | nu
 export function playerTownMap(town: TownMap, map: WorldMapState): PlayerTownMap {
   const { seed: _seed, hubs: _hubs, ...rest } = town;
   const lit = (slug?: string) => !!slug && !!map.locations[slug] && isVisibleLocation(map.locations[slug]!);
+  const hex = map.locations[town.slug]?.hex;
+  // A settlement's hex is a terrain anchor, so always land — the fallback only satisfies the type.
+  const at = hex ? terrainFor(map)(hex) : 'plains';
   return {
     ...rest,
+    terrain: at === 'water' || at === 'road' ? 'plains' : at,
     buildings: town.buildings.map(({ place, ...b }) => (lit(place) ? { ...b, place: place! } : b)),
     names: Object.fromEntries(town.buildings.filter(b => lit(b.place)).map(b => [b.place!, map.locations[b.place!]!.name])),
   };

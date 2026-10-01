@@ -238,8 +238,9 @@ export async function copyAdventureToCampaign(adventureSlug: string, campaignSlu
 
   const worldMetaKey = path.join(dstDir, 'world.json');
   // A generated-alongside template carries its source game's generation state: the world is
-  // finished by now, so no seal, and the copy is its own game, not the template's source.
-  const { seal: _seal, savedAdventure: _saved, worldGenSeen: _seen, ...original } = JSON.parse((await textStore.get(worldMetaKey))!) as WorldMeta;
+  // finished by now, so no seal and not generating (its world.json was mirrored at creation), and
+  // the copy is its own game, not the template's source.
+  const { seal: _seal, savedAdventure: _saved, worldGenSeen: _seen, generating: _generating, ...original } = JSON.parse((await textStore.get(worldMetaKey))!) as WorldMeta;
   const worldMeta: WorldMeta = { ...original, id: randomUUID(), name: campaignName, campaignDir: campaignSlug };
   await textStore.put(worldMetaKey, JSON.stringify(worldMeta, null, 2));
 

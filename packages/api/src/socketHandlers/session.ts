@@ -5,15 +5,19 @@ import { randomUUID } from 'node:crypto';
 import { io, campaignRoom, activeSessions } from '../state.ts';
 import { runRecap, endSession, isFirstSession, announceGatesOpen } from '../session.ts';
 import { getStoryboardQueue } from '../dungeon/storyboard.ts';
+import { confirmSealNote } from '../worldGen.ts';
 import { logError } from '../logger.ts';
 import type { JoinContext } from './context.ts';
 
 export function registerSessionHandlers(ctx: JoinContext): void {
   const { socket } = ctx;
 
-  socket.on('session:start', ({ campaignId: cid }) => {
+  socket.on('session:start', async ({ campaignId: cid }) => {
     if (cid !== ctx.campaignId) return;
     if (activeSessions.has(cid)) return; // already running — keep its id
+    // Not playable until its generation gets that far (the lobby's Join is disabled too).
+    if ((await getWorldMeta(cid))?.generating) return;
+    if (activeSessions.has(cid)) return; // started while that was read
     const sessionId = randomUUID();
     activeSessions.set(cid, sessionId);
     console.log(`[session] ${cid} started session ${sessionId}`);
@@ -41,6 +45,8 @@ export function registerSessionHandlers(ctx: JoinContext): void {
     void (async () => {
       try {
         await ensureSessionQuests(cid);
+        // Before the DM's first word: the starting town's seal note is there and current.
+        await confirmSealNote(cid);
         const [quests, manifest] = await Promise.all([readQuests(cid, VISIBLE_QUEST_STATUSES), readManifest(cid)]);
         io.to(campaignRoom(cid)).emit('quest:update', { quests, act: manifest?.act ?? 1 });
 

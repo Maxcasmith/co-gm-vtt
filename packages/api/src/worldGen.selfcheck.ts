@@ -1,6 +1,7 @@
 // Runnable check for layered world generation — `tsx src/worldGen.selfcheck.ts` from packages/api.
 // Canned model replies (no real model): pass 1 founds the world, works out and stocks the sealed
-// starting town on a map of just that town; pass 1.5 lays out every region and builds the whole map
+// starting town on a map of just that town — a failure part-way leaves the game red until a rerun
+// carries on from that step, after undoing whatever a crashed step half-wrote; pass 1.5 lays out every region and builds the whole map
 // around the town's one gate, then opens the gates; passes 2 and 3 add lore and stock every other
 // town. A step that dies part-way is listed as a failure, a retry clears it, and a second run finishes.
 import assert from 'node:assert';
@@ -8,11 +9,11 @@ import { PERMANENT_GROUP_TRACKS, hexKey, hexNeighbours } from 'shared';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import {
   deleteCampaign, getWorldMeta, listEntitySlugs, listQuestIds, readCampaignFile, readEntity, readEntityQuestIds, readManifest, readWorldMap,
-  readWorldState, writeCampaignFile, writeWorldMeta,
+  readWorldState, readWorldStatus, readWorldVariables, updateWorldMap, updateWorldMeta, updateWorldVariables, writeCampaignFile, writeEntityPart, writeWorldMeta,
 } from './storage.ts';
 import { regionContext } from './session-processor/index.ts';
 import {
-  retryWorldGenStep, runBackgroundPasses, runPass1, worldBuildProgress, worldGenEvents, worldGenFailures, type WorldGenProviders, type WorldGenState,
+  confirmSealNote, retryWorldGenStep, runBackgroundPasses, worldBuildProgress, worldGenEvents, worldGenFailures, type WorldGenProviders, type WorldGenState,
 } from './worldGen.ts';
 import { townGates } from './townMap.ts';
 import { deleteSavedAdventure, isSavedAdventureBuilding, startSavedAdventure } from './adventures/storage.ts';
@@ -109,31 +110,77 @@ const adapter = (fail?: (prompt: string) => boolean): StoryProviderAdapter => {
 };
 const good: WorldGenProviders = { frame: adapter(), seed: adapter(), lore: adapter() };
 
+/** What /generate writes before handing a campaign to the background passes. */
+const create = (slug: string, id: string, extra: { savedAdventure?: string; testWorld?: boolean } = {}) => Promise.all([
+  writeWorldMeta(slug, { id, name: 'Testworld', campaignDir: slug, type: 'campaign', concept: { name: 'Test', description: 'A test.' }, generating: {}, ...extra }),
+  writeCampaignFile(slug, 'meta.json', JSON.stringify({ tags: ['fantasy'], concept: { name: 'Test', description: 'A test.' } })),
+]);
+const status = async (slug: string) => readWorldStatus(slug, (await getWorldMeta(slug))!);
+const stockingFails = (p: string) => p.includes('stocking one settlement');
+
 await deleteCampaign(SLUG);
 // Generated alongside, as /generate does for a campaign (storage/mirror.ts).
 const ADVENTURE = await startSavedAdventure('Testworld', 'campaign');
 try {
-  // ── Pass 1: three calls, the sealed starting town, a map of just that town ──
-  const progress: string[] = [];
+  await mirrorGeneration(SLUG, ADVENTURE, () => create(SLUG, 'seed-1', { savedAdventure: ADVENTURE }));
+  assert.strictEqual(await status(SLUG), 'pending', 'red from the start');
+
+  // ── Pass 1 fails at stocking the town: red, and the steps before it kept ──
   const started: string[] = [];
   let open = 0;
   const unsubscribe = subscribePlanning(SLUG, e => {
     if (e.type === 'start') { started.push(e.stream.label); open++; }
     if (e.type === 'end') open--;
   });
-  const { worldName, seal } = await mirrorGeneration(SLUG, ADVENTURE, () =>
-    runPass1(SLUG, { tags: ['fantasy'], conceptName: 'Test', conceptDescription: 'A test.', worldId: 'seed-1' }, good, m => progress.push(m)));
+  await runBackgroundPasses(SLUG, { ...good, seed: adapter(stockingFails) });
+  assert.strictEqual(await status(SLUG), 'failed', 'red, failed');
+  assert.strictEqual((await getWorldMeta(SLUG))!.generating?.error, 'model down');
+  assert.deepStrictEqual(started.slice(0, 3), ['The world and the starting town', 'Millbrook: design and secrets', 'Stocking Millbrook'], 'pass 1 is three streamed calls');
+  assert.ok((await getWorldMeta(SLUG))!.genre, 'the genre classified in pass 1');
+
+  // A crash part-way through the stocking step: it had made an NPC, and a place on the map.
+  await writeEntityPart(SLUG, 'npc', 'ghost', 'profile', '# Ghost\n');
+  await updateWorldMap(SLUG, m => { m.locations['ghost-inn'] = { name: 'Ghost Inn', hex: m.locations['millbrook']!.hex, kind: 'site', parent: 'millbrook', known: false, revealed: false, aliases: [] }; });
+  await writeCampaignFile(SLUG, 'genjournal/seedSettlement.millbrook.json', JSON.stringify({ text: [`campaigns/${SLUG}/entities/npc/ghost/profile.md`], media: [] }));
+  // Play while red: a character made in the lobby is never touched.
+  await writeEntityPart(SLUG, 'npc', 'played', 'profile', '# Played\n');
+
+  // ── The retry carries on from stocking: the seed and the town's lore aren't asked again ──
+  const seeds = prompts.filter(p => p.includes('founding a sandbox world')).length;
+  // The frame fails, so pass 1.5 stops short of the map and the gates stay shut.
+  await runBackgroundPasses(SLUG, { ...good, frame: adapter(p => p.includes('laying out the skeleton')) });
   unsubscribe();
-  assert.strictEqual(worldName, 'Testworld');
-  assert.strictEqual(seal, 'The reeve has shut the gates to catch a thief.');
-  assert.deepStrictEqual(started, ['The world and the starting town', 'Millbrook: design and secrets', 'Stocking Millbrook'], 'pass 1 is three streamed calls');
   assert.strictEqual(open, 0, 'every stream ended');
-  assert.ok(prompts.filter(p => p.includes('The town is sealed: The reeve')).length === 2, 'the town\'s lore and stocking both keep their quests inside the walls');
-  // What the generate route writes after pass 1.
-  await mirrorGeneration(SLUG, ADVENTURE, () =>
-    writeWorldMeta(SLUG, { id: 'seed-1', name: worldName, campaignDir: SLUG, type: 'campaign', seal: { reason: seal, asked: true }, savedAdventure: ADVENTURE }));
+  assert.strictEqual(prompts.filter(p => p.includes('founding a sandbox world')).length, seeds, 'the seed isn\'t redone');
+  assert.ok(prompts.filter(p => p.includes('The town is sealed: The reeve')).length === 2, 'the town\'s lore (once) and stocking both keep their quests inside the walls');
+  const npcs = await listEntitySlugs(SLUG, 'npc');
+  assert.ok(!npcs.includes('ghost') && npcs.includes('played'), `the crashed step's NPC is gone, play's stays: ${npcs}`);
+  assert.ok(!(await readWorldMap(SLUG))!.locations['ghost-inn'], 'and its map place');
+  assert.deepStrictEqual(await getTextStore().list(`campaigns/${SLUG}/genjournal`), [], 'no journals left');
+  assert.strictEqual(await status(SLUG), 'building', 'playable: yellow');
+  const seal = 'The reeve has shut the gates to catch a thief.';
+  assert.deepStrictEqual((await getWorldMeta(SLUG))!.seal, { reason: seal, asked: false }, 'the town is sealed');
+  await updateWorldMeta(SLUG, m => { m.seal!.asked = true; }); // the party tries to leave
   const savedFile = (file: string) => getTextStore().get(`${SAVED_ADVENTURES_DIR}/${ADVENTURE}/${file}`);
   assert.ok((await savedFile('worldgen.json')) && (await savedFile('manifest.json')), 'pass 1 lands in the saved adventure too');
+  const sealNote = () => readEntity(SLUG, 'location', 'millbrook', ['seal']);
+  assert.ok((await sealNote())?.startsWith(`## The town is sealed\n${seal}`), 'the town\'s own seal part tells the DM why');
+  assert.strictEqual((await readWorldVariables(SLUG)).sealNoteConfirmed, true, 'read back and confirmed');
+  // Once confirmed, the check is skipped: a note lost after that isn't looked for.
+  const sealPath = `campaigns/${SLUG}/entities/location/millbrook/seal.md`;
+  await getTextStore().delete(sealPath);
+  await confirmSealNote(SLUG);
+  assert.strictEqual(await sealNote(), null, 'confirmed — skipped');
+  // Unconfirmed (a write that never landed), session start puts it back.
+  await updateWorldVariables(SLUG, v => { delete v.sealNoteConfirmed; });
+  await confirmSealNote(SLUG);
+  assert.ok((await sealNote())?.startsWith('## The town is sealed'), 'unconfirmed — rewritten');
+  assert.strictEqual((await readWorldVariables(SLUG)).sealNoteConfirmed, true, 'and confirmed');
+  // A whole-file world.json write (the session-start worldGenSeen) can't touch it.
+  await writeWorldMeta(SLUG, (await getWorldMeta(SLUG))!);
+  assert.strictEqual((await readWorldVariables(SLUG)).sealNoteConfirmed, true, 'kept apart from world.json');
+  assert.ok(await savedFile('entities/location/millbrook/profile.md'), 'the town is in the saved adventure');
+  assert.strictEqual(await savedFile('entities/location/millbrook/seal.md'), null, 'the seal is play — never in the saved adventure');
 
   const firstMap = (await readWorldMap(SLUG))!;
   let st = JSON.parse((await readCampaignFile(SLUG, 'worldgen.json'))!) as WorldGenState;
@@ -165,6 +212,10 @@ try {
   assert.deepStrictEqual(st.pass15, { frame: true, regions: st.regions.map(r => r.slug), map: true }, 'pass 1.5 done');
   assert.strictEqual(gatesOpened, SLUG, 'the gates opened — announced, since the party tried to leave');
   assert.deepStrictEqual((await getWorldMeta(SLUG))!.seal, { reason: seal, asked: true, open: true }, 'the seal waits for the DM to announce it');
+  assert.ok((await sealNote())?.startsWith(`## The town's lock-in is lifted\nIt was: ${seal}`), 'the town\'s seal part now says it\'s lifted');
+  assert.strictEqual((await readWorldVariables(SLUG)).sealNoteConfirmed, true, 'the lifted note confirmed too');
+  assert.strictEqual(await savedFile('entities/location/millbrook/seal.md'), null, 'still not in the saved adventure');
+  assert.strictEqual(await savedFile('worldVariables.json'), null, 'nor its flag');
 
   const map = (await readWorldMap(SLUG))!;
   const settlements = Object.entries(map.locations).filter(([, l]) => l.kind === 'settlement');
@@ -209,6 +260,7 @@ try {
   await runBackgroundPasses(SLUG, good);
   st = JSON.parse((await readCampaignFile(SLUG, 'worldgen.json'))!) as WorldGenState;
   assert.strictEqual(st.done, true, 'finished on the second run');
+  assert.strictEqual(await status(SLUG), 'ready', 'green');
   assert.deepStrictEqual(st.failures, [], 'nothing left failed');
   assert.strictEqual(await worldBuildProgress(SLUG), null, 'no progress once complete');
   assert.strictEqual(st.pass3.settlements.length, 20, 'every other settlement stocked');
@@ -221,7 +273,7 @@ try {
   assert.strictEqual(JSON.parse((await savedFile('worldgen.json'))!).done, true);
 
   // A worldgen.json from before pass 1.5 reads as having it done (its map is already whole).
-  const { pass15: _p, failures: _f, ...legacy } = st;
+  const { pass1: _p1, pass15: _p, failures: _f, ...legacy } = st;
   await writeCampaignFile(SLUG, 'worldgen.json', JSON.stringify(legacy));
   assert.strictEqual(await worldBuildProgress(SLUG), null, 'a legacy finished world stays finished');
 
@@ -237,7 +289,7 @@ try {
   await deleteCampaign(TEST);
   try {
     const from = prompts.length;
-    await runPass1(TEST, { tags: ['fantasy'], conceptName: 'Test', conceptDescription: 'A test.', worldId: 'seed-2', test: true }, good, () => {});
+    await create(TEST, 'seed-2', { testWorld: true });
     await runBackgroundPasses(TEST, good);
     const asked = prompts.slice(from);
     const of = (marker: string) => asked.filter(p => p.includes(marker));

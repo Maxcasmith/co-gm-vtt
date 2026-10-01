@@ -6,5 +6,7 @@
   border-radius: 50%;
 }
 
+.status-dot[data-status='pending'],
+.status-dot[data-status='failed'] { background: #d9534f; box-shadow: 0 0 6px rgba(217, 83, 79, 0.6); }
 .status-dot[data-status='building'] { background: #e0b43c; box-shadow: 0 0 6px rgba(224, 180, 60, 0.6); }
 .status-dot[data-status='ready'] { background: #4caf6a; box-shadow: 0 0 6px rgba(76, 175, 106, 0.6); }

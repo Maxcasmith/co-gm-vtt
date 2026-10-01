@@ -1,21 +1,30 @@
 import type { PlayerTownMap, TownPoint } from 'shared';
 import { TOWN_LANE_HALF as LANE_HALF, TOWN_STREET_HALF as STREET_HALF, seededRandom } from 'shared';
+import { drawToken } from '../canvas/drawToken.ts';
 import { toScreen, type Camera } from '../worldMap/useMapCamera.ts';
+import { TOWN_PALETTES } from './palette.ts';
 
-// Parchment-and-ink town map. World units are the layout's metres (api townMap.ts); streets are
-// inked at the same half-widths the layout kept buildings clear of.
+// Hand-inked town map in the style of a printed adventure map: a mottled wash, sandy streets,
+// hip-roofed houses with heavy outlines and chimneys, the town's named places in terracotta.
+// Colours come from the land of the town's hex (palette.ts). World units are the layout's metres
+// (api townMap.ts); streets are drawn at the same half-widths the layout kept buildings clear of.
 
 export const MIN_ZOOM = 0.4;
-export const MAX_ZOOM = 6;
+export const MAX_ZOOM = 30;
 
-const PAPER = '#eadcb8';
-const PAPER_DARK = '#d9c79c';
-const INK = '#4a3a28';
-const ROAD = '#f1e6c8';
-const WATER = '#a9bdb4';
-const ROOF = '#c4ab7c';
-const PLACE_ROOF = '#a8553a';
-const LABEL_FONT = "italic 600 14px 'Crimson Pro', Georgia, serif";
+const INK = '#2b2520';
+const WALL_STONE = '#a7a596';
+const PLACE_ROOF = '#b06a45';
+/** Light falls from the top left: a roof facet facing it is lit, one facing away is shaded. */
+const LIGHT = { x: -0.6, y: -0.8 };
+/** Detail by zoom (pixels per metre): below ROOF_SHADING_Z a roof is a flat outlined block; board
+ * lines on the slopes only from ROOF_BOARDS_Z; shadows and street spill only from SOFT_DETAIL_Z. */
+const ROOF_SHADING_Z = 2;
+const ROOF_BOARDS_Z = 8;
+/** House shadows and the sandy spill either side of a street. */
+const SOFT_DETAIL_Z = 3;
+const LABEL_HALO = '#e9ead3';
+const LABEL_FONT = "italic 600 18px 'Crimson Pro', Georgia, serif";
 const GATE_FONT = "11px 'Cinzel', serif";
 
 /** Zoom that fits the whole town in a `w`×`h` canvas. */
@@ -55,16 +64,81 @@ const roadOut = (g: TownPoint): TownPoint[] => {
   return [g, { x: g.x + Math.cos(a) * 400, y: g.y + Math.sin(a) * 400 }];
 };
 
-/** Paper blotches around the town — seeded by name, so they never shimmer between redraws. */
-const blotchCache = new Map<string, Array<{ x: number; y: number; r: number }>>();
-function blotches(town: PlayerTownMap) {
-  let list = blotchCache.get(town.slug);
-  if (!list) {
-    const rand = seededRandom(`paper:${town.slug}`);
-    list = Array.from({ length: 160 }, () => ({ x: (rand() - 0.5) * town.radius * 5, y: (rand() - 0.5) * town.radius * 5, r: 10 + rand() * 60 }));
-    blotchCache.set(town.slug, list);
+interface Decor {
+  blotches: Array<{ x: number; y: number; r: number; light: boolean }>;
+  /** Per building, by index: roof colour, and a chimney's spot on the roof (or none). */
+  roofs: Array<{ colour: string; chimney: TownPoint | null }>;
+}
+
+/** Everything decorative, seeded by the town — worked out once, so it never shimmers between redraws. */
+const decorCache = new Map<string, Decor>();
+function decor(town: PlayerTownMap): Decor {
+  const hit = decorCache.get(town.slug);
+  if (hit) return hit;
+  const rand = seededRandom(`paper:${town.slug}`);
+  const R = town.radius;
+  const spread = () => ({ x: (rand() - 0.5) * R * 5, y: (rand() - 0.5) * R * 5 });
+  const blotches = Array.from({ length: 200 }, () => ({ ...spread(), r: 10 + rand() * 60, light: rand() < 0.5 }));
+
+  const pal = TOWN_PALETTES[town.terrain];
+  const roofs = town.buildings.map(b => ({
+    colour: pal.roofs[Math.floor(rand() * pal.roofs.length)]!,
+    chimney: rand() < 0.6 ? { x: (rand() - 0.5) * b.w * 0.6, y: (rand() - 0.5) * b.h * 0.6 } : null,
+  }));
+  const out = { blotches, roofs };
+  decorCache.set(town.slug, out);
+  return out;
+}
+
+/** A hip roof on a `w`×`h` building already translated and rotated (by `angle`) into place: four
+ * facets shaded by the light, the ridge and hips inked, board lines along the slopes up close. */
+function hipRoof(ctx: CanvasRenderingContext2D, w: number, h: number, angle: number, colour: string, z: number): void {
+  ctx.save();
+  // Work with the long side along x.
+  if (h > w) { ctx.rotate(Math.PI / 2); angle += Math.PI / 2; [w, h] = [h, w]; }
+  const hw = w / 2, hh = h / 2, ridge = hw - hh;
+  ctx.fillStyle = colour;
+  ctx.fillRect(-hw, -hh, w, h);
+  ctx.strokeStyle = INK;
+  if (z < ROOF_SHADING_Z) {
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(-hw, -hh, w, h);
+    ctx.restore();
+    return;
   }
-  return list;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const facets: Array<[number[][], TownPoint]> = [
+    [[[-hw, -hh], [hw, -hh], [ridge, 0], [-ridge, 0]], { x: 0, y: -1 }],
+    [[[-hw, hh], [hw, hh], [ridge, 0], [-ridge, 0]], { x: 0, y: 1 }],
+    [[[-hw, -hh], [-ridge, 0], [-hw, hh]], { x: -1, y: 0 }],
+    [[[hw, -hh], [ridge, 0], [hw, hh]], { x: 1, y: 0 }],
+  ];
+  for (const [pts, n] of facets) {
+    const lit = (n.x * cos - n.y * sin) * LIGHT.x + (n.x * sin + n.y * cos) * LIGHT.y;
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x!, y!) : ctx.moveTo(x!, y!)));
+    ctx.closePath();
+    ctx.fillStyle = lit > 0 ? `rgba(255, 255, 255, ${0.2 * lit})` : `rgba(0, 0, 0, ${-0.25 * lit})`;
+    ctx.fill();
+  }
+  if (z >= ROOF_BOARDS_Z) {
+    // Boards along each long slope: at d from the ridge a slope runs ±(ridge + d).
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = 0.12;
+    ctx.beginPath();
+    for (let d = 0.8; d < hh - 0.3; d += 0.8) for (const s of [-1, 1]) { ctx.moveTo(-ridge - d, s * d); ctx.lineTo(ridge + d, s * d); }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.lineWidth = 0.3;
+  ctx.beginPath();
+  ctx.moveTo(-hw, -hh); ctx.lineTo(-ridge, 0); ctx.lineTo(-hw, hh);
+  ctx.moveTo(hw, -hh); ctx.lineTo(ridge, 0); ctx.lineTo(hw, hh);
+  ctx.moveTo(-ridge, 0); ctx.lineTo(ridge, 0);
+  ctx.stroke();
+  ctx.lineWidth = 0.7;
+  ctx.strokeRect(-hw, -hh, w, h);
+  ctx.restore();
 }
 
 export interface DrawTownInput {
@@ -74,110 +148,195 @@ export interface DrawTownInput {
   dpr: number;
   cam: Camera;
   town: PlayerTownMap;
-  /** The building the group is at, and its track colour. */
+  /** The building the group is at (its label goes first). */
   hub: string | null;
+  /** Where the group's tokens stand — mid-walk while moving between places. */
+  partyAt: TownPoint | null;
+  /** One token per group member, in the track colour (portrait when loaded). */
+  tokens: Array<{ name: string; img?: HTMLImageElement }>;
   partyColour: string;
 }
 
-export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, partyColour }: DrawTownInput): void {
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = PAPER;
-  ctx.fillRect(0, 0, width, height);
+interface View { x0: number; x1: number; y0: number; y1: number }
 
-  // World space from here: 1 unit = 1 metre.
-  const z = cam.zoom;
-  ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (width / 2 - cam.x * z), dpr * (height / 2 - cam.y * z));
+/** The ground, water, streets, houses and wall, in world space on a ctx already transformed
+ * there — only what falls inside `view`. */
+function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: Decor, z: number, view: View): void {
+  const pal = TOWN_PALETTES[town.terrain];
+  const seen = (p: TownPoint, r: number) => p.x + r > view.x0 && p.x - r < view.x1 && p.y + r > view.y0 && p.y - r < view.y1;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-
-  ctx.fillStyle = PAPER_DARK;
-  ctx.globalAlpha = 0.25;
-  for (const b of blotches(town)) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); }
+  // Ground: mottled wash, then a trodden sandy heart.
+  ctx.globalAlpha = 0.3;
+  for (const light of [true, false]) {
+    ctx.beginPath();
+    for (const b of art.blotches) if (b.light === light && seen(b, b.r)) { ctx.moveTo(b.x + b.r, b.y); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); }
+    ctx.fillStyle = light ? pal.groundLight : pal.groundDark;
+    ctx.fill();
+  }
   ctx.globalAlpha = 1;
+  const heart = ctx.createRadialGradient(0, 0, 0, 0, 0, town.radius);
+  heart.addColorStop(0, `${pal.sand}8c`); // ~55% alpha
+  heart.addColorStop(1, `${pal.sand}00`);
+  ctx.fillStyle = heart;
+  ctx.fillRect(-town.radius, -town.radius, town.radius * 2, town.radius * 2);
 
   // Water: wash, then an inked shore with a fainter echo line inside it.
   for (const poly of town.water) {
     tracePath(ctx, poly, true);
-    ctx.fillStyle = WATER;
+    ctx.fillStyle = pal.water;
     ctx.fill();
     ctx.save();
     ctx.clip();
     ctx.strokeStyle = INK;
-    ctx.globalAlpha = 0.25;
+    ctx.globalAlpha = 0.2;
     ctx.lineWidth = 10;
     ctx.stroke();
     ctx.restore();
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1;
     ctx.stroke();
   }
 
-  // Streets: an inked kerb (wide dark stroke) under the road surface.
+  // Streets: a soft sandy spill (up close), then the road surface.
   const lines: Array<[TownPoint[], number]> = [
     ...town.gates.map(g => [roadOut(g), STREET_HALF] as [TownPoint[], number]),
     ...town.streets.map(l => [l, STREET_HALF] as [TownPoint[], number]),
     ...town.lanes.map(l => [l, LANE_HALF] as [TownPoint[], number]),
   ];
-  ctx.strokeStyle = INK;
-  for (const [l, half] of lines) { ctx.lineWidth = half * 2 + 1.2; tracePath(ctx, l, false); ctx.stroke(); }
-  ctx.strokeStyle = ROAD;
-  for (const [l, half] of lines) { ctx.lineWidth = half * 2; tracePath(ctx, l, false); ctx.stroke(); }
+  // One path per width, of just the on-screen segments.
+  const onScreen = (half: number) => {
+    ctx.beginPath();
+    for (const [l, h] of lines) if (h === half) for (let k = 1; k < l.length; k++) {
+      const a = l[k - 1]!, b = l[k]!, m = half + 4;
+      if (Math.max(a.x, b.x) + m < view.x0 || Math.min(a.x, b.x) - m > view.x1 || Math.max(a.y, b.y) + m < view.y0 || Math.min(a.y, b.y) - m > view.y1) continue;
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+  };
+  const pass = (extra: number) => { for (const half of [STREET_HALF, LANE_HALF]) { onScreen(half); ctx.lineWidth = half * 2 + extra; ctx.stroke(); } };
+  ctx.strokeStyle = pal.sand;
+  if (z >= SOFT_DETAIL_Z) {
+    ctx.globalAlpha = 0.5;
+    pass(7);
+    ctx.globalAlpha = 1;
+  }
+  pass(0);
 
-  // Buildings: a hatched shadow down-right, then the roof. Named places in red.
-  for (const b of town.buildings) {
+  // Buildings: a soft shadow down-right (up close), the roof, a chimney. Named places in terracotta.
+  town.buildings.forEach((b, i) => {
+    if (!seen(b, Math.max(b.w, b.h))) return;
+    const look = art.roofs[i]!;
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.rotate(b.a);
-    ctx.fillStyle = 'rgba(74, 58, 40, 0.35)';
-    ctx.fillRect(-b.w / 2 + 1, -b.h / 2 + 1, b.w, b.h);
-    ctx.fillStyle = b.place ? PLACE_ROOF : ROOF;
-    ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 0.8;
-    ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
-    // Ridge line, when zoomed in far enough to see it.
-    if (z > 1.4) {
-      ctx.beginPath();
-      if (b.w >= b.h) { ctx.moveTo(-b.w / 2, 0); ctx.lineTo(b.w / 2, 0); } else { ctx.moveTo(0, -b.h / 2); ctx.lineTo(0, b.h / 2); }
-      ctx.lineWidth = 0.5;
-      ctx.stroke();
+    if (z >= SOFT_DETAIL_Z) {
+      ctx.fillStyle = 'rgba(25, 30, 20, 0.4)';
+      ctx.fillRect(-b.w / 2 + 1.2, -b.h / 2 + 1.2, b.w, b.h);
+    }
+    hipRoof(ctx, b.w, b.h, b.a, b.place ? PLACE_ROOF : look.colour, z);
+    if (look.chimney && z >= ROOF_SHADING_Z) {
+      const c = look.chimney;
+      ctx.fillStyle = '#d7d0bf';
+      ctx.fillRect(c.x - 0.6, c.y - 0.6, 1.2, 1.2);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 0.35;
+      ctx.strokeRect(c.x - 0.6, c.y - 0.6, 1.2, 1.2);
     }
     ctx.restore();
-  }
+  });
 
   // Wall, with a tower every few bends (and at each end on the shore) and a gatehouse wherever a
   // street goes through.
   if (town.walls?.length) {
     ctx.strokeStyle = INK;
-    ctx.fillStyle = PAPER_DARK;
+    ctx.fillStyle = WALL_STONE;
     for (const run of town.walls) {
       tracePath(ctx, run, false);
       ctx.lineWidth = 4;
       ctx.stroke();
+      ctx.strokeStyle = WALL_STONE;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.strokeStyle = INK;
       for (const [i, p] of run.entries()) {
         if (i % 3 && i !== run.length - 1) continue;
         ctx.beginPath();
         ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1;
         ctx.stroke();
       }
     }
     for (const p of wallCrossings(town.walls, [...town.gates.map(roadOut), ...town.streets])) {
       ctx.fillRect(p.x - 7, p.y - 7, 14, 14);
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.2;
       ctx.strokeRect(p.x - 7, p.y - 7, 14, 14);
     }
   }
+}
+
+/** Largest side of the cached town picture, in pixels. */
+const LAYER_PX = 4096;
+
+/** The whole town painted once into an offscreen canvas, `scale` pixels per metre, `half` metres
+ * either side of the centre — wide enough for the roads out. One town at a time.
+ * ponytail: one fixed resolution; past it the live paint takes over, add a second, sharper
+ * picture if zoomed-in panning on big cities is still slow. */
+let layerCache: { slug: string; canvas: HTMLCanvasElement; scale: number; half: number } | null = null;
+function staticLayer(town: PlayerTownMap, art: Decor) {
+  if (layerCache?.slug === town.slug) return layerCache;
+  const half = Math.max(town.radius * 2.5, town.radius + 420);
+  const scale = LAYER_PX / (half * 2);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = LAYER_PX;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = TOWN_PALETTES[town.terrain].ground;
+  ctx.fillRect(0, 0, LAYER_PX, LAYER_PX);
+  ctx.setTransform(scale, 0, 0, scale, LAYER_PX / 2, LAYER_PX / 2);
+  // Painted as if zoomed right out: no roof detail, so none shows while the picture's in use.
+  paintStatic(ctx, town, art, 0, { x0: -half, x1: half, y0: -half, y1: half });
+  layerCache = { slug: town.slug, canvas, scale, half };
+  return layerCache;
+}
+
+export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, partyAt, tokens, partyColour }: DrawTownInput): void {
+  const art = decor(town);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = TOWN_PALETTES[town.terrain].ground;
+  ctx.fillRect(0, 0, width, height);
+
+  // World space from here: 1 unit = 1 metre.
+  const z = cam.zoom;
+  ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (width / 2 - cam.x * z), dpr * (height / 2 - cam.y * z));
+  const x0 = cam.x - width / 2 / z, x1 = cam.x + width / 2 / z, y0 = cam.y - height / 2 / z, y1 = cam.y + height / 2 / z;
+
+  // Everything that never moves: one detail-free picture of the whole town while zoomed out (and
+  // it's still sharp), painted live — just what's on screen, with roof detail — when zoomed in.
+  const layer = staticLayer(town, art);
+  if (layer && z < ROOF_SHADING_Z && z * dpr <= layer.scale) {
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(layer.canvas, -layer.half, -layer.half, layer.half * 2, layer.half * 2);
+  } else paintStatic(ctx, town, art, z, { x0, x1, y0, y1 });
+
 
   // Screen space from here: labels stay a readable size at any zoom.
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // Darkened edges, like an old print.
+  const vignette = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.hypot(width, height) / 2);
+  vignette.addColorStop(0, 'rgba(40, 50, 35, 0)');
+  vignette.addColorStop(1, 'rgba(40, 50, 35, 0.35)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, width, height);
+
   const label = (text: string, p: TownPoint, font: string, dy: number) => {
     ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.lineWidth = 4;
-    ctx.strokeStyle = PAPER;
+    ctx.strokeStyle = LABEL_HALO;
     ctx.strokeText(text, p.x, p.y + dy);
     ctx.fillStyle = INK;
     ctx.fillText(text, p.x, p.y + dy);
@@ -195,27 +354,26 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, partyColo
     const text = town.names[b.place!] ?? '';
     const at = toScreen(cam, width, height, b);
     const half = ctx.measureText(text).width / 2, reach = Math.max(b.w, b.h) * z / 2;
-    const box = (dy: number) => ({ x0: at.x - half, x1: at.x + half, y0: at.y + dy - 16, y1: at.y + dy });
+    const box = (dy: number) => ({ x0: at.x - half, x1: at.x + half, y0: at.y + dy - 20, y1: at.y + dy });
     const free = (r: ReturnType<typeof box>) => !taken.some(t => r.x0 < t.x1 && t.x0 < r.x1 && r.y0 < t.y1 && t.y0 < r.y1);
-    const dy = [-reach - 4, reach + 18].find(d => free(box(d))) ?? -reach - 4;
+    const dy = [-reach - 4, reach + 22].find(d => free(box(d))) ?? -reach - 4;
     taken.push(box(dy));
     label(text, at, LABEL_FONT, dy);
   }
 
-  // The party: a ringed pin on its building.
-  const here = placeCentre(town, hub);
-  if (here) {
-    const at = toScreen(cam, width, height, here);
-    ctx.beginPath();
-    ctx.arc(at.x, at.y, 7, 0, Math.PI * 2);
-    ctx.fillStyle = partyColour;
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = PAPER;
-    ctx.stroke();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
+  // The party: each member's token, in a row centred on where the group stands.
+  if (partyAt) {
+    const at = toScreen(cam, width, height, partyAt);
+    const r = Math.min(22, Math.max(10, z * 2));
+    const gap = r * 1.6;
+    tokens.forEach((t, i) => {
+      const x = at.x + (i - (tokens.length - 1) / 2) * gap;
+      ctx.beginPath();
+      ctx.arc(x, at.y, r + 2, 0, Math.PI * 2);
+      ctx.fillStyle = partyColour;
+      ctx.fill();
+      drawToken(ctx, x, at.y, (t.name[0] ?? '?').toUpperCase(), t.name, partyColour, r, false, 1, t.img);
+    });
   }
 
   // Compass rose, top right.

@@ -11,9 +11,12 @@ function readBackend(envVar: string): StorageBackend {
   return value === 's3' ? value : 'local';
 }
 
-// Mirrored: inside a generation run, writes also land in its saved adventure (mirror.ts).
-const textStores: Record<StorageBackend, TextStore> = { local: mirrored(localTextStore), s3: mirrored(s3TextStore) };
-const mediaStores: Record<StorageBackend, MediaStore> = { local: mirrored(localMediaStore), s3: mirrored(s3MediaStore) };
+// Mirrored: inside a generation run, writes also land in its saved adventure, and inside a
+// generation step the files they create are journalled to the plain text store (mirror.ts).
+const rawTextStores: Record<StorageBackend, TextStore> = { local: localTextStore, s3: s3TextStore };
+const rawTextStore = () => rawTextStores[readBackend('STORAGE_TEXT_BACKEND')];
+const textStores: Record<StorageBackend, TextStore> = { local: mirrored(localTextStore, 'text', rawTextStore), s3: mirrored(s3TextStore, 'text', rawTextStore) };
+const mediaStores: Record<StorageBackend, MediaStore> = { local: mirrored(localMediaStore, 'media', rawTextStore), s3: mirrored(s3MediaStore, 'media', rawTextStore) };
 
 export function getTextStore(): TextStore {
   return textStores[readBackend('STORAGE_TEXT_BACKEND')];

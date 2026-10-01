@@ -266,6 +266,27 @@ export async function writeCampaignFile(slug: string, filename: string, content:
   await getTextStore().put(path.join(campaignDir(slug), filename), content);
 }
 
+/** worldVariables.json — play flags kept out of world.json, which some writers replace whole (a flag
+ * there can be lost to a stale copy). Play: never in the saved adventure. */
+export interface WorldVariables {
+  /** The starting town's `seal` part was read back and says what it should (worldGen.ts confirmSealNote). */
+  sealNoteConfirmed?: boolean;
+}
+
+export async function readWorldVariables(slug: string): Promise<WorldVariables> {
+  const raw = await readCampaignFile(slug, 'worldVariables.json');
+  return raw ? JSON.parse(raw) as WorldVariables : {};
+}
+
+/** Read-modify-write of worldVariables.json, one at a time per campaign. */
+export async function updateWorldVariables(slug: string, mutate: (vars: WorldVariables) => void): Promise<void> {
+  await outsideMirror(() => campaignWriteQueue(slug, 'worldVariables.json')(async () => {
+    const vars = await readWorldVariables(slug);
+    mutate(vars);
+    await writeCampaignFile(slug, 'worldVariables.json', JSON.stringify(vars, null, 2));
+  }));
+}
+
 /** Read-modify-write of a campaign file, one at a time per file — for files more than one writer
  * appends to (world.md: the background world passes and character lore sync). */
 export async function updateCampaignFile(slug: string, filename: string, mutate: (current: string | null) => string): Promise<void> {
@@ -306,14 +327,16 @@ export async function writeWorldMeta(slug: string, meta: WorldMeta): Promise<voi
 
 /** Read-modify-write world.json, one at a time per campaign (writers that don't go through here can
  * still race it — see serialized()). No-op when the campaign has no world.json. */
-export async function updateWorldMeta(slug: string, mutate: (meta: WorldMeta) => void): Promise<void> {
-  // world.json after creation is play (the seal, worldGenSeen) — never mirrored.
-  await outsideMirror(() => campaignWriteQueue(slug, 'world')(async () => {
+export async function updateWorldMeta(slug: string, mutate: (meta: WorldMeta) => void, generated = false): Promise<void> {
+  const write = () => campaignWriteQueue(slug, 'world')(async () => {
     const meta = await getWorldMeta(slug);
     if (!meta) return;
     mutate(meta);
     await writeWorldMeta(slug, meta);
-  }));
+  });
+  // world.json after creation is play (the seal, worldGenSeen, generating) — never mirrored, unless
+  // it's `generated` content its saved adventure needs too (a crawl's synopsis, the genre).
+  await (generated ? write() : outsideMirror(write));
 }
 
 export async function getHouseRules(slug: string): Promise<HouseRules> {
@@ -342,20 +365,25 @@ export async function listCampaigns(): Promise<Campaign[]> {
   return results.filter((r): r is Campaign => r !== null);
 }
 
-/** A generated campaign's world build: 'building' until worldgen.json is done, then 'ready' until a
- * session starts. Campaigns from before layered generation have no worldgen.json and count as ready. */
+/** A generated game's build (Campaign.worldStatus): red while it isn't playable yet, then for a
+ * campaign yellow until worldgen.json is done, then green until a session starts. Games from
+ * before background generation have no worldgen.json / crawlgen.json and count as ready. */
 export async function readWorldStatus(slug: string, meta: WorldMeta): Promise<Campaign['worldStatus']> {
-  if (meta.type !== 'campaign' || meta.worldGenSeen) return undefined;
+  if (meta.generating) return meta.generating.error ? 'failed' : 'pending';
+  if (meta.worldGenSeen) return undefined;
+  if (meta.type === 'dungeon-crawl') return (await readCampaignFile(slug, 'crawlgen.json')) ? 'ready' : undefined;
+  if (meta.type !== 'campaign') return undefined;
   const raw = await readCampaignFile(slug, 'worldgen.json');
   // ponytail: parses the whole worldgen.json (100KB+ on a big world) per list call; keep `done` in world.json if the 15s poll shows up.
   return raw && !(JSON.parse(raw) as { done?: boolean }).done ? 'building' : 'ready';
 }
 
-/** Why a campaign can't be deleted right now, or null. Its world is still building — and its saved
- * adventure with it (storage/mirror.ts) — so it stays until generation is done. */
+/** Why a campaign can't be deleted right now, or null. Its game is still generating — and its saved
+ * adventure with it (storage/mirror.ts) — so it stays until generation is done or has failed. */
 export async function campaignDeleteBlocker(slug: string): Promise<string | null> {
   const meta = await getWorldMeta(slug);
-  return meta && (await readWorldStatus(slug, meta)) === 'building'
+  const status = meta && await readWorldStatus(slug, meta);
+  return status === 'pending' || status === 'building'
     ? 'This world is still being generated — it can be deleted once it\'s finished.'
     : null;
 }
@@ -499,7 +527,9 @@ export async function getStoryboardTestRecord(): Promise<StoryboardTestRecord | 
 // readEntity joins the parts; a caller that only wants some of them names them.
 
 /** Known parts, in the order readEntity joins them. Any other .md part follows alphabetically. */
-export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes'] as const;
+/** `seal` — the starting town's alone: it's sealed, then that it isn't (worldGen.ts). Play, never
+ * mirrored into the saved adventure. */
+export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes', 'seal'] as const;
 export type EntityPart = typeof ENTITY_PARTS[number];
 
 const entityDir = (slug: string, type: string, entitySlug: string) => path.join(CAMPAIGNS_DIR, slug, 'entities', type, entitySlug);

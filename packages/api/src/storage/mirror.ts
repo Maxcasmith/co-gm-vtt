@@ -4,6 +4,7 @@
 // template while the game itself is being played. See CLAUDE-README "Saved adventures".
 import { AsyncLocalStorage } from 'node:async_hooks';
 import path from 'path';
+import type { TextStore } from './types.ts';
 
 export const SAVED_ADVENTURES_DIR = 'saved-adventures';
 
@@ -40,13 +41,45 @@ export function mirrorDir(): string | null {
   return run.getStore()?.to ?? null;
 }
 
-interface Writable<T> { put(key: string, content: T): Promise<void>; delete(key: string): Promise<void> }
+// ── Generation steps ─────────────────────────────────────────────────────────
+// Inside a step (storage/genSteps.ts), every file a write creates is noted in that step's journal
+// BEFORE it's written, so a crash at any point leaves a list of exactly what the unfinished step
+// made. Files the step only overwrote aren't noted: they were there before it, and its rerun writes
+// them again. Play never runs inside a step, so nothing players made is ever listed.
 
-/** `store` with put and delete mirrored inside a generation run. */
-export function mirrored<S extends Writable<T>, T>(store: S): S {
+export type StoreKind = 'text' | 'media';
+export interface StepJournal { text: string[]; media: string[] }
+interface StepRun { dir: string; journalKey: string; seen: Set<string>; created: StepJournal; written: Promise<void> }
+
+const stepRun = new AsyncLocalStorage<StepRun>();
+
+/** Runs `fn` as a generation step writing under campaign folder `dir`, journalled at `journalKey`. */
+export function inStep<T>(dir: string, journalKey: string, fn: () => Promise<T>): Promise<T> {
+  return stepRun.run({ dir, journalKey, seen: new Set(), created: { text: [], media: [] }, written: Promise.resolve() }, fn);
+}
+
+async function noteCreated(key: string, kind: StoreKind, exists: (key: string) => Promise<boolean>, journal: TextStore): Promise<void> {
+  const s = stepRun.getStore();
+  if (!s || s.seen.has(key) || key === s.journalKey) return;
+  const rel = path.relative(s.dir, key);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return;
+  s.seen.add(key);
+  if (await exists(key)) return;
+  s.created[kind].push(key);
+  // One journal write at a time per step; a write always carries everything noted so far.
+  s.written = s.written.then(() => journal.put(s.journalKey, JSON.stringify(s.created)));
+  await s.written;
+}
+
+interface Writable<T> { put(key: string, content: T): Promise<void>; delete(key: string): Promise<void>; exists(key: string): Promise<boolean> }
+
+/** `store` with put and delete mirrored inside a generation run, and new files journalled inside a
+ * generation step (to `journal` — the unmirrored text store). */
+export function mirrored<S extends Writable<T>, T>(store: S, kind: StoreKind, journal: () => TextStore): S {
   return {
     ...store,
     async put(key: string, content: T) {
+      await noteCreated(key, kind, k => store.exists(k), journal());
       await store.put(key, content);
       const to = mirrorKey(key);
       if (to) await store.put(to, content);

@@ -446,8 +446,10 @@ Requirements:
 /** "3–6", or "1" when the range is a single number — prompt sizes come from worldGen.ts's SIZES. */
 const span = ([lo, hi]: readonly [number, number]) => (lo === hi ? `${lo}` : `${lo}–${hi}`);
 
-/** The sealed starting town's rule: everything its first quests ask can be done without leaving. */
-const sealRule = (seal: string) => `- The town is sealed: ${seal} Nobody may leave for now, so every quest here must be completable inside the town — or in a cellar, crypt, sewer or ruin under or within it. No quest may send the party anywhere outside the walls.\n`;
+/** The sealed starting town's rule: everything its first quests ask can be done without leaving.
+ * The seal lifts on its own once pass 1.5 maps the world, but what this writes is kept for good — so
+ * the seal stays out of it, or the live DM keeps the gates shut from the lore after they open. */
+const sealRule = (seal: string) => `- The town is sealed: ${seal} Nobody may leave for now, so every quest here must be completable inside the town — or in a cellar, crypt, sewer or ruin under or within it. No quest may send the party anywhere outside the walls.\n- The seal is brief and lifts on its own within a day: it only limits where the quests go. Never write it into anything else — no description, background, design, scene or NPC treats the town as sealed, the roads as closed, or anyone as kept from leaving.\n`;
 
 /** Pass 1.5, one call per region: its settlements and wilderness sites, each with a brief the later
  * passes build on. */

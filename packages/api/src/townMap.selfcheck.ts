@@ -3,8 +3,8 @@
 // or a street, nothing stands in the water, every hub has a building, the same seed gives the same
 // town, and a new place takes an empty building (or a new one) without moving anything else.
 import assert from 'node:assert';
-import type { TownMap, TownPoint } from 'shared';
-import { claimBuilding, layoutTown, pointInPolygon, segmentsCross, type TownInput } from './townMap.ts';
+import { pointInPolygon, type TownMap, type TownPoint } from 'shared';
+import { claimBuilding, layoutTown, segmentsCross, type TownInput } from './townMap.ts';
 
 const KINDS = ['inn', 'tavern', 'temple', 'market', 'smithy', 'guildhall', 'barracks', 'docks', 'manor', 'shop', 'workshop', 'square', 'stables', 'shrine', 'warehouse', undefined];
 const input = (tier: TownInput['tier'], water: TownInput['water'], n: number, seed: string): TownInput => ({

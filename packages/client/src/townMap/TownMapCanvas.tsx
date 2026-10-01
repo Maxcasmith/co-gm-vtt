@@ -1,22 +1,32 @@
-import { useEffect, useRef } from 'react';
-import type { GroupColor, PlayerTownMap } from 'shared';
-import { Button } from '../components/Button/Button.tsx';
+import { useEffect, useRef, useState } from 'react';
+import type { GroupColor, PlayerTownMap, TownPoint } from 'shared';
 import { useMapCamera } from '../worldMap/useMapCamera.ts';
 import { MAX_ZOOM, MIN_ZOOM, drawTownMap, fitZoom, placeCentre } from './drawTownMap.ts';
+import { pathLength, pointAlong, streetPath } from './streetPath.ts';
 
 interface Props {
   town: PlayerTownMap;
   /** The place my group is at, if it's one of the town's. */
   hub: string | null;
   myTrack: GroupColor | undefined;
+  /** Names of everyone in my group — one token each. */
+  party: string[];
+  /** Character name → portrait URL. */
+  tokenUrls: Record<string, string>;
 }
 
 /** The town map — shown instead of the world map while my group is in a town. View only: the
- * Adventure Log moves the party around town. Drag to pan, wheel to zoom. */
-export default function TownMapCanvas({ town, hub, myTrack }: Props) {
+ * Adventure Log moves the party around town. Drag to pan, wheel or +/− to zoom. */
+export default function TownMapCanvas({ town, hub, myTrack, party, tokenUrls }: Props) {
   const probeRef = useRef<HTMLSpanElement>(null);
+  // `party` is a fresh array every GamePage render — key effects on its contents, not its identity.
+  const partyKey = party.join('|');
   const frameRef = useRef(0);
-  const { canvasRef, camRef, tick, size, moveTo, zoomBy, handlers } = useMapCamera({ minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM });
+  const { canvasRef, camRef, tick, size, moveTo, handlers } = useMapCamera({
+    // No further out than a little past the whole town — the canvas fills the window.
+    minZoom: Math.max(MIN_ZOOM, fitZoom(town, window.innerWidth, window.innerHeight) * 0.7),
+    maxZoom: MAX_ZOOM,
+  });
 
   /** Frame the whole town, centred on the party's building (or the town centre). */
   function frame() {
@@ -24,13 +34,49 @@ export default function TownMapCanvas({ town, hub, myTrack }: Props) {
     const at = placeCentre(town, hub) ?? { x: 0, y: 0 };
     moveTo({ x: at.x, y: at.y, zoom: Math.max(fitZoom(town, w, h), 1.2) });
   }
-  function centreOnParty() {
-    const at = placeCentre(town, hub);
-    if (at) moveTo({ x: at.x, y: at.y });
-  }
   // A new town frames itself; moving between its places keeps the view where it is.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(frame, [town.slug]);
+
+  // Portraits, keyed by character name; a redraw once each lands.
+  const imgsRef = useRef<Record<string, HTMLImageElement>>({});
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    for (const name of party) {
+      const url = tokenUrls[name];
+      if (!url || imgsRef.current[name]) continue;
+      const img = new Image();
+      img.onload = () => { imgsRef.current[name] = img; setStep(s => s + 1); };
+      img.src = url;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partyKey, tokenUrls]);
+
+  // Where the tokens stand: they walk the streets from the last place to the new one; a new town snaps.
+  const partyAtRef = useRef<TownPoint | null>(null);
+  const partySlugRef = useRef(town.slug);
+  useEffect(() => {
+    const to = placeCentre(town, hub);
+    const from = partyAtRef.current;
+    if (!to || !from || partySlugRef.current !== town.slug) {
+      partySlugRef.current = town.slug;
+      partyAtRef.current = to && { x: to.x, y: to.y };
+      setStep(s => s + 1);
+      return;
+    }
+    const path = streetPath(town, from, to), length = pathLength(path);
+    const ms = Math.min(4000, Math.max(800, length * 5));
+    const start = performance.now();
+    let raf = 0;
+    const walk = (now: number) => {
+      const t = Math.min(1, (now - start) / ms), e = t * t * (3 - 2 * t);
+      partyAtRef.current = pointAlong(path, length * e);
+      setStep(s => s + 1);
+      if (t < 1) raf = requestAnimationFrame(walk);
+    };
+    raf = requestAnimationFrame(walk);
+    return () => cancelAnimationFrame(raf);
+  }, [town, hub]);
 
   // Draw on the next frame whenever anything drawn changes — never in a loop.
   useEffect(() => {
@@ -43,11 +89,12 @@ export default function TownMapCanvas({ town, hub, myTrack }: Props) {
       const width = canvas.clientWidth, height = canvas.clientHeight;
       if (canvas.width !== Math.round(width * dpr)) { canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr); }
       const partyColour = probeRef.current ? getComputedStyle(probeRef.current).getPropertyValue('--track').trim() : '#3b82f6';
-      drawTownMap({ ctx, width, height, dpr, cam: camRef.current, town, hub, partyColour });
+      const tokens = party.map(name => ({ name, img: imgsRef.current[name] }));
+      drawTownMap({ ctx, width, height, dpr, cam: camRef.current, town, hub, partyAt: partyAtRef.current, tokens, partyColour });
     });
     return () => cancelAnimationFrame(frameRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [town, hub, tick]);
+  }, [town, hub, partyKey, tick, step]);
 
   return (
     <div className="town-map">
@@ -63,18 +110,9 @@ export default function TownMapCanvas({ town, hub, myTrack }: Props) {
       {/* Track colours live in CSS (party-groups.css) — read back here for the canvas. */}
       <span hidden data-color={myTrack ?? 'blue'} ref={probeRef} />
 
-      <div className="world-map-route town-map-dock">
-        <div className="town-map-title">
-          <span className="world-map-dock-label">{town.tier === 'town' ? 'Town' : town.tier === 'city' ? 'City' : 'Capital'}</span>
-          <span className="town-map-name">{town.name}</span>
-          {hub && town.names[hub] && <span className="world-map-route-meta">at {town.names[hub]}</span>}
-        </div>
-        <div className="world-map-view" role="group" aria-label="Map view">
-          <Button variant="ghost" color="secondary" size="sm" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.25)}>−</Button>
-          <Button variant="ghost" color="secondary" size="sm" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</Button>
-          <Button variant="ghost" color="secondary" size="sm" onClick={frame}>Whole town</Button>
-          {placeCentre(town, hub) && <Button variant="ghost" color="secondary" size="sm" onClick={centreOnParty}>Party</Button>}
-        </div>
+      <div className="room-name-banner town-map-banner">
+        <span className="town-map-tier">{town.tier === 'town' ? 'Town' : town.tier === 'city' ? 'City' : 'Capital'}</span>
+        {town.name}
       </div>
     </div>
   );

@@ -93,20 +93,18 @@ export default function HomePage() {
             {games.map(game => (
               <li key={game.id} className="game-card">
                 <a className="game-card-link" href={`/${game.id}/lobby`}>
+                  <StatusDot status={game.worldStatus} />
                   <div className={`game-card-cover game-card-cover--fallback ${coverGradientClass(game.id)}`}>
                     {game.name[0]?.toUpperCase()}
                   </div>
                   <div className="game-card-body">
-                    <div className="game-card-header">
-                      <span className="game-name"><StatusDot status={game.worldStatus} /> {game.name}{game.testWorld && <Badge>Test</Badge>}</span>
-                      <TypeBadge sourceType={game.type} />
-                    </div>
+                    <span className="game-name">{game.name}</span>
                     {game.synopsis && <p className="game-card-synopsis">{truncate(game.synopsis, 120)}</p>}
-                    {game.tags && game.tags.length > 0 && (
-                      <div className="create-badge-row game-card-tags">
-                        {game.tags.slice(0, 4).map(tag => <Badge key={tag}>{tag}</Badge>)}
-                      </div>
-                    )}
+                    <div className="create-badge-row game-card-tags">
+                      <TypeBadge sourceType={game.type} />
+                      {game.testWorld && <Badge>Test</Badge>}
+                      {game.tags?.slice(0, 4).map(tag => <Badge key={tag}>{tag}</Badge>)}
+                    </div>
                   </div>
                 </a>
               </li>

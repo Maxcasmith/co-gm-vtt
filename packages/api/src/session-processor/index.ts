@@ -321,7 +321,7 @@ export async function regionContext(campaignSlug: string, map: WorldMapState, he
     if (factionMd) lines.push(`### Region's faction\n${factionMd}`);
   }
   if (settlement && settlement !== currentLocation && settlement !== region) {
-    const md = await readEntity(campaignSlug, 'location', settlement, ['profile', 'background', 'current-state']);
+    const md = await readEntity(campaignSlug, 'location', settlement, ['profile', 'background', 'current-state', 'seal']);
     if (md) lines.push(`### Settlement — ${map.locations[settlement]!.name}\n${md}`);
   }
   return lines;
@@ -611,7 +611,9 @@ export function buildChatMessages(log: ChatPayload[]): ChatMessage[] {
 
 // Open-world narration only — anything inside a dungeon goes through
 // getDungeonNarrationResponse instead.
-export async function getDMResponse(campaignSlug: string, audience: ChatAudience): Promise<string> {
+/** `turnBack` — the reply before this one tried to take the party out of the sealed starting town
+ * and was thrown away (session.ts): this one must keep them inside. */
+export async function getDMResponse(campaignSlug: string, audience: ChatAudience, turnBack = false): Promise<string> {
   const [config, meta, log] = await Promise.all([
     getConfig(),
     getWorldMeta(campaignSlug),
@@ -619,12 +621,12 @@ export async function getDMResponse(campaignSlug: string, audience: ChatAudience
   ]);
 
   const [baseSummaries, elsewhere] = await Promise.all([buildEntitySummaries(campaignSlug, audience), describeOtherGroups(campaignSlug, audience)]);
-  // Pass 1.5 of world generation hasn't built the world outside yet (worldGen.ts) — the server drops
-  // any way out, so the DM has to hold the line in the story.
-  const sealed = meta?.seal && !meta.seal.open
-    ? `## The town is sealed\n${meta.seal.reason}\nNobody may leave the town yet. Refuse any attempt in the story — the guards at the gate, the order posted, whatever fits — and steer the party to what the town itself offers: its people, its quests, anything under or inside its walls. Never say when it will lift.`
+  // Whether the starting town is sealed rides in the town's own `seal` part (worldGen.ts), seen only
+  // while the party is in it. This is just the retry after a reply that tried to get out anyway.
+  const turnedBack = turnBack && meta?.seal && !meta.seal.open
+    ? `## Turned back\nThe party just tried to leave, but the town is sealed: ${meta.seal.reason}\nThey did not get out — they are still inside the town. Turn them back in the story, and emit no LEAVE or TRAVEL tag.`
     : '';
-  const entitySummaries = [baseSummaries, elsewhere, sealed].filter(Boolean).join('\n\n');
+  const entitySummaries = [baseSummaries, elsewhere, turnedBack].filter(Boolean).join('\n\n');
   const characterSummaries = await getCharacterSummaries(campaignSlug);
 
   const messages = buildChatMessages(log);

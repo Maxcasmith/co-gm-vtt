@@ -12,7 +12,7 @@ import { logError } from './logger.ts';
 import { io, campaignRoom, activeSessions, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, type Audience } from './state.ts';
 import { batchWindow } from './utils/batchWindow.ts';
 import { endCombat } from './combat/runtime/lifecycle.ts';
-import { applyEffects } from './effects.ts';
+import { applyEffects, triesToLeaveSealedTown } from './effects.ts';
 import { lockedDoorNear } from './dungeon/runtime.ts';
 import { dungeonEvents } from './dungeon/events.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, type ChatAudience } from './partyGroups.ts';
@@ -363,11 +363,21 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
         }
       }
 
-      const rawResponse = response.replace(/\[COMBAT END\]/g, '').trim();
+      let rawResponse = response.replace(/\[COMBAT END\]/g, '').trim();
       const config = await getConfig();
-      const processed = hasFeatureProvider(config, 'tagEffectProcessing')
-        ? await processVdmResponse(rawResponse, getFeatureProvider(config, 'tagEffectProcessing'))
+      const processResponse = async (text: string) => hasFeatureProvider(config, 'tagEffectProcessing')
+        ? await processVdmResponse(text, getFeatureProvider(config, 'tagEffectProcessing'))
         : { effects: [] as TagEffect[], speakingAs: undefined, checkRequests: [] as CheckRequest[] };
+      let processed = await processResponse(rawResponse);
+      // A reply that takes the party out of the sealed starting town never reaches the table: nothing
+      // of it is applied or shown, and the DM writes one that turns them back instead. If that one
+      // tries too, applyMapEffects still drops the way out.
+      if (!dungeon && await triesToLeaveSealedTown(cid, processed.effects, audience)) {
+        console.warn(`[dm] cid=${cid} reply tried to leave the sealed starting town — asking again: "${stripDmTags(rawResponse).slice(0, 200)}"`);
+        rawResponse = (await getDMResponse(cid, audience, true)).replace(/\[COMBAT END\]/g, '').trim();
+        if (!rawResponse) return;
+        processed = await processResponse(rawResponse);
+      }
       const { effects, speakingAs } = processed;
       let { checkRequests } = processed;
       if (dungeon) {

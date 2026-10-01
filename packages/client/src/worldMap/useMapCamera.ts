@@ -27,6 +27,10 @@ export function useMapCamera({ minZoom, maxZoom, onTap, onHover }: Options) {
   const camRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
   const dragRef = useRef<{ sx: number; sy: number; cx: number; cy: number; moved: boolean } | null>(null);
   const [tick, setTick] = useState(0);
+  // Read at zoom time: the wheel listener is bound once, and a caller's limits can change (a town's
+  // zoom-out cap depends on its size).
+  const limitsRef = useRef({ minZoom, maxZoom });
+  limitsRef.current = { minZoom, maxZoom };
   const redraw = () => setTick(t => t + 1);
 
   const size = () => ({ w: canvasRef.current?.clientWidth ?? 0, h: canvasRef.current?.clientHeight ?? 0 });
@@ -34,7 +38,7 @@ export function useMapCamera({ minZoom, maxZoom, onTap, onHover }: Options) {
   const zoomBy = (factor: number, sx?: number, sy?: number) => {
     const cam = camRef.current;
     const { w, h } = size();
-    const zoom = Math.min(maxZoom, Math.max(minZoom, cam.zoom * factor));
+    const zoom = Math.min(limitsRef.current.maxZoom, Math.max(limitsRef.current.minZoom, cam.zoom * factor));
     // Keep the point under the cursor (or the centre) fixed while zooming.
     const px = (sx ?? w / 2) - w / 2, py = (sy ?? h / 2) - h / 2;
     moveTo({ zoom, x: cam.x + px / cam.zoom - px / zoom, y: cam.y + py / cam.zoom - py / zoom });

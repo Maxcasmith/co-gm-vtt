@@ -8,15 +8,16 @@
 // for a broken route, a split group travels alone (the other group's hex doesn't move), the shared
 // clock moves by the route's hours, the Virtual DM reports the trip, route previews reach
 // only the traveller's group, you can't join a group standing on another hex, a trip stops on a
-// discovery with the rest of the route kept, and a search finds a hidden cave then hits the March cap.
+// discovery with the rest of the route kept, a search finds a hidden cave then hits the March cap, and
+// the sealed starting town catches a way out until its gates open.
 import assert from 'node:assert';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
 import type { Character, LocationDetail, PlayerWorldMap, RoutePreview, TownMap, TownState } from 'shared';
 import { findRoute, hexDistance, hexEquals, hexNeighbours, trackTown } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
-import { deleteCampaign, readCampaignFile, getCharacter, writeCharacter, updateCharacter, updateWorldMap, writeWorldMap, writeManifest, emptyManifest, readWorldMap, readManifest, readEntity, listEntitySlugs, writeEntityPart, upsertQuests } from './storage.ts';
-import { applyEffects } from './effects.ts';
+import { deleteCampaign, readCampaignFile, getCharacter, writeCharacter, updateCharacter, updateWorldMap, writeWorldMap, writeManifest, emptyManifest, readWorldMap, readManifest, readEntity, listEntitySlugs, writeEntityPart, upsertQuests, writeWorldMeta, getWorldMeta, updateWorldMeta } from './storage.ts';
+import { applyEffects, triesToLeaveSealedTown } from './effects.ts';
 import { processVdmResponse } from './tag-processor.ts';
 import { httpServer, activeSessions } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
@@ -145,6 +146,18 @@ async function main(): Promise<void> {
     assert.strictEqual(p.track, 'red');
     await sleep(300);
     assert.ok(!got('Bex', 'map:route:preview'), 'Bex is on another track');
+  });
+
+  await check('while the starting town is sealed, a way out is caught before it applies; once open, it isn\'t', async () => {
+    await writeWorldMeta(SLUG, { id: SLUG, name: 'Selfcheck', campaignDir: SLUG, type: 'campaign', seal: { reason: 'The gates are shut.', asked: false } });
+    assert.ok(await triesToLeaveSealedTown(SLUG, [{ type: 'leave', locationName: 'Saundersfoot' }], ['Aria']), 'LEAVE caught');
+    assert.strictEqual((await getWorldMeta(SLUG))!.seal!.asked, true, 'the attempt is remembered for the announcement');
+    assert.ok(!(await triesToLeaveSealedTown(SLUG, [{ type: 'travel', locationName: 'The Hope and Anchor' }], ['Aria'])), 'moving inside town is fine');
+    assert.ok(await triesToLeaveSealedTown(SLUG, [{ type: 'travel', locationName: 'Tenby' }], ['Aria']), 'TRAVEL out of town caught');
+    await applyEffects(SLUG, [{ type: 'leave', locationName: 'Saundersfoot' }], ['Aria']);
+    assert.strictEqual(trackTown((await readWorldMap(SLUG))!, 'red'), 'saundersfoot', 'the backstop drops a LEAVE that got through');
+    await updateWorldMeta(SLUG, m => { m.seal!.open = true; });
+    assert.ok(!(await triesToLeaveSealedTown(SLUG, [{ type: 'leave', locationName: 'Saundersfoot' }], ['Aria'])), 'open gates let LEAVE through');
   });
 
   await check('in town, hex travel is refused; LEAVE walks red out onto the hex map', async () => {

@@ -1,6 +1,7 @@
 // A settlement's town map: a reference picture, not a grid. Laid out once from the settlement's
 // places (hubs) and saved whole (`town-maps/<slug>.json`), so it never changes under the players.
 // Units are metres-ish, origin at the town centre, +y south.
+import type { LandTerrain } from "./worldMap.ts";
 
 /** Half-widths of a main street and a lane, in metres — the layout keeps buildings clear of them
  * and the map inks them at exactly this width. */
@@ -10,6 +11,22 @@ export const TOWN_LANE_HALF = 2.5;
 export type TownTier = "capital" | "city" | "town";
 
 export interface TownPoint { x: number; y: number }
+
+export function pointInPolygon(p: TownPoint, poly: TownPoint[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!, b = poly[j]!;
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** Distance from `p` to the segment ab. */
+export function segmentDistance(p: TownPoint, a: TownPoint, b: TownPoint): number {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
 
 /** A rotated rectangle — centre, size, angle in radians. `place` = the hub (location slug) in it. */
 export interface TownBuilding { x: number; y: number; w: number; h: number; a: number; place?: string }
@@ -44,6 +61,8 @@ export interface TownMap {
  * that place is lit — hidden places never leave the server. */
 export interface PlayerTownMap extends Omit<TownMap, "seed" | "hubs"> {
   names: Record<string, string>;
+  /** The land of the town's own world-map hex — sets the map's palette, and whether trees grow. */
+  terrain: LandTerrain;
 }
 
 /** A group's town, as its players see it: null when out in the world (or the town isn't laid out

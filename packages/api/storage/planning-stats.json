@@ -1,0 +1,42 @@
+{
+  "worldSeed": {
+    "chars": 11553,
+    "secs": 137
+  },
+  "settlementLore": {
+    "chars": 34696,
+    "secs": 339
+  },
+  "seedSettlement": {
+    "chars": 9462,
+    "secs": 91
+  },
+  "regionsFrame": {
+    "chars": 13320,
+    "secs": 175
+  },
+  "regionSettlements": {
+    "chars": 7179,
+    "secs": 109
+  },
+  "regionLore": {
+    "chars": 13285,
+    "secs": 163
+  },
+  "worldLore": {
+    "chars": 13732,
+    "secs": 212
+  },
+  "loreSync": {
+    "chars": 4253,
+    "secs": 37
+  },
+  "worldState": {
+    "chars": 7273,
+    "secs": 97
+  },
+  "sites": {
+    "chars": 3850,
+    "secs": 62
+  }
+}

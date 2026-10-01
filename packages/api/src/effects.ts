@@ -648,19 +648,44 @@ export async function advanceClock(cid: string, secs: number): Promise<number> {
 type MapEffect = Extract<TagEffect, { type: 'rumor' | 'travel' | 'leave' }>;
 const isMapEffect = (e: TagEffect): e is MapEffect => e.type === 'rumor' || e.type === 'travel' || e.type === 'leave';
 
+/** The map effects that would take the group out of the starting town while it's sealed — until
+ * pass 1.5 has built the world map (worldGen.ts) there's nowhere to go. None once it's open. */
+async function sealBlocks(cid: string, effects: MapEffect[], track: GroupColor): Promise<MapEffect[]> {
+  const seal = (await getWorldMeta(cid))?.seal;
+  const map = seal && !seal.open ? await readWorldMap(cid) : null;
+  if (!map) return [];
+  const blocked: MapEffect[] = [];
+  for (const effect of effects) {
+    if (effect.type === 'leave') blocked.push(effect);
+    else if (effect.type === 'travel' && settlementOf(map, await resolveLocationSlug(cid, effect.locationName)) !== trackTown(map, track)) blocked.push(effect);
+  }
+  return blocked;
+}
+
+/** The attempt is remembered, so the DM announces the gates opening (worldGen.ts openGates). */
+const markAsked = (cid: string) => updateWorldMeta(cid, meta => { if (meta.seal) meta.seal.asked = true; });
+
+/** Whether this DM turn's tags try to take the group out of the sealed starting town — checked
+ * before anything is applied, so session.ts can throw the reply away and ask for one that keeps the
+ * party inside. */
+export async function triesToLeaveSealedTown(cid: string, effects: TagEffect[], audience: ChatAudience): Promise<boolean> {
+  const tracks = await audienceTracks(cid, audience);
+  const blocked = await sealBlocks(cid, consolidateEffects(effects).filter(isMapEffect), await groupTrack(cid, tracks));
+  if (blocked.length) await markAsked(cid);
+  return blocked.length > 0;
+}
+
 async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupColor[] | null): Promise<void> {
   const track = await groupTrack(cid, tracks);
   const now = (await readManifest(cid))?.worldTimeSecs ?? 43200;
-  // The starting town is sealed until pass 1.5 has built the world map (worldGen.ts): no way out, and
-  // the attempt is remembered so the DM announces the gates opening.
-  const seal = (await getWorldMeta(cid))?.seal;
-  const sealedMap = seal && !seal.open ? await readWorldMap(cid) : null;
-  const turnedBack = async (what: string) => {
-    logTagDebug(`DROPPED ${what} — the starting town is sealed`);
-    await updateWorldMeta(cid, meta => { if (meta.seal) meta.seal.asked = true; });
-  };
+  // Backstop for a turn that got past triesToLeaveSealedTown: the way out is dropped.
+  const blocked = new Set(await sealBlocks(cid, effects, track));
   for (const effect of effects) {
-    if (effect.type === 'leave' && sealedMap) { await turnedBack('leave'); continue; }
+    if (blocked.has(effect)) {
+      logTagDebug(`DROPPED ${effect.type === 'leave' ? 'leave' : `travel to "${effect.locationName}"`} — the starting town is sealed`);
+      await markAsked(cid);
+      continue;
+    }
     if (effect.type === 'leave') {
       // Out through the gates: on the town's hex, but in open country — no place, nobody around.
       if (await updateWorldMap(cid, map => leaveTown(map, track))) {
@@ -677,8 +702,6 @@ async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupC
         await writeEntityPart(cid, 'location', slug, 'profile', `# ${effect.locationName}\n`);
         await appendEntityNotes(cid, 'location', slug, `Heard of${effect.hint ? `: ${effect.hint}` : ''}.`, '## Scene Notes');
       }
-    } else if (sealedMap && settlementOf(sealedMap, slug) !== trackTown(sealedMap, track)) {
-      await turnedBack(`travel to "${effect.locationName}"`);
     } else if (await updateWorldMap(cid, map => travelTo(map, track, slug, now))) {
       await updateScene(cid, tracks, scene => { scene.currentLocation = slug; scene.npcs = []; scene.factions = []; scene.connectedZones = []; });
     } else {

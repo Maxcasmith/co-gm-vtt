@@ -9,26 +9,26 @@ import {
   writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, isListed, writeCharacterImage, getCharacterStoryboard,
   getScenarioStoryboard,
   readCampaignFile, writeEntityPart, appendEntityNotes,
-  listEntitySlugs, saveDungeon, saveDungeonAscii, writeManifest, readManifest, emptyManifest, readQuestsById, upsertQuests,
-  loadDungeons, deleteCampaign, campaignDeleteBlocker, resolveLocationSlug, updateCampaignFile,
+  listEntitySlugs, writeManifest, readManifest, emptyManifest, readQuestsById, upsertQuests,
+  loadDungeons, deleteCampaign, campaignDeleteBlocker, resolveLocationSlug, updateCampaignFile, updateWorldMeta,
 } from '../storage.ts';
-import { retryWorldGenStep, runPass1, runBackgroundPasses, worldBuildProgress, worldGenFailures, worldGenProviders } from '../worldGen.ts';
+import { retryWorldGenStep, runBackgroundPasses, worldBuildProgress, worldGenFailures } from '../worldGen.ts';
 import { planningStream, subscribePlanning, withoutText } from '../planningProgress.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { deleteUnusedResources, type ResourceCleanupRequest } from '../resourceUsage.ts';
-import { generateDungeon } from '../dungeon/index.ts';
 import { classifyCampaignGenre } from '../dungeon/genreTiles.ts';
 import { nemesisPortraitDir } from '../dungeon/creaturePortraits.ts';
-import { generateCharacterStoryboard, generateScenarioStoryboard, SLIDE_COUNT, SCENARIO_SLIDE_COUNT } from '../dungeon/storyboard.ts';
+import { generateCharacterStoryboard, SLIDE_COUNT, SCENARIO_SLIDE_COUNT } from '../dungeon/storyboard.ts';
 import { calcMaxHp } from '../combat/dice.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { copyCompendiumToCampaign, loadCompendiumMeta } from '../compendium/storage.ts';
 import {
-  copyAdventureToCampaign, deleteSavedAdventure, finishSavedAdventure, isSavedAdventureBuilding, saveCampaignAsAdventure, slugifyAdventureName,
+  copyAdventureToCampaign, deleteSavedAdventure, isSavedAdventureBuilding, saveCampaignAsAdventure, slugifyAdventureName,
   startSavedAdventure, uniqueAdventureSlug,
 } from '../adventures/storage.ts';
-import { enterGeneration } from '../storage/mirror.ts';
-import { buildConceptsPrompt, buildWorldGenPrompt, buildDungeonCrawlPremisePrompt, buildDungeonScenarioSynopsisPrompt, buildDungeonScenarioGoalPrompt, buildBackstoryCheckPrompt, buildBackstoryGeneratePrompt, buildBackstoryRewritePrompt, buildBackstoryExtractPrompt, buildCharacterConceptPrompt, BACKSTORY_HOOKS } from '../prompts.ts';
+import { mirrorGeneration } from '../storage/mirror.ts';
+import { runCrawlGen } from '../dungeon/crawlGen.ts';
+import { buildConceptsPrompt, buildWorldGenPrompt, buildBackstoryCheckPrompt, buildBackstoryGeneratePrompt, buildBackstoryRewritePrompt, buildBackstoryExtractPrompt, buildCharacterConceptPrompt, BACKSTORY_HOOKS } from '../prompts.ts';
 import { generateDmBrief } from '../session-processor/index.ts';
 import { processPortrait } from '../utils/image.ts';
 import { gamePasswordMatches, hashPassword, issueToken, passwordMatches, publicCharacter, tokenMatches } from '../characterAuth.ts';
@@ -80,6 +80,9 @@ campaignsRouter.delete('/:id', async (req, res) => {
         messages = messages.concat(await deleteUnusedResources(dungeon, resources, { excludeId: campaignId, excludeKind: 'campaign' }));
       }
     }
+    // A game whose generation failed still has its unfinished saved adventure; it goes too.
+    const meta = await getWorldMeta(campaignId);
+    if (meta?.generating && meta.savedAdventure) await deleteSavedAdventure(meta.savedAdventure);
     await deleteCampaign(campaignId);
     clearCampaignRuntimeState(campaignId);
     res.json({ ok: true, messages });
@@ -169,11 +172,10 @@ campaignsRouter.get('/:id/game-password', async (req, res) => {
 
 campaignsRouter.put('/:id/game-password', async (req, res) => {
   const slug = req.params.id ?? '';
-  const meta = await getWorldMeta(slug);
-  if (!meta) { res.status(404).json({ error: 'Campaign not found' }); return; }
+  if (!(await getWorldMeta(slug))) { res.status(404).json({ error: 'Campaign not found' }); return; }
   const { gamePassword } = req.body as { gamePassword?: string };
-  const { gamePassword: _old, ...rest } = meta;
-  await writeWorldMeta(slug, gamePassword ? { ...rest, gamePassword } : rest);
+  // Queued: background generation writes world.json too.
+  await updateWorldMeta(slug, meta => { if (gamePassword) meta.gamePassword = gamePassword; else delete meta.gamePassword; });
   res.json({ gamePassword: gamePassword ?? '' });
 });
 
@@ -226,168 +228,68 @@ campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
   const { tags, concept, name, type = 'campaign', partySize = 4 } = req.body as { tags: string[]; concept: WorldConcept; name: string; type?: 'campaign' | 'one-shot' | 'dungeon-crawl'; partySize?: number };
   if (!concept || !tags?.length) { res.status(400).json({ error: 'tags and concept required' }); return; }
 
+  // Campaigns and dungeon crawls: created now, generated in the background — red on their tile until
+  // playable (worldGen.ts, dungeon/crawlGen.ts). The saved adventure generated alongside the game
+  // gets every file generation writes (storage/mirror.ts).
+  if (type === 'campaign' || type === 'dungeon-crawl') {
+    try {
+      const config = await getConfig();
+      // Development only: a small test world (worldGen.ts SIZES.test; 3–4 dungeon rooms) — cheap test data.
+      const testWorld = process.env.NODE_ENV === 'development' && !!config.devTestWorlds;
+      // The client's rename step gives the user final say over the title. concept.name only covers a
+      // caller that omits `name` — the UI never does.
+      const title = name || concept.name;
+      const slug = await uniqueSlug(slugify(title));
+      const adventure = await startSavedAdventure(title, type);
+      await mirrorGeneration(slug, adventure, () => Promise.all([
+        writeWorldMeta(slug, {
+          id: randomUUID(), name: title, campaignDir: slug, type,
+          concept: { name: concept.name, description: concept.description },
+          ...(type === 'dungeon-crawl' ? { partySize } : {}),
+          generating: {},
+          savedAdventure: adventure,
+          ...(testWorld ? { testWorld: true } : {}),
+        }),
+        writeCampaignFile(slug, 'meta.json', JSON.stringify({ tags, concept, createdAt: new Date().toISOString() }, null, 2)),
+        ...(type === 'dungeon-crawl' ? [writeCampaignFile(slug, 'crawlgen.json', '{}')] : []),
+      ]));
+      res.json({ id: slug, name: title });
+      void (type === 'campaign' ? runBackgroundPasses(slug) : runCrawlGen(slug));
+    } catch (err) {
+      logError('routes/campaigns:generate', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Generation failed' });
+    }
+    return;
+  }
+
+  // One-shots: generated while the user waits, streamed.
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
   const send = (data: object) => res.write(`data: ${JSON.stringify(data)}\n\n`);
-
-  // The saved adventure generated alongside this game (campaigns and dungeon crawls) — every file
-  // generation writes lands in both (storage/mirror.ts). Dropped if generation fails.
-  let adventure: string | null = null;
   try {
     const config = await getConfig();
-    // Development only: a small test world (worldGen.ts SIZES.test; 3–4 dungeon rooms) — cheap test data.
-    const testWorld = process.env.NODE_ENV === 'development' && config.devTestWorlds && (type === 'campaign' || type === 'dungeon-crawl');
-    // Runs alongside the premise/world generation below; never throws.
+    // Runs alongside the world generation below; never throws.
     const genrePromise = classifyCampaignGenre(tags, config);
-
-    // Dungeon crawl: no world, no factions, no NPC roster — just a short premise and the dungeon
-    // itself, generated straight from the tags rather than funnelled through a world concept.
-    if (type === 'dungeon-crawl') {
-      // The client's rename step already gave the user final say over the title, so it's settled
-      // before any generation runs and is handed to the premise prompt rather than invented there.
-      // concept.name only covers a caller that omits `name` — the UI never does (it blocks Next on
-      // an empty name), so this is a defensive fallback, not a path the app takes.
-      const title = name || concept.name;
-
-      send({ type: 'progress', message: 'Writing premise…' });
-      const raw = await getFeatureProvider(config, 'dungeonPremise').stream(
-        buildDungeonCrawlPremisePrompt(tags, title),
-        token => send({ type: 'token', text: token }),
-      );
-      let premise = concept.description;
-      try {
-        const parsed = parseLlmJson<{ premise?: string }>(raw);
-        if (parsed.premise) premise = parsed.premise;
-      } catch (err) { logError('routes/campaigns:generate:dungeonCrawlPremise', err); }
-
-      const slug = await uniqueSlug(slugify(title));
-      adventure = await startSavedAdventure(title, 'dungeon-crawl');
-      enterGeneration(slug, adventure);
-      await writeCampaignFile(slug, 'world.md', `# ${title}\n\n${premise.trim()}`);
-
-      // Separate from the short premise above (that one stays a campaign-record blurb, untouched)
-      // — this is the richer, dramatic scenario synopsis: read in full by the player in the game
-      // lobby, AND handed to the manifest below as story context so the dungeon it invents actually
-      // serves this specific scenario rather than just the bare genre tags.
-      send({ type: 'progress', message: 'Writing scenario synopsis…' });
-      let synopsis = premise;
-      try {
-        // Streamed like the premise above, and awaited the same way — everything after this block
-        // (storyboard kickoff, goal derivation, dungeon generation) only starts once this resolves.
-        const synopsisRaw = await getFeatureProvider(config, 'dungeonScenarioSynopsis').stream(
-          buildDungeonScenarioSynopsisPrompt(tags, title, premise),
-          token => send({ type: 'token', text: token }),
-        );
-        const parsed = parseLlmJson<{ synopsis?: string }>(synopsisRaw);
-        if (parsed.synopsis) synopsis = parsed.synopsis;
-      } catch (err) { logError('routes/campaigns:generate:dungeonScenarioSynopsis', err); }
-
-      const campaignName = title;
-      const genre = await genrePromise;
-      await writeWorldMeta(slug, {
-        id: randomUUID(),
-        name: campaignName,
-        campaignDir: slug,
-        type,
-        concept: { name: concept.name, description: concept.description },
-        scenarioSynopsis: synopsis,
-        partySize,
-        genre,
-        savedAdventure: adventure,
-        ...(testWorld ? { testWorld: true } : {}),
-      });
-
-      // Started here, awaited only right before `complete` below — runs the whole time the goal
-      // and dungeon are being generated instead of after, and never throws out (see
-      // generateScenarioStoryboard's own try/catch), so it's safe to await plainly.
-      const storyboardDone = generateScenarioStoryboard(slug, title, synopsis, config);
-
-      // One strong opening stage derived from the synopsis, not the manifest's own free-form
-      // invention — same predefinedChain mechanism effects.ts's mid-campaign dungeon_gen handler
-      // already uses. The manifest call below decides this stage's trigger (nothing exists yet
-      // for it to reference) plus the entire rest of the chain.
-      send({ type: 'progress', message: 'Determining the dungeon\'s goal…' });
-      let predefinedChain: { id: string; name: string; description: string }[] = [];
-      try {
-        const goalRaw = await getFeatureProvider(config, 'questGeneration').complete(
-          buildDungeonScenarioGoalPrompt(synopsis, 'dungeon-crawl', []),
-        );
-        const goal = parseLlmJson<{ id?: string; name?: string; description?: string }>(goalRaw);
-        if (goal.name && goal.description) predefinedChain = [{ id: goal.id || slugify(goal.name), name: goal.name, description: goal.description }];
-      } catch (err) { logError('routes/campaigns:generate:dungeonScenarioGoal', err); }
-
-      const dungeonId = randomUUID();
-      const dungeon = await generateDungeon(
-        title, 'dungeon-crawl', getFeatureProvider(config, 'dungeonGeneration'), synopsis,
-        // Per-stage messages instead of one "Generating dungeon…" held for the whole run: this is
-        // several minutes of sequential model and image calls, and a single frozen message can't
-        // distinguish a slow stage from a hung one.
-        { width: 100, height: 100, roomRange: testWorld ? [3, 4] : [14, 20], partySize, id: dungeonId, predefinedChain, genre, onProgress: message => send({ type: 'progress', message }) },
-        token => send({ type: 'token', text: token }),
-        config,
-      );
-      await saveDungeon(slug, dungeon);
-      await saveDungeonAscii(slug, dungeon);
-
-      const today = new Date().toISOString().slice(0, 10);
-      // dungeon.questChain[0] is authoritative either way — the predefinedChain stage above
-      // (id/name/description preserved verbatim, see fetchManifest) or, if that goal call failed
-      // outright, whatever the manifest invented on its own. Only stage 0 becomes a visible quest
-      // now; later stages activate one at a time as each one's trigger resolves (dungeon/questChain.ts).
-      const stage0 = dungeon.questChain?.[0];
-      const goalQuests: Quest[] = stage0
-        ? [{ id: stage0.id, name: stage0.name, description: stage0.description, status: 'open' as const, log: [], addedAt: today, sourceDungeonId: dungeonId }]
-        : [];
-      await upsertQuests(slug, goalQuests);
-
-      send({ type: 'progress', message: 'Finishing scenario storyboard…' });
-      await storyboardDone;
-      await finishSavedAdventure(adventure);
-
-      send({ type: 'complete', id: slug, name: campaignName });
-      return;
-    }
-
     const slug = await uniqueSlug(slugify(name || concept.name));
-    // One-shots don't get one (Max's call, 2026-10-01). A campaign's is finished by its background
-    // passes (worldGen.ts), once the whole world is built.
-    if (type === 'campaign') {
-      adventure = await startSavedAdventure(name || concept.name, 'campaign');
-      enterGeneration(slug, adventure);
-    }
     const worldId = randomUUID();
     const progress = (message: string) => send({ type: 'progress', message });
 
-    let worldName: string | undefined;
-    let seal: string | undefined;
-    if (type === 'campaign') {
-      // Layered generation (worldGen.ts): pass 1 here while the user waits; passes 1.5, 2 and 3 run
-      // in the background once the campaign exists. The starting town stays sealed until 1.5 is done.
-      // Every call's stream, live, for the create screen's tabs.
-      const unsubscribe = subscribePlanning(slug, event => send({ type: 'planning', event }));
-      try {
-        ({ worldName, seal } = await runPass1(slug, { tags, conceptName: concept.name, conceptDescription: concept.description, worldId, test: testWorld }, worldGenProviders(config), progress));
-      } finally { unsubscribe(); }
-    } else {
-      let accumulated = '';
-      progress('Generating world…');
-      await getFeatureProvider(config, 'worldGeneration').stream(
-        buildWorldGenPrompt(tags, concept.name, concept.description),
-        token => { accumulated += token; send({ type: 'token', text: token }); },
-      );
-      const start = accumulated.indexOf('{');
-      const end   = accumulated.lastIndexOf('}');
-      if (start === -1 || end === -1) throw new Error('Model did not return a JSON object');
-      const world = parseLlmJson<Record<string, unknown> & { world?: { name?: string } }>(accumulated.slice(start, end + 1));
-      await writeVault(slug, world, concept, progress);
-      worldName = world.world?.name;
-    }
+    let accumulated = '';
+    progress('Generating world…');
+    await getFeatureProvider(config, 'worldGeneration').stream(
+      buildWorldGenPrompt(tags, concept.name, concept.description),
+      token => { accumulated += token; send({ type: 'token', text: token }); },
+    );
+    const start = accumulated.indexOf('{');
+    const end   = accumulated.lastIndexOf('}');
+    if (start === -1 || end === -1) throw new Error('Model did not return a JSON object');
+    const world = parseLlmJson<Record<string, unknown> & { world?: { name?: string } }>(accumulated.slice(start, end + 1));
+    await writeVault(slug, world, concept, progress);
 
-    // write world.json with stable id + display name
     // The client's rename step gives the user final say over the title — an explicitly-provided
     // name wins over whatever the world-generation step invented on its own.
-    const campaignName = name || worldName || concept.name;
+    const campaignName = name || world.world?.name || concept.name;
     const genre = await genrePromise;
     await Promise.all([
       writeWorldMeta(slug, {
@@ -397,22 +299,27 @@ campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
         type,
         concept: { name: concept.name, description: concept.description },
         genre,
-        ...(seal ? { seal: { reason: seal, asked: false } } : {}),
-        ...(adventure ? { savedAdventure: adventure } : {}),
-        ...(testWorld ? { testWorld: true } : {}),
       }),
       writeCampaignFile(slug, 'meta.json', JSON.stringify({ tags, concept, createdAt: new Date().toISOString() }, null, 2)),
     ]);
 
     send({ type: 'complete', id: slug, name: campaignName });
-    if (type === 'campaign') void runBackgroundPasses(slug);
   } catch (err) {
     logError('routes/campaigns:generate', err);
-    if (adventure) await deleteSavedAdventure(adventure).catch(e => logError('routes/campaigns:generate:dropAdventure', e));
     send({ type: 'error', message: err instanceof Error ? err.message : 'Generation failed' });
   } finally {
     res.end();
   }
+});
+
+// A campaign or crawl whose generation failed carries on from the step that failed.
+campaignsRouter.post('/:id/generation/retry', async (req, res) => {
+  const slug = req.params.id ?? '';
+  const meta = await getWorldMeta(slug);
+  if (!meta) { res.status(404).json({ error: 'Campaign not found' }); return; }
+  if (!meta.generating?.error) { res.status(409).json({ error: 'Nothing to retry — it isn\'t stuck on a failure.' }); return; }
+  void (meta.type === 'dungeon-crawl' ? runCrawlGen(slug) : runBackgroundPasses(slug));
+  res.json({ ok: true });
 });
 
 // ── create from module ────────────────────────────────────────────────────────

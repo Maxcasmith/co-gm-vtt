@@ -4,18 +4,29 @@ import { Toasts, type ToastMessage } from './components/Toast/Toast.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 const POLL_MS = 15000;
-// Page changes are full reloads, so which worlds were still building lives in localStorage.
-const KEY = 'worlds-building';
+// Page changes are full reloads, so each game's last-seen build status lives in localStorage.
+const KEY = 'world-statuses';
 
-function readBuilding(): string[] {
-  try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[]; } catch { return []; }
+type Status = NonNullable<Campaign['worldStatus']>;
+
+function readStatuses(): Record<string, Status> {
+  try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, Status>; } catch { return {}; }
 }
 
-function writeBuilding(ids: string[]): void {
-  try { localStorage.setItem(KEY, JSON.stringify(ids)); } catch { /* private window — no toast after a reload, nothing worse */ }
+function writeStatuses(statuses: Record<string, Status>): void {
+  try { localStorage.setItem(KEY, JSON.stringify(statuses)); } catch { /* private window — no toast after a reload, nothing worse */ }
 }
 
-/** App-wide: a toast when a campaign's background world build finishes. */
+/** The notice for a game whose build moved from `was` to `now`, or null. */
+function notice(name: string, was: Status, now: Status): string | null {
+  if (now === 'failed') return `${name} — generation failed. Retry from its lobby.`;
+  if (now === 'building' && (was === 'pending' || was === 'failed')) return `${name} is playable — the rest of the world is still being built.`;
+  if (now === 'ready' && was === 'building') return `${name} — the world is finished.`;
+  if (now === 'ready') return `${name} is ready to play.`;
+  return null;
+}
+
+/** App-wide: a toast each time a generated game's build changes state (StatusDot's colours). */
 export default function WorldReadyWatcher() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const dismiss = useCallback((id: string) => setToasts(ts => ts.filter(t => t.id !== id)), []);
@@ -24,10 +35,19 @@ export default function WorldReadyWatcher() {
     async function poll() {
       try {
         const campaigns = await (await fetch(`${API}/api/campaigns`)).json() as Campaign[];
-        const wasBuilding = new Set(readBuilding());
-        const finished = campaigns.filter(c => wasBuilding.has(c.id) && c.worldStatus === 'ready');
-        if (finished.length) setToasts(ts => [...ts, ...finished.map(c => ({ id: c.id, text: `${c.name} — the world is finished.` }))]);
-        writeBuilding(campaigns.filter(c => c.worldStatus === 'building').map(c => c.id));
+        const seen = readStatuses();
+        const next: Record<string, Status> = {};
+        const fresh: ToastMessage[] = [];
+        for (const c of campaigns) {
+          // Only games still generating are tracked; the green dot clears once a session starts.
+          if (!c.worldStatus) continue;
+          const was = seen[c.id];
+          const text = was && was !== c.worldStatus ? notice(c.name, was, c.worldStatus) : null;
+          if (text) fresh.push({ id: `${c.id}:${c.worldStatus}:${Date.now()}`, text });
+          if (c.worldStatus !== 'ready') next[c.id] = c.worldStatus;
+        }
+        if (fresh.length) setToasts(ts => [...ts, ...fresh]);
+        writeStatuses(next);
       } catch { /* API down — try again next tick */ }
     }
     void poll();

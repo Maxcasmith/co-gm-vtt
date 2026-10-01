@@ -993,6 +993,9 @@ region eagerly and the rest when a group comes within N hexes.
 - 2026-10-01 — token use is now logged per call (usage.ts); `pnpm --filter api usage <campaign>`
   gives a world's real cost by kind of call once `storage/model-prices.json` is filled in. Replace the
   estimate above with the first measured world.
+- 2026-10-01 — pass 1 moved to the background too (the game shows red until it's playable), so
+  nobody waits on any of it; total calls unchanged. A failed or crashed step is rerun from scratch,
+  so a flaky provider now costs repeat calls on retry instead of a failed creation.
 
 ---
 
@@ -1145,3 +1148,27 @@ when the generator opts out.
 
 **Progress log:**
 - 2026-10-01 — entry created.
+
+---
+
+### Generation rollback only deletes files a step created, not edits it made to existing files
+
+**What we accepted:** `storage/genSteps.ts` journals each file a generation step *creates* and deletes
+those when the step fails or a crash cuts it off. Edits the step made to files that already existed
+stay: the map (`updateWorldMap` places), world.json, a region's or settlement's profile, an existing
+entity's `quests.json`. Most are harmless because the rerun writes them again; the two that weren't
+are handled — orphaned map places inside a settlement are pruned after a rollback
+(`pruneOrphanPlaces`), and `worldLore` replaces its world.md sections instead of appending. Each
+created file also costs one extra journal write (the step's whole list so far).
+
+**Why deferred:** Max's design (2026-10-01) — keep a manifest of what each step wrote and delete what
+shouldn't be there. Snapshotting every touched file for a full undo is far more storage traffic for a
+crash window of milliseconds between a step's last write and its outcome being saved.
+
+**Trigger to revisit:** a rerun after a crash leaves visible junk (a duplicate map place, a quest hooked
+on an entity with no quest file, a doubled section), or S3 PUT costs from the journal show up in the
+bill. Fix: snapshot existing files on first write inside a step (same hook as the journal) and
+restore them on rollback.
+
+**Progress log:**
+- 2026-10-01 — entry created with background pass 1 / crawl generation.

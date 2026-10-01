@@ -41,9 +41,11 @@ export interface Campaign {
   tags?: string[];
   scenarioSynopsis?: string;
   partySize?: number;
-  /** Generated campaigns only: 'building' while the background world passes run, 'ready' once they're
+  /** Generated campaigns and dungeon crawls only. 'pending' (red) until it's playable — pass 1, or
+   * the whole crawl; 'failed' (red) when that stopped on an error and waits for a retry; 'building'
+   * (yellow, campaigns only) while the background world passes run; 'ready' (green) once it's all
    * done — until a session starts after that. Absent otherwise (the tile shows no dot). */
-  worldStatus?: "building" | "ready";
+  worldStatus?: "pending" | "failed" | "building" | "ready";
   /** Generated as a small test world (AppConfig.devTestWorlds). */
   testWorld?: boolean;
 }
@@ -63,11 +65,16 @@ export interface WorldMeta {
   scenarioSynopsis?: string;
   /** Dungeon-crawl worlds only — the party size the dungeon's rooms/encounters were scaled for. */
   partySize?: number;
+  /** Present while the game isn't playable yet — a campaign's pass 1 or a dungeon crawl, generated in
+   * the background (worldGen.ts, dungeon/crawlGen.ts). `error` once that stopped on a failure; a
+   * retry, or the next server start, carries on from the step that failed. */
+  generating?: { error?: string };
   /** Set when a session starts after the world finished generating — clears the tile's green dot. */
   worldGenSeen?: boolean;
   /** The starting town's gates, shut while pass 1.5 lays out the rest of the world. `asked` once the
    * party tried to leave; `open` once pass 1.5 is done and that attempt is owed a DM announcement.
-   * Deleted when the gates open silently or once they've been announced. */
+   * Deleted when the gates open silently or once they've been announced. What the DM reads is the
+   * town's own `seal` part (worldGen.ts). */
   seal?: { reason: string; asked: boolean; open?: boolean };
   /** The saved adventure generated alongside this game (adventures/storage.ts) — generation's writes
    * land in both. Campaigns and dungeon crawls only. */

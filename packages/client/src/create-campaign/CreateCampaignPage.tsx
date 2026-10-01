@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { CompendiumMeta, PlanningEvent, SavedAdventureMeta, WorldConcept } from 'shared';
+import type { CompendiumMeta, SavedAdventureMeta, WorldConcept } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { Journey } from '../components/Journey/Journey.tsx';
 import ChooseSourceStep, { type Choice } from './ChooseSourceStep.tsx';
@@ -8,7 +8,6 @@ import ConceptsStep from './ConceptsStep.tsx';
 import TitleStep from './TitleStep.tsx';
 import NameStep from './NameStep.tsx';
 import GeneratingStep from './GeneratingStep.tsx';
-import { applyPlanningEvent, EMPTY_PLANNING, type PlanningState } from '../components/StreamTabs/planningState.ts';
 import { passwordsMismatch } from './passwordUtils.ts';
 import '../app.css';
 
@@ -59,7 +58,6 @@ export default function CreateCampaignPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [progressLines, setProgressLines] = useState<string[]>([]);
   const [rawOutput, setRawOutput] = useState('');
-  const [planning, setPlanning] = useState<PlanningState>(EMPTY_PLANNING);
   const [done, setDone] = useState(false);
   const [campaignId, setCampaignId] = useState('');
   const [error, setError] = useState('');
@@ -119,7 +117,6 @@ export default function CreateCampaignPage() {
     setStep('generating');
     setProgressLines([]);
     setRawOutput('');
-    setPlanning(EMPTY_PLANNING);
     setDone(false);
     setError('');
 
@@ -130,37 +127,12 @@ export default function CreateCampaignPage() {
         body: JSON.stringify({ tags, concept, name: campaignName, type: campaignType, partySize }),
       });
 
-      const reader = res.body!.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { done: streamDone, value } = await reader.read();
-        if (streamDone) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-        for (const line of lines) {
-          if (!line.startsWith('data: ')) continue;
-          try {
-            const evt = JSON.parse(line.slice(6)) as { type: string; id?: string; message?: string; text?: string; event?: PlanningEvent };
-            if (evt.type === 'progress') {
-              setProgressLines(l => [...l, evt.message ?? '']);
-            } else if (evt.type === 'planning' && evt.event) {
-              const { event } = evt;
-              setPlanning(p => applyPlanningEvent(p, event));
-            } else if (evt.type === 'token') {
-              setRawOutput(r => r + (evt.text ?? ''));
-            } else if (evt.type === 'complete') {
-              setCampaignId(evt.id ?? '');
-              await applyGamePassword(evt.id ?? '');
-              setDone(true);
-            } else if (evt.type === 'error') {
-              setError(evt.message ?? 'Generation failed');
-            }
-          } catch { /* skip malformed */ }
-        }
-      }
+      // Created at once and generated in the background — the dot on its tile shows how far it's got.
+      const body = await res.json() as { id?: string; error?: string };
+      if (!res.ok || !body.id) { setError(body.error ?? 'Generation failed'); return; }
+      setCampaignId(body.id);
+      await applyGamePassword(body.id);
+      setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Connection failed');
     }
@@ -305,7 +277,7 @@ export default function CreateCampaignPage() {
         if (source === 'module' && selectedModule) return `Create ${selectedModule.name} Campaign`;
         if (source === 'adventure' && selectedAdventure) return `Play a Copy of ${selectedAdventure.name}`;
         return 'Name It';
-      case 'generating': return done ? 'World Created' : 'Forging the World…';
+      case 'generating': return done ? (source === 'new' ? 'Generation Started' : 'World Created') : source === 'new' ? 'Starting…' : 'Forging the World…';
     }
   }
 
@@ -426,8 +398,7 @@ export default function CreateCampaignPage() {
           error={error}
           progressLines={progressLines}
           rawOutput={rawOutput}
-          planning={planning}
-          stillBuilding={campaignType === 'campaign'}
+          background={source === 'new' ? campaignType : null}
           campaignId={campaignId}
         />
       )}

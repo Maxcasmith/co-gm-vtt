@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Campaign, Character, PlanningEvent, ScenarioStoryboard, StoryboardQueuePayload, WorldGenFailure } from 'shared';
 import StoryboardOverlay from './StoryboardOverlay.tsx';
 import DeleteResourcesModal from './DeleteResourcesModal.tsx';
@@ -39,6 +39,11 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const [deletingCampaign, setDeletingCampaign] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [worldStatus, setWorldStatus] = useState<Campaign['worldStatus']>();
+  // Why generation stopped, when it failed (worldStatus 'failed').
+  const [generationError, setGenerationError] = useState('');
+  const [retrying, setRetrying] = useState(false);
+  // Red: still generating up to the point it's playable — characters can be made, nobody can join.
+  const notPlayable = worldStatus === 'pending' || worldStatus === 'failed';
   const [testWorld, setTestWorld] = useState(false);
   // The Planning VDM's calls in flight (world build, post-session work) — the Progress tab, shown
   // only while there's something to show.
@@ -98,16 +103,44 @@ export default function GameLobbyPage({ campaignId }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaignId]);
 
-  useEffect(() => {
+  const loadMeta = useCallback(() => {
     fetch(`${API}/api/campaigns/${campaignId}`)
       .then(r => r.json())
-      .then((c: { name?: string; scenarioSynopsis?: string; concept?: { name: string; description: string }; worldStatus?: Campaign['worldStatus']; testWorld?: boolean }) => {
+      .then((c: { name?: string; scenarioSynopsis?: string; concept?: { name: string; description: string }; worldStatus?: Campaign['worldStatus']; generating?: { error?: string }; testWorld?: boolean }) => {
         setCampaignName(c.name ?? campaignId);
         setWorldStatus(c.worldStatus);
+        setGenerationError(c.generating?.error ?? '');
         setTestWorld(c.testWorld === true);
         setSynopsis(c.scenarioSynopsis ?? c.concept?.description ?? '');
       })
       .catch(() => setCampaignName(campaignId));
+  }, [campaignId]);
+
+  // While it's being made playable, check back until the dot changes.
+  useEffect(() => {
+    loadMeta();
+    if (worldStatus !== 'pending') return;
+    const timer = setInterval(loadMeta, 15000);
+    return () => clearInterval(timer);
+  }, [loadMeta, worldStatus]);
+
+  // A crawl's storyboard is made while it generates — fetched again once it's playable.
+  useEffect(() => {
+    if (notPlayable) return;
+    fetch(`${API}/api/campaigns/${campaignId}/scenario-storyboard`)
+      .then(r => (r.ok ? r.json() : null))
+      .then((data: ScenarioStoryboard | null) => setScenarioStoryboard(data))
+      .catch(() => {});
+  }, [campaignId, notPlayable]);
+
+  async function retryGeneration() {
+    setRetrying(true);
+    await fetch(`${API}/api/campaigns/${campaignId}/generation/retry`, { method: 'POST' }).catch(() => {});
+    setRetrying(false);
+    loadMeta();
+  }
+
+  useEffect(() => {
     fetch(`${API}/api/campaigns/${campaignId}/party`)
       .then(r => r.json())
       .then((chars: Character[]) => {
@@ -118,10 +151,6 @@ export default function GameLobbyPage({ campaignId }: Props) {
     fetch(`${API}/api/campaigns/${campaignId}/memorial`)
       .then(r => r.json())
       .then((fallen: Character[]) => setHasFallen(fallen.length > 0))
-      .catch(() => {});
-    fetch(`${API}/api/campaigns/${campaignId}/scenario-storyboard`)
-      .then(r => (r.ok ? r.json() : null))
-      .then((data: ScenarioStoryboard | null) => setScenarioStoryboard(data))
       .catch(() => {});
   }, [campaignId]);
 
@@ -245,6 +274,15 @@ export default function GameLobbyPage({ campaignId }: Props) {
           </div>
         ) : (
         <div className="settings-body">
+          {worldStatus === 'pending' && (
+            <p className="modal-hint">Still being generated — make your characters now; Join opens once it's playable.</p>
+          )}
+          {worldStatus === 'failed' && (
+            <div className="modal-form">
+              <p className="modal-error">Generation stopped: {generationError}</p>
+              <Button variant="outline" onClick={() => void retryGeneration()} disabled={retrying}>Retry from where it stopped</Button>
+            </div>
+          )}
           {synopsis && <p className="lobby-synopsis">{synopsis}</p>}
           {scenarioStoryboard && (
             <Button variant="outline" className="lobby-synopsis-play" onClick={() => setPlayingStoryboard(true)}>▶ Play Storyboard</Button>
@@ -306,15 +344,19 @@ export default function GameLobbyPage({ campaignId }: Props) {
             <Button variant="outline" color="secondary" onClick={copyLobbyLink}>{linkCopied ? '✓ Copied' : '🔗 Copy Link'}</Button>
             {hasFallen && <Button variant="outline" color="secondary" navigate={`/${campaignId}/memorial`}>Memorial</Button>}
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/game-settings`}>Game Settings</Button>
-            <Button onClick={() => void handleJoin()} disabled={!savedMember && (!characterId || !password || loading)}>Join</Button>
+            <Button
+              onClick={() => void handleJoin()}
+              disabled={notPlayable || (!savedMember && (!characterId || !password || loading))}
+              title={notPlayable ? 'Not playable yet — still being generated' : undefined}
+            >Join</Button>
           </div>
         </div>
       </div>
       {platform === 'web' && (
         <Button
           variant="outline" color="danger" className="lobby-delete-campaign"
-          disabled={worldStatus === 'building'}
-          title={worldStatus === 'building' ? 'Still being generated — can be deleted once it\'s finished' : undefined}
+          disabled={worldStatus === 'building' || worldStatus === 'pending'}
+          title={worldStatus === 'building' || worldStatus === 'pending' ? 'Still being generated — can be deleted once it\'s finished' : undefined}
           onClick={() => setDeletingCampaign(true)}
         >Delete Game</Button>
       )}

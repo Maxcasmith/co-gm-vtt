@@ -484,8 +484,8 @@ means the provider didn't report any — it's not a free call. `pnpm --filter ap
 
 Campaigns and dungeon crawls (not one-shots — Max's call) get a saved adventure the moment they're
 generated: `/generate` reserves one (`startSavedAdventure`, `building: true`), links it
-(`WorldMeta.savedAdventure`) and makes the rest of generation a **generation run**
-(`storage/mirror.ts`). Inside a run, every store `put`/`delete` under `campaigns/<slug>/` is written
+(`WorldMeta.savedAdventure`), and all of their background generation (`worldGen.ts`,
+`dungeon/crawlGen.ts`) runs as a **generation run** (`storage/mirror.ts`). Inside a run, every store `put`/`delete` under `campaigns/<slug>/` is written
 to `saved-adventures/<adv>/` as well; worldGen's background passes, retries and the startup resume run
 the same way. Play never runs inside one, so the saved copy holds only what generation made — a fresh
 template while the game itself is played. Intentional, not a sync bug:
@@ -496,26 +496,65 @@ template while the game itself is played. Intentional, not a sync bug:
 - Finished (`finishSavedAdventure`) when a dungeon crawl's generation ends, or when a campaign's
   `worldgen.json` turns done. Until then the saved adventure can't be deleted or played, and the game
   itself can't be deleted (409s; the buttons are disabled with a tooltip).
-- A game made from it drops `seal`, `savedAdventure` and `worldGenSeen`.
+- A game made from it drops `seal`, `savedAdventure`, `worldGenSeen` and `generating` (its
+  world.json was mirrored at creation, while still red).
+- A game whose generation **failed** can be deleted; its unfinished saved adventure goes with it.
 - The lobby's Save Adventure button is gone; the admin campaigns page still saves by hand
   (`saveCampaignAsAdventure`, which copies the whole game afterwards and strips its play state).
+
+### Campaigns and dungeon crawls generate in the background, step by step (2026-10-01)
+
+Max's call: nobody waits on a generate screen. `/generate` (campaign or crawl) writes `world.json`
+(with `generating: {}`), `meta.json` (tags, concept) and, for a crawl, an empty `crawlgen.json`,
+answers `{ id, name }` at once, then starts `runBackgroundPasses` / `runCrawlGen`. The create
+screen's last step is a success message and Enter the Lobby. One-shots (API only — the UI doesn't
+make them) still stream and wait.
+- **Status dot** (`Campaign.worldStatus`, `readWorldStatus`): red `pending` while `WorldMeta.generating`
+  is set (a campaign's pass 1, a whole crawl); red `failed` once `generating.error` is set; yellow
+  `building` (campaigns only) while worldgen.json isn't done; green `ready` after — a crawl goes
+  straight from red to green. Green clears (`WorldMeta.worldGenSeen`) when the next session starts.
+  `WorldReadyWatcher` (app-wide) polls every 15s and toasts each change it sees.
+- **While red:** the lobby opens, characters can be made, the Progress tab shows its calls; Join is
+  disabled and `session:start` is ignored. Delete is blocked while red-pending or yellow (the saved
+  adventure is mid-write), allowed once failed. Failed shows the error and **Retry from where it
+  stopped** (`POST /:id/generation/retry`, every environment).
+- **Every unit of work is a step** (`storage/genSteps.ts`): each file a step *creates* is journalled
+  (`genjournal/<step>.json`, via the store wrapper in `storage/mirror.ts`) **before** it's written;
+  once the step's outcome is saved (`worldgen.json` / `crawlgen.json`) the journal goes. A failed
+  step, or one a crash cut off, has what it created deleted (saved-adventure copies too, emptied
+  folders pruned) and runs again from scratch on the retry or the next server start
+  (`resumeWorldGen`, `resumeCrawlGen`) — *including* pass 1 and every crawl step. Files a step only
+  overwrote aren't deleted (they existed before it; the rerun writes them again), and play never runs
+  inside a step, so a character made in the lobby while red is never touched. `worldLore` replaces its
+  world.md sections rather than appending, so a rerun doesn't duplicate them.
+- Campaign step ids are the `WorldGenFailure` step names plus `seed` and `finish`, targeted
+  `<step>.<slug>`; `stepDone` maps each to worldgen.json. Crawl steps: premise, synopsis, storyboard
+  (alongside) goal, dungeon, quests.
 
 ### Campaign world generation is layered — Planning VDM (2026-09-30)
 
 `worldGen.ts`, prompts in `prompts.ts` (`buildWorldSeedPrompt` onward). See `docs/VDM-ROLES.md`.
 
-- **Pass 1 (players wait) — three calls, 2026-10-01 (Max's call: minimise the wait):** world seed
+- **Pass 1 (background — the game is red until it's done) — three calls, 2026-10-01:** world seed
   (world, the starting region with its faction and capital, the starting town — always inland, never
   the capital — and why the town is sealed) → the starting town's pass-2 lore (design, secrets,
   logistics; pass 2 skips it) → the town stocked around it, secret-holders cast (10–16 places, 1–2
-  NPCs each, **every NPC has a quest**). The opening spot comes from `STARTING_SCENES`, picked
+  NPCs each, **every NPC has a quest**). If the town's lore call fails, pass 1 stops there (red,
+  failed) rather than stock an unthemed town. The opening spot comes from `STARTING_SCENES`, picked
   server-side. The starting region's own lore waits for pass 2 (its description stands in).
   `map.json` holds only that region and town (`startMap`), with **one road hex** beside the town on a
   random side (`startGate`), so its town map gets exactly one gate.
 - **The sealed town is intentional.** Until pass 1.5 builds the world map, `WorldMeta.seal` holds the
-  reason: `applyMapEffects` drops `leave` and any `travel` outside the town (and sets `seal.asked`),
-  and the open-world DM prompt gets a "The town is sealed" block telling it to refuse in the story.
-  Its lore and stocking prompts keep every starting quest inside the walls (or under/within them).
+  reason, and the starting town's own `seal` entity part (`entities/location/<town>/seal.md`) holds
+  a "The town is sealed" block telling the DM to refuse in the story — read only while the party is
+  in the town (`regionContext`), written outside the mirror so the saved adventure never has it.
+  `confirmSealNote` writes it, reads it back and sets `sealNoteConfirmed` in `worldVariables.json`
+  (not world.json, which some writers replace whole); it runs one at a time after pass 1, when the
+  gates open (forced, since the note changes) and on session start, skipping once confirmed. A DM reply whose tags would take the party out (`leave`, or `travel` outside the town) is
+  caught before anything applies (`triesToLeaveSealedTown`, sets `seal.asked`): it's thrown away
+  unseen and the DM is asked again, told the party is still inside. `applyMapEffects` still drops a
+  way out that gets through. Its lore and stocking prompts keep every starting quest inside the walls
+  (or under/within them), and keep the seal itself out of the lore — the lore outlives the seal.
   The party never sees the hex map in town (the town map shows instead), so building it later is
   invisible to them.
 - **Pass 1.5 (background, straight after):** every other region (`buildRegionsFramePrompt`, around
@@ -523,8 +562,9 @@ template while the game itself is played. Intentional, not a sync bug:
   city, 6–12 towns, 3–6 wilderness sites, each with a brief; the starting region keeps its town) →
   the whole map (`rebuildWorldMap`: built fresh, the starting town's places, visits and the party
   carried across, places rumoured while sealed kept at the same offset; its only road enters through
-  the gate side and nothing stands next to it) → the gates open (`openGates`). Silently if nobody
-  tried to leave; otherwise `seal.open` is set and the DM announces it (`announceGatesOpen` in
+  the gate side and nothing stands next to it) → the gates open (`openGates`): the town's `seal` part
+  is replaced, for good, by "the lock-in is lifted" (lore can still read like a lockout). Silently if
+  nobody tried to leave; otherwise `seal.open` is set and the DM announces it (`announceGatesOpen` in
   `session.ts`): right away if a session is running and nobody is fighting or in a dungeon, else on
   the next open-world narration or session start. If the regions frame fails, pass 1.5 stops and the
   town stays sealed until a retry.
@@ -547,8 +587,8 @@ template while the game itself is played. Intentional, not a sync bug:
   (`addPlacesInside`), because terrain is derived from placed places and would shift under the players.
 - **Placement:** the model gives a region grid cell and compass-and-leagues hints; code places
   (`buildWorldMap`). Roads are a minimum spanning tree over settlements, so every town is reachable.
-- **Progress** is in `worldgen.json`; anything that failed stays undone, is listed in its `failures`,
-  and is retried on the next server start (`resumeWorldGen`). In development the lobby has a
+- **Progress** is in `worldgen.json`; a background step that failed stays undone (its files rolled
+  back), is listed in its `failures`, and is retried on the next server start (`resumeWorldGen`). In development the lobby has a
   **Failures** tab listing them with a Retry button each (`GET /:id/worldgen/failures`,
   `POST /:id/worldgen/retry` — both 404 outside `NODE_ENV=development`; a retry is refused while the
   campaign's passes are running). A worldgen.json from before pass 1.5 reads as having it done. A half-seeded world is normal while passes run — the Playing VDM
@@ -566,15 +606,11 @@ template while the game itself is played. Intentional, not a sync bug:
   rest narrative, concepts) stay completions on purpose.
 - **Progress hub** (`planningProgress.ts`): per campaign, the calls in flight (label, kind, chars,
   learned expected size/duration from `storage/planning-stats.json`, last 600 chars) plus the world
-  build's overall progress (`worldBuildProgress`, published on every worldgen.json save). The create
-  screen gets it inside the `/generate` stream (`{ type: 'planning', event }`); the lobby's Progress
-  tab reads `GET /api/campaigns/:id/planning`, which strips streamed text (DM secrets) unless
+  build's overall progress (`worldBuildProgress`, published on every worldgen.json save). A crawl's
+  premise, synopsis and dungeon calls go through it too. The lobby's Progress tab reads `GET /api/campaigns/:id/planning`, which strips streamed text (DM secrets) unless
   `NODE_ENV=development`. The Progress tab only exists while something is in flight or the world is
   still building. Self-check campaigns (`__selfcheck*`) never teach the size estimates.
-- **Status dot** (`Campaign.worldStatus`, `readWorldStatus`): yellow `building` while worldgen.json
-  isn't done, green `ready` after, cleared (`WorldMeta.worldGenSeen`) when the next session starts.
-  Other campaign types get no dot. `WorldReadyWatcher` (mounted app-wide in `App.tsx`) polls the
-  list every 15s and toasts when a campaign it saw building turns ready.
+- **Status dot:** see "Campaigns and dungeon crawls generate in the background" above.
 - **The DM's per-turn context** adds the group's region, its faction and the settlement it's in
   (`regionContext`); Known places are scoped to the region + 8 hexes (`nearbyPlaceSlugs`).
 
