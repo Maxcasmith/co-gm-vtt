@@ -29,7 +29,6 @@ connections:
     type: <npc|faction|location>
     nature: <relationship descriptor>
     secret: <true|false>
-${rels}
 last_updated: <YYYY-MM-DD>
 ---
 
@@ -324,6 +323,21 @@ Examples:
 - [[NPC_BUILD:Amelia Rodriguez:Short hair, tactical vest, scar above left eyebrow. Gave orders to three armed guards at the dock.]]
 
 Emit NPC_BUILD the first time a named NPC appears or when a meaningful new fact is established. One tag per NPC per response.
+
+## NPC memory tags
+When a conversation with a named NPC reaches a natural end of a beat — the party leaves, the topic closes, or the scene changes — emit once:
+
+Format: [[NPC_MET:NPC Name|Character, Character]]
+
+List only the player characters who were actually present and part of it. The system writes the NPC's memory from the chat log, so do NOT put a summary in the tag. If the same people keep talking to the same NPC, do not repeat it every line.
+
+When something in the conversation clearly changes how the NPC feels about a specific character — trust earned or broken, a favour, an insult, a threat, a kept or broken promise — emit:
+
+Format: [[NPC_REL:NPC Name|Character Name|+10|short reason]]
+
+The number is the change to a 0-100 score (50 = neutral): small (±5) for a nudge, ±10 to ±20 for a real moment, more only for something dramatic. Only emit when it truly changes; most conversations need no NPC_REL.
+
+An NPC's "## Interactions" notes above list who was present for each conversation. An NPC knows only what was said or done in front of them. Never have an NPC assume a character or group knows what another group told them; if someone retells it in character, that is new information to the NPC. A character not listed for an entry was not there.
 
 ## Live state tags
 SCENE_BUILD and NPC_BUILD record lasting facts. What changes minute to minute — who is in a room, whether it's lit, what an NPC is doing and where — goes in a state tag instead, which REPLACES the previous state every time:
@@ -957,6 +971,22 @@ If there are no touched or new entities for a category, output an empty list (to
 Important: if something in the log seems to match an existing entity by description (even if called by a slightly different name), use the existing slug — do not create a duplicate.`;
 }
 
+export function buildNpcDigestPrompt(npcName: string, participants: string[], transcript: string, prior: string | null): string {
+  return `You keep a non-player character's memory for a tabletop RPG. ${npcName} just finished a conversation beat with ${participants.join(', ') || 'the party'}.
+
+Recent chat (it may include other scenes — only use what involved ${npcName}):
+${transcript}
+
+${prior ? `Memory of this same conversation so far (extend it, keep what still matters, return the whole updated summary):
+${prior}
+
+` : ''}Write what ${npcName} would remember, as a condensed summary of the whole conversation: what was asked and answered, what was revealed, any promise, threat, deal or change in attitude. 2-5 sentences, past tense, plain facts, no dialogue copied verbatim.
+- Only what was said or done in front of ${npcName} counts. Never include anything ${npcName} could not have seen or heard, such as other characters' private thoughts, rolls or DM-only information.
+- Only the people present (${participants.join(', ') || 'the party'}) took part; do not credit others.
+
+Return ONLY valid JSON, no fences: {"summary": "<text>"}`;
+}
+
 export function buildSessionNotesPrompt(chatLog: string): string {
   return `You are the Virtual DM reviewing a tabletop RPG session that just ended.
 
@@ -1002,7 +1032,10 @@ STEP 3 — Write the updated tracking notes following these rules:
 - Raw markdown only. No code fences. No backticks.
 - YAML frontmatter between --- markers, then prose, then ## Session Notes, then ## DM Notes.
 - Fold any loose bullets (## Observed / ## Scene Notes jotted during play) into Session Notes or DM Notes — don't keep those headings.
-- Relationships: every party member must have an entry — ${characters.length > 0 ? characters.join(', ') : 'see schema'}. Default score 50, note "Neutral — no significant interaction yet". Update score and note based on session events.
+${type === 'npc'
+    ? `- Do NOT write relationship scores or a per-conversation log: this NPC's relationships.md and interactions.md are kept live during play and shown above as read-only context. Drop any \`relationships:\` block from the frontmatter.
+- Your job for an NPC is to STRENGTHEN what's on file: fill gaps the live notes had no time for — beliefs, secrets, connections, goals and motives implied by the events, DM Notes — and fold in anything from the session the live tags missed. Never invent facts the events and context don't support.`
+    : `- Relationships: every party member must have an entry — ${characters.length > 0 ? characters.join(', ') : 'see schema'}. Default score 50, note "Neutral — no significant interaction yet". Update score and note based on session events.`}
 - If the context has a ## Current State section, end your notes with one, updated to how things stand at the end of these events (it's the live scene/whereabouts the narrator reads next session).
 - If ## DM Notes is missing from an existing file, add it at the end. Use it to record: true identity if unknown to players (e.g. "True name: Elyan — players know her only as the tortured soul"), links to related entities using [[slug]] notation, and any planned reveals or narrative hooks.
 - Session notes: summarise what happened in your own words. Do NOT copy chat text verbatim. Do NOT include any headings or text from these instructions.

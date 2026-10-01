@@ -4,7 +4,9 @@
 // Writes real character.json files under a throwaway campaign slug (never touches a real
 // campaign), exercises the actual storage-backed code path (not a mock), then deletes the
 // throwaway campaign directory whether the checks pass or throw.
-import { deleteCampaign, writeCharacter, getCharacter } from './storage.ts';
+import { deleteCampaign, writeCharacter, getCharacter, readEntity, readEntityMeta, appendChatLog } from './storage.ts';
+import { processVdmResponse } from './tag-processor.ts';
+import { digestNpc } from './session-processor/npcMemory.ts';
 import { resolveSpellCast, applyEffects } from './effects.ts';
 
 const SLUG = '__selfcheck-effects__';
@@ -65,6 +67,27 @@ async function main() {
   await applyEffects(SLUG, [{ type: 'currency_remove', player: 'Fixture Hades', denom: 'silver', amount: 100 }], 'all');
   const afterOverRemove = await getCharacter(SLUG, CHAR_ID);
   if (afterOverRemove?.silver !== 0) throw new Error(`removing more than available should floor at 0, got ${afterOverRemove?.silver}`);
+
+  // ── NPC memory: NPC_MET / NPC_REL parse, relationships clamp, the digest writes interactions.md ──
+  const parsed = await processVdmResponse('She nods. [[NPC_MET:Marjorie Fell|Fixture Hades, Nobody]] [[NPC_REL:Marjorie Fell|Fixture Hades|+70|saved her cellar]]', undefined as never);
+  if (!parsed.effects.some(e => e.type === 'npc_met' && e.npcName === 'Marjorie Fell' && e.participants.length === 2)) throw new Error('NPC_MET should parse to an npc_met effect with both participants');
+  if (!parsed.effects.some(e => e.type === 'npc_rel' && e.delta === 70)) throw new Error('NPC_REL should parse to an npc_rel effect');
+  await applyEffects(SLUG, parsed.effects.filter(e => e.type === 'npc_rel'), 'all');
+  await applyEffects(SLUG, [{ type: 'npc_rel', npcName: 'Marjorie Fell', character: 'Fixture Hades', delta: 70, note: 'again' }, { type: 'npc_rel', npcName: 'Marjorie Fell', character: 'Ghost', delta: 5, note: 'x' }], 'all');
+  const rel = await readEntity(SLUG, 'npc', 'marjorie-fell', ['relationships']);
+  if (!rel?.includes('- Fixture Hades: 100 — again') || rel.includes('Ghost')) throw new Error(`relationship should clamp at 100 and ignore an unknown character:\n${rel}`);
+
+  await appendChatLog(SLUG, { text: 'I ask about the cellar.', senderName: 'Fixture Hades', timestamp: 1000 });
+  await digestNpc(SLUG, 'marjorie-fell', 'Marjorie Fell', ['Fixture Hades'], 'all');
+  const mem = await readEntity(SLUG, 'npc', 'marjorie-fell', ['interactions']);
+  if (!mem?.includes('## Interactions') || !mem.includes('with Fixture Hades') || !mem.includes('[stub memory]')) throw new Error(`digest should write a headed entry:\n${mem}`);
+  if ((await readEntityMeta(SLUG, 'npc', 'marjorie-fell')).lastDigestAt !== 1000) throw new Error('digest should advance its cursor to the last message read');
+  await digestNpc(SLUG, 'marjorie-fell', 'Marjorie Fell', ['Fixture Hades'], 'all');
+  if ((await readEntity(SLUG, 'npc', 'marjorie-fell', ['interactions']))?.match(/^### /gm)?.length !== 1) throw new Error('a digest with no new chat must not add an entry');
+  await appendChatLog(SLUG, { text: 'And the ledger?', senderName: 'Fixture Hades', timestamp: 2000 });
+  await digestNpc(SLUG, 'marjorie-fell', 'Marjorie Fell', ['Fixture Hades'], 'all');
+  const merged = await readEntity(SLUG, 'npc', 'marjorie-fell', ['interactions']);
+  if (merged?.match(/^### /gm)?.length !== 1 || !merged.includes('[stub memory, extended]')) throw new Error(`same day/place/company must extend the entry, not add one:\n${merged}`);
 }
 
 main()

@@ -6,6 +6,7 @@ import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon } from './dungeon/index.ts';
 import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
 import { generateDungeonQuests } from './session-processor/index.ts';
+import { applyNpcRel, ensureNpc, queueNpcDigest } from './session-processor/npcMemory.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from './domain/encounter.ts';
 import { Creature } from './domain/creature.ts';
 import type { TagEffect, AcquiredItem } from './tag-processor.ts';
@@ -279,6 +280,18 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
 
       // Add to the scene so this NPC loads in future prompts
       await updateScene(cid, tracks, scene => { if (!scene.npcs.includes(npcSlug)) scene.npcs.push(npcSlug); });
+    } else if (effect.type === 'npc_met') {
+      const npcSlug = await ensureNpc(cid, effect.npcName);
+      const chars = await listCharacters(cid);
+      const present = effect.participants.map(n => findCharByName(chars, n)?.name).filter((n): n is string => !!n);
+      await updateScene(cid, tracks, scene => { if (!scene.npcs.includes(npcSlug)) scene.npcs.push(npcSlug); });
+      // Detached: the digest is a model call and must never hold the narration back.
+      queueNpcDigest(cid, npcSlug, effect.npcName, present, audience);
+    } else if (effect.type === 'npc_rel') {
+      const character = findCharByName(await listCharacters(cid), effect.character);
+      if (!character) { console.warn(`[npc] NPC_REL for unknown character "${effect.character}" — ignored`); return; }
+      await applyNpcRel(cid, await ensureNpc(cid, effect.npcName), character.name, effect.delta, effect.note);
+      console.log(`[npc] relationship ${effect.npcName} → ${character.name}: ${effect.delta}`);
     } else if (effect.type === 'dungeon_gen') {
       const config = await getConfig();
       if (!hasFeatureProvider(config, 'dungeonGeneration')) { console.warn('[dungeon] no models configured — skipping dungeon generation'); return; }

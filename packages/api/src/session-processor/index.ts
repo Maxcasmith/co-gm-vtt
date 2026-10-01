@@ -151,7 +151,7 @@ async function resolveEntity(
   provider: StoryProviderAdapter,
 ): Promise<{ cascade: TriageEntity[] }> {
   const [context, notes] = await Promise.all([
-    readEntity(campaignSlug, type, slug, ['profile', 'background', 'current-state']),
+    readEntity(campaignSlug, type, slug, ['profile', 'background', 'current-state', 'interactions', 'relationships']),
     readEntity(campaignSlug, type, slug, ['notes']),
   ]);
   const chatExcerpts = excerpts(log, slug);

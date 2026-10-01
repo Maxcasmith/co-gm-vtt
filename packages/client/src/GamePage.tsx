@@ -1075,7 +1075,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <QuestLog open={questLogOpen} onClose={() => setQuestLogOpen(false)} quests={quests} act={act} />
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />
       <NotesOverlay open={notesOpen} onClose={() => setNotesOpen(false)} character={character} />
-      <DevModal open={devModalOpen && debugMode} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} forceEvents={forceEvents} onForceEventsChange={setForceEvents} />
+      <DevModal open={devModalOpen && debugMode} campaignId={character.campaignId} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} forceEvents={forceEvents} onForceEventsChange={setForceEvents} />
       {!journalOpen && <ChatWidget />}
       {!combatActive && paletteOpens < 3 && <p className="menu-hint">Double tap Space to open Menu</p>}
       {victory && <VictoryScreen data={victory} onDismiss={() => setVictory(null)} />}

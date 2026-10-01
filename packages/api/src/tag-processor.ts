@@ -14,6 +14,8 @@ export type TagEffect =
   | { type: 'npc_build'; npcName: string; detail: string }
   | { type: 'scene_state'; locationName: string; state: string }
   | { type: 'npc_state'; npcName: string; state: string }
+  | { type: 'npc_met'; npcName: string; participants: string[] }
+  | { type: 'npc_rel'; npcName: string; character: string; delta: number; note: string }
   | { type: 'dungeon_gen'; name: string; dungeonType: string; reopen?: boolean }
   | { type: 'dungeon_exit' }
   | { type: 'door_unlock'; characterName: string }
@@ -216,6 +218,18 @@ export async function processVdmResponse(
     effects.push(kind === 'SCENE'
       ? { type: 'scene_state', locationName: name!.trim(), state: state!.trim() }
       : { type: 'npc_state', npcName: name!.trim(), state: state!.trim() });
+  }
+
+  // A conversation beat ended / a relationship moved. NPC_MET only signals — session-processor/npcDigest.ts
+  // writes the memory from the chat log. NPC_REL deltas are clamped where they're applied.
+  for (const [, name, who] of text.matchAll(/\[\[NPC_MET:([^|[\]]+)\|([^\]]+)\]\]/g)) {
+    const participants = who!.split(',').map(w => w.trim()).filter(Boolean);
+    console.log(`[tag] NPC_MET: ${name!.trim()} with ${participants.join(', ')}`);
+    effects.push({ type: 'npc_met', npcName: name!.trim(), participants });
+  }
+  for (const [, name, character, delta, note] of text.matchAll(/\[\[NPC_REL:([^|[\]]+)\|([^|[\]]+)\|([+-]?\d+)\|([^\]]+)\]\]/g)) {
+    console.log(`[tag] NPC_REL: ${name!.trim()} → ${character!.trim()} ${delta}`);
+    effects.push({ type: 'npc_rel', npcName: name!.trim(), character: character!.trim(), delta: parseInt(delta!, 10), note: note!.trim() });
   }
 
   const SPEAKING_AS_RE = /\[\[SPEAKING_AS:([^\]]+)\]\]/;

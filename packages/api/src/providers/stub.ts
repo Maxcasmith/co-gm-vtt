@@ -43,6 +43,7 @@ function stubComplete(prompt: string): string {
       truth: 'stub truth', knows: ['stub clue'], lies: 'none' },
     address: { description: 'A narrow house.', kind: 'residence' },
   });
+  if (prompt.includes("keep a non-player character's memory")) return JSON.stringify({ summary: prompt.includes('Memory of this same conversation so far') ? '[stub memory, extended]' : '[stub memory]' });
   if (/JSON/.test(prompt)) return 'null';
   return '[stub]';
 }

@@ -9,7 +9,7 @@ import {
   writeCharacter, getCharacter, listCharacters, updateCharacter,
   appendChatLog, readChatLog, writeCharacterImage, writeCampaignImage,
   saveMap, appendMapIndex, listMaps, saveDungeon, loadDungeons, clearDungeon,
-  upsertQuests, readQuests, readQuest, listQuestIds, VISIBLE_QUEST_STATUSES, writeEntityPart, appendEntityNotes, addEntityQuestId, readEntityQuestIds, readEntity, listEntitySlugs, deleteCampaign,
+  upsertQuests, readQuests, readQuest, listQuestIds, VISIBLE_QUEST_STATUSES, writeEntityPart, appendEntityNotes, updateEntityPart, readEntityMeta, updateEntityMeta, addEntityQuestId, readEntityQuestIds, readEntity, listEntitySlugs, deleteCampaign,
   getConfig, saveConfig, readPlotHooks, writePlotHooks,
 } from './storage.ts';
 import { getMediaStore, getTextStore } from './storage/index.ts';
@@ -130,6 +130,13 @@ async function main() {
   await addEntityQuestId(SLUG, 'npc', 'fixture-npc', 'q1');
   assert((await readEntityQuestIds(SLUG, 'npc', 'fixture-npc')).filter(id => id === 'q1').length === 1, 'quest ids should dedupe');
   assert(!joined.includes('q1'), 'quest id list must not join into entity text');
+  // interactions/relationships join after notes; updateEntityPart is a queued read-modify-write; meta.json stays out of the text.
+  await Promise.all(['a', 'b'].map(l => updateEntityPart(SLUG, 'npc', 'fixture-npc', 'interactions', cur => `${cur}- ${l}\n`)));
+  await writeEntityPart(SLUG, 'npc', 'fixture-npc', 'relationships', '- Tobin: 50');
+  await updateEntityMeta(SLUG, 'npc', 'fixture-npc', m => { m.lastDigestAt = 7; });
+  const withMem = (await readEntity(SLUG, 'npc', 'fixture-npc'))!;
+  assert(withMem.indexOf('Paid in silver') < withMem.indexOf('- a') && withMem.includes('- b') && withMem.indexOf('- b') < withMem.indexOf('Tobin: 50'), `interactions/relationships out of order:\n${withMem}`);
+  assert((await readEntityMeta(SLUG, 'npc', 'fixture-npc')).lastDigestAt === 7 && !withMem.includes('lastDigestAt'), 'meta round-trip, and never joined into text');
 
   // --- compendium/storage.ts ---
   const compMeta: CompendiumMeta = {

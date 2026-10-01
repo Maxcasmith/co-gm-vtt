@@ -515,9 +515,11 @@ export async function getScenarioStoryboard(slug: string): Promise<ScenarioStory
 // readEntity joins the parts; a caller that only wants some of them names them.
 
 /** Known parts, in the order readEntity joins them. Any other .md part follows alphabetically. */
-/** `seal` — the starting town's alone: it's sealed, then that it isn't (worldGen.ts). Play, never
+/** `interactions` — an NPC's per-conversation memory (session-processor/npcDigest.ts); `relationships` —
+ * an NPC's score per party member (`NPC_REL` tags). Each has one writer, and session triage only reads them.
+ * `seal` — the starting town's alone: it's sealed, then that it isn't (worldGen.ts). Play, never
  * mirrored into the saved adventure. */
-export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes', 'seal', 'missive-board'] as const;
+export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes', 'interactions', 'relationships', 'seal', 'missive-board'] as const;
 export type EntityPart = typeof ENTITY_PARTS[number];
 
 const entityDir = (slug: string, type: string, entitySlug: string) => path.join(CAMPAIGNS_DIR, slug, 'entities', type, entitySlug);
@@ -555,6 +557,32 @@ export async function appendEntityNotes(slug: string, type: string, entitySlug: 
   await campaignWriteQueue(slug, key)(async () => {
     const current = await getTextStore().get(key);
     await getTextStore().put(key, `${(current ?? `${heading}\n`).trimEnd()}\n- ${line.trim()}\n`);
+  });
+}
+
+/** Read-modify-write one part, one at a time per entity part. `mutate` gets the current text ('' when
+ * the part doesn't exist yet) and returns the new text. */
+export async function updateEntityPart(slug: string, type: string, entitySlug: string, part: EntityPart, mutate: (current: string) => string): Promise<void> {
+  const key = path.join(entityDir(slug, type, entitySlug), `${part}.md`);
+  await campaignWriteQueue(slug, key)(async () => {
+    await getTextStore().put(key, mutate((await getTextStore().get(key)) ?? ''));
+  });
+}
+
+/** Bookkeeping about an entity that never joins into its text (like quests.json). */
+export interface EntityMeta { lastDigestAt?: number }
+
+export async function readEntityMeta(slug: string, type: string, entitySlug: string): Promise<EntityMeta> {
+  const raw = await getTextStore().get(path.join(entityDir(slug, type, entitySlug), 'meta.json'));
+  return raw ? JSON.parse(raw) as EntityMeta : {};
+}
+
+export async function updateEntityMeta(slug: string, type: string, entitySlug: string, mutate: (meta: EntityMeta) => void): Promise<void> {
+  const key = path.join(entityDir(slug, type, entitySlug), 'meta.json');
+  await campaignWriteQueue(slug, key)(async () => {
+    const meta = await readEntityMeta(slug, type, entitySlug);
+    mutate(meta);
+    await getTextStore().put(key, JSON.stringify(meta));
   });
 }
 

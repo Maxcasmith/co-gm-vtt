@@ -475,13 +475,32 @@ are **not supported and not migrated** — Max's call; start new ones. Don't add
   (`storage.ts`) in this order: `profile.md` (generation, module import, first mention) →
   `background.md` (world-gen pass 2) → `current-state.md` (`SCENE_STATE`/`NPC_STATE`, and triage's
   trailing `## Current State`) → `notes.md` (`SCENE_BUILD`/`NPC_BUILD` bullets; session-end triage
-  rewrites only this part). `readEntity(…, parts)` picks parts. `quests.json` in the folder lists the
+  rewrites only this part) → `interactions.md` → `relationships.md` (NPCs: see "NPC memory"). `readEntity(…, parts)` picks parts. `quests.json` in the folder lists the
   quest ids hooked on the entity and is never joined into the text.
 - **Quests:** `quests/<status>/<id>.json`, status = `undiscovered` | `open` | `resolved`. A status change
   is a file move (`upsertQuests`). Nothing per-turn reads `undiscovered/` wholesale: the DM gets the
   quests hooked on the current location and in-scene NPCs; players get `open` + `resolved` only.
 - **Factions** are entities (`entities/faction/<slug>/`). `factionsDigest` (`worldGen.ts`) joins them
   when a prompt needs every power.
+
+### NPC memory — live tags, small background passes (2026-10-01)
+
+Decided with Max; don't re-flag:
+
+- **Playing VDM signals, Planning VDM writes.** `[[NPC_MET:Name|PC, PC]]` ends a conversation beat; it carries
+  no summary. `session-processor/npcMemory.ts` (debounced 3s, so the DM's last line is in the log) reads the chat
+  since the NPC's cursor (`meta.json` `lastDigestAt`, never joined into text) through `sessionTriage`'s model and
+  writes `entities/npc/<slug>/interactions.md`: `### Day N, h:mm AM · Place · with PCs` + a condensed summary.
+  World time and place are stamped by the server. Same day + place + company extends the last entry.
+- **`[[NPC_REL:Name|PC|+10|reason]]`** (Playing VDM's call) moves `relationships.md` (`- PC: score — note`, 0–100,
+  absent = 50). Unknown character names are ignored.
+- **Split parties:** an NPC's log mixes groups, but each entry names who was there and the narrator prompt says an NPC
+  only knows what was said in front of them.
+- **Session-end triage no longer writes NPC relationships or conversation memory.** It reads both as context and
+  strengthens the NPC's own notes (beliefs, secrets, connections, goals) and anything the live tags missed.
+- The background pass streams through `planningStream` but nothing shows it to players; Dev Tools'
+  "Background AI passes" toggle (`DevPlanningFeed.tsx`) lists live and recent ones. Old campaigns keep any
+  `relationships:` frontmatter in notes — not migrated.
 
 ### Small test worlds — development only (2026-10-01)
 

@@ -4,9 +4,11 @@ import { togglePerfOverlay, isPerfOverlayEnabled } from './canvas/drawScene.ts';
 import { setRegionTintsShown, isRegionTintsShown } from './worldMap/drawWorldMap.ts';
 import { dispatch } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
+import { DevPlanningFeed } from './DevPlanningFeed.tsx';
 
 interface Props {
   open: boolean;
+  campaignId: string;
   onClose: () => void;
   combatLogText: boolean;
   onCombatLogTextChange: (on: boolean) => void;
@@ -14,11 +16,12 @@ interface Props {
   onForceEventsChange: (on: boolean) => void;
 }
 
-export default function DevModal({ open, onClose, combatLogText, onCombatLogTextChange, forceEvents, onForceEventsChange }: Props) {
+export default function DevModal({ open, campaignId, onClose, combatLogText, onCombatLogTextChange, forceEvents, onForceEventsChange }: Props) {
   const [lighting, setLighting] = useState(isLightingEnabled());
   const [darkvision, setDarkvision] = useState(isDarkvisionEnabled());
   const [perfOverlay, setPerfOverlay] = useState(isPerfOverlayEnabled());
   const [regionTints, setRegionTints] = useState(isRegionTintsShown());
+  const [aiPasses, setAiPasses] = useState(false);
 
   if (!open) return null;
 
@@ -164,6 +167,25 @@ export default function DevModal({ open, onClose, combatLogText, onCombatLogText
             <span className="settings-toggle-thumb" />
           </Button>
         </div>
+        <div className="settings-toggle-row">
+          <div className="settings-toggle-text">
+            <span className="settings-toggle-label">Background AI passes</span>
+            <span className="settings-toggle-desc">
+              {aiPasses
+                ? 'Live and recent Planning VDM passes (NPC memory, session triage) are listed below.'
+                : 'Hidden — passes still run, they just aren\'t shown.'}
+            </span>
+          </div>
+          <Button
+            variant="ghost"
+            className={`settings-toggle ${aiPasses ? 'settings-toggle--on' : ''}`}
+            onClick={() => setAiPasses(on => !on)}
+            aria-pressed={aiPasses}
+          >
+            <span className="settings-toggle-thumb" />
+          </Button>
+        </div>
+        {aiPasses && <DevPlanningFeed campaignId={campaignId} />}
       </div>
     </div>
   );

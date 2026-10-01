@@ -1196,3 +1196,22 @@ pass like `repairMissedPickup`).
 
 **Progress log:**
 - 2026-10-01 — entry created with the missive board.
+
+---
+
+### NPC `interactions.md` grows with every conversation
+
+**What we accepted:** each tagged conversation appends a few lines to the NPC's `interactions.md`, and the
+whole file joins into the narration prompt every turn the NPC is in the scene (in-scene entity content isn't
+truncated). A chatty recurring NPC accumulates this over a long campaign. Also: `NPC_MET` is the DM's call, so
+a conversation it never tags isn't logged live (session triage only strengthens notes, it doesn't backfill
+`interactions.md`).
+
+**Why deferred:** a few lines per talk is small today; compaction needs real play data to tune.
+
+**Trigger to revisit:** any NPC's `interactions.md` passes ~5KB, or play logs show talks with no `NPC_MET`
+(then have triage append missing entries, or add a repair pass like `repairMissedPickup`).
+
+**Progress log:**
+- 2026-10-01 — entry created with NPC memory.
+
