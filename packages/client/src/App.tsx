@@ -11,7 +11,7 @@ import LicenseGate from './LicenseGate.tsx';
 import { AppMetaProvider } from './AppMetaContext.tsx';
 import WorldReadyWatcher from './WorldReadyWatcher.tsx';
 
-const ADMIN_TABS: AdminTab[] = ['campaigns', 'saved-adventures', 'modules', 'tiles', 'props', 'icons', 'items', 'bestiary', 'storyboard', 'plot-hooks', 'workflows', 'custom-providers'];
+const ADMIN_TABS: AdminTab[] = ['campaigns', 'saved-adventures', 'modules', 'tiles', 'props', 'icons', 'items', 'bestiary', 'plot-hooks', 'workflows', 'custom-providers'];
 
 export default function App() {
   const parts = window.location.pathname.split('/').filter(Boolean);

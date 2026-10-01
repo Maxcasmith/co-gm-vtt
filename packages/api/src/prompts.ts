@@ -5,7 +5,11 @@ type CampaignType = 'campaign' | 'one-shot' | 'dungeon-crawl';
 // ── Shared lore instruction ───────────────────────────────────────────────────
 // Appended to both prompts. Tells the model to honour named IPs when present
 // without assuming every campaign is based on one.
-const LORE_INSTRUCTION = `Where tags reference a named IP, setting, or genre (a game, film, book, historical era, etc.), draw from its established lore, proper nouns, named locations, and specific flavour — use the real names and details, not generic substitutes. For original or custom worlds, apply the same level of specificity using invented names and concrete details.`;
+const LORE_INSTRUCTION = `Read each tag for HOW it references something:
+- "Set in X" / "in the world of X" / a bare setting or historical era (e.g. "Medieval", "Feudal Japan"): the campaign takes place there. Use X's established lore, proper nouns, and named locations — real names and details, not generic substitutes.
+- "Inspired by X" / "like X" / "in the style of X": X is a creative influence ONLY. Borrow its premise archetype, genre, mood, pacing, and kind of threat or scenario (e.g. an isolated village with a creeping rural horror, not its literal castle). Do NOT use X's character names, place names, factions, or plot events — invent original names and places that carry the same feel.
+Only draw on a named IP when a tag names it. A genre, era, or tone tag (e.g. "grim fantasy", "war of five kingdoms") is NOT a reference to any particular franchise — never import characters, houses, places, or plot from a famous work just because the tags resemble it; invent original names instead.
+For original or custom worlds, apply the same level of specificity using invented names and concrete details.`;
 
 export function buildBackstoryCheckPrompt(
   worldLore: string,

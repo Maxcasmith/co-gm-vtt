@@ -11,7 +11,7 @@ import { getConfig } from '../storage.ts';
 import { getFeatureProvider, type ChatMessage, type StoryProviderAdapter } from '../providers/index.ts';
 import { toSlug } from '../combat/dice.ts';
 import { readChatContext, sceneFor, audienceTracks, groupTrack, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
-import { eventBrief, mapContext, nearbyPlaceSlugs, placeAt, trackHex } from '../worldMap.ts';
+import { eventBrief, insideSettlement, mapContext, nearbyPlaceSlugs, placeAt, trackHex } from '../worldMap.ts';
 import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
 import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, type EntityType, type ExistingEntitySummary } from './prompts.ts';
@@ -311,7 +311,9 @@ In ${worldMap!.locations[town!]?.name ?? town}: at ${worldMap!.locations[board]?
   // Every place already on file, so the DM reuses an existing name instead of inventing a variant
   // that forks a second file for the same place. resolveLocationSlug catches loose variants anyway;
   // this stops the ones it can't ("the Swan" for "The Sooted Swan").
-  const knownPlaces = (await listEntitySlugs(campaignSlug, 'location')).filter(s => !nearby || nearby.has(s));
+  // Not while outside a town: its interior stays unnamed until the party walks in.
+  const inTown = !!worldMap && !!trackTown(worldMap, track);
+  const knownPlaces = (await listEntitySlugs(campaignSlug, 'location')).filter(s => (!nearby || nearby.has(s)) && (inTown || !worldMap || !insideSettlement(worldMap, s)));
   if (knownPlaces.length) {
     lines.push(`### Known places (reuse these exact names in tags — never a variant of one)\n${knownPlaces.map(slugToName).join(', ')}`);
   }

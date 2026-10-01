@@ -566,6 +566,12 @@ export function nearbyPlaceSlugs(map: WorldMapState, hex: Hex, radius = 8): stri
     .map(([slug]) => slug);
 }
 
+/** A place inside a settlement (any ancestor is one) — not the settlement itself. */
+export function insideSettlement(map: WorldMapState, slug: string): boolean {
+  for (let p = map.locations[slug]?.parent; p; p = map.locations[p]?.parent) if (map.locations[p]?.kind === 'settlement') return true;
+  return false;
+}
+
 export function mapContext(map: WorldMapState, track: GroupColor): string {
   const hex = trackHex(map, track);
   const terrain = terrainFor(map)(hex);
@@ -578,7 +584,7 @@ export function mapContext(map: WorldMapState, track: GroupColor): string {
     .map(([, l]) => `${l.name} (${hexDistance(l.hex, hex)} league${hexDistance(l.hex, hex) === 1 ? '' : 's'} ${compassBearing(hex, l.hex)})`);
   const town = trackTown(map, track);
   const where = town ? `inside ${map.locations[town]?.name ?? at} (emit [[LEAVE:${map.locations[town]?.name}]] if they walk out into open country)`
-    : at && map.locations[at]?.kind === 'settlement' ? `just outside ${map.locations[at]!.name}` : at ? map.locations[at]!.name : 'open country';
+    : at && map.locations[at]?.kind === 'settlement' ? `just outside ${map.locations[at]!.name} — narrate only what's seen from the road: its walls/skyline, a bearing ("to the north lies the city of X, the region's capital"), what it's known for. Do NOT name or describe anything inside (streets, inns, shops, districts, buildings) — the party hasn't entered` : at ? map.locations[at]!.name : 'open country';
   return [
     `At: ${where}. Ground: ${terrain}. Region: ${region ? map.locations[region]!.name : 'uncharted wilds'}.`,
     nearby.length ? `Known places nearby: ${nearby.join(', ')}.` : 'No known places within a day\'s travel.',

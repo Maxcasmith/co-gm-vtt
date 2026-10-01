@@ -338,7 +338,7 @@ button.tiles-accordion-toggle {
   color: var(--text-muted);
 }
 
-/* Admin image galleries (bestiary, tiles, props, icons, storyboards). Deliberately its own class —
+/* Admin image galleries (bestiary, tiles, props, icons). Deliberately its own class —
    the character creator's .tile-grid (character-creation/TileGrid.css) used to share this name, and
    whichever stylesheet loaded last set both screens' tile width. */
 .admin-gallery-grid {

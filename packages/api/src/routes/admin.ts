@@ -2,10 +2,9 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import path from 'path';
 import { randomUUID } from 'crypto';
-import sharp from 'sharp';
 import { slugifyTheme, iconSlug } from 'shared';
-import type { Dungeon, DungeonMaterialSpec, StoryboardTestRecord, PlotHook } from 'shared';
-import { CAMPAIGNS_DIR, PROPS_DIR, TILESETS_DIR, ICONS_DIR, STORYBOARD_TEST_DIR, getConfig, getWorldMeta, listCampaigns, loadDungeons, writeStoryboardTestFile, getStoryboardTestRecord, readPlotHooks, writePlotHooks, deleteCampaign, campaignDeleteBlocker } from '../storage.ts';
+import type { Dungeon, DungeonMaterialSpec, PlotHook } from 'shared';
+import { CAMPAIGNS_DIR, PROPS_DIR, TILESETS_DIR, ICONS_DIR, getConfig, getWorldMeta, listCampaigns, loadDungeons, readPlotHooks, writePlotHooks, deleteCampaign, campaignDeleteBlocker } from '../storage.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { saveCampaignAsAdventure, slugifyAdventureName, uniqueAdventureSlug, SAVED_ADVENTURES_DIR } from '../adventures/storage.ts';
 import { findCreatureUsage, deleteUnusedResources, type ResourceCleanupRequest } from '../resourceUsage.ts';
@@ -15,7 +14,6 @@ import type { PendingProp } from '../dungeon/props.ts';
 import { generateIconsForItems } from '../dungeon/icons.ts';
 import type { PendingIcon } from '../dungeon/icons.ts';
 import { deleteCreatureResource, parseStorageKey } from '../dungeon/creatureCatalogue.ts';
-import { runStoryboardPipeline, SLIDE_COUNT } from '../dungeon/storyboard.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { buildPlotHookNormalizePrompt } from '../prompts.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
@@ -345,111 +343,6 @@ adminRouter.get('/props/preview-cells/:file', async (req, res) => {
   } catch (err) {
     logError('routes/admin:previewGridCells', err);
     res.status(500).json({ error: 'Could not preview this atlas' });
-  }
-});
-
-// ── Storyboard test sandbox ─────────────────────────────────────────────────
-// A single scratch record (not a real character) so the storyboard pipeline can be tested/tuned
-// without spending a real character slot and without needing the settings toggle enabled.
-
-adminRouter.get('/storyboard-test', async (req, res) => {
-  if (!(await requireAdmin(req, res))) return;
-  res.json({ record: await getStoryboardTestRecord() });
-});
-
-// SSE, mirrors /tilesets/generate. Bypasses config.image.generateStoryboard — same as every other
-// admin generate route ignoring its equivalent settings toggle, this is an explicit on-demand test.
-adminRouter.post('/storyboard-test/generate', async (req, res) => {
-  if (!(await requireAdmin(req, res))) return;
-  const { name, backstory, portraitBase64 } = req.body as { name?: string; backstory?: string; portraitBase64?: string };
-  if (!name?.trim() || !backstory?.trim()) {
-    res.status(400).json({ error: 'name and backstory are required' });
-    return;
-  }
-
-  const config = await getConfig();
-  if (!config.apiKeys.openai) {
-    res.status(400).json({ error: 'No OpenAI API key configured' });
-    return;
-  }
-
-  res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache');
-  res.setHeader('Connection', 'keep-alive');
-  function send(data: object) { res.write(`data: ${JSON.stringify(data)}\n\n`); }
-
-  try {
-    // A regenerate that only tweaks name/backstory can omit the image and reuse the last upload —
-    // the whole point of persisting this sandbox is not having to redo every input each time.
-    const portraitBuffer = portraitBase64?.trim()
-      ? await sharp(Buffer.from(portraitBase64, 'base64')).jpeg().toBuffer()
-      : await getMediaStore().get(path.join(STORYBOARD_TEST_DIR, 'portrait.jpg'));
-    if (!portraitBuffer) {
-      send({ type: 'error', message: 'A portrait image is required' });
-      return;
-    }
-    const { slides: results, rawAtlas } = await runStoryboardPipeline({ name, backstory }, portraitBuffer, config, message => send({ type: 'progress', message }));
-
-    send({ type: 'progress', message: 'Saving portrait, source atlas, and slides…' });
-    await writeStoryboardTestFile('portrait.jpg', portraitBuffer);
-    await writeStoryboardTestFile('source.jpg', await sharp(rawAtlas).jpeg().toBuffer());
-    // This sandbox reuses the same fixed filenames on every regenerate (see comment above), so the
-    // URLs below must change even when the path doesn't — otherwise a regenerate for a totally
-    // different character never re-fetches at all: React sees an unchanged `src` string and never
-    // re-issues the request, so the old cached bytes just keep showing. Confirmed live. `generatedAt`
-    // as a cache-busting query param forces both React and the browser to treat it as a new image.
-    const v = Date.now();
-    const slides = await Promise.all(results.map(async ({ buffer, caption }, i) => {
-      const n = i + 1;
-      await writeStoryboardTestFile(`slide_${n}.jpg`, buffer);
-      return { url: `/api/admin/storyboard-test/slide/${n}?v=${v}`, caption };
-    }));
-
-    const record: StoryboardTestRecord = {
-      name, backstory, portraitUrl: `/api/admin/storyboard-test/portrait?v=${v}`, slides,
-      generatedAt: new Date().toISOString(),
-      sourceUrl: `/api/admin/storyboard-test/source?v=${v}`,
-    };
-    await getTextStore().put(path.join(STORYBOARD_TEST_DIR, 'record.json'), JSON.stringify(record, null, 2));
-    send({ type: 'complete', record });
-  } catch (err) {
-    logError('routes/admin:storyboardTestGenerate', err);
-    send({ type: 'error', message: err instanceof Error ? err.message : 'Generation failed' });
-  } finally {
-    res.end();
-  }
-});
-
-// Unguarded, same as routes/props.ts's sprite serving — imagery is fetched by plain <img src>,
-// which can't attach the admin password header.
-adminRouter.get('/storyboard-test/portrait', async (_req, res) => {
-  const data = await getMediaStore().get(path.join(STORYBOARD_TEST_DIR, 'portrait.jpg'));
-  if (!data) { res.status(404).json({ error: 'Portrait not found' }); return; }
-  res.type('.jpg').send(data);
-});
-
-adminRouter.get('/storyboard-test/source', async (_req, res) => {
-  const data = await getMediaStore().get(path.join(STORYBOARD_TEST_DIR, 'source.jpg'));
-  if (!data) { res.status(404).json({ error: 'Source atlas not found' }); return; }
-  res.type('.jpg').send(data);
-});
-
-adminRouter.get('/storyboard-test/slide/:n', async (req, res) => {
-  const n = req.params['n']!;
-  if (!new RegExp(`^[1-${SLIDE_COUNT}]$`).test(n)) { res.status(400).json({ error: 'Invalid slide number' }); return; }
-  const data = await getMediaStore().get(path.join(STORYBOARD_TEST_DIR, `slide_${n}.jpg`));
-  if (!data) { res.status(404).json({ error: 'Slide not found' }); return; }
-  res.type('.jpg').send(data);
-});
-
-adminRouter.delete('/storyboard-test', async (req, res) => {
-  if (!(await requireAdmin(req, res))) return;
-  try {
-    await Promise.all([getTextStore().deletePrefix(STORYBOARD_TEST_DIR), getMediaStore().deletePrefix(STORYBOARD_TEST_DIR)]);
-    res.json({ ok: true });
-  } catch (err) {
-    logError('routes/admin:deleteStoryboardTest', err);
-    res.status(500).json({ ok: false, error: String(err) });
   }
 });
 

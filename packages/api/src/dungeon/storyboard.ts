@@ -67,10 +67,6 @@ export interface StoryboardSlideResult {
 
 export interface StoryboardPipelineResult {
   slides: StoryboardSlideResult[];
-  // Unmodified model output, before the force-resize/crop below — same review purpose as
-  // props.ts/creaturePortraits.ts's _source save. The caller decides whether/where to persist it
-  // (the admin test sandbox does, for review; the real per-character path doesn't need to).
-  rawAtlas: Buffer;
 }
 
 function logStep(label: string, body: string): void {
@@ -86,9 +82,7 @@ function logStep(label: string, body: string): void {
 // independently condensing the same raw backstory) is exactly what caused redundant slides and
 // captions that described something other than what the panel actually showed: two independent
 // reads of the same source material landing on different beats. One read, split once, shared by
-// both the image prompt and the captions, fixes both. Shared by the real character-creation path
-// and the admin "storyboard test" sandbox — the only difference between them is where the
-// resulting buffers get written, which is the caller's job.
+// both the image prompt and the captions, fixes both.
 export async function runStoryboardPipeline(
   subject: StoryboardSubject,
   portraitBuffer: Buffer | null,
@@ -141,7 +135,7 @@ export async function runStoryboardPipeline(
 
   logStep('final captions', slides.map((s, i) => `  ${i + 1}. ${s.caption}`).join('\n'));
 
-  return { slides, rawAtlas };
+  return { slides };
 }
 
 // Fire-and-forget, called right after character creation — same contract as syncCharacterToWorldLore:
@@ -239,7 +233,7 @@ export async function runScenarioStoryboardPipeline(
 
   logStep('final captions', slides.map((s, i) => `  ${i + 1}. ${s.caption}`).join('\n'));
 
-  return { slides, rawAtlas };
+  return { slides };
 }
 
 // Kicked off in parallel with the dungeon manifest at campaign-creation time (see routes/campaigns.ts's

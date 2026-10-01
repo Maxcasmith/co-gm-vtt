@@ -10,7 +10,7 @@ interface Props {
   // event — every connected player gets the same queue at the same time). Skipping there wouldn't
   // even sync to other clients (this component holds no socket, it's pure local state), but the
   // point is nobody should be able to cut a *shared* viewing short for themselves while everyone
-  // else is still watching. On by default: every other caller (admin test sandbox, a character's
+  // else is still watching. On by default: every other caller (a character's
   // "Play Backstory" from their own sheet, or from a teammate's) is a lone viewer replaying on
   // their own client, where skipping only ever affects the person who clicked it.
   skippable?: boolean;

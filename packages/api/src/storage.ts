@@ -1,7 +1,7 @@
 import path from 'path';
 import { LLM_STUB } from './providers/stub.ts';
 import { randomUUID } from 'crypto';
-import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, StoryboardTestRecord, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue, TownMap, WorldMapState } from 'shared';
+import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue, TownMap, WorldMapState } from 'shared';
 import { DEFAULT_HOUSE_RULES, slugifyTheme, grantComponentPouch } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
@@ -33,7 +33,6 @@ export const TILESETS_DIR  = 'tilesets';
 export const CREATURES_DIR = 'creatures';
 export const PROPS_DIR      = 'props';
 export const ICONS_DIR      = 'icons';
-export const STORYBOARD_TEST_DIR = 'storyboard-test';
 
 const NARRATIVE_FEATURES: TextFeature[] = [
   'campaignConcepts', 'dungeonPremise', 'dungeonScenarioSynopsis', 'backstoryGeneration', 'backstoryCheck', 'worldLoreSync', 'storyboardCaptions',
@@ -508,17 +507,6 @@ export async function writeCampaignImage(slug: string, filename: string, data: B
 export async function getScenarioStoryboard(slug: string): Promise<ScenarioStoryboard | null> {
   const raw = await getTextStore().get(path.join(campaignDir(slug), 'scenario-storyboard.json'));
   return raw === null ? null : (JSON.parse(raw) as ScenarioStoryboard);
-}
-
-// Admin Resources "storyboard test" sandbox — a single scratch record, not tied to any campaign
-// or character, so the storyboard pipeline can be exercised without spending a real character slot.
-export async function writeStoryboardTestFile(filename: string, data: Buffer): Promise<void> {
-  await getMediaStore().put(path.join(STORYBOARD_TEST_DIR, filename), data);
-}
-
-export async function getStoryboardTestRecord(): Promise<StoryboardTestRecord | null> {
-  const raw = await getTextStore().get(path.join(STORYBOARD_TEST_DIR, 'record.json'));
-  return raw === null ? null : (JSON.parse(raw) as StoryboardTestRecord);
 }
 
 // ── Entities ─────────────────────────────────────────────────────────────────
