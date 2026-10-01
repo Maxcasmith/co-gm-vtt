@@ -1,11 +1,4 @@
 /* ── character creation page ── */
-.create-page {
-  min-height: 100vh;
-  background: var(--bg);
-  display: flex;
-  flex-direction: column;
-}
-
 .create-header {
   display: flex;
   align-items: center;
