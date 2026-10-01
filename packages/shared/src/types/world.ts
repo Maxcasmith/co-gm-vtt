@@ -41,6 +41,11 @@ export interface Campaign {
   tags?: string[];
   scenarioSynopsis?: string;
   partySize?: number;
+  /** Generated campaigns only: 'building' while the background world passes run, 'ready' once they're
+   * done — until a session starts after that. Absent otherwise (the tile shows no dot). */
+  worldStatus?: "building" | "ready";
+  /** Generated as a small test world (AppConfig.devTestWorlds). */
+  testWorld?: boolean;
 }
 
 export interface WorldMeta {
@@ -58,6 +63,17 @@ export interface WorldMeta {
   scenarioSynopsis?: string;
   /** Dungeon-crawl worlds only — the party size the dungeon's rooms/encounters were scaled for. */
   partySize?: number;
+  /** Set when a session starts after the world finished generating — clears the tile's green dot. */
+  worldGenSeen?: boolean;
+  /** The starting town's gates, shut while pass 1.5 lays out the rest of the world. `asked` once the
+   * party tried to leave; `open` once pass 1.5 is done and that attempt is owed a DM announcement.
+   * Deleted when the gates open silently or once they've been announced. */
+  seal?: { reason: string; asked: boolean; open?: boolean };
+  /** The saved adventure generated alongside this game (adventures/storage.ts) — generation's writes
+   * land in both. Campaigns and dungeon crawls only. */
+  savedAdventure?: string;
+  /** Generated as a small test world (AppConfig.devTestWorlds) — shows a "Test" badge. */
+  testWorld?: boolean;
   /** Grown from actual play (session-end classification), not set at creation — what this campaign's
    * play has actually proven to be about, used to filter the plot hook pool. Empty/undefined means
    * "not yet known", not "nothing fits" — pool eligibility treats that as no tag filter at all. */
@@ -151,6 +167,8 @@ export interface SavedAdventureMeta {
   sourceType: WorldMeta["type"];
   savedAt: string;
   hasDungeon: boolean;
+  /** Still being generated alongside its game — can't be deleted or played yet. */
+  building?: boolean;
   /** Dungeon-crawl templates only — carried over from the source campaign's WorldMeta so a
    * "Play a Copy of X" screen can show what the dungeon is about instead of just "a dungeon". */
   scenarioSynopsis?: string;

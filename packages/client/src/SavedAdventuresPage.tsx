@@ -6,6 +6,7 @@ import { truncate } from './create-campaign/textUtils.ts';
 import DeleteResourcesModal from './DeleteResourcesModal.tsx';
 import { Button } from './components/Button/Button.tsx';
 import HomePageShell from './HomePageShell.tsx';
+import { useAppMeta } from './AppMetaContext.tsx';
 import './app.css';
 import './styles/create-campaign.css';
 
@@ -14,6 +15,8 @@ const API = `http://${window.location.hostname}:3001`;
 export default function SavedAdventuresPage() {
   const [adventures, setAdventures] = useState<SavedAdventureMeta[] | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SavedAdventureMeta | null>(null);
+  // Desktop deletes from the admin panel (admin-only route); SaaS has no admin panel, so the owner deletes here.
+  const { platform } = useAppMeta();
 
   function fetchAdventures() {
     fetch(`${API}/api/adventures`)
@@ -59,6 +62,7 @@ export default function SavedAdventuresPage() {
                 <span className="create-source-list-name">{a.name}</span>
                 <div className="create-badge-row">
                   <TypeBadge sourceType={a.sourceType} />
+                  {a.building && <Badge>Building…</Badge>}
                   {a.partySize !== undefined && <Badge>Party of {a.partySize}</Badge>}
                   {a.theme && <Badge>{a.theme}</Badge>}
                 </div>
@@ -66,7 +70,7 @@ export default function SavedAdventuresPage() {
                   <p className="create-source-list-synopsis">{truncate(a.scenarioSynopsis, 300)}</p>
                 )}
               </div>
-              <Button variant="outline" color="danger" onClick={() => setDeleteTarget(a)}>Delete</Button>
+              {platform === 'web' && <Button variant="outline" color="danger" disabled={a.building} title={a.building ? 'Still being generated — can be deleted once it\'s finished' : undefined} onClick={() => setDeleteTarget(a)}>Delete</Button>}
             </li>
           ))}
         </ul>

@@ -6,7 +6,8 @@ import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { scenarioSlideUrl } from '../dungeon/storyboard.ts';
 import { logError } from '../logger.ts';
 
-export const SAVED_ADVENTURES_DIR = 'saved-adventures';
+export { SAVED_ADVENTURES_DIR } from '../storage/mirror.ts';
+import { SAVED_ADVENTURES_DIR } from '../storage/mirror.ts';
 
 export function slugifyAdventureName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -147,6 +148,48 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
   await textStore.put(path.join(dstDir, 'adventure.json'), JSON.stringify(meta, null, 2));
 }
 
+/** A saved adventure generated alongside a new game (mirror.ts): reserved now, marked building,
+ * filled by the generation run's writes, finished by finishSavedAdventure. Returns its slug. */
+export async function startSavedAdventure(name: string, sourceType: WorldMeta['type']): Promise<string> {
+  const slug = await uniqueAdventureSlug(slugifyAdventureName(name) || 'adventure');
+  const meta: SavedAdventureMeta = {
+    slug, name, sourceType, savedAt: new Date().toISOString(), hasDungeon: false, building: true,
+    entityCount: { npc: 0, creature: 0, faction: 0, location: 0 },
+  };
+  await getTextStore().put(path.join(adventureDir(slug), 'adventure.json'), JSON.stringify(meta, null, 2));
+  return slug;
+}
+
+/** Generation is done: the saved adventure takes its game's name, type and blurb, counts what it
+ * holds, and can be played or deleted. */
+export async function finishSavedAdventure(slug: string): Promise<void> {
+  const textStore = getTextStore();
+  const dir = adventureDir(slug);
+  const prev = await loadSavedAdventureMeta(slug);
+  if (!prev) return;
+  const raw = await textStore.get(path.join(dir, 'world.json'));
+  const worldMeta = raw === null ? null : JSON.parse(raw) as WorldMeta;
+  const hasDungeon = (await textStore.list(path.join(dir, 'dungeons'))).some(n => n.endsWith('.json')) || await textStore.exists(path.join(dir, 'dungeon.json'));
+  const { building: _building, ...rest } = prev;
+  const meta: SavedAdventureMeta = {
+    ...rest,
+    name: worldMeta?.name ?? prev.name,
+    sourceType: worldMeta?.type ?? prev.sourceType,
+    savedAt: new Date().toISOString(),
+    hasDungeon,
+    ...(worldMeta?.scenarioSynopsis ? { scenarioSynopsis: worldMeta.scenarioSynopsis } : {}),
+    ...(worldMeta?.partySize !== undefined ? { partySize: worldMeta.partySize } : {}),
+    ...(worldMeta?.concept?.name ? { theme: worldMeta.concept.name } : {}),
+    entityCount: await countEntities(path.join(dir, 'entities')),
+  };
+  await textStore.put(path.join(dir, 'adventure.json'), JSON.stringify(meta, null, 2));
+}
+
+/** Whether a saved adventure is still being generated alongside its game. */
+export async function isSavedAdventureBuilding(slug: string): Promise<boolean> {
+  return (await loadSavedAdventureMeta(slug))?.building === true;
+}
+
 export async function loadSavedAdventureMeta(slug: string): Promise<SavedAdventureMeta | null> {
   try {
     const raw = await getTextStore().get(path.join(adventureDir(slug), 'adventure.json'));
@@ -194,7 +237,9 @@ export async function copyAdventureToCampaign(adventureSlug: string, campaignSlu
   await textStore.delete(path.join(dstDir, 'adventure.json'));
 
   const worldMetaKey = path.join(dstDir, 'world.json');
-  const original = JSON.parse((await textStore.get(worldMetaKey))!) as WorldMeta;
+  // A generated-alongside template carries its source game's generation state: the world is
+  // finished by now, so no seal, and the copy is its own game, not the template's source.
+  const { seal: _seal, savedAdventure: _saved, worldGenSeen: _seen, ...original } = JSON.parse((await textStore.get(worldMetaKey))!) as WorldMeta;
   const worldMeta: WorldMeta = { ...original, id: randomUUID(), name: campaignName, campaignDir: campaignSlug };
   await textStore.put(worldMetaKey, JSON.stringify(worldMeta, null, 2));
 

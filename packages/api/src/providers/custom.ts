@@ -1,5 +1,6 @@
 import type { CustomParam } from 'shared';
 import { logError } from '../logger.ts';
+import { openaiUsage, reportUsage } from '../usage.ts';
 
 export interface ChatMessage { role: 'user' | 'assistant'; content: string }
 
@@ -26,7 +27,8 @@ export async function customChat(system: string, messages: ChatMessage[], baseUr
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[] };
+  const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[]; usage?: unknown };
+  reportUsage(openaiUsage(data.usage));
   if (data.choices[0]?.finish_reason === 'length') logError('providers/custom:customChat', new Error('response truncated at max_tokens'));
   return data.choices[0]?.message.content ?? '';
 }
@@ -42,7 +44,8 @@ export async function customComplete(prompt: string, baseUrl: string, apiKey: st
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[] };
+  const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[]; usage?: unknown };
+  reportUsage(openaiUsage(data.usage));
   if (data.choices[0]?.finish_reason === 'length') logError('providers/custom:customComplete', new Error('response truncated at max_tokens'));
   return data.choices[0]?.message.content ?? '';
 }
@@ -83,7 +86,8 @@ export async function customStream(
       const data = line.slice(6);
       if (data === '[DONE]') continue;
       try {
-        const evt = JSON.parse(data) as { choices: { delta?: { content?: string }; finish_reason?: string | null }[] };
+        const evt = JSON.parse(data) as { choices: { delta?: { content?: string }; finish_reason?: string | null }[]; usage?: unknown };
+        if (evt.usage) reportUsage(openaiUsage(evt.usage));
         const token = evt.choices[0]?.delta?.content;
         if (token) { full += token; onToken(token); }
         if (evt.choices[0]?.finish_reason === 'length') logError('providers/custom:customStream', new Error(`response truncated at max_tokens (${full.length} chars)`));

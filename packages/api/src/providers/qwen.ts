@@ -1,4 +1,5 @@
 import { logError } from '../logger.ts';
+import { openaiUsage, reportUsage } from '../usage.ts';
 
 // Alibaba DashScope's OpenAI-compatible mode, international endpoint (the Beijing/mainland
 // endpoint is cheaper but requires a China-region account — not assumed here).
@@ -21,7 +22,8 @@ export async function qwenChat(system: string, messages: ChatMessage[], apiKey: 
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string } }[] };
+  const data = await res.json() as { choices: { message: { content: string } }[]; usage?: unknown };
+  reportUsage(openaiUsage(data.usage));
   return data.choices[0]?.message.content ?? '';
 }
 
@@ -40,7 +42,8 @@ export async function qwenComplete(prompt: string, apiKey: string, model: string
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string } }[] };
+  const data = await res.json() as { choices: { message: { content: string } }[]; usage?: unknown };
+  reportUsage(openaiUsage(data.usage));
   return data.choices[0]?.message.content ?? '';
 }
 
@@ -58,6 +61,8 @@ export async function qwenStream(
       model,
       max_tokens: 8000,
       stream: true,
+      // The token counts come in a last chunk of their own (usage.ts).
+      stream_options: { include_usage: true },
       messages: [{ role: 'user', content: prompt }],
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
@@ -83,7 +88,8 @@ export async function qwenStream(
       const data = line.slice(6);
       if (data === '[DONE]') continue;
       try {
-        const evt = JSON.parse(data) as { choices: { delta?: { content?: string } }[] };
+        const evt = JSON.parse(data) as { choices: { delta?: { content?: string } }[]; usage?: unknown };
+        if (evt.usage) reportUsage(openaiUsage(evt.usage));
         const delta = evt.choices[0]?.delta?.content;
         if (delta) { full += delta; onToken(delta); }
       } catch (err) { logError('providers/qwen:qwenStream', err); }

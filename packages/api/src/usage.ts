@@ -1,0 +1,85 @@
+// What every model call used — one line per call in storage/logs/usage-YYYY-MM-DD.jsonl, so the real
+// cost of generating a world and of playing it can be worked out (`pnpm --filter api usage`,
+// usageReport.ts). Providers report the token counts their APIs return (reportUsage); buildAdapter
+// meters every call (metered) and tags it with the feature (getFeatureProvider) and, for Planning
+// calls, the campaign and kind of call (planningStream). Failed calls are logged too — a reasoning
+// call that times out after five minutes may still have been billed for what it generated.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { appendFileSync, mkdirSync } from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+export interface Usage {
+  /** Prompt tokens. */
+  input?: number;
+  /** Generated tokens, thinking included (what's billed as output). */
+  output?: number;
+  /** The thinking part of `output`, when the provider says. */
+  reasoning?: number;
+  images?: number;
+}
+
+export interface UsageLine extends Usage {
+  at: string;
+  provider: string;
+  model: string;
+  method: 'complete' | 'stream' | 'chat' | 'image';
+  ok: boolean;
+  /** Characters that came back (streamed thinking included) — the fallback when no tokens were reported. */
+  chars: number;
+  ms: number;
+  feature?: string;
+  campaign?: string;
+  kind?: string;
+}
+
+interface Tags { feature?: string; campaign?: string; kind?: string }
+
+const tags = new AsyncLocalStorage<Tags>();
+const call = new AsyncLocalStorage<{ usage?: Usage }>();
+
+// USAGE_LOG_DIR: self-checks only, so their fake calls stay out of the real log.
+const LOGS_DIR = process.env.USAGE_LOG_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../storage/logs');
+export const usageFile = (date: string) => path.join(LOGS_DIR, `usage-${date}.jsonl`);
+
+/** Runs `fn` with these tags added to every model call it makes. */
+export function withUsageTags<T>(more: Tags, fn: () => T): T {
+  return tags.run({ ...tags.getStore(), ...more }, fn);
+}
+
+/** A provider's token counts for the call in flight. */
+export function reportUsage(usage: Usage | null): void {
+  const current = call.getStore();
+  if (current && usage) current.usage = usage;
+}
+
+/** Usage from an OpenAI-compatible `usage` object (OpenAI, Kimi, DeepSeek, Qwen, custom servers). */
+export function openaiUsage(raw: unknown): Usage | null {
+  const u = raw as { prompt_tokens?: number; completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number } } | null | undefined;
+  if (typeof u?.prompt_tokens !== 'number') return null;
+  const reasoning = u.completion_tokens_details?.reasoning_tokens;
+  return { input: u.prompt_tokens, output: u.completion_tokens ?? 0, ...(reasoning ? { reasoning } : {}) };
+}
+
+/** Runs one model call and logs a line for it, whether it succeeds or throws. `chars` measures what
+ * came back. Never lets logging break the call. */
+export async function metered<T>(provider: string, model: string, method: UsageLine['method'], run: () => Promise<T>, chars: (result: T | undefined) => number): Promise<T> {
+  const started = Date.now();
+  const slot: { usage?: Usage } = {};
+  let result: T | undefined;
+  let ok = false;
+  try {
+    result = await call.run(slot, run);
+    ok = true;
+    return result;
+  } finally {
+    try {
+      const line: UsageLine = {
+        at: new Date().toISOString(), provider, model, method, ok, chars: chars(result), ms: Date.now() - started,
+        ...tags.getStore(), ...slot.usage,
+      };
+      mkdirSync(LOGS_DIR, { recursive: true });
+      appendFileSync(usageFile(line.at.slice(0, 10)), `${JSON.stringify(line)}\n`, 'utf-8');
+    } catch { /* usage logging is best-effort */ }
+  }
+}

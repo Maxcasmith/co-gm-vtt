@@ -1,8 +1,8 @@
 import path from 'path';
 import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor } from 'shared';
-import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, VISIBLE_QUEST_STATUSES, appendChatLog, appendNote, listCharacters, updateCharacter } from './storage.ts';
+import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, VISIBLE_QUEST_STATUSES, appendChatLog, appendNote, listCharacters, updateCharacter, updateWorldMeta } from './storage.ts';
 import { getTextStore } from './storage/index.ts';
-import { factionsDigest } from './worldGen.ts';
+import { factionsDigest, worldGenEvents } from './worldGen.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { buildRecapPrompt, buildDungeonRecapPrompt } from './session-processor/prompts.ts';
 import { processSession, getDMResponse, getDungeonNarrationResponse } from './session-processor/index.ts';
@@ -81,6 +81,26 @@ dungeonEvents.on('game_complete', ({ cid, dungeon }) => {
     endSession(cid);
   }).catch(err => logError('session:game_complete', err));
 });
+
+// The starting town's gates opened (worldGen.ts pass 1.5) after the party tried to leave. The DM
+// tells them once they're in open-world play: now if nobody is fighting or in a dungeon, otherwise
+// on the first open-world narration after (dispatchToTracks). Never announced if nobody tried.
+worldGenEvents.on('gatesOpen', cid => { void announceGatesOpen(cid).catch(err => logError('session:gatesOpen', err)); });
+
+/** Announces the open gates now, if a session is running and nobody is in a fight or a dungeon. */
+export async function announceGatesOpen(cid: string): Promise<void> {
+  if (!activeSessions.has(cid) || [...connected].some(name => fightOf(cid, name) || dungeonOf(cid, name))) return;
+  if (await noteGatesOpen(cid)) dispatchDMResponse(cid, 'all');
+}
+
+/** Puts the open gates in the chat log for the DM to narrate — once: true only for the caller that
+ * claimed it. */
+async function noteGatesOpen(cid: string): Promise<boolean> {
+  let owed = false;
+  await updateWorldMeta(cid, meta => { if (meta.seal?.open) { delete meta.seal; owed = true; } });
+  if (owed) await appendChatLog(cid, { text: '[The town\'s gates are open again — the party is free to leave. Let them hear of it in the story.]', senderName: 'System', timestamp: Date.now() });
+  return owed;
+}
 
 async function buildEntitySummaries(campaignId: string): Promise<string> {
   const lines: string[] = [];
@@ -329,6 +349,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
         groundTruth = `${groundTruth}\n${describeCombatLocation(dungeon, combatEndedNear)}`;
       }
       if (dungeon) console.log(`[dm] dispatch cid=${cid} combatActive=${combatActive} positions=${JSON.stringify(playerPositions)} combatEndedNear=${JSON.stringify(combatEndedNear ?? [])}`);
+      if (!dungeon && !combatActive) await noteGatesOpen(cid);
       const response = dungeon
         ? await getDungeonNarrationResponse(cid, dungeon, groundTruth!, combatActive, audience)
         : await getDMResponse(cid, audience);

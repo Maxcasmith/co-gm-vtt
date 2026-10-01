@@ -1,7 +1,7 @@
 import type { AppConfig, Character, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
-import { addCurrency, castableSlotLevels, removeCurrency, trackOf } from 'shared';
+import { addCurrency, castableSlotLevels, removeCurrency, trackOf, trackTown } from 'shared';
 import { randomUUID } from 'crypto';
-import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, readQuestsById, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readLocationArena, resolveLocationSlug, updateWorldMap } from './storage.ts';
+import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, readQuestsById, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon } from './dungeon/index.ts';
 import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
@@ -23,7 +23,7 @@ import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts
 import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding } from './dungeon/runtime.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
-import { leaveTown, placeAtGroup, rumor, trackHex, travelTo } from './worldMap.ts';
+import { leaveTown, placeAtGroup, rumor, settlementOf, trackHex, travelTo } from './worldMap.ts';
 import { chainDungeonOf, checkQuestChainTriggers, completeChain, onStageSuccess } from './dungeon/questChain.ts';
 import { advancePlotArc } from './plotArcs.ts';
 import { findSpell } from './routes/spells.ts';
@@ -651,7 +651,16 @@ const isMapEffect = (e: TagEffect): e is MapEffect => e.type === 'rumor' || e.ty
 async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupColor[] | null): Promise<void> {
   const track = await groupTrack(cid, tracks);
   const now = (await readManifest(cid))?.worldTimeSecs ?? 43200;
+  // The starting town is sealed until pass 1.5 has built the world map (worldGen.ts): no way out, and
+  // the attempt is remembered so the DM announces the gates opening.
+  const seal = (await getWorldMeta(cid))?.seal;
+  const sealedMap = seal && !seal.open ? await readWorldMap(cid) : null;
+  const turnedBack = async (what: string) => {
+    logTagDebug(`DROPPED ${what} — the starting town is sealed`);
+    await updateWorldMeta(cid, meta => { if (meta.seal) meta.seal.asked = true; });
+  };
   for (const effect of effects) {
+    if (effect.type === 'leave' && sealedMap) { await turnedBack('leave'); continue; }
     if (effect.type === 'leave') {
       // Out through the gates: on the town's hex, but in open country — no place, nobody around.
       if (await updateWorldMap(cid, map => leaveTown(map, track))) {
@@ -668,6 +677,8 @@ async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupC
         await writeEntityPart(cid, 'location', slug, 'profile', `# ${effect.locationName}\n`);
         await appendEntityNotes(cid, 'location', slug, `Heard of${effect.hint ? `: ${effect.hint}` : ''}.`, '## Scene Notes');
       }
+    } else if (sealedMap && settlementOf(sealedMap, slug) !== trackTown(sealedMap, track)) {
+      await turnedBack(`travel to "${effect.locationName}"`);
     } else if (await updateWorldMap(cid, map => travelTo(map, track, slug, now))) {
       await updateScene(cid, tracks, scene => { scene.currentLocation = slug; scene.npcs = []; scene.factions = []; scene.connectedZones = []; });
     } else {

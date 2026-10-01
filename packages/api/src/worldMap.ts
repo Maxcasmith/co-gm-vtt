@@ -42,9 +42,10 @@ function hexAlong(from: Hex, degrees: number, dist: number): Hex {
  * as a suggestion: regions sit on the model's grid, the starting region's heart at 0,0; each place
  * lies along its compass-and-leagues hint from its region's heart (a seeded spot when the hint
  * doesn't parse); no two places share a hex; the party starts on the starting settlement with it
- * and its neighbours lit.
+ * and its neighbours lit. With `gate` (a hexNeighbours index) the starting settlement's only road
+ * leaves through that side — its town map was laid out with that one gate (see startMap).
  */
-export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: string, worldTimeSecs: number): WorldMapState {
+export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: string, worldTimeSecs: number, gate?: number): WorldMapState {
   const rand = seededRandom(`${seed}:placement`);
   const locations: Record<string, MapLocation> = {};
   const taken = new Set<string>();
@@ -108,7 +109,14 @@ export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: str
   });
 
   const startHex = locations[startSlug]?.hex ?? { q: 0, r: 0 };
-  const map: WorldMapState = { seed, locations, groupHexes: { [PERMANENT_GROUP_TRACKS[0]!]: startHex }, roads: buildRoads(seed, locations) };
+  // Nothing may stand next to a gated start: a road can only touch it through its gate hex.
+  const gateRoad = gate === undefined ? undefined : { at: startHex, via: hexNeighbours(startHex)[gate]! };
+  if (gateRoad) {
+    const ring = hexNeighbours(startHex).map(hexKey);
+    for (const k of ring) taken.add(k);
+    for (const l of Object.values(locations)) if (l.kind !== 'region' && ring.includes(hexKey(l.hex))) l.hex = claim(l.hex);
+  }
+  const map: WorldMapState = { seed, locations, groupHexes: { [PERMANENT_GROUP_TRACKS[0]!]: startHex }, roads: buildRoads(seed, locations, gateRoad) };
 
   for (const l of Object.values(locations)) {
     if (l.known || (!isConcealed(l) && hexDistance(l.hex, startHex) <= 1)) l.revealed = true;
@@ -134,15 +142,67 @@ export function addPlacesInside(map: WorldMapState, parentSlug: string, places: 
   }
 }
 
+/** Pass 1's map: just the starting region and town, the party inside it. Its one road hex, beside
+ * the town on the `gate` side (a hexNeighbours index), gives the town map exactly one gate; the
+ * full map (rebuildWorldMap) keeps the road on that side. Nobody sees this map — the town is sealed. */
+export function startMap(seed: string, region: { slug: string; name: string }, town: { slug: string; name: string; terrain?: unknown }, gate: number, worldTimeSecs: number): WorldMapState {
+  const here = { q: 0, r: 0 };
+  const map: WorldMapState = {
+    seed,
+    locations: {
+      [region.slug]: { name: region.name, hex: here, kind: 'region', known: true, revealed: true, aliases: [] },
+      [town.slug]: { name: town.name, hex: here, kind: 'settlement', parent: region.slug, known: true, terrain: asTerrain(town.terrain), revealed: true, visitedAt: worldTimeSecs, aliases: [] },
+    },
+    groupHexes: { [PERMANENT_GROUP_TRACKS[0]!]: here },
+    roads: [hexKey(hexNeighbours(here)[gate]!)],
+  };
+  setTown(map, PERMANENT_GROUP_TRACKS[0]!, town.slug);
+  return map;
+}
+
+/** Pass 1.5: the whole world's map, replacing pass 1's. Everything the party has touched while
+ * sealed in comes across — the starting town's places and visits, every group's town, rumoured
+ * places (same offset from the town, on the nearest free hex), march and event state. */
+export function rebuildWorldMap(old: WorldMapState, regions: GenRegion[], startSlug: string, gate: number, worldTimeSecs: number): WorldMapState {
+  const fresh = buildWorldMap(old.seed, regions, startSlug, worldTimeSecs, gate);
+  const oldStart = old.locations[startSlug]?.hex ?? { q: 0, r: 0 };
+  const newStart = fresh.locations[startSlug]?.hex ?? { q: 0, r: 0 };
+  const moved = (h: Hex): Hex => ({ q: h.q - oldStart.q + newStart.q, r: h.r - oldStart.r + newStart.r });
+  const taken = new Set(Object.values(fresh.locations).filter(l => l.kind !== 'region').map(l => hexKey(l.hex)));
+  const terrainAt = terrainFor(fresh);
+  const freeNear = (want: Hex): Hex => {
+    const seen = new Set<string>();
+    for (let frontier = [want]; frontier.length; frontier = [...new Map(frontier.flatMap(hexNeighbours).map(h => [hexKey(h), h])).values()].filter(h => !seen.has(hexKey(h)))) {
+      for (const h of frontier) seen.add(hexKey(h));
+      const free = frontier.find(h => !taken.has(hexKey(h)) && terrainAt(h) !== 'water');
+      if (free) { taken.add(hexKey(free)); return free; }
+    }
+    return want;
+  };
+  for (const [slug, l] of Object.entries(old.locations)) {
+    if (slug === startSlug) {
+      fresh.locations[slug] = { ...fresh.locations[slug]!, revealed: true, ...(l.visitedAt !== undefined ? { visitedAt: l.visitedAt } : {}) };
+    } else if (!fresh.locations[slug] && l.kind !== 'region') {
+      fresh.locations[slug] = { ...l, hex: settlementOf(old, slug) === startSlug ? newStart : freeNear(moved(l.hex)) };
+    }
+  }
+  const groupHexes = Object.fromEntries(Object.entries(old.groupHexes).map(([track, h]) => [track, moved(h!)]));
+  return { ...old, locations: fresh.locations, roads: fresh.roads, groupHexes };
+}
+
 /** Settlements joined by a minimum spanning tree (shortest links first, by hex distance), each link
  * the cheapest route over bare terrain — so every town is reachable by road, however many there
- * are. Settlement hexes themselves stay their own terrain. Only run at generation — see the Laterbase. */
-function buildRoads(seed: string, locations: Record<string, MapLocation>): string[] {
-  const terrainAt = createTerrain({ seed, anchors: terrainAnchors({ seed, locations, groupHexes: {}, roads: [] }), roads: [] });
+ * are. Settlement hexes themselves stay their own terrain. Only run at generation — see the Laterbase.
+ * A `gate` settlement is reached only through its `via` hex, which is always a road. */
+function buildRoads(seed: string, locations: Record<string, MapLocation>, gate?: { at: Hex; via: Hex }): string[] {
+  const land = createTerrain({ seed, anchors: terrainAnchors({ seed, locations, groupHexes: {}, roads: [] }), roads: [] });
+  // A gated settlement's other neighbours count as water, so every route in or out uses the gate.
+  const walled = new Set(gate ? hexNeighbours(gate.at).filter(h => !hexEquals(h, gate.via)).map(hexKey) : []);
+  const terrainAt = (h: Hex): Terrain => walled.has(hexKey(h)) ? 'water' : land(h);
   const anchorHexes = new Set(Object.values(locations).map(l => hexKey(l.hex)));
   const settlements = [...new Map(Object.values(locations).filter(l => l.kind === 'settlement').map(l => [hexKey(l.hex), l.hex])).values()];
-  const roads = new Set<string>();
-  if (!settlements.length) return [];
+  const roads = new Set<string>(gate ? [hexKey(gate.via)] : []);
+  if (!settlements.length) return [...roads];
   // Prim's: grow the tree from the first settlement, always adding the nearest one not yet in it.
   // ponytail: O(n²) — fine for a few hundred settlements.
   const best = settlements.map(h => ({ dist: hexDistance(h, settlements[0]!), from: settlements[0]! }));

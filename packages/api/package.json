@@ -9,7 +9,8 @@
     "migrate:down": "tsx src/db/migrate.ts down",
     "migrate:rollback": "tsx src/db/migrate.ts rollback",
     "migrate:fresh": "tsx src/db/migrate.ts fresh",
-    "seed": "tsx src/db/seed.ts"
+    "seed": "tsx src/db/seed.ts",
+    "usage": "tsx src/usageReport.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1129.0",

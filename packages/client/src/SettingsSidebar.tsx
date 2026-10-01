@@ -18,6 +18,7 @@ const DEFAULT_CONFIG: AppConfig = {
   adminPassword: '',
   dmBatchWindowSeconds: 2,
   devSkipSessionProcessing: false,
+  devTestWorlds: false,
 };
 
 const API = `http://${window.location.hostname}:3001`;
@@ -240,6 +241,24 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
                   className={`settings-toggle ${config.devSkipSessionProcessing ? 'settings-toggle--on' : ''}`}
                   onClick={() => setConfig(c => ({ ...c, devSkipSessionProcessing: !c.devSkipSessionProcessing }))}
                   aria-pressed={config.devSkipSessionProcessing}
+                >
+                  <span className="settings-toggle-thumb" />
+                </Button>
+              </div>
+              <div className="settings-toggle-row">
+                <div className="settings-toggle-text">
+                  <span className="settings-toggle-label">Small test worlds</span>
+                  <span className="settings-toggle-desc">
+                    {config.devTestWorlds
+                      ? 'New campaigns get 2 regions (a city and a town each, 3 places apiece, one hidden site) and dungeon crawls 3–4 rooms — cheap test data.'
+                      : 'New campaigns and dungeon crawls are generated at full size.'}
+                  </span>
+                </div>
+                <Button
+                  variant="ghost"
+                  className={`settings-toggle ${config.devTestWorlds ? 'settings-toggle--on' : ''}`}
+                  onClick={() => setConfig(c => ({ ...c, devTestWorlds: !c.devTestWorlds }))}
+                  aria-pressed={config.devTestWorlds}
                 >
                   <span className="settings-toggle-thumb" />
                 </Button>

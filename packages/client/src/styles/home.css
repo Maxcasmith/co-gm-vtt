@@ -74,14 +74,6 @@
   z-index: 1;
 }
 
-.lobby-save-adventure {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  max-width: 800px;
-  margin: 24px auto 0;
-}
-
 .home-header {
   position: relative;
   display: flex;
@@ -379,6 +371,9 @@
 }
 
 .game-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: 'Cinzel', serif;
   font-size: 14px;
   font-weight: 400;
@@ -471,6 +466,35 @@
 .party-empty { font-size: 13px; color: var(--text-muted); font-style: italic; margin: 0 0 20px; }
 
 .lobby-synopsis-play { align-self: flex-start; margin: 0 0 24px; }
+
+.lobby-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Lobby | Progress — only while the Planning VDM has work in flight. */
+.lobby-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.lobby-tab {
+  padding: 8px 14px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lobby-tab[aria-selected='true'] {
+  color: var(--text);
+  border-bottom-color: var(--gold);
+}
 
 .lobby-synopsis {
   font-size: 14px;

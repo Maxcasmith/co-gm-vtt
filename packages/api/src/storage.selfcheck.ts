@@ -12,7 +12,7 @@ import {
   upsertQuests, readQuests, readQuest, listQuestIds, VISIBLE_QUEST_STATUSES, writeEntityPart, appendEntityNotes, addEntityQuestId, readEntityQuestIds, readEntity, listEntitySlugs, deleteCampaign,
   getConfig, saveConfig, readPlotHooks, writePlotHooks,
 } from './storage.ts';
-import { getMediaStore } from './storage/index.ts';
+import { getMediaStore, getTextStore } from './storage/index.ts';
 import {
   saveCompendiumMeta, loadCompendiumMeta, saveCompendiumRaw, loadCompendiumRaw,
   copyCompendiumToCampaign, deleteCompendiumAdventure,
@@ -180,11 +180,16 @@ async function main() {
   await deleteCompendiumAdventure(ADV_SLUG);
 
   // --- global singletons: config.json, plot-hooks.json — read-modify-restore, never clobber real data ---
-  const originalConfig = await getConfig();
-  await saveConfig({ ...originalConfig, adminPassword: '__selfcheck-marker__' });
-  assert((await getConfig()).adminPassword === '__selfcheck-marker__', 'config round-trip failed');
-  await saveConfig(originalConfig);
-  assert((await getConfig()).adminPassword === originalConfig.adminPassword, 'config restore failed');
+  // Restore the raw file, not getConfig()'s view — under LLM_STUB/saas that view has the API keys
+  // blanked, so saving it back wiped the real keys.
+  const rawConfig = await getTextStore().get('config.json');
+  try {
+    await saveConfig({ ...await getConfig(), adminPassword: '__selfcheck-marker__' });
+    assert((await getConfig()).adminPassword === '__selfcheck-marker__', 'config round-trip failed');
+  } finally {
+    if (rawConfig === null) await getTextStore().delete('config.json');
+    else await getTextStore().put('config.json', rawConfig);
+  }
 
   const originalHooks = await readPlotHooks();
   const fixtureHook = { id: '__selfcheck-hook__', rawText: 'x', title: 'x', tags: [], structuralRequirements: [], beats: [], createdAt: new Date().toISOString(), usedIn: [] } as never;

@@ -1,0 +1,76 @@
+.stream-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.stream-tabs-world {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.stream-tabs-list {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+
+.stream-tabs-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 150px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stream-tabs-tab[aria-selected='true'] {
+  border-color: var(--gold);
+  color: var(--text);
+}
+
+.stream-tabs-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stream-tabs-eta {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.stream-tabs-bar {
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  border: none;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.stream-tabs-bar::-webkit-progress-bar { background: rgba(255, 255, 255, 0.08); border-radius: 2px; }
+.stream-tabs-bar::-webkit-progress-value { background: var(--gold); border-radius: 2px; transition: width 0.4s ease; }
+.stream-tabs-bar::-moz-progress-bar { background: var(--gold); border-radius: 2px; transition: width 0.4s ease; }
+
+/* Newest text pinned to the bottom; older text scrolls off the top. */
+.stream-tabs-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  height: 160px;
+  min-height: 0;
+  margin-bottom: 0;
+}

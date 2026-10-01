@@ -17,6 +17,7 @@ import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeo
 import { PLOT_HOOK_TAGS, formatWorldTime, regionAt } from 'shared';
 import type { AppConfig, ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag } from 'shared';
 import { logError } from '../logger.ts';
+import { planningStream } from '../planningProgress.ts';
 
 const ENTITY_TYPES: EntityType[] = ['npc', 'faction', 'location', 'character', 'nemesis'];
 
@@ -146,7 +147,7 @@ async function resolveEntity(
   log: ChatPayload[],
   characters: string[],
   today: string,
-  provider: { complete: (p: string) => Promise<string> },
+  provider: StoryProviderAdapter,
 ): Promise<{ cascade: TriageEntity[] }> {
   const [context, notes] = await Promise.all([
     readEntity(campaignSlug, type, slug, ['profile', 'background', 'current-state']),
@@ -154,7 +155,7 @@ async function resolveEntity(
   ]);
   const chatExcerpts = excerpts(log, slug);
   const prompt = buildResolvePrompt(type, slug, context, notes, chatExcerpts, characters, today);
-  const response = await provider.complete(prompt);
+  const response = await planningStream(campaignSlug, 'resolveEntity', `Writing up ${slug}`, provider, prompt);
 
   const [fileContent, cascadeSection] = response.split('===CASCADE===');
   if (fileContent?.trim()) {
@@ -447,7 +448,7 @@ export async function ensureSessionQuests(campaignSlug: string): Promise<void> {
         poolHook: { title: chosenHook.title, structuralRequirements: chosenHook.structuralRequirements, beats: chosenHook.beats },
       });
 
-      const raw = await provider.complete(candidatePrompt);
+      const raw = await planningStream(campaignSlug, 'sessionQuestCandidates', 'Finding quests for this session', provider, candidatePrompt);
       console.log('[session-quests] plot-hook candidate raw response:\n', raw);
       const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```\s*$/, '');
       const parsed = JSON.parse(cleaned) as {
@@ -500,7 +501,7 @@ export async function ensureSessionQuests(campaignSlug: string): Promise<void> {
         needed: remainingNeeded,
       });
 
-      const raw = await provider.complete(prompt);
+      const raw = await planningStream(campaignSlug, 'sessionQuests', 'Writing session quests', provider, prompt);
       console.log('[session-quests] raw response:\n', raw);
       const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```\s*$/, '');
       const generated = JSON.parse(cleaned) as Array<{
@@ -547,7 +548,7 @@ export async function generateDungeonQuests(
     const existingIds = (await Promise.all(QUEST_STATUSES.map(s => listQuestIds(cid, s)))).flat();
     const provider = getFeatureProvider(config, 'questGeneration');
     const prompt = buildDungeonQuestPrompt({ locationName: name, dungeonType, storyContext, existingIds });
-    const raw = await provider.complete(prompt);
+    const raw = await planningStream(cid, 'dungeonQuests', `Quests for ${name}`, provider, prompt);
     const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```\s*$/, '');
     const generated = JSON.parse(cleaned) as Array<{ id: string; name: string; description: string }>;
 
@@ -618,7 +619,12 @@ export async function getDMResponse(campaignSlug: string, audience: ChatAudience
   ]);
 
   const [baseSummaries, elsewhere] = await Promise.all([buildEntitySummaries(campaignSlug, audience), describeOtherGroups(campaignSlug, audience)]);
-  const entitySummaries = elsewhere ? `${baseSummaries}\n\n${elsewhere}` : baseSummaries;
+  // Pass 1.5 of world generation hasn't built the world outside yet (worldGen.ts) — the server drops
+  // any way out, so the DM has to hold the line in the story.
+  const sealed = meta?.seal && !meta.seal.open
+    ? `## The town is sealed\n${meta.seal.reason}\nNobody may leave the town yet. Refuse any attempt in the story — the guards at the gate, the order posted, whatever fits — and steer the party to what the town itself offers: its people, its quests, anything under or inside its walls. Never say when it will lift.`
+    : '';
+  const entitySummaries = [baseSummaries, elsewhere, sealed].filter(Boolean).join('\n\n');
   const characterSummaries = await getCharacterSummaries(campaignSlug);
 
   const messages = buildChatMessages(log);
@@ -748,7 +754,7 @@ async function reviewSessionGoals(campaignSlug: string, chatLogText: string, pro
   if (!goals.some(g => g.ownerType === 'player' && g.status === 'active')) return;
 
   const activeGoals = goals.filter(g => g.ownerType === 'player' && g.status === 'active');
-  const raw = await provider.complete(buildGoalReviewPrompt(activeGoals, chatLogText));
+  const raw = await planningStream(campaignSlug, 'goalReview', 'Reviewing character goals', provider, buildGoalReviewPrompt(activeGoals, chatLogText));
   console.log('[goal-review] raw response:\n', raw);
   const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```\s*$/, '');
   const result = JSON.parse(cleaned) as GoalReviewResult;
@@ -799,7 +805,7 @@ export async function processSession(campaignSlug: string): Promise<ProcessResul
 
   // Pass 1 — triage
   const chatLogText = log.map(m => `[${m.senderName}]: ${m.text}`).join('\n');
-  const triageRaw = await provider.complete(buildTriagePrompt(chatLogText, existingEntities));
+  const triageRaw = await planningStream(campaignSlug, 'sessionTriage', 'Sorting what happened this session', provider, buildTriagePrompt(chatLogText, existingEntities));
   const triage = parseTriageYaml(triageRaw);
 
   const existingSlugs = new Set(
@@ -851,7 +857,7 @@ export async function processSession(campaignSlug: string): Promise<ProcessResul
       if (currentActDef?.conditions.length) {
         const conditionList = currentActDef.conditions.map((c, i) => `${i + 1}. ${c}`).join('\n');
         const checkPrompt = `You are tracking story progression for a TTRPG campaign.\n\nCurrent act: ${manifest.act}\nConditions to advance to act ${manifest.act + 1}:\n${conditionList}\n\nSession log:\n${chatLogText}\n\nBased on this session log, has at least one of the act ${manifest.act} completion conditions been clearly met? Be strict — partial progress does not count. Return ONLY valid JSON: {"advanceAct": true}  or {"advanceAct": false}`;
-        const raw = await provider.complete(checkPrompt);
+        const raw = await planningStream(campaignSlug, 'actCheck', 'Checking story progress', provider, checkPrompt);
         const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```\s*$/, '');
         const result = JSON.parse(cleaned) as { advanceAct: boolean };
         if (result.advanceAct) {
@@ -872,7 +878,7 @@ export async function processSession(campaignSlug: string): Promise<ProcessResul
       const existingTags = meta.storyTags ?? [];
       const candidateTags = PLOT_HOOK_TAGS.filter(t => !existingTags.includes(t));
       if (candidateTags.length) {
-        const raw = await provider.complete(buildStoryTagsPrompt(chatLogText, candidateTags));
+        const raw = await planningStream(campaignSlug, 'storyTags', 'Tagging story threads', provider, buildStoryTagsPrompt(chatLogText, candidateTags));
         const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```\s*$/, '');
         const result = JSON.parse(cleaned) as { tags: Array<{ tag: string; confidence: number; evidence: string }> };
         const earned = result.tags
@@ -891,7 +897,7 @@ export async function processSession(campaignSlug: string): Promise<ProcessResul
   // VDM session notes — best-effort, never blocks session end if the LLM call fails.
   let notes: string[] = [];
   try {
-    const notesRaw = await provider.complete(buildSessionNotesPrompt(chatLogText));
+    const notesRaw = await planningStream(campaignSlug, 'sessionNotes', 'Writing session notes', provider, buildSessionNotesPrompt(chatLogText));
     notes = parseSessionNotesYaml(notesRaw);
   } catch (err) {
     logError('session-processor/index:sessionNotes', err);

@@ -5,6 +5,7 @@ import { useAppMeta } from './AppMetaContext.tsx';
 import { Button } from './components/Button/Button.tsx';
 import Badge from './create-campaign/Badge.tsx';
 import TypeBadge from './create-campaign/TypeBadge.tsx';
+import { StatusDot } from './components/StatusDot/StatusDot.tsx';
 import { truncate } from './create-campaign/textUtils.ts';
 import HomePageShell from './HomePageShell.tsx';
 import './app.css';
@@ -15,6 +16,8 @@ interface Game {
   type: Campaign['type'];
   synopsis?: string;
   tags?: string[];
+  worldStatus?: Campaign['worldStatus'];
+  testWorld?: boolean;
 }
 
 const API = `http://${window.location.hostname}:3001`;
@@ -27,6 +30,8 @@ function campaignToGame(c: Campaign): Game {
     type: c.type,
     synopsis: c.scenarioSynopsis ?? c.concept?.description,
     tags: c.tags,
+    worldStatus: c.worldStatus,
+    testWorld: c.testWorld,
   };
 }
 
@@ -59,7 +64,7 @@ export default function HomePage() {
       >
         <div className="home-create-cta">
           <Button navigate="/create">+ Create New Game</Button>
-          <Button variant="outline" color="secondary" navigate="/saved-adventures">My Saved Adventures</Button>
+          {platform === 'web' && <Button variant="outline" color="secondary" navigate="/saved-adventures">My Saved Adventures</Button>}
         </div>
 
         {games === null && (
@@ -93,7 +98,7 @@ export default function HomePage() {
                   </div>
                   <div className="game-card-body">
                     <div className="game-card-header">
-                      <span className="game-name">{game.name}</span>
+                      <span className="game-name"><StatusDot status={game.worldStatus} /> {game.name}{game.testWorld && <Badge>Test</Badge>}</span>
                       <TypeBadge sourceType={game.type} />
                     </div>
                     {game.synopsis && <p className="game-card-synopsis">{truncate(game.synopsis, 120)}</p>}

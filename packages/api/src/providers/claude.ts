@@ -1,9 +1,14 @@
 import { logError } from '../logger.ts';
+import { reportUsage, type Usage } from '../usage.ts';
 
 const API_BASE = 'https://api.anthropic.com/v1';
 const ANTHROPIC_VERSION = '2023-06-01';
 
 export interface ChatMessage { role: 'user' | 'assistant'; content: string }
+
+interface ClaudeUsage { input_tokens?: number; output_tokens?: number }
+const claudeUsage = (u: ClaudeUsage | undefined): Usage | null =>
+  typeof u?.input_tokens === 'number' ? { input: u.input_tokens, output: u.output_tokens ?? 0 } : null;
 
 export async function claudeChat(system: string, messages: ChatMessage[], apiKey: string, model: string, timeoutSeconds?: number): Promise<string> {
   const res = await fetch(`${API_BASE}/messages`, {
@@ -20,7 +25,8 @@ export async function claudeChat(system: string, messages: ChatMessage[], apiKey
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { content: { text: string }[]; stop_reason?: string };
+  const data = await res.json() as { content: { text: string }[]; stop_reason?: string; usage?: ClaudeUsage };
+  reportUsage(claudeUsage(data.usage));
   if (data.stop_reason === 'max_tokens') logError('providers/claude:claudeChat', new Error('response truncated at max_tokens'));
   return data.content[0]?.text ?? '';
 }
@@ -44,7 +50,8 @@ export async function claudeComplete(prompt: string, apiKey: string, model: stri
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { content: { text: string }[] };
+  const data = await res.json() as { content: { text: string }[]; usage?: ClaudeUsage };
+  reportUsage(claudeUsage(data.usage));
   return data.content[0]?.text ?? '';
 }
 
@@ -76,6 +83,7 @@ export async function claudeStream(
   }
 
   let full = '';
+  let usage: ClaudeUsage = {};
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -91,7 +99,10 @@ export async function claudeStream(
       const data = line.slice(6);
       if (data === '[DONE]') continue;
       try {
-        const evt = JSON.parse(data) as { type: string; delta?: { text?: string } };
+        const evt = JSON.parse(data) as { type: string; delta?: { text?: string }; message?: { usage?: ClaudeUsage }; usage?: ClaudeUsage };
+        // Input tokens arrive with message_start, the output count with message_delta.
+        if (evt.message?.usage) usage = { ...usage, ...evt.message.usage };
+        if (evt.usage) { usage = { ...usage, ...evt.usage }; reportUsage(claudeUsage(usage)); }
         if (evt.type === 'content_block_delta' && evt.delta?.text) {
           full += evt.delta.text;
           onToken(evt.delta.text);

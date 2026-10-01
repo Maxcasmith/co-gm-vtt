@@ -1,9 +1,9 @@
-import { readQuests, readManifest, getConfig, VISIBLE_QUEST_STATUSES } from '../storage.ts';
+import { readQuests, readManifest, getConfig, VISIBLE_QUEST_STATUSES, getWorldMeta, readWorldStatus, writeWorldMeta } from '../storage.ts';
 import { postChat } from '../partyGroups.ts';
 import { ensureSessionQuests } from '../session-processor/index.ts';
 import { randomUUID } from 'node:crypto';
 import { io, campaignRoom, activeSessions } from '../state.ts';
-import { runRecap, endSession, isFirstSession } from '../session.ts';
+import { runRecap, endSession, isFirstSession, announceGatesOpen } from '../session.ts';
 import { getStoryboardQueue } from '../dungeon/storyboard.ts';
 import { logError } from '../logger.ts';
 import type { JoinContext } from './context.ts';
@@ -19,6 +19,15 @@ export function registerSessionHandlers(ctx: JoinContext): void {
     console.log(`[session] ${cid} started session ${sessionId}`);
     io.to(campaignRoom(cid)).emit('session:state', true);
     io.to(campaignRoom(cid)).emit('dm:thinking', true);
+    // First session since the world finished generating: the tile's green dot has done its job.
+    void (async () => {
+      try {
+        const meta = await getWorldMeta(cid);
+        if (meta && (await readWorldStatus(cid, meta)) === 'ready') await writeWorldMeta(cid, { ...meta, worldGenSeen: true });
+      } catch (err) {
+        logError('socketHandlers/session:worldGenSeen', err);
+      }
+    })();
     void (async () => {
       try {
         const config = await getConfig();
@@ -38,6 +47,8 @@ export function registerSessionHandlers(ctx: JoinContext): void {
         const { text } = await runRecap(cid);
         await postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now() }, 'all',
           to => to.emit('session:recap', { text, senderName: 'Virtual DM' }));
+        // The gates opened between sessions after the party tried to leave.
+        await announceGatesOpen(cid);
       } catch (err) {
         logError('index:sessionStartRecap', err);
         io.to(campaignRoom(cid)).emit('session:recap', { text: 'The story begins...', senderName: 'Virtual DM' });

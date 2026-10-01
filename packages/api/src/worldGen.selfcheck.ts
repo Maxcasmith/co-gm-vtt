@@ -1,41 +1,57 @@
 // Runnable check for layered world generation — `tsx src/worldGen.selfcheck.ts` from packages/api.
-// Canned model replies (no real model): pass 1 builds regions, factions, settlements and the map and
-// stocks the starting town; the background passes add lore and stock every other town; a pass that
-// dies part-way stays not-done and a second run finishes it.
+// Canned model replies (no real model): pass 1 founds the world, works out and stocks the sealed
+// starting town on a map of just that town; pass 1.5 lays out every region and builds the whole map
+// around the town's one gate, then opens the gates; passes 2 and 3 add lore and stock every other
+// town. A step that dies part-way is listed as a failure, a retry clears it, and a second run finishes.
 import assert from 'node:assert';
+import { PERMANENT_GROUP_TRACKS, hexKey, hexNeighbours } from 'shared';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import {
-  deleteCampaign, listEntitySlugs, listQuestIds, readCampaignFile, readEntity, readEntityQuestIds, readManifest, readWorldMap, readWorldState,
+  deleteCampaign, getWorldMeta, listEntitySlugs, listQuestIds, readCampaignFile, readEntity, readEntityQuestIds, readManifest, readWorldMap,
+  readWorldState, writeCampaignFile, writeWorldMeta,
 } from './storage.ts';
 import { regionContext } from './session-processor/index.ts';
-import { runBackgroundPasses, runPass1, type WorldGenProviders, type WorldGenState } from './worldGen.ts';
+import {
+  retryWorldGenStep, runBackgroundPasses, runPass1, worldBuildProgress, worldGenEvents, worldGenFailures, type WorldGenProviders, type WorldGenState,
+} from './worldGen.ts';
+import { townGates } from './townMap.ts';
+import { deleteSavedAdventure, isSavedAdventureBuilding, startSavedAdventure } from './adventures/storage.ts';
+import { mirrorGeneration, SAVED_ADVENTURES_DIR } from './storage/mirror.ts';
+import { getTextStore } from './storage/index.ts';
+import { subscribePlanning } from './planningProgress.ts';
 
 const SLUG = '__selfcheck-worldgen__';
 
 const REGIONS = ['Ashmoor', 'Tidereach', 'Greyspire'];
-const grid = [{ col: 1, row: 1 }, { col: 2, row: 1 }, { col: 1, row: 0 }];
+const region = (name: string, i: number) => ({
+  name, description: `${name} lands.`, grid: [{ col: 1, row: 1 }, { col: 2, row: 1 }, { col: 1, row: 0 }][i], known: true, capital: `${name} City`, tension: 'rivals',
+  faction: { name: `${name} Council`, description: 'rulers', goals: 'rule', methods: 'decree' },
+});
 
 function reply(prompt: string): string {
-  if (prompt.includes('laying out the skeleton')) {
+  if (prompt.includes('founding a sandbox world')) {
     return JSON.stringify({
       world: { name: 'Testworld', overview: 'A test world.', currentState: 'Trouble.', hooks: ['a hook'] },
-      regions: REGIONS.map((name, i) => ({
-        name, description: `${name} lands.`, grid: grid[i], known: true, capital: `${name} City`, tension: 'rivals',
-        faction: { name: `${name} Council`, description: 'rulers', goals: 'rule', methods: 'decree' },
-      })),
-      startingRegion: 'Ashmoor', startingTime: '09:30',
+      region: region('Ashmoor', 0),
+      // Coastal, as the model might say — the starting town is kept inland regardless.
+      town: { name: 'Millbrook', type: 'town', terrain: 'plains', water: 'coast', hint: 'north, 4 leagues', brief: { character: 'A mill town.' }, seal: 'The reeve has shut the gates to catch a thief.' },
+      startingTime: '09:30',
     });
   }
+  if (prompt.includes('laying out the skeleton')) {
+    return JSON.stringify({ regions: REGIONS.map(region).filter(r => r.name !== 'Ashmoor') });
+  }
   if (prompt.includes('filling in one region')) {
-    const region = REGIONS.find(r => prompt.includes(`REGION: ${r}`))!;
+    const name = REGIONS.find(r => prompt.includes(`REGION: ${r}`))!;
     const bearings = ['north', 'south', 'east', 'west', 'north-east', 'south-west'];
     return JSON.stringify({
       settlements: [
-        { name: `${region} City`, tier: 'capital', type: 'city', hint: 'heart', terrain: 'plains', water: null, known: true, brief: { character: 'The capital.' } },
-        // Every region has a "Millbrook" — slugs must not collide across regions.
-        ...bearings.map((b, i) => ({ name: i === 0 ? 'Millbrook' : `${region} Town ${i}`, tier: 'town', type: 'town', hint: `${b}, 4 leagues`, terrain: 'plains', water: null, brief: { character: 'A town.', tension: 'bandits' } })),
+        { name: `${name} City`, tier: 'capital', type: 'city', hint: 'heart', terrain: 'plains', water: null, known: true, brief: { character: 'The capital.' } },
+        // Every region has a "Millbrook" — Ashmoor's is the starting town (kept, not repeated); the
+        // others get their own slugs.
+        ...bearings.map((b, i) => ({ name: i === 0 ? 'Millbrook' : `${name} Town ${i}`, tier: 'town', type: 'town', hint: `${b}, 4 leagues`, terrain: 'plains', water: null, brief: { character: 'A town.', tension: 'bandits' } })),
       ],
-      sites: [{ name: `${region} Cave`, type: 'cave', hint: 'north-west, 6 leagues', terrain: 'hills', water: null, brief: 'Wolves.' }],
+      sites: [{ name: `${name} Cave`, type: 'cave', hint: 'north-west, 6 leagues', terrain: 'hills', water: null, brief: 'Wolves.' }],
     });
   }
   if (prompt.includes('stocking one settlement')) {
@@ -64,8 +80,8 @@ function reply(prompt: string): string {
     });
   }
   if (prompt.includes('working out one region')) {
-    const region = REGIONS.find(r => prompt.includes(`REGION: ${r}`))!;
-    return JSON.stringify({ design: `**Why it's here** ${region} feeds the war.`, background: `${region} runs on grain.` });
+    const name = REGIONS.find(r => prompt.includes(`REGION: ${r}`))!;
+    return JSON.stringify({ design: `**Why it's here** ${name} feeds the war.`, background: `${name} runs on grain.` });
   }
   if (prompt.includes('tying a sandbox world')) {
     return JSON.stringify({ history: 'Old wars.', tradeRoutes: ['Ashmoor to Tidereach: grain by the coast road'], countdown: 'Famine in a week.', acts: [{ act: 1, conditions: ['x'] }] });
@@ -74,95 +90,172 @@ function reply(prompt: string): string {
     return JSON.stringify({ dayNumber: 1, totalHoursElapsed: 0, actors: [{ id: 'council', name: 'Council', type: 'faction', ultimateGoal: 'rule', totalDays: 30, daysElapsed: 0, milestones: [], currentStatus: 'ruling', status: 'active' }] });
   }
   if (prompt.includes('wilderness sites')) {
-    const region = REGIONS.find(r => prompt.includes(`REGION: ${r}`))!;
-    return JSON.stringify({ sites: [{ name: `${region} Cave`, description: 'A dark mouth.', hidden: 'Wolf den.', quest: { id: 'wolves', name: 'Wolves', description: 'Clear the den.' } }] });
+    const name = REGIONS.find(r => prompt.includes(`REGION: ${r}`))!;
+    return JSON.stringify({ sites: [{ name: `${name} Cave`, description: 'A dark mouth.', hidden: 'Wolf den.', quest: { id: 'wolves', name: 'Wolves', description: 'Clear the den.' } }] });
   }
   throw new Error(`unexpected prompt: ${prompt.slice(0, 120)}`);
 }
 
-const adapter = (fail?: (prompt: string) => boolean): StoryProviderAdapter => ({
-  complete: async prompt => { if (fail?.(prompt)) throw new Error('model down'); return reply(prompt); },
-  stream: async () => '', chat: async () => '', validateKey: async () => true,
-});
+const prompts: string[] = [];
+let completions = 0;
+const adapter = (fail?: (prompt: string) => boolean): StoryProviderAdapter => {
+  const answer = async (prompt: string) => { if (fail?.(prompt)) throw new Error('model down'); prompts.push(prompt); return reply(prompt); };
+  return {
+    // Planning calls must stream — a whole-reply completion here is a regression.
+    complete: async prompt => { completions++; return answer(prompt); },
+    stream: async (prompt, onToken) => { const text = await answer(prompt); onToken(text); return text; },
+    chat: async () => '', validateKey: async () => true,
+  };
+};
 const good: WorldGenProviders = { frame: adapter(), seed: adapter(), lore: adapter() };
 
 await deleteCampaign(SLUG);
+// Generated alongside, as /generate does for a campaign (storage/mirror.ts).
+const ADVENTURE = await startSavedAdventure('Testworld', 'campaign');
 try {
-  // ── Pass 1 ──
+  // ── Pass 1: three calls, the sealed starting town, a map of just that town ──
   const progress: string[] = [];
-  const name = await runPass1(SLUG, { tags: ['fantasy'], conceptName: 'Test', conceptDescription: 'A test.', worldId: 'seed-1' }, good, m => progress.push(m));
-  assert.strictEqual(name, 'Testworld');
-  assert.ok(progress.some(p => p.startsWith('Ashmoor:')), `per-region progress: ${progress}`);
+  const started: string[] = [];
+  let open = 0;
+  const unsubscribe = subscribePlanning(SLUG, e => {
+    if (e.type === 'start') { started.push(e.stream.label); open++; }
+    if (e.type === 'end') open--;
+  });
+  const { worldName, seal } = await mirrorGeneration(SLUG, ADVENTURE, () =>
+    runPass1(SLUG, { tags: ['fantasy'], conceptName: 'Test', conceptDescription: 'A test.', worldId: 'seed-1' }, good, m => progress.push(m)));
+  unsubscribe();
+  assert.strictEqual(worldName, 'Testworld');
+  assert.strictEqual(seal, 'The reeve has shut the gates to catch a thief.');
+  assert.deepStrictEqual(started, ['The world and the starting town', 'Millbrook: design and secrets', 'Stocking Millbrook'], 'pass 1 is three streamed calls');
+  assert.strictEqual(open, 0, 'every stream ended');
+  assert.ok(prompts.filter(p => p.includes('The town is sealed: The reeve')).length === 2, 'the town\'s lore and stocking both keep their quests inside the walls');
+  // What the generate route writes after pass 1.
+  await mirrorGeneration(SLUG, ADVENTURE, () =>
+    writeWorldMeta(SLUG, { id: 'seed-1', name: worldName, campaignDir: SLUG, type: 'campaign', seal: { reason: seal, asked: true }, savedAdventure: ADVENTURE }));
+  const savedFile = (file: string) => getTextStore().get(`${SAVED_ADVENTURES_DIR}/${ADVENTURE}/${file}`);
+  assert.ok((await savedFile('worldgen.json')) && (await savedFile('manifest.json')), 'pass 1 lands in the saved adventure too');
 
-  const map = (await readWorldMap(SLUG))!;
-  const settlements = Object.entries(map.locations).filter(([, l]) => l.kind === 'settlement');
-  assert.strictEqual(settlements.length, 21, '3 regions × (capital + 6 towns)');
-  assert.ok(map.locations['millbrook'] && map.locations['millbrook-tidereach'], 'duplicate town names get their own slugs');
-  assert.strictEqual(new Set(settlements.map(([, l]) => `${l.hex.q},${l.hex.r}`)).size, 21, 'no two settlements share a hex');
-  assert.ok(map.roads.length > 0, 'roads built');
-
-  const st = JSON.parse((await readCampaignFile(SLUG, 'worldgen.json'))!) as WorldGenState;
-  const start = map.locations[st.startSlug]!;
-  assert.strictEqual(start.parent, 'ashmoor', 'start in the starting region');
-  assert.ok(start.visitedAt !== undefined, 'start town visited');
+  const firstMap = (await readWorldMap(SLUG))!;
+  let st = JSON.parse((await readCampaignFile(SLUG, 'worldgen.json'))!) as WorldGenState;
+  assert.strictEqual(st.startSlug, 'millbrook');
+  assert.deepStrictEqual(Object.values(firstMap.locations).filter(l => l.kind === 'settlement').map(l => l.name), ['Millbrook'], 'only the starting town is on the map');
+  assert.strictEqual(firstMap.locations['millbrook']!.water, undefined, 'the starting town is inland');
+  assert.deepStrictEqual(firstMap.roads, [hexKey(hexNeighbours(firstMap.locations['millbrook']!.hex)[st.startGate]!)], 'one road hex, on the gate side');
+  const gate = townGates(firstMap, 'millbrook');
+  assert.strictEqual(gate.length, 1, 'the town map gets exactly one gate');
 
   const manifest = (await readManifest(SLUG))!;
   assert.strictEqual(manifest.worldTimeSecs, 9 * 3600 + 30 * 60);
   const opening = await readEntity(SLUG, 'location', manifest.currentLocation!);
   assert.ok(opening?.includes('Arrival: a yard.'), 'opens on the starting location with its arrival notes');
-  assert.strictEqual(map.locations[manifest.currentLocation!]!.parent, st.startSlug, 'starting spot is inside the start town, on the map');
-
-  assert.strictEqual((await listEntitySlugs(SLUG, 'faction')).length, 3, 'one faction per region');
-  assert.ok((await readEntity(SLUG, 'faction', 'ashmoor-council'))?.includes('[[ashmoor]]'));
+  assert.strictEqual(firstMap.locations[manifest.currentLocation!]!.parent, 'millbrook', 'starting spot is inside the start town, on the map');
   const undiscovered = await listQuestIds(SLUG, 'undiscovered');
   assert.strictEqual(undiscovered.length, 10, 'only the start town is stocked in pass 1 — every NPC with a quest');
-  assert.ok(undiscovered.includes('lost-ring'), 'ten NPCs asked for the same quest id; each got its own file');
-  const startLoc = manifest.currentLocation!;
-  assert.strictEqual((await readEntityQuestIds(SLUG, 'location', startLoc)).length, 1, 'quest hooked on its location');
-  assert.ok(!(await readEntity(SLUG, 'location', 'millbrook-tidereach', ['background'])), 'no lore for other regions before pass 2');
-  // The party's own region and town are worked out in pass 1, and the town stocked around them.
-  assert.ok((await readEntity(SLUG, 'location', 'ashmoor', ['background']))?.includes('Ashmoor feeds the war.'), 'starting region design in pass 1');
-  assert.ok((await readEntity(SLUG, 'location', st.startSlug, ['background']))?.includes('## Secrets'), 'starting town design and secrets in pass 1');
-  assert.deepStrictEqual([st.pass2.regions, st.pass2.settlements], [['ashmoor'], [st.startSlug]], 'pass 2 will skip them');
-  const startTown = map.locations[st.startSlug]!.name;
-  const castKeeper = await readEntity(SLUG, 'npc', `${startTown} Keeper 0`.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
-  assert.ok(castKeeper?.includes('Two years of ore left.'), `starting town's secret-holders cast when it's stocked: ${castKeeper}`);
-  assert.ok(undiscovered.includes('council-quest') && undiscovered.includes('foreman-quest'), 'holders carry their quests');
+  assert.strictEqual((await readEntityQuestIds(SLUG, 'location', manifest.currentLocation!)).length, 1, 'quest hooked on its location');
+  assert.ok((await readEntity(SLUG, 'location', 'millbrook', ['background']))?.includes('## Secrets'), 'starting town design and secrets in pass 1');
+  assert.ok(!(await readEntity(SLUG, 'location', 'ashmoor', ['background'])), 'the starting region\'s lore waits for pass 2');
+  assert.deepStrictEqual([st.pass2.regions, st.pass2.settlements], [[], ['millbrook']], 'pass 2 skips the town, not its region');
+  assert.ok((await readEntity(SLUG, 'npc', 'millbrook-keeper-0'))?.includes('Two years of ore left.'), 'starting town\'s secret-holders cast when it\'s stocked');
 
   // ── Background passes: the seeding model dies, so pass 3 is left unfinished ──
+  let gatesOpened = '';
+  worldGenEvents.once('gatesOpen', s => { gatesOpened = s; });
   await runBackgroundPasses(SLUG, { ...good, seed: adapter(p => p.includes('stocking one settlement') || p.includes('wilderness sites')) });
-  let after = JSON.parse((await readCampaignFile(SLUG, 'worldgen.json'))!) as WorldGenState;
-  assert.strictEqual(after.done, false, 'a failed pass is not done');
-  assert.strictEqual(after.pass2.regions.length, 3, 'pass 2 finished');
-  const millbrook = (await readEntity(SLUG, 'location', 'millbrook', ['background']))!;
+  st = JSON.parse((await readCampaignFile(SLUG, 'worldgen.json'))!) as WorldGenState;
+  assert.deepStrictEqual(st.pass15, { frame: true, regions: st.regions.map(r => r.slug), map: true }, 'pass 1.5 done');
+  assert.strictEqual(gatesOpened, SLUG, 'the gates opened — announced, since the party tried to leave');
+  assert.deepStrictEqual((await getWorldMeta(SLUG))!.seal, { reason: seal, asked: true, open: true }, 'the seal waits for the DM to announce it');
+
+  const map = (await readWorldMap(SLUG))!;
+  const settlements = Object.entries(map.locations).filter(([, l]) => l.kind === 'settlement');
+  assert.strictEqual(settlements.length, 21, '3 regions × (capital + 6 towns), the starting town kept');
+  assert.ok(map.locations['millbrook-tidereach'] && !map.locations['millbrook-ashmoor'], 'the start not repeated; other Millbrooks get their own slugs');
+  assert.strictEqual(new Set(settlements.map(([, l]) => hexKey(l.hex))).size, 21, 'no two settlements share a hex');
+  const town = map.locations['millbrook']!;
+  const ring = hexNeighbours(town.hex).map(hexKey);
+  assert.deepStrictEqual(ring.filter(k => map.roads.includes(k)), [ring[st.startGate]], 'the only road touching the town is on its gate side');
+  assert.ok(!Object.values(map.locations).some(l => l.kind !== 'region' && ring.includes(hexKey(l.hex))), 'nothing stands next to the town');
+  assert.deepStrictEqual(townGates(map, 'millbrook'), gate, 'the town map\'s gate still matches');
+  assert.ok(town.visitedAt !== undefined && town.revealed, 'the town keeps its visit');
+  assert.strictEqual(map.locations[manifest.currentLocation!]!.parent, 'millbrook', 'the town\'s places came across');
+  const track = PERMANENT_GROUP_TRACKS[0]!;
+  assert.strictEqual(hexKey(map.groupHexes[track]!), hexKey(town.hex), 'the party is still in the town');
+  assert.strictEqual(map.towns?.[track], 'millbrook');
+
+  assert.strictEqual(st.done, false, 'a failed pass is not done');
+  assert.strictEqual(await isSavedAdventureBuilding(ADVENTURE), true, 'the saved adventure is building while the world is');
+  assert.ok(JSON.parse((await savedFile('map.json'))!).locations['millbrook-tidereach'], 'the background passes land in the saved adventure');
+  const partial = await worldBuildProgress(SLUG);
+  assert.ok(partial && partial.done < partial.total && partial.etaSecs > 0, `progress shows work left: ${JSON.stringify(partial)}`);
+  const failures = await worldGenFailures(SLUG);
+  assert.strictEqual(failures.filter(f => f.step === 'seedSettlement').length, 20, `every unstocked town listed: ${failures.map(f => f.label)}`);
+  assert.ok(failures.every(f => f.error === 'model down'));
+  assert.strictEqual(st.pass2.regions.length, 3, 'pass 2 finished, the starting region included');
+  assert.ok((await readEntity(SLUG, 'location', 'ashmoor', ['background']))?.includes('Ashmoor feeds the war.'), 'starting region design in pass 2');
+  const millbrook = (await readEntity(SLUG, 'location', 'millbrook-tidereach', ['background']))!;
   assert.ok(/## Design Notes[\s\S]*## Secrets[\s\S]*seams are running dry[\s\S]*## Background\nMills grain\./.test(millbrook), `design, then secrets, then logistics:\n${millbrook}`);
   assert.ok((await readCampaignFile(SLUG, 'world.md'))?.includes('## Trade Routes'), 'world lore appended');
   assert.ok((await readWorldState(SLUG))?.actors.length, 'world-state made in pass 2');
-  assert.ok((await readWorldMap(SLUG))!.locations['toll-house'], 'logistics addition placed inside its settlement');
-  assert.strictEqual(after.pass3.settlements.length, 0);
+  assert.ok(map.locations['toll-house'], 'logistics addition placed inside its settlement');
+
+  // ── Retry one failed step ──
+  const tidereachTown = failures.find(f => f.target === 'millbrook-tidereach')!;
+  assert.strictEqual(await retryWorldGenStep(SLUG, tidereachTown.step, tidereachTown.target, good), null);
+  assert.ok(!(await worldGenFailures(SLUG)).some(f => f.target === 'millbrook-tidereach'), 'a successful retry clears its failure');
+  assert.ok(Object.values((await readWorldMap(SLUG))!.locations).some(l => l.parent === 'millbrook-tidereach'), 'the retried town is stocked, inside it');
+  assert.match((await retryWorldGenStep(SLUG, 'regionSettlements', 'tidereach', good))!, /map is already built/, 'a region can\'t be laid out after the map');
 
   // ── Restart: the rest gets done ──
   await runBackgroundPasses(SLUG, good);
-  after = JSON.parse((await readCampaignFile(SLUG, 'worldgen.json'))!) as WorldGenState;
-  assert.strictEqual(after.done, true, 'finished on the second run');
-  assert.strictEqual(after.pass3.settlements.length, 20, 'every other settlement stocked');
-  const tidereachTown = (await readWorldMap(SLUG))!.locations;
-  assert.ok(Object.values(tidereachTown).some(l => l.parent === 'millbrook-tidereach'), 'pass 3 places are inside their town');
+  st = JSON.parse((await readCampaignFile(SLUG, 'worldgen.json'))!) as WorldGenState;
+  assert.strictEqual(st.done, true, 'finished on the second run');
+  assert.deepStrictEqual(st.failures, [], 'nothing left failed');
+  assert.strictEqual(await worldBuildProgress(SLUG), null, 'no progress once complete');
+  assert.strictEqual(st.pass3.settlements.length, 20, 'every other settlement stocked');
   assert.ok((await readEntity(SLUG, 'location', 'ashmoor-cave'))?.includes('A dark mouth.'), 'site described');
   // 10 per stocked town (cast NPCs carry their holder quest instead), plus 3 sites.
   assert.strictEqual((await listQuestIds(SLUG, 'undiscovered')).length, 10 * 21 + 3, 'a quest per NPC, plus one per site');
-  const castForeman = await readEntity(SLUG, 'npc', 'tidereach-town-2-keeper-1');
-  assert.ok(castForeman?.includes('Fewer carts each month.'), `pass 3 casts the secret-holders as NPCs: ${castForeman}`);
-  assert.ok(after.regions.every(r => r.settlements.every(s => s.cast?.length === 2)), 'cast list kept in the plan');
+  assert.ok((await readEntity(SLUG, 'npc', 'tidereach-town-2-keeper-1'))?.includes('Fewer carts each month.'), 'pass 3 casts the secret-holders as NPCs');
+  assert.strictEqual(completions, 0, 'every Planning call streamed');
+  assert.strictEqual(await isSavedAdventureBuilding(ADVENTURE), false, 'the saved adventure is finished with the world');
+  assert.strictEqual(JSON.parse((await savedFile('worldgen.json'))!).done, true);
+
+  // A worldgen.json from before pass 1.5 reads as having it done (its map is already whole).
+  const { pass15: _p, failures: _f, ...legacy } = st;
+  await writeCampaignFile(SLUG, 'worldgen.json', JSON.stringify(legacy));
+  assert.strictEqual(await worldBuildProgress(SLUG), null, 'a legacy finished world stays finished');
 
   // The DM's per-turn context: this region, its faction, this town — nothing from other regions.
   const finalMap = (await readWorldMap(SLUG))!;
-  const ctx = (await regionContext(SLUG, finalMap, finalMap.locations[st.startSlug]!.hex, manifest.currentLocation)).join('\n');
+  const ctx = (await regionContext(SLUG, finalMap, finalMap.locations['millbrook']!.hex, manifest.currentLocation)).join('\n');
   assert.ok(ctx.includes('Ashmoor runs on grain.') && ctx.includes('Ashmoor feeds the war.') && ctx.includes('Ashmoor Council'), `region design, lore and faction: ${ctx}`);
   assert.ok(ctx.includes('### Settlement'), 'the town the starting spot is in');
   assert.ok(!ctx.includes('Tidereach runs on grain.'), 'other regions stay out');
 
+  // ── A small test world (AppConfig.devTestWorlds): every prompt asks for the test sizes ──
+  const TEST = '__selfcheck-worldgen-test__';
+  await deleteCampaign(TEST);
+  try {
+    const from = prompts.length;
+    await runPass1(TEST, { tags: ['fantasy'], conceptName: 'Test', conceptDescription: 'A test.', worldId: 'seed-2', test: true }, good, () => {});
+    await runBackgroundPasses(TEST, good);
+    const asked = prompts.slice(from);
+    const of = (marker: string) => asked.filter(p => p.includes(marker));
+    assert.strictEqual(JSON.parse((await readCampaignFile(TEST, 'worldgen.json'))!).test, true, 'kept for every later pass');
+    assert.match(of('laying out the skeleton')[0]!, /Exactly 1 regions/, 'two regions, the starting one included');
+    assert.ok(of('filling in one region').every(p => /Sites: 1 wilderness place \(/.test(p)), 'one site a region');
+    const ashmoor = of('filling in one region').find(p => p.includes('REGION: Ashmoor'))!;
+    assert.match(ashmoor, /exactly 0 towns/, 'the starting region\'s town is the starting town');
+    assert.match(of('filling in one region').find(p => p.includes('REGION: Tidereach'))!, /exactly 1 towns/);
+    assert.ok(!of('filling in one region').some(p => p.includes('one lesser city')), 'no lesser cities');
+    assert.ok(of('stocking one settlement').every(p => p.includes('Exactly 3 locations') && p.includes('- 1 NPC per location')), 'three places, one NPC each');
+    assert.ok(of('working out one settlement').every(p => p.includes('Then the secrets: 1 hidden truth ') && p.includes('name 2 holders') && p.includes('"additions": 0 places')), 'one secret, two holders, no additions');
+    assert.ok(prompts.slice(0, from).some(p => p.includes('Exactly 10 locations') || p.includes('Exactly 11') || p.includes('Exactly 12')), 'full size unchanged');
+  } finally {
+    await deleteCampaign(TEST);
+  }
+
   console.log('worldGen selfcheck passed');
 } finally {
-  await deleteCampaign(SLUG);
+  await Promise.all([deleteCampaign(SLUG), deleteSavedAdventure(ADVENTURE)]);
 }

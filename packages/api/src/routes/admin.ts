@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 import sharp from 'sharp';
 import { slugifyTheme, iconSlug } from 'shared';
 import type { Dungeon, DungeonMaterialSpec, StoryboardTestRecord, PlotHook } from 'shared';
-import { CAMPAIGNS_DIR, PROPS_DIR, TILESETS_DIR, ICONS_DIR, STORYBOARD_TEST_DIR, getConfig, getWorldMeta, listCampaigns, loadDungeons, writeStoryboardTestFile, getStoryboardTestRecord, readPlotHooks, writePlotHooks, deleteCampaign } from '../storage.ts';
+import { CAMPAIGNS_DIR, PROPS_DIR, TILESETS_DIR, ICONS_DIR, STORYBOARD_TEST_DIR, getConfig, getWorldMeta, listCampaigns, loadDungeons, writeStoryboardTestFile, getStoryboardTestRecord, readPlotHooks, writePlotHooks, deleteCampaign, campaignDeleteBlocker } from '../storage.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { saveCampaignAsAdventure, slugifyAdventureName, uniqueAdventureSlug, SAVED_ADVENTURES_DIR } from '../adventures/storage.ts';
 import { findCreatureUsage, deleteUnusedResources, type ResourceCleanupRequest } from '../resourceUsage.ts';
@@ -52,6 +52,8 @@ adminRouter.get('/campaigns', async (req, res) => {
 adminRouter.delete('/campaigns/:id', async (req, res) => {
   if (!(await requireAdmin(req, res))) return;
   const campaignId = req.params['id']!;
+  const blocker = await campaignDeleteBlocker(campaignId);
+  if (blocker) { res.status(409).json({ error: blocker }); return; }
   try {
     const { resources } = req.body as { resources?: ResourceCleanupRequest };
     let messages: string[] = [];

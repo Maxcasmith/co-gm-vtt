@@ -129,4 +129,7 @@ export interface AppConfig {
   dmBatchWindowSeconds: number;
   /** Development only: session end archives the chat log but skips every LLM pass (entity notes, acts, story tags, session notes, goal review). The API ignores it outside NODE_ENV=development. */
   devSkipSessionProcessing: boolean;
+  /** Development only: new campaigns and dungeon crawls are generated as small test worlds (2 regions,
+   * 3 places a town, 3–4 dungeon rooms) — cheap test data. The API ignores it outside NODE_ENV=development. */
+  devTestWorlds: boolean;
 }

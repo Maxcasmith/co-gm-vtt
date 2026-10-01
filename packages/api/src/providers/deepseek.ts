@@ -1,5 +1,6 @@
 import type { ReasoningEffort } from 'shared';
 import { logError } from '../logger.ts';
+import { openaiUsage, reportUsage } from '../usage.ts';
 
 const API_BASE = 'https://api.deepseek.com/v1';
 
@@ -29,7 +30,8 @@ export async function deepseekChat(system: string, messages: ChatMessage[], apiK
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string } }[] };
+  const data = await res.json() as { choices: { message: { content: string } }[]; usage?: unknown };
+  reportUsage(openaiUsage(data.usage));
   return data.choices[0]?.message.content ?? '';
 }
 
@@ -49,7 +51,8 @@ export async function deepseekComplete(prompt: string, apiKey: string, model: st
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string } }[] };
+  const data = await res.json() as { choices: { message: { content: string } }[]; usage?: unknown };
+  reportUsage(openaiUsage(data.usage));
   return data.choices[0]?.message.content ?? '';
 }
 
@@ -70,6 +73,8 @@ export async function deepseekStream(
       max_tokens: 8192,
       ...thinkingParams(model, effort),
       stream: true,
+      // The token counts come in a last chunk of their own (usage.ts).
+      stream_options: { include_usage: true },
       messages: [{ role: 'user', content: prompt }],
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
@@ -95,7 +100,8 @@ export async function deepseekStream(
       const data = line.slice(6);
       if (data === '[DONE]') continue;
       try {
-        const evt = JSON.parse(data) as { choices: { delta?: { content?: string; reasoning_content?: string } }[] };
+        const evt = JSON.parse(data) as { choices: { delta?: { content?: string; reasoning_content?: string } }[]; usage?: unknown };
+        if (evt.usage) reportUsage(openaiUsage(evt.usage));
         const delta = evt.choices[0]?.delta;
         // R1-style models stream thinking under reasoning_content before the real answer starts —
         // surface it to onToken (visible progress) but never fold it into `full` (parsed downstream).

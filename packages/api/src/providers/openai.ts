@@ -1,5 +1,6 @@
 import type { ReasoningEffort } from 'shared';
 import { logError } from '../logger.ts';
+import { metered, openaiUsage, reportUsage } from '../usage.ts';
 
 const API_BASE = 'https://api.openai.com/v1';
 
@@ -36,7 +37,8 @@ export async function openaiChat(system: string, messages: ChatMessage[], apiKey
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[] };
+  const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[]; usage?: unknown };
+  reportUsage(openaiUsage(data.usage));
   if (data.choices[0]?.finish_reason === 'length') logError('providers/openai:openaiChat', new Error('response truncated at max_completion_tokens'));
   return data.choices[0]?.message.content ?? '';
 }
@@ -61,7 +63,8 @@ export async function openaiComplete(prompt: string, apiKey: string, model: stri
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[] };
+  const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[]; usage?: unknown };
+  reportUsage(openaiUsage(data.usage));
   if (data.choices[0]?.finish_reason === 'length') logError('providers/openai:openaiComplete', new Error('response truncated at max_completion_tokens'));
   return data.choices[0]?.message.content ?? '';
 }
@@ -83,6 +86,8 @@ export async function openaiStream(
       max_completion_tokens: 16000,
       ...(reasoningEffort && { reasoning_effort: reasoningEffort }),
       stream: true,
+      // The token counts come in a last chunk of their own (usage.ts).
+      stream_options: { include_usage: true },
       messages: [{ role: 'user', content: prompt }],
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
@@ -108,7 +113,8 @@ export async function openaiStream(
       const data = line.slice(6);
       if (data === '[DONE]') continue;
       try {
-        const evt = JSON.parse(data) as { choices: { delta?: { content?: string }; finish_reason?: string | null }[] };
+        const evt = JSON.parse(data) as { choices: { delta?: { content?: string }; finish_reason?: string | null }[]; usage?: unknown };
+        if (evt.usage) reportUsage(openaiUsage(evt.usage));
         const token = evt.choices[0]?.delta?.content;
         if (token) { full += token; onToken(token); }
         // Truncation is silent otherwise: the stream just stops mid-token and the caller gets a
@@ -155,7 +161,8 @@ export async function describeImage(base64image: string, apiKey: string, instruc
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string } }[] };
+  const data = await res.json() as { choices: { message: { content: string } }[]; usage?: unknown };
+  reportUsage(openaiUsage(data.usage));
   return data.choices[0]?.message.content ?? '';
 }
 
@@ -169,7 +176,8 @@ async function readImageResponse(res: Response): Promise<Buffer> {
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { data: { url?: string; b64_json?: string; b64?: string }[] };
+  const data = await res.json() as { data: { url?: string; b64_json?: string; b64?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
+  reportUsage({ images: data.data.length, ...(data.usage ? { input: data.usage.input_tokens ?? 0, output: data.usage.output_tokens ?? 0 } : {}) });
   const item = data.data[0];
   if (!item) throw new Error('No image returned');
   if (item.b64)      return Buffer.from(item.b64, 'base64');
@@ -181,12 +189,14 @@ async function readImageResponse(res: Response): Promise<Buffer> {
 // background:'transparent' requires output_format to be explicitly 'png' or 'webp' (per OpenAI's
 // images.generate docs) — only dungeon/props.ts passes it.
 export async function generateTilesetAtlas(prompt: string, apiKey: string, size: string, background?: 'transparent'): Promise<Buffer> {
-  const res = await fetch(`${API_BASE}/images/generations`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model: IMAGE_MODEL, prompt, n: 1, size, ...(background ? { background, output_format: 'png' } : {}) }),
-  });
-  return readImageResponse(res);
+  return metered('openai', `${IMAGE_MODEL} ${size}`, 'image', async () => {
+    const res = await fetch(`${API_BASE}/images/generations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ model: IMAGE_MODEL, prompt, n: 1, size, ...(background ? { background, output_format: 'png' } : {}) }),
+    });
+    return readImageResponse(res);
+  }, () => 0);
 }
 
 // Image-conditioned generation: the reference image is sent to the model directly rather than
@@ -198,10 +208,12 @@ export async function generateImageFromReference(prompt: string, reference: Buff
   form.append('prompt', prompt);
   form.append('size', size);
   form.append('image[]', new Blob([new Uint8Array(reference)], { type: 'image/jpeg' }), 'reference.jpg');
-  const res = await fetch(`${API_BASE}/images/edits`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}` },
-    body: form,
-  });
-  return readImageResponse(res);
+  return metered('openai', `${IMAGE_MODEL} ${size}`, 'image', async () => {
+    const res = await fetch(`${API_BASE}/images/edits`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: form,
+    });
+    return readImageResponse(res);
+  }, () => 0);
 }

@@ -97,13 +97,16 @@ export default function ChooseSourceStep({ title, selected, onChoose }: Props) {
             {adventures.map(a => (
               <li
                 key={a.slug}
-                className={`create-source-list-item ${selected?.kind === 'adventure' && selected.adventure.slug === a.slug ? 'create-source-list-item--selected' : ''}`}
-                onClick={() => onChoose({ kind: 'adventure', adventure: a })}
+                className={`create-source-list-item ${a.building ? 'create-source-list-item--building' : ''} ${selected?.kind === 'adventure' && selected.adventure.slug === a.slug ? 'create-source-list-item--selected' : ''}`}
+                aria-disabled={a.building}
+                title={a.building ? 'Still being generated — playable once it\'s finished' : undefined}
+                onClick={() => { if (!a.building) onChoose({ kind: 'adventure', adventure: a }); }}
               >
                 <div className="create-source-list-content">
                   <span className="create-source-list-name">{a.name}</span>
                   <div className="create-badge-row">
                     <TypeBadge sourceType={a.sourceType} />
+                    {a.building && <Badge>Building…</Badge>}
                     {a.partySize !== undefined && <Badge>Party of {a.partySize}</Badge>}
                     {a.theme && <Badge>{a.theme}</Badge>}
                   </div>

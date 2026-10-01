@@ -1,6 +1,7 @@
 import type { TextStore, MediaStore, StorageBackend } from './types.ts';
 import { localTextStore, localMediaStore } from './local.ts';
 import { s3TextStore, s3MediaStore } from './s3.ts';
+import { mirrored } from './mirror.ts';
 
 export type { TextStore, MediaStore, StorageBackend } from './types.ts';
 export { STORAGE_ROOT } from './local.ts';
@@ -10,8 +11,9 @@ function readBackend(envVar: string): StorageBackend {
   return value === 's3' ? value : 'local';
 }
 
-const textStores: Record<StorageBackend, TextStore> = { local: localTextStore, s3: s3TextStore };
-const mediaStores: Record<StorageBackend, MediaStore> = { local: localMediaStore, s3: s3MediaStore };
+// Mirrored: inside a generation run, writes also land in its saved adventure (mirror.ts).
+const textStores: Record<StorageBackend, TextStore> = { local: mirrored(localTextStore), s3: mirrored(s3TextStore) };
+const mediaStores: Record<StorageBackend, MediaStore> = { local: mirrored(localMediaStore), s3: mirrored(s3MediaStore) };
 
 export function getTextStore(): TextStore {
   return textStores[readBackend('STORAGE_TEXT_BACKEND')];

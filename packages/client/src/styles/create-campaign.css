@@ -363,6 +363,17 @@
   background: var(--surface);
 }
 
+/* A saved adventure still being generated alongside its game — listed, not choosable yet. */
+.create-source-list-item--building {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.create-source-list-item--building:hover {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
 .create-source-list-item--selected {
   border-color: var(--gold);
   background: var(--surface-hover);

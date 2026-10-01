@@ -12,6 +12,7 @@ export * from "./types/abilities.ts";
 export * from "./types/dungeon.ts";
 export * from "./types/config.ts";
 export * from "./types/world.ts";
+export * from "./types/planning.ts";
 export * from "./types/goals.ts";
 export * from "./types/partyGroups.ts";
 export * from "./types/events.ts";

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { CompendiumMeta, SavedAdventureMeta, WorldConcept } from 'shared';
+import type { CompendiumMeta, PlanningEvent, SavedAdventureMeta, WorldConcept } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { Journey } from '../components/Journey/Journey.tsx';
 import ChooseSourceStep, { type Choice } from './ChooseSourceStep.tsx';
@@ -8,6 +8,7 @@ import ConceptsStep from './ConceptsStep.tsx';
 import TitleStep from './TitleStep.tsx';
 import NameStep from './NameStep.tsx';
 import GeneratingStep from './GeneratingStep.tsx';
+import { applyPlanningEvent, EMPTY_PLANNING, type PlanningState } from '../components/StreamTabs/planningState.ts';
 import { passwordsMismatch } from './passwordUtils.ts';
 import '../app.css';
 
@@ -58,6 +59,7 @@ export default function CreateCampaignPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [progressLines, setProgressLines] = useState<string[]>([]);
   const [rawOutput, setRawOutput] = useState('');
+  const [planning, setPlanning] = useState<PlanningState>(EMPTY_PLANNING);
   const [done, setDone] = useState(false);
   const [campaignId, setCampaignId] = useState('');
   const [error, setError] = useState('');
@@ -117,6 +119,7 @@ export default function CreateCampaignPage() {
     setStep('generating');
     setProgressLines([]);
     setRawOutput('');
+    setPlanning(EMPTY_PLANNING);
     setDone(false);
     setError('');
 
@@ -140,9 +143,12 @@ export default function CreateCampaignPage() {
         for (const line of lines) {
           if (!line.startsWith('data: ')) continue;
           try {
-            const evt = JSON.parse(line.slice(6)) as { type: string; id?: string; message?: string; text?: string };
+            const evt = JSON.parse(line.slice(6)) as { type: string; id?: string; message?: string; text?: string; event?: PlanningEvent };
             if (evt.type === 'progress') {
               setProgressLines(l => [...l, evt.message ?? '']);
+            } else if (evt.type === 'planning' && evt.event) {
+              const { event } = evt;
+              setPlanning(p => applyPlanningEvent(p, event));
             } else if (evt.type === 'token') {
               setRawOutput(r => r + (evt.text ?? ''));
             } else if (evt.type === 'complete') {
@@ -420,6 +426,8 @@ export default function CreateCampaignPage() {
           error={error}
           progressLines={progressLines}
           rawOutput={rawOutput}
+          planning={planning}
+          stillBuilding={campaignType === 'campaign'}
           campaignId={campaignId}
         />
       )}

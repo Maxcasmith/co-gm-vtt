@@ -9,13 +9,14 @@ import MemorialPage from './MemorialPage.tsx';
 import AdminLayout, { type AdminTab } from './AdminLayout.tsx';
 import LicenseGate from './LicenseGate.tsx';
 import { AppMetaProvider } from './AppMetaContext.tsx';
+import WorldReadyWatcher from './WorldReadyWatcher.tsx';
 
-const ADMIN_TABS: AdminTab[] = ['campaigns', 'modules', 'tiles', 'props', 'icons', 'items', 'bestiary', 'storyboard', 'plot-hooks', 'workflows', 'custom-providers'];
+const ADMIN_TABS: AdminTab[] = ['campaigns', 'saved-adventures', 'modules', 'tiles', 'props', 'icons', 'items', 'bestiary', 'storyboard', 'plot-hooks', 'workflows', 'custom-providers'];
 
 export default function App() {
   const parts = window.location.pathname.split('/').filter(Boolean);
 
-  return <AppMetaProvider><LicenseGate>{renderRoute(parts)}</LicenseGate></AppMetaProvider>;
+  return <AppMetaProvider><LicenseGate>{renderRoute(parts)}<WorldReadyWatcher /></LicenseGate></AppMetaProvider>;
 }
 
 function renderRoute(parts: string[]) {

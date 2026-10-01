@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { Character, ScenarioStoryboard, StoryboardQueuePayload } from 'shared';
+import type { Campaign, Character, PlanningEvent, ScenarioStoryboard, StoryboardQueuePayload, WorldGenFailure } from 'shared';
 import StoryboardOverlay from './StoryboardOverlay.tsx';
-import SaveAdventureModal from './SaveAdventureModal.tsx';
 import DeleteResourcesModal from './DeleteResourcesModal.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
 import { Button } from './components/Button/Button.tsx';
+import { StatusDot } from './components/StatusDot/StatusDot.tsx';
+import Badge from './create-campaign/Badge.tsx';
+import { StreamTabs } from './components/StreamTabs/StreamTabs.tsx';
+import { WorldGenFailures } from './components/WorldGenFailures/WorldGenFailures.tsx';
+import { applyPlanningEvent, EMPTY_PLANNING, type PlanningState } from './components/StreamTabs/planningState.ts';
 import { clearLogin, gamePasswordFor, logIn, readLogin, rememberGamePassword } from './login.ts';
 import './app.css';
 
@@ -13,7 +17,7 @@ interface Props { campaignId: string }
 const API = `http://${window.location.hostname}:3001`;
 
 export default function GameLobbyPage({ campaignId }: Props) {
-  const { platform } = useAppMeta();
+  const { platform, srdOnly } = useAppMeta();
   const [campaignName, setCampaignName] = useState('');
   // Dungeon-crawl worlds get the rich scenario synopsis written before the dungeon itself (see
   // routes/campaigns.ts's dungeon-crawl branch); every other type falls back to its concept
@@ -32,9 +36,20 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const [password, setPassword] = useState('');
   const [joinError, setJoinError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [savingAdventure, setSavingAdventure] = useState(false);
   const [deletingCampaign, setDeletingCampaign] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [worldStatus, setWorldStatus] = useState<Campaign['worldStatus']>();
+  const [testWorld, setTestWorld] = useState(false);
+  // The Planning VDM's calls in flight (world build, post-session work) — the Progress tab, shown
+  // only while there's something to show.
+  const [planning, setPlanning] = useState<PlanningState>(EMPTY_PLANNING);
+  // World-generation steps that failed, with a retry each — development only (srdOnly is false
+  // exactly when the API runs with NODE_ENV=development; the routes 404 otherwise).
+  const [failures, setFailures] = useState<WorldGenFailure[]>([]);
+  const [lobbyTab, setLobbyTab] = useState<'lobby' | 'progress' | 'failures'>('lobby');
+  const showProgress = planning.streams.length > 0 || planning.world !== null;
+  const showFailures = !srdOnly && failures.length > 0;
+  const activeTab = (lobbyTab === 'progress' && showProgress) || (lobbyTab === 'failures' && showFailures) ? lobbyTab : 'lobby';
 
   function copyLobbyLink() {
     void navigator.clipboard.writeText(window.location.href);
@@ -86,8 +101,10 @@ export default function GameLobbyPage({ campaignId }: Props) {
   useEffect(() => {
     fetch(`${API}/api/campaigns/${campaignId}`)
       .then(r => r.json())
-      .then((c: { name?: string; scenarioSynopsis?: string; concept?: { name: string; description: string } }) => {
+      .then((c: { name?: string; scenarioSynopsis?: string; concept?: { name: string; description: string }; worldStatus?: Campaign['worldStatus']; testWorld?: boolean }) => {
         setCampaignName(c.name ?? campaignId);
+        setWorldStatus(c.worldStatus);
+        setTestWorld(c.testWorld === true);
         setSynopsis(c.scenarioSynopsis ?? c.concept?.description ?? '');
       })
       .catch(() => setCampaignName(campaignId));
@@ -107,6 +124,37 @@ export default function GameLobbyPage({ campaignId }: Props) {
       .then((data: ScenarioStoryboard | null) => setScenarioStoryboard(data))
       .catch(() => {});
   }, [campaignId]);
+
+  useEffect(() => {
+    if (!gameAuthed) return;
+    const loadFailures = () => {
+      if (srdOnly) return;
+      fetch(`${API}/api/campaigns/${campaignId}/worldgen/failures`)
+        .then(r => (r.ok ? r.json() : []))
+        .then((data: WorldGenFailure[]) => setFailures(data))
+        .catch(() => {});
+    };
+    loadFailures();
+    const source = new EventSource(`${API}/api/campaigns/${campaignId}/planning`);
+    source.onmessage = e => {
+      const evt = JSON.parse(e.data as string) as PlanningEvent;
+      setPlanning(p => applyPlanningEvent(p, evt));
+      // The build finishing turns the dot green without a reload.
+      if (evt.type === 'world' && evt.world === null) setWorldStatus(s => (s === 'building' ? 'ready' : s));
+      // worldgen.json was just saved — a step may have failed or been retried.
+      if (evt.type === 'world') loadFailures();
+    };
+    return () => source.close();
+  }, [campaignId, gameAuthed, srdOnly]);
+
+  async function retryFailure(f: WorldGenFailure): Promise<string | null> {
+    const res = await fetch(`${API}/api/campaigns/${campaignId}/worldgen/retry`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ step: f.step, target: f.target }),
+    });
+    const body = await res.json().catch(() => null) as WorldGenFailure[] | { error?: string } | null;
+    if (Array.isArray(body)) { setFailures(body); return null; }
+    return body?.error ?? 'Retry failed';
+  }
 
   // A saved login for someone no longer in the party (died, buried) is dead weight.
   const savedMember = savedLogin && party.find(c => c.id === savedLogin.characterId);
@@ -176,9 +224,26 @@ export default function GameLobbyPage({ campaignId }: Props) {
       <div className="game-settings-page">
         <div className="settings-sidebar-header">
           <Button variant="outline" color="secondary" navigate="/">&larr; Back</Button>
-          <h2 className="settings-title">{campaignName}</h2>
+          <h2 className="settings-title lobby-title"><StatusDot status={worldStatus} /> {campaignName}{testWorld && <Badge>Test</Badge>}</h2>
         </div>
 
+        {(showProgress || showFailures) && (
+          <div className="lobby-tabs" role="tablist">
+            <button type="button" role="tab" className="lobby-tab" aria-selected={activeTab === 'lobby'} onClick={() => setLobbyTab('lobby')}>Lobby</button>
+            {showProgress && <button type="button" role="tab" className="lobby-tab" aria-selected={activeTab === 'progress'} onClick={() => setLobbyTab('progress')}>Progress</button>}
+            {showFailures && <button type="button" role="tab" className="lobby-tab" aria-selected={activeTab === 'failures'} onClick={() => setLobbyTab('failures')}>Failures</button>}
+          </div>
+        )}
+
+        {activeTab === 'progress' ? (
+          <div className="settings-body">
+            <StreamTabs state={planning} />
+          </div>
+        ) : activeTab === 'failures' ? (
+          <div className="settings-body">
+            <WorldGenFailures failures={failures} onRetry={retryFailure} />
+          </div>
+        ) : (
         <div className="settings-body">
           {synopsis && <p className="lobby-synopsis">{synopsis}</p>}
           {scenarioStoryboard && (
@@ -231,6 +296,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
             </div>
           )}
         </div>
+        )}
 
         <div className="modal-actions modal-actions--split settings-footer">
           <Button variant="ghost" className="btn-create-player-link" navigate={`/${campaignId}/player/create`}>
@@ -244,18 +310,14 @@ export default function GameLobbyPage({ campaignId }: Props) {
           </div>
         </div>
       </div>
-      <div className="lobby-save-adventure">
-        <Button variant="outline" color="secondary" onClick={() => setSavingAdventure(true)}>Save Adventure</Button>
-      </div>
       {platform === 'web' && (
-        <Button variant="outline" color="danger" className="lobby-delete-campaign" onClick={() => setDeletingCampaign(true)}>Delete Game</Button>
+        <Button
+          variant="outline" color="danger" className="lobby-delete-campaign"
+          disabled={worldStatus === 'building'}
+          title={worldStatus === 'building' ? 'Still being generated — can be deleted once it\'s finished' : undefined}
+          onClick={() => setDeletingCampaign(true)}
+        >Delete Game</Button>
       )}
-      <SaveAdventureModal
-        open={savingAdventure}
-        campaign={{ id: campaignId, name: campaignName }}
-        onClose={() => setSavingAdventure(false)}
-        onSaved={() => {}}
-      />
       <DeleteResourcesModal
         open={deletingCampaign}
         name={campaignName}

@@ -7,6 +7,7 @@ import { qwenComplete, qwenStream, qwenValidateKey, qwenChat } from './qwen.ts';
 import { customComplete, customStream, customValidateKey, customChat, paramsBody } from './custom.ts';
 import { logError } from '../logger.ts';
 import { LLM_STUB, stubAdapter } from './stub.ts';
+import { metered, withUsageTags } from '../usage.ts';
 
 export type { ChatMessage } from './claude.ts';
 
@@ -86,7 +87,22 @@ export function buildAdapter(tier: ModelTier, apiKey: string, extra: Record<stri
       validateKey: () => customValidateKey(baseUrl ?? '', apiKey),
     },
   };
-  return adapters[provider];
+  return meter(adapters[provider], provider, model);
+}
+
+/** Every call through `adapter` logged with what it used (usage.ts). */
+function meter(adapter: StoryProviderAdapter, provider: string, model: string): StoryProviderAdapter {
+  const length = (text: string | undefined) => text?.length ?? 0;
+  return {
+    complete: p => metered(provider, model, 'complete', () => adapter.complete(p), length),
+    stream: (p, onToken) => {
+      // Counted as it arrives, so a call that dies part-way still says how much it produced.
+      let chars = 0;
+      return metered(provider, model, 'stream', () => adapter.stream(p, t => { chars += t.length; onToken(t); }), () => chars);
+    },
+    chat: (sys, msgs) => metered(provider, model, 'chat', () => adapter.chat(sys, msgs), length),
+    validateKey: adapter.validateKey,
+  };
 }
 
 const MAX_ATTEMPTS = 3;
@@ -165,7 +181,14 @@ export function getFeatureProvider(config: AppConfig, feature: TextFeature): Sto
   if (LLM_STUB) return stubAdapter;
   const workflow = getWorkflowForFeature(config, feature);
   if (!workflow) throw new Error(`No enabled workflow configured for "${feature}"`);
-  return buildChainAdapter(workflow.models, config);
+  const chain = buildChainAdapter(workflow.models, config);
+  // Every call tagged with the feature it's for, in the usage log.
+  return {
+    complete: p => withUsageTags({ feature }, () => chain.complete(p)),
+    stream: (p, cb) => withUsageTags({ feature }, () => chain.stream(p, cb)),
+    chat: (sys, msgs) => withUsageTags({ feature }, () => chain.chat(sys, msgs)),
+    validateKey: chain.validateKey,
+  };
 }
 
 /** `feature`'s own model when a workflow has it ticked, otherwise `fallback`. For features split out

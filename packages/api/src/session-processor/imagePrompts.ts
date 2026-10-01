@@ -8,6 +8,7 @@ import { writeGoals } from '../storage.ts';
 import { renderRoleTemplatesForPrompt } from '../combat/ai/roleTemplates.ts';
 import { FALLBACK_STATS, resolveCreatures } from '../dungeon/creatureResolve.ts';
 import type { CreatureConcept } from '../dungeon/creatureResolve.ts';
+import { planningStream } from '../planningProgress.ts';
 
 // Unlike creatureType, an unrecognized/missing role stays undefined rather than defaulting —
 // Creature/planGenerator already treat "no role" as plain melee-only (today's pre-role behavior).
@@ -156,9 +157,14 @@ function flattenMessages(messages: { role: string; content: string }[]): string 
   return messages.map(m => m.content).join('\n\n');
 }
 
-async function llmJson<T>(messages: { role: string; content: string }[], adapter: StoryProviderAdapter): Promise<T | null> {
+/** `planning` streams the call and shows it live (Planning VDM work); without it, a plain completion. */
+async function llmJson<T>(
+  messages: { role: string; content: string }[], adapter: StoryProviderAdapter,
+  planning?: { slug: string; kind: string; label: string },
+): Promise<T | null> {
   try {
-    const raw = await adapter.complete(`${flattenMessages(messages)}\n\nReturn ONLY valid JSON, no markdown fences, no explanation.`);
+    const prompt = `${flattenMessages(messages)}\n\nReturn ONLY valid JSON, no markdown fences, no explanation.`;
+    const raw = planning ? await planningStream(planning.slug, planning.kind, planning.label, adapter, prompt) : await adapter.complete(prompt);
     const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
     return JSON.parse(cleaned) as T;
   } catch (err) { logError('session-processor/imagePrompts:llmJson', err); return null; }
@@ -338,7 +344,7 @@ Rules:
 - Return valid JSON only`,
     },
     { role: 'user', content: `World lore:\n${worldMd}\n\nFactions:\n${factionsMd}` },
-  ], adapter);
+  ], adapter, { slug, kind: 'worldState', label: 'Villain and faction plans' });
   if (!raw) return null;
 
   const goals: Goal[] = [];

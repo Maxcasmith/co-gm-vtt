@@ -7,6 +7,7 @@ interface Tile { tab: AdminTab; label: string; sigil: string; description: strin
 
 const TILES: Tile[] = [
   { tab: 'campaigns', label: 'Campaigns', sigil: '⚔', description: 'Running games — erase chat/session history, save as adventure, delete.' },
+  { tab: 'saved-adventures', label: 'Saved Adventures', sigil: '💾', description: 'Reusable templates saved from past campaigns — delete.' },
   { tab: 'modules', label: 'Adventure Modules', sigil: '📜', description: 'Uploaded modules ready to play from.' },
   { tab: 'tiles', label: 'Tiles', sigil: '🧱', description: 'Generated dungeon tilesets.' },
   { tab: 'props', label: 'Props', sigil: '🗝️', description: 'Generated dungeon prop sprites.' },

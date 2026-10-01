@@ -1,5 +1,6 @@
 import type { ReasoningEffort } from 'shared';
 import { logError } from '../logger.ts';
+import { openaiUsage, reportUsage } from '../usage.ts';
 
 const API_BASE = 'https://api.moonshot.ai/v1';
 
@@ -34,7 +35,8 @@ export async function kimiChat(system: string, messages: ChatMessage[], apiKey: 
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string } }[] };
+  const data = await res.json() as { choices: { message: { content: string } }[]; usage?: unknown };
+  reportUsage(openaiUsage(data.usage));
   return data.choices[0]?.message.content ?? '';
 }
 
@@ -54,7 +56,8 @@ export async function kimiComplete(prompt: string, apiKey: string, model: string
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string } }[] };
+  const data = await res.json() as { choices: { message: { content: string } }[]; usage?: unknown };
+  reportUsage(openaiUsage(data.usage));
   return data.choices[0]?.message.content ?? '';
 }
 
@@ -99,7 +102,8 @@ export async function kimiStream(
       const data = line.slice(6);
       if (data === '[DONE]') continue;
       try {
-        const evt = JSON.parse(data) as { choices: { delta?: { content?: string; reasoning_content?: string } }[] };
+        const evt = JSON.parse(data) as { choices: { delta?: { content?: string; reasoning_content?: string }; usage?: unknown }[]; usage?: unknown };
+        if (evt.usage ?? evt.choices[0]?.usage) reportUsage(openaiUsage(evt.usage ?? evt.choices[0]?.usage));
         const delta = evt.choices[0]?.delta;
         // K3 streams thinking under reasoning_content before the real answer starts — surface it
         // to onToken (visible progress) but never fold it into `full` (parsed downstream).

@@ -40,6 +40,9 @@ under the party; one fixed network is enough to prove the travel-time model.
 - 2026-09-30 — layered world generation: settlements now number ~100–260, so roads became a minimum
   spanning tree (every town reachable; nearest-neighbour left whole regions cut off). Places added by
   background passes 2/3 sit inside existing settlements, so they need no roads.
+- 2026-10-01 — the map is now built in pass 1.5 (after the players are already in the starting town),
+  not pass 1. Roads are still computed once, there; the starting town's single road is forced through
+  the gate side its town map was laid out with.
 
 ---
 
@@ -970,6 +973,26 @@ region eagerly and the rest when a group comes within N hexes.
   notes, secrets with their holders, logistics — so ~100–260 more calls on the expensive model. Split
   from per-region because one region's worth of that depth is ~12k output tokens, too much for one
   reliable reply. Lever if cost bites: run capitals/cities on `worldLore` and towns on a cheaper model.
+- 2026-10-01 — every call now streams via `planningStream` (it had been switched to `complete()`, and
+  the starting town's lore call hit fetch's 5-minute headers timeout four times in a row on kimi-k3 +
+  gpt-5.4 during the Kingbreaker run, 20+ min of silent retries). Per-kind call sizes/durations are
+  now measured into `storage/planning-stats.json` — the first real numbers to check the cost/time
+  estimate above against.
+- 2026-10-01 — pass 1 cut to three calls (world seed, starting town lore, stocking it); the region
+  layout calls moved to a new background pass 1.5 with the regions frame and the map, and the starting
+  region's lore moved to pass 2. Same total calls; the players' wait drops from roughly 25–30 min to ~10
+  (hand-set estimates, unmeasured). The starting town is sealed until pass 1.5 is done.
+- 2026-10-01 — every write is now also made into the game's saved adventure (generated alongside it),
+  so the passes' storage writes double; the model calls don't.
+- 2026-10-01 — first real cost point: the Kingbreaker run cost Max ~$1.30 for the old pass 1 alone
+  (world frame, ~15 region layouts, starting region lore, and four timed-out attempts at the starting
+  town's lore), all on kimi-k3 since no workflow ticks `worldSeed`. Scaling that per call gives roughly
+  **$25–35 for a full mid-size world (~360 calls), ~$17 at 10 regions, ~$45 at 20** — above the $10–20
+  guess. Most of it is ~155 settlement-lore and ~155 stocking calls. Biggest lever: put `worldSeed` on a
+  cheap model.
+- 2026-10-01 — token use is now logged per call (usage.ts); `pnpm --filter api usage <campaign>`
+  gives a world's real cost by kind of call once `storage/model-prices.json` is filled in. Replace the
+  estimate above with the first measured world.
 
 ---
 
@@ -1013,3 +1036,112 @@ consistency (never reshuffling a town) matters more than picking up generator tw
 
 **Progress log:**
 - 2026-09-30 — entry created with town maps.
+
+---
+
+### "World finished" is a browser toast only — no email
+
+**What we accepted:** when a campaign's background world build finishes, `WorldReadyWatcher` toasts in
+whichever browser is open (polling `/api/campaigns` every 15s). Close the tab and you only find out
+from the tile's green dot next time.
+
+**Why deferred:** 2026-10-01 — email needs a campaign owner (campaigns aren't linked to a user; creation
+accepts the install's license or any JWT) and a mail provider (none in the codebase). A socket push was
+also skipped: the home page has no socket, and a broadcast would tell every connected client about
+every campaign on a hosted install.
+
+**Trigger to revisit:** SaaS launch with accounts owning campaigns, or users missing finished builds.
+
+**Progress log:**
+- 2026-10-01 — entry created with the status dot and toast.
+
+---
+
+### Planning progress lives in memory; stats are a global guess per call kind
+
+**What we accepted:** the progress hub (`planningProgress.ts`) keeps the calls in flight in memory, so
+a restart drops them (the background passes resume and their calls reappear). Progress bars and time
+left come from one global moving average per kind of call, across every model and campaign; kimi's
+streamed thinking counts toward size, so bars can over- or under-shoot, and they cap at 99% until the
+call really ends. The starting guesses are hand-set from the notes above until real calls replace them.
+On a multi-instance deploy each instance has its own hub and its own stats writes.
+
+**Why deferred:** 2026-10-01 — visual only; good enough to show a call is alive and roughly how long is left.
+
+**Trigger to revisit:** bars routinely sit at 99% or jump to done from 20%, or a multi-instance deploy.
+Fix: key stats by kind + model, or move the hub to a shared pub/sub.
+
+**Progress log:**
+- 2026-10-01 — entry created.
+
+---
+
+### A town map's sea side isn't matched to the hex map's water
+
+**What we accepted:** a coastal or lakeside town's town map puts its water on a random side
+(`layoutTown`'s `waterDir`), while the hex map places that town's sea by what leaves most room from its
+neighbours — so the two can disagree. The starting town dodges it by always being inland.
+
+**Why deferred:** found scoping the sealed start (2026-10-01); pre-existing for every coastal town, and
+nobody has compared the two maps side by side yet.
+
+**Trigger to revisit:** a player notices the harbour is on the wrong side. Fix: derive `waterDir` from
+the hex map's water around the town's hex when the town map is laid out.
+
+**Progress log:**
+- 2026-10-01 — entry created.
+
+---
+
+### Gates-open announcement: one group only, and a region laid out after the map stays empty
+
+**What we accepted:** when pass 1.5 opens a sealed starting town the party tried to leave, the DM
+announces it once — to everyone if nobody is fighting or in a dungeon, else on the next open-world
+narration, which only reaches that group; a split group still in a dungeon only sees it in the chat log.
+Separately, a region whose layout call failed stands on the map with no towns, and can't be retried once
+the map is built (a new town would reshape terrain the party may have seen).
+
+**Why deferred:** 2026-10-01 — the party is almost always together in the starting town, and a layout
+call failing twice (it retries once itself) is rare.
+
+**Trigger to revisit:** a split party misses the announcement, or a real campaign ends up with an
+empty region. Fix for the second: place late towns as terrain-neutral map entries on unrevealed land.
+
+**Progress log:**
+- 2026-10-01 — entry created.
+
+---
+
+### World-generation failures are retried by hand, in development only
+
+**What we accepted:** failed world-generation steps are listed in `worldgen.json` and retried
+automatically only on the next server start; the lobby's Failures tab and its Retry buttons exist only
+with `NODE_ENV=development`. In production nothing tells anyone a step failed.
+
+**Why deferred:** Max's call (2026-10-01) — a list to try again at a later date; a player-facing or
+admin view can come once real failures show how often it happens.
+
+**Trigger to revisit:** production campaigns with steps that keep failing after restarts, or a need to
+retry without a restart.
+
+**Progress log:**
+- 2026-10-01 — entry created.
+
+---
+
+### Every generated campaign and dungeon crawl keeps a second full copy, with no cap or cleanup
+
+**What we accepted:** each new campaign or dungeon crawl writes its saved adventure alongside it
+(storage/mirror.ts), so every generated world is stored twice — the game and a fresh template — and
+deleting the game keeps the template. Nothing caps or prunes saved adventures; a big world is many MB of
+entity, quest and map files, plus a dungeon crawl's images.
+
+**Why deferred:** Max's call (2026-10-01) — a fresh copy of every generated adventure is the point;
+deal with the space once it matters.
+
+**Trigger to revisit:** storage use on a deploy grows noticeably from saved adventures, or users pile
+up templates they never replay. Levers: a per-user cap, pruning templates never played, or not saving
+when the generator opts out.
+
+**Progress log:**
+- 2026-10-01 — entry created.

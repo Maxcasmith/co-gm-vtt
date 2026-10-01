@@ -454,17 +454,80 @@ are **not supported and not migrated** — Max's call; start new ones. Don't add
 - **Factions** are entities (`entities/faction/<slug>/`). `factionsDigest` (`worldGen.ts`) joins them
   when a prompt needs every power.
 
+### Small test worlds — development only (2026-10-01)
+
+Settings → Development → "Small test worlds" (`AppConfig.devTestWorlds`; ignored unless
+`NODE_ENV=development`). New campaigns use `SIZES.test` in `worldGen.ts`: 2 regions, each a capital
+(the city) and one town (the starting region's town is the starting town), no lesser cities, 1 site a
+region (a hidden one, so search gets tested), 3 places a settlement, 1 NPC a place, 1 secret with 2
+holders, no logistics additions — ~18 model calls instead of ~360. Dungeon crawls get 3–4 rooms;
+mid-campaign dungeons stay full size (Max's call). Fixed at creation: `worldgen.json`'s `test` keeps
+every later pass and retry small, and `WorldMeta.testWorld` shows a "Test" badge on the tile and in the
+lobby. Test worlds still save their adventure. Prompts take their sizes as arguments; at full size the
+wording is unchanged.
+
+### Every model call is logged with its token use (2026-10-01)
+
+`usage.ts`: one JSON line per text or image call in `storage/logs/usage-YYYY-MM-DD.jsonl` — provider,
+model, input/output/thinking tokens, characters back, ms, ok/failed, and (from `AsyncLocalStorage`
+tags) the feature (`getFeatureProvider`) plus, for Planning calls, the campaign and kind
+(`planningStream`). `buildAdapter` meters every call, so each retry and fallback attempt is its own
+line; failed calls are logged on purpose (a timed-out reasoning call may still be billed). Providers
+hand over the counts their APIs return (`reportUsage`); OpenAI, DeepSeek and Qwen streams ask for them
+with `stream_options.include_usage`, Kimi's come in the last chunk's choice, Anthropic's across
+`message_start`/`message_delta`, custom servers only if they send them. A line with no token counts
+means the provider didn't report any — it's not a free call. `pnpm --filter api usage [campaign]
+[--since YYYY-MM-DD]` sums it by campaign, feature, kind and model, in dollars once
+`storage/model-prices.json` has the model's price (filled in by hand: $ per million tokens, $ per image).
+
+### Saved adventures are generated alongside their game (2026-10-01)
+
+Campaigns and dungeon crawls (not one-shots — Max's call) get a saved adventure the moment they're
+generated: `/generate` reserves one (`startSavedAdventure`, `building: true`), links it
+(`WorldMeta.savedAdventure`) and makes the rest of generation a **generation run**
+(`storage/mirror.ts`). Inside a run, every store `put`/`delete` under `campaigns/<slug>/` is written
+to `saved-adventures/<adv>/` as well; worldGen's background passes, retries and the startup resume run
+the same way. Play never runs inside one, so the saved copy holds only what generation made — a fresh
+template while the game itself is played. Intentional, not a sync bug:
+- `updateWorldMap` / `updateCampaignFile` inside a run re-apply their change to the saved copy's own
+  file instead of copying the game's (which can hold the party's moves); `updateWorldMeta` is never
+  mirrored (world.json after creation is play — the seal, the password); the gates-open announcement
+  runs `outsideMirror`.
+- Finished (`finishSavedAdventure`) when a dungeon crawl's generation ends, or when a campaign's
+  `worldgen.json` turns done. Until then the saved adventure can't be deleted or played, and the game
+  itself can't be deleted (409s; the buttons are disabled with a tooltip).
+- A game made from it drops `seal`, `savedAdventure` and `worldGenSeen`.
+- The lobby's Save Adventure button is gone; the admin campaigns page still saves by hand
+  (`saveCampaignAsAdventure`, which copies the whole game afterwards and strips its play state).
+
 ### Campaign world generation is layered — Planning VDM (2026-09-30)
 
-`worldGen.ts`, prompts in `prompts.ts` (`buildWorldFramePrompt` onward). See `docs/VDM-ROLES.md`.
+`worldGen.ts`, prompts in `prompts.ts` (`buildWorldSeedPrompt` onward). See `docs/VDM-ROLES.md`.
 
-- **Pass 1 (players wait):** frame (10–20 regions, one faction each, one capital) → per region: capital,
-  1-in-3 chance of one lesser city, 6–12 towns, 3–6 wilderness sites, each with a brief → map →
-  the **starting region's and starting town's pass-2 lore** (design notes, secrets, logistics — done
-  here so the first town has real flavour; pass 2 skips them) → the starting town stocked around
-  it, secret-holders cast (10–16 places, 1–2 NPCs each, **every NPC has a quest**). Start is a
-  random *town* of the starting region (capital stays a destination); the opening spot comes from
-  `STARTING_SCENES`, picked server-side — no more tavern-with-a-widow.
+- **Pass 1 (players wait) — three calls, 2026-10-01 (Max's call: minimise the wait):** world seed
+  (world, the starting region with its faction and capital, the starting town — always inland, never
+  the capital — and why the town is sealed) → the starting town's pass-2 lore (design, secrets,
+  logistics; pass 2 skips it) → the town stocked around it, secret-holders cast (10–16 places, 1–2
+  NPCs each, **every NPC has a quest**). The opening spot comes from `STARTING_SCENES`, picked
+  server-side. The starting region's own lore waits for pass 2 (its description stands in).
+  `map.json` holds only that region and town (`startMap`), with **one road hex** beside the town on a
+  random side (`startGate`), so its town map gets exactly one gate.
+- **The sealed town is intentional.** Until pass 1.5 builds the world map, `WorldMeta.seal` holds the
+  reason: `applyMapEffects` drops `leave` and any `travel` outside the town (and sets `seal.asked`),
+  and the open-world DM prompt gets a "The town is sealed" block telling it to refuse in the story.
+  Its lore and stocking prompts keep every starting quest inside the walls (or under/within them).
+  The party never sees the hex map in town (the town map shows instead), so building it later is
+  invisible to them.
+- **Pass 1.5 (background, straight after):** every other region (`buildRegionsFramePrompt`, around
+  the starting region's grid cell) → every region laid out (`layoutRegion`: capital, 1-in-3 lesser
+  city, 6–12 towns, 3–6 wilderness sites, each with a brief; the starting region keeps its town) →
+  the whole map (`rebuildWorldMap`: built fresh, the starting town's places, visits and the party
+  carried across, places rumoured while sealed kept at the same offset; its only road enters through
+  the gate side and nothing stands next to it) → the gates open (`openGates`). Silently if nobody
+  tried to leave; otherwise `seal.open` is set and the DM announces it (`announceGatesOpen` in
+  `session.ts`): right away if a session is running and nobody is fighting or in a dungeon, else on
+  the next open-world narration or session start. If the regions frame fails, pass 1.5 stops and the
+  town stays sealed until a retry.
 - **Pass 2 (background, straight after) — design first, logistics second.** One call per region,
   then one per settlement (`buildRegionLorePrompt`, `buildSettlementLorePrompt`), each writing
   `background.md` as **Design Notes** (why it's in this world, its theme, its story, what players
@@ -480,16 +543,38 @@ are **not supported and not migrated** — Max's call; start new ones. Don't add
   pass-2 design/secrets/background as context and its secret-holders to cast: each cast NPC carries
   its piece of the secret (`background.md` "What they know") and its holder quest. Then wilderness
   site descriptions + a quest each.
-- **Later passes never add a new hex** — only places inside a settlement or site (`addPlacesInside`),
-  because terrain is derived from placed places and would shift under the players.
+- **After pass 1.5 no pass adds a new hex** — only places inside a settlement or site
+  (`addPlacesInside`), because terrain is derived from placed places and would shift under the players.
 - **Placement:** the model gives a region grid cell and compass-and-leagues hints; code places
   (`buildWorldMap`). Roads are a minimum spanning tree over settlements, so every town is reachable.
-- **Progress** is in `worldgen.json`; anything that failed stays undone and is retried on the next
-  server start (`resumeWorldGen`). A half-seeded world is normal while passes run — the Playing VDM
+- **Progress** is in `worldgen.json`; anything that failed stays undone, is listed in its `failures`,
+  and is retried on the next server start (`resumeWorldGen`). In development the lobby has a
+  **Failures** tab listing them with a Retry button each (`GET /:id/worldgen/failures`,
+  `POST /:id/worldgen/retry` — both 404 outside `NODE_ENV=development`; a retry is refused while the
+  campaign's passes are running). A worldgen.json from before pass 1.5 reads as having it done. A half-seeded world is normal while passes run — the Playing VDM
   improvises an unstocked town from its profile brief.
-- **Models:** AI Workflows features `worldFrame` (pass 1a), `worldSeed` (1b + 3, ~160 calls — cheap
+- **Models:** AI Workflows features `worldFrame` (world seed, regions frame, region layouts), `worldSeed` (stocking, ~160 calls — cheap
   and fast), `worldLore` (pass 2, one call per region and per settlement — deep reasoning). Unticked ones fall back to `worldGeneration`,
   which one-shots still use for their single call.
+- **Every Planning VDM call streams** through `planningStream` (`planningProgress.ts`) — never
+  `complete()`. Intentional, Max's call: big replies can't sit behind one long wait (overseas latency,
+  fetch's 5-minute headers timeout fails a thinking call with a bare `fetch failed` and retries
+  silently), and users must always see progress. Covers worldGen's `ask()`, `generateWorldState`,
+  post-session processing (`resolveEntity`, triage, goal review, act check, story tags, notes),
+  session quests, dungeon quests and backstory lore sync. Playing VDM calls (DM turns, narration,
+  recap, encounter/tag helpers) and small replies (storyboard beats, dungeon goal, split summary,
+  rest narrative, concepts) stay completions on purpose.
+- **Progress hub** (`planningProgress.ts`): per campaign, the calls in flight (label, kind, chars,
+  learned expected size/duration from `storage/planning-stats.json`, last 600 chars) plus the world
+  build's overall progress (`worldBuildProgress`, published on every worldgen.json save). The create
+  screen gets it inside the `/generate` stream (`{ type: 'planning', event }`); the lobby's Progress
+  tab reads `GET /api/campaigns/:id/planning`, which strips streamed text (DM secrets) unless
+  `NODE_ENV=development`. The Progress tab only exists while something is in flight or the world is
+  still building. Self-check campaigns (`__selfcheck*`) never teach the size estimates.
+- **Status dot** (`Campaign.worldStatus`, `readWorldStatus`): yellow `building` while worldgen.json
+  isn't done, green `ready` after, cleared (`WorldMeta.worldGenSeen`) when the next session starts.
+  Other campaign types get no dot. `WorldReadyWatcher` (mounted app-wide in `App.tsx`) polls the
+  list every 15s and toasts when a campaign it saw building turns ready.
 - **The DM's per-turn context** adds the group's region, its faction and the settlement it's in
   (`regionContext`); Known places are scoped to the region + 8 hexes (`nearbyPlaceSlugs`).
 
