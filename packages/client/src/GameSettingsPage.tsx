@@ -127,6 +127,24 @@ export default function GameSettingsPage({ campaignId }: Props) {
             </div>
             <div className="settings-toggle-row">
               <div className="settings-toggle-text">
+                <span className="settings-toggle-label">Level Up After a Long Rest</span>
+                <span className="settings-toggle-desc">
+                  {rules.levelUpOnlyAfterLongRest
+                    ? 'XP earned since the last Long Rest waits for the next one before a character can level up.'
+                    : 'Off — a character can level up as soon as the XP is there (never during combat).'}
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                className={`settings-toggle ${rules.levelUpOnlyAfterLongRest ? 'settings-toggle--on' : ''}`}
+                onClick={() => setRules(r => ({ ...r, levelUpOnlyAfterLongRest: !r.levelUpOnlyAfterLongRest }))}
+                aria-pressed={rules.levelUpOnlyAfterLongRest}
+              >
+                <span className="settings-toggle-thumb" />
+              </Button>
+            </div>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
                 <span className="settings-toggle-label">Level Up HP</span>
                 <span className="settings-toggle-desc">
                   How hit points are determined when a character levels up.

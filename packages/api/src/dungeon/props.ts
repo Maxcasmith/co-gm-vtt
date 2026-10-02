@@ -127,8 +127,8 @@ function isMagenta(r: number, g: number, b: number): boolean {
 // generation against an already-saved source atlas, with no AI call and no names/slugs involved
 // (every _source file already cost real money once; this lets prompt/crop tweaks get tested for
 // free against it afterward). Returns every detected cell as a small PNG buffer, row-major.
-// Transparent-vs-magenta is auto-detected from the source file itself: real generation is always
-// transparent now, but older _source atlases were drawn on a magenta chroma key. An alpha channel
+// Transparent-vs-magenta is auto-detected from the source file itself: real generation is magenta
+// chroma key (gpt-image-2 can't do transparent), but some older _source atlases are real alpha. An alpha channel
 // with any fully-transparent pixel means it's a real-alpha source, otherwise it's treated as magenta.
 export async function previewGridCells(sourceBuffer: Buffer): Promise<Buffer[]> {
   const stats = await sharp(sourceBuffer).stats();
@@ -214,7 +214,7 @@ export async function generatePropSpriteBatch(batch: PendingProp[], apiKey: stri
   );
 
   report('requesting atlas…');
-  const rawAtlas = await generateTilesetAtlas(prompt, apiKey, `${requestSize}x${requestSize}`, 'transparent');
+  const rawAtlas = await generateTilesetAtlas(prompt, apiKey, `${requestSize}x${requestSize}`);
 
   // Persisted unmodified, before the resize below, same review purpose as tilesets.ts's
   // source_extended save. Props have no per-batch slug to nest under (global-by-name reuse, not
@@ -252,7 +252,7 @@ export async function generatePropSpriteBatch(batch: PendingProp[], apiKey: stri
   await Promise.all(rects.map(async rect => {
     if (rect.width <= 0 || rect.height <= 0) return;
     const dir = genre ? propDir(genre, rect.material) : path.join(PROPS_DIR, rect.material);
-    const final = await cropCell(atlas, rect, true);
+    const final = await cropCell(atlas, rect, false);
     await getMediaStore().put(path.join(dir, 'sprite_01.png'), final);
   }));
   console.log(`[props] wrote ${batch.length} sprites to storage/props/`);

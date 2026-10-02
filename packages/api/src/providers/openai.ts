@@ -167,8 +167,8 @@ export async function describeImage(base64image: string, apiKey: string, instruc
 }
 
 // The only image model — gpt-image-2 takes arbitrary WIDTHxHEIGHT (both divisible by 16, aspect
-// ratio 1:3-3:1, total pixels 655,360-8,294,400) and real alpha-channel output, which every
-// pipeline here relies on (exact atlas sizes, transparent prop sprites).
+// ratio 1:3-3:1, total pixels 655,360-8,294,400) which every
+// pipeline here relies on (exact atlas sizes).
 const IMAGE_MODEL = 'gpt-image-2';
 
 async function readImageResponse(res: Response): Promise<Buffer> {
@@ -186,8 +186,8 @@ async function readImageResponse(res: Response): Promise<Buffer> {
   throw new Error('No image data in response');
 }
 
-// background:'transparent' requires output_format to be explicitly 'png' or 'webp' (per OpenAI's
-// images.generate docs) — only dungeon/props.ts passes it.
+// background:'transparent' requires output_format to be explicitly 'png' or 'webp', and gpt-image-2
+// rejects it outright ("Transparent background is not supported for this model") — nothing passes it now.
 export async function generateTilesetAtlas(prompt: string, apiKey: string, size: string, background?: 'transparent'): Promise<Buffer> {
   return metered('openai', `${IMAGE_MODEL} ${size}`, 'image', async () => {
     const res = await fetch(`${API_BASE}/images/generations`, {

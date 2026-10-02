@@ -10,8 +10,9 @@ import AdminLayout, { type AdminTab } from './AdminLayout.tsx';
 import LicenseGate from './LicenseGate.tsx';
 import { AppMetaProvider } from './AppMetaContext.tsx';
 import WorldReadyWatcher from './WorldReadyWatcher.tsx';
+import { ROSTER_ID } from './testBattle.ts';
 
-const ADMIN_TABS: AdminTab[] = ['campaigns', 'saved-adventures', 'modules', 'tiles', 'props', 'icons', 'items', 'bestiary', 'plot-hooks', 'workflows', 'custom-providers'];
+const ADMIN_TABS: AdminTab[] = ['campaigns', 'saved-adventures', 'modules', 'tiles', 'props', 'icons', 'items', 'bestiary', 'plot-hooks', 'workflows', 'custom-providers', 'test-battle'];
 
 export default function App() {
   const parts = window.location.pathname.split('/').filter(Boolean);
@@ -24,6 +25,11 @@ function renderRoute(parts: string[]) {
     const requested = parts[1] as AdminTab | undefined;
     const initialTab = requested && ADMIN_TABS.includes(requested) ? requested : 'home';
     return <AdminLayout initialTab={initialTab} />;
+  }
+
+  // Before the generic /{campaignId}/player/create below — the roster is a campaign of its own.
+  if (parts.length === 3 && parts[0] === 'test-battle' && parts[1] === 'player' && parts[2] === 'create') {
+    return <PlayerCreatePage campaignId={ROSTER_ID} testBattle />;
   }
 
   if (parts[0] === 'create') return <CreateCampaignPage />;

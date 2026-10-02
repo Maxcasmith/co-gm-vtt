@@ -1,0 +1,50 @@
+/* ── Admin Test Battle ───────────────────────────────────────────────────── */
+
+/* Sits behind the game UI's menus and overlays — only the empty stage is black. */
+.test-battle-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.test-battle-stage-actions { display: flex; gap: 12px; }
+
+.test-battle-error { color: var(--danger, #e06c6c); }
+
+.test-battle-body { display: flex; flex-direction: column; gap: 24px; padding: 24px 32px; max-width: 960px; margin: 0 auto; }
+
+.test-battle-party { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+
+.test-battle-token { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 72px; text-align: center; font-size: 12px; }
+
+.test-battle-token-img {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.test-battle-team { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; }
+
+.test-battle-team-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+.test-battle-team-id { font-family: monospace; font-size: 12px; opacity: 0.8; }
+
+.test-battle-roles { border-collapse: collapse; width: 100%; }
+
+.test-battle-roles th, .test-battle-roles td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+
+.test-battle-count { width: 72px; }
+
+.test-battle-class { width: auto; }

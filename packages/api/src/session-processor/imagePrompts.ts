@@ -693,21 +693,21 @@ function shapeClause(entry: PropSpriteEntry): string {
 
 // Always exactly 36 slots (6x6) — the grid the prop atlas pipeline uses (see dungeon/props.ts),
 // padded with a blank filler cell so crop math stays fixed regardless of batch size, same pattern
-// as buildCreaturePortraitPrompt. Real alpha-channel background via the provider's
-// `background: 'transparent'` param.
+// as buildCreaturePortraitPrompt. Flat magenta chroma-key background, keyed out in dungeon/props.ts
+// (gpt-image-2 rejects the provider's `background: 'transparent'` param).
 export function buildPropSpritePrompt(entries: PropSpriteEntry[], atlasSize: number): string {
   const real = entries.slice(0, 36);
   const lines = real.map((e, i) => `${i + 1}. **${e.name}** — ${e.description}${shapeClause(e)}`);
   if (real.length < 36) {
     const from = real.length + 1;
     const rangeLabel = from === 36 ? '36' : `${from}-36`;
-    lines.push(`${rangeLabel}. Blank transparent square — this sprite is just blank. The purpose of this sprite is to keep the crop grid of the others consistent.`);
+    lines.push(`${rangeLabel}. Blank magenta square — this sprite is just blank. The purpose of this sprite is to keep the crop grid of the others consistent.`);
   }
   const tileSize = Math.round(atlasSize / 6);
 
   const backgroundSection = `# BACKGROUND
 
-Every single sprite must have a **fully transparent background** (real alpha channel, not a solid color) — no ground plane, no shadow cast onto anything, no scenery. Just the isolated object floating on transparency, identical treatment in all 36 cells.`;
+Every single sprite must sit on the exact same **flat, solid, saturated magenta background** (hex approximately #FF00FF, no gradient, no texture, no vignette, no shadow falloff onto the background) — identical magenta value in all 36 cells, edge to edge, so each sprite can be cleanly chroma-keyed out later. The object itself must never contain this exact magenta color anywhere in its own materials/design.`;
 
   return `Generate a **2D object/prop sprite atlas** for a dungeon crawler's map furniture and decor.
 
@@ -770,7 +770,7 @@ There must be:
 * NO frame, border, or line of any kind around the outer edge of the atlas — the grid lines exist ONLY between cells, never along the top, bottom, left, or right edge of the whole image
 * NO text or labels
 * NO numbering
-* NO shadow of any kind beyond a soft contact shadow directly beneath the object, offset consistently in the same direction in all 36 cells — this is what reads as height in an overhead view
+* NO shadow of any kind — not even a small contact shadow. A shadow fading into the magenta background stops being pure magenta, which breaks clean chroma-keying and leaves a visible ring around the object. The object must sit directly on the flat magenta with nothing under it
 * NO part of any object extending past its own cell's grid line into a neighboring cell — shrink the object to fit instead
 
 # PRIORITIES
@@ -781,7 +781,7 @@ There must be:
 4. Each object drawn at the proportions stated with it, so relative sizes read truthfully
 5. Instantly readable object silhouette/identity at small size
 6. Every object fits entirely within its own grid-lined cell with margin on all sides — no overflow into neighboring cells
-7. Fully transparent background in every cell
+7. Exact same flat magenta background in every cell
 8. Consistent art style and lighting across all 36 sprites
 9. Correct left-to-right, top-to-bottom order as listed above`;
 }

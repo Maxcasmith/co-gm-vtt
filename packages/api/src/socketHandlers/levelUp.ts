@@ -4,7 +4,7 @@ import {
   playable, proficiencyBonusForLevel,
 } from 'shared';
 import { getCharacter, getHouseRules, updateCharacter } from '../storage.ts';
-import { activeSessions } from '../state.ts';
+import { activeSessions, fightOf } from '../state.ts';
 import { ALL_SPELLS } from '../routes/spells.ts';
 import { calcMaxHp } from '../combat/dice.ts';
 import type { JoinContext } from './context.ts';
@@ -26,6 +26,8 @@ export function registerLevelUpHandlers(ctx: JoinContext): void {
     void (async () => {
       const refuse = (error: string) => socket.emit('character:levelUp:result', { ok: false, error });
       if (!activeSessions.has(campaignId)) return refuse('No session is running — start the session first');
+      // Never mid-fight, whatever the house rules say (the fight's own turn order assumes a fixed sheet).
+      if (fightOf(campaignId, charId)) return refuse('You can\'t level up during combat');
       const char = await getCharacter(campaignId, charId);
       if (!char || char.deathState) return refuse('This character can\'t level up');
       const picks = asPicks(rawPicks);
@@ -34,7 +36,12 @@ export function registerLevelUpHandlers(ctx: JoinContext): void {
       const classes = characterClasses(char);
       const level = classes.reduce((sum, c) => sum + c.level, 0);
       if (level >= 20) return refuse('Already level 20');
-      if ((char.xp ?? 0) < (XP_THRESHOLDS[level] ?? Infinity)) return refuse(`Not enough XP for level ${level + 1}`);
+      const houseRules = await getHouseRules(campaignId);
+      // With the rule on, only the XP banked at the last Long Rest counts.
+      const usableXp = houseRules.levelUpOnlyAfterLongRest ? Math.min(char.xp ?? 0, char.xpAtLastLongRest ?? 0) : (char.xp ?? 0);
+      if (usableXp < (XP_THRESHOLDS[level] ?? Infinity)) {
+        return refuse((char.xp ?? 0) >= (XP_THRESHOLDS[level] ?? Infinity) ? 'Take a Long Rest to level up' : `Not enough XP for level ${level + 1}`);
+      }
 
       // Same content filter the client's pickers use (routes/config.ts srdOnly).
       const srdOnly = process.env.NODE_ENV !== 'development';
@@ -48,7 +55,7 @@ export function registerLevelUpHandlers(ctx: JoinContext): void {
       if (error) return refuse(error);
 
       const changes = applyLevelUp(levelCtx, picks);
-      const { die, gain } = levelUpHitPoints((await getHouseRules(campaignId)).levelUpHp, HIT_DICE[className] ?? 8, char);
+      const { die, gain } = levelUpHitPoints(houseRules.levelUpHp, HIT_DICE[className] ?? 8, char);
       const maxHp = calcMaxHp(char);
       const newLevel = level + 1;
       await updateCharacter(campaignId, charId, c => ({

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { Player } from 'shared';
 import { on } from '../events.ts';
 import { FLOAT_DUR, FLASH_DUR, IMPACT_DUR, SWING_DUR } from './constants.ts';
 import type { FloatEffect, FlashEffect, TokenSpecialEffect, SwingEffect } from './types.ts';
@@ -13,7 +12,6 @@ import type { FloatEffect, FlashEffect, TokenSpecialEffect, SwingEffect } from '
  */
 export function useCombatEffects(
   tokenPositionsRef: RefObject<Record<string, { gx: number; gy: number }> | undefined>,
-  connectedRef: RefObject<Player[]>,
 ) {
   const floatEffectsRef = useRef<FloatEffect[]>([]);
   const flashEffectsRef = useRef<FlashEffect[]>([]);
@@ -121,17 +119,15 @@ export function useCombatEffects(
 
   useEffect(() => on('vtt:combat:attack:result', result => {
     if (!result.hit) pushMissFloat(result.targetId, result.targetName);
-    // Swing effect plays on the swing itself, hit or miss — enemy attacks are excluded, only
-    // players (this one or an ally) get a visible slash/streak today.
-    if (connectedRef.current.includes(result.attackerName)) {
-      const from = resolveTokenPos(result.attackerName, result.attackerName);
-      const to = resolveTokenPos(result.targetId, result.targetName);
-      if (from && to) {
-        const dt = result.damageType?.toLowerCase();
-        const kind: SwingEffect['kind'] = dt === 'slashing' || dt === 'bludgeoning' || dt === 'piercing' ? dt : (result.isMelee ? 'slashing' : 'piercing');
-        swingEffectsRef.current.push({ kind, fromKey: from.tokenKey, toKey: to.tokenKey, startTime: Date.now() });
-        kickAnimLoop();
-      }
+    // Swing effect plays on the swing itself, hit or miss — anyone's: a player, an ally or an enemy.
+    // Creatures' tokens are keyed by id (attackerId); a player's by name.
+    const from = resolveTokenPos(result.attackerId ?? result.attackerName, result.attackerName);
+    const to = resolveTokenPos(result.targetId, result.targetName);
+    if (from && to) {
+      const dt = result.damageType?.toLowerCase();
+      const kind: SwingEffect['kind'] = dt === 'slashing' || dt === 'bludgeoning' || dt === 'piercing' ? dt : (result.isMelee ? 'slashing' : 'piercing');
+      swingEffectsRef.current.push({ kind, fromKey: from.tokenKey, toKey: to.tokenKey, startTime: Date.now() });
+      kickAnimLoop();
     }
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
 

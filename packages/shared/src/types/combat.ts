@@ -94,6 +94,12 @@ export const ENEMY_ROLES = [
 ] as const;
 export type EnemyRole = (typeof ENEMY_ROLES)[number];
 
+/** Admin Test Battle: the gold a character is built with — spent in the creation shop, the rest stays on the character. */
+export const TEST_BATTLE_GOLD = 9_999_999;
+
+/** Admin Test Battle: one hostile side — how many of each role it fields. */
+export interface TestBattleTeam { id: string; counts: Partial<Record<EnemyRole, number>> }
+
 // Non-melee action a creature's tactical AI can pick instead of a plain attacks[] swing.
 // Field shapes match the existing hook constructors that execute them directly
 // (RollModifierHook's dieSize/sign, AcModifierHook's value) rather than an abstract
@@ -183,6 +189,8 @@ export interface AttackResult {
   /** Cover the target had against this attack (already in `ac`). Omitted = none. */
   cover?: CoverDegree | undefined;
   attackerName: string;
+  /** The attacker's token id when it's a creature (tokens are keyed by id, not name) — omitted for players, whose token is their name. */
+  attackerId?: string | undefined;
   targetName: string;
   targetId: string;
   weaponName: string;

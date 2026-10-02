@@ -74,7 +74,6 @@ export default function Canvas({ player, characterId, character, connected, show
   const movementRef         = useRef(movementRemaining);
   const dungeonRef          = useRef(dungeon);
   const showBattleMapRef    = useRef(showBattleMap);
-  const connectedRef        = useRef(connected);
   // Fog-of-war cells the player can currently see — a drag can't commit to (or walk past) a tile
   // outside this set, same as it can't cross a wall. Ref so the window-level drag handlers (empty
   // deps) read the latest value without re-subscribing.
@@ -86,7 +85,6 @@ export default function Canvas({ player, characterId, character, connected, show
   useEffect(() => { moveCostRef.current = moveCostMultiplier; }, [moveCostMultiplier]);
   useEffect(() => { dungeonRef.current = dungeon; },              [dungeon]);
   useEffect(() => { showBattleMapRef.current = showBattleMap; },  [showBattleMap]);
-  useEffect(() => { connectedRef.current = connected; },          [connected]);
   useEffect(() => { visibleCellsRef.current = visibleCells; },    [visibleCells]);
 
   const {
@@ -99,7 +97,7 @@ export default function Canvas({ player, characterId, character, connected, show
 
   const {
     floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, concentrating, marks, raging, animTick,
-  } = useCombatEffects(tokenPositionsRef, connectedRef);
+  } = useCombatEffects(tokenPositionsRef);
 
   // Targeting state — ref for window handlers, state for draw trigger
   const targetingRef = useRef<TargetingStartPayload | null>(null);

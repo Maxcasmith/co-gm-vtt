@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { gamePasswordFor, saveCreatedLogin } from './login.ts';
 import type { WorldMeta } from 'shared';
-import { DEFAULT_HOUSE_RULES, CLASS_FEATURES } from 'shared';
+import { DEFAULT_HOUSE_RULES, CLASS_FEATURES, TEST_BATTLE_GOLD } from 'shared';
 import { CharacterProvider, useCharacter, type AttributeMethod } from './character-creation/CharacterContext.tsx';
 import { Button } from './components/Button/Button.tsx';
 import { Journey } from './components/Journey/Journey.tsx';
@@ -16,11 +16,16 @@ import SpellsTab from './character-creation/SpellsTab.tsx';
 import ShopTab from './character-creation/ShopTab.tsx';
 import FinishedTab from './character-creation/FinishedTab.tsx';
 import { BACKGROUND_SKILLS, BACKGROUND_FEAT, FEAT_SPELL_GRANTS, speciesSpellGrant } from './character-creation/srd.ts';
+import { TEST_BATTLE_HOME } from './testBattle.ts';
 import './app.css';
 
 type Tab = 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'spells' | 'shop' | 'backstory' | 'finished';
 
-interface Props { campaignId: string }
+interface Props {
+  campaignId: string;
+  /** Admin Test Battle: saves into the roster campaign, point buy only and uncapped, and returns to the Test Battle page. */
+  testBattle?: boolean;
+}
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -35,7 +40,7 @@ function genId(): string {
 
 // ── inner page (needs context) ────────────────────────────────────────────────
 
-function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethods }: { campaignId: string; campaignName: string; isCampaign: boolean; attributeMethods: typeof DEFAULT_HOUSE_RULES.attributeMethods }) {
+function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethods, testBattle }: { campaignId: string; campaignName: string; isCampaign: boolean; attributeMethods: typeof DEFAULT_HOUSE_RULES.attributeMethods; testBattle: boolean }) {
   const c = useCharacter();
   const hasClassFeatures = c.characterClass ? hasClassFeaturesStep(c.characterClass) : false;
   // A non-caster class still gets the Spells step when an Origin feat grants spells (Magic
@@ -51,6 +56,8 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
   const [error, setError] = useState('');
   const [createdPassword, setCreatedPassword] = useState('');
   const [copied, setCopied] = useState(false);
+  // The roster is never joined as — no password to ask for.
+  useEffect(() => { if (testBattle) c.set('password', 'test-battle'); }, [testBattle]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   const steps: Tab[] = [
@@ -128,8 +135,9 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
       });
       const data = await r.json() as { id?: string; token?: string; error?: string };
       if (data.error || !data.id || !data.token) throw new Error(data.error ?? 'Failed to create character');
-      // Logged straight in as the new character — the lobby's Join goes into the game.
-      saveCreatedLogin(campaignId, { id: data.id, name: c.name, portraitPath: c.portraitPath }, data.token);
+      // Logged straight in as the new character — the lobby's Join goes into the game. (The Test
+      // Battle roster is never played from: its stage mints a login per sitting.)
+      if (!testBattle) saveCreatedLogin(campaignId, { id: data.id, name: c.name, portraitPath: c.portraitPath }, data.token);
 
       setCreatedPassword(c.password);
       successDialogRef.current?.showModal();
@@ -153,7 +161,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
       step={c.activeTab}
       onStepChange={tab => c.set('activeTab', tab)}
       railClickable
-      exitHref={`/${campaignId}/lobby`}
+      exitHref={testBattle ? TEST_BATTLE_HOME : `/${campaignId}/lobby`}
       cancelTitle="Discard character?"
       actions={c.activeTab === 'finished' ? (
         <Button onClick={handleCreate} disabled={!canCreate || saving}>
@@ -168,12 +176,12 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
         {c.activeTab === 'class' ? <ClassTab />
           : c.activeTab === 'classFeatures' && hasClassFeatures ? <ClassFeaturesTab />
           : c.activeTab === 'species' ? <SpeciesTab />
-          : c.activeTab === 'attributes' ? <AttributesTab attributeMethods={attributeMethods} />
+          : c.activeTab === 'attributes' ? <AttributesTab attributeMethods={attributeMethods} uncapped={testBattle} />
           : c.activeTab === 'backstory' && isCampaign ? <BackstoryTab campaignId={campaignId} />
           : c.activeTab === 'spells' && hasSpellcasting ? <SpellsTab />
           : c.activeTab === 'shop' ? <ShopTab />
           : c.activeTab === 'finished' ? <FinishedTab error={error} />
-          : <ProfileTab campaignId={campaignId} />}
+          : <ProfileTab campaignId={campaignId} simple={testBattle} />}
       </CreationLayout>
 
       {/* success */}
@@ -187,7 +195,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           </Button>
         </div>
         <div className="modal-actions">
-          <Button navigate={`/${campaignId}/lobby`}>Done</Button>
+          <Button navigate={testBattle ? TEST_BATTLE_HOME : `/${campaignId}/lobby`}>Done</Button>
         </div>
       </dialog>
     </Journey>
@@ -196,7 +204,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
 
 // ── outer shell (fetches meta, provides context) ──────────────────────────────
 
-export default function PlayerCreatePage({ campaignId }: Props) {
+export default function PlayerCreatePage({ campaignId, testBattle = false }: Props) {
   const [meta, setMeta] = useState<WorldMeta | null>(null);
   const charId = useRef(genId()).current;
 
@@ -211,13 +219,15 @@ export default function PlayerCreatePage({ campaignId }: Props) {
     return <div className="error">Loading campaign…</div>;
   }
 
-  const attributeMethods = meta.houseRules?.attributeMethods ?? DEFAULT_HOUSE_RULES.attributeMethods;
+  const attributeMethods = testBattle
+    ? { diceRoll: false, pointBuy: true, standardArray: false }
+    : meta.houseRules?.attributeMethods ?? DEFAULT_HOUSE_RULES.attributeMethods;
   const initialAttributeMethod: AttributeMethod =
     attributeMethods.diceRoll ? 'roll' : attributeMethods.pointBuy ? 'pointBuy' : 'standardArray';
 
   return (
-    <CharacterProvider id={charId} initialAttributeMethod={initialAttributeMethod}>
-      <CreatePageInner campaignId={campaignId} campaignName={meta.name} isCampaign={meta.type === 'campaign'} attributeMethods={attributeMethods} />
+    <CharacterProvider id={charId} initialAttributeMethod={initialAttributeMethod} {...(testBattle ? { initialGold: TEST_BATTLE_GOLD } : {})}>
+      <CreatePageInner campaignId={campaignId} campaignName={meta.name} isCampaign={meta.type === 'campaign'} attributeMethods={attributeMethods} testBattle={testBattle} />
     </CharacterProvider>
   );
 }

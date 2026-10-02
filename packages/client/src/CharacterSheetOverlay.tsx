@@ -116,6 +116,10 @@ export default function CharacterSheetOverlay({
     [],
   );
   const [currentXp, setCurrentXp] = useState(character.xp ?? 0);
+  // XP banked at the last Long Rest — all the "level up only after a Long Rest" house rule counts.
+  const [restedXp, setRestedXp] = useState(character.xpAtLastLongRest ?? 0);
+  useEffect(() => setRestedXp(character.xpAtLastLongRest ?? 0), [character.xpAtLastLongRest]);
+
   const [currentLevel, setCurrentLevel] = useState(character.level ?? 1);
   const [profBonus, setProfBonus] = useState(
     character.proficiencyBonus ?? proficiencyBonusForLevel(character.level ?? 1),
@@ -321,10 +325,17 @@ export default function CharacterSheetOverlay({
           <span className="sheet-hp-strip-value">+{profBonus}</span>
           {(() => {
             const nextThreshold = XP_THRESHOLDS[currentLevel] ?? null;
+            const usableXp = houseRules.levelUpOnlyAfterLongRest ? Math.min(currentXp, restedXp) : currentXp;
             const canLevel =
               nextThreshold !== null &&
-              currentXp >= nextThreshold &&
+              !combatActive &&
+              usableXp >= nextThreshold &&
               currentLevel < 20;
+            const levelUpHint = combatActive
+              ? "You can't level up during combat"
+              : nextThreshold !== null && currentXp >= nextThreshold && !canLevel
+                ? "Take a Long Rest to level up"
+                : undefined;
             const levelFloor = XP_THRESHOLDS[currentLevel - 1] ?? 0;
             const barMax =
               nextThreshold !== null ? nextThreshold - levelFloor : 1;
@@ -351,6 +362,7 @@ export default function CharacterSheetOverlay({
                     variant="ghost"
                     className={`sheet-levelup-btn${canLevel ? " sheet-levelup-btn--ready" : ""}`}
                     disabled={!canLevel}
+                    {...(levelUpHint ? { title: levelUpHint } : {})}
                     onClick={() => setLevelingUp(true)}
                   >
                     LEVEL UP

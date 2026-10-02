@@ -26,6 +26,8 @@ import PartyHud from './PartyHud.tsx';
 import PartyGroupsModal from './PartyGroupsModal.tsx';
 import TurnOrderBar from './TurnOrderBar.tsx';
 import VictoryScreen from './VictoryScreen.tsx';
+import TestBattleOverlay from './TestBattleOverlay.tsx';
+import { isTestBattleRun, leaveTestBattle } from './testBattle.ts';
 import DefeatScreen from './DefeatScreen.tsx';
 import CongratsScreen from './CongratsScreen.tsx';
 import ReactionPrompt from './ReactionPrompt.tsx';
@@ -89,7 +91,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   // Your character fell in a split group's wipe — the defeat screen leads back to the lobby.
   const [permadead, setPermadead] = useState(false);
   function leaveForLobby() {
-    signOutToLobby(character.campaignId);
+    if (isTestBattleRun(character.campaignId)) void leaveTestBattle(character.campaignId);
+    else signOutToLobby(character.campaignId);
   }
   const selfDead = deadPlayerNames.has(character.name);
   const [playerHpState, setPlayerHpState] = useState<{ current: number; max: number; temp?: number } | null>(null);
@@ -984,6 +987,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
 
   return (
     <>
+      {isTestBattleRun(character.campaignId) && !combatActive && <TestBattleOverlay campaignId={character.campaignId} />}
       {!showBattleMap && townState.town && (
         <TownMapCanvas
           town={townState.town}

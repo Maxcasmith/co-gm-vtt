@@ -2,6 +2,7 @@ import { Button } from './components/Button/Button.tsx';
 import { TileButton } from './components/TileButton/TileButton.tsx';
 import AdminPageShell from './AdminPageShell.tsx';
 import type { AdminTab } from './AdminLayout.tsx';
+import { useAppMeta } from './AppMetaContext.tsx';
 
 interface Tile { tab: AdminTab; label: string; sigil: string; description: string }
 
@@ -15,6 +16,7 @@ const TILES: Tile[] = [
   { tab: 'items', label: 'Items', sigil: '🎒', description: 'Shop items and combat abilities — audit and generate icons.' },
   { tab: 'bestiary', label: 'Bestiary', sigil: '🐉', description: 'Generated creature portraits and stat blocks.' },
   { tab: 'plot-hooks', label: 'Plot Hooks', sigil: '📖', description: 'The pool of reusable plot hooks.' },
+  { tab: 'test-battle', label: 'Test Battle', sigil: '🗡️', description: 'Throwaway fights against generic enemies — development only.' },
   { tab: 'workflows', label: 'AI Workflows', sigil: '🔮', description: 'Model chains and voices per AI feature, plus provider API keys.' },
 ];
 
@@ -24,6 +26,8 @@ interface Props {
 }
 
 export default function AdminHomePage({ onNavigate, onOpenSettings }: Props) {
+  // srdOnly is false exactly when the API runs with NODE_ENV=development.
+  const { srdOnly } = useAppMeta();
   return (
     <AdminPageShell
       title="Admin"
@@ -32,7 +36,7 @@ export default function AdminHomePage({ onNavigate, onOpenSettings }: Props) {
       actions={<Button variant="outline" color="secondary" onClick={onOpenSettings}>Settings</Button>}
     >
       <div className="admin-tile-grid">
-        {TILES.map(t => (
+        {TILES.filter(t => t.tab !== 'test-battle' || !srdOnly).map(t => (
           <TileButton
             key={t.tab}
             sigil={t.sigil}

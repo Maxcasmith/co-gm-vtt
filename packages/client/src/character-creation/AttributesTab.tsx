@@ -34,9 +34,13 @@ type DragSrc = { from: 'pool'; idx: number } | { from: 'stat'; idx: number };
 const ASI_TOTAL = 3;
 const ASI_MAX_PER_STAT = 2;
 
-interface Props { attributeMethods: AttributeGenerationMethods }
+interface Props {
+  attributeMethods: AttributeGenerationMethods;
+  /** Admin Test Battle: point buy with no per-score ceiling and no budget. */
+  uncapped?: boolean;
+}
 
-export default function AttributesTab({ attributeMethods }: Props) {
+export default function AttributesTab({ attributeMethods, uncapped = false }: Props) {
   const c = useCharacter();
   const { backgrounds } = playable(useAppMeta().srdOnly);
   const drag = useRef<DragSrc | null>(null);
@@ -100,12 +104,13 @@ export default function AttributesTab({ attributeMethods }: Props) {
 
   // ── point buy ────────────────────────────────────────────────────────────────
   const pointBuySpent = c.pointBuyStats.reduce((sum, score) => sum + (POINT_BUY_COSTS[score] ?? 0), 0);
-  const pointBuyRemaining = POINT_BUY_BUDGET - pointBuySpent;
+  const pointBuyRemaining = uncapped ? Infinity : POINT_BUY_BUDGET - pointBuySpent;
+  const pointBuyMax = uncapped ? Infinity : POINT_BUY_MAX;
 
   function adjustPointBuy(statIdx: number, delta: number) {
     const current = c.pointBuyStats[statIdx] ?? POINT_BUY_MIN;
     const next = current + delta;
-    if (next < POINT_BUY_MIN || next > POINT_BUY_MAX) return;
+    if (next < POINT_BUY_MIN || next > pointBuyMax) return;
     const cost = (POINT_BUY_COSTS[next] ?? 0) - (POINT_BUY_COSTS[current] ?? 0);
     if (cost > pointBuyRemaining) return;
     const stats = [...c.pointBuyStats];
@@ -147,7 +152,7 @@ export default function AttributesTab({ attributeMethods }: Props) {
           )}
           {c.attributeMethod === 'pointBuy' && (
             <span className={`asi-remaining ${pointBuyRemaining === 0 ? 'asi-remaining--done' : ''}`}>
-              {pointBuyRemaining} point{pointBuyRemaining !== 1 ? 's' : ''} remaining
+              {uncapped ? 'Unlimited points' : `${pointBuyRemaining} point${pointBuyRemaining !== 1 ? 's' : ''} remaining`}
             </span>
           )}
         </div>
@@ -179,7 +184,7 @@ export default function AttributesTab({ attributeMethods }: Props) {
                   <div className="asi-controls">
                     <Button variant="ghost" className="asi-btn" onClick={() => adjustPointBuy(i, -1)} disabled={base <= POINT_BUY_MIN}>−</Button>
                     <span className="stat-value stat-value--assigned">{base}</span>
-                    <Button variant="ghost" className="asi-btn" onClick={() => adjustPointBuy(i, 1)} disabled={base >= POINT_BUY_MAX || pointBuyRemaining <= 0}>+</Button>
+                    <Button variant="ghost" className="asi-btn" onClick={() => adjustPointBuy(i, 1)} disabled={base >= pointBuyMax || pointBuyRemaining <= 0}>+</Button>
                   </div>
                   {asiBonus > 0 && <span className="stat-asi-overlay">({effective})</span>}
                   <span className="stat-mod">{modifier(effective)}</span>

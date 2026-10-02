@@ -16,6 +16,8 @@ export interface RestOutcome {
   pactSlotsUsed: number;
   hitDiceUsed: number;
   resourceUses: Record<string, number>;
+  /** A Long Rest only — the XP banked for the "level up after a Long Rest" house rule. */
+  xpAtLastLongRest?: number;
   /** Exhaustion level after the rest — omitted when the rest didn't change it. */
   exhaustion?: number;
   /** Present only when a Long Rest removed expired items (Tinker's Magic) — omitted otherwise so a Short Rest's spread never touches inventory. */
@@ -33,7 +35,7 @@ export function applyLongRest(char: Character): RestOutcome {
   const inventory = (char.inventory ?? []).filter(i => !i.expiresOnLongRest);
   // 2024 PHB: finishing a Long Rest removes 1 Exhaustion level.
   const exhaustion = char.exhaustion ? { exhaustion: char.exhaustion - 1 } : {};
-  return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, resourceUses, inventory, ...exhaustion };
+  return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, resourceUses, inventory, xpAtLastLongRest: char.xp ?? 0, ...exhaustion };
 }
 
 export function applyShortRest(char: Character, hitDiceSpent: number): RestOutcome {

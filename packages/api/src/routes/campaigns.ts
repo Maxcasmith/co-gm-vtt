@@ -477,6 +477,8 @@ campaignsRouter.post('/:id/party', async (req, res) => {
   // Every picked spell's material goes in a Component Pouch, one use each (the pouch isn't sold).
   await writeCharacter(slug, charId, grantComponentPouch(character, character.spells ?? []));
   res.json({ id: charId, token });
+  // The Test Battle roster is throwaway — no lore sync or storyboard (both are model calls).
+  if ((await getWorldMeta(slug))?.testBattle) return;
   void syncCharacterToWorldLore(slug, character);
   void generateCharacterStoryboard(slug, character);
 });

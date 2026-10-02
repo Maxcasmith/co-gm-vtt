@@ -80,6 +80,8 @@ export interface Character {
   speed?: number;
   initiativeBonus?: number;
   xp?: number;
+  /** XP the character had when it last finished a Long Rest — what the "level up only after a Long Rest" house rule counts (api rest.ts). */
+  xpAtLastLongRest?: number;
   level?: number;
   proficiencyBonus?: number;
   maxHp?: number;

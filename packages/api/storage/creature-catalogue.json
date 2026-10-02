@@ -1027,6 +1027,42 @@
           }
         }
       }
+    },
+    "grim": {
+      "Humanoid": {
+        "Medium": {
+          "soldier": {
+            "statBlock": {
+              "id": "soldier",
+              "name": "Soldier",
+              "cr": 0.5,
+              "hp": 11,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 13,
+                "dex": 11,
+                "con": 12,
+                "int": 10,
+                "wis": 11,
+                "cha": 10
+              },
+              "attacks": [
+                {
+                  "name": "Longsword",
+                  "bonus": 3,
+                  "damage": "1d8+1",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "A broad-shouldered human soldier in weathered chain mail and leather under a heavy cloak, holding a longsword in a guarded grip. Wears mud-streaked greaves and a plain iron helm, with a stern, watchful expression."
+            },
+            "path": "creatures/fantasy/grim/humanoid/medium/soldier"
+          }
+        }
+      }
     }
   }
 }

@@ -134,6 +134,14 @@
           "description": "a deep spongy bed of dark green moss swallowing each footstep, dotted with pale night-blooming fungi"
         }
       }
+    },
+    "grim": {
+      "grass": {
+        "wet-turf": {
+          "path": "tilesets/bog-shrine-c7ff09fe99/wet-turf",
+          "description": "Dark waterlogged turf and reed-mat ground, olive-brown and spongy, pocked with shallow pools of faintly rust-red water and slick patches of trampled mud."
+        }
+      }
     }
   },
   "modern": {

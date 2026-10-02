@@ -95,8 +95,8 @@ const BLANK: Omit<CharacterDraft, 'id'> = {
 
 const STAT_IDX: Record<StatName, number> = { STR: 0, DEX: 1, CON: 2, INT: 3, WIS: 4, CHA: 5 };
 
-export function CharacterProvider({ children, id, initialAttributeMethod }: { children: ReactNode; id: string; initialAttributeMethod?: AttributeMethod }) {
-  const [draft, setDraft] = useState<CharacterDraft>({ ...BLANK, id, attributeMethod: initialAttributeMethod ?? BLANK.attributeMethod });
+export function CharacterProvider({ children, id, initialAttributeMethod, initialGold }: { children: ReactNode; id: string; initialAttributeMethod?: AttributeMethod; initialGold?: number }) {
+  const [draft, setDraft] = useState<CharacterDraft>({ ...BLANK, id, attributeMethod: initialAttributeMethod ?? BLANK.attributeMethod, gold: initialGold ?? BLANK.gold });
 
   function set<K extends keyof CharacterDraft>(key: K, value: CharacterDraft[K]) {
     setDraft(d => ({ ...d, [key]: value }));

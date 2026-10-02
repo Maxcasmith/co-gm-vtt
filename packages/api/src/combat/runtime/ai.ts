@@ -161,7 +161,7 @@ export async function runPlayerTactics(cid: string, actor: Participant): Promise
  * familiar's Reaction attack (combat:familiar:attack).
  */
 export async function resolveCreatureAttack(
-  cid: string, actor: Participant, creature: Creature, atk: { name: string; bonus: number; damage: string },
+  cid: string, actor: Participant, creature: Creature, atk: { name: string; bonus: number; damage: string; range?: number },
   targetParticipant: Participant, positions: Record<string, { gx: number; gy: number }>, targetPos: { gx: number; gy: number } | undefined,
 ): Promise<void> {
   const encounter = fightOf(cid, actor.id);
@@ -299,10 +299,9 @@ export async function resolveCreatureAttack(
   const targetId = targetParticipant.isPlayer ? (targetCharForAttack?.id ?? targetParticipant.name) : targetParticipant.id;
   const atkResult: AttackResult = {
     ...(cover !== 'none' ? { cover } : {}),
-    attackerName: actor.name, targetName: targetParticipant.name, targetId,
-    // Monster attacks aren't modeled with a range yet (see EnemyStatBlock.attacks) — the client
-    // only reads isMelee for player-sourced swing effects, so this is inert here regardless.
-    weaponName: atk.name, isMelee: true, d20: atkCtx.d20, breakdown, attackBonus: atkCtx.attackBonus, statName: 'Attack', total, ac: targetAc,
+    attackerName: actor.name, attackerId: actor.id, targetName: targetParticipant.name, targetId,
+    // The client picks the swing streak from this when the attack has no damage type (a miss).
+    weaponName: atk.name, isMelee: (atk.range ?? 5) <= 5, d20: atkCtx.d20, breakdown, attackBonus: atkCtx.attackBonus, statName: 'Attack', total, ac: targetAc,
     hit, isCrit, damage, damageRoll, damageType: hit ? damageType : undefined, damageFormula: hit ? atk.damage : undefined, critRolls, resistances, remainingHp, targetDead,
   };
   toFight(encounter).emit('combat:attack:result', atkResult);
