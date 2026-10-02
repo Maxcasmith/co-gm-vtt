@@ -53,6 +53,12 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
   readonly escapeSkillCheck: string | undefined;
   /** Animal Friendship/Charm Person's "ends if you or an ally damages it" — allies aren't tracked here, just the caster (see the doc above). */
   readonly endsIfCasterDamages: boolean;
+  /** Friends: ends when the target takes damage from anyone. */
+  readonly endsIfDamaged: boolean;
+  /** Friends: ends when the caster attacks, deals damage or forces a save. */
+  readonly endsOnCasterHostility: boolean;
+  /** Friends: the target learns it was charmed when it ends early. */
+  readonly revealsOnEnd: boolean;
 
   constructor(props: HookProps & {
     casterId: string;
@@ -69,6 +75,9 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     stage?: 'beforeTurn' | 'afterTurn' | undefined;
     escapeSkillCheck?: string | undefined;
     endsIfCasterDamages?: boolean | undefined;
+    endsIfDamaged?: boolean | undefined;
+    endsOnCasterHostility?: boolean | undefined;
+    revealsOnEnd?: boolean | undefined;
   }) {
     super(props);
     this.stage = props.stage ?? 'beforeTurn';
@@ -84,6 +93,14 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     this.dc = props.dc;
     this.escapeSkillCheck = props.escapeSkillCheck;
     this.endsIfCasterDamages = props.endsIfCasterDamages ?? false;
+    this.endsIfDamaged = props.endsIfDamaged ?? false;
+    this.endsOnCasterHostility = props.endsOnCasterHostility ?? false;
+    this.revealsOnEnd = props.revealsOnEnd ?? false;
+  }
+
+  /** Whether this hook is what's keeping `name` on its owner. */
+  tracks(name: Condition): boolean {
+    return this.conditionNames.includes(name);
   }
 
   /** First tracked condition, for callers (combat:condition:escape) that only ever deal with one. */

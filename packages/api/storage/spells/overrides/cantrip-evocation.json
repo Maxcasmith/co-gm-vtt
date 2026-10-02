@@ -37,14 +37,14 @@
   },
   "Booming Blade": {
     "resolution": "none",
-    "todo": "The on-hit bonus is 1d8 below character level 5 instead of the true 0, since rollDice always returns at least 1 and there's no way to express a real zero through it.",
+    "todo": "Only a bundled weapon swing is modelled: the cast takes your main-hand weapon's normal attack (no choice of a different melee weapon, no Extra Attack replacement), and it needs a melee weapon in hand. The target \"willingly moves\" check treats any walk or drag as willing, forced movement doesn't trigger it.",
     "onHit": [
       {
         "type": "damage",
         "damageType": "Thunder",
         "scaling": {
           "mode": "cantrip",
-          "base": "1d1",
+          "base": "",
           "tiers": [
             { "atLevel": 5, "value": "1d8" },
             { "atLevel": 11, "value": "2d8" },
@@ -74,6 +74,7 @@
   },
   "Eldritch Blast": {
     "resolution": "attack",
+    "targetsObjects": true,
     "attackType": "ranged",
     "targetsMin": 1,
     "targetsMax": 1,
@@ -92,6 +93,8 @@
   },
   "Fire Bolt": {
     "resolution": "attack",
+    "targetsObjects": true,
+    "ignitesFlammable": true,
     "attackType": "ranged",
     "onHit": [
       {
@@ -132,9 +135,18 @@
           "mode": "cantrip",
           "base": "1d6",
           "tiers": [
-            { "atLevel": 5, "value": "2d6" },
-            { "atLevel": 11, "value": "3d6" },
-            { "atLevel": 17, "value": "4d6" }
+            {
+              "atLevel": 5,
+              "value": "2d6"
+            },
+            {
+              "atLevel": 11,
+              "value": "3d6"
+            },
+            {
+              "atLevel": 17,
+              "value": "4d6"
+            }
           ]
         }
       }
@@ -145,20 +157,24 @@
         "self": true,
         "disadvantage": true,
         "consumeOnUse": true,
-        "duration": { "until": "rounds", "rounds": 2 }
+        "duration": {
+          "until": "rounds",
+          "rounds": 2
+        },
+        "weaponAttacksOnly": true
       }
     ]
   },
   "Green-Flame Blade": {
     "resolution": "none",
-    "todo": "The primary hit's on-hit bonus and the splash are both 1d8 below character level 5 instead of the true 0, same rollDice floor-to-1 gap as Booming Blade. Splash always targets the nearest enemy within 5ft of the primary target (pickChainTarget) rather than a caster-chosen one — no secondary-target picker exists client-side.",
+    "todo": "Only a bundled weapon swing is modelled (main-hand weapon, no Extra Attack replacement). Splash always targets the nearest enemy within 5ft of the primary target (pickChainTarget) rather than a caster-chosen one — no secondary-target picker exists client-side.",
     "onHit": [
       {
         "type": "damage",
         "damageType": "Fire",
         "scaling": {
           "mode": "cantrip",
-          "base": "1d1",
+          "base": "",
           "tiers": [
             { "atLevel": 5, "value": "1d8" },
             { "atLevel": 11, "value": "2d8" },
@@ -187,17 +203,18 @@
   "Light": {
     "resolution": "none",
     "explorationCastable": true,
-    "todo": "Illumination is a single global 0-1 knob per dungeon, not per-cell — casting brightens the whole dungeon to fully lit for the duration rather than a real 20ft/40ft radius around the touched object.",
+    "todo": "The light follows the caster (like a held torch) rather than sitting on a touched object, and there is one hard-edged 20ft radius: no separate 20ft Dim Light band, no colour, and no placing it on an unattended object (no object tokens exist). Casting it again doesn't end the earlier cast.",
     "hooks": [
       {
         "type": "illuminationSource",
-        "illuminationLevel": 1,
+        "illuminationRadiusFt": 20,
         "duration": { "until": "gameTime", "gameSecs": 3600 }
       }
     ]
   },
   "Lightning Lure": {
     "resolution": "save",
+    "rangeFtOverride": 15,
     "save": {
       "ability": "str",
       "halfOnSave": false
@@ -260,6 +277,7 @@
   },
   "Sacred Flame": {
     "resolution": "save",
+    "ignoresCover": true,
     "save": {
       "ability": "dex",
       "halfOnSave": false
@@ -326,10 +344,12 @@
   },
   "Sorcerous Burst": {
     "resolution": "attack",
+    "targetsObjects": true,
     "attackType": "ranged",
     "onHit": [
       {
         "type": "damage",
+        "explodeOnMaxDie": true,
         "damageType": "Thunder",
         "damageTypeOptions": ["Acid", "Cold", "Fire", "Lightning", "Poison", "Psychic", "Thunder"],
         "scaling": {
@@ -355,8 +375,9 @@
   },
   "Starry Wisp": {
     "resolution": "attack",
+    "targetsObjects": true,
     "attackType": "ranged",
-    "todo": "Illumination is a single global 0-1 knob per dungeon, not per-cell — a hit brightens the whole dungeon to dim rather than a real 10ft radius around the target.",
+    "todo": "The 10ft glow is the same hard-edged lit radius a torch gives, not a distinct Dim Light band (light has no bright/dim levels).",
     "onHit": [
       {
         "type": "damage",
@@ -389,7 +410,7 @@
       },
       {
         "type": "illuminationSource",
-        "illuminationLevel": 0.5,
+        "illuminationRadiusFt": 10,
         "duration": { "until": "startOfCasterNextTurn" }
       }
     ]
@@ -432,6 +453,7 @@
   },
   "Word of Radiance": {
     "resolution": "save",
+    "excludesAllies": true,
     "save": {
       "ability": "con",
       "halfOnSave": false

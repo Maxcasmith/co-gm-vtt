@@ -88,6 +88,26 @@ export function rollDice(formula: string): number {
   return Math.max(1, total);
 }
 
+/**
+ * Rolls a "NdS(+flat)" formula where every die that shows its top face earns another die of the
+ * same size, up to `maxExtra` extra dice in total (Sorcerous Burst's "roll an 8 on a d8" rider,
+ * capped by the caster's spellcasting modifier). `faces` is every die rolled, for the combat log.
+ */
+export function rollDiceExploding(formula: string, maxExtra: number): { total: number; faces: number[] } {
+  const m = formula.match(/^(\d+)d(\d+)([+-]\d+)?$/i);
+  if (!m) return { total: 1, faces: [1] };
+  const size = parseInt(m[2]!);
+  const faces: number[] = [];
+  let pending = parseInt(m[1]!);
+  let extraLeft = Math.max(0, maxExtra);
+  while (pending-- > 0) {
+    const die = Math.floor(Math.random() * size) + 1;
+    faces.push(die);
+    if (die === size && extraLeft > 0) { extraLeft--; pending++; }
+  }
+  return { total: Math.max(1, faces.reduce((a, b) => a + b, parseInt(m[3] ?? '0'))), faces };
+}
+
 /** Perkins Crit house rule: sum of every die's max face value in a formula (e.g. "2d8+3" → 16), ignoring flat modifiers. */
 export function maxDiceValue(formula: string): number {
   let total = 0;
@@ -138,7 +158,7 @@ export function rollApplicableDamage(
   for (const e of applicable) {
     const dice = resolveSpellDamageDice(e.scaling, casterLevel, slotLevel, casterAbilityMod) ?? e.scaling?.base;
     if (!dice) continue;
-    total += rollDice(dice);
+    total += e.explodeOnMaxDie ? rollDiceExploding(dice, casterAbilityMod ?? 0).total : rollDice(dice);
     formulas.push(dice);
     const type = chosenDamageType && e.damageTypeOptions?.includes(chosenDamageType) ? chosenDamageType : e.damageType;
     damageType ??= type;

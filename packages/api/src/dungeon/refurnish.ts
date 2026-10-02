@@ -39,7 +39,7 @@ async function main(): Promise<void> {
   for (const [category, entries] of Object.entries(bucket)) {
     for (const [noun, entry] of Object.entries(entries ?? {})) {
       const sizeXY = propSizeXY(entry);
-      if (sizeXY) specs.set(noun, { noun, category: category as PropSpec['category'], description: entry.description ?? noun, sizeXY });
+      if (sizeXY) specs.set(noun, { noun, category: category as PropSpec['category'], description: entry.description ?? noun, sizeXY, ...(entry.coverHeight ? { coverHeight: entry.coverHeight } : {}) });
     }
   }
 

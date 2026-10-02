@@ -1,5 +1,6 @@
-import type { AbilityKey } from "./character.ts";
-import type { CreatureType, EnemyStatBlock } from "./combat.ts";
+import type { AbilityKey, Character } from "./character.ts";
+import type { CreatureSize, CreatureType, EnemyStatBlock } from "./combat.ts";
+import { CREATURE_SIZES } from "./combat.ts";
 import type { HookDuration, ReactionTrigger } from "./combat-hooks.ts";
 import type { Condition } from "./conditions.ts";
 
@@ -36,12 +37,14 @@ export interface EffectSpec {
     unit: "round" | "minute" | "hour" | "until-save" | "instant";
   };
   distance?: number; // feet, present for push/pull effects
+  /** push only (Infestation): instead of away from the caster, the target moves one 5 ft step in a random compass direction (a d4), if it has the Speed to — no Opportunity Attacks, and a blocked step means no move. */
+  randomDirection?: boolean;
   /** Pull only (Lightning Lure): a sibling 'damage' effect on the same onHit only lands if the pull actually ends the target within this many feet of the caster — checked as a dry run before the real move happens. */
   requireEndWithinFt?: number;
   // Gates this effect to targets matching the condition — e.g. Divine Smite's +1d8 vs
   // Fiend/Undead is a second onHit damage effect with appliesIf.creatureType: ['Fiend','Undead'].
   // Omitted entirely = applies to any target.
-  appliesIf?: { creatureType?: CreatureType[] };
+  appliesIf?: { creatureType?: CreatureType[]; /** Largest size this applies to — Thorn Whip's "Large or smaller", Gust's "Medium or smaller". */ maxSize?: CreatureSize };
   /**
    * Only applies if the target fails a save — for bundled weapon-hit smites where the damage
    * lands unconditionally but a secondary effect doesn't (Thunderous Smite's push+Prone land
@@ -49,6 +52,8 @@ export interface EffectSpec {
    * Unset/false = always applies, same as before this field existed.
    */
   gatedBySave?: boolean;
+  /** damage only (Sorcerous Burst): a die that rolls its highest face adds another die of the same size, and that one can too; at most the caster's spellcasting modifier extra dice per roll. */
+  explodeOnMaxDie?: boolean;
 }
 
 /**
@@ -75,7 +80,7 @@ export interface EffectSpec {
  * 'dcModifier' is Innate Sorcery's +1 to the owner's own spell save DC — reuses `value` the same
  * way acModifier does, just added at each DC computation site (dcBonusFor) instead of an AC one.
  */
-export type HookType = "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier";
+export type HookType = "castMarker" | "healingBlock" | "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier";
 
 /**
  * A hook declared by a spell, instantiated into a live Hook class by the engine's factory
@@ -115,6 +120,12 @@ export interface HookSpec {
   tempHpScaling?: Scaling;
   /** recurringDamage only — unregisters (and clears any tracked condition) the moment this hook's own caster deals its owner damage, in addition to its normal duration (Animal Friendship/Charm Person's "ends if you damage it" — allies aren't tracked, only the caster). */
   endsIfCasterDamages?: boolean;
+  /** recurringDamage only (Friends): ends the moment the target takes damage from anyone. */
+  endsIfDamaged?: boolean;
+  /** recurringDamage only (Friends): ends the moment the caster makes an attack roll, deals damage, or forces anyone to make a saving throw. */
+  endsOnCasterHostility?: boolean;
+  /** recurringDamage only (Friends): when it ends early, the target learns it was charmed — announced in the log. */
+  revealsOnEnd?: boolean;
   /** recurringDamage only — rerolled at the same time as the tick; a success unregisters the hook (and clears the tracked condition(s)) instead of just skipping that tick's damage. */
   saveToEnd?: { ability: AbilityKey };
   /** recurringDamage only — player-initiated escape (spend an action, roll this skill vs the hook's own dc) instead of an automatic per-turn save (Ensnaring Strike/Entangle's Strength (Athletics) check, as opposed to saveToEnd's Searing Smite-style reroll). Skill name must be a key of SKILL_ABILITY. */
@@ -165,8 +176,12 @@ export interface HookSpec {
   thresholdFt?: number;
   /** reactionLock only — narrows the block to Opportunity Attacks specifically (Shocking Grasp) instead of every reaction (Arms of Hadar's full block). */
   opportunityOnly?: boolean;
-  /** illuminationSource only — ambient light level (0-1) this owner is emitting while the hook is registered (Light's bright light ~1, Starry Wisp's Dim Light ~0.5). Global illumination has no per-cell radius; the dungeon's live `illumination` becomes max(baseIllumination, every active source's level) — see recomputeIllumination in combat/runtime/environment.ts. */
-  illuminationLevel?: number;
+  /** grantAdvantage with `self` + `disadvantage` only: the Disadvantage is for weapon attack rolls, not spell attacks (Frostbite). Unset = any attack roll (Vicious Mockery). */
+  weaponAttacksOnly?: boolean;
+  /** damageResistance only (Resistance): works once per turn — the first matching hit in each creature's turn is reduced, later ones that turn are not. */
+  oncePerTurn?: boolean;
+  /** illuminationSource only — radius (ft) of light this owner sheds while the hook is registered (Light's 20, Dancing Lights'/Starry Wisp's 10). Written into the dungeon's per-token `lightSources` next to equipped torches — see recomputeLightSources in combat/runtime/environment.ts. */
+  illuminationRadiusFt?: number;
   /**
    * Same meaning and shape as EffectSpec.appliesIf — gates the whole spec (hook AND any
    * conditionName it applies) to targets of a matching creature type, checked once against
@@ -220,6 +235,20 @@ export interface SpellCombatMeta {
   // default to 1 (ordinary single-target spell) when omitted.
   targetsMin?: number;
   targetsMax?: number;
+  /** Range (ft) to use instead of the CSV `range` column, for a spell whose text says "Self" but reaches a target (Lightning Lure: Self, one creature within 15 feet). Read through spellRangeFeet. */
+  rangeFtOverride?: number;
+  /** Range that grows with the caster's level ("the range doubles at 5, 11 and 17" — Spare the Dying): the last tier the caster has reached wins; below the first, the CSV/override range stands. */
+  rangeFtByLevel?: { atLevel: number; ft: number }[];
+  /** "A creature or an object" (Fire Bolt, Eldritch Blast, Sorcerous Burst, Starry Wisp): a prop on the map is a legal attack-roll target. See types/objects.ts. */
+  targetsObjects?: boolean;
+  /** "A flammable object hit by this spell starts burning if it isn't being worn or carried" (Fire Bolt) — props are never worn or carried. */
+  ignitesFlammable?: boolean;
+  /** The caster must be holding a main-hand weapon whose name contains one of these words (Shillelagh: Club, Quarterstaff). Checked before anything is spent — see heldWeaponBlocker. */
+  requiresHeldWeapon?: string[];
+  /** The target gains no benefit from Half or Three-Quarters Cover against this spell's save (Sacred Flame). Total cover still shields it. */
+  ignoresCover?: boolean;
+  /** "Each creature of your choice" in an area (Word of Radiance, Sleep): the caster's allies are left out, since there's no per-creature picker and nobody chooses their own side. Enforced server-side on the save branch. */
+  excludesAllies?: boolean;
   /** +1 to targetsMax per slot level cast above the spell's own level (Magic Missile's extra dart per upcast). */
   targetsScaleWithSlot?: boolean;
   /** targetsMax grows with character level instead of slot level (Eldritch Blast's extra beam at 5/11/17) — cantrips have no slot to upcast into, so this is the cantrip-scaling equivalent of targetsScaleWithSlot. */
@@ -244,6 +273,14 @@ export interface SpellCombatMeta {
   /** GM/engine-only note that this spell's mechanics are partial — what's missing and why, not player-facing. */
   todo?: string;
   /** Drops N copies of a Consumable straight into the caster's inventory on cast (Goodberry's ten berries) — no attack/save/hook involved. */
+  /** Imbues the caster's pebbles/ammunition: a stack of thrown weapons that attack and damage with the spell's casting ability and are spent one per throw (Magic Stone). */
+  grantsWeapon?: { name: string; quantity: number; description: string; damage: string; damageType: string; range: number; properties: string[];
+    /** Damage dice by caster level, resolved when the weapon is conjured (Produce Flame's 1d8 → 4d8); `damage` is the fallback. */
+    damageScaling?: Scaling;
+    /** Not spent by a throw (Produce Flame's flame stays in your hand for the duration); Magic Stone's pebbles are. */
+    reusable?: boolean;
+    /** The casting ability modifier is added to damage as well as the attack (Magic Stone); Produce Flame's isn't. */
+    addsModToDamage?: boolean };
   grantsItem?: { name: string; quantity: number; description: string; effect: string; actionCost: "action" | "bonusAction" };
   /**
    * Every other living creature within this many feet of the resolved target also rolls the
@@ -300,6 +337,24 @@ export interface SpellCombatMeta {
   commandOptions?: string[];
   /** Cast-time skill picker (Guidance's "choose a skill") — same shape as commandOptions/damageTypeOptions, just for a rollModifier hook's scopedToChosenSkill. Picked value arrives as chosenSkill and is threaded into SpellHookContext. */
   skillOptions?: string[];
+  /** Only creatures of these types can be affected; anything else automatically succeeds on the save (Friends: Humanoids). */
+  affectsOnly?: CreatureType[];
+  /** A target hostile to the caster in a fight automatically succeeds on the save (Friends: "if you're fighting it"). */
+  autoSavesIfHostile?: boolean;
+  /** After a cast on a target, that same caster's later casts on it succeed automatically for this many game seconds (Friends: 24 hours). */
+  cooldownGameSecs?: number;
+  /** A bundled weapon swing (True Strike) lets the caster pick the type of the weapon's own damage from these ("Radiant or the weapon's normal type"). WEAPON_TYPE_PICK means keep the weapon's. */
+  weaponDamageTypeOptions?: string[];
+  /** The bundled weapon attack uses the caster's spellcasting ability for the attack and damage rolls instead of Strength/Dexterity (True Strike). */
+  weaponUsesCastingAbility?: boolean;
+  /** The spell leaves a damaging patch of ground (Create Bonfire): its save, damage dice and type come from the spell's own save/onHit; this adds how long it lasts and whether it sets flammable props alight. */
+  damagingHazard?: { durationRounds: number; ignites?: boolean };
+  /** No effect on the map: the cast announces itself and the table / AI GM does the rest (Mage Hand, Prestidigitation, ...). Never asks for a target, in a fight or out of one. */
+  narrative?: boolean;
+  /** Cast-time mode picker for a utility spell that offers several effects (Mold Earth, Control Flames): the labels shown. The pick arrives as chosenMode; the ones with an entry in modeEffects do something in a fight, the rest are narrative. */
+  modeOptions?: string[];
+  /** What a chosen mode does mechanically, by its label in modeOptions. difficultTerrain/clearsDifficultTerrain act on the area at the cast point; extinguishes puts out Burning props and creatures in it. */
+  modeEffects?: Record<string, { difficultTerrain?: { multiplier: number; durationRounds: number }; clearsDifficultTerrain?: boolean; extinguishes?: boolean }>;
   /** How difficultTerrain/obscuresArea's cells are drawn on the map (Entangle's vines, Grease/Fog Cloud's smudge) — see Dungeon.hazardCells.style. */
   hazardVisual?: { style: "vines" | "smudge"; color: string };
   /** Drops a stationary, purely cosmetic DungeonEntity (type 'object', no followsId) at the targeted cell on cast (Silent Image) — a labeled marker only, no illusion-detection/movement mechanics behind it. */
@@ -373,6 +428,20 @@ export function concentrationSecs(spell: Spell): number | undefined {
   return m ? Number(m[1]) * DURATION_UNIT_SECS[m[2]!]! : undefined;
 }
 
+/**
+ * How far a spell reaches, in feet: its engine override if it has one (stepped up with the caster's level
+ * when it has `rangeFtByLevel` — Spare the Dying's 15/30/60/120), else the CSV `range` text. Every
+ * targeting/range check goes through this, never parseRangeFeet directly.
+ */
+export function spellRangeFeet(spell: Pick<Spell, "range" | "combat">, casterLevel?: number): number {
+  const tiers = spell.combat?.rangeFtByLevel;
+  if (tiers?.length && casterLevel !== undefined) {
+    const reached = tiers.filter(t => casterLevel >= t.atLevel).at(-1);
+    if (reached) return reached.ft;
+  }
+  return spell.combat?.rangeFtOverride ?? parseRangeFeet(spell.range);
+}
+
 /** Parses a spell's `range` field into feet for targeting math. 'Self'→0, 'Touch'→5, 'Sight'/'Unlimited'→Infinity. */
 export function parseRangeFeet(range: string): number {
   const t = range.trim().toLowerCase();
@@ -410,7 +479,7 @@ export function resolveSpellDamageDice(
   if (scaling.mode === "cantrip-plus-ability-mod") {
     const mod = casterAbilityMod ?? 0;
     const modStr = `${mod >= 0 ? "+" : ""}${mod}`;
-    return value ? `${value}${modStr}` : `1d1${modStr}`;
+    return value ? `${value}${modStr}` : `0d1${modStr}`; // flat modifier alone: no dice yet (rollDice floors a total at 1)
   }
   return value;
 }
@@ -429,10 +498,12 @@ export function spellTargetCount(spell: Spell, slotLevel: number, casterLevel?: 
   return { min: combat?.targetsMin ?? 1, max };
 }
 
-/** True if an effect's appliesIf condition (if any) is satisfied by the target's creature type. */
-export function effectApplies(effect: Pick<EffectSpec, "appliesIf">, targetCreatureType: CreatureType): boolean {
+/** True if an effect's appliesIf conditions (creature type, size) are all satisfied by the target. Size is only checked when the caller knows it. */
+export function effectApplies(effect: Pick<EffectSpec, "appliesIf">, targetCreatureType: CreatureType, targetSize?: CreatureSize): boolean {
   const types = effect.appliesIf?.creatureType;
-  return !types || types.includes(targetCreatureType);
+  if (types && !types.includes(targetCreatureType)) return false;
+  const max = effect.appliesIf?.maxSize;
+  return !max || !targetSize || CREATURE_SIZES.indexOf(targetSize) <= CREATURE_SIZES.indexOf(max);
 }
 
 type FamiliarForm = Omit<EnemyStatBlock, "id">;
@@ -456,3 +527,24 @@ export const PACT_FAMILIAR_FORMS: Record<string, FamiliarForm> = {
   Sprite: familiar("Sprite", "Fey", 0.25, 10, 15, 10, [3, 18, 10, 14, 13, 11], { name: "Needle Sword", bonus: 6, damage: "1d4+4" }),
   "Venomous Snake": familiar("Venomous Snake", "Beast", 0.125, 5, 12, 30, [2, 15, 11, 1, 10, 3], { name: "Bite", bonus: 4, damage: "1d4+2" }),
 };
+
+/** Why `spell` can't be cast with what the caster is holding (Shillelagh needs a Club or Quarterstaff), or null. Whole-word match on the weapon's name, so a Greatclub isn't a Club. */
+export function heldWeaponBlocker(
+  character: Pick<Character, "equipment" | "inventory">, spell: Pick<Spell, "name" | "combat">,
+): string | null {
+  const names = spell.combat?.requiresHeldWeapon;
+  if (!names?.length) return null;
+  const id = character.equipment?.mainHand;
+  const held = id ? character.inventory?.find(i => i.id === id) : undefined;
+  const ok = !!held && names.some(n => new RegExp(`\\b${n}\\b`, "i").test(held.name));
+  return ok ? null : `${spell.name} needs you to be holding a ${names.join(" or ")}.`;
+}
+
+/** Property tag on a spell-imbued weapon, followed by the spell's name — what makes combat:attack use that spell's casting ability. */
+export const IMBUED_PREFIX = "imbued:";
+/** Extra property tags on an imbued weapon: kept after a throw, and adds the casting modifier to its damage. */
+export const IMBUED_REUSABLE = "imbued-reusable";
+export const IMBUED_PLUS_MOD = "imbued-plus-mod";
+
+/** The pick that means "the weapon's own damage type" in a weaponDamageTypeOptions list. */
+export const WEAPON_TYPE_PICK = "The weapon's own type";

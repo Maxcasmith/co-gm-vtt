@@ -1,10 +1,11 @@
 import type { ActionResource, ActiveCondition, Character, Directive, Group, Manoeuvre, TargetRef } from 'shared';
-import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, actionCostFromCastingTime, castableSlotLevels, combatFeatures, isConsumable, offhandAttackFor, parseRangeFeet, resourceCurrent, speedFt } from 'shared';
+import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, actionCostFromCastingTime, castableSlotLevels, combatFeatures, isConsumable, offhandAttackFor, spellRangeFeet, resourceCurrent, speedFt } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { evaluateCondition, nearestEnemy, resolveTarget, type SelfRef } from './conditionEvaluator.ts';
 import { scoreDirective } from './scorer.ts';
 import { walkParticipant } from '../runtime/movement.ts';
+import { effectiveSpeedFor } from '../runtime/statusEffects.ts';
 import { weaponFor } from '../runtime/ai.ts';
 import { emitResources } from '../runtime/shared.ts';
 import { resolvePlayerAbilityUse, resolvePlayerAttack, resolvePlayerSpellAttack, trySpendAction } from '../../socketHandlers/combat.ts';
@@ -29,7 +30,8 @@ export interface ActorKit {
   self(): SelfRef;
   tactics(): Manoeuvre[];
   /** Movement available at turn start (0 when held in place). */
-  movementFt(): number;
+  /** Speed this turn after conditions and speedModifier hooks (Restrained, Ray of Frost, Sleep). */
+  movementFt(): Promise<number>;
   /** Fresh HP/slots/inventory before each decision — a directive may have changed them. */
   refresh(): Promise<void>;
   resource(directive: Directive): Resource;
@@ -199,7 +201,7 @@ function reachFt(directive: Directive, character: Character): number {
   }
   if (directive.kind === 'castSpell' || (directive.kind === 'useFeature' && directive.featureKey === FAVORED_ENEMY_FEATURE)) {
     const spell = findSpell(directive.kind === 'castSpell' ? directive.spellName ?? '' : "Hunter's Mark");
-    const ft = spell ? parseRangeFeet(spell.range) : 0;
+    const ft = spell ? spellRangeFeet(spell, character.level) : 0;
     return ft > 0 ? ft : Infinity;
   }
   return Infinity;
@@ -227,7 +229,7 @@ function characterKit(cid: string, actor: Participant, initial: Character): Acto
     // Drops any pre-tree manoeuvre saved before `root` existed — stale shape, not real player data.
     // `defaultTarget` is newer still and additive, so it's defaulted rather than treated as another reason to drop.
     tactics: () => normalizeManoeuvres(character.tactics),
-    movementFt: () => character.conditions?.some(c => c.name === 'Restrained') ? 0 : speedFt(character),
+    movementFt: async () => Math.max(0, (await effectiveSpeedFor(cid, actor.id, speedFt(character))) - actor.standUpCostFt),
     refresh: async () => { character = (await getCharacter(cid, actor.id)) ?? character; },
     resource: d => directiveResource(d, character),
     reach: d => reachFt(d, character),
@@ -268,7 +270,7 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
   const manoeuvres = kit.tactics();
   const struck = new Set<Directive>();
 
-  let movementFt = kit.movementFt();
+  let movementFt = await kit.movementFt();
   const hasResource = (r: Resource): boolean => r === 'movement' ? movementFt > 0 : actor.hasResource(r);
 
   for (let i = 0; i < SAFETY_MAX_ITERATIONS; i++) {
@@ -326,7 +328,7 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
     if (chosen.directive.kind === 'dash') {
       // No server-side hook exists for human Dash either (client-only `vtt:movement:gained`, see
       // CombatDock) — the AI turn is server-authoritative already, so this just grants it directly.
-      movementFt += kit.movementFt();
+      movementFt += await kit.movementFt();
       continue;
     }
 

@@ -7,6 +7,7 @@ import { io, campaignRoom, fightOf, positionsOf, dungeonOf, toDungeonOf, playerS
 import { postChat } from '../../partyGroups.ts';
 import { rollSavingThrow, rollSkillCheck, emitCombatRoll } from './rolls.ts';
 import { applyCondition, clearCondition, conditionsHolder } from './statusEffects.ts';
+import { restrictionsOf } from '../conditions/restrictions.ts';
 import { trySpendAction } from '../../socketHandlers/combat.ts';
 
 // 2024 PHB Unarmed Strike: instead of damage, Grapple (target makes a Str/Dex save or is Grappled)
@@ -15,8 +16,6 @@ import { trySpendAction } from '../../socketHandlers/combat.ts';
 // shared/types/grapple.ts.
 
 const REACH_FT = 5;
-/** Conditions that make a grappler drop what they're holding (2024: the Incapacitated family). */
-const LOSES_GRIP = ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconscious'];
 
 function blocked(attackerId: string, reason: string): false {
   const sid = playerSocketIds.get(attackerId);
@@ -134,7 +133,7 @@ export async function endBrokenGrapples(cid: string, encounter: Encounter): Prom
     const a = grappler ? positions[tokenOf(grappler)] : undefined;
     const b = positions[held.id];
     const lost = !grappler || grappler.isDown()
-      || holder?.conditions?.some(c => LOSES_GRIP.includes(c.name))
+      || restrictionsOf(holder?.conditions).noActions /* 2024: the Incapacitated family drops the hold */
       || !a || !b || distanceFt(a, b) > REACH_FT;
     if (lost) await releaseGrapple(cid, held.id);
   }

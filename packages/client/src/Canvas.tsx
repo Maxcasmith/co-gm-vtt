@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Player, EnemyStatBlock, Dungeon, Character, TurnOrderEntry } from 'shared';
-import { parseRangeFeet, spellTargetCount, closedDoorCells } from 'shared';
+import type { CoverDegree } from 'shared';
+import { COVER_BONUS, coverOnMap, isTargetableObject, spellRangeFeet, spellTargetCount, closedDoorCells } from 'shared';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { CELL, TOKEN_R, DOOR_BUTTON_R } from './canvas/constants.ts';
@@ -107,7 +108,7 @@ export default function Canvas({ player, characterId, character, connected, show
   const aoeMouseRef = useRef<{ gx: number; gy: number } | null>(null);
   const [aoeTick, setAoeTick] = useState(0);
   // Hit-chance readout while hovering an enemy token during single-target attack targeting
-  const [hoverHitChance, setHoverHitChance] = useState<{ percent: number; x: number; y: number } | null>(null);
+  const [hoverHitChance, setHoverHitChance] = useState<{ percent: number; cover?: CoverDegree; x: number; y: number } | null>(null);
   // Discrete multi-target casts (Magic Missile's darts, Bless/Aid's "up to three creatures") —
   // accumulates one id per click until spellTargetCount's max is reached, then fires.
   const multiTargetsRef = useRef<string[]>([]);
@@ -297,7 +298,7 @@ export default function Canvas({ player, characterId, character, connected, show
     if (canvas.height !== canvas.offsetHeight) canvas.height = canvas.offsetHeight;
 
     latestDrawParamsRef.current = {
-      showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, player, movementRemaining,
+      showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, player, characterId, movementRemaining,
       targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, deadCreatureIds,
       companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
       hoverHitChance, multiTargetCursor, multiTargetsPicked,
@@ -388,6 +389,15 @@ export default function Canvas({ player, characterId, character, connected, show
         return;
       }
 
+      // Study a placed illusion (Minor Illusion): clicking it spends the Study action on an Investigation check against the caster's DC.
+      const illusionHit = dungeon.entities.find(en => en.illusion && !en.illusion.seenBy.includes(characterId)
+        && mx >= en.x * hdCellSz && mx <= (en.x + (en.width ?? 1)) * hdCellSz && my >= en.y * hdCellSz && my <= (en.y + (en.height ?? 1)) * hdCellSz);
+      if (illusionHit) {
+        dispatch('vtt:combat:illusion:investigate', { targetId: illusionHit.id, investigatorId: characterId });
+        e.preventDefault();
+        return;
+      }
+
       // Stairs click — warp to the paired stairs entity. Same reach validation deferred to the
       // server (see useStairs) as the door click above; this only sends intent.
       const stairsHit = dungeon.entities.find(en => {
@@ -416,7 +426,7 @@ export default function Canvas({ player, characterId, character, connected, show
 
         if (targetingNow.kind === 'spell' && targetingNow.spell.combat?.area && playerPos) {
           const area = targetingNow.spell.combat.area;
-          const origin = resolveAoeOrigin(area, playerPos, aoeMouseRef.current, parseRangeFeet(targetingNow.spell.range));
+          const origin = resolveAoeOrigin(area, playerPos, aoeMouseRef.current, spellRangeFeet(targetingNow.spell, targetingNow.casterLevel));
           const targetIds: string[] = [];
           // Placement spells (Snare) target the empty cell itself, not whoever's standing there —
           // the trap resolves later, against whoever steps on it.
@@ -439,7 +449,7 @@ export default function Canvas({ player, characterId, character, connected, show
             const ring = nearestRingCell(playerPos, aoeMouseRef.current);
             trapCell = { originGx: ring.gx, originGy: ring.gy };
           }
-          dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel: targetingNow.slotLevel ?? targetingNow.spell.level, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, ...trapCell });
+          dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel: targetingNow.slotLevel ?? targetingNow.spell.level, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenMode: targetingNow.chosenMode, ...trapCell });
           e.preventDefault();
           return;
         }
@@ -467,7 +477,7 @@ export default function Canvas({ player, characterId, character, connected, show
           if (targetingNow.spell.combat?.resolution === 'attack') {
             dispatch('vtt:combat:spell:attack', { casterName: player, casterId: targetingNow.casterId, targetIds, spell: targetingNow.spell, slotLevel, chosenDamageType: targetingNow.chosenDamageType });
           } else {
-            dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill });
+            dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenMode: targetingNow.chosenMode });
           }
           return true;
         }
@@ -477,7 +487,7 @@ export default function Canvas({ player, characterId, character, connected, show
           // hardcoded rather than a lookup table until a second ranged ability shows up.
           const range = targetingNow.kind === 'weapon' ? targetingNow.weapon.range
             : targetingNow.kind === 'ability' ? 60
-            : parseRangeFeet(targetingNow.spell.range);
+            : spellRangeFeet(targetingNow.spell, targetingNow.casterLevel);
           const extendedRange = targetingNow.kind === 'weapon' ? targetingNow.weapon.extendedRange : undefined;
           const maxRangeCells = extendedRange ? Math.floor(extendedRange / 5) : Math.floor(range / 5);
           // Abilities (Bardic Inspiration) target allies only — skip the enemy loop entirely.
@@ -492,10 +502,26 @@ export default function Canvas({ player, characterId, character, connected, show
               if (targetingNow.kind === 'weapon' && targetingNow.viaFamiliar) {
                 dispatch('vtt:combat:familiar:attack', { attackerId: characterId, targetId: enemy.id });
               } else if (targetingNow.kind === 'weapon') {
-                dispatch('vtt:combat:attack', { attackerName: player, attackerId: characterId, targetId: enemy.id, targetName: enemy.name, weapon: targetingNow.weapon, actionType: targetingNow.actionType === 'bonusAction' ? 'bonusAction' : 'action', ...(targetingNow.bonusSpell ? { bonusSpell: targetingNow.bonusSpell } : {}), ...(targetingNow.isOffhand ? { isOffhand: true } : {}), ...(targetingNow.useInspiration ? { useInspiration: true } : {}), ...(targetingNow.unarmedMode ? { unarmedMode: targetingNow.unarmedMode } : {}) });
+                dispatch('vtt:combat:attack', { attackerName: player, attackerId: characterId, targetId: enemy.id, targetName: enemy.name, weapon: targetingNow.weapon, actionType: targetingNow.actionType === 'bonusAction' ? 'bonusAction' : 'action', ...(targetingNow.bonusSpell ? { bonusSpell: targetingNow.bonusSpell } : {}), ...(targetingNow.bonusSpellDamageType ? { bonusSpellDamageType: targetingNow.bonusSpellDamageType } : {}), ...(targetingNow.isOffhand ? { isOffhand: true } : {}), ...(targetingNow.useInspiration ? { useInspiration: true } : {}), ...(targetingNow.unarmedMode ? { unarmedMode: targetingNow.unarmedMode } : {}) });
               } else {
                 tryCastOnTarget(enemy.id);
               }
+              e.preventDefault();
+              return;
+            }
+          }
+
+          // "A creature or an object" (Fire Bolt, Eldritch Blast, ...): a prop is a legal attack-roll
+          // target. Clicked anywhere on its footprint; range runs to the nearest cell of it.
+          if (targetingNow.kind === 'spell' && targetingNow.spell.combat?.targetsObjects && dungeon) {
+            for (const entity of dungeon.entities) {
+              if (!isTargetableObject(entity)) continue;
+              const w = entity.width ?? 1, h = entity.height ?? 1;
+              if (mx < entity.x * hdCellSz || mx > (entity.x + w) * hdCellSz || my < entity.y * hdCellSz || my > (entity.y + h) * hdCellSz) continue;
+              const nearestGx = Math.min(Math.max(playerPos.gx, entity.x), entity.x + w - 1);
+              const nearestGy = Math.min(Math.max(playerPos.gy, entity.y), entity.y + h - 1);
+              if (Math.max(Math.abs(nearestGx - playerPos.gx), Math.abs(nearestGy - playerPos.gy)) > maxRangeCells) continue;
+              tryCastOnTarget(entity.id);
               e.preventDefault();
               return;
             }
@@ -649,7 +675,7 @@ export default function Canvas({ player, characterId, character, connected, show
 
       if (playerPos) {
         const range = targetingNow.kind === 'weapon' ? targetingNow.weapon.range
-          : parseRangeFeet(targetingNow.spell.range);
+          : spellRangeFeet(targetingNow.spell, targetingNow.casterLevel);
         const extendedRange = targetingNow.kind === 'weapon' ? targetingNow.weapon.extendedRange : undefined;
         const maxRangeCells = extendedRange ? Math.floor(extendedRange / 5) : Math.floor(range / 5);
         for (const enemy of encounter ?? []) {
@@ -665,8 +691,14 @@ export default function Canvas({ player, characterId, character, connected, show
               if (attackBonus != null) {
                 const withDisadvantage = !!extendedRange &&
                   Math.max(Math.abs(epos.gx - playerPos.gx), Math.abs(epos.gy - playerPos.gy)) > Math.floor(range / 5);
-                const percent = hitChancePercent(attackBonus, enemy.ac, withDisadvantage);
-                setHoverHitChance({ percent, x: e.clientX, y: e.clientY });
+                // Cover from here to there (2024 PHB) — the same map read the server's roll uses, so the preview matches.
+                const others = [
+                  ...(encounter ?? []).filter(o => o.id !== enemy.id && !deadCreatureIds?.has(o.id)).map(o => tokenPositions[o.id]),
+                  ...connected.filter(n => n !== player).map(n => tokenPositions[n]),
+                ].filter((p): p is { gx: number; gy: number } => !!p);
+                const cover = dungeon?.cells ? coverOnMap(dungeon, playerPos, epos, others) : 'none';
+                const percent = cover === 'total' ? 0 : hitChancePercent(attackBonus, enemy.ac + COVER_BONUS[cover], withDisadvantage);
+                setHoverHitChance({ percent, ...(cover !== 'none' ? { cover } : {}), x: e.clientX, y: e.clientY });
               } else if (hoverHitChance) setHoverHitChance(null);
             }
             return;

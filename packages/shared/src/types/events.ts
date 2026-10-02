@@ -444,6 +444,8 @@ export interface ClientToServerEvents {
     // Present when bundling a one-shot self-buff smite spell (e.g. Divine Smite) into this
     // same attack — cast (bonus action) and attack (action) resolved together, one hit.
     bonusSpell?: Spell;
+    /** The damage type picked for the bundled spell's swing (True Strike: Radiant or the weapon's own). */
+    bonusSpellDamageType?: string;
     /** Origin feat Lucky — spend a Luck Point for Advantage on this roll. */
     useLuckPoint?: boolean;
     /** Spend Heroic Inspiration for Advantage on this roll. */
@@ -475,6 +477,8 @@ export interface ClientToServerEvents {
     chosenCommand?: string;
     /** Caster's pick when the spell declares skillOptions (Guidance's chosen skill). */
     chosenSkill?: string;
+    /** Caster's pick when the spell declares modeOptions (Mold Earth's terrain, Control Flames' extinguish). */
+    chosenMode?: string;
     /** Find Familiar's modal pick: its name, appearance, and form (a PACT_FAMILIAR_FORMS key for Pact of the Chain, else unset). Saved to Character.familiars. */
     chosenFamiliar?: StoredFamiliar;
     /** placesTrap spells only — the grid cell the caster targeted. */
@@ -511,6 +515,8 @@ export interface ClientToServerEvents {
   "combat:healerKit:use": (payload: { casterId: string; casterName: string; targetId: string }) => void;
   /** Player-initiated escape attempt against a recurringDamage hook's escapeSkillCheck (Ensnaring Strike/Entangle's Restrained) — spends the actor's action. */
   "combat:condition:escape": (payload: { targetId: string; name: Condition }) => void;
+  /** Stand up from Prone (2024: costs half Speed — the client spends that movement; the server ends the condition). */
+  "combat:stand": (payload: { targetId: string }) => void;
   /** Sets a token's height off the ground — dropping it 10+ft triggers fall damage (see applyElevationChange, runtime.ts), gated by any 'Falling'-named damageResistance hook (Feather Fall). */
   "combat:elevation:set": (payload: { targetId: string; elevationFt: number }) => void;
   /** Rolls investigatorId's Investigation against every illusionTag targetId carries (Disguise Self) — result comes back privately via combat:illusion:investigate:result, not broadcast. */

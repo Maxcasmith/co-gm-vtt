@@ -6,7 +6,19 @@
       "shape": "cube",
       "size": 5,
       "origin": "point"
-    }
+    },
+    "modeOptions": [
+      "Expand flame",
+      "Extinguish flames",
+      "Light and colour",
+      "Animate shapes"
+    ],
+    "modeEffects": {
+      "Extinguish flames": {
+        "extinguishes": true
+      }
+    },
+    "todo": "Only Extinguish acts on the map: it puts out nonmagical Burning on props and creatures in the 5 ft cube. Expanding the flame, light/colour changes and animated shapes are narrative; the three-active-effects limit isn't tracked."
   },
   "Druidcraft": {
     "resolution": "none",
@@ -15,7 +27,8 @@
       "shape": "cube",
       "size": 5,
       "origin": "point"
-    }
+    },
+    "narrative": true
   },
   "Elementalism": {
     "resolution": "none",
@@ -24,11 +37,12 @@
       "shape": "cube",
       "size": 5,
       "origin": "point"
-    }
+    },
+    "narrative": true
   },
   "Gust": {
     "resolution": "save",
-    "todo": "Only the creature-push option is modeled. The alternative options (blast a light unattended object 10ft, or a harmless sensory effect) aren't — no object-targeting or pure-narrative branch exists for this spell.",
+    "todo": "Only the creature-push option is modelled: the unattended-object blast (5 lb or less, 10 ft) and the harmless sensory effect are narrative.",
     "save": {
       "ability": "str",
       "halfOnSave": false
@@ -36,33 +50,40 @@
     "onHit": [
       {
         "type": "push",
-        "distance": 5
-      }
-    ]
-  },
-  "Magic Stone": {
-    "resolution": "attack",
-    "attackType": "ranged",
-    "todo": "Only the caster throwing the stone themselves is modeled — RAW's 'hand it to someone else, who attacks with your spellcasting modifier instead of their own' hand-off isn't, since this engine's attack-cast path assumes the caster is the one making the roll.",
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Bludgeoning",
-        "scaling": {
-          "mode": "ability-mod",
-          "base": "1d6",
-          "tiers": []
+        "distance": 5,
+        "appliesIf": {
+          "maxSize": "Medium"
         }
       }
     ]
   },
+  "Magic Stone": {
+    "resolution": "none",
+    "rangeFtOverride": 0,
+    "explorationCastable": true,
+    "todo": "The pebbles stay in the caster's inventory and use the caster's spellcasting ability when thrown; handing one to an ally so they attack with the caster's modifier isn't modelled. They fade at the next Long Rest rather than after a minute.",
+    "grantsWeapon": {
+      "name": "Magic Stone",
+      "quantity": 3,
+      "description": "A pebble imbued with magic. Throw it as a ranged spell attack (60 ft) for 1d6 + your spellcasting modifier bludgeoning damage; it is spent whether it hits or misses.",
+      "damage": "1d6",
+      "damageType": "Bludgeoning",
+      "range": 60,
+      "properties": [
+        "thrown"
+      ],
+      "addsModToDamage": true
+    }
+  },
   "Mending": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "narrative": true
   },
   "Message": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "narrative": true
   },
   "Mold Earth": {
     "resolution": "none",
@@ -71,11 +92,34 @@
       "shape": "cube",
       "size": 5,
       "origin": "point"
-    }
+    },
+    "modeOptions": [
+      "Move loose earth",
+      "Shapes and patterns",
+      "Difficult terrain",
+      "Normal terrain"
+    ],
+    "modeEffects": {
+      "Difficult terrain": {
+        "difficultTerrain": {
+          "multiplier": 2,
+          "durationRounds": 600
+        }
+      },
+      "Normal terrain": {
+        "clearsDifficultTerrain": true
+      }
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(120,90,50,0.45)"
+    },
+    "todo": "Only the terrain modes change the map (1 hour = 600 rounds in a fight; a 5 ft cube at the cast point). Moving loose earth and the shapes/patterns are narrative. Exploration casts are narrative too."
   },
   "Prestidigitation": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "narrative": true
   },
   "Primal Savagery": {
     "resolution": "attack",
@@ -88,13 +132,23 @@
           "mode": "cantrip",
           "base": "1d10",
           "tiers": [
-            { "atLevel": 5, "value": "2d10" },
-            { "atLevel": 11, "value": "3d10" },
-            { "atLevel": 17, "value": "4d10" }
+            {
+              "atLevel": 5,
+              "value": "2d10"
+            },
+            {
+              "atLevel": 11,
+              "value": "3d10"
+            },
+            {
+              "atLevel": 17,
+              "value": "4d10"
+            }
           ]
         }
       }
-    ]
+    ],
+    "rangeFtOverride": 5
   },
   "Shape Water": {
     "resolution": "none",
@@ -103,11 +157,12 @@
       "shape": "cube",
       "size": 5,
       "origin": "point"
-    }
+    },
+    "narrative": true
   },
   "Shillelagh": {
     "resolution": "none",
-    "todo": "Doesn't validate the equipped weapon is actually a Club/Quarterstaff, and doesn't offer the Force-or-weapon's-normal-type damage choice (always keeps the weapon's own type) — see WeaponAttackOverrideHook's own doc.",
+    "todo": "The spell lasts until the caster lets go of the weapon or casts it again; if the weapon is swapped mid-fight the hook is dropped the same moment. Only the main hand is considered 'held'.",
     "hooks": [
       {
         "type": "weaponAttackOverride",
@@ -115,23 +170,43 @@
           "mode": "cantrip",
           "base": "1d8",
           "tiers": [
-            { "atLevel": 5, "value": "1d10" },
-            { "atLevel": 11, "value": "1d12" },
-            { "atLevel": 17, "value": "2d6" }
+            {
+              "atLevel": 5,
+              "value": "1d10"
+            },
+            {
+              "atLevel": 11,
+              "value": "1d12"
+            },
+            {
+              "atLevel": 17,
+              "value": "2d6"
+            }
           ]
         },
-        "duration": { "until": "rounds", "rounds": 10 }
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        },
+        "damageTypeOptions": [
+          "Force",
+          "The weapon's own type"
+        ]
       }
+    ],
+    "requiresHeldWeapon": [
+      "Club",
+      "Quarterstaff"
     ]
   },
   "Thaumaturgy": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "narrative": true
   },
   "Thorn Whip": {
     "resolution": "attack",
     "attackType": "melee",
-    "todo": "The pull is unconditional on hit — RAW only allows it against a Large or smaller target, which isn't checked (EffectSpec.appliesIf only gates by creatureType, not size, and no Size field exists on Creature/EnemyStatBlock to check against).",
     "onHit": [
       {
         "type": "damage",
@@ -157,7 +232,10 @@
       },
       {
         "type": "pull",
-        "distance": 10
+        "distance": 10,
+        "appliesIf": {
+          "maxSize": "Large"
+        }
       }
     ]
   }

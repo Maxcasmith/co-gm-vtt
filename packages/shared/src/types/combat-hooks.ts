@@ -59,6 +59,8 @@ export interface AttackContext {
   targetIsPlayer: boolean;
   /** Display name of the weapon or spell driving the attack, for prompts and logs. */
   sourceName: string;
+  /** Whether this is a weapon attack roll or a spell attack roll — Frostbite's Disadvantage is for weapon attacks only. Unset = treat as weapon. */
+  attackKind?: "weapon" | "spell";
   d20: number;
   /** Mutable — total is re-derived as d20 + attackBonus. */
   attackBonus: number;

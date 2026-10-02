@@ -6,6 +6,7 @@ import { weaponFor } from '../runtime/ai.ts';
 import { findSpell } from '../../routes/spells.ts';
 import { consumableHealDice } from '../../socketHandlers/inventory.ts';
 import { getStateEngine } from '../../state.ts';
+import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
 import { averageDamage, distanceFt, hpOf, livingOpposing, maxHpOf, MELEE_REACH_FT, posOf } from '../ai/planEvaluator.ts';
 import { selfHpPct } from './conditionEvaluator.ts';
@@ -75,19 +76,17 @@ function adjacentThreat(character: Character, ctx: TacticalContext): number {
  * Fire-style hooks, long range, ranged-with-a-hostile-adjacent. ponytail: skips obscurement and
  * darkness (need the async vision/LOS checks); add if the AI keeps shooting into fog.
  */
-function attackMode(character: Character, target: Participant, ctx: TacticalContext, isRanged: boolean, normalRangeFt: number): RollMode {
+function attackMode(character: Character, target: Participant, ctx: TacticalContext, isRanged: boolean, normalRangeFt: number, attackKind: 'weapon' | 'spell'): RollMode {
   const engine = getStateEngine(ctx.cid);
   const self = posOf(ctx, ctx.actor);
   const there = posOf(ctx, target);
   const dist = self && there ? distanceFt(self, there) : 0;
   const hostileAdjacent = !!self && livingOpposing(ctx).some(p => { const q = posOf(ctx, p); return !!q && distanceFt(self, q) <= MELEE_REACH_FT; });
   return modeOf([
-    ...conditionModeSources(character, 'attack'), ...targetModeSources(target.creature ?? {}, target),
+    ...conditionModeSources(character, 'attack'), ...targetModeSources(target.creature ?? {}, target, self && there ? dist : undefined),
     dist > normalRangeFt && { label: 'Long range', sign: -1 },
     isRanged && hostileAdjacent && { label: 'Hostile within 5 ft', sign: -1 },
-    !!engine.getHooksOwnedBy(target.id, 'grantAdvantage')[0] && { label: 'target', sign: 1 },
-    !!engine.getHooksOwnedBy(ctx.actor.id, 'grantAdvantageSelf')[0] && { label: 'self', sign: 1 },
-    !!engine.getHooksOwnedBy(ctx.actor.id, 'grantDisadvantageSelf')[0] && { label: 'self', sign: -1 },
+    ...hookAttackModeSources(engine, ctx.actor.id, target.id, attackKind),
   ]);
 }
 
@@ -113,7 +112,7 @@ function weaponValue(character: Character, weapon: Weapon, addStat: boolean, tar
   const proficient = pact || weapon.properties?.some(p => effectiveWeaponProfs(character).includes(p as 'simple' | 'martial'));
   const toHit = statBonus + (proficient ? (character.proficiencyBonus ?? 2) : 0) + (weapon.attackBonus ?? 0)
     + (character.fightingStyle === 'Archery' && !isMelee ? 2 : 0);
-  const mode = attackMode(character, target, ctx, !isMelee, weapon.range);
+  const mode = attackMode(character, target, ctx, !isMelee, weapon.range, 'weapon');
   const avg = averageDamage(weapon.damage) + (addStat ? statBonus : 0);
   return damageValue(avg, hitChance(toHit, target.creature?.ac ?? FALLBACK_AC, mode), target, calcAC(character));
 }
@@ -129,7 +128,7 @@ function spellValue(character: Character, spell: Spell, target: Participant, ctx
   const combat = spell.combat!;
   let land = 1;
   if (combat.resolution === 'attack') {
-    const mode = attackMode(character, target, ctx, combat.attackType === 'ranged', Infinity);
+    const mode = attackMode(character, target, ctx, combat.attackType === 'ranged', Infinity, 'spell');
     land = hitChance(abilityMod + prof, target.creature?.ac ?? FALLBACK_AC, mode);
   } else if (combat.resolution === 'save' && combat.save) {
     const saveMod = statMod(target.creature?.stats[combat.save.ability] ?? 10);

@@ -4,11 +4,16 @@ import { logDebug } from '../../logger.ts';
 import { io, campaignRoom, fightOf, getStateEngine } from '../../state.ts';
 import { addCondition, removeCondition } from '../conditions/rollModeFor.ts';
 import type { SanctuaryWardHook } from '../stateEngine/hooks/SanctuaryWardHook.ts';
+import type { SpeedModifierHook } from '../stateEngine/hooks/SpeedModifierHook.ts';
 import type { ConditionImmunityHook } from '../stateEngine/hooks/ConditionImmunityHook.ts';
 import { breakConcentration } from './concentration.ts';
 import { canMove } from './movement.ts';
 import { rollSavingThrow, emitCombatRoll } from './rolls.ts';
 import { postChat } from '../../partyGroups.ts';
+import { restrictionsOf, effectiveSpeedFt, type TurnRestrictions } from '../conditions/restrictions.ts';
+import { emitResources } from './shared.ts';
+import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
+import { ensureBurningHook } from './burning.ts';
 
 /**
  * Resolves targetId to whoever holds its live conditions array — a creature or player mid-combat
@@ -74,6 +79,48 @@ export async function applyCondition(cid: string, targetId: string, name: Condit
   void postChat(cid, msg, [targetId]);
   // 5e: incapacitated ends concentration outright, no save.
   if (name === 'Incapacitated') await breakConcentration(cid, targetId);
+  await enforceActionLocks(cid, targetId);
+  if (name === 'Burning') ensureBurningHook(cid, targetId);
+}
+
+/**
+ * Whoever has Charmed `actorId` (the casters behind its Charmed hooks). 2024 PHB Charmed: it can't
+ * attack the charmer or target them with damaging abilities or magical effects, so attack and
+ * target selection both skip these ids.
+ */
+export function charmerIds(cid: string, actorId: string): string[] {
+  return getStateEngine(cid).getHooksOwnedBy(actorId, 'recurringDamage')
+    .filter((h): h is RecurringDamageHook => h instanceof RecurringDamageHook && h.tracks('Charmed'))
+    .map(h => h.casterId);
+}
+
+/** What the target's live conditions take from its turn (actions, reactions, speed) — see conditions/restrictions.ts. */
+export async function restrictionsFor(cid: string, targetId: string): Promise<TurnRestrictions> {
+  return restrictionsOf((await conditionsHolder(cid, targetId))?.conditions);
+}
+
+/** Speed after the target's conditions and speedModifier hooks (Ray of Frost, Longstrider, Sleep), from a base the caller knows. */
+export async function effectiveSpeedFor(cid: string, targetId: string, baseFt: number): Promise<number> {
+  const conditions = (await conditionsHolder(cid, targetId))?.conditions;
+  const mods = getStateEngine(cid).getHooksOwnedBy(targetId, 'speedModifier') as SpeedModifierHook[];
+  return effectiveSpeedFt(baseFt, conditions, mods);
+}
+
+/**
+ * Zeroes whatever action economy the target's conditions forbid, so every spend path
+ * (Participant.trySpend, reaction offers, opportunity attacks) refuses it without knowing about
+ * conditions. Run when a condition lands (the Sleep'd creature may already be mid-round) and
+ * after each turn's refill (runTurnStart), since a refill would otherwise hand the budget back.
+ * No-op for anyone not in a fight.
+ */
+export async function enforceActionLocks(cid: string, targetId: string): Promise<void> {
+  const participant = fightOf(cid, targetId)?.findParticipant(targetId);
+  if (!participant) return;
+  const r = await restrictionsFor(cid, targetId);
+  if (!r.noActions && !r.noReactions) return;
+  if (r.noActions) { participant.actionsRemaining = 0; participant.bonusActionsRemaining = 0; }
+  if (r.noReactions) participant.reactionsRemaining = 0;
+  emitResources(cid, participant);
 }
 
 export async function clearCondition(cid: string, targetId: string, name: ConditionName): Promise<void> {

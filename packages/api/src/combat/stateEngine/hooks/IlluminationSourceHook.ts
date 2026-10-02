@@ -2,20 +2,19 @@ import type { TurnContext } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 
 /**
- * Marks its owner as currently emitting light (Light's object, Starry Wisp's Dim Light) — pure
+ * Marks its owner as currently shedding light (Light, Dancing Lights, Starry Wisp) — pure
  * bookkeeping like IllusionTagHook, nothing reads `apply()`. Found via
- * engine.getHooksByKind('illuminationSource') by recomputeIllumination (combat/runtime/environment.ts),
- * which takes the max of every active source's `level` against the dungeon's authored
- * baseIllumination — there's no per-cell light-propagation model, only that one global knob, so
- * a lit source brightens the whole dungeon rather than a local radius around its bearer.
+ * engine.getHooksByKind('illuminationSource') by recomputeLightSources (combat/runtime/environment.ts),
+ * which writes each owner's `radiusFt` into the dungeon's per-token `lightSources` — the same
+ * hard-cutoff, wall-blocked radius an equipped torch gets, so the light follows its bearer.
  */
 export class IlluminationSourceHook extends Hook<'beforeTurn'> {
   readonly stage = 'beforeTurn' as const;
-  readonly level: number;
+  readonly radiusFt: number;
 
-  constructor(props: HookProps & { level: number }) {
+  constructor(props: HookProps & { radiusFt: number }) {
     super(props);
-    this.level = props.level;
+    this.radiusFt = props.radiusFt;
   }
 
   matches(ctx: TurnContext): boolean {

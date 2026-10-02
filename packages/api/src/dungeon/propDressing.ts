@@ -1,5 +1,5 @@
-import type { CampaignGenre, DungeonRoom, PropCategory, PropCatalogueEntry, PropCategoryMap, PropSpec, PropZone, RoomProp } from 'shared';
-import { PROP_CATEGORIES, PROP_ZONES, WALL_MOUNTED_CATEGORIES, propSizeXY, slugifyTheme } from 'shared';
+import type { CampaignGenre, DungeonRoom, PropCategory, PropCatalogueEntry, PropCategoryMap, PropHeight, PropSpec, PropZone, RoomProp } from 'shared';
+import { PROP_CATEGORIES, PROP_HEIGHTS, PROP_ZONES, WALL_MOUNTED_CATEGORIES, propSizeXY, slugifyTheme } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import type { ManifestRoom } from './manifest.ts';
 import { buildPropNounBlock } from './propCatalogue.ts';
@@ -61,12 +61,17 @@ function normalizeAxis(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.max(1, Math.min(6, Math.round(v))) : 1;
 }
 
+/** The model's coverHeight if it is one of the four words; otherwise undefined, and the name-based guess (propCoverHeight) stands in. */
+function normalizeHeight(v: unknown): PropHeight | undefined {
+  return typeof v === 'string' && (PROP_HEIGHTS as readonly string[]).includes(v.trim().toLowerCase()) ? v.trim().toLowerCase() as PropHeight : undefined;
+}
+
 function normalizeSize(v: unknown): [number, number] {
   return Array.isArray(v) ? [normalizeAxis(v[0]), normalizeAxis(v[1])] : [1, 1];
 }
 
 interface RawPropPlan {
-  props?: { prop?: unknown; category?: unknown; description?: unknown; sizeXY?: unknown }[];
+  props?: { prop?: unknown; category?: unknown; description?: unknown; sizeXY?: unknown; coverHeight?: unknown }[];
   rooms?: { name?: unknown; props?: { prop?: unknown; count?: unknown; zone?: unknown }[] }[];
 }
 
@@ -89,11 +94,14 @@ export function parsePropPlan(raw: RawPropPlan, catalogue: PropCategoryMap): Pro
     const category = normalizeCategory(p.category);
     const existing: PropCatalogueEntry | undefined = catalogue[category]?.[noun];
     seen.add(noun);
+    // Recorded height wins like recorded size: one sprite, one answer to "can I hide behind it".
+    const coverHeight = existing?.coverHeight ?? normalizeHeight(p.coverHeight);
     props.push({
       noun,
       category,
       description: typeof p.description === 'string' && p.description.trim() ? p.description.trim() : noun.replace(/-/g, ' '),
       sizeXY: (existing && propSizeXY(existing)) ?? normalizeSize(p.sizeXY),
+      ...(coverHeight ? { coverHeight } : {}),
     });
   }
 
@@ -177,7 +185,8 @@ export async function generatePropDressing(
     "prop": "string — kebab-case name for ONE type of object, e.g. diner-booth, wooden-crate, helm-console. Declare each type ONCE here no matter how many rooms use it or how many copies exist.",
     "category": "one of: ${FLOOR_PROP_CATEGORIES.join('|')}",
     "description": "string — vivid visual description of this object seen FROM DIRECTLY ABOVE (its top surface, materials, colour, wear), isolated with no background or scenery. This feeds an image generator.",
-    "sizeXY": "[x, y] — footprint in GRID CELLS, one cell being 5 feet. x is across, y is down, measured with the object's LONG AXIS VERTICAL. Scale against a person, who stands in exactly one cell: something one person sits on is [1,1], a table four people sit round is [1,2], a bed [1,2], anything the size of a cart or a car [2,4]. Never bigger than [6,6]."
+    "sizeXY": "[x, y] — footprint in GRID CELLS, one cell being 5 feet. x is across, y is down, measured with the object's LONG AXIS VERTICAL. Scale against a person, who stands in exactly one cell: something one person sits on is [1,1], a table four people sit round is [1,2], a bed [1,2], anything the size of a cart or a car [2,4]. Never bigger than [6,6].",
+    "coverHeight": "one of: ${PROP_HEIGHTS.join('|')} — how much of a standing person the object hides when they are behind it, as combat cover. 'flat' = lies on the floor and hides nothing (a rug, a puddle, rubble, a floor sigil). 'low' = about waist high (a crate, table, barrel, bench, counter, bed). 'tall' = stands over a person (a statue, pillar, wardrobe, machine, vehicle, big tree). 'wall' = a barrier with gaps (shelving unit, railing, fence, barricade)."
   }],
   "rooms": [{
     "name": "string — must be the EXACT name of one of the rooms listed below",

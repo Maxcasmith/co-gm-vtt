@@ -14,21 +14,35 @@
   },
   "True Strike": {
     "resolution": "none",
-    "todo": "Uses the caster's normal Strength/Dexterity weapon-attack math (bundled onto the weapon-hit pathway, same as Booming Blade) instead of swapping in their spellcasting ability modifier for the attack and damage rolls, per RAW — no mechanism exists to override which ability score a weapon attack uses. The scaling Radiant bonus (1d6/2d6/3d6 at 5/11/17) is accurate; it's 1d6 too high below level 5 for the same rollDice floor-to-1 reason as Booming Blade. The 'Radiant or the weapon's normal type' choice on the base damage isn't offered — only the bonus die is Radiant, the base weapon damage keeps its own type.",
+    "todo": "The swing is the main-hand weapon; it isn't checked for being one you're proficient with, and (like Booming Blade) only a bundled swing, not an Extra Attack replacement, is modelled.",
     "onHit": [
       {
         "type": "damage",
         "damageType": "Radiant",
         "scaling": {
           "mode": "cantrip",
-          "base": "1d1",
+          "base": "",
           "tiers": [
-            { "atLevel": 5, "value": "1d6" },
-            { "atLevel": 11, "value": "2d6" },
-            { "atLevel": 17, "value": "3d6" }
+            {
+              "atLevel": 5,
+              "value": "1d6"
+            },
+            {
+              "atLevel": 11,
+              "value": "2d6"
+            },
+            {
+              "atLevel": 17,
+              "value": "3d6"
+            }
           ]
         }
       }
+    ],
+    "weaponUsesCastingAbility": true,
+    "weaponDamageTypeOptions": [
+      "Radiant",
+      "The weapon's own type"
     ]
   }
 }

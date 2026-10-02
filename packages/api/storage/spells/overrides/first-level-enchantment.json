@@ -162,6 +162,7 @@
   },
   "Sleep": {
     "resolution": "save",
+    "excludesAllies": true,
     "todo": "Escalation to Unconscious on a second failed save is unimplemented — this only applies the first stage (Incapacitated, 2-round safety cap standing in for 'until the end of its next turn, then re-save'). Ending early if the target takes damage, someone spending an action to wake it, and the innate immunity for creatures that don't sleep/are immune to Exhaustion are also unimplemented.",
     "area": {
       "shape": "sphere",
@@ -177,7 +178,8 @@
         "type": "recurringDamage",
         "conditionName": "Incapacitated",
         "duration": { "until": "rounds", "rounds": 2 }
-      }
+      },
+      { "type": "speedModifier", "multiplier": 0, "duration": { "until": "rounds", "rounds": 2 } }
     ]
   },
   "Tasha's Hideous Laughter": {

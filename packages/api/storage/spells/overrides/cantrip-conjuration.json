@@ -1,7 +1,6 @@
 {
   "Create Bonfire": {
     "resolution": "save",
-    "todo": "The bonfire is a one-shot save on cast only (whoever's standing there right now) — RAW's persistent hazard that re-triggers the save when a creature moves into it or ends its turn there isn't modeled (no damaging-terrain-hazard system exists yet, only movement-cost hazardCells and the owner-scoped MovementDamageHook). Concentration is tracked (so it still ends on the caster losing focus) but the bonfire itself does nothing after the initial cast.",
     "save": {
       "ability": "dex",
       "halfOnSave": false
@@ -11,38 +10,6 @@
       "size": 5,
       "origin": "point"
     },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Fire",
-        "scaling": { "mode": "cantrip", "base": "1d8", "tiers": [] }
-      }
-    ]
-  },
-  "Infestation": {
-    "resolution": "save",
-    "todo": "The 'moves 5ft in a random d4-rolled direction on a failed save' clause isn't modeled — push/pull effects only move a target toward/away from the caster, there's no random-direction forced-movement primitive. Damage lands correctly; the shove doesn't happen.",
-    "save": {
-      "ability": "con",
-      "halfOnSave": false
-    },
-    "onHit": [
-      {
-        "type": "damage",
-        "damageType": "Poison",
-        "scaling": { "mode": "cantrip", "base": "1d6", "tiers": [] }
-      }
-    ]
-  },
-  "Mage Hand": {
-    "resolution": "none",
-    "explorationCastable": true
-  },
-  "Produce Flame": {
-    "resolution": "attack",
-    "attackType": "ranged",
-    "actionCostOverride": "action",
-    "todo": "2024 PHB split this into a Bonus Action to conjure the flame (which then sheds Bright/Dim Light for the 10-minute duration) and a separate Action any time later to hurl it as this ranged spell attack. Only the attack half is modeled — actionCostOverride corrects the attack's cost to a full Action, but the flame can't be conjured (or shed light) without also immediately attacking with it, and there's no standalone light-source step like Light/Starry Wisp got.",
     "onHit": [
       {
         "type": "damage",
@@ -66,7 +33,102 @@
           ]
         }
       }
+    ],
+    "damagingHazard": {
+      "durationRounds": 10,
+      "ignites": true
+    },
+    "hazardVisual": {
+      "style": "smudge",
+      "color": "rgba(255,110,20,0.6)"
+    }
+  },
+  "Infestation": {
+    "resolution": "save",
+    "save": {
+      "ability": "con",
+      "halfOnSave": false
+    },
+    "onHit": [
+      {
+        "type": "damage",
+        "damageType": "Poison",
+        "scaling": {
+          "mode": "cantrip",
+          "base": "1d6",
+          "tiers": [
+            {
+              "atLevel": 5,
+              "value": "2d6"
+            },
+            {
+              "atLevel": 11,
+              "value": "3d6"
+            },
+            {
+              "atLevel": 17,
+              "value": "4d6"
+            }
+          ]
+        }
+      },
+      {
+        "type": "push",
+        "distance": 5,
+        "randomDirection": true
+      }
     ]
+  },
+  "Mage Hand": {
+    "resolution": "none",
+    "explorationCastable": true,
+    "narrative": true
+  },
+  "Produce Flame": {
+    "resolution": "none",
+    "rangeFtOverride": 0,
+    "explorationCastable": true,
+    "todo": "The flame is a thrown weapon in your inventory that sheds 20 ft of light for 10 minutes; the light stops at 10 minutes but the weapon stays until your next Long Rest. Hurling it at an object (rather than a creature) isn't modelled — weapon attacks only target creatures.",
+    "hooks": [
+      {
+        "type": "illuminationSource",
+        "illuminationRadiusFt": 20,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 600
+        }
+      }
+    ],
+    "grantsWeapon": {
+      "name": "Conjured Flame",
+      "quantity": 1,
+      "description": "A flickering flame in your hand. Hurl it as a ranged spell attack (60 ft) for fire damage. It ignites nothing while you hold it.",
+      "damage": "1d8",
+      "damageType": "Fire",
+      "range": 60,
+      "properties": [
+        "thrown"
+      ],
+      "reusable": true,
+      "damageScaling": {
+        "mode": "cantrip",
+        "base": "1d8",
+        "tiers": [
+          {
+            "atLevel": 5,
+            "value": "2d8"
+          },
+          {
+            "atLevel": 11,
+            "value": "3d8"
+          },
+          {
+            "atLevel": 17,
+            "value": "4d8"
+          }
+        ]
+      }
+    }
   },
   "Sword Burst": {
     "resolution": "save",
@@ -83,7 +145,24 @@
       {
         "type": "damage",
         "damageType": "Force",
-        "scaling": { "mode": "cantrip", "base": "1d6", "tiers": [] }
+        "scaling": {
+          "mode": "cantrip",
+          "base": "1d6",
+          "tiers": [
+            {
+              "atLevel": 5,
+              "value": "2d6"
+            },
+            {
+              "atLevel": 11,
+              "value": "3d6"
+            },
+            {
+              "atLevel": 17,
+              "value": "4d6"
+            }
+          ]
+        }
       }
     ]
   }

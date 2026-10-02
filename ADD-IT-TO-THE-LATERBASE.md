@@ -1289,3 +1289,52 @@ Other modules go through the public interface, never internals.
 
 **Progress log:**
 - 2026-10-02 — entry created.
+
+
+---
+
+### Divine Smite (and any bundled smite) spends no spell slot
+
+**What we accepted:** a spell bundled into a weapon swing (`combat:attack` with `bonusSpell`) resolves at its own level and never calls
+`trySpendSpellCast`, so Divine Smite costs the Bonus Action but no slot. Booming Blade and Green-Flame Blade are cantrips, so they're
+unaffected. It was already a `ponytail` note in the code; written down here so it isn't lost.
+
+**Why deferred:** found while unifying the bundled-spell path (2026-10-02). Charging the slot needs an upcast picker on that path (the
+client sends no `slotLevel`) and would change live Paladin play, so it wasn't slipped into the cantrip work.
+
+**Trigger to revisit:** the next Paladin pass, or the first complaint that smites are free.
+
+**Progress log:**
+- 2026-10-02 — entry created.
+
+---
+
+### Cover and object targeting are first versions
+
+**What we accepted:** (1) the AI's target scoring (`combat/tactics/scorer.ts`) doesn't consider cover, so a creature may pick a target
+that's hard to hit; (2) cover isn't applied to bundled-smite saves, splash AoE saves or trap saves; (3) cover has no client preview;
+(4) objects are targetable by spell attacks only (no weapon attacks, no saves), material is guessed from the prop's name and size from
+its footprint, and burning props only tick inside a fight; (5) a burning prop doesn't spread fire or shed light.
+
+**Why deferred:** Max's call (2026-10-02) to build cover and Burning inline with the cantrip audit; these are the corners left for later.
+
+**Trigger to revisit:** AI that keeps shooting at covered targets, a spell or weapon that needs to hit props, or fire spreading becoming
+a design want.
+
+**Progress log:**
+- 2026-10-02 — entry created.
+
+---
+
+### Frostbite's disadvantage is spent by any attack roll its target makes
+
+**What we accepted:** the hook behind "disadvantage on the next weapon attack roll" is consumed on the target's next `beforeAttackRoll`,
+including a spell attack, although it only applies to weapon attacks.
+
+**Why deferred:** `AttackContext` doesn't say whether a roll is a weapon or spell attack, and enemy casters barely exist yet.
+
+**Trigger to revisit:** enemy casters making spell attack rolls.
+
+**Progress log:**
+- 2026-10-02 — entry created.
+- 2026-10-02 — resolved: `AttackContext.attackKind` now says weapon vs spell, and Frostbite's hook (`weaponAttacksOnly`) is neither used nor spent by a spell attack roll. Kept as a record.

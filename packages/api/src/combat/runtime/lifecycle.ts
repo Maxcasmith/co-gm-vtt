@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { characterClasses, hasOriginFeat, trackOf, characterDamageResistances } from 'shared';
+import { characterClasses, hasOriginFeat, trackOf, characterDamageResistances, speedFt } from 'shared';
 import { endBrokenGrapples } from './grapple.ts';
 import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
@@ -21,9 +21,13 @@ import { applyEffects } from '../../effects.ts';
 import { endSession } from '../../session.ts';
 import { findOpenAdjacent } from '../ai/executor.ts';
 import { runEnemyAI, runPlayerTactics } from './ai.ts';
+import { enforceActionLocks, restrictionsFor, effectiveSpeedFor } from './statusEffects.ts';
 import { applyDamageToCreature } from './damage.ts';
 import { markPlayerDead, runDeathSave } from './deathSaves.ts';
-import { recomputeIllumination } from './environment.ts';
+import { recomputeLightSources } from './environment.ts';
+import { tickBurningObjects } from './objects.ts';
+import { autoStandUp } from './prone.ts';
+import { triggerHazardsAtTurnEnd } from './hazards.ts';
 import { delay, emitResources } from './shared.ts';
 import { getPartyGroups, postChat } from '../../partyGroups.ts';
 
@@ -40,23 +44,28 @@ async function runTurnStart(cid: string, encounter: Encounter): Promise<void> {
   void resolveFightChains(cid);
   actor.refillResources();
   emitResources(cid, actor);
+  // Incapacitated-family conditions take the refilled budget straight back (Sleep, Hold Person).
+  await enforceActionLocks(cid, actor.id);
   // A grappler knocked out, Incapacitated or separated since the last turn has let go.
   await endBrokenGrapples(cid, encounter);
   if (actor.isPlayer) {
     const char = await getCharacter(cid, actor.id);
+    // An AI-run party member stands up by itself (a human chooses, with the Stand up button).
+    if (char?.aiControlled && !connected.has(actor.name)) await autoStandUp(cid, actor, speedFt(char));
     if (char) {
       // Every class they have levels in, at that class's own level (a Fighter 4 / Rogue 1 rolls 1d6 Sneak Attack).
       for (const c of characterClasses(char)) registerPassiveClassHooks(getStateEngine(cid), actor.id, c.class, c.level);
       if (char.fightingStyle) registerPassiveFightingStyleHooks(getStateEngine(cid), actor.id, char.fightingStyle);
     }
   }
+  if (!actor.isPlayer && actor.creature) await autoStandUp(cid, actor, actor.creature.speed);
   await getStateEngine(cid).trigger('beforeTurn', {
     participantId: actor.id,
     participantName: actor.name,
     isPlayer: actor.isPlayer,
     round: encounter.currentRound?.number ?? 1,
   });
-  recomputeIllumination(cid, fightDungeon(cid, encounter));
+  await recomputeLightSources(cid, fightDungeon(cid, encounter));
 }
 
 /**
@@ -128,6 +137,9 @@ export function emitTurn(cid: string, encounter: Encounter) {
     setTimeout(() => void runDeathSave(cid, actor), 800);
   } else {
     void (async () => {
+      // Nothing left to do on this turn (Sleep'd, paralysed, ...): pass it rather than wait on a client that can't act.
+      const r = await restrictionsFor(cid, actor.id);
+      if (r.noActions && await effectiveSpeedFor(cid, actor.id, 30) === 0) { setTimeout(() => advanceTurn(cid, encounter), 800); return; }
       const char = await getCharacter(cid, actor.id);
       if (char?.aiControlled && !connected.has(actor.name)) setTimeout(() => void runPlayerTactics(cid, actor), 800);
     })();
@@ -326,6 +338,9 @@ export function advanceTurn(cid: string, encounter: Encounter) {
         // Hook chains are awaited, so combat may have ended (or been merged away) while suspended —
         // same re-guard the delay()-based paths in runEnemyAI already use.
         if (encounter.ended) return;
+        // Ending a turn on damaging ground (Create Bonfire) means a save against it.
+        await triggerHazardsAtTurnEnd(cid, outgoing);
+        if (encounter.ended) return;
       }
 
       // If afterTurn killed the outgoing actor (a DoT ticking on their own turn), applyDamageTo*
@@ -344,6 +359,7 @@ export function advanceTurn(cid: string, encounter: Encounter) {
         await engine.trigger('beforeRound', { round: encounter.currentRound?.number ?? round + 1 }, scope);
         if (encounter.ended) return;
         pruneExpiredHazardCells(cid, encounter, encounter.currentRound?.number ?? round + 1);
+        await tickBurningObjects(cid, fightDungeon(cid, encounter), encounter.players[0]?.id ?? '');
       }
 
       // beforeTurn hooks can damage the incoming actor (a lingering acid/poison effect ticking at

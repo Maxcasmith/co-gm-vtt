@@ -23,15 +23,19 @@ export class GrantAdvantageHook extends Hook<'beforeAttackRoll'> {
   private readonly consumeOnUse: boolean;
   private readonly self: boolean;
   private readonly speedBonusOnUseFt: number | undefined;
+  /** Only a weapon attack roll uses (and spends) this — Frostbite. */
+  private readonly weaponOnly: boolean;
 
-  constructor(props: HookProps & { consumeOnUse?: boolean | undefined; self?: boolean | undefined; speedBonusOnUseFt?: number | undefined }) {
+  constructor(props: HookProps & { consumeOnUse?: boolean | undefined; self?: boolean | undefined; speedBonusOnUseFt?: number | undefined; weaponOnly?: boolean | undefined }) {
     super(props);
     this.consumeOnUse = props.consumeOnUse ?? false;
     this.self = props.self ?? false;
     this.speedBonusOnUseFt = props.speedBonusOnUseFt;
+    this.weaponOnly = props.weaponOnly ?? false;
   }
 
   matches(ctx: AttackContext): boolean {
+    if (this.weaponOnly && ctx.attackKind === 'spell') return false;
     return this.self ? ctx.attackerId === this.ownerId : ctx.targetId === this.ownerId;
   }
 

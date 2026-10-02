@@ -78,6 +78,23 @@ function main() {
   if (odd?.sizeXY[0] !== 6 || odd?.sizeXY[1] !== 1) throw new Error('dimensions must be clamped to a sane range');
   if (junk.byRoom.get('Room')?.[0]?.zone !== 'floor') throw new Error('an unknown zone must fall back to floor');
 
+  // Cover height: the model's word is kept when valid, junk is dropped (the name guess stands in later),
+  // and a recorded height wins over a re-declared one, same as the recorded size does.
+  const heights = parsePropPlan({
+    props: [
+      { prop: 'stone-statue', category: 'decor', description: 'a statue', sizeXY: [1, 1], coverHeight: 'TALL' },
+      { prop: 'wool-rug', category: 'decor', description: 'a rug', sizeXY: [2, 3], coverHeight: 'flat' },
+      { prop: 'mystery', category: 'decor', description: 'a thing', sizeXY: [1, 1], coverHeight: 'enormous' },
+      { prop: 'tall-boiler', category: 'machinery', description: 'a boiler', sizeXY: [1, 1], coverHeight: 'flat' },
+    ],
+    rooms: [],
+  }, { ...catalogue, machinery: { 'tall-boiler': { path: 'props/modern/horror/tall-boiler', sizeXY: [1, 1], coverHeight: 'tall' } } });
+  const byNoun = Object.fromEntries(heights.props.map(p => [p.noun, p.coverHeight]));
+  if (byNoun['stone-statue'] !== 'tall') throw new Error('a valid coverHeight (any case) must be kept');
+  if (byNoun['wool-rug'] !== 'flat') throw new Error('flat is a real height, not "missing"');
+  if (byNoun['mystery'] !== undefined) throw new Error('an invalid coverHeight must be dropped, not invented');
+  if (byNoun['tall-boiler'] !== 'tall') throw new Error('a recorded coverHeight must win over a re-declared one');
+
   console.log('propCatalogue selfcheck passed');
 }
 

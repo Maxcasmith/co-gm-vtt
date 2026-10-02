@@ -662,3 +662,54 @@ make them) still stream and wait.
 - **The DM's per-turn context** adds the group's region, its faction and the settlement it's in
   (`regionContext`); Known places are scoped to the region + 8 hexes (`nearbyPlaceSlugs`).
 
+
+
+### Cantrip engine audit — what is deliberately simple (2026-10-02)
+
+Evocation cantrips were audited and wired; these are the intentional edges, not bugs:
+
+- **Conditions are enforced by one table** (`combat/conditions/restrictions.ts`), 2024 PHB: Incapacitated/Stunned take actions and
+  reactions; Paralyzed/Petrified/Unconscious add Speed 0; Stunned alone does not stop movement. Sleep adds Speed 0 itself.
+- **Light follows its bearer** (Light, Dancing Lights, Starry Wisp) as a hard-edged radius like a torch — no bright/dim bands, not
+  placed on an unattended object, casting it again doesn't end the earlier cast.
+- **Cover** reads walls, shut doors and creatures from the live map; a creature gives Half at most; a shut portcullis counts as a
+  creature-grade (Half) obstacle. Props cover by footprint and `coverHeight` (flat none, low Half, tall/wall up to Three-Quarters, never Total). The prop-dressing call authors the height with the footprint and the catalogue records it; props without one (older catalogue entries, hand-placed) are guessed from the name by `propCoverHeight`, defaulting to low. A destroyed or burned-away prop stops covering. The AI's target scoring ignores cover (it still
+  can't attack through Total, and its rolls use the raised AC).
+- **Objects** (props) are hit by spell attacks only: AC by material, HP by size, material guessed from the prop's name, no cover.
+  They burn for 1d4 per fight round and don't tick in exploration (narrative there).
+- **"Creatures of your choice"** is modelled as "hostile creatures only" — there is no per-creature picker.
+- **Booming Blade / Green-Flame Blade** swing the main-hand weapon; no Extra Attack replacement and no choice of another weapon.
+
+### Necromancy cantrip audit — what is deliberately simple (2026-10-02)
+
+- **Prone** costs a creature half its Speed to leave and is left automatically at the start of its own turn (creatures, AI-run
+  party members); a human player chooses with the Stand up button. The Athlete feat's 5 ft stand-up isn't modelled.
+- **Chill Touch's healing block** ends after 2 rounds (the project's "until the end of its next turn" cap), and a downed player
+  can still make death saves (those aren't regaining Hit Points).
+- **Spare the Dying** works on dying player characters only: monsters die at 0 HP in this engine, so there is nothing to stabilize.
+
+### Transmutation cantrip audit — what is deliberately simple (2026-10-02)
+
+- **Narrative cantrips** — Druidcraft, Elementalism, Message, Mending, Prestidigitation, Shape Water, Thaumaturgy — have no map
+  effect: they cast (out of combat for free, in a fight for an action) and announce themselves, and the table / AI GM does the rest.
+  Their small mechanical riders (Thaumaturgy's Booming Voice Advantage on Intimidation, Shape Water's ice) are not tracked.
+- **Mold Earth / Control Flames** act on the map only through their terrain and extinguish modes; the "up to two/three
+  non-instantaneous effects active" limits aren't tracked, and Control Flames' Expand is narrative.
+- **Magic Stone** pebbles are weapons in the caster's own inventory, fade at the next Long Rest rather than after a minute, and
+  can't be handed to an ally to throw with the caster's modifier.
+- **Shillelagh** counts only the main hand as "holding" the weapon, and doesn't apply to opportunity attacks.
+
+### Conjuration, enchantment, divination and illusion cantrips — what is deliberately simple (2026-10-02)
+
+- **Create Bonfire** is one 5 ft cell of damaging ground for 10 rounds (1 minute); a prop in it catches fire at the cast, but the
+  bonfire does not spread, shed light, or burn props that are dragged in later.
+- **Infestation / Create Bonfire / Sword Burst** had their damage fixed at level 1 dice before this audit; they now scale at
+  levels 5, 11 and 17 like every other damage cantrip.
+- **Friends**: the target learning it was charmed is a log line; "you're fighting it" means any creature hostile to you in a fight.
+  Out of a fight the spell is narrative (the table decides).
+- **Charmed** is enforced for targeting (a charmed creature has no plan or attack against its charmer); the charmer's Advantage on
+  social checks is narrative.
+- **Dancing Lights** is one glow that follows the caster; **Produce Flame** keeps the flame as a weapon until the next Long Rest and
+  can't be hurled at an object; **Minor Illusion** has no sound-only option and lasts until recast.
+- **True Strike** doesn't check that the swinging weapon is one you're proficient with.
+- **Mage Hand, Message, Mending, Prestidigitation, Druidcraft, Elementalism, Shape Water, Thaumaturgy, Encode Thoughts** are narrative.

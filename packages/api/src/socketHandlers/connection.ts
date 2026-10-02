@@ -1,4 +1,5 @@
-import { characterLightRangeFt, trackOf } from 'shared';
+import { trackOf } from 'shared';
+import { computeLightSources } from '../combat/runtime/environment.ts';
 import { readNotes, readQuests, VISIBLE_QUEST_STATUSES, readManifest, listCharacters, loadDungeons, loadEncounters, getCharacter } from '../storage.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
 import { io, campaignRoom, DEBUG_LOG_ROOM, connected, playerSocketIds, playerCharIds, campaignPlayers, activeSessions, dungeonsIn, dungeonOf, registerDungeon, fightOf, fightsIn, registerFight, isDungeonGeneratingFor, isFightGenerating } from '../state.ts';
@@ -73,14 +74,8 @@ export function registerJoin(ctx: JoinContext): void {
     const dungeon = dungeonOf(campaignId, player);
     if (dungeon) {
       // Rebuild lightSources from scratch on (re)connect — the in-memory dungeon may be freshly
-      // loaded from disk (server restart) with no idea who's currently holding a lit torch.
-      const chars = await listCharacters(campaignId);
-      const lightSources: Record<string, number> = {};
-      for (const c of chars) {
-        const range = characterLightRangeFt(c);
-        if (range > 0) lightSources[c.name] = range;
-      }
-      dungeon.lightSources = lightSources;
+      // loaded from disk (server restart) with no idea who's holding a lit torch or glowing from a spell.
+      dungeon.lightSources = await computeLightSources(campaignId);
       broadcastDungeon(campaignId, dungeon, socket);
       Object.entries(dungeon.positions ?? {}).forEach(([tokenId, pos]) => socket.emit('token:moved', { tokenId, ...pos }));
     }

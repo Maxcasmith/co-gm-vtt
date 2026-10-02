@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
-import type { Dungeon, EnemyStatBlock, Player, TurnOrderEntry } from 'shared';
-import { parseRangeFeet, spellTargetCount } from 'shared';
+import type { CoverDegree, Dungeon, EnemyStatBlock, Player, TurnOrderEntry } from 'shared';
+import { COVER_LABEL, spellRangeFeet, spellTargetCount } from 'shared';
 import type { TargetingStartPayload } from '../events.ts';
 import { getTextureLoadVersion } from '../dungeonThemes.ts';
 import { CELL, TOKEN_R, DUNGEON_ENTITY_R, FLOAT_DUR, DUNGEON_BG, FOG_OF_WAR_COLOR, DOOR_AWARENESS_RADIUS, DOOR_BUTTON_R } from './constants.ts';
@@ -94,6 +94,8 @@ export interface DrawSceneParams {
   hoveredTokenKey: string | null;
   tokenPositions?: Record<string, { gx: number; gy: number }>;
   player: Player;
+  /** The viewer's character id — what an illusion's `seenBy` lists. */
+  characterId: string;
   movementRemaining: number;
   targeting: TargetingStartPayload | null;
   connected: Player[];
@@ -112,7 +114,7 @@ export interface DrawSceneParams {
   senses: SenseCells | null;
   elevations: Record<string, number>;
   visibleCells: Set<string> | null;
-  hoverHitChance: { percent: number; x: number; y: number } | null;
+  hoverHitChance: { percent: number; cover?: CoverDegree | undefined; x: number; y: number } | null;
   multiTargetCursor: { x: number; y: number } | null;
   multiTargetsPicked: number;
   floorVariantRef: RefObject<{ dungeonId: string | null; picks: Map<string, number> }>;
@@ -159,7 +161,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
   }
   const __meta: Record<string, number | string> = {};
   const {
-    showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, player, movementRemaining,
+    showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, player, characterId, movementRemaining,
     targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, deadCreatureIds,
     companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
     hoverHitChance, multiTargetCursor, multiTargetsPicked,
@@ -288,12 +290,26 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
               ctx.rotate((rotation * Math.PI) / 180);
               ctx.drawImage(propImg, sx, sy, sw, sh, -fit.w / 2, -fit.h / 2, fit.w, fit.h);
               ctx.restore();
+              // On fire (Fire Bolt on a flammable prop): a flickering orange glow over its footprint.
+              if (entity.burning) {
+                const gx = (entity.x + w / 2) * cellSz + panX, gy = (entity.y + h / 2) * cellSz + panY;
+                const glowR = Math.max(w, h) * cellSz * 0.7;
+                const glow = ctx.createRadialGradient(gx, gy, 0, gx, gy, glowR);
+                glow.addColorStop(0, 'rgba(255,170,40,0.65)');
+                glow.addColorStop(1, 'rgba(255,90,0,0)');
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.fillStyle = glow;
+                ctx.fillRect(gx - glowR, gy - glowR, glowR * 2, glowR * 2);
+                ctx.restore();
+              }
               continue;
             }
           }
           ctx.beginPath();
           ctx.arc(ex, ey, entityR, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(212,172,13,0.8)';
+          // An illusion you've seen through is faint to you (Minor Illusion).
+          ctx.fillStyle = entity.illusion?.seenBy.includes(characterId) ? 'rgba(212,172,13,0.25)' : 'rgba(212,172,13,0.8)';
           ctx.fill();
           ctx.strokeStyle = 'rgba(255,255,255,0.5)';
           ctx.lineWidth = 1;
@@ -388,7 +404,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         if (targeting && playerPos && !spellArea) {
           const range = targeting.kind === 'weapon' ? targeting.weapon.range
             : targeting.kind === 'ability' ? 60
-            : parseRangeFeet(targeting.spell.range);
+            : spellRangeFeet(targeting.spell, targeting.casterLevel);
           const extendedRange = targeting.kind === 'weapon' ? targeting.weapon.extendedRange : undefined;
           const rangeCells = Math.floor(range / 5);
           const extRangeCells = extendedRange ? Math.floor(extendedRange / 5) : 0;
@@ -434,7 +450,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         // extending past the visible radius still renders in full
         let aoeOrigin: { originGx: number; originGy: number; dirGx: number; dirGy: number; isSelf: boolean } | null = null;
         if (targeting?.kind === 'spell' && spellArea && playerPos) {
-          aoeOrigin = resolveAoeOrigin(spellArea, playerPos, aoeMouseRef.current, parseRangeFeet(targeting.spell.range));
+          aoeOrigin = resolveAoeOrigin(spellArea, playerPos, aoeMouseRef.current, spellRangeFeet(targeting.spell, targeting.casterLevel));
           // Trap placement picks one of the 8 ring cells around the player (see the matching
           // nearestRingCell() at cast time below) rather than the raw continuous cursor position.
           if (targeting.spell.combat?.placesTrap) {
@@ -482,7 +498,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             // one token currently under the cursor — one caster picks one target at a time, so
             // ringing every eligible ally in range at once reads as "targeting everyone".
             if (!spellArea && playerPos && targeting?.kind === 'spell' && targeting.spell.combat?.resolution !== 'attack') {
-              const range = parseRangeFeet(targeting.spell.range);
+              const range = spellRangeFeet(targeting.spell, targeting.casterLevel);
               const dist = Math.max(Math.abs(pos.gx - playerPos.gx), Math.abs(pos.gy - playerPos.gy));
               if (dist <= Math.floor(range / 5)) drawTargetRing(ctx, x, y, tokenR);
             }
@@ -528,7 +544,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
                   drawTargetRing(ctx, x, y, tokenR);
                 }
               } else if (!spellArea) {
-                const range = targeting.kind === 'weapon' ? targeting.weapon.range : parseRangeFeet(targeting.spell.range);
+                const range = targeting.kind === 'weapon' ? targeting.weapon.range : spellRangeFeet(targeting.spell, targeting.casterLevel);
                 const extendedRange = targeting.kind === 'weapon' ? targeting.weapon.extendedRange : undefined;
                 const dist = Math.max(Math.abs(pos.gx - playerPos.gx), Math.abs(pos.gy - playerPos.gy));
                 const inNormal = dist <= Math.floor(range / 5);
@@ -809,6 +825,15 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           ctx.strokeText(`${hoverHitChance.percent}%`, hcX, hcY);
           ctx.fillStyle = '#ffffff';
           ctx.fillText(`${hoverHitChance.percent}%`, hcX, hcY);
+          // A little "(Half Cover)" under the percent when the target is sheltered.
+          const coverLabel = hoverHitChance.cover && hoverHitChance.cover !== 'none' ? COVER_LABEL[hoverHitChance.cover] : undefined;
+          if (coverLabel) {
+            ctx.font = 'bold 11px monospace';
+            ctx.lineWidth = 2;
+            ctx.strokeText(`(${coverLabel})`, hcX, hcY + 16);
+            ctx.fillStyle = '#ffd27a';
+            ctx.fillText(`(${coverLabel})`, hcX, hcY + 16);
+          }
           ctx.restore();
         }
 

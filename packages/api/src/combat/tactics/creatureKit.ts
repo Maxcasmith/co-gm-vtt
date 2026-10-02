@@ -7,6 +7,7 @@ import { evaluatePlan, livingOpposing, distanceFt, posOf, tokenKey, MELEE_REACH_
 import { executeSpecialAction } from '../ai/executor.ts';
 import { resolveCreatureAttack } from '../runtime/ai.ts';
 import { tryEscapeGrapple } from '../runtime/grapple.ts';
+import { effectiveSpeedFor } from '../runtime/statusEffects.ts';
 import { emitResources } from '../runtime/shared.ts';
 import { trySpendAction } from '../../socketHandlers/combat.ts';
 import { normalizeManoeuvres, type ActorKit, type Resource } from './executionLoop.ts';
@@ -81,7 +82,7 @@ export function creatureKit(cid: string, actor: Participant, creature: Creature,
   return {
     self: () => ({ id: actor.id, conditions: creature.conditions }),
     tactics: () => normalizeManoeuvres(creature.tactics),
-    movementFt: () => creature.conditions.some(c => c.name === 'Restrained' || c.name === 'Grappled') ? 0 : creature.speed,
+    movementFt: async () => Math.max(0, (await effectiveSpeedFor(cid, actor.id, creature.speed)) - actor.standUpCostFt),
     refresh: async () => {},
     resource: (d): Resource => d.kind === 'move' ? 'movement' : 'action',
     reach: (d, target) => {

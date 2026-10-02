@@ -1,5 +1,5 @@
 import type { DamageContext, Spell, SpellSaveResult, CreatureType, AbilityKey, HookSpec } from 'shared';
-import { spellcastingAbilityFor, statMod, effectApplies, parseRangeFeet } from 'shared';
+import { spellcastingAbilityFor, statMod, effectApplies, spellRangeFeet } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
 import { positionsOf, pendingWeaponBonuses, fightOf, toFightOf } from '../../../state.ts';
@@ -58,7 +58,7 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
     const ownerPos = positions[this.ownerId];
     const attackerPos = positions[attacker.id] ?? positions[attacker.name];
     const inRange = (spell: Spell): boolean => {
-      const range = parseRangeFeet(spell.range);
+      const range = spellRangeFeet(spell, char.level);
       if (range <= 0 || range === Infinity || !ownerPos || !attackerPos) return true;
       const dist = Math.max(Math.abs(attackerPos.gx - ownerPos.gx), Math.abs(attackerPos.gy - ownerPos.gy)) * 5;
       return dist <= range;

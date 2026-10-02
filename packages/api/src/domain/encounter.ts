@@ -85,6 +85,12 @@ export class Participant {
   /** Standard-action badges (Dodging/Disengaging/Hiding) for the HUD — mirrored so a refresh can restore them; cleared on refill. */
   activeEffects: string[] = [];
 
+  /** Movement already spent this turn standing up from Prone (half Speed) — read by the AI kits, cleared on refill. Players pay it client-side. */
+  standUpCostFt = 0;
+
+  /** Damaging ground (Create Bonfire) this creature has already moved into this turn — it saves on the first entry only. Cleared on refill. */
+  hazardsHitThisTurn = new Set<string>();
+
   actionsRemaining = 1;
   bonusActionsRemaining = 1;
   reactionsRemaining = 1;
@@ -183,6 +189,8 @@ export class Participant {
   refillResources(): void {
     this.movementRemainingFt = undefined;
     this.activeEffects = [];
+    this.standUpCostFt = 0;
+    this.hazardsHitThisTurn.clear();
     this.actionsRemaining = 1;
     this.bonusActionsRemaining = 1;
     this.reactionsRemaining = 1;

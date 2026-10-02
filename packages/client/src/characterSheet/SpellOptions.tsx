@@ -1,6 +1,6 @@
 import type { Character, Spell } from "shared";
 import { Button } from "../components/Button/Button.tsx";
-import { damageTypeOptionsFor, commandOptionsFor, skillOptionsFor, ordinalLevel, upcastOptionsFor } from "./spellCasting.ts";
+import { damageTypeOptionsFor, commandOptionsFor, skillOptionsFor, modeOptionsFor, ordinalLevel, upcastOptionsFor } from "./spellCasting.ts";
 import type { SpellChoices } from "./spellCasting.ts";
 
 // Per-cast pickers (slot level, damage type, Command's word, skill) — shared by the sheet's spell detail
@@ -23,6 +23,7 @@ export function SpellOptions({
   const damageTypes = damageTypeOptionsFor(spell);
   const commands = commandOptionsFor(spell);
   const skills = skillOptionsFor(spell);
+  const modes = modeOptionsFor(spell);
   const slotLevels = upcastOptionsFor(character, spell);
   return (
     <>
@@ -73,6 +74,20 @@ export function SpellOptions({
             maxLength={20}
             onChange={(e) => onCustomCommandChange(e.target.value.replace(/\s+/g, ""))}
           />
+        </div>
+      )}
+      {modes && (
+        <div className="sheet-spell-damage-types">
+          {modes.map((m) => (
+            <Button
+              key={m}
+              variant="ghost"
+              className={`sheet-damage-type-btn${choices.mode === m ? " sheet-damage-type-btn--active" : ""}`}
+              onClick={() => onChange({ ...choices, mode: m })}
+            >
+              {m}
+            </Button>
+          ))}
         </div>
       )}
       {skills && (

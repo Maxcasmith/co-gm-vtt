@@ -2,7 +2,6 @@
   "Chill Touch": {
     "resolution": "attack",
     "attackType": "melee",
-    "todo": "The target can't regain HP until the end of your next turn — unimplemented, no beforeHeal-style hook stage exists to block healing (only damage has a beforeDamage/afterDamage chain). Damage itself is accurate.",
     "onHit": [
       {
         "type": "damage",
@@ -26,7 +25,8 @@
           ]
         }
       }
-    ]
+    ],
+    "hooks": [{ "type": "healingBlock", "duration": { "until": "rounds", "rounds": 2 } }]
   },
   "Poison Spray": {
     "resolution": "attack",
@@ -84,11 +84,12 @@
   },
   "Spare the Dying": {
     "resolution": "none",
+    "rangeFtByLevel": [{ "atLevel": 5, "ft": 30 }, { "atLevel": 11, "ft": 60 }, { "atLevel": 17, "ft": 120 }],
     "stabilizesTarget": true
   },
   "Toll the Dead": {
     "resolution": "save",
-    "todo": "Only reachable when combat is active — a target's currentHp/maxHp are read straight off its live Participant, which doesn't exist outside an encounter (matches every other participant-scoped mechanic here, not a new gap).",
+    "todo": "Only reachable in a fight: whether the target is missing Hit Points is read off its live participant, which doesn't exist outside an encounter.",
     "save": {
       "ability": "wis",
       "halfOnSave": false

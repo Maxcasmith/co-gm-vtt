@@ -1,4 +1,4 @@
-import type { Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode } from 'shared';
+import type { Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -62,16 +62,16 @@ export interface CombatStatePayload { active: boolean }
 export type TargetingStartPayload =
   // viaFamiliar: Pact of the Chain — the click sends combat:familiar:attack instead; `weapon` is only a stand-in for the range ring.
   // unarmedMode: Unarmed Strike's Grapple/Shove option instead of damage (2024 PHB).
-  | { kind: 'weapon'; weapon: Weapon; actionType: 'action' | 'bonusAction' | 'reaction'; bonusSpell?: Spell; isOffhand?: boolean; useInspiration?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode }
-  | { kind: 'spell'; spell: Spell; casterId: string; actionType: 'action' | 'bonusAction' | 'reaction'; slotLevel?: number; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; casterLevel?: number }
+  | { kind: 'weapon'; weapon: Weapon; actionType: 'action' | 'bonusAction' | 'reaction'; bonusSpell?: Spell; bonusSpellDamageType?: string; isOffhand?: boolean; useInspiration?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode }
+  | { kind: 'spell'; spell: Spell; casterId: string; actionType: 'action' | 'bonusAction' | 'reaction'; slotLevel?: number; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenMode?: string; casterLevel?: number }
   | { kind: 'ability'; abilityKey: string; label: string; casterId: string; actionCost: 'action' | 'bonusAction' | 'reaction'; chosenAmount?: number; cureCondition?: boolean; includeSelf?: boolean };
 export type TargetingCancelPayload = Record<string, never>;
-export interface CombatAttackPayload { attackerName: string; attackerId: string; targetId: string; targetName: string; weapon: Weapon; bonusSpell?: Spell; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode }
+export interface CombatAttackPayload { attackerName: string; attackerId: string; targetId: string; targetName: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode }
 export interface CombatAbilityUsePayload { casterId: string; casterName: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: boolean }
 export interface CombatAttackResultPayload extends AttackResult {}
 export interface CombatSpellAttackPayload { casterName: string; casterId: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string }
 export interface CombatSpellAttackResultPayload extends SpellAttackResult {}
-export interface CombatSpellCastPayload { casterName: string; casterId: string; spell: Spell; slotLevel: number; targetIds: string[]; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenFamiliar?: StoredFamiliar | undefined; originGx?: number; originGy?: number }
+export interface CombatSpellCastPayload { casterName: string; casterId: string; spell: Spell; slotLevel: number; targetIds: string[]; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenMode?: string; chosenFamiliar?: StoredFamiliar | undefined; originGx?: number; originGy?: number }
 export interface CombatFamiliarAttackPayload { attackerId: string; targetId: string }
 export interface FamiliarDeletePayload { characterId: string; name: string }
 export interface CombatPactBondPayload { characterId: string; weaponId?: string; itemId?: string; damageType?: string }
@@ -104,6 +104,7 @@ export interface GoalsFetchPayload { characterId: string }
 export interface CombatTurnPayload { actorId: string; actorName: string; speedMultiplier?: number; speedBonusFt?: number; buffs?: string[]; resync?: boolean; movementRemainingFt?: number }
 export type CombatTurnEndPayload = Record<string, never>
 export interface ConditionEscapeAttemptPayload { targetId: string; name: Condition }
+export interface CombatStandPayload { targetId: string }
 export interface GrappleReleasePayload { grapplerId: string; targetId: string }
 /** Re-read this client's character from the API (after a sheet-side write like level-up). */
 export type CharacterRefetchPayload = Record<string, never>;
@@ -147,6 +148,8 @@ export interface CombatLogAttackPayload {
   statName: string;
   total: number;
   ac: number;
+  /** Cover the target had (already in `ac`). */
+  cover?: CoverDegree | undefined;
   hit: boolean;
   damage?: number;
   damageRoll?: number;
@@ -170,6 +173,8 @@ export interface CombatLogSpellAttackPayload {
   breakdown?: RollBreakdown | undefined;
   total: number;
   ac: number;
+  /** Cover the target had (already in `ac`). */
+  cover?: CoverDegree | undefined;
   hit: boolean;
   damage?: number;
   damageRoll?: number;
@@ -304,6 +309,8 @@ export interface VTTEventMap {
   'vtt:combat:turn':            CombatTurnPayload;
   'vtt:combat:turn:end':        CombatTurnEndPayload;
   'vtt:condition:escape:attempt': ConditionEscapeAttemptPayload;
+  'vtt:combat:stand': CombatStandPayload;
+  'vtt:combat:illusion:investigate': { targetId: string; investigatorId: string };
   'vtt:combat:grapple:release': GrappleReleasePayload;
   'vtt:character:refetch': CharacterRefetchPayload;
   'vtt:character:levelUp': CharacterLevelUpPayload;

@@ -1,47 +1,49 @@
-import type { Dungeon } from 'shared';
-import { readManifest } from '../../storage.ts';
+import type { Character, Dungeon } from 'shared';
+import { characterLightRangeFt } from 'shared';
+import { listCharacters, readManifest } from '../../storage.ts';
 import { toClientDungeon, broadcastDungeon } from '../../dungeon/index.ts';
-import { dungeonOf, dungeonsIn, getStateEngine, stateEngines } from '../../state.ts';
+import { dungeonsIn, fightOf, getStateEngine, stateEngines } from '../../state.ts';
 import type { GameTimeExpiryHook } from '../stateEngine/hooks/ExpiryHook.ts';
 import type { IlluminationSourceHook } from '../stateEngine/hooks/IlluminationSourceHook.ts';
 import { tokenKey } from '../ai/planEvaluator.ts';
 
-/**
- * Recomputes the loaded dungeon's live `illumination` as max(its authored baseIllumination, every
- * active illuminationSource hook's level) and re-broadcasts the dungeon if it actually changed —
- * a light spell brightens the whole dungeon rather than a local radius (no per-cell light model
- * exists), so this is a single global number, not something per-token. Called right after a spell
- * registers an illuminationSource hook (immediate feedback on cast) and once per turn-start sweep
- * (covers a Dim Light/other timed source expiring — see runTurnStart, which runs after every
- * beforeRound/beforeTurn expiry prune). Cheap no-op when nothing changed.
- */
-export function recomputeIllumination(cid: string, dungeon: Dungeon | undefined): void {
-  if (!dungeon) return;
-  const base = dungeon.baseIllumination ?? dungeon.illumination ?? 1;
-  const sources = getStateEngine(cid).getHooksByKind('illuminationSource') as IlluminationSourceHook[];
-  const effective = sources.reduce((max, h) => Math.max(max, h.level), base);
-  if (effective === (dungeon.illumination ?? 1)) return;
-  dungeon.illumination = effective;
-  broadcastDungeon(cid, dungeon);
+/** Where a light-shedding owner's glow sits on the map: its token key (a player's name, anyone else's id — see tokenKey). */
+function lightKeyFor(cid: string, ownerId: string, chars: Character[]): string {
+  const participant = fightOf(cid, ownerId)?.findParticipant(ownerId);
+  if (participant) return tokenKey(participant);
+  return chars.find(c => c.id === ownerId)?.name ?? ownerId;
 }
 
 /**
- * Sets or clears a character's light emission (a held torch) and re-broadcasts the dungeon if it
- * actually changed — same broadcast convention as recomputeIllumination, but keyed per-character
- * rather than a single global scalar since each light source has its own position (resolved
- * client-side from the live token position; see Dungeon.lightSources and Canvas.tsx's litCells).
- * `tokenKey` must be the character's *name*, not id — Dungeon.positions is keyed
- * by name for player tokens (see GamePage.tsx's `tokenPositions[character.name]`), and litCells
- * looks up `positions[key]` for every entry in lightSources — an id key would never resolve.
- * Called on equip/unequip (socketHandlers/inventory.ts) — a rare user action, so unlike
- * recomputeIllumination there's no cheap-no-op guard here, it just always re-broadcasts.
+ * Every active light radius, token key → ft: whatever each character holds lit (a torch) plus every
+ * live illuminationSource hook (Light, Dancing Lights, Starry Wisp). Same key as Dungeon.lightSources
+ * wants — the character's *name*, not id, since Dungeon.positions is keyed by name for player tokens
+ * (see GamePage.tsx's `tokenPositions[character.name]`). One owner with several sources keeps the widest.
  */
-export function setLightSourceFor(cid: string, tokenKey: string, rangeFt: number): void {
-  const dungeon = dungeonOf(cid, tokenKey);
+export async function computeLightSources(cid: string): Promise<Record<string, number>> {
+  const chars = await listCharacters(cid);
+  const out: Record<string, number> = {};
+  const add = (key: string, rangeFt: number) => { if (rangeFt > 0) out[key] = Math.max(out[key] ?? 0, rangeFt); };
+  for (const c of chars) add(c.name, characterLightRangeFt(c));
+  for (const h of getStateEngine(cid).getHooksByKind('illuminationSource') as IlluminationSourceHook[]) {
+    add(lightKeyFor(cid, h.ownerId, chars), h.radiusFt);
+  }
+  return out;
+}
+
+/**
+ * Re-derives the dungeon's `lightSources` and re-broadcasts it if it changed. The one writer: called
+ * on equip/unequip (inventory.ts), right after a light spell registers (registerSpellHooks), once per
+ * turn-start (covers a round-based source expiring — runTurnStart runs it after the expiry prune) and
+ * when game time sweeps a timed one away. Cheap no-op when nothing changed.
+ */
+export async function recomputeLightSources(cid: string, dungeon: Dungeon | undefined): Promise<void> {
   if (!dungeon) return;
-  const lightSources = { ...dungeon.lightSources };
-  if (rangeFt > 0) lightSources[tokenKey] = rangeFt; else delete lightSources[tokenKey];
-  dungeon.lightSources = lightSources;
+  const next = await computeLightSources(cid);
+  const prev = dungeon.lightSources ?? {};
+  const same = Object.keys(next).length === Object.keys(prev).length && Object.entries(next).every(([k, v]) => prev[k] === v);
+  if (same) return;
+  dungeon.lightSources = next;
   broadcastDungeon(cid, dungeon);
 }
 
@@ -61,7 +63,7 @@ export function sweepGameTimeExpiries(cid: string, currentSecs: number): void {
     if (hook.expiresAtSecs > currentSecs) continue;
     void hook.apply({ round: 0 }, engine);
   }
-  if (due.length) for (const d of dungeonsIn(cid)) recomputeIllumination(cid, d);
+  if (due.length) for (const d of dungeonsIn(cid)) void recomputeLightSources(cid, d);
 }
 
 /** Current worldTimeSecs for a campaign — the anchor a `gameTime` duration's relative `gameSecs` is added to at cast time. */

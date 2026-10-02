@@ -655,6 +655,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     const unsubRestCancel   = on('vtt:rest:cancel', () => socket.emit('rest:cancel', { campaignId: character.campaignId, characterId: character.id }));
     const unsubRestRequest  = on('vtt:rest:request', () => socket.emit('rest:open'));
     const unsubEscape       = on('vtt:condition:escape:attempt', payload => socket.emit('combat:condition:escape', payload));
+    const unsubStand        = on('vtt:combat:stand', payload => socket.emit('combat:stand', payload));
+    const unsubStudy        = on('vtt:combat:illusion:investigate', payload => socket.emit('combat:illusion:investigate', payload));
     const unsubRelease      = on('vtt:combat:grapple:release', payload => socket.emit('combat:grapple:release', payload));
     const unsubLevelUp      = on('vtt:character:levelUp', payload => socket.emit('character:levelUp', payload));
     socket.on('character:levelUp:result', result => dispatch('vtt:character:levelUp:result', result));
@@ -683,6 +685,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       unsubRestCancel();
       unsubRestRequest();
       unsubEscape();
+      unsubStand();
+      unsubStudy();
       unsubRelease();
       unsubLevelUp();
       unsubRefetch();
@@ -719,8 +723,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     setCompanions(entries.filter(e => e.teamId === 'players' && (!e.isPlayer || !connected.includes(e.name))));
   }), [connected]);
   useEffect(() => on('vtt:combat:turn', ({ actorName }) => setIsMyTurn(actorName === character.name)), [character.name]);
-  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, isOffhand, actionType, useInspiration, unarmedMode }) => {
-    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(useInspiration ? { useInspiration } : {}), ...(unarmedMode ? { unarmedMode } : {}) });
+  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, isOffhand, actionType, useInspiration, unarmedMode }) => {
+    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(bonusSpellDamageType ? { bonusSpellDamageType } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(useInspiration ? { useInspiration } : {}), ...(unarmedMode ? { unarmedMode } : {}) });
   }), []);
   useEffect(() => on('vtt:familiar:delete', payload => {
     socketRef.current?.emit('character:familiar:delete', payload);
@@ -737,8 +741,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:combat:spell:attack', ({ casterId, casterName, targetIds, spell, slotLevel, chosenDamageType }) => {
     socketRef.current?.emit('combat:spell:attack', { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType });
   }), []);
-  useEffect(() => on('vtt:combat:spell:cast', ({ casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenFamiliar, originGx, originGy }) => {
-    socketRef.current?.emit('combat:spell:cast', { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, ...(chosenFamiliar ? { chosenFamiliar } : {}), ...(originGx !== undefined ? { originGx, originGy } : {}) });
+  useEffect(() => on('vtt:combat:spell:cast', ({ casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenMode, chosenFamiliar, originGx, originGy }) => {
+    socketRef.current?.emit('combat:spell:cast', { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenMode, ...(chosenFamiliar ? { chosenFamiliar } : {}), ...(originGx !== undefined ? { originGx, originGy } : {}) });
   }), []);
   useEffect(() => on('vtt:equipment:update', payload => {
     socketRef.current?.emit('character:equipment:update', payload);
@@ -1019,7 +1023,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         tokenUrls={tokenUrls}
         tokenPositions={tokenPositions}
         movementRemaining={movementRemaining}
-        moveCostMultiplier={Math.max(1, ...grappling.map(e => dragCostMultiplier(liveCharacter, e.size ?? 'Medium')))}
+        moveCostMultiplier={Math.max(liveCharacter.conditions?.some(c => c.name === 'Prone') ? 2 : 1, ...grappling.map(e => dragCostMultiplier(liveCharacter, e.size ?? 'Medium')))}
         deadCreatureIds={deadCreatureIds}
         downPlayerNames={downPlayerNames}
         deadPlayerNames={deadPlayerNames}

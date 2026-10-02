@@ -96,6 +96,8 @@ export interface PropSpec {
    * vertical. A prop placed facing east or west swaps the pair.
    */
   sizeXY: [number, number];
+  /** How much cover the object gives — see PropHeight. Authored with the footprint; absent on props recorded before it existed. */
+  coverHeight?: PropHeight;
 }
 
 // One room's request for a prop type it already named in PropSpec — how many, and where they go.
@@ -121,6 +123,8 @@ export interface PropCatalogueEntry {
   description?: string;
   /** Footprint in grid cells, [x, y] — see PropSpec.sizeXY. */
   sizeXY?: [number, number];
+  /** See PropSpec.coverHeight. */
+  coverHeight?: PropHeight;
   /** @deprecated Pre-sizeXY entries recorded feet. Read through propSizeXY(), which converts. */
   widthFt?: number;
   depthFt?: number;
@@ -150,6 +154,17 @@ export const PROP_ART_ORIENTATION =
 export const WALL_MOUNTED_CATEGORIES: readonly PropCategory[] = ['signage'];
 
 export type PropRotation = 0 | 90 | 180 | 270;
+
+/**
+ * How much of a creature standing behind a prop it can hide — what gives a prop its cover (2024
+ * PHB: a low wall or large furniture gives Half, a portcullis or thick trunk Three-Quarters).
+ * `flat` things you step over or see across (rugs, puddles, floor markings) give none; `low` ones are
+ * waist-high (crates, tables, barrels, benches); `tall` ones stand over a person (statues, wardrobes,
+ * pillars, big machinery); `wall` ones are barriers with a gap in them (a grate, a stack of shelving).
+ * Authored once per prop TYPE with its footprint; objects.ts guesses from the name when it's missing.
+ */
+export const PROP_HEIGHTS = ["flat", "low", "tall", "wall"] as const;
+export type PropHeight = (typeof PROP_HEIGHTS)[number];
 
 /** Footprint in cells for a catalogue entry, converting pre-sizeXY entries recorded in feet. */
 export function propSizeXY(entry: Pick<PropCatalogueEntry, 'sizeXY' | 'widthFt' | 'depthFt'>): [number, number] | undefined {
@@ -293,6 +308,20 @@ export interface DungeonEntity {
   followsId?: string;
   /** type === 'object' with followsId only — how far the followed participant can roam before it snaps to catch up. */
   leashFt?: number;
+  /** type === 'object' props a spell can hit (objectProfile): what it's made of when its name doesn't say — omitted = read off the name. */
+  material?: import("./objects.ts").ObjectMaterial;
+  /**
+   * type === 'object' placed by an illusion spell (Minor Illusion): who has studied it and seen through it.
+   * A creature that succeeds on an Investigation check against the caster's spell save DC (server-only `dc`,
+   * never sent to clients) is in `seenBy`, and the illusion is faint to them.
+   */
+  illusion?: { seenBy: string[]; dc?: number | undefined; casterId?: string | undefined };
+  /** type === 'object' props: how much cover it gives (PropHeight). Omitted = guessed from the name (propCoverHeight). */
+  coverHeight?: PropHeight;
+  /** type === 'object' props: hit points left once damaged. Omitted = untouched (objectProfile's maxHp). */
+  hp?: number;
+  /** type === 'object' props: on fire — takes 1d4 Fire damage at the start of each round (2024 Burning hazard) until it burns away. */
+  burning?: boolean;
   /** type === 'object' decorative props only (no followsId) — server-relative path to the generated sprite, same pattern as statBlock.portraitSrc. Unset while generation is still pending. */
   spriteSrc?: string;
   /** type === 'object' decorative props only, or type === 'door' — footprint in grid cells, anchored at (x,y) as the top-left corner (same convention as DungeonRoom). Omitted = 1x1. */
@@ -420,15 +449,13 @@ export interface Dungeon {
   materialSources?: Record<string, string>;
   structureType?: DungeonStructureType;
   /**
-   * Live ambient light level, 0-1. 1 (default when omitted) = fully lit, no darkness overlay.
+   * Ambient light level, 0-1. 1 (default when omitted) = fully lit, no darkness overlay.
    * 0 = pitch black. Independent of fog-of-war — dims cells the player can already see, doesn't
-   * change which cells are visible. Recomputed server-side (recomputeIllumination in
-   * combat/runtime/environment.ts) as max(baseIllumination, every active illuminationSource hook's level) —
-   * a light spell brightens the whole dungeon rather than a local radius around its bearer, since
-   * there's no per-cell light-propagation model, only this one global knob.
+   * change which cells are visible. Light spells and torches don't change it: they add a local
+   * radius through `lightSources` below.
    */
   illumination?: number;
-  /** The location's authored ambient light before any light spell/source — set once at generation, never overwritten. `illumination` is the live value derived from this. */
+  /** The location's authored ambient light at generation. Kept alongside `illumination`, which nothing derives from it any more. */
   baseIllumination?: number;
   /**
    * Temporary movement-cost overlay (Entangle/Grease's Difficult Terrain) — separate from `cells`
@@ -447,6 +474,13 @@ export interface Dungeon {
     /** How this cell is drawn (Canvas.tsx's drawHazardCell) — omitted entirely for a hazard with no visual (none exist today, but the mechanic doesn't require one). */
     style?: 'vines' | 'smudge' | undefined;
     color?: string | undefined;
+    /**
+     * A damaging hazard (Create Bonfire): a creature that moves into the cell for the first time on a turn,
+     * or ends its turn in it, makes `ability` save against `dc` or takes `dice` of `damageType`. `id` is
+     * shared by every cell of one cast (a creature is hit once per turn per cast); `casterId`/`spellName`
+     * let the hazard end when the caster loses concentration.
+     */
+    damaging?: { id: string; casterId: string; spellName: string; ability: AbilityKey; dc: number; dice: string; damageType: string } | undefined;
   }[];
   /**
    * Static light sources (wall sconces, braziers) — fixed position, same radius/cutoff/wall-block
@@ -456,10 +490,10 @@ export interface Dungeon {
   pointLights?: { gx: number; gy: number; rangeFt: number }[];
   /**
    * token key (character name, same as tokenPositions — NOT character id) → light radius (ft) for
-   * whoever's currently holding a lit item (a torch). Hard cutoff at rangeFt, walls block it (see
+   * whoever's currently holding a lit item (a torch) or shedding a light spell (Light, Starry Wisp). Hard cutoff at rangeFt, walls block it (see
    * Canvas.tsx's litCells), combined with `illumination` via max() and capped at 1 — no partial
-   * falloff, no per-source brightness level. Recomputed on equip/unequip (setLightSourceFor,
-   * combat/runtime/environment.ts) and on dungeon (re)load (socketHandlers/connection.ts). Position isn't
+   * falloff, no per-source brightness level. Recomputed by recomputeLightSources
+   * (combat/runtime/environment.ts) on equip/unequip, spell cast/expiry and on dungeon (re)load (socketHandlers/connection.ts). Position isn't
    * stored here — resolved client-side from the live token position, same as everything else that
    * tracks a token.
    */
@@ -558,6 +592,22 @@ export function crossesObscuredArea(
   return false;
 }
 
+/**
+ * One 5-foot step in a compass direction picked by a d4 roll (Infestation: 1 north, 2 south, 3 east,
+ * 4 west). Blocked by a wall, a shut door or another token: the target simply doesn't move. `roll`
+ * comes from the caller so the rule is checkable without dice.
+ */
+export function randomForcedStep(
+  cells: number[][] | undefined, occupied: Set<string>, fromGx: number, fromGy: number, roll: number, wallBlocked?: Set<string>,
+): { gx: number; gy: number } {
+  const [dx, dy] = ([[0, -1], [0, 1], [1, 0], [-1, 0]] as const)[Math.min(4, Math.max(1, roll)) - 1]!;
+  const nx = fromGx + dx, ny = fromGy + dy;
+  if (nx < 0 || ny < 0) return { gx: fromGx, gy: fromGy };
+  if (cells && cells[ny]?.[nx] !== 1) return { gx: fromGx, gy: fromGy };
+  if (wallBlocked?.has(`${nx},${ny}`) || occupied.has(`${nx},${ny}`)) return { gx: fromGx, gy: fromGy };
+  return { gx: nx, gy: ny };
+}
+
 // Wall-aware shortest route (8-directional, uniform per-step cost — same cost model as
 // bfsReachable/resolveForcedMovement) from start to target. BFS explores the full connected
 // region before giving up, so it never reports "stuck" on a route that a longer detour would
@@ -636,11 +686,13 @@ export function resolveForcedMovement(
   let gx = fromGx,
     gy = fromGy;
   const sign = mode === "push" ? 1 : -1;
-  const stepX = Math.sign(fromGx - originGx) * sign;
-  const stepY = Math.sign(fromGy - originGy) * sign;
-  if (stepX === 0 && stepY === 0) return { gx, gy };
   const steps = Math.round(distanceFeet / 5);
   for (let i = 0; i < steps; i++) {
+    // Re-aimed every step: a pull that closes one axis first must not keep stepping on it and
+    // slide past the origin (3 across, 1 down: two diagonal steps, then straight in).
+    const stepX = Math.sign(gx - originGx) * sign;
+    const stepY = Math.sign(gy - originGy) * sign;
+    if (stepX === 0 && stepY === 0) break;
     const nx = gx + stepX,
       ny = gy + stepY;
     if (nx < 0 || ny < 0) break;

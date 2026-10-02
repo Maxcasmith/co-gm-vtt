@@ -246,7 +246,9 @@ export function toClientDungeon(dungeon: Dungeon): Dungeon {
   // Party-placed traps skip the discovered gate — you always know where your own trap is.
   // pendingSpawns is spoiler data (who's coming, and when) — never sent.
   const { pendingSpawns: _pendingSpawns, ...visible } = dungeon;
-  return { ...visible, entities: dungeon.entities.filter(e => e.discovered || e.placedBy) };
+  // An illusion's DC and caster are the caster's secret — only who has seen through it goes out.
+  const entities = dungeon.entities.filter(e => e.discovered || e.placedBy).map(e => e.illusion ? { ...e, illusion: { seenBy: e.illusion.seenBy } } : e);
+  return { ...visible, entities };
 }
 
 /**

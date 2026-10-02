@@ -12,6 +12,8 @@ import { GrantAdvantageHook } from './hooks/GrantAdvantageHook.ts';
 import { RetaliationDamageHook } from './hooks/RetaliationDamageHook.ts';
 import { AttackerDisadvantageHook } from './hooks/AttackerDisadvantageHook.ts';
 import { SanctuaryWardHook } from './hooks/SanctuaryWardHook.ts';
+import { HealingBlockHook } from './hooks/HealingBlockHook.ts';
+import { CastMarkerHook } from './hooks/CastMarkerHook.ts';
 import { SpeedModifierHook } from './hooks/SpeedModifierHook.ts';
 import { LinkedActionEconomyHook } from './hooks/LinkedActionEconomyHook.ts';
 import { ReactionLockHook } from './hooks/ReactionLockHook.ts';
@@ -24,10 +26,15 @@ import { IlluminationSourceHook } from './hooks/IlluminationSourceHook.ts';
 import { WeaponAttackOverrideHook } from './hooks/WeaponAttackOverrideHook.ts';
 import { DcModifierHook } from './hooks/DcModifierHook.ts';
 import { applyCondition } from '../runtime/statusEffects.ts';
-import { recomputeIllumination } from '../runtime/environment.ts';
+import { recomputeLightSources } from '../runtime/environment.ts';
 import { dungeonOf } from '../../state.ts';
 
+/** The pick that means "keep the weapon's own damage type" in a spell's damageTypeOptions (Shillelagh). */
+export const WEAPON_TYPE_CHOICE = "The weapon's own type";
+
 export interface SpellHookContext {
+  /** weaponAttackOverride only — the main-hand weapon the spell was cast on (Shillelagh). */
+  heldWeaponId?: string | undefined;
   /** Who the hook attaches to — the caster for 'self' specs, an affected target otherwise. */
   ownerId: string;
   casterId: string;
@@ -83,6 +90,9 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
         stage: spec.recurringStage,
         escapeSkillCheck: spec.escapeSkillCheck,
         endsIfCasterDamages: spec.endsIfCasterDamages,
+        endsIfDamaged: spec.endsIfDamaged,
+        endsOnCasterHostility: spec.endsOnCasterHostility,
+        revealsOnEnd: spec.revealsOnEnd,
       });
     case 'onHitBonusDamage':
       // markedTargetId locks the bonus to one creature (Hunter's Mark) — omitted entirely, it
@@ -109,16 +119,16 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
       return new GrantAdvantageHook({
         ...base,
         kind: spec.self
-          ? (spec.disadvantage ? 'grantDisadvantageSelf' : spec.selfSpellAttacksOnly ? 'grantAdvantageSelfSpellOnly' : 'grantAdvantageSelf')
+          ? (spec.disadvantage ? (spec.weaponAttacksOnly ? 'grantDisadvantageSelfWeapon' : 'grantDisadvantageSelf') : spec.selfSpellAttacksOnly ? 'grantAdvantageSelfSpellOnly' : 'grantAdvantageSelf')
           : base.kind,
-        consumeOnUse: spec.consumeOnUse, self: spec.self, speedBonusOnUseFt: spec.speedBonusOnUseFt,
+        consumeOnUse: spec.consumeOnUse, self: spec.self, speedBonusOnUseFt: spec.speedBonusOnUseFt, weaponOnly: spec.weaponAttacksOnly,
       });
     case 'damageResistance': {
       if (!spec.resistanceMode) return null;
       const chosenType = spec.damageTypeOptions && ctx.chosenDamageType && spec.damageTypeOptions.includes(ctx.chosenDamageType) ? ctx.chosenDamageType : undefined;
       const damageType = chosenType ?? spec.damageType;
       if (!damageType && !spec.spellName) return null;
-      return new DamageResistanceHook({ ...base, damageType, spellName: spec.spellName, mode: spec.resistanceMode, reduceDieSize: spec.reduceDieSize });
+      return new DamageResistanceHook({ ...base, damageType, spellName: spec.spellName, mode: spec.resistanceMode, reduceDieSize: spec.reduceDieSize, oncePerTurn: spec.oncePerTurn });
     }
     case 'acOverride':
       if (spec.baseValue === undefined) return null;
@@ -129,6 +139,10 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
     case 'attackerDisadvantage':
       if (!spec.creatureTypes?.length) return null;
       return new AttackerDisadvantageHook({ ...base, creatureTypes: spec.creatureTypes });
+    case 'castMarker':
+      return new CastMarkerHook({ ...base, casterId: ctx.casterId });
+    case 'healingBlock':
+      return new HealingBlockHook(base);
     case 'sanctuaryWard':
       if (ctx.dc === undefined) return null;
       return new SanctuaryWardHook({ ...base, dc: ctx.dc });
@@ -171,12 +185,14 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
         scaling: spec.scaling, damageType: spec.damageType, thresholdFt: spec.thresholdFt, consumeOnUse: spec.consumeOnUse,
       });
     case 'illuminationSource':
-      if (spec.illuminationLevel === undefined) return null;
-      return new IlluminationSourceHook({ ...base, level: spec.illuminationLevel });
+      if (spec.illuminationRadiusFt === undefined) return null;
+      return new IlluminationSourceHook({ ...base, radiusFt: spec.illuminationRadiusFt });
     case 'weaponAttackOverride':
       return new WeaponAttackOverrideHook({
         ...base,
         damageDie: spec.scaling ? resolveSpellDamageDice(spec.scaling, ctx.casterLevel, ctx.slotLevel) : undefined,
+        weaponId: ctx.heldWeaponId,
+        damageType: ctx.chosenDamageType && spec.damageTypeOptions?.includes(ctx.chosenDamageType) && ctx.chosenDamageType !== WEAPON_TYPE_CHOICE ? ctx.chosenDamageType : undefined,
       });
   }
 }
@@ -248,8 +264,7 @@ export async function registerSpellHooks(engine: StateEngine, specs: HookSpec[],
     }
   }
 
-  // Light spells need their brightness reflected the instant they're cast, not on the next
-  // turn-start sweep — cheap no-op for every other spell (recomputeIllumination bails out fast
-  // when nothing changed).
-  if (specs.some(s => s.type === 'illuminationSource')) recomputeIllumination(engine.campaignId, dungeonOf(engine.campaignId, ctx.ownerId));
+  // Light spells need their glow on the map the instant they're cast, not on the next
+  // turn-start sweep — cheap no-op for every other spell.
+  if (specs.some(s => s.type === 'illuminationSource')) await recomputeLightSources(engine.campaignId, dungeonOf(engine.campaignId, ctx.ownerId));
 }

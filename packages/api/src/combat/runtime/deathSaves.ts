@@ -95,10 +95,19 @@ export async function runDeathSave(cid: string, actor: Participant): Promise<voi
  * rolling, same shape runDeathSave's nat-20/3-successes branches already leave behind. Player-only:
  * creatures have no death-save tracking in this engine (they just die outright at 0 HP), so this
  * silently no-ops for a non-player target, an already-stable one, one that's still standing, or
- * one that's already truly dead (3 failures).
+ * one that's already truly dead (3 failures) — callers that spend something first ask
+ * stabilizeBlocker, so a spell is refused before it costs anything.
  */
+export function stabilizeBlocker(target: Participant | undefined): string | null {
+  if (!target?.isPlayer) return 'Spare the Dying needs a dying creature at 0 Hit Points.';
+  if (target.isDead()) return `${target.name} is already dead.`;
+  if (!target.isDown()) return `${target.name} isn't at 0 Hit Points.`;
+  if (target.deathSaves.stable) return `${target.name} is already stable.`;
+  return null;
+}
+
 export async function stabilizeParticipant(cid: string, participant: Participant): Promise<void> {
-  if (!participant.isPlayer || !participant.isDown() || participant.isDead() || participant.deathSaves.stable) return;
+  if (stabilizeBlocker(participant)) return;
   participant.deathSaves.stable = true;
   const socketId = playerSocketIds.get(participant.id);
   if (socketId) {

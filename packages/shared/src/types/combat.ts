@@ -1,6 +1,7 @@
 import type { GroupColor } from "./partyGroups.ts";
 import type { CharacterStats, AbilityKey } from "./character.ts";
 import type { ActiveCondition } from "./conditions.ts";
+import type { CoverDegree } from "./cover.ts";
 import type { Manoeuvre } from "./tactics.ts";
 
 /** One labeled term summed into a d20 roll — "Proficiency" +2, "Bless (d4)" +3, "Blade Ward (d4)" -2. */
@@ -179,6 +180,8 @@ export interface TokenPosition {
 }
 
 export interface AttackResult {
+  /** Cover the target had against this attack (already in `ac`). Omitted = none. */
+  cover?: CoverDegree | undefined;
   attackerName: string;
   targetName: string;
   targetId: string;
@@ -225,6 +228,8 @@ export interface CombatVictory {
 }
 
 export interface SpellAttackResult {
+  /** Cover the target had against this attack (already in `ac`). Omitted = none. */
+  cover?: CoverDegree | undefined;
   attackerName: string;
   targetName: string;
   targetId: string;

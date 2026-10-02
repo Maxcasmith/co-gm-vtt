@@ -1,9 +1,11 @@
-import { isConsumable, isWeapon, isArmor, moveInventoryItem, effectiveWeaponProfs, effectiveArmorTraining, characterLightRangeFt, isPactWeapon } from 'shared';
+import { isConsumable, isWeapon, isArmor, moveInventoryItem, effectiveWeaponProfs, effectiveArmorTraining, isPactWeapon } from 'shared';
 import type { Item, Manoeuvre } from 'shared';
 import { getCharacter, updateCharacter } from '../storage.ts';
-import { io, campaignRoom, playerSocketIds, fightOf } from '../state.ts';
+import { io, campaignRoom, playerSocketIds, fightOf, dungeonOf, getStateEngine } from '../state.ts';
+import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
 import { rollDice, calcMaxHp } from '../combat/dice.ts';
-import { setLightSourceFor } from '../combat/runtime/environment.ts';
+import { recomputeLightSources } from '../combat/runtime/environment.ts';
+import { healingBlocked } from '../combat/runtime/damage.ts';
 import { resolveLockpickAttempt, resolveTrapDisarmAttempt } from '../dungeon/runtime.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
@@ -54,7 +56,8 @@ export async function resolvePlayerItemUse(
   const healDice = consumableHealDice(item.name);
   if (healDice) {
     const maxHp = calcMaxHp(char);
-    const healAmount = rollDice(healDice);
+    // Chill Touch: a blocked drinker swallows the potion and gains nothing.
+    const healAmount = healingBlocked(campaignId, characterId) ? 0 : rollDice(healDice);
     const currentHp = Math.min(maxHp, (char.currentHp ?? maxHp) + healAmount);
     await updateCharacter(campaignId, characterId, c => ({ ...c, currentHp, maxHp }));
     const participant = fightOf(campaignId, characterId)?.findParticipant(characterId);
@@ -128,7 +131,11 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
       for (const [s, id] of Object.entries(updates)) {
         io.to(campaignRoom(campaignId)).emit('character:equipment:update', { characterId, slot: s as typeof slot, itemId: id ?? null });
       }
-      setLightSourceFor(campaignId, char.name, characterLightRangeFt({ ...char, equipment: finalEquipment }));
+      // Shillelagh and friends: the spell ends the moment you let go of the weapon it's on.
+      for (const hook of getStateEngine(campaignId).getHooksOwnedBy(characterId, 'weaponAttackOverride') as WeaponAttackOverrideHook[]) {
+        if (hook.weaponId && hook.weaponId !== finalEquipment.mainHand && hook.weaponId !== finalEquipment.offHand) getStateEngine(campaignId).unregisterBySource(characterId, hook.source);
+      }
+      await recomputeLightSources(campaignId, dungeonOf(campaignId, char.name));
     })();
   });
 

@@ -105,7 +105,7 @@ consumed), Snare (Rope, consumed).
 | `save` | save branch of `combat:spell:cast` (`rollSavingThrow`, DC = 8 + PB + ability + `dcBonusFor`), `halfOnSave` | 29 spells (Burning Hands, Thunderwave, Sleep, Entangle, Bane, …) |
 | `none` + `autoHit` | caster-owned hooks (marks/curses), concentration linked to caster | Hex, Hunter's Mark, Magic Missile |
 | `none` (plain) | each **target** owns its buff hooks; concentration linked to the targets | Bless, Heroism, Shield of Faith, Sanctuary, Longstrider, … |
-| `none`, range 0, onHit damage | **bundled smite** — armed for the caster's next weapon hit this turn (`pendingWeaponBonuses`); `save` + `gatedBySave` resolve when the weapon lands | Divine Smite, Searing/Thunderous/Wrathful Smite, Divine Favor, Zephyr Strike |
+| `none`, range 0, onHit damage | **bundled smite** — armed for the caster's next weapon hit this turn (`pendingWeaponBonuses`); `save` + `gatedBySave` resolve when the weapon lands | Divine Smite, Searing/Thunderous/Wrathful Smite, Divine Favor, Zephyr Strike, Booming Blade, Green-Flame Blade (the client bundles these into the swing as `bonusSpell`; both paths build the same `pendingBonusFor` payload) |
 | `none` + self buff | registers immediately (tempHp + hooks) | Armor of Agathys, False Life, Mage Armor, Expeditious Retreat |
 
 Special branches in the same handler, in order: `journalOnly`, exploration-castable, Revivify,
@@ -258,6 +258,49 @@ Check whether a new spell should be in an enemy template.
 
 ---
 
+### 4.11 Engine systems added by the evocation cantrip audit (2026-10-02)
+
+Each is generic (no spell names), data-driven from the override JSON, and has a runnable check. A
+spell that needs one declares a field; it never reaches into the system.
+
+| System | Where | Spell fields / hooks | Used by |
+|---|---|---|---|
+| **Turn restrictions** — what a condition takes from a turn (actions, reactions, Speed 0). One table, `BY_CONDITION`; add a row for a new restricting condition | `combat/conditions/restrictions.ts` (pure), `enforceActionLocks` / `restrictionsFor` / `effectiveSpeedFor` in `runtime/statusEffects.ts` | none — it is the condition itself | Sleep, and any Incapacitated/Stunned/Paralyzed/Unconscious/Restrained/Grappled source. Consumers: enemy + player turn loops (via zeroed action economy), `canMove`, opportunity attacks, grapples |
+| **Effective speed** — conditions + `speedModifier` hooks, one function | `effectiveSpeedFor` (`statusEffects.ts`), both tactics kits | `speedModifier` hook (`multiplier`, `bonusFt`) | Ray of Frost, Sleep (Speed 0), Command (Halt) |
+| **Hook attack modes** — spell-hook Advantage/Disadvantage on an attack roll, for every attacker | `combat/stateEngine/attackModeSources.ts` | `grantAdvantage` (+ `self`, `disadvantage`, `selfSpellAttacksOnly`) | Frostbite on enemies, Faerie Fire, Zephyr Strike |
+| **Light radius** — a spell glows around its bearer exactly like an equipped torch | `computeLightSources` / `recomputeLightSources` (`runtime/environment.ts`) → `Dungeon.lightSources` | `illuminationSource` hook, `illuminationRadiusFt` | Light, Dancing Lights, Starry Wisp |
+| **`spellRangeFeet(spell)`** — use instead of `parseRangeFeet(spell.range)` | `shared/types/spells.ts` | `rangeFtOverride` | Lightning Lure (Self, reaches 15 ft) |
+| **Exploding dice** | `rollDiceExploding`, `rollApplicableDamage` (`combat/dice.ts`) | `explodeOnMaxDie` on a damage effect | Sorcerous Burst |
+| **"Creatures of your choice"** — allies left out of an area | save branch of `combat:spell:cast` | `excludesAllies` | Word of Radiance, Sleep |
+| **Bundled weapon-attack spell** — one path whether the client bundles the spell into the swing or an earlier cast queued it | `pendingBonusFor` + the hit block in `combat:attack` | `onHit` (empty `base: ""` = no dice yet), `hooks`, `splashOnHit` | Booming Blade, Green-Flame Blade, smites |
+| **Cover** (2024 PHB: Half +2 / Three-Quarters +5 AC and Dex saves, Total = no direct target; creatures give Half at most, props by footprint and `coverHeight`: flat none, low Half, tall/wall up to Three-Quarters) | `shared/types/cover.ts` (geometry), `runtime/cover.ts` (reads the live map) | `ignoresCover` | every weapon/spell/creature attack and Opportunity Attack; Dex saves from the effect's origin point; Sacred Flame ignores it |
+| **Objects as targets** (DMG AC by material, HP by size; props are never worn or carried) | `shared/types/objects.ts`, `runtime/objects.ts` | `targetsObjects`, `ignitesFlammable` | Fire Bolt, Eldritch Blast, Sorcerous Burst, Starry Wisp |
+| **Burning** (2024 hazard: 1d4 Fire at the start of each turn/round; an action to drop Prone and roll puts it out) | `runtime/burning.ts` (creatures), `runtime/objects.ts` (props) | any `condition: "Burning"` without its own hook gets the standard tick | burning props; Searing Smite keeps its own 1d6 hook |
+| **Prone** (2024 PHB: Disadvantage on its own attacks; Advantage against it within 5 ft, Disadvantage beyond; crawling costs double; standing costs half Speed and can't be done at Speed 0) | `combat/conditions/Prone.ts` + `targetModeSources(…, attackerDistanceFt)` in `rollModeFor.ts`; `combat/runtime/prone.ts` (`standUp`, `autoStandUp`); client crawl cost + Stand up button; `combat:stand` | any `condition: "Prone"` effect | Sapping Sting, Thunderwave, Grease, Earth Tremor, Command (Grovel), Tasha's Laughter. Creatures and AI-run party members stand at the start of their turn |
+| **Healing block** — "can't regain Hit Points" | `HealingBlockHook`; `healingBlocked()` asked by `applyHealingToPlayer/Creature` and the potion path | `healingBlock` hook | Chill Touch |
+| **Range that grows with level** | `spellRangeFeet(spell, casterLevel)` | `rangeFtByLevel` | Spare the Dying |
+| **Once per turn** — a hook that works on the first match each turn (round + whose turn) | `DamageResistanceHook` `oncePerTurn` (no fight = no cap) | `oncePerTurn` on a `damageResistance` hook | Resistance |
+| **Refuse before spending** — a spell with a legal-target rule checks it first (`stabilizeBlocker`, `revivifyBlocker`) | `combat:spell:cast` | `stabilizesTarget`, `revivesTarget` | Spare the Dying, Revivify |
+| **Size gates** — an effect that only works on creatures up to a size | `effectApplies(effect, type, size)` | `appliesIf.maxSize` | Thorn Whip (Large), Gust (Medium) |
+| **Held-weapon gate + weapon-bound spell** — cast only while holding certain weapons; the effect belongs to that weapon and ends when it's put down | `heldWeaponBlocker` (shared, also greys the client's Cast button), `WeaponAttackOverrideHook.weaponId`, dropped by the equipment handler in `inventory.ts` | `requiresHeldWeapon`; `weaponAttackOverride` hook with `damageTypeOptions` | Shillelagh |
+| **Imbued thrown weapons** — a stack of weapons that attack with the spell's casting ability and are spent one per throw | `grantWeapon`, `IMBUED_PREFIX` (shared), the imbued branch in `combat:attack` | `grantsWeapon` | Magic Stone |
+| **Mode menu** — a utility spell with several effects; the picked one may act on the map | cast-time `chosenMode` (client picker → `combat:spell:cast`), the mode branch of the cast handler; `extinguishArea`, `clearHazardCells` | `modeOptions` (labels), `modeEffects` (`difficultTerrain`, `clearsDifficultTerrain`, `extinguishes`) | Mold Earth, Control Flames |
+| **Narrative flag** — a utility spell with no map effect never asks for a target | `narrative` on the meta; client self-cast + the self branch of the cast handler | `narrative` | Mage Hand, Druidcraft, Elementalism, Message, Mending, Prestidigitation, Shape Water, Thaumaturgy, Encode Thoughts |
+| **Damaging ground** — a patch of map that saves-or-burns on entry (first time each turn) and at end of turn; ends with the caster's concentration | `combat/runtime/hazards.ts` (`triggerHazards`, `triggerHazardsAtTurnEnd`, `clearHazardsOf`), `Dungeon.hazardCells[].damaging`, hooked into `checkMovementTriggers`, `advanceTurn`, `breakConcentration` | `damagingHazard` (+ the spell's own `save` / `onHit` damage) | Create Bonfire |
+| **Charmed is enforced** — a charmed creature can't target its charmer; early-ending charms | `charmerIds` (`statusEffects.ts`) read by `livingOpposing` and the player attack paths; `endHostilityCharms` / `endCharm` (`damage.ts`) | `endsIfDamaged`, `endsOnCasterHostility` (attack roll, damage, forcing a save), `revealsOnEnd` on a `recurringDamage` hook | Friends, Charm Person, Animal Friendship |
+| **Save gates** — automatic success against the wrong target | save branch of `combat:spell:cast` | `affectsOnly` (types), `autoSavesIfHostile`, `cooldownGameSecs` (a `castMarker` hook per target) | Friends |
+| **Random forced step** — one 5 ft step in a d4 compass direction, if the target can move | `randomForcedStep` (shared) | `randomDirection` on a `push` effect | Infestation |
+| **Weapon-only vs any-attack Disadvantage** | `AttackContext.attackKind`; `grantDisadvantageSelfWeapon` vs `grantDisadvantageSelf` | `weaponAttacksOnly` | Frostbite (weapon only), Vicious Mockery (any) |
+| **Spell-driven weapon swings** — the bundled swing can use the casting ability and offer a damage-type pick | `weaponUsesCastingAbility`, `weaponDamageTypeOptions` (client picker → `bonusSpellDamageType`) | the same names | True Strike |
+| **Conjured reusable weapon** — a thrown weapon that stays in hand, scales with level, adds no modifier | `grantsWeapon.reusable` / `damageScaling` / `addsModToDamage` | `grantsWeapon` | Produce Flame (Magic Stone is the consumed, modifier-adding one) |
+| **Studying an illusion** — Investigation vs the caster's DC; success makes it faint to that creature only | `Dungeon.entities[].illusion`, the investigate handler, client click on the marker | `placesIllusion` | Minor Illusion, Silent Image |
+
+Mode split (dungeon vs exploration): every system above is the practical, in-fight version. Exploration
+stays narrative — a spell reaches it through `explorationCastable` plus a `gameTime` hook (Light still
+sheds light after an hour counts down); nothing ticks, rolls cover or burns outside a fight.
+
+---
+
 ## 5. Name-based special cases in code (grep before adding more)
 
 | Spell | Where | Why |
@@ -304,6 +347,11 @@ From `packages/api`:
   `src/combat/stateEngine/hooks/rollAndDcModifier.selfcheck.ts`,
   `src/combat/runtime/rolls.modifiers.selfcheck.ts`, `src/combat/conditions/conditions.selfcheck.ts`,
   `src/spellSlots.selfcheck.ts`, `src/resources.selfcheck.ts`.
+- Cantrip engine (2026-10-02): `src/combat/runtime/turnRestrictions.selfcheck.ts`, `src/combat/stateEngine/attackModeSources.selfcheck.ts`,
+  `src/combat/runtime/lightSources.selfcheck.ts`, `src/combat/dice.rollDiceExploding.selfcheck.ts`, `src/forcedMovement.selfcheck.ts`,
+  `src/cover.selfcheck.ts`, and the socket end-to-end `LLM_STUB=1 npx tsx src/cantrips.integration.selfcheck.ts`
+  (casts the real overrides into a real fight with pinned dice; add a `check(...)` there for every new spell's outcome —
+  `ONLY="Booming" ...` runs one, `VERBOSE=1` shows the server log).
 - `npx tsx src/effects.integration.selfcheck.ts` (exploration cast / slots on real storage) and
   `LLM_STUB=1 npx tsx src/partyGroups.integration.selfcheck.ts` (sockets end-to-end).
 

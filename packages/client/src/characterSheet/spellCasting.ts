@@ -1,5 +1,5 @@
 import type { ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { isWeapon, actionCostFromCastingTime, parseRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft } from "shared";
+import { heldWeaponBlocker, isWeapon, actionCostFromCastingTime, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -16,6 +16,7 @@ export interface SpellChoices {
   damageType?: string | undefined;
   command?: string | undefined;
   skill?: string | undefined;
+  mode?: string | undefined;
   /** Find Familiar only — the FindFamiliarModal's pick. */
   familiar?: StoredFamiliar | undefined;
   /** Slot level to cast at (upcasting) — unset means the lowest free slot that fits. */
@@ -24,7 +25,8 @@ export interface SpellChoices {
 
 export function damageTypeOptionsFor(spell: Spell): string[] | undefined {
   return spell.combat?.onHit?.find((e) => e.damageTypeOptions?.length)?.damageTypeOptions
-    ?? spell.combat?.hooks?.find((h) => h.damageTypeOptions?.length)?.damageTypeOptions;
+    ?? spell.combat?.hooks?.find((h) => h.damageTypeOptions?.length)?.damageTypeOptions
+    ?? spell.combat?.weaponDamageTypeOptions;
 }
 
 export function commandOptionsFor(spell: Spell): string[] | undefined {
@@ -35,6 +37,10 @@ export function skillOptionsFor(spell: Spell): string[] | undefined {
   return spell.combat?.skillOptions;
 }
 
+export function modeOptionsFor(spell: Spell): string[] | undefined {
+  return spell.combat?.modeOptions;
+}
+
 /** Slot levels this cast could go in — empty for cantrips and slot-free casts (invocation, free recast), which never upcast. */
 export function upcastOptionsFor(character: Character, spell: Spell): number[] {
   if (spell.level <= 0 || invocationSpell(character, spell.name) || isFreeRecast(character, spell)) return [];
@@ -42,7 +48,7 @@ export function upcastOptionsFor(character: Character, spell: Spell): number[] {
 }
 
 export function hasSpellChoices(character: Character, spell: Spell): boolean {
-  return !!(damageTypeOptionsFor(spell) || commandOptionsFor(spell) || skillOptionsFor(spell)) || upcastOptionsFor(character, spell).length > 1;
+  return !!(damageTypeOptionsFor(spell) || commandOptionsFor(spell) || skillOptionsFor(spell) || modeOptionsFor(spell)) || upcastOptionsFor(character, spell).length > 1;
 }
 
 export function defaultSpellChoices(character: Character, spell: Spell): SpellChoices {
@@ -51,6 +57,7 @@ export function defaultSpellChoices(character: Character, spell: Spell): SpellCh
     damageType: damageTypes ? (damageTypes.includes("Thunder") ? "Thunder" : damageTypes[0]) : undefined,
     command: commandOptionsFor(spell)?.[0],
     skill: skillOptionsFor(spell)?.[0],
+    mode: modeOptionsFor(spell)?.[0],
     slotLevel: upcastOptionsFor(character, spell)[0],
   };
 }
@@ -89,7 +96,7 @@ export function isBundledSmite(spell: Spell): boolean {
   return (
     spell.combat?.resolution !== "attack" &&
     !spell.combat?.save &&
-    parseRangeFeet(spell.range) === 0 &&
+    spellRangeFeet(spell) === 0 &&
     !!spell.combat?.onHit?.some((e) => e.type === "damage")
   );
 }
@@ -128,6 +135,7 @@ export function castBlocked(ctx: CastContext, spell: Spell): boolean {
     (!explorationCast && (!ctx.combatActive || !ctx.isMyTurn || !ctx.resources[spellActionCost(spell)])) ||
     noSlotFor(ctx, spell) ||
     !!componentBlockReason(ctx, spell) ||
+    !!heldWeaponBlocker(ctx.character, spell) ||
     (isBundledSmite(spell) && (!mainHandWeaponOf(ctx.character) || !ctx.resources.action))
   );
 }
@@ -144,6 +152,7 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
       weapon: mainHandWeaponOf(character)!,
       actionType: "action",
       bonusSpell: spell,
+      ...(spell.combat?.weaponDamageTypeOptions && choices.damageType ? { bonusSpellDamageType: choices.damageType } : {}),
     });
     return;
   }
@@ -155,11 +164,12 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
   // Nothing to pick on the map, so resolve immediately on the caster: self-range buffs/utility,
   // Armor of Shadows' self-only Mage Armor (despite its Touch range), summons (Find Familiar), and
   // any exploration cast outside combat — the canvas only targets during a fight (traps aside).
-  const selfCast = parseRangeFeet(spell.range) === 0
+  const selfCast = spellRangeFeet(spell) === 0
     || invocationSpell(character, spell.name)?.selfOnly
     || spell.combat?.grantsCompanion
+    || spell.combat?.narrative
     || (!ctx.combatActive && spell.combat?.explorationCastable && !spell.combat.placesTrap);
-  if (selfCast && !spell.combat?.area) {
+  if (selfCast && (!spell.combat?.area || spell.combat?.narrative)) {
     dispatch("vtt:combat:spell:cast", {
       casterName: character.name,
       casterId: character.id,
@@ -179,6 +189,7 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
     chosenDamageType: damageTypeOptionsFor(spell) ? choices.damageType : undefined,
     chosenCommand: commandOptionsFor(spell) ? choices.command : undefined,
     chosenSkill: skillOptionsFor(spell) ? choices.skill : undefined,
+    chosenMode: modeOptionsFor(spell) ? choices.mode : undefined,
     casterLevel: character.level,
   });
 }

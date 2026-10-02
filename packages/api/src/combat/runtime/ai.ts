@@ -1,5 +1,5 @@
 import type { AttackResult, Character, DamageContext, Weapon } from 'shared';
-import { attackDamageType, calcAC, grappleAttackSources, grapplerOf, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
+import { COVER_BONUS, attackDamageType, calcAC, grappleAttackSources, grapplerOf, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, listCharacters, getConfig, getHouseRules } from '../../storage.ts';
 import { getFeatureProvider } from '../../providers/index.ts';
 import { generateCombatFlavour } from '../../session-processor/imagePrompts.ts';
@@ -18,6 +18,9 @@ import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty } from './
 import { advanceTurn } from './lifecycle.ts';
 import { walkParticipant } from './movement.ts';
 import { delay, emitResources } from './shared.ts';
+import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
+import { coverFrom } from './cover.ts';
+import { distanceFt, tokenKey } from '../ai/planEvaluator.ts';
 import { checkSanctuary } from './statusEffects.ts';
 import { postChat } from '../../partyGroups.ts';
 
@@ -173,6 +176,10 @@ export async function resolveCreatureAttack(
   } else {
     targetAc = encounter.findCreature(targetParticipant.id)?.ac ?? 10;
   }
+  // Cover between the swing and its target (2024 PHB): Half/Three-Quarters raise AC, Total can't be attacked directly.
+  const cover = coverFrom(cid, tokenKey(actor), tokenKey(targetParticipant));
+  if (cover === 'total') { console.log(`[ai] ${actor.name} can't attack ${targetParticipant.name} — total cover`); return; }
+  targetAc += COVER_BONUS[cover];
 
   const engine = getStateEngine(cid);
   const targetKeyId = targetParticipant.isPlayer
@@ -199,10 +206,10 @@ export async function resolveCreatureAttack(
   const toHitLines = [{ label: 'Attack bonus', value: atk.bonus }, ...bladeWardPenalty(cid, targetKeyId)];
   const attackBonus = sumModifiers(toHitLines);
   let breakdown = withModifiers(rollD20([
-    ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant),
+    ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant, positions[tokenKey(actor)] && targetPos ? distanceFt(positions[tokenKey(actor)]!, targetPos) : undefined),
     ...grappleAttackSources({ id: actor.id, conditions: creature.conditions }, { id: targetKeyId, conditions: targetHolder?.conditions }),
     wardedAgainst && dis('Protection from Evil and Good'), protectedAgainst && dis('Protection Fighting Style'),
-    luckDisadvantage && dis('Luck Point'),
+    luckDisadvantage && dis('Luck Point'), ...hookAttackModeSources(engine, actor.id, targetKeyId, 'weapon'),
   ]), toHitLines);
   const roll = keptDie(breakdown);
 
@@ -216,6 +223,7 @@ export async function resolveCreatureAttack(
     targetId: targetKeyId,
     targetName: targetParticipant.name,
     targetIsPlayer: targetParticipant.isPlayer,
+    attackKind: 'weapon',
     sourceName: atk.name,
     d20: roll,
     attackBonus,
@@ -290,6 +298,7 @@ export async function resolveCreatureAttack(
 
   const targetId = targetParticipant.isPlayer ? (targetCharForAttack?.id ?? targetParticipant.name) : targetParticipant.id;
   const atkResult: AttackResult = {
+    ...(cover !== 'none' ? { cover } : {}),
     attackerName: actor.name, targetName: targetParticipant.name, targetId,
     // Monster attacks aren't modeled with a range yet (see EnemyStatBlock.attacks) — the client
     // only reads isMelee for player-sourced swing effects, so this is inert here regardless.

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CombatLogPayload } from './events.ts';
 import { on } from './events.ts';
+import { coverNote } from 'shared';
 import { RollRows, fmtBonus } from './RollBreakdown.tsx';
 
 /** Plain-text lines (kind: 'text') only land in the log while showText is on — the structured attack/spell cards always do. */
@@ -26,6 +27,7 @@ export function useCombatLogEntries(showText: boolean): CombatLogPayload[] {
         statName: result.statName,
         total: result.total,
         ac: result.ac,
+        cover: result.cover,
         hit: result.hit,
         damage: result.damage,
         damageRoll: result.damageRoll,
@@ -52,6 +54,7 @@ export function useCombatLogEntries(showText: boolean): CombatLogPayload[] {
         breakdown: result.breakdown,
         total: result.total,
         ac: result.ac,
+        cover: result.cover,
         hit: result.hit,
         damage: result.damage,
         damageRoll: result.damageRoll,
@@ -151,7 +154,7 @@ export function CombatLogEntries({ entries }: { entries: CombatLogPayload[] }) {
 
                   <div className="combat-log-attack-vs">
                     <span>vs. {entry.targetName}</span>
-                    <span>AC {entry.ac}</span>
+                    <span>AC {entry.ac}{coverNote(entry.cover) && ` (${coverNote(entry.cover)})`}</span>
                   </div>
                 </div>
 
@@ -203,7 +206,7 @@ export function CombatLogEntries({ entries }: { entries: CombatLogPayload[] }) {
 
                   <div className="combat-log-attack-vs">
                     <span>vs. {entry.targetName}</span>
-                    <span>AC {entry.ac}</span>
+                    <span>AC {entry.ac}{coverNote(entry.cover) && ` (${coverNote(entry.cover)})`}</span>
                   </div>
                 </div>
 

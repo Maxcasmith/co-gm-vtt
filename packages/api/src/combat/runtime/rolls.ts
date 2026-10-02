@@ -51,11 +51,12 @@ export function checkModifiers(engine: StateEngine, ownerId: string, stats: Char
  * `againstConditions` — the conditions this save avoids or ends (see effectConditions), so species
  * traits like Fey Ancestry/Brave/Dwarven Resilience can grant Advantage (speciesSaveAdvantage).
  * Concentration saves pass ['Concentrating'] (the condition kept, not avoided) for Eldritch Mind.
+ * `extraModifiers` — situational terms the caller knows and the target's own state doesn't (Half Cover's +2 on a Dex save).
  */
-export function rollSave(engine: StateEngine, ownerId: string, stats: CharacterStats, holder: { conditions?: ActiveCondition[] | undefined }, char: Character | undefined, ability: AbilityKey, extraSources: Parameters<typeof rollD20>[0] = [], againstConditions: readonly string[] = []): RollBreakdown {
+export function rollSave(engine: StateEngine, ownerId: string, stats: CharacterStats, holder: { conditions?: ActiveCondition[] | undefined }, char: Character | undefined, ability: AbilityKey, extraSources: Parameters<typeof rollD20>[0] = [], againstConditions: readonly string[] = [], extraModifiers: RollModifier[] = []): RollBreakdown {
   const speciesTrait = char && speciesSaveAdvantage(char, ability, againstConditions);
   const eldritchMind = ability === 'con' && againstConditions.includes('Concentrating') && char?.invocations?.includes('Eldritch Mind');
-  return withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }], char), saveModifiers(engine, ownerId, stats, char, ability));
+  return withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }], char), [...saveModifiers(engine, ownerId, stats, char, ability), ...extraModifiers]);
 }
 
 /** Every condition a save-gated effect/hook set would apply — what that save is "against". */

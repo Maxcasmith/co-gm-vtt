@@ -1,5 +1,5 @@
 import type { Character, ActiveCondition, DamageContext, RollModifier } from 'shared';
-import { attackDamageType, statMod, calcAC, effectiveWeaponProfs, findPath, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
+import { COVER_BONUS, attackDamageType, statMod, calcAC, effectiveWeaponProfs, findPath, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
@@ -12,7 +12,11 @@ import { offerLuckDisadvantage, runEnemyAI } from './ai.ts';
 import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty } from './damage.ts';
 import { advanceTurn } from './lifecycle.ts';
 import { delay, emitResources } from './shared.ts';
-import { conditionsHolder } from './statusEffects.ts';
+import { triggerHazards } from './hazards.ts';
+import { coverFrom } from './cover.ts';
+import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
+import { conditionsHolder, effectiveSpeedFor } from './statusEffects.ts';
+import { restrictionsOf } from '../conditions/restrictions.ts';
 import { checkTrapAt } from './traps.ts';
 import { postChat } from '../../partyGroups.ts';
 
@@ -115,7 +119,7 @@ export async function walkParticipant(
     // maxSteps was fixed before this loop started off the pre-move speed — a trap sprung
     // mid-walk (Snare) needs its own check here, or a restrained actor just keeps stepping
     // for the rest of its already-decided move.
-    if (conditions?.some(c => c.name === 'Restrained')) break;
+    if (restrictionsOf(conditions).speedZero) break;
   }
 
   return { gx, gy };
@@ -132,13 +136,15 @@ export async function canMove(cid: string, tokenId: string): Promise<boolean> {
   // A dead player's token stays where they fell (allies need to reach it for Revivify).
   const playerId = playerCharIds.get(cid)?.get(tokenId);
   if (playerId && (await getCharacter(cid, playerId))?.deathState) return false;
-  let holder = await conditionsHolder(cid, tokenId);
-  if (!holder) {
+  // Players' tokens are keyed by name, everyone else by id — resolve to whoever holds the conditions and hooks.
+  let ownerId = tokenId;
+  if (!(await conditionsHolder(cid, tokenId))) {
     const char = (await listCharacters(cid)).find(c => c.name === tokenId);
-    if (char) holder = await conditionsHolder(cid, char.id);
+    if (!char) return true;
+    ownerId = char.id;
   }
-  // Grappled is Speed 0 too.
-  return !holder?.conditions?.some(c => c.name === 'Restrained' || c.name === 'Grappled');
+  // Restrained, Grappled, Paralyzed, Unconscious... or a Speed-0 hook (Sleep, Command's Halt). The base is arbitrary: only zero matters.
+  return (await effectiveSpeedFor(cid, ownerId, 30)) > 0;
 }
 
 // ── Movement triggers & Opportunity Attacks ─────────────────────────────────
@@ -168,12 +174,12 @@ export async function checkMovementTriggers(
   await getStateEngine(cid).trigger('onMove', {
     participantId: moverId, participantName: mover.name, fromGx, fromGy, toGx, toGy, distanceFt,
   });
+  // Damaging ground (Create Bonfire): the first time you move into it on a turn you save or burn.
+  await triggerHazards(cid, mover, { gx: toGx, gy: toGy }, 'enter');
 
   if (fightOf(cid, moverId)) await checkOpportunityAttacks(cid, mover, fromGx, fromGy, toGx, toGy);
 }
 
-/** Conditions that already strip reactions outright per RAW — the first place any of these four actually block one, rather than just being a narrated marker. */
-const REACTION_LOCKING_CONDITIONS = new Set(['Incapacitated', 'Stunned', 'Paralyzed', 'Unconscious']);
 
 /**
  * 2024 PHB: "You can make an Opportunity Attack when a creature that you can see leaves your
@@ -185,8 +191,8 @@ const REACTION_LOCKING_CONDITIONS = new Set(['Incapacitated', 'Stunned', 'Paraly
  * human decision layer behind them.
  *
  * Skipped for a mover who Disengaged this turn (Participant.disengaging) and for a reactor with
- * no reaction available, a reactionLock (Shocking Grasp), or one of the conditions that already
- * strip reactions outright (REACTION_LOCKING_CONDITIONS).
+ * no reaction available, a reactionLock (Shocking Grasp), or a condition that strips
+ * reactions (conditions/restrictions.ts).
  *
  * AI walks (walkParticipant) call this once per step, so they provoke along their whole path.
  * ponytail: a player's own drag only checks the two endpoints, not the path between them — a mover who steps into
@@ -213,7 +219,7 @@ async function checkOpportunityAttacks(
     const engine = getStateEngine(cid);
     if (engine.hasHookOwnedBy(reactor.id, 'reactionLock') || engine.hasHookOwnedBy(reactor.id, 'opportunityAttackLock')) continue;
     const holder = await conditionsHolder(cid, reactor.id);
-    if (holder?.conditions?.some(c => REACTION_LOCKING_CONDITIONS.has(c.name))) continue;
+    if (restrictionsOf(holder?.conditions).noReactions) continue;
 
     const reactorPos = positions[reactor.id] ?? positions[reactor.name];
     if (!reactorPos) continue;
@@ -314,7 +320,14 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   } else {
     targetAc = target.creature?.ac ?? 10;
   }
+  const cover = coverFrom(cid, tokenKey(reactor), tokenKey(target));
+  if (cover === 'total') return; // can't be struck through total cover
+  targetAc += COVER_BONUS[cover];
   const targetKeyId = target.isPlayer ? (targetChar?.id ?? target.id) : target.id;
+
+  const reactPos = positionsOf(cid, target.id)[tokenKey(reactor)];
+  const tgtPos = positionsOf(cid, target.id)[tokenKey(target)];
+  const reactorTargetDistanceFt = reactPos && tgtPos ? Math.max(Math.abs(reactPos.gx - tgtPos.gx), Math.abs(reactPos.gy - tgtPos.gy)) * 5 : undefined;
 
   // Lucky — offered pre-roll same as runEnemyAI's attack path; opportunity attacks are a
   // separate resolution function so they need their own offer, not shared plumbing.
@@ -324,13 +337,15 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   const attackBonus = sumModifiers(toHitLines);
   let breakdown = withModifiers(rollD20([
     ...conditionModeSources(reactorChar ?? reactor.creature ?? {}, 'attack'),
-    ...targetModeSources(targetChar ?? target.creature ?? {}, target),
+    ...targetModeSources(targetChar ?? target.creature ?? {}, target, reactorTargetDistanceFt),
     luckDisadvantage && dis('Luck Point'),
+    ...hookAttackModeSources(engine, reactor.id, targetKeyId, 'weapon'),
   ], reactorChar), toHitLines);
   const roll = keptDie(breakdown);
   const atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {
     attackerId: reactor.id, attackerName: reactor.name,
     targetId: targetKeyId, targetName: target.name, targetIsPlayer: target.isPlayer,
+    attackKind: 'weapon',
     sourceName: weaponName, d20: roll, attackBonus, ac: targetAc,
     total: roll + attackBonus, hit: resolveHit(roll, attackBonus, targetAc),
   }));
@@ -374,7 +389,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   toFightOf(cid, reactor.id).emit('combat:attack:result', {
     attackerName: reactor.name, targetName: target.name, targetId: targetKeyId,
     weaponName, isMelee: true, d20: atkCtx.d20, breakdown, attackBonus: atkCtx.attackBonus, statName,
-    total: atkCtx.total, ac: targetAc, hit: atkCtx.hit, isCrit, damage, damageRoll, damageType: atkCtx.hit ? damageType : undefined, damageFormula: atkCtx.hit ? damageFormula : undefined,
+    ...(cover !== 'none' ? { cover } : {}), total: atkCtx.total, ac: targetAc, hit: atkCtx.hit, isCrit, damage, damageRoll, damageType: atkCtx.hit ? damageType : undefined, damageFormula: atkCtx.hit ? damageFormula : undefined,
     damageStatBonus, critRolls, resistances, remainingHp, targetDead,
   });
   const msg = { text: `${reactor.name} makes an Opportunity Attack on ${target.name}${atkCtx.hit ? ` — hit for ${damage}!` : ' — misses.'}`, senderName: 'System', timestamp: Date.now(), breakdown };

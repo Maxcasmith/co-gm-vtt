@@ -169,7 +169,7 @@ export const playerCharIds = new Map<string, Map<string, string>>();
 // can be evaluated against whichever creature actually gets hit. `save`/`hooks` are only present
 // for spells with a secondary save-gated effect on top of unconditional damage (Thunderous
 // Smite's push+Prone, Searing Smite's Burning) — damage-only smites (Divine Smite) omit both.
-export const pendingWeaponBonuses = new Map<string, Record<string, {
+export interface PendingWeaponBonus {
   spellName: string;
   effects: EffectSpec[];
   casterLevel: number;
@@ -186,7 +186,8 @@ export const pendingWeaponBonuses = new Map<string, Record<string, {
   splashOnHit?: EffectSpec[] | undefined;
   /** Caster's spellcasting ability modifier, needed to resolve a 'cantrip-plus-ability-mod' or 'ability-mod' Scaling on splashOnHit. */
   casterAbilityMod?: number | undefined;
-}>>();
+}
+export const pendingWeaponBonuses = new Map<string, Record<string, PendingWeaponBonus>>();
 
 export interface RestChoice {
   resting: boolean; restType: 'short' | 'long'; hitDiceSpent: number;

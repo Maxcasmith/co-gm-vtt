@@ -12,7 +12,7 @@ import { crToXp } from '../dice.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
 import { rollModLine, type RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
 import { dispatchDMResponse } from '../../session.ts';
-import { breakConcentration, checkConcentration } from './concentration.ts';
+import { breakConcentration, checkConcentration, isConcentratingOn } from './concentration.ts';
 import { markPlayerDead, runDeathSave, combatantName } from './deathSaves.ts';
 import { advanceTurn, emitTurn, endCombat, endCombatDefeated } from './lifecycle.ts';
 import { postChat, whereIs } from '../../partyGroups.ts';
@@ -40,12 +40,31 @@ export function bladeWardPenalty(cid: string, targetId: string): RollModifier[] 
  * says "you or an ally" — not tracked here, see the spell's own todo).
  */
 function checkEndsIfCasterDamages(cid: string, targetId: string, sourceId: string | undefined): void {
-  if (!sourceId) return;
   const engine = getStateEngine(cid);
   for (const hook of engine.getHooksOwnedBy(targetId, 'recurringDamage')) {
-    if (hook instanceof RecurringDamageHook && hook.endsIfCasterDamages && hook.casterId === sourceId) {
-      void hook.forceEnd(engine);
-    }
+    if (!(hook instanceof RecurringDamageHook)) continue;
+    if (hook.endsIfDamaged || (hook.endsIfCasterDamages && !!sourceId && hook.casterId === sourceId)) void endCharm(cid, hook);
+  }
+}
+
+/** Ends one early-ending charm (Friends): its condition goes, the caster stops concentrating on it, and a hook that says so tells the target it was charmed. */
+async function endCharm(cid: string, hook: RecurringDamageHook): Promise<void> {
+  const engine = getStateEngine(cid);
+  await hook.forceEnd(engine);
+  if (await isConcentratingOn(cid, hook.casterId, hook.source)) await breakConcentration(cid, hook.casterId);
+  if (!hook.revealsOnEnd) return;
+  const who = fightOf(cid, hook.ownerId)?.findParticipant(hook.ownerId)?.name ?? hook.ownerId;
+  const by = fightOf(cid, hook.casterId)?.findParticipant(hook.casterId)?.name ?? 'the caster';
+  void postChat(cid, { text: `${who} realizes ${by} had charmed them.`, senderName: 'System', timestamp: Date.now() }, [hook.ownerId]);
+}
+
+/**
+ * Friends (and any charm that ends the moment its caster turns hostile): called when `actorId` makes an
+ * attack roll, deals damage or forces a saving throw — every such charm they hold ends.
+ */
+export async function endHostilityCharms(cid: string, actorId: string): Promise<void> {
+  for (const hook of getStateEngine(cid).getHooksByKind('recurringDamage')) {
+    if (hook instanceof RecurringDamageHook && hook.endsOnCasterHostility && hook.casterId === actorId) await endCharm(cid, hook);
   }
 }
 
@@ -110,6 +129,7 @@ export async function applyDamageToPlayer(
   if (damage > 0) toFightOf(cid, charId).emit('combat:damage:dealt', { targetId: charId, targetName: participant.name, damage, isCrit: !!opts?.isCrit });
   if (damage > 0) bumpScore(cid, charId, 'damageReceived', damage);
   if (damage > 0) checkEndsIfCasterDamages(cid, charId, opts?.sourceId);
+  if (damage > 0 && opts?.sourceId) void endHostilityCharms(cid, opts.sourceId);
 
   if (wasDown) {
     // Damage while already at 0 HP burns two death saves (5e: a hit on a downed creature).
@@ -165,8 +185,17 @@ export async function applyDamageToPlayer(
   }
 }
 
+/** Whether `ownerId` can't regain Hit Points right now (Chill Touch). Every way of healing asks this before it heals. */
+export function healingBlocked(cid: string, ownerId: string): boolean {
+  return getStateEngine(cid).hasHookOwnedBy(ownerId, 'healingBlock');
+}
+
 /** Applies spell/effect healing to a player and persists/broadcasts the result (Cure Wounds, Healing Word). */
 export function applyHealingToPlayer(cid: string, participant: Participant, charId: string, amount: number, sourceName: string): void {
+  if (healingBlocked(cid, charId)) {
+    void postChat(cid, { text: `${participant.name} can't regain Hit Points right now.`, senderName: 'System', timestamp: Date.now() }, [charId]);
+    return;
+  }
   const revived = participant.heal(amount);
   void updateCharacter(cid, charId, c => ({
     ...c,
@@ -190,7 +219,7 @@ export function applyHealingToPlayer(cid: string, participant: Participant, char
 /** Same as applyHealingToPlayer but for an NPC/ally creature target. */
 export function applyHealingToCreature(cid: string, targetId: string, amount: number): void {
   const creature = fightOf(cid, targetId)?.findCreature(targetId);
-  if (!creature) return;
+  if (!creature || healingBlocked(cid, targetId)) return;
   creature.heal(amount);
   toFightOf(cid, targetId).emit('creature:update', {
     id: targetId,
@@ -235,6 +264,7 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
   if (damage > 0) toFight(encounter).emit('combat:damage:dealt', { targetId, targetName: creature.name, damage, isCrit: !!opts?.isCrit });
   if (damage > 0) bumpScore(cid, opts?.sourceId, 'damageDealt', damage);
   if (damage > 0) checkEndsIfCasterDamages(cid, targetId, opts?.sourceId);
+  if (damage > 0 && opts?.sourceId) void endHostilityCharms(cid, opts.sourceId);
   void saveEncounter(cid, encounter);
 
   if (creature.isDead()) {

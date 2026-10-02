@@ -8,6 +8,7 @@ import { removeCondition } from '../conditions/rollModeFor.ts';
 import { rollSavingThrow, emitCombatRoll } from './rolls.ts';
 import { applyCondition, clearCondition, conditionsHolder } from './statusEffects.ts';
 import { postChat } from '../../partyGroups.ts';
+import { clearHazardsOf } from './hazards.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
 
 /** Ends whatever targetId is concentrating on — tears down its linked hooks. No-op if not concentrating. */
@@ -27,6 +28,7 @@ export async function breakConcentration(cid: string, targetId: string): Promise
     engine.unregisterBySource(ownerId, link.spellName);
   }
   for (const { targetId: heldId, name } of link.conditions ?? []) await clearCondition(cid, heldId, name);
+  clearHazardsOf(cid, targetId, link.spellName); // damaging ground (Create Bonfire) ends with the concentration
   const conditions = await holder.update(c => removeCondition(c, 'Concentrating'));
   // Unlike setCondition's other callers (applyCondition/removeConditionByName), this wrote
   // directly via the holder and skipped the broadcast — the client's own copy of `conditions`

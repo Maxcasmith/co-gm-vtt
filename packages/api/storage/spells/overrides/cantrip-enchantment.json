@@ -1,11 +1,11 @@
 {
   "Encode Thoughts": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "narrative": true
   },
   "Friends": {
     "resolution": "save",
-    "todo": "The auto-success clauses (target isn't a Humanoid, you're currently fighting it, or you've cast this on it in the past 24h) aren't checked — every target just rolls the save. Ends early on the caster damaging the target (endsIfCasterDamages), but not RAW's broader 'target takes any damage, or caster attacks/damages/forces a save on anyone' triggers.",
     "save": {
       "ability": "wis",
       "halfOnSave": false
@@ -14,10 +14,20 @@
       {
         "type": "recurringDamage",
         "conditionName": "Charmed",
-        "endsIfCasterDamages": true,
-        "duration": { "until": "rounds", "rounds": 10 }
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        },
+        "endsIfDamaged": true,
+        "endsOnCasterHostility": true,
+        "revealsOnEnd": true
       }
-    ]
+    ],
+    "affectsOnly": [
+      "Humanoid"
+    ],
+    "autoSavesIfHostile": true,
+    "cooldownGameSecs": 86400
   },
   "Mind Sliver": {
     "resolution": "save",
@@ -55,7 +65,11 @@
         "dieSize": 4,
         "sign": -1,
         "savesOnly": true,
-        "duration": { "until": "rounds", "rounds": 2 }
+        "duration": {
+          "until": "rounds",
+          "rounds": 2
+        },
+        "consumeOnUse": true
       }
     ]
   },

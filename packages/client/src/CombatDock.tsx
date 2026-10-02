@@ -157,8 +157,9 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   useEffect(() => on('vtt:combat:attack', () => {
     const t = targetingRef.current;
     spendResource(t?.kind === 'weapon' ? t.actionType : 'action');
-    // Bundled smite (e.g. Divine Smite) spends its own bonus action on top of the attack's action.
-    if (t?.kind === 'weapon' && t.bonusSpell) spendResource('bonusAction');
+    // A bundled Bonus Action spell (Divine Smite) spends the bonus action on top of the attack's action;
+    // Booming Blade / Green-Flame Blade are Action spells and the swing is their action.
+    if (t?.kind === 'weapon' && t.bonusSpell && actionCostFromCastingTime(t.bonusSpell.castingTime) === 'bonusAction') spendResource('bonusAction');
     setTargeting(null);
     setInspirationArmed(false);
   }), [character.id]);
@@ -367,6 +368,25 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   // attempt; the server silently no-ops (refunding nothing, since it checks before spending) if
   // there's no escapeSkillCheck hook to roll against.
   const isRestrained = character.conditions?.some(c => c.name === 'Restrained') ?? false;
+
+  // Prone (2024 PHB): crawling costs double (the map's drag cost), and standing up costs half your Speed.
+  const isProne = character.conditions?.some(c => c.name === 'Prone') ?? false;
+  const standCostFt = Math.floor(baseSpeed / 2);
+
+  function handleStandUp() {
+    if (actionsDisabled || standCostFt <= 0 || movementRemaining < standCostFt) return;
+    dispatch('vtt:movement:used', { ft: standCostFt });
+    dispatch('vtt:combat:stand', { targetId: character.id });
+  }
+
+  // Burning (2024 hazard): 1d4 Fire each turn until you spend an action to drop Prone and roll on the ground.
+  const isBurning = character.conditions?.some(c => c.name === 'Burning') ?? false;
+
+  function handleExtinguish() {
+    if (actionsDisabled || !resources.action) return;
+    spendResource('action');
+    dispatch('vtt:condition:escape:attempt', { targetId: character.id, name: 'Burning' });
+  }
 
   function handleEscapeAttempt() {
     if (actionsDisabled || !resources.action) return;
@@ -623,6 +643,16 @@ export default function CombatDock({ character, combatActive, movementRemaining,
               <ItemIcon className="combat-dock-weapon-icon" name="Release" alt={`Release ${held.name}`} />
             </Button>
           ))}
+          {isProne && (
+            <Button variant="ghost" className={btnClass(actionsDisabled || movementRemaining < standCostFt)} title={`Stand up — costs ${standCostFt} ft of movement`} onClick={handleStandUp}>
+              <ItemIcon className="combat-dock-weapon-icon" name="Stand Up" alt="Stand up" />
+            </Button>
+          )}
+          {isBurning && (
+            <Button variant="ghost" data-action-cost="action" className={btnClass(!actionUsable)} title="Extinguish — drop Prone and roll on the ground" onClick={handleExtinguish}>
+              <ItemIcon className="combat-dock-weapon-icon" name="Extinguish" alt="Extinguish" />
+            </Button>
+          )}
           {isRestrained && (
             <Button variant="ghost" data-action-cost="action" className={btnClass(!actionUsable)} title="Escape" onClick={handleEscapeAttempt}>
               <ItemIcon className="combat-dock-weapon-icon" name="Escape" alt="Escape" />
