@@ -1215,3 +1215,59 @@ a conversation it never tags isn't logged live (session triage only strengthens 
 **Progress log:**
 - 2026-10-01 — entry created with NPC memory.
 
+
+---
+
+### Cost cutting: Jev (typed-decision model) and prompt caching not evaluated
+
+**What we accepted:** every LLM call, including cheap classifications, goes to the configured feature
+provider. DM prompts (`getDMResponse`) are not prompt-cached (no `cache_control` anywhere in
+`packages/api/src`), and nothing uses a decision-only model like Jev (TypeSafe; per third-party blog
+posts ~$0.042/M input tokens, output free, 70–500 ms; unverified, not from TypeSafe's own docs).
+
+**Why deferred:** Max's call (2026-10-02) — at one campaign the saving is cents; entity files are scoped
+to the scene already (`buildEntitySummaries`) and the dir layout covers file growth, so selection isn't
+needed for size. Per-turn context selection also breaks prompt caching, so it may cost more than it saves.
+
+**Candidates when cost-cutting (best first):**
+1. Prompt caching on the DM prompt: stable prefix (rules, world, party) first, scene text last. Config-level,
+   likely the biggest saving.
+2. Combat `improvisedResolution` intent gate (`socketHandlers/chat.ts:53`): latency win more than cost
+   (player waits on `dm:thinking`). Measure how much of the wait is classification first.
+3. Once-per-session classifiers: story tags (`prompts.ts:1056`), goal review (`:1076`), triage entity
+   selection (`:941`), `repairMissedPickup` (`tag-processor.ts:142`). Cents per campaign each.
+   Not a fit: backstory check, plot hook normalize, generation passes.
+
+**Open questions before building:** does Jev bill each typed question separately (multiplies input on a
+whole-session log)? Does a fixed classifier honor strict rubrics ("only mark failed on unambiguous proof")?
+Needs a replay of real sessions against both. Desktop/LAN mode needs a fallback to the LLM call if Jev is
+unreachable.
+
+**Trigger to revisit:** a cost-cutting pass, or scale in the tens of thousands of campaigns (at 80,000
+campaigns: ~$800–4,000 for the per-session calls; per-turn trimming up to ~$720K on rough guesses —
+average tokens per turn and turns per campaign are unmeasured). First step is measuring both.
+
+**Progress log:**
+- 2026-10-02 — entry created from a Jev-as-context-manager discussion.
+
+---
+
+### D&D rules live in the same codebase as the generic game systems
+
+**What we accepted:** everything that makes this D&D (conditions, spell hooks, slot tables, 2024
+class data, action economy) sits alongside systems that aren't D&D-specific (turn-order hooks, state
+with durations, forced movement, area occupancy, hex crawl, quests). No engine boundary yet.
+
+**Why deferred:** Max's call (2026-10-02) — one game system today. The plan is an `engines/` folder
+that ships with each game system: generic systems (hex crawl, quests, turn hooks) carry across, while
+D&D rules load only when a campaign uses D&D. Splitting now would be speculative.
+
+**What to do meanwhile:** build every new game system modular — a small explicit interface, data-driven
+specs (`EffectSpec`/`HookSpec` style), no `if (spell.name === ...)`, and "the mechanism" (hooks, timed
+state, forced movement) kept apart from "the D&D rule" (what Incapacitated means, 2024 scaling data).
+Other modules go through the public interface, never internals.
+
+**Trigger to revisit:** a second game system is started, or a campaign needs to run without D&D rules.
+
+**Progress log:**
+- 2026-10-02 — entry created while scoping the cantrip engine audit.
