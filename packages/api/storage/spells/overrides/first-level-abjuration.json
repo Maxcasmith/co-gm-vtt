@@ -24,18 +24,20 @@
           ]
         }
       }
-    ]
+    ],
+    "requiresMeleeHit": true
   },
   "Alarm": {
     "resolution": "none",
     "placesTrap": true,
     "explorationCastable": true,
-    "trapRadiusFt": 20,
+    "trapRadiusFt": 10,
     "area": {
       "shape": "cube",
       "size": 20,
       "origin": "point"
-    }
+    },
+    "todo": "The caster designates who doesn't set it off: here it is the caster's whole side (party and allies). Audible vs mental is narrative (the caster is told either way), and 'a door or window' is just the cell. A 20-ft Cube is 4 cells and can't centre on a cell, so the watched area is 5x5 cells (trapRadiusFt 10)."
   },
   "Armor of Agathys": {
     "resolution": "none",
@@ -62,7 +64,7 @@
       {
         "type": "retaliateDamage",
         "damageType": "Cold",
-        "duration": { "until": "endOfCombat" },
+        "duration": { "until": "gameTime", "gameSecs": 3600 },
         "scaling": {
           "mode": "spell-slot",
           "base": "1d1+4",
@@ -82,7 +84,8 @@
   },
   "Ceremony": {
     "resolution": "none",
-    "journalOnly": true
+    "journalOnly": true,
+    "todo": "Journal-only: the rites' effects (Coming of Age's and Dedication's d4 for 24 hours, Wedding's +2 AC while within 30 ft, Funeral Rite's protection) aren't modelled; it is a one-hour ritual for the table, and the GM applies the result."
   },
   "Cure Wounds": {
     "resolution": "none",
@@ -217,6 +220,22 @@
         "type": "condition",
         "condition": "Restrained"
       }
+    ],
+    "trapMaxSize": "Large",
+    "hooks": [
+      {
+        "type": "recurringDamage",
+        "conditionName": "Restrained",
+        "saveToEnd": {
+          "ability": "dex"
+        },
+        "recurringStage": "afterTurn",
+        "escapeSkillCheck": "Arcana",
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      }
     ]
   },
   "Wardaway": {
@@ -255,6 +274,20 @@
         "type": "linkedActionEconomy",
         "duration": { "until": "endOfCombat" }
       }
+    ],
+    "affectsOnly": [
+      "Aberration",
+      "Beast",
+      "Celestial",
+      "Dragon",
+      "Elemental",
+      "Fey",
+      "Fiend",
+      "Giant",
+      "Humanoid",
+      "Monstrosity",
+      "Ooze",
+      "Plant"
     ]
   }
 }

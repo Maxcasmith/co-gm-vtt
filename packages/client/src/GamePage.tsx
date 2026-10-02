@@ -726,8 +726,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     setCompanions(entries.filter(e => e.teamId === 'players' && (!e.isPlayer || !connected.includes(e.name))));
   }), [connected]);
   useEffect(() => on('vtt:combat:turn', ({ actorName }) => setIsMyTurn(actorName === character.name)), [character.name]);
-  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, isOffhand, actionType, useInspiration, unarmedMode }) => {
-    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(bonusSpellDamageType ? { bonusSpellDamageType } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(useInspiration ? { useInspiration } : {}), ...(unarmedMode ? { unarmedMode } : {}) });
+  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode }) => {
+    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(bonusSpellDamageType ? { bonusSpellDamageType } : {}), ...(bonusSpellSlotLevel ? { bonusSpellSlotLevel } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(useInspiration ? { useInspiration } : {}), ...(unarmedMode ? { unarmedMode } : {}) });
   }), []);
   useEffect(() => on('vtt:familiar:delete', payload => {
     socketRef.current?.emit('character:familiar:delete', payload);
@@ -744,8 +744,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:combat:spell:attack', ({ casterId, casterName, targetIds, spell, slotLevel, chosenDamageType }) => {
     socketRef.current?.emit('combat:spell:attack', { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType });
   }), []);
-  useEffect(() => on('vtt:combat:spell:cast', ({ casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenMode, chosenFamiliar, originGx, originGy }) => {
-    socketRef.current?.emit('combat:spell:cast', { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenMode, ...(chosenFamiliar ? { chosenFamiliar } : {}), ...(originGx !== undefined ? { originGx, originGy } : {}) });
+  useEffect(() => on('vtt:combat:spell:cast', ({ casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenMode, chosenFamiliar, originGx, originGy, aimGx, aimGy }) => {
+    socketRef.current?.emit('combat:spell:cast', { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenMode, ...(chosenFamiliar ? { chosenFamiliar } : {}), ...(originGx !== undefined ? { originGx, originGy } : {}), ...(aimGx !== undefined ? { aimGx, aimGy } : {}) });
   }), []);
   useEffect(() => on('vtt:equipment:update', payload => {
     socketRef.current?.emit('character:equipment:update', payload);

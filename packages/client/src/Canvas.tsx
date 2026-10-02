@@ -447,7 +447,7 @@ export default function Canvas({ player, characterId, character, connected, show
             const ring = nearestRingCell(playerPos, aoeMouseRef.current);
             trapCell = { originGx: ring.gx, originGy: ring.gy };
           }
-          dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel: targetingNow.slotLevel ?? targetingNow.spell.level, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenMode: targetingNow.chosenMode, ...trapCell });
+          dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel: targetingNow.slotLevel ?? targetingNow.spell.level, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenMode: targetingNow.chosenMode, ...trapCell, aimGx: origin.dirGx, aimGy: origin.dirGy });
           e.preventDefault();
           return;
         }
@@ -500,7 +500,7 @@ export default function Canvas({ player, characterId, character, connected, show
               if (targetingNow.kind === 'weapon' && targetingNow.viaFamiliar) {
                 dispatch('vtt:combat:familiar:attack', { attackerId: characterId, targetId: enemy.id });
               } else if (targetingNow.kind === 'weapon') {
-                dispatch('vtt:combat:attack', { attackerName: player, attackerId: characterId, targetId: enemy.id, targetName: enemy.name, weapon: targetingNow.weapon, actionType: targetingNow.actionType === 'bonusAction' ? 'bonusAction' : 'action', ...(targetingNow.bonusSpell ? { bonusSpell: targetingNow.bonusSpell } : {}), ...(targetingNow.bonusSpellDamageType ? { bonusSpellDamageType: targetingNow.bonusSpellDamageType } : {}), ...(targetingNow.isOffhand ? { isOffhand: true } : {}), ...(targetingNow.useInspiration ? { useInspiration: true } : {}), ...(targetingNow.unarmedMode ? { unarmedMode: targetingNow.unarmedMode } : {}) });
+                dispatch('vtt:combat:attack', { attackerName: player, attackerId: characterId, targetId: enemy.id, targetName: enemy.name, weapon: targetingNow.weapon, actionType: targetingNow.actionType === 'bonusAction' ? 'bonusAction' : 'action', ...(targetingNow.bonusSpell ? { bonusSpell: targetingNow.bonusSpell } : {}), ...(targetingNow.bonusSpellDamageType ? { bonusSpellDamageType: targetingNow.bonusSpellDamageType } : {}), ...(targetingNow.bonusSpellSlotLevel ? { bonusSpellSlotLevel: targetingNow.bonusSpellSlotLevel } : {}), ...(targetingNow.isOffhand ? { isOffhand: true } : {}), ...(targetingNow.useInspiration ? { useInspiration: true } : {}), ...(targetingNow.unarmedMode ? { unarmedMode: targetingNow.unarmedMode } : {}) });
               } else {
                 tryCastOnTarget(enemy.id);
               }

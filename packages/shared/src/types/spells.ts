@@ -243,10 +243,18 @@ export interface SpellCombatMeta {
   targetsObjects?: boolean;
   /** "A flammable object hit by this spell starts burning if it isn't being worn or carried" (Fire Bolt) — props are never worn or carried. */
   ignitesFlammable?: boolean;
+  /** placesTrap only: a creature larger than this never sets the trap off (Snare: Small, Medium or Large). */
+  trapMaxSize?: CreatureSize;
   /** The caster must be holding a main-hand weapon whose name contains one of these words (Shillelagh: Club, Quarterstaff). Checked before anything is spent — see heldWeaponBlocker. */
   requiresHeldWeapon?: string[];
-  /** The target gains no benefit from Half or Three-Quarters Cover against this spell's save (Sacred Flame). Total cover still shields it. */
+  /** The target gains no benefit from Half or Three-Quarters Cover against this spell's save or attack roll (Sacred Flame, Spellfire Flare). Total Cover still shields it. */
   ignoresCover?: boolean;
+  /** The next weapon hit that carries this spell must be a Melee weapon or Unarmed Strike (Divine/Searing/Thunderous Smite: "immediately after hitting a creature with a Melee weapon or an Unarmed Strike"). Checked before anything is spent. */
+  requiresMeleeHit?: boolean;
+  /** A sustained beam: after the initial attack, each later turn the caster may spend `actionCost` to deal `damage` to the same target automatically, even if the first attack missed (Witch Bolt). Ends when the target is beyond the spell's range or has Total Cover from the caster. */
+  sustainedBeam?: { damage: string; damageType: string; actionCost: "bonusAction" };
+  /** An effect that radiates from the caster (a self-origin area) leaves the caster out of it (Earth Tremor: "each creature other than you"). Enforced server-side on the save branch. */
+  excludesCaster?: boolean;
   /** "Each creature of your choice" in an area (Word of Radiance, Sleep): the caster's allies are left out, since there's no per-creature picker and nobody chooses their own side. Enforced server-side on the save branch. */
   excludesAllies?: boolean;
   /** +1 to targetsMax per slot level cast above the spell's own level (Magic Missile's extra dart per upcast). */
@@ -422,6 +430,12 @@ export function requiresConcentration(spell: Spell): boolean {
 
 const DURATION_UNIT_SECS: Record<string, number> = { round: 6, minute: 60, hour: 3600, day: 86400 };
 
+/** Seconds a spell's fixed duration ("8 hours", "1 minute", "Concentration, up to 1 hour") lasts, or undefined for Instantaneous / Until dispelled / anything else. */
+export function spellDurationSecs(spell: Pick<Spell, "duration">): number | undefined {
+  const m = spell.duration.toLowerCase().match(/^(?:concentration, up to )?(\d+) (round|minute|hour|day)s?/);
+  return m ? Number(m[1]) * DURATION_UNIT_SECS[m[2]!]! : undefined;
+}
+
 /** Seconds a concentration spell's "Concentration, up to N unit" duration lasts, or undefined if it doesn't say. */
 export function concentrationSecs(spell: Spell): number | undefined {
   const m = spell.duration.toLowerCase().match(/^concentration, up to (\d+) (round|minute|hour|day)s?/);
@@ -482,6 +496,20 @@ export function resolveSpellDamageDice(
     return value ? `${value}${modStr}` : `0d1${modStr}`; // flat modifier alone: no dice yet (rollDice floors a total at 1)
   }
   return value;
+}
+
+/**
+ * How an AI-controlled party member can cast a spell, or undefined when it can't yet. A spell needs a click
+ * shape the AI has no way to give: a placed template (area, trap, illusion, mode pick), a trigger (reaction),
+ * a weapon swing to ride (bundled smite), a companion or object. Everything else is one attack roll, one
+ * target, or the caster themself.
+ */
+export function aiCastRoute(spell: Pick<Spell, "range" | "combat">): "attack" | "target" | "self" | undefined {
+  const c = spell.combat;
+  if (!c || c.reactionTrigger || c.area || c.placesTrap || c.placesIllusion || c.journalOnly || c.modeOptions?.length || c.grantsCompanion || c.followingObject || c.narrative) return undefined;
+  if (c.resolution === "attack") return "attack";
+  if (spellRangeFeet(spell) === 0) return !c.save && c.onHit?.some(e => e.type === 'damage') ? undefined : "self";
+  return "target";
 }
 
 /** How many discrete targets a spell needs picked before it fires — {min:1,max:1} for any ordinary single-target spell. */

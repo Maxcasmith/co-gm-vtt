@@ -715,3 +715,19 @@ Evocation cantrips were audited and wired; these are the intentional edges, not 
   can't be hurled at an object; **Minor Illusion** has no sound-only option and lasts until recast.
 - **True Strike** doesn't check that the swinging weapon is one you're proficient with.
 - **Mage Hand, Message, Mending, Prestidigitation, Druidcraft, Elementalism, Shape Water, Thaumaturgy, Encode Thoughts** are narrative.
+
+### Level-1 evocation spells — what is deliberately simple (2026-10-02)
+
+- **Smites are cast with the swing, paid on the hit.** Divine and Searing Smite ride the weapon attack as one click (the client bundles them); the slot is spent when the swing hits, not when it is declared, which matches casting after the hit is known. They need a Melee weapon or Unarmed Strike (confirmed against the 2024 PHB wording online, 2026-10-02; a thrown Melee weapon counts).
+- **Chaos Bolt / Chromatic Orb leaps pick the nearest enemy**, not "a creature of your choice" (unchanged; see the chain note in the spells README §5).
+- **Hellish Rebuke and other reactions offer one button per slot level** you can pay with, rather than a slot picker after the click.
+- **Witch Bolt's arc is checked when you use it**, not every time the target moves: it ends the moment you try the Bonus Action beam with the target out of range or behind Total Cover (the effect is the same, nothing else can use the concentration in between).
+- **Faerie Fire's light and advantage come from hooks on each creature that failed the save**; objects in the cube aren't outlined.
+
+### Level-1 abjuration spells — what is deliberately simple (2026-10-02)
+
+- **Alarm** exempts the caster's whole side instead of letting them name creatures, and watches a 5x5-cell area for its "20-foot Cube" (a 4-cell cube can't centre on a cell). It sounds each time; the caster is told, nobody else.
+- **Snare** is freed by the *trapped creature's* own Arcana check or its end-of-turn Dex save; an ally spending an action to free it isn't modelled.
+- **Armor of Agathys** lasts the hour on the world clock; it answers attack rolls from reach-5-ft attacks (creature attacks with no `range`).
+- **Absorb Elements'** extra damage waits for the owner's own next turn and a Melee weapon hit; opportunity attacks on someone else's turn don't use it.
+

@@ -1310,6 +1310,7 @@ client sends no `slotLevel`) and would change live Paladin play, so it wasn't sl
 
 **Progress log:**
 - 2026-10-02 — entry created.
+- 2026-10-02 — resolved in the level-1 evocation audit: the client sends `bonusSpellSlotLevel` (the upcast picker's pick) and `resolvePlayerAttack` spends that slot on the hit, rolls the smite's dice twice on a crit, and refuses a ranged swing (`requiresMeleeHit`). Kept as a record.
 
 ---
 
@@ -1356,3 +1357,47 @@ including a spell attack, although it only applies to weapon attacks.
 **Progress log:**
 - 2026-10-02 — entry created.
 - 2026-10-02 — resolved: `AttackContext.attackKind` now says weapon vs spell, and Frostbite's hook (`weaponAttacksOnly`) is neither used nor spent by a spell attack roll. Kept as a record.
+
+---
+
+### Level-1 evocation: narrative remnants
+
+**What we accepted:** five clauses stay narrative (each is also the spell's `todo`): Caustic Brew's "use an action to scrape or wash the acid off"
+(the acid is a hook with no condition, so there's nothing for a player or the AI to act on); Faerie Fire outlining *objects* and its "can't
+benefit from the Invisible condition" / "if the attacker can see it" clauses (Invisible is a label the engine never enforces, and nothing
+tracks whether an attacker can see a target); Earth Tremor's loose-earth difficult terrain (the map has no ground type); Frost Fingers freezing
+liquids (no liquid objects); Thunderwave pushing unsecured objects (props carry no secured flag).
+
+**Why deferred:** each needs a map/sight model that doesn't exist yet and the spell's combat effect is complete without it.
+
+**Trigger to revisit:** an Invisibility/Blindness pass (sight + Invisible), a prop model with `secured`/ground types, or enemy casters using Caustic Brew on the party.
+
+**Progress log:**
+- 2026-10-02 — entry created.
+
+---
+
+### Level-1 abjuration: narrative remnants
+
+**What we accepted:** Protection from Evil and Good's "can't gain Charmed or Frightened from them / can't be possessed, and Advantage on a new save if already affected" (applying a condition carries no source creature, so the engine can't tell a Fiend's charm from a trap's; the disadvantage on their attacks works); Ceremony's rites (Coming of Age's and Dedication's d4, Wedding's +2 AC, Funeral Rite); Alarm's "designate creatures that won't set it off" (the caster's whole side is exempt) and its audible/mental choice; Snare's "someone else who can reach it can use an action" (only the creature's own Arcana attempt exists); Sanctuary's attacker re-targeting (a failed save just loses the attack, already in `CLAUDE-README.md`).
+
+**Why deferred:** each needs a "source of this condition" on `applyCondition`, a rite/ritual model, or a per-creature picker that doesn't exist yet.
+
+**Trigger to revisit:** enemy casters or monster abilities that charm/frighten the party (PfE), a ritual pass (Ceremony), or a per-creature target picker.
+
+**Progress log:**
+- 2026-10-02 — entry created.
+
+---
+
+### AI-controlled party members can't cast area spells, traps, smites or reactions
+
+**What we accepted:** an AI-controlled party member's "Cast a spell" directive only works for spells with one click shape: an attack roll, one target, or itself (`aiCastRoute`). Burning Hands, Faerie Fire, Snare, Divine/Searing Smite, Shield, Hellish Rebuke and the like are hidden from the AI tab and skipped if a saved tactic names them. (Before 2026-10-02 every AI cast was an attack roll: a save spell did full damage on a hit with no save, and nothing else worked.)
+
+**Why deferred:** an area spell needs a template origin and the creatures in it; a smite needs the swing it rides; a reaction needs its trigger. The AI has none of those yet, and `inArea` (now in `shared`) is the piece the first one needs.
+
+**Trigger to revisit:** an AI-run caster (wizard/sorcerer) in a playtest that should be using an area spell, or AI reaction spells.
+
+**Progress log:**
+- 2026-10-02 — entry created.
+

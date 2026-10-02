@@ -1,5 +1,5 @@
-import type { ActionResource, ActiveCondition, Character, Directive, Group, Manoeuvre, TargetRef } from 'shared';
-import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, actionCostFromCastingTime, castableSlotLevels, combatFeatures, isConsumable, offhandAttackFor, spellRangeFeet, resourceCurrent, speedFt } from 'shared';
+import type { ActionResource, ActiveCondition, Character, Directive, Group, Manoeuvre, Spell, TargetRef } from 'shared';
+import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, actionCostFromCastingTime, aiCastRoute, castableSlotLevels, combatFeatures, isConsumable, offhandAttackFor, spellRangeFeet, resourceCurrent, speedFt } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { evaluateCondition, nearestEnemy, resolveTarget, type SelfRef } from './conditionEvaluator.ts';
@@ -8,7 +8,7 @@ import { walkParticipant } from '../runtime/movement.ts';
 import { effectiveSpeedFor } from '../runtime/statusEffects.ts';
 import { weaponFor } from '../runtime/ai.ts';
 import { emitResources } from '../runtime/shared.ts';
-import { resolvePlayerAbilityUse, resolvePlayerAttack, resolvePlayerSpellAttack, trySpendAction } from '../../socketHandlers/combat.ts';
+import { resolvePlayerAbilityUse, resolvePlayerAttack, resolvePlayerSpellAttack, resolvePlayerSpellCast, trySpendAction } from '../../socketHandlers/combat.ts';
 import { resolvePlayerItemUse } from '../../socketHandlers/inventory.ts';
 import { findSpell } from '../../routes/spells.ts';
 import { fightOf, getStateEngine } from '../../state.ts';
@@ -151,9 +151,10 @@ async function executeDirective(
     // Lowest free slot that fits — the AI never upcasts on purpose. No free slot: cast at the
     // spell's own level and let trySpendSpellCast refuse it (or spend a Magic Initiate charge).
     const slotLevel = spell.level === 0 ? 0 : castableSlotLevels(character, spell.level)[0] ?? spell.level;
-    await resolvePlayerSpellAttack(cid, {
-      casterId: actor.id, casterName: actor.name, targetIds: [target.id], spell, slotLevel,
-    });
+    // The same handler a human's click reaches: an attack roll for an attack spell, a save for a save spell, and so on.
+    const route = aiCastRoute(spell);
+    if (route === 'attack') await resolvePlayerSpellAttack(cid, { casterId: actor.id, casterName: actor.name, targetIds: [target.id], spell, slotLevel });
+    else if (route) await resolvePlayerSpellCast(cid, { casterId: actor.id, casterName: actor.name, spell, slotLevel, targetIds: [route === 'self' ? actor.id : target.id] });
     return;
   }
   if (directive.kind === 'useFeature') {
@@ -221,6 +222,12 @@ function featureUsable(cid: string, actor: Participant, character: Character, di
   return resourceCurrent(character, ability.resourceKey) > 0 && !getStateEngine(cid).hasHookFromSource(actor.id, ability.label);
 }
 
+/** A "Cast a spell" directive is only usable for a spell the AI has a click shape for (aiCastRoute). */
+function castableByAi(spellName: string | undefined): boolean {
+  const spell = spellName ? findSpell(spellName) : undefined;
+  return !!spell && aiCastRoute(spell) !== undefined;
+}
+
 /** The party-member side of ActorKit: spell slots, equipped weapon, features and consumables, all read off the Character record (re-read from storage every decision). */
 function characterKit(cid: string, actor: Participant, initial: Character): ActorKit {
   let character = initial;
@@ -233,7 +240,7 @@ function characterKit(cid: string, actor: Participant, initial: Character): Acto
     refresh: async () => { character = (await getCharacter(cid, actor.id)) ?? character; },
     resource: d => directiveResource(d, character),
     reach: d => reachFt(d, character),
-    usable: d => d.kind !== 'useFeature' || featureUsable(cid, actor, character, d),
+    usable: d => d.kind === 'castSpell' ? castableByAi(d.spellName) : d.kind !== 'useFeature' || featureUsable(cid, actor, character, d),
     score: (directive, target, ctx) => scoreDirective({ directive, target }, character, ctx),
     execute: (d, target) => executeDirective(cid, actor, character, d, target),
     approachStopFt: () => weaponFor(character).range,

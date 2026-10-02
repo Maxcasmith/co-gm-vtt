@@ -29,7 +29,8 @@
           ]
         }
       }
-    ]
+    ],
+    "ignitesFlammable": true
   },
   "Chaos Bolt": {
     "resolution": "attack",
@@ -38,7 +39,6 @@
       {
         "type": "damage",
         "damageType": "Thunder",
-        "damageTypeOptions": ["Acid", "Cold", "Fire", "Force", "Lightning", "Poison", "Psychic", "Thunder"],
         "scaling": {
           "mode": "spell-slot",
           "base": "2d8+1d6",
@@ -119,7 +119,8 @@
           ]
         }
       }
-    ]
+    ],
+    "requiresMeleeHit": true
   },
   "Earth Tremor": {
     "resolution": "save",
@@ -155,7 +156,9 @@
         "type": "condition",
         "condition": "Prone"
       }
-    ]
+    ],
+    "excludesCaster": true,
+    "todo": "Loose earth/stone turning into difficult terrain (each 5 ft takes a minute to clear) isn't modelled: the map has no ground-type data, so the GM places it by hand."
   },
   "Faerie Fire": {
     "resolution": "save",
@@ -172,9 +175,21 @@
     "hooks": [
       {
         "type": "grantAdvantage",
-        "duration": { "until": "rounds", "rounds": 10 }
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "illuminationSource",
+        "illuminationRadiusFt": 10,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "todo": "Objects in the cube being outlined isn't modelled (an affected creature sheds Dim Light 10 ft). 'Can't benefit from Invisible' and 'attacker can see it' wait on the engine enforcing Invisible and Blinded attackers against a target they can't see; Invisible is a label today."
   },
   "Frost Fingers": {
     "resolution": "save",
@@ -206,7 +221,8 @@
           ]
         }
       }
-    ]
+    ],
+    "todo": "The cold freezing nonmagical liquids in the cone is narrative: the map has no liquid objects."
   },
   "Guiding Bolt": {
     "resolution": "attack",
@@ -335,7 +351,8 @@
         },
         "duration": { "until": "rounds", "rounds": 10 }
       }
-    ]
+    ],
+    "requiresMeleeHit": true
   },
   "Spellfire Flare": {
     "resolution": "attack",
@@ -353,7 +370,8 @@
           "tiers": []
         }
       }
-    ]
+    ],
+    "ignoresCover": true
   },
   "Tasha's Caustic Brew": {
     "resolution": "save",
@@ -415,7 +433,8 @@
           "rounds": 10
         }
       }
-    ]
+    ],
+    "todo": "The acid isn't a condition, so nobody can spend an action to scrape or wash it off yet; it lasts until concentration ends or the 1 minute is up."
   },
   "Thunderous Smite": {
     "resolution": "save",
@@ -454,7 +473,8 @@
         "condition": "Prone",
         "gatedBySave": true
       }
-    ]
+    ],
+    "requiresMeleeHit": true
   },
   "Thunderwave": {
     "resolution": "save",
@@ -490,7 +510,8 @@
         "type": "push",
         "distance": 10
       }
-    ]
+    ],
+    "todo": "Unsecured objects entirely inside the cube being pushed 10 ft, and the 300 ft boom, are narrative: props carry no secured/unsecured flag."
   },
   "Witch Bolt": {
     "resolution": "attack",
@@ -538,6 +559,11 @@
           ]
         }
       }
-    ]
+    ],
+    "sustainedBeam": {
+      "damage": "1d12",
+      "damageType": "Lightning",
+      "actionCost": "bonusAction"
+    }
   }
 }

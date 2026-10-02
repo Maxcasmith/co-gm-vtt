@@ -1,5 +1,6 @@
 import type { Character, Dungeon, DungeonEntity, RollModifier, Spell, SpellAttackResult } from 'shared';
-import { BURNING_DICE, isTargetableObject, objectProfile } from 'shared';
+import { BURNING_DICE, inArea, isTargetableObject, objectProfile } from 'shared';
+import type { SpellArea } from 'shared';
 import { broadcastDungeon } from '../../dungeon/index.ts';
 import { dungeonsIn, fightDungeon, getStateEngine, toFightOf } from '../../state.ts';
 import type { Encounter } from '../../domain/encounter.ts';
@@ -132,14 +133,30 @@ export async function extinguishArea(cid: string, fight: Encounter, at: { gx: nu
   }
 }
 
-/** Create Bonfire (and any fire that "ignites flammable objects in its area"): every unattended flammable prop whose footprint touches the cube catches fire. */
-export async function igniteObjectsIn(cid: string, fight: Encounter, at: { gx: number; gy: number }, sizeFt: number): Promise<void> {
+/** Every unattended flammable prop with a cell for which `touches` is true catches fire. */
+async function igniteObjectsWhere(cid: string, fight: Encounter, touches: (x: number, y: number) => boolean): Promise<void> {
   const dungeon = fightDungeon(cid, fight);
   if (!dungeon) return;
-  const half = Math.floor(sizeFt / 5 / 2);
   for (const e of dungeon.entities) {
     if (!isTargetableObject(e)) continue;
     const cells = Array.from({ length: (e.width ?? 1) * (e.height ?? 1) }, (_, i) => [e.x + (i % (e.width ?? 1)), e.y + Math.floor(i / (e.width ?? 1))] as const);
-    if (cells.some(([x, y]) => Math.abs(x - at.gx) <= half && Math.abs(y - at.gy) <= half)) await igniteObject(cid, dungeon, e);
+    if (cells.some(([x, y]) => touches(x, y))) await igniteObject(cid, dungeon, e);
   }
+}
+
+/** Create Bonfire (and any fire that "ignites flammable objects in its area"): every unattended flammable prop whose footprint touches the cube catches fire. */
+export async function igniteObjectsIn(cid: string, fight: Encounter, at: { gx: number; gy: number }, sizeFt: number): Promise<void> {
+  const half = Math.floor(sizeFt / 5 / 2);
+  await igniteObjectsWhere(cid, fight, (x, y) => Math.abs(x - at.gx) <= half && Math.abs(y - at.gy) <= half);
+}
+
+/**
+ * A fire spell with an area ("flammable objects in the Cone that aren't being worn or carried start burning" — Burning Hands):
+ * every unattended flammable prop with a cell inside the template catches fire. `origin`/`aim` are the template's
+ * continuous coordinates, the same ones the client's preview used (see inArea).
+ */
+export async function igniteObjectsInArea(
+  cid: string, fight: Encounter, area: SpellArea, origin: { gx: number; gy: number }, aim: { gx: number; gy: number }, isSelf: boolean,
+): Promise<void> {
+  await igniteObjectsWhere(cid, fight, (x, y) => inArea(area, origin.gx, origin.gy, aim.gx, aim.gy, x + 0.5, y + 0.5, isSelf));
 }

@@ -7,6 +7,7 @@ export * from "./types/combat-hooks.ts";
 export * from "./types/conditions.ts";
 export * from "./types/cover.ts";
 export * from "./types/objects.ts";
+export * from "./types/areas.ts";
 export * from "./types/grapple.ts";
 export * from "./types/spells.ts";
 export * from "./types/spellComponents.ts";

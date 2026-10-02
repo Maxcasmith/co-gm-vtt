@@ -38,6 +38,8 @@ export interface ConcentrationLink {
   /** Conditions the spell put on targets directly, not through a hook (Hold Person's Paralyzed,
    * Web's Restrained) — cleared when concentration breaks, since the spell ends with it. */
   conditions?: { targetId: string; name: Condition }[] | undefined;
+  /** Combat round the spell was cast in — a sustained beam (Witch Bolt) can only be used on a *later* turn. */
+  startedRound?: number | undefined;
 }
 
 /** A condition currently affecting a character. No duration tracking yet — add/remove is manual. */

@@ -1,5 +1,5 @@
 import type { DamageContext, Spell, SpellSaveResult, CreatureType, AbilityKey, HookSpec } from 'shared';
-import { spellcastingAbilityFor, statMod, effectApplies, spellRangeFeet } from 'shared';
+import { spellcastingAbilityFor, statMod, effectApplies, spellRangeFeet, castableSlotLevels } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
 import { positionsOf, pendingWeaponBonuses, fightOf, toFightOf } from '../../../state.ts';
@@ -81,26 +81,33 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
     }
     if (!candidates.length) return;
 
+    // One option per slot level the player can pay with, so the reaction can be upcast (Hellish Rebuke's
+    // extra 1d10 per level). With no free slot the spell's own level is offered; trySpendSpellCast refuses it below.
+    const choices = candidates.flatMap(spell => {
+      const levels = castableSlotLevels(char, spell.level);
+      return (levels.length ? levels : [spell.level]).map(slotLevel => ({ spell, slotLevel, key: `${spell.name}@${slotLevel}` }));
+    });
     const picked = await offerReaction(
       cid,
       this.ownerId,
-      candidates.map(spell => ({
-        spellName: spell.name, kind: 'retaliate' as const,
+      choices.map(({ spell, slotLevel, key }) => ({
+        spellName: spell.name, key, slotLevel, kind: 'retaliate' as const,
         attackerName: attacker.name, sourceName: ctx.sourceName ?? attacker.name,
       })),
     );
     if (!picked) return;
-    const spell = candidates.find(s => s.name === picked);
-    if (!spell) return;
+    const choice = choices.find(c => c.key === picked);
+    if (!choice) return;
+    const { spell, slotLevel } = choice;
 
     // Re-check after the await — the player spent the whole window deciding.
     if (!fightOf(cid, this.ownerId) || !participant.hasResource('reaction') || attacker.isDead()) return;
-    if (await trySpendSpellCast(cid, this.ownerId, char, spell.level, spell.name)) return;
+    if (await trySpendSpellCast(cid, this.ownerId, char, slotLevel, spell.name)) return;
     participant.trySpend('reaction');
     emitResources(cid, participant);
 
     if (spell.combat?.reactionTrigger?.resolve === 'resist') {
-      await this.resolveResist(spell, ctx, engine, char.level ?? 1);
+      await this.resolveResist(spell, ctx, engine, char.level ?? 1, slotLevel);
       return;
     }
 
@@ -114,7 +121,7 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
     console.log(`[reaction] ${participant.name} retaliates with ${spell.name} — ${attacker.name} save vs DC${dc}: d20=${roll}+${bonus}=${total} — ${saved ? 'SAVE' : 'FAIL'}`);
 
     const targetType: CreatureType = attacker.isPlayer ? 'Humanoid' : (attacker.creature?.creatureType ?? 'Humanoid');
-    const rolledDamage = rollApplicableDamage(combat?.onHit, targetType, char.level ?? 1, spell.level);
+    const rolledDamage = rollApplicableDamage(combat?.onHit, targetType, char.level ?? 1, slotLevel);
 
     let damage: number | undefined;
     if (rolledDamage && (!saved || halfOnSave)) {
@@ -138,7 +145,7 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
       spellName: spell.name,
       dc,
       saveAbility,
-      slotLevel: spell.level,
+      slotLevel,
       outcomes: [{
         targetId: attacker.id,
         targetName: attacker.name,
@@ -165,7 +172,7 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
    * than adding a "derive from trigger" field to the schema for one spell. Generalize the day a
    * second reactive-resistance spell shows up.
    */
-  private async resolveResist(spell: Spell, ctx: DamageContext, engine: StateEngine, casterLevel: number): Promise<void> {
+  private async resolveResist(spell: Spell, ctx: DamageContext, engine: StateEngine, casterLevel: number, slotLevel: number): Promise<void> {
     const damageType = ctx.damageType;
     if (!damageType) return;
     const cid = engine.campaignId;
@@ -177,16 +184,23 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
       duration: { until: 'startOfOwnerTurn' },
     };
     await registerSpellHooks(engine, [spec], spell.name, {
-      ownerId: this.ownerId, casterId: this.ownerId, casterLevel, slotLevel: spell.level,
+      ownerId: this.ownerId, casterId: this.ownerId, casterLevel, slotLevel,
       currentRound: fightOf(cid, this.ownerId)?.currentRound?.number ?? 1,
     });
 
+    // "On your next turn": this round if the owner has yet to act in it, otherwise the next one.
+    const encounter = fightOf(cid, this.ownerId);
+    const round = encounter?.currentRound?.number ?? 1;
+    const ownerIdx = encounter?.turnOrder.findIndex(p => p.id === this.ownerId) ?? -1;
+    const actorIdx = encounter?.currentActor ? encounter.turnOrder.indexOf(encounter.currentActor) : -1;
     const bonuses = pendingWeaponBonuses.get(cid) ?? {};
     bonuses[this.ownerId] = {
       spellName: spell.name,
       effects: (spell.combat?.onHit ?? []).map(e => ({ ...e, damageType })),
       casterLevel,
-      slotLevel: spell.level,
+      slotLevel,
+      requiresMeleeHit: spell.combat?.requiresMeleeHit,
+      validOnRound: ownerIdx > actorIdx ? round : round + 1,
     };
     pendingWeaponBonuses.set(cid, bonuses);
     console.log(`[reaction] ${this.ownerId} resists ${ctx.damageType} and arms bonus damage via ${spell.name}`);

@@ -7,28 +7,30 @@ import { rollDice } from '../../dice.ts';
 import { applyDamageToCreature } from '../../runtime/damage.ts';
 
 /**
- * Damages whoever just hit its owner — Armor of Agathys' cold damage back at a melee attacker.
- * Automatic (no reaction spent, no player choice), unlike RetaliationOfferHook — sibling to
- * RecurringDamageHook but triggered by being hit rather than by the owner's turn starting.
+ * Damages whoever just hit its owner with a melee attack roll — Armor of Agathys' cold damage back at a melee
+ * attacker. Automatic (no reaction spent, no player choice), unlike RetaliationOfferHook — sibling to
+ * RecurringDamageHook but triggered by being hit rather than by the owner's turn starting. Its dice come
+ * from the slot the spell was cast with (5 per level above 1).
  *
- * ponytail: fires on afterDamage with no melee/range gate of its own — the only path that deals
- * damage to a player is runEnemyAI's adjacency-gated attack loop (finalDist <= 1), which is
- * already melee-only by construction (see its own "isMelee: true" note), so there's nothing
- * else this could fire against. Revisit if a ranged-enemy-attack path is ever added.
- *
- * Self-unregisters once its owner's temp HP hits 0 — Armor of Agathys "ends early if you have
- * no temporary hit points". Checked after the triggering hit resolves (applyDamage* already ran
- * by afterDamage), so the hit that drains the last temp HP still retaliates; only later hits stop.
+ * "The spell ends early if you have no Temporary Hit Points": the hook watches every hit on its owner, and
+ * once temp HP has run out it goes. A hit that drains the last of it still retaliates (the owner had temp HP
+ * when it landed); a later one doesn't.
  */
 export class RetaliationDamageHook extends Hook<'afterDamage'> {
   readonly stage = 'afterDamage' as const;
   private readonly scaling: Scaling | undefined;
   private readonly damageType: string | undefined;
+  private readonly casterLevel: number;
+  private readonly slotLevel: number;
+  /** Whether the owner still had temp HP when the previous hit resolved — i.e. when this one landed. */
+  private hadTempHp = true;
 
-  constructor(props: HookProps & { scaling?: Scaling | undefined; damageType?: string | undefined }) {
+  constructor(props: HookProps & { scaling?: Scaling | undefined; damageType?: string | undefined; casterLevel?: number | undefined; slotLevel?: number | undefined }) {
     super(props);
     this.scaling = props.scaling;
     this.damageType = props.damageType;
+    this.casterLevel = props.casterLevel ?? 1;
+    this.slotLevel = props.slotLevel ?? 1;
   }
 
   matches(ctx: DamageContext): boolean {
@@ -37,15 +39,16 @@ export class RetaliationDamageHook extends Hook<'afterDamage'> {
 
   async apply(ctx: DamageContext, engine: StateEngine): Promise<void> {
     const cid = engine.campaignId;
-    const dice = resolveSpellDamageDice(this.scaling, 1, 1) ?? this.scaling?.base;
+    const dice = resolveSpellDamageDice(this.scaling, this.casterLevel, this.slotLevel) ?? this.scaling?.base;
     const attacker = fightOf(cid, ctx.sourceId)?.findParticipant(ctx.sourceId);
-    if (dice && attacker && !attacker.isPlayer && !attacker.isDead()) {
+    if (this.hadTempHp && ctx.isMelee && dice && attacker && !attacker.isPlayer && !attacker.isDead()) {
       const amount = rollDice(dice);
       console.log(`[hook] ${attacker.name} takes ${amount} ${this.damageType ?? ''} retaliation from ${this.source}`.replace('  ', ' '));
       await applyDamageToCreature(cid, attacker.id, amount);
     }
 
     const owner = fightOf(cid, this.ownerId)?.findParticipant(this.ownerId);
-    if (owner && owner.tempHp <= 0) engine.unregister(this.id);
+    this.hadTempHp = !!owner && owner.tempHp > 0;
+    if (!this.hadTempHp) engine.unregister(this.id);
   }
 }

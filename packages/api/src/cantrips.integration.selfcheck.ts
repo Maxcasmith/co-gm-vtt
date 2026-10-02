@@ -8,15 +8,18 @@ import assert from 'node:assert';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
 import type { AttackResult, Character, Dungeon, Spell } from 'shared';
-import { Longsword } from 'shared';
+import { Longsword, LeatherArmour, aiCastRoute } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
 import { deleteCampaign, writeCharacter, updateCharacter } from './storage.ts';
 import { setTrackLocations } from './partyGroups.ts';
-import { httpServer, activeSessions, registerDungeon, registerFight, unregisterFight, getStateEngine, stateEngines, fightsIn } from './state.ts';
+import { httpServer, activeSessions, registerDungeon, registerFight, unregisterFight, getStateEngine, stateEngines, fightsIn, pendingWeaponBonuses } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { issueToken } from './characterAuth.ts';
 import { findSpell } from './routes/spells.ts';
-import { Encounter, Participant, PLAYERS_TEAM_ID } from './domain/encounter.ts';
+import { Encounter, Participant, Round, PLAYERS_TEAM_ID } from './domain/encounter.ts';
+import { RetaliationOfferHook } from './combat/stateEngine/hooks/RetaliationOfferHook.ts';
+import { ReactionOfferHook } from './combat/stateEngine/hooks/ReactionOfferHook.ts';
+import { checkTrapAt } from './combat/runtime/traps.ts';
 import { Creature } from './domain/creature.ts';
 import { runEnemyAI } from './combat/runtime/ai.ts';
 import { effectiveSpeedFor } from './combat/runtime/statusEffects.ts';
@@ -45,12 +48,15 @@ const weak = { str: 1, dex: 1, con: 1, int: 1, wis: 1, cha: 1 };
 
 const sword = { ...new Longsword(), id: 'longsword' };
 const focus = { id: 'focus', name: 'Arcane Focus', quantity: 1, cost: 10, weight: 1, spellcastingFocus: true };
+const rope = { id: 'rope', name: 'Rope', quantity: 5, cost: 1, weight: 2.5 }; // Snare consumes it
+const holyWater = { id: 'holy-water', name: 'Holy Water', quantity: 5, cost: 25, weight: 1 }; // Protection from Evil and Good consumes it
+const diamond = { id: 'diamond', name: 'Diamond', quantity: 1, cost: 50, weight: 0 }; // Chromatic Orb's costed material
 function character(name: string): Character {
   return {
     id: idOf(name), campaignId: SLUG, name, species: 'Human', background: 'Sage', class: 'Wizard', level: 5, proficiencyBonus: 3,
     stats, skillProficiencies: [], password: 'x', portraitPath: '', tokenPath: '', createdAt: new Date().toISOString(),
-    currentHp: 40, maxHp: 40, xp: 0, inventory: [focus, sword], equipment: { mainHand: 'longsword' },
-    spells: ['Create Bonfire', 'Infestation', 'Sword Burst', 'Dancing Lights', 'Mage Hand', 'Friends', 'Mind Sliver', 'Vicious Mockery', 'Guidance', 'True Strike', 'Minor Illusion', 'Produce Flame', 'Charm Person', 'Primal Savagery', 'Gust', 'Thorn Whip', 'Shillelagh', 'Magic Stone', 'Mold Earth', 'Control Flames', 'Prestidigitation', 'Blade Ward', 'Resistance', 'Chill Touch', 'Poison Spray', 'Sapping Sting', 'Spare the Dying', 'Toll the Dead', 'Thunderclap', 'Shocking Grasp', 'Eldritch Blast', 'Acid Splash', 'Sacred Flame', 'Fire Bolt', 'Word of Radiance', 'Lightning Lure', 'Sleep', 'Ray of Frost', 'Frostbite', 'Booming Blade', 'Green-Flame Blade'],
+    currentHp: 40, maxHp: 40, xp: 0, inventory: [focus, diamond, rope, holyWater, sword], equipment: { mainHand: 'longsword' },
+    spells: ['Create Bonfire', 'Infestation', 'Sword Burst', 'Dancing Lights', 'Mage Hand', 'Friends', 'Mind Sliver', 'Vicious Mockery', 'Guidance', 'True Strike', 'Minor Illusion', 'Produce Flame', 'Charm Person', 'Primal Savagery', 'Gust', 'Thorn Whip', 'Shillelagh', 'Magic Stone', 'Mold Earth', 'Control Flames', 'Prestidigitation', 'Blade Ward', 'Resistance', 'Chill Touch', 'Poison Spray', 'Sapping Sting', 'Spare the Dying', 'Toll the Dead', 'Thunderclap', 'Shocking Grasp', 'Eldritch Blast', 'Acid Splash', 'Sacred Flame', 'Fire Bolt', 'Word of Radiance', 'Lightning Lure', 'Hellish Rebuke', 'Absorb Elements', 'Shield', 'Sleep', 'Ray of Frost', 'Frostbite', 'Booming Blade', 'Green-Flame Blade'],
   } as unknown as Character;
 }
 
@@ -69,7 +75,7 @@ async function withDice<T>(value: number, fn: () => Promise<T>): Promise<T> {
 
 const results: { name: string; ok: boolean; err?: string }[] = [];
 async function check(name: string, fn: () => Promise<void>): Promise<void> {
-  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return; // ONLY is a regex: ONLY="Absorb|Alarm"
   try { await fn(); results.push({ name, ok: true }); console.info(`  ✔ ${name}`); }
   catch (err) {
     results.push({ name, ok: false, err: (err as Error).message }); console.info(`  ✘ ${name}\n      ${(err as Error).message}`);
@@ -815,6 +821,534 @@ async function main(): Promise<void> {
     assert.strictEqual(dungeon.entities.filter(e => e.illusion).length, 1, 'recasting ends the earlier one');
     dungeon.entities = [];
     f.teardown();
+  });
+
+  // ── Level 1 evocation ───────────────────────────────────────────────────────────────────────────
+  console.info('\nLevel 1 evocation, over sockets');
+  const resetSlots = () => updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, spellSlotsUsed: [], pactSlotsUsed: 0, conditions: [], currentHp: 40, tempHp: 0, death: undefined as never }));
+  /** Slots spent at levels 1-3 (a wizard 5 has no more), as [1st, 2nd, 3rd]. */
+  const slotsUsed = async () => { const used = (await getCharacter(SLUG, idOf('Aria')))!.spellSlotsUsed ?? []; return [0, 1, 2].map(i => used[i] ?? 0); };
+  const hpOf = (f: { z: Record<string, Participant> }, id: string) => f.z[id]!.creature!.currentHp;
+  /** A spell attack roll (Chromatic Orb, Chaos Bolt, Spellfire Flare, Witch Bolt, Guiding Bolt) at a chosen slot. */
+  const attackAt = async (spell: string, targetIds: string[], slotLevel: number, extra: Record<string, unknown> = {}) => {
+    aria.emit('combat:spell:attack', { casterId: idOf('Aria'), casterName: 'Aria', spell: spellOf(spell), slotLevel, targetIds, ...extra });
+    await sleep(1500 + 600 * targetIds.length);
+  };
+  /** A weapon swing that carries a bundled smite, cast at `slot`. */
+  const smiteSwing = async (spell: string, targetId: string, slot: number, weapon: typeof sword = sword) => {
+    aria.emit('combat:attack', { attackerId: idOf('Aria'), attackerName: 'Aria', targetId, weapon, bonusSpell: spellOf(spell), bonusSpellSlotLevel: slot, actionType: 'action' });
+    await sleep(1500);
+    return swings[swings.length - 1]!;
+  };
+  const plainSwing = async (targetId: string, weapon: typeof sword = sword) => {
+    aria.emit('combat:attack', { attackerId: idOf('Aria'), attackerName: 'Aria', targetId, weapon, actionType: 'action' });
+    await sleep(1500);
+    return swings[swings.length - 1]!;
+  };
+  const turnOf = (id: string) => ({ participantId: id, participantName: id, isPlayer: false, round: 1 });
+  await setLevel(5);
+  await resetSlots();
+
+  await check('Burning Hands: upcast adds a d6 per level; a save halves it; flammable props in the cone catch fire, ones outside do not', async () => {
+    const f = fight({ z1: { gx: 4, gy: 5 } });
+    dungeon.entities = [prop('crateIn', 'Pine Crate', 3, 5), prop('crateOut', 'Pine Crate', 3, 9)];
+    const aim = { originGx: 2.5, originGy: 5.5, aimGx: 6.5, aimGy: 5.5 };
+    await withDice(0, () => cast('Burning Hands', ['z1'], aim));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 3, 'level 1: 3d6, every die 1');
+    assert.strictEqual(dungeon.entities.find(e => e.id === 'crateIn')!.burning, true, 'the crate in the cone burns');
+    assert.ok(!dungeon.entities.find(e => e.id === 'crateOut')!.burning, 'the one outside the cone does not');
+    f.aria.refillResources();
+    await withDice(0, () => cast('Burning Hands', ['z1'], { ...aim, slotLevel: 3 }));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 3 - 5, 'a level 3 slot: 5d6');
+    assert.strictEqual((await slotsUsed())[2], 1, 'the level 3 slot was spent');
+    f.aria.refillResources();
+    await withDice(0.999, () => cast('Burning Hands', ['z1'], aim)); // d20 20 saves
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 3 - 5 - 9, 'a successful save takes half of 3d6 maxed (18)');
+    dungeon.entities = [];
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Chromatic Orb: the leap needs matching d8s, goes at most as many times as the slot level, and upcast adds a d8', async () => {
+    const f = fight({ z1: { gx: 4, gy: 5 }, z2: { gx: 6, gy: 5 }, z3: { gx: 8, gy: 5 } });
+    await withDice(0.5, () => attackAt('Chromatic Orb', ['z1'], 1, { chosenDamageType: 'Fire' })); // every d8 is 5: always a match
+    assert.deepStrictEqual([hpOf(f, 'z1'), hpOf(f, 'z2'), hpOf(f, 'z3')], [85, 85, 100], 'level 1: 3d8 = 15, one leap to z2, then it stops');
+    f.aria.refillResources();
+    await withDice(0.5, () => attackAt('Chromatic Orb', ['z1'], 2, { chosenDamageType: 'Fire' }));
+    assert.deepStrictEqual([hpOf(f, 'z1'), hpOf(f, 'z2'), hpOf(f, 'z3')], [65, 65, 80], 'level 2: 4d8 = 20, two leaps');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Chromatic Orb: no matching dice, no leap', async () => {
+    const f = fight({ z1: { gx: 4, gy: 5 }, z2: { gx: 6, gy: 5 } });
+    let n = 0; const real = Math.random;
+    Math.random = () => [0.5, 0.0, 0.9][n++ % 3]!; // d20 11, then faces 1 and 8 and 1... never all equal
+    try { await attackAt('Chromatic Orb', ['z1'], 1, { chosenDamageType: 'Fire' }); } finally { Math.random = real; }
+    assert.strictEqual(hpOf(f, 'z2'), 100, 'z2 untouched');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Chaos Bolt: a level 3 slot adds 3d6 to the 2d8', async () => {
+    const f = fight({ z1: { gx: 4, gy: 5 } });
+    await withDice(0.5, () => attackAt('Chaos Bolt', ['z1'], 3));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - (5 + 5 + 12), '2d8 (5,5) + 3d6 (4 each)');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Divine Smite: spent on the hit at the picked slot, +1d8 vs Undead, dice double on a crit; a miss costs nothing', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } }, false, {}, { types: { z1: 'Undead' } });
+    const hit = await withDice(0.5, () => smiteSwing('Divine Smite', 'z1', 2));
+    assert.strictEqual(hit.bonusSpellName, 'Divine Smite');
+    assert.strictEqual(hit.bonusDamage, 4 * 5, 'level 2 slot: 3d8, +1d8 against an Undead, every die 5');
+    assert.deepStrictEqual(await slotsUsed(), [0, 1, 0], 'the level 2 slot was spent');
+    assert.strictEqual(f.aria.bonusActionsRemaining, 0, 'and the Bonus Action');
+    f.teardown(); await resetSlots();
+
+    const g = fight({ z1: { gx: 3, gy: 5 } });
+    const miss = await withDice(0, () => smiteSwing('Divine Smite', 'z1', 2));
+    assert.ok(!miss.hit && !miss.bonusSpellName, 'a nat 1 misses');
+    assert.deepStrictEqual(await slotsUsed(), [0, 0, 0], 'a miss spends no slot');
+    g.teardown();
+
+    const h = fight({ z1: { gx: 3, gy: 5 } });
+    const crit = await withDice(0.999, () => smiteSwing('Divine Smite', 'z1', 1));
+    assert.strictEqual(crit.bonusDamage, 32, 'a critical hit rolls the 2d8 twice (8s)');
+    h.teardown(); await resetSlots();
+  });
+
+  await check('Divine Smite: needs a Melee weapon — an ammunition (Ranged) swing is refused before anything is spent, a thrown Melee weapon is not — and it needs a slot', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    const before = swings.length;
+    await withDice(0.5, () => smiteSwing('Divine Smite', 'z1', 1, { ...sword, range: 80, properties: ['ammunition'] }));
+    assert.strictEqual(swings.length, before, 'no attack');
+    assert.strictEqual(f.aria.actionsRemaining, 1, 'the action is kept');
+    assert.deepStrictEqual(await slotsUsed(), [0, 0, 0]);
+    f.aria.refillResources();
+    const thrown = await withDice(0.5, () => smiteSwing('Divine Smite', 'z1', 1, { ...sword, range: 30, properties: ['thrown'] }));
+    assert.ok(thrown.hit && thrown.bonusSpellName === 'Divine Smite', 'a thrown Melee weapon (javelin, handaxe) still carries the smite');
+    f.teardown(); await resetSlots();
+
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, spellSlotsUsed: [4, 3, 2] }));
+    const g = fight({ z1: { gx: 3, gy: 5 } });
+    const hit = await withDice(0.5, () => smiteSwing('Divine Smite', 'z1', 1));
+    assert.ok(hit.hit && !hit.bonusSpellName, 'out of slots: the weapon still hits, the smite does not');
+    g.teardown(); await resetSlots();
+  });
+
+  await check('Searing Smite: bundled and paid for like Divine Smite; its burn upcasts with the slot', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    const hit = await withDice(0.5, () => smiteSwing('Searing Smite', 'z1', 3));
+    assert.strictEqual(hit.bonusDamage, 12, 'level 3 slot: 3d6 extra fire');
+    assert.strictEqual((await slotsUsed())[2], 1);
+    const hp = hpOf(f, 'z1');
+    await withDice(0.5, () => getStateEngine(SLUG).trigger('beforeTurn', turnOf('z1') as never)); // its turn begins: 3d6 fire, then a Con save it fails
+    assert.strictEqual(hp - hpOf(f, 'z1'), 12, 'the start-of-turn burn is 3d6 too');
+    assert.ok(getStateEngine(SLUG).hasHookOwnedBy('z1', 'recurringDamage'), 'and it goes on after a failed save');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Thunderous Smite: waits for a Melee hit, then +dice upcast, a failed Str save pushes 10 ft and knocks Prone', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    await withDice(0.5, () => cast('Thunderous Smite', [idOf('Aria')], { slotLevel: 2 }));
+    assert.deepStrictEqual(await slotsUsed(), [0, 1, 0], 'the level 2 slot was spent on the cast');
+    f.aria.refillResources();
+    await withDice(0.5, () => plainSwing('z1', { ...sword, range: 80, properties: ['ammunition'] }));
+    assert.ok(pendingWeaponBonuses.get(SLUG)?.[idOf('Aria')], 'a ranged hit does not use the smite up');
+    f.aria.refillResources();
+    const hit = await withDice(0.5, () => plainSwing('z1'));
+    assert.strictEqual(hit.bonusDamage, 12, 'level 2 slot: 3d6, every die 4');
+    assert.deepStrictEqual(dungeon.positions!.z1, { gx: 5, gy: 5 }, 'pushed 10 ft away from Aria');
+    assert.ok(f.z.z1!.creature!.conditions.some(c => c.name === 'Prone'), 'and knocked Prone');
+    pendingWeaponBonuses.delete(SLUG); await resetSlots(); f.teardown();
+  });
+
+  await check('Earth Tremor: leaves the caster out, upcast adds a d6, a failed Dex save knocks Prone', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    await withDice(0, () => cast('Earth Tremor', ['z1', idOf('Aria')], { slotLevel: 2, originGx: 2.5, originGy: 5.5 }));
+    assert.strictEqual(f.aria.currentHp, 40, 'the caster takes nothing');
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 2, 'level 2: 2d6, every die 1');
+    assert.ok(f.z.z1!.creature!.conditions.some(c => c.name === 'Prone'));
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Faerie Fire: a failed save outlines the target — advantage against it, and it sheds dim light 10 ft', async () => {
+    const f = fight({ z1: { gx: 5, gy: 5 }, z2: { gx: 6, gy: 5 } });
+    await withDice(0, () => cast('Faerie Fire', ['z1'], { originGx: 5.5, originGy: 5.5 }));
+    const engine = getStateEngine(SLUG);
+    assert.ok(engine.hasHookOwnedBy('z1', 'grantAdvantage'), 'advantage against the outlined creature');
+    assert.strictEqual(dungeon.lightSources?.z1, 10, 'it sheds light');
+    assert.ok(!engine.hasHookOwnedBy('z2', 'grantAdvantage'), 'one that was not in the cube is not outlined');
+    f.aria.refillResources();
+    const before = swings.length;
+    const hit = await withDice(0.5, () => plainSwing('z1'));
+    assert.strictEqual(swings.length, before + 1, 'the swing happened');
+    assert.strictEqual(hit.breakdown.mode, 'advantage');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Frost Fingers: upcast adds a d8; a save takes half', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    await withDice(0, () => cast('Frost Fingers', ['z1'], { slotLevel: 3, originGx: 2.5, originGy: 5.5, aimGx: 6.5, aimGy: 5.5 }));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 4, 'level 3: 4d8, every die 1');
+    f.aria.refillResources();
+    await withDice(0.999, () => cast('Frost Fingers', ['z1'], { slotLevel: 3, originGx: 2.5, originGy: 5.5, aimGx: 6.5, aimGy: 5.5 }));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 4 - 16, 'saved: half of 4d8 maxed (32)');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Guiding Bolt: upcast adds a d6; the next attack against the target has Advantage and uses it up', async () => {
+    const f = fight({ z1: { gx: 5, gy: 5 } });
+    await withDice(0.5, () => attackAt('Guiding Bolt', ['z1'], 3));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 24, 'level 3: 6d6, every die 4');
+    f.aria.refillResources();
+    const first = await withDice(0.5, () => plainSwing('z1'));
+    assert.strictEqual(first.breakdown.mode, 'advantage');
+    f.aria.refillResources();
+    const second = await withDice(0.5, () => plainSwing('z1'));
+    assert.notStrictEqual(second.breakdown.mode, 'advantage', 'only the next attack');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Hellish Rebuke: offered once per slot level you can pay with, and the level you pick sets the dice', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    getStateEngine(SLUG).register(new RetaliationOfferHook({ id: 'reaction-broker:retaliate:aria', ownerId: idOf('Aria'), source: 'Reaction (retaliate)' }));
+    const offers: { options: { key?: string; slotLevel?: number }[] }[] = [];
+    const onOffer = (o: { requestId: string; options: { key?: string; slotLevel?: number }[] }) => { offers.push(o); aria.emit('combat:reaction:respond', { requestId: o.requestId, spellName: 'Hellish Rebuke@3' }); };
+    aria.on('combat:reaction:offer', onOffer);
+    const z = f.z.z1!;
+    await withDice(0.5, async () => { await resolveCreatureAttack(SLUG, z, z.creature!, z.creature!.attacks[0]!, f.aria, dungeon.positions!, dungeon.positions!.Aria); await sleep(1500); });
+    aria.off('combat:reaction:offer', onOffer);
+    assert.deepStrictEqual(offers[0]?.options.map(o => o.key), ['Hellish Rebuke@1', 'Hellish Rebuke@2', 'Hellish Rebuke@3']);
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 24, 'level 3: 4d10, every die 6');
+    assert.deepStrictEqual(await slotsUsed(), [0, 0, 1], 'the level 3 slot was spent');
+    assert.strictEqual(f.aria.reactionsRemaining, 0, 'and the Reaction');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Magic Missile: a dart per slot level + 2, and a client asking for more gets no more', async () => {
+    const f = fight({ z1: { gx: 5, gy: 5 } });
+    await withDice(0.5, async () => { await cast('Magic Missile', ['z1', 'z1', 'z1', 'z1', 'z1', 'z1', 'z1', 'z1']); await sleep(2000); });
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 3 * 4, 'level 1: three darts of 1d4+1 (4 each)');
+    f.aria.refillResources();
+    await withDice(0.5, async () => { await cast('Magic Missile', ['z1', 'z1', 'z1', 'z1', 'z1', 'z1', 'z1'], { slotLevel: 3 }); await sleep(2500); });
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 3 * 4 - 5 * 4, 'level 3: five darts');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Spellfire Flare: Half Cover is ignored, and each slot level above 1 buys another blast (no more)', async () => {
+    const f = fight({ z1: { gx: 5, gy: 5 }, z2: { gx: 3, gy: 5 } });
+    await withDice(0.5, () => attackAt('Spellfire Flare', ['z1'], 1));
+    assert.strictEqual((swingsSpell.at(-1) as { ac: number; cover?: string }).ac, 8, 'z2 stands in the way: still AC 8, not 10');
+    assert.strictEqual((swingsSpell.at(-1) as { cover?: string }).cover, undefined);
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 12, 'one blast of 2d10 (6 each)');
+    f.aria.refillResources();
+    await withDice(0.5, () => attackAt('Spellfire Flare', ['z1', 'z1', 'z1', 'z1'], 3));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 12 - 3 * 12, 'level 3: three blasts, the fourth asked for is ignored');
+    await resetSlots(); f.teardown();
+  });
+
+  await check("Tasha's Caustic Brew: a failed save leaves acid that burns at the start of its turn, 2d4 per slot level", async () => {
+    const f = fight({ z1: { gx: 4, gy: 5 } });
+    await withDice(0, () => cast("Tasha's Caustic Brew", ['z1'], { slotLevel: 2, originGx: 2.5, originGy: 5.5, aimGx: 6.5, aimGy: 5.5 }));
+    assert.ok(getStateEngine(SLUG).hasHookOwnedBy('z1', 'recurringDamage'));
+    await withDice(0, () => getStateEngine(SLUG).trigger('beforeTurn', turnOf('z1') as never));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 4, 'level 2: 4d4, every die 1');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Thunderwave: pushes a failed save 10 ft, upcast adds a d8, a save takes half and stays put', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    const aim = { originGx: 2.5, originGy: 5.5, aimGx: 6.5, aimGy: 5.5 };
+    await withDice(0, () => cast('Thunderwave', ['z1'], { ...aim, slotLevel: 2 }));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 3, 'level 2: 3d8');
+    assert.deepStrictEqual(dungeon.positions!.z1, { gx: 5, gy: 5 });
+    f.aria.refillResources();
+    await withDice(0.999, () => cast('Thunderwave', ['z1'], aim));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 3 - 8, 'saved: half of 2d8 maxed (16)');
+    assert.deepStrictEqual(dungeon.positions!.z1, { gx: 5, gy: 5 }, 'a successful save is not pushed');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Witch Bolt: locked on its target hit or miss; later turns spend a Bonus Action for 1d12, no slot; it ends out of range', async () => {
+    const f = fight({ z1: { gx: 6, gy: 5 } });
+    const round = (n: number) => { f.enc.rounds.push(new Round(n)); f.aria.refillResources(); };
+    round(1);
+    await withDice(0.5, () => attackAt('Witch Bolt', ['z1'], 2));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 21, 'level 2: 3d12, every die 7');
+    const link = () => getCharacter(SLUG, idOf('Aria')).then(c => c!.conditions?.find(x => x.name === 'Concentrating')?.concentration);
+    assert.deepStrictEqual((await link())?.targetIds, ['z1']);
+    f.aria.refillResources();
+    await withDice(0.5, () => attackAt('Witch Bolt', ['z1'], 2));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 21, 'not on the turn it was cast');
+    round(2);
+    await withDice(0.5, () => attackAt('Witch Bolt', ['z1'], 2));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 21 - 7, 'a later turn: 1d12 (7), automatic');
+    assert.strictEqual(f.aria.bonusActionsRemaining, 0, 'it cost the Bonus Action');
+    assert.strictEqual(f.aria.actionsRemaining, 1, 'not the Action');
+    assert.deepStrictEqual(await slotsUsed(), [0, 1, 0], 'and no second slot');
+    round(3);
+    dungeon.positions!.Aria = { gx: 0, gy: 5 }; dungeon.positions!.z1 = { gx: 13, gy: 5 }; // 65 ft
+    await withDice(0.5, () => attackAt('Witch Bolt', ['z1'], 2));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 21 - 7, 'out of range: nothing');
+    assert.strictEqual(await link(), undefined, 'and the arc ends');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Witch Bolt: a missed first attack still leaves the arc, so a later turn can use it', async () => {
+    const f = fight({ z1: { gx: 6, gy: 5 } });
+    f.enc.rounds.push(new Round(1));
+    await withDice(0, () => attackAt('Witch Bolt', ['z1'], 1)); // nat 1: miss
+    assert.strictEqual(hpOf(f, 'z1'), 100, 'missed');
+    f.enc.rounds.push(new Round(2)); f.aria.refillResources();
+    await withDice(0, () => attackAt('Witch Bolt', ['z1'], 1));
+    assert.strictEqual(hpOf(f, 'z1'), 99, 'the follow-up needs no roll: 1d12 (1)');
+    await resetSlots(); f.teardown();
+  });
+
+  // ── Level 1 abjuration ──────────────────────────────────────────────────────────────────────────
+  console.info('\nLevel 1 abjuration, over sockets');
+  const creatureAttack = (f: ReturnType<typeof fight>, id: string, atk: { name: string; bonus: number; damage: string; damageType?: string; range?: number }) =>
+    resolveCreatureAttack(SLUG, f.z[id]!, f.z[id]!.creature!, atk as never, f.aria, dungeon.positions!, dungeon.positions!.Aria);
+  /** Answers the next reaction offer with `key`, remembering what was offered. */
+  const answerReaction = (key: string) => {
+    const offers: { options: { key?: string; spellName: string }[] }[] = [];
+    const fn = (o: { requestId: string; options: { key?: string; spellName: string }[] }) => { offers.push(o); aria.emit('combat:reaction:respond', { requestId: o.requestId, spellName: key }); };
+    aria.on('combat:reaction:offer', fn);
+    return { offers, stop: () => aria.off('combat:reaction:offer', fn) };
+  };
+  const chats: string[] = [];
+  aria.on('chat:message', (m: { text: string }) => chats.push(m.text));
+  await setLevel(5);
+  await resetSlots();
+
+  await check('Armor of Agathys: temp HP and cold retaliation both scale with the slot; ranged hits get nothing; it ends when the temp HP is gone', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    await cast('Armor of Agathys', [idOf('Aria')], { slotLevel: 3 });
+    assert.strictEqual(f.aria.tempHp, 15, 'a level 3 slot: 15 temporary Hit Points');
+    await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 20, damage: '1d4' }));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 15, 'a melee hit costs the attacker 15 Cold (5 per level)');
+    const tempLeft = f.aria.tempHp;
+    await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Bolt', bonus: 20, damage: '1d4', range: 60 }));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 15, 'a ranged attack roll is not answered');
+    assert.ok(f.aria.tempHp < tempLeft);
+    await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Big Bolt', bonus: 20, damage: '4d10', range: 60 })); // 24: strips the 12 left
+    assert.strictEqual(f.aria.tempHp, 0);
+    assert.ok(!getStateEngine(SLUG).hasHookOwnedBy(idOf('Aria'), 'retaliateDamage'), 'the spell ended with the temp HP');
+    await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 20, damage: '1d4' }));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 15, 'so a later melee hit gets no retaliation');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, currentHp: 40 })); await resetSlots(); f.teardown();
+  });
+
+  const absorbed = async (f: ReturnType<typeof fight>) => {
+    getStateEngine(SLUG).register(new RetaliationOfferHook({ id: 'reaction-broker:retaliate:aria', ownerId: idOf('Aria'), source: 'Reaction (retaliate)' }));
+    const ans = answerReaction('Absorb Elements@2');
+    await withDice(0.5, async () => { await creatureAttack(f, 'z1', { name: 'Fire Bolt', bonus: 20, damage: '1d4', damageType: 'Fire' }); await sleep(1500); });
+    ans.stop();
+  };
+
+  await check('Absorb Elements: resistance to the type, and a melee hit on your NEXT turn adds the dice — upcast adds a d6, a ranged hit does not use it', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    f.enc.rounds.push(new Round(1));
+    await absorbed(f);
+    assert.ok(getStateEngine(SLUG).hasHookOwnedBy(idOf('Aria'), 'damageResistance'), 'resistance to Fire');
+    assert.deepStrictEqual(await slotsUsed(), [0, 1, 0], 'the level 2 slot was spent');
+    const armed = pendingWeaponBonuses.get(SLUG)?.[idOf('Aria')];
+    assert.ok(armed?.requiresMeleeHit && armed.validOnRound === 2, 'armed for her next turn, melee only');
+    f.aria.refillResources();
+    await withDice(0.5, () => plainSwing('z1')); // still round 1: not her next turn
+    assert.ok(pendingWeaponBonuses.get(SLUG)?.[idOf('Aria')], 'this round does not use it up');
+    f.enc.rounds.push(new Round(2)); f.aria.refillResources();
+    await withDice(0.5, () => plainSwing('z1', { ...sword, range: 80, properties: ['ammunition'] }));
+    assert.ok(pendingWeaponBonuses.get(SLUG)?.[idOf('Aria')], 'a ranged hit does not use it up');
+    f.aria.refillResources();
+    const hit = await withDice(0.5, () => plainSwing('z1'));
+    assert.strictEqual(hit.bonusDamage, 8, 'level 2: 2d6 extra, every die 4');
+    assert.strictEqual(hit.bonusDamageType, 'Fire', 'of the triggering type');
+    assert.ok(!pendingWeaponBonuses.get(SLUG)?.[idOf('Aria')], 'and the spell ends');
+    pendingWeaponBonuses.delete(SLUG); await resetSlots(); await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, currentHp: 40 })); f.teardown();
+  });
+
+  await check('Absorb Elements: not used by the next turn, it is gone', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    f.enc.rounds.push(new Round(1));
+    await absorbed(f);
+    f.enc.rounds.push(new Round(2)); f.enc.rounds.push(new Round(3)); f.aria.refillResources();
+    const hit = await withDice(0.5, () => plainSwing('z1'));
+    assert.ok(!hit.bonusSpellName, 'two rounds on, the stored energy has gone');
+    assert.ok(!pendingWeaponBonuses.get(SLUG)?.[idOf('Aria')]);
+    await resetSlots(); await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, currentHp: 40 })); f.teardown();
+  });
+
+  await check('Alarm: sounds for any creature entering the watched area, every time, but not for the caster or allies; it is gone when the spell runs out', async () => {
+    const f = fight({ z1: { gx: 9, gy: 5 } });
+    await cast('Alarm', [], { originGx: 6, originGy: 5 });
+    const trap = () => dungeon.entities.find(e => e.type === 'trap' && e.name === 'Alarm');
+    assert.ok(trap(), 'placed');
+    assert.ok(trap()!.expiresAtSecs, 'with an 8-hour life');
+    chats.length = 0;
+    await checkTrapAt(SLUG, 7, 6, 'z1', 'z1', false); await sleep(200);
+    assert.strictEqual(chats.filter(c => c.includes('Alarm')).length, 1, 'an enemy steps in: the caster is told');
+    assert.ok(trap(), 'and it is still there');
+    await checkTrapAt(SLUG, 6, 5, 'z1', 'z1', false); await sleep(200);
+    assert.strictEqual(chats.filter(c => c.includes('Alarm')).length, 2, 'every time');
+    await checkTrapAt(SLUG, 6, 5, idOf('Aria'), 'Aria', true); await sleep(200);
+    assert.strictEqual(chats.filter(c => c.includes('Alarm')).length, 2, 'the caster does not set it off');
+    await checkTrapAt(SLUG, 13, 9, 'z1', 'z1', false); await sleep(200);
+    assert.strictEqual(chats.filter(c => c.includes('Alarm')).length, 2, 'outside the area: nothing');
+    trap()!.expiresAtSecs = 1; // the spell has run out
+    await checkTrapAt(SLUG, 6, 5, 'z1', 'z1', false); await sleep(200);
+    assert.strictEqual(chats.filter(c => c.includes('Alarm')).length, 2, 'expired: silent');
+    assert.ok(!trap(), 'and removed');
+    dungeon.entities = []; await resetSlots(); f.teardown();
+  });
+
+  await check('Snare: a Small to Large creature that fails the save is Restrained with an end-of-turn Dex save; Huge ones never set it off', async () => {
+    const f = fight({ z1: { gx: 9, gy: 5 }, z2: { gx: 9, gy: 6 } }, false, { z2: 'Huge' });
+    await cast('Snare', [], { originGx: 5, originGy: 5 });
+    const trap = () => dungeon.entities.find(e => e.type === 'trap' && e.name === 'Snare');
+    assert.ok(trap(), 'placed');
+    assert.ok((await getCharacter(SLUG, idOf('Aria')))!.inventory!.find(i => i.name === 'Rope')!.quantity === 4, 'the rope is consumed');
+    await withDice(0, () => checkTrapAt(SLUG, 5, 5, 'z2', 'z2', false));
+    assert.ok(trap(), 'a Huge creature does not spring it');
+    await withDice(0, () => checkTrapAt(SLUG, 5, 5, 'z1', 'z1', false));
+    assert.ok(!trap(), 'a Large or smaller one does');
+    assert.ok(f.z.z1!.creature!.conditions.some(c => c.name === 'Restrained'), 'restrained');
+    await withDice(0, () => getStateEngine(SLUG).trigger('afterTurn', turnOf('z1') as never)); // end of its turn: a failed Dex save
+    assert.ok(f.z.z1!.creature!.conditions.some(c => c.name === 'Restrained'), 'a failed save leaves it hanging');
+    await withDice(0.999, () => getStateEngine(SLUG).trigger('afterTurn', turnOf('z1') as never));
+    assert.ok(!f.z.z1!.creature!.conditions.some(c => c.name === 'Restrained'), 'a successful one frees it');
+    dungeon.entities = []; await resetSlots(); f.teardown();
+  });
+
+  await check('Snare: an Intelligence (Arcana) check against the spell save DC frees the creature', async () => {
+    const f = fight({ z1: { gx: 9, gy: 5 } });
+    await cast('Snare', [], { originGx: 5, originGy: 5 });
+    await withDice(0, () => checkTrapAt(SLUG, 5, 5, 'z1', 'z1', false));
+    const hook = getStateEngine(SLUG).getHooksOwnedBy('z1', 'recurringDamage')[0] as unknown as { attemptEscape: (e: unknown) => Promise<{ succeeded: boolean } | null> };
+    const failed = await withDice(0, () => hook.attemptEscape(getStateEngine(SLUG)));
+    assert.strictEqual(failed?.succeeded, false);
+    assert.ok(f.z.z1!.creature!.conditions.some(c => c.name === 'Restrained'));
+    const freed = await withDice(0.999, () => hook.attemptEscape(getStateEngine(SLUG)));
+    assert.strictEqual(freed?.succeeded, true);
+    assert.ok(!f.z.z1!.creature!.conditions.some(c => c.name === 'Restrained'));
+    dungeon.entities = []; await resetSlots(); f.teardown();
+  });
+
+  await check('Cure Wounds and Healing Word: 2d8 / 2d4 + modifier, plus one die set per slot level above 1', async () => {
+    const f = fight({}, true);
+    f.bex!.currentHp = 1;
+    await withDice(0.5, () => cast('Cure Wounds', [idOf('Bex')], { slotLevel: 3 }));
+    assert.strictEqual(f.bex!.currentHp, 1 + 6 * 5 + 3, 'level 3: 6d8 (5 each) + Int 3');
+    f.bex!.currentHp = 1; f.aria.refillResources();
+    await withDice(0.5, () => cast('Healing Word', [idOf('Bex')], { slotLevel: 2 }));
+    assert.strictEqual(f.bex!.currentHp, 1 + 4 * 3 + 3, 'level 2: 4d4 (3 each) + Int 3');
+    f.bex!.currentHp = 40; await resetSlots(); f.teardown();
+  });
+
+  await check('Mage Armor: base AC 13 + Dex while unarmored, and nothing once armor is worn', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    const acNow = async () => { await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 0, damage: '1d1' })); return (swings.at(-1) as { ac: number }).ac; };
+    const before = await acNow();
+    await cast('Mage Armor', [idOf('Aria')]);
+    assert.strictEqual(await acNow(), 13, `base 13 + Dex 0 (was ${before})`);
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: [...(c.inventory ?? []), { ...new LeatherArmour(), id: 'leather' }], equipment: { ...c.equipment, body: 'leather' } }));
+    assert.strictEqual(await acNow(), 11, 'in leather armour (11 + Dex 0) the spell adds nothing');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, equipment: { mainHand: 'longsword' }, inventory: (c.inventory ?? []).filter(i => i.id !== 'leather'), currentHp: 40 }));
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Shield: a reaction that turns the triggering hit into a miss, and Magic Missile does nothing to you', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    getStateEngine(SLUG).register(new ReactionOfferHook({ id: 'reaction-broker:defend:aria', ownerId: idOf('Aria'), source: 'Reaction (defend)' }));
+    const ans = answerReaction('Shield');
+    await withDice(0.5, async () => { await creatureAttack(f, 'z1', { name: 'Slam', bonus: 0, damage: '1d4' }); await sleep(1500); }); // 11 vs AC 10: a hit, vs 15: a miss
+    ans.stop();
+    assert.strictEqual(f.aria.currentHp, 40, 'the attack missed');
+    assert.deepStrictEqual(await slotsUsed(), [1, 0, 0], 'a level 1 slot');
+    assert.strictEqual(f.aria.reactionsRemaining, 0);
+    const ctx = await getStateEngine(SLUG).trigger('beforeDamage', { sourceId: 'z1', targetId: idOf('Aria'), targetName: 'Aria', amount: 5, damageType: 'Force', sourceName: 'Magic Missile' } as never);
+    assert.strictEqual(ctx.amount, 0, 'no damage from Magic Missile');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Shield of Faith: +2 AC on the target for as long as you concentrate', async () => {
+    const f = fight({ z1: { gx: 3, gy: 6 } }, true);
+    await cast('Shield of Faith', [idOf('Bex')]);
+    assert.ok(getStateEngine(SLUG).hasHookOwnedBy(idOf('Bex'), 'acModifier'), '+2 AC on Bex');
+    await breakConcentration(SLUG, idOf('Aria'));
+    assert.ok(!getStateEngine(SLUG).hasHookOwnedBy(idOf('Bex'), 'acModifier'), 'gone when concentration is');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Sanctuary: an attacker must pass a Wisdom save or lose the attack; it ends when the warded creature acts', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    await cast('Sanctuary', [idOf('Aria')]);
+    assert.ok(getStateEngine(SLUG).hasHookOwnedBy(idOf('Aria'), 'sanctuaryWard'));
+    await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 20, damage: '1d4' })); // hit, but a failed Wis save loses it
+    assert.strictEqual(f.aria.currentHp, 40, 'the attack was lost');
+    f.aria.refillResources();
+    await withDice(0.999, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 20, damage: '1d4' })); // passes the save
+    assert.ok(f.aria.currentHp < 40, 'a passed save lets it through');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, currentHp: 40 })); f.aria.currentHp = 40;
+    await withDice(0.5, () => cast('Burning Hands', ['z1'], { originGx: 2.5, originGy: 5.5, aimGx: 6.5, aimGy: 5.5 }));
+    assert.ok(!getStateEngine(SLUG).hasHookOwnedBy(idOf('Aria'), 'sanctuaryWard'), 'casting a spell ends it');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Wardaway: damage upcasts, a failed save halves Speed and allows an action or a bonus action, Constructs and Undead automatically succeed', async () => {
+    const f = fight({ z1: { gx: 5, gy: 5 }, z2: { gx: 6, gy: 6 } }, false, {}, { types: { z2: 'Construct' } });
+    await withDice(0, () => cast('Wardaway', ['z1'], { slotLevel: 3 }));
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 6, 'level 3: 6d4, every die 1');
+    assert.strictEqual(await effectiveSpeedFor(SLUG, 'z1', 30), 15, 'Speed halved');
+    assert.ok(getStateEngine(SLUG).hasHookOwnedBy('z1', 'linkedActionEconomy'), 'an action or a bonus action, not both');
+    f.aria.refillResources();
+    await withDice(0, () => cast('Wardaway', ['z2'], { slotLevel: 3 }));
+    assert.strictEqual(hpOf(f, 'z2'), 100 - 3, 'a Construct succeeds automatically: half damage');
+    assert.strictEqual(await effectiveSpeedFor(SLUG, 'z2', 30), 30, 'and keeps its Speed');
+    await resetSlots(); f.teardown();
+  });
+
+
+  await check('Reaction spells cannot be cast by hand: nothing happens, nothing is spent', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    await cast('Shield', [idOf('Aria')]);
+    await cast('Hellish Rebuke', ['z1']);
+    await cast('Absorb Elements', [idOf('Aria')], { chosenDamageType: 'Fire' });
+    assert.ok(!getStateEngine(SLUG).hasHookOwnedBy(idOf('Aria'), 'acModifier'), 'no Shield');
+    assert.strictEqual(hpOf(f, 'z1'), 100, 'no Hellish Rebuke');
+    assert.ok(!pendingWeaponBonuses.get(SLUG)?.[idOf('Aria')], 'no stored Absorb Elements');
+    assert.deepStrictEqual(await slotsUsed(), [0, 0, 0], 'no slot spent');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('Chaos Bolt: the damage type comes from the d8, never from a picker', async () => {
+    assert.strictEqual(spellOf('Chaos Bolt').combat!.onHit![0]!.damageTypeOptions, undefined, 'nothing for the sheet to offer');
+    const f = fight({ z1: { gx: 4, gy: 5 } });
+    await withDice(0.5, () => attackAt('Chaos Bolt', ['z1'], 1, { chosenDamageType: 'Acid' })); // a stale client pick is ignored: the d8 shows 5
+    assert.strictEqual((swingsSpell.at(-1) as { damageType?: string }).damageType, 'Lightning', 'd8 5 = Lightning');
+    await resetSlots(); f.teardown();
+  });
+
+  await check('AI party members cast only what their one click shape can reach: attack rolls, one target, or themselves', async () => {
+    const route = (n: string) => aiCastRoute(spellOf(n));
+    assert.strictEqual(route('Witch Bolt'), 'attack');
+    assert.strictEqual(route('Guiding Bolt'), 'attack');
+    assert.strictEqual(route('Wardaway'), 'target', 'a save spell now rolls a save, not an attack');
+    assert.strictEqual(route('Cure Wounds'), 'target');
+    assert.strictEqual(route('Armor of Agathys'), 'self');
+    assert.strictEqual(route('Thunderous Smite'), 'self', 'queued for the next swing');
+    for (const n of ['Burning Hands', 'Faerie Fire', 'Snare', 'Alarm', 'Divine Smite', 'Searing Smite', 'Shield', 'Absorb Elements', 'Hellish Rebuke', 'Ceremony']) {
+      assert.strictEqual(route(n), undefined, `${n} needs a template, a trigger, or a swing the AI cannot give`);
+    }
+  });
+  await check('Protection from Evil and Good: disadvantage on attacks by the listed types only; the Holy Water is consumed', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 }, z2: { gx: 3, gy: 6 } }, false, {}, { types: { z1: 'Undead' } });
+    await cast('Protection from Evil and Good', [idOf('Aria')]);
+    assert.strictEqual((await getCharacter(SLUG, idOf('Aria')))!.inventory!.find(i => i.name === 'Holy Water')!.quantity, 4);
+    await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 0, damage: '1d4' }));
+    assert.strictEqual(swings.at(-1)!.breakdown.mode, 'disadvantage', 'an Undead attacker');
+    await withDice(0.5, () => creatureAttack(f, 'z2', { name: 'Slam', bonus: 0, damage: '1d4' }));
+    assert.notStrictEqual(swings.at(-1)!.breakdown.mode, 'disadvantage', 'a Humanoid is not hindered');
+    await resetSlots(); await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, currentHp: 40 })); f.aria.currentHp = 40; f.teardown();
   });
 }
 

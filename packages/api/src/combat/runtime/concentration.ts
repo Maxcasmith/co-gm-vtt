@@ -1,4 +1,4 @@
-import { concentrationSecs, type Condition } from 'shared';
+import { concentrationSecs, type Condition, type ConcentrationLink } from 'shared';
 import { listCharacters } from '../../storage.ts';
 import { findSpell } from '../../routes/spells.ts';
 import { getWorldTimeSecs } from './environment.ts';
@@ -57,6 +57,13 @@ export async function isConcentratingOn(cid: string, casterId: string, spellName
   return holder?.conditions?.find(c => c.name === 'Concentrating')?.concentration?.spellName === spellName;
 }
 
+/** The live Concentrating link when casterId is concentrating on exactly spellName, else undefined. */
+export async function concentrationLinkOf(cid: string, casterId: string, spellName: string): Promise<ConcentrationLink | undefined> {
+  const holder = await conditionsHolder(cid, casterId);
+  const link = holder?.conditions?.find(c => c.name === 'Concentrating')?.concentration;
+  return link?.spellName === spellName ? link : undefined;
+}
+
 /**
  * Starts casterId concentrating on spellName, sustained via hooks registered on hookedTargetIds.
  * 2024 rules: casting another concentration spell ends the previous one automatically, no choice
@@ -65,6 +72,7 @@ export async function isConcentratingOn(cid: string, casterId: string, spellName
 export async function startConcentrating(
   cid: string, casterId: string, spellName: string, hookedTargetIds: string[],
   linkedConditions: { targetId: string; name: Condition }[] = [],
+  startedRound?: number,
 ): Promise<void> {
   await breakConcentration(cid, casterId);
   const holder = await conditionsHolder(cid, casterId);
@@ -73,7 +81,7 @@ export async function startConcentrating(
   // spell's duration runs out on the world clock (expireConcentration).
   const secs = (() => { const spell = findSpell(spellName); return spell && concentrationSecs(spell); })();
   const expiresAtSecs = secs ? await getWorldTimeSecs(cid) + secs : undefined;
-  const conditions = await holder.update(c => [...removeCondition(c, 'Concentrating'), { name: 'Concentrating' as const, concentration: { spellName, targetIds: hookedTargetIds, ...(expiresAtSecs ? { expiresAtSecs } : {}), ...(linkedConditions.length ? { conditions: linkedConditions } : {}) } }]);
+  const conditions = await holder.update(c => [...removeCondition(c, 'Concentrating'), { name: 'Concentrating' as const, concentration: { spellName, targetIds: hookedTargetIds, ...(expiresAtSecs ? { expiresAtSecs } : {}), ...(linkedConditions.length ? { conditions: linkedConditions } : {}), ...(startedRound !== undefined ? { startedRound } : {}) } }]);
   console.log(`[concentration] ${holder.label} begins concentrating on ${spellName}`);
   io.to(campaignRoom(cid)).emit('character:condition:update', { targetId: casterId, conditions });
   toFightOf(cid, casterId).emit('combat:concentration', { targetId: casterId, targetName: holder.label, spellName });

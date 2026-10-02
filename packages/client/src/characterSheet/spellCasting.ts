@@ -82,6 +82,11 @@ export function spellActionCost(spell: Spell): ActionResource {
   return actionCostFromCastingTime(spell.castingTime) ?? "action";
 }
 
+/** What casting costs right now: a sustained beam you are already concentrating on (Witch Bolt) costs its follow-up action, not the casting time's. */
+function castCost(character: Character, spell: Spell): ActionResource {
+  return spell.combat?.sustainedBeam && isFreeRecast(character, spell) ? spell.combat.sustainedBeam.actionCost : spellActionCost(spell);
+}
+
 function mainHandWeaponOf(character: Character) {
   const item = character.inventory?.find((i) => i.id === character.equipment?.mainHand);
   return item && isWeapon(item) ? item : undefined;
@@ -132,7 +137,8 @@ export function castBlocked(ctx: CastContext, spell: Spell): boolean {
   // — the server hard-blocks it separately if combat is active.
   const explorationCast = (spell.combat?.explorationCastable || spell.combat?.journalOnly) && !ctx.combatActive;
   return (
-    (!explorationCast && (!ctx.combatActive || !ctx.isMyTurn || !ctx.resources[spellActionCost(spell)])) ||
+    !!spell.combat?.reactionTrigger || // Shield, Hellish Rebuke, Absorb Elements: offered when their trigger happens, never cast by hand
+    (!explorationCast && (!ctx.combatActive || !ctx.isMyTurn || !ctx.resources[castCost(ctx.character, spell)])) ||
     noSlotFor(ctx, spell) ||
     !!componentBlockReason(ctx, spell) ||
     !!heldWeaponBlocker(ctx.character, spell) ||
@@ -152,6 +158,8 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
       weapon: mainHandWeaponOf(character)!,
       actionType: "action",
       bonusSpell: spell,
+      // Divine Smite and friends upcast like any spell; the slot is spent when the swing hits.
+      bonusSpellSlotLevel: choices.slotLevel ?? upcastOptionsFor(character, spell)[0] ?? spell.level,
       ...(spell.combat?.weaponDamageTypeOptions && choices.damageType ? { bonusSpellDamageType: choices.damageType } : {}),
     });
     return;
@@ -185,7 +193,7 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
     spell,
     slotLevel,
     casterId: character.id,
-    actionType: spellActionCost(spell),
+    actionType: castCost(character, spell),
     chosenDamageType: damageTypeOptionsFor(spell) ? choices.damageType : undefined,
     chosenCommand: commandOptionsFor(spell) ? choices.command : undefined,
     chosenSkill: skillOptionsFor(spell) ? choices.skill : undefined,

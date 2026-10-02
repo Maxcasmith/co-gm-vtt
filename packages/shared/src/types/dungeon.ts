@@ -1,5 +1,5 @@
 import type { CreatureSize, CreatureType, EnemyStatBlock } from "./combat.ts";
-import type { EffectSpec } from "./spells.ts";
+import type { EffectSpec, HookSpec } from "./spells.ts";
 import type { AbilityKey } from "./character.ts";
 import type { GenreSetting, GenreTone } from "./world.ts";
 import { isTargetableObject, propBlocksMovement, propBlocksSight } from "./objects.ts";
@@ -268,6 +268,10 @@ export interface TrapEffect {
   effects: EffectSpec[];
   /** Chebyshev distance (feet) from the trap's cell that triggers it. Omitted/0 = exact-cell only. */
   radiusFt?: number;
+  /** A creature larger than this never sets it off (Snare: "a Small, Medium, or Large creature"). */
+  maxTriggerSize?: CreatureSize;
+  /** Hooks the creature that springs it (and fails the save) gets, registered like a spell's own — Snare's end-of-turn Dexterity save and Arcana escape. */
+  hooks?: HookSpec[];
   /** kind === 'seal' only — the skill and DC needed to resolve it later. DM-eyes-only. */
   escapeSkill?: string;
   escapeDC?: number;
@@ -307,6 +311,8 @@ export interface DungeonEntity {
    * the normal hidden-until-Perception-finds-it behaviour.
    */
   placedBy?: string;
+  /** type === 'trap' only, party-placed (Snare, Alarm): the world time (seconds) the spell runs out and the trap is gone. */
+  expiresAtSecs?: number;
   /**
    * type === 'object' only (Tenser's Floating Disk) — the participant id this object trails.
    * Snaps to that participant's cell whenever token:move puts them more than `leashFt` away

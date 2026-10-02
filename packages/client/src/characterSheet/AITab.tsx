@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ActionResource, Character, CombatFeature, Directive, DirectiveKind, Group, Manoeuvre, Spell, TacticCondition, TargetRef, TargetStrategy } from "shared";
-import { ACTIVATABLE_FEATURES, CONDITIONS, actionCostFromCastingTime, combatFeatures, isConsumable, requiresConcentration } from "shared";
+import { ACTIVATABLE_FEATURES, CONDITIONS, aiCastRoute, actionCostFromCastingTime, combatFeatures, isConsumable, requiresConcentration } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import { API } from "./helpers.tsx";
@@ -136,6 +136,8 @@ export function AITab({ character }: { character: Character }) {
   // the "Concentrating" condition can check any creature for any concentration spell.
   const [spellCosts, setSpellCosts] = useState<Record<string, ActionResource>>({});
   const [concentrationSpells, setConcentrationSpells] = useState<string[]>([]);
+  // "Cast a spell" only offers what an AI-controlled member can actually cast (aiCastRoute); until the list loads, everything known.
+  const [aiCastable, setAiCastable] = useState<string[] | undefined>();
   useEffect(() => {
     fetch(`${API}/api/spells`)
       .then(r => r.json())
@@ -147,6 +149,7 @@ export function AITab({ character }: { character: Character }) {
         }
         setSpellCosts(costs);
         setConcentrationSpells(all.filter(requiresConcentration).map(s => s.name));
+        setAiCastable(all.filter(s => knownSpells.includes(s.name) && aiCastRoute(s)).map(s => s.name));
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -189,7 +192,7 @@ export function AITab({ character }: { character: Character }) {
             <ManoeuvreCard
               key={m.id}
               manoeuvre={m}
-              knownSpells={knownSpells}
+              knownSpells={aiCastable ?? knownSpells}
               spellCosts={spellCosts}
               items={items}
               itemCosts={itemCosts}

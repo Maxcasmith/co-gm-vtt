@@ -1,6 +1,6 @@
-import type { Spell, SenseKind } from 'shared';
+import type { SenseKind } from 'shared';
 
-export type SpellArea = NonNullable<NonNullable<Spell['combat']>['area']>;
+export type { SpellArea } from 'shared';
 
 /** Per-sense-kind cell coverage for the local player's own token — one Set per granted sense, "gx,gy" keyed. Built by useVision, consumed by lighting.ts's per-cell/per-token policy. */
 export type SenseCells = Partial<Record<SenseKind, Set<string>>>;

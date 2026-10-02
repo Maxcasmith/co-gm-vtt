@@ -268,6 +268,7 @@ export async function resolveCreatureAttack(
       amount: damageRoll,
       damageType,
       sourceName: atk.name,
+      isMelee: (atk.range ?? 5) <= 5, // Armor of Agathys answers melee attack rolls only
     });
     damage = Math.max(0, dmgCtx.amount);
     resistances = dmgCtx.resistances;

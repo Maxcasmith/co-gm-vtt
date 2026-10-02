@@ -5,6 +5,8 @@ level 2+ spells: every system a level-1 spell touches is listed here with where 
 which level-1 spells already exercise it. If a spell needs something not listed, that's new
 engine work — say so rather than forcing it into the wrong field.
 
+**Auditing a batch of spells?** Follow `docs/SPELL-AUDIT.md` (the flow, the starter prompt, the pitfalls).
+
 Rules source is the **2024 PHB** (see root `CLAUDE.md`). `Spells.csv` mixes sources (PHB'24,
 PHB'14-era XGE/TCE, AI, FRHoF...); prefer the PHB'24 text when both exist.
 
@@ -295,6 +297,33 @@ spell that needs one declares a field; it never reaches into the system.
 | **Conjured reusable weapon** — a thrown weapon that stays in hand, scales with level, adds no modifier | `grantsWeapon.reusable` / `damageScaling` / `addsModToDamage` | `grantsWeapon` | Produce Flame (Magic Stone is the consumed, modifier-adding one) |
 | **Studying an illusion** — Investigation vs the caster's DC; success makes it faint to that creature only | `Dungeon.entities[].illusion`, the investigate handler, client click on the marker | `placesIllusion` | Minor Illusion, Silent Image |
 
+### 4.12 Engine systems added by the level-1 evocation audit (2026-10-02)
+
+| System | Where | Spell fields / hooks | Used by |
+|---|---|---|---|
+| **Bundled spells are paid for on the hit** — the client sends the slot it picked (`bonusSpellSlotLevel`); the server spends it (`trySpendSpellCast`) when the swing hits, so a miss is free, no slot left = the weapon hits and the spell doesn't, and the picked level sets the dice. A critical hit rolls the smite's dice twice (second pass maxed under Perkins Crit). A queued smite (cast earlier, `pendingWeaponBonuses`) was already paid at cast | `resolvePlayerAttack` hit block (`combat.ts`), `castSpell` (`spellCasting.ts`) | `bonusSpellSlotLevel` on `combat:attack` | Divine Smite, Searing Smite (bundled); Thunderous Smite (queued) |
+| **Melee-only riders** — a smite is refused before the swing is spent if the weapon fires ammunition (2024: a thrown Melee weapon is still Melee; checked via isRangedWeapon); an armed (queued) one waits for a melee hit | `requiresMeleeHit`, `PendingWeaponBonus.requiresMeleeHit` | `requiresMeleeHit` | Divine, Searing, Thunderous Smite |
+| **Sustained beam** — a concentration spell whose later turns deal automatic damage to the *same* target for a Bonus Action, never on the turn it was cast; locked on the target hit or miss; ends (concentration breaks) when the target is out of range or has Total Cover. Casting it at a different target is a new casting (a slot) | `resolvePlayerSpellAttack` (`combat.ts`), `concentrationLinkOf` + `ConcentrationLink.startedRound` (`concentration.ts`) | `sustainedBeam: { damage, damageType, actionCost }` | Witch Bolt |
+| **Reactions upcast** — a leveled reaction is offered once per slot level you can pay with (`key` `Spell@level` on the offer option); the pick sets the dice and spends that slot | `RetaliationOfferHook`, `ReactionPrompt.tsx`, `ReactionOfferOption.key/slotLevel` | none — every `takingDamage` reaction gets it | Hellish Rebuke (and Absorb Elements' bonus) |
+| **Area reaches props** — the cast carries where the template is aimed (`aimGx/aimGy`); the AoE geometry (`inArea`) now lives in `shared/types/areas.ts` so the server can tell which props a cone/cube/line covers | `igniteObjectsInArea` (`runtime/objects.ts`), save branch of `combat:spell:cast` | `ignitesFlammable` on an area spell | Burning Hands (Create Bonfire keeps its own cube) |
+| **Target count is enforced server-side** — a client can't send more darts/blasts than `spellTargetCount` allows (autoHit branch and attack path) | `combat.ts` | `targetsMax` (+ `targetsScaleWithSlot`) | Magic Missile, Spellfire Flare, Bless… |
+| **Covered attack rolls** — a spell attack roll can ignore Half/Three-Quarters Cover (Total still shields) | attack path of `resolvePlayerSpellAttack` | `ignoresCover` (now also read on attack rolls, not only saves) | Spellfire Flare, Sacred Flame |
+| **Radiating effects leave the caster out** | save branch | `excludesCaster` | Earth Tremor |
+| **Chromatic Orb leaps** — at most as many times as the slot's level (2024) | `chainCap` in `resolvePlayerSpellAttack` | name-based (see §5) | Chromatic Orb |
+
+### 4.13 Engine systems added by the level-1 abjuration audit (2026-10-02)
+
+| System | Where | Spell fields / hooks | Used by |
+|---|---|---|---|
+| **Party-placed traps have a life, a size gate, and hooks** — `expiresAtSecs` (the spell's own duration via `spellDurationSecs`) removes the trap when sprung late *and* when the world clock passes it (`sweepGameTimeExpiries`); `maxTriggerSize` ignores creatures that are too big; `hooks` are registered on whoever fails the save (like a spell's own) | `placeTrapSpell` (`combat.ts`), `checkTrapAt` (`runtime/traps.ts`), `TrapEffect.maxTriggerSize/hooks`, `DungeonEntity.expiresAtSecs` | `trapMaxSize`, `hooks` on a `placesTrap` spell | Snare (Large or smaller, end-of-turn Dex save, Arcana escape, 8 h), Alarm (8 h) |
+| **Alert spells are not used up** — a party-placed alert (no save, no effect) sounds every time and ignores the caster's own side | `checkTrapAt` (`spellAlert`) | none — a `placesTrap` spell with no `save`/`onHit` | Alarm |
+| **Retaliation upcasts, answers melee attack rolls only, and ends with the temp HP** — the hook takes the cast's slot/level, reads `DamageContext.isMelee` (now set for creature attacks too: reach 5 ft), and goes once the owner has had no temp HP since the previous hit | `RetaliationDamageHook`, `ai.ts` | `retaliateDamage` (+ `duration: gameTime` so it outlasts the fight) | Armor of Agathys |
+| **Armed-for-your-next-turn bonuses** — a queued weapon bonus can be tied to the owner's own next turn (`validOnRound`: this round if they haven't acted, else the next); it can't be used on another creature's turn, and is gone once the round passes | `PendingWeaponBonus.validOnRound`, `resolveResist` (`RetaliationOfferHook`), the hit block in `resolvePlayerAttack` | `requiresMeleeHit` on a `reactionTrigger.resolve: 'resist'` spell | Absorb Elements |
+| **Reaction spells are offer-only** — a spell with `reactionTrigger` is refused by `combat:spell:cast` and `combat:spell:attack` (it used to fire free, with no Reaction spent, if cast by hand on your own turn) and greyed out in the client (`castBlocked`) | `combat.ts`, `spellCasting.ts` | `reactionTrigger` | Shield, Hellish Rebuke, Absorb Elements |
+| **AI party members cast through the same handlers a click reaches** — `resolvePlayerSpellCast` (the `combat:spell:cast` body, now an exported function) for save/heal/buff/self spells, `resolvePlayerSpellAttack` for attack rolls. `aiCastRoute(spell)` (shared) says which, or `undefined` when the spell needs a click shape the AI can't give (a template, a trap, a trigger, a swing to ride, a companion); the AI tab only lists castable spells. Before this every AI cast was an attack roll, so a save spell did full damage on a hit with no save | `executionLoop.ts`, `aiCastRoute` (`shared/types/spells.ts`), `AITab.tsx` | derived from the fields above | Wardaway, Cure Wounds, Armor of Agathys, Witch Bolt… (not Burning Hands, Faerie Fire, smites, reactions) |
+| **A picker means a real choice** — `damageTypeOptions` makes the sheet show a damage-type picker, so it is only set where the caster really picks (Chromatic Orb). Chaos Bolt's type is its d8 and has none; Absorb Elements' list is just which hits trigger it | override JSON | `damageTypeOptions` | Chromatic Orb |
+| **Auto-success by creature type** — an allow-list in `affectsOnly` (list every type that *can* be affected) | save branch | `affectsOnly` | Wardaway (Constructs and Undead), Friends |
+
 Mode split (dungeon vs exploration): every system above is the practical, in-fight version. Exploration
 stays narrative — a spell reaches it through `explorationCastable` plus a `gameTime` hook (Light still
 sheds light after an hour counts down); nothing ticks, rolls cover or burns outside a fight.
@@ -326,6 +355,7 @@ enter/end-turn re-save), Hex / Hunter's Mark (no ability-check riders), Jump (fl
 discount), Magnify Gravity (no object Strength check), Protection from Evil and Good (no
 charm/fear immunity), Silent Image (static marker), Sleep (no Unconscious escalation), Tasha's
 Hideous Laughter (no damage-triggered re-save), Create or Destroy Water (no terrain state).
+Evocation (audited 2026-10-02, see `docs/SPELL-AUDIT.md`): the remaining gaps are narrative on purpose — Faerie Fire's outlined objects and Invisible/sight clauses, Earth Tremor's loose-earth terrain, Frost Fingers' frozen liquids, Thunderwave's pushed objects, Caustic Brew's scrape-off action (Laterbase has the entry).
 Unimplemented: Beast Bond, Compelled Duel, Dissonant Whispers' forced move, Distort Value,
 Gift of Alacrity's initiative die, Silvery Barbs.
 

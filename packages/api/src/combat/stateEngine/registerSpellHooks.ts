@@ -135,7 +135,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
       return new AcOverrideHook({ ...base, baseValue: spec.baseValue, requiresUnarmored: spec.requiresUnarmored });
     case 'retaliateDamage':
       if (!spec.scaling) return null;
-      return new RetaliationDamageHook({ ...base, scaling: spec.scaling, damageType: spec.damageType });
+      return new RetaliationDamageHook({ ...base, scaling: spec.scaling, damageType: spec.damageType, casterLevel: ctx.casterLevel, slotLevel: ctx.slotLevel });
     case 'attackerDisadvantage':
       if (!spec.creatureTypes?.length) return null;
       return new AttackerDisadvantageHook({ ...base, creatureTypes: spec.creatureTypes });

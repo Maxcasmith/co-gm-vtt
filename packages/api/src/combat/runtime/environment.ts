@@ -1,6 +1,6 @@
 import type { Character, Dungeon } from 'shared';
 import { characterLightRangeFt } from 'shared';
-import { listCharacters, readManifest } from '../../storage.ts';
+import { listCharacters, readManifest, saveDungeon } from '../../storage.ts';
 import { toClientDungeon, broadcastDungeon } from '../../dungeon/index.ts';
 import { dungeonsIn, fightOf, getStateEngine, stateEngines } from '../../state.ts';
 import type { GameTimeExpiryHook } from '../stateEngine/hooks/ExpiryHook.ts';
@@ -56,6 +56,14 @@ export async function recomputeLightSources(cid: string, dungeon: Dungeon | unde
  * future gameTime spell — it doesn't know or care which one registered a given hook.
  */
 export function sweepGameTimeExpiries(cid: string, currentSecs: number): void {
+  // A party-placed trap (Snare, Alarm) is gone when its spell runs out, even if nobody ever steps on it.
+  for (const d of dungeonsIn(cid)) {
+    const left = d.entities.filter(e => e.expiresAtSecs === undefined || e.expiresAtSecs > currentSecs);
+    if (left.length === d.entities.length) continue;
+    d.entities = left;
+    void saveDungeon(cid, d);
+    broadcastDungeon(cid, d);
+  }
   const engine = stateEngines.get(cid);
   if (!engine) return;
   const due = engine.getHooksByKind('gameTimeExpiry') as GameTimeExpiryHook[];

@@ -66,8 +66,8 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
 
       <div className="reaction-options">
         {offer.options.map(option => (
-          <div className="reaction-option" key={option.spellName}>
-            <h3 className="reaction-option-title">{option.spellName}</h3>
+          <div className="reaction-option" key={option.key ?? option.spellName}>
+            <h3 className="reaction-option-title">{option.spellName}{option.slotLevel ? ` (level ${option.slotLevel} slot)` : ''}</h3>
             {option.kind === 'defend' ? (
               <>
                 <p className="reaction-detail">
@@ -107,8 +107,8 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
                 {option.boostedAc !== undefined && (<><dt>Boosted AC</dt><dd>{option.boostedAc}</dd></>)}
               </dl>
             )}
-            <Button variant="ghost" className="reaction-accept" onClick={() => respond(option.spellName)}>
-              {option.kind === 'opportunity' ? 'Attack' : option.kind === 'protect' ? 'Protect' : option.kind === 'luck' || option.kind === 'luckReroll' ? 'Spend Luck Point' : `Cast ${option.spellName}`}
+            <Button variant="ghost" className="reaction-accept" onClick={() => respond(option.key ?? option.spellName)}>
+              {option.kind === 'opportunity' ? 'Attack' : option.kind === 'protect' ? 'Protect' : option.kind === 'luck' || option.kind === 'luckReroll' ? 'Spend Luck Point' : `Cast ${option.spellName}${option.slotLevel ? ` at level ${option.slotLevel}` : ''}`}
             </Button>
           </div>
         ))}

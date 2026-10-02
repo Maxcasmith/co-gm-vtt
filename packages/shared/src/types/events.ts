@@ -65,6 +65,10 @@ export interface BattleMap {
 
 export interface ReactionOfferOption {
   spellName: string;
+  /** What the client answers with when it picks this option; defaults to spellName. A leveled reaction spell is offered once per slot level the caster can pay with (Hellish Rebuke upcast), so the spell name alone is not unique. */
+  key?: string;
+  /** The slot level this option casts at (retaliate/resist reaction spells). */
+  slotLevel?: number;
   /** Who is attacking, and with what — for the prompt copy. */
   attackerName: string;
   sourceName: string;
@@ -446,6 +450,8 @@ export interface ClientToServerEvents {
     bonusSpell?: Spell;
     /** The damage type picked for the bundled spell's swing (True Strike: Radiant or the weapon's own). */
     bonusSpellDamageType?: string;
+    /** The slot level the bundled spell is cast at (Divine Smite's upcast); spent when the swing hits. Omitted = the spell's own level. */
+    bonusSpellSlotLevel?: number;
     /** Origin feat Lucky — spend a Luck Point for Advantage on this roll. */
     useLuckPoint?: boolean;
     /** Spend Heroic Inspiration for Advantage on this roll. */
@@ -484,6 +490,9 @@ export interface ClientToServerEvents {
     /** placesTrap spells only — the grid cell the caster targeted. */
     originGx?: number;
     originGy?: number;
+    /** Area spells: where the template is aimed (a cone/line/cube points from the origin toward it) — lets the server work out which props the area reaches. */
+    aimGx?: number;
+    aimGy?: number;
   }) => void;
   /** Generic "use ability" action (AbilityDef, abilities.ts) — Rage, Second Wind, Bardic Inspiration, ... — the counterpart to combat:attack/combat:spell:cast for class features that are neither. */
   "combat:ability:use": (payload: {

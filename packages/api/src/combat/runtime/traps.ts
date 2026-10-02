@@ -1,10 +1,12 @@
-import type { CreatureType, SpellSaveResult, TrapEffect } from 'shared';
+import { characterSize, type CreatureType, type SpellSaveResult, type TrapEffect } from 'shared';
 import { saveDungeon, listCharacters } from '../../storage.ts';
 import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
 import { addRoomDetail } from '../../dungeon/narrateEvents.ts';
-import { Participant } from '../../domain/encounter.ts';
+import { Participant, PLAYERS_TEAM_ID } from '../../domain/encounter.ts';
 import { logDebug } from '../../logger.ts';
-import { fightOf, toFightOf, playerSocketIds, dungeonOf, io } from '../../state.ts';
+import { fightOf, toFightOf, playerSocketIds, dungeonOf, io, getStateEngine } from '../../state.ts';
+import { registerSpellHooks } from '../stateEngine/registerSpellHooks.ts';
+import { getWorldTimeSecs } from './environment.ts';
 import { calcMaxHp, rollApplicableDamage } from '../dice.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from './damage.ts';
 import { advanceTurn } from './lifecycle.ts';
@@ -34,6 +36,22 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
 
   const trapDef = entity.trap ?? DEFAULT_TRAP_EFFECT;
 
+  // A party-placed trap (Snare, Alarm) lasts as long as its spell: past that it is gone, unsprung.
+  if (entity.expiresAtSecs !== undefined && await getWorldTimeSecs(cid) >= entity.expiresAtSecs) {
+    dungeon.entities = dungeon.entities.filter(e => e.id !== entity.id);
+    void saveDungeon(cid, dungeon);
+    broadcastDungeon(cid, dungeon);
+    return;
+  }
+
+  // Some traps ignore what is too big to be caught by them (Snare: Small, Medium or Large).
+  if (trapDef.maxTriggerSize) {
+    const sizes = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
+    const char = isPlayer ? (await listCharacters(cid)).find(c => c.name === triggerName) : undefined;
+    const size = char ? characterSize(char) : (fightOf(cid, triggerId)?.findParticipant(triggerId)?.creature?.size ?? 'Medium');
+    if (sizes.indexOf(size) > sizes.indexOf(trapDef.maxTriggerSize)) return;
+  }
+
   // 'seal' traps aren't single-use in the usual sense — the consequence (a door sealed shut, an
   // alarm sounding) outlasts the trigger, so the entity stays in place with its hidden
   // escapeSkill/escapeDC intact for the DM's ground truth to keep reasoning about (see
@@ -54,9 +72,17 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
     return;
   }
 
-  dungeon.entities = dungeon.entities.filter(e => e.id !== entity.id);
-  void saveDungeon(cid, dungeon);
-  broadcastDungeon(cid, dungeon);
+  // A spell's alert (Alarm) sounds "whenever a creature touches or enters" the area for as long as it lasts, and
+  // the caster designates who doesn't set it off — here, the caster's whole side. It is not used up.
+  const spellAlert = alarm && !!entity.placedBy;
+  if (spellAlert) {
+    const onPartySide = isPlayer || fightOf(cid, triggerId)?.findParticipant(triggerId)?.teamId === PLAYERS_TEAM_ID;
+    if (onPartySide) return;
+  } else {
+    dungeon.entities = dungeon.entities.filter(e => e.id !== entity.id);
+    void saveDungeon(cid, dungeon);
+    broadcastDungeon(cid, dungeon);
+  }
 
   // Alert-only trap (Alarm) — no save, no effects, nothing to resolve. Notify just the caster
   // who set it rather than broadcasting a "triggers!" line to the whole table.
@@ -114,6 +140,16 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
         conditionsApplied.push(effect.condition);
       }
     }
+  }
+
+  // What the trap leaves on whoever failed it (Snare: restrained, with an end-of-turn Dexterity save and an Arcana escape).
+  if (!saved && trapDef.hooks?.length) {
+    const placer = entity.placedBy ? (await listCharacters(cid)).find(c => c.name === entity.placedBy) : undefined;
+    await registerSpellHooks(getStateEngine(cid), trapDef.hooks, entity.name, {
+      ownerId: targetId, casterId: placer?.id ?? targetId, casterLevel: placer?.level ?? 1, slotLevel: 1,
+      currentRound: fightOf(cid, targetId)?.currentRound?.number ?? 1,
+      ...(trapDef.save ? { dc: trapDef.save.dc } : {}), currentWorldTimeSecs: await getWorldTimeSecs(cid),
+    });
   }
 
   const msg = { text: `${triggerName} triggers ${entity.name}!`, senderName: 'System', timestamp: Date.now(), breakdown: saveRoll?.breakdown };
