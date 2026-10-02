@@ -14,6 +14,8 @@ const TARGET_LABELS: Record<TargetStrategy, string> = {
   lowestHpAlly: "Ally with lowest health",
   highestHpAlly: "Ally with highest health",
   allyWithStatus: "Ally with status infliction",
+  isolatedEnemy: "Enemy furthest from its allies",
+  squishiestEnemy: "Enemy with lowest max health",
 };
 const STATUS_FILTER_OPTIONS: readonly ("any" | (typeof CONDITIONS)[number])[] = ["any", ...CONDITIONS];
 // Same pattern InventoryTab.tsx's Consumables section uses — kept in sync manually, see AITab's `items` build note.

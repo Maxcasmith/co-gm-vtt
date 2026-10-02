@@ -1,8 +1,8 @@
-import type { ActionResource, Character, Directive, Group, Manoeuvre, TargetRef } from 'shared';
+import type { ActionResource, ActiveCondition, Character, Directive, Group, Manoeuvre, TargetRef } from 'shared';
 import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, actionCostFromCastingTime, castableSlotLevels, combatFeatures, isConsumable, offhandAttackFor, parseRangeFeet, resourceCurrent, speedFt } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
-import { evaluateCondition, nearestEnemy, resolveTarget } from './conditionEvaluator.ts';
+import { evaluateCondition, nearestEnemy, resolveTarget, type SelfRef } from './conditionEvaluator.ts';
 import { scoreDirective } from './scorer.ts';
 import { walkParticipant } from '../runtime/movement.ts';
 import { weaponFor } from '../runtime/ai.ts';
@@ -16,7 +16,32 @@ import { distanceFt, hpOf, maxHpOf, posOf, tokenKey } from '../ai/planEvaluator.
 
 const SAFETY_MAX_ITERATIONS = 20;
 
-type Resource = 'movement' | ActionResource;
+export type Resource = 'movement' | ActionResource;
+
+/**
+ * Everything the turn loop needs to know about the actor that differs between a party Character
+ * (spell slots, weapons, features) and a stat-block Creature (attacks[], actions[]). The loop —
+ * walking the Manoeuvre trees, gating, scoring, spending resources, moving — is shared; each side
+ * supplies only its own meaning for "what does this directive cost / reach / score / do".
+ */
+export interface ActorKit {
+  /** Identity + conditions the tree's own-status gates read. Re-read after `refresh`. */
+  self(): SelfRef;
+  tactics(): Manoeuvre[];
+  /** Movement available at turn start (0 when held in place). */
+  movementFt(): number;
+  /** Fresh HP/slots/inventory before each decision — a directive may have changed them. */
+  refresh(): Promise<void>;
+  resource(directive: Directive): Resource;
+  /** Farthest the directive can act on `target`: Infinity = needs no reach, negative = can't be done at all. */
+  reach(directive: Directive, target: Participant | undefined): number;
+  usable(directive: Directive): boolean;
+  score(directive: Directive, target: Participant | undefined, ctx: TacticalContext): number;
+  execute(directive: Directive, target: Participant | undefined): Promise<void>;
+  /** An approach move stops once within this many feet of its target. */
+  approachStopFt(): number;
+  conditions(): ActiveCondition[] | undefined;
+}
 
 interface Candidate {
   manoeuvreId: string;
@@ -69,24 +94,24 @@ function directiveResource(directive: Directive, character: Character): Resource
  * system Move already used, not a separate hardcoded default.
  */
 function walkGroup(
-  group: Group, incomingGate: boolean, isFirst: boolean, character: Character, defaultTarget: Participant | undefined,
+  group: Group, incomingGate: boolean, isFirst: boolean, kit: ActorKit, defaultTarget: Participant | undefined,
   ctx: TacticalContext, manoeuvreId: string, out: Candidate[],
   inheritedTargetRef: TargetRef | undefined,
 ): boolean {
   const scopedTarget = inheritedTargetRef ? (resolveTarget(inheritedTargetRef, ctx) ?? defaultTarget) : defaultTarget;
-  const rawHolds = evaluateCondition(group.condition, character, scopedTarget, ctx);
+  const rawHolds = evaluateCondition(group.condition, kit.self(), scopedTarget, ctx);
   const ownHolds = group.negate ? !rawHolds : rawHolds;
   let gate = isFirst ? (incomingGate && ownHolds) : (incomingGate || ownHolds);
 
   let nearestTargetRef = inheritedTargetRef;
   group.children.forEach((child, i) => {
     if (child.type === 'group') {
-      gate = walkGroup(child, gate, i === 0, character, defaultTarget, ctx, manoeuvreId, out, nearestTargetRef);
+      gate = walkGroup(child, gate, i === 0, kit, defaultTarget, ctx, manoeuvreId, out, nearestTargetRef);
     } else if (child.kind === 'target') {
       nearestTargetRef = child.target;
     } else if (gate) {
       const directiveTarget = nearestTargetRef ? (resolveTarget(nearestTargetRef, ctx) ?? defaultTarget) : defaultTarget;
-      out.push({ manoeuvreId, directive: child, resource: directiveResource(child, character), target: directiveTarget, targetRef: nearestTargetRef });
+      out.push({ manoeuvreId, directive: child, resource: kit.resource(child), target: directiveTarget, targetRef: nearestTargetRef });
     }
   });
   return gate;
@@ -194,54 +219,82 @@ function featureUsable(cid: string, actor: Participant, character: Character, di
   return resourceCurrent(character, ability.resourceKey) > 0 && !getStateEngine(cid).hasHookFromSource(actor.id, ability.label);
 }
 
+/** The party-member side of ActorKit: spell slots, equipped weapon, features and consumables, all read off the Character record (re-read from storage every decision). */
+function characterKit(cid: string, actor: Participant, initial: Character): ActorKit {
+  let character = initial;
+  return {
+    self: () => character,
+    // Drops any pre-tree manoeuvre saved before `root` existed — stale shape, not real player data.
+    // `defaultTarget` is newer still and additive, so it's defaulted rather than treated as another reason to drop.
+    tactics: () => normalizeManoeuvres(character.tactics),
+    movementFt: () => character.conditions?.some(c => c.name === 'Restrained') ? 0 : speedFt(character),
+    refresh: async () => { character = (await getCharacter(cid, actor.id)) ?? character; },
+    resource: d => directiveResource(d, character),
+    reach: d => reachFt(d, character),
+    usable: d => d.kind !== 'useFeature' || featureUsable(cid, actor, character, d),
+    score: (directive, target, ctx) => scoreDirective({ directive, target }, character, ctx),
+    execute: (d, target) => executeDirective(cid, actor, character, d, target),
+    approachStopFt: () => weaponFor(character).range,
+    conditions: () => character.conditions,
+  };
+}
+
+/** Fills in `defaultTarget` on manoeuvres saved before it existed and drops pre-`root` shapes. */
+export function normalizeManoeuvres(tactics: Manoeuvre[] | undefined): Manoeuvre[] {
+  return (tactics ?? [])
+    .filter(m => m.root?.type === 'group')
+    .map(m => ({ ...m, defaultTarget: (m.defaultTarget && typeof m.defaultTarget === 'object') ? m.defaultTarget : { strategy: 'closestEnemy' as const } }));
+}
+
+/** Plays out an aiControlled party member's turn — see runTurn. */
+export async function runManoeuvres(cid: string, actor: Participant, character: Character, ctx: TacticalContext): Promise<void> {
+  await runTurn(cid, actor, characterKit(cid, actor, character), ctx);
+}
+
 /**
- * Plays out an aiControlled character's turn as a loop: while the actor still has any of action /
- * bonus action / reaction / movement, every manoeuvre's tree is walked fresh, directives whose
- * resource is already spent (read off the Participant's real budget, not a shadow copy) or whose
- * target is out of reach are filtered out, the survivors are scored (combat/tactics/scorer.ts), the
- * winner executes and its resource is spent, then it looks again — so the plan can pivot mid-turn
- * (a miss, a kill, having moved). The turn ends only when nothing is left that can execute.
+ * Plays out one turn as a loop: while the actor still has any of action / bonus action / reaction /
+ * movement, every manoeuvre's tree is walked fresh, directives whose resource is already spent
+ * (read off the Participant's real budget, not a shadow copy) or whose target is out of reach are
+ * filtered out, the survivors are scored (kit.score), the winner executes and its resource is
+ * spent, then it looks again — so the plan can pivot mid-turn (a miss, a kill, having moved). The
+ * turn ends only when nothing is left that can execute. Party allies and enemy creatures both run
+ * through here; the kit is the only thing that differs.
  *
  * A directive that ran without changing anything (a Move that went 0ft, an attack the resolver
  * refused — no ammo, no slot, dead target) is struck for the rest of the turn, otherwise it would
  * win every re-score and starve everything below it.
  */
-export async function runManoeuvres(cid: string, actor: Participant, character: Character, ctx: TacticalContext): Promise<void> {
-  // Drops any pre-tree manoeuvre saved before `root` existed — stale shape, not real player data.
-  // `defaultTarget` is newer still and additive, so it's defaulted rather than treated as another reason to drop.
-  const manoeuvres: Manoeuvre[] = (character.tactics ?? [])
-    .filter(m => m.root?.type === 'group')
-    .map(m => ({ ...m, defaultTarget: (m.defaultTarget && typeof m.defaultTarget === 'object') ? m.defaultTarget : { strategy: 'closestEnemy' as const } }));
+export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ctx: TacticalContext): Promise<void> {
+  const manoeuvres = kit.tactics();
   const struck = new Set<Directive>();
 
-  let movementFt = character.conditions?.some(c => c.name === 'Restrained') ? 0 : speedFt(character);
+  let movementFt = kit.movementFt();
   const hasResource = (r: Resource): boolean => r === 'movement' ? movementFt > 0 : actor.hasResource(r);
 
   for (let i = 0; i < SAFETY_MAX_ITERATIONS; i++) {
     if (!fightOf(cid, actor.id) || actor.isDown()) return;
     if (!(['action', 'bonusAction', 'reaction', 'movement'] as const).some(hasResource)) return;
-    // Re-read every pass — the last directive may have changed HP (potion), slots (spell) or inventory (ammo, item used up).
-    character = (await getCharacter(cid, actor.id)) ?? character;
+    await kit.refresh();
 
     const candidates: Candidate[] = [];
     for (const manoeuvre of manoeuvres) {
       const manoeuvreTarget = resolveTarget(manoeuvre.defaultTarget, ctx) ?? nearestEnemy(ctx);
-      walkGroup(manoeuvre.root, true, true, character, manoeuvreTarget, ctx, manoeuvre.id, candidates, undefined);
+      walkGroup(manoeuvre.root, true, true, kit, manoeuvreTarget, ctx, manoeuvre.id, candidates, undefined);
     }
     const selfPos = posOf(ctx, ctx.actor);
     const eligible = candidates.filter(c => {
       // Reaction-cast spells are offered mid-resolution by ReactionOfferHook, never initiated on the actor's own turn.
       if (struck.has(c.directive) || c.resource === 'reaction' || !hasResource(c.resource)) return false;
-      if (c.directive.kind === 'useFeature' && !featureUsable(cid, actor, character, c.directive)) return false;
-      const reach = reachFt(c.directive, character);
-      if (reach < 0) return false; // off-hand directive with nothing in the off hand to swing
+      if (!kit.usable(c.directive)) return false;
+      const reach = kit.reach(c.directive, c.target);
+      if (reach < 0) return false; // nothing to swing/cast with
       if (reach === Infinity) return true;
       const targetPos = c.target && posOf(ctx, c.target);
       return !selfPos || !targetPos || distanceFt(selfPos, targetPos) <= reach;
     });
     if (!eligible.length) return;
 
-    const scored = eligible.map(c => ({ ...c, score: scoreDirective(c, character, ctx) }));
+    const scored = eligible.map(c => ({ ...c, score: kit.score(c.directive, c.target, ctx) }));
     scored.sort((a, b) => b.score - a.score);
     const chosen = scored[0]!;
 
@@ -251,8 +304,8 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
       const targetPos = moveTarget && posOf(ctx, moveTarget);
       let movedFt = 0;
       if (selfPos && targetPos) {
-        const stopAtRangeFt = intent === 'approach' ? weaponFor(character).range : 0;
-        const newPos = await walkParticipant(cid, actor, selfPos, intent, targetPos, movementFt, stopAtRangeFt, character.conditions);
+        const stopAtRangeFt = intent === 'approach' ? kit.approachStopFt() : 0;
+        const newPos = await walkParticipant(cid, actor, selfPos, intent, targetPos, movementFt, stopAtRangeFt, kit.conditions());
         movedFt = distanceFt(selfPos, newPos);
         movementFt = Math.max(0, movementFt - movedFt);
         ctx.positions[tokenKey(actor)] = newPos;
@@ -273,11 +326,11 @@ export async function runManoeuvres(cid: string, actor: Participant, character: 
     if (chosen.directive.kind === 'dash') {
       // No server-side hook exists for human Dash either (client-only `vtt:movement:gained`, see
       // CombatDock) — the AI turn is server-authoritative already, so this just grants it directly.
-      movementFt += speedFt(character);
+      movementFt += kit.movementFt();
       continue;
     }
 
-    await executeDirective(cid, actor, character, chosen.directive, chosen.target);
+    await kit.execute(chosen.directive, chosen.target);
     // Resolver bailed before spending (blocked, no slot, target already dead) — don't retry it.
     if (budget() === before) struck.add(chosen.directive);
   }

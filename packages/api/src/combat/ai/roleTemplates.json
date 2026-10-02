@@ -1,0 +1,745 @@
+{
+  "Infantry": {
+    "role": "Infantry",
+    "description": "Basic melee cannon fodder. Comes in numbers \u2014 weak alone, dangerous in a group. Always attacks the nearest enemy.",
+    "generationPrompt": "Melee only: attacks[] with one or two weapon swings, no actions[]. Low HP and AC for its CR; the threat is the headcount. Zombie, skeleton, cultist, guard, bandit.",
+    "exampleActions": [],
+    "tactics": [
+      {
+        "id": "inf-melee",
+        "name": "Close and strike",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "inf-melee-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "inf-hit",
+              "type": "directive",
+              "kind": "attackWithWeapon"
+            },
+            {
+              "id": "inf-adv",
+              "type": "directive",
+              "kind": "move",
+              "direction": "toward"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "Brute": {
+    "role": "Brute",
+    "description": "Rare, tanky, slow. Walks straight at the nearest enemy and trades blows head-on.",
+    "generationPrompt": "Melee only, no actions[]. HP well above CR average, speed 25-30. Put its signature heavy hit (Slam, Greatclub, Crush) as the highest-damage attack \u2014 the AI always uses its best attack when in reach. Ogre, troll, golem, owlbear.",
+    "exampleActions": [],
+    "tactics": [
+      {
+        "id": "bru-melee",
+        "name": "Close and strike",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "bru-melee-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "bru-hit",
+              "type": "directive",
+              "kind": "attackWithWeapon"
+            },
+            {
+              "id": "bru-adv",
+              "type": "directive",
+              "kind": "move",
+              "direction": "toward"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "Cavalry": {
+    "role": "Cavalry",
+    "description": "Fast melee that runs down whichever enemy is furthest from their allies and pins them there.",
+    "generationPrompt": "Melee only, no actions[]. Speed 40+ (mounted, wolf, hell-hound, wyvern). Moderate HP, solid damage; it targets the most isolated enemy, so a mobile glass-cannon-lite profile fits.",
+    "exampleActions": [],
+    "tactics": [
+      {
+        "id": "cav-melee",
+        "name": "Close and strike",
+        "defaultTarget": {
+          "strategy": "isolatedEnemy"
+        },
+        "root": {
+          "id": "cav-melee-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "cav-hit",
+              "type": "directive",
+              "kind": "attackWithWeapon"
+            },
+            {
+              "id": "cav-adv",
+              "type": "directive",
+              "kind": "move",
+              "direction": "toward"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "Ranged": {
+    "role": "Ranged",
+    "description": "Holds distance. Modest per-hit damage, but chips away every turn if nobody closes the gap.",
+    "generationPrompt": "attacks[] only, no actions[] \u2014 but give each ranged attack a `range` in feet (shortbow 80, longbow 150, javelin 30, crossbow 80; omit for melee). It steps back and Disengages when pressed. Archer, slinger, crossbowman. Low HP and AC, modest damage.",
+    "exampleActions": [],
+    "tactics": [
+      {
+        "id": "rng-break",
+        "name": "Break contact",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "rng-break-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "rng-break-g",
+              "type": "group",
+              "condition": {
+                "kind": "inRange",
+                "ft": 5
+              },
+              "children": [
+                {
+                  "id": "rng-dis",
+                  "type": "directive",
+                  "kind": "disengage"
+                },
+                {
+                  "id": "rng-flee",
+                  "type": "directive",
+                  "kind": "move",
+                  "direction": "away"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "rng-hold",
+        "name": "Hold 20ft",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "rng-hold-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "rng-hold-g",
+              "type": "group",
+              "condition": {
+                "kind": "inRange",
+                "ft": 20
+              },
+              "children": [
+                {
+                  "id": "rng-back",
+                  "type": "directive",
+                  "kind": "move",
+                  "direction": "away"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "rng-melee",
+        "name": "Close and strike",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "rng-melee-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "rng-hit",
+              "type": "directive",
+              "kind": "attackWithWeapon"
+            },
+            {
+              "id": "rng-adv",
+              "type": "directive",
+              "kind": "move",
+              "direction": "toward"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "Artillery": {
+    "role": "Artillery",
+    "description": "Spellcaster built around AoEs, debuffs, and offensive spells. Fragile \u2014 holds range and backs away from melee.",
+    "generationPrompt": "Give 2-3 actions[]: always at least one `aoe` (its signature blast) and one `debuff`, plus an optional second aoe at a lower tier. Name them after real spells (Fire Bolt, Fireball, Hex, Ray of Enfeeblement, Scorching Ray). Fragile: low HP, low AC, a cheap melee dagger in attacks[] as last resort. Range 60-120 for blasts. Spell tier by CR: cantrip-tier damage (1d10 / 2d6) at CR 0-1; max spell level = ceil(CR/2), capped at 9 (CR 3-4 \u2192 level 2, CR 5-6 \u2192 level 3, CR 7-8 \u2192 level 4, CR 9-10 \u2192 level 5). Damage dice for an action should match that spell level's real damage (a level-3 AoE is ~8d6; a level-1 attack ~3d6). Save DC = 8 + proficiency (2 at CR 0-4, 3 at CR 5-8, 4 at CR 9-12) + the caster's casting-modifier. It disengages and runs when anything reaches melee, and keeps ~35ft from the nearest enemy while casting at the squishiest one.",
+    "exampleActions": [
+      {
+        "id": "artillery-aoe",
+        "kind": "aoe",
+        "name": "Fire Bolt Volley",
+        "range": 60,
+        "radius": 10,
+        "damage": "3d6",
+        "damageType": "Fire",
+        "saveAbility": "dex",
+        "saveDC": 13
+      },
+      {
+        "id": "artillery-debuff",
+        "kind": "debuff",
+        "name": "Hex",
+        "range": 60,
+        "durationRounds": 3,
+        "rollPenaltyDie": 4
+      }
+    ],
+    "tactics": [
+      {
+        "id": "art-break",
+        "name": "Break contact",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "art-break-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "art-break-g",
+              "type": "group",
+              "condition": {
+                "kind": "inRange",
+                "ft": 5
+              },
+              "children": [
+                {
+                  "id": "art-dis",
+                  "type": "directive",
+                  "kind": "disengage"
+                },
+                {
+                  "id": "art-flee",
+                  "type": "directive",
+                  "kind": "move",
+                  "direction": "away"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "art-hold",
+        "name": "Hold 35ft",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "art-hold-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "art-hold-g",
+              "type": "group",
+              "condition": {
+                "kind": "inRange",
+                "ft": 35
+              },
+              "children": [
+                {
+                  "id": "art-back",
+                  "type": "directive",
+                  "kind": "move",
+                  "direction": "away"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "art-cast",
+        "name": "Cast",
+        "defaultTarget": {
+          "strategy": "squishiestEnemy"
+        },
+        "root": {
+          "id": "art-cast-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "art-spell",
+              "type": "directive",
+              "kind": "castSpell"
+            }
+          ]
+        }
+      },
+      {
+        "id": "art-close",
+        "name": "Close to range",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "art-close-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "art-toward",
+              "type": "directive",
+              "kind": "move",
+              "direction": "toward"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "Conjurer": {
+    "role": "Conjurer",
+    "description": "Keeps its side's action economy up by summoning reinforcements if left unchallenged for too long.",
+    "generationPrompt": "Give one `summon` action (templateRole is the minion role, usually Infantry; count 1-3 scaling with CR; triggerRoundsUnchallenged 1-3) plus one `debuff` or low-tier `aoe`. Fragile like Artillery, with a dagger in attacks[] as last resort. Spell tier by CR: cantrip-tier damage (1d10 / 2d6) at CR 0-1; max spell level = ceil(CR/2), capped at 9 (CR 3-4 \u2192 level 2, CR 5-6 \u2192 level 3, CR 7-8 \u2192 level 4, CR 9-10 \u2192 level 5). Damage dice for an action should match that spell level's real damage (a level-3 AoE is ~8d6; a level-1 attack ~3d6). Save DC = 8 + proficiency (2 at CR 0-4, 3 at CR 5-8, 4 at CR 9-12) + the caster's casting-modifier.",
+    "exampleActions": [
+      {
+        "id": "conjurer-summon",
+        "kind": "summon",
+        "name": "Call Reinforcements",
+        "templateRole": "Infantry",
+        "count": 2,
+        "triggerRoundsUnchallenged": 2
+      }
+    ],
+    "tactics": [
+      {
+        "id": "con-break",
+        "name": "Break contact",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "con-break-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "con-break-g",
+              "type": "group",
+              "condition": {
+                "kind": "inRange",
+                "ft": 5
+              },
+              "children": [
+                {
+                  "id": "con-dis",
+                  "type": "directive",
+                  "kind": "disengage"
+                },
+                {
+                  "id": "con-flee",
+                  "type": "directive",
+                  "kind": "move",
+                  "direction": "away"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "con-hold",
+        "name": "Hold 35ft",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "con-hold-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "con-hold-g",
+              "type": "group",
+              "condition": {
+                "kind": "inRange",
+                "ft": 35
+              },
+              "children": [
+                {
+                  "id": "con-back",
+                  "type": "directive",
+                  "kind": "move",
+                  "direction": "away"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "con-summon",
+        "name": "Summon",
+        "defaultTarget": {
+          "strategy": "self"
+        },
+        "root": {
+          "id": "con-summon-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "con-call",
+              "type": "directive",
+              "kind": "castSpell"
+            }
+          ]
+        }
+      },
+      {
+        "id": "con-cast",
+        "name": "Cast",
+        "defaultTarget": {
+          "strategy": "squishiestEnemy"
+        },
+        "root": {
+          "id": "con-cast-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "con-spell",
+              "type": "directive",
+              "kind": "castSpell"
+            }
+          ]
+        }
+      },
+      {
+        "id": "con-close",
+        "name": "Close to range",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "con-close-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "con-toward",
+              "type": "directive",
+              "kind": "move",
+              "direction": "toward"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "Commander": {
+    "role": "Commander",
+    "description": "One per encounter, boss/mini-boss. Carries a kit blending other roles \u2014 buffs and directs allies, still fights at full strength itself.",
+    "generationPrompt": "One per encounter, the boss or mini-boss. Real melee attacks[] at full CR strength plus 1-2 actions[]: a `buff` (rally/inspire/bless) and optionally a `debuff` or `aoe` of the spell tier below. HP and AC clearly above the rest of the encounter. Spell tier by CR: cantrip-tier damage (1d10 / 2d6) at CR 0-1; max spell level = ceil(CR/2), capped at 9 (CR 3-4 \u2192 level 2, CR 5-6 \u2192 level 3, CR 7-8 \u2192 level 4, CR 9-10 \u2192 level 5). Damage dice for an action should match that spell level's real damage (a level-3 AoE is ~8d6; a level-1 attack ~3d6). Save DC = 8 + proficiency (2 at CR 0-4, 3 at CR 5-8, 4 at CR 9-12) + the caster's casting-modifier.",
+    "exampleActions": [
+      {
+        "id": "commander-buff",
+        "kind": "buff",
+        "name": "Rally the Line",
+        "range": 30,
+        "durationRounds": 3,
+        "rollBonusDie": 4
+      }
+    ],
+    "tactics": [
+      {
+        "id": "cmd-rally",
+        "name": "Rally",
+        "defaultTarget": {
+          "strategy": "self"
+        },
+        "root": {
+          "id": "cmd-rally-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "cmd-buff",
+              "type": "directive",
+              "kind": "castSpell"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmd-cast",
+        "name": "Cast",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "cmd-cast-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "cmd-spell",
+              "type": "directive",
+              "kind": "castSpell"
+            }
+          ]
+        }
+      },
+      {
+        "id": "cmd-melee",
+        "name": "Close and strike",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "cmd-melee-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "cmd-hit",
+              "type": "directive",
+              "kind": "attackWithWeapon"
+            },
+            {
+              "id": "cmd-adv",
+              "type": "directive",
+              "kind": "move",
+              "direction": "toward"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "Healer": {
+    "role": "Healer",
+    "description": "Weak in a fight. Stays back healing and buffing allies \u2014 only swings in melee as a last resort.",
+    "generationPrompt": "Give a `heal` action (healFormula scaled to CR, ~1d8+mod at CR 1-2 up to 4d8+mod at CR 7+) and a `buff` action (Bless-style). Low HP, a weak melee attack in attacks[] as last resort. Spell tier by CR: cantrip-tier damage (1d10 / 2d6) at CR 0-1; max spell level = ceil(CR/2), capped at 9 (CR 3-4 \u2192 level 2, CR 5-6 \u2192 level 3, CR 7-8 \u2192 level 4, CR 9-10 \u2192 level 5). Damage dice for an action should match that spell level's real damage (a level-3 AoE is ~8d6; a level-1 attack ~3d6). Save DC = 8 + proficiency (2 at CR 0-4, 3 at CR 5-8, 4 at CR 9-12) + the caster's casting-modifier.",
+    "exampleActions": [
+      {
+        "id": "healer-heal",
+        "kind": "heal",
+        "name": "Cure Wounds",
+        "range": 30,
+        "healFormula": "2d8+3"
+      },
+      {
+        "id": "healer-buff",
+        "kind": "buff",
+        "name": "Bless",
+        "range": 30,
+        "durationRounds": 3,
+        "rollBonusDie": 4
+      }
+    ],
+    "tactics": [
+      {
+        "id": "hea-break",
+        "name": "Break contact",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "hea-break-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "hea-break-g",
+              "type": "group",
+              "condition": {
+                "kind": "inRange",
+                "ft": 5
+              },
+              "children": [
+                {
+                  "id": "hea-dis",
+                  "type": "directive",
+                  "kind": "disengage"
+                },
+                {
+                  "id": "hea-flee",
+                  "type": "directive",
+                  "kind": "move",
+                  "direction": "away"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "hea-hold",
+        "name": "Hold 20ft",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "hea-hold-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "hea-hold-g",
+              "type": "group",
+              "condition": {
+                "kind": "inRange",
+                "ft": 20
+              },
+              "children": [
+                {
+                  "id": "hea-back",
+                  "type": "directive",
+                  "kind": "move",
+                  "direction": "away"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "hea-cast",
+        "name": "Cast",
+        "defaultTarget": {
+          "strategy": "lowestHpAlly"
+        },
+        "root": {
+          "id": "hea-cast-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "hea-spell",
+              "type": "directive",
+              "kind": "castSpell"
+            }
+          ]
+        }
+      },
+      {
+        "id": "hea-self",
+        "name": "Heal self",
+        "defaultTarget": {
+          "strategy": "self"
+        },
+        "root": {
+          "id": "hea-self-root",
+          "type": "group",
+          "condition": {
+            "kind": "hpBelowPct",
+            "unit": "percent",
+            "amount": 50
+          },
+          "children": [
+            {
+              "id": "hea-selfcast",
+              "type": "directive",
+              "kind": "castSpell"
+            }
+          ]
+        }
+      },
+      {
+        "id": "hea-last",
+        "name": "Last resort",
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
+        "root": {
+          "id": "hea-last-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "hea-hit",
+              "type": "directive",
+              "kind": "attackWithWeapon"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

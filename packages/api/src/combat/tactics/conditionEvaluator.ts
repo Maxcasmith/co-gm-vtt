@@ -1,4 +1,7 @@
 import { ACTIVATABLE_FEATURES, type Character, type TacticCondition, type TargetRef } from 'shared';
+
+/** The acting side's own identity + conditions — a Character or a Creature's {id, conditions}. */
+export type SelfRef = Pick<Character, 'id' | 'conditions'>;
 import { getStateEngine } from '../../state.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
@@ -26,6 +29,18 @@ function extremeHpOf(candidates: Participant[], mode: 'min' | 'max'): Participan
     if (!best) return p;
     return mode === 'min' ? (hpOf(p) < hpOf(best) ? p : best) : (hpOf(p) > hpOf(best) ? p : best);
   }, undefined);
+}
+
+/** Enemy furthest from its own nearest living teammate — a lone straggler (no teammates left) is the most isolated of all. */
+function mostIsolated(candidates: Participant[], ctx: TacticalContext): Participant | undefined {
+  const isolation = (p: Participant): number => {
+    const self = posOf(ctx, p);
+    if (!self) return 0;
+    return ctx.allParticipants
+      .filter(o => o.teamId === p.teamId && o.id !== p.id && !o.isDown())
+      .reduce((min, o) => { const q = posOf(ctx, o); return q ? Math.min(min, distanceFt(self, q)) : min; }, Infinity);
+  };
+  return candidates.reduce<Participant | undefined>((b, p) => !b || isolation(p) > isolation(b) ? p : b, undefined);
 }
 
 /** Closest living enemy to the actor, or just the first one if positions aren't available — same fallback shape as runEnemyAI's target pick. */
@@ -60,6 +75,8 @@ export function resolveTarget(ref: TargetRef, ctx: TacticalContext): Participant
     case 'lowestHpAlly': return extremeHpOf(livingAlliesExcludingSelf(ctx), 'min');
     case 'highestHpAlly': return extremeHpOf(livingAlliesExcludingSelf(ctx), 'max');
     case 'allyWithStatus': return nearestOf(livingAlliesExcludingSelf(ctx).filter(p => hasMatchingStatus(p, ref.statusFilter)), ctx);
+    case 'isolatedEnemy': return mostIsolated(livingOpposing(ctx), ctx);
+    case 'squishiestEnemy': return livingOpposing(ctx).reduce<Participant | undefined>((b, p) => !b || maxHpOf(p) < maxHpOf(b) ? p : b, undefined);
   }
 }
 
@@ -82,13 +99,13 @@ export function targetHpPct(target: Participant | undefined): number {
  * check on a *different* player (an ally PC) has no live conditions source here and reads as
  * absent — a real gap, not a silent-wrong: it just never matches rather than crashing.
  */
-function targetConditions(target: Participant | undefined, character: Character) {
+function targetConditions(target: Participant | undefined, character: SelfRef) {
   return target?.creature?.conditions ?? (target?.id === character.id ? character.conditions : undefined);
 }
 
 /** True when a step's gate is satisfied right now — eligibility only; executionLoop.ts scores every eligible step and executes the winner, so this doesn't decide priority, just "is this legal to consider." */
 export function evaluateCondition(
-  condition: TacticCondition, character: Character, target: Participant | undefined, ctx: TacticalContext,
+  condition: TacticCondition, character: SelfRef, target: Participant | undefined, ctx: TacticalContext,
 ): boolean {
   switch (condition.kind) {
     case 'hpBelowPct': {

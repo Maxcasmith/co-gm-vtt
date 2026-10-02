@@ -12,11 +12,8 @@ import { tryEscapeGrapple } from './grapple.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import type { AttackerDisadvantageHook } from '../stateEngine/hooks/AttackerDisadvantageHook.ts';
 import type { TacticalContext } from '../ai/types.ts';
-import { generatePlans } from '../ai/planGenerator.ts';
-import { evaluatePlans, actionRangeFt, findAction } from '../ai/planEvaluator.ts';
-import { selectPlan } from '../ai/planSelector.ts';
-import { executeSpecialAction } from '../ai/executor.ts';
-import { runManoeuvres } from '../tactics/executionLoop.ts';
+import { runManoeuvres, runTurn } from '../tactics/executionLoop.ts';
+import { creatureKit } from '../tactics/creatureKit.ts';
 import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty } from './damage.ts';
 import { advanceTurn } from './lifecycle.ts';
 import { walkParticipant } from './movement.ts';
@@ -101,62 +98,21 @@ export async function runEnemyAI(cid: string, actor: Participant): Promise<void>
   if (!creature) return advanceTurn(cid, encounter);
 
   const positions = positionsOf(cid, actor.id);
-  const epos = positions[actor.id];
-  if (!epos) {
+  if (!positions[actor.id]) {
     console.log(`[ai] ${actor.name} has no position, skipping turn`);
     await delay(400);
     return advanceTurn(cid, encounter);
   }
 
-  // Layered decision: generatePlans seeds candidates off the creature's role (roleConfig.ts),
-  // evaluatePlans scores each on the shared 0-20 "party impact" currency, selectPlan picks the
-  // best one the creature is smart enough to find (bounded by its INT score, capped at 20) —
-  // see combat/ai/ for the full pipeline. Replaces the old "nearest enemy, random attack" loop.
+  // Same turn loop as an aiControlled party member (combat/tactics/executionLoop.ts): the creature's
+  // Manoeuvre trees — its role template's unless the stat block carries its own — gate and the
+  // creature kit scores/executes. See combat/ai/roleTemplates.json.
   const round = encounter.currentRound?.number ?? 1;
   const tacticalCtx: TacticalContext = { cid, actor, positions, allParticipants: encounter.turnOrder, round };
-  const scoredPlans = evaluatePlans(generatePlans(tacticalCtx), tacticalCtx);
-  if (!scoredPlans.length) return advanceTurn(cid, encounter);
-  const plan = selectPlan(scoredPlans, creature.stats.int);
-
-  const target = encounter.turnOrder.find(p => p.id === plan.targetId);
-  if (!target) return advanceTurn(cid, encounter);
-  // Players use name as token key; non-players (allies included) use id.
-  const targetPosKey = target.isPlayer ? target.name : target.id;
-  const targetPos = positions[targetPosKey];
-
-  // A creature held by a grapple spends its action trying to break free unless it's going after
-  // the grappler itself (no Disadvantage against them). Breaking free leaves its move, no action.
-  const grappler = grapplerOf(creature.conditions);
-  const escaped = grappler && grappler !== target.id ? await tryEscapeGrapple(cid, actor) : undefined;
-  if (encounter.ended) return;
-
-  // Restrained / Grappled: speed 0, can't move — still gets its action if already in range.
-  const maxFt = creature.conditions?.some(c => c.name === 'Restrained' || c.name === 'Grappled') ? 0 : creature.speed;
-  const rangeFt = actionRangeFt(creature, plan.actionRef);
-
-  const { gx, gy } = plan.movement !== 'hold' && targetPos && maxFt > 0
-    ? await walkParticipant(cid, actor, epos, plan.movement === 'retreat' ? 'retreat' : 'approach', targetPos, maxFt, rangeFt, creature.conditions)
-    : epos;
+  await runTurn(cid, actor, creatureKit(cid, actor, creature, tacticalCtx), tacticalCtx);
   if (encounter.ended) return;
   // Cut down mid-walk (an Opportunity Attack, a trap) — nothing ends a creature's turn for it.
   if (actor.isDown()) return advanceTurn(cid, encounter);
-
-  const finalDistFt = targetPos ? Math.max(Math.abs(targetPos.gx - gx), Math.abs(targetPos.gy - gy)) * 5 : 0;
-
-  if (escaped !== undefined) {
-    // Its action went on the escape attempt.
-  } else if (finalDistFt <= rangeFt) {
-    if (plan.actionRef.source === 'action') {
-      const action = findAction(creature, plan.actionRef);
-      if (action) await executeSpecialAction(cid, actor, action, target, round);
-    } else {
-      const atk = creature.attacks[plan.actionRef.index];
-      if (atk) await resolveCreatureAttack(cid, actor, creature, atk, target, positions, targetPos);
-      if (encounter.ended) return;
-    }
-  } else {
-    console.log(`[ai] ${actor.name} cannot reach ${target.name} (${finalDistFt}ft away)`);
-  }
 
   await delay(600);
   advanceTurn(cid, encounter);

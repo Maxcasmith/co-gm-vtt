@@ -46,7 +46,7 @@ const DEFAULT_REP_DAMAGE = 5;
 /** Each +1 on a d20 moves the hit chance by one face. */
 const PER_POINT_HIT_SHIFT = 1 / 20;
 
-// ── Shared helpers (planGenerator imports these too — one implementation, not two) ────────────
+// ── Shared helpers ────────────
 
 /**
  * Expected value of a "1d6+1"-style formula. dice.ts only exposes the random `rollDice`; scoring
@@ -241,11 +241,4 @@ export function evaluatePlan(plan: TacticalPlan, ctx: TacticalContext): number {
 
   const score = BASELINE_SCORE + (MAX_SCORE - BASELINE_SCORE) * impact;
   return Math.min(MAX_SCORE, Math.max(0, score));
-}
-
-/** Convenience for the selector: the same plans with `score` filled in, highest first. */
-export function evaluatePlans(plans: TacticalPlan[], ctx: TacticalContext): TacticalPlan[] {
-  return plans
-    .map(p => ({ ...p, score: evaluatePlan(p, ctx) }))
-    .sort((a, b) => b.score - a.score);
 }

@@ -1,6 +1,7 @@
 import type { GroupColor } from "./partyGroups.ts";
 import type { CharacterStats, AbilityKey } from "./character.ts";
 import type { ActiveCondition } from "./conditions.ts";
+import type { Manoeuvre } from "./tactics.ts";
 
 /** One labeled term summed into a d20 roll — "Proficiency" +2, "Bless (d4)" +3, "Blade Ward (d4)" -2. */
 export interface RollModifier {
@@ -125,7 +126,7 @@ export interface EnemyStatBlock {
   speed: number;
   stats: CharacterStats;
   /** damageType is optional — most generated blocks predate it; see attackDamageType for the fallback. */
-  attacks: { name: string; bonus: number; damage: string; damageType?: string }[];
+  attacks: { name: string; bonus: number; damage: string; damageType?: string; /** Feet. Omitted = melee (5ft); a bow or thrown weapon sets its real range. */ range?: number }[];
   /** An attack it never makes on its own turn — only when its owner forgoes one of theirs (Pact of the Chain familiar), spending its Reaction. The AI never sees it. */
   reactionAttack?: { name: string; bonus: number; damage: string; damageType?: string };
   /** Summoned by Find Familiar — a caster has at most one, so a new summon replaces the one tagged here. */
@@ -141,6 +142,8 @@ export interface EnemyStatBlock {
   isBoss?: boolean;
   role?: EnemyRole;
   actions?: EnemyAction[];
+  /** Combat behaviour — the same Manoeuvre trees party allies use, copied from the role's template (combat/ai/roleTemplates.json) at creation and freely editable per creature. Absent on old saved blocks; Creature fills it from the role. */
+  tactics?: Manoeuvre[];
   /** The player who controls this ally on the map (Find Familiar/Unseen Servant's summoner) — omitted for GM-recruited party allies, which stay GM-controlled. Same idea as "the telepathic link," simplified to full token control instead of a separate see/hear/command mechanic. */
   ownerId?: string;
   // Combat-scoped, like the rest of a creature's live state — not persisted beyond the fight

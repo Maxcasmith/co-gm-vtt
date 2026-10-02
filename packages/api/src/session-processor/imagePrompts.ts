@@ -11,7 +11,7 @@ import type { CreatureConcept } from '../dungeon/creatureResolve.ts';
 import { planningStream } from '../planningProgress.ts';
 
 // Unlike creatureType, an unrecognized/missing role stays undefined rather than defaulting —
-// Creature/planGenerator already treat "no role" as plain melee-only (today's pre-role behavior).
+// Creature treats "no role" as Infantry (see tacticsForRole).
 function normalizeRole(r: unknown): EnemyRole | undefined {
   return ENEMY_ROLES.includes(r as EnemyRole) ? (r as EnemyRole) : undefined;
 }

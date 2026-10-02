@@ -1271,3 +1271,21 @@ Other modules go through the public interface, never internals.
 
 **Progress log:**
 - 2026-10-02 — entry created while scoping the cantrip engine audit.
+
+---
+
+### Enemy tactics: shortcuts taken when enemies moved onto the Manoeuvre system
+
+**What we accepted (2026-10-02):** enemies now run `runTurn` with role-template Manoeuvre trees
+(`combat/ai/roleTemplates.json`, `combat/tactics/creatureKit.ts`), replacing the plan generator/selector.
+- INT-bounded plan choice (`selectPlan`: dumb creatures can't find high-scoring plays) was dropped — the
+  loop executes everything eligible, so the cap no longer has a meaningful place.
+- "Keep 35ft" is a gate (`inRange 35 → move away`) that retreats a full move, not to exactly 35ft.
+- Movement/attack scoring for creatures are flat guesses (`creatureKit.ts` constants), tuned on nothing.
+- Role templates are read from `roleTemplates.json` at runtime; `tsc` doesn't copy it into `dist/`.
+- Not yet played in a live fight — only typechecked, plus `roleTemplates.selfcheck.ts`.
+
+**Trigger to revisit:** first playtest of an Artillery/Brute encounter, or a built (non-tsx) deploy.
+
+**Progress log:**
+- 2026-10-02 — entry created.

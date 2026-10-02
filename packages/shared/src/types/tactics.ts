@@ -18,7 +18,7 @@ export type TacticCondition =
   | { kind: "always" };
 
 /** Which participant a "target" directive (or a "move" directive referencing one) resolves to — see combat/tactics/conditionEvaluator.ts's resolveTarget. */
-export type TargetStrategy = "self" | "closestEnemy" | "lowestHpEnemy" | "highestHpEnemy" | "closestAlly" | "lowestHpAlly" | "highestHpAlly" | "allyWithStatus";
+export type TargetStrategy = "self" | "closestEnemy" | "lowestHpEnemy" | "highestHpEnemy" | "closestAlly" | "lowestHpAlly" | "highestHpAlly" | "allyWithStatus" | "isolatedEnemy" | "squishiestEnemy";
 
 /** A target strategy plus whatever it needs to actually resolve — today only `allyWithStatus` needs `statusFilter` ("any" matches any status at all); every other strategy ignores it. */
 export interface TargetRef {

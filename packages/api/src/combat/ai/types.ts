@@ -17,7 +17,7 @@ export type MovementIntent = 'approach' | 'hold' | 'retreat';
 
 /**
  * One candidate turn a creature could take: move with this intent, then use this action on this
- * target. `score` is unset until planEvaluator scores it; planSelector reads it once populated.
+ * target. `score` is unset until planEvaluator scores it.
  */
 export interface TacticalPlan {
   id: string;

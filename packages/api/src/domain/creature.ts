@@ -1,4 +1,5 @@
-import { statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction } from 'shared';
+import { statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction, type Manoeuvre } from 'shared';
+import { tacticsForRole } from '../combat/ai/roleTemplates.ts';
 
 /**
  * LLM-authored stat blocks (dungeon manifest, world entities) sometimes come back with attacks[]
@@ -20,7 +21,7 @@ export class Creature {
   ac: number;
   speed: number;
   stats: CharacterStats;
-  attacks: { name: string; bonus: number; damage: string }[];
+  attacks: EnemyStatBlock['attacks'];
   reactionAttack: EnemyStatBlock['reactionAttack'];
   effects: string[];
   creatureType: CreatureType;
@@ -33,6 +34,10 @@ export class Creature {
   // already used before it was ubiquitous.
   role: EnemyRole | undefined;
   actions: EnemyAction[];
+  /** Behaviour trees run by combat/tactics/executionLoop.ts — the role template's, unless the stat block carries its own. */
+  tactics: Manoeuvre[];
+  /** True only when the stat block carried its own tactics — the role template's are re-derived on load, so they're never persisted (keeps saved entities small). */
+  private hasOwnTactics: boolean;
   /** Combat round this creature last took damage — Conjurer's summon action reads (currentRound - lastDamagedRound) to decide it's "unchallenged." Set at combat start and on every hit, see applyDamageToCreature. */
   lastDamagedRound: number;
   appearance: string | undefined;
@@ -68,6 +73,8 @@ export class Creature {
     this.damageImmunities = data.damageImmunities ?? [];
     this.role = data.role;
     this.actions = data.actions ?? [];
+    this.tactics = data.tactics ?? tacticsForRole(data.role);
+    this.hasOwnTactics = data.tactics !== undefined;
     this.lastDamagedRound = 0;
     this.appearance = data.appearance;
     this.portraitSrc = data.portraitSrc;
@@ -114,6 +121,7 @@ export class Creature {
       damageImmunities: this.damageImmunities,
       ...(this.role !== undefined ? { role: this.role } : {}),
       actions: this.actions,
+      ...(this.hasOwnTactics ? { tactics: this.tactics } : {}),
       ...(this.appearance !== undefined ? { appearance: this.appearance } : {}),
       ...(this.portraitSrc !== undefined ? { portraitSrc: this.portraitSrc } : {}),
       ...(this.size !== undefined ? { size: this.size } : {}),
