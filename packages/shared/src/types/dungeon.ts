@@ -2,6 +2,7 @@ import type { CreatureSize, CreatureType, EnemyStatBlock } from "./combat.ts";
 import type { EffectSpec } from "./spells.ts";
 import type { AbilityKey } from "./character.ts";
 import type { GenreSetting, GenreTone } from "./world.ts";
+import { isTargetableObject, propBlocksMovement, propBlocksSight } from "./objects.ts";
 
 // A coarse, fixed bucket sitting above the freeform `key` below — every room's material must be
 // classified into one of these by the manifest LLM (same call, no extra request), so genre-scoped
@@ -96,8 +97,10 @@ export interface PropSpec {
    * vertical. A prop placed facing east or west swaps the pair.
    */
   sizeXY: [number, number];
-  /** How much cover the object gives — see PropHeight. Authored with the footprint; absent on props recorded before it existed. */
-  coverHeight?: PropHeight;
+  /** The cover the object gives — see PropCover. Authored with the footprint; absent on props recorded before it existed. */
+  cover?: PropCover;
+  /** @deprecated Pre-`cover` entries recorded a height word. Read through propCover(), which converts. */
+  coverHeight?: LegacyPropHeight;
 }
 
 // One room's request for a prop type it already named in PropSpec — how many, and where they go.
@@ -123,8 +126,10 @@ export interface PropCatalogueEntry {
   description?: string;
   /** Footprint in grid cells, [x, y] — see PropSpec.sizeXY. */
   sizeXY?: [number, number];
-  /** See PropSpec.coverHeight. */
-  coverHeight?: PropHeight;
+  /** See PropSpec.cover. */
+  cover?: PropCover;
+  /** @deprecated See PropSpec.coverHeight. */
+  coverHeight?: LegacyPropHeight;
   /** @deprecated Pre-sizeXY entries recorded feet. Read through propSizeXY(), which converts. */
   widthFt?: number;
   depthFt?: number;
@@ -156,15 +161,19 @@ export const WALL_MOUNTED_CATEGORIES: readonly PropCategory[] = ['signage'];
 export type PropRotation = 0 | 90 | 180 | 270;
 
 /**
- * How much of a creature standing behind a prop it can hide — what gives a prop its cover (2024
- * PHB: a low wall or large furniture gives Half, a portcullis or thick trunk Three-Quarters).
- * `flat` things you step over or see across (rugs, puddles, floor markings) give none; `low` ones are
- * waist-high (crates, tables, barrels, benches); `tall` ones stand over a person (statues, wardrobes,
- * pillars, big machinery); `wall` ones are barriers with a gap in them (a grate, a stack of shelving).
+ * The cover a prop gives, 2024 PHB, and with it whether it can be walked through or seen through.
+ * `none`: lies on the floor (a rug, a puddle, a floor sigil) — walk and see across it. `half`: waist-high
+ * furniture or a lamp post (a table, crate, barrel) — walk over or round it, see over it, +2 AC and Dex
+ * saves. `threeQuarters`: thick obstacles (a pillar, statue, wardrobe, shelving unit) — blocks movement,
+ * you can still see round it, +5. `total`: completely conceals what is behind it (a shipping container,
+ * a boulder) — blocks movement and sight, so nothing behind it can be attacked or can attack.
  * Authored once per prop TYPE with its footprint; objects.ts guesses from the name when it's missing.
  */
-export const PROP_HEIGHTS = ["flat", "low", "tall", "wall"] as const;
-export type PropHeight = (typeof PROP_HEIGHTS)[number];
+export const PROP_COVERS = ["none", "half", "threeQuarters", "total"] as const;
+export type PropCover = (typeof PROP_COVERS)[number];
+
+/** The height words props were recorded with before cover tiers; propCover() maps them across. */
+export type LegacyPropHeight = "flat" | "low" | "tall" | "wall";
 
 /** Footprint in cells for a catalogue entry, converting pre-sizeXY entries recorded in feet. */
 export function propSizeXY(entry: Pick<PropCatalogueEntry, 'sizeXY' | 'widthFt' | 'depthFt'>): [number, number] | undefined {
@@ -316,8 +325,10 @@ export interface DungeonEntity {
    * never sent to clients) is in `seenBy`, and the illusion is faint to them.
    */
   illusion?: { seenBy: string[]; dc?: number | undefined; casterId?: string | undefined };
-  /** type === 'object' props: how much cover it gives (PropHeight). Omitted = guessed from the name (propCoverHeight). */
-  coverHeight?: PropHeight;
+  /** type === 'object' props: the cover it gives (PropCover). Omitted = guessed from the name (propCover). */
+  cover?: PropCover;
+  /** @deprecated See PropSpec.coverHeight. */
+  coverHeight?: LegacyPropHeight;
   /** type === 'object' props: hit points left once damaged. Omitted = untouched (objectProfile's maxHp). */
   hp?: number;
   /** type === 'object' props: on fire — takes 1d4 Fire damage at the start of each round (2024 Burning hazard) until it burns away. */
@@ -500,8 +511,9 @@ export interface Dungeon {
   lightSources?: Record<string, number>;
 }
 
-// Every cell a currently-shut door occupies — a floor cell (`1`) in the grid, so nothing in
-// `cells` alone marks it as blocking. Every hasLineOfSight/visibility-polygon caller that wants a
+// Every cell a currently-shut door occupies, plus the cells of props that can't be seen through
+// (Total cover) — or, with `forMovement`, can't be walked through (Three-Quarters and Total cover).
+// All floor cells (`1`) in the grid, so nothing in `cells` alone marks them as blocking. Every hasLineOfSight/visibility-polygon caller that wants a
 // closed door to act like a wall passes this in; callers happy to ignore doors omit it.
 // Computed fresh from `dungeon.entities` rather than cached anywhere, since a door's state can
 // change any time a player clicks it (see toggleDoor).
@@ -509,11 +521,13 @@ export interface Dungeon {
 // `forMovement` drops the transparency check: a barred gate never blocks sight (that's what
 // transparency > 0 means), but the bars themselves still physically block movement while shut —
 // only an *open* door lets a token through. Sight-blocking callers (fog of war, light) omit it.
-export function closedDoorCells(dungeon: Dungeon, opts?: { forMovement?: boolean }): Set<string> {
+// `doorsOnly` leaves the props out, for callers that weigh props themselves (coverOnMap).
+export function closedDoorCells(dungeon: Dungeon, opts?: { forMovement?: boolean; doorsOnly?: boolean }): Set<string> {
   const blocked = new Set<string>();
   for (const e of dungeon.entities) {
-    if (e.type !== "door" || e.doorState === "open") continue;
-    if (!opts?.forMovement && (e.transparency ?? 0) > 0) continue;
+    if (e.type === "door") {
+      if (e.doorState === "open" || (!opts?.forMovement && (e.transparency ?? 0) > 0)) continue;
+    } else if (opts?.doorsOnly || !isTargetableObject(e) || !(opts?.forMovement ? propBlocksMovement(e) : propBlocksSight(e))) continue;
     const w = e.width ?? 1, h = e.height ?? 1;
     for (let dy = 0; dy < h; dy++) {
       for (let dx = 0; dx < w; dx++) blocked.add(`${e.x + dx},${e.y + dy}`);

@@ -410,7 +410,7 @@ export async function furnishRooms(
   const toEntity = (p: PlacedProp): DungeonEntity => ({
     id: randomUUID(), type: 'object', x: p.x, y: p.y, width: p.width, height: p.height, name: p.noun, discovered: true,
     ...(p.rotation ? { rotation: p.rotation } : {}),
-    ...(specs.get(p.noun)?.coverHeight ? { coverHeight: specs.get(p.noun)!.coverHeight } : {}),
+    ...(specs.get(p.noun)?.cover ? { cover: specs.get(p.noun)!.cover } : {}),
   });
 
   const perRoom = await Promise.all(rooms.filter(r => !r.isStairwell).map(async room => {

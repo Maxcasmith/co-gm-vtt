@@ -1,4 +1,4 @@
-import type { DungeonEntity, PropHeight } from "./dungeon.ts";
+import type { DungeonEntity, LegacyPropHeight, PropCover } from "./dungeon.ts";
 
 // Objects as targets, 2024 DMG "Objects": Armor Class by material, hit points by size. A prop on the
 // map is an object that nobody wears or carries, so a flammable one catches fire when a fire spell
@@ -54,14 +54,30 @@ export function isTargetableObject(entity: Pick<DungeonEntity, "type" | "follows
 export const BURNING_DICE = "1d4";
 export const BURNING_TYPE = "Fire";
 
-/** Words in a prop's name that say how much of a person it hides. First height with a match wins; nothing matching is `low`. */
-const HEIGHT_WORDS: [PropHeight, RegExp][] = [
-  ["flat", /\b(rug|carpet|mat|puddle|stain|rubble|debris|blood|bones?|remains|corpse|hay|straw|bedroll|trapdoor|hatch|drain|grate|pit|circle|sigil|rune|map|poster|sign|papers?|spill|slick|web|moss|ashes|embers|fire|campfire|brazier|torch|candle|lamp)\b/i],
-  ["wall", /\b(portcullis|bars|railing|fence|lattice|screen|partition|barricade|stacked|stack|shelving|shelves|bookcases?|rack)\b/i],
-  ["tall", /\b(statue|pillar|column|obelisk|wardrobe|armoire|cabinet|locker|tree|trunk|monolith|totem|machine|machinery|generator|truck|bus|ambulance|car|sedan|wagon|cart|tent|altar|throne|sarcophagus|coffin|fridge|refrigerator|vending|tank|boiler|furnace|forge|press)\b/i],
+/** Words in a prop's name that say what cover it gives. First tier with a match wins; nothing matching is `half`. */
+const COVER_WORDS: [PropCover, RegExp][] = [
+  ["none", /\b(rug|carpet|mat|puddle|stain|rubble|debris|blood|bones?|remains|corpse|hay|straw|bedroll|trapdoor|hatch|drain|grate|pit|circle|sigil|rune|map|poster|sign|papers?|spill|slick|web|moss|ashes|embers|fire|campfire|brazier|torch|candle)\b/i],
+  ["total", /\b(container|boulder|dumpster|haystack|monolith)\b/i],
+  ["threeQuarters", /\b(portcullis|bars|railing|fence|lattice|screen|partition|barricade|stacked|stack|shelving|shelves|bookcases?|rack|statue|pillar|column|obelisk|wardrobe|armoire|cabinet|locker|tree|trunk|totem|machine|machinery|generator|truck|bus|ambulance|car|sedan|wagon|cart|tent|altar|throne|sarcophagus|coffin|fridge|refrigerator|vending|tank|boiler|furnace|forge|press)\b/i],
 ];
 
-/** What an object hides: its authored coverHeight, else a guess from its name (waist-high furniture if nothing says otherwise). */
-export function propCoverHeight(entity: Pick<DungeonEntity, "name" | "coverHeight">): PropHeight {
-  return entity.coverHeight ?? HEIGHT_WORDS.find(([, re]) => re.test(entity.name))?.[0] ?? "low";
+const LEGACY_COVER: Record<LegacyPropHeight, PropCover> = { flat: "none", low: "half", tall: "threeQuarters", wall: "threeQuarters" };
+
+/** The cover a record carries: authored `cover`, else its pre-tier height word converted. Undefined when neither was ever recorded. */
+export function recordedCover(entry: { cover?: PropCover; coverHeight?: LegacyPropHeight }): PropCover | undefined {
+  return entry.cover ?? (entry.coverHeight && LEGACY_COVER[entry.coverHeight]) ?? undefined;
 }
+
+/** What an object gives: its recorded cover, else a guess from its name (waist-high furniture if nothing says otherwise). */
+export function propCover(entity: Pick<DungeonEntity, "name" | "cover" | "coverHeight">): PropCover {
+  return recordedCover(entity) ?? COVER_WORDS.find(([, re]) => re.test(entity.name))?.[0] ?? "half";
+}
+
+/** Three-Quarters and Total props can't be walked through; Half and none can. */
+export const propBlocksMovement = (entity: Pick<DungeonEntity, "name" | "cover" | "coverHeight">): boolean => {
+  const c = propCover(entity);
+  return c === "threeQuarters" || c === "total";
+};
+
+/** Only Total cover can't be seen through. */
+export const propBlocksSight = (entity: Pick<DungeonEntity, "name" | "cover" | "coverHeight">): boolean => propCover(entity) === "total";

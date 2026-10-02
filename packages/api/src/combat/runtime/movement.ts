@@ -1,5 +1,5 @@
 import type { Character, ActiveCondition, DamageContext, RollModifier } from 'shared';
-import { COVER_BONUS, attackDamageType, statMod, calcAC, effectiveWeaponProfs, findPath, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
+import { COVER_BONUS, attackDamageType, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
@@ -190,7 +190,8 @@ export async function checkMovementTriggers(
  * an NPC reactor auto-resolves, matching how enemy actions already auto-resolve with no
  * human decision layer behind them.
  *
- * Skipped for a mover who Disengaged this turn (Participant.disengaging) and for a reactor with
+ * Skipped when the reactor is down (0 HP) or can't see the mover's starting cell (hasLineOfSight, which
+ * Total-cover props and shut doors block). Also skipped for a mover who Disengaged this turn (Participant.disengaging) and for a reactor with
  * no reaction available, a reactionLock (Shocking Grasp), or a condition that strips
  * reactions (conditions/restrictions.ts).
  *
@@ -200,8 +201,7 @@ export async function checkMovementTriggers(
  * a second reach zone mid-move without ending outside it won't either. Real path-stepping would
  * need the client to send intermediate cells (it only ever sends the final destination); upgrade
  * if "walk past two attackers in one drag" turns out to matter more than "walk straight away
- * from one." Also doesn't check line of sight/obscurement (Fog Cloud) — that check lives in
- * combat.ts, not here, and reach is close enough that it rarely matters.
+ * from one." Doesn't check obscurement (Fog Cloud) or a Blinded reactor / Invisible mover.
  */
 async function checkOpportunityAttacks(
   cid: string, mover: Participant, fromGx: number, fromGy: number, toGx: number, toGy: number,
@@ -213,6 +213,9 @@ async function checkOpportunityAttacks(
   // Anyone on another team — with several creature factions in one fight, they swing at each other too.
   const reactors = encounter.hostilesOf(mover);
   const positions = positionsOf(cid, mover.id);
+  // "A creature that you can see": a shut door or a Total-cover prop between a long-reach reactor and the mover hides it.
+  const dungeon = dungeonOf(cid, tokenKey(mover));
+  const sightBlocked = dungeon ? closedDoorCells(dungeon) : undefined;
 
   for (const reactor of reactors) {
     // isDown, not isDead: a player at 0 HP is unconscious (can't react) well before three failed death saves.
@@ -229,6 +232,7 @@ async function checkOpportunityAttacks(
     const wasInReach = cellDistFt(reactorPos.gx, reactorPos.gy, fromGx, fromGy) <= reach;
     const stillInReach = cellDistFt(reactorPos.gx, reactorPos.gy, toGx, toGy) <= reach;
     if (!wasInReach || stillInReach) continue;
+    if (dungeon && !hasLineOfSight(dungeon.cells, reactorPos.gx, reactorPos.gy, fromGx, fromGy, sightBlocked)) continue;
 
     if (reactor.isPlayer) {
       const picked = await offerReaction(cid, reactor.id, [{

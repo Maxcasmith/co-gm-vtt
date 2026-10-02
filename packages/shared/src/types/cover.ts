@@ -1,11 +1,11 @@
 import type { Dungeon } from "./dungeon.ts";
 import { closedDoorCells } from "./dungeon.ts";
-import { isTargetableObject, propCoverHeight } from "./objects.ts";
+import { isTargetableObject, propCover } from "./objects.ts";
 
 // Cover, 2024 PHB: Half Cover (+2 AC and Dexterity saves) when an obstacle blocks at least half of
 // the target's space, Three-Quarters (+5) at three-quarters, Total when it is completely concealed
 // (can't be targeted directly). A creature, friend or foe, is an obstacle but gives Half Cover at
-// most; a prop gives up to Three-Quarters. Only the most protective degree applies. Pure grid geometry shared by the server (attack
+// most; a prop gives whatever tier it was authored with (PropCover), Total included. Only the most protective degree applies. Pure grid geometry shared by the server (attack
 // and save resolution) and the client (cover previews).
 
 export type CoverDegree = "none" | "half" | "threeQuarters" | "total";
@@ -45,7 +45,8 @@ const degreeFor = (blocked: number, total: number): CoverDegree =>
 /**
  * Cover `target` has against an attack or effect that originates in the `origin` cell.
  * `hardBlocked` = walls and shut doors (any degree, Total included); `tallPropBlocked` = statues,
- * wardrobes, barriers (up to Three-Quarters — never Total, there is always a gap or a way round);
+ * wardrobes, barriers (up to Three-Quarters — there is always a gap to see round; a prop that hides
+ * everything is Total and goes in `hardBlocked`);
  * `lowPropBlocked` = waist-high furniture (Half at most — you can shoot over a table); `softBlocked`
  * = other creatures (Half at most).
  * Adjacent cells never have anything between them, so cover is none.
@@ -89,22 +90,23 @@ export function coverOnMap(
 ): CoverDegree {
   const cells = dungeon.cells;
   const asDungeon = dungeon as Dungeon;
-  const sightDoors = closedDoorCells(asDungeon);
-  const allDoors = closedDoorCells(asDungeon, { forMovement: true });
+  const sightDoors = closedDoorCells(asDungeon, { doorsOnly: true });
+  const allDoors = closedDoorCells(asDungeon, { forMovement: true, doorsOnly: true });
   const creatures = new Set<string>();
   for (const c of creatureCells) creatures.add(`${c.gx},${c.gy}`);
   const tall = new Set<string>();
   const low = new Set<string>();
+  const total = new Set<string>();
   for (const e of dungeon.entities) {
     if (!isTargetableObject(e)) continue;
-    const height = propCoverHeight(e);
-    if (height === "flat") continue;
-    const into = height === "low" ? low : tall;
+    const tier = propCover(e);
+    if (tier === "none") continue;
+    const into = tier === "half" ? low : tier === "threeQuarters" ? tall : total;
     for (let dy = 0; dy < (e.height ?? 1); dy++) for (let dx = 0; dx < (e.width ?? 1); dx++) into.add(`${e.x + dx},${e.y + dy}`);
   }
   return coverBetween(
     origin, target,
-    (gx, gy) => cells[gy]?.[gx] !== 1 || sightDoors.has(`${gx},${gy}`),
+    (gx, gy) => cells[gy]?.[gx] !== 1 || sightDoors.has(`${gx},${gy}`) || total.has(`${gx},${gy}`),
     (gx, gy) => creatures.has(`${gx},${gy}`) || (allDoors.has(`${gx},${gy}`) && !sightDoors.has(`${gx},${gy}`)),
     (gx, gy) => tall.has(`${gx},${gy}`),
     (gx, gy) => low.has(`${gx},${gy}`),

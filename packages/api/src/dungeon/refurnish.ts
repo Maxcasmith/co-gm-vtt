@@ -18,7 +18,7 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { CampaignGenre, Dungeon, PropSpec, RoomProp } from 'shared';
-import { propSizeXY } from 'shared';
+import { propSizeXY, recordedCover } from 'shared';
 import { getConfig } from '../storage.ts';
 import { getFeatureProvider, getFeatureProviderOr } from '../providers/index.ts';
 import { readPropBucket } from './propCatalogue.ts';
@@ -39,7 +39,7 @@ async function main(): Promise<void> {
   for (const [category, entries] of Object.entries(bucket)) {
     for (const [noun, entry] of Object.entries(entries ?? {})) {
       const sizeXY = propSizeXY(entry);
-      if (sizeXY) specs.set(noun, { noun, category: category as PropSpec['category'], description: entry.description ?? noun, sizeXY, ...(entry.coverHeight ? { coverHeight: entry.coverHeight } : {}) });
+      if (sizeXY) specs.set(noun, { noun, category: category as PropSpec['category'], description: entry.description ?? noun, sizeXY, ...(recordedCover(entry) ? { cover: recordedCover(entry)! } : {}) });
     }
   }
 

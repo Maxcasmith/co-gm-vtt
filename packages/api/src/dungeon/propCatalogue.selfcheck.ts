@@ -78,22 +78,29 @@ function main() {
   if (odd?.sizeXY[0] !== 6 || odd?.sizeXY[1] !== 1) throw new Error('dimensions must be clamped to a sane range');
   if (junk.byRoom.get('Room')?.[0]?.zone !== 'floor') throw new Error('an unknown zone must fall back to floor');
 
-  // Cover height: the model's word is kept when valid, junk is dropped (the name guess stands in later),
-  // and a recorded height wins over a re-declared one, same as the recorded size does.
-  const heights = parsePropPlan({
+  // Cover: the model's tier is kept when valid, junk is dropped (the name guess stands in later),
+  // and a recorded tier (or a pre-tier height word, converted) wins over a re-declared one, same as the recorded size does.
+  const covers = parsePropPlan({
     props: [
-      { prop: 'stone-statue', category: 'decor', description: 'a statue', sizeXY: [1, 1], coverHeight: 'TALL' },
-      { prop: 'wool-rug', category: 'decor', description: 'a rug', sizeXY: [2, 3], coverHeight: 'flat' },
-      { prop: 'mystery', category: 'decor', description: 'a thing', sizeXY: [1, 1], coverHeight: 'enormous' },
-      { prop: 'tall-boiler', category: 'machinery', description: 'a boiler', sizeXY: [1, 1], coverHeight: 'flat' },
+      { prop: 'stone-statue', category: 'decor', description: 'a statue', sizeXY: [1, 1], cover: 'THREEQUARTERS' },
+      { prop: 'wool-rug', category: 'decor', description: 'a rug', sizeXY: [2, 3], cover: 'none' },
+      { prop: 'cargo-container', category: 'decor', description: 'a container', sizeXY: [2, 4], cover: 'total' },
+      { prop: 'mystery', category: 'decor', description: 'a thing', sizeXY: [1, 1], cover: 'enormous' },
+      { prop: 'tall-boiler', category: 'machinery', description: 'a boiler', sizeXY: [1, 1], cover: 'none' },
+      { prop: 'old-barrel', category: 'machinery', description: 'a barrel', sizeXY: [1, 1], cover: 'total' },
     ],
     rooms: [],
-  }, { ...catalogue, machinery: { 'tall-boiler': { path: 'props/modern/horror/tall-boiler', sizeXY: [1, 1], coverHeight: 'tall' } } });
-  const byNoun = Object.fromEntries(heights.props.map(p => [p.noun, p.coverHeight]));
-  if (byNoun['stone-statue'] !== 'tall') throw new Error('a valid coverHeight (any case) must be kept');
-  if (byNoun['wool-rug'] !== 'flat') throw new Error('flat is a real height, not "missing"');
-  if (byNoun['mystery'] !== undefined) throw new Error('an invalid coverHeight must be dropped, not invented');
-  if (byNoun['tall-boiler'] !== 'tall') throw new Error('a recorded coverHeight must win over a re-declared one');
+  }, { ...catalogue, machinery: {
+    'tall-boiler': { path: 'props/modern/horror/tall-boiler', sizeXY: [1, 1], cover: 'threeQuarters' },
+    'old-barrel': { path: 'props/modern/horror/old-barrel', sizeXY: [1, 1], coverHeight: 'low' },
+  } });
+  const byNoun = Object.fromEntries(covers.props.map(p => [p.noun, p.cover]));
+  if (byNoun['stone-statue'] !== 'threeQuarters') throw new Error('a valid cover (any case) must be kept');
+  if (byNoun['wool-rug'] !== 'none') throw new Error('none is a real tier, not "missing"');
+  if (byNoun['cargo-container'] !== 'total') throw new Error('total is a valid tier');
+  if (byNoun['mystery'] !== undefined) throw new Error('an invalid cover must be dropped, not invented');
+  if (byNoun['tall-boiler'] !== 'threeQuarters') throw new Error('a recorded cover must win over a re-declared one');
+  if (byNoun['old-barrel'] !== 'half') throw new Error('a recorded pre-tier height word must convert and win over a re-declared one');
 
   console.log('propCatalogue selfcheck passed');
 }

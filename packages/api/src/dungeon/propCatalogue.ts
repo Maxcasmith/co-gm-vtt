@@ -1,6 +1,6 @@
 import path from 'path';
 import type { CampaignGenre, PropCatalogueEntry, PropCategory, PropCategoryMap, PropSpec } from 'shared';
-import { WALL_MOUNTED_CATEGORIES, propSizeXY } from 'shared';
+import { WALL_MOUNTED_CATEGORIES, propSizeXY, recordedCover } from 'shared';
 import { PROPS_DIR, readPropCatalogue, writePropCatalogue } from '../storage.ts';
 import { logError } from '../logger.ts';
 
@@ -97,7 +97,7 @@ export async function recordPropSprites(genre: CampaignGenre, fresh: PropSpec[],
         path: propDir(genre, prop.noun),
         description: prop.description,
         sizeXY: prop.sizeXY,
-        ...(prop.coverHeight ? { coverHeight: prop.coverHeight } : {}),
+        ...(prop.cover ? { cover: prop.cover } : {}),
       };
       bucket[prop.category] = { ...(bucket[prop.category] ?? {}), [prop.noun]: entry };
       changed = true;
@@ -105,14 +105,14 @@ export async function recordPropSprites(genre: CampaignGenre, fresh: PropSpec[],
 
     for (const prop of reused) {
       const entry = bucket[prop.category]?.[prop.noun];
-      if (!entry || (entry.description && propSizeXY(entry) !== undefined && (entry.coverHeight || !prop.coverHeight))) continue;
+      if (!entry || (entry.description && propSizeXY(entry) !== undefined && (recordedCover(entry) || !prop.cover))) continue;
       bucket[prop.category] = {
         ...bucket[prop.category],
         [prop.noun]: {
           ...entry,
           description: entry.description ?? prop.description,
           sizeXY: propSizeXY(entry) ?? prop.sizeXY,
-          ...((entry.coverHeight ?? prop.coverHeight) ? { coverHeight: entry.coverHeight ?? prop.coverHeight } : {}),
+          ...((recordedCover(entry) ?? prop.cover) ? { cover: recordedCover(entry) ?? prop.cover } : {}),
         },
       };
       changed = true;

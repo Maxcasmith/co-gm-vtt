@@ -1,5 +1,5 @@
-import type { CampaignGenre, DungeonRoom, PropCategory, PropCatalogueEntry, PropCategoryMap, PropHeight, PropSpec, PropZone, RoomProp } from 'shared';
-import { PROP_CATEGORIES, PROP_HEIGHTS, PROP_ZONES, WALL_MOUNTED_CATEGORIES, propSizeXY, slugifyTheme } from 'shared';
+import type { CampaignGenre, DungeonRoom, PropCategory, PropCatalogueEntry, PropCategoryMap, PropCover, PropSpec, PropZone, RoomProp } from 'shared';
+import { PROP_CATEGORIES, PROP_COVERS, PROP_ZONES, WALL_MOUNTED_CATEGORIES, propSizeXY, recordedCover, slugifyTheme } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import type { ManifestRoom } from './manifest.ts';
 import { buildPropNounBlock } from './propCatalogue.ts';
@@ -61,9 +61,9 @@ function normalizeAxis(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.max(1, Math.min(6, Math.round(v))) : 1;
 }
 
-/** The model's coverHeight if it is one of the four words; otherwise undefined, and the name-based guess (propCoverHeight) stands in. */
-function normalizeHeight(v: unknown): PropHeight | undefined {
-  return typeof v === 'string' && (PROP_HEIGHTS as readonly string[]).includes(v.trim().toLowerCase()) ? v.trim().toLowerCase() as PropHeight : undefined;
+/** The model's cover if it is one of the four tiers (any case); otherwise undefined, and the name-based guess (propCover) stands in. */
+function normalizeCover(v: unknown): PropCover | undefined {
+  return typeof v === 'string' ? PROP_COVERS.find(c => c.toLowerCase() === v.trim().toLowerCase()) : undefined;
 }
 
 function normalizeSize(v: unknown): [number, number] {
@@ -71,7 +71,7 @@ function normalizeSize(v: unknown): [number, number] {
 }
 
 interface RawPropPlan {
-  props?: { prop?: unknown; category?: unknown; description?: unknown; sizeXY?: unknown; coverHeight?: unknown }[];
+  props?: { prop?: unknown; category?: unknown; description?: unknown; sizeXY?: unknown; cover?: unknown }[];
   rooms?: { name?: unknown; props?: { prop?: unknown; count?: unknown; zone?: unknown }[] }[];
 }
 
@@ -94,14 +94,14 @@ export function parsePropPlan(raw: RawPropPlan, catalogue: PropCategoryMap): Pro
     const category = normalizeCategory(p.category);
     const existing: PropCatalogueEntry | undefined = catalogue[category]?.[noun];
     seen.add(noun);
-    // Recorded height wins like recorded size: one sprite, one answer to "can I hide behind it".
-    const coverHeight = existing?.coverHeight ?? normalizeHeight(p.coverHeight);
+    // Recorded cover wins like recorded size: one sprite, one answer to "can I hide behind it".
+    const cover = (existing && recordedCover(existing)) ?? normalizeCover(p.cover);
     props.push({
       noun,
       category,
       description: typeof p.description === 'string' && p.description.trim() ? p.description.trim() : noun.replace(/-/g, ' '),
       sizeXY: (existing && propSizeXY(existing)) ?? normalizeSize(p.sizeXY),
-      ...(coverHeight ? { coverHeight } : {}),
+      ...(cover ? { cover } : {}),
     });
   }
 
@@ -186,7 +186,7 @@ export async function generatePropDressing(
     "category": "one of: ${FLOOR_PROP_CATEGORIES.join('|')}",
     "description": "string — vivid visual description of this object seen FROM DIRECTLY ABOVE (its top surface, materials, colour, wear), isolated with no background or scenery. This feeds an image generator.",
     "sizeXY": "[x, y] — footprint in GRID CELLS, one cell being 5 feet. x is across, y is down, measured with the object's LONG AXIS VERTICAL. Scale against a person, who stands in exactly one cell: something one person sits on is [1,1], a table four people sit round is [1,2], a bed [1,2], anything the size of a cart or a car [2,4]. Never bigger than [6,6].",
-    "coverHeight": "one of: ${PROP_HEIGHTS.join('|')} — how much of a standing person the object hides when they are behind it, as combat cover. 'flat' = lies on the floor and hides nothing (a rug, a puddle, rubble, a floor sigil). 'low' = about waist high (a crate, table, barrel, bench, counter, bed). 'tall' = stands over a person (a statue, pillar, wardrobe, machine, vehicle, big tree). 'wall' = a barrier with gaps (shelving unit, railing, fence, barricade)."
+    "cover": "one of: ${PROP_COVERS.join('|')} — the combat cover this object gives a creature standing behind it, and with it whether people can walk or see through it. 'none' = lies on the floor, hides nothing, walk and see across it (a rug, a puddle, rubble, a floor sigil). 'half' = waist high or slender, so you can walk past it and see over it, +2 AC (a table, crate, barrel, bench, counter, bed, lamp post). 'threeQuarters' = thick, so it blocks movement but you can still see round it, +5 AC (a statue, pillar, wardrobe, shelving unit, machine, car, big tree). 'total' = so large it hides a person completely, blocking movement and all sight, so nothing behind it can be targeted (a shipping container, boulder, haystack, bus-sized wreck)."
   }],
   "rooms": [{
     "name": "string — must be the EXACT name of one of the rooms listed below",

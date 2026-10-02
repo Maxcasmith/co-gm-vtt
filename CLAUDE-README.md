@@ -264,6 +264,8 @@ client paints dead tokens first and faded, so the live one on top gets the click
 `closed` door no longer blocks an AI walker — it opens the door as it steps in. `locked` doors
 still wall off. Downed-but-alive players still block.
 
+A downed (0 HP) player can't make Opportunity Attacks — `checkOpportunityAttacks` skips `isDown()` reactors (2026-10-02, intentional: unconscious creatures can't react).
+
 ### Character death — confirmed design, 2026-09-27
 
 Decided with Max; `Character.deathState` (`shared/src/types/character.ts`):

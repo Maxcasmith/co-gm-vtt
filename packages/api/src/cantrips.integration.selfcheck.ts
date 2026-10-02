@@ -190,7 +190,13 @@ async function main(): Promise<void> {
   await check('Frostbite: a failed save leaves the target with disadvantage on its next weapon attack', async () => {
     const f = fight({ z1: { gx: 5, gy: 5 } });
     await withDice(0, () => cast('Frostbite', ['z1']));
-    assert.ok(getStateEngine(SLUG).hasHookOwnedBy('z1', 'grantDisadvantageSelf'));
+    const engine = getStateEngine(SLUG);
+    assert.ok(engine.hasHookOwnedBy('z1', 'grantDisadvantageSelfWeapon'), 'a weapon-attacks-only hook');
+    assert.ok(!engine.hasHookOwnedBy('z1', 'grantDisadvantageSelf'), 'not the any-attack kind Vicious Mockery uses');
+    // And it bites: the zombie's next weapon swing is rolled with Disadvantage.
+    const z = f.z.z1!;
+    await withDice(0.5, () => resolveCreatureAttack(SLUG, z, z.creature!, z.creature!.attacks[0]!, f.aria, dungeon.positions!, dungeon.positions!.Aria));
+    assert.strictEqual(swings.at(-1)!.breakdown.mode, 'disadvantage');
     f.teardown();
   });
 
@@ -262,7 +268,7 @@ async function main(): Promise<void> {
     await withDice(0.5, () => bladeSwing('Booming Blade', 'z1'));
     assert.strictEqual(swings.at(-1)!.ac, 8 + 2, 'a crate is waist-high: Half Cover');
     assert.strictEqual(swings.at(-1)!.cover, 'half');
-    // The same footprint as a statue stands over a person; as a rug it hides nothing. An authored coverHeight beats the name.
+    // The same footprint as a statue stands over a person; as a rug it hides nothing. An authored cover beats the name.
     dungeon.entities = [{ id: 'statue9', type: 'object', name: 'Marble Statue', x: 3, y: 5, discovered: true, width: 1, height: 1 } as never];
     f.aria.refillResources();
     await withDice(0.5, () => bladeSwing('Booming Blade', 'z1'));
@@ -271,10 +277,10 @@ async function main(): Promise<void> {
     f.aria.refillResources();
     await withDice(0.5, () => bladeSwing('Booming Blade', 'z1'));
     assert.strictEqual(swings.at(-1)!.cover, undefined, 'a rug is flat');
-    dungeon.entities = [{ id: 'rug8', type: 'object', name: 'Wool Rug', coverHeight: 'tall', x: 3, y: 5, discovered: true, width: 1, height: 1 } as never];
+    dungeon.entities = [{ id: 'rug8', type: 'object', name: 'Wool Rug', cover: 'threeQuarters', x: 3, y: 5, discovered: true, width: 1, height: 1 } as never];
     f.aria.refillResources();
     await withDice(0.5, () => bladeSwing('Booming Blade', 'z1'));
-    assert.strictEqual(swings.at(-1)!.cover, 'threeQuarters', 'authored height wins over the name');
+    assert.strictEqual(swings.at(-1)!.cover, 'threeQuarters', 'authored cover wins over the name');
     dungeon.entities = [];
     f.teardown();
   });

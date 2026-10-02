@@ -1316,7 +1316,7 @@ client sends no `slotLevel`) and would change live Paladin play, so it wasn't sl
 ### Cover and object targeting are first versions
 
 **What we accepted:** (1) the AI's target scoring (`combat/tactics/scorer.ts`) doesn't consider cover, so a creature may pick a target
-that's hard to hit; (2) cover isn't applied to bundled-smite saves, splash AoE saves or trap saves; (3) cover has no client preview;
+that's hard to hit; (2) cover isn't applied to bundled-smite saves, splash AoE saves or trap saves; (3) ~~cover has no client preview~~ (the hover hit-chance % uses `coverOnMap`, `Canvas.tsx`);
 (4) objects are targetable by spell attacks only (no weapon attacks, no saves), material is guessed from the prop's name and size from
 its footprint, and burning props only tick inside a fight; (5) a burning prop doesn't spread fire or shed light.
 
@@ -1324,6 +1324,20 @@ its footprint, and burning props only tick inside a fight; (5) a burning prop do
 
 **Trigger to revisit:** AI that keeps shooting at covered targets, a spell or weapon that needs to hit props, or fire spreading becoming
 a design want.
+
+**Progress log:**
+- 2026-10-02 — entry created.
+- 2026-10-02 — props now carry a cover tier (`PropCover`: none/half/threeQuarters/total, replacing `coverHeight`; old values still read via `recordedCover`). Three-Quarters and Total props block movement; Total blocks sight and attacks (`closedDoorCells`). The LLM authors the tier at generation.
+
+---
+
+### Opportunity Attacks ignore Blinded reactors and Invisible movers
+
+**What we accepted:** `checkOpportunityAttacks` requires the reactor to have line of sight to the mover (shut doors, Total-cover props block it) and not be down or Incapacitated, but not that the reactor isn't Blinded, or that the mover isn't Invisible to it (2024 PHB: "a creature that you can see"). Fog Cloud obscurement isn't checked either.
+
+**Why deferred:** needs per-creature sight state that doesn't exist yet; reach is 5ft so it rarely matters.
+
+**Trigger to revisit:** a Blinded or Invisible creature that should (not) get an Opportunity Attack comes up in a fight.
 
 **Progress log:**
 - 2026-10-02 — entry created.
