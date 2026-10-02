@@ -56,6 +56,7 @@ const DEFAULT_CONFIG: AppConfig = {
   dmBatchWindowSeconds: 2,
   devSkipSessionProcessing: false,
   devTestWorlds: false,
+  devSkipBackstoryIntegration: false,
 };
 
 // Legacy config.json (pre-workflows) used `tiers`/`tasks` instead of `workflows`.

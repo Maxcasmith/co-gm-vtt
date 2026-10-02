@@ -28,8 +28,8 @@
     "secs": 212
   },
   "loreSync": {
-    "chars": 5151,
-    "secs": 43
+    "chars": 6679,
+    "secs": 49
   },
   "worldState": {
     "chars": 7273,
@@ -40,7 +40,7 @@
     "secs": 62
   },
   "fleshOutMissive": {
-    "chars": 5463,
+    "chars": 6243,
     "secs": 54
   }
 }

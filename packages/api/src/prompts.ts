@@ -170,11 +170,15 @@ Write between 2 and 4 paragraphs of prose.`;
 export function buildBackstoryExtractPrompt(
   worldLore: string,
   character: { name: string; species: string; background: string; class: string; backstory?: string },
+  anchors: string,
 ): string {
   return `You are a tabletop RPG world-builder. A new player character has just joined the campaign. Read their backstory and extract concrete world content from it, so the character feels like they already belong in this world rather than being bolted on.
 
 WORLD LORE (current):
 ${worldLore || '(no world lore established yet)'}
+
+PLACES THAT EXIST (slug — name, with the town it is in):
+${anchors}
 
 NEW PARTY MEMBER:
 Name: ${character.name}
@@ -183,20 +187,24 @@ Background: ${character.background}
 Class: ${character.class}
 Backstory: ${character.backstory || '(none provided)'}
 
-Only extract what the backstory actually introduces — do not invent unrelated content. If it names a person (family, companion, rival, mentor, even an animal), that's an NPC. If it names a place the character is from, passed through, or is headed toward, that's a location. If it implies something the party will need to act on (a missing person, a promise, a search, a debt, an unresolved thread), that's a quest, written from the party's perspective as a hook to pursue. If the backstory is empty or too thin to extract anything, return empty arrays — do not fabricate content to fill them.
+Extract everything the backstory actually introduces — and lean towards more, not fewer: nothing it names or clearly implies should be missed, and nothing unrelated should be invented. Be exhaustive about people.
+- NPCs: every person, companion, rival, mentor, relative or animal it names or implies. A named group (a coven, a crew, a family) is one NPC per member — three hags are three NPCs, each with their own name, look and manner — never a single NPC standing in for the group.
+- Places: where each NPC can be found. Prefer one of the PLACES THAT EXIST (by slug) when it fits. When the backstory implies somewhere that doesn't exist yet — a hag's bog hut, a hometown, a ferryman's teahouse — invent it in "locations", grounded and specific to the world lore. A new place that belongs inside an existing town gives that town's slug in "inTown"; one out in the wilds leaves it null. Every NPC must have a place: an existing slug or the name of one of your new locations.
+- Standing conditions: debts, bindings, oaths and curses that are not a single task ("the hags can summon him at will") are NOT quests. Record them as the NPC's "holdOnCharacter" — what they can do, when, and what a typical summons asks. The DM will turn one into a concrete quest in play.
+- Quests: only concrete, completable asks with a target and a stake ("the hags want an aboleth named Mu'hmm killed", "find the brother who vanished at the weirs"). Name the NPC the quest hangs off. If the backstory contains none, return no quests — do not manufacture one.
+If the backstory is empty or too thin to extract anything, return empty arrays.
 
 Return ONLY a single valid JSON object — no markdown fences, no explanation:
 
 {
-  "worldEntry": "string — 2-4 sentences, in-world journal/historical voice, recording this character's arrival and tying it to the lore above where it fits. Appended to the world document verbatim.",
   "npcs": [
-    { "name": "string", "role": "string — their relation to the character, e.g. 'niece', 'hunting hound', 'estranged mentor'", "race": "string", "occupation": "string", "personality": "string — 2-3 specific traits", "motivation": "string", "secret": "string, or empty if none", "factionAffiliation": "string or null" }
+    { "name": "string", "role": "string — their relation to the character, e.g. 'niece', 'hunting hound', 'estranged mentor'", "race": "string", "occupation": "string", "personality": "string — 2-3 specific traits", "motivation": "string", "secret": "string, or empty if none", "factionAffiliation": "string or null", "place": "an existing slug, or the name of one of your locations", "holdOnCharacter": "string, or empty" }
   ],
   "locations": [
-    { "name": "string", "description": "string — grounded, specific, consistent with the world lore's tone and geography" }
+    { "name": "string", "description": "string — grounded, specific, consistent with the world lore's tone and geography", "inTown": "existing town slug, or null" }
   ],
   "quests": [
-    { "id": "kebab-slug", "name": "string — short, player-facing", "description": "string — 1-2 sentences, what the party knows or is being asked to do" }
+    { "id": "kebab-slug", "name": "string — short, player-facing", "description": "string — 1-2 sentences, what the party knows or is being asked to do", "npc": "name of the NPC it hangs off" }
   ]
 }`;
 }

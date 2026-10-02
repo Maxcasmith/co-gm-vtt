@@ -19,6 +19,7 @@ const DEFAULT_CONFIG: AppConfig = {
   dmBatchWindowSeconds: 2,
   devSkipSessionProcessing: false,
   devTestWorlds: false,
+  devSkipBackstoryIntegration: false,
 };
 
 const API = `http://${window.location.hostname}:3001`;
@@ -259,6 +260,24 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
                   className={`settings-toggle ${config.devTestWorlds ? 'settings-toggle--on' : ''}`}
                   onClick={() => setConfig(c => ({ ...c, devTestWorlds: !c.devTestWorlds }))}
                   aria-pressed={config.devTestWorlds}
+                >
+                  <span className="settings-toggle-thumb" />
+                </Button>
+              </div>
+              <div className="settings-toggle-row">
+                <div className="settings-toggle-text">
+                  <span className="settings-toggle-label">Skip backstory integration</span>
+                  <span className="settings-toggle-desc">
+                    {config.devSkipBackstoryIntegration
+                      ? 'Finishing a character does not weave their backstory into the world — no NPCs, locations or quest hooks are generated from it.'
+                      : 'Finishing a character turns their backstory into world NPCs, locations and quest hooks.'}
+                  </span>
+                </div>
+                <Button
+                  variant="ghost"
+                  className={`settings-toggle ${config.devSkipBackstoryIntegration ? 'settings-toggle--on' : ''}`}
+                  onClick={() => setConfig(c => ({ ...c, devSkipBackstoryIntegration: !c.devSkipBackstoryIntegration }))}
+                  aria-pressed={config.devSkipBackstoryIntegration}
                 >
                   <span className="settings-toggle-thumb" />
                 </Button>

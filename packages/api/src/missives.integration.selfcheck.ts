@@ -54,7 +54,7 @@ async function main(): Promise<void> {
   assert.strictEqual(await readEntity(SLUG, 'location', 'the-smithy', ['missive-board']), null, 'one board per town');
   const dmSees = await buildEntitySummaries(SLUG);
   assert.ok(dmSees.includes('### Missive board\nIn Saundersfoot: at The Hope and Anchor.'), 'the DM knows where the board hangs');
-  assert.ok(dmSees.includes('**Jane Bloggs** · 1 Copperdale Court Road'), 'and, standing there, what\'s on it');
+  assert.ok(dmSees.includes('Jane Bloggs · 1 Copperdale Court Road'), 'and, standing there, what\'s on it');
 
   // Interest: quest, poster, hidden address.
   await turn('You tear it down.[[MISSIVE_TAKE:Jane Bloggs|the-stolen-heirloom|The Stolen Heirloom]]');

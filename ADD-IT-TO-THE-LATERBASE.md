@@ -100,6 +100,10 @@ climbs. Fix: only places within N hexes of the group plus the current region's.
   plus anything within 8 hexes (`worldMap.ts` `nearbyPlaceSlugs`). Campaigns without a map still get
   every place. Session-end triage's existing-entity list is scoped the same way — only entities the
   session's chat names, the scene holds, or the party. Cold start's NPC list is capped at 40.
+- 2026-10-02 — **backstory sync now places what it creates** (`api/src/backstorySync.ts`): every NPC lands
+  at an existing place or a new map site (in a town, or hidden out in the wilds until a RUMOR), and
+  runs only after world generation is done. Places the world lore names but the map lacks (e.g. Cray
+  Vhonne) are still dropped 3–6 hexes from the start at random — no lore-aware positioning yet.
 
 ---
 

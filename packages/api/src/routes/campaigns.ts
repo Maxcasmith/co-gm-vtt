@@ -8,12 +8,12 @@ import {
   getWorldMeta, writeWorldMeta, readWorldStatus,
   writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, isListed, writeCharacterImage, getCharacterStoryboard,
   getScenarioStoryboard,
-  readCampaignFile, writeEntityPart, appendEntityNotes,
-  listEntitySlugs, writeManifest, readManifest, emptyManifest, readQuestsById, upsertQuests,
-  loadDungeons, deleteCampaign, campaignDeleteBlocker, resolveLocationSlug, updateCampaignFile, updateWorldMeta,
+  readCampaignFile, writeEntityPart, listEntitySlugs, writeManifest, readManifest, emptyManifest, upsertQuests,
+  loadDungeons, deleteCampaign, campaignDeleteBlocker, updateWorldMeta,
 } from '../storage.ts';
+import { syncCharacterToWorldLore } from '../backstorySync.ts';
 import { retryWorldGenStep, runBackgroundPasses, worldBuildProgress, worldGenFailures } from '../worldGen.ts';
-import { planningStream, subscribePlanning, withoutText } from '../planningProgress.ts';
+import { subscribePlanning, withoutText } from '../planningProgress.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { deleteUnusedResources, type ResourceCleanupRequest } from '../resourceUsage.ts';
 import { classifyCampaignGenre } from '../dungeon/genreTiles.ts';
@@ -28,7 +28,7 @@ import {
 } from '../adventures/storage.ts';
 import { mirrorGeneration } from '../storage/mirror.ts';
 import { runCrawlGen } from '../dungeon/crawlGen.ts';
-import { buildConceptsPrompt, buildWorldGenPrompt, buildBackstoryCheckPrompt, buildBackstoryGeneratePrompt, buildBackstoryRewritePrompt, buildBackstoryExtractPrompt, buildCharacterConceptPrompt, BACKSTORY_HOOKS } from '../prompts.ts';
+import { buildConceptsPrompt, buildWorldGenPrompt, buildBackstoryCheckPrompt, buildBackstoryGeneratePrompt, buildBackstoryRewritePrompt, buildCharacterConceptPrompt, BACKSTORY_HOOKS } from '../prompts.ts';
 import { generateDmBrief } from '../session-processor/index.ts';
 import { processPortrait } from '../utils/image.ts';
 import { gamePasswordMatches, hashPassword, issueToken, passwordMatches, publicCharacter, tokenMatches } from '../characterAuth.ts';
@@ -480,79 +480,6 @@ campaignsRouter.post('/:id/party', async (req, res) => {
   void syncCharacterToWorldLore(slug, character);
   void generateCharacterStoryboard(slug, character);
 });
-
-// Fire-and-forget: deconstructs a finalised character's backstory into world content — NPCs,
-// locations, quest hooks — the same way module import seeds a campaign, so the character feels
-// woven into the world rather than bolted on. Runs after the response is already sent; a slow or
-// failed LLM call must never block character creation.
-async function syncCharacterToWorldLore(slug: string, character: Character): Promise<void> {
-  try {
-    const meta = await getWorldMeta(slug);
-    if (meta?.type !== 'campaign') return;
-    const config = await getConfig();
-    const worldMd = await readCampaignFile(slug, 'world.md') ?? '';
-    const raw = await planningStream(slug, 'loreSync', `${character.name}'s backstory into the world`, getFeatureProvider(config, 'worldLoreSync'), buildBackstoryExtractPrompt(worldMd, character));
-    const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-    const extracted = parseLlmJson<{
-      worldEntry: string;
-      npcs: Array<{ name: string; role?: string; race?: string; occupation?: string; personality?: string; motivation?: string; secret?: string; factionAffiliation?: string | null }>;
-      locations: Array<{ name: string; description?: string }>;
-      quests: Array<{ id: string; name: string; description: string }>;
-    }>(cleaned);
-
-    const toEntitySlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-
-    if (extracted.worldEntry) {
-      const heading = '## Party Arrivals';
-      const bullet = `- ${extracted.worldEntry.trim().replace(/\n+/g, ' ')}`;
-      // Queued: the background world passes append to world.md during character creation too.
-      await updateCampaignFile(slug, 'world.md', md => (md ?? '').includes(heading)
-        ? `${(md ?? '').trimEnd()}\n${bullet}\n`
-        : `${(md ?? '').trimEnd()}\n\n${heading}\n${bullet}\n`);
-    }
-
-    const [existingNpcSlugs, existingLocationSlugs] = await Promise.all([
-      listEntitySlugs(slug, 'npc'),
-      listEntitySlugs(slug, 'location'),
-    ]);
-
-    // Skip anything that collides with an existing slug — a same-named NPC/location is almost
-    // certainly the established one, and this pass must never clobber hand-authored lore.
-    const npcWrites = (extracted.npcs ?? [])
-      .filter(n => n.name && !existingNpcSlugs.includes(toEntitySlug(n.name)))
-      .map(n => {
-        const content = `# ${n.name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Occupation:** ${n.occupation ?? ''}\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}\n`;
-        const npcSlug = toEntitySlug(n.name);
-        return writeEntityPart(slug, 'npc', npcSlug, 'profile', content)
-          .then(() => appendEntityNotes(slug, 'npc', npcSlug, `Connected to ${character.name} (${character.class})`, '## Observed'));
-      });
-
-    const locationWrites = (extracted.locations ?? [])
-      .filter(l => l.name)
-      .map(async l => {
-        const locationSlug = await resolveLocationSlug(slug, l.name);
-        if (existingLocationSlugs.includes(locationSlug)) return false;
-        await writeEntityPart(slug, 'location', locationSlug, 'profile', `# ${l.name}\n\n${l.description ?? ''}\n`);
-        return true;
-      });
-
-    const existingQuestIds = new Set((await readQuestsById(slug, (extracted.quests ?? []).map(q => q.id).filter(Boolean))).map(q => q.id));
-    const today = new Date().toISOString().slice(0, 10);
-    const newQuests: Quest[] = (extracted.quests ?? [])
-      .filter(q => q.id && !existingQuestIds.has(q.id))
-      .map(q => ({ id: q.id, name: q.name, description: q.description, status: 'undiscovered', log: [], addedAt: today }));
-
-    const [locationsWritten] = await Promise.all([
-      Promise.all(locationWrites),
-      ...npcWrites,
-      upsertQuests(slug, newQuests),
-    ]);
-
-    console.log(`[lore-sync] ${character.name}: +${npcWrites.length} npcs, +${locationsWritten.filter(Boolean).length} locations, +${newQuests.length} quests`);
-  } catch (err) {
-    logError('routes/campaigns:syncCharacterToWorldLore', err);
-  }
-}
 
 campaignsRouter.post('/:id/party/concept-suggest', requireGamePassword, async (req, res) => {
   const { concept } = req.body as { concept: string };

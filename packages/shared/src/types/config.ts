@@ -132,4 +132,6 @@ export interface AppConfig {
   /** Development only: new campaigns and dungeon crawls are generated as small test worlds (2 regions,
    * 3 places a town, 3–4 dungeon rooms) — cheap test data. The API ignores it outside NODE_ENV=development. */
   devTestWorlds: boolean;
+  /** Development only: finishing a character skips the backstory-to-world-lore pass (no LLM call). The API ignores it outside NODE_ENV=development. */
+  devSkipBackstoryIntegration: boolean;
 }

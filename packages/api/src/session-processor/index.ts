@@ -11,7 +11,7 @@ import { getConfig } from '../storage.ts';
 import { getFeatureProvider, type ChatMessage, type StoryProviderAdapter } from '../providers/index.ts';
 import { toSlug } from '../combat/dice.ts';
 import { readChatContext, sceneFor, audienceTracks, groupTrack, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
-import { eventBrief, insideSettlement, mapContext, nearbyPlaceSlugs, placeAt, trackHex } from '../worldMap.ts';
+import { eventBrief, insideSettlement, mapContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
 import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
 import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, type EntityType, type ExistingEntitySummary } from './prompts.ts';
@@ -183,6 +183,27 @@ async function readWorldFile(campaignSlug: string, filename: string): Promise<st
 
 const slugToName = (slug: string) => slug.split('-').map(w => w[0]!.toUpperCase() + w.slice(1)).join(' ');
 
+/** Places the party knows of, outside the town they're in, that the last few lines of chat name —
+ * what ordinary people could say about each (its opening description and "Of note" line, never DM
+ * Notes), so asking "what's Tarnhold like?" isn't answered from the name alone. */
+export async function mentionedPlaces(campaignSlug: string, audience: ChatAudience, recent: string): Promise<string | null> {
+  const map = await readWorldMap(campaignSlug);
+  if (!map) return null;
+  const town = trackTown(map, await groupTrack(campaignSlug, await audienceTracks(campaignSlug, audience)));
+  const norm = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/^the /, '')} `;
+  const text = norm(recent);
+  const hits = Object.entries(map.locations)
+    .filter(([slug, l]) => l.kind !== 'region' && (l.revealed || l.known) && (!town || settlementOf(map, slug) !== town) && text.includes(norm(l.name)))
+    .slice(0, 3);
+  const blocks = await Promise.all(hits.map(async ([slug, l]) => {
+    const md = await readEntity(campaignSlug, 'location', slug, ['profile']);
+    const known = [md && playerDescription(md), md?.match(/^Of note:.*$/m)?.[0]].filter(Boolean).join('\n');
+    return known ? `### Common knowledge — ${l.name}${insideSettlement(map, slug) ? ` (in ${map.locations[settlementOf(map, slug)!]?.name})` : ''}\n${known}` : null;
+  }));
+  const out = blocks.filter(Boolean);
+  return out.length ? `${out.join('\n\n')}\n\n(Only what's written above is known about these places from here — anyone asked about them says no more, and says "I couldn't say" rather than inventing.)` : null;
+}
+
 /** `audience` picks whose scene (location, NPCs, factions) this describes — a split group's own, or the manifest's. */
 export async function buildEntitySummaries(campaignSlug: string, audience: ChatAudience = 'all'): Promise<string> {
   const lines: string[] = [];
@@ -315,7 +336,12 @@ In ${worldMap!.locations[town!]?.name ?? town}: at ${worldMap!.locations[board]?
   const inTown = !!worldMap && !!trackTown(worldMap, track);
   const knownPlaces = (await listEntitySlugs(campaignSlug, 'location')).filter(s => (!nearby || nearby.has(s)) && (inTown || !worldMap || !insideSettlement(worldMap, s)));
   if (knownPlaces.length) {
-    lines.push(`### Known places (reuse these exact names in tags — never a variant of one)\n${knownPlaces.map(slugToName).join(', ')}`);
+    // A place inside a different town than the group's is tagged "(in Town)" so the DM can't treat it as local.
+    const inOtherTown = (s: string) => {
+      const home = worldMap && settlementOf(worldMap, s);
+      return home && home !== town && insideSettlement(worldMap, s) ? ` (in ${worldMap.locations[home]?.name ?? slugToName(home)})` : '';
+    };
+    lines.push(`### Known places (reuse these exact names in tags — never a variant of one)\n${knownPlaces.map(s => slugToName(s) + inOtherTown(s)).join(', ')}`);
   }
 
   return lines.join('\n\n') || '(no entity notes yet)';
@@ -652,13 +678,17 @@ export async function getDMResponse(campaignSlug: string, audience: ChatAudience
     readChatContext(campaignSlug, audience),
   ]);
 
-  const [baseSummaries, elsewhere] = await Promise.all([buildEntitySummaries(campaignSlug, audience), describeOtherGroups(campaignSlug, audience)]);
+  const [baseSummaries, elsewhere, mentioned] = await Promise.all([
+    buildEntitySummaries(campaignSlug, audience),
+    describeOtherGroups(campaignSlug, audience),
+    mentionedPlaces(campaignSlug, audience, log.slice(-3).map(m => m.text).join('\n')),
+  ]);
   // Whether the starting town is sealed rides in the town's own `seal` part (worldGen.ts), seen only
   // while the party is in it. This is just the retry after a reply that tried to get out anyway.
   const turnedBack = turnBack && meta?.seal && !meta.seal.open
     ? `## Turned back\nThe party just tried to leave, but the town is sealed: ${meta.seal.reason}\nThey did not get out — they are still inside the town. Turn them back in the story, and emit no LEAVE or TRAVEL tag.`
     : '';
-  const entitySummaries = [baseSummaries, elsewhere, turnedBack].filter(Boolean).join('\n\n');
+  const entitySummaries = [baseSummaries, mentioned, elsewhere, turnedBack].filter(Boolean).join('\n\n');
   const characterSummaries = await getCharacterSummaries(campaignSlug);
 
   const messages = buildChatMessages(log);

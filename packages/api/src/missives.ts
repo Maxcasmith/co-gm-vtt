@@ -23,11 +23,11 @@ export interface Board { postedAt: number | null; missives: Missive[] }
 export const BOARD_TTL_SECS = 24 * 3600;
 
 const HEADER = '## Missive Board\nA missive board hangs here — mention it among what\'s here when describing the place.';
-const LINE_RE = /^- \*\*(.+?)\*\* · (.+?) · Reward: (.+?) — (.+)$/;
+const LINE_RE = /^- (?:\*\*)?(.+?)(?:\*\*)? · (.+?) · Reward: (.+?) — (.+)$/;
 
 export function renderBoard(b: Board): string {
   if (!b.missives.length) return `${HEADER}\n(Nothing posted — on a read, improvise fresh notices.)\n`;
-  return `${HEADER}\n**Posted at:** ${b.postedAt ?? 0}\n${b.missives.map(m => `- **${m.poster}** · ${m.address} · Reward: ${m.reward} — ${m.text}`).join('\n')}\n`;
+  return `${HEADER}\n**Posted at:** ${b.postedAt ?? 0}\n${b.missives.map(m => `- ${m.poster} · ${m.address} · Reward: ${m.reward} — ${m.text}`).join('\n')}\n`;
 }
 
 export function parseBoard(md: string | null): Board {

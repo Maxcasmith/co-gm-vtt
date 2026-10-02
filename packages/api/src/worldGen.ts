@@ -30,6 +30,7 @@ import {
   buildRegionLorePrompt, buildRegionSettlementsPrompt, buildRegionsFramePrompt, buildSettlementLorePrompt, buildSettlementSeedPrompt,
   buildSiteSeedPrompt, buildWorldLorePrompt, buildWorldSeedPrompt, STARTING_SCENES,
 } from './prompts.ts';
+import { syncPendingBackstories } from './backstorySync.ts';
 import { addPlacesInside, rebuildWorldMap, startMap } from './worldMap.ts';
 import { renderBoard } from './missives.ts';
 import { generateWorldState } from './session-processor/imagePrompts.ts';
@@ -692,6 +693,8 @@ async function asGeneration(slug: string, fn: () => Promise<WorldGenState | null
   const adventure = (await getWorldMeta(slug))?.savedAdventure;
   const st = adventure ? await mirrorGeneration(slug, adventure, fn) : await fn();
   if (adventure && st?.done) await finishSavedAdventure(adventure);
+  // Backstories finished while the world was still being built wait for it (backstorySync.ts).
+  if (st?.done) await syncPendingBackstories(slug);
 }
 
 async function backgroundPasses(slug: string, providers?: WorldGenProviders): Promise<WorldGenState | null> {

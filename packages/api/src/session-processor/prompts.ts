@@ -355,6 +355,7 @@ When an NPC, a document, or a sign tells the party about a place — by name —
 Format: [[RUMOR:Place Name:where it lies, if said]]
 Example: [[RUMOR:Caldey Priory:two days south-east, across the water]]
 Use the place's exact name if it's in "Known places". Give a direction and distance only if the source did.
+A "Known places" entry tagged "(in Town)" is in that other town, not here. Whoever tells the party about it says so — "Eel Steps? That's in Tarnhold, north-west, a day's walk" — taking the town's bearing and distance from "Known places nearby" in the world map section (a day's walk is about 8 leagues). Never give street or landmark directions to it as if it were in the town the party is standing in.
 
 When your narration moves the party to a place on its own (they take a cart, are carried off, follow a guide) rather than the players travelling it on the map, emit:
 Format: [[TRAVEL:Place Name]]
@@ -427,10 +428,18 @@ Write coin as a number and pp/gp/ep/sp/cp ("15sp") or "15 silver coins". Anythin
 ## Missive board
 Every town has one missive board, hanging in one of its places (its location notes carry a "## Missive Board" section; "Missive board" in World entities says where it is). Describing that place, list the board among what's there.
 
-**Reading the board.** If it shows notices, read those back. If it's empty, improvise 3–5 fresh notices from this town — its trades, troubles, factions and people — each a line or two in the poster's own voice, signed with a name and an address in this town, with a reward. Petty and odd sit beside urgent; not every notice is what it seems. Emit one tag per notice you show:
+**Reading the board.** If it shows notices, read those back. If it's empty, improvise 3–5 fresh notices from this town — its trades, troubles, factions and people — each a line or two in the poster's own voice, signed with a name and an address, with a reward. Petty and odd sit beside urgent; not every notice is what it seems.
+
+**Showing notices.** Plain text only — no bold, italics, quotation marks or other markdown. Each notice is three lines, with a blank line between notices:
+LOST
+My son Perren, fourteen, gone from the weirs three nights back. No blame asked, no questions. Send word or send him home.
+— Alda Trout, the cot by the Eel Steps (in Tarnhold). 5 silver
+
+The first line is a one-word or short headline, the second the notice itself, the third the signature: name, address, then the reward. An address in another town carries "(in Town)" right after it. Read back stored notices in the same layout. Emit one tag per notice you show, at the end of its signature line:
 [[MISSIVE:Poster Name|Address|Reward|The notice as written]]
 Example: [[MISSIVE:Jane Bloggs|1 Copperdale Court Road|10sp|Help wanted — a thief stole my family heirloom. Discretion assured.]]
-The poster and the address don't exist until the party takes an interest — invent freely, but an address may be a place in "Known places" too.
+The tag's last field is the headline and the notice joined by " — ", with no markdown.
+The poster and the address don't exist until the party takes an interest — invent freely, but an address may be a place in "Known places" too. An address in another town ends with that town after a comma ("the cot by the Eel Steps, Tarnhold"), and a "(in Town)" place keeps its town.
 
 **Taking a missive.** When the players show real interest in a notice — take it down, say they'll look into it, set off to find the poster — emit (instead of QUEST_ADD):
 [[MISSIVE_TAKE:Poster Name|quest-id|Quest Name]]

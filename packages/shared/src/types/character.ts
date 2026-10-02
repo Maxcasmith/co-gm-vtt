@@ -69,6 +69,8 @@ export interface Character {
   portraitPath: string;
   tokenPath: string;
   createdAt: string;
+  /** When the backstory was turned into world content (api backstorySync.ts); unset = still pending. */
+  loreSyncedAt?: string | undefined;
   inventory?: Array<Item | Weapon | Armor | Consumable | Ammunition>;
   gold?: number;
   platinum?: number;
