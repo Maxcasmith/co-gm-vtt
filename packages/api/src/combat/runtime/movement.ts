@@ -215,7 +215,8 @@ async function checkOpportunityAttacks(
   const positions = positionsOf(cid, mover.id);
 
   for (const reactor of reactors) {
-    if (reactor.isDead() || !reactor.hasResource('reaction')) continue;
+    // isDown, not isDead: a player at 0 HP is unconscious (can't react) well before three failed death saves.
+    if (reactor.isDown() || !reactor.hasResource('reaction')) continue;
     const engine = getStateEngine(cid);
     if (engine.hasHookOwnedBy(reactor.id, 'reactionLock') || engine.hasHookOwnedBy(reactor.id, 'opportunityAttackLock')) continue;
     const holder = await conditionsHolder(cid, reactor.id);

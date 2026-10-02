@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { XP_THRESHOLDS } from 'shared';
 import type { Character } from 'shared';
 import { getMediaStore, getTextStore } from '../storage/index.ts';
-import { deleteCampaign, emptyManifest, partyDir, getWorldMeta, listCampaigns, listCharacters, writeCharacter, writeManifest, writeWorldMeta } from '../storage.ts';
+import { CAMPAIGNS_DIR, deleteCampaign, emptyManifest, partyDir, getWorldMeta, listCharacters, writeCharacter, writeManifest, writeWorldMeta } from '../storage.ts';
 import { activeSessions, clearCampaignRuntimeState } from '../state.ts';
 import { issueToken } from '../characterAuth.ts';
 
@@ -71,13 +71,17 @@ export async function removeFromRoster(charId: string): Promise<void> {
 }
 
 export async function deleteSession(campaignId: string): Promise<void> {
-  if (!campaignId.startsWith(SESSION_PREFIX) || !(await isTestBattle(campaignId))) return;
-  await deleteCampaign(campaignId);
+  if (!campaignId.startsWith(SESSION_PREFIX)) return;
+  const meta = await getWorldMeta(campaignId);
+  if (meta && !meta.testBattle) return;
+  // Runtime state first: a live fight or chat save landing after the delete recreates the folder.
   clearCampaignRuntimeState(campaignId);
+  await deleteCampaign(campaignId);
 }
 
 // A tab closed without Leave leaves its skeleton behind — binned the next time one is made.
 async function sweepSessions(): Promise<void> {
-  const stale = (await listCampaigns()).filter(c => c.id.startsWith(SESSION_PREFIX));
-  await Promise.all(stale.map(c => deleteSession(c.id)));
+  // By folder name, not listCampaigns: leftovers from a late save have no world.json.
+  const stale = (await getTextStore().list(CAMPAIGNS_DIR)).filter(n => n.startsWith(SESSION_PREFIX));
+  await Promise.all(stale.map(deleteSession));
 }

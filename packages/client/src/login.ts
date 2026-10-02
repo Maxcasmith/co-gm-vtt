@@ -1,4 +1,5 @@
 import type { Character } from 'shared';
+import { isTestBattleRun } from './testBattle.ts';
 
 // A player's login for one campaign: which character, and the login token the API issued for it
 // (POST /party/auth or creation). The token is never shown — it goes in the game socket's
@@ -39,14 +40,18 @@ export function clearLogin(campaignId: string): void {
 /** Every campaign this browser is logged into. */
 export function allLogins(): Login[] {
   const out: Login[] = [];
+  const stale: string[] = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key?.startsWith(PREFIX)) continue;
-      const login = readLogin(key.slice(PREFIX.length));
+      const id = key.slice(PREFIX.length);
+      if (isTestBattleRun(id)) { stale.push(id); continue; } // its campaign is binned on Leave
+      const login = readLogin(id);
       if (login) out.push(login);
     }
   } catch { /* storage blocked */ }
+  stale.forEach(clearLogin);
   return out;
 }
 
