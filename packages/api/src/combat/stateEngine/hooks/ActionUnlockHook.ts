@@ -12,10 +12,16 @@ import { Hook, type HookProps } from '../Hook.ts';
 export class ActionUnlockHook extends Hook<'beforeTurn'> {
   readonly stage = 'beforeTurn' as const;
   readonly action: string;
+  /** Once per turn: the server refuses a second use until the owner's next turn (see `combat:unlock:use`). */
+  readonly oncePerTurn: boolean;
+  /** Feet of movement the server grants on use; none for an action the client still accounts for itself (Expeditious Retreat's Dash). */
+  readonly grantsMovementFt: number | undefined;
 
-  constructor(props: HookProps & { action: string }) {
+  constructor(props: HookProps & { action: string; oncePerTurn?: boolean | undefined; grantsMovementFt?: number | undefined }) {
     super(props);
     this.action = props.action;
+    this.oncePerTurn = props.oncePerTurn ?? false;
+    this.grantsMovementFt = props.grantsMovementFt;
   }
 
   matches(ctx: TurnContext): boolean {

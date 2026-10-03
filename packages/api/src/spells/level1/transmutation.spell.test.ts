@@ -8,7 +8,7 @@ import { checkMovementTriggers } from '@/combat/runtime/movement.ts';
 import { applyCondition } from '@/combat/runtime/statusEffects.ts';
 import { breakConcentration } from '@/combat/runtime/concentration.ts';
 import { advanceClock } from '@/effects.ts';
-import { SLUG, answerReaction, aria, bootFixture, cast, castAt, castAttack, check, clearWall, concentrationOf, dungeon, endTurn, entityOf, fight, granted, hpOf, idOf, loose, prop, replyToOffers, resetSlots, shutdownFixture, sleep, slotsUsed, speedOf, spellOf, spent, startRound, swingAt, swings, sword, withDice, withSeq, withWall } from '@/spells/fixture.ts';
+import { SLUG, answerReaction, aria, blocked, bootFixture, cast, castAt, castAttack, check, clearWall, concentrationOf, dungeon, endTurn, entityOf, fight, granted, hpOf, idOf, loose, prop, replyToOffers, resetSlots, shutdownFixture, sleep, slotsUsed, speedOf, spellOf, spent, startRound, swingAt, swings, sword, withDice, withSeq, withWall } from '@/spells/fixture.ts';
 
 describe('Level 1 transmutation', () => {
   beforeAll(async () => {
@@ -152,6 +152,27 @@ describe('Level 1 transmutation', () => {
     await castAt('Jump', [idOf('Aria'), idOf('Bex')], 2);
     assert.deepStrictEqual([turnPayload(SLUG, g.aria).buffs, turnPayload(SLUG, g.bex!).buffs], [['jump'], ['jump']], 'a 2nd-level slot: two');
     await resetSlots(); g.teardown();
+  });
+
+
+  check('Jump: the server grants its 30 ft once on each turn — a second use is refused until the next turn, and with no spell on you there is nothing to use', async () => {
+    const f = fight({ z1: { gx: 8, gy: 5 } }); startRound(f);
+    const use = async () => { aria.emit('combat:unlock:use', { actorId: idOf('Aria'), action: 'jump' }); await sleep(500); };
+    blocked.length = 0; granted.length = 0;
+    await use();
+    assert.deepStrictEqual([granted, blocked.length], [[], 1], 'no Jump on you: refused');
+    await castAt('Jump', [idOf('Aria')], 2); // the second creature is the caster
+    f.aria.refillResources(); blocked.length = 0; granted.length = 0;
+    await use();
+    assert.deepStrictEqual(granted, [30], 'the first use grants 30 ft');
+    assert.ok(f.aria.activeEffects.includes('Used jump'), 'and marks the turn');
+    await use();
+    assert.deepStrictEqual(granted, [30], 'a second use grants nothing');
+    assert.ok(blocked.some(b => b.includes('once on each of your turns')), 'and says why');
+    f.aria.refillResources(); // a new turn
+    await use();
+    assert.deepStrictEqual(granted, [30, 30], 'the next turn it works again');
+    await resetSlots(); f.teardown();
   });
 
 

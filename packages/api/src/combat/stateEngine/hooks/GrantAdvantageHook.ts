@@ -33,10 +33,13 @@ export class GrantAdvantageHook extends Hook<'beforeAttackRoll'> {
   /** Beast Bond: the owner's attacks have the Advantage only against a creature this close to the caster, and only while the two can see each other. */
   private readonly nearCasterFt: number | undefined;
   private readonly casterId: string | undefined;
+  /** Faerie Fire: the owner can't benefit from Invisible while this holds (see runtime/invisibility.ts). */
+  readonly outlines: boolean;
 
-  constructor(props: HookProps & { consumeOnUse?: boolean | undefined; self?: boolean | undefined; speedBonusOnUseFt?: number | undefined; weaponOnly?: boolean | undefined; exceptTargetId?: string | undefined; anyD20Test?: boolean | undefined; nearCasterFt?: number | undefined; casterId?: string | undefined }) {
+  constructor(props: HookProps & { consumeOnUse?: boolean | undefined; self?: boolean | undefined; speedBonusOnUseFt?: number | undefined; weaponOnly?: boolean | undefined; exceptTargetId?: string | undefined; anyD20Test?: boolean | undefined; nearCasterFt?: number | undefined; casterId?: string | undefined; outlines?: boolean | undefined }) {
     super(props);
     this.nearCasterFt = props.nearCasterFt;
+    this.outlines = props.outlines ?? false;
     this.casterId = props.casterId;
     this.exceptTargetId = props.exceptTargetId;
     this.anyD20Test = props.anyD20Test ?? false;

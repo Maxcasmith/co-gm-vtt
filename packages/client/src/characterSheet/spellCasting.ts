@@ -1,5 +1,5 @@
 import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { heldWeaponBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft } from "shared";
+import { canCastRituals, heldWeaponBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -22,6 +22,8 @@ export interface SpellChoices {
   familiar?: StoredFamiliar | undefined;
   /** Slot level to cast at (upcasting) — unset means the lowest free slot that fits. */
   slotLevel?: number | undefined;
+  /** Cast as a Ritual: no slot, 10 extra minutes (see ritualBlock). */
+  ritual?: boolean | undefined;
 }
 
 export function damageTypeOptionsFor(spell: Spell): string[] | undefined {
@@ -152,8 +154,18 @@ export function castBlocked(ctx: CastContext, spell: Spell): boolean {
   );
 }
 
+/**
+ * Whether the Ritual button applies and is blocked: a Bard, Cleric, Druid or Wizard casting a ritual spell they know, out of a fight, whose
+ * components (the V/S/M gate the slot cast also has) are in hand. `undefined` when it isn't offered at all. The server (tryRitualCast) decides again.
+ */
+export function ritualBlock(ctx: CastContext, spell: Spell): { blocked: boolean; reason: string | null } | undefined {
+  if (!spell.isRitual || ctx.combatActive || !canCastRituals(ctx.character) || !(ctx.character.spells ?? []).includes(spell.name)) return undefined;
+  const reason = spellComponentBlocker(ctx.character, spell);
+  return { blocked: !!reason || !!spell.combat?.reactionTrigger, reason };
+}
+
 export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices) {
-  if (castBlocked(ctx, spell)) return;
+  if (choices.ritual ? ritualBlock(ctx, spell)?.blocked !== false : castBlocked(ctx, spell)) return;
   const { character } = ctx;
 
   if (isBundledSmite(spell)) {
@@ -180,6 +192,7 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
   // any exploration cast outside combat — the canvas only targets during a fight (traps aside).
   const selfCast = castsOnSelf(spell)
     || invocationSpell(character, spell.name)?.selfOnly
+    || spell.combat?.journalOnly // a rite the table narrates (Ceremony): nothing on the map to pick
     || (!ctx.combatActive && spell.combat?.explorationCastable && !spell.combat.placesTrap);
   if (selfCast && (!spell.combat?.area || spell.combat?.narrative)) {
     dispatch("vtt:combat:spell:cast", {
@@ -189,6 +202,7 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
       slotLevel,
       targetIds: [character.id],
       chosenFamiliar: choices.familiar,
+      ...(choices.ritual ? { ritual: true } : {}),
     });
     return;
   }
@@ -204,5 +218,6 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
     chosenAbility: abilityOptionsFor(spell) ? choices.ability : undefined,
     chosenMode: modeOptionsFor(spell) ? choices.mode : undefined,
     casterLevel: character.level,
+    ...(choices.ritual ? { ritual: true as const } : {}),
   });
 }

@@ -503,6 +503,8 @@ export interface ClientToServerEvents {
     /** Area spells: where the template is aimed (a cone/line/cube points from the origin toward it) — lets the server work out which props the area reaches. */
     aimGx?: number;
     aimGy?: number;
+    /** Cast as a Ritual (out of a fight only): no spell slot, the casting time plus 10 minutes. */
+    ritual?: boolean;
   }) => void;
   /** Generic "use ability" action (AbilityDef, abilities.ts) — Rage, Second Wind, Bardic Inspiration, ... — the counterpart to combat:attack/combat:spell:cast for class features that are neither. */
   "combat:ability:use": (payload: {
@@ -550,6 +552,8 @@ export interface ClientToServerEvents {
   "combat:disengage": (payload: { actorId: string }) => void;
   "combat:movement:sync": (ft: number) => void;
   "combat:standardAction:used": (payload: { actorId: string; key: string; effect?: string }) => void;
+  /** Use a HUD action a spell unlocked (Jump): the server checks the hook is active and, for a once-per-turn one, that it has not been used this turn, then grants its movement. */
+  "combat:unlock:use": (payload: { actorId: string; action: string }) => void;
   "rest:open": () => void;
   "rest:choice": (payload: {
     campaignId: string;

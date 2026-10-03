@@ -25,16 +25,21 @@ export function frightenedModeSources(cid: string, actorId: string): RollModeSou
   return conditionSourcesOf(cid, actorId, 'Frightened').some(sourceId => canSee(cid, actorId, sourceId)) ? [dis('Frightened')] : [];
 }
 
-/** "Can't willingly move closer to the source of its fear": why a willing step to `to` is refused, or undefined. */
-export function fearBlocks(cid: string, moverId: string, to: { gx: number; gy: number }): string | undefined {
+/**
+ * "Can't willingly move closer to the source of its fear": why a willing move to `to` is refused, or undefined. With `via`
+ * (the cells walked, in order) every step is held to it, so a route that closes in and backs off again is refused too; without it
+ * only the destination is compared with where the mover stands.
+ */
+export function fearBlocks(cid: string, moverId: string, to: { gx: number; gy: number }, via?: { gx: number; gy: number }[]): string | undefined {
   const fight = fightOf(cid, moverId);
   const me = fight?.findParticipant(moverId);
   const from = me ? positionsOf(cid, tokenKey(me))[tokenKey(me)] : undefined;
   if (!from) return undefined;
+  const steps = [from, ...(via?.length ? via : [to])];
   for (const sourceId of conditionSourcesOf(cid, moverId, 'Frightened')) {
     const source = fight?.findParticipant(sourceId);
     const there = source ? positionsOf(cid, tokenKey(source))[tokenKey(source)] : undefined;
-    if (there && distFt(to, there) < distFt(from, there)) return `Frightened: you can't willingly move closer to ${source!.name}`;
+    if (there && steps.slice(1).some((step, i) => distFt(step, there) < distFt(steps[i]!, there))) return `Frightened: you can't willingly move closer to ${source!.name}`;
   }
   return undefined;
 }

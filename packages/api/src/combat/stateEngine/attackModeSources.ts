@@ -2,6 +2,7 @@ import type { RollModeSource } from 'shared';
 import type { StateEngine } from './StateEngine.ts';
 import { adv, dis } from '../dice.ts';
 import { frightenedModeSources } from '../runtime/fear.ts';
+import { invisibleModeSources } from '../runtime/invisibility.ts';
 import { GrantAdvantageHook } from './hooks/GrantAdvantageHook.ts';
 import { AbilityCheckModeHook } from './hooks/AbilityCheckModeHook.ts';
 
@@ -29,6 +30,7 @@ export function hookAttackModeSources(
   const selfDisadvantage = first(attackerId, 'grantDisadvantageSelf') ?? (attackKind === 'weapon' ? first(attackerId, 'grantDisadvantageSelfWeapon') : undefined);
   return [
     ...frightenedModeSources(engine.campaignId, attackerId),
+    ...invisibleModeSources(engine.campaignId, attackerId, targetId),
     ...(targetGrant ? [adv(targetGrant)] : []),
     ...(selfAdvantage ? [adv(selfAdvantage)] : []),
     ...(selfDisadvantage ? [dis(selfDisadvantage)] : []),

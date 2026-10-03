@@ -187,8 +187,10 @@ export interface HookSpec {
   spentWithAttack?: boolean;
   /** Works only on the owner's own turn, not on a Reaction in someone else's (Zephyr Strike's "on your turn": an Opportunity Attack takes neither the Advantage nor the extra damage). */
   ownTurnOnly?: boolean;
-  /** damageResistance only (Resistance): works once per turn — the first matching hit in each creature's turn is reduced, later ones that turn are not. */
+  /** damageResistance (Resistance): works once per turn — the first matching hit in each creature's turn is reduced, later ones that turn are not. actionUnlock (Jump): the unlocked action can be used once per turn, which the server enforces (`combat:unlock:use`). */
   oncePerTurn?: boolean;
+  /** actionUnlock only — feet of movement the server grants when the action is used (Jump's 30). */
+  grantsMovementFt?: number;
   /** illuminationSource only — radius (ft) of light this owner sheds while the hook is registered (Light's 20, Dancing Lights'/Starry Wisp's 10). Written into the dungeon's per-token `lightSources` next to equipped torches — see recomputeLightSources in combat/runtime/environment.ts. */
   illuminationRadiusFt?: number;
   /** recurringDamage only — ends it the moment an ally of the caster (not the caster) damages the owner (Compelled Duel; with endsIfCasterDamages, Animal Friendship and Charm Person's "you or your allies"). */
@@ -217,6 +219,8 @@ export interface HookSpec {
   anyD20Test?: boolean;
   /** grantAdvantage + self only — the owner's attacks have Advantage only against a creature within this many feet of the CASTER, and only while the owner and the caster can see each other (Beast Bond's linked beast). */
   nearCasterFt?: number;
+  /** grantAdvantage (target side) only — the owner is outlined: it can't benefit from the Invisible condition, so attackers see it as if it were not Invisible (Faerie Fire). */
+  outlines?: boolean;
   /** rollModifier only — the die is added to the owner's initiative rolls (Gift of Alacrity), and nothing else. Registers under kind 'rollModifierInitiative'. */
   forInitiative?: boolean;
   /** abilityCheckMode only — Disadvantage (default) or, with `advantage`, Advantage on ability checks with the ability picked at cast time (Hex). The pick arrives as chosenAbility. */
@@ -564,6 +568,15 @@ export function spellRangeFeet(spell: Pick<Spell, "range" | "combat">, casterLev
     if (reached) return reached.ft;
   }
   return spell.combat?.rangeFtOverride ?? parseRangeFeet(spell.range);
+}
+
+/**
+ * Whether the spell's text makes the caster see what it picks ("a creature you can see within range", Magic Missile's darts):
+ * such a spell cannot be aimed at a creature the caster cannot see, an Invisible one. An area spell is aimed at a point, so
+ * it still catches an unseen creature standing in it.
+ */
+export function spellNeedsSight(spell: Pick<Spell, "text">): boolean {
+  return /\byou can see\b/i.test(spell.text);
 }
 
 /** Parses a spell's `range` field into feet for targeting math. 'Self'→0, 'Touch'→5, 'Sight'/'Unlimited'→Infinity. */

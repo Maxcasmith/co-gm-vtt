@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { describe, beforeAll, afterAll } from 'vitest';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
-import { SLUG, aria, bootFixture, check, dungeon, fight, idOf, resetSlots, setLevel, shutdownFixture, sleep, slotsUsed, startRound, told } from '@/spells/fixture.ts';
+import { SLUG, aria, bootFixture, silver, check, dungeon, fight, idOf, resetSlots, setLevel, shutdownFixture, sleep, slotsUsed, startRound, told } from '@/spells/fixture.ts';
 
 const say = async (text: string) => { aria.emit('chat:message', { text }); await sleep(1500); };
 const hasCondition = async (name: string) => ((await getCharacter(SLUG, idOf('Aria')))!.conditions ?? []).some(c => c.name === name);
@@ -61,8 +61,8 @@ describe('Rituals (/ritual in chat)', () => {
 
   check('Not everything can be a ritual: a non-ritual spell, an unlearned one, a spell that needs a target, an unknown name, and a class without Ritual Casting are all refused with nothing spent', async () => {
     const t0 = await getWorldTimeSecs(SLUG);
-    // Detect Evil and Good is a Self spell that works out here, but it has no Ritual tag. Ceremony is a ritual we hold the silver for, but cannot be aimed from chat.
-    for (const text of ['/ritual Detect Evil and Good', '/ritual Ceremony', '/ritual Not A Spell']) {
+    // Detect Evil and Good is a Self spell that works out here, but it has no Ritual tag. Water Breathing is a ritual that has to be aimed at creatures, which chat cannot do.
+    for (const text of ['/ritual Detect Evil and Good', '/ritual Water Breathing', '/ritual Not A Spell']) {
       await say(text);
       assert.deepStrictEqual(await slotsUsed(), [0, 0, 0], text);
       assert.strictEqual(await getWorldTimeSecs(SLUG), t0, `${text}: no time passed`);
@@ -80,6 +80,40 @@ describe('Rituals (/ritual in chat)', () => {
     await say('/ritual Speak with Animals');
     assert.strictEqual((await getWorldTimeSecs(SLUG)) - t0, 600, 'and the same spell works once she knows it and is a Wizard again');
     await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, conditions: [] }));
+  });
+
+  check('/ritual Ceremony: a rite the table narrates takes an hour and ten minutes, burns its silver, costs no slot', async () => {
+    const silverLeft = async () => (await getCharacter(SLUG, idOf('Aria')))!.inventory?.find(i => i.name === 'Powdered Silver')?.quantity ?? 0;
+    const before = await silverLeft();
+    const t0 = await getWorldTimeSecs(SLUG);
+    told.length = 0;
+    await say('/ritual Ceremony');
+    assert.strictEqual((await getWorldTimeSecs(SLUG)) - t0, 4200, '1 hour + 10 minutes');
+    assert.strictEqual(await silverLeft(), before - 1, 'the silver is consumed');
+    assert.deepStrictEqual(await slotsUsed(), [0, 0, 0]);
+    assert.ok(told.some(t => t.includes('rite of Ceremony')), 'and the table is told');
+  });
+
+
+  check('Cast as a Ritual from the sheet (the cast carries ritual: true): no slot, +10 minutes; without the flag the same cast spends a slot', async () => {
+    const { findSpell } = await import('@/routes/spells.ts');
+    const fromSheet = async (spell: string, ritual: boolean) => {
+      aria.emit('combat:spell:cast', { casterId: idOf('Aria'), casterName: 'Aria', spell: findSpell(spell), slotLevel: 1, targetIds: [idOf('Aria')], ...(ritual ? { ritual: true } : {}) });
+      await sleep(1500);
+    };
+    const t0 = await getWorldTimeSecs(SLUG);
+    await fromSheet('Comprehend Languages', true);
+    assert.deepStrictEqual(await slotsUsed(), [0, 0, 0], 'no slot');
+    assert.strictEqual((await getWorldTimeSecs(SLUG)) - t0, 600, '10 minutes');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, conditions: [] }));
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: [...(c.inventory ?? []).filter(i => i.name !== 'Powdered Silver'), silver] as never }));
+    const t1 = await getWorldTimeSecs(SLUG);
+    await fromSheet('Ceremony', true);
+    assert.strictEqual((await getWorldTimeSecs(SLUG)) - t1, 4200, 'Ceremony too, an hour and ten minutes');
+    assert.deepStrictEqual(await slotsUsed(), [0, 0, 0]);
+    await fromSheet('Comprehend Languages', false);
+    assert.deepStrictEqual(await slotsUsed(), [1, 0, 0], 'the same spell without the flag costs a slot');
+    await resetSlots();
   });
 
   check('Cast from the sheet out of a fight, a ritual spell still spends a slot (only /ritual is free)', async () => {

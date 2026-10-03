@@ -136,7 +136,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
           : base.kind,
         consumeOnUse: spec.consumeOnUse, self: spec.self, speedBonusOnUseFt: spec.speedBonusOnUseFt, weaponOnly: spec.weaponAttacksOnly,
         exceptTargetId: spec.exceptCaster ? ctx.casterId : undefined, anyD20Test: spec.anyD20Test,
-        nearCasterFt: spec.nearCasterFt, casterId: ctx.casterId,
+        nearCasterFt: spec.nearCasterFt, casterId: ctx.casterId, outlines: spec.outlines,
       });
     case 'damageResistance': {
       if (!spec.resistanceMode) return null;
@@ -174,7 +174,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
       return new ReactionLockHook({ ...base, kind: spec.opportunityOnly ? 'opportunityAttackLock' : base.kind });
     case 'actionUnlock':
       if (!spec.action) return null;
-      return new ActionUnlockHook({ ...base, action: spec.action });
+      return new ActionUnlockHook({ ...base, action: spec.action, oncePerTurn: spec.oncePerTurn, grantsMovementFt: spec.grantsMovementFt });
     case 'provokeImmunity':
       return new ProvokeImmunityHook(base);
     case 'rollModifier': {

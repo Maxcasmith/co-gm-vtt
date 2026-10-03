@@ -9,6 +9,7 @@ import type { ConditionImmunityHook } from '../stateEngine/hooks/ConditionImmuni
 import { breakConcentration } from './concentration.ts';
 import { canMove } from './movement.ts';
 import { conditionSourcesOf } from './fear.ts';
+import { trackSightCondition } from './invisibility.ts';
 import { rollSavingThrow, emitCombatRoll } from './rolls.ts';
 import { postChat } from '../../partyGroups.ts';
 import { restrictionsOf, effectiveSpeedFt, type TurnRestrictions } from '../conditions/restrictions.ts';
@@ -77,6 +78,7 @@ export async function applyCondition(cid: string, targetId: string, name: Condit
   const label = await setCondition(cid, targetId, name, addCondition);
   if (!label) return;
   console.log(`[condition] ${label} gains ${name}`);
+  trackSightCondition(cid, targetId, name, true);
   if (name === 'Invisible') io.to(campaignRoom(cid)).emit('combat:invisible', { targetId, targetName: label, active: true });
   const msg = { text: `${label} is now ${name}.`, senderName: 'System', timestamp: Date.now() };
   void postChat(cid, msg, [targetId]);
@@ -141,6 +143,7 @@ export async function clearCondition(cid: string, targetId: string, name: Condit
   const label = await setCondition(cid, targetId, name, removeCondition);
   if (!label) return;
   console.log(`[condition] ${label} loses ${name}`);
+  trackSightCondition(cid, targetId, name, false);
   if (name === 'Invisible') io.to(campaignRoom(cid)).emit('combat:invisible', { targetId, targetName: label, active: false });
   const msg = { text: `${label} is no longer ${name}.`, senderName: 'System', timestamp: Date.now() };
   void postChat(cid, msg, [targetId]);

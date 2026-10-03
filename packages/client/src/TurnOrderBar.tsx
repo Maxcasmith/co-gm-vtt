@@ -9,13 +9,19 @@ interface Props {
   campaignId: string;
   encounter: EnemyStatBlock[] | null;
   deadCreatureIds: Set<string>;
+  /** The viewer's own character id: you still see your own card while you are Invisible. */
+  selfId: string;
 }
 
-export default function TurnOrderBar({ campaignId, encounter, deadCreatureIds }: Props) {
+export default function TurnOrderBar({ campaignId, encounter, deadCreatureIds, selfId }: Props) {
   const [entries, setEntries]         = useState<TurnOrderEntry[]>([]);
   const [actorId, setActorId]         = useState<string | null>(null);
   const [newIds, setNewIds]           = useState<Set<string>>(new Set());
   const [concentrating, setConcentrating] = useState<Record<string, string>>({});
+  // Who is Invisible: like the map, the tracker doesn't show them (only you see your own).
+  const [invisible, setInvisible] = useState<Record<string, boolean>>({});
+
+  useEffect(() => on('vtt:combat:invisible', ({ targetId, active }) => setInvisible(prev => ({ ...prev, [targetId]: active }))), []);
 
   useEffect(() => on('vtt:combat:state', ({ active }) => {
     if (!active) { setEntries([]); setActorId(null); setNewIds(new Set()); setConcentrating({}); }
@@ -52,11 +58,12 @@ export default function TurnOrderBar({ campaignId, encounter, deadCreatureIds }:
 
   useEffect(() => on('vtt:combat:turn', ({ actorId: id }) => setActorId(id)), []);
 
-  if (!entries.length) return null;
+  const shown = entries.filter(e => e.id === selfId || !invisible[e.id]);
+  if (!shown.length) return null;
 
   return (
     <div className="turn-order-bar">
-      {entries.map(entry => {
+      {shown.map(entry => {
         const isCurrent = entry.id === actorId;
         const isNew     = newIds.has(entry.id);
         const creaturePortraitSrc = entry.isPlayer ? undefined : encounter?.find(e => e.id === entry.id)?.portraitSrc;

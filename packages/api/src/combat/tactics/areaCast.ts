@@ -1,3 +1,4 @@
+import { hiddenFrom } from '../runtime/invisibility.ts';
 import { closedDoorCells, hasLineOfSight, inArea, resolveAoeOrigin, spellRangeFeet } from 'shared';
 import type { Spell } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
@@ -70,7 +71,7 @@ export function bestAreaPlacement(spell: Spell, ctx: TacticalContext, valueOf: (
   const selfOrigin = area.origin === 'self' || spellRangeFeet(spell) <= 0;
   if (selfOrigin) {
     candidates.push({ gx: from.gx + 1.5, gy: from.gy + 0.5 });
-    for (const p of ctx.allParticipants) { const pos = posOf(ctx, p); if (pos) candidates.push({ gx: pos.gx + 0.5, gy: pos.gy + 0.5 }); }
+    for (const p of ctx.allParticipants) { const pos = hiddenFrom(ctx.cid, ctx.actor.id, p.id) ? undefined : posOf(ctx, p); if (pos) candidates.push({ gx: pos.gx + 0.5, gy: pos.gy + 0.5 }); } // an unseen creature is not somewhere to aim at
     for (let i = 0; i < COMPASS; i++) {
       const a = (i / COMPASS) * 2 * Math.PI;
       candidates.push({ gx: from.gx + 0.5 + Math.cos(a) * 10, gy: from.gy + 0.5 + Math.sin(a) * 10 });

@@ -115,10 +115,12 @@
       {
         "type": "actionUnlock",
         "action": "jump",
+        "oncePerTurn": true,
+        "grantsMovementFt": 30,
         "duration": { "until": "rounds", "rounds": 10 }
       }
     ],
-    "todo": "Modelled as a HUD button (spend 10 ft of movement, gain 30 ft) usable once per turn by whoever was touched, enforced by the client only (movement is client-owned). There is no gap, chasm or vertical clearance for a jump to cross, so it never checks that a leap is possible or needed."
+    "todo": "Modelled as a HUD button (spend 10 ft of movement, gain 30 ft) usable once per turn by whoever was touched; the once-per-turn rule is the server's (`combat:unlock:use`, a 'Jumped' badge that clears at the start of their turn), but the movement pool itself is client-owned. There is no gap, chasm or vertical clearance for a jump to cross, so it never checks that a leap is possible or needed."
   },
   "Longstrider": {
     "resolution": "none",

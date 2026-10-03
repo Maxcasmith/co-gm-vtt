@@ -35,6 +35,8 @@ import { checkTrapAt } from '../combat/runtime/traps.ts';
 import type { CastMarkerHook } from '../combat/stateEngine/hooks/CastMarkerHook.ts';
 import { standUp } from '../combat/runtime/prone.ts';
 import { extinguishArea, igniteObjectsIn, igniteObjectsInArea } from '../combat/runtime/objects.ts';
+import { spellRangeBlocker } from '../combat/runtime/range.ts';
+import { sightBlocker } from '../combat/runtime/invisibility.ts';
 import { launchBlocker, planLaunch, landObject } from '../combat/runtime/launch.ts';
 import { extinguishBurning, hasStandardBurning } from '../combat/runtime/burning.ts';
 import { resolveSpellAttackOnObject } from '../combat/runtime/objects.ts';
@@ -44,6 +46,7 @@ import { hookAttackModeSources } from '../combat/stateEngine/attackModeSources.t
 import { canMove, applyElevationChange, checkMovementTriggers } from '../combat/runtime/movement.ts';
 import { tetherBlocks, endTethersOnCasterTargets } from '../combat/runtime/tether.ts';
 import { fearBlocks } from '../combat/runtime/fear.ts';
+import type { ActionUnlockHook } from '../combat/stateEngine/hooks/ActionUnlockHook.ts';
 import { endSpellEarly } from '../combat/runtime/spellEnd.ts';
 import { tokenKey } from '../combat/ai/planEvaluator.ts';
 import { resolveUnarmedSpecial, tryPunchAndGrab, releaseGrapple, dragGrappled, endBrokenGrapples } from '../combat/runtime/grapple.ts';
@@ -1276,6 +1279,12 @@ export async function resolvePlayerSpellAttack(
           return;
         }
       }
+      const rangeReason = free ? undefined : sightBlocker(encounter, cid, casterId, spell, targetIds) ?? spellRangeBlocker(encounter, cid, casterId, spell, char.level ?? 1, targetIds);
+      if (rangeReason) {
+        const sid = playerSocketIds.get(casterId);
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: rangeReason });
+        return;
+      }
       const castCost = free ? 'bonusAction' : (spell.combat?.actionCostOverride ?? actionCostFromCastingTime(spell.castingTime));
       if (castCost && castCost !== 'reaction' && !trySpendAction(cid, casterId, castCost)) return;
 
@@ -1664,6 +1673,14 @@ export async function resolvePlayerSpellCast(
 
       const char = await getCharacter(cid, casterId);
       if (!char) return;
+
+      // Out of the spell's range: refused before anything is spent, whichever spell it is.
+      const rangeReason = sightBlocker(encounter, cid, casterId, spell, targetIds) ?? spellRangeBlocker(encounter, cid, casterId, spell, char.level ?? 1, targetIds, originGx !== undefined && originGy !== undefined ? { gx: originGx, gy: originGy } : undefined);
+      if (rangeReason) {
+        const sid = playerSocketIds.get(casterId);
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: rangeReason });
+        return;
+      }
 
       // Revivify — the one cast that targets the dead, so it can't go through the target loop
       // below (which skips them). Checked before the action and slot are spent.
@@ -2412,10 +2429,14 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       const cells = dungeon.cells;
       if (cells) {
         const doorBlocked = closedDoorCells(dungeon, { forMovement: true });
+        const route = origin ? findPath(cells, origin.gx, origin.gy, gx, gy, undefined, doorBlocked) : null;
         const blocked = origin
-          ? !findPath(cells, origin.gx, origin.gy, gx, gy, undefined, doorBlocked)
+          ? !route
           : cells[gy]?.[gx] !== 1 || doorBlocked?.has(`${gx},${gy}`);
         if (blocked) return refuse();
+        // Frightened is held to every step of the route, not just where it ends up.
+        const dreadStep = route && fearBlocks(campaignId, tokenId === ctx.player ? charId : tokenId, { gx, gy }, route);
+        if (dreadStep) { socket.emit('combat:attack:blocked', { reason: dreadStep }); return refuse(); }
 
         // A player can't drag their own token to a tile outside their own line of sight — a
         // GM-dragged creature/ally isn't gated (the GM already sees the whole map).
@@ -2571,6 +2592,22 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     emitResources(campaignId, participant);
   });
 
+  // A HUD action a spell unlocked (Jump). The hook says what is on offer; "once on each of its turns" is the server's to count,
+  // marked on the participant (cleared with the rest of its turn's effects) so a reload or a second client can't use it twice.
+  socket.on('combat:unlock:use', ({ actorId, action }) => {
+    if (actorId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
+    const refuse = (reason: string) => socket.emit('combat:attack:blocked', { reason });
+    const hook = (getStateEngine(campaignId).getHooksOwnedBy(actorId, 'actionUnlock') as ActionUnlockHook[]).find(h => h.action === action && h.activeNow(getStateEngine(campaignId)));
+    if (!hook?.grantsMovementFt) return refuse(`You have no ${action} to use`);
+    const participant = fightOf(campaignId, actorId)?.findParticipant(actorId);
+    if (!participant) return;
+    const mark = `Used ${action}`;
+    if (hook.oncePerTurn && participant.activeEffects.includes(mark)) return refuse(`You can ${action} once on each of your turns`);
+    if (hook.oncePerTurn) { participant.activeEffects.push(mark); emitResources(campaignId, participant); }
+    socket.emit('movement:granted', { ft: hook.grantsMovementFt });
+  });
+
   // Illusion detection (Disguise Self) — works with or without active combat, same as casting
   // the spell itself does. Results go only to the investigator's own socket: RAW's "you see
   // through it" is knowledge specific to them, not a public reveal to the whole table.
@@ -2599,13 +2636,15 @@ export function registerCombatHandlers(ctx: JoinContext): void {
         return;
       }
       // The Study action is spent whether or not there is anything to find — a refusal to spend it would give the disguise away.
-      if (targetId === investigatorId) return;
+      // A player's token is clicked by name; the disguise hooks are owned by their id.
+      const studiedId = fightOf(cid, investigatorId)?.findParticipant(targetId)?.id ?? targetId;
+      if (studiedId === investigatorId) return;
       if (fightOf(cid, investigatorId) && !trySpendAction(cid, investigatorId, 'action')) return;
-      const tags = await investigateIllusion(cid, targetId, investigatorId);
-      const targetName = fightOf(cid, targetId)?.findParticipant(targetId)?.name
-        ?? (await getCharacter(cid, targetId))?.name ?? targetId;
+      const tags = await investigateIllusion(cid, studiedId, investigatorId);
+      const targetName = fightOf(cid, studiedId)?.findParticipant(studiedId)?.name
+        ?? (await getCharacter(cid, studiedId))?.name ?? targetId;
       const sid = playerSocketIds.get(investigatorId);
-      if (tags.length && sid) io.to(sid).emit('combat:illusion:investigate:result', { targetId, targetName, tags });
+      if (tags.length && sid) io.to(sid).emit('combat:illusion:investigate:result', { targetId: studiedId, targetName, tags });
       const seen = tags.filter(t => t.succeeded).map(t => t.tagName.toLowerCase());
       void postChat(cid, { text: seen.length ? `You study ${targetName} and see through the illusion: they are ${seen.join(', ')}.` : `You study ${targetName} but notice nothing amiss.`, senderName: 'System', timestamp: Date.now() }, [investigatorId]);
     })();

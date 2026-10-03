@@ -12,6 +12,7 @@ import { campaignRoom, io, positionsOf, dungeonOf, dungeonsIn, fightDungeon, occ
 import { rollInitiative, dexLine, calcMaxHp, exhaustionLine, dis } from '../dice.ts';
 import { ReactionOfferHook } from '../stateEngine/hooks/ReactionOfferHook.ts';
 import { initiativeRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
+import { trackSightCondition } from './invisibility.ts';
 import { RerollOfferHook } from '../stateEngine/hooks/RerollOfferHook.ts';
 import { RetaliationOfferHook } from '../stateEngine/hooks/RetaliationOfferHook.ts';
 import { DamageResistanceHook } from '../stateEngine/hooks/DamageResistanceHook.ts';
@@ -459,6 +460,7 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
     ...exhaustionLine(char),
     ...initiativeRollMods(getStateEngine(cid), char.id),
   ] : [];
+  if (char) for (const name of ['Invisible', 'Blinded']) trackSightCondition(cid, char.id, name, !!char.conditions?.some(x => x.name === name));
   const maxHp = char ? calcMaxHp(char) : 0;
   const participant = new Participant({
     id: char?.id ?? name,

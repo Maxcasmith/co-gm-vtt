@@ -7,6 +7,7 @@ import { maybeResolveRest, broadcastRestProgress } from './rest.ts';
 import { turnPayload } from '../combat/runtime/lifecycle.ts';
 import { broadcastRoster } from '../session.ts';
 import { conditionsHolder } from '../combat/runtime/statusEffects.ts';
+import { trackSightCondition } from '../combat/runtime/invisibility.ts';
 import { chatHistoryFor, getPartyGroups, setTrackLocations } from '../partyGroups.ts';
 import type { JoinContext } from './context.ts';
 
@@ -150,6 +151,7 @@ export function registerJoin(ctx: JoinContext): void {
 
     // combat:invisible only fires when the condition changes: tell a (re)joining client who is invisible already.
     for (const c of await listCharacters(campaignId)) {
+      for (const name of ['Invisible', 'Blinded']) trackSightCondition(campaignId, c.id, name, !!c.conditions?.some(x => x.name === name));
       if (c.conditions?.some(x => x.name === 'Invisible')) socket.emit('combat:invisible', { targetId: c.id, targetName: c.name, active: true });
     }
     for (const p of encounter?.enemies ?? []) {

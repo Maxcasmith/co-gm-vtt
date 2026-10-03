@@ -175,6 +175,7 @@
     "hooks": [
       {
         "type": "grantAdvantage",
+        "outlines": true,
         "duration": {
           "until": "rounds",
           "rounds": 10
@@ -189,7 +190,7 @@
         }
       }
     ],
-    "todo": "Objects in the cube being outlined isn't modelled (an affected creature sheds Dim Light 10 ft). 'Can't benefit from Invisible' and 'attacker can see it' wait on the engine enforcing Invisible and Blinded attackers against a target they can't see; Invisible is a label today."
+    "todo": "Objects in the cube being outlined isn't modelled (an affected creature sheds Dim Light 10 ft). An outlined creature can't benefit from Invisible (`outlines`). 'Attackers have Advantage only if they can see it' is not checked: a Blinded attacker still gets the Advantage (and its own Disadvantage, so the roll comes out straight)."
   },
   "Frost Fingers": {
     "resolution": "save",

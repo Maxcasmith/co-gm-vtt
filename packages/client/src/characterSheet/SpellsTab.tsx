@@ -4,7 +4,7 @@ import { FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { API, ActionCostDot } from "./helpers.tsx";
 import { BACKGROUND_FEAT } from "../character-creation/srd.ts";
-import { castBlocked, castSpell, componentBlockReason, defaultSpellChoices, isBundledSmite, spellActionCost } from "./spellCasting.ts";
+import { castBlocked, castSpell, componentBlockReason, defaultSpellChoices, isBundledSmite, ritualBlock, spellActionCost } from "./spellCasting.ts";
 import type { CastContext, SpellChoices } from "./spellCasting.ts";
 import { SpellOptions } from "./SpellOptions.tsx";
 import { FindFamiliarModal } from "./FindFamiliarModal.tsx";
@@ -44,6 +44,7 @@ export function SpellsTab({
   const [choices, setChoices] = useState<SpellChoices>({});
   // Find Familiar asks for a name/description (FindFamiliarModal) before it casts.
   const [familiarSpell, setFamiliarSpell] = useState<Spell | null>(null);
+  const [familiarRitual, setFamiliarRitual] = useState(false);
 
   // Magic Initiate can grant spells from a different class entirely. A character can have up to
   // two independent sources: their Background's fixed feat, and (Human only) their own
@@ -70,12 +71,13 @@ export function SpellsTab({
   const slotTable = spellSlotTable(character);
   const slotsLeft = spellSlotsLeft(character);
 
-  function handleCast(spell: Spell) {
+  function handleCast(spell: Spell, ritual = false) {
     if (spell.name === "Find Familiar") {
+      setFamiliarRitual(ritual);
       setFamiliarSpell(spell);
       return;
     }
-    castSpell(castCtx, spell, choices);
+    castSpell(castCtx, spell, { ...choices, ritual });
   }
 
   useEffect(() => {
@@ -200,6 +202,7 @@ export function SpellsTab({
             const cost = spellActionCost(selected);
             const disabled = castBlocked(castCtx, selected);
             const componentReason = componentBlockReason(castCtx, selected);
+            const ritual = ritualBlock(castCtx, selected);
             return (
               <>
                 <Button
@@ -218,6 +221,18 @@ export function SpellsTab({
                   )}
                   Cast
                 </Button>
+                {ritual && (
+                  <Button
+                    variant="ghost"
+                    className={`sheet-spell-cast-btn${ritual.blocked ? " sheet-spell-cast-btn--disabled" : ""}`}
+                    disabled={ritual.blocked}
+                    title="Ritual Casting: no spell slot, but it takes 10 minutes longer"
+                    onClick={() => handleCast(selected, true)}
+                  >
+                    Cast as Ritual
+                  </Button>
+                )}
+                {ritual?.reason && <p className="sheet-empty-hint">{ritual.reason}</p>}
                 {componentReason && <p className="sheet-empty-hint">{componentReason}</p>}
               </>
             );
@@ -228,7 +243,7 @@ export function SpellsTab({
               onClose={() => setFamiliarSpell(null)}
               onSummon={(familiar) => {
                 setFamiliarSpell(null);
-                castSpell(castCtx, familiarSpell, { familiar });
+                castSpell(castCtx, familiarSpell, { familiar, ritual: familiarRitual });
               }}
             />
           )}

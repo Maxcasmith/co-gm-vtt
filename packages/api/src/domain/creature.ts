@@ -26,6 +26,8 @@ export class Creature {
   effects: string[];
   creatureType: CreatureType;
   species?: string;
+  /** Blindsight / Truesight and how far: what sees past Invisible. */
+  senses: NonNullable<EnemyStatBlock['senses']>;
   conditions: ActiveCondition[];
   damageResistances: string[];
   damageVulnerabilities: string[];
@@ -69,6 +71,7 @@ export class Creature {
     // Old saved encounters predate creatureType — fall back to Humanoid rather than backfilling.
     this.creatureType = data.creatureType ?? 'Humanoid';
     if (data.species !== undefined) this.species = data.species;
+    this.senses = data.senses ?? [];
     this.conditions = data.conditions ?? [];
     this.damageResistances = data.damageResistances ?? [];
     this.damageVulnerabilities = data.damageVulnerabilities ?? [];
@@ -118,6 +121,7 @@ export class Creature {
       ...(this.reactionAttack !== undefined ? { reactionAttack: this.reactionAttack } : {}),
       creatureType: this.creatureType,
       ...(this.species !== undefined ? { species: this.species } : {}),
+      ...(this.senses.length ? { senses: this.senses } : {}),
       conditions: this.conditions,
       damageResistances: this.damageResistances,
       damageVulnerabilities: this.damageVulnerabilities,

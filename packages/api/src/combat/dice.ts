@@ -68,7 +68,9 @@ export function exhaustionLine(holder: { exhaustion?: number | undefined } | und
 
 /** Initiative is a Dexterity check (2024 PHB), so anything affecting checks (Poisoned) applies to it too. */
 export function rollInitiative(holder: { conditions?: ActiveCondition[] | undefined; species?: string | undefined }, modifiers: RollModifier[], extraSources: RollModeSource[] = []): RollBreakdown {
-  return withModifiers(rollD20([...conditionModeSources(holder, 'check', 'dex'), ...extraSources], holder), modifiers);
+  // 2024 PHB Invisible (Surprise): "If you're Invisible when you roll Initiative, you have Advantage on the roll."
+  const invisible = (holder.conditions ?? []).some(c => c.name === 'Invisible') ? [adv('Invisible')] : [];
+  return withModifiers(rollD20([...conditionModeSources(holder, 'check', 'dex'), ...invisible, ...extraSources], holder), modifiers);
 }
 
 export function fmtMod(n: number) { return n >= 0 ? `+${n}` : `${n}`; }

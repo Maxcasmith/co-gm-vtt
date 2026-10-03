@@ -1,5 +1,5 @@
 import type { GroupColor } from "./partyGroups.ts";
-import type { CharacterStats, AbilityKey } from "./character.ts";
+import type { CharacterStats, AbilityKey, Sense } from "./character.ts";
 import type { ActiveCondition } from "./conditions.ts";
 import type { CoverDegree } from "./cover.ts";
 import type { Manoeuvre } from "./tactics.ts";
@@ -151,6 +151,8 @@ export interface EnemyStatBlock {
   creatureType?: CreatureType;
   /** Species or kind within its type ("Elf") for rules that name one (Sleep spares elves). Generated blocks rarely set it, so a species gate also matches a word of the creature's name. */
   species?: string;
+  /** Senses that see past Invisible (Blindsight, Truesight) and how far; absent = none. A Darkvision entry does nothing here. */
+  senses?: Sense[];
   size?: CreatureSize;
   /** "<type>/<size>/<slug>" of the creature-catalogue template this block was built from (see
    * api/dungeon/creatureCatalogue.ts) — the instance keeps its own display name and tweaked numbers,

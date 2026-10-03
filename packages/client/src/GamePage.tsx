@@ -669,6 +669,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     const unsubElevation    = on('vtt:combat:elevation:set', payload => socket.emit('combat:elevation:set', payload));
     const unsubDisengage    = on('vtt:combat:disengage', payload => socket.emit('combat:disengage', payload));
     const unsubStdAction    = on('vtt:combat:standardAction:used', payload => socket.emit('combat:standardAction:used', payload));
+    const unsubUnlock       = on('vtt:combat:unlock:use', payload => socket.emit('combat:unlock:use', payload));
     const unsubAlertSelect  = on('vtt:combat:alert:select', payload => socket.emit('combat:alert:select', { ...payload, campaignId: character.campaignId }));
     const unsubAlertResolve = on('vtt:combat:alert:resolve', payload => socket.emit('combat:alert:resolve', { ...payload, campaignId: character.campaignId }));
     const unsubHealerKit    = on('vtt:combat:healerKit:use', payload => socket.emit('combat:healerKit:use', payload));
@@ -700,6 +701,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       unsubElevation();
       unsubDisengage();
       unsubStdAction();
+      unsubUnlock();
       unsubAlertSelect();
       unsubAlertResolve();
       unsubHealerKit();
@@ -1041,7 +1043,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       />
       {currentRoomName && <div className="room-name-banner">{currentRoomName}</div>}
       <CombatLogWidget open={combatLogWidgetOpen} showText={combatLogText} />
-      <TurnOrderBar campaignId={character.campaignId} encounter={encounter} deadCreatureIds={deadCreatureIds} />
+      <TurnOrderBar campaignId={character.campaignId} encounter={encounter} deadCreatureIds={deadCreatureIds} selfId={character.id} />
       <PartyHud
         roster={Object.keys(partyCharacterIds)}
         connected={connected}

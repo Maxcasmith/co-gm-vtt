@@ -8,7 +8,7 @@ import { registerSpellHooks } from '@/combat/stateEngine/registerSpellHooks.ts';
 import { getCharacter } from '@/storage.ts';
 import { rollSkillCheck } from '@/combat/runtime/rolls.ts';
 import { breakConcentration } from '@/combat/runtime/concentration.ts';
-import { SLUG, aria, armed, bootFixture, cast, castAt, check, conditionsOf, creatureHit, dungeon, endTurn, fight, hasCondition, hpOf, idOf, plainSwing, resetSlots, shutdownFixture, sleep, slotsUsed, spellAttackAt, spellOf, spent, startRound, sword, withDice } from '@/spells/fixture.ts';
+import { SLUG, aria, armed, blocked, bootFixture, cast, castAt, check, clearWall, conditionsOf, creatureHit, dungeon, endTurn, fight, hasCondition, hpOf, idOf, plainSwing, resetSlots, shutdownFixture, sleep, slotsUsed, spellAttackAt, spellOf, spent, startRound, sword, withDice, withWall } from '@/spells/fixture.ts';
 
 describe('Level 1 necromancy', () => {
   beforeAll(async () => {
@@ -170,6 +170,21 @@ describe('Level 1 necromancy', () => {
     pendingWeaponBonuses.delete(SLUG); await resetSlots(); f.teardown();
   });
 
-
-
+  check('Frightened: every step of a route is held to "no closer", not just where it ends — a detour that closes in and backs off is refused', async () => {
+    const f = fight({ z1: { gx: 8, gy: 5 } }); startRound(f);
+    await registerSpellHooks(getStateEngine(SLUG), spellOf('Cause Fear').combat!.hooks!, 'Cause Fear', { ownerId: idOf('Aria'), casterId: 'z1', casterLevel: 5, slotLevel: 1, currentRound: 1, dc: 13, currentWorldTimeSecs: 0 });
+    await applyCondition(SLUG, idOf('Aria'), 'Frightened');
+    const detour = [{ gx: 3, gy: 4 }, { gx: 2, gy: 3 }]; // 6 → 5 → 6 cells from the zombie: ends no closer than it began
+    assert.strictEqual(fearBlocks(SLUG, idOf('Aria'), { gx: 2, gy: 3 }), undefined, 'the destination alone is no closer');
+    assert.ok(fearBlocks(SLUG, idOf('Aria'), { gx: 2, gy: 3 }, detour)?.includes('closer'), 'but the route steps closer on the way');
+    assert.strictEqual(fearBlocks(SLUG, idOf('Aria'), { gx: 1, gy: 3 }, [{ gx: 1, gy: 4 }, { gx: 1, gy: 3 }]), undefined, 'a route that never closes in is fine');
+    withWall([[0, 4], [1, 4], [2, 4]]); // a wall across the straight way forces the detour through (3,4)
+    blocked.length = 0;
+    aria.emit('token:move', { tokenId: 'Aria', gx: 2, gy: 3 }); await sleep(500);
+    assert.deepStrictEqual(dungeon.positions!.Aria, { gx: 2, gy: 5 }, 'the dragged move is refused');
+    assert.ok(blocked.some(b => b.startsWith('Frightened')), 'for the fear, not the wall');
+    clearWall([[0, 4], [1, 4], [2, 4]]);
+    getStateEngine(SLUG).unregisterBySource(idOf('Aria'), 'Cause Fear');
+    await resetSlots(); f.teardown();
+  });
 });

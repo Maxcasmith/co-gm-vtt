@@ -38,8 +38,8 @@ interface Props {
 // just adds a row here and sets its hook's `action` to match, no new plumbing.
 const ACTION_UNLOCKS = {
   'dash-bonus': { label: 'Dash (Bonus)', cost: 'bonusAction' as const, grantFt: (speed: number) => speed },
-  'jump':       { label: 'Jump',         cost: 'movement10'  as const, grantFt: () => 30, oncePerTurn: true }, // "Once on each of its turns"
-} satisfies Record<string, { label: string; cost: 'bonusAction' | 'movement10'; grantFt: (speed: number) => number; oncePerTurn?: boolean }>;
+  'jump':       { label: 'Jump',         cost: 'movement10'  as const, serverOwned: true }, // "Once on each of its turns" — the server counts it and grants the 30 ft (combat:unlock:use)
+} satisfies Record<string, { label: string; cost: 'bonusAction' | 'movement10'; grantFt?: (speed: number) => number; serverOwned?: true }>;
 
 const PIPS = [
   { key: 'action',      title: 'Action'       },
@@ -81,8 +81,6 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const targetingRef = useRef<TargetingStartPayload | null>(null);
   const [activeEffects, setActiveEffects] = useState<string[]>([]);
   const [isMyTurn, setIsMyTurn] = useState(false);
-  // Unlocked actions already used this turn (Jump is once per turn) — cleared when your turn starts.
-  const [unlocksUsed, setUnlocksUsed] = useState<string[]>([]);
   // Selected item name for a "pick a name" ability (Tinker's Magic) — keyed by ability key.
   const [chosenItems, setChosenItems] = useState<Record<string, string>>({});
   // Params modal for a "spend up to what's left" ability (Lay on Hands) — open when set.
@@ -153,7 +151,6 @@ export default function CombatDock({ character, combatActive, movementRemaining,
       setResources(ALL_AVAILABLE);
       saveResources(character.id, ALL_AVAILABLE);
       setActiveEffects([]);
-      setUnlocksUsed([]);
     }
   }), [character.name, character.id]);
 
@@ -268,6 +265,13 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     if (actionsDisabled || !resources.action) return;
     dispatch('vtt:sheet:closed', {});
     dispatch('vtt:targeting:start', { kind: 'weapon', weapon: unarmedStrikeFor(character), actionType: 'action', unarmedMode });
+  }
+
+  // Study: pick a creature to examine for what an illusion hides (Disguise Self). Shares the 'ability' targeting shape; Canvas routes the click.
+  function handleStudy() {
+    if (actionsDisabled || !resources.action) return;
+    dispatch('vtt:sheet:closed', {});
+    dispatch('vtt:targeting:start', { kind: 'ability', abilityKey: 'study', label: 'Study', casterId: character.id, actionCost: 'action' });
   }
 
   function handleOffhandClick(weapon: Weapon) {
@@ -397,9 +401,12 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     dispatch('vtt:condition:escape:attempt', { targetId: character.id, name: 'Restrained' });
   }
 
+  // An unlocked action the server owns (Jump) is spent once per turn, marked 'Used <kind>' in the turn's active effects.
+  const unlockUsed = (kind: keyof typeof ACTION_UNLOCKS) => 'serverOwned' in ACTION_UNLOCKS[kind] && activeEffects.includes(`Used ${kind}`);
+
   function handleActionUnlock(kind: keyof typeof ACTION_UNLOCKS) {
     const unlock = ACTION_UNLOCKS[kind];
-    if (actionsDisabled || (('oncePerTurn' in unlock) && unlocksUsed.includes(kind))) return;
+    if (actionsDisabled || unlockUsed(kind)) return;
     if (unlock.cost === 'bonusAction') {
       if (!resources.bonusAction) return;
       spendResource('bonusAction');
@@ -407,8 +414,8 @@ export default function CombatDock({ character, combatActive, movementRemaining,
       if (movementRemaining < 10) return;
       dispatch('vtt:movement:used', { ft: 10 });
     }
-    dispatch('vtt:movement:gained', { ft: unlock.grantFt(baseSpeed) });
-    setUnlocksUsed(prev => [...prev, kind]);
+    if ('serverOwned' in unlock) dispatch('vtt:combat:unlock:use', { actorId: character.id, action: kind });
+    else dispatch('vtt:movement:gained', { ft: unlock.grantFt(baseSpeed) });
   }
 
   function handleElevationChange(deltaFt: number) {
@@ -621,6 +628,15 @@ export default function CombatDock({ character, combatActive, movementRemaining,
           <Button
             variant="ghost"
             data-action-cost="action"
+            className={btnClass(!actionUsable, targeting?.kind === 'ability' && targeting.abilityKey === 'study')}
+            title="Study — an Investigation check on a creature within 60 ft, to see through an illusion on it"
+            onClick={handleStudy}
+          >
+            <ItemIcon className="combat-dock-weapon-icon" name="Study" alt="Study" />
+          </Button>
+          <Button
+            variant="ghost"
+            data-action-cost="action"
             className={btnClass(!actionUsable, targetingWeapon?.unarmedMode === 'grapple')}
             title={'Grapple — an Unarmed Strike; the target makes a Strength or Dexterity save or is Grappled' + (hasFreeHand(character) ? '' : ' (needs a free hand)')}
             onClick={() => handleUnarmedMode('grapple')}
@@ -664,7 +680,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
           )}
           {activeBuffs.filter((kind): kind is keyof typeof ACTION_UNLOCKS => kind in ACTION_UNLOCKS).map(kind => {
             const unlock = ACTION_UNLOCKS[kind];
-            const disabled = actionsDisabled || ('oncePerTurn' in unlock && unlocksUsed.includes(kind)) || (unlock.cost === 'bonusAction' ? !resources.bonusAction : movementRemaining < 10);
+            const disabled = actionsDisabled || unlockUsed(kind) || (unlock.cost === 'bonusAction' ? !resources.bonusAction : movementRemaining < 10);
             return (
               <Button
                 key={kind}

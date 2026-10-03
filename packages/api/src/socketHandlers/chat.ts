@@ -49,8 +49,8 @@ export function registerChatHandlers(ctx: JoinContext): void {
         const spell = findSpell(ritual[1]!);
         if (!spell) return refuse(`There is no spell called "${ritual[1]!.trim()}"`);
         const at = positionsOf(campaignId, player)[player];
-        // Nothing here picks a target or a point, so a ritual works only on yourself, a conjured thing or the spot you stand on.
-        if (!castsOnSelf(spell) && !spell.combat?.placesTrap) return refuse(`${spell.name} needs a target: cast it from your spell sheet with a slot`);
+        // Nothing here picks a target or a point, so a ritual works only on yourself, a conjured thing, the spot you stand on or a rite the table narrates (Ceremony).
+        if (!castsOnSelf(spell) && !spell.combat?.placesTrap && !spell.combat?.journalOnly) return refuse(`${spell.name} needs a target: cast it from your spell sheet with a slot`);
         await resolvePlayerSpellCast(campaignId, {
           casterId: charId, casterName: player, spell, slotLevel: spell.level, ritual: true,
           targetIds: castsOnSelf(spell) ? [charId] : [], ...(at ? { originGx: at.gx, originGy: at.gy } : {}),

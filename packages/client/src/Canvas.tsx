@@ -363,6 +363,7 @@ export default function Canvas({ player, characterId, character, connected, show
           slotLevel: targetingNow.slotLevel ?? spell.level, targetIds: [],
           chosenDamageType: targetingNow.chosenDamageType,
           originGx: ring.gx, originGy: ring.gy,
+          ...(targetingNow.ritual ? { ritual: true } : {}),
         });
       }
       e.preventDefault();
@@ -498,6 +499,23 @@ export default function Canvas({ player, characterId, character, connected, show
           return true;
         }
 
+        // Study (an 'ability' targeting with the key 'study', so it shares the dock pip and the 60 ft ring): examine the creature
+        // clicked — the server spends the Action and rolls Investigation against whatever it is hiding (Disguise Self).
+        if (targetingNow.kind === 'ability' && targetingNow.abilityKey === 'study' && playerPos) {
+          const picked = [
+            ...encounter!.filter(en => !deadCreatureIds?.has(en.id) && !invisible[en.id]).map(en => ({ id: en.id, key: en.id })),
+            ...connected.filter(name => name !== player && !invisible[name]).map(name => ({ id: name, key: name })),
+          ].find(t => {
+            const at = tokenPositions[t.key];
+            return !!at && Math.max(Math.abs(at.gx - playerPos.gx), Math.abs(at.gy - playerPos.gy)) <= 12
+              && Math.hypot(mx - (at.gx * hdCellSz + hdCellSz / 2), my - (at.gy * hdCellSz + hdCellSz / 2)) <= TOKEN_R;
+          });
+          if (picked) dispatch('vtt:combat:illusion:investigate', { targetId: picked.id, investigatorId: targetingNow.casterId });
+          dispatch('vtt:targeting:cancel', {});
+          e.preventDefault();
+          return;
+        }
+
         if (playerPos) {
           // Bardic Inspiration is currently the only ability targeting, at 60ft per the 2024 PHB —
           // hardcoded rather than a lookup table until a second ranged ability shows up.
@@ -507,8 +525,9 @@ export default function Canvas({ player, characterId, character, connected, show
           const extendedRange = targetingNow.kind === 'weapon' ? targetingNow.weapon.extendedRange : undefined;
           const maxRangeCells = extendedRange ? Math.floor(extendedRange / 5) : Math.floor(range / 5);
           // Abilities (Bardic Inspiration) target allies only — skip the enemy loop entirely.
+          // An invisible creature isn't drawn, so it can't be clicked as a single target (an area spell still catches it, see the area branch).
           if (targetingNow.kind !== 'ability') for (const enemy of encounter!) {
-            if (deadCreatureIds?.has(enemy.id)) continue;
+            if (deadCreatureIds?.has(enemy.id) || invisible[enemy.id]) continue;
             const epos = tokenPositions[enemy.id];
             if (!epos) continue;
             if (Math.max(Math.abs(epos.gx - playerPos.gx), Math.abs(epos.gy - playerPos.gy)) > maxRangeCells) continue;
@@ -552,6 +571,7 @@ export default function Canvas({ player, characterId, character, connected, show
           if (targetingNow.kind === 'ability' || (targetingNow.kind === 'spell' && targetingNow.spell.combat?.resolution !== 'attack')) {
             for (const name of connected) {
               if (name === player && targetingNow.kind === 'ability' && !targetingNow.includeSelf) continue;
+              if (name !== player && invisible[name]) continue;
               const ppos = tokenPositions[name];
               if (!ppos) continue;
               if (Math.max(Math.abs(ppos.gx - playerPos.gx), Math.abs(ppos.gy - playerPos.gy)) > maxRangeCells) continue;
@@ -673,6 +693,7 @@ export default function Canvas({ player, characterId, character, connected, show
           const maxRangeCells = Math.floor(60 / 5);
           for (const name of connected) {
             if (name === player && !targetingNow.includeSelf) continue;
+            if (name !== player && invisible[name]) continue;
             const apos = tokenPositions[name];
             if (!apos || Math.max(Math.abs(apos.gx - playerPos.gx), Math.abs(apos.gy - playerPos.gy)) > maxRangeCells) continue;
             const ax = apos.gx * mmCellSz + mmCellSz / 2;
@@ -695,7 +716,7 @@ export default function Canvas({ player, characterId, character, connected, show
         const extendedRange = targetingNow.kind === 'weapon' ? targetingNow.weapon.extendedRange : undefined;
         const maxRangeCells = extendedRange ? Math.floor(extendedRange / 5) : Math.floor(range / 5);
         for (const enemy of encounter ?? []) {
-          if (deadCreatureIds?.has(enemy.id)) continue;
+          if (deadCreatureIds?.has(enemy.id) || invisible[enemy.id]) continue;
           const epos = tokenPositions[enemy.id];
           if (!epos || Math.max(Math.abs(epos.gx - playerPos.gx), Math.abs(epos.gy - playerPos.gy)) > maxRangeCells) continue;
           const ex = epos.gx * mmCellSz + mmCellSz / 2;
@@ -746,7 +767,7 @@ export default function Canvas({ player, characterId, character, connected, show
     for (const name of connected) {
       const p = tokenPositions[name];
       if (!p) continue;
-      if (name !== player && !isCellVisible(p.gx, p.gy)) continue;
+      if (name !== player && (!isCellVisible(p.gx, p.gy) || invisible[name])) continue;
       const tx = p.gx * grabCellSz + grabCellSz / 2;
       const ty = p.gy * grabCellSz + grabCellSz / 2;
       if (Math.hypot(mx - tx, my - ty) <= TOKEN_R) { hovered = name; break; }
@@ -756,7 +777,7 @@ export default function Canvas({ player, characterId, character, connected, show
       const liveFirst = [...(encounter ?? [])].sort((a, b) => Number(!!deadCreatureIds?.has(a.id)) - Number(!!deadCreatureIds?.has(b.id)));
       for (const enemy of liveFirst) {
         const p = tokenPositions[enemy.id];
-        if (!p || !isCellVisible(p.gx, p.gy)) continue;
+        if (!p || !isCellVisible(p.gx, p.gy) || invisible[enemy.id]) continue;
         const tx = p.gx * grabCellSz + grabCellSz / 2;
         const ty = p.gy * grabCellSz + grabCellSz / 2;
         if (Math.hypot(mx - tx, my - ty) <= TOKEN_R) { hovered = enemy.id; break; }

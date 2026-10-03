@@ -240,7 +240,7 @@ export const spent = (p: Participant) => !p.hasResource('reaction');
 export const loose = (id: string, name: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({ id, type: 'object', name, x, y, discovered: true, width: 1, height: 1, ...extra }) as never;
 export const entityOf = (id: string) => dungeon.entities.find(e => e.id === id);
 
-export const studied: { tags: { tagName: string; succeeded: boolean }[] }[] = [];
+export const studied: { targetId: string; tags: { tagName: string; succeeded: boolean }[] }[] = [];
 export const studyIt = (targetId: string, roll: number) => withDice(roll, async () => { aria.emit('combat:illusion:investigate', { targetId, investigatorId: idOf('Aria') }); await sleep(1000); });
 
 export const creatureHit = (f: ReturnType<typeof fight>, id: string, mode?: string) => withDice(0.5, async () => {
@@ -251,6 +251,8 @@ export const creatureHit = (f: ReturnType<typeof fight>, id: string, mode?: stri
 });
 
 export const told: string[] = [];
+/** Why the server refused a cast or attack (`combat:attack:blocked`). */
+export const blocked: string[] = [];
 export const hasHookOf = (id: string, kind: string) => getStateEngine(SLUG).hasHookOwnedBy(id, kind);
 
 /** Starts this file's own server, campaign and socket. Each spell test file calls it once, with its own slug. */
@@ -295,4 +297,5 @@ function registerCollectors(): void {
   aria.on('movement:granted', ({ ft }: { ft: number }) => granted.push(ft));
   aria.on('combat:illusion:investigate:result', (r: (typeof studied)[number]) => studied.push(r));
   aria.on('chat:message', (m: { text?: string }) => { if (m.text) told.push(m.text); });
+  aria.on('combat:attack:blocked', ({ reason }: { reason: string }) => blocked.push(reason));
 }

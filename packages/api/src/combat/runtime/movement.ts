@@ -21,6 +21,7 @@ import { restrictionsOf } from '../conditions/restrictions.ts';
 import { checkTrapAt } from './traps.ts';
 import { tetherBlocks } from './tether.ts';
 import { fearBlocks } from './fear.ts';
+import { canSeeSubject } from './invisibility.ts';
 import { postChat } from '../../partyGroups.ts';
 import { offerFallReactions } from './fallReaction.ts';
 
@@ -208,7 +209,7 @@ export async function checkMovementTriggers(
  * a second reach zone mid-move without ending outside it won't either. Real path-stepping would
  * need the client to send intermediate cells (it only ever sends the final destination); upgrade
  * if "walk past two attackers in one drag" turns out to matter more than "walk straight away
- * from one." Doesn't check obscurement (Fog Cloud) or a Blinded reactor / Invisible mover.
+ * from one." Doesn't check obscurement (Fog Cloud); a Blinded reactor or an Invisible mover it can't see provokes nothing.
  */
 async function checkOpportunityAttacks(
   cid: string, mover: Participant, fromGx: number, fromGy: number, toGx: number, toGy: number,
@@ -241,6 +242,7 @@ async function checkOpportunityAttacks(
     const stillInReach = cellDistFt(reactorPos.gx, reactorPos.gy, toGx, toGy) <= reach;
     if (!wasInReach || stillInReach) continue;
     if (dungeon && !hasLineOfSight(dungeon.cells, reactorPos.gx, reactorPos.gy, fromGx, fromGy, sightBlocked)) continue;
+    if (!canSeeSubject(cid, reactor.id, mover.id)) continue; // "a creature that you can see": an Invisible mover, or a Blinded reactor
 
     if (reactor.isPlayer) {
       const picked = await offerReaction(cid, reactor.id, [{

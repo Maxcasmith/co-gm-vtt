@@ -101,13 +101,13 @@ describe('Level 1 abjuration', () => {
 
   check('Snare: a Small to Large creature that fails the save is Restrained with an end-of-turn Dex save; Huge ones never set it off', async () => {
     const f = fight({ z1: { gx: 9, gy: 5 }, z2: { gx: 9, gy: 6 } }, false, { z2: 'Huge' });
-    await cast('Snare', [], { originGx: 5, originGy: 5 });
+    await cast('Snare', [], { originGx: 3, originGy: 5 });
     const trap = () => dungeon.entities.find(e => e.type === 'trap' && e.name === 'Snare');
     assert.ok(trap(), 'placed');
     assert.ok((await getCharacter(SLUG, idOf('Aria')))!.inventory!.find(i => i.name === 'Rope')!.quantity === 4, 'the rope is consumed');
-    await withDice(0, () => checkTrapAt(SLUG, 5, 5, 'z2', 'z2', false));
+    await withDice(0, () => checkTrapAt(SLUG, 3, 5, 'z2', 'z2', false));
     assert.ok(trap(), 'a Huge creature does not spring it');
-    await withDice(0, () => checkTrapAt(SLUG, 5, 5, 'z1', 'z1', false));
+    await withDice(0, () => checkTrapAt(SLUG, 3, 5, 'z1', 'z1', false));
     assert.ok(!trap(), 'a Large or smaller one does');
     assert.ok(f.z.z1!.creature!.conditions.some(c => c.name === 'Restrained'), 'restrained');
     await withDice(0, () => getStateEngine(SLUG).trigger('afterTurn', turnOf('z1') as never)); // end of its turn: a failed Dex save
@@ -120,8 +120,8 @@ describe('Level 1 abjuration', () => {
 
   check('Snare: an Intelligence (Arcana) check against the spell save DC frees the creature', async () => {
     const f = fight({ z1: { gx: 9, gy: 5 } });
-    await cast('Snare', [], { originGx: 5, originGy: 5 });
-    await withDice(0, () => checkTrapAt(SLUG, 5, 5, 'z1', 'z1', false));
+    await cast('Snare', [], { originGx: 3, originGy: 5 });
+    await withDice(0, () => checkTrapAt(SLUG, 3, 5, 'z1', 'z1', false));
     const hook = getStateEngine(SLUG).getHooksOwnedBy('z1', 'recurringDamage')[0] as unknown as { attemptEscape: (e: unknown) => Promise<{ succeeded: boolean } | null> };
     const failed = await withDice(0, () => hook.attemptEscape(getStateEngine(SLUG)));
     assert.strictEqual(failed?.succeeded, false);

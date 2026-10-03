@@ -84,6 +84,17 @@ describe('Level 1 illusion', () => {
   });
 
 
+  check('Disguise Self: a party member is studied by the name on their token, and the disguise on them is found', async () => {
+    const f = fight({ z1: { gx: 8, gy: 5 } }, true); startRound(f);
+    getStateEngine(SLUG).register(new IllusionTagHook({ ownerId: idOf('Bex'), source: 'Disguise Self', kind: 'illusionTag', tagName: 'Disguised', dc: 12 }));
+    studied.length = 0;
+    await studyIt('Bex', 0.999);
+    assert.deepStrictEqual(studied.at(-1)?.tags.map(t => t.succeeded), [true], 'the tag on Bex, found from the name');
+    assert.strictEqual(studied.at(-1)?.targetId, idOf('Bex'), 'reported against their id');
+    f.teardown();
+  });
+
+
   check('Disguise Self: tags the caster (no concentration); a Study action spends the Action whether or not there is a disguise, and a good Investigation roll reveals it', async () => {
     const f = fight({ z1: { gx: 5, gy: 5 }, z2: { gx: 6, gy: 5 } }); startRound(f);
     await castAt('Disguise Self', [idOf('Aria')], 1);
@@ -103,6 +114,9 @@ describe('Level 1 illusion', () => {
     await studyIt('z2', 0.999);
     assert.strictEqual(f.aria.actionsRemaining, 0, 'studying someone with no disguise costs the Action too — a free refusal would give it away');
     assert.strictEqual(studied.length, 0, 'and tells you nothing');
+    f.aria.refillResources(); studied.length = 0;
+    await studyIt('Aria', 0.999);
+    assert.strictEqual(f.aria.actionsRemaining, 1, 'nor yourself by name, which is how the map names a player token');
     f.aria.refillResources();
     await studyIt(idOf('Aria'), 0.999);
     assert.strictEqual(f.aria.actionsRemaining, 1, 'you do not Study yourself');
