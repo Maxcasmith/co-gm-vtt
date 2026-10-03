@@ -42,7 +42,6 @@ export function SpellsTab({
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Spell | null>(null);
   const [choices, setChoices] = useState<SpellChoices>({});
-  const [customCommand, setCustomCommand] = useState("");
   // Find Familiar asks for a name/description (FindFamiliarModal) before it casts.
   const [familiarSpell, setFamiliarSpell] = useState<Spell | null>(null);
 
@@ -76,12 +75,11 @@ export function SpellsTab({
       setFamiliarSpell(spell);
       return;
     }
-    castSpell(castCtx, spell, { ...choices, command: customCommand.trim() || choices.command });
+    castSpell(castCtx, spell, choices);
   }
 
   useEffect(() => {
     setChoices(selected ? defaultSpellChoices(character, selected) : {});
-    setCustomCommand("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.name]);
 
@@ -196,9 +194,7 @@ export function SpellsTab({
             character={character}
             spell={selected}
             choices={choices}
-            customCommand={customCommand}
             onChange={setChoices}
-            onCustomCommandChange={setCustomCommand}
           />
           {(() => {
             const cost = spellActionCost(selected);

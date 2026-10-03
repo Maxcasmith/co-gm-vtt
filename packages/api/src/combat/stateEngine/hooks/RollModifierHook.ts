@@ -71,3 +71,8 @@ export function rollAndConsumeRollMods(engine: StateEngine, hooks: RollModifierH
     return line;
   });
 }
+
+/** Every die an attack roll by `ownerId` adds or subtracts (Bless, Bane, Bardic Inspiration) — one call for every attacker: a player's weapon or spell attack, a creature's attack, an Opportunity Attack. */
+export function attackRollMods(engine: StateEngine, ownerId: string): RollModifier[] {
+  return rollAndConsumeRollMods(engine, engine.getHooksOwnedBy(ownerId, 'rollModifier') as RollModifierHook[]);
+}

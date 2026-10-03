@@ -4,6 +4,7 @@ import { getCharacter } from '../../storage.ts';
 import { fightOf, toFight, getStateEngine, STAT_FULL, BG_SKILLS } from '../../state.ts';
 import { rollD20, withModifiers, keptDie, exhaustionLine } from '../dice.ts';
 import { conditionModeSources } from '../conditions/rollModeFor.ts';
+import { hookSaveModeSources, hookCheckModeSources } from '../stateEngine/attackModeSources.ts';
 import { rollAndConsumeRollMods, type RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
 import type { StateEngine } from '../stateEngine/StateEngine.ts';
 import type { IllusionTagHook } from '../stateEngine/hooks/IllusionTagHook.ts';
@@ -56,7 +57,7 @@ export function checkModifiers(engine: StateEngine, ownerId: string, stats: Char
 export function rollSave(engine: StateEngine, ownerId: string, stats: CharacterStats, holder: { conditions?: ActiveCondition[] | undefined }, char: Character | undefined, ability: AbilityKey, extraSources: Parameters<typeof rollD20>[0] = [], againstConditions: readonly string[] = [], extraModifiers: RollModifier[] = []): RollBreakdown {
   const speciesTrait = char && speciesSaveAdvantage(char, ability, againstConditions);
   const eldritchMind = ability === 'con' && againstConditions.includes('Concentrating') && char?.invocations?.includes('Eldritch Mind');
-  return withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }], char), [...saveModifiers(engine, ownerId, stats, char, ability), ...extraModifiers]);
+  return withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...hookSaveModeSources(engine, ownerId), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }], char), [...saveModifiers(engine, ownerId, stats, char, ability), ...extraModifiers]);
 }
 
 /** Every condition a save-gated effect/hook set would apply — what that save is "against". */
@@ -69,7 +70,7 @@ export function effectConditions(effects: EffectSpec[] | undefined, hooks?: Hook
 
 /** Rolls a d20 ability/skill check for a known roller — the exploration roll:check and rollSkillCheck share it. */
 export function rollCheck(engine: StateEngine, ownerId: string, stats: CharacterStats, holder: { conditions?: ActiveCondition[] | undefined }, char: Character | undefined, ability: AbilityKey, skill?: string, extraSources: Parameters<typeof rollD20>[0] = []): RollBreakdown {
-  return withModifiers(rollD20([...conditionModeSources(holder, 'check', ability), ...extraSources], char), checkModifiers(engine, ownerId, stats, char, ability, skill));
+  return withModifiers(rollD20([...conditionModeSources(holder, 'check', ability), ...hookCheckModeSources(engine, ownerId, ability), ...extraSources], char), checkModifiers(engine, ownerId, stats, char, ability, skill));
 }
 
 /**
@@ -80,6 +81,7 @@ export function rollCheck(engine: StateEngine, ownerId: string, stats: Character
  */
 export async function rollSavingThrow(
   cid: string, targetId: string, ability: AbilityKey, dc: number, againstConditions: readonly string[] = [],
+  extraSources: Parameters<typeof rollD20>[0] = [],
 ): Promise<{ saved: boolean; roll: number; bonus: number; total: number; breakdown: RollBreakdown | undefined }> {
   const participant = fightOf(cid, targetId)?.findParticipant(targetId);
   const creature = participant?.creature;
@@ -87,7 +89,7 @@ export async function rollSavingThrow(
   const stats = creature?.stats ?? char?.stats;
   if (!stats) return { saved: true, roll: 0, bonus: 0, total: 0, breakdown: undefined };
 
-  const breakdown = rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, [], againstConditions);
+  const breakdown = rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, extraSources, againstConditions);
   const roll = keptDie(breakdown);
   return { saved: breakdown.total >= dc, roll, bonus: breakdown.total - roll, total: breakdown.total, breakdown };
 }

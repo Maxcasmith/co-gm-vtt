@@ -26,7 +26,8 @@ export interface Scaling {
 }
 
 export interface EffectSpec {
-  type: "damage" | "condition" | "push" | "pull" | "heal" | "tempHp";
+  /** 'reactionMove' (Dissonant Whispers): on a failed save the target spends its Reaction, if it has one, to move as far from the caster as its Speed allows. */
+  type: "damage" | "condition" | "push" | "pull" | "heal" | "tempHp" | "reactionMove";
   damageType?: string; // Fire, Acid, Force, ... — the default/fallback when damageTypeOptions is set
   /** Caster picks one at cast time (Chromatic Orb, Chaos Bolt) — damageType above is the default. */
   damageTypeOptions?: string[];
@@ -80,7 +81,7 @@ export interface EffectSpec {
  * 'dcModifier' is Innate Sorcery's +1 to the owner's own spell save DC — reuses `value` the same
  * way acModifier does, just added at each DC computation site (dcBonusFor) instead of an AC one.
  */
-export type HookType = "castMarker" | "healingBlock" | "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier";
+export type HookType = "castMarker" | "healingBlock" | "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier" | "forcedTurn" | "tether" | "abilityCheckMode";
 
 /**
  * A hook declared by a spell, instantiated into a live Hook class by the engine's factory
@@ -182,6 +183,32 @@ export interface HookSpec {
   oncePerTurn?: boolean;
   /** illuminationSource only — radius (ft) of light this owner sheds while the hook is registered (Light's 20, Dancing Lights'/Starry Wisp's 10). Written into the dungeon's per-token `lightSources` next to equipped torches — see recomputeLightSources in combat/runtime/environment.ts. */
   illuminationRadiusFt?: number;
+  /** recurringDamage only — ends it the moment an ally of the caster (not the caster) damages the owner (Compelled Duel; with endsIfCasterDamages, Animal Friendship and Charm Person's "you or your allies"). */
+  endsIfAllyDamages?: boolean;
+  /** recurringDamage + saveToEnd only — on its own first failed save the hook does not end: its conditions become these instead and it stops saving (Sleep: Incapacitated until the end of its next turn, then Unconscious for the duration). */
+  escalatesTo?: Condition[];
+  /** recurringDamage only — each time the owner takes damage it rolls the hook's save again, with Advantage if set, and a success ends the effect (Tasha's Hideous Laughter). */
+  resavesOnDamage?: { advantage: boolean };
+  /** recurringDamage only — ends when someone within 5 ft spends an action to shake the owner (Sleep). */
+  endsIfShaken?: boolean;
+  /** forcedTurn only — on the owner's next turn it moves toward or away from the caster using its Speed (Command: Approach stops within 5 ft, Flee runs as far as it can), then the turn is over. */
+  forcedMove?: "towardCaster" | "awayFromCaster";
+  /** forcedTurn only — the owner drops whatever it is holding (Command: Drop). */
+  dropsHeld?: boolean;
+  /** forcedTurn only — a condition the owner gains at the start of that turn (Command: Grovel's Prone). */
+  forcedCondition?: Condition;
+  /** tether only — the owner can't willingly move to a space more than this many feet from the caster, and the effect ends if the caster ends a turn that far from it (Compelled Duel's 30 ft). */
+  tetherFt?: number;
+  /** tether only — ends when the caster makes an attack roll against, or casts a spell on an enemy of, anyone but the owner (Compelled Duel). */
+  endsOnCasterTargetsOthers?: boolean;
+  /** On an autoHit spell (a mark the caster holds): this hook belongs to the marked creature, not the caster (Hex's ability-check Disadvantage). */
+  onTarget?: boolean;
+  /** grantAdvantage + self + disadvantage only — the Disadvantage doesn't apply to attacks against the caster (Compelled Duel: "against creatures other than you"). */
+  exceptCaster?: boolean;
+  /** grantAdvantage + self only — the Advantage is for the owner's next attack roll, ability check OR saving throw, whichever comes first (Silvery Barbs). */
+  anyD20Test?: boolean;
+  /** abilityCheckMode only — Disadvantage (default) or, with `advantage`, Advantage on ability checks with the ability picked at cast time (Hex). The pick arrives as chosenAbility. */
+  advantage?: boolean;
   /**
    * Same meaning and shape as EffectSpec.appliesIf — gates the whole spec (hook AND any
    * conditionName it applies) to targets of a matching creature type, checked once against
@@ -341,10 +368,22 @@ export interface SpellCombatMeta {
    * is cast during exploration, only mid-combat.
    */
   obscuresArea?: { durationRounds: number };
-  /** Buttons offered at cast time for a "choose one of these named options" spell (Command's Approach/Drop/Flee/Grovel/Halt) — same idea as an EffectSpec's damageTypeOptions, just spell-wide instead of per-effect since Command's options aren't all damage. Picked value arrives as chosenCommand; a free-text one-word entry is always available alongside these too (see SpellsTab.tsx). */
+  /** Buttons offered at cast time for a "choose one of these named options" spell (Command's Halt/Approach/Drop/Flee/Grovel) — same idea as an EffectSpec's damageTypeOptions, just spell-wide instead of per-effect since Command's options aren't all damage. Picked value arrives as chosenCommand and must be one of these (the server refuses any other word); the first is the default. What each does is `commandEffects`. */
   commandOptions?: string[];
   /** Cast-time skill picker (Guidance's "choose a skill") — same shape as commandOptions/damageTypeOptions, just for a rollModifier hook's scopedToChosenSkill. Picked value arrives as chosenSkill and is threaded into SpellHookContext. */
   skillOptions?: string[];
+  /** How long the concentration lasts by the slot it was cast with, when that grows — the last tier reached wins; below the first the CSV duration stands (Hex). */
+  concentrationSecsBySlot?: { atLevel: number; secs: number }[];
+  /** Only creatures of these types are legal targets; any other target is refused before anything is spent ("Target a Beast", "One Humanoid"). Players count as Humanoids. */
+  targetsOnly?: CreatureType[];
+  /** The save is made with Advantage against a caster who is already fighting the target — it is hostile to the caster in a fight (Charm Person: "if you or your allies are fighting it"). */
+  advantageIfFighting?: boolean;
+  /** Targets that automatically succeed on the save: by species ("creatures that don't sleep, such as elves") or creature type ("Immunity to the Exhaustion condition" — creatures carry no condition-immunity list, so a type stands in) (Sleep). */
+  autoSavesIf?: { species?: string[]; creatureTypes?: CreatureType[] };
+  /** Cast-time ability picker (Hex's "choose one ability"): the labels offered. The pick arrives as chosenAbility and is threaded into SpellHookContext. */
+  abilityOptions?: AbilityKey[];
+  /** What each commandOptions word does, by label: the hooks that land on the target that fails the save (Command). */
+  commandEffects?: Record<string, { hooks: HookSpec[] }>;
   /** Only creatures of these types can be affected; anything else automatically succeeds on the save (Friends: Humanoids). */
   affectsOnly?: CreatureType[];
   /** A target hostile to the caster in a fight automatically succeeds on the save (Friends: "if you're fighting it"). */
@@ -442,6 +481,19 @@ export function concentrationSecs(spell: Spell): number | undefined {
   return m ? Number(m[1]) * DURATION_UNIT_SECS[m[2]!]! : undefined;
 }
 
+/** concentrationSecs, stretched by the slot the spell was cast with when it says so (Hex: up to 1 hour, 4 hours from a 2nd-level slot, 8 from 3rd-4th, 24 from 5th). */
+export function concentrationSecsAt(spell: Spell, slotLevel: number): number | undefined {
+  const reached = spell.combat?.concentrationSecsBySlot?.filter(t => slotLevel >= t.atLevel).at(-1);
+  return reached?.secs ?? concentrationSecs(spell);
+}
+
+/** The reason a chosen target isn't legal for a spell that names the creature types it works on ("Target a Beast"), or undefined when all are. Players count as Humanoids. */
+export function targetTypeBlocker(spell: Pick<Spell, "combat">, targets: { name: string; type: CreatureType }[]): string | undefined {
+  const only = spell.combat?.targetsOnly;
+  const bad = only?.length ? targets.find(t => !only.includes(t.type)) : undefined;
+  return bad ? `${bad.name} isn't a ${only!.join(" or ")}` : undefined;
+}
+
 /**
  * How far a spell reaches, in feet: its engine override if it has one (stepped up with the caster's level
  * when it has `rangeFtByLevel` — Spare the Dying's 15/30/60/120), else the CSV `range` text. Every
@@ -483,7 +535,7 @@ export function resolveSpellDamageDice(
   if (!scaling) return undefined;
   if (scaling.mode === "ability-mod") {
     const mod = casterAbilityMod ?? 0;
-    return `${scaling.base}${mod >= 0 ? "+" : ""}${mod}`;
+    return `0d1${mod >= 0 ? "+" : ""}${mod}`; // no dice, just the modifier — "1d1+N" would be N+1
   }
   const level = scaling.mode === "cantrip" || scaling.mode === "cantrip-plus-ability-mod" ? casterLevel : slotLevel;
   let value = scaling.base;
@@ -500,15 +552,16 @@ export function resolveSpellDamageDice(
 
 /**
  * How an AI-controlled party member can cast a spell, or undefined when it can't yet. A spell needs a click
- * shape the AI has no way to give: a placed template (area, trap, illusion, mode pick), a trigger (reaction),
+ * shape the AI has no way to give: a placed trap or illusion, a mode pick, a trigger (reaction),
  * a weapon swing to ride (bundled smite), a companion or object. Everything else is one attack roll, one
- * target, or the caster themself.
+ * target, the caster themself, or a template the AI places over its target.
  */
-export function aiCastRoute(spell: Pick<Spell, "range" | "combat">): "attack" | "target" | "self" | undefined {
+export function aiCastRoute(spell: Pick<Spell, "range" | "combat">): "attack" | "target" | "self" | "area" | undefined {
   const c = spell.combat;
-  if (!c || c.reactionTrigger || c.area || c.placesTrap || c.placesIllusion || c.journalOnly || c.modeOptions?.length || c.grantsCompanion || c.followingObject || c.narrative) return undefined;
+  if (!c || c.reactionTrigger || c.placesTrap || c.placesIllusion || c.journalOnly || c.modeOptions?.length || c.grantsCompanion || c.followingObject || c.narrative) return undefined;
   if (c.resolution === "attack") return "attack";
-  if (spellRangeFeet(spell) === 0) return !c.save && c.onHit?.some(e => e.type === 'damage') ? undefined : "self";
+  if (c.area) return "area";
+  if (spellRangeFeet(spell) === 0) return !c.save && c.onHit?.some(e => e.type === "damage") ? undefined : "self";
   return "target";
 }
 

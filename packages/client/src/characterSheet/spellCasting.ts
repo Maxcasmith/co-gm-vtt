@@ -1,4 +1,4 @@
-import type { ActionResource, Character, Spell, StoredFamiliar } from "shared";
+import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
 import { heldWeaponBlocker, isWeapon, actionCostFromCastingTime, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft } from "shared";
 import { dispatch } from "../events.ts";
 
@@ -16,6 +16,7 @@ export interface SpellChoices {
   damageType?: string | undefined;
   command?: string | undefined;
   skill?: string | undefined;
+  ability?: AbilityKey | undefined;
   mode?: string | undefined;
   /** Find Familiar only — the FindFamiliarModal's pick. */
   familiar?: StoredFamiliar | undefined;
@@ -37,6 +38,10 @@ export function skillOptionsFor(spell: Spell): string[] | undefined {
   return spell.combat?.skillOptions;
 }
 
+export function abilityOptionsFor(spell: Spell): AbilityKey[] | undefined {
+  return spell.combat?.abilityOptions;
+}
+
 export function modeOptionsFor(spell: Spell): string[] | undefined {
   return spell.combat?.modeOptions;
 }
@@ -48,7 +53,7 @@ export function upcastOptionsFor(character: Character, spell: Spell): number[] {
 }
 
 export function hasSpellChoices(character: Character, spell: Spell): boolean {
-  return !!(damageTypeOptionsFor(spell) || commandOptionsFor(spell) || skillOptionsFor(spell) || modeOptionsFor(spell)) || upcastOptionsFor(character, spell).length > 1;
+  return !!(damageTypeOptionsFor(spell) || commandOptionsFor(spell) || skillOptionsFor(spell) || abilityOptionsFor(spell) || modeOptionsFor(spell)) || upcastOptionsFor(character, spell).length > 1;
 }
 
 export function defaultSpellChoices(character: Character, spell: Spell): SpellChoices {
@@ -57,6 +62,7 @@ export function defaultSpellChoices(character: Character, spell: Spell): SpellCh
     damageType: damageTypes ? (damageTypes.includes("Thunder") ? "Thunder" : damageTypes[0]) : undefined,
     command: commandOptionsFor(spell)?.[0],
     skill: skillOptionsFor(spell)?.[0],
+    ability: abilityOptionsFor(spell)?.[0],
     mode: modeOptionsFor(spell)?.[0],
     slotLevel: upcastOptionsFor(character, spell)[0],
   };
@@ -197,6 +203,7 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
     chosenDamageType: damageTypeOptionsFor(spell) ? choices.damageType : undefined,
     chosenCommand: commandOptionsFor(spell) ? choices.command : undefined,
     chosenSkill: skillOptionsFor(spell) ? choices.skill : undefined,
+    chosenAbility: abilityOptionsFor(spell) ? choices.ability : undefined,
     chosenMode: modeOptionsFor(spell) ? choices.mode : undefined,
     casterLevel: character.level,
   });

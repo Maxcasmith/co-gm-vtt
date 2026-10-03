@@ -69,3 +69,34 @@ export function inArea(
   }
 }
 
+/**
+ * Where an AoE template currently sits: self-origin follows the caster and points at the
+ * mouse (cone/line/cube rotation); point-origin follows the mouse, clamped to spell range.
+ * A spell counts as self-origin whenever its range is Self, regardless of the area's own
+ * `origin` tag — compendium data mistags several directional spells (e.g. Burning Hands)
+ * as 'point', which would otherwise collapse the direction vector to zero and fill the
+ * entire padded box.
+ */
+export function resolveAoeOrigin(
+  area: SpellArea,
+  playerPos: { gx: number; gy: number },
+  mouse: { gx: number; gy: number } | null,
+  rangeFeet: number,
+): { originGx: number; originGy: number; dirGx: number; dirGy: number; isSelf: boolean } {
+  const isSelf = area.origin === "self" || rangeFeet <= 0;
+  if (isSelf) {
+    const originGx = playerPos.gx + 0.5;
+    const originGy = playerPos.gy + 0.5;
+    const m = mouse ?? { gx: playerPos.gx + 1, gy: playerPos.gy };
+    return { originGx, originGy, dirGx: m.gx, dirGy: m.gy, isSelf: true };
+  }
+  const rangeCells = ft2cells(rangeFeet);
+  const m = mouse ?? { gx: playerPos.gx, gy: playerPos.gy };
+  const dx = m.gx - playerPos.gx;
+  const dy = m.gy - playerPos.gy;
+  const dist = Math.hypot(dx, dy);
+  const clamped = Number.isFinite(rangeCells) && dist > rangeCells && dist > 0
+    ? { gx: playerPos.gx + (dx / dist) * rangeCells, gy: playerPos.gy + (dy / dist) * rangeCells }
+    : m;
+  return { originGx: clamped.gx, originGy: clamped.gy, dirGx: clamped.gx, dirGy: clamped.gy, isSelf: false };
+}

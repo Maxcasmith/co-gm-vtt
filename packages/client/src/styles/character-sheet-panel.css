@@ -659,17 +659,6 @@ button.spells-learned-name {
   border: 1px solid var(--dmg-color);
 }
 
-.sheet-command-custom-input {
-  font-family: 'Crimson Pro', Georgia, serif;
-  font-size: 11px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  border: 1px dashed var(--accent, #a78bfa);
-  width: 110px;
-}
-
 .sheet-damage-type-btn--active {
   background: var(--dmg-color);
   color: var(--bg);

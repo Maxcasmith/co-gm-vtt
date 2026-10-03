@@ -149,6 +149,12 @@ block keeps the diff small) and run `json.loads` on the result.
   stale (e.g. a size field and a light-radius system had since been added). Re-check against the code.
 - **A follow-up swing needs `f.aria.refillResources()`** — a cast spends the Action, and a swing refused for no Action leaves `swings.at(-1)` pointing at the *previous* test's result (a false 'normal' roll, not a failure to swing). Assert `swings.length` grew.
 - **Padded slot counts:** `spellSlotsUsed` may be `[]`; compare through the `slotsUsed()` helper, not the raw array.
+- **Socket events arrive late.** A `combat:roll` / `chat:message` emitted by an engine call you `await` directly (a hook's end-of-turn save) reaches the test socket a moment later: `await sleep(300)` before asserting on what the socket heard. Engine state (HP, conditions, hooks) needs no wait.
+- **Kill a creature through `applyDamageToCreature`**, not `creature.currentHp = 0`: `isDead()` is the `Dead` effect, set only by taking damage.
+- **A creature's turn timer outlives its fight.** `advanceTurn`/`emitTurn` schedule `runEnemyAI` 800 ms later; after a test that advances turns, `sleep(1500)` after `teardown()` or the next fight's creature with the same id walks and attacks from a stale timer.
+- **Pin a *sequence* of dice with `withSeq([...])`** when a test needs a roll and then a different reroll (Silvery Barbs): each `Math.random()` takes the next value, 0.5 after that.
+- **The server trusts the client's list of creatures in an area.** In a test, send exactly the creatures the template would cover; an extra id is processed as if it were inside.
+- **Component materials:** the fixture needs the costed one too (Bless wants a Holy Symbol worth 5+ GP; an Arcane Focus doesn't stand in), or the cast is refused before anything happens and every assertion reads an unchanged world.
 - **Client behaviour can't be run here.** Say which UI changes are type-checked only.
 
 ## State of the work (2026-10-02)
@@ -157,7 +163,8 @@ block keeps the diff small) and run `json.loads` on the result.
   conjuration, enchantment, divination, illusion), with checks in `cantrips.integration.selfcheck.ts`.
 - **Level 1 evocation (16 spells) audited 2026-10-02**: checks in `cantrips.integration.selfcheck.ts` under "Level 1 evocation" (upcast asserted per spell); systems in the spells README §4.12.
 - **Level 1 abjuration (13 spells) audited 2026-10-02** — spells README §4.13.
-- Remaining level-1 schools: enchantment, conjuration, transmutation, divination, necromancy, illusion.
+- **Level 1 enchantment (12 spells) audited 2026-10-03** — spells README §4.14; checks under "Level 1 enchantment" in `cantrips.integration.selfcheck.ts`.
+- Remaining level-1 schools: conjuration, transmutation, divination, necromancy, illusion.
 - **Level 1 spells** had a review on 2026-09-27 (spells README §6 lists their gaps) but have *not*
   had this clause-by-clause trace; the Sleep bug was one the review missed. They are the natural next batch.
 - **Levels 2–9** need `SPELL_MATERIALS` entries and the component gates lifted from level 1 only

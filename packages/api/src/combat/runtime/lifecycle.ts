@@ -11,6 +11,7 @@ import { logError } from '../../logger.ts';
 import { campaignRoom, io, positionsOf, dungeonOf, dungeonsIn, fightDungeon, occupantsOf, campaignPlayers, pendingWeaponBonuses, connected, getStateEngine, COMBAT_CHAIN_RADIUS, fightsIn, fightOf, unregisterFight, toFight, toSockets, playerSocketIds, toDungeonOf } from '../../state.ts';
 import { rollInitiative, dexLine, calcMaxHp, exhaustionLine, dis } from '../dice.ts';
 import { ReactionOfferHook } from '../stateEngine/hooks/ReactionOfferHook.ts';
+import { RerollOfferHook } from '../stateEngine/hooks/RerollOfferHook.ts';
 import { RetaliationOfferHook } from '../stateEngine/hooks/RetaliationOfferHook.ts';
 import { DamageResistanceHook } from '../stateEngine/hooks/DamageResistanceHook.ts';
 import { registerPassiveClassHooks, registerPassiveFightingStyleHooks } from '../stateEngine/passiveClassHooks.ts';
@@ -22,6 +23,7 @@ import { endSession } from '../../session.ts';
 import { findOpenAdjacent } from '../ai/executor.ts';
 import { runEnemyAI, runPlayerTactics } from './ai.ts';
 import { enforceActionLocks, restrictionsFor, effectiveSpeedFor } from './statusEffects.ts';
+import { endTethersAtTurnEnd } from './tether.ts';
 import { applyDamageToCreature } from './damage.ts';
 import { markPlayerDead, runDeathSave } from './deathSaves.ts';
 import { recomputeLightSources } from './environment.ts';
@@ -338,6 +340,8 @@ export function advanceTurn(cid: string, encounter: Encounter) {
         // Hook chains are awaited, so combat may have ended (or been merged away) while suspended —
         // same re-guard the delay()-based paths in runEnemyAI already use.
         if (encounter.ended) return;
+        // A tether (Compelled Duel) ends if its caster finishes the turn too far from the creature.
+        await endTethersAtTurnEnd(cid, outgoing.id);
         // Ending a turn on damaging ground (Create Bonfire) means a save against it.
         await triggerHazardsAtTurnEnd(cid, outgoing);
         if (encounter.ended) return;
@@ -416,6 +420,11 @@ function registerReactionOffers(cid: string, char: Character): void {
   }
   if (triggers.includes('takingDamage')) {
     engine.register(new RetaliationOfferHook({ id: `reaction-broker:retaliate:${char.id}`, ownerId: char.id, source: 'Reaction (retaliate)' }));
+  }
+  // Silvery Barbs: an enemy's hit or made save (the two stages a d20 test can be answered at in a fight).
+  if (triggers.includes('d20Success')) {
+    engine.register(new RerollOfferHook({ id: `reaction-broker:reroll-attack:${char.id}`, ownerId: char.id, source: 'Reaction (reroll)', stage: 'afterAttackRoll' }));
+    engine.register(new RerollOfferHook({ id: `reaction-broker:reroll-save:${char.id}`, ownerId: char.id, source: 'Reaction (reroll)', stage: 'afterSave' }));
   }
 }
 

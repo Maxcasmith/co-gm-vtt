@@ -1,6 +1,8 @@
 import type { RollModeSource } from 'shared';
 import type { StateEngine } from './StateEngine.ts';
 import { adv, dis } from '../dice.ts';
+import { GrantAdvantageHook } from './hooks/GrantAdvantageHook.ts';
+import { AbilityCheckModeHook } from './hooks/AbilityCheckModeHook.ts';
 
 /**
  * Advantage/Disadvantage that spell hooks put on an attack roll, named for the log — the hook half
@@ -18,7 +20,8 @@ import { adv, dis } from '../dice.ts';
 export function hookAttackModeSources(
   engine: StateEngine, attackerId: string, targetId: string, attackKind: 'weapon' | 'spell',
 ): RollModeSource[] {
-  const first = (ownerId: string, kind: string) => engine.getHooksOwnedBy(ownerId, kind)[0]?.source;
+  // A hook that spares one target (Compelled Duel spares the caster) doesn't count against that target.
+  const first = (ownerId: string, kind: string) => engine.getHooksOwnedBy(ownerId, kind).find(h => !(h instanceof GrantAdvantageHook) || h.appliesAgainst(targetId))?.source;
   const targetGrant = first(targetId, 'grantAdvantage');
   const selfAdvantage = first(attackerId, 'grantAdvantageSelf') ?? (attackKind === 'spell' ? first(attackerId, 'grantAdvantageSelfSpellOnly') : undefined);
   const selfDisadvantage = first(attackerId, 'grantDisadvantageSelf') ?? (attackKind === 'weapon' ? first(attackerId, 'grantDisadvantageSelfWeapon') : undefined);
@@ -27,4 +30,24 @@ export function hookAttackModeSources(
     ...(selfAdvantage ? [adv(selfAdvantage)] : []),
     ...(selfDisadvantage ? [dis(selfDisadvantage)] : []),
   ];
+}
+
+/** The Advantage a saving throw or ability check takes from a hook that covers any d20 test (Silvery Barbs); each is used up by the roll. */
+function spendAnyD20Advantage(engine: StateEngine, ownerId: string): RollModeSource[] {
+  const hooks = engine.getHooksOwnedBy(ownerId, 'grantAdvantageSelf').filter((h): h is GrantAdvantageHook => h instanceof GrantAdvantageHook && h.anyD20Test);
+  for (const h of hooks) engine.unregister(h.id);
+  return hooks.map(h => adv(h.source));
+}
+
+/** Hook Advantage/Disadvantage on a saving throw: the owner's next-d20-test grants. */
+export function hookSaveModeSources(engine: StateEngine, ownerId: string): RollModeSource[] {
+  return spendAnyD20Advantage(engine, ownerId);
+}
+
+/** Hook Advantage/Disadvantage on an ability check with `ability`: a curse on that ability (Hex) and the owner's next-d20-test grants. */
+export function hookCheckModeSources(engine: StateEngine, ownerId: string, ability: string): RollModeSource[] {
+  const curses = engine.getHooksOwnedBy(ownerId, 'abilityCheckMode')
+    .filter((h): h is AbilityCheckModeHook => h instanceof AbilityCheckModeHook && h.ability === ability)
+    .map(h => (h.sign > 0 ? adv(h.source) : dis(h.source)));
+  return [...curses, ...spendAnyD20Advantage(engine, ownerId)];
 }

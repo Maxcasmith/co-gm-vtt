@@ -3,7 +3,7 @@ import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, actionCostFromCastingTime, aiCastR
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { evaluateCondition, nearestEnemy, resolveTarget, type SelfRef } from './conditionEvaluator.ts';
-import { scoreDirective } from './scorer.ts';
+import { areaPlan, scoreDirective } from './scorer.ts';
 import { walkParticipant } from '../runtime/movement.ts';
 import { effectiveSpeedFor } from '../runtime/statusEffects.ts';
 import { weaponFor } from '../runtime/ai.ts';
@@ -39,7 +39,7 @@ export interface ActorKit {
   reach(directive: Directive, target: Participant | undefined): number;
   usable(directive: Directive): boolean;
   score(directive: Directive, target: Participant | undefined, ctx: TacticalContext): number;
-  execute(directive: Directive, target: Participant | undefined): Promise<void>;
+  execute(directive: Directive, target: Participant | undefined, ctx: TacticalContext): Promise<void>;
   /** An approach move stops once within this many feet of its target. */
   approachStopFt(): number;
   conditions(): ActiveCondition[] | undefined;
@@ -124,8 +124,8 @@ function walkGroup(
  * attackWithWeapon/attackWithOffhand/castSpell need one; Disengage/Dodge act on the actor itself and Use Consumable
  * doesn't need a participant target at all.
  */
-async function executeDirective(
-  cid: string, actor: Participant, character: Character, directive: Directive, target: Participant | undefined,
+export async function executeDirective(
+  cid: string, actor: Participant, character: Character, directive: Directive, target: Participant | undefined, ctx: TacticalContext,
 ): Promise<void> {
   if (directive.kind === 'attackWithWeapon') {
     if (!target) return;
@@ -154,7 +154,14 @@ async function executeDirective(
     // The same handler a human's click reaches: an attack roll for an attack spell, a save for a save spell, and so on.
     const route = aiCastRoute(spell);
     if (route === 'attack') await resolvePlayerSpellAttack(cid, { casterId: actor.id, casterName: actor.name, targetIds: [target.id], spell, slotLevel });
-    else if (route) await resolvePlayerSpellCast(cid, { casterId: actor.id, casterName: actor.name, spell, slotLevel, targetIds: [route === 'self' ? actor.id : target.id] });
+    else if (route === 'area') {
+      // The template goes where the human UI would put it; everyone inside is a target, ours included.
+      const placed = areaPlan(character, spell, ctx);
+      if (placed && placed.net > 0) await resolvePlayerSpellCast(cid, {
+        casterId: actor.id, casterName: actor.name, spell, slotLevel, targetIds: placed.inside.map(p => p.id),
+        originGx: placed.originGx, originGy: placed.originGy, aimGx: placed.aimGx, aimGy: placed.aimGy,
+      });
+    } else if (route) await resolvePlayerSpellCast(cid, { casterId: actor.id, casterName: actor.name, spell, slotLevel, targetIds: [route === 'self' ? actor.id : target.id] });
     return;
   }
   if (directive.kind === 'useFeature') {
@@ -203,6 +210,8 @@ function reachFt(directive: Directive, character: Character): number {
   if (directive.kind === 'castSpell' || (directive.kind === 'useFeature' && directive.featureKey === FAVORED_ENEMY_FEATURE)) {
     const spell = findSpell(directive.kind === 'castSpell' ? directive.spellName ?? '' : "Hunter's Mark");
     const ft = spell ? spellRangeFeet(spell, character.level) : 0;
+    // An area spell is placed by areaPlan, wherever it catches the most; the directive's own target doesn't gate it.
+    if (spell?.combat?.area) return Infinity;
     return ft > 0 ? ft : Infinity;
   }
   return Infinity;
@@ -242,7 +251,7 @@ function characterKit(cid: string, actor: Participant, initial: Character): Acto
     reach: d => reachFt(d, character),
     usable: d => d.kind === 'castSpell' ? castableByAi(d.spellName) : d.kind !== 'useFeature' || featureUsable(cid, actor, character, d),
     score: (directive, target, ctx) => scoreDirective({ directive, target }, character, ctx),
-    execute: (d, target) => executeDirective(cid, actor, character, d, target),
+    execute: (d, target, ctx) => executeDirective(cid, actor, character, d, target, ctx),
     approachStopFt: () => weaponFor(character).range,
     conditions: () => character.conditions,
   };
@@ -339,7 +348,7 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
       continue;
     }
 
-    await kit.execute(chosen.directive, chosen.target);
+    await kit.execute(chosen.directive, chosen.target, ctx);
     // Resolver bailed before spending (blocked, no slot, target already dead) — don't retry it.
     if (budget() === before) struck.add(chosen.directive);
   }

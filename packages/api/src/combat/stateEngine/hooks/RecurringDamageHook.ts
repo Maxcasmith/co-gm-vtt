@@ -5,8 +5,10 @@ import type { StateEngine } from '../StateEngine.ts';
 import { fightOf } from '../../../state.ts';
 import { rollDice, fmtMod } from '../../dice.ts';
 import { applyDamageToCreature, applyDamageToPlayer, grantTempHpToPlayer } from '../../runtime/damage.ts';
-import { clearCondition } from '../../runtime/statusEffects.ts';
+import { applyCondition, clearCondition } from '../../runtime/statusEffects.ts';
 import { rollSavingThrow, rollSkillCheck, emitCombatRoll } from '../../runtime/rolls.ts';
+import { adv } from '../../dice.ts';
+import { endSpellEarly } from '../../runtime/spellEnd.ts';
 
 /**
  * Damages its owner at the start of each of their turns — Tasha's Caustic Brew's 2d4 acid while
@@ -45,8 +47,10 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
   private readonly tempHpScaling: Scaling | undefined;
   /** scaling/tempHpScaling mode 'ability-mod' only (Heroism) — see Scaling's own doc. */
   private readonly casterAbilityMod: number | undefined;
-  private readonly conditionNames: Condition[];
-  private readonly saveToEnd: { ability: AbilityKey } | undefined;
+  private conditionNames: Condition[];
+  private saveToEnd: { ability: AbilityKey } | undefined;
+  /** Sleep: what the conditions become on its first failed save (see HookSpec.escalatesTo). */
+  private readonly escalatesTo: Condition[] | undefined;
   /** The spell's own save DC, computed once by the caster's stats at cast time — Searing Smite rerolls against this same number every turn, it doesn't change. Also the DC an escapeSkillCheck attempt is rolled against. */
   readonly dc: number | undefined;
   /** Ensnaring Strike/Entangle's "make a Strength (Athletics) check to escape" — player-initiated, unlike saveToEnd's automatic per-turn reroll. Checked by combat:condition:escape, not by apply(). */
@@ -59,6 +63,12 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
   readonly endsOnCasterHostility: boolean;
   /** Friends: the target learns it was charmed when it ends early. */
   readonly revealsOnEnd: boolean;
+  /** Compelled Duel, Charm Person: ends when one of the caster's allies (not the caster) damages the owner. */
+  readonly endsIfAllyDamages: boolean;
+  /** Tasha's Hideous Laughter: damage to the owner prompts the same save again. */
+  readonly resavesOnDamage: { advantage: boolean } | undefined;
+  /** Sleep: ends when someone spends an action to shake the owner awake. */
+  readonly endsIfShaken: boolean;
 
   constructor(props: HookProps & {
     casterId: string;
@@ -78,6 +88,10 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     endsIfDamaged?: boolean | undefined;
     endsOnCasterHostility?: boolean | undefined;
     revealsOnEnd?: boolean | undefined;
+    endsIfAllyDamages?: boolean | undefined;
+    escalatesTo?: Condition[] | undefined;
+    resavesOnDamage?: { advantage: boolean } | undefined;
+    endsIfShaken?: boolean | undefined;
   }) {
     super(props);
     this.stage = props.stage ?? 'beforeTurn';
@@ -96,6 +110,10 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     this.endsIfDamaged = props.endsIfDamaged ?? false;
     this.endsOnCasterHostility = props.endsOnCasterHostility ?? false;
     this.revealsOnEnd = props.revealsOnEnd ?? false;
+    this.endsIfAllyDamages = props.endsIfAllyDamages ?? false;
+    this.escalatesTo = props.escalatesTo;
+    this.resavesOnDamage = props.resavesOnDamage;
+    this.endsIfShaken = props.endsIfShaken ?? false;
   }
 
   /** Whether this hook is what's keeping `name` on its owner. */
@@ -135,6 +153,31 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     await this.clearConditions(engine.campaignId);
   }
 
+  /**
+   * Tasha's Hideous Laughter: the owner took damage, so it saves again (with Advantage if the spell
+   * says so) against the spell's own DC. Success ends the effect; returns whether it did.
+   */
+  async resaveOnDamage(engine: StateEngine): Promise<boolean> {
+    if (!this.resavesOnDamage || !this.saveToEnd || this.dc === undefined) return false;
+    const cid = engine.campaignId;
+    const participant = fightOf(cid, this.ownerId)?.findParticipant(this.ownerId);
+    if (!participant || participant.isDead()) return false;
+    const { saved, roll, bonus, total, breakdown } = await rollSavingThrow(cid, this.ownerId, this.saveToEnd.ability, this.dc, this.conditionNames, this.resavesOnDamage.advantage ? [adv(this.source)] : []);
+    console.log(`[hook] ${participant.name} save (damaged) vs ${this.source} DC${this.dc}: d20=${roll}${fmtMod(bonus)}=${total} — ${saved ? 'ENDS' : 'CONTINUES'}`);
+    emitCombatRoll(cid, this.ownerId, { actorName: participant.name, label: `${this.saveToEnd.ability.toUpperCase()} save after damage vs ${this.source}`, dc: this.dc, success: saved, breakdown });
+    return saved;
+  }
+
+  /** Sleep: the first failed save swaps Incapacitated for Unconscious and there is no second save — it ends by damage, a shake, or the duration. */
+  private async escalate(cid: string): Promise<void> {
+    if (!this.escalatesTo) return;
+    const next = this.escalatesTo;
+    await this.clearConditions(cid);
+    this.conditionNames = next;
+    this.saveToEnd = undefined;
+    for (const name of next) await applyCondition(cid, this.ownerId, name);
+  }
+
   matches(ctx: TurnContext): boolean {
     return ctx.participantId === this.ownerId;
   }
@@ -167,10 +210,13 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
 
     const tempHpDice = resolveSpellDamageDice(this.tempHpScaling, this.casterLevel, this.slotLevel, this.casterAbilityMod) ?? this.tempHpScaling?.base;
     if (tempHpDice) {
-      const amount = rollDice(tempHpDice);
-      if (participant.isPlayer) grantTempHpToPlayer(cid, participant, amount);
-      else participant.grantTempHp(amount);
-      console.log(`[hook] ${participant.name} gains ${amount} temp HP from ${this.source}`);
+      // "Temporary Hit Points equal to your spellcasting ability modifier": none at all for a modifier of 0 or less.
+      const amount = this.tempHpScaling?.mode === 'ability-mod' ? Math.max(0, this.casterAbilityMod ?? 0) : rollDice(tempHpDice);
+      if (amount > 0) {
+        if (participant.isPlayer) grantTempHpToPlayer(cid, participant, amount);
+        else participant.grantTempHp(amount);
+        console.log(`[hook] ${participant.name} gains ${amount} temp HP from ${this.source}`);
+      }
     }
 
     if (!this.saveToEnd || this.dc === undefined) return;
@@ -178,8 +224,14 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     console.log(`[hook] ${participant.name} save vs ${this.source} DC${this.dc}: d20=${roll}${fmtMod(bonus)}=${total} — ${saved ? 'ENDS' : 'CONTINUES'}`);
     emitCombatRoll(cid, this.ownerId, { actorName: participant.name, label: `${this.saveToEnd.ability.toUpperCase()} save to end ${this.source}`, dc: this.dc, success: saved, breakdown });
     if (saved) {
-      engine.unregister(this.id);
-      await this.clearConditions(cid);
+      // "On a successful save, the spell ends" (Tasha's Hideous Laughter, Sleep): the caster stops concentrating once nobody is left under it.
+      if (this.escalatesTo || this.resavesOnDamage) await endSpellEarly(cid, this);
+      else {
+        engine.unregister(this.id);
+        await this.clearConditions(cid);
+      }
+    } else if (this.escalatesTo) {
+      await this.escalate(cid);
     }
   }
 }

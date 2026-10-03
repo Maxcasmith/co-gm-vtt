@@ -141,6 +141,8 @@ export interface EnemyStatBlock {
   xp?: number;
   level?: number;
   creatureType?: CreatureType;
+  /** Species or kind within its type ("Elf") for rules that name one (Sleep spares elves). Generated blocks rarely set it, so a species gate also matches a word of the creature's name. */
+  species?: string;
   size?: CreatureSize;
   /** "<type>/<size>/<slug>" of the creature-catalogue template this block was built from (see
    * api/dungeon/creatureCatalogue.ts) — the instance keeps its own display name and tweaked numbers,

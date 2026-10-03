@@ -25,6 +25,7 @@ export class Creature {
   reactionAttack: EnemyStatBlock['reactionAttack'];
   effects: string[];
   creatureType: CreatureType;
+  species?: string;
   conditions: ActiveCondition[];
   damageResistances: string[];
   damageVulnerabilities: string[];
@@ -67,6 +68,7 @@ export class Creature {
     this.effects = [];
     // Old saved encounters predate creatureType — fall back to Humanoid rather than backfilling.
     this.creatureType = data.creatureType ?? 'Humanoid';
+    if (data.species !== undefined) this.species = data.species;
     this.conditions = data.conditions ?? [];
     this.damageResistances = data.damageResistances ?? [];
     this.damageVulnerabilities = data.damageVulnerabilities ?? [];
@@ -115,6 +117,7 @@ export class Creature {
       attacks: this.attacks,
       ...(this.reactionAttack !== undefined ? { reactionAttack: this.reactionAttack } : {}),
       creatureType: this.creatureType,
+      ...(this.species !== undefined ? { species: this.species } : {}),
       conditions: this.conditions,
       damageResistances: this.damageResistances,
       damageVulnerabilities: this.damageVulnerabilities,

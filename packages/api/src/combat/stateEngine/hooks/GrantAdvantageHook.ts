@@ -25,17 +25,29 @@ export class GrantAdvantageHook extends Hook<'beforeAttackRoll'> {
   private readonly speedBonusOnUseFt: number | undefined;
   /** Only a weapon attack roll uses (and spends) this — Frostbite. */
   private readonly weaponOnly: boolean;
+  /** Compelled Duel: a Disadvantage that doesn't apply to attacks against this creature (the caster). */
+  private readonly exceptTargetId: string | undefined;
+  /** Silvery Barbs: the Advantage is for the next attack roll, ability check or saving throw — whichever the owner makes first. */
+  readonly anyD20Test: boolean;
 
-  constructor(props: HookProps & { consumeOnUse?: boolean | undefined; self?: boolean | undefined; speedBonusOnUseFt?: number | undefined; weaponOnly?: boolean | undefined }) {
+  constructor(props: HookProps & { consumeOnUse?: boolean | undefined; self?: boolean | undefined; speedBonusOnUseFt?: number | undefined; weaponOnly?: boolean | undefined; exceptTargetId?: string | undefined; anyD20Test?: boolean | undefined }) {
     super(props);
+    this.exceptTargetId = props.exceptTargetId;
+    this.anyD20Test = props.anyD20Test ?? false;
     this.consumeOnUse = props.consumeOnUse ?? false;
     this.self = props.self ?? false;
     this.speedBonusOnUseFt = props.speedBonusOnUseFt;
     this.weaponOnly = props.weaponOnly ?? false;
   }
 
+  /** Whether this hook counts for an attack against `targetId` (a Disadvantage that spares one creature does not). */
+  appliesAgainst(targetId: string): boolean {
+    return this.exceptTargetId !== targetId;
+  }
+
   matches(ctx: AttackContext): boolean {
     if (this.weaponOnly && ctx.attackKind === 'spell') return false;
+    if (!this.appliesAgainst(ctx.targetId)) return false;
     return this.self ? ctx.attackerId === this.ownerId : ctx.targetId === this.ownerId;
   }
 

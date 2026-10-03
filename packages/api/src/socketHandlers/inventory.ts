@@ -1,5 +1,5 @@
 import { isConsumable, isWeapon, isArmor, moveInventoryItem, effectiveWeaponProfs, effectiveArmorTraining, isPactWeapon } from 'shared';
-import type { Item, Manoeuvre } from 'shared';
+import type { Character, Item, Manoeuvre } from 'shared';
 import { getCharacter, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, playerSocketIds, fightOf, dungeonOf, getStateEngine } from '../state.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
@@ -75,6 +75,35 @@ export async function resolvePlayerItemUse(
   else if (TRAP_DISARM_KIT_NAME.test(item.name)) await resolveTrapDisarmAttempt(campaignId, characterId, characterName);
 }
 
+type EquipSlot = 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand';
+
+/**
+ * Writes a set of slot changes (undefined = emptied) to the stored character and everything that hangs off what is
+ * held: the table is told, a weapon-bound spell (Shillelagh) ends when its weapon is put down, and light follows the torch.
+ */
+async function commitEquipment(campaignId: string, char: Character, updates: Partial<Record<EquipSlot, string | undefined>>): Promise<void> {
+  const finalEquipment = Object.fromEntries(Object.entries({ ...char.equipment, ...updates }).filter(([, v]) => v !== undefined));
+  await updateCharacter(campaignId, char.id, c => ({ ...c, equipment: finalEquipment }));
+  for (const [s, id] of Object.entries(updates)) {
+    io.to(campaignRoom(campaignId)).emit('character:equipment:update', { characterId: char.id, slot: s as EquipSlot, itemId: id ?? null });
+  }
+  // Shillelagh and friends: the spell ends the moment you let go of the weapon it's on.
+  for (const hook of getStateEngine(campaignId).getHooksOwnedBy(char.id, 'weaponAttackOverride') as WeaponAttackOverrideHook[]) {
+    if (hook.weaponId && hook.weaponId !== finalEquipment.mainHand && hook.weaponId !== finalEquipment.offHand) getStateEngine(campaignId).unregisterBySource(char.id, hook.source);
+  }
+  await recomputeLightSources(campaignId, dungeonOf(campaignId, char.name));
+}
+
+/** Command's Drop: whatever is in either hand is let go (it stays in the pack — picking it up again is an Interact). Returns the names dropped. */
+export async function dropHeldItems(campaignId: string, characterId: string): Promise<string[]> {
+  const char = await getCharacter(campaignId, characterId);
+  if (!char) return [];
+  const held = [...new Set([char.equipment?.mainHand, char.equipment?.offHand].filter((id): id is string => !!id))];
+  if (!held.length) return [];
+  await commitEquipment(campaignId, char, { mainHand: undefined, offHand: undefined });
+  return held.map(id => char.inventory?.find(i => i.id === id)?.name ?? 'something');
+}
+
 export function registerInventoryHandlers(ctx: JoinContext): void {
   const { socket, campaignId } = ctx;
 
@@ -126,16 +155,7 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
         if (otherItem && isWeapon(otherItem) && otherItem.twoHanded) updates[otherHand] = undefined;
       }
 
-      const finalEquipment = Object.fromEntries(Object.entries({ ...char.equipment, ...updates }).filter(([, v]) => v !== undefined));
-      await updateCharacter(campaignId, characterId, c => ({ ...c, equipment: finalEquipment }));
-      for (const [s, id] of Object.entries(updates)) {
-        io.to(campaignRoom(campaignId)).emit('character:equipment:update', { characterId, slot: s as typeof slot, itemId: id ?? null });
-      }
-      // Shillelagh and friends: the spell ends the moment you let go of the weapon it's on.
-      for (const hook of getStateEngine(campaignId).getHooksOwnedBy(characterId, 'weaponAttackOverride') as WeaponAttackOverrideHook[]) {
-        if (hook.weaponId && hook.weaponId !== finalEquipment.mainHand && hook.weaponId !== finalEquipment.offHand) getStateEngine(campaignId).unregisterBySource(characterId, hook.source);
-      }
-      await recomputeLightSources(campaignId, dungeonOf(campaignId, char.name));
+      await commitEquipment(campaignId, char, updates);
     })();
   });
 

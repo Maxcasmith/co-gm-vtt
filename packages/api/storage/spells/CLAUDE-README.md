@@ -138,9 +138,9 @@ level, slot, DC, ability mod, round, world time and cast-time choices at registr
 
 | HookType | Class | Level-1 users |
 |---|---|---|
-| `recurringDamage` (also conditions, saveToEnd, escapeSkillCheck, tempHp ticks, endsIfCasterDamages) | RecurringDamageHook | Animal Friendship, Cause Fear, Charm Person, Color Spray, Ensnaring Strike, Entangle, Heroism, Ray of Sickness, Searing Smite, Sleep, Tasha's Caustic Brew, Tasha's Hideous Laughter, Wrathful Smite |
+| `recurringDamage` (also conditions, saveToEnd, escapeSkillCheck, tempHp ticks, endsIfCasterDamages / endsIfAllyDamages / endsIfDamaged, resavesOnDamage, escalatesTo, endsIfShaken) | RecurringDamageHook | Animal Friendship, Cause Fear, Charm Person, Color Spray, Ensnaring Strike, Entangle, Heroism, Ray of Sickness, Searing Smite, Sleep, Tasha's Caustic Brew, Tasha's Hideous Laughter, Wrathful Smite |
 | `onHitBonusDamage` | OnHitBonusDamageHook | Divine Favor, Hex, Hunter's Mark, Zephyr Strike |
-| `grantAdvantage` (`self`, `consumeOnUse`, `speedBonusOnUseFt`) | GrantAdvantageHook | Faerie Fire, Guiding Bolt, Zephyr Strike |
+| `grantAdvantage` (`self`, `consumeOnUse`, `speedBonusOnUseFt`, `exceptCaster`, `anyD20Test`) | GrantAdvantageHook | Faerie Fire, Guiding Bolt, Zephyr Strike, Compelled Duel (Disadvantage), Silvery Barbs (next d20 test) |
 | `acModifier` | AcModifierHook | Shield, Shield of Faith |
 | `acOverride` (`baseValue`, `requiresUnarmored`) | AcOverrideHook | Mage Armor |
 | `damageResistance` (`resistanceMode`, `spellName`) | DamageResistanceHook | Feather Fall, Shield (vs Magic Missile) |
@@ -154,6 +154,9 @@ level, slot, DC, ability mod, round, world time and cast-time choices at registr
 | `reactionLock` | ReactionLockHook | Arms of Hadar |
 | `conditionImmunity` | ConditionImmunityHook (read by `applyCondition`) | Heroism |
 | `illusionTag` | IllusionTagHook (`investigateIllusion`, runtime/rolls.ts) | Disguise Self |
+| `forcedTurn` (`forcedMove`, `dropsHeld`, `forcedCondition`) | ForcedTurnHook — acts at the start of the owner's next turn, then that turn is over (§4.14) | Command |
+| `tether` (`tetherFt`, `endsIfAllyDamages`, `endsOnCasterTargetsOthers`) | TetherHook — query-only, read by `runtime/tether.ts` (§4.14) | Compelled Duel |
+| `abilityCheckMode` (`advantage`, `onTarget`) | AbilityCheckModeHook — read by `hookCheckModeSources` when a check is rolled | Hex |
 
 Not yet used at level 1 (cantrip/feature only): `dcModifier`, `movementDamage`,
 `illuminationSource`, `weaponAttackOverride`. Hook-spec gates worth knowing: `gatedBySave`,
@@ -214,7 +217,7 @@ Restrained (Ensnaring Strike, Entangle, Snare), Burning (Searing Smite).
 `takingDamage` → RetaliationOfferHook (afterDamage; Hellish Rebuke `retaliate`, Absorb Elements
 `resist`). Player choice via `combat:reaction:respond`, prompt in `stateEngine/reactionPrompt.ts`.
 Both hooks spend through `trySpendSpellCast` and silently drop the offer if components/slot fail.
-Silvery Barbs is unimplemented (needs a "react to any d20" trigger).
+`d20Success` → RerollOfferHook (afterAttackRoll + afterSave brokers; Silvery Barbs, §4.14).
 
 ### 4.7 Battlefield effects
 
@@ -320,9 +323,34 @@ spell that needs one declares a field; it never reaches into the system.
 | **Retaliation upcasts, answers melee attack rolls only, and ends with the temp HP** — the hook takes the cast's slot/level, reads `DamageContext.isMelee` (now set for creature attacks too: reach 5 ft), and goes once the owner has had no temp HP since the previous hit | `RetaliationDamageHook`, `ai.ts` | `retaliateDamage` (+ `duration: gameTime` so it outlasts the fight) | Armor of Agathys |
 | **Armed-for-your-next-turn bonuses** — a queued weapon bonus can be tied to the owner's own next turn (`validOnRound`: this round if they haven't acted, else the next); it can't be used on another creature's turn, and is gone once the round passes | `PendingWeaponBonus.validOnRound`, `resolveResist` (`RetaliationOfferHook`), the hit block in `resolvePlayerAttack` | `requiresMeleeHit` on a `reactionTrigger.resolve: 'resist'` spell | Absorb Elements |
 | **Reaction spells are offer-only** — a spell with `reactionTrigger` is refused by `combat:spell:cast` and `combat:spell:attack` (it used to fire free, with no Reaction spent, if cast by hand on your own turn) and greyed out in the client (`castBlocked`) | `combat.ts`, `spellCasting.ts` | `reactionTrigger` | Shield, Hellish Rebuke, Absorb Elements |
-| **AI party members cast through the same handlers a click reaches** — `resolvePlayerSpellCast` (the `combat:spell:cast` body, now an exported function) for save/heal/buff/self spells, `resolvePlayerSpellAttack` for attack rolls. `aiCastRoute(spell)` (shared) says which, or `undefined` when the spell needs a click shape the AI can't give (a template, a trap, a trigger, a swing to ride, a companion); the AI tab only lists castable spells. Before this every AI cast was an attack roll, so a save spell did full damage on a hit with no save | `executionLoop.ts`, `aiCastRoute` (`shared/types/spells.ts`), `AITab.tsx` | derived from the fields above | Wardaway, Cure Wounds, Armor of Agathys, Witch Bolt… (not Burning Hands, Faerie Fire, smites, reactions) |
+| **AI party members cast through the same handlers a click reaches** — `resolvePlayerSpellCast` (the `combat:spell:cast` body, now an exported function) for save/heal/buff/self spells, `resolvePlayerSpellAttack` for attack rolls. `aiCastRoute(spell)` (shared) says which (`attack`, `target`, `self`, `area`), or `undefined` when the spell needs a click shape the AI can't give (a trap, an illusion, a mode pick, a trigger, a swing to ride, a companion); the AI tab only lists castable spells. **Area spells:** `bestAreaPlacement` (`tactics/areaCast.ts`) tries every legal way to put the template down — a point-origin shape centred on every cell in range and in sight, a directional one aimed at every creature and round the compass — using the same `resolveAoeOrigin`/`inArea` the targeting UI uses (both in `shared/types/areas.ts`), and keeps the one that catches the most enemies net of friends (then the most damage). A wall shelters whoever is behind it. Everyone inside is a target — its own side, the party and (for a point origin) the caster included, exactly as for a human; `areaPlan` (`scorer.ts`) values a placement as damage to the other side minus damage to ours and won't cast one that nets nothing. The directive's own target is only a hint. Before this every AI cast was an attack roll, so a save spell did full damage on a hit with no save | `executionLoop.ts`, `aiCastRoute` (`shared/types/spells.ts`), `AITab.tsx` | derived from the fields above | Wardaway, Cure Wounds, Armor of Agathys, Witch Bolt, Burning Hands (not smites, reactions, Snare, Alarm) |
 | **A picker means a real choice** — `damageTypeOptions` makes the sheet show a damage-type picker, so it is only set where the caster really picks (Chromatic Orb). Chaos Bolt's type is its d8 and has none; Absorb Elements' list is just which hits trigger it | override JSON | `damageTypeOptions` | Chromatic Orb |
 | **Auto-success by creature type** — an allow-list in `affectsOnly` (list every type that *can* be affected) | save branch | `affectsOnly` | Wardaway (Constructs and Undead), Friends |
+
+### 4.14 Engine systems added by the level-1 enchantment audit (2026-10-03)
+
+| System | Where | Spell fields / hooks | Used by |
+|---|---|---|---|
+| **Legal target types** — a creature of another type is refused before anything is spent; players count as Humanoids | `targetTypeBlocker` (shared `spells.ts`), checked in `resolvePlayerSpellCast` | `targetsOnly` | Animal Friendship (Beast), Charm Person (Humanoid) |
+| **Advantage on the save when you are fighting it** — the target is hostile to the caster in a fight | save branch | `advantageIfFighting` | Charm Person |
+| **Targets that cannot fail** by species or creature type ("don't sleep", Exhaustion-immune) | save branch (`autoSaveReason`, also sets `SaveContext.autoSucceeds` so a reroll reaction doesn't offer) | `autoSavesIf: { species, creatureTypes }` | Sleep (Undead, Constructs) |
+| **Save branch caps targets like every other path** — a client can't send more than `spellTargetCount` | save branch (`savePicked`) | `targetsMax`, `targetsScaleWithSlot` | Animal Friendship, Bane, Charm Person, Command, Tasha's |
+| **Early-ending effects** — ending one target's share of a spell; the caster stops concentrating once no target holds any of it; a charm tells the target | `endSpellEarly`, `sameTeam` (`runtime/spellEnd.ts`); damage endings in `checkDamageEndings` (`runtime/damage.ts`) | `endsIfDamaged` (anyone), `endsIfCasterDamages` (the caster), `endsIfAllyDamages` (a creature of the caster's side that isn't the caster), `revealsOnEnd` | Friends, Animal Friendship, Charm Person (caster **and** allies), Sleep, Compelled Duel |
+| **Save again when hurt** — each damage prompts the same save, with Advantage if the spell says so; a success ends the spell | `RecurringDamageHook.resaveOnDamage` | `resavesOnDamage: { advantage }` (with `saveToEnd`, `recurringStage: afterTurn`) | Tasha's Hideous Laughter |
+| **Two-stage conditions** — the first failed save swaps the conditions and stops saving | `RecurringDamageHook.escalate` (the spell's expiry clears both sets) | `escalatesTo` | Sleep (Incapacitated → Unconscious). 2024 Incapacitated does not zero Speed; Unconscious does |
+| **Held-down Prone** — `standUp` / `autoStandUp` refuse while a hook holds Prone | `runtime/prone.ts` | any `recurringDamage` hook with Prone in `conditionNames` | Tasha's |
+| **Shake awake** — an action, within 5 ft, ends a sleeper's spell | `resolveShake` (`combat.ts`), socket `combat:condition:wake` (no button yet — see the Laterbase) | `endsIfShaken` | Sleep |
+| **An order for the next turn** — at the start of the owner's next turn it gains a condition, drops what it holds, or walks toward/away from the caster with its Speed; then no action, Bonus Action or movement that turn (it can still react). The lock is read through `restrictionsFor` / `effectiveSpeedFor`, so enemy turns, player turns (the turn is passed) and AI-run party members all obey it | `ForcedTurnHook` (`turnOrdered` in `statusEffects.ts`), `compelledWalk` (`runtime/forcedMove.ts`, built on `walkParticipant`), `dropHeldItems` (`inventory.ts`, shares `commitEquipment` with the equip handler) | `forcedTurn` hook; per-word `commandEffects`, first of `commandOptions` is the default; a word outside the list is refused | Command |
+| **Compelled movement on a Reaction** — a failed save spends the target's Reaction (if it has one) to run to the farthest cell it can reach, as a walk that provokes no Opportunity Attacks | `compelledWalk(..., { safely: true })` | `reactionMove` effect | Dissonant Whispers |
+| **Tether** — can't willingly step more than N ft from the caster (player drags and AI walks; a compelled walk ignores it); ends if the caster ends a turn that far away, attacks or casts on an enemy other than the target, or an ally damages it | `TetherHook`, `runtime/tether.ts` (`tetherBlocks`, `endTethersOnCasterTargets`, `endTethersAtTurnEnd`), `token:move`, `walkParticipant`, `advanceTurn` | `tether` hook; `grantAdvantage` with `exceptCaster` for the Disadvantage on attacks against anyone else | Compelled Duel |
+| **Ability checks and saves read hooks too** — Disadvantage on checks with one chosen ability; "Advantage on your next d20 test" is used up by whichever of attack roll, check or save comes first | `hookCheckModeSources` / `hookSaveModeSources` (`attackModeSources.ts`), called by `rollCheck` / `rollSave` | `abilityCheckMode` + cast-time `abilityOptions` (`chosenAbility` in the payload and `SpellHookContext`), `onTarget` (an autoHit spell's hook that belongs to the marked creature); `grantAdvantage` with `anyD20Test` | Hex, Silvery Barbs |
+| **A mark moves only when its target is down** | `resolvePlayerSpellCast` (refused before anything is spent) | `autoHit` + concentration | Hex, Hunter's Mark |
+| **Concentration that lasts longer from a bigger slot** | `concentrationSecsAt` (shared), `startConcentrating(…, durationSecs)` | `concentrationSecsBySlot` | Hex |
+| **Reroll reaction** — an enemy's hit or made save can be made to reroll, keeping the lower die; one option per creature that could get the Advantage | `RerollOfferHook` (stage-parametrised broker, registered per player in `registerReactionOffers`), `SaveContext.autoSucceeds`; the save branch re-derives the outcome after `afterSave` | `reactionTrigger: { on: 'd20Success', resolve: 'reroll' }` | Silvery Barbs |
+| **Roll dice reach every attacker** — Bless, Bane and Bardic Inspiration were only added to *player* attacks; creature attack rolls and Opportunity Attacks ignored them | `attackRollMods` (`RollModifierHook.ts`): player weapon + spell attacks, `resolveCreatureAttack`, both Opportunity Attack branches | `rollModifier` | Bless, Bane |
+| **A condition immunity clears what is already there** | `registerSpellHooks` | `conditionImmunity` | Heroism |
+| **'ability-mod' scaling is the modifier, not modifier + 1** (`1d1+N` was N+1; Heroism gave 4 temp HP to a +3 caster; none at all for a modifier of 0 or less) | `resolveSpellDamageDice`, `RecurringDamageHook` | `scaling.mode: 'ability-mod'` | Heroism |
+| **A picker offers only what the rules give** — Command's "Or your own word…" box is gone; its five words are the whole list | `SpellOptions.tsx` | `commandOptions` | Command |
 
 Mode split (dungeon vs exploration): every system above is the practical, in-fight version. Exploration
 stays narrative — a spell reaches it through `explorationCastable` plus a `gameTime` hook (Light still
@@ -335,7 +363,6 @@ sheds light after an hour counts down); nothing ticks, rolls cover or burns outs
 | Spell | Where | Why |
 |---|---|---|
 | Chaos Bolt, Chromatic Orb | combat.ts `resolvePlayerSpellAttack` | dice-triggered leap to another target |
-| Command | combat.ts `commandEffectsFor` | effect depends on chosen word |
 | Find Familiar | combat.ts `companionFor`, CombatDock/SpellsTab (opens modal), `INVOCATION_SPELLS` | stored familiars, Pact of the Chain |
 | Hunter's Mark | combat.ts (Favored Enemy), CombatDock, tokenIcons.ts | Ranger resource instead of slot |
 | Hex | tokenIcons.ts, roleTemplates.ts | marked icon, enemy template |
@@ -348,16 +375,14 @@ sheds light after an hour counts down); nothing ticks, rolls cover or burns outs
 
 ## 6. Level-1 gaps already recorded (`todo` in the overrides)
 
-Partial: Animal Friendship (ally damage doesn't end it), Charm Person (no advantage if fighting),
-Command (Halt action-lock, narrative words), Disguise Self (no token change), Find Familiar /
+Partial: Disguise Self (no token change), Find Familiar /
 Unseen Servant (token control, not RAW link/tasks), Fog Cloud (600-round cap), Grease (no
-enter/end-turn re-save), Hex / Hunter's Mark (no ability-check riders), Jump (flat movement
+enter/end-turn re-save), Hunter's Mark (no ability-check riders yet — Hex has them), Jump (flat movement
 discount), Magnify Gravity (no object Strength check), Protection from Evil and Good (no
-charm/fear immunity), Silent Image (static marker), Sleep (no Unconscious escalation), Tasha's
-Hideous Laughter (no damage-triggered re-save), Create or Destroy Water (no terrain state).
+charm/fear immunity), Silent Image (static marker), Create or Destroy Water (no terrain state).
 Evocation (audited 2026-10-02, see `docs/SPELL-AUDIT.md`): the remaining gaps are narrative on purpose — Faerie Fire's outlined objects and Invisible/sight clauses, Earth Tremor's loose-earth terrain, Frost Fingers' frozen liquids, Thunderwave's pushed objects, Caustic Brew's scrape-off action (Laterbase has the entry).
-Unimplemented: Beast Bond, Compelled Duel, Dissonant Whispers' forced move, Distort Value,
-Gift of Alacrity's initiative die, Silvery Barbs.
+Unimplemented: Beast Bond, Distort Value, Gift of Alacrity's initiative die.
+Enchantment (audited 2026-10-03, §4.14): what remains is narrative or deferred on purpose — see the Laterbase's "Level-1 enchantment" entry.
 
 **Possibly stale — re-check before relying on them:** Tenser's Floating Disk's todo and the
 `followingObject` doc comment in `spells.ts` both say there's "no item-weight field anywhere" —

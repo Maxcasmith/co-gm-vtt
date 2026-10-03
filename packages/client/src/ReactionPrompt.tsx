@@ -67,7 +67,7 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
       <div className="reaction-options">
         {offer.options.map(option => (
           <div className="reaction-option" key={option.key ?? option.spellName}>
-            <h3 className="reaction-option-title">{option.spellName}{option.slotLevel ? ` (level ${option.slotLevel} slot)` : ''}</h3>
+            <h3 className="reaction-option-title">{option.spellName}{option.slotLevel ? ` (level ${option.slotLevel} slot)` : ''}{option.kind === 'reroll' ? ` — ${option.targetName}` : ''}</h3>
             {option.kind === 'defend' ? (
               <>
                 <p className="reaction-detail">
@@ -88,6 +88,10 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             ) : option.kind === 'luck' ? (
               <p className="reaction-detail">
                 {option.attackerName}&apos;s {option.sourceName} is attacking you. Spend a Luck Point to impose Disadvantage on the attack?
+              </p>
+            ) : option.kind === 'reroll' ? (
+              <p className="reaction-detail">
+                {option.attackerName}&apos;s {option.sourceName} succeeded ({option.attackTotal}). Make them reroll the d20 and keep the lower — and give {option.targetName} Advantage on their next d20 test?
               </p>
             ) : option.kind === 'luckReroll' ? (
               <p className="reaction-detail">
@@ -115,7 +119,7 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
       </div>
 
       <Button variant="ghost" className="reaction-decline" onClick={() => respond(null)}>
-        {offer.options[0]?.kind === 'luckReroll' ? 'Accept the miss' : 'Take the hit'}
+        {offer.options[0]?.kind === 'luckReroll' ? 'Accept the miss' : offer.options[0]?.kind === 'reroll' ? 'Let it stand' : 'Take the hit'}
       </Button>
     </div>
   );

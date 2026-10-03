@@ -10,6 +10,7 @@ import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import { tokenKey } from '../ai/planEvaluator.ts';
 import { offerLuckDisadvantage, runEnemyAI } from './ai.ts';
 import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty } from './damage.ts';
+import { attackRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { advanceTurn } from './lifecycle.ts';
 import { delay, emitResources } from './shared.ts';
 import { triggerHazards } from './hazards.ts';
@@ -18,6 +19,7 @@ import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { conditionsHolder, effectiveSpeedFor } from './statusEffects.ts';
 import { restrictionsOf } from '../conditions/restrictions.ts';
 import { checkTrapAt } from './traps.ts';
+import { tetherBlocks } from './tether.ts';
 import { postChat } from '../../partyGroups.ts';
 
 // Dead tokens stay on the map (faded) but don't hold their cell — anyone can walk through or stop
@@ -38,6 +40,8 @@ function isOccupied(fight: Encounter | undefined, positions: Record<string, { gx
 export async function walkParticipant(
   cid: string, actor: Participant, fromPos: { gx: number; gy: number }, intent: 'approach' | 'retreat',
   targetPos: { gx: number; gy: number }, maxFt: number, stopAtRangeFt: number, conditions: ActiveCondition[] | undefined,
+  /** `forced`: the walk is compelled (Command's Flee), not willing — a tether (Compelled Duel) doesn't hold it. */
+  opts: { forced?: boolean } = {},
 ): Promise<{ gx: number; gy: number }> {
   let { gx, gy } = fromPos;
   const maxSteps = Math.floor(maxFt / 5);
@@ -81,6 +85,7 @@ export async function walkParticipant(
     if (cells) {
       next = path?.[step];
       if (!next || isOccupied(fight, pos, next.gx, next.gy, key)) break;
+      if (!opts.forced && tetherBlocks(cid, actor.id, next)) break;
       const door = openableDoors.find(d => d.doorState === 'closed' && inDoor(d, next!.gx, next!.gy));
       if (door && dungeon) {
         door.doorState = 'open';
@@ -338,7 +343,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   // separate resolution function so they need their own offer, not shared plumbing.
   const luckDisadvantage = target.isPlayer && await offerLuckDisadvantage(cid, targetKeyId, target.name, reactor.name);
   if (encounter.ended) return;
-  toHitLines.push(...bladeWardPenalty(cid, targetKeyId));
+  toHitLines.push(...attackRollMods(getStateEngine(cid), reactor.id), ...bladeWardPenalty(cid, targetKeyId));
   const attackBonus = sumModifiers(toHitLines);
   let breakdown = withModifiers(rollD20([
     ...conditionModeSources(reactorChar ?? reactor.creature ?? {}, 'attack'),

@@ -12,7 +12,7 @@ import type { StoryboardQueuePayload } from "./storyboard.ts";
 import type { Goal, GoalTier } from "./goals.ts";
 import type { GroupColor, PartyGroups } from "./partyGroups.ts";
 import type { AudioFeature } from "./config.ts";
-import type { Character, CurrencyDenomination, StoredFamiliar } from "./character.ts";
+import type { AbilityKey, Character, CurrencyDenomination, StoredFamiliar } from "./character.ts";
 
 export type Player = string;
 
@@ -84,8 +84,10 @@ export interface ReactionOfferOption {
    * attack just missed — spend a Luck Point to reroll the d20, after the outcome is known.
    * attackerName repurposed as the player's own name, targetName the creature they attacked,
    * attackTotal/currentAc the missed roll and the AC it fell short of. Only 'defend' uses the AC
-   * fields below. */
-  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll";
+   * fields below. 'reroll' (Silvery Barbs): an enemy just succeeded on a d20 test — attackerName is who rolled,
+   * sourceName what it was (an attack, a saving throw), attackTotal what it rolled, targetName the creature that
+   * would gain Advantage on its next d20 test; one option per candidate. */
+  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll";
   attackTotal?: number;
   /** AC as it stands right now, and what it would become if the reaction is taken. */
   currentAc?: number;
@@ -483,6 +485,8 @@ export interface ClientToServerEvents {
     chosenCommand?: string;
     /** Caster's pick when the spell declares skillOptions (Guidance's chosen skill). */
     chosenSkill?: string;
+    /** Caster's pick when the spell declares abilityOptions (Hex's chosen ability). */
+    chosenAbility?: AbilityKey;
     /** Caster's pick when the spell declares modeOptions (Mold Earth's terrain, Control Flames' extinguish). */
     chosenMode?: string;
     /** Find Familiar's modal pick: its name, appearance, and form (a PACT_FAMILIAR_FORMS key for Pact of the Chain, else unset). Saved to Character.familiars. */
@@ -522,6 +526,8 @@ export interface ClientToServerEvents {
   "combat:alert:resolve": (payload: { campaignId: string; characterId: string; targetId: string | null }) => void;
   /** Origin feat Healer — Utilize action, expend a Healer's Kit use to tend an ally within 5ft. */
   "combat:healerKit:use": (payload: { casterId: string; casterName: string; targetId: string }) => void;
+  /** Spend an action to shake a creature within 5 feet out of a spell that allows it (Sleep). */
+  "combat:condition:wake": (payload: { actorId: string; targetId: string }) => void;
   /** Player-initiated escape attempt against a recurringDamage hook's escapeSkillCheck (Ensnaring Strike/Entangle's Restrained) — spends the actor's action. */
   "combat:condition:escape": (payload: { targetId: string; name: Condition }) => void;
   /** Stand up from Prone (2024: costs half Speed — the client spends that movement; the server ends the condition). */

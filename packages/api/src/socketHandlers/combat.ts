@@ -1,5 +1,5 @@
 import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition, SpellCombatMeta, Dungeon } from 'shared';
-import { COVER_BONUS, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, crossesObscuredArea, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK } from 'shared';
+import { COVER_BONUS, concentrationSecsAt, targetTypeBlocker, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, crossesObscuredArea, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -10,7 +10,7 @@ import { io, campaignRoom, fightOf, toFight, toFightOf, positionsOf, dungeonOf, 
 import { toClientDungeon, broadcastDungeon } from '../dungeon/index.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
 import { RecurringDamageHook } from '../combat/stateEngine/hooks/RecurringDamageHook.ts';
-import { rollAndConsumeRollMods, type RollModifierHook } from '../combat/stateEngine/hooks/RollModifierHook.ts';
+import { attackRollMods } from '../combat/stateEngine/hooks/RollModifierHook.ts';
 import { dcBonusFor } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
 import { resolveReaction } from '../combat/stateEngine/reactionPrompt.ts';
@@ -20,6 +20,7 @@ import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, apply
 import { advanceTurn, updateAlertSelection, resolveAlertPause } from '../combat/runtime/lifecycle.ts';
 import { trySpendSpellCast, offerLuckAttackReroll, trySpendHeroicInspiration } from '../combat/runtime/resources.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
+import { compelledWalk } from '../combat/runtime/forcedMove.ts';
 import { resolveCreatureAttack } from '../combat/runtime/ai.ts';
 import { applyCondition, clearCondition, breakSanctuaryOn, effectiveSpeedFor, charmerIds } from '../combat/runtime/statusEffects.ts';
 import { startConcentrating, isConcentratingOn, concentrationLinkOf, breakConcentration, linkConcentrationCondition } from '../combat/runtime/concentration.ts';
@@ -34,6 +35,9 @@ import { hpOf, maxHpOf } from '../combat/ai/planEvaluator.ts';
 import { coverFrom, coverSaveEffect } from '../combat/runtime/cover.ts';
 import { hookAttackModeSources } from '../combat/stateEngine/attackModeSources.ts';
 import { canMove, applyElevationChange, checkMovementTriggers } from '../combat/runtime/movement.ts';
+import { tetherBlocks, endTethersOnCasterTargets } from '../combat/runtime/tether.ts';
+import { endSpellEarly } from '../combat/runtime/spellEnd.ts';
+import { tokenKey } from '../combat/ai/planEvaluator.ts';
 import { resolveUnarmedSpecial, tryPunchAndGrab, releaseGrapple, dragGrappled, endBrokenGrapples } from '../combat/runtime/grapple.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { stabilizeParticipant, stabilizeBlocker, revivifyBlocker, reviveCharacter } from '../combat/runtime/deathSaves.ts';
@@ -532,31 +536,25 @@ function targetBeyondAttackerVisionInDarkness(
 }
 
 /**
- * What Command's onHit/hooks actually are depends on which one-word command was chosen at cast
- * time — the spell's own JSON only carries commandOptions (the button labels), not per-word
- * mechanics, so this is where each word's real 5.5e effect (or lack of one) lives.
- *
- * Grovel and Halt are the only two with anything mechanical behind them:
- *  - Grovel: "has the Prone condition" — a bare onHit condition, same as any other Prone effect.
- *  - Halt: "doesn't move and takes no action or Bonus Action" on its next turn — approximated as
- *    zero movement (speedModifier multiplier 0) for that turn, since there's no per-participant
- *    action-lock hook yet (Wardaway's linkedActionEconomy forces a *choice* between the two, not
- *    zero of both) — the movement half is real, the action-lock half isn't, until one gets built.
- *  - Approach/Drop/Flee, and any free-text word: RAW forced movement/disarm with no system to
- *    drive it (no AI-turn override for forced movement, no held-item tracking on creatures to
- *    force a drop) — narrative only, the caster announces it and the GM/table enforces it by hand.
+ * Spends `actorId`'s action to shake `targetId` out of a spell that says so (Sleep's Unconscious). They must be within
+ * 5 feet of each other and the target must actually hold such an effect — nothing is spent otherwise.
  */
-function commandEffectsFor(word: string | undefined): { onHit: EffectSpec[]; hooks: HookSpec[] } {
-  if (word === 'Halt') {
-    return {
-      onHit: [],
-      hooks: [{ type: 'speedModifier', multiplier: 0, duration: { until: 'rounds', rounds: 2 } }],
-    };
-  }
-  if (word === 'Grovel' || word === undefined) {
-    return { onHit: [{ type: 'condition', condition: 'Prone' }], hooks: [] };
-  }
-  return { onHit: [], hooks: [] };
+export async function resolveShake(cid: string, actorId: string, targetId: string): Promise<boolean> {
+  const fight = fightOf(cid, actorId);
+  const actor = fight?.findParticipant(actorId);
+  const target = fight?.findParticipant(targetId);
+  const sid = playerSocketIds.get(actorId);
+  const refuse = (reason: string) => { if (sid) io.to(sid).emit('combat:attack:blocked', { reason }); return false; };
+  if (!fight || !actor || !target || actor.isDown()) return false;
+  const holds = getStateEngine(cid).getHooksOwnedBy(targetId, 'recurringDamage').filter((h): h is RecurringDamageHook => h instanceof RecurringDamageHook && h.endsIfShaken);
+  if (!holds.length) return refuse(`${target.name} isn't under anything a shake would end`);
+  const here = positionsOf(cid, tokenKey(actor))[tokenKey(actor)];
+  const there = positionsOf(cid, tokenKey(target))[tokenKey(target)];
+  if (!here || !there || Math.max(Math.abs(here.gx - there.gx), Math.abs(here.gy - there.gy)) * 5 > 5) return refuse(`${target.name} is out of reach`);
+  if (!trySpendAction(cid, actorId, 'action')) return false;
+  for (const hook of holds) await endSpellEarly(cid, hook);
+  void postChat(cid, { text: `${actor.name} shakes ${target.name} awake.`, senderName: 'System', timestamp: Date.now() }, [actorId]);
+  return true;
 }
 
 /**
@@ -801,6 +799,7 @@ export async function resolvePlayerAttack(
 
       await breakSanctuaryOn(cid, attackerId);
       await endHostilityCharms(cid, attackerId); // an attack roll ends Friends
+      await endTethersOnCasterTargets(cid, attackerId, [targetId]); // …and a Compelled Duel, unless it's against the duelled creature
 
       // Shillelagh — swaps Str/Dex for the caster's spellcasting ability modifier on this attack
       // and (if the spell's scaling die was resolved into the hook) the weapon's own damage die.
@@ -833,14 +832,13 @@ export async function resolvePlayerAttack(
       const isProficient = pact || !!imbuedBy || weapon.properties?.some(p => classWeaponProfs.includes(p as 'simple' | 'martial'));
       // Bless/Bane — rerolled fresh against every attack, not fixed at cast time (see RollModifierHook).
       // Bardic Inspiration's single die is unregistered the moment it's summed in (consumeOnUse).
-      const rollMods = getStateEngine(cid).getHooksOwnedBy(attackerId, 'rollModifier') as RollModifierHook[];
       const toHitLines: RollModifier[] = [
         { label: castSource ? `${statName} (${castSource})` : statName, value: statBonus },
         ...(isProficient ? [{ label: 'Proficiency', value: charProf }] : []),
         ...(weapon.attackBonus ? [{ label: weapon.name, value: weapon.attackBonus }] : []),
         // Archery Fighting Style: +2 to attack rolls with ranged weapons.
         ...(char.fightingStyle === 'Archery' && !isMelee && !imbuedBy ? [{ label: 'Archery', value: 2 }] : []),
-        ...rollAndConsumeRollMods(getStateEngine(cid), rollMods),
+        ...attackRollMods(getStateEngine(cid), attackerId),
         ...bladeWardPenalty(cid, targetId),
         ...exhaustionLine(char),
       ];
@@ -1205,7 +1203,7 @@ export async function resolvePlayerAttack(
 /** What a cast of a non-attack spell carries — the `combat:spell:cast` socket payload, also what an AI-controlled party member's turn sends. */
 export interface SpellCastPayload {
   casterId: string; casterName: string; spell: Spell; slotLevel: number; targetIds: string[];
-  chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenMode?: string; chosenFamiliar?: StoredFamiliar;
+  chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; chosenFamiliar?: StoredFamiliar;
   originGx?: number; originGy?: number; aimGx?: number; aimGy?: number;
 }
 
@@ -1259,6 +1257,7 @@ export async function resolvePlayerSpellAttack(
       // Casting and attacking end a Sanctuary on you; an attack roll also ends Friends.
       await breakSanctuaryOn(cid, casterId);
       await endHostilityCharms(cid, casterId);
+      await endTethersOnCasterTargets(cid, casterId, targetIds);
 
       const spellAbility = spellcastingAbilityFor(char, spell.name);
       const abilityMod = statMod(char.stats[spellAbility]);
@@ -1266,11 +1265,10 @@ export async function resolvePlayerSpellAttack(
       // Bless/Bane — rerolled fresh against every attack, not fixed at cast time (see RollModifierHook).
       // Caster-side, so the same for every target in a chain (Chaos Bolt/Chromatic Orb); Blade
       // Ward is target-side instead and gets added per-target below, inside the loop.
-      const rollMods = getStateEngine(cid).getHooksOwnedBy(casterId, 'rollModifier') as RollModifierHook[];
       const baseToHitLines: RollModifier[] = [
         { label: STAT_FULL[spellAbility.toUpperCase()] ?? spellAbility, value: abilityMod },
         { label: 'Proficiency', value: charProf },
-        ...rollAndConsumeRollMods(getStateEngine(cid), rollMods),
+        ...attackRollMods(getStateEngine(cid), casterId),
         ...exhaustionLine(char),
       ];
       const dc = 8 + charProf + abilityMod + dcBonusFor(getStateEngine(cid), casterId);
@@ -1525,7 +1523,7 @@ export async function resolvePlayerSpellAttack(
   // affected target's save mechanically and applies damage/conditions behind the curtain.
 export async function resolvePlayerSpellCast(
   campaignId: string,
-  { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenMode, chosenFamiliar, originGx, originGy, aimGx, aimGy }: SpellCastPayload,
+  { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, chosenFamiliar, originGx, originGy, aimGx, aimGy }: SpellCastPayload,
 ): Promise<void> {
       const cid = campaignId;
       const familiar = sanitizeFamiliar(chosenFamiliar);
@@ -1639,6 +1637,35 @@ export async function resolvePlayerSpellCast(
         if (reason) {
           const sid = playerSocketIds.get(casterId);
           if (sid) io.to(sid).emit('combat:attack:blocked', { reason });
+          return;
+        }
+      }
+
+      // "Target a Beast" / "One Humanoid": a creature of another type isn't a legal target. Refused before anything is spent.
+      const typeReason = targetTypeBlocker(spell, targetIds.flatMap(id => {
+        const p = encounter.findParticipant(id);
+        return p ? [{ name: p.name, type: (p.isPlayer ? 'Humanoid' : (p.creature?.creatureType ?? 'Humanoid')) as CreatureType }] : [];
+      }));
+      if (typeReason) {
+        const sid = playerSocketIds.get(casterId);
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: typeReason });
+        return;
+      }
+
+      // Command is one of its listed words (2024: "Choose the command from these options"); anything else is refused before a slot is spent.
+      if (spell.combat?.commandOptions && chosenCommand !== undefined && !spell.combat.commandOptions.includes(chosenCommand)) {
+        const sid = playerSocketIds.get(casterId);
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `${spell.name}: choose ${spell.combat.commandOptions.join(', ')}` });
+        return;
+      }
+
+      // A mark moves only once its target is down (Hex, Hunter's Mark: "if the target drops to 0 Hit Points before this spell ends, you can use a Bonus Action…").
+      if (spell.combat?.autoHit && requiresConcentration(spell) && await isConcentratingOn(cid, casterId, spell.name)) {
+        const marked = encounter.marks.get(casterId);
+        const held = marked ? encounter.findParticipant(marked.targetId) : undefined;
+        if (held && !held.isDown() && !held.isDead() && !targetIds.includes(held.id)) {
+          const sid = playerSocketIds.get(casterId);
+          if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `${spell.name} stays on ${held.name} until it drops to 0 Hit Points` });
           return;
         }
       }
@@ -1849,6 +1876,7 @@ export async function resolvePlayerSpellCast(
         // Curses that target-lock via a caster-owned hook (Hunter's Mark, Hex) — captured here so
         // the "marked" token icon can be raised once concentration is confirmed below.
         let markedTarget: { targetId: string; targetName: string } | undefined;
+        const cursedIds: string[] = [];
         let first = true;
         // A spell that names its target count (Magic Missile's darts, Bless's three) gets no more than the slot buys.
         const picked = combat?.targetsMax !== undefined && !combat.area ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : targetIds;
@@ -1863,17 +1891,18 @@ export async function resolvePlayerSpellCast(
           if (combat?.stabilizesTarget) await stabilizeParticipant(cid, participant);
 
           if (combat?.hooks?.length) {
-            await registerSpellHooks(engine, spell.combat?.hooks ?? [], spell.name, {
-              ownerId: hookOwnerIsCaster ? casterId : targetId,
-              markedTargetId: hookOwnerIsCaster ? targetId : undefined,
-              casterId, casterLevel: char.level ?? 1, slotLevel,
-              currentRound: encounter.currentRound?.number ?? 1,
-              dc,
-              currentWorldTimeSecs,
-              casterAbilityMod: healAbilityMod,
-              chosenDamageType,
-              chosenSkill,
+            // A mark is the caster's (Hex's extra damage), but a curse on the creature itself belongs to it (Hex's check Disadvantage).
+            const hookCtx = { casterId, casterLevel: char.level ?? 1, slotLevel, currentRound: encounter.currentRound?.number ?? 1, dc, currentWorldTimeSecs, casterAbilityMod: healAbilityMod, chosenDamageType, chosenSkill, chosenAbility };
+            await registerSpellHooks(engine, combat.hooks.filter(h => !hookOwnerIsCaster || !h.onTarget), spell.name, {
+              ...hookCtx, ownerId: hookOwnerIsCaster ? casterId : targetId, markedTargetId: hookOwnerIsCaster ? targetId : undefined,
             });
+            const cursed = hookOwnerIsCaster ? combat.hooks.filter(h => h.onTarget) : [];
+            if (cursed.length) {
+              await registerSpellHooks(engine, cursed, spell.name, {
+                ...hookCtx, ownerId: targetId, targetCreatureType: participant.isPlayer ? 'Humanoid' : (participant.creature?.creatureType ?? 'Humanoid'),
+              });
+              cursedIds.push(targetId);
+            }
             if (hookOwnerIsCaster) markedTarget = { targetId, targetName: participant.name };
           }
 
@@ -1916,7 +1945,7 @@ export async function resolvePlayerSpellCast(
         if (requiresConcentration(spell)) {
           // The old concentration (if any) already came down before the loop above — this just
           // records the new one. startConcentrating's own breakConcentration call is a no-op here.
-          await startConcentrating(cid, casterId, spell.name, hookOwnerIsCaster ? [casterId] : targetIds);
+          await startConcentrating(cid, casterId, spell.name, hookOwnerIsCaster ? [casterId, ...cursedIds] : targetIds, [], undefined, concentrationSecsAt(spell, slotLevel));
           if (markedTarget) {
             encounter.marks.set(casterId, { ...markedTarget, spellName: spell.name });
             toFight(encounter).emit('combat:mark', { casterId, ...markedTarget, spellName: spell.name, active: true });
@@ -1938,9 +1967,9 @@ export async function resolvePlayerSpellCast(
 
       const saveAbility = combat?.save?.ability ?? casterSpellAbility;
       const halfOnSave = combat?.save?.halfOnSave ?? false;
-      // Command's actual effect depends on which word was chosen — see commandEffectsFor.
-      const command = spell.name === 'Command' ? commandEffectsFor(chosenCommand) : undefined;
-      const effectiveOnHit = command?.onHit ?? combat?.onHit;
+      // A spell whose effect depends on the word chosen (Command) carries one hook set per word; the first word is the default.
+      const command = combat?.commandEffects ? combat.commandEffects[chosenCommand ?? combat.commandOptions?.[0] ?? ''] ?? { hooks: [] } : undefined;
+      const effectiveOnHit = combat?.onHit;
       const effectiveHooks = command?.hooks ?? combat?.hooks;
 
       if (combat?.difficultTerrain && originGx !== undefined && originGy !== undefined) {
@@ -1978,7 +2007,10 @@ export async function resolvePlayerSpellCast(
       const hostileIds = combat?.excludesAllies && casterParticipant ? new Set(encounter.hostilesOf(casterParticipant).map(p => p.id)) : undefined;
 
       let firstTarget = true;
-      for (const targetId of targetIds) {
+      // A spell that names its target count (Command, Charm Person, Bane) gets no more than the slot buys.
+      const savePicked = combat?.targetsMax !== undefined && !combat.area ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : targetIds;
+      await endTethersOnCasterTargets(cid, casterId, savePicked.filter(id => hostileToCaster.has(id))); // a spell on an enemy ends a Compelled Duel on anyone else
+      for (const targetId of savePicked) {
         if (hostileIds && !hostileIds.has(targetId)) continue;
         if (combat?.excludesCaster && targetId === casterId) continue; // Earth Tremor: "each creature other than you"
         if (!firstTarget) await sleep(500);
@@ -2003,9 +2035,18 @@ export async function resolvePlayerSpellCast(
           : { blocked: false, modifiers: [] };
         if (coverEffect.blocked) continue;
         // Same modifier set every other save reads (rollSave) — Bless/Bane/Mind Sliver included.
-        let breakdown = rollSave(engine, targetId, saveStats, targetChar ?? participant.creature ?? {}, targetChar, saveAbility, [], effectConditions(effectiveOnHit, effectiveHooks), coverEffect.modifiers);
+        let breakdown = rollSave(engine, targetId, saveStats, targetChar ?? participant.creature ?? {}, targetChar, saveAbility, combat?.advantageIfFighting && hostileToCaster.has(targetId) ? [adv(`${casterName} is fighting it`)] : [], effectConditions(effectiveOnHit, effectiveHooks), coverEffect.modifiers);
         const d20 = keptDie(breakdown);
         const saveBonus = breakdown.total - d20;
+        // Friends: automatic success against a non-Humanoid, against someone you're fighting, or on a
+        // repeat cast within the cooldown. The roll above still shows, but cannot fail.
+        const gateType: CreatureType = participant.isPlayer ? 'Humanoid' : (participant.creature?.creatureType ?? 'Humanoid');
+        const autoSaveReason =
+          combat?.affectsOnly && !combat.affectsOnly.includes(gateType) ? `${participant.name} isn't a ${combat.affectsOnly.join(' or ')}`
+          : combat?.autoSavesIfHostile && hostileToCaster.has(targetId) ? `you're fighting ${participant.name}`
+          : combat?.autoSavesIf && ((combat.autoSavesIf.species?.some(sp => sp === targetChar?.species || sp === participant.creature?.species || participant.name.toLowerCase().split(/\W+/).includes(sp.toLowerCase()))) || combat.autoSavesIf.creatureTypes?.includes(gateType)) ? `${participant.name} doesn't sleep or tire`
+          : combat?.cooldownGameSecs && (engine.getHooksOwnedBy(targetId, 'castMarker') as CastMarkerHook[]).some(h => h.source === `${spell.name} (cooldown)` && h.casterId === casterId) ? `you've cast ${spell.name} on ${participant.name} too recently`
+          : undefined;
         const saveCtx = await engine.trigger('beforeSave', {
           casterId, targetId, targetName: participant.name,
           targetIsPlayer: participant.isPlayer,
@@ -2016,6 +2057,7 @@ export async function resolvePlayerSpellCast(
           saveBonus,
           total: d20 + saveBonus,
           saved: d20 + saveBonus >= dc,
+          autoSucceeds: !!autoSaveReason,
         });
         if (encounter.ended) return;
 
@@ -2025,24 +2067,20 @@ export async function resolvePlayerSpellCast(
         saveCtx.saved = saveCtx.total >= saveCtx.dc;
         breakdown = reconcile(breakdown, saveCtx.d20, saveCtx.saveBonus);
         await engine.trigger('afterSave', saveCtx);
+        if (encounter.ended) return;
+        // A reaction at this stage (Silvery Barbs rerolling the d20) may have changed the die.
+        saveCtx.total = saveCtx.d20 + saveCtx.saveBonus;
+        saveCtx.saved = saveCtx.total >= saveCtx.dc;
+        breakdown = reconcile(breakdown, saveCtx.d20, saveCtx.saveBonus);
 
         const roll = saveCtx.d20;
         const total = saveCtx.total;
-        // Friends: automatic success against a non-Humanoid, against someone you're fighting, or on a
-        // repeat cast within the cooldown. The roll above still shows, but cannot fail.
-        const gateType: CreatureType = participant.isPlayer ? 'Humanoid' : (participant.creature?.creatureType ?? 'Humanoid');
-        const autoSaveReason =
-          combat?.affectsOnly && !combat.affectsOnly.includes(gateType) ? `${participant.name} isn't a ${combat.affectsOnly.join(' or ')}`
-          : combat?.autoSavesIfHostile && hostileToCaster.has(targetId) ? `you're fighting ${participant.name}`
-          : combat?.cooldownGameSecs && (engine.getHooksOwnedBy(targetId, 'castMarker') as CastMarkerHook[]).some(h => h.source === `${spell.name} (cooldown)` && h.casterId === casterId) ? `you've cast ${spell.name} on ${participant.name} too recently`
-          : undefined;
         if (autoSaveReason) console.log(`[spell-save] ${participant.name} automatically succeeds against ${spell.name} — ${autoSaveReason}`);
         const saved = saveCtx.saved || !!autoSaveReason;
         console.log(`[spell-save] ${participant.name} vs ${spell.name} DC${saveCtx.dc}: d20=${roll}${fmtMod(saveCtx.saveBonus)}=${total} — ${saved ? 'SAVE' : 'FAIL'}`);
 
-        // Approach/Drop/Flee (and any free-text word) have no mechanical hook behind them — this
-        // is the only trace they leave, so the table knows what was commanded and can enforce it.
-        if (spell.name === 'Command' && chosenCommand) {
+        // What was commanded, and whether it took.
+        if (command && chosenCommand) {
           const cmdMsg = {
             text: saved ? `${participant.name} resists the command.` : `${participant.name} is commanded: "${chosenCommand}"!`,
             senderName: 'System', timestamp: Date.now(),
@@ -2169,6 +2207,13 @@ export async function resolvePlayerSpellCast(
           }
         }
 
+        // Dissonant Whispers: a target that fails must use its Reaction, if it has one, to run from the caster by the safest route.
+        if (!saved && effectiveOnHit?.some(e => e.type === 'reactionMove') && participant.trySpend('reaction')) {
+          emitResources(cid, participant);
+          const fled = await compelledWalk(cid, participant, casterId, 'away', { safely: true });
+          void postChat(cid, { text: fled ? `${participant.name} flees from ${casterName}.` : `${participant.name} has nowhere to flee.`, senderName: 'System', timestamp: Date.now() }, [casterId]);
+        }
+
         // Plays whenever the spell actually landed on this target — damage, or (on a failed
         // save) a lingering condition/hook/forced-move with no damage of its own (Faerie Fire).
         if (damage !== undefined || !saved) {
@@ -2231,6 +2276,9 @@ export function registerCombatHandlers(ctx: JoinContext): void {
         || (await loadPartyAllies(campaignId)).some(a => a.id === tokenId && a.ownerId === charId);
       if (!ownsToken) return refuse();
       if (!(await canMove(campaignId, tokenId))) return refuse();
+      // Compelled Duel: no willing step to a space beyond the tether.
+      const leash = tetherBlocks(campaignId, tokenId === ctx.player ? charId : tokenId, { gx, gy });
+      if (leash) { socket.emit('combat:attack:blocked', { reason: leash }); return refuse(); }
       // A fight still being set up (sides, initiative — no turn order yet) holds everyone in it
       // where aggro caught them; the loading screen is already up (dungeon/runtime.ts's startDungeonCombat).
       const settingUp = fightOf(campaignId, tokenId);
@@ -2313,6 +2361,13 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       if (await standUp(campaignId, targetId, speedFt(char)) === undefined) return;
       void postChat(campaignId, { text: `${char.name} gets back on their feet.`, senderName: 'System', timestamp: Date.now() }, [targetId]);
     })();
+  });
+
+  // Sleep: "someone within 5 feet of it takes an action to shake it out of the spell's effect".
+  socket.on('combat:condition:wake', ({ actorId, targetId }) => {
+    if (actorId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
+    void resolveShake(campaignId, actorId, targetId);
   });
 
   // Player-initiated escape attempt (Ensnaring Strike/Entangle's "make a Strength (Athletics)

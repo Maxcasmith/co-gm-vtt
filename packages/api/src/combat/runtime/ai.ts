@@ -15,6 +15,7 @@ import type { TacticalContext } from '../ai/types.ts';
 import { runManoeuvres, runTurn } from '../tactics/executionLoop.ts';
 import { creatureKit } from '../tactics/creatureKit.ts';
 import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty } from './damage.ts';
+import { attackRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { advanceTurn } from './lifecycle.ts';
 import { walkParticipant } from './movement.ts';
 import { delay, emitResources } from './shared.ts';
@@ -203,7 +204,7 @@ export async function resolveCreatureAttack(
     cid, targetKeyId, targetParticipant.name, actor.name,
   );
   if (encounter.ended) return;
-  const toHitLines = [{ label: 'Attack bonus', value: atk.bonus }, ...bladeWardPenalty(cid, targetKeyId)];
+  const toHitLines = [{ label: 'Attack bonus', value: atk.bonus }, ...attackRollMods(engine, actor.id), ...bladeWardPenalty(cid, targetKeyId)];
   const attackBonus = sumModifiers(toHitLines);
   let breakdown = withModifiers(rollD20([
     ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant, positions[tokenKey(actor)] && targetPos ? distanceFt(positions[tokenKey(actor)]!, targetPos) : undefined),

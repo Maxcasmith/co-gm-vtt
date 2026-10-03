@@ -73,13 +73,15 @@ export async function startConcentrating(
   cid: string, casterId: string, spellName: string, hookedTargetIds: string[],
   linkedConditions: { targetId: string; name: Condition }[] = [],
   startedRound?: number,
+  /** How long it lasts when the slot it was cast with stretches it (concentrationSecsAt); the spell's own duration otherwise. */
+  durationSecs?: number,
 ): Promise<void> {
   await breakConcentration(cid, casterId);
   const holder = await conditionsHolder(cid, casterId);
   if (!holder) return;
   // Concentration isn't a per-fight thing: it outlasts the encounter until lost, cancelled, or the
   // spell's duration runs out on the world clock (expireConcentration).
-  const secs = (() => { const spell = findSpell(spellName); return spell && concentrationSecs(spell); })();
+  const secs = durationSecs ?? (() => { const spell = findSpell(spellName); return spell && concentrationSecs(spell); })();
   const expiresAtSecs = secs ? await getWorldTimeSecs(cid) + secs : undefined;
   const conditions = await holder.update(c => [...removeCondition(c, 'Concentrating'), { name: 'Concentrating' as const, concentration: { spellName, targetIds: hookedTargetIds, ...(expiresAtSecs ? { expiresAtSecs } : {}), ...(linkedConditions.length ? { conditions: linkedConditions } : {}), ...(startedRound !== undefined ? { startedRound } : {}) } }]);
   console.log(`[concentration] ${holder.label} begins concentrating on ${spellName}`);

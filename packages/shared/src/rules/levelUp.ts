@@ -43,7 +43,7 @@ export interface LevelUpContext {
 export const ABILITIES_ID = "abilities";
 const FEAT_ID = "feat";
 const SWAP_OUT_ID = "swapOut";
-const ABILITY_NAMES: Record<AbilityKey, string> = { str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom", cha: "Charisma" };
+export const ABILITY_NAMES: Record<AbilityKey, string> = { str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom", cha: "Charisma" };
 
 /** The class level being taken, and its subclass (existing, or picked on this screen). */
 function taking(ctx: LevelUpContext, picks: Picks) {

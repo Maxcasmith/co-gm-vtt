@@ -1,4 +1,4 @@
-import type { HookSpec, CreatureType } from 'shared';
+import type { HookSpec, CreatureType, AbilityKey } from 'shared';
 import { effectApplies, resolveSpellDamageDice } from 'shared';
 import type { Hook } from './Hook.ts';
 import type { StateEngine } from './StateEngine.ts';
@@ -25,7 +25,10 @@ import { MovementDamageHook } from './hooks/MovementDamageHook.ts';
 import { IlluminationSourceHook } from './hooks/IlluminationSourceHook.ts';
 import { WeaponAttackOverrideHook } from './hooks/WeaponAttackOverrideHook.ts';
 import { DcModifierHook } from './hooks/DcModifierHook.ts';
-import { applyCondition } from '../runtime/statusEffects.ts';
+import { ForcedTurnHook } from './hooks/ForcedTurnHook.ts';
+import { TetherHook } from './hooks/TetherHook.ts';
+import { AbilityCheckModeHook } from './hooks/AbilityCheckModeHook.ts';
+import { applyCondition, clearCondition } from '../runtime/statusEffects.ts';
 import { recomputeLightSources } from '../runtime/environment.ts';
 import { dungeonOf } from '../../state.ts';
 
@@ -33,6 +36,8 @@ import { dungeonOf } from '../../state.ts';
 export const WEAPON_TYPE_CHOICE = "The weapon's own type";
 
 export interface SpellHookContext {
+  /** abilityCheckMode only — the caster's cast-time pick (Hex's chosen ability). */
+  chosenAbility?: AbilityKey | undefined;
   /** weaponAttackOverride only — the main-hand weapon the spell was cast on (Shillelagh). */
   heldWeaponId?: string | undefined;
   /** Who the hook attaches to — the caster for 'self' specs, an affected target otherwise. */
@@ -93,6 +98,10 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
         endsIfDamaged: spec.endsIfDamaged,
         endsOnCasterHostility: spec.endsOnCasterHostility,
         revealsOnEnd: spec.revealsOnEnd,
+        endsIfAllyDamages: spec.endsIfAllyDamages,
+        escalatesTo: spec.escalatesTo,
+        resavesOnDamage: spec.resavesOnDamage,
+        endsIfShaken: spec.endsIfShaken,
       });
     case 'onHitBonusDamage':
       // markedTargetId locks the bonus to one creature (Hunter's Mark) — omitted entirely, it
@@ -122,6 +131,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
           ? (spec.disadvantage ? (spec.weaponAttacksOnly ? 'grantDisadvantageSelfWeapon' : 'grantDisadvantageSelf') : spec.selfSpellAttacksOnly ? 'grantAdvantageSelfSpellOnly' : 'grantAdvantageSelf')
           : base.kind,
         consumeOnUse: spec.consumeOnUse, self: spec.self, speedBonusOnUseFt: spec.speedBonusOnUseFt, weaponOnly: spec.weaponAttacksOnly,
+        exceptTargetId: spec.exceptCaster ? ctx.casterId : undefined, anyD20Test: spec.anyD20Test,
       });
     case 'damageResistance': {
       if (!spec.resistanceMode) return null;
@@ -187,6 +197,14 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
     case 'illuminationSource':
       if (spec.illuminationRadiusFt === undefined) return null;
       return new IlluminationSourceHook({ ...base, radiusFt: spec.illuminationRadiusFt });
+    case 'forcedTurn':
+      return new ForcedTurnHook({ ...base, casterId: ctx.casterId, forcedMove: spec.forcedMove, dropsHeld: spec.dropsHeld, forcedCondition: spec.forcedCondition });
+    case 'tether':
+      if (spec.tetherFt === undefined) return null;
+      return new TetherHook({ ...base, casterId: ctx.casterId, tetherFt: spec.tetherFt, endsIfAllyDamages: spec.endsIfAllyDamages, endsOnCasterTargetsOthers: spec.endsOnCasterTargetsOthers });
+    case 'abilityCheckMode':
+      if (!ctx.chosenAbility) return null;
+      return new AbilityCheckModeHook({ ...base, ability: ctx.chosenAbility, sign: spec.advantage ? 1 : -1 });
     case 'weaponAttackOverride':
       return new WeaponAttackOverrideHook({
         ...base,
@@ -203,7 +221,8 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
  * ExpiryHook's own doc) — a spec with no conditionName just passes `undefined` through, a no-op.
  */
 function expiryFor(spec: HookSpec, hookId: string, source: string, ctx: SpellHookContext): Hook | null {
-  const names = spec.conditionNames ?? (spec.conditionName ? [spec.conditionName] : undefined);
+  const own = spec.conditionNames ?? (spec.conditionName ? [spec.conditionName] : undefined);
+  const names = own && spec.escalatesTo ? [...own, ...spec.escalatesTo] : own;
   const clearCondition: ConditionClear | undefined = names ? { ownerId: ctx.ownerId, name: names } : undefined;
   if (spec.duration.until === 'endOfCombat') return null;
   if (spec.duration.until === 'startOfOwnerTurn') {
@@ -261,6 +280,10 @@ export async function registerSpellHooks(engine: StateEngine, specs: HookSpec[],
       for (const name of spec.conditionNames ?? (spec.conditionName ? [spec.conditionName] : [])) {
         await applyCondition(engine.campaignId, ctx.ownerId, name);
       }
+    }
+    // Immune to a condition means it can't be on them: a Frightened already there goes (Heroism).
+    if (spec.type === 'conditionImmunity') {
+      for (const name of spec.immuneConditions ?? []) await clearCondition(engine.campaignId, ctx.ownerId, name);
     }
   }
 

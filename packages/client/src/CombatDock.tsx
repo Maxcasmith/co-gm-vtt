@@ -94,7 +94,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   // Prepared spells castable as an action or bonus action — the hotbar's spell zone.
   const [hotbarSpells, setHotbarSpells] = useState<Spell[]>([]);
   // Pre-cast picker for a spell with per-cast options (damage type, Command's word, skill).
-  const [spellModal, setSpellModal] = useState<{ spell: Spell; choices: SpellChoices; customCommand: string } | null>(null);
+  const [spellModal, setSpellModal] = useState<{ spell: Spell; choices: SpellChoices } | null>(null);
   // Find Familiar asks for a name/description (FindFamiliarModal) before it casts.
   const [familiarSpell, setFamiliarSpell] = useState<Spell | null>(null);
   // Favored Enemy has no ABILITY_DEFS entry — it's spent inside the normal spell-cast flow when
@@ -288,7 +288,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
       return;
     }
     if (hasSpellChoices(character, spell)) {
-      setSpellModal({ spell, choices: defaultSpellChoices(character, spell), customCommand: '' });
+      setSpellModal({ spell, choices: defaultSpellChoices(character, spell) });
       return;
     }
     castSpell(castCtx, spell, {});
@@ -296,9 +296,9 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
   function confirmSpellModal() {
     if (!spellModal) return;
-    const { spell, choices, customCommand } = spellModal;
+    const { spell, choices } = spellModal;
     setSpellModal(null);
-    castSpell(castCtx, spell, { ...choices, command: customCommand.trim() || choices.command });
+    castSpell(castCtx, spell, choices);
   }
 
   function handleAbilityClick(key: string, ability: (typeof ABILITY_DEFS)[string]) {
@@ -823,9 +823,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
             character={character}
             spell={spellModal.spell}
             choices={spellModal.choices}
-            customCommand={spellModal.customCommand}
             onChange={choices => setSpellModal(prev => prev && { ...prev, choices })}
-            onCustomCommandChange={customCommand => setSpellModal(prev => prev && { ...prev, customCommand })}
           />
         </div>
         <div className="modal-actions">

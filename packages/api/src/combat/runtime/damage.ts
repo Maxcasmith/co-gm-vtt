@@ -12,7 +12,9 @@ import { crToXp } from '../dice.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
 import { rollModLine, type RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
 import { dispatchDMResponse } from '../../session.ts';
-import { breakConcentration, checkConcentration, isConcentratingOn } from './concentration.ts';
+import { breakConcentration, checkConcentration } from './concentration.ts';
+import { endSpellEarly, sameTeam } from './spellEnd.ts';
+import { endTethersOnAllyDamage } from './tether.ts';
 import { markPlayerDead, runDeathSave, combatantName } from './deathSaves.ts';
 import { advanceTurn, emitTurn, endCombat, endCombatDefeated } from './lifecycle.ts';
 import { postChat, whereIs } from '../../partyGroups.ts';
@@ -33,29 +35,22 @@ export function bladeWardPenalty(cid: string, targetId: string): RollModifier[] 
 }
 
 /**
- * Animal Friendship/Charm Person's "ends if you [the caster] damage it" — checked at the one
- * choke point all damage already funnels through (applyDamageToPlayer/applyDamageToCreature),
- * against every recurringDamage hook targetId owns that opted into `endsIfCasterDamages` and
- * whose casterId matches whoever just hit them. Allies dealing the damage don't break it (RAW
- * says "you or an ally" — not tracked here, see the spell's own todo).
+ * What damage to `targetId` does to the spell effects it holds — checked at the one choke point all damage
+ * funnels through (applyDamageToPlayer/applyDamageToCreature). Ends on any damage (Friends, Sleep), on the
+ * caster's (Animal Friendship, Charm Person), on a damage from one of the caster's allies (Charm Person,
+ * Compelled Duel), or prompts the save again (Tasha's Hideous Laughter, with Advantage).
  */
-function checkEndsIfCasterDamages(cid: string, targetId: string, sourceId: string | undefined): void {
+function checkDamageEndings(cid: string, targetId: string, sourceId: string | undefined): void {
   const engine = getStateEngine(cid);
+  const sameSide = (a: string, b: string) => sameTeam(cid, a, b);
+  void endTethersOnAllyDamage(cid, targetId, sourceId, sameSide);
   for (const hook of engine.getHooksOwnedBy(targetId, 'recurringDamage')) {
     if (!(hook instanceof RecurringDamageHook)) continue;
-    if (hook.endsIfDamaged || (hook.endsIfCasterDamages && !!sourceId && hook.casterId === sourceId)) void endCharm(cid, hook);
+    const byCaster = !!sourceId && hook.casterId === sourceId;
+    const byAlly = !!sourceId && !byCaster && sameSide(hook.casterId, sourceId);
+    if (hook.endsIfDamaged || (hook.endsIfCasterDamages && byCaster) || (hook.endsIfAllyDamages && byAlly)) void endSpellEarly(cid, hook);
+    else if (hook.resavesOnDamage) void hook.resaveOnDamage(engine).then(ended => ended ? endSpellEarly(cid, hook) : undefined);
   }
-}
-
-/** Ends one early-ending charm (Friends): its condition goes, the caster stops concentrating on it, and a hook that says so tells the target it was charmed. */
-async function endCharm(cid: string, hook: RecurringDamageHook): Promise<void> {
-  const engine = getStateEngine(cid);
-  await hook.forceEnd(engine);
-  if (await isConcentratingOn(cid, hook.casterId, hook.source)) await breakConcentration(cid, hook.casterId);
-  if (!hook.revealsOnEnd) return;
-  const who = fightOf(cid, hook.ownerId)?.findParticipant(hook.ownerId)?.name ?? hook.ownerId;
-  const by = fightOf(cid, hook.casterId)?.findParticipant(hook.casterId)?.name ?? 'the caster';
-  void postChat(cid, { text: `${who} realizes ${by} had charmed them.`, senderName: 'System', timestamp: Date.now() }, [hook.ownerId]);
 }
 
 /**
@@ -64,7 +59,7 @@ async function endCharm(cid: string, hook: RecurringDamageHook): Promise<void> {
  */
 export async function endHostilityCharms(cid: string, actorId: string): Promise<void> {
   for (const hook of getStateEngine(cid).getHooksByKind('recurringDamage')) {
-    if (hook instanceof RecurringDamageHook && hook.endsOnCasterHostility && hook.casterId === actorId) await endCharm(cid, hook);
+    if (hook instanceof RecurringDamageHook && hook.endsOnCasterHostility && hook.casterId === actorId) await endSpellEarly(cid, hook);
   }
 }
 
@@ -128,7 +123,7 @@ export async function applyDamageToPlayer(
   // damage, recurring ticks — since they all funnel through this function to apply HP loss.
   if (damage > 0) toFightOf(cid, charId).emit('combat:damage:dealt', { targetId: charId, targetName: participant.name, damage, isCrit: !!opts?.isCrit });
   if (damage > 0) bumpScore(cid, charId, 'damageReceived', damage);
-  if (damage > 0) checkEndsIfCasterDamages(cid, charId, opts?.sourceId);
+  if (damage > 0) checkDamageEndings(cid, charId, opts?.sourceId);
   if (damage > 0 && opts?.sourceId) void endHostilityCharms(cid, opts.sourceId);
 
   if (wasDown) {
@@ -263,7 +258,7 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
   });
   if (damage > 0) toFight(encounter).emit('combat:damage:dealt', { targetId, targetName: creature.name, damage, isCrit: !!opts?.isCrit });
   if (damage > 0) bumpScore(cid, opts?.sourceId, 'damageDealt', damage);
-  if (damage > 0) checkEndsIfCasterDamages(cid, targetId, opts?.sourceId);
+  if (damage > 0) checkDamageEndings(cid, targetId, opts?.sourceId);
   if (damage > 0 && opts?.sourceId) void endHostilityCharms(cid, opts.sourceId);
   void saveEncounter(cid, encounter);
 

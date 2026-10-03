@@ -13,6 +13,7 @@ import { postChat } from '../../partyGroups.ts';
 import { restrictionsOf, effectiveSpeedFt, type TurnRestrictions } from '../conditions/restrictions.ts';
 import { emitResources } from './shared.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
+import { ForcedTurnHook } from '../stateEngine/hooks/ForcedTurnHook.ts';
 import { ensureBurningHook } from './burning.ts';
 
 /**
@@ -94,13 +95,21 @@ export function charmerIds(cid: string, actorId: string): string[] {
     .map(h => h.casterId);
 }
 
-/** What the target's live conditions take from its turn (actions, reactions, speed) — see conditions/restrictions.ts. */
+/** Whether an order the target is carrying out (Command) is what's ending its turn right now. */
+function turnOrdered(cid: string, targetId: string): boolean {
+  const round = fightOf(cid, targetId)?.currentRound?.number;
+  return getStateEngine(cid).getHooksOwnedBy(targetId, 'forcedTurn').some(h => h instanceof ForcedTurnHook && h.locksTurn(round));
+}
+
+/** What the target's live conditions take from its turn (actions, reactions, speed) — see conditions/restrictions.ts — and an order that ends it (Command). */
 export async function restrictionsFor(cid: string, targetId: string): Promise<TurnRestrictions> {
-  return restrictionsOf((await conditionsHolder(cid, targetId))?.conditions);
+  const r = restrictionsOf((await conditionsHolder(cid, targetId))?.conditions);
+  return turnOrdered(cid, targetId) ? { ...r, noActions: true, speedZero: true } : r;
 }
 
 /** Speed after the target's conditions and speedModifier hooks (Ray of Frost, Longstrider, Sleep), from a base the caller knows. */
 export async function effectiveSpeedFor(cid: string, targetId: string, baseFt: number): Promise<number> {
+  if (turnOrdered(cid, targetId)) return 0;
   const conditions = (await conditionsHolder(cid, targetId))?.conditions;
   const mods = getStateEngine(cid).getHooksOwnedBy(targetId, 'speedModifier') as SpeedModifierHook[];
   return effectiveSpeedFt(baseFt, conditions, mods);
@@ -127,6 +136,8 @@ export async function clearCondition(cid: string, targetId: string, name: Condit
   // Concentrating carries linked hooks that need tearing down, not just the marker removed.
   if (name === 'Concentrating') return breakConcentration(cid, targetId);
 
+  // Spells clear every condition they might have left (Sleep's two stages); one that isn't there is nothing to announce.
+  if (!(await conditionsHolder(cid, targetId))?.conditions?.some(c => c.name === name)) return;
   const label = await setCondition(cid, targetId, name, removeCondition);
   if (!label) return;
   console.log(`[condition] ${label} loses ${name}`);

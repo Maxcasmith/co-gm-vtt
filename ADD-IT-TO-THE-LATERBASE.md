@@ -1390,14 +1390,29 @@ liquids (no liquid objects); Thunderwave pushing unsecured objects (props carry 
 
 ---
 
-### AI-controlled party members can't cast area spells, traps, smites or reactions
+### Level-1 enchantment: narrative remnants and gaps
 
-**What we accepted:** an AI-controlled party member's "Cast a spell" directive only works for spells with one click shape: an attack roll, one target, or itself (`aiCastRoute`). Burning Hands, Faerie Fire, Snare, Divine/Searing Smite, Shield, Hellish Rebuke and the like are hidden from the AI tab and skipped if a saved tactic names them. (Before 2026-10-02 every AI cast was an attack roll: a save spell did full damage on a hit with no save, and nothing else worked.)
+**What we accepted:** (1) **Shaking a sleeper awake** (Sleep: an action, within 5 ft) works on the server (`combat:condition:wake`) but has no button, and no creature ever does it for another — an enemy that falls asleep wakes only to damage or the end of the spell. (2) **Creature "immunity to Exhaustion"**: creatures carry no condition-immunity list, so Sleep's auto-success is read as Undead and Constructs by type; elves are matched by species, or by the word "Elf" in a creature's name since generated creatures have no species. (3) **Command's Drop** empties a player's hands but a creature has no held-item list, so for a creature it only ends the turn; Approach/Flee/Dissonant Whispers walk the grid without costing difficult terrain, and "the safest route" is read as a walk that provokes no Opportunity Attacks. (4) **Charm Person's "Friendly"** and the target learning it was charmed when the hour runs out are narrative (an early end by damage does tell them). (5) **Silvery Barbs** is offered only for an enemy's successful attack roll or saving throw against your spell, never for an ability check (nothing in a fight rolls one for an enemy) and never to an AI-run caster. (6) **An AI-run caster never casts a non-damaging spell** — the scorer values damage only, so Bless, Bane, Heroism, Command, Hex and friends are never chosen by it, and an AI Hex picks no ability. (7) **The server trusts the client's list of creatures in an area** (Sleep's sphere) — the same trust model as movement.
 
-**Why deferred:** an area spell needs a template origin and the creatures in it; a smite needs the swing it rides; a reaction needs its trigger. The AI has none of those yet, and `inArea` (now in `shared`) is the piece the first one needs.
+**Why deferred:** (1) needs a token context menu and an enemy tactic for waking allies; (2) needs a condition-immunity list and a generated species on the creature stat block; (3) needs a held-item model for creatures and a terrain-cost-aware path search; (4) needs a "source of this condition" and a notice on expiry; (5)/(6) need an AI reaction decision and a value for buffs and debuffs; (7) is already the documented trust model for a desktop game among friends.
 
-**Trigger to revisit:** an AI-run caster (wizard/sorcerer) in a playtest that should be using an area spell, or AI reaction spells.
+**Trigger to revisit:** a playtest where an enemy sleeper should be woken by its allies, monster stat blocks gaining condition immunities or a species, an AI party healer/buffer that should be casting Bless, or untrusted players (SaaS).
+
+**Progress log:**
+- 2026-10-03 — entry created with the enchantment audit.
+
+---
+
+### AI-controlled party members can't cast traps, illusions, smites or reactions
+
+*(2026-10-03: they also never choose a non-damaging spell — see the level-1 enchantment entry above.)*
+
+**What we accepted:** an AI-controlled party member's "Cast a spell" directive works for an attack roll, one target, itself, or an area template aimed at its target (`aiCastRoute`, `areaPlacement`; area spells hit everyone inside, friend or foe, same as a human's click, and the scorer only picks one that nets damage on the other side). Traps (Snare, Alarm), illusions, mode-pick spells, bundled smites (Divine/Searing Smite) and reactions (Shield, Hellish Rebuke) are hidden from the AI tab and skipped if a saved tactic names them. (Before 2026-10-02 every AI cast was an attack roll: a save spell did full damage on a hit with no save, and nothing else worked.)
+
+**Why deferred:** a trap/illusion needs a cell to place and a reason; a smite needs the swing it rides; a reaction needs its trigger and a decision window. Area placement searches every legal template position and takes the one catching the most enemies net of friends; it doesn't plan a move to reach a better spot, and it counts creatures it can see from the origin, not ones it can't.
+
+**Trigger to revisit:** an AI-run caster in a playtest that should be placing traps or smiting, AI reaction spells, or an AI caster that should step to a better cone before casting.
 
 **Progress log:**
 - 2026-10-02 — entry created.
-
+- 2026-10-02 — area spells added (friendly fire included), then placed by searching for the placement that catches the most enemies. Smites, reactions, traps and illusions remain.

@@ -1,4 +1,4 @@
-import { ABILITY_DEFS, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
+import { ABILITY_DEFS, aiCastRoute, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
 import type { Character, Directive, RollModeSource, Spell, Weapon } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
@@ -10,6 +10,7 @@ import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
 import { averageDamage, distanceFt, hpOf, livingOpposing, maxHpOf, MELEE_REACH_FT, posOf } from '../ai/planEvaluator.ts';
 import { selfHpPct } from './conditionEvaluator.ts';
+import { bestAreaPlacement, type AreaPlacement } from './areaCast.ts';
 
 /**
  * Every score is in one currency — expected HP swung this turn (damage dealt, HP restored,
@@ -138,6 +139,15 @@ function spellValue(character: Character, spell: Spell, target: Participant, ctx
   return damageValue(averageDamage(dice), land, target, calcAC(character));
 }
 
+/**
+ * The best legal place to put an area spell's template (see bestAreaPlacement): worth is damage to the other side
+ * minus damage to ours, so the AI catches as many enemies as it can and avoids its own. The directive's target
+ * is only a hint; the template goes wherever it does the most.
+ */
+export function areaPlan(character: Character, spell: Spell, ctx: TacticalContext): AreaPlacement | undefined {
+  return bestAreaPlacement(spell, ctx, p => (p.teamId === ctx.actor.teamId ? -1 : 1) * spellValue(character, spell, p, ctx));
+}
+
 /** Cost of burning a slot — 0 for cantrips, rising as the slots it could use run out. */
 function slotCost(character: Character, spell: Spell): number {
   if (spell.level <= 0) return 0;
@@ -201,6 +211,11 @@ export function scoreDirective(
     case 'castSpell': {
       const spell = directive.spellName ? findSpell(directive.spellName) : undefined;
       if (!spell || !target) return 0;
+      // An area hurts everyone in it: what it does to the other side, minus what it does to our own (and to us).
+      if (aiCastRoute(spell) === 'area') {
+        const placed = areaPlan(character, spell, ctx);
+        return placed && placed.net > 0 ? placed.net - slotCost(character, spell) : 0;
+      }
       return spellValue(character, spell, target, ctx) - slotCost(character, spell);
     }
   }

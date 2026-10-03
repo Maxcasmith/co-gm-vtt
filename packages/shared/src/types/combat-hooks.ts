@@ -124,6 +124,8 @@ export interface SaveContext {
   total: number;
   /** Re-derived after each stage; do not write. */
   saved: boolean;
+  /** True when the save will succeed whatever it rolls (a creature the spell can't affect) — a reaction that rerolls the d20 has nothing to change. */
+  autoSucceeds?: boolean;
 }
 
 export interface TurnContext {
@@ -236,10 +238,11 @@ export interface HookDuration {
  * incoming hit into a miss (Shield). 'takingDamage' fires on afterDamage, after the hit already
  * landed — a retaliation cast back at whoever dealt the damage (Hellish Rebuke). The two need
  * different Hook classes (ReactionOfferHook vs RetaliationOfferHook in the api package) since
- * the shape of what's being decided is different, not just the stage.
+ * the shape of what's being decided is different, not just the stage. 'd20Success' (Silvery Barbs) is a third:
+ * RerollOfferHook, one broker on the attack-roll stage and one on the save stage.
  */
 export interface ReactionTrigger {
-  on: "beingHit" | "takingDamage";
+  on: "beingHit" | "takingDamage" | "d20Success";
   /**
    * How an accepted 'takingDamage' pick resolves — 'retaliate' (default, Hellish Rebuke) casts
    * back at whoever dealt the damage; 'resist' (Absorb Elements) instead grants the owner
@@ -247,5 +250,5 @@ export interface ReactionTrigger {
    * Both shapes fire on the same afterDamage broker so a player who knows both sees them
    * together in one offer. Irrelevant for 'beingHit', which is always the defend shape.
    */
-  resolve?: "retaliate" | "resist";
+  resolve?: "retaliate" | "resist" | "reroll";
 }

@@ -1,28 +1,26 @@
+import { ABILITY_NAMES } from "shared";
 import type { Character, Spell } from "shared";
 import { Button } from "../components/Button/Button.tsx";
-import { damageTypeOptionsFor, commandOptionsFor, skillOptionsFor, modeOptionsFor, ordinalLevel, upcastOptionsFor } from "./spellCasting.ts";
+import { damageTypeOptionsFor, commandOptionsFor, skillOptionsFor, abilityOptionsFor, modeOptionsFor, ordinalLevel, upcastOptionsFor } from "./spellCasting.ts";
 import type { SpellChoices } from "./spellCasting.ts";
 
-// Per-cast pickers (slot level, damage type, Command's word, skill) — shared by the sheet's spell detail
-// and the combat hotbar's pre-cast modal. `customCommand` overrides the picked word when set.
+// Per-cast pickers (slot level, damage type, Command's word, skill, ability) — shared by the sheet's spell detail
+// and the combat hotbar's pre-cast modal. Only the choices the spell's rules give are offered (Command is one of its five words).
 export function SpellOptions({
   character,
   spell,
   choices,
-  customCommand,
   onChange,
-  onCustomCommandChange,
 }: {
   character: Character;
   spell: Spell;
   choices: SpellChoices;
-  customCommand: string;
   onChange: (next: SpellChoices) => void;
-  onCustomCommandChange: (value: string) => void;
 }) {
   const damageTypes = damageTypeOptionsFor(spell);
   const commands = commandOptionsFor(spell);
   const skills = skillOptionsFor(spell);
+  const abilities = abilityOptionsFor(spell);
   const modes = modeOptionsFor(spell);
   const slotLevels = upcastOptionsFor(character, spell);
   return (
@@ -61,19 +59,12 @@ export function SpellOptions({
             <Button
               key={word}
               variant="ghost"
-              className={`sheet-damage-type-btn${!customCommand && choices.command === word ? " sheet-damage-type-btn--active" : ""}`}
-              onClick={() => { onChange({ ...choices, command: word }); onCustomCommandChange(""); }}
+              className={`sheet-damage-type-btn${choices.command === word ? " sheet-damage-type-btn--active" : ""}`}
+              onClick={() => onChange({ ...choices, command: word })}
             >
               {word}
             </Button>
           ))}
-          <input
-            className="sheet-command-custom-input"
-            placeholder="Or your own word…"
-            value={customCommand}
-            maxLength={20}
-            onChange={(e) => onCustomCommandChange(e.target.value.replace(/\s+/g, ""))}
-          />
         </div>
       )}
       {modes && (
@@ -86,6 +77,20 @@ export function SpellOptions({
               onClick={() => onChange({ ...choices, mode: m })}
             >
               {m}
+            </Button>
+          ))}
+        </div>
+      )}
+      {abilities && (
+        <div className="sheet-spell-damage-types">
+          {abilities.map((a) => (
+            <Button
+              key={a}
+              variant="ghost"
+              className={`sheet-damage-type-btn${choices.ability === a ? " sheet-damage-type-btn--active" : ""}`}
+              onClick={() => onChange({ ...choices, ability: a })}
+            >
+              {ABILITY_NAMES[a]}
             </Button>
           ))}
         </div>

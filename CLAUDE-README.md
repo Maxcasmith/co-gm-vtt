@@ -731,3 +731,15 @@ Evocation cantrips were audited and wired; these are the intentional edges, not 
 - **Armor of Agathys** lasts the hour on the world clock; it answers attack rolls from reach-5-ft attacks (creature attacks with no `range`).
 - **Absorb Elements'** extra damage waits for the owner's own next turn and a Melee weapon hit; opportunity attacks on someone else's turn don't use it.
 
+### Level-1 enchantment spells — what is deliberately simple (2026-10-03)
+
+- **Incapacitated does not stop movement** (2024 PHB): Sleep's first stage takes the creature's actions and reactions but it can still walk; the second stage, Unconscious, is Speed 0. (Before this, Sleep also zeroed Speed from the first moment.)
+- **Sleep's "doesn't sleep / immune to Exhaustion"** is read as Undead and Constructs by creature type (no condition-immunity list exists); elves are spared by species, or by "Elf" in a creature's name.
+- **Command** acts on the target's *next turn* (not at once), ends that turn, and leaves its Reaction alone. Drop empties a player's hands (they stay in the pack); a creature has nothing to drop.
+- **Dissonant Whispers' "safest route"** is a walk to the farthest cell that provokes no Opportunity Attacks; the Reaction is spent whether or not there is anywhere to go (if it can't move at all it just stays).
+- **Heroism's temp HP** are the casting modifier exactly (none for a modifier of 0 or less); a Frightened already on the target ends when the spell lands.
+- **Charm Person / Animal Friendship** end when the caster *or an ally* damages the target; damage from anyone else doesn't. "Fighting it" for Charm Person's Advantage means it is hostile to the caster in a fight.
+- **Silvery Barbs** answers an enemy's successful attack roll or saving throw against your spell; the Advantage it grants lasts 10 rounds (a minute) or until its owner's next attack roll, ability check or save, whichever comes first.
+- **A mark (Hex, Hunter's Mark) moves only when its target is down** — a recast on a living target is refused rather than made free.
+- **Bless and Bane now apply to creatures' attack rolls and to Opportunity Attacks.** They had only ever applied to player attacks and to saves.
+
