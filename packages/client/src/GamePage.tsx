@@ -484,6 +484,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     socket.on('combat:damage:dealt', data => dispatch('vtt:combat:damage:dealt', data));
     socket.on('combat:concentration', data => dispatch('vtt:combat:concentration', data));
     socket.on('combat:mark', data => dispatch('vtt:combat:mark', data));
+    socket.on('combat:raging', data => dispatch('vtt:combat:raging', data));
+    socket.on('combat:invisible', data => dispatch('vtt:combat:invisible', data));
     socket.on('combat:player:damage', data => {
       dispatch('vtt:combat:player:damage', data);
       if (data.characterId === character.id) setPlayerHpState({ current: data.currentHp, max: data.maxHp, temp: data.tempHp });
@@ -660,6 +662,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     const unsubEscape       = on('vtt:condition:escape:attempt', payload => socket.emit('combat:condition:escape', payload));
     const unsubStand        = on('vtt:combat:stand', payload => socket.emit('combat:stand', payload));
     const unsubStudy        = on('vtt:combat:illusion:investigate', payload => socket.emit('combat:illusion:investigate', payload));
+    const unsubMoveImage    = on('vtt:combat:illusion:move', payload => socket.emit('combat:illusion:move', payload));
     const unsubRelease      = on('vtt:combat:grapple:release', payload => socket.emit('combat:grapple:release', payload));
     const unsubLevelUp      = on('vtt:character:levelUp', payload => socket.emit('character:levelUp', payload));
     socket.on('character:levelUp:result', result => dispatch('vtt:character:levelUp:result', result));
@@ -690,6 +693,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       unsubEscape();
       unsubStand();
       unsubStudy();
+      unsubMoveImage();
       unsubRelease();
       unsubLevelUp();
       unsubRefetch();

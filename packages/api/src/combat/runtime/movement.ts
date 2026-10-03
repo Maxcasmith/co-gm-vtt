@@ -20,7 +20,9 @@ import { conditionsHolder, effectiveSpeedFor } from './statusEffects.ts';
 import { restrictionsOf } from '../conditions/restrictions.ts';
 import { checkTrapAt } from './traps.ts';
 import { tetherBlocks } from './tether.ts';
+import { fearBlocks } from './fear.ts';
 import { postChat } from '../../partyGroups.ts';
+import { offerFallReactions } from './fallReaction.ts';
 
 // Dead tokens stay on the map (faded) but don't hold their cell — anyone can walk through or stop
 // on a corpse, so a body in a doorway can't wall off a corridor.
@@ -85,7 +87,7 @@ export async function walkParticipant(
     if (cells) {
       next = path?.[step];
       if (!next || isOccupied(fight, pos, next.gx, next.gy, key)) break;
-      if (!opts.forced && tetherBlocks(cid, actor.id, next)) break;
+      if (!opts.forced && (tetherBlocks(cid, actor.id, next) || fearBlocks(cid, actor.id, next))) break;
       const door = openableDoors.find(d => d.doorState === 'closed' && inDoor(d, next!.gx, next!.gy));
       if (door && dungeon) {
         door.doorState = 'open';
@@ -212,6 +214,7 @@ async function checkOpportunityAttacks(
   cid: string, mover: Participant, fromGx: number, fromGy: number, toGx: number, toGy: number,
 ): Promise<void> {
   if (mover.disengaging || mover.isDead()) return;
+  if (getStateEngine(cid).hasHookOwnedBy(mover.id, 'provokeImmunity')) return; // Zephyr Strike: "your movement doesn't provoke"
   if ((await getHouseRules(cid)).noAttacksOfOpportunity) return;
   const encounter = fightOf(cid, mover.id);
   if (!encounter) return;
@@ -380,7 +383,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     const dmgCtx = await engine.trigger('beforeDamage', {
       sourceId: reactor.id, targetId: targetKeyId, targetName: target.name,
       amount: damageRoll + (damageStatBonus ?? 0),
-      damageType, sourceName: weaponName,
+      damageType, sourceName: weaponName, isMelee: true, // an Opportunity Attack is a melee weapon attack: Divine Favor's rider rides it
     });
     damage = Math.max(0, dmgCtx.amount);
     resistances = dmgCtx.resistances;
@@ -429,6 +432,7 @@ export async function applyElevationChange(cid: string, targetId: string, elevat
   const holder = await conditionsHolder(cid, targetId);
   if (holder?.conditions?.some(c => c.name === 'Flying')) return;
 
+  await offerFallReactions(cid, participant, fellFt); // Feather Fall: a Reaction cast as the fall begins
   const dice = Math.min(20, Math.floor(fellFt / 10));
   const engine = getStateEngine(cid);
   const dmgCtx = await engine.trigger('beforeDamage', {

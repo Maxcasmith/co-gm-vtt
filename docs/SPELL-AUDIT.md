@@ -14,7 +14,7 @@ nothing stopped the zombies moving and acting, because conditions were only labe
 > spell: break the 2024 text into mechanical clauses, trace every clause to the real code that
 > consumes it, then sweep every way the spell can be invoked (step 3b), reuse an existing system if it works end to end, and build the missing system
 > (modular, data-driven) if not. Research rules online where the repo doesn't have them. Then wire
-> the override, add a check per spell to `cantrips.integration.selfcheck.ts`, run the sweep, and
+> the override, add a check per spell to its level/school file under `packages/api/src/spells/`, run the sweep, and
 > update the docs. Don't commit. Work in batches and show me the findings table before building
 > anything large.
 
@@ -102,11 +102,11 @@ block keeps the diff small) and run `json.loads` on the result.
 ### 7. Prove it works
 - **Pure rule?** Add a small `*.selfcheck.ts` next to it (see `cover.selfcheck.ts`,
   `forcedMovement.selfcheck.ts`).
-- **Everything else:** add a `check(...)` to `packages/api/src/cantrips.integration.selfcheck.ts`. It
+- **Everything else:** add a `check(...)` to the file for the spell's level and school in `packages/api/src/spells/` (`level1/necromancy.spell.test.ts`, `cantrips/evocation.spell.test.ts`, …; helpers and the fixture are in `spells/fixture.ts`). It
   casts the real override into a real fight over sockets with pinned dice. Assert the *outcome*
   (HP, position, condition, hook, action spent), include a negative case, and prove a fix by showing
   the check would have failed before it.
-- Run: `cd packages/api && LLM_STUB=1 npx tsx src/cantrips.integration.selfcheck.ts`
+- Run: `cd packages/api && pnpm test:spells` (all files, one at a time), or one file / one spell: `npx vitest run src/spells/level1/hex.spell.test.ts`, `npx vitest run -t "Hex"` (`-t` is a regex on the test name; `VERBOSE=1` shows the server log; `pnpm test:spells:verbose` lists every check). A failure names the file, the school and the spell.
   (`ONLY="Sleep"` runs matching checks, `VERBOSE=1` shows the server log).
 
 ### 8. Sweep and typecheck
@@ -160,11 +160,16 @@ block keeps the diff small) and run `json.loads` on the result.
 ## State of the work (2026-10-02)
 
 - **Every cantrip is audited and wired** (evocation, necromancy, abjuration, transmutation,
-  conjuration, enchantment, divination, illusion), with checks in `cantrips.integration.selfcheck.ts`.
-- **Level 1 evocation (16 spells) audited 2026-10-02**: checks in `cantrips.integration.selfcheck.ts` under "Level 1 evocation" (upcast asserted per spell); systems in the spells README §4.12.
+  conjuration, enchantment, divination, illusion), with checks under `src/spells/cantrips/`.
+- **Level 1 evocation (16 spells) audited 2026-10-02**: checks in `src/spells/level1/evocation.spell.test.ts` (upcast asserted per spell); systems in the spells README §4.12.
 - **Level 1 abjuration (13 spells) audited 2026-10-02** — spells README §4.13.
-- **Level 1 enchantment (12 spells) audited 2026-10-03** — spells README §4.14; checks under "Level 1 enchantment" in `cantrips.integration.selfcheck.ts`.
-- Remaining level-1 schools: conjuration, transmutation, divination, necromancy, illusion.
+- **Level 1 enchantment (12 spells) audited 2026-10-03** — spells README §4.14; checks in `src/spells/level1/enchantment.spell.test.ts`.
+- **Level 1 conjuration (11 spells) audited 2026-10-03** — spells README §4.14 rows; checks in `src/spells/level1/conjuration.spell.test.ts`.
+- **Level 1 transmutation (10 spells) audited 2026-10-03** — spells README §4.15; checks in `src/spells/level1/transmutation.spell.test.ts`.
+- **Level 1 illusion (5 spells) audited 2026-10-03** (run first of the reverse order Max asked for) — spells README §4.16; checks in `src/spells/level1/illusion.spell.test.ts`.
+- **Level 1 necromancy (5 spells) audited 2026-10-03** — spells README §4.17; checks in `src/spells/level1/necromancy.spell.test.ts`.
+- **Level 1 divination (9 spells) audited 2026-10-03** — spells README §4.18; checks in `src/spells/level1/divination.spell.test.ts`.
+- **Every level-1 school is now audited.**
 - **Level 1 spells** had a review on 2026-09-27 (spells README §6 lists their gaps) but have *not*
   had this clause-by-clause trace; the Sleep bug was one the review missed. They are the natural next batch.
 - **Levels 2–9** need `SPELL_MATERIALS` entries and the component gates lifted from level 1 only
@@ -176,4 +181,21 @@ block keeps the diff small) and run `json.loads` on the result.
 - **`weak` (the fixture's creature stats) is one shared object.** Mutating `f.z.z1.creature.stats.dex = 20` changes every creature in every later check; assign a copy (`stats = { ...weak, dex: 20 }`).
 - **A spell cast mid-fight can reach a different handler than the same spell outside one.** Goodberry (Touch) and Tenser's Floating Disk (30 ft) did nothing in a fight because only Self-range spells took the cast-on-yourself branch; `castsOnSelf` (shared) now decides for the client and the server. Check each entry point's handler, not just the one the spell was designed around.
 - **A token key is not a character id.** A player's token is their *name* (`token:move`, `Dungeon.positions`); `followsId`, hazard owners and anything compared with `tokenId` must use it.
+- **A hook's own `matches` does not stop a pre-roll query.** Advantage is decided before the d20 by `hookAttackModeSources`, which looks hooks up by *kind*; a `weaponOnly` flag inside `GrantAdvantageHook.matches` only governs consumption. A weapon-only Advantage needs its own kind (`grantAdvantageSelfWeapon`), or a spell attack gets the Advantage and never spends it.
+- **A player's HP lags in storage.** `applyDamageToPlayer` writes the character with `void updateCharacter(...)`; assert on the `Participant.currentHp`, not on `getCharacter(...).currentHp`, straight after the damage.
+- **A spent spell leaves its expiry timer behind.** A hook that unregisters itself (`consumeOnUse`) keeps its `RoundExpiryHook` (no `kind`) until the round passes, so `hasHookFromSource` stays true; ask for a hook with a `kind`, or `hasHookOwnedBy(id, 'damageResistance')`.
+- **Cube geometry takes a cell corner.** `inArea` tests cell centres (`gx + 0.5`) against the origin as given: send `originGx: 5.5` for "the middle of cell 5" or the cube sits half a cell off.
+- **A cast outside a fight does nothing unless `explorationCastable`** (it returns without a refusal), and the exploration branch only buffs the caster unless the spell has a range and targets.
+- **The Entangle "natural 1" check can flake in a full run** (an AI escape timer); it passes alone and on a rerun. Run it with `ONLY="Entangle: a Restrained"` before calling it a regression.
+- **The fixture wizard has 1st to 3rd-level slots only**; a "9th-level slot" test is refused at the slot spend and every assertion reads an unchanged world.
+- **A spell can be silently dropped for lack of one field on the context.** `registerSpellHooks` returns null for a spec whose data it lacks (an `illusionTag` without `ctx.dc`), with no log. The in-fight self-cast branch passed no `dc`, so Disguise Self tagged nobody. When a hook is "not there", check what `hookFromSpec` needs from `ctx`.
+- **Tearing down by spell name also tears down the new cast.** `breakConcentration` clears the old cast's hazards and images by `(caster, spellName)`; placed before the old one is broken, a recast loses its own new image. Break first, then place.
+- **A swing result in a check can be stale.** `swings.at(-1)` is whatever arrived last; a spell cast that spent your Action and an attack that therefore never happened leave the previous swing in place. `swings.length = 0` first, and `refillResources()` before each cast and swing.
+- **A wall is total cover in this fixture.** To test a line-of-sight rule, call the pure function with a wall set; the creature won't attack through it at all.
+- **`resetSlots()` clears the Concentrating condition on the sheet but not the hooks the old cast registered.** Break concentration (`breakConcentration`) before resetting, or a later cast on the same target stacks on a leftover hook.
+- **`postChat(cid, msg, [casterId])` is the caster's whole chat track, not a private message.** Nothing in the engine whispers to one player; a result meant for one investigator or caster is also seen by their party (a roll card event to their own socket is private). Do not call it "private".
+- **A mutation runner writes next to the cwd.** Run `python3 …/mutateN.py` from the scratchpad or check `git status` afterwards for strays (`mutation_results*.json`), and delete a killed sweep's `storage/__selfcheck-*` folders.
+- **The spell suite is vitest, one file per level and school** (`packages/api/src/spells/`, config `vitest.config.ts`). Each file boots its own server, campaign and socket (`bootFixture`), so files run one at a time (`fileParallelism: false`); two at once would still fight over ports and memory. Checks inside a file run in order and share state: a check that needs something another check leaves behind is a bug (the Fire Bolt crate and statue checks were; each now builds its own). `fixture.ts` holds the wizard, the dungeon, `fight()`, `check()` (a vitest `it`) and every helper, so a new helper goes there, exported.
+- **Old `ONLY=`/`results` harness and the one-process `tsx` run are gone.** A mutation runner now runs `npx vitest run -t "<regex>"` instead of `ONLY=<regex> npx tsx …`.
+- **Ritual, condition and other cross-school checks live beside the school files** (`src/spells/rituals.spell.test.ts`, `conditions.spell.test.ts`); a new system that spans schools gets its own file there, not a place inside one school.
 

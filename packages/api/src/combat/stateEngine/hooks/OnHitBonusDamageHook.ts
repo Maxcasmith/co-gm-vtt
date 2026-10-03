@@ -24,6 +24,8 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
   private readonly consumeOnUse: boolean;
   private readonly requiresOneHandedMeleeNoOffhand: boolean;
   private readonly requiresSneakAttackConditions: boolean;
+  /** Only a weapon attack's damage (Divine Favor, Zephyr Strike) — weapon-hit contexts set isMelee, a spell's never does. */
+  private readonly weaponOnly: boolean;
 
   constructor(props: HookProps & {
     markedTargetId?: string | undefined;
@@ -40,6 +42,7 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
      * didn't have Disadvantage.
      */
     requiresSneakAttackConditions?: boolean | undefined;
+    weaponOnly?: boolean | undefined;
   }) {
     super(props);
     this.markedTargetId = props.markedTargetId;
@@ -50,11 +53,13 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
     this.consumeOnUse = props.consumeOnUse ?? false;
     this.requiresOneHandedMeleeNoOffhand = props.requiresOneHandedMeleeNoOffhand ?? false;
     this.requiresSneakAttackConditions = props.requiresSneakAttackConditions ?? false;
+    this.weaponOnly = props.weaponOnly ?? false;
   }
 
   matches(ctx: DamageContext): boolean {
     if (ctx.sourceId !== this.ownerId) return false;
     if (this.markedTargetId !== undefined && ctx.targetId !== this.markedTargetId) return false;
+    if (this.weaponOnly && ctx.isMelee === undefined) return false;
     if (this.requiresOneHandedMeleeNoOffhand && !(ctx.isMelee && !ctx.weaponTwoHanded && !ctx.hasOffhandWeapon)) return false;
     if (this.requiresSneakAttackConditions) {
       if (!ctx.isFinesseOrRangedWeapon) return false;
@@ -66,6 +71,7 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
   }
 
   apply(ctx: DamageContext, engine: StateEngine): void {
+    if (!this.activeNow(engine)) return;
     const dice = resolveSpellDamageDice(this.scaling, this.casterLevel, this.slotLevel) ?? this.scaling?.base;
     if (!dice) return;
     const bonus = rollDice(dice);

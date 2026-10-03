@@ -202,6 +202,14 @@ export function hasClassLevel(character: Pick<Character, "class" | "level" | "cl
   return characterClasses(character).some(c => c.class === className);
 }
 
+/**
+ * Whether the character can cast a spell as a Ritual: Bard, Cleric and Druid (any prepared spell with the Ritual tag) and Wizard (Ritual Adept,
+ * any in the spellbook). Everything a character has learned counts as prepared here, so "learned" is the test for all four.
+ */
+export function canCastRituals(character: Pick<Character, "class" | "level" | "classes">): boolean {
+  return ["Bard", "Cleric", "Druid", "Wizard"].some((c) => hasClassLevel(character, c));
+}
+
 /** Character's level in the Monk class specifically, or 0 if they have none. */
 export function monkLevel(character: Pick<Character, "class" | "level" | "classes">): number {
   return characterClasses(character).find(c => c.class === "Monk")?.level ?? 0;

@@ -147,6 +147,14 @@ export function registerJoin(ctx: JoinContext): void {
         }
       }
     }
+
+    // combat:invisible only fires when the condition changes: tell a (re)joining client who is invisible already.
+    for (const c of await listCharacters(campaignId)) {
+      if (c.conditions?.some(x => x.name === 'Invisible')) socket.emit('combat:invisible', { targetId: c.id, targetName: c.name, active: true });
+    }
+    for (const p of encounter?.enemies ?? []) {
+      if (p.creature?.conditions.some(x => x.name === 'Invisible')) socket.emit('combat:invisible', { targetId: p.id, targetName: p.name, active: true });
+    }
   })();
 }
 

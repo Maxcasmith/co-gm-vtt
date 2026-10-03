@@ -96,11 +96,13 @@ export default function Canvas({ player, characterId, character, connected, show
   const combatReachableRef = useRef<Set<string> | null>(null);
 
   const {
-    floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, concentrating, marks, raging, animTick,
+    floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, concentrating, marks, raging, invisible, animTick,
   } = useCombatEffects(tokenPositionsRef);
 
   // Targeting state — ref for window handlers, state for draw trigger
   const targetingRef = useRef<TargetingStartPayload | null>(null);
+  /** The placed illusion (Silent Image) the caster has picked up and will drop on the next map click. */
+  const movingIllusionRef = useRef<string | null>(null);
   const [targeting, setTargeting] = useState<TargetingStartPayload | null>(null);
   // Live cursor grid position while AoE targeting (point-placement + cone/line rotation)
   const aoeMouseRef = useRef<{ gx: number; gy: number } | null>(null);
@@ -266,6 +268,7 @@ export default function Canvas({ player, characterId, character, connected, show
   // camera/drag concern, so it stays here rather than in useCanvasPointerControls.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') movingIllusionRef.current = null;
       if (e.key === 'Escape' && targetingRef.current) {
         targetingRef.current = null;
         setTargeting(null);
@@ -297,7 +300,7 @@ export default function Canvas({ player, characterId, character, connected, show
 
     latestDrawParamsRef.current = {
       showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, player, characterId, movementRemaining,
-      targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, deadCreatureIds,
+      targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, invisible, deadCreatureIds,
       companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
       hoverHitChance, multiTargetCursor, multiTargetsPicked,
       floorVariantRef, dungeonZoomRef, dungeonPanRef, dragRef, reachableRef, combatReachableRef, groundCacheRef, aoeMouseRef,
@@ -314,7 +317,7 @@ export default function Canvas({ player, characterId, character, connected, show
       const cx = c.getContext('2d');
       if (cx) drawScene(c, cx, params);
     });
-  }, [player, connected, showBattleMap, encounter, tokenCacheVer, tokenPositions, dragTick, targeting, movementRemaining, downPlayerNames, deadPlayerNames, animTick, dungeon, sizeTick, aoeTick, visibleCells, visiblePolygon, senses, hoverHitChance, hoveredTokenKey, multiTargetsPicked, multiTargetCursor, concentrating, marks, raging]);
+  }, [player, connected, showBattleMap, encounter, tokenCacheVer, tokenPositions, dragTick, targeting, movementRemaining, downPlayerNames, deadPlayerNames, animTick, dungeon, sizeTick, aoeTick, visibleCells, visiblePolygon, senses, hoverHitChance, hoveredTokenKey, multiTargetsPicked, multiTargetCursor, concentrating, marks, raging, invisible]);
 
   function handleMouseDown(e: React.MouseEvent<HTMLCanvasElement>) {
     if (!showBattleMap) return;
@@ -387,8 +390,23 @@ export default function Canvas({ player, characterId, character, connected, show
         return;
       }
 
+      // Your own movable image (Silent Image): click it, then click where it should go.
+      if (movingIllusionRef.current) {
+        dispatch('vtt:combat:illusion:move', { illusionId: movingIllusionRef.current, gx: Math.floor(mx / hdCellSz), gy: Math.floor(my / hdCellSz) });
+        movingIllusionRef.current = null;
+        e.preventDefault();
+        return;
+      }
+      const ownImage = dungeon.entities.find(en => en.placedBy === player && en.illusion?.moveRangeFt
+        && mx >= en.x * hdCellSz && mx <= (en.x + (en.width ?? 1)) * hdCellSz && my >= en.y * hdCellSz && my <= (en.y + (en.height ?? 1)) * hdCellSz);
+      if (ownImage) {
+        movingIllusionRef.current = ownImage.id;
+        e.preventDefault();
+        return;
+      }
+
       // Study a placed illusion (Minor Illusion): clicking it spends the Study action on an Investigation check against the caster's DC.
-      const illusionHit = dungeon.entities.find(en => en.illusion && !en.illusion.seenBy.includes(characterId)
+      const illusionHit = dungeon.entities.find(en => en.illusion && !en.illusion.seenBy.includes(characterId) && en.placedBy !== player
         && mx >= en.x * hdCellSz && mx <= (en.x + (en.width ?? 1)) * hdCellSz && my >= en.y * hdCellSz && my <= (en.y + (en.height ?? 1)) * hdCellSz);
       if (illusionHit) {
         dispatch('vtt:combat:illusion:investigate', { targetId: illusionHit.id, investigatorId: characterId });

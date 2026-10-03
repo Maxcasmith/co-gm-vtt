@@ -7,7 +7,7 @@ import { AcOverrideHook } from './hooks/AcOverrideHook.ts';
 import { RecurringDamageHook } from './hooks/RecurringDamageHook.ts';
 import { OnHitBonusDamageHook } from './hooks/OnHitBonusDamageHook.ts';
 import { DamageResistanceHook } from './hooks/DamageResistanceHook.ts';
-import { ExpiryHook, RoundExpiryHook, GameTimeExpiryHook, type ConditionClear } from './hooks/ExpiryHook.ts';
+import { ExpiryHook, RoundExpiryHook, GameTimeExpiryHook, EndOfOwnerTurnExpiryHook, type ConditionClear } from './hooks/ExpiryHook.ts';
 import { GrantAdvantageHook } from './hooks/GrantAdvantageHook.ts';
 import { RetaliationDamageHook } from './hooks/RetaliationDamageHook.ts';
 import { AttackerDisadvantageHook } from './hooks/AttackerDisadvantageHook.ts';
@@ -18,6 +18,7 @@ import { SpeedModifierHook } from './hooks/SpeedModifierHook.ts';
 import { LinkedActionEconomyHook } from './hooks/LinkedActionEconomyHook.ts';
 import { ReactionLockHook } from './hooks/ReactionLockHook.ts';
 import { ActionUnlockHook } from './hooks/ActionUnlockHook.ts';
+import { ProvokeImmunityHook } from './hooks/ProvokeImmunityHook.ts';
 import { RollModifierHook } from './hooks/RollModifierHook.ts';
 import { ConditionImmunityHook } from './hooks/ConditionImmunityHook.ts';
 import { IllusionTagHook } from './hooks/IllusionTagHook.ts';
@@ -30,7 +31,7 @@ import { TetherHook } from './hooks/TetherHook.ts';
 import { AbilityCheckModeHook } from './hooks/AbilityCheckModeHook.ts';
 import { applyCondition, clearCondition } from '../runtime/statusEffects.ts';
 import { recomputeLightSources } from '../runtime/environment.ts';
-import { dungeonOf } from '../../state.ts';
+import { dungeonOf, fightOf } from '../../state.ts';
 
 /** The pick that means "keep the weapon's own damage type" in a spell's damageTypeOptions (Shillelagh). */
 export const WEAPON_TYPE_CHOICE = "The weapon's own type";
@@ -64,7 +65,7 @@ export interface SpellHookContext {
 
 /** Instantiates the class a HookSpec names. Returns null for specs missing the data their type needs. */
 function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Hook | null {
-  const base = { ownerId: ctx.ownerId, source, kind: spec.type, ...(spec.priority !== undefined ? { priority: spec.priority } : {}) };
+  const base = { ownerId: ctx.ownerId, source, kind: spec.type, ...(spec.priority !== undefined ? { priority: spec.priority } : {}), ...(spec.spentWithAttack ? { spentWithAttack: true } : {}), ...(spec.ownTurnOnly ? { ownTurnOnly: true } : {}) };
 
   switch (spec.type) {
     case 'acModifier':
@@ -116,6 +117,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
         casterLevel: ctx.casterLevel,
         slotLevel: ctx.slotLevel,
         consumeOnUse: spec.consumeOnUse,
+        weaponOnly: spec.weaponAttacksOnly,
       });
     case 'grantAdvantage':
       // self:true (Zephyr Strike) registers under a different kind so the attacker-side query in
@@ -130,17 +132,18 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
       return new GrantAdvantageHook({
         ...base,
         kind: spec.self
-          ? (spec.disadvantage ? (spec.weaponAttacksOnly ? 'grantDisadvantageSelfWeapon' : 'grantDisadvantageSelf') : spec.selfSpellAttacksOnly ? 'grantAdvantageSelfSpellOnly' : 'grantAdvantageSelf')
+          ? (spec.disadvantage ? (spec.weaponAttacksOnly ? 'grantDisadvantageSelfWeapon' : 'grantDisadvantageSelf') : spec.selfSpellAttacksOnly ? 'grantAdvantageSelfSpellOnly' : spec.weaponAttacksOnly ? 'grantAdvantageSelfWeapon' : 'grantAdvantageSelf')
           : base.kind,
         consumeOnUse: spec.consumeOnUse, self: spec.self, speedBonusOnUseFt: spec.speedBonusOnUseFt, weaponOnly: spec.weaponAttacksOnly,
         exceptTargetId: spec.exceptCaster ? ctx.casterId : undefined, anyD20Test: spec.anyD20Test,
+        nearCasterFt: spec.nearCasterFt, casterId: ctx.casterId,
       });
     case 'damageResistance': {
       if (!spec.resistanceMode) return null;
       const chosenType = spec.damageTypeOptions && ctx.chosenDamageType && spec.damageTypeOptions.includes(ctx.chosenDamageType) ? ctx.chosenDamageType : undefined;
       const damageType = chosenType ?? spec.damageType;
       if (!damageType && !spec.spellName) return null;
-      return new DamageResistanceHook({ ...base, damageType, spellName: spec.spellName, mode: spec.resistanceMode, reduceDieSize: spec.reduceDieSize, oncePerTurn: spec.oncePerTurn });
+      return new DamageResistanceHook({ ...base, damageType, spellName: spec.spellName, mode: spec.resistanceMode, reduceDieSize: spec.reduceDieSize, oncePerTurn: spec.oncePerTurn, consumeOnUse: spec.consumeOnUse });
     }
     case 'acOverride':
       if (spec.baseValue === undefined) return null;
@@ -172,6 +175,8 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
     case 'actionUnlock':
       if (!spec.action) return null;
       return new ActionUnlockHook({ ...base, action: spec.action });
+    case 'provokeImmunity':
+      return new ProvokeImmunityHook(base);
     case 'rollModifier': {
       if (!spec.dieSize || !spec.sign) return null;
       // Blade Ward, Guidance, and Mind Sliver each register under their own narrower kind so
@@ -181,6 +186,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
       const kind = spec.appliesToAttacker ? 'rollModifierVsAttacker'
         : spec.scopedToChosenSkill ? 'rollModifierCheck'
         : spec.savesOnly ? 'rollModifierSaveOnly'
+        : spec.forInitiative ? 'rollModifierInitiative'
         : base.kind;
       return new RollModifierHook({ ...base, kind, dieSize: spec.dieSize, sign: spec.sign, skill: spec.scopedToChosenSkill ? ctx.chosenSkill : undefined, consumeOnUse: spec.consumeOnUse });
     }
@@ -222,13 +228,18 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
  * with the fight. Every branch also tears down `conditionName` if the spec applied one (see
  * ExpiryHook's own doc) — a spec with no conditionName just passes `undefined` through, a no-op.
  */
-function expiryFor(spec: HookSpec, hookId: string, source: string, ctx: SpellHookContext): Hook | null {
+function expiryFor(spec: HookSpec, hookId: string, source: string, ctx: SpellHookContext, engine: StateEngine): Hook | null {
   const own = spec.conditionNames ?? (spec.conditionName ? [spec.conditionName] : undefined);
   const names = own && spec.escalatesTo ? [...own, ...spec.escalatesTo] : own;
   const clearCondition: ConditionClear | undefined = names ? { ownerId: ctx.ownerId, name: names } : undefined;
   if (spec.duration.until === 'endOfCombat') return null;
   if (spec.duration.until === 'startOfOwnerTurn') {
     return new ExpiryHook({ ownerId: ctx.ownerId, source, targetHookIds: [hookId], clearCondition });
+  }
+  if (spec.duration.until === 'endOfOwnerNextTurn' || spec.duration.until === 'endOfCasterNextTurn') {
+    const anchorId = spec.duration.until === 'endOfCasterNextTurn' ? ctx.casterId : ctx.ownerId;
+    const duringAnchorTurn = fightOf(engine.campaignId, anchorId)?.currentActor?.id === anchorId;
+    return new EndOfOwnerTurnExpiryHook({ ownerId: ctx.ownerId, anchorId, source, targetHookIds: [hookId], skipCurrentTurn: duringAnchorTurn, clearCondition });
   }
   if (spec.duration.until === 'startOfCasterNextTurn') {
     return new ExpiryHook({ ownerId: ctx.ownerId, anchorId: ctx.casterId, source, targetHookIds: [hookId], clearCondition });
@@ -273,7 +284,7 @@ export async function registerSpellHooks(engine: StateEngine, specs: HookSpec[],
     const hook = hookFromSpec(spec, source, ctx);
     if (!hook) continue;
     engine.register(hook);
-    const expiry = expiryFor(spec, hook.id, source, ctx);
+    const expiry = expiryFor(spec, hook.id, source, ctx, engine);
     if (expiry) engine.register(expiry);
     // recurringDamage hooks that represent named condition(s) (Searing Smite's Burning, Tasha's
     // Hideous Laughter's Prone+Incapacitated) apply them the moment they land — RecurringDamageHook

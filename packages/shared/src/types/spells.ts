@@ -81,7 +81,7 @@ export interface EffectSpec {
  * 'dcModifier' is Innate Sorcery's +1 to the owner's own spell save DC — reuses `value` the same
  * way acModifier does, just added at each DC computation site (dcBonusFor) instead of an AC one.
  */
-export type HookType = "castMarker" | "healingBlock" | "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier" | "forcedTurn" | "tether" | "abilityCheckMode";
+export type HookType = "castMarker" | "healingBlock" | "acModifier" | "recurringDamage" | "onHitBonusDamage" | "grantAdvantage" | "damageResistance" | "acOverride" | "retaliateDamage" | "attackerDisadvantage" | "sanctuaryWard" | "speedModifier" | "linkedActionEconomy" | "reactionLock" | "actionUnlock" | "rollModifier" | "conditionImmunity" | "illusionTag" | "movementDamage" | "illuminationSource" | "weaponAttackOverride" | "dcModifier" | "forcedTurn" | "tether" | "abilityCheckMode" | "provokeImmunity";
 
 /**
  * A hook declared by a spell, instantiated into a live Hook class by the engine's factory
@@ -141,7 +141,7 @@ export interface HookSpec {
   creatureTypes?: CreatureType[];
   /** Same meaning as EffectSpec.gatedBySave — this hook only registers if the triggering save was failed (Searing Smite's Burning starts only if the weapon-hit STR/CON save is failed). */
   gatedBySave?: boolean;
-  /** grantAdvantage/onHitBonusDamage/rollModifier only — unregisters itself after firing once (Guiding Bolt's single next attack, Zephyr Strike's one-shot bonus damage, Bardic Inspiration's single die) instead of lasting the full duration (Faerie Fire's whole concentration, Divine Favor's every hit, Bless/Bane's every roll). */
+  /** grantAdvantage/onHitBonusDamage/rollModifier/damageResistance only — unregisters itself after firing once (Guiding Bolt's single next attack, Zephyr Strike's one-shot bonus damage, Bardic Inspiration's single die) instead of lasting the full duration (Faerie Fire's whole concentration, Divine Favor's every hit, Bless/Bane's every roll). */
   consumeOnUse?: boolean;
   /** speedModifier only — fraction of base speed available (0.5 = halved). Omit for a pure-bonusFt modifier (Longstrider). */
   multiplier?: number;
@@ -183,6 +183,10 @@ export interface HookSpec {
   opportunityOnly?: boolean;
   /** grantAdvantage with `self` + `disadvantage` only: the Disadvantage is for weapon attack rolls, not spell attacks (Frostbite). Unset = any attack roll (Vicious Mockery). */
   weaponAttacksOnly?: boolean;
+  /** Spent the moment the owner finishes a weapon attack, hit or miss — an extra that rides one attack (Zephyr Strike's 1d8 Force, which a miss wastes). */
+  spentWithAttack?: boolean;
+  /** Works only on the owner's own turn, not on a Reaction in someone else's (Zephyr Strike's "on your turn": an Opportunity Attack takes neither the Advantage nor the extra damage). */
+  ownTurnOnly?: boolean;
   /** damageResistance only (Resistance): works once per turn — the first matching hit in each creature's turn is reduced, later ones that turn are not. */
   oncePerTurn?: boolean;
   /** illuminationSource only — radius (ft) of light this owner sheds while the hook is registered (Light's 20, Dancing Lights'/Starry Wisp's 10). Written into the dungeon's per-token `lightSources` next to equipped torches — see recomputeLightSources in combat/runtime/environment.ts. */
@@ -211,6 +215,10 @@ export interface HookSpec {
   exceptCaster?: boolean;
   /** grantAdvantage + self only — the Advantage is for the owner's next attack roll, ability check OR saving throw, whichever comes first (Silvery Barbs). */
   anyD20Test?: boolean;
+  /** grantAdvantage + self only — the owner's attacks have Advantage only against a creature within this many feet of the CASTER, and only while the owner and the caster can see each other (Beast Bond's linked beast). */
+  nearCasterFt?: number;
+  /** rollModifier only — the die is added to the owner's initiative rolls (Gift of Alacrity), and nothing else. Registers under kind 'rollModifierInitiative'. */
+  forInitiative?: boolean;
   /** abilityCheckMode only — Disadvantage (default) or, with `advantage`, Advantage on ability checks with the ability picked at cast time (Hex). The pick arrives as chosenAbility. */
   advantage?: boolean;
   /**
@@ -266,6 +274,8 @@ export interface SpellCombatMeta {
   // default to 1 (ordinary single-target spell) when omitted.
   targetsMin?: number;
   targetsMax?: number;
+  /** Every target must be within this many feet of every other (Cause Fear's extra creatures: "within 30 feet of each other"). Refused before anything is spent; see targetClusterBlocker. */
+  targetsWithinFt?: number;
   /** Range (ft) to use instead of the CSV `range` column, for a spell whose text says "Self" but reaches a target (Lightning Lure: Self, one creature within 15 feet). Read through spellRangeFeet. */
   rangeFtOverride?: number;
   /** Range that grows with the caster's level ("the range doubles at 5, 11 and 17" — Spare the Dying): the last tier the caster has reached wins; below the first, the CSV/override range stands. */
@@ -290,6 +300,10 @@ export interface SpellCombatMeta {
   endsOnSave?: boolean;
   /** Feet added to the area's size for each slot level above the spell's own (Fog Cloud: "The fog's radius increases by 20 feet for each spell slot level above 1"). */
   areaGrowthPerSlotFt?: number;
+  /** Casting it is also a Dash: the caster's Speed is granted at once, as the Action would (Expeditious Retreat's "You take the Dash action"). */
+  dashOnCast?: boolean;
+  /** An object thrown by the spell: pick one lone prop within range, then the creature to throw it at. It flies up to `rangeFt` in a straight line, past anyone who saves (each creature in its path rolls the spell's save) and stops at the first who fails or at a wall; the object takes the same damage as what it strikes (Catapult). */
+  launchesObject?: { rangeFt: number };
   /** A sustained beam: after the initial attack, each later turn the caster may spend `actionCost` to deal `damage` to the same target automatically, even if the first attack missed (Witch Bolt). Ends when the target is beyond the spell's range or has Total Cover from the caster. */
   sustainedBeam?: { damage: string; damageType: string; actionCost: "bonusAction" };
   /** An effect that radiates from the caster (a self-origin area) leaves the caster out of it (Earth Tremor: "each creature other than you"). Enforced server-side on the save branch. */
@@ -388,6 +402,12 @@ export interface SpellCombatMeta {
   concentrationSecsBySlot?: { atLevel: number; secs: number }[];
   /** Only creatures of these types are legal targets; any other target is refused before anything is spent ("Target a Beast", "One Humanoid"). Players count as Humanoids. */
   targetsOnly?: CreatureType[];
+  /** A target with an Intelligence score above this is refused (Beast Bond: "fails if the beast's Intelligence score is 4 or higher"). */
+  targetsMaxInt?: number;
+  /** On cast, the caster is told in chat what lies within `rangeFt` that the spell senses — creatures of these types (Detect Evil and Good), creatures with a spell effect on them and its school (Detect Magic), creatures that attack with poison (Detect Poison and Disease). A wall between blocks it ("blocked by 1 foot of stone, dirt, or wood"). One reading at the cast, not a running one. */
+  senses?: { rangeFt: number; creatureTypes?: CreatureType[]; spellEffects?: boolean; poisonous?: boolean };
+  /** Touching a creature, the caster is told in chat which ongoing spells are affecting it (Identify's second paragraph). */
+  revealsSpells?: boolean;
   /** The save is made with Advantage against a caster who is already fighting the target — it is hostile to the caster in a fight (Charm Person: "if you or your allies are fighting it"). */
   advantageIfFighting?: boolean;
   /** Targets that automatically succeed on the save: by species ("creatures that don't sleep, such as elves") or creature type ("Immunity to the Exhaustion condition" — creatures carry no condition-immunity list, so a type stands in) (Sleep). */
@@ -417,11 +437,13 @@ export interface SpellCombatMeta {
   /** Cast-time mode picker for a utility spell that offers several effects (Mold Earth, Control Flames): the labels shown. The pick arrives as chosenMode; the ones with an entry in modeEffects do something in a fight, the rest are narrative. */
   modeOptions?: string[];
   /** What a chosen mode does mechanically, by its label in modeOptions. difficultTerrain/clearsDifficultTerrain act on the area at the cast point; extinguishes puts out Burning props and creatures in it. */
-  modeEffects?: Record<string, { difficultTerrain?: { multiplier: number; durationRounds: number }; clearsDifficultTerrain?: boolean; extinguishes?: boolean }>;
+  modeEffects?: Record<string, { difficultTerrain?: { multiplier: number; durationRounds: number }; clearsDifficultTerrain?: boolean; extinguishes?: boolean; /** Disperses fog in the area — every obscuring hazard cell in it goes (Create or Destroy Water's Destroy Water). */ clearsObscurement?: boolean }>;
   /** How difficultTerrain/obscuresArea's cells are drawn on the map (Entangle's vines, Grease/Fog Cloud's smudge) — see Dungeon.hazardCells.style. */
   hazardVisual?: { style: "vines" | "smudge"; color: string };
-  /** Drops a stationary, purely cosmetic DungeonEntity (type 'object', no followsId) at the targeted cell on cast (Silent Image) — a labeled marker only, no illusion-detection/movement mechanics behind it. */
+  /** Places an illusion (Minor Illusion, Silent Image) at the targeted cell: a labelled 'object' entity the size of the spell's cube that ends with the spell's concentration and that others see through by Studying it (Investigation vs the caster's save DC). */
   placesIllusion?: boolean;
+  /** With placesIllusion: the caster can move the placed image with a Magic action to any spot within this range of them (Silent Image). */
+  movesIllusion?: { rangeFt: number };
   /**
    * Overrides actionCostFromCastingTime(spell.castingTime) for the engine's action-economy gate.
    * For a spell whose RAW text splits into two differently-costed steps that this engine resolves
@@ -503,11 +525,31 @@ export function concentrationSecsAt(spell: Spell, slotLevel: number): number | u
   return reached?.secs ?? concentrationSecs(spell);
 }
 
+/** How long casting `spell` as a Ritual takes, in seconds: its own casting time (a minute, an hour) plus the 10 extra minutes. */
+export function ritualTimeSecs(spell: Pick<Spell, "castingTime">): number {
+  const m = /(\d+)\s*(min|hr)/i.exec(spell.castingTime);
+  const own = m ? Number(m[1]) * (m[2]!.toLowerCase() === "hr" ? 3600 : 60) : 0;
+  return own + 600;
+}
+
 /** The reason a chosen target isn't legal for a spell that names the creature types it works on ("Target a Beast"), or undefined when all are. Players count as Humanoids. */
-export function targetTypeBlocker(spell: Pick<Spell, "combat">, targets: { name: string; type: CreatureType }[]): string | undefined {
+export function targetTypeBlocker(spell: Pick<Spell, "combat">, targets: { name: string; type: CreatureType; int?: number | undefined }[]): string | undefined {
   const only = spell.combat?.targetsOnly;
   const bad = only?.length ? targets.find(t => !only.includes(t.type)) : undefined;
-  return bad ? `${bad.name} isn't a ${only!.join(" or ")}` : undefined;
+  if (bad) return `${bad.name} isn't a ${only!.join(" or ")}`;
+  const maxInt = spell.combat?.targetsMaxInt;
+  const sharp = maxInt === undefined ? undefined : targets.find(t => t.int !== undefined && t.int > maxInt);
+  return sharp ? `${sharp.name} is too clever for it (Intelligence ${sharp.int}, the limit is ${maxInt})` : undefined;
+}
+
+/** The reason chosen targets break a "within N feet of each other" rule (`targetsWithinFt`), or undefined. Positions are grid cells, 5 ft each. */
+export function targetClusterBlocker(spell: Pick<Spell, "name" | "combat">, targets: { name: string; gx: number; gy: number }[]): string | undefined {
+  const limit = spell.combat?.targetsWithinFt;
+  if (limit === undefined) return undefined;
+  for (const a of targets) for (const b of targets) {
+    if (Math.max(Math.abs(a.gx - b.gx), Math.abs(a.gy - b.gy)) * 5 > limit) return `${spell.name}: ${a.name} and ${b.name} are more than ${limit} feet apart`;
+  }
+  return undefined;
 }
 
 /**
@@ -574,7 +616,7 @@ export function resolveSpellDamageDice(
  */
 export function aiCastRoute(spell: Pick<Spell, "range" | "combat">): "attack" | "target" | "self" | "area" | undefined {
   const c = spell.combat;
-  if (!c || c.reactionTrigger || c.placesTrap || c.placesIllusion || c.journalOnly || c.modeOptions?.length || c.grantsCompanion || c.grantsItem || c.followingObject || c.narrative || c.requiresRangedHit) return undefined;
+  if (!c || c.reactionTrigger || c.placesTrap || c.placesIllusion || c.journalOnly || c.modeOptions?.length || c.grantsCompanion || c.grantsItem || c.followingObject || c.narrative || c.requiresRangedHit || c.launchesObject) return undefined;
   if (c.resolution === "attack") return "attack";
   if (c.area) return "area";
   if (spellRangeFeet(spell) === 0) return !c.save && c.onHit?.some(e => e.type === "damage") ? undefined : "self";
@@ -588,6 +630,16 @@ export function aiCastRoute(spell: Pick<Spell, "range" | "combat">): "attack" | 
 export function castsOnSelf(spell: Pick<Spell, "range" | "combat">): boolean {
   const c = spell.combat;
   return spellRangeFeet(spell) === 0 || !!(c?.grantsCompanion || c?.grantsItem || c?.followingObject || c?.narrative);
+}
+
+/**
+ * A spell cast on yourself that does nothing until your next weapon hit: a smite or a strike with bonus damage and/or hooks that wait for the hit
+ * (Thunderous, Wrathful and Searing Smite, Ensnaring Strike, Hail of Thorns). In 2024 these are cast "immediately after hitting", so the slot is
+ * spent on the hit, not when the cast arms them.
+ */
+export function armsOnNextHit(spell: Pick<Spell, "range" | "combat">): boolean {
+  const c = spell.combat;
+  return castsOnSelf(spell) && !c?.onHit?.some((e) => e.type === "tempHp") && !!(c?.onHit?.length || (c?.save && c.hooks?.some((h) => h.gatedBySave)));
 }
 
 /** How many discrete targets a spell needs picked before it fires — {min:1,max:1} for any ordinary single-target spell. */

@@ -8,6 +8,7 @@ import type { SpeedModifierHook } from '../stateEngine/hooks/SpeedModifierHook.t
 import type { ConditionImmunityHook } from '../stateEngine/hooks/ConditionImmunityHook.ts';
 import { breakConcentration } from './concentration.ts';
 import { canMove } from './movement.ts';
+import { conditionSourcesOf } from './fear.ts';
 import { rollSavingThrow, emitCombatRoll } from './rolls.ts';
 import { postChat } from '../../partyGroups.ts';
 import { restrictionsOf, effectiveSpeedFt, type TurnRestrictions } from '../conditions/restrictions.ts';
@@ -76,6 +77,7 @@ export async function applyCondition(cid: string, targetId: string, name: Condit
   const label = await setCondition(cid, targetId, name, addCondition);
   if (!label) return;
   console.log(`[condition] ${label} gains ${name}`);
+  if (name === 'Invisible') io.to(campaignRoom(cid)).emit('combat:invisible', { targetId, targetName: label, active: true });
   const msg = { text: `${label} is now ${name}.`, senderName: 'System', timestamp: Date.now() };
   void postChat(cid, msg, [targetId]);
   // 5e: incapacitated ends concentration outright, no save.
@@ -90,9 +92,7 @@ export async function applyCondition(cid: string, targetId: string, name: Condit
  * target selection both skip these ids.
  */
 export function charmerIds(cid: string, actorId: string): string[] {
-  return getStateEngine(cid).getHooksOwnedBy(actorId, 'recurringDamage')
-    .filter((h): h is RecurringDamageHook => h instanceof RecurringDamageHook && h.tracks('Charmed'))
-    .map(h => h.casterId);
+  return conditionSourcesOf(cid, actorId, 'Charmed');
 }
 
 /** Whether an order the target is carrying out (Command) is what's ending its turn right now. */
@@ -141,6 +141,7 @@ export async function clearCondition(cid: string, targetId: string, name: Condit
   const label = await setCondition(cid, targetId, name, removeCondition);
   if (!label) return;
   console.log(`[condition] ${label} loses ${name}`);
+  if (name === 'Invisible') io.to(campaignRoom(cid)).emit('combat:invisible', { targetId, targetName: label, active: false });
   const msg = { text: `${label} is no longer ${name}.`, senderName: 'System', timestamp: Date.now() };
   void postChat(cid, msg, [targetId]);
 }

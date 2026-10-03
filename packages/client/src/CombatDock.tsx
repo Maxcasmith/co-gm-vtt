@@ -38,8 +38,8 @@ interface Props {
 // just adds a row here and sets its hook's `action` to match, no new plumbing.
 const ACTION_UNLOCKS = {
   'dash-bonus': { label: 'Dash (Bonus)', cost: 'bonusAction' as const, grantFt: (speed: number) => speed },
-  'jump':       { label: 'Jump',         cost: 'movement10'  as const, grantFt: () => 30 },
-} satisfies Record<string, { label: string; cost: 'bonusAction' | 'movement10'; grantFt: (speed: number) => number }>;
+  'jump':       { label: 'Jump',         cost: 'movement10'  as const, grantFt: () => 30, oncePerTurn: true }, // "Once on each of its turns"
+} satisfies Record<string, { label: string; cost: 'bonusAction' | 'movement10'; grantFt: (speed: number) => number; oncePerTurn?: boolean }>;
 
 const PIPS = [
   { key: 'action',      title: 'Action'       },
@@ -81,6 +81,8 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const targetingRef = useRef<TargetingStartPayload | null>(null);
   const [activeEffects, setActiveEffects] = useState<string[]>([]);
   const [isMyTurn, setIsMyTurn] = useState(false);
+  // Unlocked actions already used this turn (Jump is once per turn) — cleared when your turn starts.
+  const [unlocksUsed, setUnlocksUsed] = useState<string[]>([]);
   // Selected item name for a "pick a name" ability (Tinker's Magic) — keyed by ability key.
   const [chosenItems, setChosenItems] = useState<Record<string, string>>({});
   // Params modal for a "spend up to what's left" ability (Lay on Hands) — open when set.
@@ -151,6 +153,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
       setResources(ALL_AVAILABLE);
       saveResources(character.id, ALL_AVAILABLE);
       setActiveEffects([]);
+      setUnlocksUsed([]);
     }
   }), [character.name, character.id]);
 
@@ -396,7 +399,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
   function handleActionUnlock(kind: keyof typeof ACTION_UNLOCKS) {
     const unlock = ACTION_UNLOCKS[kind];
-    if (actionsDisabled) return;
+    if (actionsDisabled || (('oncePerTurn' in unlock) && unlocksUsed.includes(kind))) return;
     if (unlock.cost === 'bonusAction') {
       if (!resources.bonusAction) return;
       spendResource('bonusAction');
@@ -405,6 +408,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
       dispatch('vtt:movement:used', { ft: 10 });
     }
     dispatch('vtt:movement:gained', { ft: unlock.grantFt(baseSpeed) });
+    setUnlocksUsed(prev => [...prev, kind]);
   }
 
   function handleElevationChange(deltaFt: number) {
@@ -660,7 +664,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
           )}
           {activeBuffs.filter((kind): kind is keyof typeof ACTION_UNLOCKS => kind in ACTION_UNLOCKS).map(kind => {
             const unlock = ACTION_UNLOCKS[kind];
-            const disabled = actionsDisabled || (unlock.cost === 'bonusAction' ? !resources.bonusAction : movementRemaining < 10);
+            const disabled = actionsDisabled || ('oncePerTurn' in unlock && unlocksUsed.includes(kind)) || (unlock.cost === 'bonusAction' ? !resources.bonusAction : movementRemaining < 10);
             return (
               <Button
                 key={kind}

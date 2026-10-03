@@ -194,6 +194,8 @@ export interface PendingWeaponBonus {
   saveAdvantageIfSize?: CreatureSize | undefined;
   /** SpellCombatMeta.endsOnSave — a passed save ends the spell outright, concentration included (Ensnaring Strike). */
   endsOnSave?: boolean | undefined;
+  /** Armed by a cast that has not spent its slot yet: the hit that uses this up spends it (a miss, a ranged swing or a lapsed turn costs nothing). */
+  chargeOnHit?: boolean | undefined;
   /** Usable only on the owner's own turn in this round, and gone once that round is over (Absorb Elements: "the first time you hit with a melee attack on your next turn"). */
   validOnRound?: number | undefined;
 }

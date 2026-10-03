@@ -100,3 +100,14 @@ export function resolveAoeOrigin(
     : m;
   return { originGx: clamped.gx, originGy: clamped.gy, dirGx: clamped.gx, dirGy: clamped.gy, isSelf: false };
 }
+
+/**
+ * The cells something flying in a straight line from (x0,y0) toward (x1,y1) passes through, the start excluded: `maxCells`
+ * of them, carried on past the aim point when it is nearer than that (a thrown object keeps going until it strikes something).
+ */
+export function straightLine(x0: number, y0: number, x1: number, y1: number, maxCells: number): { gx: number; gy: number }[] {
+  const dx = x1 - x0, dy = y1 - y0;
+  const n = Math.max(Math.abs(dx), Math.abs(dy));
+  if (n === 0) return [];
+  return Array.from({ length: maxCells }, (_, i) => ({ gx: Math.round(x0 + (dx * (i + 1)) / n), gy: Math.round(y0 + (dy * (i + 1)) / n) }));
+}

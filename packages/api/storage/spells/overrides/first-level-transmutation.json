@@ -24,17 +24,39 @@
           ]
         }
       }
-    ]
+    ],
+    "launchesObject": {
+      "rangeFt": 90
+    },
+    "targetsObjects": true,
+    "targetsMin": 2,
+    "targetsMax": 2,
+    "todo": "Click the object, then the creature to throw it at. The object is any lone 1x1 prop (props record no weight, so 1 to 5 lb, +5 lb per slot level above 1, is not enforced). It takes the same damage as what it strikes; a wall counts. The AI never casts it."
   },
   "Create or Destroy Water": {
     "resolution": "none",
     "explorationCastable": true,
-    "todo": "No mechanical effect on the area itself — extinguishing exposed flames (Create Water) and destroying fog (Destroy Water) are unimplemented, since there's no terrain-state system tracking 'this cell is on fire' or 'this cell is fogged' for a spell to clear. Casting only spends the slot and announces; the GM narrates the actual terrain change.",
     "area": {
       "shape": "cube",
       "size": 30,
       "origin": "point"
-    }
+    },
+    "modeOptions": [
+      "Create water",
+      "Rain",
+      "Destroy water",
+      "Destroy fog"
+    ],
+    "modeEffects": {
+      "Rain": {
+        "extinguishes": true
+      },
+      "Destroy fog": {
+        "clearsObscurement": true
+      }
+    },
+    "areaGrowthPerSlotFt": 5,
+    "todo": "Rain puts out nonmagical Burning props and creatures in the cube and Destroy fog clears every fog cell in it (the cube grows 5 ft per slot level above 1). Filling or emptying an open container (10 gallons, +10 per level) is narrative: there is no water or container state to change. Rain does not wet the ground or douse a magical fire."
   },
   "Divine Favor": {
     "resolution": "none",
@@ -42,12 +64,16 @@
       {
         "type": "onHitBonusDamage",
         "damageType": "Radiant",
+        "weaponAttacksOnly": true,
         "scaling": {
           "mode": "spell-slot",
           "base": "1d4",
           "tiers": []
         },
-        "duration": { "until": "rounds", "rounds": 10 }
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
     ]
   },
@@ -59,24 +85,29 @@
         "action": "dash-bonus",
         "duration": { "until": "rounds", "rounds": 100 }
       }
-    ]
+    ],
+    "dashOnCast": true
   },
   "Feather Fall": {
     "resolution": "none",
-    "targetsMin": 1,
-    "targetsMax": 5,
+    "reactionTrigger": {
+      "on": "falling"
+    },
     "hooks": [
       {
         "type": "damageResistance",
         "resistanceMode": "immunity",
         "spellName": "Falling",
-        "duration": { "until": "rounds", "rounds": 10 }
+        "consumeOnUse": true,
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
     ]
   },
   "Jump": {
     "resolution": "none",
-    "todo": "Modeled as a flat movement discount (spend 10ft, gain 30ft) via the Jump HUD button rather than a true leap — there's no gap/chasm terrain or vertical clearance to actually jump across or onto, so it can't check whether a jump is physically needed or possible, only grant the distance.",
     "targetsMin": 1,
     "targetsMax": 1,
     "targetsScaleWithSlot": true,
@@ -86,7 +117,8 @@
         "action": "jump",
         "duration": { "until": "rounds", "rounds": 10 }
       }
-    ]
+    ],
+    "todo": "Modelled as a HUD button (spend 10 ft of movement, gain 30 ft) usable once per turn by whoever was touched, enforced by the client only (movement is client-owned). There is no gap, chasm or vertical clearance for a jump to cross, so it never checks that a leap is possible or needed."
   },
   "Longstrider": {
     "resolution": "none",
@@ -96,7 +128,11 @@
         "bonusFt": 10,
         "duration": { "until": "gameTime", "gameSecs": 3600 }
       }
-    ]
+    ],
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsScaleWithSlot": true,
+    "explorationCastable": true
   },
   "Magnify Gravity": {
     "resolution": "save",
@@ -134,7 +170,9 @@
       {
         "type": "speedModifier",
         "multiplier": 0.5,
-        "duration": { "until": "rounds", "rounds": 2 }
+        "duration": {
+          "until": "endOfOwnerNextTurn"
+        }
       }
     ]
   },
@@ -145,30 +183,50 @@
       "shape": "sphere",
       "size": 5,
       "origin": "point"
-    }
+    },
+    "narrative": true,
+    "todo": "Purely narrative: there is no food, drink or spoilage state on items to purify, so a cast announces itself, spends the slot and the table rules on what is clean. Ritual casting (10 extra minutes, no slot) is not modelled for any spell: see the Laterbase."
   },
   "Zephyr Strike": {
     "resolution": "none",
-    "todo": "Not provoking opportunity attacks is moot — no attack-of-opportunity system exists, so nothing provokes one regardless. The advantage grant and the bonus damage consume independently (one triggers on the attack roll, the other on a hit) — a miss on the empowered attack correctly burns the advantage+speed but leaves the bonus damage armed for whatever the next hit happens to be, instead of also being spent.",
     "hooks": [
       {
         "type": "onHitBonusDamage",
         "damageType": "Force",
+        "weaponAttacksOnly": true,
         "consumeOnUse": true,
+        "spentWithAttack": true,
+        "ownTurnOnly": true,
         "scaling": {
           "mode": "spell-slot",
           "base": "1d8",
           "tiers": []
         },
-        "duration": { "until": "rounds", "rounds": 10 }
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       },
       {
         "type": "grantAdvantage",
         "self": true,
+        "weaponAttacksOnly": true,
         "consumeOnUse": true,
+        "ownTurnOnly": true,
         "speedBonusOnUseFt": 30,
-        "duration": { "until": "rounds", "rounds": 10 }
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
+      },
+      {
+        "type": "provokeImmunity",
+        "duration": {
+          "until": "rounds",
+          "rounds": 10
+        }
       }
-    ]
+    ],
+    "todo": "The Advantage, the +1d8 Force and the +30 ft are one use per cast, spent by your next weapon attack on your own turn, hit or miss. A spell attack or an Opportunity Attack on someone else's turn does not spend them. Not modelled: choosing whether to use it (it is taken by the first eligible weapon attack)."
   }
 }

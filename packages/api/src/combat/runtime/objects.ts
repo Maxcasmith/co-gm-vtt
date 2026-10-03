@@ -41,6 +41,13 @@ export async function damageObject(cid: string, dungeon: Dungeon, entity: Dungeo
   return { hp, destroyed };
 }
 
+/** Puts an object down on another cell (a thrown one landing). */
+export async function moveObject(cid: string, dungeon: Dungeon, entity: DungeonEntity, gx: number, gy: number): Promise<void> {
+  entity.x = gx;
+  entity.y = gy;
+  await persist(cid, dungeon);
+}
+
 /** Sets a flammable object alight. False if it can't burn or already is. */
 export async function igniteObject(cid: string, dungeon: Dungeon, entity: DungeonEntity): Promise<boolean> {
   if (!objectProfile(entity).flammable || entity.burning) return false;

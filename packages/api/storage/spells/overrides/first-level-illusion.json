@@ -14,39 +14,45 @@
       {
         "type": "recurringDamage",
         "conditionName": "Blinded",
-        "duration": { "until": "rounds", "rounds": 2 }
+        "duration": { "until": "endOfCasterNextTurn" }
       }
     ]
   },
   "Disguise Self": {
     "resolution": "none",
     "explorationCastable": true,
-    "todo": "No visual/token change — deliberately not modeled, this only marks the caster with an internal 'Disguised' tag. Detection is real: combat:illusion:investigate rolls the investigator's Investigation against the tag's DC (the caster's own spell save DC) and replies privately with the result, same as RAW ('you' see through it, not the whole table). No UI button triggers it yet — needs a target-picker, same shape the escape-attempt button would need for someone else's condition.",
     "hooks": [
       {
         "type": "illusionTag",
         "illusionTagName": "Disguised",
         "duration": { "until": "gameTime", "gameSecs": 3600 }
       }
-    ]
+    ],
+    "todo": "The disguise is a tag, not a visible change: no token or portrait differs. Detection is real: a creature Studies you (Action, Investigation vs your spell save DC) and is told in chat (the whole party's chat shows it). No client button sends a Study for a creature token yet (see the Laterbase, Level-1 illusion)."
   },
   "Distort Value": {
     "resolution": "none",
     "explorationCastable": true,
-    "todo": "Detection would reuse the same illusionTag+Investigation-vs-DC mechanism Disguise Self now uses, but there's nothing to tag: items have no tracked market value field at all, so there's no true/perceived-value pair to distort in the first place. Blocked on that, not on the detection roll. Casting only spends the slot and announces."
+    "narrative": true,
+    "todo": "Narrative: items carry no market value, so there is no true/perceived pair to distort or Investigate; a cast announces, spends the slot and leaves the rest to the table. Its 1-minute casting time costs an Action mid-fight like every longer casting time."
   },
   "Illusory Script": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "narrative": true,
+    "todo": "Narrative: there is no written-text object to hide, so a cast announces, spends the slot and burns the ink (10 GP, consumed); the table rules who can read it. Ritual casting is not modelled for any spell (see the Laterbase)."
   },
   "Silent Image": {
     "resolution": "none",
     "placesIllusion": true,
-    "todo": "Only static placement is modeled (a labeled marker at the cast point). Moving it with a Magic action, animating its appearance to sell the illusion, and revealing it on physical interaction or a successful Investigation check are all unimplemented.",
     "area": {
       "shape": "cube",
       "size": 15,
       "origin": "point"
-    }
+    },
+    "movesIllusion": {
+      "rangeFt": 60
+    },
+    "todo": "The image is a labelled marker the size of the cube, ends with concentration, and the caster can move it (Magic action, 60 ft). Click it to Study (Investigation vs your spell save DC): success makes it faint to that creature only. Not modelled: the image doesn't hide what is behind it or block sight, and creatures don't react to it."
   }
 }

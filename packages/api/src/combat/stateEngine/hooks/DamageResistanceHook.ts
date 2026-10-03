@@ -31,15 +31,18 @@ export class DamageResistanceHook extends Hook<'beforeDamage'> {
   private readonly mode: 'resistance' | 'vulnerability' | 'immunity' | 'reduceFlat';
   private readonly reduceDieSize: number | undefined;
   private readonly oncePerTurn: boolean;
+  /** Spent by the first hit it applies to (Feather Fall: "the spell ends for that creature" once it lands). */
+  private readonly consumeOnUse: boolean;
   private lastTurnKey: string | undefined;
 
-  constructor(props: HookProps & { damageType?: string | undefined; spellName?: string | undefined; mode: 'resistance' | 'vulnerability' | 'immunity' | 'reduceFlat'; reduceDieSize?: number | undefined; oncePerTurn?: boolean | undefined }) {
+  constructor(props: HookProps & { damageType?: string | undefined; spellName?: string | undefined; mode: 'resistance' | 'vulnerability' | 'immunity' | 'reduceFlat'; reduceDieSize?: number | undefined; oncePerTurn?: boolean | undefined; consumeOnUse?: boolean | undefined }) {
     super(props);
     this.damageType = props.damageType;
     this.spellName = props.spellName;
     this.mode = props.mode;
     this.reduceDieSize = props.reduceDieSize;
     this.oncePerTurn = props.oncePerTurn ?? false;
+    this.consumeOnUse = props.consumeOnUse ?? false;
   }
 
   matches(ctx: DamageContext): boolean {
@@ -66,5 +69,6 @@ export class DamageResistanceHook extends Hook<'beforeDamage'> {
     const what = this.spellName ?? this.damageType;
     const label = this.mode === 'reduceFlat' ? `${source} (reduce 1d${this.reduceDieSize ?? 4})` : `${source} (${what ? `${what} ` : ''}${this.mode})`;
     (ctx.resistances ??= []).push({ label, before, after: ctx.amount });
+    if (this.consumeOnUse) engine.unregister(this.id);
   }
 }

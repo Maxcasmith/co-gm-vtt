@@ -87,6 +87,7 @@ export interface PlayerHealPayload { characterId: string; characterName: string;
 export interface DamageDealtPayload { targetId: string; targetName: string; damage: number; isCrit: boolean }
 export interface CombatConcentrationPayload { targetId: string; targetName: string; spellName: string | null }
 export interface CombatMarkPayload { casterId: string; targetId: string; targetName: string; spellName: string; active: boolean }
+export interface CombatInvisiblePayload { targetId: string; targetName: string; active: boolean }
 export interface CombatRagingPayload { targetId: string; targetName: string; active: boolean }
 export interface PlayerSlotsPayload { characterId: string; spellSlotsUsed: number[]; pactSlotsUsed: number }
 export interface RestResultPayload { resting: boolean; restType: 'short' | 'long'; currentHp?: number; maxHp?: number; hpGained?: number; spellSlotsUsed?: number[]; pactSlotsUsed?: number; worldEvents?: string }
@@ -293,6 +294,7 @@ export interface VTTEventMap {
   'vtt:combat:concentration':   CombatConcentrationPayload;
   'vtt:combat:mark':            CombatMarkPayload;
   'vtt:combat:raging':          CombatRagingPayload;
+  'vtt:combat:invisible':       CombatInvisiblePayload;
   'vtt:combat:player:slots':    PlayerSlotsPayload;
   'vtt:rest:result':            RestResultPayload;
   'vtt:combat:death:save':      DeathSavePayload;
@@ -311,6 +313,7 @@ export interface VTTEventMap {
   'vtt:condition:escape:attempt': ConditionEscapeAttemptPayload;
   'vtt:combat:stand': CombatStandPayload;
   'vtt:combat:illusion:investigate': { targetId: string; investigatorId: string };
+  'vtt:combat:illusion:move': { illusionId: string; gx: number; gy: number };
   'vtt:combat:grapple:release': GrappleReleasePayload;
   'vtt:character:refetch': CharacterRefetchPayload;
   'vtt:character:levelUp': CharacterLevelUpPayload;

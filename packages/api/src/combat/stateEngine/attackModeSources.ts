@@ -1,6 +1,7 @@
 import type { RollModeSource } from 'shared';
 import type { StateEngine } from './StateEngine.ts';
 import { adv, dis } from '../dice.ts';
+import { frightenedModeSources } from '../runtime/fear.ts';
 import { GrantAdvantageHook } from './hooks/GrantAdvantageHook.ts';
 import { AbilityCheckModeHook } from './hooks/AbilityCheckModeHook.ts';
 
@@ -21,11 +22,13 @@ export function hookAttackModeSources(
   engine: StateEngine, attackerId: string, targetId: string, attackKind: 'weapon' | 'spell',
 ): RollModeSource[] {
   // A hook that spares one target (Compelled Duel spares the caster) doesn't count against that target.
-  const first = (ownerId: string, kind: string) => engine.getHooksOwnedBy(ownerId, kind).find(h => !(h instanceof GrantAdvantageHook) || h.appliesAgainst(targetId))?.source;
+  const first = (ownerId: string, kind: string) => engine.getHooksOwnedBy(ownerId, kind).find(h => h.activeNow(engine) && (!(h instanceof GrantAdvantageHook) || h.appliesAgainst(targetId, engine)))?.source;
   const targetGrant = first(targetId, 'grantAdvantage');
-  const selfAdvantage = first(attackerId, 'grantAdvantageSelf') ?? (attackKind === 'spell' ? first(attackerId, 'grantAdvantageSelfSpellOnly') : undefined);
+  const selfAdvantage = first(attackerId, 'grantAdvantageSelf')
+    ?? (attackKind === 'spell' ? first(attackerId, 'grantAdvantageSelfSpellOnly') : first(attackerId, 'grantAdvantageSelfWeapon'));
   const selfDisadvantage = first(attackerId, 'grantDisadvantageSelf') ?? (attackKind === 'weapon' ? first(attackerId, 'grantDisadvantageSelfWeapon') : undefined);
   return [
+    ...frightenedModeSources(engine.campaignId, attackerId),
     ...(targetGrant ? [adv(targetGrant)] : []),
     ...(selfAdvantage ? [adv(selfAdvantage)] : []),
     ...(selfDisadvantage ? [dis(selfDisadvantage)] : []),
@@ -49,5 +52,5 @@ export function hookCheckModeSources(engine: StateEngine, ownerId: string, abili
   const curses = engine.getHooksOwnedBy(ownerId, 'abilityCheckMode')
     .filter((h): h is AbilityCheckModeHook => h instanceof AbilityCheckModeHook && h.ability === ability)
     .map(h => (h.sign > 0 ? adv(h.source) : dis(h.source)));
-  return [...curses, ...spendAnyD20Advantage(engine, ownerId)];
+  return [...frightenedModeSources(engine.campaignId, ownerId), ...curses, ...spendAnyD20Advantage(engine, ownerId)];
 }

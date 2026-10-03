@@ -4,6 +4,7 @@ import { Poisoned } from './Poisoned.ts';
 import { Concentrating } from './Concentrating.ts';
 import { Restrained } from './Restrained.ts';
 import { Prone } from './Prone.ts';
+import { Blinded } from './Blinded.ts';
 
 // New Condition subclass → register it here. Conditions with no entry are tracked (can be
 // applied/persisted) but have no mechanical effect yet — that's the "structure first" point.
@@ -12,6 +13,7 @@ const CONDITION_CLASSES: Partial<Record<ConditionName, Condition>> = {
   Concentrating: new Concentrating(),
   Restrained: new Restrained(),
   Prone: new Prone(),
+  Blinded: new Blinded(),
 };
 
 /** Anything conditions can attach to — Character (persisted) or EnemyStatBlock (combat-scoped). */
@@ -33,7 +35,7 @@ export function conditionModeSources(actor: HasConditions, rollType: RollType, a
 /**
  * Advantage/Disadvantage on an attack that comes from the TARGET rather than the roller — a
  * second axis conditionModeSources doesn't cover (it only ever looks at the actor making the
- * roll). Restrained ("Attack rolls against you have Advantage" — 2024 PHB unifies this across
+ * roll). Restrained and Blinded ("Attack rolls against you have Advantage" — 2024 PHB unifies this across
  * melee/ranged), and the Dodge action (Participant.activeEffects, cleared at the start of the
  * dodger's next turn). Prone adds Advantage/Disadvantage by the attacker's distance (2024 PHB). ponytail: Dodge doesn't drop on Incapacitated/Speed 0, nor give Dex saves Advantage.
  */
@@ -48,6 +50,7 @@ export function targetModeSources(
       ? [attackerDistanceFt <= 5 ? { label: 'Target Prone, within 5 ft', sign: 1 as const } : { label: 'Target Prone, beyond 5 ft', sign: -1 as const }]
       : []),
     ...((target.conditions ?? []).some(c => c.name === 'Restrained') ? [{ label: 'Target Restrained', sign: 1 as const }] : []),
+    ...((target.conditions ?? []).some(c => c.name === 'Blinded') ? [{ label: 'Target Blinded', sign: 1 as const }] : []),
     ...(participant?.activeEffects.includes('Dodging') ? [{ label: 'Target Dodging', sign: -1 as const }] : []),
   ];
 }

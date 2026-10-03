@@ -86,8 +86,8 @@ export interface ReactionOfferOption {
    * attackTotal/currentAc the missed roll and the AC it fell short of. Only 'defend' uses the AC
    * fields below. 'reroll' (Silvery Barbs): an enemy just succeeded on a d20 test — attackerName is who rolled,
    * sourceName what it was (an attack, a saving throw), attackTotal what it rolled, targetName the creature that
-   * would gain Advantage on its next d20 test; one option per candidate. */
-  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll";
+   * would gain Advantage on its next d20 test; one option per candidate. 'fall' (Feather Fall): a creature is about to fall — attackerName is the one falling, sourceName the fall, targetName the creature the spell would land on. */
+  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall";
   attackTotal?: number;
   /** AC as it stands right now, and what it would become if the reaction is taken. */
   currentAc?: number;
@@ -318,6 +318,12 @@ export interface ServerToClientEvents {
     targetName: string;
     active: boolean;
   }) => void;
+  /** A creature or player gaining or losing the Invisible condition — the client stops drawing it (and draws your own token faint, with an icon). Replayed on join for whoever is already invisible. */
+  "combat:invisible": (data: {
+    targetId: string;
+    targetName: string;
+    active: boolean;
+  }) => void;
   "combat:defeat": () => void;
   "combat:player:dead": (data: {
     characterId: string;
@@ -538,6 +544,8 @@ export interface ClientToServerEvents {
   "combat:elevation:set": (payload: { targetId: string; elevationFt: number }) => void;
   /** Rolls investigatorId's Investigation against every illusionTag targetId carries (Disguise Self) — result comes back privately via combat:illusion:investigate:result, not broadcast. */
   "combat:illusion:investigate": (payload: { targetId: string; investigatorId: string }) => void;
+  /** Moves the caster's own placed illusion (Silent Image) so it is centred on (gx, gy) — a Magic action, within the spell's movesIllusion range of the caster. */
+  "combat:illusion:move": (payload: { illusionId: string; gx: number; gy: number }) => void;
   /** Marks actorId's movement as not provoking Opportunity Attacks for the rest of this turn (Participant.disengaging, cleared on their next refillResources). */
   "combat:disengage": (payload: { actorId: string }) => void;
   "combat:movement:sync": (ft: number) => void;

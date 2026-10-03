@@ -11,6 +11,7 @@ import { logError } from '../../logger.ts';
 import { campaignRoom, io, positionsOf, dungeonOf, dungeonsIn, fightDungeon, occupantsOf, campaignPlayers, pendingWeaponBonuses, connected, getStateEngine, COMBAT_CHAIN_RADIUS, fightsIn, fightOf, unregisterFight, toFight, toSockets, playerSocketIds, toDungeonOf } from '../../state.ts';
 import { rollInitiative, dexLine, calcMaxHp, exhaustionLine, dis } from '../dice.ts';
 import { ReactionOfferHook } from '../stateEngine/hooks/ReactionOfferHook.ts';
+import { initiativeRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { RerollOfferHook } from '../stateEngine/hooks/RerollOfferHook.ts';
 import { RetaliationOfferHook } from '../stateEngine/hooks/RetaliationOfferHook.ts';
 import { DamageResistanceHook } from '../stateEngine/hooks/DamageResistanceHook.ts';
@@ -456,6 +457,7 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
     ...(char.initiativeBonus ? [{ label: 'Initiative bonus', value: char.initiativeBonus }] : []),
     ...(hasOriginFeat(char, 'Alert') ? [{ label: 'Alert', value: char.proficiencyBonus ?? 2 }] : []),
     ...exhaustionLine(char),
+    ...initiativeRollMods(getStateEngine(cid), char.id),
   ] : [];
   const maxHp = char ? calcMaxHp(char) : 0;
   const participant = new Participant({
@@ -508,7 +510,7 @@ export async function rollPlayerInitiatives(cid: string, encounter: Encounter, c
       const p = new Participant({
         id: creature.id,
         name: creature.name,
-        initiativeRoll: rollInitiative(creature, [dexLine(creature.stats)]),
+        initiativeRoll: rollInitiative(creature, [dexLine(creature.stats), ...initiativeRollMods(getStateEngine(cid), creature.id)]),
         isPlayer: false,
         teamId: PLAYERS_TEAM_ID,
         creature,

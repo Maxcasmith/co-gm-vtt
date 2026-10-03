@@ -1,17 +1,19 @@
 import type { AttackResult, CharacterStats } from 'shared';
-import { Weapon as WeaponClass, statMod } from 'shared';
+import { Weapon as WeaponClass, statMod, castsOnSelf } from 'shared';
 import { listCharacters, getConfig, getCharacter } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { resolveImprovisedAction, generateCombatFlavour } from '../session-processor/imagePrompts.ts';
 import { handleAdminCommand } from '../effects.ts';
 import { logError } from '../logger.ts';
-import { fightOf, dungeonOf, STAT_FULL } from '../state.ts';
+import { fightOf, dungeonOf, positionsOf, STAT_FULL } from '../state.ts';
+import { findSpell } from '../routes/spells.ts';
+import { inSession } from './context.ts';
 import { rollD20, keptDie, withModifiers, rollDice, fmtMod, resolveHit, sumModifiers, exhaustionLine } from '../combat/dice.ts';
 import { conditionModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from '../combat/runtime/damage.ts';
 import { rollSavingThrow } from '../combat/runtime/rolls.ts';
 import { resolvePlayerItemUse } from './inventory.ts';
-import { participantsNearPoint, trySpendAction } from './combat.ts';
+import { participantsNearPoint, trySpendAction, resolvePlayerSpellCast } from './combat.ts';
 import { nearbyObjects, roomAt } from '../dungeon/index.ts';
 import { dispatchDMResponse } from '../session.ts';
 import { postChat, audienceTracks, toTracks, readChatContext } from '../partyGroups.ts';
@@ -33,6 +35,27 @@ export function registerChatHandlers(ctx: JoinContext): void {
     if (text.startsWith('/admin ')) {
       // Spawns items and speaks as the DM — a development tool, never available in a real game.
       if (process.env.NODE_ENV === 'development') void handleAdminCommand(campaignId, charId, senderName, text.slice(7).trim());
+      return;
+    }
+
+    // "/ritual Detect Magic": cast a ritual spell out of a fight, with no spell slot and 10 extra minutes (see tryRitualCast).
+    const ritual = /^\/ritual\s+(.+)$/i.exec(text.trim());
+    if (ritual) {
+      void (async () => {
+        if (!inSession(ctx)) return;
+        const refuse = (reason: string) => socket.emit('combat:attack:blocked', { reason });
+        const char = await getCharacter(campaignId, charId);
+        if (!char || char.deathState) return;
+        const spell = findSpell(ritual[1]!);
+        if (!spell) return refuse(`There is no spell called "${ritual[1]!.trim()}"`);
+        const at = positionsOf(campaignId, player)[player];
+        // Nothing here picks a target or a point, so a ritual works only on yourself, a conjured thing or the spot you stand on.
+        if (!castsOnSelf(spell) && !spell.combat?.placesTrap) return refuse(`${spell.name} needs a target: cast it from your spell sheet with a slot`);
+        await resolvePlayerSpellCast(campaignId, {
+          casterId: charId, casterName: player, spell, slotLevel: spell.level, ritual: true,
+          targetIds: castsOnSelf(spell) ? [charId] : [], ...(at ? { originGx: at.gx, originGy: at.gy } : {}),
+        });
+      })();
       return;
     }
 

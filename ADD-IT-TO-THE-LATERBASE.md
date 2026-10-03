@@ -1312,6 +1312,7 @@ client sends no `slotLevel`) and would change live Paladin play, so it wasn't sl
 - 2026-10-02 — entry created.
 - 2026-10-02 — resolved in the level-1 evocation audit: the client sends `bonusSpellSlotLevel` (the upcast picker's pick) and `resolvePlayerAttack` spends that slot on the hit, rolls the smite's dice twice on a crit, and refuses a ranged swing (`requiresMeleeHit`). Kept as a record.
 
+- 2026-10-03 — the queued smites (Thunderous, Wrathful, Ensnaring Strike, Hail of Thorns) still took their slot when armed, so a miss or a ranged swing wasted it, unlike the bundled Divine and Searing Smite. 2024 smites are cast "immediately after hitting", so all of them now spend the slot on the hit (`armsOnNextHit`, `spellCastBlocker`, `PendingWeaponBonus.chargeOnHit`); arming only checks the slot is there. Rule text from community wikis (dnd2024.wikidot), not the book.
 ---
 
 ### Cover and object targeting are first versions
@@ -1413,6 +1414,71 @@ liquids (no liquid objects); Thunderwave pushing unsecured objects (props carry 
 
 **Progress log:**
 - 2026-10-03 — entry created with the conjuration audit. Found and fixed: Entangle's terrain never ended with the spell and nothing freed or tested a restrained monster; Grease never saved on entry; Fog Cloud covered a 5x5 square for a 20 ft radius, never grew with the slot and never hindered a creature's attacks; Ensnaring Strike put its vines on the caster; Hail of Thorns fired on any weapon hit; Goodberry/Tenser's were no-ops cast in a fight; the Floating Disk never followed a player (keyed by character id, `token:move` uses the name); summons never expired or ended at 0 HP.
+
+---
+
+### Level-1 transmutation: narrative remnants and gaps
+
+**What we accepted:** (1) **Ritual casting** (added 2026-10-03): `/ritual <spell>` in chat, out of a fight, spends no slot and takes the casting time plus 10 minutes of world time; in a fight, or from the sheet, the spell costs a slot as before. Only a Bard, Cleric, Druid or Wizard can (assumed from the 2024 class tables, not checked online), the spell must be one they know, and it must work without a target or point (yourself, a conjured thing, the spot you stand on: Alarm goes down where you stand), so Identify's creature half, Ceremony and any ritual that needs aiming still go through the sheet with a slot. Warlock (Pact of the Tome), the Ritual Caster feat and a ritual book are not modelled. (2) **Spell range is not checked by the server** for `combat:spell:cast` (Longstrider's and Jump's touch, Feather Fall's 60 ft aside, which is checked): the client's targeting limits who can be clicked and the server trusts the list. (3) **Jump** is a HUD button (spend 10 ft, gain 30 ft), once per turn **enforced by the client only** (movement is client-owned); there is no gap or height for a leap to cross. (4) **Catapult**: props record no weight, so any lone 1x1 prop counts as "1 to 5 pounds" and the +5 lb per slot level is unused; the flight is a straight 5 ft-cell line (no arcs, no ground-level cover check on creatures in the way beyond Total cover skipping a creature); the object is picked by clicking it and then the creature to throw it at, not a free direction. (5) **Magnify Gravity's** Strength check to pick up or move loose objects is narrative (there is no object-interaction system). (6) **Create or Destroy Water**: filling or emptying a container, and rain wetting the ground or dousing a magical fire, are narrative; out of combat the cast announces and spends the slot only (modes act on the map in a fight). (7) **Purify Food and Drink** is purely narrative: items carry no spoilage or poison state. (8) **Feather Fall**: a fall is instant in this engine (nothing falls 500 ft per round), so the 60 ft per round descent is flavour; each faller is a separate offer, so "up to five falling creatures" at once costs a slot per creature when several drop together; the offer goes to players on the faller's own side only. (9) **Zephyr Strike**: the Advantage, the +1d8 and the +30 ft are spent by the first eligible weapon attack on your turn (you cannot hold them back, or choose to use them on a later attack). (10) **Expeditious Retreat**'s extra Dash button is client-owned and sized from the client's idea of your Speed.
+
+**Why deferred:** (1) the other ritual sources and an aimed ritual need a sheet option and a ritual book model; (2) a shared range check for every cast path (and the GM tag); (3) needs a server-owned movement model; (4)/(5) need item weight on props and an object-interaction system; (6)/(7) need terrain-wetness and item-state models; (8) needs a falling model (turns of descent); (9)/(10) need a "use it now?" prompt.
+
+**Trigger to revisit:** a ritual-heavy exploration playtest, a client sending an out-of-range target, a chasm or pit in a dungeon, or items given a weight/spoilage field.
+
+**Progress log:**
+- 2026-10-03 — entry created with the transmutation audit. Found and fixed: Divine Favor's die landed on spell damage; Zephyr Strike's Advantage was spent by (and applied to) spell attacks and Opportunity Attacks, its damage survived a miss, and its "no Opportunity Attacks" was missing; Expeditious Retreat never gave the Dash on the cast and every Dash ignored speed bonuses (Longstrider); Longstrider had no target cap (a client could buff everyone), no upcast and did nothing out of a fight; Feather Fall could be cast by hand for nothing and was never offered when you fell; Magnify Gravity's slow ran two rounds, not until the end of the target's next turn; Create or Destroy Water did nothing; Catapult hit a creature directly with no object, flight or object damage; Jump could be used any number of times a turn.
+
+---
+
+### Invisible is drawn but not yet a rule
+
+**What we accepted:** the Invisible condition now hides the token on every other client (your own is drawn at half opacity with an eye icon, and the state is replayed on join), but nothing in the rules reads it: attacks against an invisible creature are not at Disadvantage, one that attacks is not at Advantage, a creature "can't see" it for targeting or opportunity attacks, and Faerie Fire's "can't benefit from Invisible" does nothing. Nothing at level 1 applies the condition either (Invisibility is a level 2 spell, Unseen Servant is simply described as invisible); the turn tracker still lists an invisible creature by name. The client drawing is type-checked only, not seen in a browser.
+
+**Why deferred:** the rules half needs the unseen-attacker model (see "Level-1 divination: gaps" and the unseen-targets item) and an Invisibility spell to exercise it.
+
+**Trigger to revisit:** the level 2 pass (Invisibility, Darkness), or a monster that turns invisible.
+
+**Progress log:**
+- 2026-10-03 — entry created: `combat:invisible` event, replay on join, client hides/fades the token. Also found that `combat:raging` was never forwarded to the client, so the raging icon never lit; now bridged in `GamePage.tsx`.
+
+---
+
+### Level-1 divination: gaps
+
+**What we accepted:** (1) **The "you sense" spells are one reading at the cast**, not a running sense: Detect Evil and Good, Detect Magic and Detect Poison and Disease tell the caster what was within 30 ft (and not behind a wall or shut door) the moment they were cast, and are not refreshed as anyone moves; their text lands in the caster's chat, which the whole party's chat shows (there is no private message channel). (2) **Magic items, objects, poisons in food and diseases carry no data**, so Detect Magic senses only creatures with a spell on them (and shows the school at once rather than after a Magic action), Detect Poison and Disease only creatures with a Poison attack, and Identify's item half is narrative; Hallow is not modelled. (3) **Identify** cast through the sheet reads *you* (its one-click narrative cast); reading another creature works for a targeted cast (GM, AI) but the sheet cannot aim it, and an item cannot be targeted at all. (4) **Beast Bond**'s "friendly to you or charmed by you" and its telepathy are narrative, and the Intelligence limit is not checked out of a fight (placed creatures are not participants). (5) **Hunter's Mark**'s Advantage on Wisdom (Perception or Survival) checks to find the creature is narrative. (6) **Gift of Alacrity**'s die is rolled when a fight starts for a player or a party ally; a creature that joins an already-running fight rolls it too, but a monster never has it. (7) Comprehend Languages and Speak with Animals are narrative; every ritual in this school is cast with a slot (see "Level-1 transmutation").
+
+**Why deferred:** (1)/(2) need a live sense layer and magic data on items; (3) a spell target that can be an item; (4) item/creature disposition data; (5) a "find it" check flow; (6) enemy-side buffs are not a feature.
+
+**Trigger to revisit:** a dungeon with hidden magic items or undead the party should sense as they walk, items given magic/value data, or a targeted-Identify request.
+
+**Progress log:**
+- 2026-10-03 — entry created with the divination audit. Found and fixed: Gift of Alacrity did nothing (the initiative die was unimplemented); Beast Bond's Advantage was unimplemented and it accepted any creature; the three "detect" spells and Identify only announced themselves; Hunter's Mark lasted an hour whatever the slot (3rd-4th level: 8 hours; 5th+: 24) and had no checks of its own.
+
+---
+
+### Level-1 necromancy: gaps
+
+**What we accepted:** (1) **Frightened's Disadvantage** applies to attack rolls and ability checks (skill checks and escapes rolled through `rollSkillCheck`); saving throws and any check made by a route that skips `hookCheckModeSources` are untouched, and the rule is only as good as the cast's source: a Frightened with no spell behind it (a GM-applied one, a feature) has no source, so it changes nothing. (2) **"Can't willingly move closer"** is checked on the destination cell against the start cell, not step by step along a dragged path (a client drag is one move). (3) **Touch range** (Inflict Wounds) and 60 ft range (Cause Fear, Ray of Sickness) are not checked by the server (see "Level-1 transmutation"). (4) **Wrathful Smite** is cast on the swing like the other smites (arms the next melee weapon hit) rather than as a Bonus Action after the hit. (5) **False Life** cast out of a fight sets the sheet's temporary HP with no duration (they last until spent or a long rest, as the rules read).
+
+**Why deferred:** (1) needs a source for conditions not made by hooks; (2) needs server-owned movement; (3) a shared range check for every cast path; (4) needs a "you just hit" cast prompt.
+
+**Trigger to revisit:** a GM-applied or class-feature Frightened, a monster that frightens (the AI cast route), or a playtest where someone walks a long drag toward the source of their fear.
+
+**Progress log:**
+- 2026-10-03 — entry created with the necromancy audit. Found and fixed: Frightened was a label with no effect (Cause Fear and Wrathful Smite did nothing to rolls or movement); Cause Fear had no upcast targets; Ray of Sickness' Poisoned ran two rounds, not until the end of the caster's next turn; Wrathful Smite fired on a ranged weapon hit; False Life did nothing outside a fight.
+
+---
+
+### Level-1 illusion: gaps
+
+**What we accepted:** (1) **No client button studies a disguised creature**: the server side is real (`combat:illusion:investigate` on a creature spends the Action and tells the investigator in chat), but the client never sends it for a token and never shows the `combat:illusion:investigate:result` event; only a placed image can be clicked to Study it. (2) **Silent Image** is a labelled marker: it does not hide what stands behind it, block sight or draw attacks, and nothing reacts to it; the server does not check that the cast point is within 60 ft. (3) **Disguise Self** changes no token or portrait; it is a tag with a DC. (4) **Distort Value** has nothing to distort (items carry no market value); **Illusory Script** has no text object to hide, and it is a ritual (see "Level-1 transmutation"). Both spend the slot and the ink and announce. (5) **Silent Image outside a fight** is not castable (no `explorationCastable`): the placement is dungeon-entity based and the cast path out of combat does not place one. (6) The 1-minute casting time of Distort Value and Illusory Script costs one Action mid-fight, as every longer casting time does.
+
+**Why deferred:** (1) needs a "Study" token interaction and a result toast in the client; (2) needs an illusion layer in line-of-sight and cover; (3) needs an appearance model; (4) needs item value and a readable-text object; (5) needs an exploration branch that places entities.
+
+**Trigger to revisit:** a playtest where someone wants to Study an NPC, an illusion that is meant to hide a door or a corridor, or items given a value.
+
+**Progress log:**
+- 2026-10-03 — entry created with the illusion audit. Found and fixed: Blinded was a label with no effect (Color Spray did nothing to attack rolls) and ran two rounds rather than until the end of the caster's next turn; Silent Image was a 1x1 marker that never ended with concentration, could not be moved, and could be Studied by its own caster; Disguise Self cast in a fight registered no tag at all (the self-cast branch never passed the save DC); studying a creature cost no Action.
 
 ---
 

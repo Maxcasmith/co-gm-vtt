@@ -76,3 +76,8 @@ export function rollAndConsumeRollMods(engine: StateEngine, hooks: RollModifierH
 export function attackRollMods(engine: StateEngine, ownerId: string): RollModifier[] {
   return rollAndConsumeRollMods(engine, engine.getHooksOwnedBy(ownerId, 'rollModifier') as RollModifierHook[]);
 }
+
+/** Every die added to `ownerId`'s initiative roll (Gift of Alacrity's 1d8), rolled fresh for each roll. */
+export function initiativeRollMods(engine: StateEngine, ownerId: string): RollModifier[] {
+  return rollAndConsumeRollMods(engine, engine.getHooksOwnedBy(ownerId, 'rollModifierInitiative') as RollModifierHook[]);
+}

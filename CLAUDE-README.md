@@ -747,3 +747,23 @@ Evocation cantrips were audited and wired; these are the intentional edges, not 
 
 Intentional, don't re-flag: Find Familiar's hour-long casting costs one Action in a fight; summons, Goodberry berries and the Floating Disk expire on the **world clock** (rests, travel, `[[CLOCK]]`), never on rounds; ground effects (Entangle vines, Grease, Fog Cloud) are laid only during a fight and last for rounds there; Ensnaring Strike and Hail of Thorns are armed by the cast and spent by the next weapon hit this turn (an unused Ensnaring Strike also ends its concentration); the Unseen Servant is commanded by dragging it (first drag of your turn = your Bonus Action, 15 ft in all); a creature-held Restrained is only freed by a skill check on its owner's own turn, and an AI one tries only when nobody is in reach. Details and what is deferred: the Laterbase entry "Level-1 conjuration".
 
+## Level-1 transmutation audit (2026-10-03)
+
+Intentional, don't re-flag: Zephyr Strike's Advantage, 1d8 Force and +30 ft are one package spent by your next weapon attack on your own turn (hit or miss; never by a spell attack or an Opportunity Attack); Divine Favor's die rides Opportunity Attacks but not spell damage; Feather Fall is a Reaction offered to the faller's side when someone drops 10 ft or more, and cannot be cast by hand; Catapult is cast by clicking a lone 1x1 prop and then the creature to throw it at (the AI never casts it); Magnify Gravity's slow lasts until the end of the target's next turn (not two rounds); Create or Destroy Water's modes (Rain, Destroy fog) act on the map in a fight, the container modes are narrative; Longstrider cast out of a fight lands on the creatures picked and runs on the world clock; Jump is a once-per-turn button. Details and what is deferred (rituals, server-side spell range, weights): the Laterbase entry "Level-1 transmutation".
+
+## Level-1 illusion audit (2026-10-03)
+
+Intentional, don't re-flag: Blinded gives Disadvantage on its own attacks and Advantage against it, and Color Spray's lasts until the end of the caster's next turn; Silent Image is a 3x3 marker that ends with concentration, is moved with a Magic action (click it, then the destination) and is Studied by clicking it (never by its own caster); Studying a creature spends the Action even when it hides nothing; Distort Value, Illusory Script and Disguise Self's appearance are narrative. Details and what is deferred (a Study button for creatures, Silent Image not blocking sight, rituals): the Laterbase entry "Level-1 illusion".
+
+## Level-1 necromancy audit (2026-10-03)
+
+Intentional, don't re-flag: Frightened gives Disadvantage on attack rolls and checks only while the source is in line of sight, and the creature won't willingly walk toward it (the AI stops, a dragged token is refused); Cause Fear adds one creature per slot level, all within 30 ft of each other; Ray of Sickness' Poisoned lasts until the end of the caster's next turn; Wrathful Smite waits for a Melee weapon hit; False Life cast outside a fight sets your temporary HP on the sheet. Details and what is deferred: the Laterbase entry "Level-1 necromancy".
+
+## Level-1 divination audit (2026-10-03)
+
+Intentional, don't re-flag: Detect Evil and Good / Detect Magic / Detect Poison and Disease give one reading in chat at the cast (creatures only; walls and shut doors block it); Identify cast from the sheet reads yourself, the item half is narrative; Gift of Alacrity's 1d8 is rolled into the initiative when a fight starts; Beast Bond gives the linked beast Advantage only against creatures within 5 ft of you while it and you can see each other; Hunter's Mark's Perception Advantage is narrative. Details and what is deferred: the Laterbase entry "Level-1 divination".
+
+## Rituals, smites and Invisible (2026-10-03)
+
+Intentional, don't re-flag: `/ritual <spell>` in chat casts a known ritual spell out of a fight with no slot and 10 extra minutes (only Bard, Cleric, Druid, Wizard; yourself or the spot you stand on only); in a fight, or from the sheet, a ritual spell costs a slot. A Concentration spell cast outside a fight is held as Concentration and a second one ends the first. Smites (and Ensnaring Strike, Hail of Thorns) spend their slot when the swing HITS, not when they are armed (2024: "cast immediately after hitting"). An Invisible creature is not drawn for other players; your own token is faint with an icon; the rules for fighting an invisible creature are not modelled (Laterbase "Invisible is drawn but not yet a rule").
+

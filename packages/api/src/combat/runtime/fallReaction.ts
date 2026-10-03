@@ -1,0 +1,59 @@
+import { spellRangeFeet } from 'shared';
+import { fightOf, getStateEngine, positionsOf } from '../../state.ts';
+import { getCharacter } from '../../storage.ts';
+import { findSpell } from '../../routes/spells.ts';
+import { postChat } from '../../partyGroups.ts';
+import type { Participant } from '../../domain/encounter.ts';
+import { offerReaction } from '../stateEngine/reactionPrompt.ts';
+import { registerSpellHooks } from '../stateEngine/registerSpellHooks.ts';
+import { restrictionsOf } from '../conditions/restrictions.ts';
+import { tokenKey } from '../ai/planEvaluator.ts';
+import { trySpendSpellCast } from './resources.ts';
+import { conditionsHolder } from './statusEffects.ts';
+import { getWorldTimeSecs } from './environment.ts';
+import { emitResources } from './shared.ts';
+
+/**
+ * `faller` is about to fall `fellFt` (Feather Fall's trigger): every player on its side who knows a reaction spell
+ * that answers a fall and has the Reaction, the range and the means is offered it, one after another until someone
+ * casts. The spell's hooks land on the faller (not the caster); the damage roll that follows reads them.
+ */
+export async function offerFallReactions(cid: string, faller: Participant, fellFt: number): Promise<void> {
+  const encounter = fightOf(cid, faller.id);
+  if (!encounter) return;
+  const engine = getStateEngine(cid);
+  const fallerPos = positionsOf(cid, faller.id)[tokenKey(faller)];
+
+  for (const reactor of encounter.turnOrder) {
+    if (!reactor.isPlayer || reactor.teamId !== faller.teamId || reactor.isDown() || !reactor.hasResource('reaction')) continue;
+    if (engine.hasHookOwnedBy(reactor.id, 'reactionLock')) continue;
+    if (restrictionsOf((await conditionsHolder(cid, reactor.id))?.conditions).noReactions) continue;
+    const char = await getCharacter(cid, reactor.id);
+    if (!char) continue;
+    const reactorPos = positionsOf(cid, reactor.id)[tokenKey(reactor)];
+
+    for (const name of char.spells ?? []) {
+      const spell = findSpell(name);
+      if (spell?.combat?.reactionTrigger?.on !== 'falling' || engine.hooksFrom(faller.id, spell.name).some(h => h.kind)) continue; // already carrying it (a spent spell's expiry timer has no kind)
+      const range = spellRangeFeet(spell, char.level);
+      if (range > 0 && range !== Infinity && fallerPos && reactorPos
+        && Math.max(Math.abs(fallerPos.gx - reactorPos.gx), Math.abs(fallerPos.gy - reactorPos.gy)) * 5 > range) continue;
+
+      const picked = await offerReaction(cid, reactor.id, [{
+        spellName: spell.name, slotLevel: spell.level, kind: 'fall', attackerName: faller.name, sourceName: `a ${fellFt} ft fall`, targetName: faller.name,
+      }]);
+      if (!picked) continue;
+      // Re-check after the await — the player spent the whole window deciding.
+      if (!fightOf(cid, reactor.id) || !reactor.hasResource('reaction')) return;
+      if (await trySpendSpellCast(cid, reactor.id, char, spell.level, spell.name)) continue;
+      reactor.trySpend('reaction');
+      emitResources(cid, reactor);
+      await registerSpellHooks(engine, spell.combat?.hooks ?? [], spell.name, {
+        ownerId: faller.id, casterId: reactor.id, casterLevel: char.level ?? 1, slotLevel: spell.level,
+        currentRound: encounter.currentRound?.number ?? 1, currentWorldTimeSecs: await getWorldTimeSecs(cid),
+      });
+      void postChat(cid, { text: `${reactor.name} casts ${spell.name}: ${faller.name} drifts down.`, senderName: 'System', timestamp: Date.now() }, [reactor.id]);
+      return;
+    }
+  }
+}

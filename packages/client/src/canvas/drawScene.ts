@@ -106,6 +106,8 @@ export interface DrawSceneParams {
   marks: Record<string, string>;
   /** Who's currently raging — drives the 'raging' token icon; see tokenIcons.ts. */
   raging: Record<string, boolean>;
+  /** Who is Invisible, by id and name: other tokens that are invisible are not drawn; your own is drawn faint with an icon. */
+  invisible: Record<string, boolean>;
   deadCreatureIds?: Set<string>;
   companions: TurnOrderEntry[];
   visiblePolygon: { x: number; y: number }[] | null;
@@ -162,7 +164,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
   const __meta: Record<string, number | string> = {};
   const {
     showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, player, characterId, movementRemaining,
-    targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, deadCreatureIds,
+    targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, invisible, deadCreatureIds,
     companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
     hoverHitChance, multiTargetCursor, multiTargetsPicked,
     floorVariantRef, dungeonZoomRef, dungeonPanRef, dragRef, reachableRef, combatReachableRef, groundCacheRef, aoeMouseRef,
@@ -473,7 +475,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         // Ally tokens — fogged the same as enemies; own token is drawn separately after fog and is
         // the only token exempt from lighting/darkvision dimming, see Canvas.tsx's caller.
         connected.forEach(name => {
-          if (name === player) return;
+          if (name === player || invisible[name]) return; // an invisible ally is not drawn
           const pos = tokenPositions[name];
           if (!pos) return;
           const isDragged = drag?.id === name;
@@ -519,6 +521,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         // Dead ones paint first and faded, so a live creature standing on a corpse's cell sits on top.
         const deadFirst = [...(encounter ?? [])].sort((a, b) => Number(!!deadCreatureIds?.has(b.id)) - Number(!!deadCreatureIds?.has(a.id)));
         deadFirst.forEach(enemy => {
+          if (invisible[enemy.id]) return; // an invisible creature is not drawn
           const pos = tokenPositions[enemy.id];
           if (!pos) return;
           const isDragged = drag?.id === enemy.id;
@@ -664,7 +667,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             ctx.stroke();
           }
 
-          const dim: TokenDim | undefined = isDead ? { grayscale: true, opacity: 0.25 } : isDown ? { grayscale: true, opacity: 0.55 } : undefined;
+          const dim: TokenDim | undefined = isDead ? { grayscale: true, opacity: 0.25 } : isDown ? { grayscale: true, opacity: 0.55 } : invisible[player] ? { opacity: 0.5 } : undefined;
           drawToken(ctx, x, y, (player[0] ?? '?').toUpperCase(), player, '#3a7bd5', tokenR, hoveredTokenKey === player, zoom, img, undefined, dim);
 
           effectDraws.push(() => {
@@ -684,7 +687,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             if (isDead) drawDeadMarker(ctx, x, y, tokenR);
             if (concentrating[player]) drawConcentrationBadge(ctx, x, y, tokenR);
             const markIcon = marks[player] && markIconFor(marks[player]);
-            const icons: TokenIconKey[] = [...(raging[player] ? ['raging' as const] : []), ...(markIcon ? [markIcon] : [])];
+            const icons: TokenIconKey[] = [...(raging[player] ? ['raging' as const] : []), ...(invisible[player] ? ['invisible' as const] : []), ...(markIcon ? [markIcon] : [])];
             if (icons.length) drawTokenIconStack(ctx, x, y, tokenR, icons);
           });
         }

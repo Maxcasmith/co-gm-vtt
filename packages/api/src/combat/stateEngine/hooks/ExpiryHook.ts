@@ -55,6 +55,39 @@ export class ExpiryHook extends Hook<'beforeTurn'> {
   }
 }
 
+/**
+ * "Until the end of its next turn" (Magnify Gravity's halved Speed) or, with `anchorId`, "until the end of *your* next turn" said
+ * by a caster of an effect that sits on someone else (Color Spray's Blinded): unregisters other hooks when the anchor's turn ends.
+ * An effect laid during the anchor's own turn (`skipCurrentTurn`) outlasts that turn and goes at the end of the one after.
+ */
+export class EndOfOwnerTurnExpiryHook extends Hook<'afterTurn'> {
+  readonly stage = 'afterTurn' as const;
+  private readonly anchorId: string;
+  private readonly targetHookIds: string[];
+  private readonly clearConditionSpec: ConditionClear | undefined;
+  private skipTurns: number;
+
+  constructor(props: HookProps & { targetHookIds: string[]; skipCurrentTurn: boolean; anchorId?: string | undefined; clearCondition?: ConditionClear | undefined }) {
+    super({ priority: -100, ...props });
+    this.anchorId = props.anchorId ?? props.ownerId;
+    this.targetHookIds = props.targetHookIds;
+    this.clearConditionSpec = props.clearCondition;
+    this.skipTurns = props.skipCurrentTurn ? 1 : 0;
+  }
+
+  matches(ctx: TurnContext): boolean {
+    return ctx.participantId === this.anchorId;
+  }
+
+  async apply(_ctx: TurnContext, engine: StateEngine): Promise<void> {
+    if (this.skipTurns > 0) { this.skipTurns--; return; }
+    for (const id of this.targetHookIds) engine.unregister(id);
+    if (this.clearConditionSpec) await clearConditions(engine.campaignId, this.clearConditionSpec);
+    engine.unregister(this.id);
+    console.log(`[hook] ${this.source} expired for ${this.ownerId} (end of turn)`);
+  }
+}
+
 /** Same job, but keyed to an absolute round number — for fixed-length effects rather than turn-scoped ones. */
 export class RoundExpiryHook extends Hook<'beforeRound'> {
   readonly stage = 'beforeRound' as const;

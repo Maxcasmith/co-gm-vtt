@@ -7,7 +7,7 @@
  * the one existing caller) had to.
  */
 
-export type TokenIconKey = 'marked' | 'raging';
+export type TokenIconKey = 'marked' | 'raging' | 'invisible';
 
 /** Crosshair-in-a-circle — reads as "target-locked" at a glance. */
 function drawCrosshairIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
@@ -52,9 +52,35 @@ function drawFlameIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: n
   ctx.fill();
 }
 
+/** Eye-with-a-slash in a circle — reads as "unseen" at a glance. */
+function drawInvisibleIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(10,8,16,0.85)';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, r * 0.2);
+  ctx.strokeStyle = '#9ec9ff';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.65, y);
+  ctx.quadraticCurveTo(x, y - r * 0.6, x + r * 0.65, y);
+  ctx.quadraticCurveTo(x, y + r * 0.6, x - r * 0.65, y);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.18, 0, Math.PI * 2);
+  ctx.fillStyle = '#9ec9ff';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.6, y + r * 0.6);
+  ctx.lineTo(x + r * 0.6, y - r * 0.6);
+  ctx.stroke();
+}
+
 const ICON_DRAWERS: Record<TokenIconKey, (ctx: CanvasRenderingContext2D, x: number, y: number, r: number) => void> = {
   marked: drawCrosshairIcon,
   raging: drawFlameIcon,
+  invisible: drawInvisibleIcon,
 };
 
 /** Which icon (if any) a `combat:mark` spellName maps to — extend as more target-locking curses get registered. */

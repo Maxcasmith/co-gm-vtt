@@ -31,6 +31,8 @@ export function useCombatEffects(
   // drawTokenIconStack's 'raging' icon. Only ever set true (Rage's endOfCombat hooks have no
   // early-end tracking, see abilities.ts) — cleared on combat end below.
   const [raging, setRaging] = useState<Record<string, boolean>>({});
+  // Who is Invisible right now, keyed by both id and name like `raging`. Unlike the others it outlives a fight (it is a condition), so combat ending does not clear it.
+  const [invisible, setInvisible] = useState<Record<string, boolean>>({});
   const [animTick, setAnimTick] = useState(0);
   const animRafRef = useRef<number | null>(null);
 
@@ -186,7 +188,15 @@ export function useCombatEffects(
       return next;
     });
   }), []);
+  useEffect(() => on('vtt:combat:invisible', ({ targetId, targetName, active }) => {
+    setInvisible(prev => {
+      const next = { ...prev };
+      if (!active) { delete next[targetId]; delete next[targetName]; }
+      else { next[targetId] = true; next[targetName] = true; }
+      return next;
+    });
+  }), []);
   useEffect(() => on('vtt:combat:state', ({ active }) => { if (!active) { setConcentrating({}); setMarks({}); setRaging({}); } }), []);
 
-  return { floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, concentrating, marks, raging, animTick };
+  return { floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, concentrating, marks, raging, invisible, animTick };
 }

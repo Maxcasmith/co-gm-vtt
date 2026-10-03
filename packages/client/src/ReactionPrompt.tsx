@@ -81,6 +81,10 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
               <p className="reaction-detail">
                 {option.sourceName} is moving out of your reach. Strike now, before it's gone?
               </p>
+            ) : option.kind === 'fall' ? (
+              <p className="reaction-detail">
+                {option.targetName} is plunging {option.sourceName}. Slow the descent so the landing is harmless?
+              </p>
             ) : option.kind === 'protect' ? (
               <p className="reaction-detail">
                 {option.attackerName} is attacking {option.targetName}, within 5 feet of you. Impose Disadvantage on the attack?
@@ -119,7 +123,7 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
       </div>
 
       <Button variant="ghost" className="reaction-decline" onClick={() => respond(null)}>
-        {offer.options[0]?.kind === 'luckReroll' ? 'Accept the miss' : offer.options[0]?.kind === 'reroll' ? 'Let it stand' : 'Take the hit'}
+        {offer.options[0]?.kind === 'luckReroll' ? 'Accept the miss' : offer.options[0]?.kind === 'reroll' ? 'Let it stand' : offer.options[0]?.kind === 'fall' ? 'Let it fall' : 'Take the hit'}
       </Button>
     </div>
   );

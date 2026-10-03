@@ -331,7 +331,7 @@ export interface DungeonEntity {
    * A creature that succeeds on an Investigation check against the caster's spell save DC (server-only `dc`,
    * never sent to clients) is in `seenBy`, and the illusion is faint to them.
    */
-  illusion?: { seenBy: string[]; dc?: number | undefined; casterId?: string | undefined };
+  illusion?: { seenBy: string[]; dc?: number | undefined; casterId?: string | undefined; /** The caster can move it with a Magic action to any spot within this many feet of them (Silent Image). */ moveRangeFt?: number | undefined };
   /** type === 'object' props: the cover it gives (PropCover). Omitted = guessed from the name (propCover). */
   cover?: PropCover;
   /** @deprecated See PropSpec.coverHeight. */

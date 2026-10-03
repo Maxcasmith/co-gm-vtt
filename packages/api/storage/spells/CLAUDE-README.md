@@ -107,7 +107,7 @@ consumed), Snare (Rope, consumed).
 | `save` | save branch of `combat:spell:cast` (`rollSavingThrow`, DC = 8 + PB + ability + `dcBonusFor`), `halfOnSave` | 29 spells (Burning Hands, Thunderwave, Sleep, Entangle, Bane, …) |
 | `none` + `autoHit` | caster-owned hooks (marks/curses), concentration linked to caster | Hex, Hunter's Mark, Magic Missile |
 | `none` (plain) | each **target** owns its buff hooks; concentration linked to the targets | Bless, Heroism, Shield of Faith, Sanctuary, Longstrider, … |
-| `none`, range 0, onHit damage | **bundled smite** — armed for the caster's next weapon hit this turn (`pendingWeaponBonuses`); `save` + `gatedBySave` resolve when the weapon lands | Divine Smite, Searing/Thunderous/Wrathful Smite, Divine Favor, Zephyr Strike, Booming Blade, Green-Flame Blade (the client bundles these into the swing as `bonusSpell`; both paths build the same `pendingBonusFor` payload) |
+| `none`, range 0, onHit damage | **bundled smite** — armed for the caster's next weapon hit this turn (`pendingWeaponBonuses`); `save` + `gatedBySave` resolve when the weapon lands | Divine Smite, Searing/Thunderous/Wrathful Smite, Booming Blade, Green-Flame Blade (the client bundles these into the swing as `bonusSpell`; both paths build the same `pendingBonusFor` payload) |
 | `none` + self buff | registers immediately (tempHp + hooks) | Armor of Agathys, False Life, Mage Armor, Expeditious Retreat |
 
 Special branches in the same handler, in order: `journalOnly`, exploration-castable, Revivify,
@@ -139,21 +139,22 @@ level, slot, DC, ability mod, round, world time and cast-time choices at registr
 | HookType | Class | Level-1 users |
 |---|---|---|
 | `recurringDamage` (also conditions, saveToEnd, escapeSkillCheck, tempHp ticks, endsIfCasterDamages / endsIfAllyDamages / endsIfDamaged, resavesOnDamage, escalatesTo, endsIfShaken) | RecurringDamageHook | Animal Friendship, Cause Fear, Charm Person, Color Spray, Ensnaring Strike, Entangle, Heroism, Ray of Sickness, Searing Smite, Sleep, Tasha's Caustic Brew, Tasha's Hideous Laughter, Wrathful Smite |
-| `onHitBonusDamage` | OnHitBonusDamageHook | Divine Favor, Hex, Hunter's Mark, Zephyr Strike |
+| `onHitBonusDamage` (`weaponAttacksOnly`, `consumeOnUse`, `spentWithAttack`, `ownTurnOnly`) | OnHitBonusDamageHook | Divine Favor, Hex, Hunter's Mark, Zephyr Strike |
 | `grantAdvantage` (`self`, `consumeOnUse`, `speedBonusOnUseFt`, `exceptCaster`, `anyD20Test`) | GrantAdvantageHook | Faerie Fire, Guiding Bolt, Zephyr Strike, Compelled Duel (Disadvantage), Silvery Barbs (next d20 test) |
 | `acModifier` | AcModifierHook | Shield, Shield of Faith |
 | `acOverride` (`baseValue`, `requiresUnarmored`) | AcOverrideHook | Mage Armor |
 | `damageResistance` (`resistanceMode`, `spellName`) | DamageResistanceHook | Feather Fall, Shield (vs Magic Missile) |
 | `rollModifier` (`dieSize`, `sign`) | RollModifierHook | Bane, Bless |
 | `speedModifier` (`multiplier`, `bonusFt`) | SpeedModifierHook | Longstrider, Magnify Gravity, Wardaway |
-| `actionUnlock` (`action`) | ActionUnlockHook (+ `ACTION_UNLOCKS` in CombatDock.tsx) | Expeditious Retreat, Jump |
+| `actionUnlock` (`action`) | ActionUnlockHook (+ `ACTION_UNLOCKS` in CombatDock.tsx; `oncePerTurn` rows are tracked client-side) | Expeditious Retreat, Jump |
+| `provokeImmunity` | ProvokeImmunityHook (read by `checkOpportunityAttacks`) | Zephyr Strike |
 | `retaliateDamage` | RetaliationDamageHook | Armor of Agathys |
 | `attackerDisadvantage` (`creatureTypes`) | AttackerDisadvantageHook (checked pre-roll in `runtime/ai.ts`) | Protection from Evil and Good |
 | `sanctuaryWard` | SanctuaryWardHook (`checkSanctuary`/`breakSanctuaryOn`, runtime/statusEffects.ts) | Sanctuary |
 | `linkedActionEconomy` | LinkedActionEconomyHook | Wardaway |
 | `reactionLock` | ReactionLockHook | Arms of Hadar |
 | `conditionImmunity` | ConditionImmunityHook (read by `applyCondition`) | Heroism |
-| `illusionTag` | IllusionTagHook (`investigateIllusion`, runtime/rolls.ts) | Disguise Self |
+| `illusionTag` (needs `ctx.dc`) | IllusionTagHook (`investigateIllusion`, runtime/rolls.ts) | Disguise Self |
 | `forcedTurn` (`forcedMove`, `dropsHeld`, `forcedCondition`) | ForcedTurnHook — acts at the start of the owner's next turn, then that turn is over (§4.14) | Command |
 | `tether` (`tetherFt`, `endsIfAllyDamages`, `endsOnCasterTargetsOthers`) | TetherHook — query-only, read by `runtime/tether.ts` (§4.14) | Compelled Duel |
 | `abilityCheckMode` (`advantage`, `onTarget`) | AbilityCheckModeHook — read by `hookCheckModeSources` when a check is rolled | Hex |
@@ -362,6 +363,55 @@ sheds light after an hour counts down); nothing ticks, rolls cover or burns outs
 
 ---
 
+### 4.15 Engine systems added by the level-1 transmutation audit (2026-10-03)
+
+| System | Where | Spell fields / hooks | Used by |
+|---|---|---|---|
+| **Weapon-only riders** — an extra on "your attacks with weapons" is not spent or applied by a spell attack or a spell's damage (weapon-hit damage contexts set `isMelee`; a spell's never does). The Advantage registers as `grantAdvantageSelfWeapon`, which the spell-attack sites never read | `OnHitBonusDamageHook.weaponOnly`, `registerSpellHooks`, `hookAttackModeSources` | `weaponAttacksOnly` on `onHitBonusDamage` / `grantAdvantage` | Divine Favor, Zephyr Strike |
+| **A one-attack package** — hooks spent when the attack ends, hit or miss (the extra damage goes with the Advantage on a miss) | `StateEngine.spendAttackBound`, called at the end of `resolvePlayerAttack` | `spentWithAttack` | Zephyr Strike |
+| **Own turn only** — a hook that does nothing on a Reaction taken in someone else's turn (Opportunity Attacks) and keeps its charge | `Hook.activeNow(engine)`: `hookAttackModeSources`, `GrantAdvantageHook.apply`, `OnHitBonusDamageHook.apply` | `ownTurnOnly` | Zephyr Strike |
+| **Movement that does not provoke** | `ProvokeImmunityHook`; `checkOpportunityAttacks` returns first | `{ type: 'provokeImmunity' }` | Zephyr Strike |
+| **An Opportunity Attack is a melee weapon attack** — its damage context sets `isMelee`, so Divine Favor's die rides it | `resolveOpportunityAttack` (`movement.ts`) | | Divine Favor |
+| **Casting is also a Dash** — and every Dash adds Speed *as it stands* (Longstrider's +10, a slowing), not the printed number | `dashFtFor` (`combat.ts`): the Dash action, Adrenaline Rush and the cast | `dashOnCast` | Expeditious Retreat |
+| **An unlocked action used once per turn** — client-only, because movement is client-owned (`unlocksUsed` in `CombatDock`, cleared when your turn starts). Type-checked only | `ACTION_UNLOCKS[…].oncePerTurn` | | Jump |
+| **A reaction that answers a fall** — offered to every player on the faller's side with the Reaction, the spell and 60 ft; the hooks land on the faller; the one that negates the fall is spent by it ("the spell ends for that creature") | `offerFallReactions` (`runtime/fallReaction.ts`), called by `applyElevationChange` (not for a Flying creature); `ReactionOfferOption.kind: 'fall'`; `DamageResistanceHook.consumeOnUse` | `reactionTrigger: { on: 'falling' }` + `damageResistance` (`spellName: 'Falling'`, `consumeOnUse`) | Feather Fall |
+| **"Until the end of its next turn"** — expires at the end of the *owner's* next turn; laid on during its own turn, that one does not count | `EndOfOwnerTurnExpiryHook` (`expiryFor`) | `duration: { until: 'endOfOwnerNextTurn' }` | Magnify Gravity |
+| **Mode menu: dispersing fog, and a cube that grows with the slot** — the cube a mode acts on is `area.size + areaGrowthPerSlotFt × levels above the spell's own`; Destroy fog removes obscuring cells (and only those), Mold Earth's Normal terrain removes ground (and only that) | mode branch of the cast handler, `clearHazardCells(…, kind)` | `modeEffects[…].clearsObscurement`, `areaGrowthPerSlotFt` | Create or Destroy Water |
+| **A thrown object** — pick a loose 1x1 prop and the creature to throw it at; it flies in a straight line (`straightLine`, shared) past anyone who saves, stops at the first who fails or at a wall/shut door; the creatures in the line are the targets, in flight order (the client's list is ignored), the object lands beside whoever stopped it and takes the same damage; a wall counts as something struck. Refused before anything is spent without a legal object, a creature, or range | `runtime/launch.ts` (`launchBlocker`, `planLaunch`, `landObject`), the save loop of the cast handler (`launchStruck`, stops after the first failure), `moveObject` (`objects.ts`); AI never casts it (`aiCastRoute`) | `launchesObject: { rangeFt }`, `targetsMin/Max: 2`, `targetsObjects` | Catapult |
+| **Exploration casts reach their targets** — an hour-long buff cast out of a fight lands on the creatures picked (as many as the slot buys), not on the caster | exploration branch of the cast handler | `explorationCastable` + `targetsScaleWithSlot` | Longstrider |
+
+### 4.16 Engine systems added by the level-1 illusion audit (2026-10-03)
+
+| System | Where | Spell fields / hooks | Used by |
+|---|---|---|---|
+| **Blinded is enforced** — its own attacks have Disadvantage, attacks against it Advantage (every attack site reads `conditionModeSources` / `targetModeSources`) | `combat/conditions/Blinded.ts`, registered in `rollModeFor.ts` | the `Blinded` condition | Color Spray (and any later source) |
+| **"Until the end of YOUR next turn"** said by a caster of an effect on someone else — expires when the *caster's* turn ends (the cast turn does not count), clears the condition the hook applied | `EndOfOwnerTurnExpiryHook` (`anchorId`, `clearCondition`), `expiryFor` | `duration: { until: 'endOfCasterNextTurn' }` | Color Spray |
+| **A placed illusion** — a labelled prop the size of the spell's cube, centred on the aim, ended by the spell's concentration, studied by clicking it (Study action; the caster never Studies their own), moved by its caster with a Magic action within range | `runtime/illusions.ts` (`placeIllusion`, `clearIllusionsOf`, `moveIllusion`), `breakConcentration`, `combat:illusion:move`, `Canvas.tsx` (click your own image, then the destination cell) | `placesIllusion`, `movesIllusion: { rangeFt }`, `area` | Silent Image, Minor Illusion |
+| **Study a disguised creature** spends the Action whether or not there is a disguise (a free refusal would give it away) and tells the investigator in chat (the party's chat shows it; the roll card is theirs alone) | `combat:illusion:investigate` | `illusionTag` hook (the DC is `ctx.dc`: a self-cast in a fight must pass it) | Disguise Self |
+
+### 4.17 Engine systems added by the level-1 necromancy audit (2026-10-03)
+
+| System | Where | Spell fields / hooks | Used by |
+|---|---|---|---|
+| **Frightened is enforced** — Disadvantage on the frightened creature's attack rolls and ability checks while the source of the fear is in line of sight; it can't willingly step closer to the source (the AI's walk and a dragged token both refuse). The source is whoever's hook put the condition on (`conditionSourcesOf`); a Frightened with no hook behind it has no source and does nothing | `combat/runtime/fear.ts` (`frightenedModeSources`, `fearBlocks`, `conditionSourcesOf`); read by `hookAttackModeSources` / `hookCheckModeSources`, `walkParticipant`, `token:move`. `charmerIds` now uses `conditionSourcesOf` too | a `recurringDamage` hook with `conditionName: 'Frightened'` | Cause Fear, Wrathful Smite |
+| **"Within 30 feet of each other"** — chosen targets must be that close to one another; refused before anything is spent | `targetClusterBlocker` (shared), checked beside `targetTypeBlocker` | `targetsWithinFt` | Cause Fear |
+| **Temporary Hit Points laid on yourself out of a fight** — rolled, set (never added) on the sheet, ready for the next fight | exploration branch of the cast handler (`setTempHp`) | `onHit: tempHp` + `explorationCastable` | False Life |
+| **"Until the end of your next turn"** (the caster's) on a condition a hit leaves behind | `endOfCasterNextTurn` (see §4.16) | `duration` | Ray of Sickness |
+
+### 4.18 Engine systems added by the level-1 divination audit (2026-10-03)
+
+| System | Where | Spell fields / hooks | Used by |
+|---|---|---|---|
+| **A die on initiative** — rolled fresh into the owner's initiative when a fight starts (a player, or a party ally); lasts on the world clock | `initiativeRollMods` (`RollModifierHook.ts`), read by `buildPlayerParticipant` and the ally join in `lifecycle.ts` | `rollModifier` + `forInitiative` (kind `rollModifierInitiative`) | Gift of Alacrity |
+| **Advantage only near the caster, while the two see each other** — the linked creature's own attacks | `GrantAdvantageHook.appliesAgainst(targetId, engine)` (every query site and the consumption stage pass the engine); `combat/runtime/proximity.ts` (`withinFt`, `canSee`, `cellOfId`: the one line-of-sight / distance helper; `fear.ts` uses it too) | `grantAdvantage` + `self` + `nearCasterFt` | Beast Bond |
+| **An Intelligence cap on targets** — refused before anything is spent | `targetTypeBlocker` (shared) | `targetsMaxInt` (with `targetsOnly`) | Beast Bond |
+| **"You sense…"** — one reading at the cast of what lies within range and not behind a wall or shut door: creatures of listed types, creatures with a spell on them and its school, creatures that attack with poison. In a fight it reads the participants; out of one, the dungeon's placed creatures. The result is a chat line to the caster's chat (the party's chat shows it) | `combat/runtime/senses.ts` (`senseNearby`, `revealToCaster`), called from the exploration branch and the in-fight narrative self-cast of the cast handler | `senses: { rangeFt, creatureTypes?, spellEffects?, poisonous? }` | Detect Evil and Good, Detect Magic, Detect Poison and Disease |
+| **"Which ongoing spells affect it"** — every hook a spell put on the creature (`StateEngine.sourcesOwnedBy` + `findSpell`) | `spellsAffecting`, `revealToCaster` | `revealsSpells` (with `narrative`, the sheet's one click reads you) | Identify |
+| **A smite is paid by the hit** — a spell cast on yourself that waits for your next weapon hit (smites, Ensnaring Strike, Hail of Thorns) takes its slot when the hit lands (2024: "cast immediately after hitting"); arming only checks a slot is available, and a miss, a ranged swing or a lapsed turn costs nothing | `armsOnNextHit` (shared), `spellCastBlocker` (`resources.ts`), `PendingWeaponBonus.chargeOnHit`, the hit branch of `resolvePlayerAttack` | `onHit` / `save` + `gatedBySave` hooks on a Self spell | Thunderous, Wrathful, Searing and Divine Smite, Ensnaring Strike, Hail of Thorns |
+| **Casting as a Ritual** — `/ritual <spell>` in chat: out of a fight only, no slot, the spell's casting time plus 10 minutes of world time (`advanceClock`), components still count (consumed material burned), caster must be a Bard, Cleric, Druid or Wizard who knows the spell and the spell must work on yourself or the spot you stand on. In a fight the command is refused (cast it normally) | `combat/runtime/ritual.ts` (`tryRitualCast`), `SpellCastPayload.ritual` in the exploration and journal branches of `resolvePlayerSpellCast`, the chat handler (`socketHandlers/chat.ts`), `canCastRituals` / `ritualTimeSecs` (shared) | the spell's `isRitual` flag (CSV `(ritual)`), `explorationCastable` or `journalOnly` | Detect Magic, Illusory Script, Alarm, Identify, Purify Food and Drink, … |
+| **Concentration out of a fight** — a Concentration spell cast with `explorationCastable` ends the previous one and is held (timer from `concentrationSecsAt`), like in a fight | exploration branch of the cast handler (`breakConcentration` first, `startConcentrating` last) | `requiresConcentration` | Detect Evil and Good, Detect Magic, Detect Poison and Disease, Beast Bond |
+| **Invisible is drawn** — `combat:invisible` (condition applied / cleared, replayed on join); other clients skip the token, yours is faint with an icon | `applyCondition` / `clearCondition` (`statusEffects.ts`), `connection.ts`, client `useCombatEffects` → `drawScene` | the `Invisible` condition | (nothing applies it yet) |
+
 ## 5. Name-based special cases in code (grep before adding more)
 
 | Spell | Where | Why |
@@ -381,18 +431,16 @@ sheds light after an hour counts down); nothing ticks, rolls cover or burns outs
 
 Partial: Disguise Self (no token change), Find Familiar /
 Unseen Servant (token control, not RAW link/tasks), Fog Cloud (600-round cap), Grease (no
-enter/end-turn re-save), Hunter's Mark (no ability-check riders yet — Hex has them), Jump (flat movement
-discount), Magnify Gravity (no object Strength check), Protection from Evil and Good (no
-charm/fear immunity), Silent Image (static marker), Create or Destroy Water (no terrain state).
+enter/end-turn re-save), Hunter's Mark (no ability-check riders yet — Hex has them), Jump (a button, no
+terrain to leap), Magnify Gravity (no object Strength check), Protection from Evil and Good (no
+charm/fear immunity), Silent Image (static marker). Transmutation (audited 2026-10-03, §4.15): the rest is narrative or deferred on purpose; see the Laterbase's "Level-1 transmutation" entry.
 Evocation (audited 2026-10-02, see `docs/SPELL-AUDIT.md`): the remaining gaps are narrative on purpose — Faerie Fire's outlined objects and Invisible/sight clauses, Earth Tremor's loose-earth terrain, Frost Fingers' frozen liquids, Thunderwave's pushed objects, Caustic Brew's scrape-off action (Laterbase has the entry).
 Unimplemented: Beast Bond, Distort Value, Gift of Alacrity's initiative die.
 Enchantment (audited 2026-10-03, §4.14): what remains is narrative or deferred on purpose — see the Laterbase's "Level-1 enchantment" entry.
 
 **Possibly stale — re-check before relying on them:** Tenser's Floating Disk's todo and the
 `followingObject` doc comment in `spells.ts` both say there's "no item-weight field anywhere" —
-`Item.weight` now exists (added with containers), so the 500 lb cap could be modelled. Zephyr
-Strike's todo says no opportunity-attack system exists — `checkOpportunityAttacks`
-(`runtime/movement.ts`) now does.
+`Item.weight` now exists (added with containers), so the 500 lb cap could be modelled.
 
 ---
 
@@ -408,7 +456,7 @@ From `packages/api`:
   `src/spellSlots.selfcheck.ts`, `src/resources.selfcheck.ts`.
 - Cantrip engine (2026-10-02): `src/combat/runtime/turnRestrictions.selfcheck.ts`, `src/combat/stateEngine/attackModeSources.selfcheck.ts`,
   `src/combat/runtime/lightSources.selfcheck.ts`, `src/combat/dice.rollDiceExploding.selfcheck.ts`, `src/forcedMovement.selfcheck.ts`,
-  `src/cover.selfcheck.ts`, and the socket end-to-end `LLM_STUB=1 npx tsx src/cantrips.integration.selfcheck.ts`
+  `src/cover.selfcheck.ts`, and the socket end-to-end `pnpm --filter api test:spells` (vitest, one file per level and school under `src/spells/`)
   (casts the real overrides into a real fight with pinned dice; add a `check(...)` there for every new spell's outcome —
   `ONLY="Booming" ...` runs one, `VERBOSE=1` shows the server log).
 - `npx tsx src/effects.integration.selfcheck.ts` (exploration cast / slots on real storage) and

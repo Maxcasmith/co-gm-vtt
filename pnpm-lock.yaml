@@ -84,6 +84,9 @@ importers:
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
+      vitest:
+        specifier: ^4.1.11
+        version: 4.1.11(@types/node@22.20.0)(@vitest/ui@4.1.11)(jsdom@27.4.0)(vite@6.4.3(@types/node@22.20.0)(lightningcss@1.33.0)(tsx@4.22.4))
 
   packages/client:
     dependencies:
@@ -4233,6 +4236,14 @@ snapshots:
     optionalDependencies:
       vite: rolldown-vite@7.2.5(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.1)(@types/node@24.13.2)(esbuild@0.25.12)(tsx@4.22.4)
 
+  '@vitest/mocker@4.1.11(vite@6.4.3(@types/node@22.20.0)(lightningcss@1.33.0)(tsx@4.22.4))':
+    dependencies:
+      '@vitest/spy': 4.1.11
+      estree-walker: 3.0.3
+      magic-string: 0.30.21
+    optionalDependencies:
+      vite: 6.4.3(@types/node@22.20.0)(lightningcss@1.33.0)(tsx@4.22.4)
+
   '@vitest/pretty-format@4.1.11':
     dependencies:
       tinyrainbow: 3.1.1
@@ -4260,7 +4271,7 @@ snapshots:
       sirv: 3.0.2
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.1
-      vitest: 4.1.11(@types/node@24.13.2)(@vitest/ui@4.1.11)(jsdom@27.4.0)(rolldown-vite@7.2.5(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.1)(@types/node@24.13.2)(esbuild@0.25.12)(tsx@4.22.4))
+      vitest: 4.1.11(@types/node@22.20.0)(@vitest/ui@4.1.11)(jsdom@27.4.0)(vite@6.4.3(@types/node@22.20.0)(lightningcss@1.33.0)(tsx@4.22.4))
 
   '@vitest/utils@4.1.11':
     dependencies:
@@ -5782,6 +5793,20 @@ snapshots:
 
   vary@1.1.2: {}
 
+  vite@6.4.3(@types/node@22.20.0)(lightningcss@1.33.0)(tsx@4.22.4):
+    dependencies:
+      esbuild: 0.25.12
+      fdir: 6.5.0(picomatch@4.0.4)
+      picomatch: 4.0.4
+      postcss: 8.5.15
+      rollup: 4.62.2
+      tinyglobby: 0.2.17
+    optionalDependencies:
+      '@types/node': 22.20.0
+      fsevents: 2.3.3
+      lightningcss: 1.33.0
+      tsx: 4.22.4
+
   vite@6.4.3(@types/node@24.13.2)(lightningcss@1.33.0)(tsx@4.22.4):
     dependencies:
       esbuild: 0.25.12
@@ -5795,6 +5820,35 @@ snapshots:
       fsevents: 2.3.3
       lightningcss: 1.33.0
       tsx: 4.22.4
+
+  vitest@4.1.11(@types/node@22.20.0)(@vitest/ui@4.1.11)(jsdom@27.4.0)(vite@6.4.3(@types/node@22.20.0)(lightningcss@1.33.0)(tsx@4.22.4)):
+    dependencies:
+      '@vitest/expect': 4.1.11
+      '@vitest/mocker': 4.1.11(vite@6.4.3(@types/node@22.20.0)(lightningcss@1.33.0)(tsx@4.22.4))
+      '@vitest/pretty-format': 4.1.11
+      '@vitest/runner': 4.1.11
+      '@vitest/snapshot': 4.1.11
+      '@vitest/spy': 4.1.11
+      '@vitest/utils': 4.1.11
+      es-module-lexer: 2.3.2
+      expect-type: 1.4.0
+      magic-string: 0.30.21
+      obug: 2.1.4
+      pathe: 2.0.3
+      picomatch: 4.0.4
+      std-env: 4.2.0
+      tinybench: 2.9.0
+      tinyexec: 1.3.1
+      tinyglobby: 0.2.17
+      tinyrainbow: 3.1.1
+      vite: 6.4.3(@types/node@22.20.0)(lightningcss@1.33.0)(tsx@4.22.4)
+      why-is-node-running: 2.3.0
+    optionalDependencies:
+      '@types/node': 22.20.0
+      '@vitest/ui': 4.1.11(vitest@4.1.11)
+      jsdom: 27.4.0
+    transitivePeerDependencies:
+      - msw
 
   vitest@4.1.11(@types/node@24.13.2)(@vitest/ui@4.1.11)(jsdom@27.4.0)(rolldown-vite@7.2.5(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.1)(@types/node@24.13.2)(esbuild@0.25.12)(tsx@4.22.4)):
     dependencies:

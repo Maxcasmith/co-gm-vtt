@@ -1,5 +1,6 @@
 import type { HookStage, HookContextMap } from 'shared';
 import type { StateEngine } from './StateEngine.ts';
+import { fightOf } from '../../state.ts';
 
 export interface HookProps {
   /** Omit to get a generated one. Pass explicitly when something else needs to unregister this hook by id. */
@@ -17,6 +18,10 @@ export interface HookProps {
    * normal trigger() chain) — most hooks never get queried this way and can leave it unset.
    */
   kind?: string;
+  /** Spent the moment its owner finishes a weapon attack, hit or miss (Zephyr Strike's one-attack package) — see StateEngine.spendAttackBound. */
+  spentWithAttack?: boolean;
+  /** Only works on its owner's own turn, not on a Reaction taken in someone else's (Zephyr Strike: "on your turn"). */
+  ownTurnOnly?: boolean;
 }
 
 /**
@@ -32,6 +37,8 @@ export abstract class Hook<S extends HookStage = HookStage> {
   readonly source: string;
   readonly priority: number;
   readonly kind: string | undefined;
+  readonly spentWithAttack: boolean;
+  readonly ownTurnOnly: boolean;
 
   /** The stage this hook fires on. Declared by the subclass, not the caller. */
   abstract readonly stage: S;
@@ -42,6 +49,13 @@ export abstract class Hook<S extends HookStage = HookStage> {
     this.source = props.source;
     this.priority = props.priority ?? 0;
     this.kind = props.kind;
+    this.spentWithAttack = props.spentWithAttack ?? false;
+    this.ownTurnOnly = props.ownTurnOnly ?? false;
+  }
+
+  /** False for an ownTurnOnly hook while it is not its owner's turn. */
+  activeNow(engine: StateEngine): boolean {
+    return !this.ownTurnOnly || fightOf(engine.campaignId, this.ownerId)?.currentActor?.id === this.ownerId;
   }
 
   /** Cheap gate run before apply — return false when this context is not the hook's business. */

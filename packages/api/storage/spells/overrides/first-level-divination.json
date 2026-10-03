@@ -2,33 +2,82 @@
   "Beast Bond": {
     "resolution": "none",
     "explorationCastable": true,
-    "todo": "The linked beast's advantage on attacks against creatures within 5ft of the caster is unimplemented — no hook shape covers 'advantage on your own attacks, conditioned on proximity to another creature' yet, and this is its only consumer so far."
+    "targetsOnly": [
+      "Beast"
+    ],
+    "targetsMaxInt": 3,
+    "hooks": [
+      {
+        "type": "grantAdvantage",
+        "self": true,
+        "nearCasterFt": 5,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 600
+        }
+      }
+    ],
+    "todo": "The linked beast has Advantage on its attacks against a creature within 5 ft of you while it and you can see each other. \"Friendly to you or charmed by you\" and the telepathic messages are narrative. Out of a fight the Intelligence limit is not checked (placed creatures are not participants)."
   },
   "Comprehend Languages": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "todo": "Narrative: there are no languages or written text in the engine, so a cast announces and spends the slot. Ritual casting is not modelled (see the Laterbase)."
   },
   "Detect Evil and Good": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "senses": {
+      "rangeFt": 30,
+      "creatureTypes": [
+        "Aberration",
+        "Celestial",
+        "Elemental",
+        "Fey",
+        "Fiend",
+        "Undead"
+      ]
+    },
+    "todo": "One reading at the cast, told to you in chat (the party's chat shows it): each Aberration, Celestial, Elemental, Fey, Fiend or Undead within 30 ft that no wall or shut door hides, with distance and bearing. It is not updated as you or they move, and Hallow is not modelled."
   },
   "Detect Magic": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "senses": {
+      "rangeFt": 30,
+      "spellEffects": true
+    },
+    "todo": "One reading at the cast, told to you in chat (the party's chat shows it): each creature within 30 ft (no wall or shut door between) with an ongoing spell on it, and the school of those spells (shown at once, not after a Magic action). Magic items and objects have no magic data, so only creatures are sensed; it is not updated as things move."
   },
   "Detect Poison and Disease": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "senses": {
+      "rangeFt": 30,
+      "poisonous": true
+    },
+    "todo": "One reading at the cast, told to you in chat (the party's chat shows it): each creature within 30 ft (no wall or shut door between) with an attack that deals Poison damage. Poisons in food, drink or objects and diseases are not modelled, so only creatures are sensed."
   },
   "Gift of Alacrity": {
     "resolution": "none",
     "explorationCastable": true,
-    "todo": "The +1d8 to the target's initiative rolls is unimplemented — initiative is rolled with no hook consultation today (see calcInitiative-equivalent in effects.ts), and no other spell grants a flat bonus to a specific roll type yet."
+    "hooks": [
+      {
+        "type": "rollModifier",
+        "dieSize": 8,
+        "sign": 1,
+        "forInitiative": true,
+        "duration": {
+          "until": "gameTime",
+          "gameSecs": 28800
+        }
+      }
+    ],
+    "todo": "The touched creature adds 1d8 to its initiative roll when a fight starts (a player or a party ally). A creature that joins a fight in progress rolls it too. Cast in a fight it still takes the one-minute casting time as an Action."
   },
   "Hunter's Mark": {
     "autoHit": true,
     "resolution": "none",
-    "todo": "Advantage on Wisdom (Perception/Survival) checks to find the marked target is unimplemented — no skill-check system exists yet for spell buffs to hook into.",
     "hooks": [
       {
         "type": "onHitBonusDamage",
@@ -42,14 +91,29 @@
           "until": "endOfCombat"
         }
       }
-    ]
+    ],
+    "concentrationSecsBySlot": [
+      {
+        "atLevel": 3,
+        "secs": 28800
+      },
+      {
+        "atLevel": 5,
+        "secs": 86400
+      }
+    ],
+    "todo": "The Advantage on Wisdom (Perception or Survival) checks to find the marked creature is narrative: the table rolls it. Everything else is modelled: +1d6 Force on every attack roll that hits it, the mark moving with a Bonus Action once it is at 0 Hit Points, 1 hour / 8 hours / 24 hours by slot, and a Ranger's free Favored Enemy casts."
   },
   "Identify": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "revealsSpells": true,
+    "todo": "Touching a creature tells you in chat which ongoing spells are affecting it. The item half (properties, attunement, charges) is narrative: items carry no magic data. It is a ritual with a one-minute casting time (see the Laterbase).",
+    "narrative": true
   },
   "Speak with Animals": {
     "resolution": "none",
-    "explorationCastable": true
+    "explorationCastable": true,
+    "todo": "Narrative: a cast announces and spends the slot; the table plays what the beast says. Ritual casting is not modelled (see the Laterbase)."
   }
 }

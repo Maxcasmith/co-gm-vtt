@@ -79,7 +79,23 @@ export class StateEngine {
     }
   }
 
+  /** A weapon attack by `ownerId` is over, hit or miss: drops their hooks flagged spentWithAttack (Zephyr Strike's extra damage rides one attack, even one that misses). */
+  spendAttackBound(ownerId: string): void {
+    for (const list of this.hooks.values()) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i]!.ownerId === ownerId && list[i]!.spentWithAttack) list.splice(i, 1);
+      }
+    }
+  }
+
   /** A participant's hooks from one source — what unregisterBySource is about to drop. */
+  /** The distinct sources (spell or feature names) of every hook `ownerId` carries. */
+  sourcesOwnedBy(ownerId: string): string[] {
+    const sources = new Set<string>();
+    for (const list of this.hooks.values()) for (const h of list) if (h.ownerId === ownerId) sources.add(h.source);
+    return [...sources];
+  }
+
   hooksFrom(ownerId: string, source: string): Hook[] {
     return [...this.hooks.values()].flat().filter(h => h.ownerId === ownerId && h.source === source);
   }

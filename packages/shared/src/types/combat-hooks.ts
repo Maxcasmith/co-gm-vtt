@@ -224,7 +224,7 @@ export interface HookContextMap {
  * choice for anything cast during exploration that needs to actually run out.
  */
 export interface HookDuration {
-  until: "startOfOwnerTurn" | "startOfCasterNextTurn" | "endOfCombat" | "rounds" | "gameTime";
+  until: "startOfOwnerTurn" | "startOfCasterNextTurn" | "endOfOwnerNextTurn" | "endOfCasterNextTurn" | "endOfCombat" | "rounds" | "gameTime";
   rounds?: number;
   /** gameTime only — how many game-seconds from the moment of casting until this expires. */
   gameSecs?: number;
@@ -242,7 +242,7 @@ export interface HookDuration {
  * RerollOfferHook, one broker on the attack-roll stage and one on the save stage.
  */
 export interface ReactionTrigger {
-  on: "beingHit" | "takingDamage" | "d20Success";
+  on: "beingHit" | "takingDamage" | "d20Success" | "falling";
   /**
    * How an accepted 'takingDamage' pick resolves — 'retaliate' (default, Hellish Rebuke) casts
    * back at whoever dealt the damage; 'resist' (Absorb Elements) instead grants the owner

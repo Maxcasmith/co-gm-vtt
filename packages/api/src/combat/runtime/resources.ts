@@ -78,15 +78,33 @@ export async function trySpendSpellCast(cid: string, charId: string, char: Chara
   const blocker = spell?.level === 1 ? spellComponentBlocker(char, spell) : null;
   if (blocker) return blocker;
   if (!(await trySpendSpellSlot(cid, charId, char, spellName, slotLevel))) return 'No spell slots left';
+  await burnSpellMaterial(cid, charId, char, spellName);
+  return null;
+}
 
+/** Burns the spell's consumed material component (Find Familiar's incense, Illusory Script's ink), if it has one. */
+export async function burnSpellMaterial(cid: string, charId: string, char: Character, spellName: string): Promise<void> {
   const inventory = char.inventory ?? [];
   const next = consumeSpellMaterial(inventory, spellName);
-  if (next !== inventory) {
-    await updateCharacter(cid, charId, c => ({ ...c, inventory: consumeSpellMaterial(c.inventory ?? [], spellName) }));
-    const sid = playerSocketIds.get(charId);
-    if (sid) io.to(sid).emit('character:inventory:set', { characterId: charId, inventory: next });
-  }
-  return null;
+  if (next === inventory) return;
+  await updateCharacter(cid, charId, c => ({ ...c, inventory: consumeSpellMaterial(c.inventory ?? [], spellName) }));
+  const sid = playerSocketIds.get(charId);
+  if (sid) io.to(sid).emit('character:inventory:set', { characterId: charId, inventory: next });
+}
+
+/**
+ * Whether the cast could be paid for right now, without paying: the same refusals as trySpendSpellCast (level, components, a slot or a free
+ * charge). For a spell whose slot is spent later, on the hit (armsOnNextHit).
+ */
+export function spellCastBlocker(char: Character, slotLevel: number, spellName: string): string | null {
+  if (slotLevel <= 0) return null;
+  const spell = findSpell(spellName);
+  if (spell && slotLevel < spell.level) return `${spellName} needs at least a level ${spell.level} slot`;
+  const blocker = spell?.level === 1 ? spellComponentBlocker(char, spell) : null;
+  if (blocker) return blocker;
+  const miKey = freeCastKeyForSpell(char, spellName);
+  if (invocationSpell(char, spellName) || (miKey && trySpendResource(char, miKey)) || spendSpellSlot(char, slotLevel)) return null;
+  return 'No spell slots left';
 }
 
 async function trySpendSpellSlot(cid: string, charId: string, char: Character, spellName: string, slotLevel: number): Promise<boolean> {

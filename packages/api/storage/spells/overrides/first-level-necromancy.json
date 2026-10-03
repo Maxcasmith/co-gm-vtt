@@ -16,7 +16,11 @@
           "creatureType": ["Aberration", "Beast", "Celestial", "Dragon", "Elemental", "Fey", "Fiend", "Giant", "Humanoid", "Monstrosity", "Ooze", "Plant"]
         }
       }
-    ]
+    ],
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsScaleWithSlot": true,
+    "targetsWithinFt": 30
   },
   "False Life": {
     "resolution": "none",
@@ -38,7 +42,8 @@
           ]
         }
       }
-    ]
+    ],
+    "explorationCastable": true
   },
   "Inflict Wounds": {
     "resolution": "save",
@@ -94,7 +99,7 @@
       {
         "type": "recurringDamage",
         "conditionName": "Poisoned",
-        "duration": { "until": "rounds", "rounds": 2 }
+        "duration": { "until": "endOfCasterNextTurn" }
       }
     ]
   },
@@ -135,6 +140,7 @@
         "gatedBySave": true,
         "duration": { "until": "rounds", "rounds": 10 }
       }
-    ]
+    ],
+    "requiresMeleeHit": true
   }
 }
