@@ -743,3 +743,7 @@ Evocation cantrips were audited and wired; these are the intentional edges, not 
 - **A mark (Hex, Hunter's Mark) moves only when its target is down** — a recast on a living target is refused rather than made free.
 - **Bless and Bane now apply to creatures' attack rolls and to Opportunity Attacks.** They had only ever applied to player attacks and to saves.
 
+## Level-1 conjuration audit (2026-10-03)
+
+Intentional, don't re-flag: Find Familiar's hour-long casting costs one Action in a fight; summons, Goodberry berries and the Floating Disk expire on the **world clock** (rests, travel, `[[CLOCK]]`), never on rounds; ground effects (Entangle vines, Grease, Fog Cloud) are laid only during a fight and last for rounds there; Ensnaring Strike and Hail of Thorns are armed by the cast and spent by the next weapon hit this turn (an unused Ensnaring Strike also ends its concentration); the Unseen Servant is commanded by dragging it (first drag of your turn = your Bonus Action, 15 ft in all); a creature-held Restrained is only freed by a skill check on its owner's own turn, and an AI one tries only when nobody is in reach. Details and what is deferred: the Laterbase entry "Level-1 conjuration".
+

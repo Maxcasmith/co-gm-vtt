@@ -11,6 +11,7 @@ export interface ItemProps {
   iconPath?: string;
   lightEmissionRangeFt?: number;
   expiresOnLongRest?: boolean;
+  expiresAtSecs?: number;
   cost?: number;
   weight?: number;
   spellcastingFocus?: boolean;
@@ -27,6 +28,8 @@ export class Item {
   lightEmissionRangeFt?: number;
   /** Removed from inventory the next time the owner finishes a Long Rest — Tinker's Magic's crafted items. */
   expiresOnLongRest?: boolean;
+  /** World-clock second the item vanishes at — what a spell conjured it for as long as it lasts (Goodberry's berries: "Uneaten berries disappear when the spell ends"). See expireSpellCreations. */
+  expiresAtSecs?: number;
   /** Base market value in gold — what a shop charges to buy it and the basis for buyback pricing. */
   cost?: number;
   /** Pounds per unit (2024 PHB). Unset counts as 0 — AI/DM-granted items rarely carry one. */
@@ -43,6 +46,7 @@ export class Item {
     this.iconPath = props.iconPath;
     this.lightEmissionRangeFt = props.lightEmissionRangeFt;
     this.expiresOnLongRest = props.expiresOnLongRest;
+    this.expiresAtSecs = props.expiresAtSecs;
     this.cost = props.cost;
     this.weight = props.weight;
     this.spellcastingFocus = props.spellcastingFocus;

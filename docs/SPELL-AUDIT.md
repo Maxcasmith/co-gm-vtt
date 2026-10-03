@@ -172,3 +172,8 @@ block keeps the diff small) and run `json.loads` on the result.
 - Known engine gaps to expect to build against: object targeting for weapon attacks and saves, cover
   in the AI's target scoring, a per-creature target picker ("creatures of your choice"), and
   summoned-creature control. Check the Laterbase before assuming any of them is new.
+- **Two selfcheck runs at once corrupt each other.** They share one campaign slug (`__selfcheck-cantrips__`) and one port range; run exactly one at a time (`rm -rf storage/campaigns/__selfcheck-*` first if one was killed). A mutation runner counts as a run.
+- **`weak` (the fixture's creature stats) is one shared object.** Mutating `f.z.z1.creature.stats.dex = 20` changes every creature in every later check; assign a copy (`stats = { ...weak, dex: 20 }`).
+- **A spell cast mid-fight can reach a different handler than the same spell outside one.** Goodberry (Touch) and Tenser's Floating Disk (30 ft) did nothing in a fight because only Self-range spells took the cast-on-yourself branch; `castsOnSelf` (shared) now decides for the client and the server. Check each entry point's handler, not just the one the spell was designed around.
+- **A token key is not a character id.** A player's token is their *name* (`token:move`, `Dungeon.positions`); `followsId`, hazard owners and anything compared with `tokenId` must use it.
+

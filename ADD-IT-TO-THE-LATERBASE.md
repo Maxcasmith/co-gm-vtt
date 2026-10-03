@@ -1403,6 +1403,19 @@ liquids (no liquid objects); Thunderwave pushing unsecured objects (props carry 
 
 ---
 
+### Level-1 conjuration: narrative remnants and gaps
+
+**What we accepted:** (1) **Find Familiar**: the hour-long casting is spent as one Action in a fight (no "can't cast in combat"); the telepathic link, seeing through its eyes, delivering touch spells, and dismissing/recalling it with a Magic action are not modelled — you drag its token and that is the whole link; its animal statistics are the SRD/Monster Manual ones from memory, speeds folded into one number, and any other CR 0 Beast is a generic 1 HP spirit. Spell-summoned allies only show on the map during a fight (the client draws companions from turn-order broadcasts). (2) **Tenser's Floating Disk**: no 500 lb limit (nothing can be put on it), it snaps beside you rather than staying put until you are 20 ft off, and the 10 ft elevation limit is not checked. (3) **Unseen Servant**: tasks (fetching, lighting fires) are narrative; "Invisible" is only a label — no rule reads it (attackers get no Disadvantage, enemies can still target it); a move's length is the straight-line distance, not the walked path; there is no "Command" button, the drag is the command. (4) **Fog Cloud**: strong wind (Gust of Wind) does not disperse it, ground effects (fog, vines, grease) do not outlast the fight they were cast in, and cast outside a fight it only announces itself. (5) **Entangle/Ensnaring Strike**: a creature within reach freeing a Restrained one works on the server (`combat:condition:free`) but has no button; an AI creature only escapes when nobody is within its reach to hit. (6) **Goodberry** berries can't be handed to another creature (no item-transfer path), only eaten by the caster. (7) **The DM's `[[CAST_SPELL]]` tag** and the journal's exploration cast spend the slot and announce — Goodberry's berries, a familiar or a disk appear only from the sheet or hotbar cast; the structured journal event has no emitter in the client. (8) **Hail of Thorns** is never cast by an AI party member (it can't know whether it holds a Ranged weapon). (9) **Hail of Thorns/Ensnaring Strike** are armed by a cast and spent by the next weapon hit that turn (like Thunderous Smite), not cast as a Bonus Action *after* the hit.
+
+**Why deferred:** (1)/(2)/(3) need a vision-through-companion model, a cargo model, an Invisible rule and a command UI; (4) needs round-less (world-clock) hazard cells and a wind spell; (5) needs a token context menu; (6) needs item gifting; (7) needs the exploration cast to share the combat handler's effect code; (8) needs the AI to read its own loadout.
+
+**Trigger to revisit:** a playtest where a familiar's scouting, a floating disk's cargo or an invisible servant matters, the Invisibility spell (it needs the Invisible rule), Gust of Wind, or players casting these from the journal.
+
+**Progress log:**
+- 2026-10-03 — entry created with the conjuration audit. Found and fixed: Entangle's terrain never ended with the spell and nothing freed or tested a restrained monster; Grease never saved on entry; Fog Cloud covered a 5x5 square for a 20 ft radius, never grew with the slot and never hindered a creature's attacks; Ensnaring Strike put its vines on the caster; Hail of Thorns fired on any weapon hit; Goodberry/Tenser's were no-ops cast in a fight; the Floating Disk never followed a player (keyed by character id, `token:move` uses the name); summons never expired or ended at 0 HP.
+
+---
+
 ### AI-controlled party members can't cast traps, illusions, smites or reactions
 
 *(2026-10-03: they also never choose a non-damaging spell — see the level-1 enchantment entry above.)*

@@ -131,6 +131,10 @@ export interface HookSpec {
   saveToEnd?: { ability: AbilityKey };
   /** recurringDamage only — player-initiated escape (spend an action, roll this skill vs the hook's own dc) instead of an automatic per-turn save (Ensnaring Strike/Entangle's Strength (Athletics) check, as opposed to saveToEnd's Searing Smite-style reroll). Skill name must be a key of SKILL_ABILITY. */
   escapeSkillCheck?: string;
+  /** recurringDamage + escapeSkillCheck: a success ends the whole spell for everyone (concentration included), not just this hook (Ensnaring Strike's "On a success, the spell ends"; Entangle frees only the one who rolled). */
+  escapeEndsSpell?: boolean;
+  /** recurringDamage + escapeSkillCheck: "or a creature within reach of it" may spend its own action on the check too (Ensnaring Strike). That creature rolls its own bonus against the same DC. */
+  escapeHelpers?: boolean;
   /** recurringDamage only — 'afterTurn' for RAW's "repeats the save at the end of each of its turns" (Cause Fear, Wrathful Smite's Frightened) instead of the usual start-of-turn tick. Defaults to 'beforeTurn'. */
   recurringStage?: "beforeTurn" | "afterTurn";
   /** attackerDisadvantage only — which creature types get the disadvantage imposed on them (Protection from Evil and Good). */
@@ -278,6 +282,14 @@ export interface SpellCombatMeta {
   ignoresCover?: boolean;
   /** The next weapon hit that carries this spell must be a Melee weapon or Unarmed Strike (Divine/Searing/Thunderous Smite: "immediately after hitting a creature with a Melee weapon or an Unarmed Strike"). Checked before anything is spent. */
   requiresMeleeHit?: boolean;
+  /** Mirror of requiresMeleeHit for "your Ranged weapon or ammunition" (Hail of Thorns): a swing with a Melee weapon doesn't use the armed spell up, and the cast is refused before anything is spent when the weapon is one. */
+  requiresRangedHit?: boolean;
+  /** A target of at least this size has Advantage on the save (Ensnaring Strike: "A Large or larger creature has Advantage on this save"). */
+  saveAdvantageIfSize?: CreatureSize;
+  /** A successful save ends the spell outright, concentration included (Ensnaring Strike: "the vines shrivel away, and the spell ends"). */
+  endsOnSave?: boolean;
+  /** Feet added to the area's size for each slot level above the spell's own (Fog Cloud: "The fog's radius increases by 20 feet for each spell slot level above 1"). */
+  areaGrowthPerSlotFt?: number;
   /** A sustained beam: after the initial attack, each later turn the caster may spend `actionCost` to deal `damage` to the same target automatically, even if the first attack missed (Witch Bolt). Ends when the target is beyond the spell's range or has Total Cover from the caster. */
   sustainedBeam?: { damage: string; damageType: string; actionCost: "bonusAction" };
   /** An effect that radiates from the caster (a self-origin area) leaves the caster out of it (Earth Tremor: "each creature other than you"). Enforced server-side on the save branch. */
@@ -394,8 +406,12 @@ export interface SpellCombatMeta {
   weaponDamageTypeOptions?: string[];
   /** The bundled weapon attack uses the caster's spellcasting ability for the attack and damage rolls instead of Strength/Dexterity (True Strike). */
   weaponUsesCastingAbility?: boolean;
-  /** The spell leaves a damaging patch of ground (Create Bonfire): its save, damage dice and type come from the spell's own save/onHit; this adds how long it lasts and whether it sets flammable props alight. */
-  damagingHazard?: { durationRounds: number; ignites?: boolean };
+  /**
+   * The spell leaves ground that makes a creature save when it moves in or ends its turn there: Create Bonfire's burn (the damage dice and
+   * type come from the spell's own onHit), Grease's fall (`condition`). `oncePerTurn` (default true) limits a creature to one entry save per
+   * turn per cast — Grease says "enters the area *or* ends its turn there" with no such limit, so it turns it off. `ignites` sets flammable props alight.
+   */
+  hazardSave?: { durationRounds: number; ignites?: boolean; condition?: Condition; oncePerTurn?: boolean };
   /** No effect on the map: the cast announces itself and the table / AI GM does the rest (Mage Hand, Prestidigitation, ...). Never asks for a target, in a fight or out of one. */
   narrative?: boolean;
   /** Cast-time mode picker for a utility spell that offers several effects (Mold Earth, Control Flames): the labels shown. The pick arrives as chosenMode; the ones with an entry in modeEffects do something in a fight, the rest are narrative. */
@@ -553,16 +569,25 @@ export function resolveSpellDamageDice(
 /**
  * How an AI-controlled party member can cast a spell, or undefined when it can't yet. A spell needs a click
  * shape the AI has no way to give: a placed trap or illusion, a mode pick, a trigger (reaction),
- * a weapon swing to ride (bundled smite), a companion or object. Everything else is one attack roll, one
+ * a weapon swing to ride (bundled smite; Hail of Thorns needs a Ranged weapon the AI isn't known to hold), a companion or object. Everything else is one attack roll, one
  * target, the caster themself, or a template the AI places over its target.
  */
 export function aiCastRoute(spell: Pick<Spell, "range" | "combat">): "attack" | "target" | "self" | "area" | undefined {
   const c = spell.combat;
-  if (!c || c.reactionTrigger || c.placesTrap || c.placesIllusion || c.journalOnly || c.modeOptions?.length || c.grantsCompanion || c.followingObject || c.narrative) return undefined;
+  if (!c || c.reactionTrigger || c.placesTrap || c.placesIllusion || c.journalOnly || c.modeOptions?.length || c.grantsCompanion || c.grantsItem || c.followingObject || c.narrative || c.requiresRangedHit) return undefined;
   if (c.resolution === "attack") return "attack";
   if (c.area) return "area";
   if (spellRangeFeet(spell) === 0) return !c.save && c.onHit?.some(e => e.type === "damage") ? undefined : "self";
   return "target";
+}
+
+/**
+ * A spell with nothing to pick on the map: Self range, a summon, a conjured item or object (Goodberry's berries, Tenser's disk), or
+ * pure narrative — cast on the caster in one click, from the sheet or the hotbar, and resolved on the caster by the server.
+ */
+export function castsOnSelf(spell: Pick<Spell, "range" | "combat">): boolean {
+  const c = spell.combat;
+  return spellRangeFeet(spell) === 0 || !!(c?.grantsCompanion || c?.grantsItem || c?.followingObject || c?.narrative);
 }
 
 /** How many discrete targets a spell needs picked before it fires — {min:1,max:1} for any ordinary single-target spell. */
@@ -588,8 +613,30 @@ export function effectApplies(effect: Pick<EffectSpec, "appliesIf">, targetCreat
 }
 
 type FamiliarForm = Omit<EnemyStatBlock, "id">;
-const familiar = (name: string, creatureType: CreatureType, cr: number, hp: number, ac: number, speed: number, [str, dex, con, int, wis, cha]: number[], reactionAttack: FamiliarForm["reactionAttack"], extra: Partial<FamiliarForm> = {}): FamiliarForm =>
-  ({ name, creatureType, cr, hp, ac, speed, stats: { str: str!, dex: dex!, con: con!, int: int!, wis: wis!, cha: cha! }, attacks: [], reactionAttack, ...extra });
+const familiar = (name: string, creatureType: CreatureType, cr: number, hp: number, ac: number, speed: number, [str, dex, con, int, wis, cha]: number[], reactionAttack: FamiliarForm["reactionAttack"] | undefined, extra: Partial<FamiliarForm> = {}): FamiliarForm =>
+  ({ name, creatureType, cr, hp, ac, speed, stats: { str: str!, dex: dex!, con: con!, int: int!, wis: wis!, cha: cha! }, attacks: [], ...(reactionAttack ? { reactionAttack } : {}), ...extra });
+
+/**
+ * Find Familiar's named animal shapes (2024 PHB: "Bat, Cat, Frog, Hawk, Lizard, Octopus, Owl, Rat, Raven, Spider, Weasel, or another Beast that has a
+ * Challenge Rating of 0"), as the spirit takes them. They carry no attacks — "A familiar can't attack". The caster picks the spirit's kind (Celestial, Fey
+ * or Fiend) at cast time and it replaces the Beast type.
+ * ponytail: statistics are the Monster Manual's printed ones as remembered, not re-checked against the 2024 book; walk, fly, swim and climb speeds
+ * are folded into the best one. Any other CR 0 Beast falls back to the generic spirit (hp 1, AC 13).
+ */
+const spirit = (name: string, hp: number, ac: number, speed: number, stats: number[], size: CreatureSize = "Tiny"): FamiliarForm => familiar(name, "Fey", 0, hp, ac, speed, stats, undefined, { size });
+export const FAMILIAR_FORMS: Record<string, FamiliarForm> = {
+  Bat: spirit("Bat", 1, 12, 30, [2, 15, 8, 2, 12, 4]),
+  Cat: spirit("Cat", 2, 12, 40, [3, 15, 10, 3, 12, 7]),
+  Frog: spirit("Frog", 1, 11, 20, [1, 13, 8, 1, 8, 3]),
+  Hawk: spirit("Hawk", 1, 13, 60, [5, 16, 8, 2, 14, 6]),
+  Lizard: spirit("Lizard", 2, 10, 20, [2, 11, 10, 1, 8, 3]),
+  Octopus: spirit("Octopus", 3, 12, 30, [4, 15, 11, 3, 10, 4], "Small"),
+  Owl: spirit("Owl", 1, 11, 60, [3, 13, 8, 2, 12, 7]),
+  Rat: spirit("Rat", 1, 10, 20, [2, 11, 9, 2, 10, 4]),
+  Raven: spirit("Raven", 1, 12, 50, [2, 14, 8, 2, 12, 6]),
+  Spider: spirit("Spider", 1, 12, 20, [2, 14, 8, 1, 10, 2]),
+  Weasel: spirit("Weasel", 1, 13, 30, [3, 16, 8, 2, 12, 3]),
+};
 
 /**
  * Pact of the Chain's special Find Familiar forms (2024 PHB), stat blocks per the 2024 Monster

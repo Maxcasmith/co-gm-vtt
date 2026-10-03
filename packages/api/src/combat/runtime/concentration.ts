@@ -98,6 +98,14 @@ export async function linkConcentrationCondition(cid: string, casterId: string, 
     : c));
 }
 
+/** Adds a creature to the targets casterId's concentration spell holds, so losing the concentration takes what the spell put on it away — a hook that lands on its hit target later (Ensnaring Strike's vines). */
+export async function linkConcentrationTarget(cid: string, casterId: string, spellName: string, targetId: string): Promise<void> {
+  const holder = await conditionsHolder(cid, casterId);
+  await holder?.update(current => (current ?? []).map(c => c.name === 'Concentrating' && c.concentration?.spellName === spellName && !c.concentration.targetIds.includes(targetId)
+    ? { ...c, concentration: { ...c.concentration, targetIds: [...c.concentration.targetIds, targetId] } }
+    : c));
+}
+
 /** Ends every character's concentration whose duration has run out — called whenever the world clock advances. */
 export async function expireConcentration(cid: string, nowSecs: number): Promise<void> {
   for (const c of await listCharacters(cid)) {

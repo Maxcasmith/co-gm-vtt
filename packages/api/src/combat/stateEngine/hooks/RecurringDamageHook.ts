@@ -55,6 +55,10 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
   readonly dc: number | undefined;
   /** Ensnaring Strike/Entangle's "make a Strength (Athletics) check to escape" — player-initiated, unlike saveToEnd's automatic per-turn reroll. Checked by combat:condition:escape, not by apply(). */
   readonly escapeSkillCheck: string | undefined;
+  /** A successful escape ends the whole spell (Ensnaring Strike), not just this creature's hold on it (Entangle). */
+  readonly escapeEndsSpell: boolean;
+  /** A creature within reach of the owner may spend its own action on the check (Ensnaring Strike). */
+  readonly escapeHelpers: boolean;
   /** Animal Friendship/Charm Person's "ends if you or an ally damages it" — allies aren't tracked here, just the caster (see the doc above). */
   readonly endsIfCasterDamages: boolean;
   /** Friends: ends when the target takes damage from anyone. */
@@ -84,6 +88,8 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     dc?: number | undefined;
     stage?: 'beforeTurn' | 'afterTurn' | undefined;
     escapeSkillCheck?: string | undefined;
+    escapeEndsSpell?: boolean | undefined;
+    escapeHelpers?: boolean | undefined;
     endsIfCasterDamages?: boolean | undefined;
     endsIfDamaged?: boolean | undefined;
     endsOnCasterHostility?: boolean | undefined;
@@ -106,6 +112,8 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     this.saveToEnd = props.saveToEnd;
     this.dc = props.dc;
     this.escapeSkillCheck = props.escapeSkillCheck;
+    this.escapeEndsSpell = props.escapeEndsSpell ?? false;
+    this.escapeHelpers = props.escapeHelpers ?? false;
     this.endsIfCasterDamages = props.endsIfCasterDamages ?? false;
     this.endsIfDamaged = props.endsIfDamaged ?? false;
     this.endsOnCasterHostility = props.endsOnCasterHostility ?? false;
@@ -131,15 +139,15 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
   }
 
   /**
-   * Player-initiated escape attempt (combat:condition:escape) — rolls `escapeSkillCheck` against
+   * Escape attempt (combat:condition:escape, a creature's own turn) by the owner — or by `rollerId`, a creature within reach — rolls `escapeSkillCheck` against
    * this hook's own `dc` and, on success, tears the hook down the same way a successful
    * saveToEnd does (unregister + clear the condition(s)). Returns null if this hook isn't
    * escape-capable at all, so the caller can tell "no such check" apart from "failed the check".
    */
-  async attemptEscape(engine: StateEngine): Promise<{ succeeded: boolean; roll: number; bonus: number; total: number; dc: number; breakdown: RollBreakdown | undefined } | null> {
+  async attemptEscape(engine: StateEngine, rollerId: string = this.ownerId): Promise<{ succeeded: boolean; roll: number; bonus: number; total: number; dc: number; breakdown: RollBreakdown | undefined } | null> {
     if (!this.escapeSkillCheck || this.dc === undefined) return null;
     const cid = engine.campaignId;
-    const result = await rollSkillCheck(cid, this.ownerId, this.escapeSkillCheck, this.dc);
+    const result = await rollSkillCheck(cid, rollerId, this.escapeSkillCheck, this.dc);
     if (result.succeeded) {
       engine.unregister(this.id);
       await this.clearConditions(cid);

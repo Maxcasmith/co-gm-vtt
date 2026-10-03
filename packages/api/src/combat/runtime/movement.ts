@@ -13,7 +13,7 @@ import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty } from './
 import { attackRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { advanceTurn } from './lifecycle.ts';
 import { delay, emitResources } from './shared.ts';
-import { triggerHazards } from './hazards.ts';
+import { triggerHazards, isLineObscured } from './hazards.ts';
 import { coverFrom } from './cover.ts';
 import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { conditionsHolder, effectiveSpeedFor } from './statusEffects.ts';
@@ -350,6 +350,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     ...targetModeSources(targetChar ?? target.creature ?? {}, target, reactorTargetDistanceFt),
     luckDisadvantage && dis('Luck Point'),
     ...hookAttackModeSources(engine, reactor.id, targetKeyId, 'weapon'),
+    !!(reactPos && tgtPos && isLineObscured(cid, tokenKey(reactor), reactPos.gx, reactPos.gy, tgtPos.gx, tgtPos.gy)) && dis('Obscured'),
   ], reactorChar), toHitLines);
   const roll = keptDie(breakdown);
   const atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {

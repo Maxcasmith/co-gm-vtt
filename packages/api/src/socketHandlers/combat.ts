@@ -1,5 +1,5 @@
 import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition, SpellCombatMeta, Dungeon } from 'shared';
-import { COVER_BONUS, concentrationSecsAt, targetTypeBlocker, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, crossesObscuredArea, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, castsOnSelf, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -17,13 +17,16 @@ import { resolveReaction } from '../combat/stateEngine/reactionPrompt.ts';
 import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollDiceRerollLow, fmtMod, rollApplicableDamage, rollApplicableHeal, rollChainableDamage, resolveHit, maxDiceValue, rollCritDamage, exhaustionLine } from '../combat/dice.ts';
 import { conditionModeSources, targetModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, bladeWardPenalty, endHostilityCharms } from '../combat/runtime/damage.ts';
+import { endSummon, summonMoveGate } from '../combat/runtime/summons.ts';
+import { resolveHoldEscape } from '../combat/runtime/escape.ts';
+import { isLineObscured } from '../combat/runtime/hazards.ts';
 import { advanceTurn, updateAlertSelection, resolveAlertPause } from '../combat/runtime/lifecycle.ts';
 import { trySpendSpellCast, offerLuckAttackReroll, trySpendHeroicInspiration } from '../combat/runtime/resources.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
 import { compelledWalk } from '../combat/runtime/forcedMove.ts';
 import { resolveCreatureAttack } from '../combat/runtime/ai.ts';
 import { applyCondition, clearCondition, breakSanctuaryOn, effectiveSpeedFor, charmerIds } from '../combat/runtime/statusEffects.ts';
-import { startConcentrating, isConcentratingOn, concentrationLinkOf, breakConcentration, linkConcentrationCondition } from '../combat/runtime/concentration.ts';
+import { startConcentrating, isConcentratingOn, concentrationLinkOf, breakConcentration, linkConcentrationCondition, linkConcentrationTarget } from '../combat/runtime/concentration.ts';
 import { rollSavingThrow, rollSave, rollSkillCheck, effectConditions, investigateIllusion, emitCombatRoll } from '../combat/runtime/rolls.ts';
 import { checkTrapAt } from '../combat/runtime/traps.ts';
 import type { CastMarkerHook } from '../combat/stateEngine/hooks/CastMarkerHook.ts';
@@ -73,7 +76,7 @@ export function participantsNearPoint(cid: string, encounter: Encounter, gx: num
  * you"). ponytail: skips the "unless that creature is Incapacitated" carve-out — no cheap sync
  * access to an arbitrary nearby participant's conditions from here; add if it matters in practice.
  */
-function hasHostileWithinMeleeRange(cid: string, actorId: string, gx: number, gy: number): boolean {
+export function hasHostileWithinMeleeRange(cid: string, actorId: string, gx: number, gy: number): boolean {
   const encounter = fightOf(cid, actorId);
   const actor = encounter?.findParticipant(actorId);
   if (!encounter || !actor) return false;
@@ -168,13 +171,21 @@ async function resolveSplashAoE(
   }
 }
 
-/** Drops a spell's `grantsItem` spec straight into the caster's inventory (Goodberry's ten berries) — stacked as one Consumable entry, same shape `consumable:used` already decrements. */
-async function grantItem(cid: string, casterId: string, spec: NonNullable<Spell['combat']>['grantsItem']): Promise<void> {
+/** When a spell that lasts a fixed time runs out on the world clock — undefined for one that doesn't (Instantaneous, Until dispelled). */
+async function expiryOf(cid: string, spell: Spell): Promise<number | undefined> {
+  const secs = spellDurationSecs(spell);
+  return secs ? await getWorldTimeSecs(cid) + secs : undefined;
+}
+
+/** Drops a spell's `grantsItem` spec straight into the caster's inventory (Goodberry's ten berries) — stacked as one Consumable entry, same shape `consumable:used` already decrements. They vanish when the spell's duration runs out (expireSpellCreations). */
+async function grantItem(cid: string, casterId: string, spec: NonNullable<Spell['combat']>['grantsItem'], spell: Spell): Promise<void> {
   if (!spec) return;
+  const expiresAtSecs = await expiryOf(cid, spell);
   const item = {
     id: randomUUID(), type: 'consumable' as const,
     name: spec.name, description: spec.description, quantity: spec.quantity,
     effect: spec.effect, actionCost: spec.actionCost,
+    ...(expiresAtSecs !== undefined ? { expiresAtSecs } : {}),
   };
   await updateCharacter(cid, casterId, c => ({ ...c, inventory: [...(c.inventory ?? []), item] }));
   const sid = playerSocketIds.get(casterId);
@@ -213,23 +224,30 @@ function sanitizeFamiliar(raw: StoredFamiliar | undefined): StoredFamiliar | und
   const name = raw.name.trim().slice(0, 40);
   if (!name) return undefined;
   const form = typeof raw.form === 'string' && raw.form in PACT_FAMILIAR_FORMS ? raw.form : undefined;
-  return { name, description: raw.description.trim().slice(0, 500), ...(form ? { form } : {}) };
+  const beast = typeof raw.beast === 'string' && raw.beast in FAMILIAR_FORMS ? raw.beast : undefined;
+  const kind = FAMILIAR_KINDS.find(k => k === raw.kind);
+  return { name, description: raw.description.trim().slice(0, 500), ...(form ? { form } : {}), ...(beast ? { beast } : {}), ...(kind ? { kind } : {}) };
 }
 
 /**
- * A summon spell's companion. Find Familiar takes the modal's name/description, and its form's
- * stat block when the caster has Pact of the Chain; it's tagged `familiar` so a later summon
- * replaces it (grantCompanion).
+ * A summon spell's companion. Find Familiar takes the modal's name/description, its animal shape (Bat, Owl, …) and spirit kind (Celestial, Fey or
+ * Fiend), and a Pact of the Chain special form's stat block when the caster has the Pact; it's tagged `familiar` so a later summon replaces it
+ * (grantCompanion). Every companion records the spell that conjured it and when that runs out.
  */
-function companionFor(char: Character, spell: Spell, familiar: StoredFamiliar | undefined): NonNullable<Spell['combat']>['grantsCompanion'] {
+function companionFor(char: Character, spell: Spell, familiar: StoredFamiliar | undefined, expiresAtSecs: number | undefined): NonNullable<Spell['combat']>['grantsCompanion'] {
   const base = spell.combat?.grantsCompanion;
-  if (!base || spell.name !== 'Find Familiar') return base;
-  const form = familiar?.form && char.invocations?.includes('Pact of the Chain') ? PACT_FAMILIAR_FORMS[familiar.form] : undefined;
+  if (!base) return base;
+  const summoned = { summonedBy: spell.name, ...(expiresAtSecs !== undefined ? { expiresAtSecs } : {}) };
+  if (spell.name !== 'Find Familiar') return { ...base, ...summoned };
+  const pact = familiar?.form && char.invocations?.includes('Pact of the Chain') ? PACT_FAMILIAR_FORMS[familiar.form] : undefined;
+  const beast = familiar?.beast ? FAMILIAR_FORMS[familiar.beast] : undefined;
+  const shape = pact ?? { ...(beast ?? base), creatureType: familiar?.kind ?? 'Fey' };
   return {
-    ...(form ?? base),
+    ...shape,
     ...(familiar ? { name: familiar.name } : {}),
     ...(familiar?.description ? { appearance: familiar.description } : {}),
     familiar: true,
+    ...summoned,
   };
 }
 
@@ -255,13 +273,10 @@ async function rememberFamiliar(cid: string, casterId: string, familiar: StoredF
 async function grantCompanion(cid: string, casterId: string, casterName: string, spec: NonNullable<Spell['combat']>['grantsCompanion']): Promise<void> {
   if (!spec) return;
   const id = randomUUID();
-  // Casting Find Familiar again swaps the form (2024 PHB) — drop this caster's old familiar first.
-  // ponytail: only the saved roster; an old familiar already in a live fight stays until it ends.
+  // Casting Find Familiar again swaps the form (2024 PHB: "you instead cause it to adopt a new eligible form") — the old one goes, in the fight too.
   if (spec.familiar) {
-    const allies = await loadPartyAllies(cid);
     // FAMILIAR_NAMES catches familiars summoned before the `familiar` tag existed.
-    const kept = allies.filter(a => !(a.ownerId === casterId && (a.familiar || FAMILIAR_NAMES.has(a.name))));
-    if (kept.length !== allies.length) await savePartyAllies(cid, kept);
+    for (const old of (await loadPartyAllies(cid)).filter(a => a.ownerId === casterId && (a.familiar || FAMILIAR_NAMES.has(a.name)))) await endSummon(cid, old.id);
   }
   await applyEffects(cid, [{ type: 'party_join', ally: { ...spec, id, ownerId: casterId } }], [casterId]);
   const pos = positionsOf(cid, casterName)[casterName] ?? positionsOf(cid, casterName)[casterId];
@@ -309,6 +324,9 @@ function pendingBonusFor(char: Character, spell: Spell, slotLevel: number): Pend
     splashOnHit: combat?.splashOnHit,
     casterAbilityMod: statMod(char.stats[spellcastingAbilityFor(char, spell.name)]),
     requiresMeleeHit: combat?.requiresMeleeHit,
+    requiresRangedHit: combat?.requiresRangedHit,
+    saveAdvantageIfSize: combat?.saveAdvantageIfSize,
+    endsOnSave: combat?.endsOnSave,
   };
 }
 
@@ -421,15 +439,17 @@ async function placeTrapSpell(cid: string, char: Character, casterName: string, 
 }
 
 /** Conjures a spell's `followingObject` spec at the caster's own token position (Tenser's Floating Disk) — see DungeonEntity.followsId. No-ops quietly if there's no dungeon or the caster has no placed token yet, same as placeTrapSpell. */
-function placeFollowingObject(cid: string, casterId: string, casterName: string, spec: NonNullable<Spell['combat']>['followingObject']): void {
+async function placeFollowingObject(cid: string, casterId: string, casterName: string, spec: NonNullable<Spell['combat']>['followingObject'], spell: Spell): Promise<void> {
   if (!spec) return;
   const dungeon = dungeonOf(cid, casterName);
   const pos = positionsOf(cid, casterName)[casterId] ?? positionsOf(cid, casterName)[casterName];
   if (!dungeon || !pos) return;
 
+  const expiresAtSecs = await expiryOf(cid, spell);
   const entity: DungeonEntity = {
     id: randomUUID(), type: 'object', x: pos.gx, y: pos.gy, name: spec.name,
-    discovered: true, followsId: casterId, leashFt: spec.leashFt,
+    discovered: true, followsId: casterName, leashFt: spec.leashFt, // a player's token is keyed by name (token:move), not by character id
+    ...(expiresAtSecs !== undefined ? { expiresAtSecs } : {}),
   };
   dungeon.entities = [...dungeon.entities, entity];
   void saveDungeon(cid, dungeon);
@@ -451,30 +471,30 @@ function placeIllusionMarker(cid: string, casterName: string, casterId: string, 
 }
 
 /**
- * Lays a hazard overlay over the square area a spell was cast on (Entangle/Grease's
- * `difficultTerrain`, Fog Cloud's `obscuresArea`) — approximated as a square centered on the
- * origin cell rather than the AoE's true shape/size (the client owns the real
- * area-of-effect geometry for targeting; porting it server-side for one hazard-placement path
- * isn't worth it), erring toward slightly larger coverage rather than smaller. Cleared later by
- * pruneExpiredHazardCells (runtime.ts).
+ * Lays a hazard overlay over the area a spell was cast on (Entangle/Grease's `difficultTerrain`, Fog Cloud's `obscuresArea`, Create
+ * Bonfire's fire) — every cell whose centre the spell's own template reaches (the shared `inArea` the targeting preview draws), so a
+ * 20-foot-radius sphere is a disc of cells, not a square. Tagged with the spell so it ends with the caster's concentration
+ * (clearHazardsOf), and pruned at its expiry round by pruneExpiredHazardCells (lifecycle.ts).
  */
 function placeHazardCells(
-  cid: string, originGx: number, originGy: number, sizeFt: number,
-  spec: { multiplier?: number; obscures?: boolean; durationRounds: number; damaging?: NonNullable<NonNullable<Dungeon['hazardCells']>[number]['damaging']> } | undefined, fight: Encounter,
-  visual?: NonNullable<Spell['combat']>['hazardVisual'],
+  cid: string, origin: { gx: number; gy: number }, area: SpellArea,
+  spec: { multiplier?: number | undefined; obscures?: boolean | undefined; durationRounds: number; saveEffect?: NonNullable<Dungeon['hazardCells']>[number]['saveEffect'] } | undefined, fight: Encounter,
+  spell: { casterId: string; name: string }, visual?: NonNullable<Spell['combat']>['hazardVisual'],
 ): void {
   if (!spec) return;
   const dungeon = fightDungeon(cid, fight);
   if (!dungeon) return;
-  const half = Math.floor(sizeFt / 5 / 2);
-  const cx = Math.round(originGx);
-  const cy = Math.round(originGy);
+  const reach = Math.ceil(area.size / 5) + 1;
+  const cx = Math.floor(origin.gx);
+  const cy = Math.floor(origin.gy);
   const expiresOnRound = (fight.currentRound?.number ?? 1) + spec.durationRounds;
   const added: NonNullable<typeof dungeon.hazardCells> = [];
-  for (let dx = -half; dx <= half; dx++) {
-    for (let dy = -half; dy <= half; dy++) {
+  for (let dx = -reach; dx <= reach; dx++) {
+    for (let dy = -reach; dy <= reach; dy++) {
+      const gx = cx + dx, gy = cy + dy;
+      if (!inArea(area, origin.gx, origin.gy, origin.gx, origin.gy, gx + 0.5, gy + 0.5, false)) continue;
       added.push({
-        gx: cx + dx, gy: cy + dy, multiplier: spec.multiplier, obscures: spec.obscures, damaging: spec.damaging, expiresOnRound, fightId: fight.id,
+        gx, gy, multiplier: spec.multiplier, obscures: spec.obscures, saveEffect: spec.saveEffect, expiresOnRound, fightId: fight.id, spell,
         style: visual?.style, color: visual?.color,
       });
     }
@@ -484,22 +504,15 @@ function placeHazardCells(
   broadcastDungeon(cid, dungeon);
 }
 
-/** Returns Difficult Terrain cells inside the cube at (gx, gy) to normal ground (Mold Earth's "cause the ground to become normal terrain"). Fog and other obscuring hazards are left alone. */
-function clearHazardCells(cid: string, gx: number, gy: number, sizeFt: number, fight: Encounter): void {
+/** Returns Difficult Terrain cells inside the area to normal ground (Mold Earth's "cause the ground to become normal terrain"). Fog and other obscuring hazards are left alone. */
+function clearHazardCells(cid: string, origin: { gx: number; gy: number }, area: SpellArea, fight: Encounter): void {
   const dungeon = fightDungeon(cid, fight);
   if (!dungeon?.hazardCells?.length) return;
-  const half = Math.floor(sizeFt / 5 / 2);
-  const kept = dungeon.hazardCells.filter(h => h.obscures || !h.multiplier || Math.abs(h.gx - gx) > half || Math.abs(h.gy - gy) > half);
+  const kept = dungeon.hazardCells.filter(h => h.obscures || !h.multiplier || !inArea(area, origin.gx, origin.gy, origin.gx, origin.gy, h.gx + 0.5, h.gy + 0.5, false));
   if (kept.length === dungeon.hazardCells.length) return;
   dungeon.hazardCells = kept;
   void saveDungeon(cid, dungeon);
   broadcastDungeon(cid, dungeon);
-}
-
-/** Whether a straight line between two cells crosses a Heavily Obscured hazard cell (Fog Cloud) — see crossesObscuredArea. */
-function isLineObscured(cid: string, viewer: string, x0: number, y0: number, x1: number, y1: number): boolean {
-  const obscured = dungeonOf(cid, viewer)?.hazardCells?.filter(h => h.obscures) ?? [];
-  return crossesObscuredArea(obscured, x0, y0, x1, y1);
 }
 
 // Matches the canvas's DARKVISION_THRESHOLD (client/canvas/constants.ts) — illumination at/below
@@ -956,6 +969,7 @@ export async function resolvePlayerAttack(
           const bonusSlot = Math.max(bonusSpell?.level ?? 0, bonusSpellSlotLevel ?? 0);
           let pending = bonusSpell ? pendingBonusFor(char, bonusSpell, bonusSlot) : bonuses?.[attackerId];
           if (pending?.requiresMeleeHit && isRangedWeapon(weapon)) pending = undefined; // an armed smite waits for a Melee weapon hit
+          if (pending?.requiresRangedHit && !isRangedWeapon(weapon)) pending = undefined; // Hail of Thorns waits for a Ranged one
           if (pending?.validOnRound !== undefined && !bonusSpell) {
             // Absorb Elements: only on the owner's own turn in the round it names; once that round is over it is spent.
             const round = encounter.currentRound?.number ?? 1;
@@ -986,8 +1000,10 @@ export async function resolvePlayerAttack(
             if (pending.save) {
               const casterAbility = spellcastingAbilityFor(char, pending.spellName);
               dc = 8 + charProf + statMod(char.stats[casterAbility]) + dcBonusFor(getStateEngine(cid), attackerId);
+              // "A Large or larger creature has Advantage on this save" (Ensnaring Strike).
+              const bigEnough = !!pending.saveAdvantageIfSize && CREATURE_SIZES.indexOf(creature.size ?? 'Medium') >= CREATURE_SIZES.indexOf(pending.saveAdvantageIfSize);
               const { saved: s, roll: saveRoll, bonus: saveBonus, total: saveTotal, breakdown: saveBreakdown } =
-                await rollSavingThrow(cid, targetId, pending.save.ability, dc, effectConditions(pending.effects, pending.hooks));
+                await rollSavingThrow(cid, targetId, pending.save.ability, dc, effectConditions(pending.effects, pending.hooks), bigEnough ? [adv(`${pending.saveAdvantageIfSize} or larger`)] : []);
               saved = s;
               console.log(`[bundled-smite] ${creature.name} save vs ${pending.spellName} DC${dc}: d20=${saveRoll}${fmtMod(saveBonus)}=${saveTotal} — ${saved ? 'SAVE' : 'FAIL'}`);
               emitCombatRoll(cid, targetId, { actorName: creature.name, label: `${pending.save.ability.toUpperCase()} save vs ${pending.spellName}`, dc, success: saved, breakdown: saveBreakdown });
@@ -1092,7 +1108,12 @@ export async function resolvePlayerAttack(
                     casterLevel: pending.casterLevel, slotLevel: pending.slotLevel,
                     currentRound: encounter.currentRound?.number ?? 1, dc,
                   });
+                  // What the spell put on the target goes with the caster's concentration.
+                  await linkConcentrationTarget(cid, attackerId, pending.spellName, targetId);
                 }
+              } else if (pending.endsOnSave) {
+                // "On a successful save, the vines shrivel away, and the spell ends."
+                await breakConcentration(cid, attackerId);
               }
             }
 
@@ -1108,6 +1129,7 @@ export async function resolvePlayerAttack(
                 casterLevel: pending.casterLevel, slotLevel: pending.slotLevel,
                 currentRound: encounter.currentRound?.number ?? 1, dc,
               });
+              await linkConcentrationTarget(cid, attackerId, pending.spellName, targetId);
             }
           }
         }
@@ -1576,13 +1598,13 @@ export async function resolvePlayerSpellCast(
           await placeTrapSpell(cid, char, casterName, spell, originGx, originGy);
           return;
         }
-        if (spell.combat.grantsItem) await grantItem(cid, casterId, spell.combat.grantsItem);
+        if (spell.combat.grantsItem) await grantItem(cid, casterId, spell.combat.grantsItem, spell);
         if (spell.combat.grantsWeapon) await grantWeapon(cid, casterId, spell.combat.grantsWeapon, spell.name);
         if (spell.combat.grantsCompanion) {
-          await grantCompanion(cid, casterId, casterName, companionFor(char, spell, familiar));
+          await grantCompanion(cid, casterId, casterName, companionFor(char, spell, familiar, await expiryOf(cid, spell)));
           await rememberFamiliar(cid, casterId, familiar);
         }
-        if (spell.combat.followingObject) placeFollowingObject(cid, casterId, casterName, spell.combat.followingObject);
+        if (spell.combat.followingObject) await placeFollowingObject(cid, casterId, casterName, spell.combat.followingObject, spell);
         if (spell.combat.hooks?.length) {
           // Self-only (Disguise Self) — nothing in this exploration-cast branch targets anyone
           // else, unlike the combat-gated paths below.
@@ -1735,9 +1757,11 @@ export async function resolvePlayerSpellCast(
         const mode = chosenMode ? combat.modeEffects?.[chosenMode] : undefined;
         const at = originGx !== undefined && originGy !== undefined ? { gx: Math.round(originGx), gy: Math.round(originGy) } : undefined;
         const sizeFt = combat.area?.size ?? 5;
+        const modeArea = combat.area ?? { shape: 'cube' as const, size: sizeFt, origin: 'point' as const };
         if (mode && at) {
-          if (mode.clearsDifficultTerrain) clearHazardCells(cid, at.gx, at.gy, sizeFt, encounter);
-          if (mode.difficultTerrain) placeHazardCells(cid, at.gx, at.gy, sizeFt, mode.difficultTerrain, encounter, combat.hazardVisual);
+          const modeOrigin = { gx: originGx!, gy: originGy! };
+          if (mode.clearsDifficultTerrain) clearHazardCells(cid, modeOrigin, modeArea, encounter);
+          if (mode.difficultTerrain) placeHazardCells(cid, modeOrigin, modeArea, mode.difficultTerrain, encounter, { casterId, name: spell.name }, combat.hazardVisual);
           if (mode.extinguishes) await extinguishArea(cid, encounter, at, sizeFt);
         }
         void postChat(cid, { text: `${casterName} casts ${spell.name}${chosenMode ? ` (${chosenMode})` : ''}.`, senderName: 'System', timestamp: Date.now() }, [casterId]);
@@ -1762,7 +1786,7 @@ export async function resolvePlayerSpellCast(
       // ponytail: curse-style buffs that mark an enemy target over a duration (Hex, Hunter's
       // Mark) need target-lock + duration tracking, a different shape — not handled here yet.
       // Summons (Find Familiar) resolve here too, whatever their range — there's no target to pick.
-      if ((spellRangeFeet(spell) === 0 || combat?.grantsCompanion || combat?.narrative) && targetIds.length === 1 && targetIds[0] === casterId) {
+      if (castsOnSelf(spell) && targetIds.length === 1 && targetIds[0] === casterId) {
         // Tear down whatever this caster was concentrating on BEFORE the hooks below register —
         // same reasoning as the autoHit/curse branch above: these hooks are also caster-owned, so
         // registering them first and breaking after would unregister the ones just added right
@@ -1785,11 +1809,10 @@ export async function resolvePlayerSpellCast(
               currentWorldTimeSecs: await getWorldTimeSecs(cid),
             });
           }
-        } else if (combat?.onHit?.length) {
+        } else if (combat?.onHit?.length || (combat?.save && combat.hooks?.some(h => h.gatedBySave))) {
           // Bundled to the caster's next weapon hit this turn (Divine/Searing/Thunderous/Wrathful
-          // Smite) — always has an onHit bonus-damage effect, since that's the "next hit deals
-          // extra damage" text every smite spell has. Any hooks riding along (Searing Smite's
-          // Burning) resolve at that same hit, not now.
+          // Smite, Hail of Thorns) — an onHit bonus-damage effect, or save-gated hooks alone (Ensnaring
+          // Strike's vines). Any hooks riding along (Searing Smite's Burning) resolve at that same hit, not now.
           const bonuses = pendingWeaponBonuses.get(cid) ?? {};
           bonuses[casterId] = pendingBonusFor(char, spell, slotLevel);
           pendingWeaponBonuses.set(cid, bonuses);
@@ -1813,13 +1836,13 @@ export async function resolvePlayerSpellCast(
           // Pure narrative self-cast (Detect Magic, Detect Evil and Good, ...) — no mechanical
           // resolution of its own, just the announcement so the table knows it's active and the
           // GM can narrate what it senses. Previously fell through to a silent no-op here.
-          if (combat?.grantsItem) await grantItem(cid, casterId, combat.grantsItem);
+          if (combat?.grantsItem) await grantItem(cid, casterId, combat.grantsItem, spell);
           if (combat?.grantsWeapon) await grantWeapon(cid, casterId, combat.grantsWeapon, spell.name);
           if (combat?.grantsCompanion) {
-            await grantCompanion(cid, casterId, casterName, companionFor(char, spell, familiar));
+            await grantCompanion(cid, casterId, casterName, companionFor(char, spell, familiar, await expiryOf(cid, spell)));
             await rememberFamiliar(cid, casterId, familiar);
           }
-          if (combat?.followingObject) placeFollowingObject(cid, casterId, casterName, combat.followingObject);
+          if (combat?.followingObject) await placeFollowingObject(cid, casterId, casterName, combat.followingObject, spell);
           const msg = { text: `${casterName} casts ${spell.name}.`, senderName: 'System', timestamp: Date.now() };
           void postChat(cid, msg, [casterId]);
         }
@@ -1844,7 +1867,9 @@ export async function resolvePlayerSpellCast(
       // Multiple targets (Magic Missile's darts, Bless's up to three allies) resolve one at a
       // time, staggered, rather than all landing in the same instant.
       if (combat?.obscuresArea && originGx !== undefined && originGy !== undefined) {
-        placeHazardCells(cid, originGx, originGy, combat.area?.size ?? 20, { obscures: true, durationRounds: combat.obscuresArea.durationRounds }, encounter, combat.hazardVisual);
+        const base = combat.area ?? { shape: 'sphere' as const, size: 20, origin: 'point' as const };
+        const grown = { ...base, size: base.size + (combat.areaGrowthPerSlotFt ?? 0) * Math.max(0, slotLevel - spell.level) };
+        placeHazardCells(cid, { gx: originGx, gy: originGy }, grown, { obscures: true, durationRounds: combat.obscuresArea.durationRounds }, encounter, { casterId, name: spell.name }, combat.hazardVisual);
         const msg = { text: `${casterName} casts ${spell.name}.`, senderName: 'System', timestamp: Date.now() };
         void postChat(cid, msg, [casterId]);
       }
@@ -1879,7 +1904,9 @@ export async function resolvePlayerSpellCast(
         const cursedIds: string[] = [];
         let first = true;
         // A spell that names its target count (Magic Missile's darts, Bless's three) gets no more than the slot buys.
-        const picked = combat?.targetsMax !== undefined && !combat.area ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : targetIds;
+        // A spell that only lays terrain (Fog Cloud) has nothing to do to the creatures inside it.
+        const terrainOnly = !!combat?.obscuresArea && !combat.hooks?.length && !combat.onHit?.length;
+        const picked = terrainOnly ? [] : combat?.targetsMax !== undefined && !combat.area ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : targetIds;
         for (const targetId of picked) {
           if (!first) await sleep(500);
           first = false;
@@ -1972,20 +1999,21 @@ export async function resolvePlayerSpellCast(
       const effectiveOnHit = combat?.onHit;
       const effectiveHooks = command?.hooks ?? combat?.hooks;
 
-      if (combat?.difficultTerrain && originGx !== undefined && originGy !== undefined) {
-        placeHazardCells(cid, originGx, originGy, combat.area?.size ?? 10, combat.difficultTerrain, encounter, combat.hazardVisual);
-      }
-      // Create Bonfire: ground that saves-or-burns whoever enters it or ends a turn in it, and lights flammable props.
-      if (combat?.damagingHazard && originGx !== undefined && originGy !== undefined) {
-        const dmg = combat.onHit?.find(e => e.type === 'damage');
-        const dice = dmg ? (resolveSpellDamageDice(dmg.scaling, char.level ?? 1, slotLevel) ?? dmg.scaling?.base) : undefined;
-        if (dmg && dice) {
-          placeHazardCells(cid, originGx, originGy, combat.area?.size ?? 5, {
-            durationRounds: combat.damagingHazard.durationRounds,
-            damaging: { id: randomUUID(), casterId, spellName: spell.name, ability: saveAbility, dc, dice, damageType: dmg.damageType ?? 'Fire' },
-          }, encounter, combat.hazardVisual);
-          if (combat.damagingHazard.ignites) await igniteObjectsIn(cid, encounter, { gx: Math.round(originGx), gy: Math.round(originGy) }, combat.area?.size ?? 5);
-        }
+      // Entangle / Grease / Create Bonfire: the ground the spell lays — Difficult Terrain, and/or ground that makes whoever enters it or
+      // ends a turn in it save (burning, or falling Prone). One set of cells carries both, so a cell is never drawn or pruned twice.
+      const hazardArea = combat?.area ?? { shape: 'cube' as const, size: 10, origin: 'point' as const };
+      const hazardOrigin = originGx !== undefined && originGy !== undefined ? { gx: originGx, gy: originGy } : undefined;
+      const hz = combat?.hazardSave;
+      const hzDmg = hz ? combat?.onHit?.find(e => e.type === 'damage') : undefined;
+      const hzDice = hzDmg ? (resolveSpellDamageDice(hzDmg.scaling, char.level ?? 1, slotLevel) ?? hzDmg.scaling?.base) : undefined;
+      const saveEffect = hz && (hzDice || hz.condition)
+        ? { id: randomUUID(), ability: saveAbility, dc, dice: hzDice, damageType: hzDice ? hzDmg?.damageType ?? 'Fire' : undefined, condition: hz.condition, oncePerTurn: hz.oncePerTurn ?? true }
+        : undefined;
+      if (hazardOrigin && (combat?.difficultTerrain || saveEffect)) {
+        placeHazardCells(cid, hazardOrigin, hazardArea, {
+          multiplier: combat?.difficultTerrain?.multiplier, durationRounds: combat?.difficultTerrain?.durationRounds ?? hz?.durationRounds ?? 10, saveEffect,
+        }, encounter, { casterId, name: spell.name }, combat?.hazardVisual);
+        if (hz?.ignites) await igniteObjectsIn(cid, encounter, { gx: Math.round(originGx!), gy: Math.round(originGy!) }, hazardArea.size);
       }
 
       // "Flammable objects in the area that aren't worn or carried start burning" (Burning Hands): the template the caster aimed picks the props.
@@ -2313,6 +2341,12 @@ export function registerCombatHandlers(ctx: JoinContext): void {
         }
       }
 
+      // A summoned creature its owner drags (Unseen Servant): commanded, leashed — see summonMoveGate.
+      if (tokenId !== ctx.player) {
+        const gate = await summonMoveGate(campaignId, tokenId, charId, origin, { gx, gy });
+        if (gate === 'ended') return;
+        if (gate) { socket.emit('combat:attack:blocked', { reason: gate }); return refuse(); }
+      }
       positions[tokenId] = { gx, gy };
       toDungeon(campaignId, dungeon.id).except(socket.id).emit('token:moved', { tokenId, gx, gy });
       updateFollowingObjects(campaignId, tokenId, gx, gy);
@@ -2392,29 +2426,15 @@ export function registerCombatHandlers(ctx: JoinContext): void {
         return;
       }
 
-      const engine = getStateEngine(cid);
-      const hook = engine.getHooksOwnedBy(targetId, 'recurringDamage')
-        .find((h): h is RecurringDamageHook => h instanceof RecurringDamageHook && h.conditionName === name && !!h.escapeSkillCheck);
-      if (!hook?.escapeSkillCheck) return;
-      if (!trySpendAction(cid, targetId, 'action')) return;
-
-      const result = await hook.attemptEscape(engine);
-      if (!result) return;
-
-      const participant = fightOf(cid, targetId)?.findParticipant(targetId);
-      const targetName = participant?.name ?? targetId;
-      console.log(`[escape] ${targetName} attempts ${hook.escapeSkillCheck} vs DC${result.dc}: d20+${result.bonus}=${result.total} — ${result.succeeded ? 'FREE' : 'STUCK'}`);
-      const msg = {
-        text: `${targetName} attempts to escape (${hook.escapeSkillCheck} ${fmtMod(result.bonus)}, DC${result.dc}): ${result.total} — ${result.succeeded ? 'breaks free!' : 'still stuck.'}`,
-        senderName: 'System', timestamp: Date.now(), breakdown: result.breakdown,
-      };
-      void postChat(cid, msg, [targetId]);
-      toFightOf(cid, targetId).emit('combat:condition:escape:result', {
-        targetId, targetName, name, skill: hook.escapeSkillCheck,
-        roll: result.roll, bonus: result.bonus, total: result.total, dc: result.dc, succeeded: result.succeeded, breakdown: result.breakdown,
-      });
-      emitCombatRoll(cid, targetId, { actorName: targetName, label: `${hook.escapeSkillCheck} to escape ${name}`, dc: result.dc, success: result.succeeded, breakdown: result.breakdown });
+      await resolveHoldEscape(cid, targetId, targetId, name);
     })();
+  });
+
+  // The same check made for someone else — "a creature within reach of it" (Ensnaring Strike). The actor spends their own action.
+  socket.on('combat:condition:free', ({ actorId, targetId, name }) => {
+    if (actorId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
+    if (!inSession(ctx)) return;
+    void resolveHoldEscape(campaignId, actorId, targetId, name);
   });
 
   // Elevation tracker — a token/player's height off the ground (Feather Fall, falling damage).
@@ -2704,12 +2724,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     // Only the actor can end their own turn — a late click from someone whose fight was just merged
     // into this one must not skip whoever's actually up.
     if (actor?.isPlayer && actor.id === charId) {
-      // Unused on-hit buffs (e.g. Divine Smite) expire if not spent by end of turn.
-      const bonuses = pendingWeaponBonuses.get(campaignId);
-      if (bonuses?.[actor.id]) {
-        delete bonuses[actor.id];
-        toFightOf(campaignId, actor.id).emit('combat:effect:aura:end', { casterId: actor.id, casterName: actor.name });
-      }
+      // Unused on-hit buffs (e.g. Divine Smite) expire if not spent by end of turn — advanceTurn drops them.
       if (encounter) advanceTurn(campaignId, encounter);
     }
   });

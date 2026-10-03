@@ -19,6 +19,7 @@ import { rollInitiative, dexLine, toSlug, escalateCr } from './combat/dice.ts';
 import { rollPlayerInitiatives, addToTurnOrder, syncFight } from './combat/runtime/lifecycle.ts';
 import { sweepGameTimeExpiries } from './combat/runtime/environment.ts';
 import { expireConcentration } from './combat/runtime/concentration.ts';
+import { expireSpellCreations, summonOf } from './combat/runtime/summons.ts';
 import { trySpendSpellCast } from './combat/runtime/resources.ts';
 import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts';
 import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding } from './dungeon/runtime.ts';
@@ -366,6 +367,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
           teamId: PLAYERS_TEAM_ID,
           creature,
           ownerId: effect.ally.ownerId,
+          summon: summonOf(effect.ally),
         });
         playerTeam.addParticipant(p);
         encounter.expectedParticipantCount += 1;
@@ -695,6 +697,7 @@ export async function advanceClock(cid: string, secs: number): Promise<number> {
   io.to(campaignRoom(cid)).emit('clock:update', { worldTimeSecs: manifest.worldTimeSecs });
   sweepGameTimeExpiries(cid, manifest.worldTimeSecs);
   await expireConcentration(cid, manifest.worldTimeSecs);
+  await expireSpellCreations(cid, manifest.worldTimeSecs);
   return manifest.worldTimeSecs;
 }
 

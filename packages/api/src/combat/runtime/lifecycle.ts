@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { characterClasses, hasOriginFeat, trackOf, characterDamageResistances, speedFt } from 'shared';
+import { characterClasses, hasOriginFeat, trackOf, characterDamageResistances, speedFt, requiresConcentration } from 'shared';
 import { endBrokenGrapples } from './grapple.ts';
 import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
@@ -24,11 +24,14 @@ import { findOpenAdjacent } from '../ai/executor.ts';
 import { runEnemyAI, runPlayerTactics } from './ai.ts';
 import { enforceActionLocks, restrictionsFor, effectiveSpeedFor } from './statusEffects.ts';
 import { endTethersAtTurnEnd } from './tether.ts';
+import { breakConcentration, isConcentratingOn } from './concentration.ts';
 import { applyDamageToCreature } from './damage.ts';
 import { markPlayerDead, runDeathSave } from './deathSaves.ts';
 import { recomputeLightSources } from './environment.ts';
 import { tickBurningObjects } from './objects.ts';
 import { autoStandUp } from './prone.ts';
+import { autoEscape } from './escape.ts';
+import { resetCommands, summonOf } from './summons.ts';
 import { triggerHazardsAtTurnEnd } from './hazards.ts';
 import { delay, emitResources } from './shared.ts';
 import { getPartyGroups, postChat } from '../../partyGroups.ts';
@@ -45,6 +48,7 @@ async function runTurnStart(cid: string, encounter: Encounter): Promise<void> {
   // may have closed the chain on a bystander, or on another fight.
   void resolveFightChains(cid);
   actor.refillResources();
+  resetCommands(cid, actor.id);
   emitResources(cid, actor);
   // Incapacitated-family conditions take the refilled budget straight back (Sleep, Hold Person).
   await enforceActionLocks(cid, actor.id);
@@ -53,14 +57,14 @@ async function runTurnStart(cid: string, encounter: Encounter): Promise<void> {
   if (actor.isPlayer) {
     const char = await getCharacter(cid, actor.id);
     // An AI-run party member stands up by itself (a human chooses, with the Stand up button).
-    if (char?.aiControlled && !connected.has(actor.name)) await autoStandUp(cid, actor, speedFt(char));
+    if (char?.aiControlled && !connected.has(actor.name)) { await autoStandUp(cid, actor, speedFt(char)); await autoEscape(cid, actor); }
     if (char) {
       // Every class they have levels in, at that class's own level (a Fighter 4 / Rogue 1 rolls 1d6 Sneak Attack).
       for (const c of characterClasses(char)) registerPassiveClassHooks(getStateEngine(cid), actor.id, c.class, c.level);
       if (char.fightingStyle) registerPassiveFightingStyleHooks(getStateEngine(cid), actor.id, char.fightingStyle);
     }
   }
-  if (!actor.isPlayer && actor.creature) await autoStandUp(cid, actor, actor.creature.speed);
+  if (!actor.isPlayer && actor.creature) { await autoStandUp(cid, actor, actor.creature.speed); await autoEscape(cid, actor); }
   await getStateEngine(cid).trigger('beforeTurn', {
     participantId: actor.id,
     participantName: actor.name,
@@ -130,6 +134,8 @@ export function emitTurn(cid: string, encounter: Encounter) {
 
   const actor = encounter.currentActor;
   if (!actor) return;
+  // A commanded summon (Unseen Servant) takes no turn of its own — it moves when its owner says so.
+  if (actor.summon?.commanded) { setTimeout(() => advanceTurn(cid, encounter), 0); return; }
   console.log(`[turn] emitTurn: actor=${actor.name} idx=${encounter.turnOrder.indexOf(actor)} order=[${encounter.turnOrder.map(p => p.name).join(',')}]`);
   toFight(encounter).emit('combat:turn', turnPayload(cid, actor));
 
@@ -149,7 +155,7 @@ export function emitTurn(cid: string, encounter: Encounter) {
 }
 
 /** Drops any Dungeon.hazardCells (Difficult Terrain) whose expiresOnRound has passed — called every time a new round starts (see advanceTurn). */
-function pruneExpiredHazardCells(cid: string, encounter: Encounter, round: number): void {
+export function pruneExpiredHazardCells(cid: string, encounter: Encounter, round: number): void {
   const dungeon = fightDungeon(cid, encounter);
   if (!dungeon?.hazardCells?.length) return;
   // Only this fight's hazards — another fight's round numbers mean nothing to them.
@@ -315,6 +321,21 @@ export function endCombatDefeated(cid: string, encounter?: Encounter): void {
   }, 8000);
 }
 
+/**
+ * A weapon bonus armed by a spell (Divine/Thunderous Smite, Hail of Thorns, Ensnaring Strike) that never landed is gone when its owner's
+ * turn ends — and so is the concentration it was holding, since the spell had nothing to act on.
+ */
+async function dropArmedBonus(cid: string, outgoing: Participant): Promise<void> {
+  const bonuses = pendingWeaponBonuses.get(cid);
+  const pending = bonuses?.[outgoing.id];
+  if (!bonuses || !pending) return;
+  delete bonuses[outgoing.id];
+  const fight = fightOf(cid, outgoing.id);
+  if (fight) toFight(fight).emit('combat:effect:aura:end', { casterId: outgoing.id, casterName: outgoing.name });
+  const spell = findSpell(pending.spellName);
+  if (spell && requiresConcentration(spell) && await isConcentratingOn(cid, outgoing.id, pending.spellName)) await breakConcentration(cid, outgoing.id);
+}
+
 // Advancing a turn is asynchronous now that hook stages are awaited, which opens a window the old
 // synchronous version did not have: a second advanceTurn arriving mid-flight (a client's
 // combat:turn:end racing the enemy AI's own end-of-turn call) would fire afterTurn twice for the
@@ -342,6 +363,7 @@ export function advanceTurn(cid: string, encounter: Encounter) {
         if (encounter.ended) return;
         // A tether (Compelled Duel) ends if its caster finishes the turn too far from the creature.
         await endTethersAtTurnEnd(cid, outgoing.id);
+        await dropArmedBonus(cid, outgoing);
         // Ending a turn on damaging ground (Create Bonfire) means a save against it.
         await triggerHazardsAtTurnEnd(cid, outgoing);
         if (encounter.ended) return;
@@ -491,6 +513,7 @@ export async function rollPlayerInitiatives(cid: string, encounter: Encounter, c
         teamId: PLAYERS_TEAM_ID,
         creature,
         ownerId: sb.ownerId,
+        summon: summonOf(sb),
       });
       team.addParticipant(p);
       registerStaticDamageModifiers(cid, creature.id, creature);

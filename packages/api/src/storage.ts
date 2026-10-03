@@ -747,6 +747,12 @@ export async function savePartyAllies(slug: string, allies: EnemyStatBlock[]): P
   await getTextStore().put(path.join(CAMPAIGNS_DIR, slug, 'party-allies.json'), JSON.stringify(allies, null, 2));
 }
 
+/** Drops one ally from the saved party roster — a summon that is gone for good. */
+export async function removePartyAlly(slug: string, allyId: string): Promise<void> {
+  const allies = await loadPartyAllies(slug);
+  if (allies.some(a => a.id === allyId)) await savePartyAllies(slug, allies.filter(a => a.id !== allyId));
+}
+
 // One file per dungeon (dungeons/<id>.json) — a campaign can have several loaded at once.
 export async function saveDungeon(slug: string, dungeon: Dungeon): Promise<void> {
   await writeCampaignFile(slug, `dungeons/${dungeon.id}.json`, JSON.stringify(dungeon, null, 2));

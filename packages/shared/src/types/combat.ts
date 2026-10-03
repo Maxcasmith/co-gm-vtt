@@ -138,6 +138,14 @@ export interface EnemyStatBlock {
   reactionAttack?: { name: string; bonus: number; damage: string; damageType?: string };
   /** Summoned by Find Familiar — a caster has at most one, so a new summon replaces the one tagged here. */
   familiar?: true;
+  /** The spell that conjured this ally (Find Familiar, Unseen Servant): it is gone when that spell ends — at `expiresAtSecs`, or when the spell's own rule says (0 Hit Points, too far from its caster). Absent on an ordinary recruited ally. */
+  summonedBy?: string;
+  /** World-clock second the summoning spell runs out (spellDurationSecs added to the cast time). Absent for a spell with no fixed duration. */
+  expiresAtSecs?: number;
+  /** Takes no turns of its own: it acts only when its owner commands it, as a Bonus Action, to move `commandMoveFt` (Unseen Servant). */
+  commanded?: { moveFt: number };
+  /** The spell ends if this creature is ever moved farther than this from its owner (Unseen Servant: 60 ft). */
+  leashFt?: number;
   xp?: number;
   level?: number;
   creatureType?: CreatureType;

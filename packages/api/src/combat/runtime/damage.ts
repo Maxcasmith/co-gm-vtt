@@ -1,6 +1,6 @@
 import type { RollModifier } from 'shared';
 import { resourceMax, trySpendResource } from 'shared';
-import { getCharacter, updateCharacter, saveEncounter, clearDungeon, saveDungeon, listCharacters, getConfig } from '../../storage.ts';
+import { getCharacter, updateCharacter, saveEncounter, clearDungeon, saveDungeon, listCharacters, getConfig, removePartyAlly } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
 import { generateCombatAftermath } from '../../session-processor/imagePrompts.ts';
 import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
@@ -267,6 +267,8 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
     console.log(`[combat] ${creature.name} is dead`);
     encounter.removeFromTurnOrder(targetId);
     void saveEncounter(cid, encounter);
+    // A familiar that drops to 0 Hit Points "disappears", an Unseen Servant's spell "ends": either way it is off the roster until recast.
+    if (encounter.findParticipant(targetId)?.summon) await removePartyAlly(cid, targetId);
     // 5e: death ends concentration outright, no save — monsters have no death-save stage to
     // route this through, so it's checked directly rather than via a wasDown-style branch.
     await breakConcentration(cid, targetId);

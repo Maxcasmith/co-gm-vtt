@@ -22,6 +22,7 @@ import { delay, emitResources } from './shared.ts';
 import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { coverFrom } from './cover.ts';
 import { distanceFt, tokenKey } from '../ai/planEvaluator.ts';
+import { isLineObscured } from './hazards.ts';
 import { checkSanctuary } from './statusEffects.ts';
 import { postChat } from '../../partyGroups.ts';
 
@@ -206,11 +207,15 @@ export async function resolveCreatureAttack(
   if (encounter.ended) return;
   const toHitLines = [{ label: 'Attack bonus', value: atk.bonus }, ...attackRollMods(engine, actor.id), ...bladeWardPenalty(cid, targetKeyId)];
   const attackBonus = sumModifiers(toHitLines);
+  const from = positions[tokenKey(actor)];
+  const obscured = !!(from && targetPos && isLineObscured(cid, tokenKey(actor), from.gx, from.gy, targetPos.gx, targetPos.gy));
   let breakdown = withModifiers(rollD20([
     ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant, positions[tokenKey(actor)] && targetPos ? distanceFt(positions[tokenKey(actor)]!, targetPos) : undefined),
     ...grappleAttackSources({ id: actor.id, conditions: creature.conditions }, { id: targetKeyId, conditions: targetHolder?.conditions }),
     wardedAgainst && dis('Protection from Evil and Good'), protectedAgainst && dis('Protection Fighting Style'),
     luckDisadvantage && dis('Luck Point'), ...hookAttackModeSources(engine, actor.id, targetKeyId, 'weapon'),
+    // Fog Cloud: it can't see through the cloud any better than a player can.
+    obscured && dis('Obscured'),
   ]), toHitLines);
   const roll = keptDie(breakdown);
 

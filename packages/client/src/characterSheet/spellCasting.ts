@@ -1,5 +1,5 @@
 import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { heldWeaponBlocker, isWeapon, actionCostFromCastingTime, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft } from "shared";
+import { heldWeaponBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -178,10 +178,8 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
   // Nothing to pick on the map, so resolve immediately on the caster: self-range buffs/utility,
   // Armor of Shadows' self-only Mage Armor (despite its Touch range), summons (Find Familiar), and
   // any exploration cast outside combat — the canvas only targets during a fight (traps aside).
-  const selfCast = spellRangeFeet(spell) === 0
+  const selfCast = castsOnSelf(spell)
     || invocationSpell(character, spell.name)?.selfOnly
-    || spell.combat?.grantsCompanion
-    || spell.combat?.narrative
     || (!ctx.combatActive && spell.combat?.explorationCastable && !spell.combat.placesTrap);
   if (selfCast && (!spell.combat?.area || spell.combat?.narrative)) {
     dispatch("vtt:combat:spell:cast", {

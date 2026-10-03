@@ -361,7 +361,11 @@ export const INVOCATION_SPELLS: Record<string, { spell: string; selfOnly?: true 
   'Pact of the Chain': { spell: 'Find Familiar' },
 };
 
-export interface StoredFamiliar { name: string; description: string; form?: string }
+/** Find Familiar's three spirit kinds (2024 PHB: "a Celestial, Fey, or Fiend (your choice) instead of a Beast"). */
+export const FAMILIAR_KINDS = ["Celestial", "Fey", "Fiend"] as const;
+export type FamiliarKind = (typeof FAMILIAR_KINDS)[number];
+/** `form`: a Pact of the Chain special form (PACT_FAMILIAR_FORMS). `beast`: the animal shape (FAMILIAR_FORMS), `kind`: what kind of spirit it is. */
+export interface StoredFamiliar { name: string; description: string; form?: string; beast?: string; kind?: FamiliarKind }
 
 /** Pact of the Blade may swap its bonded weapon's damage to one of these (2024 PHB). */
 export const PACT_WEAPON_DAMAGE_TYPES = ['necrotic', 'psychic', 'radiant'] as const;

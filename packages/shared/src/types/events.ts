@@ -530,6 +530,8 @@ export interface ClientToServerEvents {
   "combat:condition:wake": (payload: { actorId: string; targetId: string }) => void;
   /** Player-initiated escape attempt against a recurringDamage hook's escapeSkillCheck (Ensnaring Strike/Entangle's Restrained) — spends the actor's action. */
   "combat:condition:escape": (payload: { targetId: string; name: Condition }) => void;
+  /** The same check made for someone else — "a creature within reach of it" (Ensnaring Strike). The actor spends their own action; refused unless the hold lets helpers try and they are within 5 ft. */
+  "combat:condition:free": (payload: { actorId: string; targetId: string; name: Condition }) => void;
   /** Stand up from Prone (2024: costs half Speed — the client spends that movement; the server ends the condition). */
   "combat:stand": (payload: { targetId: string }) => void;
   /** Sets a token's height off the ground — dropping it 10+ft triggers fall damage (see applyElevationChange, runtime.ts), gated by any 'Falling'-named damageResistance hook (Feather Fall). */

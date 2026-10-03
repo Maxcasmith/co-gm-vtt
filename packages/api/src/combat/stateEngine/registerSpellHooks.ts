@@ -94,6 +94,8 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
         dc: ctx.dc,
         stage: spec.recurringStage,
         escapeSkillCheck: spec.escapeSkillCheck,
+        escapeEndsSpell: spec.escapeEndsSpell,
+        escapeHelpers: spec.escapeHelpers,
         endsIfCasterDamages: spec.endsIfCasterDamages,
         endsIfDamaged: spec.endsIfDamaged,
         endsOnCasterHostility: spec.endsOnCasterHostility,

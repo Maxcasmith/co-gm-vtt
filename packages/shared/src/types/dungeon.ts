@@ -1,6 +1,7 @@
 import type { CreatureSize, CreatureType, EnemyStatBlock } from "./combat.ts";
 import type { EffectSpec, HookSpec } from "./spells.ts";
 import type { AbilityKey } from "./character.ts";
+import type { Condition } from "./conditions.ts";
 import type { GenreSetting, GenreTone } from "./world.ts";
 import { isTargetableObject, propBlocksMovement, propBlocksSight } from "./objects.ts";
 
@@ -314,7 +315,7 @@ export interface DungeonEntity {
   /** type === 'trap' only, party-placed (Snare, Alarm): the world time (seconds) the spell runs out and the trap is gone. */
   expiresAtSecs?: number;
   /**
-   * type === 'object' only (Tenser's Floating Disk) — the participant id this object trails.
+   * type === 'object' only (Tenser's Floating Disk) — the token this object trails, as token:move names it (a player's name, otherwise the creature id).
    * Snaps to that participant's cell whenever token:move puts them more than `leashFt` away
    * (no terrain-aware path-following, just an instant catch-up — a real disk would thread
    * around obstacles, this doesn't model that); vanishes if they get more than 100ft away in
@@ -491,13 +492,14 @@ export interface Dungeon {
     /** How this cell is drawn (Canvas.tsx's drawHazardCell) — omitted entirely for a hazard with no visual (none exist today, but the mechanic doesn't require one). */
     style?: 'vines' | 'smudge' | undefined;
     color?: string | undefined;
+    /** The spell that laid this cell — it goes when the caster loses concentration on it (Entangle's vines, Fog Cloud, Create Bonfire's fire). */
+    spell?: { casterId: string; name: string } | undefined;
     /**
-     * A damaging hazard (Create Bonfire): a creature that moves into the cell for the first time on a turn,
-     * or ends its turn in it, makes `ability` save against `dc` or takes `dice` of `damageType`. `id` is
-     * shared by every cell of one cast (a creature is hit once per turn per cast); `casterId`/`spellName`
-     * let the hazard end when the caster loses concentration.
+     * Ground that makes a creature save when it moves into the cell or ends its turn in it (Create Bonfire's burn, Grease's fall): `ability` save
+     * against `dc`, failing takes `dice` of `damageType` and/or gains `condition`. `id` is shared by every cell of one cast, so a 3x3 patch is
+     * one hazard; `oncePerTurn` limits a creature to one entry save per turn per cast.
      */
-    damaging?: { id: string; casterId: string; spellName: string; ability: AbilityKey; dc: number; dice: string; damageType: string } | undefined;
+    saveEffect?: { id: string; ability: AbilityKey; dc: number; dice?: string | undefined; damageType?: string | undefined; condition?: Condition | undefined; oncePerTurn: boolean } | undefined;
   }[];
   /**
    * Static light sources (wall sconces, braziers) — fixed position, same radius/cutoff/wall-block

@@ -71,7 +71,7 @@ export async function compelledWalk(
     } else {
       const positions = positionsOf(cid, key);
       const occupied = new Set(Object.entries(positions).filter(([k]) => k !== key && !fight.findParticipant(k)?.isDead()).map(([, p]) => `${p.gx},${p.gy}`));
-      const hazardous = new Set((dungeon.hazardCells ?? []).filter(h => h.damaging || h.multiplier).map(h => `${h.gx},${h.gy}`));
+      const hazardous = new Set((dungeon.hazardCells ?? []).filter(h => h.saveEffect || h.multiplier).map(h => `${h.gx},${h.gy}`));
       destination = farthestCell(dungeon.cells, from, to, Math.floor(maxFt / 5), occupied, closedDoorCells(dungeon, { forMovement: true }), hazardous);
     }
   }

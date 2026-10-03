@@ -34,7 +34,7 @@
         }
       }
     ],
-    "damagingHazard": {
+    "hazardSave": {
       "durationRounds": 10,
       "ignites": true
     },

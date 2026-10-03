@@ -59,6 +59,11 @@ export class Participant {
   creature?: Creature;
   /** See EnemyStatBlock.ownerId — which player controls this ally's token, if any. */
   ownerId?: string;
+  /** Conjured by a spell (Find Familiar, Unseen Servant): what ends it and how it acts — see EnemyStatBlock.summonedBy / commanded / leashFt. */
+  summon?: { spell: string; commanded?: { moveFt: number }; leashFt?: number } | undefined;
+  /** A commanded summon: its owner's Bonus Action command was spent this turn, and the movement it still allows. Reset when the owner's next turn starts. */
+  commandedThisTurn = false;
+  commandMoveLeftFt = 0;
 
   // Player-only HP tracking
   currentHp: number;
@@ -126,6 +131,7 @@ export class Participant {
     teamId?: string;
     creature?: Creature;
     ownerId?: string | undefined;
+    summon?: Participant['summon'];
     currentHp?: number;
     maxHp?: number;
     tempHp?: number;
@@ -138,6 +144,7 @@ export class Participant {
     this.teamId = props.teamId ?? (props.isPlayer ? 'players' : 'enemies');
     if (props.creature !== undefined) this.creature = props.creature;
     if (props.ownerId !== undefined) this.ownerId = props.ownerId;
+    if (props.summon !== undefined) this.summon = props.summon;
     this.currentHp = props.currentHp ?? (props.creature?.currentHp ?? 0);
     this.maxHp = props.maxHp ?? (props.creature?.hp ?? 0);
     this.tempHp = props.tempHp ?? 0;

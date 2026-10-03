@@ -35,7 +35,8 @@
         "type": "reactionLock",
         "duration": { "until": "startOfOwnerTurn" }
       }
-    ]
+    ],
+    "excludesCaster": true
   },
   "Ensnaring Strike": {
     "resolution": "save",
@@ -43,6 +44,8 @@
       "ability": "str",
       "halfOnSave": false
     },
+    "saveAdvantageIfSize": "Large",
+    "endsOnSave": true,
     "hooks": [
       {
         "type": "recurringDamage",
@@ -65,7 +68,9 @@
             { "atLevel": 9, "value": "9d6" }
           ]
         },
-        "duration": { "until": "rounds", "rounds": 10 }
+        "duration": { "until": "rounds", "rounds": 10 },
+        "escapeEndsSpell": true,
+        "escapeHelpers": true
       }
     ]
   },
@@ -89,7 +94,8 @@
         "escapeSkillCheck": "Athletics",
         "duration": { "until": "rounds", "rounds": 10 }
       }
-    ]
+    ],
+    "excludesCaster": true
   },
   "Find Familiar": {
     "resolution": "none",
@@ -116,7 +122,8 @@
       "origin": "point"
     },
     "obscuresArea": { "durationRounds": 600 },
-    "hazardVisual": { "style": "smudge", "color": "#f2f2f2" }
+    "hazardVisual": { "style": "smudge", "color": "#f2f2f2" },
+    "areaGrowthPerSlotFt": 20
   },
   "Goodberry": {
     "resolution": "none",
@@ -131,7 +138,6 @@
   },
   "Grease": {
     "resolution": "save",
-    "todo": "The ongoing hazard (creatures entering the area later, or ending their turn there, should also save vs Prone) is unimplemented — only the initial on-cast save for creatures already standing in the area is modeled.",
     "area": {
       "shape": "cube",
       "size": 10,
@@ -148,7 +154,12 @@
         "type": "condition",
         "condition": "Prone"
       }
-    ]
+    ],
+    "hazardSave": {
+      "durationRounds": 10,
+      "condition": "Prone",
+      "oncePerTurn": false
+    }
   },
   "Hail of Thorns": {
     "resolution": "save",
@@ -177,7 +188,8 @@
           ]
         }
       }
-    ]
+    ],
+    "requiresRangedHit": true
   },
   "Ice Knife": {
     "resolution": "attack",
@@ -222,22 +234,39 @@
   "Tenser's Floating Disk": {
     "resolution": "none",
     "explorationCastable": true,
-    "todo": "500lb weight capacity (spell ends if overloaded) is unimplemented — the codebase has no item-weight field anywhere (Item/Weapon/Armor/Consumable), so there's nothing to sum against a limit. The disk itself does exist: appears at the caster's position, snaps to catch up if they range more than 20ft away, and fades if they outrun it by 100ft in one jump.",
-    "followingObject": { "name": "Floating Disk", "leashFt": 20 }
+    "followingObject": { "name": "Floating Disk", "leashFt": 20 },
+    "todo": "The disk follows you and fades if you outrun it by more than 100 ft, and after an hour of world time. Not modelled: the 500 lb limit (nothing can be placed on it — there is no cargo model, so no weight to exceed), staying put while you are within 20 ft (it just sits where it was left until you are 20 ft off, then snaps beside you), and not crossing a 10 ft elevation change."
   },
   "Unseen Servant": {
     "resolution": "none",
     "explorationCastable": true,
-    "todo": "The caster gets full token control (drag it like their own) instead of literal command-based task-following — good enough to walk it around and roleplay the task, not a fetch/carry/light-fires simulation. The 60ft-leash spell-end check isn't enforced (no per-companion leash tracking, unlike Tenser's Floating Disk's dedicated followingObject).",
     "grantsCompanion": {
       "name": "Unseen Servant",
       "cr": 0,
       "hp": 1,
       "ac": 10,
       "speed": 15,
-      "stats": { "str": 2, "dex": 10, "con": 10, "int": 1, "wis": 10, "cha": 1 },
+      "stats": {
+        "str": 2,
+        "dex": 10,
+        "con": 10,
+        "int": 1,
+        "wis": 10,
+        "cha": 1
+      },
       "attacks": [],
-      "creatureType": "Construct"
-    }
+      "creatureType": "Construct",
+      "size": "Medium",
+      "conditions": [
+        {
+          "name": "Invisible"
+        }
+      ],
+      "commanded": {
+        "moveFt": 15
+      },
+      "leashFt": 60
+    },
+    "todo": "Mindless and wordless: \"performs simple tasks\" (fetch, clean, light fires) is narrative — the table decides what it did. Moving it is the command: your first drag of the servant on your own turn spends your Bonus Action and gives it 15 ft, any later drag that turn draws on the same 15 ft, and a move that would put it more than 60 ft from you ends the spell. It ends at 0 Hit Points, and after an hour of world time. Invisible is only a label: no rule reads it yet (attacks against an invisible target are not at Disadvantage, nothing hides it from enemy targeting). Its straight-line distance is what's counted, not the walked path."
   }
 }

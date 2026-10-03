@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
-import type { ServerToClientEvents, ClientToServerEvents, Player, Dungeon, EffectSpec, HookSpec, AbilityKey, PartyGroups, NemesisRecord } from 'shared';
+import type { ServerToClientEvents, ClientToServerEvents, Player, Dungeon, EffectSpec, HookSpec, AbilityKey, PartyGroups, NemesisRecord, CreatureSize } from 'shared';
 import { trackOf, locationOfTrack } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { StateEngine } from './combat/stateEngine/StateEngine.ts';
@@ -188,6 +188,12 @@ export interface PendingWeaponBonus {
   casterAbilityMod?: number | undefined;
   /** SpellCombatMeta.requiresMeleeHit — a ranged weapon hit doesn't use this buff up. */
   requiresMeleeHit?: boolean | undefined;
+  /** SpellCombatMeta.requiresRangedHit — a Melee weapon hit doesn't use this buff up (Hail of Thorns). */
+  requiresRangedHit?: boolean | undefined;
+  /** SpellCombatMeta.saveAdvantageIfSize — the hit target rolls its save with Advantage when at least this size (Ensnaring Strike). */
+  saveAdvantageIfSize?: CreatureSize | undefined;
+  /** SpellCombatMeta.endsOnSave — a passed save ends the spell outright, concentration included (Ensnaring Strike). */
+  endsOnSave?: boolean | undefined;
   /** Usable only on the owner's own turn in this round, and gone once that round is over (Absorb Elements: "the first time you hit with a melee attack on your next turn"). */
   validOnRound?: number | undefined;
 }
