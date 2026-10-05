@@ -1446,6 +1446,38 @@ Still not modelled: (1) **player characters have no see-Invisible sense** (only 
 **Progress log:**
 - 2026-10-03 — drawing built (hide, fade, icon). Second pass the same day: the attack/Initiative rules and Faerie Fire's `outlines`. Third pass: no highlight or click on an unseen token, tracker hides it, "you can see" spell gate, AI targeting, Opportunity Attacks, creature senses.
 
+---
+
+### Spell sight gate reads spell text, not a per-spell field
+
+**What we accepted:** `spellNeedsSight` (shared) decides whether a spell needs a creature the caster can see by matching "you can see" in the spell's text. A spell that needs sight without saying so, or says it about something else, is misjudged (an unseen target let through, or a seen one refused). It is one regex over the whole catalogue instead of a reviewed rule per spell.
+
+**Why deferred:** the proper fix is a `requiresSight` field on each spell override (set where the rules text makes the caster see its target), the text regex deleted in the same pass, and the level-1 verdicts reviewed by hand. Estimated at 60-90k tokens for the 81 level-1 spells (up to about 120k if many verdicts disagree with the text) and 250-350k for the whole catalogue; deferred on 2026-10-03 because the weekly token budget was nearly spent.
+
+**Trigger to revisit:** the level 2 pass (add the field to each spell as it is audited, so the cost is spread), or a report of an unseen target wrongly accepted or refused by a spell.
+
+**Progress log:**
+- 2026-10-03 — entry created after the Invisible second/third pass.
+
+---
+
+### The text interface: what the DM decides and what the server enforces
+
+**What we accepted:** the game has two ways to act, and only one is gated by the server.
+- **Structured (combat UI):** attacks, spell casts, movement, Study, Jump, rituals from the sheet and the AI party's turns go through socket handlers (`combat:attack`, `combat:spell:cast`, `combat:spell:attack`, `token:move`, ...). The server enforces range (`runtime/range.ts`), sight (`runtime/invisibility.ts`), resources, conditions, Disadvantage and the rest of the rules there.
+- **Text (the adventure log):** a player types what they do ("I swing my sword around me at the creature", "I cast Thunderwave at the door"). In combat that goes to the DM as narration, not to the cast or attack handlers; outside combat the DM may emit `[[CAST_SPELL:Player:Spell]]`, which only spends the slot (the tag has no target, so no range or sight check applies), and `/ritual <spell>` is the one typed command the server parses itself. Whether an unseen creature is hit, whether a typed attack rolls with Disadvantage, whether a typed cast is in range: all the DM's call.
+
+So a rule is only as strong as the path it lives on. A modified client, or a player who types instead of clicking, is adjudicated by the DM.
+
+**Why deferred:** parsing free text into structured actions (which spell, which target, which attack) is the DM's job by design (`docs/VDM-ROLES.md`); gating it server-side would need an intent parser we have deliberately not built.
+
+**Trigger to revisit:** a table that wants typed attacks or casts to roll through the real handlers (a text-to-action parser), or a playtest where a typed action visibly breaks a rule the UI enforces.
+
+**Progress log:**
+- 2026-10-03 — entry created: established that the combat UI and the AI party are server-gated, the typed log is DM-adjudicated, and the CAST_SPELL tag only spends a slot. Related gaps recorded under "Invisible: drawn and enforced, a few edges left" (weapon attack on an unseen creature, the tag, the AI party's own casts).
+
+---
+
 ### Level-1 divination: gaps
 
 **What we accepted:** (1) **The "you sense" spells are one reading at the cast**, not a running sense: Detect Evil and Good, Detect Magic and Detect Poison and Disease tell the caster what was within 30 ft (and not behind a wall or shut door) the moment they were cast, and are not refreshed as anyone moves; their text lands in the caster's chat, which the whole party's chat shows (there is no private message channel). (2) **Magic items, objects, poisons in food and diseases carry no data**, so Detect Magic senses only creatures with a spell on them (and shows the school at once rather than after a Magic action), Detect Poison and Disease only creatures with a Poison attack, and Identify's item half is narrative; Hallow is not modelled. (3) **Identify** cast through the sheet reads *you* (its one-click narrative cast); reading another creature works for a targeted cast (GM, AI) but the sheet cannot aim it, and an item cannot be targeted at all. (4) **Beast Bond**'s "friendly to you or charmed by you" and its telepathy are narrative, and the Intelligence limit is not checked out of a fight (placed creatures are not participants). (5) **Hunter's Mark**'s Advantage on Wisdom (Perception or Survival) checks to find the creature is narrative. (6) **Gift of Alacrity**'s die is rolled when a fight starts for a player or a party ally; a creature that joins an already-running fight rolls it too, but a monster never has it. (7) Comprehend Languages and Speak with Animals are narrative; every ritual in this school is cast with a slot (see "Level-1 transmutation").

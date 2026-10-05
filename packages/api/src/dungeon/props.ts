@@ -127,8 +127,8 @@ function isMagenta(r: number, g: number, b: number): boolean {
 // generation against an already-saved source atlas, with no AI call and no names/slugs involved
 // (every _source file already cost real money once; this lets prompt/crop tweaks get tested for
 // free against it afterward). Returns every detected cell as a small PNG buffer, row-major.
-// Transparent-vs-magenta is auto-detected from the source file itself: real generation is magenta
-// chroma key (gpt-image-2 can't do transparent), but some older _source atlases are real alpha. An alpha channel
+// Transparent-vs-magenta is auto-detected from the source file itself: real generation is now real alpha,
+// but older _source atlases are magenta chroma key. An alpha channel
 // with any fully-transparent pixel means it's a real-alpha source, otherwise it's treated as magenta.
 export async function previewGridCells(sourceBuffer: Buffer): Promise<Buffer[]> {
   const stats = await sharp(sourceBuffer).stats();
@@ -214,7 +214,7 @@ export async function generatePropSpriteBatch(batch: PendingProp[], apiKey: stri
   );
 
   report('requesting atlas…');
-  const rawAtlas = await generateTilesetAtlas(prompt, apiKey, `${requestSize}x${requestSize}`);
+  const rawAtlas = await generateTilesetAtlas(prompt, apiKey, `${requestSize}x${requestSize}`, 'transparent');
 
   // Persisted unmodified, before the resize below, same review purpose as tilesets.ts's
   // source_extended save. Props have no per-batch slug to nest under (global-by-name reuse, not
@@ -226,11 +226,15 @@ export async function generatePropSpriteBatch(batch: PendingProp[], apiKey: stri
   await getMediaStore().put(path.join(sourceDir, sourceFile), rawAtlas);
   report(`saved source atlas for review: /api/props/_source/${sourceFile}`);
 
+  // Fail loudly rather than silently chroma-keying: the prompt no longer asks for magenta.
+  const alpha = (await sharp(rawAtlas).stats()).channels[3];
+  if (!alpha || alpha.min !== 0) throw new Error('Prop atlas came back without transparency — API ignored background:transparent');
+
   const atlas = await sharp(rawAtlas).resize(ATLAS_SIZE, ATLAS_SIZE, { fit: 'fill' }).toBuffer();
   const { width, height } = await sharp(atlas).metadata();
   if (!width || !height) throw new Error('Prop atlas has no dimensions');
 
-  const { rows, cols } = await detectGridBoundaries(atlas, width, height, isMagenta);
+  const { rows, cols } = await detectGridBoundaries(atlas, width, height, () => false);
   const actualCols = cols.length - 1, actualRows = rows.length - 1;
   if (actualCols !== GRID_SIZE || actualRows !== GRID_SIZE) {
     report(`warning: detected a ${actualCols}x${actualRows} grid, not the requested ${GRID_SIZE}x${GRID_SIZE} — cropping against what was actually drawn`);
@@ -252,7 +256,7 @@ export async function generatePropSpriteBatch(batch: PendingProp[], apiKey: stri
   await Promise.all(rects.map(async rect => {
     if (rect.width <= 0 || rect.height <= 0) return;
     const dir = genre ? propDir(genre, rect.material) : path.join(PROPS_DIR, rect.material);
-    const final = await cropCell(atlas, rect, false);
+    const final = await cropCell(atlas, rect, true);
     await getMediaStore().put(path.join(dir, 'sprite_01.png'), final);
   }));
   console.log(`[props] wrote ${batch.length} sprites to storage/props/`);

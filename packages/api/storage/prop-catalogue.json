@@ -632,5 +632,429 @@
         }
       }
     }
+  },
+  "fantasy": {
+    "horror": {
+      "structure": {
+        "collapsed-gate-arch": {
+          "path": "props/fantasy/horror/collapsed-gate-arch",
+          "description": "jagged horseshoe of cracked dark stone broken open at one side, its top split and slumped inward with raw pale fractures and wind-scoured mortar, like a ruined throat seen from above",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
+        },
+        "tumbled-wall-segment": {
+          "path": "props/fantasy/horror/tumbled-wall-segment",
+          "description": "irregular run of shattered masonry blocks and fractured facing stones, mottled grey-black with lichen stains and sharp splinters, forming a low broken barrier from directly overhead",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
+        },
+        "ruined-outbuilding-shell": {
+          "path": "props/fantasy/horror/ruined-outbuilding-shell",
+          "description": "roofless rectangular husk of blackened stone walls with a hollow interior, its top edges ragged and its corners split open, like an empty coffin for a building",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
+        },
+        "bronze-bell": {
+          "path": "props/fantasy/horror/bronze-bell",
+          "description": "massive bronze chapel bell with a dull green patina and a dark mouth opening, its crown scarred and its underside stained by age, viewed as a heavy round object from above",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "iron-gate": {
+          "path": "props/fantasy/horror/iron-gate",
+          "description": "A rusted iron gate laid out in a rigid rectangle from above, heavy bars bent outward like ribs, its corroded joints and latch plate stained orange-black with age and wet rust.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "stone-well": {
+          "path": "props/fantasy/horror/stone-well",
+          "description": "A circular stone well seen from above, capped with a rusted iron grate and rimmed by cracked masonry, its dark mouth swallowing the middle of the ring like a blind eye.",
+          "sizeXY": [
+            2,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "watch-tower-base": {
+          "path": "props/fantasy/horror/watch-tower-base",
+          "description": "A squat tower footprint seen from above, thick stone walls forming a dead square with narrow interior void, the masonry scarred by weather and age-darkened seepage.",
+          "sizeXY": [
+            2,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "rusted-portcullis": {
+          "path": "props/fantasy/horror/rusted-portcullis",
+          "description": "A heavy iron portcullis seen from directly above, its vertical bars corroded and bent, the mass of it spanning an arch-like rectangle and carrying the look of an old wound in stone.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
+        }
+      },
+      "vehicle": {
+        "broken-cart": {
+          "path": "props/fantasy/horror/broken-cart",
+          "description": "splintered wooden cart with one wheel caved inward and iron fittings rusted to a sickly brown, the bed warped and stained as if something heavy and foul once lay in it",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        }
+      },
+      "remains": {
+        "bone-pile": {
+          "path": "props/fantasy/horror/bone-pile",
+          "description": "heap of pale human bones and cracked ribs scattered in a greasy mound, chalky white against dirt, with a few darker fragments and broken skull pieces embedded within",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "armour-remains": {
+          "path": "props/fantasy/horror/armour-remains",
+          "description": "collapsed scatter of rust-red mail, buckled plates, and empty helms lying in a tight heap, pitted and flaked with old blood-dark corrosion, as if the wearers vanished out of them",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "grave-dirt-mound": {
+          "path": "props/fantasy/horror/grave-dirt-mound",
+          "description": "A low, irregular heap of damp grave soil viewed from overhead, freshly turned and clotted with pale roots, the surface ridged like something buried has recently shifted under it.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "gnawed-bone-pile": {
+          "path": "props/fantasy/horror/gnawed-bone-pile",
+          "description": "A sprawling heap of pale bones seen from above, cracked, chewed, and splintered into a choking mat of ribs, knuckles, and teeth with a sour dark stain seeping between them.",
+          "sizeXY": [
+            2,
+            2
+          ],
+          "cover": "half"
+        },
+        "funeral-cloth-nest": {
+          "path": "props/fantasy/horror/funeral-cloth-nest",
+          "description": "A nest-like mound of tattered funeral cloth viewed from overhead, layered in ash-grey folds and frayed hems, damp at the center and mottled with old rot and tiny pale fungal blooms.",
+          "sizeXY": [
+            2,
+            2
+          ],
+          "cover": "half"
+        }
+      },
+      "vegetation": {
+        "dead-thorn-bush": {
+          "path": "props/fantasy/horror/dead-thorn-bush",
+          "description": "low bristling shrub of bare black thorns and brittle twigs, its branches twisted into a clawing knot, dusted with grey frost and dead leaves",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "withered-bramble-clump": {
+          "path": "props/fantasy/horror/withered-bramble-clump",
+          "description": "ragged tangle of dry vine stems and curled brown leaves, flattened and matted as if trampled repeatedly, with sharp hooked thorns protruding from the mass",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "blackened-tree-stump": {
+          "path": "props/fantasy/horror/blackened-tree-stump",
+          "description": "short stump of ancient tree wood, charred almost to charcoal with a cracked circular top and splintered bark flaring around the edge like burnt petals",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "dead-tree": {
+          "path": "props/fantasy/horror/dead-tree",
+          "description": "A leafless dead tree viewed from directly above, its black branches spread like a clutching hand and its trunk split and grey, surrounded by a faint scatter of bark and desiccated twigs.",
+          "sizeXY": [
+            2,
+            2
+          ],
+          "cover": "threeQuarters"
+        }
+      },
+      "surface": {
+        "long-table": {
+          "path": "props/fantasy/horror/long-table",
+          "description": "long rotten banquet table of dark wood seen from above, its surface warped to black ribs with gaps between planks and damp stains that read like old bruises",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "study-desk": {
+          "path": "props/fantasy/horror/study-desk",
+          "description": "A narrow writing desk seen from above, its top unnaturally tidy and bare save for a few precise objects, the wood polished by obsessive hands into a cold, restrained sheen.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        }
+      },
+      "seating": {
+        "bench": {
+          "path": "props/fantasy/horror/bench",
+          "description": "narrow backless wooden bench, scarred and splintered, with one leg slightly twisted and the seat worn smooth by years of uneasy sitting",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "throne-chair": {
+          "path": "props/fantasy/horror/throne-chair",
+          "description": "A tall, severe chair seen from directly above, broad-backed and ceremonial, with dark carved arms and a worn seat that seems arranged to receive judgment rather than comfort.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "side-chair": {
+          "path": "props/fantasy/horror/side-chair",
+          "description": "A plain high-backed chair seen from above, its wood rubbed pale at the edges and its seat stained by old use, feeling more like an accusation than furniture.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "pew": {
+          "path": "props/fantasy/horror/pew",
+          "description": "A narrow wooden pew seen from above, straight and stern, with a greyed surface of dust except for a faintly worn seat strip where no one should have sat.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        }
+      },
+      "storage": {
+        "storage-chest": {
+          "path": "props/fantasy/horror/storage-chest",
+          "description": "heavy iron-banded chest with a swollen wooden lid and corroded lock, its corners blackened and its top scratched by countless dragging marks",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "bottle-rack": {
+          "path": "props/fantasy/horror/bottle-rack",
+          "description": "A long slotted rack of blackened wood seen from directly above, crammed tight with narrow wine bottles lying in parallel rows, their glass nearly opaque with dust, sediment, and a faint oily sheen.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        },
+        "straw-pile": {
+          "path": "props/fantasy/horror/straw-pile",
+          "description": "A low heap of straw seen from above, pale and freshly disturbed despite the surrounding ruin, the strands tangled into a rough sleeping nest with a few bright yellow stalks still intact.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "hay-rope": {
+          "path": "props/fantasy/horror/hay-rope",
+          "description": "A sagging bundle of old hay hanging in a heavy rope-like mass when seen from overhead, greyed by age, damp at the edges, and shedding brittle straw into a ragged trail.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "none"
+        },
+        "bookshelf": {
+          "path": "props/fantasy/horror/bookshelf",
+          "description": "A tall shelving unit seen from above, packed into a rigid rectangle of dark wood and sagging shelves, its contents collapsed into matted, moldy paper and broken bindings.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "wardrobe": {
+          "path": "props/fantasy/horror/wardrobe",
+          "description": "A tall wardrobe seen from directly above, a heavy rectangular mass of dark wood with doors that look swollen and reluctant, as if the grain itself is bruised.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
+        }
+      },
+      "decor": {
+        "shrouded-effigy": {
+          "path": "props/fantasy/horror/shrouded-effigy",
+          "description": "human-shaped bundle wrapped in sagging pale cloth, the folds heavy and corpse-like, tied tight around a rigid standing form so the silhouette feels counted rather than living",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "painted-mirror": {
+          "path": "props/fantasy/horror/painted-mirror",
+          "description": "A tall mirror seen from above, its glass surface obscured by opaque paint from the far side, the frame ornate and heavy, with a slight bulge at the center that distorts its outline.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "wall-portrait-pair": {
+          "path": "props/fantasy/horror/wall-portrait-pair",
+          "description": "Two portrait frames laid flat as a matched decorative pair when seen from overhead, their dark rectangular forms reduced to scraped canvases and splintered borders, faces erased to blank ruin.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "none"
+        }
+      },
+      "ritual": {
+        "stone-bier": {
+          "path": "props/fantasy/horror/stone-bier",
+          "description": "low rectangular slab of pale stone with a cold polished top and chipped corners, faintly stained and ringed with soot as if used for rites that ended badly",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "altar-stone": {
+          "path": "props/fantasy/horror/altar-stone",
+          "description": "A rectangular altar stone seen from above, scrubbed unnaturally clean against the surrounding grime, its pale surface faintly pitted and edged with old chisel marks.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        }
+      },
+      "lighting": {
+        "white-ritual-candle": {
+          "path": "props/fantasy/horror/white-ritual-candle",
+          "description": "cluster of thick white candles with melted wax puddled into ugly drifts, their tops burned unevenly and their stubs like bone fingers from overhead",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "black-candelabrum": {
+          "path": "props/fantasy/horror/black-candelabrum",
+          "description": "A floor-standing candelabrum seen from above, its blackened metal base spread like a splayed claw and topped with several stubby candle sockets crusted with congealed wax.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "green-shaded-lamp": {
+          "path": "props/fantasy/horror/green-shaded-lamp",
+          "description": "A desk lamp seen from above, with a green glass shade and a dark iron base, its lamp head glowing with a white, oil-less light that feels painfully awake in the gloom.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "floor-candelabrum": {
+          "path": "props/fantasy/horror/floor-candelabrum",
+          "description": "A slender floor-standing candle stand seen from above, its narrow base and branching candle arms arranged with unnatural elegance, drips of wax frozen like pale wounds along the metal.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        }
+      },
+      "container": {
+        "wooden-barrel": {
+          "path": "props/fantasy/horror/wooden-barrel",
+          "description": "A heavy oak barrel seen from above, its circular staves dark with age and cellar damp, iron hoops pitted with rust, the lid slightly sunken as if something inside has swollen against it.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "coffin": {
+          "path": "props/fantasy/horror/coffin",
+          "description": "A long coffin seen from above, lacquered black and edged with tarnished gilt, its lid polished by funeral hands but crazed with hairline cracks that suggest pressure from within.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        },
+        "water-basin": {
+          "path": "props/fantasy/horror/water-basin",
+          "description": "A shallow stone basin seen from overhead, its inner pool dark and still with recently filled water, the rim stained with mineral rings and a slick of old grime.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "tin-cup": {
+          "path": "props/fantasy/horror/tin-cup",
+          "description": "A dented tin cup seen from above, its pale metal dulled to a greasy grey, holding a trembling meniscus of clear water that catches no welcoming light.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        }
+      },
+      "bedding": {
+        "canopied-bed": {
+          "path": "props/fantasy/horror/canopied-bed",
+          "description": "A large bed seen from above, draped in black velvet canopy folds around a pale mattress, its bedding smooth and untouched, the whole shape arranged with obsessive perfection.",
+          "sizeXY": [
+            2,
+            3
+          ],
+          "cover": "half"
+        }
+      }
+    }
   }
 }

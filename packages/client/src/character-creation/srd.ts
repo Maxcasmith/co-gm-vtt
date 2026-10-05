@@ -432,6 +432,7 @@ export const BACKGROUND_ASI: Record<string, StatName[]> = {
   Scribe: ["DEX", "INT", "WIS"],
   Soldier: ["STR", "DEX", "CON"],
   Wayfarer: ["DEX", "WIS", "CHA"],
+  Lycanthrope: ["STR", "DEX", "CON"],
 };
 
 export interface BackgroundFeat {
@@ -697,6 +698,10 @@ export const ORIGIN_FEAT_DETAILS: Record<string, BackgroundFeat> = {
     name: "Tavern Brawler",
     description:
       "Your unarmed strikes deal 1d4 + STR bludgeoning damage instead of the normal amount, and the damage die can be rerolled once if it comes up 1. You're proficient with improvised weapons. Once per turn, when you hit with an unarmed strike as part of the Attack action, you can also push the target 5 feet away.",
+  },
+  "Cursed Blood": {
+    name: "Cursed Blood",
+    description: "You begin play afflicted with lycanthropy. (Effects to be defined.)",
   },
   Tough: {
     name: "Tough",

@@ -508,6 +508,114 @@
               "appearance": "A half-formed figure of smoke, chain-light, and old school robes, its face a blank oval split by a screaming mouth. Silver ward-runes orbit its torso like a tightening cage."
             },
             "path": "creatures/fantasy/horror/undead/medium/bound-spirit"
+          },
+          "pale-revenant-noble": {
+            "statBlock": {
+              "id": "pale-revenant-noble",
+              "name": "Pale Revenant Noble",
+              "cr": 2,
+              "hp": 45,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 16,
+                "dex": 14,
+                "con": 14,
+                "int": 12,
+                "wis": 12,
+                "cha": 14
+              },
+              "attacks": [
+                {
+                  "name": "Withering Grasp",
+                  "bonus": 4,
+                  "damage": "2d6+2",
+                  "damageType": "Necrotic"
+                },
+                {
+                  "name": "Claw",
+                  "bonus": 4,
+                  "damage": "1d8+2",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A tall deathly-pale figure with a gaunt aristocratic face and pale amber eyes, dressed in the faded finery of a long-dead noble — a high-collared black coat and a tarnished signet ring. Its fingernails are dark and pointed, and it moves with unhurried, weightless grace.",
+              "damageResistances": [
+                "Necrotic"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ]
+            },
+            "path": "creatures/fantasy/horror/undead/medium/pale-revenant-noble"
+          },
+          "rusted-sentinel": {
+            "statBlock": {
+              "id": "rusted-sentinel",
+              "name": "Rusted Sentinel",
+              "cr": 0.25,
+              "hp": 17,
+              "ac": 14,
+              "speed": 20,
+              "stats": {
+                "str": 14,
+                "dex": 8,
+                "con": 14,
+                "int": 4,
+                "wis": 8,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Rusted Halberd",
+                  "bonus": 4,
+                  "damage": "1d8+2",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "an armoured figure in corroded plate over grey funerary wrappings, its helm visor dull and its breastplate green with verdigris, holding a rusted halberd at rest with cobwebs strung across its joints",
+              "damageImmunities": [
+                "Poison"
+              ]
+            },
+            "path": "creatures/fantasy/horror/undead/medium/rusted-sentinel"
+          },
+          "grave-sentinel": {
+            "statBlock": {
+              "id": "grave-sentinel",
+              "name": "Grave Sentinel",
+              "cr": 0.25,
+              "hp": 17,
+              "ac": 14,
+              "speed": 20,
+              "stats": {
+                "str": 14,
+                "dex": 8,
+                "con": 14,
+                "int": 4,
+                "wis": 8,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Rusted Halberd",
+                  "bonus": 4,
+                  "damage": "1d8+2",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "An armoured figure whose helm visor is nailed shut, its breastplate green with verdigris. It stands at rigid attention beside the central bier.",
+              "damageImmunities": [
+                "Poison"
+              ]
+            },
+            "path": "creatures/fantasy/horror/undead/medium/grave-sentinel"
           }
         },
         "Large": {
@@ -544,6 +652,74 @@
               "appearance": "a towering corpse in the rotted vestments of a sea-priest, its ribcage split open and filled with living barnacles, a crown of fused coral sunk into its skull, seawater pouring ceaselessly from its mouth"
             },
             "path": "creatures/fantasy/horror/undead/large/drowned-priest"
+          },
+          "undead-steed": {
+            "statBlock": {
+              "id": "undead-steed",
+              "name": "Undead Steed",
+              "cr": 0.5,
+              "hp": 24,
+              "ac": 10,
+              "speed": 60,
+              "stats": {
+                "str": 16,
+                "dex": 10,
+                "con": 15,
+                "int": 2,
+                "wis": 6,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Hooves",
+                  "bonus": 5,
+                  "damage": "2d4+3",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Large",
+              "appearance": "a gaunt, emaciated horse with its hide stretched drum-tight over a bony frame, eyes burning with a pale cold light, a rotted saddle and rusted bit still hanging from its body",
+              "damageImmunities": [
+                "Poison"
+              ]
+            },
+            "path": "creatures/fantasy/horror/undead/large/undead-steed"
+          }
+        },
+        "Small": {
+          "risen-child": {
+            "statBlock": {
+              "id": "risen-child",
+              "name": "Risen Child",
+              "cr": 0.25,
+              "hp": 14,
+              "ac": 8,
+              "speed": 20,
+              "stats": {
+                "str": 12,
+                "dex": 6,
+                "con": 14,
+                "int": 3,
+                "wis": 6,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Slam",
+                  "bonus": 3,
+                  "damage": "1d4+1",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Small",
+              "appearance": "A small withered figure in a plain white grave-shift, grey skin drawn tight over its frame, hair lank over a sunken face with filmed white eyes. Its bare feet are caked in dark earth and it stands unnaturally still.",
+              "damageImmunities": [
+                "Poison"
+              ]
+            },
+            "path": "creatures/fantasy/horror/undead/small/risen-child"
           }
         }
       },
@@ -614,6 +790,38 @@
             },
             "path": "creatures/fantasy/horror/monstrosity/large/tide-horror"
           }
+        },
+        "Small": {
+          "pit-gnawer": {
+            "statBlock": {
+              "id": "pit-gnawer",
+              "name": "Pit Gnawer",
+              "cr": 0.25,
+              "hp": 14,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 3,
+                "wis": 10,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Gnashing Bite",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Monstrosity",
+              "size": "Small",
+              "appearance": "a hairless, hunched creature with loose grey wrinkled skin and a jaw far too wide for its skull, crouched on elongated forelimbs with long gripping fingers and small black shining eyes"
+            },
+            "path": "creatures/fantasy/horror/monstrosity/small/pit-gnawer"
+          }
         }
       },
       "Humanoid": {
@@ -646,6 +854,36 @@
               "appearance": "a hunched cultist with webbed fingers and bulging eyes, gill slits fluttering at the jawline, wrapped in rags that drip black water"
             },
             "path": "creatures/fantasy/horror/humanoid/medium/drowned-cultist"
+          },
+          "commoner": {
+            "statBlock": {
+              "id": "commoner",
+              "name": "Commoner",
+              "cr": 0,
+              "hp": 4,
+              "ac": 10,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 10,
+                "con": 10,
+                "int": 10,
+                "wis": 10,
+                "cha": 10
+              },
+              "attacks": [
+                {
+                  "name": "Improvised Swing",
+                  "bonus": 2,
+                  "damage": "1d4",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "an ordinary villager in simple homespun clothes, pale and travel-worn, unarmed and clearly no warrior"
+            },
+            "path": "creatures/fantasy/horror/humanoid/medium/commoner"
           }
         },
         "Small": {
@@ -739,6 +977,36 @@
               "appearance": "a churning mass of dozens of common rats, brown and grey fur slick with filth, moving as one writhing tide of teeth and tails"
             },
             "path": "creatures/fantasy/horror/beast/medium/swarm-of-rats"
+          },
+          "grave-hound": {
+            "statBlock": {
+              "id": "grave-hound",
+              "name": "Grave Hound",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 13,
+              "speed": 40,
+              "stats": {
+                "str": 12,
+                "dex": 15,
+                "con": 12,
+                "int": 3,
+                "wis": 12,
+                "cha": 6
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 4,
+                  "damage": "2d4+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "a lean black hound with patchy fur, a grey muzzle and milky clouded eyes, wearing a tattered leather collar, lips pulled back from yellowed teeth in a silent snarl"
+            },
+            "path": "creatures/fantasy/horror/beast/medium/grave-hound"
           }
         }
       },

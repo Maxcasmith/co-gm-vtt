@@ -9,7 +9,7 @@ import TileDetailPanel from './TileDetailPanel.tsx';
 
 export default function SpeciesTab() {
   const c = useCharacter();
-  const { species, originFeats } = playable(useAppMeta().srdOnly);
+  const { species, originFeats, homebrewOriginFeats } = playable(useAppMeta().srdOnly);
   const subspecies = SPECIES_SUBSPECIES[c.species] ?? [];
   const ancestries = c.species === 'Dragonborn' ? Object.entries(DRACONIC_ANCESTRIES[c.subspecies] ?? {}) : [];
 
@@ -66,6 +66,9 @@ export default function SpeciesTab() {
           <select className="modal-select" value={c.speciesOriginFeat} onChange={e => { c.set('speciesOriginFeat', e.target.value); c.set('learnedSpells', pruneSpells({ ...c, speciesOriginFeat: e.target.value })); pruneSpeciesSkills(c.species, e.target.value); }}>
             <option value="">Select origin feat…</option>
             {originFeats.map(f => <option key={f} value={f}>{f}</option>)}
+            <optgroup label="Homebrew">
+              {homebrewOriginFeats.map(f => <option key={f} value={f}>{f}</option>)}
+            </optgroup>
           </select>
           {c.speciesOriginFeat && ORIGIN_FEAT_DETAILS[c.speciesOriginFeat] && (
             <p className="origin-feat-desc">{ORIGIN_FEAT_DETAILS[c.speciesOriginFeat]!.description}</p>

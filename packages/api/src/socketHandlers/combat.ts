@@ -1242,6 +1242,17 @@ export interface SpellCastPayload {
   ritual?: boolean;
 }
 
+/**
+ * The client names a player's token by name (Canvas keys positions that way), so a click on an ally or on yourself
+ * arrives as "Viper", not the character id. Hooks, conditions and the sheet all key on the id: a hook registered
+ * under the name never matched an attack on its owner (Mage Armor did nothing). Every id is rewritten to the real one here.
+ */
+async function canonicalTargetIds(cid: string, casterId: string, ids: string[]): Promise<string[]> {
+  const encounter = fightOf(cid, casterId);
+  const chars = ids.some(id => !encounter?.findParticipant(id)) ? await listCharacters(cid) : [];
+  return ids.map(id => encounter?.findParticipant(id)?.id ?? chars.find(c => c.id === id || c.name === id)?.id ?? id);
+}
+
 export async function resolvePlayerSpellAttack(
   campaignId: string,
   { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType }: {
@@ -1251,6 +1262,7 @@ export async function resolvePlayerSpellAttack(
       const cid = campaignId;
       const encounter = fightOf(cid, casterId);
       if (!encounter || !targetIds.length) return;
+      targetIds = await canonicalTargetIds(cid, casterId, targetIds);
       if (spell.combat?.reactionTrigger) return; // reaction spells are cast from the reaction offer only
 
       const char = await getCharacter(cid, casterId);
@@ -1568,6 +1580,7 @@ export async function resolvePlayerSpellCast(
 ): Promise<void> {
       const cid = campaignId;
       const familiar = sanitizeFamiliar(chosenFamiliar);
+      targetIds = await canonicalTargetIds(cid, casterId, targetIds);
 
       // A Ritual is out of a fight only: in one the same spell is cast normally, with a slot. It also needs an effect that works out here.
       if (ritual) {

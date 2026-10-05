@@ -42,5 +42,17 @@
   "fleshOutMissive": {
     "chars": 6243,
     "secs": 54
+  },
+  "dungeonPremise": {
+    "chars": 1068,
+    "secs": 10
+  },
+  "dungeonScenarioSynopsis": {
+    "chars": 1933,
+    "secs": 14
+  },
+  "dungeonGeneration": {
+    "chars": 33127,
+    "secs": 201
   }
 }

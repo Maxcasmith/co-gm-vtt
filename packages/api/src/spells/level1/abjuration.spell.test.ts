@@ -151,9 +151,35 @@ describe('Level 1 abjuration', () => {
     const before = await acNow();
     await cast('Mage Armor', [idOf('Aria')]);
     assert.strictEqual(await acNow(), 13, `base 13 + Dex 0 (was ${before})`);
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, stats: { ...c.stats, dex: 22 } }));
+    assert.strictEqual(await acNow(), 19, 'base 13 + Dex 6');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, stats: { ...c.stats, dex: 10 } }));
     await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: [...(c.inventory ?? []), { ...new LeatherArmour(), id: 'leather' }], equipment: { ...c.equipment, body: 'leather' } }));
     assert.strictEqual(await acNow(), 11, 'in leather armour (11 + Dex 0) the spell adds nothing');
     await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, equipment: { mainHand: 'longsword' }, inventory: (c.inventory ?? []).filter(i => i.id !== 'leather'), currentHp: 40 }));
+    await resetSlots(); f.teardown();
+  });
+
+
+  check('Mage Armor: cast outside a fight with Dex 22 it is still 19 AC once a fight starts', async () => {
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, stats: { ...c.stats, dex: 22 } }));
+    aria.emit('combat:spell:cast', { casterId: idOf('Aria'), casterName: 'Aria', spell: spellOf('Mage Armor'), slotLevel: 1, targetIds: [] });
+    await sleep(1200);
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 0, damage: '1d1' }));
+    assert.strictEqual((swings.at(-1) as { ac: number }).ac, 19);
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, stats: { ...c.stats, dex: 10 } }));
+    await resetSlots(); f.teardown();
+  });
+
+
+  check('Mage Armor: the client targets a player by token NAME, and it must still land on the character (Dex 22 is 19, not 16)', async () => {
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, stats: { ...c.stats, dex: 22 } }));
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    await cast('Mage Armor', ['Aria']);
+    await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 0, damage: '1d1' }));
+    assert.strictEqual((swings.at(-1) as { ac: number }).ac, 19);
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, stats: { ...c.stats, dex: 10 } }));
     await resetSlots(); f.teardown();
   });
 

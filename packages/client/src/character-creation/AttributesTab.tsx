@@ -42,7 +42,7 @@ interface Props {
 
 export default function AttributesTab({ attributeMethods, uncapped = false }: Props) {
   const c = useCharacter();
-  const { backgrounds } = playable(useAppMeta().srdOnly);
+  const { backgrounds, homebrewBackgrounds } = playable(useAppMeta().srdOnly);
   const drag = useRef<DragSrc | null>(null);
   const [dragOverStat, setDragOverStat] = useState<number | null>(null);
   const [dragOverPool, setDragOverPool] = useState(false);
@@ -259,6 +259,9 @@ export default function AttributesTab({ attributeMethods, uncapped = false }: Pr
           }}>
             <option value="">Select background…</option>
             {backgrounds.map(b => <option key={b} value={b}>{b}</option>)}
+            <optgroup label="Homebrew">
+              {homebrewBackgrounds.map(b => <option key={b} value={b}>{b}</option>)}
+            </optgroup>
           </select>
         </label>
 

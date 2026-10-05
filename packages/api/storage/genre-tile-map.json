@@ -87,7 +87,8 @@
           "description": "dark stone slabs slick with damp, water beading in the grout lines, patches of pale lichen in the corners"
         },
         "marble": {
-          "path": "tilesets/sunken-temple-3a03ccc96f/marble"
+          "path": "tilesets/sunken-temple-3a03ccc96f/marble",
+          "description": "cold black-veined white marble slabs, polished to a dull sheen, hairline cracks webbing across the worn traffic paths"
         }
       },
       "tile": {

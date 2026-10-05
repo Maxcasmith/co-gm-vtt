@@ -412,6 +412,7 @@ export const BACKGROUND_FEAT: Record<string, string> = {
   Scribe:      'Skilled',
   Soldier:     'Savage Attacker',
   Wayfarer:    'Lucky',
+  Lycanthrope: 'Cursed Blood',
 };
 
 /**

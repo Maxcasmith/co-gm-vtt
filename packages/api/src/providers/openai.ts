@@ -186,14 +186,18 @@ async function readImageResponse(res: Response): Promise<Buffer> {
   throw new Error('No image data in response');
 }
 
-// background:'transparent' requires output_format to be explicitly 'png' or 'webp', and gpt-image-2
-// rejects it outright ("Transparent background is not supported for this model") — nothing passes it now.
+// background:'transparent' requires output_format 'png' or 'webp' (jpeg has no alpha → 400).
+// gpt-image-2 rejects it ("Transparent background is not supported for this model"); the 2.5 family
+// (flare/sunburst, both probed OK at 2048x2048 with real alpha) accepts it. The prompt must not
+// describe a backdrop or it overrides the flag.
+const TRANSPARENT_IMAGE_MODEL = 'gpt-image-2.5-flare';
 export async function generateTilesetAtlas(prompt: string, apiKey: string, size: string, background?: 'transparent'): Promise<Buffer> {
-  return metered('openai', `${IMAGE_MODEL} ${size}`, 'image', async () => {
+  const model = background ? TRANSPARENT_IMAGE_MODEL : IMAGE_MODEL;
+  return metered('openai', `${model} ${size}`, 'image', async () => {
     const res = await fetch(`${API_BASE}/images/generations`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model: IMAGE_MODEL, prompt, n: 1, size, ...(background ? { background, output_format: 'png' } : {}) }),
+      body: JSON.stringify({ model, prompt, n: 1, size, ...(background ? { background, output_format: 'png' } : {}) }),
     });
     return readImageResponse(res);
   }, () => 0);

@@ -39,6 +39,10 @@ export const BACKGROUNDS = [
   "Wayfarer",
 ];
 
+/** Homebrew content owned by this service — not SRD, but never hidden by srdOnly. Listed apart from the 2024 PHB lists so pickers can group it under "Homebrew". */
+export const HOMEBREW_BACKGROUNDS = ["Lycanthrope"];
+export const HOMEBREW_ORIGIN_FEATS = ["Cursed Blood"];
+
 export const CLASSES = [
   "Artificer",
   "Barbarian",
@@ -63,12 +67,14 @@ const NON_SRD_SPECIES = ["Aasimar"];
 const SRD_BACKGROUNDS = ["Acolyte", "Criminal", "Sage", "Soldier"];
 const SRD_ORIGIN_FEATS = ["Alert", "Magic Initiate (Cleric)", "Magic Initiate (Druid)", "Magic Initiate (Wizard)", "Savage Attacker", "Skilled"];
 export function playable(srdOnly: boolean) {
-  if (!srdOnly) return { classes: CLASSES, species: SPECIES, backgrounds: BACKGROUNDS, originFeats: ORIGIN_FEATS, fightingStyles: FIGHTING_STYLES, feats: FEATS };
+  if (!srdOnly) return { classes: CLASSES, species: SPECIES, backgrounds: BACKGROUNDS, originFeats: ORIGIN_FEATS, homebrewBackgrounds: HOMEBREW_BACKGROUNDS, homebrewOriginFeats: HOMEBREW_ORIGIN_FEATS, fightingStyles: FIGHTING_STYLES, feats: FEATS };
   return {
     classes: CLASSES.filter(c => !NON_SRD_CLASSES.includes(c)),
     species: SPECIES.filter(s => !NON_SRD_SPECIES.includes(s)),
     backgrounds: BACKGROUNDS.filter(b => SRD_BACKGROUNDS.includes(b)),
     originFeats: ORIGIN_FEATS.filter(f => SRD_ORIGIN_FEATS.includes(f)),
+    homebrewBackgrounds: HOMEBREW_BACKGROUNDS,
+    homebrewOriginFeats: HOMEBREW_ORIGIN_FEATS,
     fightingStyles: FIGHTING_STYLES.filter(f => f.srd),
     feats: FEATS.filter(f => f.srd),
   };
