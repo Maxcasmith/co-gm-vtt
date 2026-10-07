@@ -40,8 +40,9 @@ export const BACKGROUNDS = [
 ];
 
 /** Homebrew content owned by this service — not SRD, but never hidden by srdOnly. Listed apart from the 2024 PHB lists so pickers can group it under "Homebrew". */
-export const HOMEBREW_BACKGROUNDS = ["Lycanthrope"];
-export const HOMEBREW_ORIGIN_FEATS = ["Cursed Blood"];
+export const HOMEBREW_BACKGROUNDS = ["Lycanthrope", "Witch Hunter"];
+export const HOMEBREW_ORIGIN_FEATS = ["Cursed Blood", "Spellbreaker"];
+export const HOMEBREW_CLASSES = ["Witch"];
 
 export const CLASSES = [
   "Artificer",
@@ -65,18 +66,35 @@ export const CLASSES = [
 const NON_SRD_CLASSES = ["Artificer"];
 const NON_SRD_SPECIES = ["Aasimar"];
 const SRD_BACKGROUNDS = ["Acolyte", "Criminal", "Sage", "Soldier"];
-const SRD_ORIGIN_FEATS = ["Alert", "Magic Initiate (Cleric)", "Magic Initiate (Druid)", "Magic Initiate (Wizard)", "Savage Attacker", "Skilled"];
+const SRD_ORIGIN_FEATS = [
+  "Alert",
+  "Magic Initiate (Cleric)",
+  "Magic Initiate (Druid)",
+  "Magic Initiate (Wizard)",
+  "Savage Attacker",
+  "Skilled",
+];
 export function playable(srdOnly: boolean) {
-  if (!srdOnly) return { classes: CLASSES, species: SPECIES, backgrounds: BACKGROUNDS, originFeats: ORIGIN_FEATS, homebrewBackgrounds: HOMEBREW_BACKGROUNDS, homebrewOriginFeats: HOMEBREW_ORIGIN_FEATS, fightingStyles: FIGHTING_STYLES, feats: FEATS };
+  if (!srdOnly)
+    return {
+      classes: CLASSES,
+      species: SPECIES,
+      backgrounds: BACKGROUNDS,
+      originFeats: ORIGIN_FEATS,
+      homebrewBackgrounds: HOMEBREW_BACKGROUNDS,
+      homebrewOriginFeats: HOMEBREW_ORIGIN_FEATS,
+      fightingStyles: FIGHTING_STYLES,
+      feats: FEATS,
+    };
   return {
-    classes: CLASSES.filter(c => !NON_SRD_CLASSES.includes(c)),
-    species: SPECIES.filter(s => !NON_SRD_SPECIES.includes(s)),
-    backgrounds: BACKGROUNDS.filter(b => SRD_BACKGROUNDS.includes(b)),
-    originFeats: ORIGIN_FEATS.filter(f => SRD_ORIGIN_FEATS.includes(f)),
+    classes: CLASSES.filter((c) => !NON_SRD_CLASSES.includes(c)),
+    species: SPECIES.filter((s) => !NON_SRD_SPECIES.includes(s)),
+    backgrounds: BACKGROUNDS.filter((b) => SRD_BACKGROUNDS.includes(b)),
+    originFeats: ORIGIN_FEATS.filter((f) => SRD_ORIGIN_FEATS.includes(f)),
     homebrewBackgrounds: HOMEBREW_BACKGROUNDS,
     homebrewOriginFeats: HOMEBREW_ORIGIN_FEATS,
-    fightingStyles: FIGHTING_STYLES.filter(f => f.srd),
-    feats: FEATS.filter(f => f.srd),
+    fightingStyles: FIGHTING_STYLES.filter((f) => f.srd),
+    feats: FEATS.filter((f) => f.srd),
   };
 }
 
@@ -174,10 +192,29 @@ export const FIGHTING_STYLES: FightingStyle[] = [
     description:
       "When you engage in Two-Weapon Fighting, you can add your ability modifier to the damage of the second attack.",
   },
-  { name: "Blind Fighting", srd: false, description: "You have Blindsight with a range of 10 feet." },
-  { name: "Interception", srd: false, description: "When a creature you can see hits another creature within 5 feet of you, you can take a Reaction to reduce the damage by 1d10 + your Proficiency Bonus. You must be holding a Shield or a Simple or Martial weapon." },
-  { name: "Thrown Weapon Fighting", srd: false, description: "When you hit with a ranged attack using a weapon that has the Thrown property, you gain a +2 bonus to the damage roll, and you can draw the weapon as part of the attack." },
-  { name: "Unarmed Fighting", srd: false, description: "Your Unarmed Strikes deal 1d6 + Strength modifier Bludgeoning damage (1d8 if you have no weapon or Shield in hand), and at the start of each of your turns you can deal 1d4 Bludgeoning damage to one creature Grappled by you." },
+  {
+    name: "Blind Fighting",
+    srd: false,
+    description: "You have Blindsight with a range of 10 feet.",
+  },
+  {
+    name: "Interception",
+    srd: false,
+    description:
+      "When a creature you can see hits another creature within 5 feet of you, you can take a Reaction to reduce the damage by 1d10 + your Proficiency Bonus. You must be holding a Shield or a Simple or Martial weapon.",
+  },
+  {
+    name: "Thrown Weapon Fighting",
+    srd: false,
+    description:
+      "When you hit with a ranged attack using a weapon that has the Thrown property, you gain a +2 bonus to the damage roll, and you can draw the weapon as part of the attack.",
+  },
+  {
+    name: "Unarmed Fighting",
+    srd: false,
+    description:
+      "Your Unarmed Strikes deal 1d6 + Strength modifier Bludgeoning damage (1d8 if you have no weapon or Shield in hand), and at the start of each of your turns you can deal 1d4 Bludgeoning damage to one creature Grappled by you.",
+  },
 ];
 
 // ── Eldritch Invocations (Warlock level 1 choice, choose 1) ──────────────────
@@ -196,16 +233,28 @@ export interface Invocation {
 }
 
 /** "Level 5+ Warlock, Pact of the Blade" — the prerequisite as the PHB prints it. */
-export function invocationPrerequisiteText(inv: Invocation): string | undefined {
+export function invocationPrerequisiteText(
+  inv: Invocation,
+): string | undefined {
   const p = inv.prerequisite;
   if (!p) return undefined;
-  return [p.level && `Level ${p.level}+ Warlock`, p.invocation, p.note].filter(Boolean).join(", ");
+  return [p.level && `Level ${p.level}+ Warlock`, p.invocation, p.note]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** Whether a Warlock of `level` with `invocations` meets inv's prerequisite. A `note` (e.g. "a damaging Warlock cantrip") isn't checked — it only ever rides alongside a level gate. */
-export function invocationPrerequisiteMet(inv: Invocation, level: number, invocations: readonly string[]): boolean {
+export function invocationPrerequisiteMet(
+  inv: Invocation,
+  level: number,
+  invocations: readonly string[],
+): boolean {
   const p = inv.prerequisite;
-  return !p || ((p.level ?? 0) <= level && (!p.invocation || invocations.includes(p.invocation)));
+  return (
+    !p ||
+    ((p.level ?? 0) <= level &&
+      (!p.invocation || invocations.includes(p.invocation)))
+  );
 }
 
 export const ELDRITCH_INVOCATIONS: Invocation[] = [
@@ -235,52 +284,141 @@ export const ELDRITCH_INVOCATIONS: Invocation[] = [
       "A Book of Shadows appears in your hand at the end of a Short or Long Rest. Choose three cantrips and two level 1 spells with the Ritual tag from any class's spell list — while the book is on your person, you have them prepared as Warlock spells. You can also use the book as a Spellcasting Focus.",
   },
   // ── Gated behind Warlock level 2+ or another invocation — shown at creation, but disabled ──
-  { name: "Agonizing Blast", prerequisite: { level: 2, note: "a Warlock cantrip that deals damage" },
-    description: "Choose one of your known Warlock cantrips that deals damage. You can add your Charisma modifier to that spell's damage rolls. You can gain this invocation more than once, choosing a different eligible cantrip each time." },
-  { name: "Devil's Sight", prerequisite: { level: 2 },
-    description: "You can see normally in Dim Light and Darkness — both magical and nonmagical — within 120 feet of yourself." },
-  { name: "Eldritch Spear", prerequisite: { level: 2, note: "a Warlock cantrip that deals damage" },
-    description: "Choose one of your known Warlock cantrips that deals damage and has a range of 10+ feet. When you cast that spell, its range increases by a number of feet equal to 30 times your Warlock level. You can gain this invocation more than once, choosing a different eligible cantrip each time." },
-  { name: "Fiendish Vigor", prerequisite: { level: 2 },
-    description: "You can cast False Life on yourself without expending a spell slot. When you cast it with this feature, you don't roll the die for the Temporary Hit Points; you automatically get the highest number on the die." },
-  { name: "Lessons of the First Ones", prerequisite: { level: 2 },
-    description: "You have received knowledge from an elder entity of the multiverse, allowing you to gain one Origin feat of your choice. You can gain this invocation more than once, choosing a different Origin feat each time." },
-  { name: "Mask of Many Faces", prerequisite: { level: 2 },
-    description: "You can cast Disguise Self without expending a spell slot." },
-  { name: "Misty Visions", prerequisite: { level: 2 },
-    description: "You can cast Silent Image without expending a spell slot." },
-  { name: "Otherworldly Leap", prerequisite: { level: 2 },
-    description: "You can cast Jump on yourself without expending a spell slot." },
-  { name: "Repelling Blast", prerequisite: { level: 2, note: "a Warlock cantrip that deals damage via an attack roll" },
-    description: "Choose one of your known Warlock cantrips that requires an attack roll. When you hit a Large or smaller creature with that cantrip, you can push the creature up to 10 feet straight away from you. You can gain this invocation more than once, choosing a different eligible cantrip each time." },
-  { name: "Ascendant Step", prerequisite: { level: 5 },
-    description: "You can cast Levitate on yourself without expending a spell slot." },
-  { name: "Eldritch Smite", prerequisite: { level: 5, invocation: "Pact of the Blade" },
-    description: "Once per turn when you hit a creature with your pact weapon, you can expend a Pact Magic spell slot to deal an extra 1d8 Force damage to the target, plus another 1d8 per level of the spell slot, and you can give the target the Prone condition if it is Huge or smaller." },
-  { name: "Gaze of Two Minds", prerequisite: { level: 5 },
-    description: "You can use a Bonus Action to touch a willing creature and perceive through its senses until the end of your next turn. As long as the creature is on the same plane of existence as you, you can take a Bonus Action on subsequent turns to maintain this connection. While perceiving through the other creature's senses, you benefit from any special senses it has, and you can cast spells as if you were in your space or the other creature's space if the two of you are within 60 feet of each other." },
-  { name: "Gift of the Depths", prerequisite: { level: 5 },
-    description: "You can breathe underwater, and you gain a Swim Speed equal to your Speed. You can also cast Water Breathing once without expending a spell slot. You regain the ability to cast it in this way again when you finish a Long Rest." },
-  { name: "Investment of the Chain Master", prerequisite: { level: 5, invocation: "Pact of the Chain" },
-    description: "Your familiar gains a Fly or Swim Speed of 40 feet, you can take a Bonus Action to command it to take the Attack action, its attacks can deal Necrotic or Radiant damage, it uses your spell save DC, and you can take a Reaction to grant it Resistance when it takes damage." },
-  { name: "Master of Myriad Forms", prerequisite: { level: 5 },
-    description: "You can cast Alter Self without expending a spell slot." },
-  { name: "One with Shadows", prerequisite: { level: 5 },
-    description: "While you're in an area of Dim Light or Darkness, you can cast Invisibility on yourself without expending a spell slot." },
-  { name: "Thirsting Blade", prerequisite: { level: 5, invocation: "Pact of the Blade" },
-    description: "You gain the Extra Attack feature for your pact weapon only. With that feature, you can attack twice with the weapon instead of once when you take the Attack action on your turn." },
-  { name: "Whispers of the Grave", prerequisite: { level: 7 },
-    description: "You can cast Speak with Dead without expending a spell slot." },
-  { name: "Gift of the Protectors", prerequisite: { level: 9, invocation: "Pact of the Tome" },
-    description: "A new page appears in your Book of Shadows. With your permission, a creature can take an action to write its name on it (up to your Charisma modifier). When any creature whose name is on the page is reduced to 0 Hit Points but not killed outright, it magically drops to 1 Hit Point instead. Once triggered, it can't be used again until you finish a Long Rest." },
-  { name: "Lifedrinker", prerequisite: { level: 9, invocation: "Pact of the Blade" },
-    description: "Once per turn when you hit a creature with your pact weapon, you can deal an extra 1d6 Necrotic, Psychic, or Radiant damage (your choice) to the creature, and you can expend one of your Hit Point Dice to roll it and regain Hit Points equal to the roll plus your Constitution modifier." },
-  { name: "Visions of Distant Realms", prerequisite: { level: 9 },
-    description: "You can cast Arcane Eye without expending a spell slot." },
-  { name: "Devouring Blade", prerequisite: { level: 12, invocation: "Thirsting Blade" },
-    description: "The Extra Attack of your Thirsting Blade invocation confers two extra attacks rather than one." },
-  { name: "Witch Sight", prerequisite: { level: 15 },
-    description: "You have Truesight with a range of 30 feet." },
+  {
+    name: "Agonizing Blast",
+    prerequisite: { level: 2, note: "a Warlock cantrip that deals damage" },
+    description:
+      "Choose one of your known Warlock cantrips that deals damage. You can add your Charisma modifier to that spell's damage rolls. You can gain this invocation more than once, choosing a different eligible cantrip each time.",
+  },
+  {
+    name: "Devil's Sight",
+    prerequisite: { level: 2 },
+    description:
+      "You can see normally in Dim Light and Darkness — both magical and nonmagical — within 120 feet of yourself.",
+  },
+  {
+    name: "Eldritch Spear",
+    prerequisite: { level: 2, note: "a Warlock cantrip that deals damage" },
+    description:
+      "Choose one of your known Warlock cantrips that deals damage and has a range of 10+ feet. When you cast that spell, its range increases by a number of feet equal to 30 times your Warlock level. You can gain this invocation more than once, choosing a different eligible cantrip each time.",
+  },
+  {
+    name: "Fiendish Vigor",
+    prerequisite: { level: 2 },
+    description:
+      "You can cast False Life on yourself without expending a spell slot. When you cast it with this feature, you don't roll the die for the Temporary Hit Points; you automatically get the highest number on the die.",
+  },
+  {
+    name: "Lessons of the First Ones",
+    prerequisite: { level: 2 },
+    description:
+      "You have received knowledge from an elder entity of the multiverse, allowing you to gain one Origin feat of your choice. You can gain this invocation more than once, choosing a different Origin feat each time.",
+  },
+  {
+    name: "Mask of Many Faces",
+    prerequisite: { level: 2 },
+    description: "You can cast Disguise Self without expending a spell slot.",
+  },
+  {
+    name: "Misty Visions",
+    prerequisite: { level: 2 },
+    description: "You can cast Silent Image without expending a spell slot.",
+  },
+  {
+    name: "Otherworldly Leap",
+    prerequisite: { level: 2 },
+    description:
+      "You can cast Jump on yourself without expending a spell slot.",
+  },
+  {
+    name: "Repelling Blast",
+    prerequisite: {
+      level: 2,
+      note: "a Warlock cantrip that deals damage via an attack roll",
+    },
+    description:
+      "Choose one of your known Warlock cantrips that requires an attack roll. When you hit a Large or smaller creature with that cantrip, you can push the creature up to 10 feet straight away from you. You can gain this invocation more than once, choosing a different eligible cantrip each time.",
+  },
+  {
+    name: "Ascendant Step",
+    prerequisite: { level: 5 },
+    description:
+      "You can cast Levitate on yourself without expending a spell slot.",
+  },
+  {
+    name: "Eldritch Smite",
+    prerequisite: { level: 5, invocation: "Pact of the Blade" },
+    description:
+      "Once per turn when you hit a creature with your pact weapon, you can expend a Pact Magic spell slot to deal an extra 1d8 Force damage to the target, plus another 1d8 per level of the spell slot, and you can give the target the Prone condition if it is Huge or smaller.",
+  },
+  {
+    name: "Gaze of Two Minds",
+    prerequisite: { level: 5 },
+    description:
+      "You can use a Bonus Action to touch a willing creature and perceive through its senses until the end of your next turn. As long as the creature is on the same plane of existence as you, you can take a Bonus Action on subsequent turns to maintain this connection. While perceiving through the other creature's senses, you benefit from any special senses it has, and you can cast spells as if you were in your space or the other creature's space if the two of you are within 60 feet of each other.",
+  },
+  {
+    name: "Gift of the Depths",
+    prerequisite: { level: 5 },
+    description:
+      "You can breathe underwater, and you gain a Swim Speed equal to your Speed. You can also cast Water Breathing once without expending a spell slot. You regain the ability to cast it in this way again when you finish a Long Rest.",
+  },
+  {
+    name: "Investment of the Chain Master",
+    prerequisite: { level: 5, invocation: "Pact of the Chain" },
+    description:
+      "Your familiar gains a Fly or Swim Speed of 40 feet, you can take a Bonus Action to command it to take the Attack action, its attacks can deal Necrotic or Radiant damage, it uses your spell save DC, and you can take a Reaction to grant it Resistance when it takes damage.",
+  },
+  {
+    name: "Master of Myriad Forms",
+    prerequisite: { level: 5 },
+    description: "You can cast Alter Self without expending a spell slot.",
+  },
+  {
+    name: "One with Shadows",
+    prerequisite: { level: 5 },
+    description:
+      "While you're in an area of Dim Light or Darkness, you can cast Invisibility on yourself without expending a spell slot.",
+  },
+  {
+    name: "Thirsting Blade",
+    prerequisite: { level: 5, invocation: "Pact of the Blade" },
+    description:
+      "You gain the Extra Attack feature for your pact weapon only. With that feature, you can attack twice with the weapon instead of once when you take the Attack action on your turn.",
+  },
+  {
+    name: "Whispers of the Grave",
+    prerequisite: { level: 7 },
+    description: "You can cast Speak with Dead without expending a spell slot.",
+  },
+  {
+    name: "Gift of the Protectors",
+    prerequisite: { level: 9, invocation: "Pact of the Tome" },
+    description:
+      "A new page appears in your Book of Shadows. With your permission, a creature can take an action to write its name on it (up to your Charisma modifier). When any creature whose name is on the page is reduced to 0 Hit Points but not killed outright, it magically drops to 1 Hit Point instead. Once triggered, it can't be used again until you finish a Long Rest.",
+  },
+  {
+    name: "Lifedrinker",
+    prerequisite: { level: 9, invocation: "Pact of the Blade" },
+    description:
+      "Once per turn when you hit a creature with your pact weapon, you can deal an extra 1d6 Necrotic, Psychic, or Radiant damage (your choice) to the creature, and you can expend one of your Hit Point Dice to roll it and regain Hit Points equal to the roll plus your Constitution modifier.",
+  },
+  {
+    name: "Visions of Distant Realms",
+    prerequisite: { level: 9 },
+    description: "You can cast Arcane Eye without expending a spell slot.",
+  },
+  {
+    name: "Devouring Blade",
+    prerequisite: { level: 12, invocation: "Thirsting Blade" },
+    description:
+      "The Extra Attack of your Thirsting Blade invocation confers two extra attacks rather than one.",
+  },
+  {
+    name: "Witch Sight",
+    prerequisite: { level: 15 },
+    description: "You have Truesight with a range of 30 feet.",
+  },
 ];
 
 // Pact of the Tome's Book of Shadows: any class's cantrips + level 1 Ritual spells, learned under
@@ -291,7 +429,11 @@ export const XP_THRESHOLDS = [
   120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000,
 ];
 
-export const PACT_OF_THE_TOME = { label: "Pact of the Tome", cantrips: 3, spells: 2 } as const;
+export const PACT_OF_THE_TOME = {
+  label: "Pact of the Tome",
+  cantrips: 3,
+  spells: 2,
+} as const;
 
 // Skill proficiencies a class lets you pick at creation — empty skills array = any skill allowed.
 export const CLASS_SKILLS: Record<string, { skills: string[]; count: number }> =
@@ -436,7 +578,6 @@ export const CLASS_SKILLS: Record<string, { skills: string[]; count: number }> =
     ],
   },
 };
-
 
 // ── Divine Order / Primal Order (Cleric / Druid level 1 choice) ──────────────
 // Only the mechanically-wired half of each description is asserted here (weapon/armor

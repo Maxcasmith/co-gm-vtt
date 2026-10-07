@@ -10,7 +10,14 @@ export const POINT_BUY_BUDGET = 27;
 export const POINT_BUY_MIN = 8;
 export const POINT_BUY_MAX = 15;
 export const POINT_BUY_COSTS: Record<number, number> = {
-  8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9,
+  8: 0,
+  9: 1,
+  10: 2,
+  11: 3,
+  12: 4,
+  13: 5,
+  14: 7,
+  15: 9,
 };
 
 // ── Species ───────────────────────────────────────────────────────────────────
@@ -220,7 +227,8 @@ export const SPECIES_FEATURES: Record<string, SpeciesFeature[]> = {
     },
     {
       name: "Keen Senses",
-      description: "You have proficiency in the Insight, Perception, or Survival skill (your choice).",
+      description:
+        "You have proficiency in the Insight, Perception, or Survival skill (your choice).",
     },
     {
       name: "Trance",
@@ -397,16 +405,35 @@ export const SPECIES_FEATURES: Record<string, SpeciesFeature[]> = {
  * replace them (High Elf), otherwise the defaults are the only eligible picks. Tiefling's
  * Otherworldly Presence (Thaumaturgy) is folded into each legacy.
  */
-export const SPECIES_SPELL_GRANTS: Record<string, { label: string; cantrips: string[]; forClass?: string }> = {
-  Aasimar:        { label: "Aasimar", cantrips: ["Light"] },
-  "High Elf":     { label: "High Elf (Wizard)", cantrips: ["Prestidigitation"], forClass: "Wizard" },
-  Drow:           { label: "Drow", cantrips: ["Dancing Lights"] },
-  "Wood Elf":     { label: "Wood Elf", cantrips: ["Druidcraft"] },
+export const SPECIES_SPELL_GRANTS: Record<
+  string,
+  { label: string; cantrips: string[]; forClass?: string }
+> = {
+  Aasimar: { label: "Aasimar", cantrips: ["Light"] },
+  "High Elf": {
+    label: "High Elf (Wizard)",
+    cantrips: ["Prestidigitation"],
+    forClass: "Wizard",
+  },
+  Drow: { label: "Drow", cantrips: ["Dancing Lights"] },
+  "Wood Elf": { label: "Wood Elf", cantrips: ["Druidcraft"] },
   "Forest Gnome": { label: "Forest Gnome", cantrips: ["Minor Illusion"] },
-  "Rock Gnome":   { label: "Rock Gnome", cantrips: ["Mending", "Prestidigitation"] },
-  Abyssal:        { label: "Abyssal Tiefling", cantrips: ["Poison Spray", "Thaumaturgy"] },
-  Chthonic:       { label: "Chthonic Tiefling", cantrips: ["Chill Touch", "Thaumaturgy"] },
-  Infernal:       { label: "Infernal Tiefling", cantrips: ["Fire Bolt", "Thaumaturgy"] },
+  "Rock Gnome": {
+    label: "Rock Gnome",
+    cantrips: ["Mending", "Prestidigitation"],
+  },
+  Abyssal: {
+    label: "Abyssal Tiefling",
+    cantrips: ["Poison Spray", "Thaumaturgy"],
+  },
+  Chthonic: {
+    label: "Chthonic Tiefling",
+    cantrips: ["Chill Touch", "Thaumaturgy"],
+  },
+  Infernal: {
+    label: "Infernal Tiefling",
+    cantrips: ["Fire Bolt", "Thaumaturgy"],
+  },
 };
 
 export function speciesSpellGrant(species: string, subspecies: string) {
@@ -433,6 +460,7 @@ export const BACKGROUND_ASI: Record<string, StatName[]> = {
   Soldier: ["STR", "DEX", "CON"],
   Wayfarer: ["DEX", "WIS", "CHA"],
   Lycanthrope: ["STR", "DEX", "CON"],
+  "Witch Hunter": ["DEX", "INT", "WIS"],
 };
 
 export interface BackgroundFeat {
@@ -640,7 +668,6 @@ export const BACKGROUND_SKILLS: Record<string, string[]> = {
   Wayfarer: ["Insight", "Stealth"],
 };
 
-
 // ── Origin Feats (Human Versatile + chooseable) ───────────────────────────────
 
 export const ORIGIN_FEAT_DETAILS: Record<string, BackgroundFeat> = {
@@ -694,6 +721,11 @@ export const ORIGIN_FEAT_DETAILS: Record<string, BackgroundFeat> = {
     description:
       "You gain proficiency in any combination of three skills or tools of your choice.",
   },
+  Spellbreaker: {
+    name: "Spellbreaker",
+    description:
+      "You gain a +1 bonus to saving throws against spell attacks and effects. (This also applies to rerolls)",
+  },
   "Tavern Brawler": {
     name: "Tavern Brawler",
     description:
@@ -701,7 +733,8 @@ export const ORIGIN_FEAT_DETAILS: Record<string, BackgroundFeat> = {
   },
   "Cursed Blood": {
     name: "Cursed Blood",
-    description: "You begin play afflicted with lycanthropy. (Effects to be defined.)",
+    description:
+      "You begin play afflicted with lycanthropy. (Effects to be defined.)",
   },
   Tough: {
     name: "Tough",
@@ -721,11 +754,14 @@ export interface SpellAllowance {
   spellLevels: number[];
 }
 
-export const CLASS_SPELL_ALLOWANCE: Record<string, SpellAllowance> = Object.fromEntries(
-  Object.keys(CLASS_PROGRESSION).filter(isSpellcaster).map(cls => {
-    const { cantrips, spells } = spellPicks(cls, 0, 1);
-    return [cls, { cantrips, spells, spellLevels: [1] }];
-  }),
-);
+export const CLASS_SPELL_ALLOWANCE: Record<string, SpellAllowance> =
+  Object.fromEntries(
+    Object.keys(CLASS_PROGRESSION)
+      .filter(isSpellcaster)
+      .map((cls) => {
+        const { cantrips, spells } = spellPicks(cls, 0, 1);
+        return [cls, { cantrips, spells, spellLevels: [1] }];
+      }),
+  );
 
 export { FEAT_SPELL_GRANTS } from "shared";
