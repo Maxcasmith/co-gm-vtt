@@ -1,0 +1,50 @@
+// Standalone check that each DM state gets only its own rules — `tsx src/session-processor/prompts.selfcheck.ts`
+// from packages/api. Asserts which tag docs each open-world mode and dungeon state carries, that the
+// fact-gated sections appear only when their fact is on, then prints each state's rules size.
+import assert from 'node:assert';
+import { buildDMSystemPrompt, buildDungeonNarrationPrompt, NO_FACTS, type DmFacts, type DmMode } from './prompts.ts';
+
+const world = (mode: DmMode, facts: Partial<DmFacts> = {}) =>
+  buildDMSystemPrompt('Castle Black', 'campaign', '', '', ['fantasy'], [], mode, { ...NO_FACTS, ...facts });
+const dungeon = (over: Partial<Parameters<typeof buildDungeonNarrationPrompt>[0]> = {}) => buildDungeonNarrationPrompt({
+  dungeonName: 'The Undercroft', dungeonQuests: [], characterNames: ['Vance'], characterSummaries: '', groundTruth: '',
+  combatActive: false, hasLockedDoor: false, hasPickTools: false, someoneDied: false, ...over,
+});
+const has = (prompt: string, ...needles: string[]) => { for (const n of needles) assert(prompt.includes(n), `expected "${n}"`); };
+const lacks = (prompt: string, ...needles: string[]) => { for (const n of needles) assert(!prompt.includes(n), `did not expect "${n}"`); };
+
+// Exploration: builds scenes and moves the party; starts conversations, never the talk-only rules.
+const explore = world('explore');
+has(explore, '[[CONVERSATION:ENTER|', '[[SCENE_BUILD:', '[[DUNGEON_GEN:', '[[LEAVE:', '[[TRAVEL:', '[[DUNGEON_EXIT]]', '[[RUMOR:', '[[PICKED_UP_', '[[QUEST_ADD:', '[[COMBAT_INIT:', '[[CLOCK:');
+lacks(explore, '[[CONVERSATION:LEAVE]]', '[[NPC_REL:', '[[NPC_MET:', '[[PARTY_JOIN:', '[[MISSIVE_TAKE:', '[[REVIVIFY:', '[[ALLY_XP:', '[[NEMESIS_RETIRE:', 'NPCs have their own agenda');
+has(world('explore', { townBoard: true }), '## Missive board', '[[MISSIVE:', '[[MISSIVE_TAKE:');
+
+// Conversation: memory, allies, rumours and missives; leaving the scene is one line each.
+const talk = world('conversation', { conversationWith: 'Obed Marsh' });
+has(talk, 'The party is talking with Obed Marsh.', '[[CONVERSATION:LEAVE]]', '[[NPC_REL:', '[[PARTY_JOIN:', '[[RUMOR:', '[[MISSIVE_TAKE:', '[[QUEST_REWARD:', 'NPCs have their own agenda', '[[LEAVE:Town Name]]', '[[TRAVEL:Place Name]]', '[[DUNGEON_GEN:Location Name:genre]]', '[[PICKED_UP_', '[[CLOCK:');
+lacks(talk, '[[CONVERSATION:ENTER|NPC Name]] in that response', '[[SCENE_BUILD:', '## Missive board', '[[MISSIVE:', '[[DUNGEON_EXIT]]', '## Dungeon generation tag', '[[NPC_MET:');
+
+// Open-world combat: narrate the fight, roll and keep time — nothing else.
+const fight = world('combat');
+has(fight, 'never emit [[COMBAT_INIT]] now', '[[REQUEST_CHECK:', '[[CLOCK:', '[COMBAT END]');
+lacks(fight, '[[PICKED_UP_', '[[CURRENCY_ADD:', '[[QUEST_ADD:', '[[RUMOR:', '[[SCENE_BUILD:', '[[CONVERSATION:', '**4.5. STORY BEAT**', 'you MUST include [[COMBAT_INIT:');
+
+// Fact-gated sections, in any mode.
+for (const mode of ['explore', 'conversation', 'combat'] as const) {
+  has(world(mode, { someoneDied: true }), '[[REVIVIFY:');
+  has(world(mode, { hasAllies: true }), '[[ALLY_XP:');
+  has(world(mode, { activeNemesis: true }), '[[NEMESIS_RETIRE:');
+}
+
+// Dungeon: a fight drops the exploring-only rules; doors and tools only when they exist.
+has(dungeon(), 'PICKED_UP_WEAPON', '[[QUEST_ADD:', '[[DUNGEON_EXIT]]', '## Unknown-lore questions');
+lacks(dungeon(), '[[DOOR_UNLOCK:', '[[ITEM_USED:', '[[REVIVIFY:');
+lacks(dungeon({ combatActive: true }), 'PICKED_UP_WEAPON', '[[CURRENCY_ADD:', '[[QUEST_ADD:', '[[DUNGEON_EXIT]]', '## Unknown-lore questions');
+has(dungeon({ hasLockedDoor: true, hasPickTools: true, someoneDied: true }), '[[DOOR_UNLOCK:', '[[ITEM_USED:', '[[REVIVIFY:');
+
+const all = [explore, talk, fight, dungeon(), dungeon({ combatActive: true })];
+for (const p of all) lacks(p, 'undefined', '${');
+
+const tok = (s: string) => Math.round(s.length / 4);
+console.log(`rules only, ~tokens: explore ${tok(explore)}, conversation ${tok(talk)}, combat ${tok(fight)}, dungeon ${tok(dungeon())}, dungeon combat ${tok(dungeon({ combatActive: true }))}`);
+console.log('prompts selfcheck OK');

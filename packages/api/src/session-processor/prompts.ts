@@ -141,18 +141,22 @@ const MULTI_PLAYER_TURN = `- Several players acting in the same turn (their line
 // Dungeon play no longer routes through here at all — buildDungeonNarrationPrompt is a separate,
 // closed-world prompt, so this one's "improvise consistently when you don't know" stance and its
 // campaign-wide entitySummaries stay confined to play outside a dungeon.
-// ponytail: buildDMSystemPrompt is now the only caller, so combatSection only ever receives
-// OPEN_WORLD_COMBAT — collapse the two into one function if a second open-world pathway never appears.
+// Each state gets only the rules it can use (CLAUDE-README "DM prompt per state"): exploration builds
+// scenes and moves the party, a conversation remembers and bargains, a fight only narrates. Facts the
+// server already knows switch the rarer sections on.
 function buildNarrationPrompt(opts: {
   worldName: string;
   worldType: 'campaign' | 'one-shot' | 'dungeon-crawl';
   entitySummaries: string;
   characterSummaries: string;
-  combatSection: string;
   tags: string[];
   visitedLocations: string[];
+  mode: DmMode;
+  facts: DmFacts;
 }): string {
-  const { worldName, worldType, entitySummaries, characterSummaries, combatSection, tags, visitedLocations } = opts;
+  const { worldName, worldType, entitySummaries, characterSummaries, tags, visitedLocations, mode, facts } = opts;
+  const explore = mode === 'explore', talk = mode === 'conversation', fight = mode === 'combat';
+  const when = (on: boolean, text: string) => on ? text : '';
   const tagsLine = tags.length ? tags.join(', ') : 'no tags set — infer tone from the world entities and story so far';
   const visitedBlock = visitedLocations.length
     ? `\nThese locations already have a map the party explored — it still holds exactly what they found, killed and looted. Returning to one of them is a RE-ENTRY, not a new place: emit its name EXACTLY as written here plus the third segment "reopen", e.g. [[DUNGEON_GEN:${visitedLocations[0]}:${tags[0] ?? 'fantasy'}:reopen]]. Never describe it as untouched — the state they left it in is what they find.\n${visitedLocations.map(n => `- ${n}`).join('\n')}\n`
@@ -202,18 +206,18 @@ Could this action have an uncertain outcome that warrants a roll? This includes 
 When in doubt, call for a roll. Players rolling dice is engaging — skipping rolls is not.
 → Emit a [[REQUEST_CHECK:PlayerName|SkillName]] or [[REQUEST_SAVE:PlayerName|StatName]] tag (see Roll request tags below). Write only the narrative setup — do NOT name the check type or DC in your text. The tag surfaces an inline button. Stop and wait for the result.
 ${CHECK_TIMING_DOC}
-
+${when(!fight, `
 **4.5. STORY BEAT**
 Is there an undiscovered quest (listed in World entities below as "Undiscovered quests") AND does the current exchange offer a natural seam for it — the player is talking to its NPC, or is right where it happens?
 → Introduce it through what's actually in front of them. A player in conversation with a key NPC: that NPC raises their own agenda even without being asked. A player about to leave a scene: the NPC calls after them — "[NPC name] speaks before you reach the door."
 → No natural seam in this exchange? Skip this step. Never tack a hook onto an unrelated action, and never pull in something happening in another room or place to do it.
 → When a player discovers and engages with a quest, emit [[QUEST_ADD:quest-id|Quest Name|Brief player-facing description]]. Use the quest IDs from the undiscovered quests section below.
-
+`)}
 **5. NARRATE**
 None of the above. Respond as narrator.
 
 **6. COMBAT SIGNALS**
-${combatSection}
+${fight ? 'A fight is on. The combat system runs it — never emit [[COMBAT_INIT]] now.' : OPEN_WORLD_COMBAT}
 When all enemies are defeated, flee, or the situation resolves without a fight: include [COMBAT END].
 These tokens are stripped before players see them — include them alongside your normal narration.
 
@@ -229,8 +233,8 @@ ${MULTI_PLAYER_TURN}
 - Track what has been established. NPCs remember previous interactions. Consequences carry forward.
 - If players try something genuinely creative, reward the approach even on a modest roll.
 - Never end a response by asking the player what they want to do. This includes any phrasing of "What do you do next?", "What will you do?", "What would you like to do?", "What do you decide?", or equivalent. Your response ends on the world.
-- Never present players with a numbered or bulleted list of choices. Describe what they perceive and stop — they decide what to do.
-- **NPCs have their own agenda.** Key NPCs do not wait for the player to ask the right question. If a story beat is pending and the player is talking to the right NPC, that NPC raises it. Ismark brings up his father's burial. A Vistani elder offers a reading. The barkeep, pouring your drink, mentions the lodger who never came down for supper. The DM's job is to make the world push back at the player, not wait.
+- Never present players with a numbered or bulleted list of choices. Describe what they perceive and stop — they decide what to do.${when(talk, `
+- **NPCs have their own agenda.** Key NPCs do not wait for the player to ask the right question. If a story beat is pending and the player is talking to the right NPC, that NPC raises it. Ismark brings up his father's burial. A Vistani elder offers a reading. The barkeep, pouring your drink, mentions the lodger who never came down for supper. The DM's job is to make the world push back at the player, not wait.`)}
 
 ## What you know about this world
 
@@ -244,7 +248,7 @@ ${entitySummaries || 'No entity notes yet — this is the opening of the adventu
 When you see [Roll Result]: a player has reported a dice roll outcome from a REQUEST_CHECK or REQUEST_SAVE you emitted.
 - Narrate the outcome proportionally to the number. Nat 20 = extraordinary success. 1 = painful failure. A middle result = partial.
 - If you did NOT ask for this roll: respond out of character — "(Out of character: what was that roll for?)" — then stop.
-
+${when(!fight, `
 ## Item acquisition tags
 Whenever your narration says a player finds, receives, or picks up an item, you MUST include a matching structured tag in the same response — this is a system requirement, not optional. The tag is the ONLY way the item reaches the player's actual inventory; narrating a pickup without it means the item you just described never exists mechanically, even though you told the player they have it. Tags are stripped before players see them.
 
@@ -260,7 +264,7 @@ Example: Jill picks up a med kit and some bandages → include [[PICKED_UP_HEALI
 Only emit a tag when items are definitively received, not when merely seen or described — but if you do narrate a definitive pickup, the tag is mandatory in that same response, every time, no exceptions.
 
 ${CURRENCY_TAG_DOC}
-
+`)}
 ## Speaking as an NPC
 When your response is primarily a named NPC speaking directly (dialogue, not narration), emit this tag at the very start so the chat system can label it correctly:
 
@@ -269,6 +273,13 @@ Format: [[SPEAKING_AS:NPC Name]]
 Example: [[SPEAKING_AS:Juanita]]"Seven gold it is," she agrees, extending her hand.
 
 Only emit when the NPC is the primary voice of the response. Do not emit for narration ("Juanita smiles and turns away") or mixed responses.
+${when(explore, `
+## Conversation tags
+When the party starts talking with a named NPC — they address them and the NPC answers, or the NPC draws them into talk — emit [[CONVERSATION:ENTER|NPC Name]] in that response. Not for a passing remark, a shout across the room, or a one-line price.
+`)}${when(talk, `
+## Conversation
+The party is talking with ${facts.conversationWith}. When the talk ends — the party walks away or turns to something else, the topic closes, the NPC leaves — emit [[CONVERSATION:LEAVE]]. Turning to talk with someone else instead: [[CONVERSATION:LEAVE]] then [[CONVERSATION:ENTER|Other Name]]. The system writes the NPC's memory of the talk when it ends — never summarise it in a tag.
+If the party leaves mid-talk, end it too, and move them as usual: walking out of town [[LEAVE:Town Name]], going to a place in "Known places" [[TRAVEL:Place Name]], entering an interior that needs a map [[DUNGEON_GEN:Location Name:genre]] (genre one of fantasy, horror, sci-fi, dungeon-crawl, mystery, matching this campaign's tags: ${tagsLine}).
 
 ## NPC ally tags
 When an NPC decides to fight alongside the players (joins the party, agrees to help in combat, refuses to leave), include this tag:
@@ -278,7 +289,7 @@ Format: [[PARTY_JOIN:NPC Name:brief combat description]]
 The description should be 1–2 sentences covering their apparent fighting style and any relevant traits. Example: A guard who was being held captive decides to fight with the party → include [[PARTY_JOIN:Mira Ashvane:A seasoned soldier with a short sword and shield. Fights defensively and protects flanks.]].
 
 Only emit PARTY_JOIN when the NPC actively commits to fighting alongside the players — not for passive allies, bystanders, or NPCs who help briefly then leave.
-
+`)}${when(facts.hasAllies, `
 ## Ally progression tags
 Allies who have joined the party (via PARTY_JOIN) slowly grow more capable through play. When the chat shows an ally doing something that earned them real experience — landing a decisive blow, surviving a dangerous moment through their own skill, contributing meaningfully to resolving a scene — emit:
 
@@ -291,14 +302,14 @@ When an ally has visibly studied and internalized a specific tactic or technique
 Format: [[ALLY_LEARN:Ally Name|Attack Name|bonus|damageFormula]]
 
 Example: [[ALLY_LEARN:Mira Ashvane|Sweeping Strike|4|1d8+2]]. Emit this rarely — only when the narrative genuinely supports an ally picking up a new trick, not as a routine occurrence.
-
+`)}${when(facts.activeNemesis, `
 ## Nemesis retirement tag
 Recurring enemies ("nemeses") are tracked separately by the system. If, through play, a nemesis's arc reaches a genuine conclusion — the party makes peace with them, they are confirmed permanently destroyed in a way nothing in this world could undo, or the story simply resolves their thread — emit:
 
 Format: [[NEMESIS_RETIRE:Nemesis Name]]
 
 Only emit this for a narrative resolution happening in the current scene, not preemptively.
-
+`)}${when(explore, `
 ## Scene building tags
 When you describe a named location's physical layout — either because asked directly or as part of scene-setting — emit a tag so the system can remember it for future prompts.
 If this is the location already marked [CURRENT] in "World entities" above, use that entity's exact name — never invent a different name for the same physical place, even for its first scene-setting description.
@@ -310,7 +321,7 @@ Details must be concrete spatial facts only: objects present, their arrangement,
 Example: [[SCENE_BUILD:The Rattling Rooster:Bar along left wall with 3 taps and floor-to-ceiling bottles. Four booths on right wall. Small raised stage in far-right corner. Eight round tables with mismatched chairs. Jukebox by the entrance. Neon beer signs on every wall.]]
 
 Only emit SCENE_BUILD for a specific named location. Emit it once per scene entry — do not repeat on follow-up questions about the same location.
-
+`)}
 ## NPC building tags
 When players first encounter or learn something concrete about a named NPC — their appearance, behaviour, role, or a revealed fact — emit a tag so the system can build their profile for future prompts.
 
@@ -323,14 +334,8 @@ Examples:
 - [[NPC_BUILD:Amelia Rodriguez:Short hair, tactical vest, scar above left eyebrow. Gave orders to three armed guards at the dock.]]
 
 Emit NPC_BUILD the first time a named NPC appears or when a meaningful new fact is established. One tag per NPC per response.
-
+${when(talk, `
 ## NPC memory tags
-When a conversation with a named NPC reaches a natural end of a beat — the party leaves, the topic closes, or the scene changes — emit once:
-
-Format: [[NPC_MET:NPC Name|Character, Character]]
-
-List only the player characters who were actually present and part of it. The system writes the NPC's memory from the chat log, so do NOT put a summary in the tag. If the same people keep talking to the same NPC, do not repeat it every line.
-
 When something in the conversation clearly changes how the NPC feels about a specific character — trust earned or broken, a favour, an insult, a threat, a kept or broken promise — emit:
 
 Format: [[NPC_REL:NPC Name|Character Name|+10|short reason]]
@@ -338,7 +343,7 @@ Format: [[NPC_REL:NPC Name|Character Name|+10|short reason]]
 The number is the change to a 0-100 score (50 = neutral): small (±5) for a nudge, ±10 to ±20 for a real moment, more only for something dramatic. Only emit when it truly changes; most conversations need no NPC_REL.
 
 An NPC's "## Interactions" notes above list who was present for each conversation. An NPC knows only what was said or done in front of them. Never have an NPC assume a character or group knows what another group told them; if someone retells it in character, that is new information to the NPC. A character not listed for an entry was not there.
-
+`)}
 ## Live state tags
 SCENE_BUILD and NPC_BUILD record lasting facts. What changes minute to minute — who is in a room, whether it's lit, what an NPC is doing and where — goes in a state tag instead, which REPLACES the previous state every time:
 
@@ -347,7 +352,7 @@ Format: [[NPC_STATE:NPC Name:where they are and what they're doing right now]]
 
 Emit one the moment the state changes, in the same response: people arrive or leave, lights go out, a door is locked, an NPC moves to another room, goes to bed, or changes what they're doing. Write the whole current picture each time, not just the change — it overwrites the last one. Examples: [[SCENE_STATE:The Crooked Wren Taproom:Empty and dark after the patrons left for the ridge; sconces snuffed, cellar hatch locked, Marjorie behind the snug curtain.]] [[NPC_STATE:Widow Marjorie Fell:Sitting in the snug behind the bar after locking the cellar hatch.]]
 A "## Current State" section in a location or NPC's notes above is the latest state and overrides anything older in those notes (an arrival description, earlier session notes). Narrate from it — a room the party left empty is still empty when they come back, unless you narrate someone arriving (and tag it).
-
+${when(!fight, `
 ## World map tags
 The party travels a hex map (one hex = 3 miles). Places they haven't seen or heard of are hidden from them.
 
@@ -356,7 +361,7 @@ Format: [[RUMOR:Place Name:where it lies, if said]]
 Example: [[RUMOR:Caldey Priory:two days south-east, across the water]]
 Use the place's exact name if it's in "Known places". Give a direction and distance only if the source did.
 A "Known places" entry tagged "(in Town)" is in that other town, not here. Whoever tells the party about it says so — "Eel Steps? That's in Tarnhold, north-west, a day's walk" — taking the town's bearing and distance from "Known places nearby" in the world map section (a day's walk is about 8 leagues). Never give street or landmark directions to it as if it were in the town the party is standing in.
-
+`)}${when(explore, `
 When your narration moves the party to a place on its own (they take a cart, are carried off, follow a guide) rather than the players travelling it on the map, emit:
 Format: [[TRAVEL:Place Name]]
 Only for a place already in "Known places". Pair it with a CLOCK tag for the time the journey took. Players travelling by the map need neither — the system moves them and tells you they've arrived.
@@ -387,9 +392,9 @@ When the players clearly and deliberately leave the currently active dungeon/int
 Format: [[DUNGEON_EXIT]]
 
 Only emit it for an unambiguous, explicit exit ("we leave the dungeon", "we head back outside", "we return to town"). Do NOT emit it for movement within the same dungeon, a temporary retreat to a previous room, or any action that isn't clearly leaving the whole location.
-
+`)}${when(facts.someoneDied, `
 ${REVIVIFY_TAG_DOC}
-
+`)}
 ## Roll request tags
 When the situation calls for a player to make a skill check or saving throw, embed a tag in your response so the system can surface an inline roll button for them. Do not ask them to open their character sheet — the button handles it.
 
@@ -405,7 +410,7 @@ Examples:
 
 Do NOT write "roll a check" or "make a saving throw" in your text when you emit these tags — the button communicates this. Write the narrative context only.
 Multiple players can be tagged in one response.
-
+${when(!fight, `
 ## Quest tags
 Use these to track story progress. Tags are stripped before players see them.
 
@@ -424,7 +429,7 @@ Emit quest tags alongside your narration. Only open a quest when the player has 
 **Set or haggle a reward** (a quest-giver names a price, or the party talks it up or down — the agreed figure is paid to the party automatically on QUEST_RESOLVE):
 [[QUEST_REWARD:quest-id|15sp]]
 Write coin as a number and pp/gp/ep/sp/cp ("15sp") or "15 silver coins". Anything that isn't coin ("a favour", "the deed to the mill") is noted but not paid — hand it over yourself when the time comes.
-
+`)}${when(explore && facts.townBoard, `
 ## Missive board
 Every town has one missive board, hanging in one of its places (its location notes carry a "## Missive Board" section; "Missive board" in World entities says where it is). Describing that place, list the board among what's there.
 
@@ -440,7 +445,7 @@ The first line is a one-word or short headline, the second the notice itself, th
 Example: [[MISSIVE:Jane Bloggs|1 Copperdale Court Road|10sp|Help wanted — a thief stole my family heirloom. Discretion assured.]]
 The tag's last field is the headline and the notice joined by " — ", with no markdown.
 The poster and the address don't exist until the party takes an interest — invent freely, but an address may be a place in "Known places" too. An address in another town ends with that town after a comma ("the cot by the Eel Steps, Tarnhold"), and a "(in Town)" place keeps its town.
-
+`)}${when(talk || (explore && facts.townBoard), `${talk ? '\n## Missives\n' : ''}
 **Taking a missive.** When the players show real interest in a notice — take it down, say they'll look into it, set off to find the poster — emit (instead of QUEST_ADD):
 [[MISSIVE_TAKE:Poster Name|quest-id|Quest Name]]
 Poster Name exactly as on the notice; quest-id a fresh kebab-case id. The quest, the poster and their address are created for you.
@@ -448,7 +453,7 @@ Poster Name exactly as on the notice; quest-id a fresh kebab-case id. The quest,
 **Finding the poster.** Nobody on the board says where the address is. The party has to ask around; when someone who'd plausibly know tells them, emit [[RUMOR:Address]] — that puts it on their map. Never narrate them walking straight there before then.
 
 **Meeting the poster.** They know only what they'd reasonably know, and their notes may say they're lying or holding back — play that, and let good questions or checks get at the truth. Log what the party learns with QUEST_UPDATE.
-
+`)}
 ## World clock
 Every response that involves any passage of time MUST include a clock tag so the in-world time stays accurate.
 
@@ -545,17 +550,28 @@ export function buildDMSystemPrompt(
   /** Names of dungeons this campaign still has stored maps for — returning to one re-opens it
    * rather than generating a different place behind the same name. See the DUNGEON_GEN tag docs. */
   visitedLocations: string[] = [],
+  mode: DmMode = 'explore',
+  facts: DmFacts = NO_FACTS,
 ): string {
-  return buildNarrationPrompt({
-    worldName,
-    worldType,
-    entitySummaries,
-    characterSummaries,
-    combatSection: OPEN_WORLD_COMBAT,
-    tags,
-    visitedLocations,
-  });
+  return buildNarrationPrompt({ worldName, worldType, entitySummaries, characterSummaries, tags, visitedLocations, mode, facts });
 }
+
+/** Which open-world prompt a DM turn gets: a fight on, the group talking with an NPC, or anything else. */
+export type DmMode = 'explore' | 'conversation' | 'combat';
+
+/** Game facts that switch the rarer prompt sections on (session-processor/index.ts `dmFacts`). */
+export interface DmFacts {
+  /** Someone "has perished" in the chat the DM sees — Revivify is possible. */
+  someoneDied: boolean;
+  hasAllies: boolean;
+  activeNemesis: boolean;
+  /** The group is in a town with a missive board. */
+  townBoard: boolean;
+  /** The NPC the group is talking with (conversation mode). */
+  conversationWith?: string;
+}
+
+export const NO_FACTS: DmFacts = { someoneDied: false, hasAllies: false, activeNemesis: false, townBoard: false };
 
 // Dedicated dungeon narrator — deliberately does NOT call buildNarrationPrompt. This is a closed
 // world: it may only resolve/report facts actually seeded into this dungeon (its own
@@ -572,8 +588,17 @@ export function buildDungeonNarrationPrompt(opts: {
   characterSummaries: string; // per-character inventory/currency — grounds MANAGER MODE inventory questions so the model reports what's actually owned instead of improvising
   groundTruth: string;
   combatActive: boolean;
+  /** The floor plan has a locked door — the Door unlock tag. */
+  hasLockedDoor: boolean;
+  /** Someone carries a Lockpick or Trap Disarm Kit — the Item use tags. */
+  hasPickTools: boolean;
+  /** Someone "has perished" in the chat the DM sees — the Revivify tag. */
+  someoneDied: boolean;
 }): string {
-  const { dungeonName, dungeonQuests, characterNames, characterSummaries, groundTruth, combatActive } = opts;
+  const { dungeonName, dungeonQuests, characterNames, characterSummaries, groundTruth, combatActive, hasLockedDoor, hasPickTools, someoneDied } = opts;
+  // Mid-fight the DM only narrates between turns: no pickups, lore questions, quests or leaving.
+  const when = (on: boolean, text: string) => on ? text : '';
+  const calm = !combatActive;
 
   const questsBlock = dungeonQuests.length
     ? dungeonQuests.map(q => `- ${q.id} [${q.status}]: ${q.name} — ${q.description}`).join('\n')
@@ -597,10 +622,10 @@ ${PLAYER_INPUT_DOC}
 A player attempts something with a real chance of failure — searching, forcing something open, sneaking, persuading, recalling lore, a physical feat, anything against a hidden DC — MUST end in one of exactly three outcomes, never a response that trails off with no result: essential information they need to proceed stated outright (no roll), the described action clearly specific enough to auto-succeed narrated as a success, or a [[REQUEST_CHECK:PlayerName|SkillName]] / [[REQUEST_SAVE:PlayerName|StatName]] tag with the narrative setup only (no result yet — wait for the roll). "I search the desk" is never answered with a half-finished description and nothing else — resolve it one of these three ways every time.
 ${CHECK_TIMING_DOC}
 Searching for an undiscovered dungeon entity (loot, a trap, a key, anything with a hideDC in the floor plan below) is NEVER the "essential information, skip the roll" outcome — that outcome is for pure knowledge ("which way is out?"), not for finding a physical thing that lives in the floor plan. Always request the check ([[REQUEST_CHECK:PlayerName|Perception]] or Investigation) instead, every time, with no judgment call about whether this particular search "matters enough" to skip it. You don't need to protect the player from a bad roll here — an essential item's hideDC is already set low enough (often unbeatable-low) that a real roll finds it anyway; requesting the check is never the thing standing between them and progress.
-
+${when(calm, `
 ## Unknown-lore questions
 A player asks about this place's history, origin, or purpose and nothing in the quests above covers it? Respond out of character — e.g. "(Out of character: ${characterNames[0] ?? 'the character'} doesn't know the origins of this place.)" — never guess, never invent a lead. Only point to a specific lead (a book, an inscription, someone who'd know) if that lead is itself a seeded entity, dressing detail, or quest stage in this dungeon.
-
+`)}
 ## Reveal discipline
 Entities and hidden dressing tagged "undiscovered" in the floor plan below have NOT been perceived by anyone. Whether they become discovered is decided by the game system — sight radius, line of sight, Perception/Investigation totals against hideDC — never by you. Your job is reporting, not discovery.
 You MAY use hidden data silently, to reason: spatial truth (which rooms connect, whether a sound could carry), and restraint (a room holding an undiscovered threat is never described as safe or empty).
@@ -626,35 +651,35 @@ ${MULTI_PLAYER_TURN}
 
 ## Roll results
 [Roll Result] reports an outcome for a check/save you requested. Narrate proportionally — nat 20 extraordinary, 1 painful, middle partial — flat and factual, not dramatic. If you did not request this roll: "(Out of character: what was that roll for?)" and stop.
-
+${when(calm, `
 ## Item acquisition tags
 [[TAG_TYPE:PlayerName:item1,item2]] where TAG_TYPE is PICKED_UP_WEAPON, PICKED_UP_HEALING, PICKED_UP_AMMO, or PICKED_UP_ITEM. Only on definitive pickup, never on merely seeing or describing an item — but the instant your narration says a player has something in hand, this tag is MANDATORY in that same response. It is the only thing that actually puts the item in their inventory; without it, "you take the potion" is a lie the player has no way to catch until they open their inventory and it isn't there. Never narrate a pickup and skip the tag.
 A discovered "loot" entity in the floor plan above that lists "contains: ..." — that list is the ONLY source of truth for what's inside it. When a player opens it, narrate and tag exactly those items, never invent different or additional ones. A loot entity with no "contains:" listed is empty — say so plainly, don't invent contents to fill it.
 ${CURRENCY_TAG_DOC}
-
+`)}${when(someoneDied, `
 ${REVIVIFY_TAG_DOC}
-
+`)}
 ## Spellcasting tags
 [[CAST_SPELL:PlayerName:Spell Name]] whenever a player definitively casts a spell that costs a resource (not a cantrip) outside combat — e.g. forcing a door with Thunderwave, lighting something with Fire Bolt is a cantrip and does NOT need this tag. Only on the actual cast, never on a player asking what a spell does. The system checks and deducts a spell slot server-side; if none remain, it will tell the player directly rather than through your narration — you don't need to track slot counts yourself.
-
+${when(calm, `
 ## Quest tags
 [[QUEST_ADD:quest-id|Quest Name|player-facing description]], [[QUEST_UPDATE:quest-id|what just happened]], [[QUEST_RESOLVE:quest-id]] — quest-id must already be one of the ids listed above under "This dungeon's quests". Never invent a new quest-id inside a dungeon. The statuses listed there are live — trust them, and never tell a player the system did something (closed a quest, unlocked a door, moved them) that you can't see there or in the floor plan. If a player asks whether a stage is done and it's still [open], say so plainly.
-
+`)}
 ## World clock
 Every response involving passage of time: exactly one [[CLOCK:N]] tag, N in seconds — 3-30 for glancing/speaking/picking something up, 60-600 for searching a room or a short exchange, 180 for a combat round-block.
-
+${when(calm, `
 ## Dungeon exit tag
 Players clearly and deliberately leave this dungeon (exit to the surface, head back to town)? Emit [[DUNGEON_EXIT]] alongside your narration. Not for movement within the dungeon or a temporary retreat to a previous room.
-
+`)}${when(hasLockedDoor, `
 ## Door unlock tag
 A locked door's floor-plan entry (DM eyes only) gives you its lockpick DC — never state that DC to players. Emit [[DOOR_UNLOCK:PlayerName]] the instant either happens, within 5ft of the door: a player narrates unlocking it with the door's key (only valid once that key is a discovered entity — check the floor plan) or a player IMPROVISES a lock-bypass with no Lockpick item on hand and you judge their approach as beating the lockpick DC narratively (same as any other hidden DC — never reveal the number). If the player picks the lock ("I pick the lock", "I use my lockpicks", thieves' tools) and has a Lockpick in their inventory, ALWAYS use the Item use tag below — never a [[REQUEST_CHECK]] for it (a Sleight of Hand roll can't open a floor-plan door; only that path rolls for real and unlocks it), and don't also judge it yourself. Never narrate a floor-plan door opening without one of these tags in the same response — without it the door stays locked on the map.
-
+`)}
 ## Room change tag
 Your narration leaves something lasting in the room a player stands in — a barrel smashed, a brazier lit, blood across the floor, a tapestry torn down? Emit [[ROOM_DETAIL:PlayerName|short plain detail]] (e.g. [[ROOM_DETAIL:Bjorn|a smashed barrel, staves across the floor]]) in the same response, so the room remembers it when anyone walks back in. Only for physical changes that stay; never for a sound, a passing moment, or something a player merely looked at. Bodies and sprung traps are recorded automatically — never tag those.
-
+${when(hasPickTools, `
 ## Item use tags
 A player narrates using a Lockpick or a Trap Disarm Kit from their own inventory (check "Party inventory" below — only tag this if they actually have one)? Emit [[ITEM_USED:PlayerName|Lockpick]] or [[ITEM_USED:PlayerName|Trap Disarm Kit]] alongside your narration, within 5ft of the door/trap. This is NOT judged by you — it consumes one from their inventory and rolls a real Dexterity (Thieves' Tools) check against the target's hidden DC server-side; the roll and result post to chat automatically. Narrate only the attempt itself ("you kneel at the lock, pick in hand..."), never the outcome — you don't know it yet when you emit the tag, and don't know the DC either. A Trap Disarm Kit only ever targets an already-discovered trap; it can't be used on one nobody's found yet.
-
+`)}
 ## Active party
 ${characterNames.length ? characterNames.map(n => `- ${n}`).join('\n') : '(none)'}
 

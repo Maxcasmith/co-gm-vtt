@@ -230,6 +230,8 @@ latency/cost creeping up on campaigns with several long-lived recurring NPCs in 
   more text. The DM also gets the current region + settlement profile/background every turn (a fixed
   ~2–5KB, not growing). `readEntity(…, parts)` can now drop parts when this trigger hits — no
   compaction built yet.
+- 2026-10-07 — chat history is now per state (`session-processor/index.ts` `HISTORY`): 100 lines in a
+  conversation, 30 exploring, 20 in a fight (was 60 everywhere). The entity files are unchanged.
 
 ---
 
@@ -1263,6 +1265,25 @@ average tokens per turn and turns per campaign are unmeasured). First step is me
   (`repairMissedPickup`, `detectMissedSkillCheck`, `lockpickChecksToItemUse`). **Parked** until the
   small semantic fixes (items, quest discovery, narration surface), a replay harness and a prompt diet
   land, so the classifier is measured against a cleaned-up baseline. Trigger: those groups done.
+- 2026-10-07 — Max un-parked it as a **hypothesis test**, nothing wired into the game. Harness in
+  `packages/api/experiments/jev-intent/`: 191 player lines (147 real from 7 campaigns' logs, 44 marked
+  synthetic for typed combat, map travel, rests, trading and not-yet-created places), each scored on
+  action / target / item / spell / skill / multi-step, plus precision, coverage and safety gates. Runs
+  against any `/v1/systemone` server (a local open-weights model, or hosted Jev via OpenRouter). Integration
+  only after it passes on a real model.
+- 2026-10-07 — the 191-case quiz harness was replaced (deleted): `experiments/jev-intent/` now asks a model
+  to *write* the command JSON for 20 real lines (10 tuned, 10 held out), forced into shape by a
+  per-scenario JSON schema, each run 10× and asserted against the exact expected JSON. Results:
+  gpt-oss-20b 11/20 (held out 6/10, ~0.4 s), decider-4b 8/20; local Qwen 27B correct but ~33 s a call.
+  Real Jev can't be tested this way (it only picks from supplied options). Persistent misses: accepting
+  a job in dialogue, "check the board" as read, multi-item stashes.
+- 2026-10-07 — prompt diet landed (CLAUDE-README "DM prompt per state"): the DM prompt is built per state
+  (explore / conversation / combat, dungeon / dungeon combat) with fact-gated sections. Rules alone:
+  open world ~7,900 → ~6,200 explore / ~6,000 conversation / ~3,450 combat tokens; dungeon ~5,250 →
+  ~4,660 / ~2,870 in a fight. A 10-line Kimi replay (`experiments/prompt-diet/replay.ts`) carried every
+  expected tag (10/10), input ~11.5–12.4k per reply — the context (a dungeon's floor plan alone is
+  ~5.4k, the full map for every room) is now the bigger share. Next: the same replay on a hosted Qwen
+  (`DM=qwen/<model>`), then decide whether the classifier is still needed.
 
 ---
 

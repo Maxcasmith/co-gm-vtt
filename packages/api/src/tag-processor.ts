@@ -16,6 +16,8 @@ export type TagEffect =
   | { type: 'scene_state'; locationName: string; state: string }
   | { type: 'npc_state'; npcName: string; state: string }
   | { type: 'npc_met'; npcName: string; participants: string[] }
+  | { type: 'conversation_enter'; npcName: string }
+  | { type: 'conversation_leave' }
   | { type: 'npc_rel'; npcName: string; character: string; delta: number; note: string }
   | { type: 'dungeon_gen'; name: string; dungeonType: string; reopen?: boolean }
   | { type: 'dungeon_exit' }
@@ -244,6 +246,18 @@ export async function processVdmResponse(
   for (const [, name, character, delta, note] of text.matchAll(/\[\[NPC_REL:([^|[\]]+)\|([^|[\]]+)\|([+-]?\d+)\|([^\]]+)\]\]/g)) {
     console.log(`[tag] NPC_REL: ${name!.trim()} → ${character!.trim()} ${delta}`);
     effects.push({ type: 'npc_rel', npcName: name!.trim(), character: character!.trim(), delta: parseInt(delta!, 10), note: note!.trim() });
+  }
+
+  // The group starts or ends a conversation — picks the DM's conversation prompt (effects.ts). LEAVE
+  // first, so a reply that ends one talk and starts another leaves the new one standing.
+  if (/\[\[CONVERSATION:LEAVE\]\]/.test(text)) {
+    console.log('[tag] CONVERSATION:LEAVE');
+    effects.push({ type: 'conversation_leave' });
+  }
+  const enter = text.match(/\[\[CONVERSATION:ENTER\|([^\]]+)\]\]/)?.[1]?.trim();
+  if (enter) {
+    console.log(`[tag] CONVERSATION:ENTER: ${enter}`);
+    effects.push({ type: 'conversation_enter', npcName: enter });
   }
 
   const SPEAKING_AS_RE = /\[\[SPEAKING_AS:([^\]]+)\]\]/;

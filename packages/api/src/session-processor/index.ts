@@ -4,8 +4,9 @@ import {
   readChatLog, listEntitySlugs, readEntity, writeEntityPart, appendEntityNotes, archiveChatLog, resolveLocationSlug, readWorldMap,
   getCharacter, getWorldMeta, writeWorldMeta, CAMPAIGNS_DIR, readManifest, writeManifest,
   readQuests, readQuestsById, listQuestIds, upsertQuests, readEntityQuestIds, QUEST_STATUSES, VISIBLE_QUEST_STATUSES, readCampaignFile, readGoals, writeGoals,
-  readPlotHooks, readPlotArcs, writePlotArcs, markPlotHookUsed, listVisitedDungeons,
+  readPlotHooks, readPlotArcs, writePlotArcs, markPlotHookUsed, listVisitedDungeons, loadPartyAllies, readNemeses,
 } from '../storage.ts';
+import { withUsageTags } from '../usage.ts';
 import { getTextStore } from '../storage/index.ts';
 import { getConfig } from '../storage.ts';
 import { getFeatureProvider, type ChatMessage, type StoryProviderAdapter } from '../providers/index.ts';
@@ -14,7 +15,7 @@ import { readChatContext, sceneFor, audienceTracks, groupTrack, describeOtherGro
 import { eventBrief, insideSettlement, mapContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
 import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
-import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, type EntityType, type ExistingEntitySummary } from './prompts.ts';
+import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
 import { PLOT_HOOK_TAGS, formatWorldTime, regionAt, trackTown } from 'shared';
 import type { AppConfig, ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag } from 'shared';
 import { logError } from '../logger.ts';
@@ -107,9 +108,10 @@ function formatCharacterSummary(char: Character): string {
   return `- ${char.name}: inventory — ${items.length ? items.join(', ') : 'nothing'}; currency — ${coins.length ? coins.join(', ') : 'none'}${exhaustion}`;
 }
 
+const summarizeParty = (chars: Character[]) => chars.length ? chars.map(formatCharacterSummary).join('\n') : '(no party members yet)';
+
 async function getCharacterSummaries(campaignSlug: string): Promise<string> {
-  const chars = await getPartyCharacters(campaignSlug);
-  return chars.length ? chars.map(formatCharacterSummary).join('\n') : '(no party members yet)';
+  return summarizeParty(await getPartyCharacters(campaignSlug));
 }
 
 // Gives the triage prompt enough to recognize "Widdershins Lane" as the same place as an
@@ -607,10 +609,13 @@ export async function generateDungeonQuests(
 // ── DM chat response ──────────────────────────────────────────────────────────
 
 const DM_SENDER = 'Virtual DM';
-// How much of the log each DM turn gets. Deliberately generous: the transcript is a few thousand
-// tokens at most, and running short is what makes the narrator re-invent details it already
-// established (a scene it forgot, an NPC's name) — far more expensive than the tokens saved.
-const HISTORY_LIMIT = 60;
+// How many log lines each DM turn gets, by state. A conversation gets the most — what was said and
+// promised is the whole point of it, and running short is what makes the narrator re-invent details
+// it already established. Exploration and fights carry their facts in the scene, map and combat log.
+const HISTORY = { explore: 30, conversation: 100, combat: 20, dungeon: 30 } as const;
+
+/** Someone died in the chat the DM sees (deathSaves.ts posts it) — Revivify is possible. */
+const someoneDied = (log: ChatPayload[]) => log.some(m => m.senderName === 'Combat' && m.text.endsWith(' has perished.'));
 
 /** A narrator turn. A reasoning model can spend its whole output on thinking and return no text
  * (crown-faith: an OOC question went unanswered, then the next map event answered it instead) — so
@@ -642,9 +647,9 @@ function wrapPlayerText(name: string, text: string): string {
 // trip/search lines → user, labelled as system output; players → user, wrapped in <player> tags (see
 // the prompt's Player input section). A map line is never the DM's own words: kept as assistant it
 // was dropped off the end below, so a travel event's turn never learned the party had moved.
-export function buildChatMessages(log: ChatPayload[]): ChatMessage[] {
+export function buildChatMessages(log: ChatPayload[], limit: number = HISTORY.explore): ChatMessage[] {
   const messages: ChatMessage[] = [];
-  for (const msg of log.slice(-HISTORY_LIMIT)) {
+  for (const msg of log.slice(-limit)) {
     const role = isDmSender(msg.senderName) && !msg.mapNote ? 'assistant' : 'user';
     const content = role === 'assistant' ? msg.text
       : msg.mapNote ? `[Map]: ${msg.text}`
@@ -672,12 +677,19 @@ export function buildChatMessages(log: ChatPayload[]): ChatMessage[] {
 // getDungeonNarrationResponse instead.
 /** `turnBack` — the reply before this one tried to take the party out of the sealed starting town
  * and was thrown away (session.ts): this one must keep them inside. */
-export async function getDMResponse(campaignSlug: string, audience: ChatAudience, turnBack = false): Promise<string> {
-  const [config, meta, log] = await Promise.all([
+/** `combatActive` — this audience's own fight is on (session.ts): the combat prompt. */
+export async function getDMResponse(campaignSlug: string, audience: ChatAudience, combatActive: boolean, turnBack = false): Promise<string> {
+  const [config, meta, log, manifest, tracks, allies, nemeses] = await Promise.all([
     getConfig(),
     getWorldMeta(campaignSlug),
     readChatContext(campaignSlug, audience),
+    readManifest(campaignSlug),
+    audienceTracks(campaignSlug, audience),
+    loadPartyAllies(campaignSlug),
+    readNemeses(campaignSlug),
   ]);
+  const conversation = manifest ? (await sceneFor(campaignSlug, manifest, tracks)).conversation : undefined;
+  const mode: DmMode = combatActive ? 'combat' : conversation ? 'conversation' : 'explore';
 
   const [baseSummaries, elsewhere, mentioned] = await Promise.all([
     buildEntitySummaries(campaignSlug, audience),
@@ -692,7 +704,7 @@ export async function getDMResponse(campaignSlug: string, audience: ChatAudience
   const entitySummaries = [baseSummaries, mentioned, elsewhere, turnedBack].filter(Boolean).join('\n\n');
   const characterSummaries = await getCharacterSummaries(campaignSlug);
 
-  const messages = buildChatMessages(log);
+  const messages = buildChatMessages(log, HISTORY[mode]);
   if (messages.length === 0) return '';
 
   const worldType = (meta?.type === 'module' ? 'campaign' : meta?.type) ?? 'campaign';
@@ -706,9 +718,18 @@ export async function getDMResponse(campaignSlug: string, audience: ChatAudience
     characterSummaries,
     meta?.tags ?? [],
     visitedLocations,
+    mode,
+    {
+      someoneDied: someoneDied(log),
+      hasAllies: allies.length > 0,
+      activeNemesis: nemeses.some(n => n.status === 'active'),
+      // buildEntitySummaries lists the board only while the group is in a town that has one.
+      townBoard: baseSummaries.includes('### Missive board'),
+      ...(conversation ? { conversationWith: conversation.npc } : {}),
+    },
   );
 
-  return narrate(getFeatureProvider(config, 'dmChatResponse'), system, messages);
+  return withUsageTags({ campaign: campaignSlug, kind: `dm-${mode}` }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), system, messages));
 }
 
 // Dungeon narration, closed-world — the single entry point for anything happening inside a
@@ -722,16 +743,18 @@ export async function getDungeonNarrationResponse(
   combatActive: boolean,
   audience: ChatAudience,
 ): Promise<string> {
-  const [config, quests, log, characterNames, characterSummaries, elsewhere] = await Promise.all([
+  const [config, quests, log, party, elsewhere] = await Promise.all([
     getConfig(),
     readQuests(campaignSlug, VISIBLE_QUEST_STATUSES),
     readChatContext(campaignSlug, audience),
-    getCharacterNames(campaignSlug),
-    getCharacterSummaries(campaignSlug),
+    getPartyCharacters(campaignSlug),
     describeOtherGroups(campaignSlug, audience),
   ]);
+  const characterNames = party.map(c => c.name);
+  const characterSummaries = summarizeParty(party);
+  const tools = new Set(['lockpick', 'trap disarm kit']);
 
-  const messages = buildChatMessages(log);
+  const messages = buildChatMessages(log, combatActive ? HISTORY.combat : HISTORY.dungeon);
   if (messages.length === 0) return '';
 
   const dungeonQuests = quests.filter(q => q.sourceDungeonId === dungeon.id);
@@ -742,9 +765,13 @@ export async function getDungeonNarrationResponse(
     characterSummaries,
     groundTruth: elsewhere ? `${groundTruth}\n\n${elsewhere}` : groundTruth,
     combatActive,
+    hasLockedDoor: dungeon.entities.some(e => e.type === 'door' && e.doorState === 'locked'),
+    hasPickTools: party.some(c => c.inventory?.some(i => tools.has(i.name.toLowerCase()) && (i.quantity ?? 1) > 0)),
+    someoneDied: someoneDied(log),
   });
 
-  return narrate(getFeatureProvider(config, 'dmChatResponse'), system, messages);
+  const kind = combatActive ? 'dm-dungeon-combat' : 'dm-dungeon';
+  return withUsageTags({ campaign: campaignSlug, kind }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), system, messages));
 }
 
 // ── main export ───────────────────────────────────────────────────────────────

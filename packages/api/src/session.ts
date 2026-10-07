@@ -352,7 +352,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       if (!dungeon && !combatActive) await noteGatesOpen(cid);
       const response = dungeon
         ? await getDungeonNarrationResponse(cid, dungeon, groundTruth!, combatActive, audience)
-        : await getDMResponse(cid, audience);
+        : await getDMResponse(cid, audience, combatActive);
       if (!response) return;
 
       if (response.includes('[COMBAT END]')) {
@@ -374,7 +374,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       // tries too, applyMapEffects still drops the way out.
       if (!dungeon && await triesToLeaveSealedTown(cid, processed.effects, audience)) {
         console.warn(`[dm] cid=${cid} reply tried to leave the sealed starting town — asking again: "${stripDmTags(rawResponse).slice(0, 200)}"`);
-        rawResponse = (await getDMResponse(cid, audience, true)).replace(/\[COMBAT END\]/g, '').trim();
+        rawResponse = (await getDMResponse(cid, audience, combatActive, true)).replace(/\[COMBAT END\]/g, '').trim();
         if (!rawResponse) return;
         processed = await processResponse(rawResponse);
       }

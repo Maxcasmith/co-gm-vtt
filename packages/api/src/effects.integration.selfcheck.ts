@@ -5,7 +5,7 @@
 // Writes real character.json files under a throwaway campaign slug (never touches a real
 // campaign), exercises the actual storage-backed code path (not a mock), then deletes the
 // throwaway campaign directory whether the checks pass or throw.
-import { deleteCampaign, writeCharacter, getCharacter, readEntity, readEntityMeta, appendChatLog, readChatLog } from './storage.ts';
+import { deleteCampaign, writeCharacter, getCharacter, readEntity, readEntityMeta, appendChatLog, readChatLog, readManifest } from './storage.ts';
 import { processVdmResponse, healingItem } from './tag-processor.ts';
 import { consumableHealDice } from './socketHandlers/inventory.ts';
 import { digestNpc } from './session-processor/npcMemory.ts';
@@ -115,9 +115,21 @@ async function main() {
   await digestNpc(SLUG, 'marjorie-fell', 'Marjorie Fell', ['Fixture Hades'], 'all');
   const merged = await readEntity(SLUG, 'npc', 'marjorie-fell', ['interactions']);
   if (merged?.match(/^### /gm)?.length !== 1 || !merged.includes('[stub memory, extended]')) throw new Error(`same day/place/company must extend the entry, not add one:\n${merged}`);
+
+  // ── Conversation state: ENTER sets it and puts the NPC in the scene, LEAVE (or a fight) clears it ──
+  const talk = await processVdmResponse('[[SPEAKING_AS:Obed Marsh]]"Sit." [[CONVERSATION:ENTER|Obed Marsh]]', undefined as never);
+  if (!talk.effects.some(e => e.type === 'conversation_enter' && e.npcName === 'Obed Marsh')) throw new Error('CONVERSATION:ENTER should parse with its NPC');
+  await applyEffects(SLUG, talk.effects, 'all');
+  const during = await readManifest(SLUG);
+  if (during?.conversation?.npc !== 'Obed Marsh' || !during.npcs.includes('obed-marsh')) throw new Error(`ENTER should set the conversation and add the NPC to the scene: ${JSON.stringify(during)}`);
+  await applyEffects(SLUG, (await processVdmResponse('He waves you off. [[CONVERSATION:LEAVE]]', undefined as never)).effects, 'all');
+  if ((await readManifest(SLUG))?.conversation) throw new Error('LEAVE should clear the conversation');
+  await applyEffects(SLUG, talk.effects, 'all');
+  await applyEffects(SLUG, [{ type: 'combat_init', combatants: [] }], 'all');
+  if ((await readManifest(SLUG))?.conversation) throw new Error('a fight starting should end the conversation');
 }
 
 main()
-  .then(() => console.log('effects.integration selfcheck: OK — spell slot spends/blocks/cantrip-frees correctly on real storage, currency writes the denomination field directly, never inventory, same-id pickups stack, pickups are confirmed in chat, healing reads healDice/effect not the name.'))
+  .then(() => console.log('effects.integration selfcheck: OK — spell slot spends/blocks/cantrip-frees correctly on real storage, currency writes the denomination field directly, never inventory, same-id pickups stack, pickups are confirmed in chat, healing reads healDice/effect not the name, conversation enters and ends.'))
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(() => deleteCampaign(SLUG));

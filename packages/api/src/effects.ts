@@ -169,6 +169,9 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
   // Same for the world map, and first: a TRAVEL must land before a same-turn SCENE_BUILD places
   // the new scene on the group's hex.
   if (mapEffects.length) await applyMapEffects(cid, mapEffects, tracks);
+  // After the map (a TRAVEL then ENTER talks at the new place), before the parallel batch below —
+  // updateScene is a read-modify-write.
+  await applyConversation(cid, consolidated, tracks, audience);
 
   await Promise.all(otherEffects.map(async effect => {
     if (effect.type === 'combat_init') {
@@ -754,6 +757,35 @@ export async function triesToLeaveSealedTown(cid: string, effects: TagEffect[], 
   const blocked = await sealBlocks(cid, consolidateEffects(effects).filter(isMapEffect), await groupTrack(cid, tracks));
   if (blocked.length) await markAsked(cid);
   return blocked.length > 0;
+}
+
+/** Ends that close a conversation besides [[CONVERSATION:LEAVE]]: the group goes somewhere else or a fight starts. */
+const ENDS_CONVERSATION = new Set<TagEffect['type']>(['conversation_leave', 'travel', 'leave', 'dungeon_gen', 'combat_init']);
+
+/** Starts or ends the group's conversation (TrackScene.conversation). Ending one writes the NPC's
+ * memory of it — what NPC_MET used to ask the DM for — with this group's players as who was there. */
+async function applyConversation(cid: string, effects: TagEffect[], tracks: GroupColor[] | null, audience: ChatAudience): Promise<void> {
+  const ends = effects.some(e => ENDS_CONVERSATION.has(e.type));
+  const enter = effects.find(e => e.type === 'conversation_enter');
+  if (!ends && !enter) return;
+  const manifest = await readManifest(cid) ?? emptyManifest();
+  const current = (await sceneFor(cid, manifest, tracks)).conversation;
+  if (ends && current) {
+    const groups = await getPartyGroups(cid);
+    const present = (campaignPlayers.get(cid) ?? []).filter(name =>
+      connected.has(name) && (!tracks || tracks.includes(trackOf(groups, name))));
+    queueNpcDigest(cid, await ensureNpc(cid, current.npc), current.npc, present, audience);
+    console.log(`[talk] conversation with ${current.npc} ended`);
+  }
+  const npcSlug = enter && await ensureNpc(cid, enter.npcName);
+  await updateScene(cid, tracks, scene => {
+    if (ends) delete scene.conversation;
+    if (enter && npcSlug) {
+      scene.conversation = { npc: enter.npcName };
+      if (!scene.npcs.includes(npcSlug)) scene.npcs.push(npcSlug);
+    }
+  });
+  if (enter) console.log(`[talk] conversation with ${enter.npcName} started`);
 }
 
 async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupColor[] | null): Promise<void> {

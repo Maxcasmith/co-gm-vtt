@@ -202,7 +202,10 @@ export async function summarizeClosedSplit(cid: string, split: PartySplit): Prom
 // ── Per-track scenes ────────────────────────────────────────────────────────────
 
 function sceneOf(manifest: TrackScene): TrackScene {
-  return { currentLocation: manifest.currentLocation, npcs: [...manifest.npcs], factions: [...manifest.factions], connectedZones: [...manifest.connectedZones] };
+  return {
+    currentLocation: manifest.currentLocation, npcs: [...manifest.npcs], factions: [...manifest.factions], connectedZones: [...manifest.connectedZones],
+    ...(manifest.conversation ? { conversation: { ...manifest.conversation } } : {}),
+  };
 }
 
 /** The scene `tracks` are in: their own copy while split (the first track's, when a reply spans
@@ -235,6 +238,7 @@ export async function foldScenesOnReunion(cid: string, groups: PartyGroups, fina
   delete groups.scenes;
   if (!scene) return;
   const manifest = await readManifest(cid) ?? emptyManifest();
+  delete manifest.conversation; // the final track's own conversation (if any) replaces it
   Object.assign(manifest, sceneOf(scene), { updatedAt: new Date().toISOString() });
   await writeManifest(cid, manifest);
 }

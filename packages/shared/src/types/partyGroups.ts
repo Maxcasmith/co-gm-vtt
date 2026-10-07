@@ -25,6 +25,9 @@ export interface TrackScene {
   npcs: string[];
   factions: string[];
   connectedZones: string[];
+  /** Set while the group is talking with an NPC ([[CONVERSATION:ENTER]] / [[CONVERSATION:LEAVE]]) —
+   * picks the DM's conversation prompt and longer chat history. */
+  conversation?: { npc: string };
 }
 
 export interface PartyGroups {

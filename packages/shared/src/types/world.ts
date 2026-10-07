@@ -160,6 +160,8 @@ export interface SessionManifest {
   npcs: string[];
   factions: string[];
   connectedZones: string[];
+  /** See TrackScene.conversation. */
+  conversation?: { npc: string };
   updatedAt: string;
   act: number;
   worldTimeSecs: number;
