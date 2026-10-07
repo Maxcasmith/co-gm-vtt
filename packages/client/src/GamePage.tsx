@@ -133,6 +133,15 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   // Whole-inventory snapshot from character:inventory:set (container moves, a spell burning a
   // pouched material) — replaces the base inventory; later add/remove events layer on top as usual.
   const [inventoryOverride, setInventoryOverride] = useState<Character['inventory'] | null>(null);
+  // A new `character` is always a full server fetch (GamePage's setCharacter), so the live overlays
+  // above are now baked in — drop them, or a picked-up item shows twice after any refetch (a coin
+  // pickup, combat end). Acquisitions the fetch doesn't have yet stay: they landed after it was read.
+  useEffect(() => {
+    const fresh = new Set((character.inventory ?? []).map(i => i.id));
+    setAcquisitions(prev => (prev ?? []).filter(i => !fresh.has(i.id)));
+    setItemQtyOverrides({});
+    setInventoryOverride(null);
+  }, [character]);
   const [resourceOverrides, setResourceOverrides] = useState<Record<string, number> | null>(null);
   const [inspirationOverride, setInspirationOverride] = useState<boolean | null>(null);
   const [pactWeapon, setPactWeapon] = useState<Character['pactWeapon']>(character.pactWeapon);

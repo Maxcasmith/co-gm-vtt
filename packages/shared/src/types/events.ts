@@ -30,6 +30,9 @@ export interface ChatPayload {
   /** Posted by the world map (a trip, a search), not written by the DM — the DM's next prompt reads
    * it as a [Map] system line, so it knows the party moved. */
   mapNote?: true;
+  /** Posted when an item or coin actually landed on a sheet — the player's confirmation, and the DM's
+   * next prompt reads it as an [Inventory] system line, so it knows not to grant it again. */
+  inventoryNote?: true;
   /** The audio feature that reads this line aloud. Unset on a DM line means dmNarration; unset elsewhere, silent. */
   voiceAs?: AudioFeature;
 }

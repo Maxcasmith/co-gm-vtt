@@ -1,11 +1,13 @@
-// Integration check for resolveSpellCast and the currency_add/currency_remove effects — the two
-// pieces flagged as "mechanically built but never actually run." No test framework in this repo,
+// Integration check for resolveSpellCast, the currency_add/currency_remove and inventory_add effects,
+// and healing-item dice (resolveSpellCast and currency were first flagged as "mechanically built but
+// never actually run"; the rest came from the Castle Black playtest). No test framework in this repo,
 // so this is the one runnable check: `tsx src/effects.integration.selfcheck.ts` from packages/api.
 // Writes real character.json files under a throwaway campaign slug (never touches a real
 // campaign), exercises the actual storage-backed code path (not a mock), then deletes the
 // throwaway campaign directory whether the checks pass or throw.
-import { deleteCampaign, writeCharacter, getCharacter, readEntity, readEntityMeta, appendChatLog } from './storage.ts';
-import { processVdmResponse } from './tag-processor.ts';
+import { deleteCampaign, writeCharacter, getCharacter, readEntity, readEntityMeta, appendChatLog, readChatLog } from './storage.ts';
+import { processVdmResponse, healingItem } from './tag-processor.ts';
+import { consumableHealDice } from './socketHandlers/inventory.ts';
 import { digestNpc } from './session-processor/npcMemory.ts';
 import { resolveSpellCast, applyEffects } from './effects.ts';
 
@@ -68,6 +70,31 @@ async function main() {
   const afterOverRemove = await getCharacter(SLUG, CHAR_ID);
   if (afterOverRemove?.silver !== 0) throw new Error(`removing more than available should floor at 0, got ${afterOverRemove?.silver}`);
 
+  // ── inventory_add: a second item under the same id adds to that stack's count ──────────────
+  const potion = (name: string) => healingItem({ id: 'potion-of-healing', type: 'consumable', name, description: '', quantity: 1, tier: 'healing' } as never);
+  await applyEffects(SLUG, [{ type: 'inventory_add', player: 'Fixture Hades', items: [potion('Potion of Healing')] }], 'all');
+  await applyEffects(SLUG, [{ type: 'inventory_add', player: 'Fixture Hades', items: [potion('Potion of Healing')] }], 'all');
+  const stacked = (await getCharacter(SLUG, CHAR_ID))?.inventory?.filter(i => i.id === 'potion-of-healing') ?? [];
+  if (stacked.length !== 1 || stacked[0]!.quantity !== 2) throw new Error(`same-id pickups should stack to one entry ×2, got ${JSON.stringify(stacked)}`);
+
+  // Every landed pickup/coin change is confirmed in chat as an [Inventory] line.
+  const notes = (await readChatLog(SLUG)).filter(m => m.inventoryNote).map(m => m.text);
+  if (!notes.includes('Fixture Hades gains 5 silver.') || !notes.includes('Fixture Hades takes Potion of Healing.')) throw new Error(`missing inventory confirmations: ${JSON.stringify(notes)}`);
+
+  // ── healing items heal from healDice / effect text, never from the name ────────────────────
+  const vial = healingItem({ id: 'vial', type: 'consumable', name: 'Stoppered Vial of Crimson Liquid', description: '', quantity: 1, tier: 'greater' } as never);
+  if (consumableHealDice(vial) !== '4d4+4') throw new Error(`a DM-named potion should heal by its tier, got ${consumableHealDice(vial)}`);
+  const watered = healingItem({ id: 'w', type: 'consumable', name: 'Watered Draught', description: '', quantity: 1, healDice: '1d4 + 1' } as never);
+  if (consumableHealDice(watered) !== '1d4+1') throw new Error(`custom XdY+Z dice should be kept, got ${consumableHealDice(watered)}`);
+  const junk = healingItem({ id: 'j', type: 'consumable', name: 'Odd Tonic', description: '', quantity: 1, healDice: 'a lot' } as never);
+  if (consumableHealDice(junk) !== '2d4+4') throw new Error(`malformed dice should fall back to the tier, got ${consumableHealDice(junk)}`);
+  const legacy = { id: 'p', type: 'consumable', name: 'Potion of Healing', description: '', quantity: 1, effect: 'Restores 2d4+4 HP.', actionCost: 'bonusAction' } as never;
+  if (consumableHealDice(legacy) !== '2d4+4') throw new Error('a save from before healDice should heal from its effect text');
+  const berry = { id: 'b', type: 'consumable', name: 'Goodberry', description: '', quantity: 10, effect: 'Restores 1 HP and sustains you for one day.', actionCost: 'bonusAction' } as never;
+  if (consumableHealDice(berry) !== '1d1') throw new Error(`Goodberry should heal 1, got ${consumableHealDice(berry)}`);
+  const lockpick = { id: 'l', type: 'consumable', name: 'Lockpick', description: '', quantity: 5, effect: 'DEX check to unlock a door.', actionCost: 'action' } as never;
+  if (consumableHealDice(lockpick) !== null) throw new Error('a non-healing consumable must not heal');
+
   // ── NPC memory: NPC_MET / NPC_REL parse, relationships clamp, the digest writes interactions.md ──
   const parsed = await processVdmResponse('She nods. [[NPC_MET:Marjorie Fell|Fixture Hades, Nobody]] [[NPC_REL:Marjorie Fell|Fixture Hades|+70|saved her cellar]]', undefined as never);
   if (!parsed.effects.some(e => e.type === 'npc_met' && e.npcName === 'Marjorie Fell' && e.participants.length === 2)) throw new Error('NPC_MET should parse to an npc_met effect with both participants');
@@ -91,6 +118,6 @@ async function main() {
 }
 
 main()
-  .then(() => console.log('effects.integration selfcheck: OK — spell slot spends/blocks/cantrip-frees correctly on real storage, currency writes the denomination field directly, never inventory.'))
+  .then(() => console.log('effects.integration selfcheck: OK — spell slot spends/blocks/cantrip-frees correctly on real storage, currency writes the denomination field directly, never inventory, same-id pickups stack, pickups are confirmed in chat, healing reads healDice/effect not the name.'))
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(() => deleteCampaign(SLUG));

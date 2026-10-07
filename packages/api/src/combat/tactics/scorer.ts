@@ -183,7 +183,7 @@ export function scoreDirective(
       return 0; // unreachable — walkGroup never pushes a "target" directive as a candidate
     case 'useConsumable': {
       const item = character.inventory?.find(i => i.id === directive.itemId);
-      const heal = item ? consumableHealDice(item.name) : null;
+      const heal = item ? consumableHealDice(item) : null;
       if (!heal) return UTILITY_BASELINE_SCORE;
       const missing = Math.max(0, (character.maxHp ?? 0) - (character.currentHp ?? 0));
       return Math.min(averageDamage(heal), missing) * (HEAL_BASE_WEIGHT + risk);

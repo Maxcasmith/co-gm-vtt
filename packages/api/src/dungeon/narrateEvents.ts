@@ -56,7 +56,10 @@ export function templateSearchResult(characterName: string, found: SearchFind): 
 
   switch (found.type) {
     case 'creature': return `${characterName} spots ${found.name} — it has not been noticed before now.`;
-    case 'loot': return `${characterName} finds ${found.name}.`;
+    // Contents ride along so the player knows what's there without asking "what's inside?" first.
+    case 'loot': return found.contents?.length
+      ? `${characterName} finds ${found.name}: ${found.contents.join('; ')}.`
+      : `${characterName} finds ${found.name}.`;
     // Explicitly "before it triggers" — this is a Perception/Investigation spot, not a trigger.
     // Read on its own ("spots a trap: the door slams shut") it sounded like the trap had already
     // gone off, which then read as a second, unexplained trigger once the real one fired later.

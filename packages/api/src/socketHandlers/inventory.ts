@@ -11,10 +11,7 @@ import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 import { trySpendAction } from './combat.ts';
 
-// Consumable.effect is free text and there's no shared item-effects table, so effects key off the
-// item name.
-const POTION_OF_HEALING_NAME = /potion of healing/i;
-const GOODBERRY_NAME = /goodberry/i;
+// Lockpick and Trap Disarm Kit still key off the item name — no structured field for them yet.
 const LOCKPICK_NAME = /lockpick/i;
 const TRAP_DISARM_KIT_NAME = /trap disarm kit/i;
 
@@ -23,9 +20,18 @@ function spendItemCost(campaignId: string, characterId: string, item: Item): boo
   return trySpendAction(campaignId, characterId, isConsumable(item) ? item.actionCost : 'action');
 }
 
-/** What a consumable heals when used, by name — resolvePlayerItemUse applies it, the tactics scorer (combat/tactics/scorer.ts) values it. */
-export function consumableHealDice(name: string): string | null {
-  return POTION_OF_HEALING_NAME.test(name) ? '2d4+4' : GOODBERRY_NAME.test(name) ? '1d1' : null;
+// Saves from before healDice: read the dice out of the effect text ("Restores 2d4+4 HP.", Goodberry's "Restores 1 HP").
+const EFFECT_HEAL_DICE = /\b(?:heal|restore|regain)\w*\s+(\d+d\d+(?:\s*[+-]\s*\d+)?|\d+)\s*(?:hp|hit points?)\b/i;
+
+/** What a consumable heals when used — its healDice, else dice in its effect text. Never its name: a
+ * DM-named "Stoppered Vial" heals as well as a "Potion of Healing". resolvePlayerItemUse applies it,
+ * the tactics scorer (combat/tactics/scorer.ts) values it. */
+export function consumableHealDice(item: Item): string | null {
+  if (!isConsumable(item)) return null;
+  if (item.healDice) return item.healDice;
+  const dice = item.effect?.match(EFFECT_HEAL_DICE)?.[1]?.replace(/\s+/g, '');
+  if (!dice) return null;
+  return dice.includes('d') ? dice : `${dice}d1`;
 }
 
 /**
@@ -53,7 +59,7 @@ export async function resolvePlayerItemUse(
   const sid = playerSocketIds.get(characterId);
   if (sid) io.to(sid).emit('character:inventory:remove', { itemId, quantity: Math.max(0, quantity) });
 
-  const healDice = consumableHealDice(item.name);
+  const healDice = consumableHealDice(item);
   if (healDice) {
     const maxHp = calcMaxHp(char);
     // Chill Touch: a blocked drinker swallows the potion and gains nothing.

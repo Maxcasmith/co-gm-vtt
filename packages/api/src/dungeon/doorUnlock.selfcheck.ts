@@ -41,13 +41,15 @@ async function main() {
   // ── toggleDoor: locked, key not yet discovered — must stay locked ──────────────────────────────
   await placeFixtureDungeon();
   fixtureDungeon().positions = { Hades: { gx: 0, gy: 1 } }; // 5ft away
-  await toggleDoor(SLUG, 'door-1', 'Hades');
+  let refusal = await toggleDoor(SLUG, 'door-1', 'Hades');
   let door = fixtureDungeon().entities.find(e => e.id === 'door-1')!;
   if (door.doorState !== 'locked') throw new Error(`expected a click with the key undiscovered to stay locked, got ${door.doorState}`);
+  if (!refusal?.includes('key')) throw new Error(`expected a no-key refusal reason, got ${refusal}`);
 
   // ── toggleDoor: locked, key discovered, in range — unlocks AND opens in one click ───────────────
   fixtureDungeon().entities.find(e => e.id === 'key-1')!.discovered = true;
-  await toggleDoor(SLUG, 'door-1', 'Hades');
+  refusal = await toggleDoor(SLUG, 'door-1', 'Hades');
+  if (refusal !== null) throw new Error(`expected no refusal on a successful open, got ${refusal}`);
   door = fixtureDungeon().entities.find(e => e.id === 'door-1')!;
   if (door.doorState !== 'open') throw new Error(`expected a click with the key discovered and in range to open, got ${door.doorState}`);
 
@@ -55,9 +57,10 @@ async function main() {
   await placeFixtureDungeon();
   fixtureDungeon().entities.find(e => e.id === 'key-1')!.discovered = true;
   fixtureDungeon().positions = { Hades: { gx: 5, gy: 5 } }; // way past 5ft
-  await toggleDoor(SLUG, 'door-1', 'Hades');
+  refusal = await toggleDoor(SLUG, 'door-1', 'Hades');
   door = fixtureDungeon().entities.find(e => e.id === 'door-1')!;
   if (door.doorState !== 'locked') throw new Error(`expected an out-of-range click to stay locked even with the key discovered, got ${door.doorState}`);
+  if (!refusal?.includes('next to')) throw new Error(`expected an out-of-range refusal reason, got ${refusal}`);
 
   // ── unlockDoorNear: narrated path — opens a locked door in range regardless of key discovery ────
   await placeFixtureDungeon(); // key still undiscovered

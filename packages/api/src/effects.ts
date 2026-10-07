@@ -50,6 +50,12 @@ const isMissiveEffect = (e: TagEffect): e is MissiveEffect => e.type === 'missiv
 
 /** The turn's notices go up first, so a same-turn take finds its notice; each take becomes the
  * quest_add for its new quest. One at a time — they all rewrite the same board. */
+/** Confirms an item or coin change in that player's chat: they see it landed without asking the DM,
+ * and the DM reads it back as [Inventory] — so "did you send the tag?" stops making it grant twice. */
+async function postInventoryNote(cid: string, playerName: string, text: string): Promise<void> {
+  await postChat(cid, { text, senderName: 'System', timestamp: Date.now(), inventoryNote: true }, [playerName]);
+}
+
 async function applyMissiveEffects(cid: string, effects: MissiveEffect[], tracks: GroupColor[] | null): Promise<QuestEffect[]> {
   const posts = effects.filter(e => e.type === 'missive_post');
   if (posts.length) await postMissives(cid, tracks, posts.map(({ poster, address, reward, text }) => ({ poster, address, reward, text })), (await readManifest(cid))?.worldTimeSecs ?? 43200);
@@ -211,9 +217,27 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       const chars = await listCharacters(cid);
       const char = findCharByName(chars, effect.player);
       if (!char) { console.warn(`[inventory_add] no character named "${effect.player}" — item(s) dropped`); logTagDebug(`DROPPED inventory_add — no character "${effect.player}"`); return; }
-      await updateCharacter(cid, char.id, c => ({ ...c, inventory: [...(c.inventory ?? []), ...effect.items] }));
+      // DM-made ids come from the name (potion-of-healing), so a second one collides with the first:
+      // add to that stack's count rather than append a second entry under the same id.
+      let merged = false;
+      let next: NonNullable<Character['inventory']> = [];
+      await updateCharacter(cid, char.id, c => {
+        next = [...(c.inventory ?? [])];
+        for (const item of effect.items) {
+          const at = next.findIndex(i => i.id === item.id);
+          if (at < 0) { next.push(item); continue; }
+          next[at] = { ...next[at]!, quantity: next[at]!.quantity + item.quantity };
+          merged = true;
+        }
+        return { ...c, inventory: next };
+      });
       const sid = playerSocketIds.get(char.id);
-      if (sid) io.to(sid).emit('character:inventory:add', effect.items);
+      // The client appends what inventory:add sends, so a merge resends the whole inventory instead.
+      if (sid) {
+        if (merged) io.to(sid).emit('character:inventory:set', { characterId: char.id, inventory: next });
+        else io.to(sid).emit('character:inventory:add', effect.items);
+      }
+      await postInventoryNote(cid, char.name, `${char.name} takes ${effect.items.map(i => i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name).join(', ')}.`);
     } else if (effect.type === 'currency_add' || effect.type === 'currency_remove') {
       const chars = await listCharacters(cid);
       const char = findCharByName(chars, effect.player);
@@ -229,6 +253,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       if (sid) io.to(sid).emit('character:currency:update', {
         characterId: char.id, denom: effect.denom, amount: effect.type === 'currency_add' ? effect.amount : -effect.amount,
       });
+      await postInventoryNote(cid, char.name, `${char.name} ${effect.type === 'currency_add' ? 'gains' : 'spends'} ${effect.amount} ${effect.denom}.`);
     } else if (effect.type === 'spell_cast') {
       await resolveSpellCast(cid, effect.player, effect.spellName);
     } else if (effect.type === 'revivify') {

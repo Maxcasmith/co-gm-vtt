@@ -2,7 +2,8 @@
 // check: `tsx src/dungeon/narrateEvents.selfcheck.ts` from packages/api.
 // Asserts: first-entry fallback text is description + dressing only (no entity roll-call), a bare
 // room falls back to null, each entity type produces a
-// distinct found-line, a hiddenDressing hit reports its text, and a miss produces a plain line.
+// distinct found-line, loot lists its contents, a hiddenDressing hit reports its text, and a miss
+// produces a plain line.
 import { fallbackRoomText, pendingOf, templateSearchResult } from './narrateEvents.ts';
 import type { Dungeon } from 'shared';
 
@@ -49,6 +50,10 @@ for (const [i, needle] of ['Skulking Rat', 'Rusty Key', 'Tripwire', 'Iron Lever'
   if (!lines[i]!.includes(needle)) throw new Error(`line ${i} missing "${needle}": ${lines[i]}`);
 }
 if (!lines[2]!.includes('trap')) throw new Error(`trap line should say it is a trap: ${lines[2]}`);
+
+// Loot with contents says what's inside, so nobody has to ask.
+const withContents = templateSearchResult('Aria', { id: 'l2', type: 'loot', x: 0, y: 0, name: 'Tack Locker', discovered: true, contents: ['silver horseshoes', '12 gold pieces'] });
+if (withContents !== 'Aria finds Tack Locker: silver horseshoes; 12 gold pieces.') throw new Error(`loot contents not listed: ${withContents}`);
 
 // Miss — rotates over a small fixed set, so assert shape rather than one exact string.
 for (let i = 0; i < 30; i++) {

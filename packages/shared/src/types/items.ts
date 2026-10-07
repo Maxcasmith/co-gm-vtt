@@ -117,14 +117,18 @@ export class Consumable extends Item {
   declare type: "consumable";
   effect: string;
   actionCost: "action" | "bonusAction";
+  /** Dice it heals when used ("2d4+4") — what consumableHealDice reads; unset means it doesn't heal. */
+  healDice?: string;
 
   constructor(props: Omit<ItemProps, "type"> & {
     effect: string;
     actionCost: "action" | "bonusAction";
+    healDice?: string;
   }) {
     super({ ...props, type: "consumable" as const });
     this.effect = props.effect;
     this.actionCost = props.actionCost;
+    this.healDice = props.healDice;
   }
 }
 

@@ -52,9 +52,20 @@ export class PotionOfHealing extends Consumable {
   static readonly DEFAULTS: ConsumableProps = {
     id: "potion-of-healing", name: "Potion of Healing", description: "Restores 2d4+4 HP.",
     quantity: 1, cost: 50, weight: 0.5, effect: "Restores 2d4+4 HP.", actionCost: "bonusAction", // 2024 PHB: drinking a potion is a Bonus Action
+    healDice: "2d4+4",
   };
   constructor(overrides: Partial<ConsumableProps> = {}) { super({ ...PotionOfHealing.DEFAULTS, ...overrides }); }
 }
+
+/** Healing-potion tiers the DM picks from when it hands one out (tag-processor's PICKED_UP_HEALING).
+ * The base tier keeps this catalog's 2d4+4 (Max's call), the rest are the DMG's. */
+export const HEALING_POTION_TIERS = {
+  healing: "2d4+4",
+  greater: "4d4+4",
+  superior: "8d4+8",
+  supreme: "10d4+20",
+} as const;
+export type HealingPotionTier = keyof typeof HEALING_POTION_TIERS;
 
 export class Shortbow extends Weapon {
   static readonly DEFAULTS: WeaponProps = {

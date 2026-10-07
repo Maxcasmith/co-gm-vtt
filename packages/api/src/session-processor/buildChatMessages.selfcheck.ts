@@ -34,4 +34,8 @@ const moved = buildChatMessages([
   { ...at('Virtual DM', 'The party travelled 3 leagues west.'), mapNote: true },
 ]);
 if (moved.at(-1)?.content !== '[Map]: The party travelled 3 leagues west.') throw new Error(`map line lost: ${JSON.stringify(moved.at(-1))}`);
+
+// A landed pickup reads as [Inventory], not as a roll result — the DM's proof it already granted it.
+const took = buildChatMessages([at('Vance', 'I take the coins'), { ...at('System', 'Vance gains 3 silver.'), inventoryNote: true }]);
+if (!took.at(-1)?.content.endsWith('[Inventory]: Vance gains 3 silver.')) throw new Error(`inventory line mislabelled: ${JSON.stringify(took.at(-1))}`);
 console.log('buildChatMessages selfcheck OK');

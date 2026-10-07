@@ -648,6 +648,7 @@ export function buildChatMessages(log: ChatPayload[]): ChatMessage[] {
     const role = isDmSender(msg.senderName) && !msg.mapNote ? 'assistant' : 'user';
     const content = role === 'assistant' ? msg.text
       : msg.mapNote ? `[Map]: ${msg.text}`
+      : msg.inventoryNote ? `[Inventory]: ${msg.text}`
       : msg.senderName === 'System' ? `[Roll Result]: ${msg.text}`
       : msg.senderName === 'Combat' ? `[Combat log]: ${msg.text}`
       : wrapPlayerText(msg.senderName, msg.text);

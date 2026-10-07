@@ -258,18 +258,18 @@ function feetToEntity(pos: { gx: number; gy: number }, door: { x: number; y: num
 // this is still a dead end; the door unlocks AND opens in this one click once it is (see
 // DungeonEntity.doorState's doc — narrating the key/a successful lockpick instead goes through
 // [[DOOR_UNLOCK]], see effects.ts). Authority lives here, not on the client: the click only sends
-// intent, this decides whether it actually happens.
-export async function toggleDoor(cid: string, doorId: string, characterName: string): Promise<void> {
+// intent, this decides whether it actually happens. Returns why it didn't (for the clicker), or null.
+export async function toggleDoor(cid: string, doorId: string, characterName: string): Promise<string | null> {
   const dungeon = dungeonOf(cid, characterName);
   const door = dungeon?.entities.find(e => e.id === doorId && e.type === 'door');
-  if (!dungeon || !door) return;
+  if (!dungeon || !door) return 'That door isn\'t there.';
 
   const pos = dungeon.positions?.[characterName];
-  if (!pos || feetToEntity(pos, door) > 5) return;
+  if (!pos || feetToEntity(pos, door) > 5) return 'You need to be next to the door to open it.';
 
   if (door.doorState === 'locked') {
     const key = door.requiresKeyId ? dungeon.entities.find(e => e.id === door.requiresKeyId) : undefined;
-    if (!key?.discovered) return;
+    if (!key?.discovered) return 'It\'s locked, and you haven\'t found its key.';
     door.doorState = 'open';
     console.log(`[dungeon] ${characterName} unlocks and opens a door with ${key.name}`);
   } else {
@@ -283,21 +283,23 @@ export async function toggleDoor(cid: string, doorId: string, characterName: str
   // reading as the creature "spawning" a beat late rather than being revealed the instant the
   // door swings open.
   if (door.doorState === 'open') await checkDungeonProximity(cid, pos.gx, pos.gy, characterName);
+  return null;
 }
 
 // Player-clicked stairs — warps the clicker straight to the paired stairs entity's coordinates.
 // No lock/key concept (unlike toggleDoor), no state to persist on the dungeon itself (unlike a
 // door's open/closed) — this only moves the dungeon's own positions, same shape as a normal token:move, not a
 // dungeon mutation. Works regardless of turn/combat state, same precedent as toggleDoor (an
-// environment interaction, not an action-economy one) — not gated by canMove.
-export async function useStairs(cid: string, stairsId: string, characterName: string): Promise<void> {
+// environment interaction, not an action-economy one) — not gated by canMove. Returns why it didn't
+// happen (for the clicker), or null.
+export async function useStairs(cid: string, stairsId: string, characterName: string): Promise<string | null> {
   const dungeon = dungeonOf(cid, characterName);
   const stairs = dungeon?.entities.find(e => e.id === stairsId && e.type === 'stairs');
   const target = stairs?.linkTo ? dungeon?.entities.find(e => e.id === stairs.linkTo && e.type === 'stairs') : undefined;
-  if (!dungeon || !stairs || !target) return;
+  if (!dungeon || !stairs || !target) return 'Those stairs don\'t lead anywhere.';
 
   const pos = dungeon.positions?.[characterName];
-  if (!pos || feetToEntity(pos, stairs) > 5) return;
+  if (!pos || feetToEntity(pos, stairs) > 5) return 'You need to be next to the stairs to take them.';
 
   const positions = dungeon.positions ??= {};
   positions[characterName] = { gx: target.x, gy: target.y };
@@ -306,6 +308,7 @@ export async function useStairs(cid: string, stairsId: string, characterName: st
   // Handles room-visited/quest-trigger/trap-check/aggro on landing — same post-move checks a
   // normal token:move gets (see socketHandlers/combat.ts), just triggered by a teleport instead.
   await checkDungeonProximity(cid, target.x, target.y, characterName);
+  return null;
 }
 
 // Narrated unlock ("I use the key", "I pick the lock") — the DM tags [[DOOR_UNLOCK:PlayerName]]

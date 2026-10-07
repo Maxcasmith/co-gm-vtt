@@ -1,4 +1,5 @@
-import type { Item, Weapon, Consumable, Ammunition, EnemyStatBlock, CheckRequest, CurrencyDenomination, Quest } from 'shared';
+import type { Item, Weapon, Consumable, Ammunition, EnemyStatBlock, CheckRequest, CurrencyDenomination, Quest, HealingPotionTier } from 'shared';
+import { HEALING_POTION_TIERS } from 'shared';
 import { randomUUID } from 'crypto';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import { logError, logTagDebug } from './logger.ts';
@@ -64,12 +65,11 @@ const TEMPLATES: Record<string, string> = {
 }`,
   PICKED_UP_HEALING: `{
   "id": "string — kebab-case unique id",
-  "type": "consumable",
-  "name": "string",
+  "name": "string — what it's called in the story; a plain potion is just \\"Potion of Healing\\"",
   "description": "string",
   "quantity": 1,
-  "effect": "string — e.g. heals 2d4+2 HP",
-  "actionCost": "bonusAction"
+  "tier": "healing | greater | superior | supreme — a standard healing potion's strength",
+  "healDice": "optional string, only for a healing item that isn't a standard potion — dice it heals, in the form XdY+Z, e.g. 1d4+1 for a watered-down draught"
 }`,
   PICKED_UP_AMMO: `{
   "id": "string — kebab-case unique id",
@@ -104,6 +104,19 @@ export function coinPickup(name: string): { denom: CurrencyDenomination; amount:
   return amount > 0 ? { denom, amount } : null;
 }
 
+const HEAL_DICE_RE = /^\d+d\d+(?:[+-]\d+)?$/;
+
+/** The model's healing-item answer → a real consumable. It may name it anything and pick its own dice,
+ * but the dice must be XdY+Z or the tier's are used — the engine heals from healDice, never the name. */
+export function healingItem(raw: AcquiredItem & { tier?: string; healDice?: string }): Consumable {
+  const { tier, healDice, ...rest } = raw;
+  const custom = healDice?.replace(/\s+/g, '');
+  const dice = custom && HEAL_DICE_RE.test(custom)
+    ? custom
+    : HEALING_POTION_TIERS[tier as HealingPotionTier] ?? HEALING_POTION_TIERS.healing;
+  return { ...rest, type: 'consumable', effect: `Restores ${dice} HP.`, actionCost: 'bonusAction', healDice: dice } as Consumable;
+}
+
 async function structureItems(
   tagType: string,
   itemNames: string[],
@@ -123,7 +136,8 @@ Items to structure:\n${itemList}`;
     const raw = await adapter.complete(prompt);
     const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
     const parsed = JSON.parse(cleaned) as { items?: AcquiredItem[] };
-    return parsed.items ?? [];
+    const items = parsed.items ?? [];
+    return tagType === 'PICKED_UP_HEALING' ? items.map(healingItem) : items;
   } catch (err) {
     logError('tag-processor:structureItems', err);
     return [];

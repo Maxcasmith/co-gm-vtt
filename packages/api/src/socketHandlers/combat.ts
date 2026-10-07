@@ -2492,16 +2492,24 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     })();
   });
 
+  // A refused door or stairs click tells the clicker why and is logged — silent no-ops read as a
+  // broken game (Castle Black: "I can't open the chamber door or go downstairs").
+  const refuseMapUse = (what: string, reason: string | null) => {
+    if (!reason) return;
+    logDebug(`[dungeon] ${ctx.player} ${what} refused: ${reason}`);
+    socket.emit('chat:message', { text: reason, senderName: 'System', timestamp: Date.now() });
+  };
+
   socket.on('door:toggle', ({ doorId, characterName }) => {
     if (characterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
-    if (!inSession(ctx)) return;
-    void toggleDoor(campaignId, doorId, characterName);
+    if (!inSession(ctx)) return refuseMapUse('door', 'Doors can only be used while a session is running.');
+    void toggleDoor(campaignId, doorId, characterName).then(reason => refuseMapUse('door', reason));
   });
 
   socket.on('stairs:use', ({ stairsId, characterName }) => {
     if (characterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
-    if (!inSession(ctx)) return;
-    void useStairs(campaignId, stairsId, characterName);
+    if (!inSession(ctx)) return refuseMapUse('stairs', 'Stairs can only be used while a session is running.');
+    void useStairs(campaignId, stairsId, characterName).then(reason => refuseMapUse('stairs', reason));
   });
 
   // Standing up from Prone costs half the creature's Speed in movement. The client owns the movement

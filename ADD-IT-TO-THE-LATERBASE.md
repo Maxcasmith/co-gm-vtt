@@ -1253,6 +1253,16 @@ average tokens per turn and turns per campaign are unmeasured). First step is me
 
 **Progress log:**
 - 2026-10-02 — entry created from a Jev-as-context-manager discussion.
+- 2026-10-07 — the case is now correctness, not just cost. Castle Black playtest (Kimi K3 live DM, 102
+  replies): 30 replies were a bare tag, 0 of 21 check requests carried setup prose, 1 reply had a `CLOCK`
+  tag, pickups missed or double-sent — every failure a *mechanical decision*, not prose. Local Qwen 3.8
+  (16 GB GPU, untuned) kept the format on 12/12 but took 1–4.6 min a reply. Input is ~99% of DM tokens
+  (~13k prompt per ~50-token reply). Raising Kimi effort rejected (cost, latency). Agreed direction: a
+  fast cheap intent classifier in front of the DM (dungeon search/take/open/use first, `other` falls
+  through), engine executes the mechanics, DM only narrates — replacing the regex classifiers
+  (`repairMissedPickup`, `detectMissedSkillCheck`, `lockpickChecksToItemUse`). **Parked** until the
+  small semantic fixes (items, quest discovery, narration surface), a replay harness and a prompt diet
+  land, so the classifier is measured against a cleaned-up baseline. Trigger: those groups done.
 
 ---
 

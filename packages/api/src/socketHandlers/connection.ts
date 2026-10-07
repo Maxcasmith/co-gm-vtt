@@ -10,6 +10,7 @@ import { conditionsHolder } from '../combat/runtime/statusEffects.ts';
 import { trackSightCondition } from '../combat/runtime/invisibility.ts';
 import { chatHistoryFor, getPartyGroups, setTrackLocations } from '../partyGroups.ts';
 import type { JoinContext } from './context.ts';
+import { logDebug } from '../logger.ts';
 
 // Campaigns whose persisted fights have been reloaded into memory this process — see registerJoin.
 const restoredFights = new Set<string>();
@@ -18,7 +19,9 @@ export function registerJoin(ctx: JoinContext): void {
   const { socket, player, charId, campaignId } = ctx;
 
   connected.add(player);
+  const replaced = playerSocketIds.get(charId);
   playerSocketIds.set(charId, socket.id);
+  logDebug(`[socket] ${player} connected${replaced ? ' (replacing an older socket)' : ''}`);
   const names = playerCharIds.get(campaignId) ?? new Map<string, string>();
   names.set(player, charId);
   playerCharIds.set(campaignId, names);
@@ -162,7 +165,12 @@ export function registerJoin(ctx: JoinContext): void {
 
 export function registerDisconnectHandler(ctx: JoinContext): void {
   const { socket, player, charId, campaignId } = ctx;
-  socket.on('disconnect', () => {
+  socket.on('disconnect', reason => {
+    // A reconnect registers the new socket before the old one's disconnect lands — only the socket
+    // the map still points at may clear it, or every later toast/inventory emit goes to nobody.
+    const current = playerSocketIds.get(charId) === socket.id;
+    logDebug(`[socket] ${player} disconnected (${reason})${current ? '' : ' — stale socket, newer one kept'}`);
+    if (!current) return;
     connected.delete(player);
     playerSocketIds.delete(charId);
     io.to(campaignRoom(campaignId)).emit('players:update', [...connected]);
