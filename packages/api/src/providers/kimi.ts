@@ -1,6 +1,7 @@
 import type { ReasoningEffort } from 'shared';
 import { logError } from '../logger.ts';
 import { openaiUsage, reportUsage } from '../usage.ts';
+import { responseFormat, type JsonFormat } from './jsonFormat.ts';
 
 const API_BASE = 'https://api.moonshot.ai/v1';
 
@@ -17,7 +18,7 @@ function toKimiEffort(effort?: ReasoningEffort): 'low' | 'high' | 'max' {
   }
 }
 
-export async function kimiChat(system: string, messages: ChatMessage[], apiKey: string, model: string, effort?: ReasoningEffort, timeoutSeconds?: number): Promise<string> {
+export async function kimiChat(system: string, messages: ChatMessage[], apiKey: string, model: string, effort?: ReasoningEffort, timeoutSeconds?: number, json?: JsonFormat): Promise<string> {
   const res = await fetch(`${API_BASE}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
@@ -28,6 +29,7 @@ export async function kimiChat(system: string, messages: ChatMessage[], apiKey: 
       max_tokens: 100000,
       reasoning_effort: toKimiEffort(effort),
       messages: [{ role: 'system', content: system }, ...messages],
+      ...responseFormat(json),
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });

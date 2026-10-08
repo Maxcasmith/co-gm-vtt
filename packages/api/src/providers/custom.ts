@@ -1,6 +1,7 @@
 import type { CustomParam } from 'shared';
 import { logError } from '../logger.ts';
 import { openaiUsage, reportUsage } from '../usage.ts';
+import { responseFormat, type JsonFormat } from './jsonFormat.ts';
 
 export interface ChatMessage { role: 'user' | 'assistant'; content: string }
 
@@ -16,11 +17,11 @@ export function paramsBody(params: CustomParam[]): Record<string, unknown> {
   }));
 }
 
-export async function customChat(system: string, messages: ChatMessage[], baseUrl: string, apiKey: string, model: string, timeoutSeconds?: number, extra: Record<string, unknown> = {}): Promise<string> {
+export async function customChat(system: string, messages: ChatMessage[], baseUrl: string, apiKey: string, model: string, timeoutSeconds?: number, extra: Record<string, unknown> = {}, json?: JsonFormat): Promise<string> {
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ max_tokens: 8000, ...extra, model, messages: [{ role: 'system', content: system }, ...messages] }),
+    body: JSON.stringify({ max_tokens: 8000, ...extra, model, messages: [{ role: 'system', content: system }, ...messages], ...responseFormat(json) }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
   if (!res.ok) {

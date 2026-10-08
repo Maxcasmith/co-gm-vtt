@@ -37,10 +37,11 @@ export const ICONS_DIR      = 'icons';
 const NARRATIVE_FEATURES: TextFeature[] = [
   'campaignConcepts', 'dungeonPremise', 'dungeonScenarioSynopsis', 'backstoryGeneration', 'backstoryCheck', 'worldLoreSync', 'storyboardCaptions',
   'nemesisGeneration', 'dmBrief', 'questGeneration', 'dmChatResponse', 'sessionTriage', 'sessionRecap', 'tagEffectProcessing', 'plotHookNormalize',
+  'actionClassifier',
 ];
 const WORLD_AND_COMBAT_FEATURES: TextFeature[] = [
   'worldGeneration', 'worldFrame', 'worldSeed', 'worldLore', 'dungeonGeneration', 'worldStateAdvance', 'genreClassification',
-  'combatNarration', 'encounterGeneration', 'improvisedResolution', 'roomDescription',
+  'combatNarration', 'encounterGeneration', 'improvisedResolution', 'roomDescription', 'combatSides',
   'compendium',
 ];
 
@@ -520,7 +521,8 @@ export async function getScenarioStoryboard(slug: string): Promise<ScenarioStory
  * an NPC's score per party member (`NPC_REL` tags). Each has one writer, and session triage only reads them.
  * `seal` — the starting town's alone: it's sealed, then that it isn't (worldGen.ts). Play, never
  * mirrored into the saved adventure. */
-export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes', 'interactions', 'relationships', 'seal', 'missive-board'] as const;
+/** `inventory` — what an NPC is carrying, a "## Carrying" list (PICKED_UP_* / ITEM_REMOVE tags aimed at them). */
+export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes', 'interactions', 'relationships', 'inventory', 'seal', 'missive-board'] as const;
 export type EntityPart = typeof ENTITY_PARTS[number];
 
 const entityDir = (slug: string, type: string, entitySlug: string) => path.join(CAMPAIGNS_DIR, slug, 'entities', type, entitySlug);

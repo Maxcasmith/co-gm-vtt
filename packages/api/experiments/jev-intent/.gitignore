@@ -1,1 +1,3 @@
-last-run.*.json
+last-run.*
+snapshot.*.json
+seed.*.json

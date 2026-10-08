@@ -24,6 +24,7 @@ export type TagEffect =
   | { type: 'door_unlock'; characterName: string }
   | { type: 'room_detail'; characterName: string; detail: string }
   | { type: 'item_used'; characterName: string; itemName: string }
+  | { type: 'item_remove'; holder: string; itemName: string; quantity: number }
   | { type: 'quest_add'; id: string; name: string; description: string; relatedNpc?: string; relatedLocation?: string; reward?: NonNullable<Quest['reward']> }
   | { type: 'quest_reward'; id: string; reward: string }
   | { type: 'missive_post'; poster: string; address: string; reward: string; text: string }
@@ -49,7 +50,9 @@ interface ProcessResult {
   checkRequests: CheckRequest[];
 }
 
-const TAG_RE = /\[\[([A-Z_]+):([^:[\]]+):([^\]]+)\]\]/g;
+// PICKED_UP_*:Player:items. The player may be followed by "|" instead of ":" — models copy the pipe from the
+// pipe-separated tags beside it (ITEM_REMOVE, REQUEST_CHECK) and the pickup was silently lost.
+const TAG_RE = /\[\[([A-Z_]+):([^:|[\]]+)[:|]([^\]]+)\]\]/g;
 
 const TEMPLATES: Record<string, string> = {
   PICKED_UP_WEAPON: `{
@@ -119,7 +122,7 @@ export function healingItem(raw: AcquiredItem & { tier?: string; healDice?: stri
   return { ...rest, type: 'consumable', effect: `Restores ${dice} HP.`, actionCost: 'bonusAction', healDice: dice } as Consumable;
 }
 
-async function structureItems(
+export async function structureItems(
   tagType: string,
   itemNames: string[],
   adapter: StoryProviderAdapter,
@@ -354,6 +357,13 @@ export async function processVdmResponse(
       console.log(`[tag] ROOM_DETAIL: ${characterName}'s room gets "${detail}"`);
       effects.push({ type: 'room_detail', characterName, detail });
     }
+  }
+
+  // An item leaves someone's hands — given away (with a PICKED_UP_* for whoever receives it), sold, dropped
+  // or lost. The holder is a party member or an NPC; quantity defaults to 1.
+  for (const [, holder, itemName, qty] of text.matchAll(/\[\[ITEM_REMOVE:([^|[\]]+)\|([^|[\]]+)(?:\|(\d+))?\]\]/g)) {
+    console.log(`[tag] ITEM_REMOVE: ${holder!.trim()} loses ${itemName!.trim()}${qty ? ` ×${qty}` : ''}`);
+    effects.push({ type: 'item_remove', holder: holder!.trim(), itemName: itemName!.trim(), quantity: Math.max(1, Number(qty ?? 1)) });
   }
 
   const ITEM_USED_RE = /\[\[ITEM_USED:([^|[\]]+)\|([^\]]+)\]\]/g;

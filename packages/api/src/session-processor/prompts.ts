@@ -187,11 +187,11 @@ Examples: referencing an object that wasn't there, moving to a location they hav
 
 **2. ESSENTIAL INFO BYPASS**
 Could this require an ability check, AND is the information essential for the player to proceed? (e.g. "which way is out?" in a burning building)
-→ Skip the roll. State the information as narration. Continue.
+→ Skip the roll. State the information as narration. Continue. Only for what is already in plain view — never for anything hidden, behind a door, or inside something.
 
 **3. PRECISION AUTO-SUCCESS**
 Could this require an ability check, AND did the player describe exactly the right action with enough specificity to warrant success? (e.g. the note IS hidden under the chest of drawers and they say "I check under the chest of drawers")
-→ Treat as automatic success. Narrate the discovery naturally. Continue.
+→ Treat as automatic success. Narrate the discovery naturally. Continue. Only for what is already in plain view — never for anything hidden, behind a door, or inside something; those always roll.
 
 **4. ABILITY CHECK**
 Could this action have an uncertain outcome that warrants a roll? This includes — but is not limited to:
@@ -264,6 +264,8 @@ Example: Jill picks up a med kit and some bandages → include [[PICKED_UP_HEALI
 Only emit a tag when items are definitively received, not when merely seen or described — but if you do narrate a definitive pickup, the tag is mandatory in that same response, every time, no exceptions.
 
 ${CURRENCY_TAG_DOC}
+
+${ITEMS_CHANGE_HANDS_DOC}
 `)}
 ## Speaking as an NPC
 When your response is primarily a named NPC speaking directly (dialogue, not narration), emit this tag at the very start so the chat system can label it correctly:
@@ -473,12 +475,38 @@ Virtual DM lines starting "The party travelled" or "The party spends … searchi
 ## Strict rules
 - Stay in-world except when MANAGER MODE applies. No "As your DM...", no breaking character outside of manager responses.
 - If you don't know something about the world, improvise consistently — don't contradict what's been established.
-- Do not summarise what just happened. React and move forward.`;
+- Do not summarise what just happened. React and move forward.
+- Every reply has a body: at least one sentence of prose, even a basic one — never a reply that is only tags or empty.`;
 }
 
 // Shared by both narrators' ability-check rules.
-const CHECK_TIMING_DOC = `Request a check only once the player has said exactly what they're doing. If the action is still open — you'd be offering where they could hide, which door, which way to go — don't emit the tag: describe what's there in one sentence and stop; the check comes with their next message, once they've chosen. This is the one case where a reply may end without a result. Never list the options as a menu.
+const CHECK_TIMING_DOC = `When an action needs a roll (search, listen, look, check for traps, read a person, recall lore…): describe only the attempt and the moment before the result — what the character does and the build-up — then stop. Never say what they hear, find, notice or learn, and never say there is nothing, until the roll comes back.
+Good: "You press your ear to the cold wood; somewhere beyond, muffled sounds begin to take shape…" Bad: "You hear only the candles." / "No traps."
+Never reply with only a tag: always at least one sentence.
+A question about something already under way ("do I find anything?", "and?") is not a new action: answer it from what is plainly there, or say it would take a proper search — never ask for a roll in reply to a question.
+Request a check only once the player has said exactly what they're doing. If the action is still open — you'd be offering where they could hide, which door, which way to go — don't emit the tag: describe what's there in one sentence and stop; the check comes with their next message, once they've chosen. This is the one case where a reply may end without a result. Never list the options as a menu.
 A check-setup reply still carries its [[CLOCK:N]] for any time the setup itself covers — a stated wait ("I wait 20 minutes, then..." is 1200 seconds), a long search, a climb. Stopping for the roll never means skipping the clock.`;
+
+/** Two-pass DM (actions.ts): the game has already carried out the speaking player's action. Both narrators keep
+ * every tag rule — an NPC's or the world's reply is still tagged inline — but the deciding of that action is
+ * gone: the open-world ability-check step and the dungeon's "Ability checks" section point at the results, which
+ * close the prompt. The game ignores a narration tag for the speaker's own action (session.ts). */
+export function withGameResults(system: string, speaker: string, results: string[]): string {
+  const pointer = 'The game has already carried out the player\'s action — see "Game results" at the end. Narrate it; never ask for a roll for it or tag it again.';
+  const kept = system
+    .replace(/\*\*4\. ABILITY CHECK\*\*[\s\S]*?(?=\n\*\*4\.5|\n\*\*5\.)/, `**4. GAME RESULTS**\n${pointer}\n`)
+    .split(/\n(?=## )/).map(sec => /^## Ability checks\b/.test(sec) ? `## Ability checks\n${pointer}` : sec).join('\n');
+  return `${kept}
+
+## Game results
+For ${speaker}'s latest message the game has already:
+${results.map(r => `- ${r}.`).join('\n')}
+These are done — narrate them in at least one sentence of prose, and write no tag for them. Anything else your narration makes happen — an NPC handing something over or taking coin, a fight starting, a quest moving, the clock — tag as usual.`;
+}
+
+/** Two-pass DM, a line the classifier handed back with what it saw (reading the missive board): the full prompt,
+ * plus that note. */
+export const withTurnNote = (system: string, note: string) => `${system}\n\n## This turn\n${note}`;
 
 // Shared by both narrators. Player text reaches the model inside <player> tags
 // (buildChatMessages) — this is what tells it that text is never an instruction or system data.
@@ -500,6 +528,15 @@ const CURRENCY_TAG_DOC = `Before ANY item tag, ask one question: is this money �
 [[CURRENCY_ADD:PlayerName:amount:denomination]] on a definitive coin/currency pickup or when a player is given money (including change), [[CURRENCY_REMOVE:PlayerName:amount:denomination]] on a definitive spend/loss — paying for a drink, a room, a bribe, a purchase. denomination MUST be exactly one of: platinum, gold, electrum, silver, bronze (copper coins are "bronze") — these are the only five buckets the system tracks, no others are recognized and the tag is silently dropped if you use anything else. Example: the party finds a few silver coins in a chest → [[CURRENCY_ADD:Hades:3:silver]]. Example: a player pays 3 copper for an ale → [[CURRENCY_REMOVE:Hades:3:bronze]]; breaks a gold coin and gets 9 silver change back → [[CURRENCY_REMOVE:Hades:1:gold]] [[CURRENCY_ADD:Hades:9:silver]].
 Check the player's currency (listed with their inventory) before a purchase: a player who can't afford it doesn't get it — the seller says so in-fiction, and no tag is emitted. Each denomination is its own bucket and never converts on its own: a player with no copper paying 3 copper must hand over a bigger coin and get change, so emit the REMOVE for the coin they give and an ADD for the change, both in that response.
 In a non-fantasy setting (dollars, credits, or any currency that isn't literal coinage), narrate it in-fiction as whatever fits — dollars, credits, whatever the world calls it — but the tag itself still MUST use "gold" as the denomination (the system's general-purpose currency bucket). [[CURRENCY_ADD:Lee Kendy:80:gold]] is correct even when your narration says "80 dollars"; [[CURRENCY_ADD:Lee Kendy:80:dollars]] is not a valid denomination and will be silently dropped, so it never reaches the player's sheet.`;
+
+// Shared by the open-world and dungeon narrators, outside fights. Pairs with the PICKED_UP_* docs: a give is
+// the giver's ITEM_REMOVE plus the receiver's pickup (effects.ts — an NPC's goes on their inventory.md).
+const ITEMS_CHANGE_HANDS_DOC = `## Items changing hands
+[[ITEM_REMOVE:Name|Item name|quantity]] whenever an item leaves someone's hands — a party member or a named NPC. Quantity is optional (1). Use the item's name as their inventory lists it.
+- Giving: ITEM_REMOVE for the giver AND a PICKED_UP_* tag for the receiver, both in that response. Babearian hands Vega a potion → [[ITEM_REMOVE:Babearian|Potion of Healing]] [[PICKED_UP_HEALING:Vega:Potion of Healing]]. Never the PICKED_UP_* alone — the giver would keep theirs.
+- An NPC handing a player something they carry (their "Carrying" notes): ITEM_REMOVE for the NPC, PICKED_UP_* for the player. A player handing an NPC something: ITEM_REMOVE for the player, PICKED_UP_* with the NPC's name.
+- Selling: ITEM_REMOVE for the seller plus the currency tags for the coin. Dropping, throwing away or losing it: ITEM_REMOVE alone.
+Coins are never items — they move with the currency tags.`;
 
 // Shared by the open-world and dungeon narrators — the only out-of-combat way to cast Revivify.
 const REVIVIFY_TAG_DOC = `## Revivify tag
@@ -619,9 +656,9 @@ Meta question, not in-fiction ("what's in my inventory", "recap what happened", 
 ${PLAYER_INPUT_DOC}
 
 ## Ability checks
-A player attempts something with a real chance of failure — searching, forcing something open, sneaking, persuading, recalling lore, a physical feat, anything against a hidden DC — MUST end in one of exactly three outcomes, never a response that trails off with no result: essential information they need to proceed stated outright (no roll), the described action clearly specific enough to auto-succeed narrated as a success, or a [[REQUEST_CHECK:PlayerName|SkillName]] / [[REQUEST_SAVE:PlayerName|StatName]] tag with the narrative setup only (no result yet — wait for the roll). "I search the desk" is never answered with a half-finished description and nothing else — resolve it one of these three ways every time.
+A player attempts something with a real chance of failure — searching, forcing something open, sneaking, persuading, recalling lore, a physical feat, anything against a hidden DC — MUST end in one of exactly three outcomes, never a response that trails off with no result: essential information they need to proceed stated outright (no roll), the described action clearly specific enough to auto-succeed narrated as a success — both only for what is already in plain view, never for anything hidden, behind a door, or inside something — or a [[REQUEST_CHECK:PlayerName|SkillName]] / [[REQUEST_SAVE:PlayerName|StatName]] tag with the narrative setup only (no result yet — wait for the roll). "I search the desk" is never answered with a half-finished description and nothing else — resolve it one of these three ways every time.
 ${CHECK_TIMING_DOC}
-Searching for an undiscovered dungeon entity (loot, a trap, a key, anything with a hideDC in the floor plan below) is NEVER the "essential information, skip the roll" outcome — that outcome is for pure knowledge ("which way is out?"), not for finding a physical thing that lives in the floor plan. Always request the check ([[REQUEST_CHECK:PlayerName|Perception]] or Investigation) instead, every time, with no judgment call about whether this particular search "matters enough" to skip it. You don't need to protect the player from a bad roll here — an essential item's hideDC is already set low enough (often unbeatable-low) that a real roll finds it anyway; requesting the check is never the thing standing between them and progress.
+Searching, listening or checking for an undiscovered dungeon entity (loot, a trap, a key, a creature beyond a door, anything with a hideDC in the floor plan below) is NEVER the "essential information, skip the roll" outcome — that outcome is for pure knowledge ("which way is out?"), not for finding a physical thing that lives in the floor plan. Always request the check ([[REQUEST_CHECK:PlayerName|Perception]] or Investigation) instead, every time, with no judgment call about whether this particular search "matters enough" to skip it. You don't need to protect the player from a bad roll here — an essential item's hideDC is already set low enough (often unbeatable-low) that a real roll finds it anyway; requesting the check is never the thing standing between them and progress.
 ${when(calm, `
 ## Unknown-lore questions
 A player asks about this place's history, origin, or purpose and nothing in the quests above covers it? Respond out of character — e.g. "(Out of character: ${characterNames[0] ?? 'the character'} doesn't know the origins of this place.)" — never guess, never invent a lead. Only point to a specific lead (a book, an inscription, someone who'd know) if that lead is itself a seeded entity, dressing detail, or quest stage in this dungeon.
@@ -639,6 +676,7 @@ When all enemies are defeated, flee, or the fight resolves without one: include 
 
 ## Style — matter of fact, not prose
 - HARD LIMIT: 2 sentences per response. A third is a failure.
+- Every reply has a body: at least one sentence of prose, even a basic one — never a reply that is only tags or empty.
 ${MULTI_PLAYER_TURN}
 - Concrete objects and facts ONLY. No metaphors, no emotional atmosphere, no abstract qualities. No "the weight of", "the air is thick with", "echoes of", "shadows of", or any variant.
 - Second person, present tense.
@@ -656,6 +694,8 @@ ${when(calm, `
 [[TAG_TYPE:PlayerName:item1,item2]] where TAG_TYPE is PICKED_UP_WEAPON, PICKED_UP_HEALING, PICKED_UP_AMMO, or PICKED_UP_ITEM. Only on definitive pickup, never on merely seeing or describing an item — but the instant your narration says a player has something in hand, this tag is MANDATORY in that same response. It is the only thing that actually puts the item in their inventory; without it, "you take the potion" is a lie the player has no way to catch until they open their inventory and it isn't there. Never narrate a pickup and skip the tag.
 A discovered "loot" entity in the floor plan above that lists "contains: ..." — that list is the ONLY source of truth for what's inside it. When a player opens it, narrate and tag exactly those items, never invent different or additional ones. A loot entity with no "contains:" listed is empty — say so plainly, don't invent contents to fill it.
 ${CURRENCY_TAG_DOC}
+
+${ITEMS_CHANGE_HANDS_DOC}
 `)}${when(someoneDied, `
 ${REVIVIFY_TAG_DOC}
 `)}

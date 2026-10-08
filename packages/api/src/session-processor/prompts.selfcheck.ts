@@ -2,7 +2,7 @@
 // from packages/api. Asserts which tag docs each open-world mode and dungeon state carries, that the
 // fact-gated sections appear only when their fact is on, then prints each state's rules size.
 import assert from 'node:assert';
-import { buildDMSystemPrompt, buildDungeonNarrationPrompt, NO_FACTS, type DmFacts, type DmMode } from './prompts.ts';
+import { buildDMSystemPrompt, buildDungeonNarrationPrompt, withGameResults, withTurnNote, NO_FACTS, type DmFacts, type DmMode } from './prompts.ts';
 
 const world = (mode: DmMode, facts: Partial<DmFacts> = {}) =>
   buildDMSystemPrompt('Castle Black', 'campaign', '', '', ['fantasy'], [], mode, { ...NO_FACTS, ...facts });
@@ -15,19 +15,19 @@ const lacks = (prompt: string, ...needles: string[]) => { for (const n of needle
 
 // Exploration: builds scenes and moves the party; starts conversations, never the talk-only rules.
 const explore = world('explore');
-has(explore, '[[CONVERSATION:ENTER|', '[[SCENE_BUILD:', '[[DUNGEON_GEN:', '[[LEAVE:', '[[TRAVEL:', '[[DUNGEON_EXIT]]', '[[RUMOR:', '[[PICKED_UP_', '[[QUEST_ADD:', '[[COMBAT_INIT:', '[[CLOCK:');
+has(explore, '[[ITEM_REMOVE:', '[[CONVERSATION:ENTER|', '[[SCENE_BUILD:', '[[DUNGEON_GEN:', '[[LEAVE:', '[[TRAVEL:', '[[DUNGEON_EXIT]]', '[[RUMOR:', '[[PICKED_UP_', '[[QUEST_ADD:', '[[COMBAT_INIT:', '[[CLOCK:');
 lacks(explore, '[[CONVERSATION:LEAVE]]', '[[NPC_REL:', '[[NPC_MET:', '[[PARTY_JOIN:', '[[MISSIVE_TAKE:', '[[REVIVIFY:', '[[ALLY_XP:', '[[NEMESIS_RETIRE:', 'NPCs have their own agenda');
 has(world('explore', { townBoard: true }), '## Missive board', '[[MISSIVE:', '[[MISSIVE_TAKE:');
 
 // Conversation: memory, allies, rumours and missives; leaving the scene is one line each.
 const talk = world('conversation', { conversationWith: 'Obed Marsh' });
-has(talk, 'The party is talking with Obed Marsh.', '[[CONVERSATION:LEAVE]]', '[[NPC_REL:', '[[PARTY_JOIN:', '[[RUMOR:', '[[MISSIVE_TAKE:', '[[QUEST_REWARD:', 'NPCs have their own agenda', '[[LEAVE:Town Name]]', '[[TRAVEL:Place Name]]', '[[DUNGEON_GEN:Location Name:genre]]', '[[PICKED_UP_', '[[CLOCK:');
+has(talk, '[[ITEM_REMOVE:', 'The party is talking with Obed Marsh.', '[[CONVERSATION:LEAVE]]', '[[NPC_REL:', '[[PARTY_JOIN:', '[[RUMOR:', '[[MISSIVE_TAKE:', '[[QUEST_REWARD:', 'NPCs have their own agenda', '[[LEAVE:Town Name]]', '[[TRAVEL:Place Name]]', '[[DUNGEON_GEN:Location Name:genre]]', '[[PICKED_UP_', '[[CLOCK:');
 lacks(talk, '[[CONVERSATION:ENTER|NPC Name]] in that response', '[[SCENE_BUILD:', '## Missive board', '[[MISSIVE:', '[[DUNGEON_EXIT]]', '## Dungeon generation tag', '[[NPC_MET:');
 
 // Open-world combat: narrate the fight, roll and keep time — nothing else.
 const fight = world('combat');
 has(fight, 'never emit [[COMBAT_INIT]] now', '[[REQUEST_CHECK:', '[[CLOCK:', '[COMBAT END]');
-lacks(fight, '[[PICKED_UP_', '[[CURRENCY_ADD:', '[[QUEST_ADD:', '[[RUMOR:', '[[SCENE_BUILD:', '[[CONVERSATION:', '**4.5. STORY BEAT**', 'you MUST include [[COMBAT_INIT:');
+lacks(fight, '[[ITEM_REMOVE:', '[[PICKED_UP_', '[[CURRENCY_ADD:', '[[QUEST_ADD:', '[[RUMOR:', '[[SCENE_BUILD:', '[[CONVERSATION:', '**4.5. STORY BEAT**', 'you MUST include [[COMBAT_INIT:');
 
 // Fact-gated sections, in any mode.
 for (const mode of ['explore', 'conversation', 'combat'] as const) {
@@ -37,12 +37,26 @@ for (const mode of ['explore', 'conversation', 'combat'] as const) {
 }
 
 // Dungeon: a fight drops the exploring-only rules; doors and tools only when they exist.
-has(dungeon(), 'PICKED_UP_WEAPON', '[[QUEST_ADD:', '[[DUNGEON_EXIT]]', '## Unknown-lore questions');
+has(dungeon(), '[[ITEM_REMOVE:', 'PICKED_UP_WEAPON', '[[QUEST_ADD:', '[[DUNGEON_EXIT]]', '## Unknown-lore questions');
 lacks(dungeon(), '[[DOOR_UNLOCK:', '[[ITEM_USED:', '[[REVIVIFY:');
-lacks(dungeon({ combatActive: true }), 'PICKED_UP_WEAPON', '[[CURRENCY_ADD:', '[[QUEST_ADD:', '[[DUNGEON_EXIT]]', '## Unknown-lore questions');
+lacks(dungeon({ combatActive: true }), '[[ITEM_REMOVE:', 'PICKED_UP_WEAPON', '[[CURRENCY_ADD:', '[[QUEST_ADD:', '[[DUNGEON_EXIT]]', '## Unknown-lore questions');
 has(dungeon({ hasLockedDoor: true, hasPickTools: true, someoneDied: true }), '[[DOOR_UNLOCK:', '[[ITEM_USED:', '[[REVIVIFY:');
 
-const all = [explore, talk, fight, dungeon(), dungeon({ combatActive: true })];
+// Two-pass results mode: the ability-check step and the dungeon's "Ability checks" point at the results, which
+// close the prompt; every tag rule stays for what NPCs and the world do.
+const results = ['moved what was in the Tack Locker into Vance\'s inventory'];
+const openResults = withGameResults(explore, 'Vance', results);
+has(openResults, '**4. GAME RESULTS**', '## Game results', "- moved what was in the Tack Locker into Vance's inventory.", '[[PICKED_UP_', '[[ITEM_REMOVE:', '[[COMBAT_INIT:');
+lacks(openResults, '**4. ABILITY CHECK**');
+const dungeonResults = withGameResults(dungeon(), 'Vance', results);
+has(dungeonResults, '## Ability checks\nThe game has already carried out', '## Game results', 'PICKED_UP_WEAPON');
+lacks(dungeonResults, 'MUST end in one of exactly three outcomes');
+
+has(withTurnNote(explore, 'Ardin is reading the missive board.'), '## This turn\nArdin is reading the missive board.', '**4. ABILITY CHECK**');
+has(explore, 'never ask for a roll in reply to a question');
+for (const p of [explore, talk, fight, dungeon(), dungeon({ combatActive: true })]) has(p, 'Every reply has a body');
+
+const all = [explore, talk, fight, dungeon(), dungeon({ combatActive: true }), openResults, dungeonResults];
 for (const p of all) lacks(p, 'undefined', '${');
 
 const tok = (s: string) => Math.round(s.length / 4);

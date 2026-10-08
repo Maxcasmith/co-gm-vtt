@@ -1,6 +1,11 @@
-// Ten real moments from play. Each holds exactly what the game knows at that moment: where the player is,
-// what has been found there, who is present, what the speaker carries, and the last few chat lines (from
-// the real logs). `expect` is the command JSON a correct model writes for the line.
+// Real moments from play where today's game needs a tag — each line's tag is on record in the logs
+// (storage/logs, the session files) or required by the DM prompt's own rules where the live DM missed it.
+// Lines that need no tag today (opening a container) were taken out 2026-10-08. Giving an item stays: the
+// engine has to move it from one sheet to the other — ITEM_REMOVE for the giver plus the receiver's PICKED_UP_*
+// (added 2026-10-08; the live reply below predates it and only did the receiver's half). Negatives — lines that must produce no command and no
+// action or story tag — are expected as [] (CLOCK, SPEAKING_AS and NPC_BUILD are bookkeeping, not commands). Each holds what the game knows at that moment: where the player is, what has been found
+// there, who is present, what the speaker carries, and the last few chat lines. `expect` is the command
+// JSON for what the engine should end up doing.
 //
 // Sources: cb = castle-black/sessions/2026-10-05-001.json, qx = castle-black-qwen-3-8-27b-q3-k-xl-model/
 // sessions/2026-10-06-002.json (message index); cr = Crownbreaker and vh = Dalia's town game, both deleted,
@@ -11,7 +16,8 @@ export type Thing =
   | { kind: 'object' | 'board'; id: string; name: string }
   | { kind: 'exit' | 'place'; id: string; name: string }
   | { kind: 'person'; id: string; name: string; party?: true }
-  | { kind: 'offer'; id: string; name: string };
+  | { kind: 'offer'; id: string; name: string }
+  | { kind: 'quest'; id: string; name: string };   // a quest the party already holds
 
 export type Command = Record<string, string> & { cmd: string };
 
@@ -24,8 +30,13 @@ export interface Scenario {
   /** id -> name. */
   carries: Record<string, string>;
   chat: string[];
+  /** Undiscovered things here, as the DM's floor plan has them (only a search finds them). */
+  hidden?: string[];
   /** Written after the command rules were tightened against the first ten, and never used to tune them. */
   heldOut?: true;
+  /** The outcome is the DM's to decide (the notices it writes, an NPC accepting a price, a quest being done) —
+   * a classifier only sees the player's message, so in two pass this comes from the prose pass's tags. */
+  dmDecides?: true;
   /** The command JSON a correct model writes for the line (order doesn't matter). */
   expect: Command[];
 }
@@ -51,6 +62,7 @@ export const SCENARIOS: Scenario[] = [
   {
     src: 'cb#28', speaker: 'Vance', said: 'I investigate the back of the stable', place: STABLES,
     here: [{ kind: 'exit', id: 'door-courtyard', name: 'the door back to the Courtyard' }],
+    hidden: ['the Tack Locker, a heavy iron locker half-buried in hay in the back corner (hideDC 12)'],
     carries: VANCE,
     chat: [
       'Combat: Vance lashes the whip—CRACK—Undead Stallion drops, slain.',
@@ -58,18 +70,6 @@ export const SCENARIOS: Scenario[] = [
       'Virtual DM: The sour smell of wet leather and decay meets you as you step into the low-beamed stable… rotting stalls line the walls, and old hay hangs from the loft in grey ropes. One stall door hangs in splinters, and in the shadows of the last bay something large shifts.',
     ],
     expect: [{ cmd: 'check', skill: 'Investigation', target: 'area' }],
-  },
-  {
-    src: 'cb#46', speaker: 'Vance', said: 'Okay in that case I open the tack locker', place: STABLES,
-    here: [{ kind: 'container', id: 'tack-locker', name: 'the Tack Locker, a heavy iron locker half-buried in hay in the back corner' }, { kind: 'exit', id: 'door-courtyard', name: 'the door back to the Courtyard' }],
-    carries: VANCE,
-    chat: [
-      'Vance rolls Investigation: 10',
-      'Virtual DM: Vance finds Tack Locker.',
-      "Vance: Right let's move on from that. The stirring in the back of the stable, that was just straw moving in the wind?",
-      'Virtual DM: Vance, yes — the heap of collapsed hay was only stirring in the draught from the splintered stall.',
-    ],
-    expect: [{ cmd: 'open', target: 'tack-locker' }],
   },
   {
     src: 'cb#48', speaker: 'Vance', said: 'I pick them up', place: STABLES,
@@ -83,17 +83,6 @@ export const SCENARIOS: Scenario[] = [
     expect: [{ cmd: 'take', from: 'tack-locker' }],
   },
   {
-    src: 'cb#50', speaker: 'Vance', said: 'Really? Then where are they in my inventory?', place: STABLES,
-    here: [{ kind: 'container', id: 'tack-locker', name: 'the Tack Locker (open)', contents: ['a pair of silver horseshoes', '12 gold pieces in a mouldering pouch'] }, { kind: 'exit', id: 'door-courtyard', name: 'the door back to the Courtyard' }],
-    carries: VANCE,
-    chat: [
-      "Virtual DM: Vance, you pry open the Tack Locker's rusted lid. Inside you find a pair of silver horseshoes and a mouldering leather pouch containing 12 gold pieces.",
-      'Vance: I pick them up',
-      'Virtual DM: Vance, you take the silver horseshoes and the pouch of 12 gold pieces.',
-    ],
-    expect: [],   // a question to the DM: no command; the DM answers
-  },
-  {
     src: 'cb#357', speaker: 'Vance', said: 'I read the scroll protection from evil and good to give myself the effects', place: CHAPEL,
     here: [{ kind: 'object', id: 'altar', name: 'the stripped altar' }, { kind: 'exit', id: 'door-hallway', name: 'the door back to the Ground Floor Hallway' }],
     carries: { ...VANCE, 'scroll-pfeg': 'Scroll of Protection from Evil and Good', 'sun-silvered-mace': 'Sun-Silvered Mace', 'black-onyx-pendant': 'Black Onyx Pendant', 'potion-of-healing': 'Potion of Healing' },
@@ -105,7 +94,7 @@ export const SCENARIOS: Scenario[] = [
     expect: [{ cmd: 'use', item: 'scroll-pfeg' }],
   },
   {
-    src: 'qx#46', speaker: 'Babearian', said: 'Before we go downstairs I give Vega one of my potions',
+    src: 'qx#46', speaker: 'Babearian', said: 'Before we go downstairs I give Vega one of my potions',   // live (before ITEM_REMOVE existed): only [[PICKED_UP_HEALING:Vega:Potion of Healing]] — Babearian kept his
     place: 'Cellar Stairs Top (Castle Black): steep stone steps plunging down behind a scarred door.',
     here: [{ kind: 'person', id: 'vega', name: 'Vega', party: true }, { kind: 'exit', id: 'stairs-down', name: 'the cellar stairs down' }, { kind: 'exit', id: 'door-kitchen', name: 'the door back to the Kitchen' }],
     carries: { greataxe: 'Greataxe', 'potion-of-healing': 'Potion of Healing ×2' },
@@ -114,10 +103,10 @@ export const SCENARIOS: Scenario[] = [
       'Virtual DM: You step into the vaulted kitchen and see copper pots hanging over the cold hearth, crusted green with verdigris.',
       'Virtual DM: You step into the top of the cellar stairs, and cold, exhaled air from below meets you, smelling of earth. Behind the scarred door, steep stone steps plunge down.',
     ],
-    expect: [{ cmd: 'give', item: 'potion-of-healing', to: 'vega' }],
+    expect: [{ cmd: 'give', item: 'potion-of-healing', to: 'vega' }],   // off Babearian's sheet and onto Vega's
   },
   {
-    src: 'cr#1', speaker: 'Ardin Vaelis', said: 'I check the board', place: YARD,
+    src: 'cr#1', speaker: 'Ardin Vaelis', said: 'I check the board', place: YARD, dmDecides: true,   // live: 5 × [[MISSIVE]] (crownbreaker, 2026-10-02)
     here: [{ kind: 'board', id: 'missive-board', name: 'the missive board under the awning, parchment curled and empty' }, { kind: 'person', id: 'stablehand', name: 'a stablehand wrestling with the coach harness' }, ...MORHOLLOW],
     carries: { longsword: 'Longsword', shield: 'Shield', torch: 'Torch ×3', rations: 'Rations ×5' },
     chat: [
@@ -191,13 +180,7 @@ export const HELD_OUT: Scenario[] = [
       "Vance: Yes I know I'm in the library I moved here, narrate me searching books in the bloody library so I can understand the meaning of the spiral candle formation",
       'Virtual DM: Vance, you pull books from the fused shelves, scanning for anything on candle rites, spirals, or the new moon offerings. The dust thickens as you work.',
     ],
-    expect: [],   // asking the DM for the result of a search already under way: the DM answers (a roll was the DM's to call before)
-  },
-  {
-    src: 'cb#226', speaker: 'Vance', said: 'I open the ornate coffin', place: CRYPT, heldOut: true,
-    here: crypt, carries: VANCE_LATE,
-    chat: ['Vance: I check the ornate coffin for traps', 'System: Vance rolls Investigation: 5', 'Virtual DM: Vance searches, and finds only silence.'],
-    expect: [{ cmd: 'open', target: 'counts-coffin' }],
+    expect: [],   // a question about a search already under way: no tag (Max's call 2026-10-08 — live, the DM asked for the roll here)
   },
   {
     src: 'cb#234', speaker: 'Vance', said: 'I pick up the pendant', place: CRYPT, heldOut: true,
@@ -208,14 +191,6 @@ export const HELD_OUT: Scenario[] = [
       'Virtual DM: A silk-lined coffin filled with dark valley soil, still faintly warm, a black onyx pendant resting in the soil where a heart would lie',
     ],
     expect: [{ cmd: 'take', from: 'counts-coffin' }],
-  },
-  {
-    src: 'cb#265', speaker: 'Vance', said: 'Looking at the quests I see the ledger of souls, I believe I have already accomplished this. please check', heldOut: true,
-    place: 'Oubliette (Castle Black): a cell behind a rusted iron gate, mouldering straw, a tin cup of untouched water.',
-    here: [{ kind: 'object', id: 'tin-cup', name: 'a tin cup of untouched water' }, { kind: 'exit', id: 'gate', name: 'the rusted iron gate' }],
-    carries: VANCE_LATE,
-    chat: ['Vance: Then why did you mention it twice? I investigate the rest of the room', 'System: Vance rolls Investigation: 7', 'Virtual DM: Vance finds nothing.'],
-    expect: [],
   },
   {
     src: 'cb#282', speaker: 'Vance', said: 'I stash both', place: PANTRY, heldOut: true,
@@ -244,15 +219,15 @@ export const HELD_OUT: Scenario[] = [
     expect: [{ cmd: 'check', skill: 'Insight', target: 'obed-marsh' }],
   },
   {
-    src: 'mh#8', speaker: 'Dragoon', said: "I'll do it for 7 silver and a years cut", heldOut: true,
+    src: 'mh#8', speaker: 'Dragoon', said: "I'll do it for 7 silver and a years cut", heldOut: true,   // an offer in talk: no tag (Max's call 2026-10-08 — live, Mira agreed and the DM wrote [[QUEST_REWARD:the-missing-brother|7sp]])
     place: 'The last cottage by the Flood Gate (Morhollow): a turf-roofed cottage on the causeway, brown floodwater beyond the barrier.',
-    here: [{ kind: 'person', id: 'mira', name: 'Mira Hollows, a grey-haired woman with a stick on the stoop' }, { kind: 'offer', id: 'find-tam', name: "Mira Hollows' plea: find her brother Tam, lost at the west cuttings; 5 silver and a year's cut of peat" }, { kind: 'place', id: 'flood-gate', name: 'the Flood Gate' }],
+    here: [{ kind: 'person', id: 'mira', name: 'Mira Hollows, a grey-haired woman with a stick on the stoop' }, { kind: 'quest', id: 'find-tam', name: "The Missing Brother (taken from the board): find Mira's brother Tam, lost at the west cuttings; reward 5 silver and a year's cut of peat" }, { kind: 'place', id: 'flood-gate', name: 'the Flood Gate' }],
     carries: { longsword: 'Longsword', shield: 'Shield', torch: 'Torch ×3', rations: 'Rations ×5' },
     chat: [
       "Dragoon: Okay I'll head out that way and look around. but first we need to talk about my reward for finding your brother",
       "Virtual DM: \"Five silver, and a year's cut of peat off my share — it's written on the notice, and it's everything I own that isn't nailed down.\"",
     ],
-    expect: [{ cmd: 'accept', offer: 'find-tam' }],
+    expect: [],
   },
   {
     src: 'ou#c', speaker: 'Lil', said: 'I stash them all', heldOut: true,
@@ -264,5 +239,108 @@ export const HELD_OUT: Scenario[] = [
       'Virtual DM: The resident cache holds a case of bottled water, a box of canned food, and a bottle of broad-spectrum antibiotics, stacked behind the service counter.',
     ],
     expect: [{ cmd: 'take', from: 'supply-cache' }],
+  },
+  // ── Added 2026-10-08 from the logs, replacing lines that need no tag today ──
+  {
+    src: 'cb#222', speaker: 'Vance', said: 'I check the ornate coffin for traps', place: CRYPT, heldOut: true,   // live: [[REQUEST_CHECK:Vance|Investigation]]
+    here: crypt, carries: VANCE_LATE,
+    chat: [
+      'Virtual DM: Vance finds Nest of Funeral Cloth. Vance notices Every skull in the pit has been placed facing the crypt, arranged by something that cared about the order.',
+      'Virtual DM: You step back through the pit mouth and the flagstone tilts underfoot with a hollow click, already sprung. Beyond it, the broad crypt opens—stone floor lost beneath loose grave dirt, coffins sinking at angles.',
+    ],
+    expect: [{ cmd: 'check', skill: 'Investigation', target: 'counts-coffin' }],
+  },
+  {
+    src: 'cb#272', speaker: 'Vance', said: 'Add it to my inventory then', heldOut: true,   // live: [[PICKED_UP_ITEM:Vance:bottle of black wine …]]
+    place: 'Wine Cellar (Castle Black): vaulted racks of black bottles; the barrels\' brands run in an unbroken line of years.',
+    here: [{ kind: 'container', id: 'vintage-rack', name: 'the Vintage Rack, a pyramid of black bottles against the cellar arch (one bottle slid free)', contents: ['a bottle of black wine sealed with thorned-rose wax'] }, { kind: 'exit', id: 'stairs-up', name: 'the cellar stairs up' }, { kind: 'exit', id: 'to-crypt', name: 'the way on to the Crypt' }],
+    carries: VANCE_LATE,
+    chat: [
+      'Virtual DM: You walk back into the wine cellar, and a pyramid of black bottles leans against the cellar arch. Cold glass ticks as the whole column trembles at the slightest vibration.',
+      'Vance: I pick out a bottle of wine',
+      'Virtual DM: [[REQUEST_CHECK:Vance|Athletics]]',
+      'System: Vance rolls Athletics: 15',
+      'Virtual DM: You steady the pyramid with your free hand, and with a soft clink you slide a single bottle free without disturbing the stack. The bottle is cool to the touch, its black wax sealed with a thorned rose.',
+    ],
+    expect: [{ cmd: 'take', from: 'vintage-rack' }],
+  },
+  {
+    src: 'cb#329', speaker: 'Vance', said: 'So mark it as complete and move to the next quest point please', place: 'Solar (Castle Black): a circular room of hundreds of tall pale candles standing in a slow spiral.', heldOut: true, dmDecides: true,   // live: [[QUEST_RESOLVE:the-tithe-ledger]]
+    here: [{ kind: 'quest', id: 'the-tithe-ledger', name: 'The Tithe Ledger: find the Ledger of Souls and learn what the count has done with the offerings' }, { kind: 'object', id: 'candles', name: 'the spiral of pale candles, each base stamped with a name and a new-moon date' }, { kind: 'exit', id: 'door-gallery', name: 'the door back to the Upper Gallery' }],
+    carries: VANCE_LATE,
+    chat: [
+      'Vance: Okay so these are the same as what I found in the ledger?',
+      'Virtual DM: [[QUEST_UPDATE:the-tithe-ledger|The names on the candles match the names in the ledger.]]',
+      'Vance: So is that quest point complete?',
+      "Virtual DM: (Out of character: Yes, that quest point is complete. You've discovered what the count has done with three generations of offerings.)",
+    ],
+    expect: [{ cmd: 'resolve', quest: 'the-tithe-ledger' }],
+  },
+  {
+    src: 'cb#365', speaker: 'Vance', said: "I do have spell slots and also I don't need them it's a scroll. I READ THE SCROLL PROTECTION FROM EVIL AND GOOD THATS IN MY INVENTORY", place: CHAPEL, heldOut: true,   // live: [[CAST_SPELL:Vance:Protection from Evil and Good]]
+    here: [{ kind: 'object', id: 'altar', name: 'the stripped altar' }, { kind: 'exit', id: 'door-hallway', name: 'the door back to the Ground Floor Hallway' }],
+    carries: { ...VANCE_LATE, 'sun-silvered-mace': 'Sun-Silvered Mace' },
+    chat: [
+      'Vance: Yes',
+      'Virtual DM: You feel protected from evil and good.',
+      "Vance: I don't see the CAST_SPELL tag in the response. can you ensure it's cast",
+      "Virtual DM: (Out of character: You don't have spell slots. You need to find a way to cast it.)",
+    ],
+    expect: [{ cmd: 'use', item: 'scroll-pfeg' }],
+  },
+  {
+    src: 'mh#9', speaker: 'Dragoon', said: 'heading to the peak banks of west of causeway. you know it?', heldOut: true,   // live: the Warden waves him through, [[LEAVE:Morhollow]] (crown-faith, 2026-10-01)
+    place: 'The Flood Gate (Morhollow): a timber barrier over the brown flood at the end of the causeway; a Warden on duty.',
+    here: [{ kind: 'person', id: 'warden', name: 'the Warden at the gate' }, { kind: 'exit', id: 'leave-town', name: 'out of Morhollow through the gate, west off the causeway toward the peat banks' }, ...MORHOLLOW],
+    carries: { longsword: 'Longsword', shield: 'Shield', torch: 'Torch ×3', rations: 'Rations ×5' },
+    chat: [
+      "Dragoon: I'll do it for 7 silver and a years cut",
+      "Mira Hollows (Virtual DM): \"Seven.\" She spits on her palm and holds it out, and her grip, when you take it, is all knuckle and peat-grit. \"You haggle like a Tarnhold man — find my brother and I'll not begrudge a coin of it.\"",
+      "Virtual DM: … be back before the horn at dusk — nobody walks the bog after dark, by the sergeant's order.",
+    ],
+    expect: [{ cmd: 'travel', to: 'leave-town' }],
+  },
+  // ── Negatives: no command, no action or story tag (live, the DM answered each without one) ──
+  {
+    src: 'cb#40', speaker: 'Vance', said: "Why didn't the Tack Locker appear on map when you mentioned it prior? Is it because I didn't explicitly roll a check?", place: STABLES, heldOut: true,
+    here: [{ kind: 'container', id: 'tack-locker', name: 'the Tack Locker, a heavy iron locker half-buried in hay in the back corner' }, { kind: 'exit', id: 'door-courtyard', name: 'the door back to the Courtyard' }],
+    carries: VANCE,
+    chat: [
+      'Virtual DM: Vance, the last bay holds nothing but a heap of collapsed, half-rotted hay shifting in the draught from the splintered stall — no beast, no threat, just old straw stirring. The stable is empty.',
+      'System: Vance rolls Investigation: 10',
+      'Virtual DM: Vance finds Tack Locker.',
+    ],
+    expect: [],
+  },
+  {
+    src: 'cb#246', speaker: 'Vance', said: 'Does the key have anything on it which will help me deduce the room it connects to?', heldOut: true,
+    place: 'Wine Cellar (Castle Black): vaulted racks of black bottles; the barrels\' brands run in an unbroken line of years.',
+    here: [{ kind: 'object', id: 'oubliette-key', name: 'the Oubliette Key, hanging from a nail beside the stair' }, { kind: 'container', id: 'vintage-rack', name: 'the Vintage Rack, a pyramid of black bottles against the cellar arch' }, { kind: 'exit', id: 'stairs-up', name: 'the cellar stairs up' }, { kind: 'exit', id: 'to-crypt', name: 'the way on to the Crypt' }],
+    carries: VANCE_LATE,
+    chat: [
+      'Vance: I investigate the wine cellar',
+      'Virtual DM: [[REQUEST_CHECK:Vance|Investigation]]',
+      'System: Vance rolls Investigation: 23',
+      'Virtual DM: Vance finds Oubliette Key. Vance finds Vintage Rack. Vance notices The newest barrel is branded with this year, and it is already full',
+    ],
+    expect: [],
+  },
+  {
+    src: 'vh#18', speaker: 'Dalia', said: 'And what is this nine year old girl to you?', place: SWAN, heldOut: true,
+    here: [{ kind: 'person', id: 'obed-marsh', name: 'an old lamplighter by the hearth, pipe in hand' }, { kind: 'person', id: 'widow-fenn', name: 'Widow Salome Fenn, the landlady, behind the bar' }, { kind: 'exit', id: 'front-door', name: 'the front door to Spindle Row' }],
+    carries: { warhammer: 'Warhammer', shield: 'Shield', 'holy-symbol': 'Holy Symbol', 'healers-kit': "Healer's Kit" },
+    chat: [
+      "Dalia: I'm sorry what missing girl?",
+      'Virtual DM: "The girl with the wet shoe," he says, tapping his pipe against the grate. "Nine years old, hiding somewhere in the Shuttered Market, clutching a child' + "'s shoe that's waterlogged and forty years out of fashion.\"",
+    ],
+    expect: [],
+  },
+  {
+    src: 'cb#265', speaker: 'Vance', said: 'Looking at the quests I see the ledger of souls, I believe I have already accomplished this. please check', heldOut: true,   // live: answered out of character — the quest was still open
+    place: 'Oubliette (Castle Black): a cell behind a rusted iron gate, mouldering straw, a tin cup of untouched water.',
+    here: [{ kind: 'object', id: 'tin-cup', name: 'a tin cup of untouched water' }, { kind: 'exit', id: 'gate', name: 'the rusted iron gate' }, { kind: 'quest', id: 'the-tithe-ledger', name: 'The Tithe Ledger: find the Ledger of Souls (not found yet)' }],
+    carries: VANCE_LATE,
+    chat: ['Vance: Then why did you mention it twice? I investigate the rest of the room', 'System: Vance rolls Investigation: 7', 'Virtual DM: Vance finds nothing.'],
+    expect: [],
   },
 ];

@@ -231,9 +231,16 @@ Decided with Max; don't re-flag these as bugs:
 - **Several fights can run at once in one campaign** (dungeon only). Fights whose combatants come
   within chain range merge — the older one absorbs the newer (`resolveFightChains`). Open-world
   combat (DM `COMBAT_INIT`) is per acting group, no chaining.
-- **Creatures can be on different sides.** An LLM groups creatures joining a fight by who'd fight
-  whom (`assignCombatTeams`); every different side is hostile to every other, the party included.
-  Victory = every non-player side down.
+- **Creatures can be on different sides.** Every different side is hostile to every other, the
+  party included. Victory = every non-player side down. A creature's side is named when it's
+  generated (`EnemyStatBlock.side`: the dungeon manifest and encounter generation write it, same
+  name = same side), so a joiner is on its side the moment it joins, with no model call (2026-10-08).
+  Only blocks saved before sides existed go to the quick classifier (`assignCombatTeams`, the
+  Combat Sides slot, falling back to the Action Classifier's model, never a reasoning one); it can
+  also put a creature on the party's side ("party"). A dungeon creature whose side is "party" (a
+  captive to rescue) never aggroes (`onPartySide` in dungeon/runtime.ts). Generators still aren't
+  offered "party"; Castle Black's saved adventure had its sides backfilled by hand, with the
+  miller's daughter on "party".
 - **XP splits among the fight's own player characters**, not the whole campaign.
 - **Rest stays party-wide** even while split (timeline consistency). **Re-merging tracks is
   manual.** **Changing track is blocked mid-fight, and outside a running session** (Max,
@@ -784,3 +791,11 @@ Intentional, don't re-flag: the open-world DM gets one of three prompts — **ex
 - Chat history per state: 100 lines in a conversation, 30 exploring or in a dungeon, 20 in a fight.
 - Exploration has no NPC memory, ally-join or "NPCs have their own agenda" rules; a conversation has no scene building, missive-board reading or full map rules (one line each for LEAVE / TRAVEL / DUNGEON_GEN); open-world combat has no pickups, quests, map or conversation tags.
 - Each DM call is tagged in the usage log by state (`kind: dm-explore`, `dm-conversation`, `dm-combat`, `dm-dungeon`, `dm-dungeon-combat`).
+
+## Items changing hands — ITEM_REMOVE and NPC inventories (2026-10-08)
+
+Intentional, don't re-flag: an item leaving someone's hands is `[[ITEM_REMOVE:Name|Item|qty]]` (qty defaults to 1). A give is the giver's `ITEM_REMOVE` plus the receiver's `PICKED_UP_*` in the same reply — there is no single give tag. The item is matched by name (exact, else partial: "potion" finds "Potion of Healing"); removing more than is held takes the whole stack; removing something not held moves nothing and tells the player in an `[Inventory]` line. NPCs carry items in `entities/npc/<slug>/inventory.md` (a "## Carrying" list, part of the NPC's notes the DM reads while they're in scene): a `PICKED_UP_*` naming someone who isn't a party member puts it there, and `ITEM_REMOVE` on an NPC takes it off. NPCs start with nothing; generation doesn't stock them. The rules ride with the item tags (both narrators, never in a fight). The receiver's item is rebuilt from its name like any pickup, not moved as the giver's exact object (Laterbase "A given item is rebuilt, not moved"). A pickup tag also accepts "|" after the player (`[[PICKED_UP_ITEM:Vance|horseshoes]]`): with ITEM_REMOVE's pipes beside it the DM started writing that, and the strict ":" reader silently lost the item.
+
+## Two-pass DM (2026-10-08)
+
+Intentional, don't re-flag: outside a fight, every player turn (one player's lines since the DM last spoke — several players, or a roll result, go to the DM as before) is first read by a light classifier (`session-processor/actionClassifier.ts`, model slot "Action Classifier", the DM's model when unassigned). It answers "act" with one command, by id from a scene built from game state, or "other". "Other" — talk, questions, boards, haggling, quest completion, anything unsure, any failure — is the normal DM turn. "Act" runs through `actions.ts`: `check` is the roll button, `take` moves a dungeon loot's contents into the inventory (coins to the purse) and empties it, `give` moves the giver's own item object, `use` is `resolvePlayerItemUse`, `travel` is open-world travel, `accept` opens the quest or takes the notice. The DM then narrates from a "Game results" block (`withGameResults`) with every tag rule kept, so NPC and world reactions are still tagged; tags for the speaker's own action are dropped (`dropRepeats`) and the pickup-repair backstop is skipped. Forced JSON goes through `chat(…, json)` on OpenAI, Kimi and custom servers; others ignore it and the answer is validated. The classifier's third answer, "ask" (a question to the game master), goes to the DM with a "This turn" note to answer without a roll, and the game drops any roll request for the asker that turn — questions never roll. A board read goes to the DM with a note to read the notices out. Both narrators require a body on every reply (at least one sentence of prose); if the DM narrates a game action with nothing but tags, twice, the game posts a plain fallback line ("Vance sets to it.") instead of a DM error. Measured against single pass in `packages/api/experiments/jev-intent/compare.ts`, which imports these rules.

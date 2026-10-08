@@ -159,6 +159,8 @@ export interface EnemyStatBlock {
    * but shares the template's portrait. Absent for nemeses and pre-catalogue saved blocks. */
   templateKey?: string;
   isBoss?: boolean;
+  /** Who it fights for, named when it was generated ("The Ashcult"): creatures with the same name share a side, and every side is hostile to every other. "party" fights alongside the players. Absent on older blocks — the Combat Sides classifier decides those as they join. */
+  side?: string;
   role?: EnemyRole;
   actions?: EnemyAction[];
   /** Combat behaviour — the same Manoeuvre trees party allies use, copied from the role's template (combat/ai/roleTemplates.json) at creation and freely editable per creature. Absent on old saved blocks; Creature fills it from the role. */

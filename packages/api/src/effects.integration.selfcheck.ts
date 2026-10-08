@@ -9,6 +9,7 @@ import { deleteCampaign, writeCharacter, getCharacter, readEntity, readEntityMet
 import { processVdmResponse, healingItem } from './tag-processor.ts';
 import { consumableHealDice } from './socketHandlers/inventory.ts';
 import { digestNpc } from './session-processor/npcMemory.ts';
+import { stubAdapter } from './providers/stub.ts';
 import { resolveSpellCast, applyEffects } from './effects.ts';
 
 const SLUG = '__selfcheck-effects__';
@@ -81,6 +82,26 @@ async function main() {
   const notes = (await readChatLog(SLUG)).filter(m => m.inventoryNote).map(m => m.text);
   if (!notes.includes('Fixture Hades gains 5 silver.') || !notes.includes('Fixture Hades takes Potion of Healing.')) throw new Error(`missing inventory confirmations: ${JSON.stringify(notes)}`);
 
+  // ── Items changing hands: ITEM_REMOVE off the giver, the receiver's pickup onto them; NPCs keep inventory.md ──
+  // A pickup written with "|" after the player (copied from the pipe tags) still lands.
+  const piped = await processVdmResponse('[[PICKED_UP_ITEM:Fixture Hades|silver horseshoes]]', stubAdapter);
+  if (!piped.effects.some(e => e.type === 'inventory_add' && e.player === 'Fixture Hades')) throw new Error(`PICKED_UP_ITEM:Player|item should parse: ${JSON.stringify(piped.effects)}`);
+  await writeCharacter(SLUG, 'fixture-vega', { ...fixture, id: 'fixture-vega', name: 'Fixture Vega' });
+  const give = await processVdmResponse('You press a potion into her hand. [[ITEM_REMOVE:Fixture Hades|Potion of Healing]]', undefined as never);
+  if (!give.effects.some(e => e.type === 'item_remove' && e.holder === 'Fixture Hades' && e.quantity === 1)) throw new Error('ITEM_REMOVE should parse with a default quantity of 1');
+  await applyEffects(SLUG, [...give.effects, { type: 'inventory_add', player: 'Fixture Vega', items: [potion('Potion of Healing')] }], 'all');
+  const held = async (id: string) => (await getCharacter(SLUG, id))?.inventory?.find(i => i.id === 'potion-of-healing')?.quantity ?? 0;
+  if (await held(CHAR_ID) !== 1 || await held('fixture-vega') !== 1) throw new Error(`a give should leave 1 with the giver and 1 with the receiver, got ${await held(CHAR_ID)} / ${await held('fixture-vega')}`);
+  await applyEffects(SLUG, [{ type: 'item_remove', holder: 'Fixture Hades', itemName: 'Lantern', quantity: 1 }], 'all');
+  if (!(await readChatLog(SLUG)).some(m => m.inventoryNote && m.text === 'Fixture Hades has no Lantern — nothing was handed over.')) throw new Error('removing an item the holder lacks should tell them');
+  await applyEffects(SLUG, [{ type: 'item_remove', holder: 'Fixture Hades', itemName: 'potion', quantity: 3 }], 'all');
+  if (await held(CHAR_ID) !== 0) throw new Error('removing more than held (by a partial name) should take the whole stack');
+
+  await applyEffects(SLUG, [{ type: 'inventory_add', player: 'Marjorie Fell', items: [potion('Potion of Healing'), potion('Potion of Healing')] }], 'all');
+  if ((await readEntity(SLUG, 'npc', 'marjorie-fell', ['inventory']))?.trim() !== '## Carrying\n- Potion of Healing ×2') throw new Error(`an NPC handed items should carry them in inventory.md:\n${await readEntity(SLUG, 'npc', 'marjorie-fell', ['inventory'])}`);
+  await applyEffects(SLUG, [{ type: 'item_remove', holder: 'Marjorie Fell', itemName: 'Potion of Healing', quantity: 1 }], 'all');
+  if ((await readEntity(SLUG, 'npc', 'marjorie-fell', ['inventory']))?.trim() !== '## Carrying\n- Potion of Healing') throw new Error('an NPC handing one over should keep the rest');
+
   // ── healing items heal from healDice / effect text, never from the name ────────────────────
   const vial = healingItem({ id: 'vial', type: 'consumable', name: 'Stoppered Vial of Crimson Liquid', description: '', quantity: 1, tier: 'greater' } as never);
   if (consumableHealDice(vial) !== '4d4+4') throw new Error(`a DM-named potion should heal by its tier, got ${consumableHealDice(vial)}`);
@@ -130,6 +151,6 @@ async function main() {
 }
 
 main()
-  .then(() => console.log('effects.integration selfcheck: OK — spell slot spends/blocks/cantrip-frees correctly on real storage, currency writes the denomination field directly, never inventory, same-id pickups stack, pickups are confirmed in chat, healing reads healDice/effect not the name, conversation enters and ends.'))
+  .then(() => console.log('effects.integration selfcheck: OK — spell slot spends/blocks/cantrip-frees correctly on real storage, currency writes the denomination field directly, never inventory, same-id pickups stack, pickups are confirmed in chat, healing reads healDice/effect not the name, conversation enters and ends, items change hands (ITEM_REMOVE, NPC inventory.md).'))
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(() => deleteCampaign(SLUG));

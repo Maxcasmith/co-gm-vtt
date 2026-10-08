@@ -10,11 +10,13 @@ import { LLM_STUB, stubAdapter } from './stub.ts';
 import { metered, withUsageTags } from '../usage.ts';
 
 export type { ChatMessage } from './claude.ts';
+export type { JsonFormat } from './jsonFormat.ts';
 
 export interface StoryProviderAdapter {
   complete: (prompt: string) => Promise<string>;
   stream: (prompt: string, onToken: (t: string) => void) => Promise<string>;
-  chat: (system: string, messages: import('./claude.ts').ChatMessage[]) => Promise<string>;
+  /** `json` forces the reply into a schema where the provider supports it (jsonFormat.ts); others ignore it. */
+  chat: (system: string, messages: import('./claude.ts').ChatMessage[], json?: import('./jsonFormat.ts').JsonFormat) => Promise<string>;
   validateKey: () => Promise<boolean>;
 }
 
@@ -59,7 +61,7 @@ export function buildAdapter(tier: ModelTier, apiKey: string, extra: Record<stri
     openai: {
       complete: p => openaiComplete(p, apiKey, model, effort, timeoutSeconds),
       stream: (p, cb) => openaiStream(p, apiKey, model, cb, effort, timeoutSeconds),
-      chat: (sys, msgs) => openaiChat(sys, msgs, apiKey, model, effort, timeoutSeconds),
+      chat: (sys, msgs, json) => openaiChat(sys, msgs, apiKey, model, effort, timeoutSeconds, json),
       validateKey: () => openaiValidateKey(apiKey),
     },
     deepseek: {
@@ -71,7 +73,7 @@ export function buildAdapter(tier: ModelTier, apiKey: string, extra: Record<stri
     kimi: {
       complete: p => kimiComplete(p, apiKey, model, effort, timeoutSeconds),
       stream: (p, cb) => kimiStream(p, apiKey, model, cb, effort, timeoutSeconds),
-      chat: (sys, msgs) => kimiChat(sys, msgs, apiKey, model, effort, timeoutSeconds),
+      chat: (sys, msgs, json) => kimiChat(sys, msgs, apiKey, model, effort, timeoutSeconds, json),
       validateKey: () => kimiValidateKey(apiKey),
     },
     qwen: {
@@ -83,7 +85,7 @@ export function buildAdapter(tier: ModelTier, apiKey: string, extra: Record<stri
     custom: {
       complete: p => customComplete(p, baseUrl ?? '', apiKey, model, timeoutSeconds, extra),
       stream: (p, cb) => customStream(p, baseUrl ?? '', apiKey, model, cb, timeoutSeconds, extra),
-      chat: (sys, msgs) => customChat(sys, msgs, baseUrl ?? '', apiKey, model, timeoutSeconds, extra),
+      chat: (sys, msgs, json) => customChat(sys, msgs, baseUrl ?? '', apiKey, model, timeoutSeconds, extra, json),
       validateKey: () => customValidateKey(baseUrl ?? '', apiKey),
     },
   };
@@ -100,7 +102,7 @@ function meter(adapter: StoryProviderAdapter, provider: string, model: string): 
       let chars = 0;
       return metered(provider, model, 'stream', () => adapter.stream(p, t => { chars += t.length; onToken(t); }), () => chars);
     },
-    chat: (sys, msgs) => metered(provider, model, 'chat', () => adapter.chat(sys, msgs), length),
+    chat: (sys, msgs, json) => metered(provider, model, 'chat', () => adapter.chat(sys, msgs, json), length),
     validateKey: adapter.validateKey,
   };
 }
@@ -154,7 +156,7 @@ export function buildChainAdapter(chain: ModelTier[], config: Pick<AppConfig, 'a
   return {
     complete: p => withFallback('complete', a => a.complete(p)),
     stream: (p, cb) => withFallback('stream', a => a.stream(p, cb)),
-    chat: (sys, msgs) => withFallback('chat', a => a.chat(sys, msgs)),
+    chat: (sys, msgs, json) => withFallback('chat', a => a.chat(sys, msgs, json)),
     validateKey: async () => {
       const node = chain[0];
       const first = node && resolveTier(node, config.customProviders);
@@ -186,7 +188,7 @@ export function getFeatureProvider(config: AppConfig, feature: TextFeature): Sto
   return {
     complete: p => withUsageTags({ feature }, () => chain.complete(p)),
     stream: (p, cb) => withUsageTags({ feature }, () => chain.stream(p, cb)),
-    chat: (sys, msgs) => withUsageTags({ feature }, () => chain.chat(sys, msgs)),
+    chat: (sys, msgs, json) => withUsageTags({ feature }, () => chain.chat(sys, msgs, json)),
     validateKey: chain.validateKey,
   };
 }

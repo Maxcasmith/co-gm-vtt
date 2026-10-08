@@ -80,6 +80,10 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
     description: 'Parses the Virtual DM’s raw response into structured effects (loot, combat triggers, quest updates). Structured extraction, not prose — a fast model usually suffices.',
   },
   {
+    id: 'actionClassifier', label: 'Action Classifier', group: 'Narrative',
+    description: 'Reads each player message and decides the physical action the game carries out (a roll, taking, giving, using, travelling, accepting a job) before the DM narrates. A small, fast model is enough. Unassigned, it uses the Virtual DM’s model.',
+  },
+  {
     id: 'plotHookNormalize', label: 'Plot Hook Normalization', group: 'Narrative',
     description: 'Abstracts an admin-authored plot arc into a reusable, genre-agnostic skeleton for the Plot Hook Pool. Runs once per hook, on save — quality over speed, since a weak abstraction here degrades every later use of that hook.',
   },
@@ -133,6 +137,10 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
   {
     id: 'encounterGeneration', label: 'Encounter Generation', group: 'Combat',
     description: 'Generates the enemy roster when combat starts, from recent chat and available nemeses. Runs once per encounter, before the fight begins — a beat of latency here is fine.',
+  },
+  {
+    id: 'combatSides', label: 'Combat Sides', group: 'Combat',
+    description: 'Picks which side a creature fights on when it joins a fight without one already named at generation (creatures from older dungeons and saves). A small, fast model is enough. Unassigned, it uses the Action Classifier’s model; with neither, the creature joins the side already fighting.',
   },
   {
     id: 'improvisedResolution', label: 'Improvised Resolution', group: 'Combat',

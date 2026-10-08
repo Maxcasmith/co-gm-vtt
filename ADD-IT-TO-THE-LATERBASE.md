@@ -1224,66 +1224,26 @@ a conversation it never tags isn't logged live (session triage only strengthens 
 
 ---
 
-### Cost cutting: Jev (typed-decision model) and prompt caching not evaluated
+### A given item is rebuilt, not moved
 
-**What we accepted:** every LLM call, including cheap classifications, goes to the configured feature
-provider. DM prompts (`getDMResponse`) are not prompt-cached (no `cache_control` anywhere in
-`packages/api/src`), and nothing uses a decision-only model like Jev (TypeSafe; per third-party blog
-posts ~$0.042/M input tokens, output free, 70–500 ms; unverified, not from TypeSafe's own docs).
+**What we accepted:** giving an item is two tags — `ITEM_REMOVE` off the giver and a `PICKED_UP_*` for the
+receiver (CLAUDE-README "Items changing hands"). The pickup builds a fresh item from its name with the
+`tagEffectProcessing` model call, the same as any pickup, so the receiver doesn't get the giver's exact object.
+Potions come out the same (their tiers are fixed); a weapon or a described trinket can come out with different
+damage, properties or description. NPC inventories are names and counts only. A pickup aimed at an NPC still
+pays for that structuring call even though only the name is kept.
 
-**Why deferred:** Max's call (2026-10-02) — at one campaign the saving is cents; entity files are scoped
-to the scene already (`buildEntitySummaries`) and the dir layout covers file growth, so selection isn't
-needed for size. Per-turn context selection also breaks prompt caching, so it may cost more than it saves.
+**Why:** Max's call (2026-10-08) — one remove tag pairing with the existing pickup tags, rather than a separate
+give tag that moves the object. Keeps the tag set small.
 
-**Candidates when cost-cutting (best first):**
-1. Prompt caching on the DM prompt: stable prefix (rules, world, party) first, scene text last. Config-level,
-   likely the biggest saving.
-2. Combat `improvisedResolution` intent gate (`socketHandlers/chat.ts:53`): latency win more than cost
-   (player waits on `dm:thinking`). Measure how much of the wait is classification first.
-3. Once-per-session classifiers: story tags (`prompts.ts:1056`), goal review (`:1076`), triage entity
-   selection (`:941`), `repairMissedPickup` (`tag-processor.ts:142`). Cents per campaign each.
-   Not a fit: backstory check, plot hook normalize, generation passes.
-
-**Open questions before building:** does Jev bill each typed question separately (multiplies input on a
-whole-session log)? Does a fixed classifier honor strict rubrics ("only mark failed on unambiguous proof")?
-Needs a replay of real sessions against both. Desktop/LAN mode needs a fallback to the LLM call if Jev is
-unreachable.
-
-**Trigger to revisit:** a cost-cutting pass, or scale in the tens of thousands of campaigns (at 80,000
-campaigns: ~$800–4,000 for the per-session calls; per-turn trimming up to ~$720K on rough guesses —
-average tokens per turn and turns per campaign are unmeasured). First step is measuring both.
+**Trigger to revisit:** a player noticing a handed-over weapon or magic item changed, or items with real
+mechanics (charges, attunement) being passed around. The fix is to have the receiver's pickup copy the
+giver's removed item when both are in the same reply.
 
 **Progress log:**
-- 2026-10-02 — entry created from a Jev-as-context-manager discussion.
-- 2026-10-07 — the case is now correctness, not just cost. Castle Black playtest (Kimi K3 live DM, 102
-  replies): 30 replies were a bare tag, 0 of 21 check requests carried setup prose, 1 reply had a `CLOCK`
-  tag, pickups missed or double-sent — every failure a *mechanical decision*, not prose. Local Qwen 3.8
-  (16 GB GPU, untuned) kept the format on 12/12 but took 1–4.6 min a reply. Input is ~99% of DM tokens
-  (~13k prompt per ~50-token reply). Raising Kimi effort rejected (cost, latency). Agreed direction: a
-  fast cheap intent classifier in front of the DM (dungeon search/take/open/use first, `other` falls
-  through), engine executes the mechanics, DM only narrates — replacing the regex classifiers
-  (`repairMissedPickup`, `detectMissedSkillCheck`, `lockpickChecksToItemUse`). **Parked** until the
-  small semantic fixes (items, quest discovery, narration surface), a replay harness and a prompt diet
-  land, so the classifier is measured against a cleaned-up baseline. Trigger: those groups done.
-- 2026-10-07 — Max un-parked it as a **hypothesis test**, nothing wired into the game. Harness in
-  `packages/api/experiments/jev-intent/`: 191 player lines (147 real from 7 campaigns' logs, 44 marked
-  synthetic for typed combat, map travel, rests, trading and not-yet-created places), each scored on
-  action / target / item / spell / skill / multi-step, plus precision, coverage and safety gates. Runs
-  against any `/v1/systemone` server (a local open-weights model, or hosted Jev via OpenRouter). Integration
-  only after it passes on a real model.
-- 2026-10-07 — the 191-case quiz harness was replaced (deleted): `experiments/jev-intent/` now asks a model
-  to *write* the command JSON for 20 real lines (10 tuned, 10 held out), forced into shape by a
-  per-scenario JSON schema, each run 10× and asserted against the exact expected JSON. Results:
-  gpt-oss-20b 11/20 (held out 6/10, ~0.4 s), decider-4b 8/20; local Qwen 27B correct but ~33 s a call.
-  Real Jev can't be tested this way (it only picks from supplied options). Persistent misses: accepting
-  a job in dialogue, "check the board" as read, multi-item stashes.
-- 2026-10-07 — prompt diet landed (CLAUDE-README "DM prompt per state"): the DM prompt is built per state
-  (explore / conversation / combat, dungeon / dungeon combat) with fact-gated sections. Rules alone:
-  open world ~7,900 → ~6,200 explore / ~6,000 conversation / ~3,450 combat tokens; dungeon ~5,250 →
-  ~4,660 / ~2,870 in a fight. A 10-line Kimi replay (`experiments/prompt-diet/replay.ts`) carried every
-  expected tag (10/10), input ~11.5–12.4k per reply — the context (a dungeon's floor plan alone is
-  ~5.4k, the full map for every room) is now the bigger share. Next: the same replay on a hosted Qwen
-  (`DM=qwen/<model>`), then decide whether the classifier is still needed.
+- 2026-10-08 — entry created with ITEM_REMOVE.
+- 2026-10-08 — with the two-pass DM on (CLAUDE-README "Two-pass DM"), a give the classifier catches moves the giver's
+  own item object (`actions.ts`); only the DM's own `ITEM_REMOVE` + `PICKED_UP_*` pairs still rebuild it.
 
 ---
 

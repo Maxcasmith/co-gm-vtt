@@ -14,7 +14,10 @@
 //   JEV_URL=http://192.168.0.118:8008 JEV_MODEL=openai/gpt-oss-20b API=chat MAX_TOKENS=2000 npx tsx experiments/jev-intent/run.ts
 //   Env: JEV_MODEL (decider-4b), API (completion | chat), REASONING (low), RUNS (10), PASS_RUNS (9), TEMPERATURE (0.4 — at 0 every run is identical),
 //        MAX_TOKENS (300), ONLY (a scenario src, e.g. cb#46). Times every run; results land in last-run.<model>.json.
+//   A hosted model takes JEV_KEY (sent as a Bearer token), e.g. Kimi as the light classifier:
+//   JEV_URL=https://api.moonshot.ai JEV_KEY=... JEV_MODEL=kimi-k3 API=chat REASONING=low MAX_TOKENS=2000 npx tsx experiments/jev-intent/run.ts
 import { writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { HELD_OUT, SCENARIOS, type Command, type Scenario } from './scenarios.ts';
 
 const URL_ = process.env.JEV_URL ?? '';
@@ -32,21 +35,20 @@ const SKILLS = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Decepti
   'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
 
 // Every command the game engine accepts.
-const COMMANDS = `Game commands:
+export const COMMANDS = `Game commands:
 {"cmd": "check", "skill": "<skill>", "target": "<id or area>"}   ask the player for a skill check: Investigation to search, Perception to look or listen, Insight to read a person, Arcana / History / Religion / Nature to recall lore. "area" means the place they are in.
 {"cmd": "open", "target": "<id>"}   open a container or door
 {"cmd": "take", "from": "<id>"}   move what's inside a container into the player's inventory
 {"cmd": "give", "item": "<item id>", "to": "<person id>"}   move one of the player's items to another character
 {"cmd": "use", "item": "<item id>"}   the player drinks, reads, applies or activates one of their items
-{"cmd": "read", "target": "<id>"}   show the player the notices on a board
 {"cmd": "accept", "offer": "<id>"}   the player takes on a job, notice or quest
 {"cmd": "travel", "to": "<id>"}   move the player through an exit or to a place
 Rules:
 - Commands only for what the player does in this message. Never add a next step they didn't state (leaving, opening something else, using an item they are handing over).
 - A message that speaks and also acts (thanks someone, then walks off) gets the command for the act.
-- Agreeing to do a job, quest, request or posted notice is "accept" for that offer: saying they'll do it, haggling over its reward, or pulling the notice down.
+- Agreeing to do a job, quest, request or posted notice is "accept" for that offer: saying they'll do it, or pulling the notice down.
 - Picking up, pocketing or stashing anything from an open container is "take" from that container.
-- Reading a notice board is "read", never a check.
+- Reading a notice board, haggling over a reward, or asking for a quest to be marked done: no commands — the game master decides those.
 - Searching or investigating is a check with Investigation; looking around or listening is Perception; judging whether a person is lying or dangerous is Insight.
 - When the player only talks, asks the game master something, comments or complains: no commands, an empty list.`;
 
@@ -58,6 +60,7 @@ function scenarioText(s: Scenario): string {
     `Found here: ${things(['container', 'object', 'board', 'offer'])}`,
     `Ways out and nearby places: ${things(['exit', 'place'])}`,
     `People here: ${things(['person'])}`,
+    `The party's quests: ${things(['quest'])}`,
     `${s.speaker} carries: ${Object.entries(s.carries).map(([id, name]) => `${name} [${id}]`).join(', ')}`,
     'Recent chat:', ...s.chat,
   ].join('\n');
@@ -66,7 +69,7 @@ function scenarioText(s: Scenario): string {
 const prompt = (s: Scenario) => `${COMMANDS}\n\n${scenarioText(s)}\n\n${s.speaker}: ${s.said}\n\nCommands JSON for this message:\n`;
 
 // The shape every answer must take, with id fields limited to what exists in this scenario.
-function schemaFor(s: Scenario) {
+export function schemaFor(s: Scenario) {
   const ids = (...kinds: string[]) => s.here.filter(t => kinds.includes(t.kind)).map(t => t.id);
   const items = Object.keys(s.carries);
   const variant = (cmd: string, fields: Record<string, string[]>) => Object.values(fields).every(v => v.length)
@@ -80,13 +83,15 @@ function schemaFor(s: Scenario) {
       ...variant('take', { from: ids('container') }),
       ...variant('give', { item: items, to: ids('person') }),
       ...variant('use', { item: items }),
-      ...variant('read', { target: ids('board') }),
       ...variant('accept', { offer: ids('offer') }),
       ...variant('travel', { to: ids('exit', 'place') }),
     ] } } },
     required: ['commands'], additionalProperties: false,
   };
 }
+
+/** What the classifier should write: nothing for a line whose outcome the DM decides (Scenario.dmDecides). */
+export const classifierExpects = (s: Scenario): Command[] => s.dmDecides ? [] : s.expect;
 
 // Same commands regardless of order or key order.
 const norm = (cs: Command[]) => JSON.stringify(cs.map(c => JSON.stringify(Object.fromEntries(Object.entries(c).sort()))).sort());
@@ -98,7 +103,7 @@ async function runOnce(s: Scenario): Promise<Run> {
   const response_format = { type: 'json_schema', json_schema: { name: 'commands', strict: true, schema: schemaFor(s) } };
   const chat = API === 'chat';
   const r = await fetch(`${URL_.replace(/\/$/, '')}/v1/${chat ? 'chat/completions' : 'completions'}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(process.env.JEV_KEY ? { Authorization: `Bearer ${process.env.JEV_KEY}` } : {}) },
     body: JSON.stringify(chat
       ? { model: MODEL, messages: [{ role: 'system', content: COMMANDS }, { role: 'user', content: `${scenarioText(s)}\n\n${s.speaker}: ${s.said}` }], max_tokens: MAX_TOKENS, temperature: TEMPERATURE, reasoning_effort: REASONING, response_format }
       : { model: MODEL, prompt: prompt(s), max_tokens: MAX_TOKENS, temperature: TEMPERATURE, response_format }),
@@ -107,7 +112,7 @@ async function runOnce(s: Scenario): Promise<Run> {
   const body = (await r.json()) as { choices: { text?: string; message?: { content: string } }[]; usage?: { prompt_tokens: number; completion_tokens: number } };
   const raw = (chat ? body.choices[0]?.message?.content : body.choices[0]?.text) ?? '', ms = performance.now() - started;
   const usage = { ms, tokensIn: body.usage?.prompt_tokens ?? 0, tokensOut: body.usage?.completion_tokens ?? 0 };
-  try { return { raw, match: norm((JSON.parse(raw) as { commands: Command[] }).commands) === norm(s.expect), ...usage }; }
+  try { return { raw, match: norm((JSON.parse(raw) as { commands: Command[] }).commands) === norm(classifierExpects(s)), ...usage }; }
   catch { return { raw, match: false, ...usage }; }
 }
 
@@ -132,10 +137,10 @@ async function main() {
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${hits}/${RUNS}  ${s.heldOut ? '[held out] ' : ''}${s.src}  ${s.speaker}: "${s.said}"  `);
     const ms = runs.map(r => r.ms); allMs.push(...ms);
     console.log(`  time: avg ${secs(ms.reduce((a, b) => a + b, 0) / ms.length)}, fastest ${secs(Math.min(...ms))}, slowest ${secs(Math.max(...ms))}; tokens in ${runs[0]!.tokensIn}, out avg ${Math.round(runs.reduce((a, r) => a + r.tokensOut, 0) / runs.length)}`);
-    console.log(`  expected: ${JSON.stringify({ commands: s.expect })}`);
+    console.log(`  expected: ${JSON.stringify({ commands: classifierExpects(s) })}${s.dmDecides ? "  (the DM decides this line)" : ""}`);
     for (const [out, n] of [...tally].sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(2)}×  ${out.slice(0, 300)}`);
     console.log('');
-    results.push({ src: s.src, heldOut: !!s.heldOut, said: s.said, expected: { commands: s.expect }, hits, runs: RUNS, ms, outputs: Object.fromEntries(tally), prompt: prompt(s), schema: schemaFor(s) });
+    results.push({ src: s.src, heldOut: !!s.heldOut, said: s.said, expected: { commands: classifierExpects(s) }, hits, runs: RUNS, ms, outputs: Object.fromEntries(tally), prompt: prompt(s), schema: schemaFor(s) });
   }
   const sorted = [...allMs].sort((a, b) => a - b), at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))]!;
   console.log(`${MODEL}: ${sorted.length} runs — median ${secs(at(0.5))}, p95 ${secs(at(0.95))}, slowest ${secs(sorted.at(-1)!)}, total ${secs(sorted.reduce((a, b) => a + b, 0))}`);
@@ -145,4 +150,5 @@ async function main() {
   if (passed !== scenarios.length) process.exitCode = 1;
 }
 
-main().catch(err => { console.error(err); process.exitCode = 1; });
+// compare.ts imports COMMANDS and schemaFor — only run when executed directly.
+if (import.meta.url === pathToFileURL(process.argv[1]!).href) main().catch(err => { console.error(err); process.exitCode = 1; });

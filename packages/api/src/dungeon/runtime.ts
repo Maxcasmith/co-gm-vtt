@@ -5,7 +5,7 @@ import { saveDungeon, saveEncounter, getConfig, listCharacters, getCharacter, re
 import { rollD20, withModifiers, dexLine, exhaustionLine } from '../combat/dice.ts';
 import { conditionModeSources } from '../combat/conditions/rollModeFor.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
-import { generateEncounterEnemies, assignCombatTeams, DEFAULT_ENEMY_SIDE, type CombatSide } from '../session-processor/imagePrompts.ts';
+import { generateEncounterEnemies, assignCombatTeams, sideNamed, DEFAULT_ENEMY_SIDE, type CombatSide } from '../session-processor/imagePrompts.ts';
 import { generateEncounterDungeon, placeArenaEnemies, applyArenaTerrain, furnishArena, roomAt, chainClosure } from './index.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
 import { pendingOf, fallbackRoomText, addRoomDetail, type SearchFind } from './narrateEvents.ts';
@@ -93,7 +93,7 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
       void checkQuestChainTriggers(cid, { kind: 'discover_entity', entityName: entity.name }, dungeon);
     }
 
-    if (aggroSources.some(pos => inAggroReach(dungeon, pos, entity, blocked))) aggro.push(entity);
+    if (!onPartySide(entity) && aggroSources.some(pos => inAggroReach(dungeon, pos, entity, blocked))) aggro.push(entity);
   }
 
   if (changed) {
@@ -104,6 +104,9 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
   if (encounter) joinReinforcements(cid, encounter, aggro);
   else await startDungeonCombat(cid, aggro, characterName);
 }
+
+/** A creature on the party's side (a captive to rescue) never starts a fight with them. */
+const onPartySide = (entity: DungeonEntity) => entity.statBlock?.side?.trim().toLowerCase() === 'party';
 
 /** Within a creature's aggro radius with a clear line of sight — a shut door blocks it like a wall. */
 function inAggroReach(dungeon: Dungeon, pos: { gx: number; gy: number }, entity: DungeonEntity, blocked: Set<string>): boolean {
@@ -143,7 +146,7 @@ async function checkSpawnAggro(cid: string, dungeon: Dungeon, spawned: DungeonEn
 
   for (const { name, pos } of standing) {
     if (roomAt(dungeon, pos.gx, pos.gy)?.role === 'entrance') continue;
-    const aggro = spawned.filter(e => !fightOf(cid, e.id) && inAggroReach(dungeon, pos, e, blocked));
+    const aggro = spawned.filter(e => !fightOf(cid, e.id) && !onPartySide(e) && inAggroReach(dungeon, pos, e, blocked));
     if (!aggro.length) continue;
     const encounter = fightOf(cid, name);
     if (encounter) joinReinforcements(cid, encounter, aggro);
@@ -168,24 +171,31 @@ export function openArena(cid: string, fight: Encounter, location?: string, save
   return arena;
 }
 
-/** LLM side assignment for creatures joining `fight` (see assignCombatTeams), then applied —
- * they joined on the default side synchronously; this re-homes them once the model answers. */
+/** Puts creatures joining `fight` on their sides. They joined on the default side; a creature whose
+ * generator named its side moves there at once, before the first await, so a newcomer never fights
+ * on the wrong side. Only blocks with no side (saved before sides existed) wait on the quick
+ * Combat Sides classifier, falling back to the Action Classifier's model, never a reasoning one. */
 async function assignSides(cid: string, fight: Encounter, joining: EnemyStatBlock[], contextFor: string[]): Promise<void> {
-  const joiningIds = new Set(joining.map(sb => sb.id));
-  const existing = fight.teams
-    .filter(t => t.id !== PLAYERS_TEAM_ID)
-    .map(t => ({ side: { id: t.id, name: t.name } as CombatSide, members: t.participants.filter(p => !joiningIds.has(p.id)).map(p => p.name) }))
-    .filter(e => e.members.length);
-  const [config, recent] = await Promise.all([getConfig(), readChatContext(cid, contextFor)]);
-  const adapter = hasFeatureProvider(config, 'encounterGeneration') ? getFeatureProvider(config, 'encounterGeneration') : undefined;
-  const sides = await assignCombatTeams(joining, existing, recent.slice(-6).map(m => `[${m.senderName}]: ${m.text}`).join('\n'), adapter);
-  if (fight.ended) return;
-  for (const [id, side] of Object.entries(sides)) {
-    const p = fight.findParticipant(id);
-    if (p) fight.moveToTeam(p, side);
+  const place = (id: string, side: CombatSide) => { const p = fight.findParticipant(id); if (p) fight.moveToTeam(p, side); };
+  const sidesIn = () => fight.teams.filter(t => t.id !== PLAYERS_TEAM_ID).map(t => ({ id: t.id, name: t.name }));
+  const unsided = joining.filter(sb => !sb.side);
+  for (const sb of joining) if (sb.side) place(sb.id, sideNamed(sb.side, sidesIn()));
+
+  if (unsided.length) {
+    const waiting = new Set(unsided.map(sb => sb.id));
+    const existing = fight.teams
+      .filter(t => t.id !== PLAYERS_TEAM_ID)
+      .map(t => ({ side: { id: t.id, name: t.name } as CombatSide, members: t.participants.filter(p => !waiting.has(p.id)).map(p => p.name) }))
+      .filter(e => e.members.length);
+    const [config, recent] = await Promise.all([getConfig(), readChatContext(cid, contextFor)]);
+    const adapter = hasFeatureProvider(config, 'combatSides') ? getFeatureProvider(config, 'combatSides')
+      : hasFeatureProvider(config, 'actionClassifier') ? getFeatureProvider(config, 'actionClassifier') : undefined;
+    const sides = await assignCombatTeams(unsided, existing, recent.slice(-6).map(m => `[${m.senderName}]: ${m.text}`).join('\n'), adapter);
+    if (fight.ended) return;
+    for (const [id, side] of Object.entries(sides)) place(id, side);
   }
-  const sideNames = [...new Set(Object.values(sides).map(sd => sd.name))];
-  if (sideNames.length > 1) console.log(`[combat] sides: ${sideNames.join(' vs ')}`);
+  const sideNames = fight.teams.map(t => t.name);
+  if (sideNames.length > 2) console.log(`[combat] sides: ${sideNames.join(' vs ')}`);
   void saveEncounter(cid, fight);
 }
 
@@ -568,8 +578,8 @@ export async function startDungeonCombat(cid: string, triggerEntities: DungeonEn
     toDungeonOf(cid, e.id).emit('token:moved', { tokenId: e.id, gx: e.x, gy: e.y });
   }
   console.log('[dungeon] combat triggered:', uniqueStatBlocks.map(e => `${e.name} (CR ${e.cr})`).join(', '), '— fighters:', fighters.join(', '));
-  // Loading screen up NOW, not once sides and initiative are settled — assignSides is a model call
-  // that can take most of a minute, and until combat:state arrived the fighters could keep walking,
+  // Loading screen up NOW, not once sides and initiative are settled — assignSides can still be a model
+  // call for creatures saved before sides existed, and until combat:state arrived the fighters could keep walking,
   // only to be snapped back when the fight opened. The overlay covers the map, and token:move
   // refuses moves until the turn order exists (socketHandlers/combat.ts).
   toFight(fight, cid).emit('combat:state', true);
@@ -591,7 +601,7 @@ export function joinReinforcements(cid: string, encounter: Encounter, triggerEnt
   const entries = statBlocks.map(sb => encounter.spawnEnemy(sb));
 
   addToTurnOrder(cid, encounter, entries);
-  // Sides settle a beat later — a newcomer may belong to a side already fighting here, or to a rival one.
+  // A newcomer with a generated side is on it before this returns; an older block settles a beat later.
   void assignSides(cid, encounter, statBlocks, encounter.players.map(p => p.id));
 
   toFight(encounter).emit('encounter:ready', encounter.enemies.filter(p => p.creature).map(p => p.creature!.toStatBlock()));

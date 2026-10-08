@@ -1,6 +1,7 @@
 import type { ReasoningEffort } from 'shared';
 import { logError } from '../logger.ts';
 import { metered, openaiUsage, reportUsage } from '../usage.ts';
+import { responseFormat, type JsonFormat } from './jsonFormat.ts';
 
 const API_BASE = 'https://api.openai.com/v1';
 
@@ -17,7 +18,7 @@ function toOpenaiEffort(effort?: ReasoningEffort): 'low' | 'medium' | 'high' | u
   }
 }
 
-export async function openaiChat(system: string, messages: ChatMessage[], apiKey: string, model: string, effort?: ReasoningEffort, timeoutSeconds?: number): Promise<string> {
+export async function openaiChat(system: string, messages: ChatMessage[], apiKey: string, model: string, effort?: ReasoningEffort, timeoutSeconds?: number, json?: JsonFormat): Promise<string> {
   const reasoningEffort = toOpenaiEffort(effort);
   const res = await fetch(`${API_BASE}/chat/completions`, {
     method: 'POST',
@@ -30,6 +31,7 @@ export async function openaiChat(system: string, messages: ChatMessage[], apiKey
       max_completion_tokens: 8000,
       ...(reasoningEffort && { reasoning_effort: reasoningEffort }),
       messages: [{ role: 'system', content: system }, ...messages],
+      ...responseFormat(json),
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });

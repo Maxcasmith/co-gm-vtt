@@ -6,7 +6,7 @@ import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon } from './dungeon/index.ts';
 import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
 import { generateDungeonQuests } from './session-processor/index.ts';
-import { applyNpcRel, ensureNpc, queueNpcDigest } from './session-processor/npcMemory.ts';
+import { applyNpcRel, ensureNpc, itemNamed, npcGains, npcLoses, queueNpcDigest } from './session-processor/npcMemory.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from './domain/encounter.ts';
 import { Creature } from './domain/creature.ts';
 import type { TagEffect, AcquiredItem } from './tag-processor.ts';
@@ -40,6 +40,32 @@ import { postChat, audienceTracks, groupTrack, updateScene, sceneFor, readChatCo
 function findCharByName(chars: Character[], name: string): Character | undefined {
   const norm = name.trim().toLowerCase();
   return chars.find(c => c.name.trim().toLowerCase() === norm);
+}
+
+/** ITEM_REMOVE: the item leaves a party member's sheet (their screen is told) or an NPC's inventory.md.
+ * Given away, it arrives through the receiver's own PICKED_UP_* tag in the same reply. Nothing is held: the
+ * player is told, nothing moves. */
+async function removeItem(cid: string, holder: string, itemName: string, quantity: number): Promise<void> {
+  const char = findCharByName(await listCharacters(cid), holder);
+  if (!char) {
+    const taken = await npcLoses(cid, await ensureNpc(cid, holder), itemName, quantity);
+    if (!taken) logTagDebug(`DROPPED item_remove — ${holder} (NPC) carries no "${itemName}"`);
+    return;
+  }
+  const item = itemNamed(char.inventory ?? [], itemName);
+  if (!item) {
+    logTagDebug(`DROPPED item_remove — ${char.name} has no "${itemName}"`);
+    await postInventoryNote(cid, char.name, `${char.name} has no ${itemName} — nothing was handed over.`);
+    return;
+  }
+  const taken = Math.min(quantity, item.quantity), left = item.quantity - taken;
+  await updateCharacter(cid, char.id, c => ({
+    ...c,
+    inventory: left > 0 ? (c.inventory ?? []).map(i => i.id === item.id ? { ...i, quantity: left } : i) : (c.inventory ?? []).filter(i => i.id !== item.id),
+  }));
+  const sid = playerSocketIds.get(char.id);
+  if (sid) io.to(sid).emit('character:inventory:remove', { itemId: item.id, quantity: left });
+  await postInventoryNote(cid, char.name, `${char.name} no longer has ${taken > 1 ? `${item.name} ×${taken}` : item.name}.`);
 }
 
 type QuestEffect = Extract<TagEffect, { type: 'quest_add' | 'quest_update' | 'quest_resolve' | 'quest_reward' }>;
@@ -219,7 +245,12 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
     } else if (effect.type === 'inventory_add') {
       const chars = await listCharacters(cid);
       const char = findCharByName(chars, effect.player);
-      if (!char) { console.warn(`[inventory_add] no character named "${effect.player}" — item(s) dropped`); logTagDebug(`DROPPED inventory_add — no character "${effect.player}"`); return; }
+      if (!char) {
+        // Not a party member: an NPC being handed something — it goes on their inventory.md.
+        await npcGains(cid, await ensureNpc(cid, effect.player), effect.items.map(i => ({ name: i.name, quantity: i.quantity })));
+        console.log(`[inventory] ${effect.player} (NPC) now carries ${effect.items.map(i => i.name).join(', ')}`);
+        return;
+      }
       // DM-made ids come from the name (potion-of-healing), so a second one collides with the first:
       // add to that stack's count rather than append a second entry under the same id.
       let merged = false;
@@ -241,6 +272,8 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         else io.to(sid).emit('character:inventory:add', effect.items);
       }
       await postInventoryNote(cid, char.name, `${char.name} takes ${effect.items.map(i => i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name).join(', ')}.`);
+    } else if (effect.type === 'item_remove') {
+      await removeItem(cid, effect.holder, effect.itemName, effect.quantity);
     } else if (effect.type === 'currency_add' || effect.type === 'currency_remove') {
       const chars = await listCharacters(cid);
       const char = findCharByName(chars, effect.player);

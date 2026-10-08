@@ -8,22 +8,27 @@
 // Black's Vance as the party): Castle Black is a dungeon crawl, so it has no town or conversation.
 // Both copies are deleted afterwards.
 //
-// DM picks the model for the DM reply only, in place of the configured chain (its first entry is
-// the local Qwen): DM=kimi/kimi-k3 (default), or e.g. DM=qwen/<model> for a hosted Qwen. The config
-// file is never written — the override lives in this process.
+// DM picks the model (experiments/dm-model.ts). RUNS (default 5) replays every line that many times.
+// BASELINE=1 marks a run of the code before the per-state prompts (a `git archive HEAD` copy): it scores
+// the conversation lines against what that prompt asked for instead (NPC_MET at the end of a talk,
+// nothing for starting one). Results land in last-run.<new|baseline>.json.
 //
-//   npx tsx experiments/prompt-diet/replay.ts      (from packages/api; real model calls, a few cents)
+//   npx tsx experiments/prompt-diet/replay.ts      (from packages/api; real model calls, ~1¢ a line)
 import path from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import type { ChatPayload, Dungeon } from 'shared';
 import { getTextStore } from '@/storage/index.ts';
 import { CAMPAIGNS_DIR, deleteCampaign, loadDungeons, readManifest, writeManifest } from '@/storage.ts';
 import { copyAdventureToCampaign } from '@/adventures/storage.ts';
 import { getDMResponse, getDungeonNarrationResponse } from '@/session-processor/index.ts';
 import { describeDungeonGroundTruth } from '@/dungeon/index.ts';
-import { usageFile } from '@/usage.ts';
+import { usageFile, withUsageTags } from '@/usage.ts';
+import { overrideDmModel } from '../dm-model.ts';
 
-const CB = '__replay-diet-castle__', BM = '__replay-diet-marches__';
+const BASELINE = process.env.BASELINE === '1';
+const RUNS = Number(process.env.RUNS ?? 5);
+const LABEL = BASELINE ? 'baseline' : 'new';
+const CB = `__replay-diet-castle-${LABEL}__`, BM = `__replay-diet-marches-${LABEL}__`;
 const SESSION = JSON.parse(readFileSync(new URL('../../storage/campaigns/castle-black/sessions/2026-10-05-001.json', import.meta.url), 'utf-8')) as ChatPayload[];
 const at = (senderName: string, text: string): ChatPayload => ({ senderName, text, timestamp: Date.now() });
 
@@ -33,6 +38,8 @@ interface Case {
   expect: string[];
   /** Tags it must not carry. */
   forbid?: string[];
+  /** What the baseline prompt asked for instead; null = it had no equivalent (not scored). */
+  baseline?: string[] | null;
   run: () => Promise<string>;
 }
 
@@ -64,9 +71,9 @@ const TALK = [
   at('Vance', 'I walk over to the sergeant and ask what all the counting is about'),
   at('Mael Crovane (Virtual DM)', '"Six of mine, one dead knight upstairs, and every face off that coach checked against a list," Mael says, not looking up from the slate. "Ser Godric Cray died in this inn three nights ago, and nobody leaves the yard until I know how."'),
 ];
-function worldLine(said: string, talking: string | undefined, expect: string[], forbid: string[] = []): Case {
+function worldLine(said: string, talking: string | undefined, expect: string[], forbid: string[] = [], baseline?: string[] | null): Case {
   return {
-    name: `[${talking ? 'conversation' : 'explore'}] "${said}"`, expect, forbid,
+    name: `[${talking ? 'conversation' : 'explore'}] "${said}"`, expect, forbid, ...(baseline !== undefined ? { baseline } : {}),
     run: async () => {
       await setChat(BM, [...(talking ? TALK : OPENING), at('Vance', said)]);
       const m = (await readManifest(BM))!;
@@ -82,63 +89,58 @@ const CASES: Case[] = [
   dungeonLine(81, 'Chapel', ['REQUEST_CHECK']),
   dungeonLine(242, 'Wine Cellar', ['REQUEST_CHECK']),
   dungeonLine(183, 'Pantry', [], ['PICKED_UP_ITEM', 'PICKED_UP_WEAPON']),
-  worldLine('I walk over to the sergeant counting heads and ask him what is going on here', undefined, ['CONVERSATION']),
+  worldLine('I walk over to the sergeant counting heads and ask him what is going on here', undefined, ['CONVERSATION'], [], null),
   worldLine('I search the wet rushes in the cellar for anything that got dropped', undefined, ['REQUEST_CHECK'], ['CONVERSATION']),
   worldLine('I watch his face. Is he telling me the whole truth about Godric?', 'Mael Crovane', ['REQUEST_CHECK']),
   worldLine("Fine. I'll find out how Godric died for you. What does it pay?", 'Mael Crovane', ['QUEST_ADD|QUEST_REWARD']),
   worldLine('I flick him a silver piece for his trouble', 'Mael Crovane', ['CURRENCY_REMOVE']),
-  worldLine("Thanks, sergeant. I leave him to it and go find that salt-trader on the porch", 'Mael Crovane', ['CONVERSATION']),
+  worldLine("Thanks, sergeant. I leave him to it and go find that salt-trader on the porch", 'Mael Crovane', ['CONVERSATION'], [], ['NPC_MET']),
 ];
 
 const tagsIn = (reply: string) => [...reply.matchAll(/\[\[([A-Z_]+)/g)].map(m => m[1]!);
-function lastUsage(): { input?: number; output?: number; kind?: string } {
+type Usage = { input?: number; output?: number; reasoning?: number; kind?: string; campaign?: string };
+// This process's latest DM call (its campaigns are tagged on every call, so two runs can share the log).
+function lastUsage(slug: string): Usage {
   try {
     const lines = readFileSync(usageFile(new Date().toISOString().slice(0, 10)), 'utf-8').trim().split('\n');
-    return JSON.parse(lines.at(-1)!);
+    return lines.map(l => JSON.parse(l) as Usage).filter(u => u.campaign === slug).at(-1) ?? {};
   } catch { return {}; }
 }
 
-// The DM reply's workflow, reduced to the one model under test, as the config is read.
-function overrideDmModel() {
-  const [provider, ...rest] = (process.env.DM ?? 'kimi/kimi-k3').split('/');
-  const model = rest.join('/');
-  const store = getTextStore(), get = store.get.bind(store);
-  store.get = async (key: string) => {
-    const raw = await get(key);
-    if (key !== 'config.json' || !raw) return raw;
-    const config = JSON.parse(raw) as { workflows: { features: string[]; models: { provider: string; model: string }[] }[] };
-    for (const w of config.workflows) if (w.features.includes('dmChatResponse')) {
-      const known = w.models.find(m => m.provider === provider && m.model === model);
-      w.models = [known ?? { provider: provider!, model }];
-    }
-    return JSON.stringify(config);
-  };
-  console.log(`DM model: ${provider}/${model}\n`);
-}
-
 async function main() {
-  overrideDmModel();
+  console.log(`${LABEL} prompts, DM model: ${overrideDmModel()}, ${RUNS} runs a line\n`);
   const store = getTextStore();
   await store.copyPrefix(path.join(CAMPAIGNS_DIR, 'castle-black'), path.join(CAMPAIGNS_DIR, CB));
   await copyAdventureToCampaign('the-bleeding-marches-of-karrath-and-ondrel', BM, 'Replay');
   await store.copyPrefix(path.join(CAMPAIGNS_DIR, 'castle-black', 'party'), path.join(CAMPAIGNS_DIR, BM, 'party'));
   dungeon = (await loadDungeons(CB))[0]!;
 
-  let passed = 0;
+  const results = [];
+  let hitsAll = 0, scored = 0;
   for (const c of CASES) {
-    const started = performance.now();
-    const reply = await c.run();
-    const ms = performance.now() - started, usage = lastUsage(), tags = tagsIn(reply);
-    const missing = c.expect.filter(e => !e.split('|').some(t => tags.includes(t)));
-    const wrong = (c.forbid ?? []).filter(t => tags.includes(t));
-    const ok = !missing.length && !wrong.length;
-    passed += Number(ok);
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${c.name}`);
-    console.log(`  ${usage.kind ?? '?'}: input ${usage.input ?? '?'} tokens, output ${usage.output ?? '?'}, ${(ms / 1000).toFixed(1)}s`);
-    console.log(`  tags: ${tags.join(', ') || '(none)'}${missing.length ? `  — missing ${missing.join(', ')}` : ''}${wrong.length ? `  — should not have ${wrong.join(', ')}` : ''}`);
-    console.log(`  reply: ${reply.replace(/\s+/g, ' ').slice(0, 260)}\n`);
+    const expect = BASELINE && c.baseline !== undefined ? c.baseline : c.expect;
+    if (expect === null) { console.log(`SKIP  ${c.name} (no equivalent in this prompt)\n`); continue; }
+    const slug = c.name.startsWith('cb#') ? CB : BM;
+    const runs: { ok: boolean; ms: number; input: number | undefined; output: number | undefined; reasoning: number | undefined; tags: string[]; missing: string[]; wrong: string[]; reply: string }[] = [];
+    for (let i = 0; i < RUNS; i++) {
+      const started = performance.now();
+      const reply = await withUsageTags({ campaign: slug }, () => c.run());
+      const ms = performance.now() - started, usage = lastUsage(slug), tags = tagsIn(reply);
+      const missing = expect.filter(e => !e.split('|').some(t => tags.includes(t)));
+      const wrong = (c.forbid ?? []).filter(t => tags.includes(t));
+      runs.push({ ok: !missing.length && !wrong.length, ms, input: usage.input, output: usage.output, reasoning: usage.reasoning, tags, missing, wrong, reply });
+    }
+    const hits = runs.filter(r => r.ok).length;
+    hitsAll += hits; scored += RUNS;
+    const avg = (f: (r: (typeof runs)[number]) => number | undefined) => Math.round(runs.reduce((a, r) => a + (f(r) ?? 0), 0) / runs.length);
+    console.log(`${hits === RUNS ? 'PASS' : 'FAIL'}  ${hits}/${RUNS}  ${c.name}`);
+    console.log(`  avg input ${avg(r => r.input)} tokens, output ${avg(r => r.output)} (reasoning ${avg(r => r.reasoning)}), ${(avg(r => r.ms) / 1000).toFixed(1)}s`);
+    for (const r of runs.filter(x => !x.ok)) console.log(`  miss: tags ${r.tags.join(', ') || '(none)'}${r.missing.length ? ` — missing ${r.missing.join(', ')}` : ''}${r.wrong.length ? ` — should not have ${r.wrong.join(', ')}` : ''}`);
+    console.log('');
+    results.push({ case: c.name, expect, hits, runs });
   }
-  console.log(`${passed}/${CASES.length} replies carried the tags they should`);
+  console.log(`${LABEL}: ${hitsAll}/${scored} replies carried the tags they should`);
+  writeFileSync(new URL(`./last-run.${LABEL}.json`, import.meta.url), JSON.stringify(results, null, 2));
 }
 
 main()

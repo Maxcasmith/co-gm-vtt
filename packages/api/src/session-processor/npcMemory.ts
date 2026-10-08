@@ -36,6 +36,49 @@ export async function applyNpcRel(cid: string, npcSlug: string, character: strin
   });
 }
 
+/** The item called `name` in a list: an exact (case-blind) name first, else one whose name holds it or is held by it
+ * ("potion" → "Potion of Healing"). Shared by character sheets and NPC inventories (effects.ts ITEM_REMOVE). */
+export function itemNamed<T extends { name: string }>(items: T[], name: string): T | undefined {
+  const want = name.trim().toLowerCase();
+  return items.find(i => i.name.trim().toLowerCase() === want)
+    ?? items.find(i => i.name.toLowerCase().includes(want) || want.includes(i.name.trim().toLowerCase()));
+}
+
+/** inventory.md: `- Potion of Healing ×2` per item under "## Carrying". */
+export function carrying(text: string): { name: string; quantity: number }[] {
+  return text.split('\n').flatMap(line => {
+    const m = line.match(/^- (.+?)(?: ×(\d+))?$/);
+    return m ? [{ name: m[1]!.trim(), quantity: Number(m[2] ?? 1) }] : [];
+  });
+}
+const carryingText = (items: { name: string; quantity: number }[]) =>
+  `## Carrying\n${items.map(i => `- ${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ''}`).join('\n')}\n`;
+
+/** Items handed to an NPC (PICKED_UP_* aimed at them) — stacked by name. */
+export async function npcGains(cid: string, npcSlug: string, items: { name: string; quantity: number }[]): Promise<void> {
+  await updateEntityPart(cid, 'npc', npcSlug, 'inventory', cur => {
+    const held = carrying(cur);
+    for (const item of items) {
+      const same = held.find(h => h.name.toLowerCase() === item.name.toLowerCase());
+      if (same) same.quantity += item.quantity; else held.push({ ...item });
+    }
+    return carryingText(held);
+  });
+}
+
+/** ITEM_REMOVE on an NPC: takes up to `quantity` of the named item; returns how many it had to take (0 = not carried). */
+export async function npcLoses(cid: string, npcSlug: string, itemName: string, quantity: number): Promise<number> {
+  let taken = 0;
+  await updateEntityPart(cid, 'npc', npcSlug, 'inventory', cur => {
+    const held = carrying(cur), item = itemNamed(held, itemName);
+    if (!item) return cur;
+    taken = Math.min(quantity, item.quantity);
+    item.quantity -= taken;
+    return carryingText(held.filter(h => h.quantity > 0));
+  });
+  return taken;
+}
+
 // ponytail: debounce keeps the last audience per NPC; two split groups hitting one NPC inside 3s
 // share one pass. Per-audience queues if that ever shows up.
 const pending = new Map<string, { timer: ReturnType<typeof setTimeout>; participants: Set<string> }>();

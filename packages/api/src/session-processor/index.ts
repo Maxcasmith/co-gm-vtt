@@ -15,8 +15,8 @@ import { readChatContext, sceneFor, audienceTracks, groupTrack, describeOtherGro
 import { eventBrief, insideSettlement, mapContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
 import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
-import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
-import { PLOT_HOOK_TAGS, formatWorldTime, regionAt, trackTown } from 'shared';
+import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
+import { PLOT_HOOK_TAGS, formatWorldTime, regionAt, stripDmTags, trackTown } from 'shared';
 import type { AppConfig, ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
@@ -609,6 +609,13 @@ export async function generateDungeonQuests(
 // ── DM chat response ──────────────────────────────────────────────────────────
 
 const DM_SENDER = 'Virtual DM';
+
+/** What the game already did for the speaker this turn (two-pass DM). */
+export interface GameResults { speaker: string; results?: string[]; note?: string; fallback?: string }
+
+/** The DM prompt for a two-pass turn: narrating what the game did, or the classifier's note on a line it handed back. */
+const twoPassPrompt = (system: string, game?: GameResults) =>
+  game?.results?.length ? withGameResults(system, game.speaker, game.results) : game?.note ? withTurnNote(system, game.note) : system;
 // How many log lines each DM turn gets, by state. A conversation gets the most — what was said and
 // promised is the whole point of it, and running short is what makes the narrator re-invent details
 // it already established. Exploration and fights carry their facts in the scene, map and combat log.
@@ -621,12 +628,15 @@ const someoneDied = (log: ChatPayload[]) => log.some(m => m.senderName === 'Comb
  * (crown-faith: an OOC question went unanswered, then the next map event answered it instead) — so
  * an empty reply is asked for once more, then thrown for dispatchToTracks to show as a DM error
  * rather than leaving the player waiting on nothing. */
-async function narrate(provider: StoryProviderAdapter, system: string, messages: ChatMessage[]): Promise<string> {
+async function narrate(provider: StoryProviderAdapter, system: string, messages: ChatMessage[], fallback?: string): Promise<string> {
   for (let attempt = 1; attempt <= 2; attempt++) {
     const reply = await provider.chat(system, messages);
-    if (reply.trim()) return reply;
+    // Narrating a game action (two-pass `fallback`), a reply that is only tags is as empty as none.
+    if ((fallback === undefined ? reply : stripDmTags(reply)).trim()) return reply;
     console.warn(`[dm] empty narrator reply (attempt ${attempt} of 2)`);
   }
+  // The game already acted (the roll button is up, the item moved): say so plainly rather than show an error.
+  if (fallback) return fallback;
   throw new Error('the DM came back with nothing — say that again');
 }
 
@@ -677,8 +687,9 @@ export function buildChatMessages(log: ChatPayload[], limit: number = HISTORY.ex
 // getDungeonNarrationResponse instead.
 /** `turnBack` — the reply before this one tried to take the party out of the sealed starting town
  * and was thrown away (session.ts): this one must keep them inside. */
-/** `combatActive` — this audience's own fight is on (session.ts): the combat prompt. */
-export async function getDMResponse(campaignSlug: string, audience: ChatAudience, combatActive: boolean, turnBack = false): Promise<string> {
+/** `combatActive` — this audience's own fight is on (session.ts): the combat prompt. `game` — two-pass DM: what the
+ * game already did for the speaker's action (actions.ts), narrated rather than decided (prompts.ts withGameResults). */
+export async function getDMResponse(campaignSlug: string, audience: ChatAudience, combatActive: boolean, turnBack = false, game?: GameResults): Promise<string> {
   const [config, meta, log, manifest, tracks, allies, nemeses] = await Promise.all([
     getConfig(),
     getWorldMeta(campaignSlug),
@@ -729,7 +740,8 @@ export async function getDMResponse(campaignSlug: string, audience: ChatAudience
     },
   );
 
-  return withUsageTags({ campaign: campaignSlug, kind: `dm-${mode}` }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), system, messages));
+  const prompt = twoPassPrompt(system, game);
+  return withUsageTags({ campaign: campaignSlug, kind: `dm-${mode}${game?.results ? '-results' : ''}` }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), prompt, messages, game?.fallback));
 }
 
 // Dungeon narration, closed-world — the single entry point for anything happening inside a
@@ -742,6 +754,7 @@ export async function getDungeonNarrationResponse(
   groundTruth: string,
   combatActive: boolean,
   audience: ChatAudience,
+  game?: GameResults,
 ): Promise<string> {
   const [config, quests, log, party, elsewhere] = await Promise.all([
     getConfig(),
@@ -770,8 +783,9 @@ export async function getDungeonNarrationResponse(
     someoneDied: someoneDied(log),
   });
 
-  const kind = combatActive ? 'dm-dungeon-combat' : 'dm-dungeon';
-  return withUsageTags({ campaign: campaignSlug, kind }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), system, messages));
+  const kind = `${combatActive ? 'dm-dungeon-combat' : 'dm-dungeon'}${game?.results ? '-results' : ''}`;
+  const prompt = twoPassPrompt(system, game);
+  return withUsageTags({ campaign: campaignSlug, kind }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), prompt, messages, game?.fallback));
 }
 
 // ── main export ───────────────────────────────────────────────────────────────

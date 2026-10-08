@@ -43,6 +43,10 @@ function stubComplete(prompt: string): string {
       truth: 'stub truth', knows: ['stub clue'], lies: 'none' },
     address: { description: 'A narrow house.', kind: 'residence' },
   });
+  if (prompt.includes('D&D 5e item formatter')) {
+    const names = [...(prompt.split('Items to structure:')[1] ?? '').matchAll(/^- (.+)$/gm)].map(m => m[1]!.trim());
+    return JSON.stringify({ items: names.map(name => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), type: 'item', name, description: '', quantity: 1 })) });
+  }
   if (prompt.includes("keep a non-player character's memory")) return JSON.stringify({ summary: prompt.includes('Memory of this same conversation so far') ? '[stub memory, extended]' : '[stub memory]' });
   if (/JSON/.test(prompt)) return 'null';
   return '[stub]';

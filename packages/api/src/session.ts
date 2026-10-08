@@ -13,6 +13,7 @@ import { io, campaignRoom, activeSessions, dungeonsIn, dungeonOf, connected, dmQ
 import { batchWindow } from './utils/batchWindow.ts';
 import { endCombat } from './combat/runtime/lifecycle.ts';
 import { applyEffects, triesToLeaveSealedTown } from './effects.ts';
+import { dropRepeats, twoPassAction } from './actions.ts';
 import { lockedDoorNear } from './dungeon/runtime.ts';
 import { dungeonEvents } from './dungeon/events.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, type ChatAudience } from './partyGroups.ts';
@@ -350,9 +351,16 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       }
       if (dungeon) console.log(`[dm] dispatch cid=${cid} combatActive=${combatActive} positions=${JSON.stringify(playerPositions)} combatEndedNear=${JSON.stringify(combatEndedNear ?? [])}`);
       if (!dungeon && !combatActive) await noteGatesOpen(cid);
+      const config = await getConfig();
+      // Two-pass DM: the speaker's physical action is decided and run first; the DM narrates what happened.
+      // In a fight the combat UI owns actions, so the turn goes straight to the DM.
+      const verdict = !combatActive ? await twoPassAction(cid, audience, dungeon) : null;
+      const twoPass = verdict && 'outcome' in verdict ? verdict : null;
+      const game = twoPass ? { speaker: twoPass.speaker, results: twoPass.outcome.results, fallback: twoPass.outcome.fallback || `${twoPass.speaker} acts.` }
+        : verdict && 'note' in verdict ? { speaker: verdict.speaker, note: verdict.note } : undefined;
       const response = dungeon
-        ? await getDungeonNarrationResponse(cid, dungeon, groundTruth!, combatActive, audience)
-        : await getDMResponse(cid, audience, combatActive);
+        ? await getDungeonNarrationResponse(cid, dungeon, groundTruth!, combatActive, audience, game)
+        : await getDMResponse(cid, audience, combatActive, false, game);
       if (!response) return;
 
       if (response.includes('[COMBAT END]')) {
@@ -364,7 +372,6 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       }
 
       let rawResponse = response.replace(/\[COMBAT END\]/g, '').trim();
-      const config = await getConfig();
       const processResponse = async (text: string) => hasFeatureProvider(config, 'tagEffectProcessing')
         ? await processVdmResponse(text, getFeatureProvider(config, 'tagEffectProcessing'))
         : { effects: [] as TagEffect[], speakingAs: undefined, checkRequests: [] as CheckRequest[] };
@@ -374,12 +381,19 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       // tries too, applyMapEffects still drops the way out.
       if (!dungeon && await triesToLeaveSealedTown(cid, processed.effects, audience)) {
         console.warn(`[dm] cid=${cid} reply tried to leave the sealed starting town — asking again: "${stripDmTags(rawResponse).slice(0, 200)}"`);
-        rawResponse = (await getDMResponse(cid, audience, combatActive, true)).replace(/\[COMBAT END\]/g, '').trim();
+        rawResponse = (await getDMResponse(cid, audience, combatActive, true, game)).replace(/\[COMBAT END\]/g, '').trim();
         if (!rawResponse) return;
         processed = await processResponse(rawResponse);
       }
-      const { effects, speakingAs } = processed;
-      let { checkRequests } = processed;
+      const { speakingAs } = processed;
+      let { effects, checkRequests } = processed;
+      // The narration's tags for the action the game already ran are ignored; the game's own roll buttons join the DM's.
+      if (twoPass) {
+        ({ effects, checkRequests } = dropRepeats(twoPass, effects, checkRequests));
+        checkRequests = [...twoPass.outcome.checkRequests, ...checkRequests];
+      }
+      // A question never triggers the asker's roll (the classifier's "ask"), whatever the narration tagged.
+      if (verdict && 'question' in verdict) checkRequests = checkRequests.filter(r => r.player.trim().toLowerCase() !== verdict.speaker.trim().toLowerCase());
       if (dungeon) {
         const chars = await listCharacters(cid);
         const canPick = (player: string) => lockedDoorNear(cid, player) &&
@@ -410,7 +424,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       // instruction, not a guarantee. When narration reads like a pickup and no tag fired, run a
       // second, narrow extraction pass on the flagged text and apply whatever it finds — a repair,
       // not just a log, so a skipped tag doesn't silently leave the item out of inventory.
-      if (!effects.some(e => e.type === 'inventory_add') && /\b(you (take|pick up|pocket|grab)|picks? up (a|an|the|some)|stashes? (it|them|the) (in|into)|slips? (it|them) into (your|his|her|their) (pack|pocket|bag))\b/i.test(cleanResponse)) {
+      if (!twoPass && !effects.some(e => e.type === 'inventory_add') && /\b(you (take|pick up|pocket|grab)|picks? up (a|an|the|some)|stashes? (it|them|the) (in|into)|slips? (it|them) into (your|his|her|their) (pack|pocket|bag))\b/i.test(cleanResponse)) {
         console.warn(`[dm] cid=${cid} narration reads like an item pickup but no PICKED_UP_* tag was emitted — attempting repair: "${cleanResponse.slice(0, 200)}"`);
         if (hasFeatureProvider(config, 'tagEffectProcessing')) {
           void repairMissedPickup(cleanResponse, getFeatureProvider(config, 'tagEffectProcessing')).then(repaired => {

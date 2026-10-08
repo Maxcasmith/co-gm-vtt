@@ -55,7 +55,7 @@ export type TextFeature =
   | "nemesisGeneration" | "dmBrief" | "questGeneration" | "dmChatResponse" | "sessionTriage" | "sessionRecap" | "tagEffectProcessing" | "plotHookNormalize"
   | "worldGeneration" | "worldFrame" | "worldSeed" | "worldLore" | "dungeonGeneration" | "worldStateAdvance" | "genreClassification" | "propSelection" | "roomLayout"
   | "combatNarration" | "encounterGeneration" | "improvisedResolution" | "roomDescription"
-  | "compendium";
+  | "compendium" | "actionClassifier" | "combatSides";
 
 /** Spoken outputs. Kept apart from TextFeature so an audio workflow can never claim a text feature, or the reverse. */
 export const AUDIO_FEATURES = ["dmNarration", "combatVoice", "dungeonRoomVoice", "storyboardVoice", "backstoryVoice"] as const;

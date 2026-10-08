@@ -5,6 +5,7 @@ import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
 import { logError } from '../logger.ts';
 import { resolveCreatures } from './creatureResolve.ts';
+import { DEFAULT_ENEMY_SIDE, sideText } from '../session-processor/imagePrompts.ts';
 import type { CreatureConcept } from './creatureResolve.ts';
 
 export interface ManifestHazard {
@@ -157,15 +158,15 @@ const GENERIC_WOOD_DESC = 'Worn wooden floor planks, warm honey-brown tone, fain
 
 const GENERIC_ROOMS: ManifestRoom[] = [
   { name: 'Entrance', size: 'medium', role: 'entrance', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood' },
-  { name: 'Guard Room', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'guard-1', name: 'Guard', cr: 0.25, hp: 11, ac: 12, speed: 30, stats: { str: 13, dex: 12, con: 12, int: 10, wis: 10, cha: 10 }, attacks: [{ name: 'Spear', bonus: 3, damage: '1d6+1' }], creatureType: 'Humanoid', size: 'Medium', appearance: 'A weary human guard in scuffed leather armor, iron spear in hand, a plain steel cap pulled low.' }] },
+  { name: 'Guard Room', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'guard-1', name: 'Guard', cr: 0.25, hp: 11, ac: 12, speed: 30, stats: { str: 13, dex: 12, con: 12, int: 10, wis: 10, cha: 10 }, attacks: [{ name: 'Spear', bonus: 3, damage: '1d6+1' }], creatureType: 'Humanoid', size: 'Medium', side: 'Enemies', appearance: 'A weary human guard in scuffed leather armor, iron spear in hand, a plain steel cap pulled low.' }] },
   { name: 'Storage Room', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', loot: [{ name: 'Supplies', hideDC: 8, contents: ['a coil of rope', 'a half-empty waterskin'] }] },
   { name: 'Junction', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood' },
   { name: 'Vault', size: 'medium', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', traps: [{ name: 'Trapped Chest', hideDC: 15, kind: 'damage', saveAbility: 'dex', dc: 13, damageFormula: '1d4', damageType: 'Piercing' }], loot: [{ name: 'Treasure Chest', hideDC: 12, contents: ['a small pouch of gold coins'] }] },
-  { name: 'Inner Chamber', size: 'large', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'boss-1', name: 'Boss', cr: 1, hp: 27, ac: 14, speed: 30, stats: { str: 15, dex: 13, con: 14, int: 10, wis: 11, cha: 12 }, attacks: [{ name: 'Greatsword', bonus: 5, damage: '2d6+3' }], creatureType: 'Humanoid', size: 'Medium', isBoss: true, appearance: 'A towering armored warlord, a notched greatsword resting on one shoulder, a battle-scarred face set in a cold glare.' }], role: 'exit' },
+  { name: 'Inner Chamber', size: 'large', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'boss-1', name: 'Boss', cr: 1, hp: 27, ac: 14, speed: 30, stats: { str: 15, dex: 13, con: 14, int: 10, wis: 11, cha: 12 }, attacks: [{ name: 'Greatsword', bonus: 5, damage: '2d6+3' }], creatureType: 'Humanoid', size: 'Medium', isBoss: true, side: 'Enemies', appearance: 'A towering armored warlord, a notched greatsword resting on one shoulder, a battle-scarred face set in a cold glare.' }], role: 'exit' },
 ];
 
 /** What the manifest model writes for a creature now — a concept, not a stat block. */
-type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string };
+type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; side?: unknown };
 
 /** How far above the party's level an outmatched creature's CR is floored — "run", not "fight". */
 const OUTMATCHED_CR_ABOVE_LEVEL = 4;
@@ -200,7 +201,7 @@ async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre 
       ...room,
       creatures: (room.creatures as RawCreatureConcept[]).map((raw, i) => {
         const block = blocks[n++]!; // resolveCreatures returns exactly one block per concept, in order
-        return { ...block, id: typeof raw.id === 'string' && raw.id ? raw.id : `${slugifyTheme(room.name)}-creature-${i}`, ...(raw.appears ? { appears: raw.appears } : {}) };
+        return { ...block, id: typeof raw.id === 'string' && raw.id ? raw.id : `${slugifyTheme(room.name)}-creature-${i}`, side: sideText(raw.side) ?? DEFAULT_ENEMY_SIDE.name, ...(raw.appears ? { appears: raw.appears } : {}) };
       }),
     }
     : room);
@@ -290,6 +291,7 @@ Return ONLY valid JSON, no markdown fences, no explanation:
         "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
         "targetCr": "number — the CR this creature should be for this party (e.g. 0.25)",
         "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
+        "side": "string — who this creature fights for, a short name (e.g. The Ashcult). Use the EXACT same name for every creature in the dungeon that would fight together, and a different one for rivals that would also attack each other (two factions, a beast the cultists keep away from). Most dungeons are one side.",
         "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a questChain stage: the creature is NOT on the map until that stage begins, then appears in this room. Use it for threats the story brings in later — reinforcements, something that followed the party, a boss that arrives for its stage.",
         "outmatched": "boolean — omit unless this creature \"appears\" for an escape stage and the scenario means the party to RUN from it, not fight it (the chase in a survival-horror beat). true puts it far beyond the party (CR at least party level + ${OUTMATCHED_CR_ABOVE_LEVEL}), ignoring the party-scaling rule below. Its stage's text must make fleeing the clear call."
       }],

@@ -9,6 +9,7 @@ import { renderRoleTemplatesForPrompt } from '../combat/ai/roleTemplates.ts';
 import { FALLBACK_STATS, resolveCreatures } from '../dungeon/creatureResolve.ts';
 import type { CreatureConcept } from '../dungeon/creatureResolve.ts';
 import { planningStream } from '../planningProgress.ts';
+import { PLAYERS_TEAM_ID } from '../domain/encounter.ts';
 
 // Unlike creatureType, an unrecognized/missing role stays undefined rather than defaulting —
 // Creature treats "no role" as Infantry (see tacticsForRole).
@@ -25,7 +26,7 @@ const FALLBACK_ENEMY: EnemyStatBlock = {
 
 /** What the encounter model writes per enemy now — a concept for the catalogue resolve step, or a
  * pointer to a returning nemesis (whose stat block is reused exactly, never through the catalogue). */
-type RawEncounterEnemy = Partial<CreatureConcept> & { nemesis?: string };
+type RawEncounterEnemy = Partial<CreatureConcept> & { nemesis?: string; side?: unknown };
 
 function enemyId(raw: RawEncounterEnemy, i: number): string {
   return typeof raw.id === 'string' && raw.id ? raw.id : `enemy-${i + 1}`;
@@ -92,7 +93,8 @@ export async function generateEncounterEnemies(
       "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
       "targetCr": "number — the CR this enemy should be, scaled to the party below (e.g. 0.25)",
       "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing — this feeds an image generator. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
-      "role": "one of: ${ENEMY_ROLES.join('|')}"
+      "role": "one of: ${ENEMY_ROLES.join('|')}",
+      "side": "string — who this enemy fights for, a short name (e.g. The Ashcult). Enemies that cooperate use the EXACT same name; rivals that would also attack each other (two factions, predator and prey) use different ones. Most fights are one side."
     }
   ],
   "terrain": {
@@ -128,8 +130,9 @@ Return ONLY valid JSON, no markdown fences, no explanation.`;
     const enemies = raws.map((raw, i): EnemyStatBlock => {
       const nemesis = nemesisFor(raw);
       // Its stored block already points at its own campaign-local portrait (set in effects.ts).
-      if (nemesis) return { ...nemesis.statBlock, id: enemyId(raw, i) };
-      return { ...resolved.get(`concept-${i}`)!, id: enemyId(raw, i) }; // every non-nemesis raw became concept-${i}, and resolveCreatures answers every concept
+      const side = sideText(raw.side) ?? DEFAULT_ENEMY_SIDE.name;
+      if (nemesis) return { ...nemesis.statBlock, id: enemyId(raw, i), side };
+      return { ...resolved.get(`concept-${i}`)!, id: enemyId(raw, i), side }; // every non-nemesis raw became concept-${i}, and resolveCreatures answers every concept
     });
     return { enemies, ...(terrain ? { terrain } : {}) };
   } catch (err) {
@@ -1066,18 +1069,53 @@ export interface CombatSide { id: string; name: string }
 /** The generic side, used when there's nothing to judge (one creature, no provider, a bad reply). */
 export const DEFAULT_ENEMY_SIDE: CombatSide = { id: 'enemies', name: 'Enemies' };
 
-const sideFor = (name: string): CombatSide => {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'enemies';
-  // 'players' is reserved for the party's own side.
-  return { id: slug === 'players' ? 'creature-players' : slug, name };
-};
+/** A side name to the team it means: a side already in the fight (any case), "party" for the players' own team, or a new side. */
+export function sideNamed(name: string, existing: CombatSide[]): CombatSide {
+  const trimmed = name.trim();
+  const key = trimmed.toLowerCase();
+  if (key === 'party' || key === PLAYERS_TEAM_ID) return { id: PLAYERS_TEAM_ID, name: 'Players' };
+  const known = existing.find(e => e.name.toLowerCase() === key);
+  if (known) return known;
+  const slug = key.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || DEFAULT_ENEMY_SIDE.id;
+  return { id: slug, name: trimmed };
+}
+
+/** A generator's `side` value, cleaned — anything that isn't a usable name is no side at all. */
+export const sideText = (raw: unknown): string | undefined =>
+  typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, 60) : undefined;
+
+const sidesSchema = (ids: string[]) => ({
+  type: 'object', additionalProperties: false, required: ['assignments'],
+  properties: {
+    assignments: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: false, required: ['id', 'side'], properties: { id: { type: 'string', enum: ids }, side: { type: 'string' } } },
+    },
+  },
+});
+
+/** The classifier's answer to sides: ids not joining are dropped, a blank side keeps the fallback, a name in the fight joins it. */
+export function sidesFromAnswer(
+  creatures: { id: string }[], existing: CombatSide[], answer: { assignments?: { id?: unknown; side?: unknown }[] } | null,
+): Record<string, CombatSide> {
+  const known = [...existing];
+  const out = Object.fromEntries(creatures.map(c => [c.id, existing[0] ?? DEFAULT_ENEMY_SIDE]));
+  for (const a of answer?.assignments ?? []) {
+    const name = sideText(a.side);
+    if (typeof a.id !== 'string' || !(a.id in out) || !name) continue;
+    const side = sideNamed(name, known);
+    if (!known.some(k => k.id === side.id)) known.push(side);
+    out[a.id] = side;
+  }
+  return out;
+}
 
 /**
- * Groups creatures joining a fight into sides by how likely they are to fight each other —
- * creatures that would cooperate share a side, rivals (two factions, predator and prey, a guard and
- * the thieves it's hunting) get different ones. Every different side is hostile to every other,
- * the party included. `existing` are sides already in the fight (reinforcements, a merge) — a
- * newcomer can join one. Returns creature id → side; anyone the model skips gets the first side.
+ * The quick classifier for creatures whose generator didn't name a side (blocks saved before sides
+ * existed): groups them by who would fight whom — cooperating creatures share a side, rivals get
+ * different ones, and one fighting for the players takes "party". Every different side is hostile
+ * to every other. `existing` are sides already in the fight; a newcomer can join one. Returns
+ * creature id → side; anyone the model skips gets the first existing side.
  */
 export async function assignCombatTeams(
   creatures: EnemyStatBlock[],
@@ -1085,38 +1123,24 @@ export async function assignCombatTeams(
   context: string,
   adapter: StoryProviderAdapter | undefined,
 ): Promise<Record<string, CombatSide>> {
-  const fallback = existing[0]?.side ?? DEFAULT_ENEMY_SIDE;
-  const everyone = (side: CombatSide) => Object.fromEntries(creatures.map(c => [c.id, side]));
-  if (!adapter || (creatures.length + existing.reduce((n, e) => n + e.members.length, 0)) < 2) return everyone(fallback);
+  const sides = existing.map(e => e.side);
+  if (!adapter || !creatures.length || (creatures.length + existing.reduce((n, e) => n + e.members.length, 0)) < 2) return sidesFromAnswer(creatures, sides, null);
 
   const describe = (c: EnemyStatBlock) => `- ${c.id}: ${c.name}${c.creatureType ? ` (${c.creatureType}${c.role ? `, ${c.role}` : ''})` : ''}`;
   const existingBlock = existing.length
-    ? `Sides already in this fight:\n${existing.map(e => `- "${e.side.name}": ${e.members.join(', ')}`).join('\n')}\nA newcomer that belongs with one of these must use that side's exact name.\n`
+    ? `Sides already in this fight:\n${existing.map(e => `- "${e.side.name}": ${e.members.join(', ')}`).join('\n')}\nA newcomer that belongs with one of these uses that side's exact name.\n\n`
     : '';
-  const result = await llmJson<{ assignments?: { id: string; side: string }[] }>([
-    {
-      role: 'system',
-      content: `You are a D&D 5e DM deciding who fights whom as creatures enter combat. The player party is always its own side — do not include it.
-Group the creatures below into sides. Creatures that would cooperate or share an allegiance go on the SAME side. Creatures that would plausibly attack each other — rival factions, predator and prey, a guard and the thieves it is hunting, a monster indifferent to everyone — go on DIFFERENT sides. Most encounters are a single side; only split them when the fiction clearly supports it.
-
-${existingBlock}Creatures joining now:
-${creatures.map(describe).join('\n')}
-
-Recent scene:
-${context || '(none)'}
-
-Respond with JSON only: {"assignments":[{"id":"<creature id>","side":"<short side name, e.g. The Thieves' Guild>"}]}`,
-    },
-  ], adapter);
-
-  const bySide = new Map(existing.map(e => [e.side.name.toLowerCase(), e.side]));
-  const out = everyone(fallback);
-  for (const a of result?.assignments ?? []) {
-    if (!(a.id in out) || !a.side?.trim()) continue;
-    const key = a.side.trim().toLowerCase();
-    const side = bySide.get(key) ?? sideFor(a.side.trim());
-    bySide.set(key, side);
-    out[a.id] = side;
+  const system = `You decide who fights whom as creatures enter a D&D fight. Give each creature a side name.
+Creatures that would cooperate share the SAME side name. Creatures that would attack each other — rival factions, predator and prey, a guard and the thieves it hunts — get DIFFERENT side names. A creature fighting for the players (a freed captive, a guard come to help them) gets the side "party". Most fights are one side against the party; only split when the scene clearly supports it.
+Answer as JSON: {"assignments":[{"id":"<creature id>","side":"<short side name, e.g. The Thieves' Guild>"}]}`;
+  const user = `${existingBlock}Creatures joining now:\n${creatures.map(describe).join('\n')}\n\nRecent scene:\n${context || '(none)'}`;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const raw = await adapter.chat(system, [{ role: 'user', content: user }], { name: 'combat_sides', schema: sidesSchema(creatures.map(c => c.id)) });
+      return sidesFromAnswer(creatures, sides, JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '').trim()));
+    } catch (err) {
+      if (attempt === 2) logError('session-processor/imagePrompts:assignCombatTeams', err);
+    }
   }
-  return out;
+  return sidesFromAnswer(creatures, sides, null);
 }
