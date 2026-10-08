@@ -218,7 +218,7 @@ None of the above. Respond as narrator.
 
 **6. COMBAT SIGNALS**
 ${fight ? 'A fight is on. The combat system runs it — never emit [[COMBAT_INIT]] now.' : OPEN_WORLD_COMBAT}
-When all enemies are defeated, flee, or the situation resolves without a fight: include [COMBAT END].
+The game decides when a fight ends — enemies dying, surrendering to a player's words, or fleeing are all worked out by its own rolls. Never narrate enemies giving up or running unless the game has said so. Include [COMBAT END] only if no enemy is left standing.
 These tokens are stripped before players see them — include them alongside your normal narration.
 
 ## Narrative style
@@ -672,7 +672,7 @@ The same restraint applies to whole ROOMS. A room's description and dressing (be
 
 ## Combat
 ${combatActive ? DUNGEON_COMBAT : DUNGEON_EXPLORATION_COMBAT}
-When all enemies are defeated, flee, or the fight resolves without one: include [COMBAT END]. Stripped before players see it.
+The game decides when a fight ends — enemies dying, surrendering to a player's words, or fleeing are all worked out by its own rolls. Never narrate enemies giving up or running unless the game has said so. Include [COMBAT END] only if no enemy is left standing. Stripped before players see it.
 
 ## Style — matter of fact, not prose
 - HARD LIMIT: 2 sentences per response. A third is a failure.

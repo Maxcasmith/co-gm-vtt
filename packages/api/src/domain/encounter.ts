@@ -106,6 +106,11 @@ export class Participant {
   /** Height off the ground (Feather Fall, falling damage) — set via combat:elevation:set, see applyElevationChange in runtime.ts. */
   elevationFt = 0;
 
+  /** Agreed to fight beside the party for now (a parley truce): the side it came from, which it rejoins once no other enemy is left. */
+  truceFrom?: { id: string; name: string };
+  /** Morale triggers this creature has already tested (see parley.ts moraleTriggers) — each is checked once. */
+  moraleTested: string[] = [];
+
   /** Took the Disengage action this turn — its movement doesn't provoke Opportunity Attacks (see checkOpportunityAttacks, runtime.ts). Cleared on refillResources like every other per-turn flag. */
   disengaging = false;
 
@@ -500,10 +505,44 @@ export class Encounter {
 
   // ── Victory / defeat ────────────────────────────────────────────────────────
 
-  /** Victory: every creature on every non-player team is down (factions that fought each other count too). */
-  allEnemiesDead(): boolean {
+  /** side id → parleys tried with it this fight; each one makes the next harder (combat/parley.ts). */
+  parleyAttempts = new Map<string, number>();
+
+  /** Creatures that left the fight alive — talked into surrender, or fled. They count toward victory and its XP like the dead. */
+  yielded: { statBlock: EnemyStatBlock; how: 'surrendered' | 'fled' }[] = [];
+
+  /** Victory: every creature on every non-player team is down or has left (factions that fought each other count too). */
+  allEnemiesOut(): boolean {
     const enemies = this.enemies;
-    return enemies.length > 0 && enemies.every(p => p.isDead());
+    return (enemies.length > 0 || this.yielded.length > 0) && enemies.every(p => p.isDead());
+  }
+
+  /** Takes a creature out of the fight alive — off its team and the turn order, remembered for XP. */
+  yieldParticipant(p: Participant, how: 'surrendered' | 'fled'): void {
+    if (!p.creature) return;
+    this.yielded.push({ statBlock: p.creature.toStatBlock(), how });
+    for (const t of this.teams) t.participants = t.participants.filter(x => x.id !== p.id);
+    this.teams = this.teams.filter(t => t.participants.length || t.id === PLAYERS_TEAM_ID);
+    this.removeFromTurnOrder(p.id);
+  }
+
+  /** `members` of `side` fight beside the party until no other enemy is left (see endTruces). */
+  truce(members: Participant[], side: { id: string; name: string }): void {
+    for (const p of members) {
+      p.truceFrom = { id: side.id, name: side.name };
+      this.moveToTeam(p, { id: PLAYERS_TEAM_ID, name: 'Players' });
+    }
+  }
+
+  /** Every truce ends: those still standing rejoin their own side. Returns who turned back. */
+  endTruces(): Participant[] {
+    const back = this.players.filter(p => p.truceFrom && !p.isDead());
+    for (const p of back) {
+      const from = p.truceFrom!; // filtered on above
+      delete p.truceFrom;
+      this.moveToTeam(p, from);
+    }
+    return back;
   }
 
   allPlayersDead(): boolean {

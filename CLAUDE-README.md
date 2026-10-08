@@ -241,6 +241,24 @@ Decided with Max; don't re-flag these as bugs:
   captive to rescue) never aggroes (`onPartySide` in dungeon/runtime.ts). Generators still aren't
   offered "party"; Castle Black's saved adventure had its sides backfilled by hand, with the
   miller's daughter on "party".
+- **Talking a fight down (2026-10-08, `combat/parley.ts`).** On their own turn a player's words go
+  to the improvised action resolver; a `parley` read (approach Persuasion/Intimidation/Deception,
+  ask surrender/flee/truce, levers, argument quality -3..3) spends the action. The **game** sums the
+  surrender DC from the side's leader: its `temperament` (0-1 bargaining, bravery, faith, greed,
+  pride, suspicion — written at generation, guessed from type/INT on older blocks), CR, boss,
+  the fight (side losses, wounds, outnumbered, party bloodied, leader down) and +2 per earlier
+  attempt; the model's quality is one bounded term. Then the speaker's own reach decides: a DC at
+  or under their lowest roll (mod+1, mod+10 with Reliable Talent) yields with no roll, one over
+  mod+20 is refused with a hostile line and no roll, else a server-side check. bargaining 0
+  (mindless, thralls) always refuses, and such members of a yielding side fight on. Outcomes:
+  surrender (out of the fight; a dungeon entity stays as `surrendered`, never aggroes), flee (off
+  the map), truce (onto the party's team until no other enemy is left, then back to its side and
+  the fight goes on — a truce with no other side is a surrender). **Morale** is the same system
+  unprompted: after a hit, creatures on the struck side facing a new trigger (bloodied, half the
+  side down, leader down — each once) make a WIS save vs their morale DC or flee; bravery or
+  faith 0.9+ never test. **Victory** = every enemy dead, surrendered or fled (`allEnemiesOut`,
+  `claimVictory`), full XP for all. The DM's `[COMBAT END]` only closes a fight with no enemy
+  standing; it never decides a surrender itself.
 - **XP splits among the fight's own player characters**, not the whole campaign.
 - **Rest stays party-wide** even while split (timeline consistency). **Re-merging tracks is
   manual.** **Changing track is blocked mid-fight, and outside a running session** (Max,

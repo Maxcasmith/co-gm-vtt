@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { calcAC, CREATURE_SIZES, CREATURE_TYPES, ENEMY_ROLES, MATERIAL_CATEGORIES, PROP_ART_ORIENTATION, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
+import { calcAC, cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, ENEMY_ROLES, MATERIAL_CATEGORIES, PROP_ART_ORIENTATION, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
 import type { ChatPayload, Character, EnemyStatBlock, EnemyRole, AttackResult, SpellAttackResult, SpellSaveResult, WorldState, WorldActor, Goal, NemesisRecord, DungeonMaterialSpec, MaterialCategory, CampaignGenre, AbilityKey } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from '../dungeon/genreTiles.ts';
@@ -26,7 +26,7 @@ const FALLBACK_ENEMY: EnemyStatBlock = {
 
 /** What the encounter model writes per enemy now — a concept for the catalogue resolve step, or a
  * pointer to a returning nemesis (whose stat block is reused exactly, never through the catalogue). */
-type RawEncounterEnemy = Partial<CreatureConcept> & { nemesis?: string; side?: unknown };
+type RawEncounterEnemy = Partial<CreatureConcept> & { nemesis?: string; side?: unknown; temperament?: unknown };
 
 function enemyId(raw: RawEncounterEnemy, i: number): string {
   return typeof raw.id === 'string' && raw.id ? raw.id : `enemy-${i + 1}`;
@@ -94,7 +94,8 @@ export async function generateEncounterEnemies(
       "targetCr": "number — the CR this enemy should be, scaled to the party below (e.g. 0.25)",
       "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing — this feeds an image generator. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
       "role": "one of: ${ENEMY_ROLES.join('|')}",
-      "side": "string — who this enemy fights for, a short name (e.g. The Ashcult). Enemies that cooperate use the EXACT same name; rivals that would also attack each other (two factions, predator and prey) use different ones. Most fights are one side."
+      "side": "string — who this enemy fights for, a short name (e.g. The Ashcult). Enemies that cooperate use the EXACT same name; rivals that would also attack each other (two factions, predator and prey) use different ones. Most fights are one side.",
+      "temperament": { "bargaining": 0-1, "bravery": 0-1, "faith": 0-1, "greed": 0-1, "pride": 0-1, "suspicion": 0-1 } — how it can be talked out of a fight. bargaining: will it deal at all (0 = mindless, a beast in a frenzy, or a thrall bound to its master — it can never be talked down). bravery: holds against threats and losses (low = breaks and runs). faith: devotion to its master or cause (a thrall is 1). greed: swayed by payment. pride: takes threats and insults badly. suspicion: sees through lies.
     }
   ],
   "terrain": {
@@ -131,8 +132,10 @@ Return ONLY valid JSON, no markdown fences, no explanation.`;
       const nemesis = nemesisFor(raw);
       // Its stored block already points at its own campaign-local portrait (set in effects.ts).
       const side = sideText(raw.side) ?? DEFAULT_ENEMY_SIDE.name;
-      if (nemesis) return { ...nemesis.statBlock, id: enemyId(raw, i), side };
-      return { ...resolved.get(`concept-${i}`)!, id: enemyId(raw, i), side }; // every non-nemesis raw became concept-${i}, and resolveCreatures answers every concept
+      const temperament = cleanTemperament(raw.temperament);
+      const mind = { side, ...(temperament ? { temperament } : {}) };
+      if (nemesis) return { ...nemesis.statBlock, id: enemyId(raw, i), ...mind };
+      return { ...resolved.get(`concept-${i}`)!, id: enemyId(raw, i), ...mind }; // every non-nemesis raw became concept-${i}, and resolveCreatures answers every concept
     });
     return { enemies, ...(terrain ? { terrain } : {}) };
   } catch (err) {
@@ -247,8 +250,16 @@ export async function generateSpellSaveFlavour(result: SpellSaveResult, adapter:
 }
 
 export interface ImprovisedActionResult {
-  type: 'attack' | 'use_item' | 'aoe_damage' | 'question';
+  type: 'attack' | 'use_item' | 'aoe_damage' | 'question' | 'parley';
   answer: string;
+  /** parley only (see combat/parley.ts) — the game sums the DC; the model only reads the attempt. */
+  approach?: string;
+  ask?: string;
+  side?: string;
+  levers?: string[];
+  quality?: number;
+  yieldLine?: string;
+  refuseLine?: string;
   dc?: number;
   stat?: 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
   damageFormula?: string;
@@ -272,7 +283,7 @@ export async function resolveImprovisedAction(
   },
   adapter: StoryProviderAdapter,
 ): Promise<ImprovisedActionResult | null> {
-  const enemyList = context.enemies.map(e => `${e.name} (id: ${e.id}, HP: ${e.hp}, AC: ${e.ac})`).join(', ');
+  const enemyList = context.enemies.map(e => `${e.name} (id: ${e.id}, HP: ${e.hp}, AC: ${e.ac}${e.side ? `, side: ${e.side}` : ''})`).join(', ');
   const inventoryList = context.inventory.map(i => `${i.name} (id: ${i.id}, qty: ${i.quantity})`).join(', ') || 'none';
   const knownSpellsList = context.knownSpells.join(', ') || 'none';
   const objectList = context.objects.map(o => `${o.name} (id: ${o.id})`).join(', ') || 'none';
@@ -284,7 +295,7 @@ export async function resolveImprovisedAction(
     {
       role: 'system',
       content: `You are a D&D 5e DM running a live combat encounter. A player says something during their turn.
-Determine if it is: (A) an improvised attack on a creature, (B) using/consuming an item from their inventory, (C) an area-of-effect action against a location or object (igniting something explosive, burning a structure, etc.), or (D) a question or statement requiring a DM response.
+Determine if it is: (A) an improvised attack on a creature, (B) using/consuming an item from their inventory, (C) an area-of-effect action against a location or object (igniting something explosive, burning a structure, etc.), (D) a question or statement requiring a DM response, or (E) a parley — words meant to end the fight with a side of enemies: getting them to surrender, to leave or run, or to fight beside the party against another side.
 
 Enemies present: ${enemyList}
 Inventory: ${inventoryList}
@@ -293,9 +304,10 @@ Objects in the room: ${objectList}
 ${roomBoundsLine}
 
 Respond with JSON only:
-{ "type": "attack"|"use_item"|"aoe_damage"|"question", "answer": "narrative text (always required)", "dc": <save/attack DC>, "stat": "str|dex|con|int|wis|cha", "damageFormula": "XdY+Z", "damageType": "bludgeoning|piercing|slashing|fire|...", "targetId": "<enemy id if attack>", "itemId": "<inventory id if use_item>", "radiusFt": <blast radius if aoe_damage>, "originObjectId": "<object id if aoe_damage targets something in Objects list>", "originGx": <grid x if aoe_damage has no matching object>, "originGy": <grid y if aoe_damage has no matching object>, "saveAbility": "str|dex|con|int|wis|cha" }
+{ "type": "attack"|"use_item"|"aoe_damage"|"question"|"parley", "answer": "narrative text (always required)", "dc": <save/attack DC>, "stat": "str|dex|con|int|wis|cha", "damageFormula": "XdY+Z", "damageType": "bludgeoning|piercing|slashing|fire|...", "targetId": "<enemy id if attack>", "itemId": "<inventory id if use_item>", "radiusFt": <blast radius if aoe_damage>, "originObjectId": "<object id if aoe_damage targets something in Objects list>", "originGx": <grid x if aoe_damage has no matching object>, "originGy": <grid y if aoe_damage has no matching object>, "saveAbility": "str|dex|con|int|wis|cha" }
 
-If type is "use_item", only use an id that appears in Inventory above — never invent one. If type is "aoe_damage" and the target matches something in Objects, set originObjectId to its id and do NOT invent originGx/originGy. Only fall back to originGx/originGy (within Room grid bounds) when nothing in Objects matches. If the player names a specific spell by name (e.g. "I cast firebolt") that does NOT appear in Known spells above, this is invalid — return type "question" with an answer explaining they don't know that spell, and do not resolve any attack/damage for it. Improvised (non-spell) actions are unaffected by this check. If type is "question", only "type" and "answer" are needed. Be fair but decisive on DCs.`,
+If type is "use_item", only use an id that appears in Inventory above — never invent one. If type is "aoe_damage" and the target matches something in Objects, set originObjectId to its id and do NOT invent originGx/originGy. Only fall back to originGx/originGy (within Room grid bounds) when nothing in Objects matches. If the player names a specific spell by name (e.g. "I cast firebolt") that does NOT appear in Known spells above, this is invalid — return type "question" with an answer explaining they don't know that spell, and do not resolve any attack/damage for it. Improvised (non-spell) actions are unaffected by this check. If type is "question", only "type" and "answer" are needed. Be fair but decisive on DCs.
+If type is "parley", also give: "approach": "Persuasion"|"Intimidation"|"Deception" (reasoning or an offer is Persuasion, a threat is Intimidation, a bluff is Deception); "ask": "surrender"|"flee"|"truce" (truce = fight beside the party against another side); "side": the side name (or a creature's name) it is aimed at; "levers": any of "wealth","safety","cause","threat","lie" the words pull on; "quality": -3 (insulting, senseless) to 3 (a real reason to stop, said well); "yieldLine": one line of what they say or do as they give in; "refuseLine": one hostile, defiant line as they refuse. The game decides whether it works — "answer" narrates only the words being delivered, never their effect. Taunts or battle cries that ask for nothing are not a parley.`,
     },
     { role: 'user', content: `Recent events:\n${context.recentChat}\n\n${context.playerName} (${context.playerClass}) says: "${context.message}"` },
   ], adapter);

@@ -99,7 +99,7 @@ export function registerJoin(ctx: JoinContext): void {
       if (!fightsIn(campaignId).length) {
         const everyone = (await listCharacters(campaignId)).map(c => c.name);
         for (const saved of await loadEncounters(campaignId)) {
-          if (!saved.enemies.length || saved.allEnemiesDead()) continue;
+          if (!saved.enemies.length || saved.allEnemiesOut()) continue;
           // A legacy single-fight save doesn't record who was in it — back then, everyone was.
           if (!saved.pendingPlayerNames.length) saved.pendingPlayerNames = everyone;
           saved.enemiesReady = true;

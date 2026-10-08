@@ -37,9 +37,9 @@ assert.deepEqual(a.hostilesOf(thief).map(p => p.name), ['Aria']);
 
 // Victory needs every non-player side down, not just one of them.
 thief.creature!.takeDamage(99);
-assert.equal(a.allEnemiesDead(), false);
+assert.equal(a.allEnemiesOut(), false);
 watch.creature!.takeDamage(99);
-assert.equal(a.allEnemiesDead(), true);
+assert.equal(a.allEnemiesOut(), true);
 
 // Merge: the older fight absorbs the other; the absorbed one stops counting as live.
 a.absorb(b);

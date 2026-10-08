@@ -6,7 +6,8 @@ import { generateCombatAftermath } from '../../session-processor/imagePrompts.ts
 import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
 import { addRoomDetail } from '../../dungeon/narrateEvents.ts';
 import { checkQuestChainTriggers } from '../../dungeon/questChain.ts';
-import { Participant, type Encounter } from '../../domain/encounter.ts';
+import { Participant, PLAYERS_TEAM_ID, type Encounter } from '../../domain/encounter.ts';
+import { checkMorale } from '../parley.ts';
 import { io, campaignRoom, positionsOf, dungeonOf, fightDungeon, unregisterDungeon, playerSocketIds, getStateEngine, fightOf, toFight, toFightOf, isRegisteredFight } from '../../state.ts';
 import { crToXp } from '../dice.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
@@ -16,7 +17,7 @@ import { breakConcentration, checkConcentration } from './concentration.ts';
 import { endSpellEarly, sameTeam } from './spellEnd.ts';
 import { endTethersOnAllyDamage } from './tether.ts';
 import { markPlayerDead, runDeathSave, combatantName } from './deathSaves.ts';
-import { advanceTurn, emitTurn, endCombat, endCombatDefeated } from './lifecycle.ts';
+import { advanceTurn, emitTurn, endCombat, endCombatDefeated, syncFight } from './lifecycle.ts';
 import { postChat, whereIs } from '../../partyGroups.ts';
 
 /**
@@ -247,6 +248,9 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
   if (!creature || creature.isDead()) return;
 
   creature.takeDamage(damage);
+  // Its side tests morale after the hit (combat/parley.ts) — never the party's own allies.
+  const side = encounter.findParticipant(targetId)?.teamId;
+  const sideId = side && side !== PLAYERS_TEAM_ID ? side : undefined;
   // Conjurer's summon action reads this — "unchallenged for N rounds" means rounds since the
   // creature was last actually hit, not since combat started.
   if (damage > 0) creature.lastDamagedRound = encounter.currentRound?.number ?? creature.lastDamagedRound;
@@ -280,123 +284,139 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
     // A dead participant's lingering effects go with it — nothing should tick for a corpse.
     engine.unregisterByOwner(targetId);
 
-    // Creature.from() doesn't carry isBoss (combat participants only need combat-relevant fields),
-    // so check the dungeon entity itself rather than the live creature/encounter — it's the one
-    // place the flag survives the manifest -> entity -> Creature hop unmodified.
+    // The dungeon entity's flag, not the creature's: only a dungeon boss drives its quest chain.
     const targetMap = dungeonOf(cid, targetId);
     if (targetMap?.entities.find(e => e.id === targetId)?.statBlock?.isBoss) {
       void checkQuestChainTriggers(cid, { kind: 'defeat_boss' }, targetMap);
     }
 
-    if (encounter.allEnemiesDead()) {
-      const enemyStatBlocks = encounter.enemies
-        .filter(p => p.creature)
-        .map(p => p.creature!.toStatBlock());
-      // Where the fight actually happened, not wherever the player's own token last sat — for
-      // dungeon-crawl aggro combat especially, the player may never have walked fully into the
-      // room a ranged fight was triggered in. See startDungeonCombat: this id is the same one
-      // the dungeon's positions were seeded with when the creature entered combat.
-      const enemyPositions = enemyStatBlocks
-        .map(e => positionsOf(cid, e.id)[e.id])
-        .filter((p): p is { gx: number; gy: number } => !!p);
-      // XP splits among the characters who actually fought — a split group elsewhere earns none of it.
-      const fightChars = encounter.players.filter(p => p.isPlayer);
-      const totalXp = enemyStatBlocks.reduce((sum, e) => sum + crToXp(e.cr), 0);
-      const xpPerPlayer = Math.floor(totalXp / Math.max(1, fightChars.length));
-      toFight(encounter).emit('combat:victory', { xpPerPlayer, totalXp, kills: enemyStatBlocks.map(e => e.name) });
-      console.log(`[combat] victory! ${totalXp} XP total, ${xpPerPlayer} per player`);
-
-      // combat:victory above is only the announcement — xp doesn't land on the character record
-      // until this write completes, so the client refetches once it actually has (same pattern as
-      // character:currency:update/rest:result), instead of the sheet staying stale until some
-      // unrelated event happens to trigger a refetch.
-      void Promise.all(fightChars.map(p => updateCharacter(cid, p.id, c => ({ ...c, xp: (c.xp ?? 0) + xpPerPlayer })))).then(() => {
-        for (const p of fightChars) {
-          const sid = playerSocketIds.get(p.id);
-          if (sid) io.to(sid).emit('character:reward:update', { characterId: p.id });
-        }
-      });
-
-      // The fight counts as over right away so a player still moving on their last turn can't
-      // trigger checkDungeonProximity/joinReinforcements against it mid-teardown — but the
-      // client-facing combat:state emit (which VictoryScreen clears itself on) stays on the
-      // narrative delay below, so the victory screen still gets its full display window.
-      encounter.ended = true;
-
-      // The fight is already over above, so checkDungeonProximity treats any move in the 7s
-      // display window below as exploration and re-aggros whatever's still sitting in
-      // dungeon.entities — strip the kills now, not in the delayed cleanup, so a corpse can never
-      // restart combat. (The delayed block below re-filters the same ids; harmless no-op there.)
-      // Captured before teardown — once the fight ends, an arena is no longer anyone's location.
-      const fightMap = fightDungeon(cid, encounter);
-      const liveDungeon = fightMap;
-      if (liveDungeon) {
-        const killedIds = new Set(enemyStatBlocks.map(e => e.id));
-        // The body stays part of the room: told on the next walk-in (describeRoom), and it overrides
-        // anything the room's brief says the creature was doing while alive.
-        for (const e of liveDungeon.entities) {
-          if (e.type !== 'creature' || !killedIds.has(e.id)) continue;
-          const pos = liveDungeon.positions?.[e.id] ?? { gx: e.x, gy: e.y };
-          const room = roomAt(liveDungeon, pos.gx, pos.gy);
-          if (room) addRoomDetail(room, `the body of ${e.name}`);
-        }
-        liveDungeon.entities = liveDungeon.entities.filter(e => !(e.type === 'creature' && killedIds.has(e.id)));
-      }
-
-      // Captured so the delayed cleanup below can tell whether this fight was already torn down
-      // (a wipe/defeat path got there first) — endCombat must only ever run once per fight.
-      const wonEncounter: Encounter = encounter;
-      const fightAudience = toFight(encounter);
-      // Resolved by name, not participant — by the time the aftermath posts, endCombat has torn the encounter down.
-      const fightPlayers = encounter.turnOrder.filter(p => p.isPlayer).map(p => p.name);
-
-      setTimeout(() => {
-        const superseded = !isRegisteredFight(cid, wonEncounter);
-        if (!superseded) {
-          void endCombat(cid, wonEncounter);
-          fightAudience.emit('combat:state', false);
-
-        }
-        // Clear this fight's dead from the map it was fought on, whichever fight ended first.
-        if (fightMap) {
-          const killedIds = new Set(enemyStatBlocks.map(e => e.id));
-          const arenaHasTraps = fightMap.entities.some(e => e.type === 'trap');
-          if (fightMap.arena && !arenaHasTraps) {
-            // The combat arena served its purpose — discard it and return its players to the world map.
-            unregisterDungeon(cid, fightMap.id);
-            void clearDungeon(cid, fightMap.id);
-            fightAudience.emit('dungeon:cleared');
-          } else {
-            // A real dungeon, or an arena with a trap (Snare, ...) still armed on it — keep the map,
-            // just strip the corpses.
-            fightMap.entities = fightMap.entities.filter(e => !(e.type === 'creature' && killedIds.has(e.id)));
-            void saveDungeon(cid, fightMap);
-            broadcastDungeon(cid, fightMap, fightMap.arena ? fightAudience : undefined);
-          }
-        }
-
-        const kills = enemyStatBlocks.map(e => e.name);
-        void (async () => {
-          const config = await getConfig();
-          const aftermath = hasFeatureProvider(config, 'combatNarration')
-            ? await generateCombatAftermath(kills, getFeatureProvider(config, 'combatNarration'))
-            : null;
-          if (aftermath) {
-            await postChat(cid, { text: aftermath, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'combatVoice' }, fightPlayers,
-              (to, tags) => to.emit('session:recap', { text: aftermath, senderName: 'Virtual DM', voiceAs: 'combatVoice', ...tags }));
-          } else {
-            // No combatNarration provider configured — fall back to the general narrator rather
-            // than leaving the aftermath beat silent.
-            const summary = `[Combat over — party victorious. Defeated: ${kills.join(', ')}. ${xpPerPlayer} XP awarded per player. Describe the immediate aftermath. Never ask what the party does next.]`;
-            // DM-only context line (bracketed — see connection.ts's history filter): logged, never emitted.
-            await postChat(cid, { text: summary, senderName: 'System', timestamp: Date.now() }, fightPlayers, () => {});
-            dispatchDMResponse(cid, fightPlayers, enemyPositions);
-          }
-        })();
-      }, 7000);
-    }
+    if (encounter.allEnemiesOut()) claimVictory(cid, encounter);
+    else if (sideId) await checkMorale(cid, encounter, sideId);
   } else if (damage > 0) {
     await checkConcentration(cid, targetId, damage);
+    if (sideId) await checkMorale(cid, encounter, sideId);
   }
 }
 
+/**
+ * Every enemy is dead, surrendered or fled. A truce side still beside the party turns back first
+ * and the fight goes on; otherwise the party wins — XP for every enemy, alive or not.
+ */
+export function claimVictory(cid: string, encounter: Encounter): void {
+  if (encounter.ended) return;
+  const turned = encounter.endTruces();
+  if (turned.length) {
+    void postChat(cid, { text: `With no common enemy left, ${turned.map(p => p.name).join(', ')} turn${turned.length === 1 ? 's' : ''} on the party again.`, senderName: 'System', timestamp: Date.now() }, encounter.players.filter(p => p.isPlayer).map(p => p.name));
+    syncFight(encounter);
+    void saveEncounter(cid, encounter);
+    return;
+  }
+  const dead = encounter.enemies.filter(p => p.creature).map(p => p.creature!.toStatBlock());
+  const enemyStatBlocks = [...dead, ...encounter.yielded.map(y => y.statBlock)];
+  // Fled creatures leave the map with the dead; the surrendered stay on it, peaceful.
+  const goneIds = new Set([...dead, ...encounter.yielded.filter(y => y.how === 'fled').map(y => y.statBlock)].map(e => e.id));
+  const surrenderedIds = new Set(encounter.yielded.filter(y => y.how === 'surrendered').map(y => y.statBlock.id));
+  // Where the fight actually happened, not wherever the player's own token last sat — for
+  // dungeon-crawl aggro combat especially, the player may never have walked fully into the
+  // room a ranged fight was triggered in. See startDungeonCombat: this id is the same one
+  // the dungeon's positions were seeded with when the creature entered combat.
+  const enemyPositions = enemyStatBlocks
+    .map(e => positionsOf(cid, e.id)[e.id])
+    .filter((p): p is { gx: number; gy: number } => !!p);
+  // XP splits among the characters who actually fought — a split group elsewhere earns none of it.
+  const fightChars = encounter.players.filter(p => p.isPlayer);
+  const totalXp = enemyStatBlocks.reduce((sum, e) => sum + crToXp(e.cr), 0);
+  const xpPerPlayer = Math.floor(totalXp / Math.max(1, fightChars.length));
+  const outcomes = [...dead.map(e => e.name), ...encounter.yielded.map(y => `${y.statBlock.name} (${y.how})`)];
+  toFight(encounter).emit('combat:victory', { xpPerPlayer, totalXp, kills: outcomes });
+  console.log(`[combat] victory! ${totalXp} XP total, ${xpPerPlayer} per player`);
+
+  // combat:victory above is only the announcement — xp doesn't land on the character record
+  // until this write completes, so the client refetches once it actually has (same pattern as
+  // character:currency:update/rest:result), instead of the sheet staying stale until some
+  // unrelated event happens to trigger a refetch.
+  void Promise.all(fightChars.map(p => updateCharacter(cid, p.id, c => ({ ...c, xp: (c.xp ?? 0) + xpPerPlayer })))).then(() => {
+    for (const p of fightChars) {
+      const sid = playerSocketIds.get(p.id);
+      if (sid) io.to(sid).emit('character:reward:update', { characterId: p.id });
+    }
+  });
+
+  // The fight counts as over right away so a player still moving on their last turn can't
+  // trigger checkDungeonProximity/joinReinforcements against it mid-teardown — but the
+  // client-facing combat:state emit (which VictoryScreen clears itself on) stays on the
+  // narrative delay below, so the victory screen still gets its full display window.
+  encounter.ended = true;
+
+  // The fight is already over above, so checkDungeonProximity treats any move in the 7s
+  // display window below as exploration and re-aggros whatever's still sitting in
+  // dungeon.entities — strip the kills now, not in the delayed cleanup, so a corpse can never
+  // restart combat. (The delayed block below re-filters the same ids; harmless no-op there.)
+  // Captured before teardown — once the fight ends, an arena is no longer anyone's location.
+  const fightMap = fightDungeon(cid, encounter);
+  const liveDungeon = fightMap;
+  if (liveDungeon) {
+    const killedIds = new Set(dead.map(e => e.id));
+    // The body stays part of the room: told on the next walk-in (describeRoom), and it overrides
+    // anything the room's brief says the creature was doing while alive.
+    for (const e of liveDungeon.entities) {
+      if (e.type !== 'creature' || !killedIds.has(e.id)) continue;
+      const pos = liveDungeon.positions?.[e.id] ?? { gx: e.x, gy: e.y };
+      const room = roomAt(liveDungeon, pos.gx, pos.gy);
+      if (room) addRoomDetail(room, `the body of ${e.name}`);
+    }
+    liveDungeon.entities = liveDungeon.entities.filter(e => !(e.type === 'creature' && goneIds.has(e.id)));
+    for (const e of liveDungeon.entities) if (surrenderedIds.has(e.id)) e.surrendered = true;
+  }
+
+  // Captured so the delayed cleanup below can tell whether this fight was already torn down
+  // (a wipe/defeat path got there first) — endCombat must only ever run once per fight.
+  const wonEncounter: Encounter = encounter;
+  const fightAudience = toFight(encounter);
+  // Resolved by name, not participant — by the time the aftermath posts, endCombat has torn the encounter down.
+  const fightPlayers = encounter.turnOrder.filter(p => p.isPlayer).map(p => p.name);
+
+  setTimeout(() => {
+    const superseded = !isRegisteredFight(cid, wonEncounter);
+    if (!superseded) {
+      void endCombat(cid, wonEncounter);
+      fightAudience.emit('combat:state', false);
+
+    }
+    // Clear this fight's dead from the map it was fought on, whichever fight ended first.
+    if (fightMap) {
+      const arenaHasTraps = fightMap.entities.some(e => e.type === 'trap');
+      if (fightMap.arena && !arenaHasTraps) {
+        // The combat arena served its purpose — discard it and return its players to the world map.
+        unregisterDungeon(cid, fightMap.id);
+        void clearDungeon(cid, fightMap.id);
+        fightAudience.emit('dungeon:cleared');
+      } else {
+        // A real dungeon, or an arena with a trap (Snare, ...) still armed on it — keep the map,
+        // just strip the corpses.
+        fightMap.entities = fightMap.entities.filter(e => !(e.type === 'creature' && goneIds.has(e.id)));
+        void saveDungeon(cid, fightMap);
+        broadcastDungeon(cid, fightMap, fightMap.arena ? fightAudience : undefined);
+      }
+    }
+
+    const kills = outcomes;
+    void (async () => {
+      const config = await getConfig();
+      const aftermath = hasFeatureProvider(config, 'combatNarration')
+        ? await generateCombatAftermath(kills, getFeatureProvider(config, 'combatNarration'))
+        : null;
+      if (aftermath) {
+        await postChat(cid, { text: aftermath, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'combatVoice' }, fightPlayers,
+          (to, tags) => to.emit('session:recap', { text: aftermath, senderName: 'Virtual DM', voiceAs: 'combatVoice', ...tags }));
+      } else {
+        // No combatNarration provider configured — fall back to the general narrator rather
+        // than leaving the aftermath beat silent.
+        const summary = `[Combat over — party victorious. Defeated: ${kills.join(', ')}. ${xpPerPlayer} XP awarded per player. Describe the immediate aftermath. Never ask what the party does next.]`;
+        // DM-only context line (bracketed — see connection.ts's history filter): logged, never emitted.
+        await postChat(cid, { text: summary, senderName: 'System', timestamp: Date.now() }, fightPlayers, () => {});
+        dispatchDMResponse(cid, fightPlayers, enemyPositions);
+      }
+    })();
+  }, 7000);
+}

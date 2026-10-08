@@ -105,8 +105,8 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
   else await startDungeonCombat(cid, aggro, characterName);
 }
 
-/** A creature on the party's side (a captive to rescue) never starts a fight with them. */
-const onPartySide = (entity: DungeonEntity) => entity.statBlock?.side?.trim().toLowerCase() === 'party';
+/** A creature on the party's side (a captive to rescue) or one that surrendered never starts a fight with them. */
+const onPartySide = (entity: DungeonEntity) => !!entity.surrendered || entity.statBlock?.side?.trim().toLowerCase() === 'party';
 
 /** Within a creature's aggro radius with a clear line of sight — a shut door blocks it like a wall. */
 function inAggroReach(dungeon: Dungeon, pos: { gx: number; gy: number }, entity: DungeonEntity, blocked: Set<string>): boolean {

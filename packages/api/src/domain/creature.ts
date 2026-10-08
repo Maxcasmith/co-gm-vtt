@@ -49,6 +49,10 @@ export class Creature {
   // through a Creature (encounter save, nemesis creation) keeps its size and template link.
   size: CreatureSize | undefined;
   templateKey: string | undefined;
+  /** Carried through for parley (combat/parley.ts) and so a saved encounter keeps them — see EnemyStatBlock. */
+  side: string | undefined;
+  temperament: EnemyStatBlock['temperament'];
+  isBoss: boolean;
 
   constructor(data: EnemyStatBlock) {
     this.id = data.id;
@@ -85,6 +89,9 @@ export class Creature {
     this.portraitSrc = data.portraitSrc;
     this.size = data.size;
     this.templateKey = data.templateKey;
+    this.side = data.side;
+    this.temperament = data.temperament;
+    this.isBoss = !!data.isBoss;
   }
 
   static from(data: EnemyStatBlock): Creature {
@@ -133,6 +140,9 @@ export class Creature {
       ...(this.portraitSrc !== undefined ? { portraitSrc: this.portraitSrc } : {}),
       ...(this.size !== undefined ? { size: this.size } : {}),
       ...(this.templateKey !== undefined ? { templateKey: this.templateKey } : {}),
+      ...(this.side !== undefined ? { side: this.side } : {}),
+      ...(this.temperament !== undefined ? { temperament: this.temperament } : {}),
+      ...(this.isBoss ? { isBoss: true } : {}),
     };
   }
 }

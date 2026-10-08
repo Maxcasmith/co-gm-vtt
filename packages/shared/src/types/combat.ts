@@ -124,6 +124,35 @@ export function attackDamageType(atk: { name: string; damageType?: string | unde
   return undefined;
 }
 
+/** A creature's will in a fight, each 0-1. bargaining 0 = it can't be reasoned with (mindless, a thrall). */
+export interface Temperament {
+  /** Will it deal at all. */
+  bargaining: number;
+  /** Stands its ground against threats and losses; low = flees. */
+  bravery: number;
+  /** Devotion to its master or cause; a thrall is 1. */
+  faith: number;
+  /** Swayed by payment and loot. */
+  greed: number;
+  /** Takes threats and insults badly. */
+  pride: number;
+  /** Sees through lies. */
+  suspicion: number;
+}
+
+const TEMPERAMENT_TRAITS: (keyof Temperament)[] = ["bargaining", "bravery", "faith", "greed", "pride", "suspicion"];
+
+/** A generator's temperament, each trait clamped to 0-1 — undefined unless every trait is a number. */
+export function cleanTemperament(raw: unknown): Temperament | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out: Partial<Temperament> = {};
+  for (const k of TEMPERAMENT_TRAITS) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.min(1, Math.max(0, v));
+  }
+  return Object.keys(out).length === TEMPERAMENT_TRAITS.length ? (out as Temperament) : undefined;
+}
+
 export interface EnemyStatBlock {
   id: string;
   name: string;
@@ -161,6 +190,8 @@ export interface EnemyStatBlock {
   isBoss?: boolean;
   /** Who it fights for, named when it was generated ("The Ashcult"): creatures with the same name share a side, and every side is hostile to every other. "party" fights alongside the players. Absent on older blocks — the Combat Sides classifier decides those as they join. */
   side?: string;
+  /** How it can be talked out of a fight, each 0-1, written at generation (see api/combat/parley.ts). Absent on older blocks — parley fills defaults from type and INT. */
+  temperament?: Temperament;
   role?: EnemyRole;
   actions?: EnemyAction[];
   /** Combat behaviour — the same Manoeuvre trees party allies use, copied from the role's template (combat/ai/roleTemplates.json) at creation and freely editable per creature. Absent on old saved blocks; Creature fills it from the role. */

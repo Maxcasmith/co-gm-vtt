@@ -364,7 +364,9 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       if (!response) return;
 
       if (response.includes('[COMBAT END]')) {
-        for (const fight of audienceFights) {
+        // The game ends its own fights (claimVictory: dead, surrendered or fled); the DM's tag only
+        // closes one with no enemy left standing — e.g. one whose enemies never generated.
+        for (const fight of audienceFights.filter(f => !f.enemies.some(p => !p.isDead()))) {
           const fightAudience = toFight(fight);
           void endCombat(cid, fight);
           fightAudience.emit('combat:state', false);

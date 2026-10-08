@@ -293,6 +293,8 @@ export interface DungeonEntity {
   y: number;
   name: string;
   discovered: boolean;
+  /** A creature that surrendered to the party: it stays on the map but never starts a fight again. */
+  surrendered?: true;
   /** type === 'stairs' only — the id of the paired stairs entity this one warps to on click (see useStairs, runtime.ts). Always reciprocal: each side's linkTo points at the other. */
   linkTo?: string;
   /** A loot entity acting as a door's key (see requiresKeyId below) always has this forced to -99

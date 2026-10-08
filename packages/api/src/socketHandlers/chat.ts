@@ -3,6 +3,7 @@ import { Weapon as WeaponClass, statMod, castsOnSelf } from 'shared';
 import { listCharacters, getConfig, getCharacter } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { resolveImprovisedAction, generateCombatFlavour } from '../session-processor/imagePrompts.ts';
+import { resolveParley } from '../combat/parley.ts';
 import { handleAdminCommand } from '../effects.ts';
 import { logError } from '../logger.ts';
 import { fightOf, dungeonOf, positionsOf, STAT_FULL } from '../state.ts';
@@ -109,6 +110,8 @@ export function registerChatHandlers(ctx: JoinContext): void {
 
               const dmMsg = { text: result.answer, senderName: 'Virtual DM', timestamp: Date.now() };
               await postChat(campaignId, dmMsg, [player]);
+
+              if (result.type === 'parley' && char) await resolveParley(campaignId, encounter, char, result, [player]);
 
               if (result.type === 'attack' && result.dc && result.damageFormula && result.targetId && char) {
                 const statKey = (result.stat ?? 'str') as keyof CharacterStats;

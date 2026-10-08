@@ -1,5 +1,5 @@
 import type { EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, DungeonQuestStage, DungeonQuestTrigger, DungeonQuestTriggerKind, MaterialCategory, PropCategory, CampaignGenre } from 'shared';
-import { CREATURE_SIZES, CREATURE_TYPES, MATERIAL_CATEGORIES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
+import { cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, MATERIAL_CATEGORIES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
@@ -166,7 +166,7 @@ const GENERIC_ROOMS: ManifestRoom[] = [
 ];
 
 /** What the manifest model writes for a creature now — a concept, not a stat block. */
-type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; side?: unknown };
+type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; side?: unknown; temperament?: unknown };
 
 /** How far above the party's level an outmatched creature's CR is floored — "run", not "fight". */
 const OUTMATCHED_CR_ABOVE_LEVEL = 4;
@@ -201,7 +201,7 @@ async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre 
       ...room,
       creatures: (room.creatures as RawCreatureConcept[]).map((raw, i) => {
         const block = blocks[n++]!; // resolveCreatures returns exactly one block per concept, in order
-        return { ...block, id: typeof raw.id === 'string' && raw.id ? raw.id : `${slugifyTheme(room.name)}-creature-${i}`, side: sideText(raw.side) ?? DEFAULT_ENEMY_SIDE.name, ...(raw.appears ? { appears: raw.appears } : {}) };
+        return { ...block, id: typeof raw.id === 'string' && raw.id ? raw.id : `${slugifyTheme(room.name)}-creature-${i}`, side: sideText(raw.side) ?? DEFAULT_ENEMY_SIDE.name, ...(cleanTemperament(raw.temperament) ? { temperament: cleanTemperament(raw.temperament)! } : {}), ...(raw.appears ? { appears: raw.appears } : {}) };
       }),
     }
     : room);
@@ -292,6 +292,7 @@ Return ONLY valid JSON, no markdown fences, no explanation:
         "targetCr": "number — the CR this creature should be for this party (e.g. 0.25)",
         "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
         "side": "string — who this creature fights for, a short name (e.g. The Ashcult). Use the EXACT same name for every creature in the dungeon that would fight together, and a different one for rivals that would also attack each other (two factions, a beast the cultists keep away from). Most dungeons are one side.",
+        "temperament": { "bargaining": 0-1, "bravery": 0-1, "faith": 0-1, "greed": 0-1, "pride": 0-1, "suspicion": 0-1 } — how it can be talked out of a fight. bargaining: will it deal at all (0 = mindless, a beast in a frenzy, or a thrall bound to its master — it can never be talked down). bravery: holds against threats and losses (low = breaks and runs). faith: devotion to its master or cause (a thrall is 1). greed: swayed by payment. pride: takes threats and insults badly. suspicion: sees through lies.,
         "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a questChain stage: the creature is NOT on the map until that stage begins, then appears in this room. Use it for threats the story brings in later — reinforcements, something that followed the party, a boss that arrives for its stage.",
         "outmatched": "boolean — omit unless this creature \"appears\" for an escape stage and the scenario means the party to RUN from it, not fight it (the chase in a survival-horror beat). true puts it far beyond the party (CR at least party level + ${OUTMATCHED_CR_ABOVE_LEVEL}), ignoring the party-scaling rule below. Its stage's text must make fleeing the clear call."
       }],
