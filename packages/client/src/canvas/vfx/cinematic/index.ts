@@ -18,7 +18,23 @@ const CONE_SECS = 0.5;
 /** Burning Hands' 15 ft — the cone size the recipes' counts are tuned for. */
 const CONE_REF_PX = 3 * CELL;
 
+/** Choreographies per shape — one is picked per cast so repeats stay fresh; the element (colour, texture, motion) never changes. */
+const VARIANTS = 5;
+
 const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
+/** A path's point at 0..1: here the straight run a → b. */
+const straight = (a: VfxPoint, b: VfxPoint) => (k: number): VfxPoint => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+/** a → b's length and its unit direction / left-hand normal. */
+const axis = (a: VfxPoint, b: VfxPoint) => {
+  const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
+  return { d, ux, uy, nx: -uy, ny: ux };
+};
+const pathLength = (path: (k: number) => VfxPoint) => {
+  let len = 0, p = path(0);
+  for (let i = 1; i <= 16; i++) { const q = path(i / 16); len += Math.hypot(q.x - p.x, q.y - p.y); p = q; }
+  return len;
+};
 // `!` on array reads in this file: every index is bounded by the array it reads (a path's own length).
 const qcolor = (hex: number) => new QV3(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
 /** A 0..1 bezier ramp from `a` to `b`. */
@@ -29,8 +45,8 @@ type Anim = (dt: number) => boolean;
 
 /**
  * The "cinematic" VFX module: three.quarks particle systems + a few procedural meshes on the shared overlay, in map
- * pixel space. Every element is a recipe (elements.ts) and every shape a builder here, so any element plays on any
- * shape — 10 × 5 effects from 10 recipes and 5 builders.
+ * pixel space. Every element is a recipe (elements.ts) and every shape a set of VARIANTS builders here, so any element
+ * plays on any shape in any variant — 10 × 5 × 5 effects from 10 recipes and 25 builders.
  */
 class CinematicVfx implements VfxProvider {
   private scene = new THREE.Scene();
@@ -40,6 +56,8 @@ class CinematicVfx implements VfxProvider {
   /** performance.now() until which particles may still be alive — the layer stays busy until then. */
   private busyUntil = 0;
   private materials = new Map<string, THREE.MeshBasicMaterial>();
+  /** The variant each shape played last, so the next cast of it differs. */
+  private lastVariant: Partial<Record<VfxCast['shape'], number>> = {};
   private layer: OverlayLayer;
   private overlay: ReturnType<typeof acquireOverlay>;
 
@@ -52,7 +70,10 @@ class CinematicVfx implements VfxProvider {
   private update(dt: number, view: VfxView, w: number, h: number): boolean {
     fitMapCamera(this.camera, view, w, h);
     this.batch.update(dt);
-    this.anims = this.anims.filter(a => a(dt));
+    // Swapped out first: an anim that spawns others (a missile landing, a delayed burst) pushes them onto the fresh list.
+    const running = this.anims;
+    this.anims = [];
+    this.anims.push(...running.filter(a => a(dt)));
     return this.anims.length > 0 || performance.now() < this.busyUntil;
   }
 
@@ -72,10 +93,10 @@ class CinematicVfx implements VfxProvider {
 
   /**
    * One particle layer. `reach` = how far (px) particles should travel; `scale` multiplies count; `secs` > 0 pours
-   * for that long, 0 = a single burst.
+   * for that long, 0 = a single burst. `inward` flies them back toward the emitter's centre instead (a gathering).
    */
-  private emit(spec: ParticleSpec, shape: EmitterShape, at: VfxPoint, o: { reach: number; scale: number; secs: number; sizeScale?: number; lookAt?: VfxPoint }) {
-    const speedPerLife = o.reach / spec.life[1];
+  private emit(spec: ParticleSpec, shape: EmitterShape, at: VfxPoint, o: { reach: number; scale: number; secs: number; sizeScale?: number; lookAt?: VfxPoint; inward?: boolean }) {
+    const speedPerLife = (o.inward ? -o.reach : o.reach) / spec.life[1];
     const count = Math.max(1, Math.round(spec.count * o.scale));
     const sz = o.sizeScale ?? 1;
     const ps = new ParticleSystem({
@@ -152,8 +173,12 @@ class CinematicVfx implements VfxProvider {
     return pts;
   }
 
-  /** A lightning arc a → b (plus a forked branch on long arcs): a hot core strip inside a wide glow, re-struck every few frames, then fading. */
-  private bolt(a: VfxPoint, b: VfxPoint, secs: number, width = 1) {
+  /**
+   * A lightning arc through `via` (two points = straight; more bend it), plus a forked branch on long arcs: a hot core
+   * strip inside a wide glow, re-struck every few frames, then fading.
+   */
+  private bolt(via: VfxPoint[], secs: number, width = 1) {
+    const a = via[0]!, b = via[via.length - 1]!;
     const core = new THREE.MeshBasicMaterial({ map: texture('soft'), color: 0xffffff, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
     const glow = core.clone(); glow.color.set(0x3d8bff);
     const geoCore = new THREE.BufferGeometry(), geoGlow = new THREE.BufferGeometry();
@@ -174,7 +199,7 @@ class CinematicVfx implements VfxProvider {
       });
     };
     const strike = () => {
-      const main = this.boltPath(a, b);
+      const main = via.slice(1).flatMap((q, i) => this.boltPath(via[i]!, q).slice(i ? 1 : 0));
       const paths = [main];
       if (long) {
         // A fork off a point partway along, angled away and shorter.
@@ -207,6 +232,25 @@ class CinematicVfx implements VfxProvider {
     });
   }
 
+  /** Runs `fn` after `secs` (now, for 0) — staggers the beats of a variant. */
+  private after(secs: number, fn: () => void) {
+    if (secs <= 0) { fn(); return; }
+    let t = 0;
+    this.anims.push(dt => { t += dt; if (t < secs) return true; fn(); return false; });
+  }
+
+  /** The element's particles thrown out from a point to `reach` — a burst with no flash. */
+  private puff(element: VfxElement, at: VfxPoint, reach: number, scale: number) {
+    // ×1.5: a sphere emitter spends part of each particle's speed on z, which the top-down view never shows.
+    this.emitElement(element, () => new SphereEmitter({ radius: Math.max(2, reach * 0.08), thickness: 1 }), at, { reach: reach * 1.5, scale, secs: 0, sizeScale: Math.max(0.5, Math.sqrt(scale)) });
+  }
+
+  /** The element's particles drawn in from a ring of `reach` to the point — a gathering before a release. */
+  private implode(element: VfxElement, at: VfxPoint, reach: number, scale: number) {
+    this.emitElement(element, () => new SphereEmitter({ radius: reach, thickness: 0.15 }), at, { reach, scale, secs: 0.15, sizeScale: Math.max(0.5, Math.sqrt(scale)), inward: true });
+    this.sprite('soft', ELEMENTS[element].flash, at, reach * 1.4, reach * 0.3, 0.3, 0.6);
+  }
+
   /** A burst on the spot: flash, element particles thrown out to `reach`, plus the element's ring/arcs. */
   private burst(element: VfxElement, at: VfxPoint, reach: number, scale: number) {
     const r = ELEMENTS[element];
@@ -216,72 +260,273 @@ class CinematicVfx implements VfxProvider {
       const arcs = Math.max(2, Math.round(5 * Math.sqrt(scale)));
       for (let i = 0; i < arcs; i++) {
         const ang = rand(0, Math.PI * 2), d = reach * rand(0.6, 1);
-        this.bolt(at, { x: at.x + Math.cos(ang) * d, y: at.y + Math.sin(ang) * d }, 0.25, 0.6);
+        this.bolt([at, { x: at.x + Math.cos(ang) * d, y: at.y + Math.sin(ang) * d }], 0.25, 0.6);
       }
     }
-    // ×1.5: a sphere emitter spends part of each particle's speed on z, which the top-down view never shows.
-    this.emitElement(element, () => new SphereEmitter({ radius: Math.max(2, reach * 0.08), thickness: 1 }), at, { reach: reach * 1.5, scale, secs: 0, sizeScale: Math.max(0.5, Math.sqrt(scale)) });
+    this.puff(element, at, reach, scale);
   }
 
-  /** A projectile from → to (or an instant arc for lightning), then a small burst where it lands. */
-  private missile(element: VfxElement, from: VfxPoint, to: VfxPoint, onLand: () => void) {
+  /**
+   * Something flying along `path` (0..1 → point) for `secs`: a glowing head with the element streaming off it — or,
+   * for lightning, an instant arc through `arcPts` points of the path. `onLand` runs as it arrives.
+   */
+  private travel(element: VfxElement, path: (k: number) => VfxPoint, o: { secs: number; head?: number; width?: number; arcPts?: number }, onLand?: () => void) {
     const r = ELEMENTS[element];
-    if (r.bolt) { this.bolt(from, to, 0.3); onLand(); return; }
-    const dist = Math.hypot(to.x - from.x, to.y - from.y);
-    const secs = Math.max(0.12, dist / MISSILE_SPEED);
+    if (r.bolt) {
+      const n = o.arcPts ?? 2;
+      this.bolt(Array.from({ length: n }, (_, i) => path(i / (n - 1))), 0.3, o.width ?? 1);
+      onLand?.();
+      return;
+    }
+    const dist = pathLength(path);
+    const from = path(0);
     // The trail: the element pouring out of a moving point, thrown only a little way so it reads as a streak — at
     // least one particle per 5 px of flight, so sparse elements still draw an unbroken line.
     const trail = [r.main, ...(r.accent ? [r.accent] : [])].map(spec =>
-      this.emit(spec, new SphereEmitter({ radius: 3, thickness: 1 }), from, { reach: CELL * 0.22, scale: Math.max(0.6, dist / 5 / spec.count), secs, sizeScale: 0.6 }));
+      this.emit(spec, new SphereEmitter({ radius: 3, thickness: 1 }), from, { reach: CELL * 0.22, scale: Math.max(0.6, dist / 5 / spec.count), secs: o.secs, sizeScale: 0.6 * (o.head ?? 1) }));
     const head = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
       map: texture('soft'), color: r.flash, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     }));
-    head.scale.setScalar(CELL * 0.45);
+    head.scale.setScalar(CELL * 0.45 * (o.head ?? 1));
+    head.position.set(from.x, from.y, 1);
     this.scene.add(head);
     let t = 0;
     this.anims.push(dt => {
       t += dt;
-      const k = Math.min(t / secs, 1);
-      const x = from.x + (to.x - from.x) * k, y = from.y + (to.y - from.y) * k;
-      head.position.set(x, y, 1);
-      for (const ps of trail) ps.emitter.position.set(x, y, 0);
+      const k = Math.min(t / o.secs, 1);
+      const p = path(k);
+      head.position.set(p.x, p.y, 1);
+      for (const ps of trail) ps.emitter.position.set(p.x, p.y, 0);
       if (k < 1) return true;
       for (const ps of trail) ps.endEmit();
       this.scene.remove(head); head.geometry.dispose(); (head.material as THREE.Material).dispose();
-      onLand();
+      onLand?.();
       return false;
     });
   }
 
-  cast(e: VfxCast): void {
-    const reach = e.sizePx ?? CELL;
-    switch (e.shape) {
-      case 'missile':
-        for (const to of e.to) this.missile(e.element, e.from, to, () => this.burst(e.element, to, CELL * 0.55, 0.45));
+  /** Two strands wound round a → b, meeting at both ends (sin envelope) — a helix seen from above. */
+  private helix(element: VfxElement, a: VfxPoint, b: VfxPoint, secs: number, onLand?: () => void) {
+    const { nx, ny } = axis(a, b);
+    const line = straight(a, b);
+    for (const side of [1, -1]) {
+      this.travel(element, k => {
+        const p = line(k), off = side * Math.sin(k * Math.PI * 3) * Math.sin(k * Math.PI) * CELL * 0.45;
+        return { x: p.x + nx * off, y: p.y + ny * off };
+      }, { secs, head: 0.7, width: 0.7, arcPts: 9 }, side === 1 ? onLand : undefined);
+    }
+  }
+
+  /** Gathers at `from`, then fires fast and heavy at `to`. */
+  private charged(element: VfxElement, from: VfxPoint, to: VfxPoint, onLand?: () => void) {
+    this.implode(element, from, CELL * 0.9, 0.25);
+    const secs = Math.max(0.08, axis(from, to).d / (MISSILE_SPEED * 1.7));
+    this.after(0.3, () => this.travel(element, straight(from, to), { secs, head: 1.3, width: 1.6 }, onLand));
+  }
+
+  /** The variant to play: random, but never the one this shape just played. */
+  private variant(shape: VfxCast['shape']): number {
+    const prev = this.lastVariant[shape];
+    let v = Math.floor(Math.random() * (prev === undefined ? VARIANTS : VARIANTS - 1));
+    if (prev !== undefined && v >= prev) v++;
+    this.lastVariant[shape] = v;
+    return v;
+  }
+
+  /** Comet · volley · lob · helix · charged shot — each lands in a burst on the target. */
+  private missile(element: VfxElement, from: VfxPoint, to: VfxPoint, v: number) {
+    const { d, nx, ny } = axis(from, to);
+    const secs = Math.max(0.12, d / MISSILE_SPEED);
+    const land = (reach: number, scale: number) => () => this.burst(element, to, reach, scale);
+    switch (v) {
+      case 0: this.travel(element, straight(from, to), { secs }, land(CELL * 0.55, 0.45)); break;
+      case 1:
+        // Three smaller shots from beside the caster, converging on the target one after another.
+        for (let i = 0; i < 3; i++) {
+          const off = (i - 1) * CELL * 0.6;
+          const start = { x: from.x + nx * off, y: from.y + ny * off };
+          this.after(i * 0.12, () => this.travel(element, straight(start, to), { secs, head: 0.6, width: 0.6 }, land(CELL * 0.35, 0.22)));
+        }
         break;
-      case 'strike':
-        for (const to of e.to) this.burst(e.element, to, CELL * 0.6, 0.5);
-        break;
-      case 'explosion':
-        this.burst(e.element, e.from, Math.max(reach, CELL), Math.max(0.6, reach / (2 * CELL)));
-        break;
-      case 'cone': {
-        if (!e.aim) return;
-        const k = reach / CONE_REF_PX;
-        // 2024 cone: as wide at its end as it is long → half-angle atan(1/2). Quarks scales each particle's angle by
-        // its radial position on the base disc, so the authored angle is pushed past the edge to fill the template.
-        this.emitElement(e.element, () => new ConeEmitter({ radius: CELL * 0.15, angle: Math.atan(0.5) * 1.35, thickness: 1 }), e.from, {
-          reach, scale: k, secs: CONE_SECS, sizeScale: Math.min(1.6, Math.max(0.7, Math.sqrt(k))), lookAt: e.aim,
+      case 2: {
+        // A lob: bowed out to one side, a touch slower, landing heavier.
+        const bow = d * 0.3 * (Math.random() < 0.5 ? -1 : 1);
+        const c = { x: (from.x + to.x) / 2 + nx * bow, y: (from.y + to.y) / 2 + ny * bow };
+        const path = (k: number) => ({
+          x: (1 - k) * (1 - k) * from.x + 2 * (1 - k) * k * c.x + k * k * to.x,
+          y: (1 - k) * (1 - k) * from.y + 2 * (1 - k) * k * c.y + k * k * to.y,
         });
-        this.sprite('soft', ELEMENTS[e.element].flash, e.from, CELL * 0.4, CELL * 1.1, 0.3, 0.8);
+        this.travel(element, path, { secs: secs * 1.25, arcPts: 6 }, land(CELL * 0.7, 0.55));
         break;
       }
+      case 3: this.helix(element, from, to, secs * 1.15, land(CELL * 0.55, 0.45)); break;
+      default:
+        this.charged(element, from, to, () => {
+          this.burst(element, to, CELL * 0.75, 0.6);
+          this.sprite('ring', ELEMENTS[element].flash, to, CELL * 0.3, CELL * 1.8, 0.4, 0.8);
+        });
+    }
+  }
+
+  /** Bloom · pincer · implosion · triple pop · shockwave — on the target, no projectile from the caster. */
+  private strike(element: VfxElement, at: VfxPoint, v: number) {
+    const flash = ELEMENTS[element].flash;
+    switch (v) {
+      case 0: this.burst(element, at, CELL * 0.6, 0.5); break;
+      case 1:
+      {
+        // A pincer: three short streaks closing on the target from around it, then a burst.
+        const spin = rand(0, Math.PI * 2);
+        for (let i = 0; i < 3; i++) {
+          const ang = spin + (i * Math.PI * 2) / 3;
+          const start = { x: at.x + Math.cos(ang) * CELL * 1.1, y: at.y + Math.sin(ang) * CELL * 1.1 };
+          this.travel(element, straight(start, at), { secs: 0.2, head: 0.5, width: 0.6 }, i === 0 ? () => this.burst(element, at, CELL * 0.5, 0.35) : undefined);
+        }
+        break;
+      }
+      case 2:
+        this.implode(element, at, CELL * 0.9, 0.4);
+        this.after(0.3, () => this.burst(element, at, CELL * 0.4, 0.25));
+        break;
+      case 3:
+        for (let i = 0; i < 3; i++) {
+          const p = { x: at.x + rand(-0.35, 0.35) * CELL, y: at.y + rand(-0.35, 0.35) * CELL };
+          this.after(i * 0.09, () => this.burst(element, p, CELL * 0.35, 0.22));
+        }
+        break;
+      default:
+        this.sprite('soft', flash, at, CELL * 0.3, CELL * 0.9, 0.25, 0.9);
+        for (let i = 0; i < 2; i++) this.after(i * 0.12, () => this.sprite('ring', flash, at, CELL * 0.3, CELL * 1.7, 0.45, 0.85));
+        this.puff(element, at, CELL * 0.5, 0.3);
+    }
+  }
+
+  /** Blast · implode-then-blast · ripples · cluster · spiral bloom — centred on `at`, filling `reach`. */
+  private explosion(element: VfxElement, at: VfxPoint, reach: number, v: number) {
+    const R = Math.max(reach, CELL), s = Math.max(0.6, reach / (2 * CELL));
+    switch (v) {
+      case 0: this.burst(element, at, R, s); break;
+      case 1:
+        this.implode(element, at, R * 0.7, s * 0.4);
+        this.after(0.35, () => this.burst(element, at, R, s));
+        break;
+      case 2:
+        // Rolling waves, each reaching further.
+        for (let i = 1; i <= 3; i++) this.after((i - 1) * 0.13, () => this.burst(element, at, (R * i) / 3, s * 0.45));
+        break;
+      case 3: {
+        // A bombardment of smaller bursts scattered over the area.
+        const n = Math.round(4 + 3 * Math.sqrt(s));
+        for (let i = 0; i < n; i++) {
+          const ang = rand(0, Math.PI * 2), d = R * 0.7 * Math.sqrt(Math.random());
+          const p = { x: at.x + Math.cos(ang) * d, y: at.y + Math.sin(ang) * d };
+          this.after(rand(0, 0.4), () => this.burst(element, p, R * 0.4, s * 0.25));
+        }
+        break;
+      }
+      default: {
+        // Three arms spiralling out from the centre, then the area fills.
+        this.sprite('soft', ELEMENTS[element].flash, at, R * 0.2, R * 0.8, 0.3, 0.8);
+        const spin = rand(0, Math.PI * 2), dir = Math.random() < 0.5 ? -1 : 1;
+        for (let j = 0; j < 3; j++) {
+          const a0 = spin + (j * Math.PI * 2) / 3;
+          this.travel(element, k => ({ x: at.x + R * 0.9 * k * Math.cos(a0 + dir * k * Math.PI * 1.6), y: at.y + R * 0.9 * k * Math.sin(a0 + dir * k * Math.PI * 1.6) }), { secs: 0.45, head: 0.6, width: 0.7, arcPts: 7 });
+        }
+        this.after(0.45, () => {
+          this.puff(element, at, R, s * 0.3);
+          this.sprite('ring', ELEMENTS[element].flash, at, R * 0.3, R * 2, 0.45, 0.7);
+        });
+      }
+    }
+  }
+
+  /** Gush · pulses · sweep · fan · wavefront — from the apex `from` toward `aim`, `reach` long. */
+  private cone(element: VfxElement, from: VfxPoint, aim: VfxPoint, reach: number, v: number) {
+    const k = reach / CONE_REF_PX;
+    const sizeScale = Math.min(1.6, Math.max(0.7, Math.sqrt(k)));
+    // 2024 cone: as wide at its end as it is long → half-angle atan(1/2).
+    const half = Math.atan(0.5), a0 = Math.atan2(aim.y - from.y, aim.x - from.x);
+    const toward = (ang: number, d: number) => ({ x: from.x + Math.cos(a0 + ang) * d, y: from.y + Math.sin(a0 + ang) * d });
+    const pour = (angle: number, lookAt: VfxPoint, scale: number, secs: number) =>
+      this.emitElement(element, () => new ConeEmitter({ radius: CELL * 0.15, angle, thickness: 1 }), from, { reach, scale, secs, sizeScale, lookAt });
+    this.sprite('soft', ELEMENTS[element].flash, from, CELL * 0.4, CELL * 1.1, 0.3, 0.8);
+    switch (v) {
+      // Quarks scales each particle's angle by its radial position on the base disc, so the authored angle is pushed
+      // past the edge (×1.35) to fill the template.
+      case 0: pour(half * 1.35, aim, k, CONE_SECS); break;
+      case 1:
+        for (let i = 0; i < 3; i++) this.after(i * 0.16, () => pour(half * 1.35, aim, k * 0.45, 0));
+        break;
+      case 2: {
+        // A narrow jet swept from one edge of the cone to the other.
+        const secs = CONE_SECS * 1.2, dir = Math.random() < 0.5 ? -1 : 1;
+        const systems = pour(half * 0.35, toward(-dir * half, reach), k, secs);
+        let t = 0;
+        this.anims.push(dt => {
+          t += dt;
+          const f = Math.min(t / secs, 1);
+          const p = toward(dir * half * (2 * f - 1), reach);
+          for (const ps of systems) ps.emitter.lookAt(p.x, p.y, 0);
+          return f < 1;
+        });
+        break;
+      }
+      case 3:
+        // A fan: streaks thrown from the apex to points spread across the cone's far edge, landing in small puffs.
+        for (let i = 0; i < 5; i++) {
+          const end = toward(-half * 0.9 + (half * 1.8 * i) / 4, reach * rand(0.85, 1));
+          this.after(rand(0, 0.12), () => this.travel(element, straight(from, end), { secs: Math.max(0.12, reach / MISSILE_SPEED) * 1.3, head: 0.5, width: 0.6 },
+            () => this.puff(element, end, CELL * 0.35, k * 0.08)));
+        }
+        break;
+      default:
+        // A wavefront: arcs of small puffs rolling out across the cone's width at each distance.
+        for (let i = 1; i <= 5; i++) {
+          const d = (reach * i) / 5, n = Math.max(2, Math.round(d / (CELL * 0.45)));
+          this.after((i - 1) * 0.08, () => {
+            for (let j = 0; j < n; j++) this.puff(element, toward(-half + (2 * half * j) / (n - 1), d), CELL * 0.35, k * 0.07);
+          });
+        }
+    }
+  }
+
+  /** Stream · flare · fuse · helix · lance — from `from` to `end`. */
+  private line(element: VfxElement, from: VfxPoint, end: VfxPoint, v: number) {
+    const { d } = axis(from, end);
+    const n = Math.max(2, Math.round(d / (CELL * 0.5)));
+    const along = straight(from, end);
+    switch (v) {
+      case 0: this.travel(element, along, { secs: Math.max(0.12, d / MISSILE_SPEED), width: 1.6 }); break;
+      case 1:
+        // The whole line flares at once.
+        for (let i = 0; i < n; i++) {
+          const p = along(i / (n - 1));
+          this.puff(element, p, CELL * 0.35, 0.1);
+          this.sprite('soft', ELEMENTS[element].flash, p, CELL * 0.3, CELL * 0.9, 0.3, 0.7);
+        }
+        if (ELEMENTS[element].bolt) this.bolt([from, end], 0.35, 1.2);
+        break;
+      case 2:
+        // A fuse: bursts racing from the caster to the end.
+        for (let i = 0; i < n; i++) this.after((0.35 * i) / (n - 1), () => this.burst(element, along(i / (n - 1)), CELL * 0.3, 0.15));
+        break;
+      case 3: this.helix(element, from, end, Math.max(0.15, (d / MISSILE_SPEED) * 1.15)); break;
+      default: this.charged(element, from, end, () => this.burst(element, end, CELL * 0.6, 0.45));
+    }
+  }
+
+  cast(e: VfxCast): void {
+    const v = this.variant(e.shape);
+    switch (e.shape) {
+      case 'missile': for (const to of e.to) this.missile(e.element, e.from, to, v); break;
+      case 'strike': for (const to of e.to) this.strike(e.element, to, v); break;
+      case 'explosion': this.explosion(e.element, e.from, e.sizePx ?? CELL, v); break;
+      case 'cone': if (e.aim) this.cone(e.element, e.from, e.aim, e.sizePx ?? CELL, v); break;
       case 'line': {
         if (!e.aim) return;
-        const len = Math.hypot(e.aim.x - e.from.x, e.aim.y - e.from.y) || 1;
-        const end = { x: e.from.x + ((e.aim.x - e.from.x) / len) * reach, y: e.from.y + ((e.aim.y - e.from.y) / len) * reach };
-        if (ELEMENTS[e.element].bolt) { this.bolt(e.from, end, 0.45, 1.6); break; }
-        this.missile(e.element, e.from, end, () => {});
+        const reach = e.sizePx ?? CELL;
+        const { ux, uy } = axis(e.from, e.aim);
+        this.line(e.element, e.from, { x: e.from.x + ux * reach, y: e.from.y + uy * reach }, v);
         break;
       }
     }
