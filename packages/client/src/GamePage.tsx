@@ -39,6 +39,7 @@ import { dispatch, on } from './events.ts';
 import { initNarration, narrate } from './narration.ts';
 import { loadRuntimeTilesets } from './dungeonThemes.ts';
 import './app.css';
+import { genId } from './genId.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -168,7 +169,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [itemNotifications, setItemNotifications] = useState<{ id: string; name: string }[]>([]);
   const [errorNotifications, setErrorNotifications] = useState<{ id: string; reason: string }[]>([]);
   const [currencyNotifications, setCurrencyNotifications] = useState<{ id: string; denom: CurrencyDenomination; amount: number }[]>([]);
-  const [questNotifications, setQuestNotifications] = useState<{ id: string; name: string }[]>([]);
+  const [questNotifications, setQuestNotifications] = useState<{ id: string; name: string; label: string }[]>([]);
+  // The quest list as last pushed, so quest:update can tell what changed (completed, new log entry).
+  const lastQuestsRef = useRef<Quest[] | null>(null);
   const [dungeon, setDungeon] = useState<Dungeon | null>(null);
   // The big socket-setup effect below only re-registers on character.name change, so its handlers
   // close over stale state — this mirror lets the quest:update handler read the CURRENT dungeon.
@@ -331,12 +334,15 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       const name = Object.entries(partyCharacterIdsRef.current).find(([, id]) => id === characterId)?.[0];
       if (name) setPartyAiControlled(prev => ({ ...prev, [name]: aiControlled }));
     });
+    const toastItems = (names: string[]) => {
+      const notifs = names.map(name => ({ id: genId(), name }));
+      setItemNotifications(prev => [...prev, ...notifs]);
+      notifs.forEach(n => setTimeout(() => setItemNotifications(prev => prev.filter(x => x.id !== n.id)), 8500));
+    };
     socket.on('character:inventory:add', items => {
       const acquired = items as NonNullable<Character['inventory']>;
       setAcquisitions(prev => [...(prev ?? []), ...acquired]);
-      const notifs = acquired.map(item => ({ id: crypto.randomUUID(), name: item.name }));
-      setItemNotifications(prev => [...prev, ...notifs]);
-      notifs.forEach(n => setTimeout(() => setItemNotifications(prev => prev.filter(x => x.id !== n.id)), 8500));
+      toastItems(acquired.map(item => item.name));
     });
     socket.on('character:equipment:update', ({ characterId, slot, itemId }) => {
       if (characterId !== character.id) return;
@@ -354,8 +360,10 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     socket.on('character:inventory:remove', ({ itemId, quantity }) => {
       setItemQtyOverrides(prev => ({ ...prev, [itemId]: quantity }));
     });
-    socket.on('character:inventory:set', ({ characterId, inventory }) => {
+    socket.on('character:inventory:set', ({ characterId, inventory, received }) => {
       if (characterId !== character.id) return;
+      // A pickup that stacked onto something already held comes as a whole-inventory set.
+      if (received?.length) toastItems(received);
       setInventoryOverride(inventory);
       setAcquisitions([]);
       setItemQtyOverrides({});
@@ -386,7 +394,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         .then(r => r.json())
         .then((c: Character) => onCharacterUpdateRef.current(c))
         .catch(() => {});
-      const id = crypto.randomUUID();
+      const id = genId();
       setCurrencyNotifications(prev => [...prev, { id, denom, amount }]);
       setTimeout(() => setCurrencyNotifications(prev => prev.filter(x => x.id !== id)), 8500);
     });
@@ -403,7 +411,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     });
     socket.on('movement:granted', ({ ft }) => applyMovement(n => n + ft));
     socket.on('combat:attack:blocked', ({ reason }) => {
-      const id = crypto.randomUUID();
+      const id = genId();
       setErrorNotifications(prev => [...prev, { id, reason }]);
       setTimeout(() => setErrorNotifications(prev => prev.filter(x => x.id !== id)), 4000);
     });
@@ -630,14 +638,25 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       loadRuntimeTilesets();
     });
     socket.on('dungeon:cleared', () => { dungeonRef.current = null; setDungeon(null); setTokenPositions({}); setMapLoading(false); });
-    socket.on('quest:update', ({ quests: q, act: a, newQuests }) => {
+    socket.on('quest:update', ({ quests: q, act: a, newQuests }: { quests: Quest[]; act: number; newQuests?: { id: string; name: string }[] }) => {
       setQuests(q);
       setAct(a);
-      if (newQuests?.length) {
-        const notifs = newQuests.map(nq => ({ id: crypto.randomUUID(), name: nq.name }));
-        setQuestNotifications(prev => [...prev, ...notifs]);
-        notifs.forEach(n => setTimeout(() => setQuestNotifications(prev => prev.filter(x => x.id !== n.id)), 8500));
-      }
+      // Every quest change toasts: new ones (the server names them), and — diffed against the last
+      // list this socket saw — ones completed or given a new log entry. The join-time list only seeds.
+      const before = lastQuestsRef.current;
+      lastQuestsRef.current = q;
+      const notifs = [
+        ...(newQuests ?? []).map(nq => ({ id: genId(), name: nq.name, label: 'New quest' })),
+        ...(before ? q.flatMap(nq => {
+          const old = before.find(o => o.id === nq.id);
+          if (!old) return [];
+          if (nq.status === 'resolved' && old.status !== 'resolved') return [{ id: genId(), name: nq.name, label: 'Quest complete' }];
+          if (nq.log.length > old.log.length) return [{ id: genId(), name: nq.name, label: 'Quest updated' }];
+          return [];
+        }) : []),
+      ];
+      setQuestNotifications(prev => [...prev, ...notifs]);
+      notifs.forEach(n => setTimeout(() => setQuestNotifications(prev => prev.filter(x => x.id !== n.id)), 8500));
     });
     socket.on('game:complete', ({ dungeonName, theme, quests: won }) => {
       const show = (roster: Character[]) => setCongrats({ dungeonName, ...(theme ? { theme } : {}), quests: won, roster });
@@ -1137,7 +1156,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         ))}
         {questNotifications.map(n => (
           <div key={n.id} className="item-notification item-notification--quest">
-            <span className="item-notification-label">New quest</span>
+            <span className="item-notification-label">{n.label}</span>
             <span className="item-notification-name">{n.name}</span>
           </div>
         ))}

@@ -12,7 +12,7 @@ import { useVision } from './canvas/useVision.ts';
 import { useCombatEffects } from './canvas/useCombatEffects.ts';
 import { useVfx } from './canvas/vfx/useVfx.ts';
 import { useCanvasPointerControls } from './canvas/useCanvasPointerControls.ts';
-import { drawScene, type DrawSceneParams } from './canvas/drawScene.ts';
+import { drawFloats, drawScene, type DrawSceneParams } from './canvas/drawScene.ts';
 import { useSceneReady } from './canvas/useSceneReady.ts';
 import type { GroundCache } from './canvas/groundCache.ts';
 import './app.css';
@@ -102,6 +102,9 @@ export default function Canvas({ player, characterId, character, connected, show
   // Enemy rolls throw no 3D dice — `encounter` is the enemy side (party companions come in separately).
   const isEnemyRef = useRef<(idOrName: string) => boolean>(() => false);
   isEnemyRef.current = key => !!encounter?.some(e => e.id === key || e.name === key);
+
+  // Hit/miss/save/damage floats: their own canvas above the WebGL overlay, so no effect covers them.
+  const floatRef = useRef<HTMLCanvasElement>(null);
 
   // The WebGL overlay pins effects to the map: the canvas's own page offset + its pan, at its zoom.
   const { vfxRef, diceRef } = useVfx(vfx, dice3d, () => {
@@ -330,6 +333,14 @@ export default function Canvas({ player, characterId, character, connected, show
       if (!c || !params) return;
       const cx = c.getContext('2d');
       if (cx) drawScene(c, cx, params);
+      const f = floatRef.current;
+      const fx = f?.getContext('2d');
+      if (!f || !fx) return;
+      if (f.width !== f.offsetWidth) f.width = f.offsetWidth;
+      if (f.height !== f.offsetHeight) f.height = f.offsetHeight;
+      fx.clearRect(0, 0, f.width, f.height);
+      const rect = c.getBoundingClientRect();
+      if (params.showBattleMap) drawFloats(fx, params, rect.left, rect.top);
     });
   }, [player, connected, showBattleMap, encounter, tokenCacheVer, tokenPositions, dragTick, targeting, movementRemaining, downPlayerNames, deadPlayerNames, animTick, dungeon, sizeTick, aoeTick, visibleCells, visiblePolygon, senses, hoverHitChance, hoveredTokenKey, multiTargetsPicked, multiTargetCursor, concentrating, marks, raging, invisible]);
 
@@ -833,6 +844,7 @@ export default function Canvas({ player, characterId, character, connected, show
   }
 
   return (
+    <>
     <canvas
       ref={ref}
       className={showBattleMap ? 'canvas' : 'canvas canvas--inactive'}
@@ -845,5 +857,7 @@ export default function Canvas({ player, characterId, character, connected, show
       onAuxClick={e => e.preventDefault()}
       onContextMenu={e => { if (showBattleMap) e.preventDefault(); }}
     />
+    <canvas ref={floatRef} className="float-overlay" />
+    </>
   );
 }

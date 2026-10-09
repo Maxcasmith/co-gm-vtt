@@ -23,4 +23,13 @@
   pointer-events: none;
   z-index: 2;
 }
+/* Canvas.tsx — hit/miss/save/damage floats, above the VFX overlay so no effect ever covers them. */
+.float-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 3;
+}
 

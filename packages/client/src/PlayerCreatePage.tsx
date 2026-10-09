@@ -18,6 +18,7 @@ import FinishedTab from './character-creation/FinishedTab.tsx';
 import { BACKGROUND_SKILLS, BACKGROUND_FEAT, FEAT_SPELL_GRANTS, speciesSpellGrant } from './character-creation/srd.ts';
 import { TEST_BATTLE_HOME } from './testBattle.ts';
 import './app.css';
+import { genId } from './genId.ts';
 
 type Tab = 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'spells' | 'shop' | 'backstory' | 'finished';
 
@@ -28,15 +29,6 @@ interface Props {
 }
 
 const API = `http://${window.location.hostname}:3001`;
-
-// crypto.randomUUID is only available in secure contexts (HTTPS/localhost)
-function genId(): string {
-  if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-    const r = Math.random() * 16 | 0;
-    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
-  });
-}
 
 // ── inner page (needs context) ────────────────────────────────────────────────
 

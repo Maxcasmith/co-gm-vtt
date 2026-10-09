@@ -4,6 +4,7 @@ import { ACTIVATABLE_FEATURES, CONDITIONS, aiCastRoute, actionCostFromCastingTim
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import { API } from "./helpers.tsx";
+import { genId } from "../genId.ts";
 
 const TARGET_LABELS: Record<TargetStrategy, string> = {
   self: "Self",
@@ -35,13 +36,13 @@ function normalizeTargetRef(value: unknown): TargetRef {
 }
 
 function newDirective(): Directive {
-  return { id: crypto.randomUUID(), type: "directive", kind: "attackWithWeapon" };
+  return { id: genId(), type: "directive", kind: "attackWithWeapon" };
 }
 function newGroup(): Group {
-  return { id: crypto.randomUUID(), type: "group", condition: { kind: "always" }, children: [] };
+  return { id: genId(), type: "group", condition: { kind: "always" }, children: [] };
 }
 function newManoeuvre(): Manoeuvre {
-  return { id: crypto.randomUUID(), name: "New manoeuvre", defaultTarget: defaultTargetRef("closestEnemy"), root: newGroup() };
+  return { id: genId(), name: "New manoeuvre", defaultTarget: defaultTargetRef("closestEnemy"), root: newGroup() };
 }
 
 // ── Tree helpers — every one recurses to find `id` wherever it actually lives, so callers never need to track parent ids. ──

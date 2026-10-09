@@ -41,6 +41,7 @@ export const CLASSIFY_RULES = `You read one player message in a tabletop game an
   roll    a skill roll: search or investigate (Investigation), look or listen (Perception), read a person (Insight), recall lore (Arcana / History / Religion / Nature), or a physical feat (Athletics / Acrobatics / Stealth / Sleight of Hand)
   open    open a container or door
   take    pick up, pocket or stash what is in an open container
+  grab    pick up a loose thing the scene or chat mentions that no listed container holds (a jar off a shelf, a bone, a candle) — anything small enough to carry, worthless or not
   give    hand one of their own items to someone here
   use     drink, read, apply or activate one of their own items
   travel  go through a way out or to a named place
@@ -67,6 +68,8 @@ Examples (other wording than you'll see):
 - "I'd like a perception check on that window" → act, roll Perception
 - "I'm off to the old mill — anyone know the way?" (the mill is a place or way out here) → act, travel there
 - "I grab the coins out of the chest" (open chest) → act, take from the chest
+- "I'll take the bottle anyway" (a bottle the game master just described, in no listed container) → act, grab "bottle"
+- "I pick up the altar" → other (too big to carry)
 - "Fine, I'll track the wolf down for you" (a job just offered) → act, accept that job
 - "I rip the wanted poster off the wall and yell for the sheriff" → act, accept that notice — the yelling is talk
 - "I'll do it for ten gold instead" → other (the NPC decides the price)
@@ -77,6 +80,7 @@ Commands, with ids in [brackets] from the scene below ("area" for a roll at noth
 {"cmd": "roll", "skill": "Investigation", "target": "area"}
 {"cmd": "open", "target": "<id>"}
 {"cmd": "take", "from": "<container or notice id>"}
+{"cmd": "grab", "thing": "<what, in a few words, as the chat describes it>"}
 {"cmd": "read", "target": "<board or object id>"}
 {"cmd": "give", "item": "<their item id>", "to": "<person id>"}
 {"cmd": "use", "item": "<their item id>"}
@@ -120,6 +124,7 @@ export function classifierSchema(scene: ClassifierScene) {
         ...variant('roll', { skill: SKILLS, target: ['area', ...ids('container', 'object', 'exit', 'person')] }),
         ...variant('open', { target: ids('container', 'exit') }),
         ...variant('take', { from: ids('container', 'offer') }),
+        { type: 'object', properties: { cmd: { const: 'grab' }, thing: { type: 'string' } }, required: ['cmd', 'thing'], additionalProperties: false },
         ...variant('read', { target: ids('board', 'object') }),
         ...variant('give', { item: items, to: ids('person') }),
         ...variant('use', { item: items }),
@@ -144,7 +149,7 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
   const commands = (answer.commands ?? []).map((c): ActionCommand =>
     c.cmd === 'roll' ? { ...c, cmd: 'check' }
     : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c);
-  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : known.has(v)) && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')));
+  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'thing' ? !!v.trim() : known.has(v)) && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')));
   if (answer.intent === 'ask') return { act: false, commands: [], question: true, note: `${scene.speaker} is asking, not acting: answer the question from what is plainly there and what has happened — no roll, and nothing new found.` };
   const board = commands.find(c => c.cmd === 'read' && scene.here.some(t => t.id === c.target && t.kind === 'board'));
   if (board && valid) return { act: false, commands: [], note: `${scene.speaker} is reading the missive board: read its notices out as the Missive board rules say — each notice in its three-line layout with its own MISSIVE tag.` };

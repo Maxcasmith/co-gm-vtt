@@ -5,7 +5,7 @@ import { getTextStore } from './storage/index.ts';
 import { factionsDigest, worldGenEvents } from './worldGen.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { buildRecapPrompt, buildDungeonRecapPrompt } from './session-processor/prompts.ts';
-import { processSession, getDMResponse, getDungeonNarrationResponse } from './session-processor/index.ts';
+import { processSession, getDMResponse, getDungeonNarrationResponse, isDmSender } from './session-processor/index.ts';
 import { describeDungeonState, describeDungeonGroundTruth, describeCombatLocation } from './dungeon/index.ts';
 import { processVdmResponse, repairMissedPickup, type TagEffect } from './tag-processor.ts';
 import { logError } from './logger.ts';
@@ -320,10 +320,24 @@ function mergeAudience(a: ChatAudience, b: ChatAudience): ChatAudience {
   return a === 'all' || b === 'all' ? 'all' : [...new Set([...a, ...b])];
 }
 
+/** Each queue's last reply: when it was posted, and the newest line in the chat its narration read. */
+const lastReply = new Map<string, { postedAt: number; readUpTo: number }>();
+
+/** Nothing since the last reply, and every line before it was in the chat its narration read. */
+export function alreadyAnswered(log: ChatPayload[], prev?: { postedAt: number; readUpTo: number }): boolean {
+  const newestLine = Math.max(0, ...log.filter(m => !isDmSender(m.senderName)).map(m => m.timestamp));
+  return !!prev && log.at(-1)?.timestamp === prev.postedAt && newestLine <= prev.readUpTo;
+}
+
 function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColor[] | null, to: Audience, combatEndedNear?: { gx: number; gy: number }[]): void {
   to.emit('dm:thinking', true);
-  queueDMResponse(dmQueueKey(cid, tracks), async () => {
+  const key = dmQueueKey(cid, tracks);
+  queueDMResponse(key, async () => {
     try {
+      // A turn the last reply already answered: two players a few seconds apart (outside the batch window) got
+      // one reply covering both, then the second turn's reply repeated it, tags and all — the Castle Black cellar
+      // key and wine went into inventory twice. Nothing since that reply, and every line before it read → skip.
+      if (!combatEndedNear && alreadyAnswered(await readChatContext(cid, audience), lastReply.get(key))) return;
       // Only this audience's own group — a split group's narrator mustn't treat the others' tokens
       // as "the party", and it only ever describes the map its own group is standing on.
       const groups = await getPartyGroups(cid);
@@ -358,6 +372,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       const twoPass = verdict && 'outcome' in verdict ? verdict : null;
       const game = twoPass ? { speaker: twoPass.speaker, results: twoPass.outcome.results, fallback: twoPass.outcome.fallback || `${twoPass.speaker} acts.` }
         : verdict && 'note' in verdict ? { speaker: verdict.speaker, note: verdict.note } : undefined;
+      const readUpTo = (await readChatContext(cid, audience)).at(-1)?.timestamp ?? 0;
       const response = dungeon
         ? await getDungeonNarrationResponse(cid, dungeon, groundTruth!, combatActive, audience, game)
         : await getDMResponse(cid, audience, combatActive, false, game);
@@ -441,7 +456,9 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
 
       const senderName = speakingAs ? `${speakingAs} (Virtual DM)` : 'Virtual DM';
       const tags = await tagForSplit(cid, tracks);
-      await appendChatLog(cid, { text: taggedResponse, senderName, timestamp: Date.now(), ...tags });
+      const postedAt = Date.now();
+      await appendChatLog(cid, { text: taggedResponse, senderName, timestamp: postedAt, ...tags });
+      lastReply.set(key, { postedAt, readUpTo });
       to.emit('session:recap', { text: taggedResponse, senderName, checkRequests: finalCheckRequests, ...tags });
     } catch (err) {
       logError('index:dmResponse', err);

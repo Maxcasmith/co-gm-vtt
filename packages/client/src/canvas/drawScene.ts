@@ -168,7 +168,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
     companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
     hoverHitChance, multiTargetCursor, multiTargetsPicked,
     floorVariantRef, dungeonZoomRef, dungeonPanRef, dragRef, reachableRef, combatReachableRef, groundCacheRef, aoeMouseRef,
-    tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, floatEffectsRef, swingEffectsRef,
+    tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, swingEffectsRef,
   } = p;
 
   if (showBattleMap) {
@@ -732,49 +732,6 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           ctx.fillText(`↑${ft}ft`, ex, ey);
         }
 
-        // Floating hit/miss text — the animation drifts upward, possibly into a different cell, so
-        // it's gated once on the origin cell's visibility rather than the animated pixel position:
-        // a float still shows in full if the token it's attached to was in sight when it fired.
-        const now = Date.now();
-        for (const eff of floatEffectsRef.current) {
-          if (dungeon && visibleCells && !visibleCells.has(`${eff.gx},${eff.gy}`)) continue;
-          const t = Math.min((now - eff.startTime) / FLOAT_DUR, 1);
-          const scale   = t < 0.2 ? 0.3 + (t / 0.2) * 0.85 : 1.15 - t * 0.15; // pop up, slight shrink
-          // The crit label rides the same rise as its damage number, just further up so the two
-          // never overlap.
-          const yOff    = -t * 55 - (eff.isCrit ? 26 : 0);
-          const alpha   = t > 0.65 ? 1 - (t - 0.65) / 0.35 : 1;
-          const rot     = Math.sin(t * Math.PI * 2.5) * 0.13;
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          ctx.translate(eff.gx * cellSz + cellSz / 2 + panX, eff.gy * cellSz + cellSz / 2 + yOff + panY);
-          ctx.rotate(rot);
-          ctx.scale(scale, scale);
-          ctx.font = `bold ${Math.round(21 * zoom)}px monospace`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          // Dark stroke behind the fill reads against any background, same purpose shadowBlur
-          // served — but shadowBlur (like ctx.filter) is a known trigger for Chromium/Skia
-          // dropping the whole 2D canvas out of GPU-accelerated rendering, and this fires once per
-          // float, every float, so it's worth avoiding here specifically.
-          ctx.lineWidth = 3;
-          ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-          ctx.strokeText(eff.text, 0, 0);
-          if (eff.isCrit) {
-            const textWidth = ctx.measureText(eff.text).width;
-            const gradient = ctx.createLinearGradient(-textWidth / 2, 0, textWidth / 2, 0);
-            gradient.addColorStop(0, '#ff4040');
-            gradient.addColorStop(0.25, '#ffb020');
-            gradient.addColorStop(0.5, '#ffe020');
-            gradient.addColorStop(0.75, '#40ff70');
-            gradient.addColorStop(1, '#40c0ff');
-            ctx.fillStyle = gradient;
-          } else {
-            ctx.fillStyle = eff.isHeal ? '#32cd32' : eff.isHit ? '#ff4040' : '#ffffff';
-          }
-          ctx.fillText(eff.text, 0, 0);
-          ctx.restore();
-        }
         // Drag line: origin → cursor with distance label at midpoint
         if (drag?.id === player && playerPos) {
           const ox = playerPos.gx * cellSz + cellSz / 2 + panX;
@@ -872,5 +829,60 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
   if (showPerfOverlay) {
     recordFrame(performance.now() - __drawStart, __sections, __meta);
     drawPerfOverlay(ctx, canvas);
+  }
+}
+
+/**
+ * Floating hit/miss/save/damage/heal text, on its own canvas stacked above the VFX overlay so no spell effect ever
+ * covers it. `ox`/`oy`: the map canvas's top-left on screen (the float canvas covers the whole viewport).
+ */
+export function drawFloats(ctx: CanvasRenderingContext2D, p: DrawSceneParams, ox: number, oy: number): void {
+  const { dungeon, visibleCells, floatEffectsRef, dungeonPanRef, dungeonZoomRef } = p;
+  const zoom = dungeonZoomRef.current;
+  const cellSz = CELL * zoom;
+  const panX = dungeonPanRef.current.x + ox;
+  const panY = dungeonPanRef.current.y + oy;
+  // Floating hit/miss text — the animation drifts upward, possibly into a different cell, so
+  // it's gated once on the origin cell's visibility rather than the animated pixel position:
+  // a float still shows in full if the token it's attached to was in sight when it fired.
+  const now = Date.now();
+  for (const eff of floatEffectsRef.current) {
+    if (dungeon && visibleCells && !visibleCells.has(`${eff.gx},${eff.gy}`)) continue;
+    const t = Math.min((now - eff.startTime) / FLOAT_DUR, 1);
+    const scale   = t < 0.2 ? 0.3 + (t / 0.2) * 0.85 : 1.15 - t * 0.15; // pop up, slight shrink
+    // The crit label rides the same rise as its damage number, just further up so the two
+    // never overlap.
+    const yOff    = -t * 55 - (eff.isCrit ? 26 : 0);
+    const alpha   = t > 0.65 ? 1 - (t - 0.65) / 0.35 : 1;
+    const rot     = Math.sin(t * Math.PI * 2.5) * 0.13;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(eff.gx * cellSz + cellSz / 2 + panX, eff.gy * cellSz + cellSz / 2 + yOff + panY);
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+    ctx.font = `bold ${Math.round(21 * zoom)}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // Dark stroke behind the fill reads against any background, same purpose shadowBlur
+    // served — but shadowBlur (like ctx.filter) is a known trigger for Chromium/Skia
+    // dropping the whole 2D canvas out of GPU-accelerated rendering, and this fires once per
+    // float, every float, so it's worth avoiding here specifically.
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.strokeText(eff.text, 0, 0);
+    if (eff.isCrit) {
+      const textWidth = ctx.measureText(eff.text).width;
+      const gradient = ctx.createLinearGradient(-textWidth / 2, 0, textWidth / 2, 0);
+      gradient.addColorStop(0, '#ff4040');
+      gradient.addColorStop(0.25, '#ffb020');
+      gradient.addColorStop(0.5, '#ffe020');
+      gradient.addColorStop(0.75, '#40ff70');
+      gradient.addColorStop(1, '#40c0ff');
+      ctx.fillStyle = gradient;
+    } else {
+      ctx.fillStyle = eff.isHeal ? '#32cd32' : eff.isHit ? '#ff4040' : '#ffffff';
+    }
+    ctx.fillText(eff.text, 0, 0);
+    ctx.restore();
   }
 }

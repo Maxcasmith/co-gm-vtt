@@ -17,6 +17,7 @@ import { logDebug, timed } from '../logger.ts';
 import { EMPTY_PROP_PLAN, generatePropDressing } from './propDressing.ts';
 import { furnishRooms } from './roomLayout.ts';
 import { compassHeading } from '../worldMap.ts';
+import { creatureStance } from './narrateEvents.ts';
 
 export async function generateDungeon(
   name: string,
@@ -459,9 +460,9 @@ export function describeDungeonGroundTruth(dungeon: Dungeon, positions: Record<s
     const seers = Object.entries(positions)
       .filter(([, p]) => Math.max(Math.abs(p.gx - e.x), Math.abs(p.gy - e.y)) <= PLAYER_SIGHT_RADIUS && hasLineOfSight(dungeon.cells, p.gx, p.gy, e.x, e.y, blocked))
       .map(([name]) => name);
-    return seers.length
+    return `${creatureStance(e)}, ` + (seers.length
       ? `in plain sight of ${seers.join(', ')} — describe it when they look its way`
-      : 'out of sight of everyone right now — never name or describe it, but when a player looks or listens that way, hint at it (a shuffle, a groan, a smell, a shadow moving) so they are warned';
+      : 'out of sight of everyone right now — never name or describe it unprompted; when a player looks or listens that way, hint at it (a shuffle, a groan, a smell, a shadow moving) so they are warned, and when they look right into its room (peek round the corner, crack the door, look through), say plainly what they see');
   };
 
   const lines = [`Full floor plan — ${dungeon.name} (ground truth, not what players have necessarily perceived):`];

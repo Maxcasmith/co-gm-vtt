@@ -372,7 +372,7 @@ export interface ServerToClientEvents {
     quantity: number;
   }) => void;
   /** Whole-inventory snapshot, private to the owner — for changes inside containers (a spell's consumed material, a drag between containers) that the flat add/remove events can't express. */
-  "character:inventory:set": (data: { characterId: string; inventory: Item[] }) => void;
+  "character:inventory:set": (data: { characterId: string; inventory: Item[]; /** Names picked up that stacked onto items already held — toasted like an inventory:add. */ received?: string[] }) => void;
   /** A summon upserted Character.familiars (Find Familiar modal). */
   "character:familiars:update": (data: { characterId: string; familiars: StoredFamiliar[] }) => void;
   /** Pact of the Blade's bond moved (combat:pact:bond) — see Character.pactWeapon. */

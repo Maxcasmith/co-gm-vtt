@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AiWorkflow, AppConfig, CustomParam, CustomProvider, WorkflowType } from 'shared';
 import AdminPageShell from './AdminPageShell.tsx';
 import { Button } from './components/Button/Button.tsx';
+import { genId } from './genId.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -24,7 +25,7 @@ const AUDIO_FIELDS: { key: 'host' | 'endpoint' | 'textAttribute' | 'voiceAttribu
 ];
 
 function newProvider(type: WorkflowType): CustomProvider {
-  const id = crypto.randomUUID();
+  const id = genId();
   return type === 'text'
     ? { id, name: 'New Text Provider', type, baseUrl: '', apiKey: '', models: [''], params: [] }
     : { id, name: 'New Audio Provider', type, host: '', endpoint: '', textAttribute: 'text', voiceAttribute: 'voice', voices: [''], params: [] };

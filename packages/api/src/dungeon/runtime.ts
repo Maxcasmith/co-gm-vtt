@@ -8,7 +8,7 @@ import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateEncounterEnemies, assignCombatTeams, sideNamed, DEFAULT_ENEMY_SIDE, type CombatSide } from '../session-processor/imagePrompts.ts';
 import { generateEncounterDungeon, placeArenaEnemies, applyArenaTerrain, furnishArena, roomAt, chainClosure } from './index.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
-import { pendingOf, fallbackRoomText, addRoomDetail, type SearchFind } from './narrateEvents.ts';
+import { pendingOf, fallbackRoomText, addRoomDetail, onPartySide, creatureStance, type SearchFind } from './narrateEvents.ts';
 import { dungeonEvents } from './events.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from '../domain/encounter.ts';
 import { Creature } from '../domain/creature.ts';
@@ -57,22 +57,6 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
   const blocked = closedDoorCells(dungeon);
 
   const room = roomAt(dungeon, gx, gy);
-  const moverKey = `${cid}:${characterName}`;
-  if (room && lastRoom.get(moverKey) !== room.id) {
-    lastRoom.set(moverKey, room.id);
-    const firstEntry = !room.visited;
-    const items = pendingOf(room);
-    if (firstEntry || items.length) {
-      // The first room is where the party is placed on arrival — the DM's own opening already sets
-      // that scene, and posting it too landed in the Adventure Log before play had begun.
-      const arriving = !dungeon.rooms.some(r => r.visited);
-      room.visited = true;
-      // Emptied before the model call, not after, so two quick steps can't tell the same thing twice.
-      room.pending = [];
-      changed = true;
-      if (!arriving && (items.length || room.description)) dungeonEvents.emit('room_entered', { cid, room, characterName, items, firstEntry });
-    }
-  }
   // Every entry, not just the first: a stage can open after its room was already visited
   // (Wrenmarch: Coal Chute seen at 21:10, "escape through the Coal Chute" opened at 21:27).
   // ponytail: fires on every step inside the room too — one small quest-folder read per move;
@@ -96,6 +80,11 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
     if (!onPartySide(entity) && aggroSources.some(pos => inAggroReach(dungeon, pos, entity, blocked))) aggro.push(entity);
   }
 
+  // Room text waits out a fight — the mover's own, or the one this step is about to start — so walking
+  // into a room mid-fight doesn't break the fight's flow. It's told once the fight is over (fight_over
+  // below), or on the first step after any other ending.
+  if (room && !encounter && !aggro.length && tellRoom(cid, dungeon, characterName, room)) changed = true;
+
   if (changed) {
     void saveDungeon(cid, dungeon);
     broadcastDungeon(cid, dungeon);
@@ -104,9 +93,6 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
   if (encounter) joinReinforcements(cid, encounter, aggro);
   else await startDungeonCombat(cid, aggro, characterName);
 }
-
-/** A creature on the party's side (a captive to rescue) or one that surrendered never starts a fight with them. */
-const onPartySide = (entity: DungeonEntity) => !!entity.surrendered || entity.statBlock?.side?.trim().toLowerCase() === 'party';
 
 /** Within a creature's aggro radius with a clear line of sight — a shut door blocks it like a wall. */
 function inAggroReach(dungeon: Dungeon, pos: { gx: number; gy: number }, entity: DungeonEntity, blocked: Set<string>): boolean {
@@ -622,18 +608,59 @@ export function joinReinforcements(cid: string, encounter: Encounter, triggerEnt
 // it still has untold details). Persist on Dungeon.positions' side if that ever reads as a glitch.
 const lastRoom = new Map<string, string>();
 
+/** The room the mover just walked into, told once per walk-in: its untold details (the description too on
+ * a first visit) and who's in it. True when the room changed and needs saving. */
+function tellRoom(cid: string, dungeon: Dungeon, characterName: string, room: DungeonRoom): boolean {
+  const moverKey = `${cid}:${characterName}`;
+  if (lastRoom.get(moverKey) === room.id) return false;
+  lastRoom.set(moverKey, room.id);
+  const firstEntry = !room.visited;
+  const items = pendingOf(room);
+  const creatures = dungeon.entities
+    .filter(e => e.type === 'creature' && e.discovered && !fightOf(cid, e.id) && roomAt(dungeon, e.x, e.y)?.id === room.id)
+    .map(e => `${e.name} (${creatureStance(e)})`);
+  // The first room is where the party is placed on arrival — the DM's own opening already sets
+  // that scene, and posting it too landed in the Adventure Log before play had begun.
+  const arriving = !dungeon.rooms.some(r => r.visited);
+  const changed = firstEntry || items.length > 0;
+  if (changed) {
+    room.visited = true;
+    // Emptied before the model call, not after, so two quick steps can't tell the same thing twice.
+    room.pending = [];
+  }
+  if (!arriving && (items.length || creatures.length || (firstEntry && room.description))) {
+    dungeonEvents.emit('room_entered', { cid, room, characterName, items, firstEntry, creatures });
+  }
+  return changed;
+}
+
+// A fight just ended (damage.ts, after its aftermath line): everyone in it hears the room they ended up
+// in, which waited out the fight.
+dungeonEvents.on('fight_over', ({ cid, players }) => {
+  for (const name of players) {
+    const dungeon = dungeonOf(cid, name);
+    const pos = dungeon?.positions?.[name];
+    const room = dungeon && pos && roomAt(dungeon, pos.gx, pos.gy);
+    if (!dungeon || !room || fightOf(cid, name)) continue;
+    if (tellRoom(cid, dungeon, name, room)) {
+      void saveDungeon(cid, dungeon);
+      broadcastDungeon(cid, dungeon);
+    }
+  }
+});
+
 // Posts a room's untold details the moment someone walks in — written up by the roomDescription
 // model, or the plain stored lines when none is configured. senderName is 'Virtual DM' so the line
 // lands as an assistant turn in the LLM's chat history rather than being replayed back to it as if
 // a player had said it.
 // The DM "..." shows while the model writes it, to the walker's own track only.
-dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry }) => {
+dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry, creatures }) => {
   void (async () => {
     const to = await toTracks(cid, await audienceTracks(cid, [characterName]));
     to.emit('dm:thinking', true);
     try {
       const genre = (await getWorldMeta(cid))?.genre;
-      const text = await describeRoom(room, items, firstEntry, genre && `${genre.setting}, ${genre.tone} tone`);
+      const text = await describeRoom(room, items, firstEntry, genre && `${genre.setting}, ${genre.tone} tone`, creatures);
       if (text) await postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'dungeonRoomVoice' }, [characterName]);
     } finally {
       to.emit('dm:thinking', false);
@@ -641,8 +668,8 @@ dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry 
   })().catch(err => logError('dungeon/runtime:room_entered', err));
 });
 
-export async function describeRoom(room: DungeonRoom, items: string[], firstEntry: boolean, genre?: string): Promise<string | null> {
-  const fallback = fallbackRoomText(room, items, firstEntry);
+export async function describeRoom(room: DungeonRoom, items: string[], firstEntry: boolean, genre?: string, creatures: string[] = []): Promise<string | null> {
+  const fallback = fallbackRoomText(room, [...items, ...creatures], firstEntry);
   const config = await getConfig();
   if (!fallback || !hasFeatureProvider(config, 'roomDescription')) return fallback;
   const told = (room.dressing ?? []).filter(d => !items.includes(d));
@@ -653,12 +680,13 @@ Room: ${room.name}${genre ? `\nSetting: ${genre}` : ''}
 ${room.description ? `Background brief (context only — never quote it, and use nothing from it the details below don't cover${firstEntry ? ', except to set the scene in one clause' : ''}): ${room.description}\n` : ''}${told.length ? `Already told to the party — do not mention again: ${told.join('; ')}\n` : ''}
 Details to get across:
 ${items.map(i => `- ${i}`).join('\n') || '- (none — set the scene from the brief alone)'}
-
+${creatures.length ? `Who's here — name each one where they are, plainly; one that isn't hostile stands out most (a captive, someone on the party's side, someone who gave up):\n${creatures.map(c => `- ${c}`).join('\n')}\n` : ''}
 How to write it:
 - ${firstEntry ? '2-4' : '1-2'} sentences, second person, present tense ("You step into...", "The air here...").
 - Lead with the strongest sense, then weave the rest in — sight, sound, smell, temperature, texture. Group details naturally; never list them.
 - Concrete and plain. At most one comparison; no stacked metaphors, no "as if" chains, no telling the players how to feel.
-- Cover every detail above and nothing beyond them and the brief. Never invent a person, creature, event, sound, or clue.
+- Cover every detail and everyone above and nothing beyond them and the brief. Never invent a person, creature, event, sound, or clue.
+- Never write the stance in brackets out as words of game state ("hasn't noticed the party") — show it (it's turned away, it hasn't looked up).
 - A body, corpse, or remains in the details means that creature is dead — nothing in the brief about it moving, humming, or watching still holds.
 - No questions, no prompts to act, no game terms or numbers.
 

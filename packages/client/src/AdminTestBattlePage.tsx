@@ -6,11 +6,12 @@ import AdminPageShell from './AdminPageShell.tsx';
 import { API, ROSTER_ID, readTeams, writeTeams } from './testBattle.ts';
 import { saveCreatedLogin } from './login.ts';
 import './styles/test-battle.css';
+import { genId } from './genId.ts';
 
 type PartyMember = Pick<Character, 'id' | 'name' | 'tokenPath'>;
 
 function newTeam(): TestBattleTeam {
-  return { id: crypto.randomUUID(), counts: {} };
+  return { id: genId(), counts: {} };
 }
 
 export default function AdminTestBattlePage({ onHome }: { onHome: () => void }) {

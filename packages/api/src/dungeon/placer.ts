@@ -269,7 +269,7 @@ export function placeEntities(rooms: DungeonRoom[], manifest: DungeonManifest, c
     }
 
     // No manifest loot hints but this room's in the smallest-area third: fall back to one auto chest.
-    const lootHints = skipContent ? [] : hints?.loot?.length ? hints.loot : isLoot ? [{ name: 'Chest', hideDC: 10, contents: ['a few silver coins'] }] : [];
+    const lootHints = skipContent ? [] : hints?.loot?.length ? hints.loot : isLoot ? [{ name: 'Chest', hideDC: 10, contents: ['5 silver pieces (sp)'] }] : [];
     for (const lootHint of lootHints) {
       const cell = findFreeCell(room, cx + 1, cy, occupied, cells);
       if (cell) {

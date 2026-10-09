@@ -33,6 +33,8 @@ function pure() {
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'take', from: 'nowhere' }] }).act, false, 'an id not in the scene is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'roll', skill: 'Juggling', target: 'area' }] }).act, false, 'an unknown skill is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'other', commands: [] }).act, false);
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'grab', thing: 'wax-sealed jar' }] }).act, true, 'a loose thing needs no id');
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'grab', thing: ' ' }] }).act, false, 'but it needs a thing');
   const ask = fromClassifier(scene, { intent: 'ask', commands: [] });
   assert(!ask.act && ask.question && /no roll/.test(ask.note ?? ''), 'a question goes to the DM marked as a question');
   assert(/reading the missive board/.test(fromClassifier(scene, { intent: 'other', commands: [{ cmd: 'read', target: 'board:yard' }] }).note ?? ''), 'a board read on "other" still carries the note');
@@ -77,6 +79,10 @@ async function engine() {
   assert.deepStrictEqual(dungeon.entities[0]!.contents, [], 'the loot is empty after');
   assert.match(take.results[0]!, /into Fixture Vance's inventory/);
 
+  const grab = await runActions(SLUG, 'all', scene, [{ cmd: 'grab', thing: 'wax-sealed jar' }], stubAdapter, dungeon);
+  assert((await getCharacter(SLUG, 'fixture-vance'))?.inventory?.some(i => /jar/i.test(i.name)), 'a loose thing goes into inventory');
+  assert.match(grab.results[0]!, /put wax-sealed jar into Fixture Vance's inventory/);
+
   await runActions(SLUG, 'all', scene, [{ cmd: 'give', item: 'potion-of-healing', to: 'fixture-vega' }], stubAdapter, dungeon);
   const vega = await getCharacter(SLUG, 'fixture-vega');
   assert.strictEqual(vega?.inventory?.find(i => i.id === 'potion-of-healing')?.quantity, 1, 'the receiver gets one');
@@ -96,6 +102,6 @@ async function engine() {
 
 pure();
 engine()
-  .then(() => console.log('actions.integration selfcheck: OK — answers map to commands, one-speaker turns, repeats dropped, take/give/use/accept/check run on real storage.'))
+  .then(() => console.log('actions.integration selfcheck: OK — answers map to commands, one-speaker turns, repeats dropped, take/grab/give/use/accept/check run on real storage.'))
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(() => deleteCampaign(SLUG));

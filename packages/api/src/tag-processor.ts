@@ -95,11 +95,19 @@ const TEMPLATES: Record<string, string> = {
 const COIN_DENOMS: Record<string, CurrencyDenomination> = {
   platinum: 'platinum', gold: 'gold', electrum: 'electrum', silver: 'silver', bronze: 'bronze', copper: 'bronze',
 };
-const COIN_RE = /^(?:(\d+)|(an?|one)|a few|a couple(?: of)?|some|several|a handful of|a small pile of|a pouch of)?\s*(platinum|gold|electrum|silver|bronze|copper)\s+(?:coins?|pieces?)$/i;
+// Loot coins carry a marker from the dungeon generator ("17 gold pieces (gp)", manifest.ts) — that's what's read.
+const MARKED_COIN_RE = /^(\d+)\b[^()]*\((pp|gp|ep|sp|cp)\)\s*$/i;
+const MARKER_DENOMS: Record<string, CurrencyDenomination> = { pp: 'platinum', gp: 'gold', ep: 'electrum', sp: 'silver', cp: 'bronze' };
+// Dungeons generated before the marker: the coins may sit in something ("a pouch of 12 gold coins", "12 gold
+// pieces in a mouldering pouch") — that pouch is just how they're carried. Anything after the coins other than
+// that ("silver coin purse") stays an item.
+const COIN_RE = /^(?:a (?:small |large |heavy |fat )?(?:pile|pouch|purse|bag|sack|stack|handful|scattering) of\s+)?(?:(\d+)|(an?|one)|a few|a couple(?: of)?|some|several|a handful of|a small pile of)?\s*(platinum|gold|electrum|silver|bronze|copper)\s+(?:coins?|pieces?)(?:\s*(?:[,;(—-]|\b(?:in|inside|within|from)\b).*)?$/i;
 
 /** An item-tag name that is really coinage ("a few silver coins", "12 gold pieces") → the currency
  * it should have been, else null. Anything else — "a gold ring", "silver coin purse" — stays an item. */
 export function coinPickup(name: string): { denom: CurrencyDenomination; amount: number } | null {
+  const marked = name.trim().match(MARKED_COIN_RE);
+  if (marked) return parseInt(marked[1]!, 10) > 0 ? { denom: MARKER_DENOMS[marked[2]!.toLowerCase()]!, amount: parseInt(marked[1]!, 10) } : null;
   const m = name.trim().match(COIN_RE);
   if (!m) return null;
   const denom = COIN_DENOMS[m[3]!.toLowerCase()]!;

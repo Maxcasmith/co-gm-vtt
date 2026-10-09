@@ -7,6 +7,7 @@ import { Button } from './components/Button/Button.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
 import { useModelCatalog, type ModelCatalog } from './useModelCatalog.ts';
 import { previewVoice } from './narration.ts';
+import { genId } from './genId.ts';
 
 interface Props {
   /** Custom-voice previews send an unsaved host to the API, which only fetches it for the admin. */
@@ -214,7 +215,7 @@ function supportsEffort(catalog: ModelCatalog, provider: StoryProvider, model: s
 }
 
 function newWorkflow(type: WorkflowType): AiWorkflow {
-  const base = { id: crypto.randomUUID(), name: type === 'audio' ? 'New Voice' : 'New Workflow', enabled: true };
+  const base = { id: genId(), name: type === 'audio' ? 'New Voice' : 'New Workflow', enabled: true };
   return type === 'audio' ? { ...base, type, voices: [], features: [] } : { ...base, type, models: [], features: [] };
 }
 

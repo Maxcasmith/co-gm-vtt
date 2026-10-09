@@ -268,7 +268,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       const sid = playerSocketIds.get(char.id);
       // The client appends what inventory:add sends, so a merge resends the whole inventory instead.
       if (sid) {
-        if (merged) io.to(sid).emit('character:inventory:set', { characterId: char.id, inventory: next });
+        if (merged) io.to(sid).emit('character:inventory:set', { characterId: char.id, inventory: next, received: effect.items.map(i => i.name) });
         else io.to(sid).emit('character:inventory:add', effect.items);
       }
       await postInventoryNote(cid, char.name, `${char.name} takes ${effect.items.map(i => i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name).join(', ')}.`);

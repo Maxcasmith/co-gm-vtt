@@ -640,7 +640,7 @@ async function narrate(provider: StoryProviderAdapter, system: string, messages:
   throw new Error('the DM came back with nothing — say that again');
 }
 
-function isDmSender(senderName: string): boolean {
+export function isDmSender(senderName: string): boolean {
   return senderName === DM_SENDER || senderName.endsWith(' (Virtual DM)');
 }
 

@@ -49,7 +49,7 @@ export function dropRepeats(turn: TwoPassTurn, effects: TagEffect[], checkReques
   const did = new Set(turn.commands.map(c => c.cmd));
   const given = turn.commands.filter(c => c.cmd === 'give').map(c => (turn.scene.carries[c.item!] ?? '').replace(/ ×\d+$/, '').toLowerCase());
   const repeats = (e: TagEffect): boolean =>
-    (did.has('take') && (e.type === 'inventory_add' || e.type === 'currency_add') && is(e.player))
+    ((did.has('take') || did.has('grab')) && (e.type === 'inventory_add' || e.type === 'currency_add') && is(e.player))
     || (did.has('give') && ((e.type === 'item_remove' && is(e.holder)) || (e.type === 'inventory_add' && e.items.some(i => given.includes(i.name.toLowerCase())))))
     || (did.has('use') && ((e.type === 'item_used' && is(e.characterName)) || (e.type === 'spell_cast' && is(e.player))))
     || (did.has('travel') && (e.type === 'travel' || e.type === 'leave' || e.type === 'dungeon_gen'))
@@ -58,6 +58,20 @@ export function dropRepeats(turn: TwoPassTurn, effects: TagEffect[], checkReques
     effects: effects.filter(e => !repeats(e)),
     checkRequests: did.has('check') ? checkRequests.filter(r => !is(r.player)) : checkRequests,
   };
+}
+
+/** Things picked up, built into items as a pickup is. A coin line the parse missed comes back from the model as
+ * "Gold Pieces ×17" (Castle Black pit) — that goes to the purse too. */
+async function pickupEffects(player: string, names: string[], structurer: StoryProviderAdapter): Promise<TagEffect[]> {
+  if (!names.length) return [];
+  const effects: TagEffect[] = [];
+  const items = (await structureItems('PICKED_UP_ITEM', names, structurer)).filter(i => {
+    const coins = coinPickup(`${i.quantity ?? 1} ${i.name}`);
+    if (coins) effects.push({ type: 'currency_add', player, ...coins });
+    return !coins;
+  });
+  if (items.length) effects.push({ type: 'inventory_add', player, items });
+  return effects;
 }
 
 export interface ActionOutcome {
@@ -100,13 +114,17 @@ export async function runActions(
         if (coins) effects.push({ type: 'currency_add', player: speaker, ...coins });
         else itemNames.push(thing);
       }
-      const items = await structureItems('PICKED_UP_ITEM', itemNames, structurer);
-      if (items.length) effects.push({ type: 'inventory_add', player: speaker, items });
+      effects.push(...await pickupEffects(speaker, itemNames, structurer));
       await applyEffects(cid, effects, audience);
       loot.contents = [];
       await saveDungeon(cid, dungeon!);
       out.results.push(`moved what was in ${loot.name} (${contents.join('; ')}) into ${speaker}'s inventory`);
       say(`${speaker} takes what was in ${loot.name}.`);
+    } else if (c.cmd === 'grab') {
+      // Anything loose the player wants, worthless or not — people pick up everything (Castle Black pantry jar).
+      await applyEffects(cid, await pickupEffects(speaker, [c.thing!], structurer), audience);
+      out.results.push(`put ${c.thing} into ${speaker}'s inventory`);
+      say(`${speaker} takes ${c.thing}.`);
     } else if (c.cmd === 'give') {
       // The giver's own item object moves — it isn't rebuilt from its name.
       const item = me?.inventory?.find(i => i.id === c.item);

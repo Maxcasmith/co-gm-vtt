@@ -30,9 +30,16 @@ export function addRoomDetail(room: DungeonRoom, text: string): void {
   room.dressing = [...(room.dressing ?? []), text];
 }
 
-// The no-model room text: the stored description (first entry only) and the details, one per line.
-// Deliberately no roll-call of what's in the room — the map shows the furniture, and creatures
-// announce themselves when they join a fight. Null = nothing to say, so the caller stays silent.
+/** A creature on the party's side (a captive to rescue) or one that surrendered never starts a fight with them. */
+export const onPartySide = (entity: DungeonEntity) => !!entity.surrendered || entity.statBlock?.side?.trim().toLowerCase() === 'party';
+
+/** How a creature stands toward the party, for the narrators: room text only runs outside a fight, so a
+ * hostile one in the room is one whose aggro hasn't reached the party yet. */
+export const creatureStance = (entity: DungeonEntity) =>
+  entity.surrendered ? 'has surrendered' : onPartySide(entity) ? 'not hostile' : "hostile, but hasn't noticed the party yet";
+
+// The no-model room text: the stored description (first entry only) and the details, one per line —
+// the caller adds who's in the room the same way. Null = nothing to say, so the caller stays silent.
 export function fallbackRoomText(room: DungeonRoom, items: string[], firstEntry: boolean): string | null {
   const lines = [...(firstEntry && room.description ? [room.description] : []), ...items];
   return lines.length ? lines.join('\n') : null;

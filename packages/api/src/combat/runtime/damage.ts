@@ -6,6 +6,7 @@ import { generateCombatAftermath } from '../../session-processor/imagePrompts.ts
 import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
 import { addRoomDetail } from '../../dungeon/narrateEvents.ts';
 import { checkQuestChainTriggers } from '../../dungeon/questChain.ts';
+import { dungeonEvents } from '../../dungeon/events.ts';
 import { Participant, PLAYERS_TEAM_ID, type Encounter } from '../../domain/encounter.ts';
 import { checkMorale } from '../parley.ts';
 import { io, campaignRoom, positionsOf, dungeonOf, fightDungeon, unregisterDungeon, playerSocketIds, getStateEngine, fightOf, toFight, toFightOf, isRegisteredFight } from '../../state.ts';
@@ -418,6 +419,8 @@ export function claimVictory(cid: string, encounter: Encounter): void {
         await postChat(cid, { text: summary, senderName: 'System', timestamp: Date.now() }, fightPlayers, () => {});
         dispatchDMResponse(cid, fightPlayers, enemyPositions);
       }
+      // Room text walked into during the fight was held back (dungeon/runtime.ts) — it follows the aftermath.
+      dungeonEvents.emit('fight_over', { cid, players: fightPlayers });
     })();
   }, 7000);
 }
