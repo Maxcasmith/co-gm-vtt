@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree } from 'shared';
+import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -84,7 +84,8 @@ export interface CombatVictoryPayload extends CombatVictory {}
 export interface PlayerDamagePayload { characterId: string; characterName: string; damage: number; currentHp: number; maxHp: number; tempHp: number }
 export interface PlayerTempHpPayload { characterId: string; characterName: string; tempHp: number }
 export interface PlayerHealPayload { characterId: string; characterName: string; healAmount: number; currentHp: number; maxHp: number; sourceName: string }
-export interface DamageDealtPayload { targetId: string; targetName: string; damage: number; isCrit: boolean }
+export interface DamageDealtPayload { targetId: string; targetName: string; damage: number; isCrit: boolean; damageType?: string | undefined }
+export interface CombatSpellVfxPayload extends SpellVfxPayload {}
 export interface CombatConcentrationPayload { targetId: string; targetName: string; spellName: string | null }
 export interface CombatMarkPayload { casterId: string; targetId: string; targetName: string; spellName: string; active: boolean }
 export interface CombatInvisiblePayload { targetId: string; targetName: string; active: boolean }
@@ -285,6 +286,7 @@ export interface VTTEventMap {
   'vtt:combat:effect:aura:start': CombatEffectAuraStartPayload;
   'vtt:combat:effect:aura:end':   CombatEffectAuraEndPayload;
   'vtt:combat:effect:impact':     CombatEffectImpactPayload;
+  'vtt:combat:spell:vfx':        CombatSpellVfxPayload;
   'vtt:creature:update':        CreatureUpdatePayload;
   'vtt:combat:victory':         CombatVictoryPayload;
   'vtt:combat:player:damage':   PlayerDamagePayload;

@@ -87,7 +87,8 @@ export async function applyDamageToPlayer(
   cid: string,
   participant: Participant,
   damage: number,
-  opts?: { charId?: string; sourceId?: string; sourceName?: string; isCrit?: boolean },
+  /** `damageType` only drives the client's on-token element hit effect — never mitigation (beforeDamage already applied that). */
+  opts?: { charId?: string; sourceId?: string; sourceName?: string; isCrit?: boolean; damageType?: string | undefined },
 ): Promise<void> {
   const charId = opts?.charId ?? participant.id;
   const wasDown = participant.isDown();
@@ -122,7 +123,7 @@ export async function applyDamageToPlayer(
   });
   // One event drives the damage float/flash for every source — weapon hit, spell hit, spell-save
   // damage, recurring ticks — since they all funnel through this function to apply HP loss.
-  if (damage > 0) toFightOf(cid, charId).emit('combat:damage:dealt', { targetId: charId, targetName: participant.name, damage, isCrit: !!opts?.isCrit });
+  if (damage > 0) toFightOf(cid, charId).emit('combat:damage:dealt', { targetId: charId, targetName: participant.name, damage, isCrit: !!opts?.isCrit, damageType: opts?.damageType });
   if (damage > 0) bumpScore(cid, charId, 'damageReceived', damage);
   if (damage > 0) checkDamageEndings(cid, charId, opts?.sourceId);
   if (damage > 0 && opts?.sourceId) void endHostilityCharms(cid, opts.sourceId);
@@ -240,7 +241,7 @@ export function grantTempHpToPlayer(cid: string, participant: Participant, amoun
   });
 }
 
-export async function applyDamageToCreature(cid: string, targetId: string, damage: number, opts?: { sourceId?: string; isCrit?: boolean }): Promise<void> {
+export async function applyDamageToCreature(cid: string, targetId: string, damage: number, opts?: { sourceId?: string; isCrit?: boolean; damageType?: string | undefined }): Promise<void> {
   const encounter = fightOf(cid, targetId);
   if (!encounter) return;
 
@@ -260,7 +261,7 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
     maxHp: creature.hp,
     effects: creature.effects,
   });
-  if (damage > 0) toFight(encounter).emit('combat:damage:dealt', { targetId, targetName: creature.name, damage, isCrit: !!opts?.isCrit });
+  if (damage > 0) toFight(encounter).emit('combat:damage:dealt', { targetId, targetName: creature.name, damage, isCrit: !!opts?.isCrit, damageType: opts?.damageType });
   if (damage > 0) bumpScore(cid, opts?.sourceId, 'damageDealt', damage);
   if (damage > 0) checkDamageEndings(cid, targetId, opts?.sourceId);
   if (damage > 0 && opts?.sourceId) void endHostilityCharms(cid, opts.sourceId);

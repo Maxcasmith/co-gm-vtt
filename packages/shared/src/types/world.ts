@@ -121,6 +121,10 @@ export interface HouseRules {
   alertSwapTimeoutSecs: number;
   /** Which ability-score generation methods are offered during character creation. */
   attributeMethods: AttributeGenerationMethods;
+  /** Spell/damage visuals: "basic" = the built-in 2D canvas effects, "cinematic" = the WebGL element effects module (client/src/canvas/vfx/cinematic). */
+  vfx: "basic" | "cinematic";
+  /** Throws 3D dice over the map for every player / party-member roll. Independent of `vfx`. */
+  dice3d: boolean;
 }
 
 export const DEFAULT_HOUSE_RULES: HouseRules = {
@@ -133,6 +137,8 @@ export const DEFAULT_HOUSE_RULES: HouseRules = {
   alertSwapTimerEnabled: true,
   alertSwapTimeoutSecs: 30,
   attributeMethods: { diceRoll: true, pointBuy: true, standardArray: true },
+  vfx: "basic",
+  dice3d: false,
 };
 
 export interface Quest {

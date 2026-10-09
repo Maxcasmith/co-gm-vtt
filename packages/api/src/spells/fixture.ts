@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
-import type { AttackResult, Character, Dungeon, Spell } from 'shared';
+import type { AttackResult, Character, Dungeon, Spell, SpellVfxPayload } from 'shared';
 import { Longsword } from 'shared';
 import { LLM_STUB } from '@/providers/stub.ts';
 import { deleteCampaign, writeCharacter, updateCharacter, loadPartyAllies } from '@/storage.ts';
@@ -253,6 +253,10 @@ export const creatureHit = (f: ReturnType<typeof fight>, id: string, mode?: stri
 export const told: string[] = [];
 /** Why the server refused a cast or attack (`combat:attack:blocked`). */
 export const blocked: string[] = [];
+/** Every `combat:spell:vfx` Aria's socket saw — the cast visual, one per paid cast. */
+export const vfxCasts: SpellVfxPayload[] = [];
+/** The damage type on every `combat:damage:dealt` (drives the client's element hit flare). */
+export const dealtTypes: (string | undefined)[] = [];
 export const hasHookOf = (id: string, kind: string) => getStateEngine(SLUG).hasHookOwnedBy(id, kind);
 
 /** Starts this file's own server, campaign and socket. Each spell test file calls it once, with its own slug. */
@@ -298,4 +302,6 @@ function registerCollectors(): void {
   aria.on('combat:illusion:investigate:result', (r: (typeof studied)[number]) => studied.push(r));
   aria.on('chat:message', (m: { text?: string }) => { if (m.text) told.push(m.text); });
   aria.on('combat:attack:blocked', ({ reason }: { reason: string }) => blocked.push(reason));
+  aria.on('combat:spell:vfx', (e: SpellVfxPayload) => vfxCasts.push(e));
+  aria.on('combat:damage:dealt', ({ damageType }: { damageType?: string }) => dealtTypes.push(damageType));
 }

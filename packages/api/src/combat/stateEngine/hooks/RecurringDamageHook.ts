@@ -208,9 +208,9 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
       if (dmgCtx.amount > 0) {
         console.log(`[hook] ${participant.name} takes ${dmgCtx.amount} ${this.damageType ?? ''} damage from ${this.source}`.replace('  ', ' '));
         if (participant.isPlayer) {
-          await applyDamageToPlayer(cid, participant, dmgCtx.amount, { sourceId: this.casterId });
+          await applyDamageToPlayer(cid, participant, dmgCtx.amount, { sourceId: this.casterId, damageType: this.damageType });
         } else {
-          await applyDamageToCreature(cid, this.ownerId, dmgCtx.amount);
+          await applyDamageToCreature(cid, this.ownerId, dmgCtx.amount, { damageType: this.damageType });
         }
         await engine.trigger('afterDamage', dmgCtx);
       }

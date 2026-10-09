@@ -133,9 +133,9 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
       damage = Math.max(0, dmgCtx.amount);
       if (attacker.isPlayer) {
         const attackerChar = await getCharacter(cid, attacker.id);
-        if (attackerChar) await applyDamageToPlayer(cid, attacker, damage, { charId: attackerChar.id, sourceId: this.ownerId });
+        if (attackerChar) await applyDamageToPlayer(cid, attacker, damage, { charId: attackerChar.id, sourceId: this.ownerId, damageType: rolledDamage.damageType });
       } else {
-        await applyDamageToCreature(cid, attacker.id, damage);
+        await applyDamageToCreature(cid, attacker.id, damage, { damageType: rolledDamage.damageType });
       }
       await engine.trigger('afterDamage', dmgCtx);
     }

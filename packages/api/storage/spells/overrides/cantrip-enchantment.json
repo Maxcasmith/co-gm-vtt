@@ -30,6 +30,7 @@
     "cooldownGameSecs": 86400
   },
   "Mind Sliver": {
+    "vfx": { "shape": "strike" },
     "resolution": "save",
     "save": {
       "ability": "int",
@@ -74,6 +75,7 @@
     ]
   },
   "Vicious Mockery": {
+    "vfx": { "shape": "strike" },
     "resolution": "save",
     "save": {
       "ability": "wis",

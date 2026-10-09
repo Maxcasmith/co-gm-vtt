@@ -390,11 +390,11 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     damage = Math.max(0, dmgCtx.amount);
     resistances = dmgCtx.resistances;
     if (target.isPlayer && targetChar) {
-      await applyDamageToPlayer(cid, target, damage, { charId: targetChar.id, sourceId: reactor.id, isCrit });
+      await applyDamageToPlayer(cid, target, damage, { charId: targetChar.id, sourceId: reactor.id, isCrit, damageType });
       remainingHp = target.currentHp;
       targetDead = target.currentHp <= 0;
     } else {
-      await applyDamageToCreature(cid, target.id, damage, { sourceId: reactor.id, isCrit });
+      await applyDamageToCreature(cid, target.id, damage, { sourceId: reactor.id, isCrit, damageType });
       remainingHp = encounter.findCreature(target.id)?.currentHp;
       targetDead = encounter.findCreature(target.id)?.isDead() ?? false;
     }
@@ -443,8 +443,8 @@ export async function applyElevationChange(cid: string, targetId: string, elevat
   });
   const damage = Math.max(0, dmgCtx.amount);
   if (damage > 0) {
-    if (participant.isPlayer) await applyDamageToPlayer(cid, participant, damage, { sourceId: targetId, sourceName: 'Falling' });
-    else await applyDamageToCreature(cid, targetId, damage);
+    if (participant.isPlayer) await applyDamageToPlayer(cid, participant, damage, { sourceId: targetId, sourceName: 'Falling', damageType: 'Bludgeoning' });
+    else await applyDamageToCreature(cid, targetId, damage, { damageType: 'Bludgeoning' });
   }
   await engine.trigger('afterDamage', dmgCtx);
   console.log(`[elevation] ${participant.name} falls ${fellFt}ft — ${damage} damage`);

@@ -4,7 +4,7 @@ import type { Quest } from "./world.ts";
 import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
 import type { TownState } from "../townMap.ts";
 import type { Weapon, Item } from "./items.ts";
-import type { Spell } from "./spells.ts";
+import type { Spell, VfxElement, VfxShape } from "./spells.ts";
 import type { Condition, ActiveCondition } from "./conditions.ts";
 import type { UnarmedMode } from "./grapple.ts";
 import type { Manoeuvre } from "./tactics.ts";
@@ -255,7 +255,11 @@ export interface ServerToClientEvents {
     targetName: string;
     damage: number;
     isCrit: boolean;
+    /** Drives the on-token element hit effect (Fire → a flare). Absent when the source has no type. */
+    damageType?: string | undefined;
   }) => void;
+  /** A spell with `combat.vfx` was cast (its cost paid) — the cast's visual. Once per cast, before its results; positions are grid cells, origin/aim only when the cast was aimed (areas). */
+  "combat:spell:vfx": (data: SpellVfxPayload) => void;
   /** The acting player's remaining action economy, pushed on refill and after every spend. */
   "combat:player:resources": (data: {
     characterId: string;
@@ -592,4 +596,18 @@ export interface ClientToServerEvents {
   "map:search": (payload?: { forceEvent?: boolean }) => void;
   /** Ask for a visible place's (or region's) panel; answered with map:location. */
   "map:location:get": (payload: { slug: string }) => void;
+}
+
+export interface SpellVfxPayload {
+  casterId: string; casterName: string;
+  shape: VfxShape; element: VfxElement;
+  targetIds: string[];
+  /** The area's centre for an origin:"point" area; for self areas the caster's token is the origin. */
+  originGx?: number | undefined; originGy?: number | undefined;
+  /** Where a cone/line points. */
+  aimGx?: number | undefined; aimGy?: number | undefined;
+  /** origin:"self" — the area starts at the caster (cones, emanations). */
+  fromSelf: boolean;
+  /** The area's size in feet (cone/line length, sphere radius, emanation reach) — absent for a single-target spell. */
+  areaFt?: number | undefined;
 }

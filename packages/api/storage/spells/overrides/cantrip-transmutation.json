@@ -122,6 +122,7 @@
     "narrative": true
   },
   "Primal Savagery": {
+    "vfx": { "shape": "strike" },
     "resolution": "attack",
     "attackType": "melee",
     "onHit": [

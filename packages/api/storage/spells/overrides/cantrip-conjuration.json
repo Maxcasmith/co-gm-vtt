@@ -44,6 +44,7 @@
     }
   },
   "Infestation": {
+    "vfx": { "shape": "strike" },
     "resolution": "save",
     "save": {
       "ability": "con",
@@ -131,6 +132,7 @@
     }
   },
   "Sword Burst": {
+    "vfx": { "shape": "explosion" },
     "resolution": "save",
     "save": {
       "ability": "dex",

@@ -1521,3 +1521,28 @@ So a rule is only as strong as the path it lives on. A modified client, or a pla
 **Progress log:**
 - 2026-10-02 — entry created.
 - 2026-10-02 — area spells added (friendly fire included), then placed by searching for the placement that catches the most enemies. Smites, reactions, traps and illusions remain.
+
+---
+
+### Cinematic VFX and 3D dice
+
+**What we accepted:**
+- **Damage dice faces are invented.** The server sends damage as a total (`damageRoll`, plus `critRolls` per crit pass), so the client splits it over the formula's dice (`splitSum`). The dice always add up to the logged number, but each face isn't the server's.
+- **Some rolls throw no dice:** heals (no formula on the event), the damage of save spells (`SpellSaveOutcome` has no formula), initiative, and enemy rolls (on purpose).
+- **No percentile roll exists in the game yet.** The d100 (tens die + d10) is built and tested but nothing rolls it.
+- **Some casts have no effect:** stat-block enemies (their actions carry no `vfx`) and spells without an override `vfx`. Only the cantrips and Burning Hands are mapped.
+- **Effects are placed once, at cast time.** A token that moves while its effect plays leaves the effect behind; every effect is under a second, so this barely shows.
+- **The look was tuned in a headless browser only** (SwiftShader screenshots), not on real GPUs or at real zoom levels.
+
+**Why deferred:**
+- Real per-die faces mean a face-tracking roll function through all 28 `rollDice` callers. That was Max's call (option A, 2026-10-08).
+- The other gaps are coverage, not correctness: everything missing falls back to today's 2D visuals.
+
+**Trigger to revisit:**
+- A player notices the faces don't match the per-die breakdown.
+- Someone wants heal, save-damage or initiative dice.
+- Level-2+ spells get `vfx`.
+- An effect looks wrong on real hardware, or frame rate drops when several effects play at once.
+
+**Progress log:**
+- 2026-10-08 — entry created with the VFX build (three.js + three.quarks + cannon-es, loaded only when the setting is on).

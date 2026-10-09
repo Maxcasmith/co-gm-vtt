@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { on } from '../events.ts';
-import { FLOAT_DUR, FLASH_DUR, IMPACT_DUR, SWING_DUR } from './constants.ts';
+import { vfxElementOf } from 'shared';
+import { CELL, FLOAT_DUR, FLASH_DUR, IMPACT_DUR, SWING_DUR } from './constants.ts';
 import type { FloatEffect, FlashEffect, TokenSpecialEffect, SwingEffect } from './types.ts';
+import type { DiceProvider, VfxPoint, VfxProvider } from './vfx/types.ts';
+import { d20Throws, damageThrows } from './vfx/dice/throws.ts';
 
 /**
  * Every transient combat visual (damage/heal/miss/save floats, hit flashes, aura/impact badges,
@@ -12,6 +15,11 @@ import type { FloatEffect, FlashEffect, TokenSpecialEffect, SwingEffect } from '
  */
 export function useCombatEffects(
   tokenPositionsRef: RefObject<Record<string, { gx: number; gy: number }> | undefined>,
+  /** Element effects / 3D dice (useVfx) — no-ops unless their game setting is on. */
+  vfxRef: RefObject<VfxProvider>,
+  diceRef: RefObject<DiceProvider>,
+  /** Whether a combatant (token id or name) is on the enemy side — their rolls throw no 3D dice. */
+  isEnemyRef: RefObject<(idOrName: string) => boolean>,
 ) {
   const floatEffectsRef = useRef<FloatEffect[]>([]);
   const flashEffectsRef = useRef<FlashEffect[]>([]);
@@ -60,6 +68,12 @@ export function useCombatEffects(
     const pos       = posById ?? posByName;
     if (!pos) return null;
     return { pos, tokenKey: posById ? id : name };
+  }
+
+  /** A token's centre in map pixels (zoom 1) — what the VFX providers take. */
+  function tokenCenter(id: string, name: string): VfxPoint | null {
+    const resolved = resolveTokenPos(id, name);
+    return resolved ? { x: (resolved.pos.gx + 0.5) * CELL, y: (resolved.pos.gy + 0.5) * CELL } : null;
   }
 
   // The one place damage gets drawn — flash + floating number. Every damage source (weapon hit,
@@ -117,10 +131,30 @@ export function useCombatEffects(
   // ticks) draws the same way without each attack-result handler needing its own float call.
   useEffect(() => on('vtt:combat:damage:dealt', result => {
     pushDamageFloat(result.targetId, result.targetName, result.damage, result.isCrit);
+    const element = vfxElementOf(result.damageType);
+    const at = element && tokenCenter(result.targetId, result.targetName);
+    if (element && at) vfxRef.current.hit(element, at);
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A spell's cast visual (its combat.vfx). Payload origins/aims are continuous grid coords (a token's centre is
+  // gx + 0.5), token positions are cells. A cone/line starts at the apex the caster aimed from, a placed explosion at
+  // its centre; a Self emanation, a missile or a strike starts at the caster's token.
+  useEffect(() => on('vtt:combat:spell:vfx', e => {
+    const caster = tokenCenter(e.casterId, e.casterName);
+    const to = e.targetIds.flatMap(id => tokenCenter(id, id) ?? []);
+    const origin = e.originGx !== undefined && e.originGy !== undefined ? { x: e.originGx * CELL, y: e.originGy * CELL } : null;
+    const fromOrigin = e.shape === 'cone' || e.shape === 'line' || (e.shape === 'explosion' && !e.fromSelf);
+    const from = fromOrigin ? origin ?? caster : caster ?? origin;
+    if (!from) return;
+    const aim = e.aimGx !== undefined && e.aimGy !== undefined ? { x: e.aimGx * CELL, y: e.aimGy * CELL } : to[0];
+    vfxRef.current.cast({ shape: e.shape, element: e.element, from, to, aim, sizePx: e.areaFt !== undefined ? (e.areaFt / 5) * CELL : undefined });
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => on('vtt:combat:attack:result', result => {
     if (!result.hit) pushMissFloat(result.targetId, result.targetName);
+    if (!isEnemyRef.current(result.attackerId ?? result.attackerName)) {
+      diceRef.current.roll([...d20Throws(result.breakdown), ...(result.hit ? damageThrows(result.damageFormula, result.damageRoll, result.critRolls) : [])]);
+    }
     // Swing effect plays on the swing itself, hit or miss — anyone's: a player, an ally or an enemy.
     // Creatures' tokens are keyed by id (attackerId); a player's by name.
     const from = resolveTokenPos(result.attackerId ?? result.attackerName, result.attackerName);
@@ -135,13 +169,26 @@ export function useCombatEffects(
 
   useEffect(() => on('vtt:combat:spell:attack:result', result => {
     if (!result.hit) pushMissFloat(result.targetId, result.targetName);
+    if (!isEnemyRef.current(result.attackerName)) {
+      diceRef.current.roll([...d20Throws(result.breakdown), ...(result.hit ? damageThrows(result.damageFormula, result.damageRoll, result.critRolls) : [])]);
+    }
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => on('vtt:combat:spell:save:result', result => {
     for (const outcome of result.outcomes) {
       if (outcome.damage == null) pushSaveOutcomeFloat(outcome.targetId, outcome.targetName, outcome.saved);
     }
+    // The party's saves against it, thrown together.
+    diceRef.current.roll(result.outcomes.filter(o => !isEnemyRef.current(o.targetId)).flatMap(o => d20Throws(o.breakdown)));
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The rest of the d20s: checks and saves outside a fight, card-less combat rolls (concentration, escapes,
+  // hazard saves), death saves.
+  useEffect(() => on('vtt:roll:result', r => diceRef.current.roll(d20Throws(r.breakdown))), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => on('vtt:combat:log', e => {
+    if (e.kind === 'roll' && !isEnemyRef.current(e.actorName)) diceRef.current.roll(d20Throws(e.breakdown));
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => on('vtt:combat:death:save', e => diceRef.current.roll([{ sides: 20, value: e.roll }])), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => on('vtt:combat:effect:aura:start', data => {
     const resolved = resolveTokenPos(data.casterId, data.casterName);

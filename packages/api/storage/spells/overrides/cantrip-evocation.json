@@ -1,5 +1,6 @@
 {
   "Acid Splash": {
+    "vfx": { "shape": "explosion" },
     "resolution": "save",
     "save": {
       "ability": "dex",
@@ -73,6 +74,7 @@
     ]
   },
   "Eldritch Blast": {
+    "vfx": { "shape": "missile" },
     "resolution": "attack",
     "targetsObjects": true,
     "attackType": "ranged",
@@ -92,6 +94,7 @@
     ]
   },
   "Fire Bolt": {
+    "vfx": { "shape": "missile" },
     "resolution": "attack",
     "targetsObjects": true,
     "ignitesFlammable": true,
@@ -122,6 +125,7 @@
     ]
   },
   "Frostbite": {
+    "vfx": { "shape": "strike" },
     "resolution": "save",
     "save": {
       "ability": "con",
@@ -213,6 +217,7 @@
     ]
   },
   "Lightning Lure": {
+    "vfx": { "shape": "strike" },
     "resolution": "save",
     "rangeFtOverride": 15,
     "save": {
@@ -241,6 +246,7 @@
     ]
   },
   "Ray of Frost": {
+    "vfx": { "shape": "missile" },
     "resolution": "attack",
     "attackType": "ranged",
     "onHit": [
@@ -276,6 +282,7 @@
     ]
   },
   "Sacred Flame": {
+    "vfx": { "shape": "strike" },
     "resolution": "save",
     "ignoresCover": true,
     "save": {
@@ -308,6 +315,7 @@
     ]
   },
   "Shocking Grasp": {
+    "vfx": { "shape": "strike" },
     "resolution": "attack",
     "attackType": "melee",
     "onHit": [
@@ -343,6 +351,7 @@
     ]
   },
   "Sorcerous Burst": {
+    "vfx": { "shape": "missile" },
     "resolution": "attack",
     "targetsObjects": true,
     "attackType": "ranged",
@@ -374,6 +383,7 @@
     ]
   },
   "Starry Wisp": {
+    "vfx": { "shape": "missile" },
     "resolution": "attack",
     "targetsObjects": true,
     "attackType": "ranged",
@@ -416,6 +426,7 @@
     ]
   },
   "Thunderclap": {
+    "vfx": { "shape": "explosion" },
     "resolution": "save",
     "save": {
       "ability": "con",
@@ -452,6 +463,7 @@
     ]
   },
   "Word of Radiance": {
+    "vfx": { "shape": "explosion" },
     "resolution": "save",
     "excludesAllies": true,
     "save": {

@@ -51,8 +51,8 @@ export async function triggerHazards(cid: string, participant: Participant, cell
       amount: rollDice(hazard.dice), damageType: hazard.damageType, sourceName: hazard.spellName,
     });
     if (dmg.amount > 0) {
-      if (participant.isPlayer) await applyDamageToPlayer(cid, participant, dmg.amount, { sourceId: hazard.casterId });
-      else await applyDamageToCreature(cid, participant.id, dmg.amount, { sourceId: hazard.casterId });
+      if (participant.isPlayer) await applyDamageToPlayer(cid, participant, dmg.amount, { sourceId: hazard.casterId, damageType: hazard.damageType });
+      else await applyDamageToCreature(cid, participant.id, dmg.amount, { sourceId: hazard.casterId, damageType: hazard.damageType });
       await engine.trigger('afterDamage', dmg);
     }
   }

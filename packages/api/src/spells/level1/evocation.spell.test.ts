@@ -6,7 +6,7 @@ import { Round } from '@/domain/encounter.ts';
 import { RetaliationOfferHook } from '@/combat/stateEngine/hooks/RetaliationOfferHook.ts';
 import { resolveCreatureAttack } from '@/combat/runtime/ai.ts';
 import { getCharacter } from '@/storage.ts';
-import { SLUG, aria, attackAt, startRound, bootFixture, cast, check, dungeon, fight, hpOf, idOf, plainSwing, prop, resetSlots, rolls, setLevel, shutdownFixture, sleep, slotsUsed, smiteSwing, spent, swings, swingsSpell, sword, turnOf, withDice } from '@/spells/fixture.ts';
+import { SLUG, aria, attackAt, startRound, bootFixture, cast, check, dungeon, fight, hpOf, idOf, plainSwing, prop, resetSlots, rolls, setLevel, shutdownFixture, sleep, slotsUsed, smiteSwing, spent, swings, swingsSpell, sword, turnOf, withDice, vfxCasts, dealtTypes } from '@/spells/fixture.ts';
 
 describe('Level 1 evocation', () => {
   beforeAll(async () => {
@@ -23,6 +23,10 @@ describe('Level 1 evocation', () => {
     assert.strictEqual(hpOf(f, 'z1'), 100 - 3, 'level 1: 3d6, every die 1');
     assert.strictEqual(dungeon.entities.find(e => e.id === 'crateIn')!.burning, true, 'the crate in the cone burns');
     assert.ok(!dungeon.entities.find(e => e.id === 'crateOut')!.burning, 'the one outside the cone does not');
+    const fx = vfxCasts.at(-1);
+    assert.deepStrictEqual(fx && { shape: fx.shape, element: fx.element, areaFt: fx.areaFt, originGx: fx.originGx, aimGx: fx.aimGx, aimGy: fx.aimGy },
+      { shape: 'cone', element: 'fire', areaFt: 15, originGx: 2.5, aimGx: 6.5, aimGy: 5.5 }, 'the cast plays a fire cone from its apex along the aim');
+    assert.strictEqual(dealtTypes.at(-1), 'Fire', 'the damage broadcast carries its type (the hit flare)');
     f.aria.refillResources();
     await withDice(0, () => cast('Burning Hands', ['z1'], { ...aim, slotLevel: 3 }));
     assert.strictEqual(hpOf(f, 'z1'), 100 - 3 - 5, 'a level 3 slot: 5d6');

@@ -1,5 +1,5 @@
 import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition, SpellCombatMeta, Dungeon } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, castsOnSelf, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, castsOnSelf, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, spellVfxElement } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -161,8 +161,8 @@ async function resolveSplashAoE(
         damageType: rolledDamage.damageType, sourceName: spellName,
       });
       damage = Math.max(0, dmgCtx.amount);
-      if (participant.isPlayer) await applyDamageToPlayer(cid, participant, damage, { sourceId: casterId });
-      else await applyDamageToCreature(cid, targetId, damage);
+      if (participant.isPlayer) await applyDamageToPlayer(cid, participant, damage, { sourceId: casterId, damageType: rolledDamage.damageType });
+      else await applyDamageToCreature(cid, targetId, damage, { damageType: rolledDamage.damageType });
       await engine.trigger('afterDamage', dmgCtx);
     }
 
@@ -177,6 +177,20 @@ async function resolveSplashAoE(
   if (outcomes.length) {
     toFight(encounter).emit('combat:spell:save:result', { casterName, spellName, dc, saveAbility, slotLevel, outcomes });
   }
+}
+
+/** A paid cast's visual (combat.vfx) — one broadcast per cast, from both the spell-attack and the cast path. No-op for a spell with no vfx or no element. */
+function emitSpellVfx(encounter: Encounter, p: {
+  casterId: string; casterName: string; spell: Spell; targetIds: string[]; chosenDamageType?: string | undefined;
+  originGx?: number | undefined; originGy?: number | undefined; aimGx?: number | undefined; aimGy?: number | undefined;
+}): void {
+  const vfx = p.spell.combat?.vfx;
+  const element = spellVfxElement(p.spell.combat, p.chosenDamageType);
+  if (!vfx || !element) return;
+  toFight(encounter).emit('combat:spell:vfx', {
+    casterId: p.casterId, casterName: p.casterName, shape: vfx.shape, element, targetIds: p.targetIds,
+    originGx: p.originGx, originGy: p.originGy, aimGx: p.aimGx, aimGy: p.aimGy, fromSelf: p.spell.combat?.area?.origin === 'self', areaFt: p.spell.combat?.area?.size,
+  });
 }
 
 /** When a spell that lasts a fixed time runs out on the world clock — undefined for one that doesn't (Instantaneous, Until dispelled). */
@@ -1066,8 +1080,8 @@ export async function resolvePlayerAttack(
                     amount: splashRolled.total, damageType: splashRolled.damageType, sourceName: pending.spellName,
                   });
                   const splashDamage = Math.max(0, splashCtx.amount);
-                  if (splashParticipant.isPlayer) await applyDamageToPlayer(cid, splashParticipant, splashDamage, { sourceId: attackerId });
-                  else await applyDamageToCreature(cid, splashParticipant.id, splashDamage);
+                  if (splashParticipant.isPlayer) await applyDamageToPlayer(cid, splashParticipant, splashDamage, { sourceId: attackerId, damageType: splashRolled.damageType });
+                  else await applyDamageToCreature(cid, splashParticipant.id, splashDamage, { damageType: splashRolled.damageType });
                   await engine.trigger('afterDamage', splashCtx);
                   const splashMsg = {
                     text: `${pending.spellName}'s flame leaps to ${splashParticipant.name} for ${splashDamage} ${splashRolled.damageType ?? ''} damage.`,
@@ -1166,7 +1180,7 @@ export async function resolvePlayerAttack(
             ? { spellName: `${bonus.spellName} + ${hookNames}`, damageType: bonus.damageType, total: bonus.total + hookTotal }
             : { spellName: hookNames, damageType: dmgCtx.bonusSources[0]?.damageType, total: hookTotal };
         }
-        await applyDamageToCreature(cid, targetId, damage, { sourceId: attackerId, isCrit });
+        await applyDamageToCreature(cid, targetId, damage, { sourceId: attackerId, isCrit, damageType: dmgCtx.damageType });
         await engine.trigger('afterDamage', dmgCtx);
 
         // Tavern Brawler: once per turn, push the target 5 feet on an Unarmed Strike hit.
@@ -1306,6 +1320,8 @@ export async function resolvePlayerSpellAttack(
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
         return;
       }
+
+      emitSpellVfx(encounter, { casterId, casterName, spell, targetIds, chosenDamageType });
 
       // Casting and attacking end a Sanctuary on you; an attack roll also ends Friends.
       await breakSanctuaryOn(cid, casterId);
@@ -1459,7 +1475,7 @@ export async function resolvePlayerSpellAttack(
             const hookNames = dmgCtx.bonusSources.map(s => s.sourceName).join(' + ');
             bonus = { spellName: hookNames, damageType: dmgCtx.bonusSources[0]?.damageType, total: hookTotal };
           }
-          await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, isCrit });
+          await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, isCrit, damageType: rolledDamage.damageType });
           await engine.trigger('afterDamage', dmgCtx);
 
           if (chainable && chainJumps < chainCap && 'matchedDie' in rolledDamage && rolledDamage.matchedDie) {
@@ -1838,6 +1854,7 @@ export async function resolvePlayerSpellCast(
         return;
       }
 
+      emitSpellVfx(encounter, { casterId, casterName, spell, targetIds, chosenDamageType, originGx, originGy, aimGx, aimGy });
       await breakSanctuaryOn(cid, casterId);
 
       const combat = spell.combat;
@@ -2048,9 +2065,9 @@ export async function resolvePlayerSpellCast(
             });
             const damage = Math.max(0, dmgCtx.amount);
             if (participant.isPlayer) {
-              await applyDamageToPlayer(cid, participant, damage, { sourceId: casterId });
+              await applyDamageToPlayer(cid, participant, damage, { sourceId: casterId, damageType: rolledDamage.damageType });
             } else if (participant.creature) {
-              await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId });
+              await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, damageType: rolledDamage.damageType });
             }
             await engine.trigger('afterDamage', dmgCtx);
             const visual = impactVisualFor(spell.combat, rolledDamage.damageType);
@@ -2270,9 +2287,9 @@ export async function resolvePlayerSpellCast(
           // triggers the victory check, and fires onDown/onKill — the player branch used to
           // inline its own HP write and skipped all three.
           if (participant.isPlayer && targetChar) {
-            await applyDamageToPlayer(cid, participant, damage, { charId: targetChar.id, sourceId: casterId });
+            await applyDamageToPlayer(cid, participant, damage, { charId: targetChar.id, sourceId: casterId, damageType: rolledDamage.damageType });
           } else if (participant.creature) {
-            await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId });
+            await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, damageType: rolledDamage.damageType });
           }
           await engine.trigger('afterDamage', dmgCtx);
         }

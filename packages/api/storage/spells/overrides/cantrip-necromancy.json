@@ -1,5 +1,6 @@
 {
   "Chill Touch": {
+    "vfx": { "shape": "strike" },
     "resolution": "attack",
     "attackType": "melee",
     "onHit": [
@@ -29,6 +30,7 @@
     "hooks": [{ "type": "healingBlock", "duration": { "until": "rounds", "rounds": 2 } }]
   },
   "Poison Spray": {
+    "vfx": { "shape": "missile" },
     "resolution": "attack",
     "attackType": "ranged",
     "onHit": [
@@ -57,6 +59,7 @@
     ]
   },
   "Sapping Sting": {
+    "vfx": { "shape": "strike" },
     "resolution": "save",
     "save": {
       "ability": "con",
@@ -88,6 +91,7 @@
     "stabilizesTarget": true
   },
   "Toll the Dead": {
+    "vfx": { "shape": "strike" },
     "resolution": "save",
     "todo": "Only reachable in a fight: whether the target is missing Hit Points is read off its live participant, which doesn't exist outside an encounter.",
     "save": {

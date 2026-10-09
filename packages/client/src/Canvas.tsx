@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Player, EnemyStatBlock, Dungeon, Character, TurnOrderEntry } from 'shared';
+import type { Player, EnemyStatBlock, Dungeon, Character, TurnOrderEntry, HouseRules } from 'shared';
 import type { CoverDegree } from 'shared';
 import { COVER_BONUS, coverOnMap, isTargetableObject, spellRangeFeet, spellTargetCount, closedDoorCells } from 'shared';
 import { dispatch, on } from './events.ts';
@@ -10,6 +10,7 @@ import { inArea, resolveAoeOrigin, nearestRingCell } from './canvas/aoe.ts';
 import { attackBonusFor, hitChancePercent } from './canvas/combatMath.ts';
 import { useVision } from './canvas/useVision.ts';
 import { useCombatEffects } from './canvas/useCombatEffects.ts';
+import { useVfx } from './canvas/vfx/useVfx.ts';
 import { useCanvasPointerControls } from './canvas/useCanvasPointerControls.ts';
 import { drawScene, type DrawSceneParams } from './canvas/drawScene.ts';
 import { useSceneReady } from './canvas/useSceneReady.ts';
@@ -42,9 +43,12 @@ interface Props {
   dungeon?: Dungeon;
   speed?: number;
   sessionActive?: boolean;
+  /** House-rule visuals: which element-effects module plays casts/hits, and whether rolls throw 3D dice. */
+  vfx?: HouseRules['vfx'];
+  dice3d?: boolean;
 }
 
-export default function Canvas({ player, characterId, character, connected, showBattleMap, encounter, companions = [], elevations = {}, tokenUrls, tokenPositions, movementRemaining = 0, moveCostMultiplier = 1, deadCreatureIds, downPlayerNames, deadPlayerNames, dungeon, speed = 30, sessionActive = true }: Props) {
+export default function Canvas({ player, characterId, character, connected, showBattleMap, encounter, companions = [], elevations = {}, tokenUrls, tokenPositions, movementRemaining = 0, moveCostMultiplier = 1, deadCreatureIds, downPlayerNames, deadPlayerNames, dungeon, speed = 30, sessionActive = true, vfx = 'basic', dice3d = false }: Props) {
   const ref            = useRef<HTMLCanvasElement>(null);
   const tokenImgCache  = useRef<Record<string, HTMLImageElement>>({});
   // Keyed by portraitSrc URL (not enemy id/name) — multiple entities of the same creature share
@@ -95,9 +99,19 @@ export default function Canvas({ player, characterId, character, connected, show
   // starts (movementRemaining doesn't change mid-drag), not re-walked by drawScene every redraw.
   const combatReachableRef = useRef<Set<string> | null>(null);
 
+  // Enemy rolls throw no 3D dice — `encounter` is the enemy side (party companions come in separately).
+  const isEnemyRef = useRef<(idOrName: string) => boolean>(() => false);
+  isEnemyRef.current = key => !!encounter?.some(e => e.id === key || e.name === key);
+
+  // The WebGL overlay pins effects to the map: the canvas's own page offset + its pan, at its zoom.
+  const { vfxRef, diceRef } = useVfx(vfx, dice3d, () => {
+    const rect = ref.current?.getBoundingClientRect();
+    return { panX: (rect?.left ?? 0) + dungeonPanRef.current.x, panY: (rect?.top ?? 0) + dungeonPanRef.current.y, zoom: dungeonZoomRef.current };
+  });
+
   const {
     floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, concentrating, marks, raging, invisible, animTick,
-  } = useCombatEffects(tokenPositionsRef);
+  } = useCombatEffects(tokenPositionsRef, vfxRef, diceRef, isEnemyRef);
 
   // Targeting state — ref for window handlers, state for draw trigger
   const targetingRef = useRef<TargetingStartPayload | null>(null);

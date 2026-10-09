@@ -286,6 +286,7 @@ export async function resolveCreatureAttack(
           charId: targetCharForAttack.id,
           sourceId: actor.id,
           isCrit,
+          damageType,
         });
         remainingHp = playerParticipant.currentHp;
         targetDead = playerParticipant.currentHp <= 0;
@@ -293,7 +294,7 @@ export async function resolveCreatureAttack(
       }
     } else {
       // Ally or other non-player target — use creature damage path
-      await applyDamageToCreature(cid, targetParticipant.id, damage, { sourceId: actor.id, isCrit });
+      await applyDamageToCreature(cid, targetParticipant.id, damage, { sourceId: actor.id, isCrit, damageType });
       remainingHp = encounter.findCreature(targetParticipant.id)?.currentHp;
       targetDead = encounter.findCreature(targetParticipant.id)?.isDead() ?? false;
     }

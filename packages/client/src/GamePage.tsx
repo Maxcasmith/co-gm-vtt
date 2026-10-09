@@ -491,6 +491,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     socket.on('combat:effect:aura:end', data => dispatch('vtt:combat:effect:aura:end', data));
     socket.on('combat:effect:impact', data => dispatch('vtt:combat:effect:impact', data));
     socket.on('combat:damage:dealt', data => dispatch('vtt:combat:damage:dealt', data));
+    socket.on('combat:spell:vfx', data => dispatch('vtt:combat:spell:vfx', data));
     socket.on('combat:concentration', data => dispatch('vtt:combat:concentration', data));
     socket.on('combat:mark', data => dispatch('vtt:combat:mark', data));
     socket.on('combat:raging', data => dispatch('vtt:combat:raging', data));
@@ -1049,6 +1050,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         dungeon={dungeon ?? undefined}
         speed={speedFt(character)}
         sessionActive={sessionActive}
+        vfx={houseRules.vfx}
+        dice3d={houseRules.dice3d}
       />
       {currentRoomName && <div className="room-name-banner">{currentRoomName}</div>}
       <CombatLogWidget open={combatLogWidgetOpen} showText={combatLogText} />

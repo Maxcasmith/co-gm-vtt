@@ -35,8 +35,8 @@ async function dealDamage(cid: string, sourceId: string, sourceName: string, tar
     sourceId, targetId: target.id, targetName: target.name, amount, damageType, sourceName,
   });
   const damage = Math.max(0, dmgCtx.amount);
-  if (target.isPlayer) await applyDamageToPlayer(cid, target, damage, { sourceId });
-  else await applyDamageToCreature(cid, target.id, damage, { sourceId });
+  if (target.isPlayer) await applyDamageToPlayer(cid, target, damage, { sourceId, damageType });
+  else await applyDamageToCreature(cid, target.id, damage, { sourceId, damageType });
   await engine.trigger('afterDamage', dmgCtx);
 }
 

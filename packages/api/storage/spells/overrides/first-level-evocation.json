@@ -1,5 +1,6 @@
 {
   "Burning Hands": {
+    "vfx": { "shape": "cone" },
     "resolution": "save",
     "save": {
       "ability": "dex",

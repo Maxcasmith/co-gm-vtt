@@ -165,6 +165,45 @@ export default function GameSettingsPage({ campaignId }: Props) {
             </div>
           </section>
           <section className="settings-section">
+            <h3 className="settings-section-title">Visuals</h3>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
+                <span className="settings-toggle-label">Visual Effects</span>
+                <span className="settings-toggle-desc">
+                  {rules.vfx === 'cinematic'
+                    ? 'Animated element effects — fire, ice, lightning and the rest — for spells and hits.'
+                    : 'Simple 2D effects for attacks and hits.'}
+                </span>
+              </div>
+              <select
+                className="settings-select"
+                value={rules.vfx}
+                onChange={e => setRules(r => ({ ...r, vfx: e.target.value as HouseRules['vfx'] }))}
+              >
+                <option value="basic">Basic</option>
+                <option value="cinematic">Cinematic</option>
+              </select>
+            </div>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
+                <span className="settings-toggle-label">3D Dice</span>
+                <span className="settings-toggle-desc">
+                  {rules.dice3d
+                    ? 'Every player and party-member roll is thrown as 3D dice over the map.'
+                    : 'Off — rolls show in the log only.'}
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                className={`settings-toggle ${rules.dice3d ? 'settings-toggle--on' : ''}`}
+                onClick={() => setRules(r => ({ ...r, dice3d: !r.dice3d }))}
+                aria-pressed={rules.dice3d}
+              >
+                <span className="settings-toggle-thumb" />
+              </Button>
+            </div>
+          </section>
+          <section className="settings-section">
             <h3 className="settings-section-title">Attribute Options</h3>
             {([
               ['diceRoll', 'Dice Roll', 'Roll 4d6, drop the lowest, six times.'],

@@ -128,7 +128,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
                 await postChat(campaignId, rollMsg, [player]);
 
                 if (hit && dmgRoll) {
-                  void applyDamageToCreature(campaignId, result.targetId, dmgRoll, { isCrit });
+                  void applyDamageToCreature(campaignId, result.targetId, dmgRoll, { isCrit, damageType: result.damageType });
                 }
 
                 const weapon = new WeaponClass({
@@ -201,8 +201,8 @@ export function registerChatHandlers(ctx: JoinContext): void {
                     const dmgRoll = rollDice(result.damageFormula);
                     const damage = saved ? Math.floor(dmgRoll / 2) : dmgRoll;
 
-                    if (participant.isPlayer) await applyDamageToPlayer(campaignId, participant, damage, { sourceId: char.id });
-                    else await applyDamageToCreature(campaignId, targetId, damage, { sourceId: char.id });
+                    if (participant.isPlayer) await applyDamageToPlayer(campaignId, participant, damage, { sourceId: char.id, damageType: result.damageType });
+                    else await applyDamageToCreature(campaignId, targetId, damage, { sourceId: char.id, damageType: result.damageType });
 
                     const saveMsg = {
                       text: `${participant.name} rolls ${saveAbility.toUpperCase()} save: ${total} vs DC ${dc} — ${saved ? 'SAVED' : 'FAILS'}, takes ${damage} ${result.damageType ?? ''} damage.`,

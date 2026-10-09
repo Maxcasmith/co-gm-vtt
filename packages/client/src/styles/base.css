@@ -14,4 +14,13 @@
   z-index: 1;
 }
 .canvas--inactive { pointer-events: none; }
+/* canvas/vfx/overlay.ts — the WebGL spell-effect / 3D-dice layer, just above the map canvas, never clickable. */
+.vfx-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 2;
+}
 
