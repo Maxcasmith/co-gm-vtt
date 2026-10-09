@@ -46,6 +46,7 @@
     "explorationCastable": true
   },
   "Inflict Wounds": {
+    "vfx": { "shape": "strike" },
     "resolution": "save",
     "save": {
       "ability": "con",
@@ -73,6 +74,7 @@
     ]
   },
   "Ray of Sickness": {
+    "vfx": { "shape": "missile" },
     "resolution": "attack",
     "attackType": "ranged",
     "onHit": [

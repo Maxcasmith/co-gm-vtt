@@ -1,6 +1,6 @@
 /** A reply forced into a JSON schema, on providers whose chat endpoint enforces one (OpenAI-compatible
- * `response_format: json_schema` — OpenAI, Kimi, LM Studio and other custom servers). Others ignore it; the
- * caller still validates what comes back. */
+ * `response_format: json_schema` — OpenAI, Kimi, LM Studio and other custom servers). DeepSeek only gets plain
+ * JSON mode (deepseek.ts); others ignore it. The prompt must spell out the shape, and the caller validates. */
 export interface JsonFormat { name: string; schema: object }
 
 export const responseFormat = (json?: JsonFormat) =>

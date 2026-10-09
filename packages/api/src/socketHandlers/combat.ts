@@ -1,5 +1,5 @@
 import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition, SpellCombatMeta, Dungeon } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, castsOnSelf, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, spellVfxElement } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, castsOnSelf, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -23,7 +23,7 @@ import { isLineObscured } from '../combat/runtime/hazards.ts';
 import { advanceTurn, updateAlertSelection, resolveAlertPause } from '../combat/runtime/lifecycle.ts';
 import { tryRitualCast } from '../combat/runtime/ritual.ts';
 import { trySpendSpellCast, spellCastBlocker, offerLuckAttackReroll, trySpendHeroicInspiration } from '../combat/runtime/resources.ts';
-import { emitResources } from '../combat/runtime/shared.ts';
+import { emitResources, emitSpellVfx } from '../combat/runtime/shared.ts';
 import { compelledWalk } from '../combat/runtime/forcedMove.ts';
 import { resolveCreatureAttack } from '../combat/runtime/ai.ts';
 import { applyCondition, clearCondition, breakSanctuaryOn, effectiveSpeedFor, charmerIds } from '../combat/runtime/statusEffects.ts';
@@ -177,20 +177,6 @@ async function resolveSplashAoE(
   if (outcomes.length) {
     toFight(encounter).emit('combat:spell:save:result', { casterName, spellName, dc, saveAbility, slotLevel, outcomes });
   }
-}
-
-/** A paid cast's visual (combat.vfx) — one broadcast per cast, from both the spell-attack and the cast path. No-op for a spell with no vfx or no element. */
-function emitSpellVfx(encounter: Encounter, p: {
-  casterId: string; casterName: string; spell: Spell; targetIds: string[]; chosenDamageType?: string | undefined;
-  originGx?: number | undefined; originGy?: number | undefined; aimGx?: number | undefined; aimGy?: number | undefined;
-}): void {
-  const vfx = p.spell.combat?.vfx;
-  const element = spellVfxElement(p.spell.combat, p.chosenDamageType);
-  if (!vfx || !element) return;
-  toFight(encounter).emit('combat:spell:vfx', {
-    casterId: p.casterId, casterName: p.casterName, shape: vfx.shape, element, targetIds: p.targetIds,
-    originGx: p.originGx, originGy: p.originGy, aimGx: p.aimGx, aimGy: p.aimGy, fromSelf: p.spell.combat?.area?.origin === 'self', areaFt: p.spell.combat?.area?.size,
-  });
 }
 
 /** When a spell that lasts a fixed time runs out on the world clock — undefined for one that doesn't (Instantaneous, Until dispelled). */
@@ -1321,7 +1307,11 @@ export async function resolvePlayerSpellAttack(
         return;
       }
 
-      emitSpellVfx(encounter, { casterId, casterName, spell, targetIds, chosenDamageType });
+      // ponytail: Chaos Bolt/Chromatic Orb's leap is hardcoded by spell name rather than a
+      // generic chain-effect schema field — generalize if a third chaining spell shows up.
+      const chainable = spell.name === 'Chaos Bolt' || spell.name === 'Chromatic Orb';
+      // A chaining spell draws each bolt as it resolves instead (its type can come off the damage roll).
+      if (!chainable) emitSpellVfx(cid, { casterId, casterName, spell, targetIds, chosenDamageType });
 
       // Casting and attacking end a Sanctuary on you; an attack roll also ends Friends.
       await breakSanctuaryOn(cid, casterId);
@@ -1348,11 +1338,9 @@ export async function resolvePlayerSpellAttack(
         spellLevel: spell.level, slotLevel, targetIds,
       });
 
-      // ponytail: Chaos Bolt/Chromatic Orb's leap is hardcoded by spell name rather than a
-      // generic chain-effect schema field — generalize if a third chaining spell shows up.
-      const chainable = spell.name === 'Chaos Bolt' || spell.name === 'Chromatic Orb';
       const chainCap = spell.name === 'Chromatic Orb' ? Math.max(1, slotLevel) : 8; // Chromatic Orb: at most as many leaps as the slot's level (2024); Chaos Bolt has no RAW cap, safety-capped
       const chainVisited = new Set(targetIds);
+      const leapFrom = new Map<string, string>();
       const primaryEffect = spell.combat?.onHit?.find(e => e.type === 'damage');
 
       // One roll per bolt/blast the slot buys (Spellfire Flare); a client can't ask for more than that.
@@ -1442,6 +1430,7 @@ export async function resolvePlayerSpellAttack(
           ? rollChainableDamage(primaryEffect, char.level ?? 1, slotLevel, { deriveTypeFromRoll: spell.name === 'Chaos Bolt', chosenDamageType })
           : rollApplicableDamage(spell.combat?.onHit, creature.creatureType, char.level ?? 1, slotLevel, chosenDamageType, abilityMod);
         let rolledDamage = rollSpellDamage();
+        if (chainable) emitSpellVfx(cid, { casterId, casterName, spell, targetIds: [targetId], chosenDamageType: rolledDamage?.damageType ?? chosenDamageType, fromId: leapFrom.get(targetId) });
         let critRolls: number[] | undefined;
         if (isCrit && rolledDamage) {
           // Crit: a second pass of the spell's damage dice (maxed under Perkins Crit), summed — 5e
@@ -1480,7 +1469,7 @@ export async function resolvePlayerSpellAttack(
 
           if (chainable && chainJumps < chainCap && 'matchedDie' in rolledDamage && rolledDamage.matchedDie) {
             const next = pickChainTarget(cid, targetId, chainVisited);
-            if (next) { chainVisited.add(next); chainJumps++; queue.push(next); }
+            if (next) { chainVisited.add(next); leapFrom.set(next, targetId); chainJumps++; queue.push(next); }
           }
         }
 
@@ -1854,7 +1843,7 @@ export async function resolvePlayerSpellCast(
         return;
       }
 
-      emitSpellVfx(encounter, { casterId, casterName, spell, targetIds, chosenDamageType, originGx, originGy, aimGx, aimGy });
+      emitSpellVfx(cid, { casterId, casterName, spell, targetIds, chosenDamageType, originGx, originGy, aimGx, aimGy });
       await breakSanctuaryOn(cid, casterId);
 
       const combat = spell.combat;

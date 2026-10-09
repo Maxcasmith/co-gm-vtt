@@ -6,7 +6,7 @@ import { positionsOf, pendingWeaponBonuses, fightOf, toFightOf } from '../../../
 import { getCharacter } from '../../../storage.ts';
 import { offerReaction } from '../reactionPrompt.ts';
 import { trySpendSpellCast } from '../../runtime/resources.ts';
-import { emitResources } from '../../runtime/shared.ts';
+import { emitResources, emitSpellVfx } from '../../runtime/shared.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from '../../runtime/damage.ts';
 import { rollSavingThrow } from '../../runtime/rolls.ts';
 import { rollApplicableDamage } from '../../dice.ts';
@@ -112,6 +112,7 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
     }
 
     const combat = spell.combat;
+    emitSpellVfx(cid, { casterId: this.ownerId, casterName: participant.name, spell, targetIds: [attacker.id] });
     const spellAbility = spellcastingAbilityFor(char, spell.name);
     const dc = 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[spellAbility]);
     const saveAbility: AbilityKey = combat?.save?.ability ?? spellAbility;

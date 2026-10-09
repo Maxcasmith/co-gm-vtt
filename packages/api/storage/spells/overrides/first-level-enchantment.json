@@ -193,6 +193,7 @@
     ]
   },
   "Dissonant Whispers": {
+    "vfx": { "shape": "strike" },
     "resolution": "save",
     "save": {
       "ability": "wis",

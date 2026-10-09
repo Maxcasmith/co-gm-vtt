@@ -12,7 +12,7 @@ import { areaPlan, scoreDirective } from '@/combat/tactics/scorer.ts';
 import { effectiveSpeedFor } from '@/combat/runtime/statusEffects.ts';
 import { getCharacter } from '@/storage.ts';
 import { breakConcentration } from '@/combat/runtime/concentration.ts';
-import { SLUG, absorbed, answerReaction, aria, armed, attackAt, bootFixture, cast, chats, check, clearWall, creatureAttack, dungeon, fight, hpOf, idOf, plainSwing, resetSlots, rolls, rope, setLevel, shutdownFixture, sleep, slotsUsed, spellOf, spent, swings, swingsSpell, sword, told, turnOf, withDice, withWall } from '@/spells/fixture.ts';
+import { SLUG, absorbed, answerReaction, aria, armed, attackAt, bootFixture, cast, chats, check, clearWall, creatureAttack, dungeon, fight, hpOf, idOf, plainSwing, resetSlots, rolls, rope, setLevel, shutdownFixture, sleep, slotsUsed, spellOf, spent, swings, swingsSpell, sword, told, turnOf, vfxCasts, withDice, withWall } from '@/spells/fixture.ts';
 
 describe('Level 1 abjuration', () => {
   beforeAll(async () => {
@@ -258,6 +258,7 @@ describe('Level 1 abjuration', () => {
     const f = fight({ z1: { gx: 4, gy: 5 } });
     await withDice(0.5, () => attackAt('Chaos Bolt', ['z1'], 1, { chosenDamageType: 'Acid' })); // a stale client pick is ignored: the d8 shows 5
     assert.strictEqual((swingsSpell.at(-1) as { damageType?: string }).damageType, 'Lightning', 'd8 5 = Lightning');
+    assert.deepStrictEqual(vfxCasts.map(v => [v.shape, v.element, v.targetIds]).at(-1), ['missile', 'lightning', ['z1']], 'the bolt draws in its rolled type');
     await resetSlots(); f.teardown();
   });
 

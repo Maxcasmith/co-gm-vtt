@@ -602,6 +602,8 @@ export interface SpellVfxPayload {
   casterId: string; casterName: string;
   shape: VfxShape; element: VfxElement;
   targetIds: string[];
+  /** Where the effect starts when it isn't the caster: a leap's previous target (Chaos Bolt, Chromatic Orb). */
+  fromId?: string | undefined;
   /** The area's centre for an origin:"point" area; for self areas the caster's token is the origin. */
   originGx?: number | undefined; originGy?: number | undefined;
   /** Where a cone/line points. */

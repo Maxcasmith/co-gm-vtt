@@ -1530,7 +1530,7 @@ So a rule is only as strong as the path it lives on. A modified client, or a pla
 - **Damage dice faces are invented.** The server sends damage as a total (`damageRoll`, plus `critRolls` per crit pass), so the client splits it over the formula's dice (`splitSum`). The dice always add up to the logged number, but each face isn't the server's.
 - **Some rolls throw no dice:** heals (no formula on the event), the damage of save spells (`SpellSaveOutcome` has no formula), initiative, and enemy rolls (on purpose).
 - **No percentile roll exists in the game yet.** The d100 (tens die + d10) is built and tested but nothing rolls it.
-- **Some casts have no effect:** stat-block enemies (their actions carry no `vfx`) and spells without an override `vfx`. Only the cantrips and Burning Hands are mapped.
+- **Some casts have no effect:** stat-block enemies (their actions carry no `vfx`) and spells without an override `vfx`. Cantrips and level 1 are mapped; heals, buffs and control spells have no element, so they draw nothing.
 - **Effects are placed once, at cast time.** A token that moves while its effect plays leaves the effect behind; every effect is under a second, so this barely shows.
 - **The look was tuned in a headless browser only** (SwiftShader screenshots), not on real GPUs or at real zoom levels.
 
@@ -1546,3 +1546,4 @@ So a rule is only as strong as the path it lives on. A modified client, or a pla
 
 **Progress log:**
 - 2026-10-08 — entry created with the VFX build (three.js + three.quarks + cannon-es, loaded only when the setting is on).
+- 2026-10-09 — level-1 spells mapped (18 with a cast effect). Chaos Bolt/Chromatic Orb now draw each bolt and leap in its rolled type; Hellish Rebuke's reaction draws too. Coverage gap shrank to level 2+, heals/buffs and enemies.

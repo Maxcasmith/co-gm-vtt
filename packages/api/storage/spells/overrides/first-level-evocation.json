@@ -34,6 +34,7 @@
     "ignitesFlammable": true
   },
   "Chaos Bolt": {
+    "vfx": { "shape": "missile" },
     "resolution": "attack",
     "attackType": "ranged",
     "onHit": [
@@ -58,6 +59,7 @@
     ]
   },
   "Chromatic Orb": {
+    "vfx": { "shape": "missile" },
     "resolution": "attack",
     "attackType": "ranged",
     "onHit": [
@@ -194,6 +196,7 @@
     "todo": "Objects in the cube being outlined isn't modelled (an affected creature sheds Dim Light 10 ft). An outlined creature can't benefit from Invisible (`outlines`). 'Attackers have Advantage only if they can see it' is not checked: a Blinded attacker still gets the Advantage (and its own Disadvantage, so the roll comes out straight)."
   },
   "Frost Fingers": {
+    "vfx": { "shape": "cone" },
     "resolution": "save",
     "save": {
       "ability": "con",
@@ -227,6 +230,7 @@
     "todo": "The cold freezing nonmagical liquids in the cone is narrative: the map has no liquid objects."
   },
   "Guiding Bolt": {
+    "vfx": { "shape": "missile" },
     "resolution": "attack",
     "attackType": "ranged",
     "onHit": [
@@ -258,6 +262,7 @@
     ]
   },
   "Hellish Rebuke": {
+    "vfx": { "shape": "strike" },
     "resolution": "save",
     "save": {
       "ability": "dex",
@@ -288,6 +293,7 @@
     ]
   },
   "Magic Missile": {
+    "vfx": { "shape": "missile" },
     "autoHit": true,
     "resolution": "none",
     "targetsMin": 1,
@@ -357,6 +363,7 @@
     "requiresMeleeHit": true
   },
   "Spellfire Flare": {
+    "vfx": { "shape": "missile" },
     "resolution": "attack",
     "attackType": "ranged",
     "targetsMin": 1,
@@ -376,6 +383,7 @@
     "ignoresCover": true
   },
   "Tasha's Caustic Brew": {
+    "vfx": { "shape": "line" },
     "resolution": "save",
     "save": {
       "ability": "dex",
@@ -479,6 +487,7 @@
     "requiresMeleeHit": true
   },
   "Thunderwave": {
+    "vfx": { "shape": "cone" },
     "resolution": "save",
     "save": {
       "ability": "con",
@@ -516,6 +525,7 @@
     "todo": "Unsecured objects entirely inside the cube being pushed 10 ft, and the 300 ft boom, are narrative: props carry no secured/unsecured flag."
   },
   "Witch Bolt": {
+    "vfx": { "shape": "line" },
     "resolution": "attack",
     "attackType": "ranged",
     "onHit": [

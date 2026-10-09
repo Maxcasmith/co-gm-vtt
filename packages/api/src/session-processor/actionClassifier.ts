@@ -69,7 +69,20 @@ Examples (other wording than you'll see):
 - "I grab the coins out of the chest" (open chest) → act, take from the chest
 - "Fine, I'll track the wolf down for you" (a job just offered) → act, accept that job
 - "I rip the wanted poster off the wall and yell for the sheriff" → act, accept that notice — the yelling is talk
-- "I'll do it for ten gold instead" → other (the NPC decides the price)`;
+- "I'll do it for ten gold instead" → other (the NPC decides the price)
+
+Answer with one JSON object and nothing else — no prose, no markdown:
+{"intent": "act" | "ask" | "other", "commands": [ at most one command ]}
+Commands, with ids in [brackets] from the scene below ("area" for a roll at nothing in particular):
+{"cmd": "roll", "skill": "Investigation", "target": "area"}
+{"cmd": "open", "target": "<id>"}
+{"cmd": "take", "from": "<container or notice id>"}
+{"cmd": "read", "target": "<board or object id>"}
+{"cmd": "give", "item": "<their item id>", "to": "<person id>"}
+{"cmd": "use", "item": "<their item id>"}
+{"cmd": "travel", "to": "<way out or place id>"}
+{"cmd": "accept", "offer": "<offer id>"}
+"ask" always has "commands": []; "other" has [] or the one read command.`;
 
 const listing = (t: SceneThing) => `${t.name} [${t.id}]${t.kind === 'container' && t.contents ? `, holding ${t.contents.join('; ') || 'nothing'}` : ''}`;
 
@@ -145,7 +158,8 @@ export async function classifyAction(provider: StoryProviderAdapter, scene: Clas
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const raw = await provider.chat(`${CLASSIFY_RULES}\n\n${sceneText(scene)}`, messages, { name: 'action', schema: classifierSchema(scene) });
-      const json = raw.replace(/^```(?:json)?\s*|\s*```$/g, '').trim();
+      // Providers that can't force the schema may still wrap the object in a fence or a sentence.
+      const json = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
       return fromClassifier(scene, JSON.parse(json) as { intent?: string; commands?: ActionCommand[] });
     } catch (err) {
       if (attempt === 2) logError('actionClassifier:classifyAction', err);

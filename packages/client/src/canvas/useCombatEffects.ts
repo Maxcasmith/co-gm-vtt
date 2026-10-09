@@ -140,7 +140,7 @@ export function useCombatEffects(
   // gx + 0.5), token positions are cells. A cone/line starts at the apex the caster aimed from, a placed explosion at
   // its centre; a Self emanation, a missile or a strike starts at the caster's token.
   useEffect(() => on('vtt:combat:spell:vfx', e => {
-    const caster = tokenCenter(e.casterId, e.casterName);
+    const caster = e.fromId ? tokenCenter(e.fromId, e.fromId) : tokenCenter(e.casterId, e.casterName);
     const to = e.targetIds.flatMap(id => tokenCenter(id, id) ?? []);
     const origin = e.originGx !== undefined && e.originGy !== undefined ? { x: e.originGx * CELL, y: e.originGy * CELL } : null;
     const fromOrigin = e.shape === 'cone' || e.shape === 'line' || (e.shape === 'explosion' && !e.fromSelf);

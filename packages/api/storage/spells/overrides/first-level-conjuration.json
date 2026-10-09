@@ -1,5 +1,6 @@
 {
   "Arms of Hadar": {
+    "vfx": { "shape": "explosion" },
     "resolution": "save",
     "save": {
       "ability": "str",
@@ -192,6 +193,7 @@
     "requiresRangedHit": true
   },
   "Ice Knife": {
+    "vfx": { "shape": "missile", "element": "cold" },
     "resolution": "attack",
     "attackType": "ranged",
     "splashRadiusFt": 5,

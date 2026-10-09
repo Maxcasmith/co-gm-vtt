@@ -67,7 +67,7 @@ export function buildAdapter(tier: ModelTier, apiKey: string, extra: Record<stri
     deepseek: {
       complete: p => deepseekComplete(p, apiKey, model, effort, timeoutSeconds),
       stream: (p, cb) => deepseekStream(p, apiKey, model, cb, effort, timeoutSeconds),
-      chat: (sys, msgs) => deepseekChat(sys, msgs, apiKey, model, effort, timeoutSeconds),
+      chat: (sys, msgs, json) => deepseekChat(sys, msgs, apiKey, model, effort, timeoutSeconds, json),
       validateKey: () => deepseekValidateKey(apiKey),
     },
     kimi: {

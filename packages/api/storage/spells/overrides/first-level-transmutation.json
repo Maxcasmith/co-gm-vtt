@@ -137,6 +137,7 @@
     "explorationCastable": true
   },
   "Magnify Gravity": {
+    "vfx": { "shape": "explosion" },
     "resolution": "save",
     "todo": "The Strength-check-to-move-objects-in-the-area effect is unimplemented — there's no object-interaction system (no picking up/moving loose objects at all) to gate with a check.",
     "area": {

@@ -1,6 +1,7 @@
 import type { ReasoningEffort } from 'shared';
 import { logError } from '../logger.ts';
 import { openaiUsage, reportUsage } from '../usage.ts';
+import type { JsonFormat } from './jsonFormat.ts';
 
 const API_BASE = 'https://api.deepseek.com/v1';
 
@@ -14,7 +15,9 @@ function thinkingParams(model: string, effort?: ReasoningEffort) {
   return { thinking: { type: 'enabled' }, reasoning_effort };
 }
 
-export async function deepseekChat(system: string, messages: ChatMessage[], apiKey: string, model: string, effort?: ReasoningEffort, timeoutSeconds?: number): Promise<string> {
+// DeepSeek has no json_schema mode, only JSON Output (`json_object`): valid JSON, shape not enforced — the
+// prompt carries the shape and the caller validates. https://api-docs.deepseek.com/guides/json_mode
+export async function deepseekChat(system: string, messages: ChatMessage[], apiKey: string, model: string, effort?: ReasoningEffort, timeoutSeconds?: number, json?: JsonFormat): Promise<string> {
   const res = await fetch(`${API_BASE}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
@@ -22,6 +25,7 @@ export async function deepseekChat(system: string, messages: ChatMessage[], apiK
       model,
       max_tokens: 1024,
       ...thinkingParams(model, effort),
+      ...(json ? { response_format: { type: 'json_object' } } : {}),
       messages: [{ role: 'system', content: system }, ...messages],
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
