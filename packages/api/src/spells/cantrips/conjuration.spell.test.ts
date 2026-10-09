@@ -5,7 +5,7 @@ import { checkMovementTriggers } from '@/combat/runtime/movement.ts';
 import { applyCondition } from '@/combat/runtime/statusEffects.ts';
 import { triggerHazardsAtTurnEnd } from '@/combat/runtime/hazards.ts';
 import { breakConcentration } from '@/combat/runtime/concentration.ts';
-import { SLUG, aria, bootFixture, cast, check, dungeon, fight, idOf, inventoryOf, setLevel, shutdownFixture, sleep, swings, withDice } from '@/spells/fixture.ts';
+import { SLUG, aria, bootFixture, cast, check, dungeon, fight, idOf, inventoryOf, setLevel, shutdownFixture, sleep, swings, vfxCasts, withDice } from '@/spells/fixture.ts';
 
 describe('Cantrips: conjuration', () => {
   beforeAll(async () => {
@@ -18,6 +18,7 @@ describe('Cantrips: conjuration', () => {
     dungeon.entities = [{ id: 'crate5', type: 'object', name: 'Pine Crate', x: 5, y: 5, discovered: true, width: 1, height: 1 } as never];
     await withDice(0, () => cast('Create Bonfire', ['z1'], { originGx: 5, originGy: 5 }));
     assert.ok(f.z.z1!.creature!.currentHp < 100, 'whoever stood there when it was cast saved or burned');
+    assert.deepStrictEqual([vfxCasts.at(-1)?.shape, vfxCasts.at(-1)?.element, vfxCasts.at(-1)?.originGx], ['explosion', 'fire', 5], 'it flares up where it is placed');
     const cell = dungeon.hazardCells?.find(h => h.saveEffect);
     assert.ok(cell, 'the bonfire is on the map');
     assert.strictEqual(cell!.saveEffect!.dice, '2d8', 'level 5: 2d8, not the old fixed 1d8');

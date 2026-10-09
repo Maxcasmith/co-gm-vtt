@@ -249,11 +249,13 @@ export function vfxElementOf(damageType: string | undefined): VfxElement | undef
   return VFX_ELEMENTS.find(e => e === t);
 }
 
-/** The element a cast of `combat` draws as: its authored vfx.element, else the cast-time pick, else its first damage effect's type. */
+/** The element a cast of `combat` draws as: its authored vfx.element, else the cast-time pick, else its first damage effect's type, else its first damage hook's. */
 export function spellVfxElement(combat: SpellCombatMeta | undefined, chosenDamageType?: string): VfxElement | undefined {
   if (combat?.vfx?.element) return combat.vfx.element;
   const firstDamage = [...(combat?.onHit ?? []), ...(combat?.onSave ?? [])].find(e => e.type === "damage" && e.damageType);
-  return vfxElementOf(chosenDamageType ?? firstDamage?.damageType);
+  // A spell whose only damage lands later (Tasha's Caustic Brew's acid at turn start) draws in that hook's type.
+  const hookDamage = combat?.hooks?.find(h => h.type !== "damageResistance" && h.damageType);
+  return vfxElementOf(chosenDamageType ?? firstDamage?.damageType ?? hookDamage?.damageType);
 }
 
 export interface SpellCombatMeta {

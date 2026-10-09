@@ -94,9 +94,13 @@ class CinematicVfx implements VfxProvider {
   /**
    * One particle layer. `reach` = how far (px) particles should travel; `scale` multiplies count; `secs` > 0 pours
    * for that long, 0 = a single burst. `inward` flies them back toward the emitter's centre instead (a gathering).
+   * `fill` sets the speed so the average particle (its mean speed, mean life and drag) dies at `reach` whatever the
+   * element's own pace — a cone must reach its template's edge even for slow, draggy cold.
    */
-  private emit(spec: ParticleSpec, shape: EmitterShape, at: VfxPoint, o: { reach: number; scale: number; secs: number; sizeScale?: number; lookAt?: VfxPoint; inward?: boolean }) {
-    const speedPerLife = (o.inward ? -o.reach : o.reach) / spec.life[1];
+  private emit(spec: ParticleSpec, shape: EmitterShape, at: VfxPoint, o: { reach: number; scale: number; secs: number; sizeScale?: number; lookAt?: VfxPoint; inward?: boolean; fill?: boolean }) {
+    const meanLife = (spec.life[0] + spec.life[1]) / 2, meanSpeed = (spec.speed[0] + spec.speed[1]) / 2, drag = (1 + (spec.slow ?? 1)) / 2;
+    // ×1.3 on fill: a cone emitter's spread spends part of each particle's speed on z, which the top-down view never shows.
+    const speedPerLife = (o.inward ? -o.reach : o.reach) / (o.fill ? (meanSpeed * meanLife * drag) / 1.3 : spec.life[1]);
     const count = Math.max(1, Math.round(spec.count * o.scale));
     const sz = o.sizeScale ?? 1;
     const ps = new ParticleSystem({
@@ -448,7 +452,7 @@ class CinematicVfx implements VfxProvider {
     const half = Math.atan(0.5), a0 = Math.atan2(aim.y - from.y, aim.x - from.x);
     const toward = (ang: number, d: number) => ({ x: from.x + Math.cos(a0 + ang) * d, y: from.y + Math.sin(a0 + ang) * d });
     const pour = (angle: number, lookAt: VfxPoint, scale: number, secs: number) =>
-      this.emitElement(element, () => new ConeEmitter({ radius: CELL * 0.15, angle, thickness: 1 }), from, { reach, scale, secs, sizeScale, lookAt });
+      this.emitElement(element, () => new ConeEmitter({ radius: CELL * 0.15, angle, thickness: 1 }), from, { reach, scale, secs, sizeScale, lookAt, fill: true });
     this.sprite('soft', ELEMENTS[element].flash, from, CELL * 0.4, CELL * 1.1, 0.3, 0.8);
     switch (v) {
       // Quarks scales each particle's angle by its radial position on the base disc, so the authored angle is pushed

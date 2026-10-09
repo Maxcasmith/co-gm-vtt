@@ -1547,3 +1547,4 @@ So a rule is only as strong as the path it lives on. A modified client, or a pla
 **Progress log:**
 - 2026-10-08 — entry created with the VFX build (three.js + three.quarks + cannon-es, loaded only when the setting is on).
 - 2026-10-09 — level-1 spells mapped (18 with a cast effect). Chaos Bolt/Chromatic Orb now draw each bolt and leap in its rolled type; Hellish Rebuke's reaction draws too. Coverage gap shrank to level 2+, heals/buffs and enemies.
+- 2026-10-09 — fixed: Tasha's Caustic Brew drew nothing (its only damage is a hook, which the element lookup skipped) and cones stopped short for slow elements (cold reached half the template). Create Bonfire mapped.

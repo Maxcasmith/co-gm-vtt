@@ -193,6 +193,7 @@ describe('Level 1 evocation', () => {
     const f = fight({ z1: { gx: 3, gy: 5 } });
     await withDice(0, () => cast('Frost Fingers', ['z1'], { slotLevel: 3, originGx: 2.5, originGy: 5.5, aimGx: 6.5, aimGy: 5.5 }));
     assert.strictEqual(hpOf(f, 'z1'), 100 - 4, 'level 3: 4d8, every die 1');
+    assert.deepStrictEqual([vfxCasts.at(-1)?.shape, vfxCasts.at(-1)?.element], ['cone', 'cold'], 'a cold cone');
     f.aria.refillResources();
     await withDice(0.999, () => cast('Frost Fingers', ['z1'], { slotLevel: 3, originGx: 2.5, originGy: 5.5, aimGx: 6.5, aimGy: 5.5 }));
     assert.strictEqual(hpOf(f, 'z1'), 100 - 4 - 16, 'saved: half of 4d8 maxed (32)');
@@ -259,6 +260,7 @@ describe('Level 1 evocation', () => {
     const f = fight({ z1: { gx: 4, gy: 5 } });
     await withDice(0, () => cast("Tasha's Caustic Brew", ['z1'], { slotLevel: 2, originGx: 2.5, originGy: 5.5, aimGx: 6.5, aimGy: 5.5 }));
     assert.ok(getStateEngine(SLUG).hasHookOwnedBy('z1', 'recurringDamage'));
+    assert.deepStrictEqual([vfxCasts.at(-1)?.shape, vfxCasts.at(-1)?.element], ['line', 'acid'], 'an acid line');
     await withDice(0, () => getStateEngine(SLUG).trigger('beforeTurn', turnOf('z1') as never));
     assert.strictEqual(hpOf(f, 'z1'), 100 - 4, 'level 2: 4d4, every die 1');
     await resetSlots(); f.teardown();
