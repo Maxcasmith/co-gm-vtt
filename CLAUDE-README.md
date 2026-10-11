@@ -820,6 +820,8 @@ Intentional, don't re-flag: outside a fight, every player turn (one player's lin
 
 Since 2026-10-09 (Castle Black test 2): `grab` picks up any loose, carryable thing the scene or chat mentions that no listed container holds — free text, not an id, worthless or not (the pantry DM refused a spoiled jar; people pick up everything). The dungeon generator writes loot coins as their own entry with a marker — "17 gold pieces (gp)", (pp/gp/ep/sp/cp) — and `coinPickup` reads the marker; the old wording parse stays for dungeons generated before it, and every pickup's built items are re-checked as coins ("Gold Pieces ×17" goes to the purse), which catches old phrasings it misses ("17 gold pieces tangled in the wrappings"). A queued DM turn is skipped when the last reply already read and covered its line (`alreadyAnswered` in session.ts) — two players a few seconds apart, outside the batch window, got one reply for both and then a second that repeated its pickup tags (the cellar key and wine, twice).
 
+Since 2026-10-09 (Castle Black with Lewis): `use` only ever names a consumable (the scene's `usable` ids; the classifier sees them marked "usable"), and `resolvePlayerItemUse` never uses up anything else, whatever path calls it. A key turned in a lock or a torch put to roots is "other" — the DM narrates it and tags `DOOR_UNLOCK` etc. as before. Two-pass `use` had deleted both.
+
 ## Room text, fights and who's in the room (2026-10-09)
 
 Intentional, don't re-flag: room text (`dungeon/runtime.ts` `tellRoom`) never posts while the mover is in a fight or when the same step starts one — the room waits, and is told after the fight's aftermath line (`fight_over`, emitted by `combat/runtime/damage.ts`) or on the first step after any other ending. Rooms crossed mid-fight keep their pending details for the next walk-in. Room text now names the creatures standing in the room (discovered, not fighting) with their stance (`creatureStance`, `narrateEvents.ts`): not hostile, surrendered, or hostile but not yet aggro'd — and a walk-in with only a creature in it (nothing pending) still posts, every time. The DM's floor plan tags every creature with the same stance, and a player looking right into a room (peeking, cracking a door) is told plainly what's there. Loot coins parse with a container around them ("12 gold pieces in a mouldering pouch", "a pouch of 7 silver coins") — `coinPickup`, both the two-pass `take` and DM pickups.
@@ -827,3 +829,160 @@ Intentional, don't re-flag: room text (`dungeon/runtime.ts` `tellRoom`) never po
 ## Toasts and the LAN address (2026-10-09)
 
 The game is played over the LAN (`http://192.168.x.x:5173`, vite `host: true`) — not a secure context, so `crypto.randomUUID` (and any other secure-context-only browser API: clipboard write, etc.) is undefined there. Every toast handler in `GamePage.tsx` called it, threw, and showed nothing, while the chat line (no id needed) still arrived — "no toasts" on the Kimi runs, toasts on a localhost run. Client ids come from `genId` (`client/src/genId.ts`) only. Toasts now cover: items picked up (a pickup that stacks onto a held item too — `character:inventory:set`'s `received`), currency gained/spent, a new quest, a quest completed and a quest log entry (both diffed in the `quest:update` handler). Item removal deliberately has no toast.
+
+## Dungeon threads and the Director (2026-10-09)
+
+Intentional, don't re-flag:
+- **No linear chain.** A dungeon's story is a set of threads (`shared/src/types/threads.ts`, written by the manifest
+  call, the Planning VDM). Each has a premise, stakes and milestones. Players never see threads; the quest log shows
+  their beats.
+- **Facts are order-free.** The engine records facts in `dungeon/facts.ts`, wherever a game event already happens.
+  Milestones and beats (quests with a `condition`) are met against every fact so far, so something found before it
+  mattered still counts. A beat completes itself. The narrator can't add or close quests inside a dungeon, and a
+  `QUEST_RESOLVE` on a beat is dropped.
+- **The Director** (`session-processor/director.ts`, model slot "Dungeon Director") is its own pass. It answers
+  with toolkit commands (`dungeon/toolkit.ts`, `docs/DUNGEON-TOOLKIT.md`), never prose. It runs:
+  - after two-pass on a dungeon turn that recorded a fact or went to the DM;
+  - on its own after an engine event: a trap sprung, an item gone, a milestone met, the boss down
+    (debounced 1.5s, never mid-fight).
+
+  The narrator tells its world changes as "The world reacted", in the same reply on a turn and in a reply of its
+  own after an event. Things are named by short refs (`r3`, `c4`) mapped back to ids.
+- **People join by conversation, not by following.** The dungeon narrator has `CONVERSATION:ENTER`/`LEAVE` (the
+  open world's conversation state and NPC memory). Joining is never a model's call — see "Recruiting" below.
+  Allies have no token while exploring and fight at the party's side. They stay until a `PARTY_LEAVE` (the
+  Director's, or `[[PARTY_LEAVE:Name]]` in the open world), and walk out of a dungeon with their owner, which records
+  them as having left it. There is no following any more (Max, 2026-10-09).
+- **Civilians** (`Civilian` role) have one tactic: disengage and run from any enemy within 10ft. Enemies can still
+  attack them.
+- **Endings.** The last group walking out resolves every open thread as "Party abandoned mission"
+  (`toolkit.ts` `leaveDungeon`). All threads resolved means the story is over (`threads_resolved`):
+  - in a crawl, the Congrats screen shows each thread's outcome and a streamed epilogue (model slot
+    "Dungeon Epilogue"), built only from outcomes, milestones and deaths. It streams in marked sections
+    (`parseEpilogue`, shared): the ending first, then each thread folded into a dropdown, and nothing before the first
+    marker is ever shown. It never spoils: what the party missed is only hinted at;
+  - in a campaign dungeon, the main thread reports its outcome to the campaign quest it opened from.
+- **Held creatures** wait for a milestone (`PendingSpawn.milestoneId`), not a stage. The Pale Count rises when his
+  anchor breaks. The Director can also `SPAWN` one, or commission a new creature, always with a combat role.
+- **Selfchecks:** `dungeon/facts`, `dungeon/toolkit`, `session-processor/director`, `dungeon/manifest.threads`,
+  `dungeon/spawns`.
+- **Leads and the party's notes (Max, 2026-10-10).** A thread can carry `leads` (`ThreadLead`): something placed that
+  tells of it before it's reached, like a diary in the library, a portrait or a captive's words. The manifest writes
+  them, each naming a placed thing in a different room from what it points to. The engine (`facts.ts`
+  `noteInQuestLog`) writes into the thread's open quest:
+  - every lead found;
+  - every milestone met.
+
+  A thread with no open quest gets one: its name, the note, and its remaining engine milestones as what completes it.
+  That is how a hidden thread surfaces, through a lead before its milestone or, failing that, at the milestone (the
+  mace taken and an empty quest log was the bug). A thread has one open quest. A Director `BEAT` without `replaces`
+  rewrites that quest in place and moves its old aim into the notes, instead of adding a second quest.
+- **An ally parting ways inside a dungeon stays there.** The Director's `PARTY_LEAVE` (told to wait, hide or go no
+  further) puts the ally back on the map beside their owner, with the same stat block and id (`recruit.ts`
+  `allyWaits`). They're off the roster and out of the party's fights. It records no `npc_left`, because they haven't
+  left the dungeon. Asked along again, they come without a roll (the stat block keeps `ownerId`). A summon just ends.
+  There's no classifier command for it (Max, 2026-10-11).
+- **Allies in a dungeon fight get a token** next to their owner, on floor (`lifecycle.ts`; `findOpenAdjacent` takes
+  the dungeon's cells). The token goes when the fight ends; a summon keeps its own.
+- **Keys are items (Max, 2026-10-11).** Picking something up from a key's loot (a loot some door's `requiresKeyId`
+  names) marks it `keyFor` (`runtime.ts` `stampKeys`, on both pickup paths). Only the character carrying it unlocks
+  that door by clicking, and the key stays in the lock: out of their inventory. Anyone else gets "A lockpick might do
+  it". A narrated `DOOR_UNLOCK` uses up a carried key, and without one it's still the improvised bypass the narrator
+  judged against the DC.
+- **A seal trap can lock a door** (`TrapEffect.locksDoorId`). When it springs, that door is locked with no key, and
+  its `escapeDC` becomes the lock DC (a Lockpick, or a narrated heave). Castle Black's portcullis drops over the
+  chapel door.
+- **No doors as props: gates and portcullises are doors.** The map draws every doorway. A door, gate, portcullis or
+  archway prop is dropped (`propDressing.ts` `isDoorwayProp`), and the prop prompt forbids them. The manifest
+  declares every connection with these fields:
+  - `state`: `none`, `open`, `closed` or `locked`. Open is as likely as shut; undeclared still defaults to closed.
+  - `label`: what the door is ("Cell door", "Portcullis"). It becomes the Door entity's name and is shown on hover.
+  - `barred`: the door is seen through while shut. It sets `transparency` 1, and the client draws a bars icon.
+
+  A room's description may place a notable door. Castle Black's doors are labelled by hand, the pantry and library
+  doors stand open, and a raised Portcullis door covers the castle gate.
+- **A loot line describing its own container is dropped** at placement (`placer.ts` `isTheContainer`): "a
+  silk-lined coffin…" in The Count's Coffin went into Ginny's pack.
+- **Doors and MOVEs out of sight.** A Director/adaptation `DOOR` out of the party's sight is told as at most a sound,
+  and only that door. A `MOVE` into or out of sight is refused, and the refusal is now logged.
+- **A world turn applies only world tags** (`session.ts` `WORLD_TURN_EFFECTS`). Its narration re-telling the last
+  player line ("I take the potion") never runs that action again; that was the duplicated potion. Its
+  "[Something in the dungeon just changed]" line is posted in the queue, after any player turn ahead of it.
+
+## Adaptive dungeon story (2026-10-10)
+
+Intentional, don't re-flag (full design + test findings: `docs/ADAPTIVE-DUNGEON.md`):
+- **A dungeon has a story beneath its threads** (`Dungeon.story`): core, truths, forces, assets, authored triggers,
+  a change log. Written by the Planning story pass (`dungeon/story.ts`) or by hand (Castle Black). Stripped from the
+  client dungeon. No story = no adaptation; everything else works.
+- **Authored triggers are the engine's**, fired once by `recordFact`, never decided by a model.
+- **The adaptation pass never answers a thread, posts a beat, recruits or removes a force.** Those were all tried on
+  20b and went wrong; the Director settles threads and writes beats from the reframed `ask`; joins go through
+  `recruit.ts`. Adaptation reframes asks, moves forces, changes the world, and marks players.
+- **It runs between turns**, queued per dungeon and deferred while a turn is in flight (`session.ts`), then the
+  Director wakes so the narrator tells what changed. "Party abandoned mission" doesn't trigger it.
+- **Lost milestones.** A fact that proves a milestone impossible marks it lost (`neverMet`); the Director judges the
+  rest (`MILESTONE_LOST`) and settles a thread with nothing left to reach, or adds a new path (`MILESTONE_ADD`).
+  Thread ids from models resolve loosely (`threadOf`): 20b copies the scene's label.
+- **Facts carry accounts** (`accountForTurn`): the specifics adaptation and the epilogue read.
+- Selfcheck: `session-processor/adaptation.selfcheck.ts`. Harness (local model only):
+  `experiments/adaptive-dungeon/adapt.ts` — it forces `LLM_STUB=1` so nothing paid fires (a SPAWN otherwise
+  generates a portrait on OpenAI).
+
+## Hostility — who fights, and creatures that talk first (2026-10-10)
+
+Intentional, don't re-flag: every dungeon creature has a hostility toward the party, 0-20
+(`DungeonEntity.hostility`, `dungeon/hostility.ts` `hostilityOf`). **At 20 it attacks on sight** — the ordinary aggro
+check (`runtime.ts` `startsFights`), radius untouched. Absent = 20, so every creature behaves as before (Max).
+- **The builder** (dungeon generation) says how each creature meets the party — `EnemyStatBlock.meets` "attacks" or
+  "talks" — and how it feels about them, `regard` 0-100. A talker starts below 20: 10, ±5 by the present PCs'
+  relationships (regard seeds them), ±2 by pride, ±2 by bravery — set on the creature when a talk with it first opens,
+  kept across talks. The Count starts at 19.
+- **Its household** (same side, same room) reads the talker's hostility — they hold while it talks, fight when it turns.
+- **They speak first.** A PC stepping into a talker's room in its sight fires `talker_hails` once (`hailing`;
+  `hailedBy`); `session.ts` opens the conversation as `[[CONVERSATION:ENTER]]` would and the narrator gives the opening
+  words (`hailWorldLine`).
+- **Every player line in the talk** is scored by its own small forced-schema call (`judgeHostility`, the classifier's
+  model, meant for low reasoning). **The model only labels the line** — attack, threat, insult, rudeness, neutral,
+  courtesy, appeal, payment, apology — and **the engine sets the figure** (`hostilityDelta`): a fixed amount per label
+  (attack +20) scaled by temperament (pride sharpens insult/threat/rudeness, a coward is cowed by a threat, suspicion
+  dulls courtesy, bargaining warms appeals, greed decides payment). A free number drifted at low reasoning; a label
+  doesn't (`experiments/talks-first/quality.ts`). It runs **in parallel with the action classifier**
+  (`session.ts`, `runtime.ts` `scoreTalkLine`), then applied (`conversationTurn`) before the narrator. Not bundled into
+  the classifier on purpose: measured on 20b it cost more output and time at medium reasoning and scored calming
+  worse (`experiments/talks-first/cost.ts`). At 20 the ordinary
+  aggro reach starts the fight, from the speaker, with the talker and household. The narrator sees the number to play
+  their patience; players never do. The Director never turns a talker mid-talk; its `STANCE hostile` elsewhere = 20.
+- **Walking out**: any PC of the group stepping out of the talker's room (a doorway counts) — above 5 its hostility goes
+  to 20 and the ordinary aggro takes it; at 5 or below the talk just ends (`talk_left`).
+- The narrator also gets the talker's feelings, `NPC_REL`, and a brief (`conversationBrief`): wants, intent, what the
+  party has done here. Selfchecks `dungeon/meets.selfcheck.ts`, `dungeon/meets.integration.selfcheck.ts`; harness
+  `experiments/talks-first/meter.ts` (local model).
+
+## Recruiting — everyone joins by the rules (2026-10-09)
+
+Intentional, don't re-flag: nobody joins the party by a model's say — not the narrator (its `[[PARTY_JOIN]]` tag is
+gone) and not the Director. A player in a conversation asks ("come with us"); the action classifier reads it as
+`recruit` by Persuasion, Intimidation or Deception; `recruit.ts` does the rest, parley-style (`combat/parley.ts`):
+- **The DC is the game's sum** (`recruitDc`): base 10, CR ÷ 2, the temperament terms parley also uses (unwilling to
+  deal, bravery/pride vs a threat, suspicion vs a lie, greed vs coin), loyal elsewhere (faith × 6, not for one
+  already on the party's side), safety (−4 when staying is dangerous — inside a dungeon, −1 otherwise), shared stake
+  (−3), rescued by the party (−4, a dungeon creature on the party's side), how they feel about the speaker
+  (relationships.md, ±5), the argument (−2 × quality, −3..+3), asked before (+2 each this conversation) and up to
+  three circumstances the model reads off the chat (±5 each). **No floor**: a negative DC is a sure thing.
+  Bargaining 0 (the mindless, the bound) is always a refusal.
+- **The model never sets the DC.** One focused read gives the levers, the quality and the circumstances.
+- **Parley's verdict**: a DC the speaker can't miss joins them now; one they can't reach is refused; otherwise the
+  approach's roll button, settled when it's rolled (`socketHandlers/rolls.ts` → `resolveRecruitRoll`). A success
+  joins them (`joinParty`); an Intimidation success also costs 15 relationship — a cowed ally is one the Director
+  may let slip away (`PARTY_LEAVE`). A miss is a refusal.
+- **Worked example — the miller's daughter** (bargaining 0.9, bravery 0.2, faith 0, suspicion 0.3, CR 0, freed in
+  the castle): "come with us, you're not safe here" = 10 + 1 (unwilling) − 4 (safety) − 4 (rescued) − 1 (likes you)
+  − 2 (good argument) = DC 0 → she comes. A threat ≈ DC 5, a lie ≈ DC 8. A Grave Sentinel bound to the Count
+  (bargaining 0) never comes.
+- **Temperament** lives in `entities/npc/<slug>/temperament.json` — never one of the `.md` parts `readEntity`
+  joins into the DM's context. Found in that file; else a dungeon creature's stat-block temperament, copied in; else
+  guessed once from the NPC's profile by a cheap call and saved. An open-world NPC who joins gets a stat block made
+  from their profile, with a combat role (Civilian for non-fighters).
+- Selfchecks: `recruit.selfcheck.ts` (the sums, the temperament sources, a roll settled), `combat/parley.selfcheck.ts`.
+

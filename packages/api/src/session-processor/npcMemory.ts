@@ -24,6 +24,19 @@ export async function ensureNpc(cid: string, npcName: string): Promise<string> {
   return slug;
 }
 
+/** relationships.md read back: each character's score. Absent = neutral (50). */
+export async function feelingsOf(cid: string, npcSlug: string): Promise<Record<string, number>> {
+  const text = (await readEntity(cid, 'npc', npcSlug, ['relationships'])) ?? '';
+  return Object.fromEntries([...text.matchAll(/^- ([^:\n]+): (\d+)/gm)].map(([, name, score]) => [name!.trim(), Number(score)]));
+}
+
+/** A creature's first impression of the party (EnemyStatBlock.regard, from the builder) as each character's score —
+ * only for those it has no feelings about yet. */
+export async function seedRegard(cid: string, npcSlug: string, regard: number, characters: string[]): Promise<void> {
+  const known = new Set(Object.keys(await feelingsOf(cid, npcSlug)).map(n => n.toLowerCase()));
+  for (const c of characters) if (!known.has(c.toLowerCase())) await applyNpcRel(cid, npcSlug, c, regard - DEFAULT_SCORE, 'first impression');
+}
+
 /** relationships.md: `- Tobin: 62 — note` per party member; absent = neutral (50). Delta is clamped to 0–100 total. */
 export async function applyNpcRel(cid: string, npcSlug: string, character: string, delta: number, note: string): Promise<void> {
   await updateEntityPart(cid, 'npc', npcSlug, 'relationships', cur => {

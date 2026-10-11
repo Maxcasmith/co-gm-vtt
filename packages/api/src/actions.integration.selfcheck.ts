@@ -22,6 +22,7 @@ const scene: ClassifierScene = {
     { kind: 'person', id: 'fixture-vega', name: 'Fixture Vega', party: true },
   ],
   carries: { 'potion-of-healing': 'Potion of Healing ×2', torch: 'Torch' },
+  usable: ['potion-of-healing'],
 };
 
 function pure() {
@@ -33,7 +34,15 @@ function pure() {
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'take', from: 'nowhere' }] }).act, false, 'an id not in the scene is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'roll', skill: 'Juggling', target: 'area' }] }).act, false, 'an unknown skill is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'other', commands: [] }).act, false);
+  // Only consumables are the game's to use up — a torch put to roots or a key in a lock goes to the DM (Castle Black).
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'use', item: 'torch' }] }).act, false, 'using a non-consumable is "other"');
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'use', item: 'potion-of-healing' }] }).act, true);
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'grab', thing: 'wax-sealed jar' }] }).act, true, 'a loose thing needs no id');
+  // Asking someone to join is only a thing while talking with them; the approach must be a real one.
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'recruit', approach: 'Persuasion' }] }).act, false, 'no recruit outside a conversation');
+  const talking = { ...scene, talkingWith: "Miller's Daughter" };
+  assert.deepStrictEqual(fromClassifier(talking, { intent: 'act', commands: [{ cmd: 'recruit', approach: 'Intimidation' }] }).commands, [{ cmd: 'recruit', approach: 'Intimidation' }]);
+  assert.strictEqual(fromClassifier(talking, { intent: 'act', commands: [{ cmd: 'recruit', approach: 'Bribery' }] }).act, false);
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'grab', thing: ' ' }] }).act, false, 'but it needs a thing');
   const ask = fromClassifier(scene, { intent: 'ask', commands: [] });
   assert(!ask.act && ask.question && /no roll/.test(ask.note ?? ''), 'a question goes to the DM marked as a question');

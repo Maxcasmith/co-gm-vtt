@@ -13,7 +13,7 @@ export async function qwenChat(system: string, messages: ChatMessage[], apiKey: 
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
       model,
-      max_tokens: 1024,
+      max_tokens: 8000,
       messages: [{ role: 'system', content: system }, ...messages],
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),

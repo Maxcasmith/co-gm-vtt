@@ -38,6 +38,15 @@ function area(room: DungeonRoom): number {
   return room.width * room.height;
 }
 
+/** A loot line that describes the container itself, not something in it — "a silk-lined coffin filled with valley
+ * soil" in The Count's Coffin went into Ginny's pack with the pendant (Castle Black, 2026-10-10). Its first noun
+ * phrase (before "filled", "with", a comma…) ends in the container's own last word. */
+export function isTheContainer(container: string, line: string): boolean {
+  const noun = container.toLowerCase().replace(/'s\b/g, '').trim().split(/\s+/).at(-1);
+  const head = line.toLowerCase().split(/,|\b(?:filled|full|with|containing|holding|of|in|on|that|which)\b/)[0]!.trim();
+  return !!noun && new RegExp(`\\b${noun}s?$`).test(head);
+}
+
 function key(x: number, y: number): string {
   return `${x},${y}`;
 }
@@ -46,7 +55,7 @@ function key(x: number, y: number): string {
 // room's bounding box. Floor check matters because a room's bounding box can include wall cells
 // once rooms are irregular shapes, not solid rectangles — the geometric center isn't always floor.
 // Returns null only if the room has no free floor cell at all (won't happen at realistic sizes).
-function findFreeCell(room: DungeonRoom, targetX: number, targetY: number, occupied: Set<string>, cells: number[][]): { x: number; y: number } | null {
+export function findFreeCell(room: DungeonRoom, targetX: number, targetY: number, occupied: Set<string>, cells: number[][]): { x: number; y: number } | null {
   const isFree = (x: number, y: number) => cells[y]?.[x] === 1 && !occupied.has(key(x, y));
   if (isFree(targetX, targetY)) return { x: targetX, y: targetY };
   const maxRadius = Math.max(room.width, room.height);
@@ -170,8 +179,8 @@ export function placeRoomProps(
 }
 
 /**
- * The creatures placeEntities skipped because they `appears` with a later quest stage — stored on
- * the dungeon and placed in their room when that stage opens (questChain.ts's resolveStage). Same
+ * The creatures placeEntities skipped because they `appears` with a thread milestone — stored on
+ * the dungeon and placed in their room when that milestone is met (facts.ts recordFact). Same
  * entrance/stairwell exclusion as placeEntities, so a held creature can't land somewhere a placed
  * one never could.
  */
@@ -180,7 +189,7 @@ export function collectPendingSpawns(rooms: DungeonRoom[], manifest: DungeonMani
   return rooms.flatMap(room => {
     if (room.id === startRoom?.id || room.isStairwell) return [];
     const creatures = manifest.rooms.find(mr => mr.name === room.name)?.creatures ?? [];
-    return creatures.flatMap(({ appears, ...creature }) => appears ? [{ stageId: appears, roomId: room.id, statBlock: { ...creature, id: randomUUID() } }] : []);
+    return creatures.flatMap(({ appears, ...creature }) => appears ? [{ milestoneId: appears, roomId: room.id, statBlock: { ...creature, id: randomUUID() } }] : []);
   });
 }
 
@@ -191,22 +200,29 @@ export function pendingSpawnEntity(spawn: PendingSpawn, x = 0, y = 0): DungeonEn
 }
 
 /**
- * Brings every creature held for `stageId` onto the map, each on the free floor cell nearest its
+ * Brings every creature held for milestone `milestoneId` onto the map, each on the free floor cell nearest its
  * room's centre — clear of every entity footprint and every token standing there. Mutates the
  * dungeon (entities in, pendingSpawns out) and returns what it placed. A room with no free cell
  * keeps its creature pending rather than dropping it.
  */
-export function spawnPending(dungeon: Dungeon, stageId: string): DungeonEntity[] {
+/** Every cell an entity footprint or a standing token covers — what a newly placed thing must avoid. */
+export function occupiedCells(dungeon: Dungeon, except?: DungeonEntity): Set<string> {
   const occupied = new Set<string>();
   for (const e of dungeon.entities) {
+    if (e === except) continue;
     for (let dy = 0; dy < (e.height ?? 1); dy++) for (let dx = 0; dx < (e.width ?? 1); dx++) occupied.add(key(e.x + dx, e.y + dy));
   }
   for (const pos of Object.values(dungeon.positions ?? {})) occupied.add(key(pos.gx, pos.gy));
+  return occupied;
+}
+
+export function spawnPending(dungeon: Dungeon, milestoneId: string): DungeonEntity[] {
+  const occupied = occupiedCells(dungeon);
 
   const spawned: DungeonEntity[] = [];
   const kept: PendingSpawn[] = [];
   for (const spawn of dungeon.pendingSpawns ?? []) {
-    const room = spawn.stageId === stageId ? dungeon.rooms.find(r => r.id === spawn.roomId) : undefined;
+    const room = spawn.milestoneId === milestoneId ? dungeon.rooms.find(r => r.id === spawn.roomId) : undefined;
     const cell = room && findFreeCell(room, room.x + Math.floor(room.width / 2), room.y + Math.floor(room.height / 2), occupied, dungeon.cells);
     if (!cell) { kept.push(spawn); continue; }
     occupied.add(key(cell.x, cell.y));
@@ -241,7 +257,7 @@ export function placeEntities(rooms: DungeonRoom[], manifest: DungeonManifest, c
 
     // Safe zone is the entrance room itself, nothing wider — a raw-distance buffer used to also
     // swallow whichever rooms happened to sit nearby, discarding manifest-authored content (see
-    // fetchManifest's predefinedChain handling) along with it, which silently broke quests the
+    // fetchManifest's opening quest) along with it, which silently broke quests the
     // dungeon was built to serve. checkDungeonProximity (runtime.ts) backs this up: aggro itself
     // is suppressed while a player is standing in the entrance room, so a creature placed right
     // outside it still can't ambush someone who hasn't stepped out yet.
@@ -274,7 +290,8 @@ export function placeEntities(rooms: DungeonRoom[], manifest: DungeonManifest, c
       const cell = findFreeCell(room, cx + 1, cy, occupied, cells);
       if (cell) {
         occupied.add(key(cell.x, cell.y));
-        entities.push({ id: randomUUID(), type: 'loot', x: cell.x, y: cell.y, name: lootHint.name, discovered: false, hideDC: lootHint.hideDC, ...(lootHint.contents ? { contents: lootHint.contents } : {}) });
+        const contents = lootHint.contents?.filter(line => !isTheContainer(lootHint.name, line));
+        entities.push({ id: randomUUID(), type: 'loot', x: cell.x, y: cell.y, name: lootHint.name, discovered: false, hideDC: lootHint.hideDC, ...(contents?.length ? { contents } : {}) });
       }
     }
 

@@ -52,7 +52,7 @@ import { tokenKey } from '../combat/ai/planEvaluator.ts';
 import { resolveUnarmedSpecial, tryPunchAndGrab, releaseGrapple, dragGrappled, endBrokenGrapples } from '../combat/runtime/grapple.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { stabilizeParticipant, stabilizeBlocker, revivifyBlocker, reviveCharacter } from '../combat/runtime/deathSaves.ts';
-import { checkDungeonProximity, toggleDoor, useStairs } from '../dungeon/runtime.ts';
+import { checkDungeonProximity, toggleDoor, updateFollowers, useStairs } from '../dungeon/runtime.ts';
 import { applyEffects } from '../effects.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
@@ -569,43 +569,6 @@ export async function resolveShake(cid: string, actorId: string, targetId: strin
   for (const hook of holds) await endSpellEarly(cid, hook);
   void postChat(cid, { text: `${actor.name} shakes ${target.name} awake.`, senderName: 'System', timestamp: Date.now() }, [actorId]);
   return true;
-}
-
-/**
- * Snaps every object following tokenId to catch up whenever token:move puts them past its
- * leash — or despawns it on a jump so large it "can't keep up" (100ft, RAW's cutoff for Tenser's
- * Floating Disk). Called from the token:move handler for every mover, not just spellcasters —
- * cheap no-op scan when nothing is currently following anyone.
- */
-
-function updateFollowingObjects(cid: string, tokenId: string, gx: number, gy: number): void {
-  const dungeon = dungeonOf(cid, tokenId);
-  const followers = dungeon?.entities.filter(e => e.type === 'object' && e.followsId === tokenId);
-  if (!dungeon || !followers?.length) return;
-
-  let changed = false;
-  const kept = dungeon.entities.filter(e => {
-    if (e.type !== 'object' || e.followsId !== tokenId) return true;
-    const distFt = Math.max(Math.abs(e.x - gx), Math.abs(e.y - gy)) * 5;
-    if (distFt > 100) {
-      changed = true;
-      const msg = { text: `${e.name} can't keep up and fades away.`, senderName: 'System', timestamp: Date.now() };
-      void postChat(cid, msg, [tokenId]);
-      return false;
-    }
-    if (distFt > (e.leashFt ?? 20)) {
-      changed = true;
-      e.x = gx;
-      e.y = gy;
-    }
-    return true;
-  });
-
-  if (changed) {
-    dungeon.entities = kept;
-    void saveDungeon(cid, dungeon);
-    broadcastDungeon(cid, dungeon);
-  }
 }
 
 /**
@@ -2475,7 +2438,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       }
       positions[tokenId] = { gx, gy };
       toDungeon(campaignId, dungeon.id).except(socket.id).emit('token:moved', { tokenId, gx, gy });
-      updateFollowingObjects(campaignId, tokenId, gx, gy);
+      updateFollowers(campaignId, tokenId, gx, gy);
       // A grappler drags whoever they hold; any grapple now out of reach (the held creature was
       // dragged by the GM, say) ends.
       const moverFight = fightOf(campaignId, tokenId);

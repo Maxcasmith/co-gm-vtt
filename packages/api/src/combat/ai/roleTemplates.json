@@ -741,5 +741,34 @@
         }
       }
     ]
+  },
+  "Civilian": {
+    "role": "Civilian",
+    "description": "Not a fighter — a captive, a servant, a bystander. Keeps clear of every fight and runs from anything that comes close.",
+    "generationPrompt": "No real attacks: one weak improvised strike in attacks[] (a slap, a thrown cup — +2 to hit, 1d2) and an empty actions[]. Low HP (4-10), low AC (10-11), CR 0. Its one tactic is to disengage and run from any enemy within 10ft.",
+    "exampleActions": [],
+    "tactics": [
+      {
+        "id": "civ-flee",
+        "name": "Flee danger",
+        "defaultTarget": { "strategy": "closestEnemy" },
+        "root": {
+          "id": "civ-flee-root",
+          "type": "group",
+          "condition": { "kind": "always" },
+          "children": [
+            {
+              "id": "civ-flee-g",
+              "type": "group",
+              "condition": { "kind": "inRange", "ft": 10 },
+              "children": [
+                { "id": "civ-dis", "type": "directive", "kind": "disengage" },
+                { "id": "civ-run", "type": "directive", "kind": "move", "direction": "away" }
+              ]
+            }
+          ]
+        }
+      }
+    ]
   }
 }

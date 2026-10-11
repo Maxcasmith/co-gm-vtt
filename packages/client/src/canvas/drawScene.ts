@@ -630,7 +630,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             // sits half a cell into its span, same math Canvas.tsx's click hit-test uses.
             const cx = (entity.x + w / 2) * cellSz + panX;
             const cy = (entity.y + h / 2) * cellSz + panY;
-            drawDoorMarker(ctx, cx, cy, DOOR_BUTTON_R * zoom, entity.doorState, hoveredTokenKey === entity.id);
+            drawDoorMarker(ctx, cx, cy, DOOR_BUTTON_R * zoom, entity.doorState, hoveredTokenKey === entity.id, entity.name, (entity.transparency ?? 0) > 0, zoom);
           }
           for (const entity of dungeon.entities) {
             if (entity.type !== 'stairs') continue;

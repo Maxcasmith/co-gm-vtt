@@ -7,6 +7,7 @@ import { SKILLS } from './character-creation/srd.ts';
 import { Button } from './components/Button/Button.tsx';
 import SplitBlock from './SplitBlock.tsx';
 import { RollTooltip } from './RollBreakdown.tsx';
+import { useAutosize } from './useAutosize.ts';
 
 const SAVE_STAT: Record<string, string> = {
   strength: 'STR', str: 'STR',
@@ -31,10 +32,11 @@ type LogSegment = { kind: 'msg'; entry: LogEntry } | { kind: 'split'; splitId: s
 
 // Untagged messages render one by one; every message from the same split collects into a single
 // segment placed where that split's first message fell.
-function logSegments(messages: ChatMessageReceivedPayload[]): LogSegment[] {
+function logSegments(messages: ChatMessageReceivedPayload[], offset = 0): LogSegment[] {
   const segments: LogSegment[] = [];
   const bySplit = new Map<string, LogEntry[]>();
-  messages.forEach((msg, index) => {
+  messages.forEach((msg, i) => {
+    const index = offset + i;
     if (!msg.splitId) { segments.push({ kind: 'msg', entry: { msg, index } }); return; }
     const existing = bySplit.get(msg.splitId);
     if (existing) { existing.push({ msg, index }); return; }
@@ -73,6 +75,9 @@ function typingLabel(typers: string[]): string {
   return `${first} + ${typers.length - 1} more people are typing`;
 }
 
+// Messages per page, newest page first — rendering a whole long session's log slowed the table down.
+const PAGE_SIZE = 50;
+
 // Heartbeat interval while typing — receivers expire a typer after 4s without one (see GamePage).
 const TYPING_HEARTBEAT_MS = 2000;
 
@@ -80,7 +85,10 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
   const [input, setInput] = useState('');
   const lastTypingSent = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useAutosize(inputRef, input);
+  // Pages counted back from the newest: 0 is the latest PAGE_SIZE messages.
+  const [page, setPage] = useState(0);
 
   // Messages live above the open-guard so they survive close/reopen
   const [messages, setMessages] = useState<ChatMessageReceivedPayload[]>([]);
@@ -125,10 +133,10 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
   }), [messages]);
 
   useEffect(() => {
-    if (scrollRef.current) {
+    if (scrollRef.current && page === 0) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, page]);
 
   useEffect(() => {
     if (!open) return;
@@ -257,6 +265,11 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
 
   if (variant === 'full' && !open) return null;
 
+  const pageCount = Math.max(1, Math.ceil(messages.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageEnd = messages.length - currentPage * PAGE_SIZE;
+  const pageStart = Math.max(0, pageEnd - PAGE_SIZE);
+
   return (
     <div className={variant === 'side' ? `journal-dock${open ? ' journal-dock--open' : ''}` : 'journal-scrim'} aria-hidden={variant === 'side' ? !open : undefined}>
       <div className="journal-panel">
@@ -272,11 +285,19 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
               <p className="journal-empty-hint">Roll a die or say something to begin the record.</p>
             </div>
           ) : (
-            logSegments(messages).map(seg => seg.kind === 'split'
+            logSegments(messages.slice(pageStart, pageEnd), pageStart).map(seg => seg.kind === 'split'
               ? <SplitBlock key={`split:${seg.splitId}`} entries={seg.entries} live={seg.splitId === liveSplitId} renderMessage={renderMessage} />
               : <Fragment key={seg.entry.index}>{renderMessage(seg.entry.msg, seg.entry.index)}</Fragment>)
           )}
         </div>
+
+        {pageCount > 1 && (
+          <div className="notes-pagination">
+            <Button variant="ghost" onClick={() => setPage(currentPage + 1)} disabled={currentPage >= pageCount - 1}>Older</Button>
+            <span className="notes-page-label">Page {pageCount - currentPage} of {pageCount}</span>
+            <Button variant="ghost" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 0}>Newer</Button>
+          </div>
+        )}
 
         {dmThinking && (
           <div className="journal-msg journal-msg--recap journal-thinking">
@@ -301,12 +322,13 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
         )}
 
         <div className="journal-input-row">
-          <input
+          <textarea
             ref={inputRef}
-            className="journal-input"
+            className="journal-input notes-input"
+            rows={1}
             value={input}
             onChange={e => changeInput(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') send(); }}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
             placeholder={dead ? 'The dead cannot speak' : sessionActive ? 'Say something…' : 'Session hasn\'t started yet'}
             disabled={!sessionActive || dead}
           />

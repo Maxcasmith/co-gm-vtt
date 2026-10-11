@@ -1,10 +1,11 @@
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { Participant } from '../../domain/encounter.ts';
-import { io, campaignRoom, fightOf, playerSocketIds, getStateEngine } from '../../state.ts';
+import { io, campaignRoom, fightOf, playerSocketIds, getStateEngine, dungeonOf } from '../../state.ts';
 import { rollD20, keptDie, withModifiers, exhaustionLine } from '../dice.ts';
 import { advanceTurn } from './lifecycle.ts';
 import { delay } from './shared.ts';
 import { postChat } from '../../partyGroups.ts';
+import { recordFact } from '../../dungeon/facts.ts';
 
 export async function runDeathSave(cid: string, actor: Participant): Promise<void> {
   const encounter = fightOf(cid, actor.id);
@@ -145,6 +146,8 @@ export async function markPlayerDead(cid: string, participant: Participant, char
   io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: charId, characterName: participant.name, ...(permanent ? { permanent } : {}) });
   const deadMsg = { text: `${participant.name} has perished.`, senderName: 'Combat', timestamp: Date.now() };
   void postChat(cid, deadMsg, [participant.id]);
+  const map = dungeonOf(cid, participant.name);
+  if (map) void recordFact(cid, map, { kind: 'player_dead', name: participant.name });
   await getStateEngine(cid).trigger('onKill', {
     participantId: charId, participantName: participant.name, isPlayer: true, sourceId,
   });

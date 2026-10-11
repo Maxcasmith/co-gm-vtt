@@ -5,7 +5,7 @@ import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts
 import { generateCombatAftermath } from '../../session-processor/imagePrompts.ts';
 import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
 import { addRoomDetail } from '../../dungeon/narrateEvents.ts';
-import { checkQuestChainTriggers } from '../../dungeon/questChain.ts';
+import { recordFact } from '../../dungeon/facts.ts';
 import { dungeonEvents } from '../../dungeon/events.ts';
 import { Participant, PLAYERS_TEAM_ID, type Encounter } from '../../domain/encounter.ts';
 import { checkMorale } from '../parley.ts';
@@ -286,11 +286,10 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
     // A dead participant's lingering effects go with it — nothing should tick for a corpse.
     engine.unregisterByOwner(targetId);
 
-    // The dungeon entity's flag, not the creature's: only a dungeon boss drives its quest chain.
+    // The dungeon entity's flag, not the creature's, marks the boss.
     const targetMap = dungeonOf(cid, targetId);
-    if (targetMap?.entities.find(e => e.id === targetId)?.statBlock?.isBoss) {
-      void checkQuestChainTriggers(cid, { kind: 'defeat_boss' }, targetMap);
-    }
+    const entity = targetMap?.entities.find(e => e.id === targetId);
+    if (targetMap && entity) void recordFact(cid, targetMap, { kind: 'creature_dead', entityId: targetId, ...(entity.statBlock?.isBoss ? { boss: true as const } : {}) });
 
     if (encounter.allEnemiesOut()) claimVictory(cid, encounter);
     else if (sideId) await checkMorale(cid, encounter, sideId);

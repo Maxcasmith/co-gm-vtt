@@ -1,0 +1,113 @@
+// The story pass (Planning VDM, docs/ADAPTIVE-DUNGEON.md): once a dungeon is placed, write the story beneath its
+// threads — the central force, how this world works (truths, linked), who wants what (forces), the natures of the
+// things that matter (assets), which truths each thread rests on, and authored triggers ("when this happens, that
+// acts") the engine fires itself. Everything names things placed in THIS dungeon; the engine resolves names to ids.
+// One streamed call per generated dungeon (Planning VDM calls stream). A failure leaves the dungeon story-less —
+// threads, the Director and facts all work without one; only adaptation needs it.
+import type { DirectorCommand, Dungeon, DungeonStory, FactCondition, StoryAsset, StoryForce, StoryTruth } from 'shared';
+import type { StoryProviderAdapter } from '../providers/index.ts';
+import { parseLlmJson } from '../utils/llmJson.ts';
+import { toSlug } from '../combat/dice.ts';
+import { toToolkit } from '../session-processor/adaptation.ts';
+import { logDebug, logError } from '../logger.ts';
+
+type Raw = {
+  core?: string;
+  truths?: { id?: string; statement?: string; links?: string[]; known?: boolean }[];
+  forces?: { id?: string; name?: string; wants?: string; acts?: string; where?: string; truths?: string[]; entity?: string }[];
+  assets?: { id?: string; name?: string; nature?: string; truths?: string[]; entity?: string; where?: string }[];
+  threads?: { id?: string; truths?: string[]; ask?: string }[];
+  triggers?: { id?: string; note?: string; when?: { fact?: string; name?: string; item?: string }; then?: { cmd: string; who?: string; where?: string; to?: string; state?: string; text?: string }[] }[];
+};
+
+export function storyPrompt(d: Dungeon, scenario: string): string {
+  const creatures = d.entities.filter(e => e.type === 'creature').map(e => `${e.name}${e.statBlock?.side ? ` (side: ${e.statBlock.side})` : ''}${e.statBlock?.isBoss ? ' [boss]' : ''}`);
+  const held = (d.pendingSpawns ?? []).map(p => `${p.statBlock.name} (held back until the story calls them)`);
+  const loot = d.entities.filter(e => e.type === 'loot').map(e => `${e.name}: ${(e.contents ?? []).join('; ')}`);
+  const traps = d.entities.filter(e => e.type === 'trap').map(e => e.name);
+  return `You are the story architect of a tabletop dungeon that has already been laid out. Write the STORY BENEATH IT — not events, not steps: what is true here, who wants what, what the important things ARE. A game master will use this to make the dungeon react to anything the players do, in any order.
+
+The scenario:
+${scenario}
+
+The dungeon "${d.name}":
+Rooms: ${d.rooms.map(r => `${r.name}${r.description ? ` — ${r.description}` : ''}`).join(' | ')}
+Creatures: ${[...new Set([...creatures, ...held])].join('; ')}
+Loot: ${loot.join(' | ')}
+Traps: ${traps.join('; ')}
+Threads (the questions the story asks): ${(d.threads ?? []).map(t => `${t.id} — ${t.name}: ${t.premise} Stakes: ${t.stakes}`).join(' | ')}
+
+Return ONLY one JSON object:
+{
+  "core": "2-3 sentences: the one central force here and the situation it has made. This never changes.",
+  "truths": [{"id": "kebab", "statement": "one sentence: how this world works — a hidden mechanism, a weakness, a bond, a cost", "links": ["ids of the truths, forces and assets it touches"], "known": false}],
+  "forces": [{"id": "kebab", "name": "...", "wants": "...", "acts": "how they act on it — and WHEN they act (what makes them move)", "where": "a room", "truths": ["truth ids"], "entity": "EXACT creature name above, or empty"}],
+  "assets": [{"id": "kebab", "name": "...", "nature": "what it IS — its substance and meaning, never what it unlocks", "truths": ["truth ids"], "entity": "EXACT loot or trap name above, or empty", "where": "a room"}],
+  "threads": [{"id": "thread id above", "truths": ["the truth ids it rests on"]}],
+  "triggers": [{"id": "kebab", "note": "when X happens, Y acts", "when": {"fact": "item_held|item_gone|creature_dead|npc_left|entity_discovered|room_entered", "name": "EXACT creature/loot/room name", "item": "item_held/item_gone: a word or two naming the item"}, "then": [ONE OF THE COMMANDS BELOW]}]
+}
+
+Trigger commands — exactly these shapes, nothing else:
+  {"cmd": "SPAWN", "who": "a creature held back above", "where": "room"}
+  {"cmd": "MOVE", "who": "creature", "to": "room"}
+  {"cmd": "DOOR", "where": "room the door opens onto", "state": "open|closed|locked|sealed"}
+  {"cmd": "DETAIL", "where": "room", "text": "what is now different there, one sentence"}
+  {"cmd": "STANCE", "who": "creature", "state": "hostile|surrendered"}
+A state not listed, or a DETAIL with no room, is thrown away.
+
+Rules:
+- 4-8 truths, each linked to at least two things. Truths should CHAIN: the threads must touch the same truths, so what players do in one strand changes another.
+- Every creature that matters is a force; every key item, relic or record is an asset. Natures are physical and meaningful ("silver blessed by the dawn's priests; it holds their light"), so a transformed thing keeps its nature.
+- Triggers are for what a force's own description says it does when something specific happens (a master rises when his anchor breaks; guards are sent when a relic is taken). 2-5 of them, each naming real things above. A trigger never kills or ends the game.`;
+}
+
+/** The model's answer → a story with real ids: forces and assets bound to their entities, triggers' conditions and
+ * commands resolved by name. Anything naming nothing real is dropped. */
+export function parseStory(d: Dungeon, raw: Raw): DungeonStory | null {
+  if (!raw.core?.trim()) return null;
+  const id = (s?: string) => toSlug(s ?? '');
+  const entityId = (name?: string) => { const n = name?.trim().toLowerCase(); return n ? (d.entities.find(e => e.name.toLowerCase() === n)?.id ?? d.pendingSpawns?.find(p => p.statBlock.name.toLowerCase() === n)?.statBlock.id) : undefined; };
+  const truths: StoryTruth[] = (raw.truths ?? []).flatMap(t => t.statement?.trim() ? [{ id: id(t.id) || id(t.statement).slice(0, 40), statement: t.statement.trim(), links: (t.links ?? []).map(id), known: t.known === true }] : []);
+  const forces: StoryForce[] = (raw.forces ?? []).flatMap(f => f.name?.trim() ? [{ id: id(f.id) || id(f.name), name: f.name.trim(), wants: f.wants ?? '', acts: f.acts ?? '', where: f.where ?? '', home: f.where ?? '', truths: (f.truths ?? []).map(id), ...(entityId(f.entity) ? { entityId: entityId(f.entity)! } : {}) }] : []);
+  const assets: StoryAsset[] = (raw.assets ?? []).flatMap(a => a.name?.trim() && a.nature?.trim() ? [{ id: id(a.id) || id(a.name), name: a.name.trim(), nature: a.nature.trim(), truths: (a.truths ?? []).map(id), ...(entityId(a.entity) ? { entityId: entityId(a.entity)! } : {}), ...(a.where ? { holder: a.where, home: a.where } : {}) }] : []);
+  const story: DungeonStory = { core: raw.core.trim(), truths, forces, assets, triggers: [], changes: [] };
+  for (const t of raw.threads ?? []) {
+    // 20b writes "thread_rescue" for "rescue".
+    const thread = d.threads?.find(x => x.id === t.id) ?? d.threads?.find(x => id(t.id).replace(/^thread-/, '') === x.id);
+    if (thread) thread.truths = (t.truths ?? []).map(id).filter(x => truths.some(tr => tr.id === x));
+  }
+  for (const t of raw.triggers ?? []) {
+    const when = triggerCondition(d, t.when);
+    const then: DirectorCommand[] = toToolkit(d, story, [], (t.then ?? []).map(c => ({ ...c })));
+    if (when && then.length) story.triggers.push({ id: id(t.id) || `trigger-${story.triggers.length + 1}`, note: t.note ?? '', when, then });
+  }
+  return story;
+}
+
+function triggerCondition(d: Dungeon, w?: { fact?: string; name?: string; item?: string }): FactCondition | undefined {
+  const name = w?.name?.trim().toLowerCase();
+  switch (w?.fact) {
+    case 'item_held': case 'item_gone': { const item = w.item?.trim() || w.name?.trim(); return item ? { fact: w.fact, item } : undefined; }
+    case 'room_entered': { const r = d.rooms.find(x => x.name.toLowerCase() === name); return r && { fact: 'room_entered', roomId: r.id }; }
+    case 'creature_dead': case 'npc_left': case 'entity_discovered': {
+      const ids = [...d.entities.filter(e => e.name.toLowerCase() === name).map(e => e.id), ...(d.pendingSpawns ?? []).filter(p => p.statBlock.name.toLowerCase() === name).map(p => p.statBlock.id)];
+      const fact = w.fact;
+      return ids.length > 1 ? { any: ids.map(entityId => ({ fact, entityId })) } : ids[0] ? { fact, entityId: ids[0] } : undefined;
+    }
+    default: return undefined;
+  }
+}
+
+/** Writes `dungeon.story` (streamed). Returns whether it did. */
+export async function writeDungeonStory(d: Dungeon, scenario: string, provider: StoryProviderAdapter, onToken: (t: string) => void = () => {}): Promise<boolean> {
+  try {
+    const story = parseStory(d, parseLlmJson<Raw>(await provider.stream(storyPrompt(d, scenario), onToken)));
+    if (!story) return false;
+    d.story = story;
+    logDebug(`[story] ${d.name}: ${story.truths.length} truths, ${story.forces.length} forces, ${story.assets.length} assets, ${story.triggers.length} triggers`);
+    return true;
+  } catch (err) {
+    logError('dungeon/story:writeDungeonStory', err);
+    return false;
+  }
+}

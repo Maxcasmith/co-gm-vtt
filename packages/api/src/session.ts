@@ -1,22 +1,27 @@
 import path from 'path';
-import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor } from 'shared';
-import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, VISIBLE_QUEST_STATUSES, appendChatLog, appendNote, listCharacters, updateCharacter, updateWorldMeta } from './storage.ts';
+import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor, type RecordedFact } from 'shared';
+import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, appendChatLog, appendNote, listCharacters, updateCharacter, updateWorldMeta } from './storage.ts';
 import { getTextStore } from './storage/index.ts';
 import { factionsDigest, worldGenEvents } from './worldGen.ts';
-import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
-import { buildRecapPrompt, buildDungeonRecapPrompt } from './session-processor/prompts.ts';
+import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
+import { directDungeon } from './session-processor/director.ts';
+import { buildRecapPrompt, buildDungeonRecapPrompt, buildDungeonEpiloguePrompt, hailWorldLine } from './session-processor/prompts.ts';
 import { processSession, getDMResponse, getDungeonNarrationResponse, isDmSender } from './session-processor/index.ts';
 import { describeDungeonState, describeDungeonGroundTruth, describeCombatLocation } from './dungeon/index.ts';
 import { processVdmResponse, repairMissedPickup, type TagEffect } from './tag-processor.ts';
 import { logError } from './logger.ts';
-import { io, campaignRoom, activeSessions, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, type Audience } from './state.ts';
+import { withUsageTags } from './usage.ts';
+import { io, campaignRoom, activeSessions, dungeonsIn, dungeonOf, connected, dmQueue, dmBatch, fightOf, toFight, occupantsOf, type Audience } from './state.ts';
 import { batchWindow } from './utils/batchWindow.ts';
 import { endCombat } from './combat/runtime/lifecycle.ts';
 import { applyEffects, triesToLeaveSealedTown } from './effects.ts';
-import { dropRepeats, twoPassAction } from './actions.ts';
-import { lockedDoorNear } from './dungeon/runtime.ts';
+import { dropRepeats, playerTurn, twoPassAction } from './actions.ts';
+import { accountForTurn } from './dungeon/facts.ts';
+import { adaptDungeon, adapting, isPivotal } from './session-processor/adaptation.ts';
+import { runDirectorCommands } from './dungeon/toolkit.ts';
+import { conversationTurn, lockedDoorNear, scoreTalkLine } from './dungeon/runtime.ts';
 import { dungeonEvents } from './dungeon/events.ts';
-import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, type ChatAudience } from './partyGroups.ts';
+import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, sceneFor, type ChatAudience } from './partyGroups.ts';
 
 // Keyed per campaign + audience tracks, not per campaign alone — two split groups' DM turns are
 // independent and shouldn't wait on each other; same-track turns still serialize.
@@ -68,19 +73,143 @@ export function endSession(cid: string): void {
   });
 }
 
-// A dungeon crawl's last goal succeeded (questChain.ts's completeChain): the game is won. Everyone
-// gets the Congrats screen with the chain they finished, and the session ends — same end-of-session
-// processing as the menu's End Session.
-dungeonEvents.on('game_complete', ({ cid, dungeon }) => {
-  void readQuests(cid, ['resolved']).then(quests => {
-    const chainIds = new Set(dungeon.questChain?.map(s => s.id));
+// A dungeon's story is over: every thread resolved (the Director's THREAD_RESOLVE, or "Party abandoned mission" when
+// the last group walked out — toolkit.ts leaveDungeon). A thread that came from a campaign quest reports its outcome
+// there. A dungeon crawl IS the game: everyone gets the Congrats screen with each thread's outcome, the session ends
+// (same processing as the menu's End Session), and the epilogue streams onto the screen as it's written.
+dungeonEvents.on('threads_resolved', ({ cid, dungeon }) => {
+  void (async () => {
+    const threads = dungeon.threads ?? [];
+    const reporting = threads.filter(t => t.campaignQuestId);
+    if (reporting.length) {
+      const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
+      const today = new Date().toISOString().slice(0, 10);
+      for (const t of reporting) {
+        const q = quests.find(x => x.id === t.campaignQuestId);
+        if (q) { q.status = 'resolved'; q.log.push({ date: today, text: t.outcome ?? '' }); }
+      }
+      await upsertQuests(cid, quests);
+      io.to(campaignRoom(cid)).emit('quest:update', { quests, act: (await readManifest(cid))?.act ?? 1 });
+    }
+    const meta = await getWorldMeta(cid);
+    if (meta?.type !== 'dungeon-crawl') return;
     io.to(campaignRoom(cid)).emit('game:complete', {
       dungeonName: dungeon.name,
       ...(dungeon.theme ? { theme: dungeon.theme } : {}),
-      quests: quests.filter(q => chainIds.has(q.id) && q.status === 'resolved'),
+      threads: threads.map(t => ({ name: t.name, outcome: t.outcome ?? '' })),
     });
     endSession(cid);
-  }).catch(err => logError('session:game_complete', err));
+    const config = await getConfig();
+    const provider = getFeatureProviderOr(config, 'dungeonEpilogue', getFeatureProvider(config, 'dmChatResponse'));
+    const prompt = buildDungeonEpiloguePrompt({ dungeonName: dungeon.name, synopsis: meta.scenarioSynopsis ?? '', threads, facts: dungeon.facts ?? [], changes: dungeon.story?.changes ?? [] });
+    try {
+      await withUsageTags({ campaign: cid, kind: 'epilogue' }, () => provider.stream(prompt, token => { io.to(campaignRoom(cid)).emit('game:epilogue', { token }); }));
+    } catch (err) {
+      logError('session:epilogue', err);
+    }
+    io.to(campaignRoom(cid)).emit('game:epilogue', { done: true });
+  })().catch(err => logError('session:threads_resolved', err));
+});
+
+// The Director on its own: something the engine recorded outside a player's turn — a trap sprung, the anchor
+// smashed by a DM tag, the boss fallen, a beat completed — may change the dungeon. Debounced per dungeon so a burst
+// of facts is one run; never mid-fight (fight_over brings it back). What it changed is narrated as its own reply.
+/** Who the group is talking with, if anyone — the Director's conversation toolkit. */
+async function talkingWith(cid: string, tracks: GroupColor[] | null): Promise<string | undefined> {
+  const manifest = await readManifest(cid);
+  return manifest ? (await sceneFor(cid, manifest, tracks)).conversation?.npc : undefined;
+}
+
+const WAKES = new Set(['trap_sprung', 'npc_left', 'item_gone', 'room_changed', 'player_dead', 'creature_stance']);
+const directorTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** World lines already carried out (fired story triggers) waiting to be narrated with the Director's own, by dungeon. */
+const queuedWorld = new Map<string, string[]>();
+function wakeDirector(cid: string, dungeonId: string, lines: string[] = []): void {
+  const key = `${cid}:${dungeonId}`;
+  if (lines.length) queuedWorld.set(key, [...queuedWorld.get(key) ?? [], ...lines]);
+  clearTimeout(directorTimers.get(key));
+  directorTimers.set(key, setTimeout(() => {
+    directorTimers.delete(key);
+    void (async () => {
+      const dungeon = dungeonsIn(cid).find(d => d.id === dungeonId);
+      const players = occupantsOf(cid, dungeonId);
+      if (!activeSessions.has(cid) || !dungeon || !players.length || players.some(p => fightOf(cid, p))) return;
+      const config = await getConfig();
+      const provider = getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse'));
+      const tracks = await audienceTracks(cid, players);
+      // Queued lines are taken only once the narration can go out — mid-fight they wait for fight_over's wake.
+      const queued = queuedWorld.get(key) ?? [];
+      queuedWorld.delete(key);
+      // The story moved (a thread answered, a story asset or force touched): the adaptation pass bends the dungeon
+      // first — never while a turn is mid-flight, whose facts don't carry their specifics yet (that turn's end wakes us).
+      const story = pendingAdapt.get(key);
+      const adapted = story && !turnsInFlight.has(key)
+        ? (pendingAdapt.delete(key), (await adaptDungeon(cid, dungeon, story.causes.join('; '), story.facts,
+            getFeatureProviderOr(config, 'dungeonAdaptation', getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse'))))).lines)
+        : [];
+      const world = [...queued, ...adapted, ...await directDungeon(cid, dungeon, players, await readChatContext(cid, players), provider, false, await talkingWith(cid, tracks))];
+      if (!world.length) return;
+      dispatchToTracks(cid, players, tracks, await toTracks(cid, tracks), undefined, world);
+    })().catch(err => logError('session:wakeDirector', err));
+  }, 1500));
+}
+
+/** What moved a dungeon's story since its last adaptation, by `${cid}:${dungeonId}`. */
+const pendingAdapt = new Map<string, { causes: string[]; facts: RecordedFact[] }>();
+/** Dungeons with a DM turn running now — an adaptation waits for it to end (and for its facts' accounts). */
+const turnsInFlight = new Set<string>();
+function queueAdaptation(cid: string, dungeonId: string, cause: string, fact?: RecordedFact): void {
+  const key = `${cid}:${dungeonId}`;
+  if (adapting.has(key)) return;
+  const p = pendingAdapt.get(key) ?? { causes: [], facts: [] };
+  if (!p.causes.includes(cause)) p.causes.push(cause);
+  if (fact) p.facts.push(fact);
+  pendingAdapt.set(key, p);
+}
+
+dungeonEvents.on('story_fact', ({ cid, dungeon, fact, milestones, beats, lost }) => {
+  if (milestones.length || isPivotal(dungeon.story, fact)) queueAdaptation(cid, dungeon.id, milestones.length ? `milestone ${milestones.map(m => `${m.threadId}/${m.milestoneId}`).join(', ')}` : fact.kind, fact);
+  if (milestones.length || beats.length || lost.length || WAKES.has(fact.kind) || (fact.kind === 'creature_dead' && fact.boss) || pendingAdapt.has(`${cid}:${dungeon.id}`)) wakeDirector(cid, dungeon.id);
+});
+dungeonEvents.on('thread_resolved', ({ cid, dungeon, thread }) => {
+  // Walking out ends every thread at once — the story is over, nothing left to bend.
+  if (thread.outcome === 'Party abandoned mission') return;
+  queueAdaptation(cid, dungeon.id, `thread "${thread.ask ?? thread.name}" answered: ${thread.outcome}`);
+  wakeDirector(cid, dungeon.id);
+});
+// Authored story triggers (DungeonStory.triggers) whose moment came: the engine runs their commands now — the
+// Count rises the instant his anchor breaks — and the narrator tells it with whatever the Director adds.
+dungeonEvents.on('story_triggers', ({ cid, dungeon, triggers }) => {
+  void (async () => {
+    const config = await getConfig();
+    const provider = getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse'));
+    const lines = await runDirectorCommands(cid, dungeon, triggers.flatMap(t => t.then), provider);
+    wakeDirector(cid, dungeon.id, lines);
+  })().catch(err => logError('session:story_triggers', err));
+});
+// One who talks first saw a PC walk into its room: the conversation opens on it — the same as the narrator's
+// [[CONVERSATION:ENTER]], first impressions and all — and the narrator gives its opening words as the world's reaction.
+// From there it's an ordinary conversation: the players answer, and the Director turns it when the talk gives cause.
+dungeonEvents.on('talker_hails', ({ cid, dungeon, entity, by }) => {
+  void (async () => {
+    if (!activeSessions.has(cid) || fightOf(cid, by)) return;
+    // Only the group of the one who walked in: a split party member elsewhere in the dungeon doesn't hear it.
+    const tracks = await audienceTracks(cid, [by]);
+    const groups = await getPartyGroups(cid);
+    const players = occupantsOf(cid, dungeon.id).filter(name => !tracks || tracks.includes(trackOf(groups, name)));
+    // Already talking with someone: not now — the next step in its sight tries again.
+    if (await talkingWith(cid, tracks)) { delete entity.hailedBy; return; }
+    await applyEffects(cid, [{ type: 'conversation_enter', npcName: entity.name }], players);
+    dispatchToTracks(cid, players, tracks, await toTracks(cid, tracks), undefined, [hailWorldLine(entity.name, by)]);
+  })().catch(err => logError('session:talker_hails', err));
+});
+// A PC walked out of a talk with one who can turn: the talk is over either way (the fight, if the meter was too high,
+// was started by the step itself — runtime.ts).
+dungeonEvents.on('talk_left', ({ cid, by }) => {
+  void applyEffects(cid, [{ type: 'conversation_leave' }], [by]).catch(err => logError('session:talk_left', err));
+});
+dungeonEvents.on('fight_over', ({ cid, players }) => {
+  for (const id of new Set(players.map(p => dungeonOf(cid, p)?.id).filter((id): id is string => !!id))) wakeDirector(cid, id);
 });
 
 // The starting town's gates opened (worldGen.ts pass 1.5) after the party tried to leave. The DM
@@ -329,15 +458,23 @@ export function alreadyAnswered(log: ChatPayload[], prev?: { postedAt: number; r
   return !!prev && log.at(-1)?.timestamp === prev.postedAt && newestLine <= prev.readUpTo;
 }
 
-function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColor[] | null, to: Audience, combatEndedNear?: { gx: number; gy: number }[]): void {
+/** The tags a world turn may carry — what the world does; never a player's pickup, purchase, spell or journey. */
+const WORLD_TURN_EFFECTS = new Set<TagEffect['type']>(['clock', 'npc_rel', 'npc_state', 'npc_met', 'scene_state', 'room_detail', 'rumor', 'conversation_enter', 'conversation_leave', 'combat_init']);
+
+function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColor[] | null, to: Audience, combatEndedNear?: { gx: number; gy: number }[], world?: string[]): void {
   to.emit('dm:thinking', true);
   const key = dmQueueKey(cid, tracks);
   queueDMResponse(key, async () => {
+    let turnKey = '';
     try {
       // A turn the last reply already answered: two players a few seconds apart (outside the batch window) got
       // one reply covering both, then the second turn's reply repeated it, tags and all — the Castle Black cellar
       // key and wine went into inventory twice. Nothing since that reply, and every line before it read → skip.
-      if (!combatEndedNear && alreadyAnswered(await readChatContext(cid, audience), lastReply.get(key))) return;
+      // A Director reaction (world) is its own turn — there's no player line to have answered.
+      if (!combatEndedNear && !world && alreadyAnswered(await readChatContext(cid, audience), lastReply.get(key))) return;
+      // The narrator answers the chat it reads — a DM-only line (bracketed, never broadcast) gives it a turn to answer.
+      // Posted here, in the queue, so it lands after any player turn queued ahead of it, not before that turn's reply.
+      if (world) await appendChatLog(cid, { text: '[Something in the dungeon just changed — narrate it now.]', senderName: 'System', timestamp: Date.now(), ...await tagForSplit(cid, tracks) });
       // Only this audience's own group — a split group's narrator mustn't treat the others' tokens
       // as "the party", and it only ever describes the map its own group is standing on.
       const groups = await getPartyGroups(cid);
@@ -368,10 +505,34 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       const config = await getConfig();
       // Two-pass DM: the speaker's physical action is decided and run first; the DM narrates what happened.
       // In a fight the combat UI owns actions, so the turn goes straight to the DM.
-      const verdict = !combatActive ? await twoPassAction(cid, audience, dungeon) : null;
+      // Every fact this turn records gets the turn's specifics afterwards (accountForTurn, below).
+      const factsFrom = dungeon?.facts?.length ?? 0;
+      turnKey = dungeon ? `${cid}:${dungeon.id}` : '';
+      if (turnKey) turnsInFlight.add(turnKey);
+      const said = playerTurn(await readChatContext(cid, audience));
+      // A line said to one who can turn on the party moves its hostility (dungeon/hostility.ts): its judge runs at the same
+      // time as the action classifier, then applies — at 20 the ordinary aggro starts the fight and the narrator shows
+      // them turning. (Bundled into the classifier it cost more and scored calming worse — experiments/talks-first/cost.ts.)
+      const talking = dungeon && !combatActive && !world && said ? {
+        dungeon, recent: (await readChatContext(cid, audience)).slice(-10).map(m => `${m.senderName}: ${stripDmTags(m.text)}`),
+        provider: getFeatureProviderOr(config, 'actionClassifier', getFeatureProvider(config, 'dmChatResponse')),
+      } : null;
+      const [verdict, scored] = await Promise.all([
+        !combatActive && !world ? twoPassAction(cid, audience, dungeon) : null,
+        talking ? scoreTalkLine(cid, talking.dungeon, tracks, said!.speaker, said!.said, talking.recent, talking.provider) : null,
+      ]);
+      const talkTurn = talking && scored ? await conversationTurn(cid, talking.dungeon, tracks, said!.speaker, said!.said, talking.recent, talking.provider, scored) : null;
       const twoPass = verdict && 'outcome' in verdict ? verdict : null;
-      const game = twoPass ? { speaker: twoPass.speaker, results: twoPass.outcome.results, fallback: twoPass.outcome.fallback || `${twoPass.speaker} acts.` }
+      const turn = twoPass ? { speaker: twoPass.speaker, results: twoPass.outcome.results, fallback: twoPass.outcome.fallback || `${twoPass.speaker} acts.` }
         : verdict && 'note' in verdict ? { speaker: verdict.speaker, note: verdict.note } : undefined;
+      // The Director: how the dungeon reacts to this turn. A plain roll or a question changes nothing unless the
+      // engine recorded something; anything the classifier left to the DM (talking to the captive, smashing the
+      // coffin) may, so it runs anyway. A reaction it made on its own (world) is narrated as it stands.
+      const directed = world ?? (dungeon && !combatActive && !combatEndedNear
+        ? await directDungeon(cid, dungeon, ourPlayers, await readChatContext(cid, audience), getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse')), !verdict || ('note' in verdict && !('question' in verdict)), await talkingWith(cid, tracks))
+        : []);
+      if (talkTurn?.turned) directed.push(`${talkTurn.npc} has had enough of talk — they attack ${said!.speaker}`);
+      const game = directed.length ? { ...(turn ?? { speaker: 'the party' }), world: directed, fallback: turn?.fallback ?? 'Something in the dungeon changes.' } : turn;
       const readUpTo = (await readChatContext(cid, audience)).at(-1)?.timestamp ?? 0;
       const response = dungeon
         ? await getDungeonNarrationResponse(cid, dungeon, groundTruth!, combatActive, audience, game)
@@ -409,6 +570,9 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
         ({ effects, checkRequests } = dropRepeats(twoPass, effects, checkRequests));
         checkRequests = [...twoPass.outcome.checkRequests, ...checkRequests];
       }
+      // A world turn narrates the dungeon's move, not a player's: the model re-telling the last player line (Castle
+      // Black pantry: "I take the potion" answered twice, the potion added twice) must not run that action again.
+      if (world) effects = effects.filter(e => WORLD_TURN_EFFECTS.has(e.type));
       // A question never triggers the asker's roll (the classifier's "ask"), whatever the narration tagged.
       if (verdict && 'question' in verdict) checkRequests = checkRequests.filter(r => r.player.trim().toLowerCase() !== verdict.speaker.trim().toLowerCase());
       if (dungeon) {
@@ -436,6 +600,13 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       const cleanResponse = stripDmTags(taggedResponse);
 
       await applyEffects(cid, effects, audience);
+      if (dungeon) {
+        const told = stripDmTags(taggedResponse).replace(/\s+/g, ' ').slice(0, 320);
+        await accountForTurn(cid, dungeon, factsFrom, said ? `${said.speaker}: "${said.said.slice(0, 200)}" — ${told}` : told);
+        // The turn's facts now carry their specifics: an adaptation waiting on them can run.
+        turnsInFlight.delete(turnKey);
+        if (pendingAdapt.has(turnKey)) wakeDirector(cid, dungeon.id);
+      }
 
       // The prompt makes the PICKED_UP_* tag mandatory alongside pickup narration, but that's an
       // instruction, not a guarantee. When narration reads like a pickup and no tag fired, run a
@@ -464,6 +635,8 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       logError('index:dmResponse', err);
       to.emit('chat:message', { text: `[DM error: ${(err as Error).message}]`, senderName: 'System', timestamp: Date.now() });
     } finally {
+      // A turn that ended early or failed still releases any adaptation waiting on it.
+      if (turnKey && turnsInFlight.delete(turnKey) && pendingAdapt.has(turnKey)) wakeDirector(cid, turnKey.slice(cid.length + 1));
       to.emit('dm:thinking', false);
     }
   });

@@ -13,6 +13,7 @@ export * from "./types/spells.ts";
 export * from "./types/spellComponents.ts";
 export * from "./types/abilities.ts";
 export * from "./types/dungeon.ts";
+export * from "./types/threads.ts";
 export * from "./types/config.ts";
 export * from "./types/world.ts";
 export * from "./types/planning.ts";

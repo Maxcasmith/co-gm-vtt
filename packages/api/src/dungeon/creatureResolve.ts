@@ -1,4 +1,4 @@
-import type { CampaignGenre, CreatureSize, CreatureType, CreatureTypeMap, EnemyRole, EnemyStatBlock } from 'shared';
+import type { CampaignGenre, CreatureConcept, CreatureTypeMap, EnemyStatBlock } from 'shared';
 import { slugifyTheme } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
@@ -13,20 +13,6 @@ import { catalogueGenre, missingStatFields, readCreatureBucket, recordCreatureTe
  * — renamed and tweaked, sharing its portrait — or writes a new template. Its output is always a
  * complete stat block per concept (missingStatFields), whatever the model returns.
  */
-
-export interface CreatureConcept {
-  id: string;
-  /** Display name for this instance — "Mechanic Zombie" keeps its name even on the zombie template. */
-  name: string;
-  creatureType: CreatureType;
-  size: CreatureSize;
-  targetCr: number;
-  appearance: string;
-  role?: EnemyRole;
-  isBoss?: boolean;
-  /** Brought in by an escape stage to be run from — its CR ignores party scaling (manifest.ts). */
-  outmatched?: boolean;
-}
 
 /** Last-resort numbers for a concept whose slot is empty and whose model output never came back
  * complete — a real, playable CR 1/8 block rather than a creature missing its attacks. */

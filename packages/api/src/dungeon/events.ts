@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import type { Dungeon, DungeonEntity, DungeonRoom } from 'shared';
+import type { Dungeon, DungeonEntity, DungeonRoom, DungeonThread, Quest, RecordedFact, StoryTrigger } from 'shared';
 
 // Dungeon-scoped event map. Add new event types here as dungeon features need them
 // (e.g. enemy_discovered, trap_triggered) — each gets a payload shape and an emit call
@@ -11,10 +11,20 @@ export interface DungeonEventMap {
   room_entered: { cid: string; room: DungeonRoom; characterName: string; items: string[]; firstEntry: boolean; creatures: string[] };
   /** A won fight is over and its aftermath told (combat/runtime/damage.ts) — room text held back during it can go out now. */
   fight_over: { cid: string; players: string[] };
-  /** A dungeon crawl's final quest stage succeeded — the game is won (questChain.ts's completeChain). */
-  game_complete: { cid: string; dungeon: Dungeon };
-  /** Creatures held for a quest stage just arrived on the map (questChain.ts's onStageSuccess). */
+  /** Held creatures just arrived on the map (facts.ts, a milestone met; the Director's SPAWN). */
   creatures_spawned: { cid: string; dungeon: Dungeon; spawned: DungeonEntity[] };
+  /** One that talks first saw a PC come into its room: it speaks (session.ts opens the conversation). */
+  talker_hails: { cid: string; dungeon: Dungeon; entity: DungeonEntity; by: string };
+  /** A PC walked out of a talk with one who can turn — `fought` when the meter was too high and the fight started. */
+  talk_left: { cid: string; by: string; npc: string; fought: boolean };
+  /** Authored story triggers whose condition a new fact met (facts.ts) — session.ts runs their commands. */
+  story_triggers: { cid: string; dungeon: Dungeon; triggers: StoryTrigger[] };
+  /** A thread was answered (toolkit.ts THREAD_RESOLVE) — the story moved; the adaptation pass bends the rest to it. */
+  thread_resolved: { cid: string; dungeon: Dungeon; thread: DungeonThread };
+  /** The Director resolved the last open thread (toolkit.ts THREAD_RESOLVE) — the dungeon's story is over. */
+  threads_resolved: { cid: string; dungeon: Dungeon };
+  /** A fact was recorded against a dungeon with threads, with what it met (facts.ts recordFact) — wakes the Director. */
+  story_fact: { cid: string; dungeon: Dungeon; fact: RecordedFact; milestones: { threadId: string; milestoneId: string }[]; beats: Quest[]; lost: { threadId: string; milestoneId: string }[] };
 }
 
 class DungeonEvents extends EventEmitter {

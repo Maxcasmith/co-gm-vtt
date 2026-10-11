@@ -8,6 +8,7 @@ import TypeBadge from './create-campaign/TypeBadge.tsx';
 import { StatusDot } from './components/StatusDot/StatusDot.tsx';
 import { truncate } from './create-campaign/textUtils.ts';
 import HomePageShell from './HomePageShell.tsx';
+import Paginated from './Paginated.tsx';
 import './app.css';
 
 interface Game {
@@ -41,10 +42,17 @@ function coverGradientClass(id: string): string {
   return `game-card-cover--g${Math.abs(hash) % COVER_GRADIENTS}`;
 }
 
+const GAMES_PER_PAGE = 6;
+
 export default function HomePage() {
   const { platform } = useAppMeta();
   const [games, setGames] = useState<Game[] | null>(null);
   const [sessions] = useState(allLogins);
+
+  function fetchGamesPage(page: number, size: number) {
+    const start = (page - 1) * size;
+    return Promise.resolve({ items: games?.slice(start, start + size) ?? [], total: games?.length ?? 0 });
+  }
 
   function fetchCampaigns() {
     fetch(`${API}/api/campaigns`)
@@ -89,8 +97,10 @@ export default function HomePage() {
         )}
 
         {games !== null && games.length > 0 && (
+          <Paginated key={games.length} fetchPage={fetchGamesPage} pageSize={GAMES_PER_PAGE}>
+            {pageGames => (
           <ul className="game-grid">
-            {games.map(game => (
+            {pageGames.map(game => (
               <li key={game.id} className="game-card">
                 <a className="game-card-link" href={`/${game.id}/lobby`}>
                   <StatusDot status={game.worldStatus} />
@@ -110,6 +120,8 @@ export default function HomePage() {
               </li>
             ))}
           </ul>
+            )}
+          </Paginated>
         )}
 
         {sessions.length > 0 && (

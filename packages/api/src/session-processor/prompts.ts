@@ -1,5 +1,5 @@
-import { PLOT_HOOK_TAGS } from 'shared';
-import type { Quest, Goal } from 'shared';
+import { EPILOGUE_ENDING, epilogueMarker, PLOT_HOOK_TAGS } from 'shared';
+import type { DungeonThread, Goal, Quest, RecordedFact, StoryChange } from 'shared';
 
 export type EntityType = 'npc' | 'faction' | 'location' | 'character' | 'nemesis';
 
@@ -283,17 +283,11 @@ When the party starts talking with a named NPC — they address them and the NPC
 The party is talking with ${facts.conversationWith}. When the talk ends — the party walks away or turns to something else, the topic closes, the NPC leaves — emit [[CONVERSATION:LEAVE]]. Turning to talk with someone else instead: [[CONVERSATION:LEAVE]] then [[CONVERSATION:ENTER|Other Name]]. The system writes the NPC's memory of the talk when it ends — never summarise it in a tag.
 If the party leaves mid-talk, end it too, and move them as usual: walking out of town [[LEAVE:Town Name]], going to a place in "Known places" [[TRAVEL:Place Name]], entering an interior that needs a map [[DUNGEON_GEN:Location Name:genre]] (genre one of fantasy, horror, sci-fi, dungeon-crawl, mystery, matching this campaign's tags: ${tagsLine}).
 
-## NPC ally tags
-When an NPC decides to fight alongside the players (joins the party, agrees to help in combat, refuses to leave), include this tag:
-
-Format: [[PARTY_JOIN:NPC Name:brief combat description]]
-
-The description should be 1–2 sentences covering their apparent fighting style and any relevant traits. Example: A guard who was being held captive decides to fight with the party → include [[PARTY_JOIN:Mira Ashvane:A seasoned soldier with a short sword and shield. Fights defensively and protects flanks.]].
-
-Only emit PARTY_JOIN when the NPC actively commits to fighting alongside the players — not for passive allies, bystanders, or NPCs who help briefly then leave.
+## Joining the party
+Whether ${facts.conversationWith} joins the party is the game's to decide, by its rules, from a player asking them — never yours, and there is no tag for it. If the game's results say they agreed, they come; if not, they don't.
 `)}${when(facts.hasAllies, `
 ## Ally progression tags
-Allies who have joined the party (via PARTY_JOIN) slowly grow more capable through play. When the chat shows an ally doing something that earned them real experience — landing a decisive blow, surviving a dangerous moment through their own skill, contributing meaningfully to resolving a scene — emit:
+Allies who have joined the party slowly grow more capable through play. When the chat shows an ally doing something that earned them real experience — landing a decisive blow, surviving a dangerous moment through their own skill, contributing meaningfully to resolving a scene — emit:
 
 Format: [[ALLY_XP:Ally Name:amount]]
 
@@ -304,6 +298,8 @@ When an ally has visibly studied and internalized a specific tactic or technique
 Format: [[ALLY_LEARN:Ally Name|Attack Name|bonus|damageFormula]]
 
 Example: [[ALLY_LEARN:Mira Ashvane|Sweeping Strike|4|1d8+2]]. Emit this rarely — only when the narrative genuinely supports an ally picking up a new trick, not as a routine occurrence.
+
+An ally stays with the party until they part ways — home reached, dismissed, a falling-out, a calling elsewhere. When the chat shows that happening, emit [[PARTY_LEAVE:Ally Name]] in that response; they leave the party and no longer fight at its side. Never for an ally merely waiting outside or keeping watch.
 `)}${when(facts.activeNemesis, `
 ## Nemesis retirement tag
 Recurring enemies ("nemeses") are tracked separately by the system. If, through play, a nemesis's arc reaches a genuine conclusion — the party makes peace with them, they are confirmed permanently destroyed in a way nothing in this world could undo, or the story simply resolves their thread — emit:
@@ -504,6 +500,20 @@ ${results.map(r => `- ${r}.`).join('\n')}
 These are done — narrate them in at least one sentence of prose, and write no tag for them. Anything else your narration makes happen — an NPC handing something over or taking coin, a fight starting, a quest moving, the clock — tag as usual.`;
 }
 
+/** The Director (director.ts) changed the dungeon this turn, or on its own after something happened: what the
+ * narrator tells next, after the player's own action. One reply covers both. */
+/** The world's reaction when one who talks first sees a PC walk into its room (session.ts talker_hails). */
+export const hailWorldLine = (name: string, by: string) => `${name} saw ${by} come into the room and spoke first. Write what ${name} says, in quotes — their opening words to the party, from what they want and what the party has done here. A description of them alone is not enough: they speak`;
+
+export function withWorldChanges(system: string, changes: string[]): string {
+  return `${system}
+
+## The world reacted
+Because of what just happened, the game has also:
+${changes.map(c => `- ${c}.`).join('\n')}
+These are done — show them happening in the scene, after anything the players did, in plain prose. Write no tag for them, never explain them as game mechanics, and never name a quest the quest log just gained: show what leads there (a voice, a sound, a sight), not the title.`;
+}
+
 /** Two-pass DM, a line the classifier handed back with what it saw (reading the missive board): the full prompt,
  * plus that note. */
 export const withTurnNote = (system: string, note: string) => `${system}\n\n## This turn\n${note}`;
@@ -620,7 +630,7 @@ export const NO_FACTS: DmFacts = { someoneDied: false, hasAllies: false, activeN
 // entirely; this prompt only fires for what templating can't cover.
 export function buildDungeonNarrationPrompt(opts: {
   dungeonName: string;
-  dungeonQuests: Quest[]; // pre-filtered to this dungeon (sourceDungeonId match) — never the full campaign quest list. Only the party's currently-active quest chain stage(s) — never future stages — reach this prompt.
+  dungeonQuests: Quest[]; // pre-filtered to this dungeon (sourceDungeonId match) — never the full campaign quest list. Only the beats the party has been given — never a hidden thread — reach this prompt.
   characterNames: string[];
   characterSummaries: string; // per-character inventory/currency — grounds MANAGER MODE inventory questions so the model reports what's actually owned instead of improvising
   groundTruth: string;
@@ -631,8 +641,18 @@ export function buildDungeonNarrationPrompt(opts: {
   hasPickTools: boolean;
   /** Someone "has perished" in the chat the DM sees — the Revivify tag. */
   someoneDied: boolean;
+  /** The one the group is talking with (TrackScene.conversation) — the conversation section instead of its tags. */
+  conversationWith?: string;
+  /** How they feel about each character, 0-100 (their relationships.md). */
+  conversationFeelings?: Record<string, number>;
+  /** How close they are to attacking, 0-20 (the talk's hostility meter, dungeon/hostility.ts). */
+  conversationHostility?: number;
+  /** Who they are in the dungeon's story (wants, current intent) and what the party has done here — what they talk about. */
+  conversationBrief?: string;
+  /** The dungeon's story (DungeonStory): its truths, hidden ones flagged, and the natures of the things that matter. */
+  storyLore?: string;
 }): string {
-  const { dungeonName, dungeonQuests, characterNames, characterSummaries, groundTruth, combatActive, hasLockedDoor, hasPickTools, someoneDied } = opts;
+  const { dungeonName, dungeonQuests, characterNames, characterSummaries, groundTruth, combatActive, hasLockedDoor, hasPickTools, someoneDied, conversationWith, conversationFeelings, conversationHostility, conversationBrief, storyLore } = opts;
   // Mid-fight the DM only narrates between turns: no pickups, lore questions, quests or leaving.
   const when = (on: boolean, text: string) => on ? text : '';
   const calm = !combatActive;
@@ -649,7 +669,11 @@ You may only resolve and report facts actually seeded into this dungeon: the flo
 ## This dungeon's seeded context — the ONLY narrative knowledge you have (no outside campaign lore reaches this prompt)
 ### This dungeon's quests
 ${questsBlock}
-
+${storyLore ? `
+### What is true here (DM eyes only)
+${storyLore}
+This is the lore behind everything in the floor plan — use it to make what players see and hear consistent. A [hidden] truth reaches the players only through what they actually find, or a knowledge roll (Religion, History, Arcana, Nature, Insight) about something it touches: on 15 or more, tell them what that roll earns — a sentence or two of it, as their character would know it; below 15, a half-memory at most. Never volunteer a hidden truth unasked.
+` : ''}
 ## Manager mode
 Meta question, not in-fiction ("what's in my inventory", "recap what happened", "how does X work")? Answer directly and briefly, out of character, using only what the characters know. No narration. Stop.
 
@@ -703,7 +727,20 @@ ${REVIVIFY_TAG_DOC}
 [[CAST_SPELL:PlayerName:Spell Name]] whenever a player definitively casts a spell that costs a resource (not a cantrip) outside combat — e.g. forcing a door with Thunderwave, lighting something with Fire Bolt is a cantrip and does NOT need this tag. Only on the actual cast, never on a player asking what a spell does. The system checks and deducts a spell slot server-side; if none remain, it will tell the player directly rather than through your narration — you don't need to track slot counts yourself.
 ${when(calm, `
 ## Quest tags
-[[QUEST_ADD:quest-id|Quest Name|player-facing description]], [[QUEST_UPDATE:quest-id|what just happened]], [[QUEST_RESOLVE:quest-id]] — quest-id must already be one of the ids listed above under "This dungeon's quests". Never invent a new quest-id inside a dungeon. The statuses listed there are live — trust them, and never tell a player the system did something (closed a quest, unlocked a door, moved them) that you can't see there or in the floor plan. If a player asks whether a stage is done and it's still [open], say so plainly.
+[[QUEST_UPDATE:quest-id|what just happened]] — a line in an open quest's log; quest-id must be one of the ids listed above under "This dungeon's quests". The quests themselves are the game's: each completes on its own the moment what it asks for happens, and new ones arrive as the story moves — never add or close one here (QUEST_ADD and QUEST_RESOLVE do nothing inside a dungeon). The statuses listed there are live — trust them, and never tell a player the system did something (closed a quest, unlocked a door, moved them) that you can't see there or in the floor plan. If a player asks whether a quest is done and it's still [open], say so plainly, and what it still needs, from its description.
+`)}
+${when(calm && !conversationWith, `
+## Conversation tags
+When the party starts talking with someone here — a captive, a prisoner, anyone in the floor plan willing to talk — they address them and that one answers: emit [[CONVERSATION:ENTER|Name]], with the name exactly as the floor plan gives it. Not for a shout across a room or a single word.
+`)}${when(calm && !!conversationWith, `
+## Conversation
+The party is talking with ${conversationWith}. Play them in character from what the floor plan and quests say about them — this is still the closed world: nothing they say may invent lore beyond that. When the talk ends — the party turns away or moves on, the topic closes — emit [[CONVERSATION:LEAVE]].
+Whether ${conversationWith} joins the party is the game's to decide from the talk, never yours — there is no tag for it here. If they agree to come with the party, they say so, and the game takes it from there.
+${conversationFeelings && Object.keys(conversationFeelings).length ? `How ${conversationWith} feels about each of them (0 wants them dead · 50 neutral · 100 devoted): ${Object.entries(conversationFeelings).map(([n, s]) => `${n} ${s}`).join(', ')}. Play them by it — and by what they want and what the party has done here.
+` : ''}${conversationHostility !== undefined ? `How close ${conversationWith} is to attacking (the players never see this): ${conversationHostility} of 20 — 0 at ease, 10 wary, 15 barely holding back, 20 attacks. Play their patience by it.
+` : ''}${conversationBrief ? `${conversationBrief}
+They know what happened in their own house and speak of it — what the party did, what it cost them, what they mean to do about it.
+` : ''}When something said or done changes how ${conversationWith} feels about one of them, emit [[NPC_REL:${conversationWith}|Character Name|+10|short reason]] (±5 a nudge, ±10 to ±20 a real moment). If ${conversationWith} means to fight, they make it plain — a threat, a drawn blade, a cold last word — and the game starts the fight: never narrate the blows themselves.
 `)}
 ## World clock
 Every response involving passage of time: exactly one [[CLOCK:N]] tag, N in seconds — 3-30 for glancing/speaking/picking something up, 60-600 for searching a room or a short exchange, 180 for a combat round-block.
@@ -712,7 +749,7 @@ ${when(calm, `
 Players clearly and deliberately leave this dungeon (exit to the surface, head back to town)? Emit [[DUNGEON_EXIT]] alongside your narration. Not for movement within the dungeon or a temporary retreat to a previous room.
 `)}${when(hasLockedDoor, `
 ## Door unlock tag
-A locked door's floor-plan entry (DM eyes only) gives you its lockpick DC — never state that DC to players. Emit [[DOOR_UNLOCK:PlayerName]] the instant either happens, within 5ft of the door: a player narrates unlocking it with the door's key (only valid once that key is a discovered entity — check the floor plan) or a player IMPROVISES a lock-bypass with no Lockpick item on hand and you judge their approach as beating the lockpick DC narratively (same as any other hidden DC — never reveal the number). If the player picks the lock ("I pick the lock", "I use my lockpicks", thieves' tools) and has a Lockpick in their inventory, ALWAYS use the Item use tag below — never a [[REQUEST_CHECK]] for it (a Sleight of Hand roll can't open a floor-plan door; only that path rolls for real and unlocks it), and don't also judge it yourself. Never narrate a floor-plan door opening without one of these tags in the same response — without it the door stays locked on the map.
+A locked door's floor-plan entry (DM eyes only) gives you its lockpick DC — never state that DC to players. Emit [[DOOR_UNLOCK:PlayerName]] the instant either happens, within 5ft of the door: a player narrates unlocking it with the door's key (only the player who carries that key in their inventory — a key seen but not picked up opens nothing) or a player IMPROVISES a lock-bypass with no Lockpick item on hand and you judge their approach as beating the lockpick DC narratively (same as any other hidden DC — never reveal the number). If the player picks the lock ("I pick the lock", "I use my lockpicks", thieves' tools) and has a Lockpick in their inventory, ALWAYS use the Item use tag below — never a [[REQUEST_CHECK]] for it (a Sleight of Hand roll can't open a floor-plan door; only that path rolls for real and unlocks it), and don't also judge it yourself. Never narrate a floor-plan door opening without one of these tags in the same response — without it the door stays locked on the map.
 `)}
 ## Room change tag
 Your narration leaves something lasting in the room a player stands in — a barrel smashed, a brazier lit, blood across the floor, a tapestry torn down? Emit [[ROOM_DETAIL:PlayerName|short plain detail]] (e.g. [[ROOM_DETAIL:Bjorn|a smashed barrel, staves across the floor]]) in the same response, so the room remembers it when anyone walks back in. Only for physical changes that stay; never for a sound, a passing moment, or something a player merely looked at. Bodies and sprung traps are recorded automatically — never tag those.
@@ -900,11 +937,11 @@ poolCandidate.beats must have exactly ${poolHook.beats.length} entries, in the s
 
 // Generated BEFORE the dungeon itself, so the floor plan can be designed to actually serve
 // whatever quest comes back — the dungeon-gen prompt is told this stage is already decided
-// (see manifest.ts's predefinedChain handling) and itself decides its trigger plus every stage
-// that follows, same as the campaign-creation path (buildDungeonScenarioGoalPrompt). Only ONE
-// stage here (an array purely to share JSON shape/parsing with buildSessionQuestsPrompt above,
-// not because more than one is ever wanted) — a linear chain has exactly one opening stage, and
-// the rest gets authored by the manifest call once it knows real room/entity names to reference.
+// (see manifest.ts's opening quest) and itself decides what completes it plus every thread around
+// it, same as the campaign-creation path (buildDungeonScenarioGoalPrompt). Only ONE quest here (an
+// array purely to share JSON shape/parsing with buildSessionQuestsPrompt above, not because more
+// than one is ever wanted) — it opens the dungeon's main thread, and the rest is authored by the
+// manifest call once it knows real room/entity names to reference.
 export function buildDungeonQuestPrompt(opts: {
   locationName: string;
   dungeonType: string;
@@ -969,12 +1006,48 @@ ${transcript}
 Write 2–4 sentences in plain past tense, third person, naming the characters. Record only consequential facts the Dungeon Master must remember: where they went, who they met, what they learned or took, fights and their outcomes, anything left unresolved. No flourish, no preamble, no speculation beyond the transcript.`;
 }
 
+/** The Congrats screen's ending (session.ts, once every thread is resolved): how the tale ends, then how each strand
+ * resolved — in marked sections (epilogueMarker) the screen lays out, so nothing before the first marker is ever
+ * shown. Built only from thread outcomes, milestones and deaths, never the minor events of play; and only what the
+ * party saw or did is told plainly — what they missed stays a mystery (Max, 2026-10-09: the first one spoiled them). */
+export function buildDungeonEpiloguePrompt(opts: { dungeonName: string; synopsis: string; threads: DungeonThread[]; facts: RecordedFact[]; changes?: StoryChange[] }): string {
+  const { dungeonName, synopsis, threads, facts, changes = [] } = opts;
+  // How it actually went, in the turns' own words — the epilogue tells THIS party's story, not a generic one.
+  const told = [...new Set(facts.flatMap(f => f.account ? [f.account] : f.kind === 'happened' ? [f.text] : []))].slice(-14);
+  const dead = [...new Set(facts.flatMap(f => f.kind === 'player_dead' ? [f.name] : []))];
+  const strands = threads.map(t => [
+    `### ${t.name}${t.revealed ? '' : ' (the party never learned of this strand)'}`,
+    `What it was about (SECRET unless the party learned it): ${t.premise}`,
+    `What was at stake: ${t.stakes}`,
+    `Outcome: ${t.outcome ?? 'unresolved'}`,
+    ...t.milestones.map(m => `- ${m.hitAt !== undefined ? 'DONE — the party knows this' : 'NOT DONE — never name or explain it'}: ${m.description}`),
+  ].join('\n')).join('\n\n');
+  return `You write the ending of a finished tabletop adventure in ${dungeonName}, read on the closing screen by the players who just played it.
+
+The scenario they set out on:
+${synopsis || '(no synopsis)'}
+
+How each strand of the story ended — its outcome, and what was and wasn't done:
+${strands}
+${dead.length ? `\nFell in the dungeon: ${dead.join(', ')}.\n` : ''}${told.length ? `\nHow it went, in the moments that mattered:\n${told.map(t => `- ${t}`).join('\n')}\n` : ''}${changes.length ? `\nHow the castle changed because of it:\n${changes.map(c => `- ${c.summary}`).join('\n')}\n` : ''}
+"Party abandoned mission" means the party walked out with that strand still open — a strand they had already won before leaving still counts as won (read what was DONE).
+
+NO SPOILERS. Tell plainly only what the party saw or did (DONE). Anything NOT DONE, and any strand they never learned of, stays a mystery: never name the hidden object, place, weakness or person, and never explain how it could have been done. Hint instead — that something was left behind, that the place kept a secret, that a door they never opened might have mattered. The players may come back; leave them wanting to.
+
+Write in plain prose, second person plural ("you"), past tense for what they did. Use exactly these section markers, each alone on its own line, in this order, and write NOTHING before the first one — no plan, no notes:
+${epilogueMarker(EPILOGUE_ENDING)}
+two or three paragraphs: what becomes of this place and the people it touched, because of everything together — what was saved, what was lost, what still waits. Bittersweet where it was; triumphant only if earned.
+${threads.map(t => `${epilogueMarker(t.name)}\none short paragraph: how this strand resolved, by the rules above.`).join('\n')}
+
+Never invent events that contradict the outcomes, never mention dice, rules, milestones, strands or game terms. Plain text only — no markdown.`;
+}
+
 // Dungeon-crawl session open, closed-world — mirrors buildDungeonNarrationPrompt's constraints
 // rather than buildRecapPrompt's: no world.md/faction/entitySummaries reach this pathway,
 // only the dungeon's own seeded quests and its floor plan.
 export function buildDungeonRecapPrompt(opts: {
   dungeonName: string;
-  dungeonQuests: Quest[]; // pre-filtered to this dungeon (sourceDungeonId match). Only the party's currently-active quest chain stage(s) — never future stages — reach this prompt.
+  dungeonQuests: Quest[]; // pre-filtered to this dungeon (sourceDungeonId match). Only the beats the party has been given — never a hidden thread — reach this prompt.
   groundTruth: string;
   lastSessionText: string | null;
   isFirstSession: boolean;

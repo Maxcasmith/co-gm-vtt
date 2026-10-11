@@ -4,6 +4,9 @@ import { on } from './events.ts';
 import { coverNote } from 'shared';
 import { RollRows, fmtBonus } from './RollBreakdown.tsx';
 
+/** Entries kept — older ones are dropped as new ones land, so a long session's log can't slow the table down. */
+const COMBAT_LOG_MAX = 150;
+
 /** Plain-text lines (kind: 'text') only land in the log while showText is on — the structured attack/spell cards always do. */
 export function useCombatLogEntries(showText: boolean): CombatLogPayload[] {
   // ponytail: no persistence — logs reset on mount, intentionally session-only
@@ -12,13 +15,13 @@ export function useCombatLogEntries(showText: boolean): CombatLogPayload[] {
   useEffect(() => {
     return on('vtt:combat:log', entry => {
       if (entry.kind === 'text' && !showText) return;
-      setEntries(prev => [...prev, entry]);
+      setEntries(prev => [...prev.slice(1 - COMBAT_LOG_MAX), entry]);
     });
   }, [showText]);
 
   useEffect(() => {
     return on('vtt:combat:attack:result', result => {
-      setEntries(prev => [...prev, {
+      setEntries(prev => [...prev.slice(1 - COMBAT_LOG_MAX), {
         kind: 'attack',
         timestamp: Date.now(),
         attackerName: result.attackerName,
@@ -46,7 +49,7 @@ export function useCombatLogEntries(showText: boolean): CombatLogPayload[] {
 
   useEffect(() => {
     return on('vtt:combat:spell:attack:result', result => {
-      setEntries(prev => [...prev, {
+      setEntries(prev => [...prev.slice(1 - COMBAT_LOG_MAX), {
         kind: 'spell-attack',
         timestamp: Date.now(),
         attackerName: result.attackerName,
@@ -72,7 +75,7 @@ export function useCombatLogEntries(showText: boolean): CombatLogPayload[] {
 
   useEffect(() => {
     return on('vtt:combat:spell:save:result', result => {
-      setEntries(prev => [...prev, {
+      setEntries(prev => [...prev.slice(1 - COMBAT_LOG_MAX), {
         kind: 'spell-save',
         timestamp: Date.now(),
         casterName: result.casterName,

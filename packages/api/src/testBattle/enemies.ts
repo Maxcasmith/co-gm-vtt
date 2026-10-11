@@ -13,6 +13,7 @@ const BASELINE: Record<EnemyRole, { hp: number; ac: number; speed: number; bonus
   Conjurer:  { hp: 20, ac: 11, speed: 30, bonus: 3, damage: '1d4+1', range: 30 },
   Commander: { hp: 40, ac: 15, speed: 30, bonus: 5, damage: '1d8+3' },
   Healer:    { hp: 24, ac: 12, speed: 30, bonus: 3, damage: '1d6' },
+  Civilian:  { hp: 6, ac: 10, speed: 30, bonus: 2, damage: '1d2' },
 };
 
 const ADJECTIVES = ['blue', 'grumpy', 'swift', 'rusty', 'sleepy', 'bristly', 'pale', 'cunning', 'mossy', 'ashen', 'jolly', 'feral'];

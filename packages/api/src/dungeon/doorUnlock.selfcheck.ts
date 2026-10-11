@@ -1,84 +1,93 @@
-// Integration check for the two runtime door-unlock paths — no test framework in this repo, so
-// this is the one runnable check: `tsx src/dungeon/doorUnlock.selfcheck.ts` from packages/api.
-// Registers a fixture dungeon in the live registry, positions and all (both functions read live
-// dungeon state, not storage) and writes real dungeon.json under a throwaway campaign slug, then
-// deletes it whether the checks pass or throw.
+// Integration check for the two runtime door-unlock paths — `tsx src/dungeon/doorUnlock.selfcheck.ts` from
+// packages/api. Keys are items (Max, 2026-10-11): only the character carrying a door's key unlocks it by click, and a key
+// turned (click or a narrated DOOR_UNLOCK) is used up; a key found but left lying there, or carried by someone else, opens
+// nothing. Registers a fixture dungeon in the live registry and writes real storage under a throwaway campaign slug,
+// deleted whether the checks pass or throw.
+import assert from 'node:assert';
 import type { Dungeon } from 'shared';
-import { deleteCampaign } from '../storage.ts';
+import { deleteCampaign, getCharacter, writeCharacter } from '../storage.ts';
 import { registerDungeon, unregisterDungeon, dungeonsIn } from '../state.ts';
 import { setTrackLocations } from '../partyGroups.ts';
-import { toggleDoor, unlockDoorNear } from './runtime.ts';
+import { stampKeys, toggleDoor, unlockDoorNear } from './runtime.ts';
+import { checkTrapAt } from '../combat/runtime/traps.ts';
 
 const SLUG = '__selfcheck-doorunlock__';
+const KEY = { id: 'brass-key', name: 'Vault Key', description: '', quantity: 1, keyFor: 'key-1' };
 
 function freshDungeon(): Dungeon {
   return {
-    id: 'fixture-dungeon',
-    name: 'Fixture Vault',
-    width: 10,
-    height: 10,
+    id: 'fixture-dungeon', name: 'Fixture Vault', width: 10, height: 10,
     cells: Array.from({ length: 10 }, () => new Array(10).fill(1)),
     rooms: [],
     entities: [
-      { id: 'key-1', type: 'loot', x: 5, y: 5, name: 'Vault Key', discovered: false, hideDC: -99, contents: ['a small brass key'] },
+      { id: 'key-1', type: 'loot', x: 5, y: 5, name: 'Vault Key', discovered: true, hideDC: -99, contents: ['a small brass key'] },
       { id: 'door-1', type: 'door', x: 0, y: 0, width: 1, height: 1, name: 'Door', discovered: true, doorState: 'locked', requiresKeyId: 'key-1', lockpickDC: 15 },
+      { id: 'door-2', type: 'door', x: 8, y: 0, width: 1, height: 1, name: 'Door', discovered: true, doorState: 'open' },
+      { id: 'portcullis', type: 'trap', x: 8, y: 2, name: 'A portcullis on a frayed chain', discovered: false, hideDC: 14, trap: { kind: 'seal', effects: [], escapeSkill: 'Athletics', escapeDC: 13, locksDoorId: 'door-2' } },
     ],
   };
 }
+const fixture = () => dungeonsIn(SLUG)[0]!;
+const door = () => fixture().entities.find(e => e.id === 'door-1')!;
 
-// The party is standing in the fixture dungeon — dungeonOf resolves every lookup through that.
-function fixtureDungeon() {
-  return dungeonsIn(SLUG)[0]!;
-}
-
-async function placeFixtureDungeon(): Promise<void> {
+async function place(): Promise<void> {
   for (const d of dungeonsIn(SLUG)) unregisterDungeon(SLUG, d.id);
   registerDungeon(SLUG, freshDungeon());
-  await setTrackLocations(SLUG, null, fixtureDungeon().id);
+  await setTrackLocations(SLUG, null, fixture().id);
+  fixture().positions = { Hades: { gx: 0, gy: 1 }, Iris: { gx: 1, gy: 1 } };
+  for (const [id, name] of [['hades', 'Hades'], ['iris', 'Iris']] as const) await writeCharacter(SLUG, id, { id, name, campaignId: SLUG, inventory: [] } as never);
 }
 
 async function main() {
-  // ── toggleDoor: locked, key not yet discovered — must stay locked ──────────────────────────────
-  await placeFixtureDungeon();
-  fixtureDungeon().positions = { Hades: { gx: 0, gy: 1 } }; // 5ft away
-  let refusal = await toggleDoor(SLUG, 'door-1', 'Hades');
-  let door = fixtureDungeon().entities.find(e => e.id === 'door-1')!;
-  if (door.doorState !== 'locked') throw new Error(`expected a click with the key undiscovered to stay locked, got ${door.doorState}`);
-  if (!refusal?.includes('key')) throw new Error(`expected a no-key refusal reason, got ${refusal}`);
+  // Picking it up marks it: by its loot's name or a line of its contents.
+  const items = stampKeys<{ name: string; keyFor?: string }>(freshDungeon(), [{ name: 'a small brass key' }, { name: 'Vault Key' }, { name: 'a candle' }]);
+  assert.deepStrictEqual(items.map(i => i.keyFor), ['key-1', 'key-1', undefined]);
 
-  // ── toggleDoor: locked, key discovered, in range — unlocks AND opens in one click ───────────────
-  fixtureDungeon().entities.find(e => e.id === 'key-1')!.discovered = true;
-  refusal = await toggleDoor(SLUG, 'door-1', 'Hades');
-  if (refusal !== null) throw new Error(`expected no refusal on a successful open, got ${refusal}`);
-  door = fixtureDungeon().entities.find(e => e.id === 'door-1')!;
-  if (door.doorState !== 'open') throw new Error(`expected a click with the key discovered and in range to open, got ${door.doorState}`);
+  // Found but not carried: stays locked.
+  await place();
+  assert.match((await toggleDoor(SLUG, 'door-1', 'Hades')) ?? '', /key/);
+  assert.strictEqual(door().doorState, 'locked');
 
-  // ── toggleDoor: locked, key discovered, but out of range — stays locked ─────────────────────────
-  await placeFixtureDungeon();
-  fixtureDungeon().entities.find(e => e.id === 'key-1')!.discovered = true;
-  fixtureDungeon().positions = { Hades: { gx: 5, gy: 5 } }; // way past 5ft
-  refusal = await toggleDoor(SLUG, 'door-1', 'Hades');
-  door = fixtureDungeon().entities.find(e => e.id === 'door-1')!;
-  if (door.doorState !== 'locked') throw new Error(`expected an out-of-range click to stay locked even with the key discovered, got ${door.doorState}`);
-  if (!refusal?.includes('next to')) throw new Error(`expected an out-of-range refusal reason, got ${refusal}`);
+  // Iris carries it, Hades clicks: still locked — only the carrier.
+  await writeCharacter(SLUG, 'iris', { id: 'iris', name: 'Iris', campaignId: SLUG, inventory: [KEY] } as never);
+  assert.match((await toggleDoor(SLUG, 'door-1', 'Hades')) ?? '', /lockpick/);
+  assert.strictEqual(door().doorState, 'locked');
 
-  // ── unlockDoorNear: narrated path — opens a locked door in range regardless of key discovery ────
-  await placeFixtureDungeon(); // key still undiscovered
-  fixtureDungeon().positions = { Hades: { gx: 0, gy: 1 } };
+  // Iris clicks: unlocked and open, the key used up.
+  assert.strictEqual(await toggleDoor(SLUG, 'door-1', 'Iris'), null);
+  assert.strictEqual(door().doorState, 'open');
+  assert.deepStrictEqual((await getCharacter(SLUG, 'iris'))?.inventory, [], 'the key stays in the lock');
+
+  // Out of range: stays locked even with the key.
+  await place();
+  await writeCharacter(SLUG, 'iris', { id: 'iris', name: 'Iris', campaignId: SLUG, inventory: [KEY] } as never);
+  fixture().positions!.Iris = { gx: 5, gy: 5 };
+  assert.match((await toggleDoor(SLUG, 'door-1', 'Iris')) ?? '', /next to/);
+  assert.strictEqual(door().doorState, 'locked');
+
+  // Narrated (DOOR_UNLOCK): the key carried is used up; without one it's an improvised bypass the narrator judged.
+  await place();
+  await writeCharacter(SLUG, 'hades', { id: 'hades', name: 'Hades', campaignId: SLUG, inventory: [KEY] } as never);
   await unlockDoorNear(SLUG, 'Hades');
-  door = fixtureDungeon().entities.find(e => e.id === 'door-1')!;
-  if (door.doorState !== 'open') throw new Error(`expected the narrated path to open a locked door in range even with an undiscovered key, got ${door.doorState}`);
+  assert.strictEqual(door().doorState, 'open');
+  assert.deepStrictEqual((await getCharacter(SLUG, 'hades'))?.inventory, []);
 
-  // ── unlockDoorNear: nothing locked in range — no-op ─────────────────────────────────────────────
-  await placeFixtureDungeon();
-  fixtureDungeon().positions = { Hades: { gx: 9, gy: 9 } };
+  // A seal trap over a door: springing it locks that door, keyless, its escape DC the lock's.
+  await place();
+  fixture().positions!.Hades = { gx: 8, gy: 2 };
+  await checkTrapAt(SLUG, 8, 2, 'hades', 'Hades', true);
+  const portcullised = fixture().entities.find(e => e.id === 'door-2')!;
+  assert.deepStrictEqual([portcullised.doorState, portcullised.lockpickDC, portcullised.requiresKeyId], ['locked', 13, undefined]);
+
+  // Nothing locked in range: no-op.
+  await place();
+  fixture().positions!.Hades = { gx: 9, gy: 9 };
   await unlockDoorNear(SLUG, 'Hades');
-  door = fixtureDungeon().entities.find(e => e.id === 'door-1')!;
-  if (door.doorState !== 'locked') throw new Error(`expected no-op when nothing locked is in range, got ${door.doorState}`);
+  assert.strictEqual(door().doorState, 'locked');
 }
 
 main()
-  .then(() => console.log('doorUnlock selfcheck: OK — click requires proximity + discovered key, narrated unlock only needs proximity, both no-op otherwise.'))
+  .then(() => console.log('doorUnlock selfcheck: OK — keys marked on pickup; only the carrier unlocks by click, a key turned is used up (click or narration); out of range or keyless stays locked; a seal trap locks the door it drops over.'))
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(async () => {
     for (const d of dungeonsIn(SLUG)) unregisterDungeon(SLUG, d.id);

@@ -397,8 +397,11 @@ export interface ServerToClientEvents {
   "dungeon:cleared": () => void;
   /** `newQuests` is set only when this update added brand-new quests (not reopens/log entries/resolves) — the client toasts off it. */
   "quest:update": (data: { quests: Quest[]; act: number; newQuests?: { id: string; name: string }[] }) => void;
-  /** A dungeon crawl was won — its dungeon's last quest stage succeeded. Never sent for a campaign. `quests` is that dungeon's resolved chain. */
-  "game:complete": (data: { dungeonName: string; theme?: string; quests: Quest[] }) => void;
+  /** A dungeon crawl's story is over — every thread resolved (by play, or "Party abandoned mission" when the last group
+   * walked out). Never sent for a campaign. `threads` is each strand of the story with how it ended. */
+  "game:complete": (data: { dungeonName: string; theme?: string; threads: { name: string; outcome: string }[] }) => void;
+  /** That ending's epilogue, streamed as it's written: a `token` at a time, then `done`. */
+  "game:epilogue": (data: { token?: string; done?: true }) => void;
   /** This group left a dungeon crawl without winning ([[DUNGEON_EXIT]]) — the client leaves exactly as the menu's Leave does. */
   "game:left": () => void;
   "clock:update": (data: { worldTimeSecs: number }) => void;

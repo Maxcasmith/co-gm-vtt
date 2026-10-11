@@ -3,6 +3,7 @@ import type { Character } from 'shared';
 import type { NoteReceivedPayload } from './events.ts';
 import { on, dispatch } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
+import { useAutosize } from './useAutosize.ts';
 
 interface Props {
   open: boolean;
@@ -18,12 +19,7 @@ export default function NotesOverlay({ open, onClose, character }: Props) {
   const [page, setPage] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [input]);
+  useAutosize(textareaRef, input);
 
   useEffect(() => on('vtt:note:received', note => {
     setNotes(prev => [...prev, note]);

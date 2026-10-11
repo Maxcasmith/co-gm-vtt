@@ -11,13 +11,15 @@ import { getTextStore } from '../storage/index.ts';
 import { getConfig } from '../storage.ts';
 import { getFeatureProvider, type ChatMessage, type StoryProviderAdapter } from '../providers/index.ts';
 import { toSlug } from '../combat/dice.ts';
+import { feelingsOf } from './npcMemory.ts';
+import { holdingTalker, hostilityOf } from '../dungeon/hostility.ts';
 import { readChatContext, sceneFor, audienceTracks, groupTrack, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { eventBrief, insideSettlement, mapContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
 import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
-import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
+import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
 import { PLOT_HOOK_TAGS, formatWorldTime, regionAt, stripDmTags, trackTown } from 'shared';
-import type { AppConfig, ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag } from 'shared';
+import type { AppConfig, ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag, DungeonStory } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
 
@@ -105,7 +107,9 @@ function formatCharacterSummary(char: Character): string {
     .filter(([, amount]) => amount > 0)
     .map(([d, amount]) => `${amount} ${d}`);
   const exhaustion = char.exhaustion ? `; Exhaustion level ${char.exhaustion} (−${char.exhaustion * 2} to d20 tests, applied automatically)` : '';
-  return `- ${char.name}: inventory — ${items.length ? items.join(', ') : 'nothing'}; currency — ${coins.length ? coins.join(', ') : 'none'}${exhaustion}`;
+  // What the story gave them (the Director's MARK) — every narrator plays it.
+  const marks = char.marks?.length ? `; bears ${char.marks.map(m => `${m.name} (${m.effect})`).join('; ')}` : '';
+  return `- ${char.name}: inventory — ${items.length ? items.join(', ') : 'nothing'}; currency — ${coins.length ? coins.join(', ') : 'none'}${exhaustion}${marks}`;
 }
 
 const summarizeParty = (chars: Character[]) => chars.length ? chars.map(formatCharacterSummary).join('\n') : '(no party members yet)';
@@ -606,16 +610,48 @@ export async function generateDungeonQuests(
   }
 }
 
+/** The dungeon's story as the narrator may use it (DM eyes only): what is true here — hidden truths flagged — and
+ * what the things that matter are and where they are now. Never force intents: those are the Director's to act on. */
+/** For the narrator in a dungeon conversation: who this one is in the story (their force's wants and current intent) and
+ * what the party has done here (the facts' accounts) — without it the Pale Count stood mute through a talk about the
+ * daughter the party had just killed. */
+export function conversationBrief(dungeon: Dungeon, npcName: string): string {
+  const name = npcName.trim().toLowerCase();
+  const entity = dungeon.entities.find(e => e.type === 'creature' && e.name.toLowerCase() === name);
+  const force = dungeon.story?.forces.find(f => (entity && f.entityId === entity.id) || f.name.toLowerCase().replace(/^the /, '') === name.replace(/^the /, ''));
+  const done = (dungeon.facts ?? []).filter(f => f.account).slice(-8).map(f => `- ${f.account}`);
+  return [
+    force ? `${npcName} in this story: wants ${force.wants}; acts ${force.acts}${force.intent ? `; now: ${force.intent}` : ''}.` : '',
+    done.length ? `What the party has done here:\n${done.join('\n')}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+/** The narrator's view of a talker's hostility (dungeon/hostility.ts) — only for one who can still turn on the party. */
+function talkerHostility(dungeon: Dungeon, npc: string): { conversationHostility?: number } {
+  const talker = holdingTalker(dungeon, npc);
+  return talker ? { conversationHostility: hostilityOf(dungeon, talker) } : {};
+}
+
+export function storyLore(story: DungeonStory): string {
+  return [
+    ...story.truths.map(t => `- ${t.known ? '' : '[hidden] '}${t.statement}`),
+    ...story.assets.map(a => `- ${a.name}: ${a.nature}${a.form || a.holder ? ` Now: ${[a.form, a.holder && `in ${a.holder}`].filter(Boolean).join(', ')}.` : ''}`),
+  ].join('\n');
+}
+
 // ── DM chat response ──────────────────────────────────────────────────────────
 
 const DM_SENDER = 'Virtual DM';
 
-/** What the game already did for the speaker this turn (two-pass DM). */
-export interface GameResults { speaker: string; results?: string[]; note?: string; fallback?: string }
+/** What the game already did for the speaker this turn (two-pass DM), and how the dungeon reacted (the Director). */
+export interface GameResults { speaker: string; results?: string[]; note?: string; fallback?: string; world?: string[] }
 
-/** The DM prompt for a two-pass turn: narrating what the game did, or the classifier's note on a line it handed back. */
-const twoPassPrompt = (system: string, game?: GameResults) =>
-  game?.results?.length ? withGameResults(system, game.speaker, game.results) : game?.note ? withTurnNote(system, game.note) : system;
+/** The DM prompt for a two-pass turn: narrating what the game did, or the classifier's note on a line it handed back —
+ * then whatever the Director changed. */
+const twoPassPrompt = (system: string, game?: GameResults) => {
+  const turn = game?.results?.length ? withGameResults(system, game.speaker, game.results) : game?.note ? withTurnNote(system, game.note) : system;
+  return game?.world?.length ? withWorldChanges(turn, game.world) : turn;
+};
 // How many log lines each DM turn gets, by state. A conversation gets the most — what was said and
 // promised is the whole point of it, and running short is what makes the narrator re-invent details
 // it already established. Exploration and fights carry their facts in the scene, map and combat log.
@@ -767,7 +803,10 @@ export async function getDungeonNarrationResponse(
   const characterSummaries = summarizeParty(party);
   const tools = new Set(['lockpick', 'trap disarm kit']);
 
-  const messages = buildChatMessages(log, combatActive ? HISTORY.combat : HISTORY.dungeon);
+  // A conversation inside a dungeon is the same TrackScene.conversation the open world uses (effects.ts applyConversation).
+  const manifest = combatActive ? null : await readManifest(campaignSlug);
+  const conversation = manifest ? (await sceneFor(campaignSlug, manifest, await audienceTracks(campaignSlug, audience))).conversation : undefined;
+  const messages = buildChatMessages(log, combatActive ? HISTORY.combat : conversation ? HISTORY.conversation : HISTORY.dungeon);
   if (messages.length === 0) return '';
 
   const dungeonQuests = quests.filter(q => q.sourceDungeonId === dungeon.id);
@@ -781,9 +820,11 @@ export async function getDungeonNarrationResponse(
     hasLockedDoor: dungeon.entities.some(e => e.type === 'door' && e.doorState === 'locked'),
     hasPickTools: party.some(c => c.inventory?.some(i => tools.has(i.name.toLowerCase()) && (i.quantity ?? 1) > 0)),
     someoneDied: someoneDied(log),
+    ...(conversation ? { conversationWith: conversation.npc, conversationFeelings: await feelingsOf(campaignSlug, toSlug(conversation.npc)), conversationBrief: conversationBrief(dungeon, conversation.npc), ...talkerHostility(dungeon, conversation.npc) } : {}),
+    ...(dungeon.story ? { storyLore: storyLore(dungeon.story) } : {}),
   });
 
-  const kind = `${combatActive ? 'dm-dungeon-combat' : 'dm-dungeon'}${game?.results ? '-results' : ''}`;
+  const kind = `${combatActive ? 'dm-dungeon-combat' : conversation ? 'dm-dungeon-conversation' : 'dm-dungeon'}${game?.results ? '-results' : ''}${game?.world?.length ? '-world' : ''}`;
   const prompt = twoPassPrompt(system, game);
   return withUsageTags({ campaign: campaignSlug, kind }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), prompt, messages, game?.fallback));
 }

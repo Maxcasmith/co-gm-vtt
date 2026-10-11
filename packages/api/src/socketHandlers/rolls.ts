@@ -1,8 +1,10 @@
 import type { CharacterStats } from 'shared';
-import { getCharacter } from '../storage.ts';
+import { getCharacter, getConfig } from '../storage.ts';
+import { getFeatureProvider, getFeatureProviderOr } from '../providers/index.ts';
+import { resolveRecruitRoll } from '../recruit.ts';
 import { postChat } from '../partyGroups.ts';
 import { trySpendLuckForAdvantage, trySpendHeroicInspiration } from '../combat/runtime/resources.ts';
-import { STAT_FULL, getStateEngine, fightOf } from '../state.ts';
+import { STAT_FULL, getStateEngine, fightOf, dungeonOf } from '../state.ts';
 import { adv, keptDie } from '../combat/dice.ts';
 import { rollCheck, rollSave } from '../combat/runtime/rolls.ts';
 import { checkDungeonHiddenReveal } from '../dungeon/runtime.ts';
@@ -33,6 +35,12 @@ export function registerRollHandlers(ctx: JoinContext): void {
       const checkResult = { characterName: char.name, rollType: 'check' as const, stat: stat.toUpperCase(), d20: roll, modifier: total - roll, total, description: `${char.name} rolls ${label}: ${total}`, breakdown };
       await postChat(campaignId, { text: checkResult.description, senderName: 'System', timestamp: Date.now(), breakdown }, [char.name],
         (to, tags) => to.emit('roll:result', { ...checkResult, ...tags }));
+      // A recruiting attempt waiting on this roll is settled here, against the DC the game summed (recruit.ts) — the
+      // narrator reads the outcome from the line, as it does a parley's.
+      const config = await getConfig();
+      const settled = await resolveRecruitRoll(campaignId, char.name, skill, total,
+        getFeatureProviderOr(config, 'tagEffectProcessing', getFeatureProvider(config, 'dmChatResponse')), dungeonOf(campaignId, char.name));
+      if (settled) await postChat(campaignId, { text: settled, senderName: 'System', timestamp: Date.now() }, [char.name]);
       if (skill && /^(perception|investigation)$/i.test(skill)) {
         const finds = await checkDungeonHiddenReveal(campaignId, char.name, total);
         // A dungeon hideDC actually resolved (a hit, or a clean miss against something hidden

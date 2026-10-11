@@ -1,6 +1,5 @@
 import type { Item, Weapon, Consumable, Ammunition, EnemyStatBlock, CheckRequest, CurrencyDenomination, Quest, HealingPotionTier } from 'shared';
 import { HEALING_POTION_TIERS } from 'shared';
-import { randomUUID } from 'crypto';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import { logError, logTagDebug } from './logger.ts';
 import { toSlug } from './combat/dice.ts';
@@ -9,7 +8,9 @@ export type AcquiredItem = Item | Weapon | Consumable | Ammunition;
 
 export type TagEffect =
   | { type: 'inventory_add'; player: string; items: AcquiredItem[] }
+  /** An ally joins the party's roster: a spell's companion (socketHandlers/combat.ts). A recruited NPC joins by recruit.ts joinParty. */
   | { type: 'party_join'; ally: EnemyStatBlock }
+  | { type: 'party_leave'; allyName: string }
   | { type: 'combat_init'; combatants: string[] }
   | { type: 'scene_build'; locationName: string; detail: string }
   | { type: 'npc_build'; npcName: string; detail: string }
@@ -88,7 +89,8 @@ const TEMPLATES: Record<string, string> = {
   "type": "item",
   "name": "string",
   "description": "string",
-  "quantity": 1
+  "quantity": 1,
+  "heals": "none | healing | greater | superior | supreme — anything drunk or eaten to heal wounds (a potion, a draught, a salve) gets its strength; everything else is none"
 }`,
 };
 
@@ -150,7 +152,13 @@ Items to structure:\n${itemList}`;
     const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
     const parsed = JSON.parse(cleaned) as { items?: AcquiredItem[] };
     const items = parsed.items ?? [];
-    return tagType === 'PICKED_UP_HEALING' ? items.map(healingItem) : items;
+    if (tagType === 'PICKED_UP_HEALING') return items.map(healingItem);
+    // A healing potion tagged as a plain item still has to heal (Castle Black test 2: a "Potion of Healing"
+    // came back as type "item" — unusable, since only consumables are ever used).
+    return items.map(item => {
+      const { heals, ...rest } = item as AcquiredItem & { heals?: string };
+      return heals && heals !== 'none' && heals in HEALING_POTION_TIERS ? healingItem({ ...rest, tier: heals }) : rest;
+    });
   } catch (err) {
     logError('tag-processor:structureItems', err);
     return [];
@@ -191,38 +199,6 @@ Text: ${text}`;
   }
 }
 
-async function generateAllyStatBlock(
-  name: string,
-  description: string,
-  adapter: StoryProviderAdapter,
-): Promise<EnemyStatBlock | null> {
-  const prompt = `Generate a D&D 5e stat block for an NPC ally. Keep them weak — CR 0.125 to 0.5 unless described as powerful.
-Return ONLY valid JSON, no markdown fences, no explanation:
-{
-  "name": "string",
-  "cr": 0.25,
-  "hp": 8,
-  "ac": 11,
-  "speed": 30,
-  "stats": { "str": 11, "dex": 12, "con": 12, "int": 10, "wis": 10, "cha": 10 },
-  "attacks": [{ "name": "string", "bonus": 2, "damage": "1d6", "damageType": "Bludgeoning|Piercing|Slashing|Fire|..." }]
-}
-
-Name: ${name}
-Description: ${description}`;
-
-  try {
-    const raw = await adapter.complete(prompt);
-    const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
-    const parsed = JSON.parse(cleaned) as Partial<EnemyStatBlock>;
-    if (!parsed.hp || !parsed.ac) return null;
-    return { ...parsed, id: randomUUID(), name: parsed.name ?? name } as EnemyStatBlock;
-  } catch (err) {
-    logError('tag-processor:generateAllyStatBlock', err);
-    return null;
-  }
-}
-
 export async function processVdmResponse(
   text: string,
   adapter: StoryProviderAdapter,
@@ -230,8 +206,8 @@ export async function processVdmResponse(
   const effects: TagEffect[] = [];
   const tagMatches = [...text.matchAll(TAG_RE)];
 
-  const PARTY_JOIN_RE = /\[\[PARTY_JOIN:([^:[\]]+):([^\]]+)\]\]/g;
-  const partyJoinMatches = [...text.matchAll(PARTY_JOIN_RE)];
+  // An ally parting ways — they stay in the party until this (Max, 2026-10-09).
+  for (const [, allyName] of text.matchAll(/\[\[PARTY_LEAVE:([^\]]+)\]\]/g)) if (allyName?.trim()) effects.push({ type: 'party_leave', allyName: allyName.trim() });
 
   const SCENE_BUILD_RE = /\[\[SCENE_BUILD:([^:[\]]+):([^\]]+)\]\]/g;
   const sceneBuildMatches = [...text.matchAll(SCENE_BUILD_RE)];
@@ -523,15 +499,6 @@ export async function processVdmResponse(
       const items = await structureItems(tagType, itemNames, adapter);
       if (items.length) effects.push({ type: 'inventory_add', player: player.trim(), items });
       else console.warn(`[tag] ${tagType} structuring returned no items`);
-    }),
-    ...partyJoinMatches.map(async match => {
-      const name = match[1]?.trim();
-      const description = match[2]?.trim();
-      if (!name || !description) return;
-      console.log(`[tag] PARTY_JOIN: ${name}`);
-      const ally = await generateAllyStatBlock(name, description, adapter);
-      if (ally) effects.push({ type: 'party_join', ally });
-      else console.warn(`[tag] PARTY_JOIN stat block generation failed for ${name}`);
     }),
     ...sceneBuildMatches.map(async match => {
       const locationName = match[1]?.trim();

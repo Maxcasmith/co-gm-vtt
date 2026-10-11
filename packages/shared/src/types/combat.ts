@@ -91,8 +91,29 @@ export function normalizeCreatureSize(s: unknown): CreatureSize {
 // to plain melee-only behavior, same convention as creatureType above.
 export const ENEMY_ROLES = [
   "Infantry", "Brute", "Cavalry", "Artillery", "Conjurer", "Commander", "Healer", "Ranged",
+  // Not a fighter (a captive, a bystander): disengages and runs from anything within 10ft — roleTemplates.json.
+  "Civilian",
 ] as const;
 export type EnemyRole = (typeof ENEMY_ROLES)[number];
+
+/**
+ * A creature as conceived before it has numbers: who it is, what it looks like, its type, size and a
+ * target CR. dungeon/creatureResolve.ts turns it into a stat block — reusing a catalogue template from
+ * its type/size slot (renamed, tweaked) or commissioning a new one.
+ */
+export interface CreatureConcept {
+  id: string;
+  /** Display name for this instance — "Mechanic Zombie" keeps its name even on the zombie template. */
+  name: string;
+  creatureType: CreatureType;
+  size: CreatureSize;
+  targetCr: number;
+  appearance: string;
+  role?: EnemyRole;
+  isBoss?: boolean;
+  /** Brought in by an escape stage to be run from — its CR ignores party scaling (manifest.ts). */
+  outmatched?: boolean;
+}
 
 /** Admin Test Battle: the gold a character is built with — spent in the creation shop, the rest stays on the character. */
 export const TEST_BATTLE_GOLD = 9_999_999;
@@ -192,6 +213,13 @@ export interface EnemyStatBlock {
   side?: string;
   /** How it can be talked out of a fight, each 0-1, written at generation (see api/combat/parley.ts). Absent on older blocks — parley fills defaults from type and INT. */
   temperament?: Temperament;
+  /** How it meets the party, chosen by the builder (dungeon generation): "attacks" on sight — absent means this, as
+   * every creature did before — or "talks": it holds and speaks first, and turns on them only when the talk gives it
+   * cause (the Director's STANCE hostile, which clears this). The Pale Count talks; a mindless horror attacks. */
+  meets?: "attacks" | "talks";
+  /** How it feels about the party when they first meet, 0-100 (50 neutral) — seeded into its relationships.md for
+   * each PC when a conversation with it starts, then moved by NPC_REL like any NPC's. */
+  regard?: number;
   role?: EnemyRole;
   actions?: EnemyAction[];
   /** Combat behaviour — the same Manoeuvre trees party allies use, copied from the role's template (combat/ai/roleTemplates.json) at creation and freely editable per creature. Absent on old saved blocks; Creature fills it from the role. */

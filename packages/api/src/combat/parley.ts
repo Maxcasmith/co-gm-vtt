@@ -13,6 +13,7 @@ import { postChat } from '../partyGroups.ts';
 import { claimVictory } from './runtime/damage.ts';
 import { syncFight } from './runtime/lifecycle.ts';
 import { rollSavingThrow, rollSkillCheck } from './runtime/rolls.ts';
+import { recordFact } from '../dungeon/facts.ts';
 import type { ImprovisedActionResult } from '../session-processor/imagePrompts.ts';
 
 export type Approach = 'Persuasion' | 'Intimidation' | 'Deception';
@@ -51,6 +52,21 @@ export function temperamentOf(sb: EnemyStatBlock): Temperament {
 }
 
 /**
+ * What a creature's own nature adds to any attempt to talk it into something — shared by parley (surrenderDc) and
+ * recruiting (recruit.ts recruitDc): how willing it is to deal at all, and how it takes threats, lies and coin.
+ */
+export function temperamentTerms(t: Temperament, approach: Approach, levers: Lever[]): DcTerm[] {
+  const has = (l: Lever) => levers.includes(l);
+  return [
+    { label: 'unwilling to deal', value: Math.round((1 - t.bargaining) * 8) },
+    { label: 'bravery vs threat', value: approach === 'Intimidation' || has('threat') ? Math.round(t.bravery * 6) - 2 : 0 },
+    { label: 'pride vs threat', value: approach === 'Intimidation' || has('threat') ? Math.round(t.pride * 4) : 0 },
+    { label: 'suspicion vs lie', value: approach === 'Deception' || has('lie') ? Math.round(t.suspicion * 6) : 0 },
+    { label: 'greed', value: has('wealth') ? -Math.round(t.greed * 6) : 0 },
+  ];
+}
+
+/**
  * The surrender DC for one side, from its leader. `quality` is the model's read of the argument,
  * -3 (insulting, nonsense) to +3 (a real reason to stop); `levers` are what the argument pulls on.
  * `reasonable` false = it cannot be talked to at all (bargaining 0).
@@ -66,13 +82,9 @@ export function surrenderDc(o: {
     { label: 'base', value: 10 },
     { label: 'CR', value: Math.min(8, Math.round((o.leader.cr ?? 0) / 2)) },
     { label: 'boss', value: o.leader.isBoss ? 4 : 0 },
-    { label: 'unwilling to deal', value: Math.round((1 - t.bargaining) * 8) },
+    ...temperamentTerms(t, o.approach, o.levers),
     { label: 'faith', value: Math.round(t.faith * (o.ask === 'flee' ? 4 : 6)) },
     { label: 'ask', value: o.ask === 'truce' && !has('cause') ? 2 : o.ask === 'flee' ? -2 : 0 },
-    { label: 'bravery vs threat', value: o.approach === 'Intimidation' || has('threat') ? Math.round(t.bravery * 6) - 2 : 0 },
-    { label: 'pride vs threat', value: o.approach === 'Intimidation' || has('threat') ? Math.round(t.pride * 4) : 0 },
-    { label: 'suspicion vs lie', value: o.approach === 'Deception' || has('lie') ? Math.round(t.suspicion * 6) : 0 },
-    { label: 'greed', value: has('wealth') ? -Math.round(t.greed * 6) : 0 },
     { label: 'offered safety', value: has('safety') ? (s.sideLost >= 0.5 || s.hpShare < 0.5 ? -3 : -1) : 0 },
     { label: 'common cause', value: has('cause') ? -Math.round((1 - t.faith) * 3) : 0 },
     { label: 'argument', value: -2 * q },
@@ -180,9 +192,9 @@ export function applyParley(cid: string, fight: Encounter, side: { id: string; n
 /** One creature out of the fight alive; a fleeing one leaves the map too. */
 function leaveFight(cid: string, fight: Encounter, p: Participant, how: 'surrendered' | 'fled'): void {
   fight.yieldParticipant(p, how);
-  if (how !== 'fled') return;
   const map = fightDungeon(cid, fight);
-  if (!map) return;
+  if (map?.entities.some(e => e.id === p.id)) void recordFact(cid, map, { kind: 'creature_stance', entityId: p.id, stance: how });
+  if (how !== 'fled' || !map) return;
   map.entities = map.entities.filter(e => e.id !== p.id);
   if (map.positions) delete map.positions[p.id];
   void saveDungeon(cid, map);

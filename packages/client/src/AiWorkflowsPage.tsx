@@ -85,6 +85,22 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
     description: 'Reads each player message and decides the physical action the game carries out (a roll, taking, giving, using, travelling, accepting a job) before the DM narrates. A small, fast model is enough. Unassigned, it uses the Virtual DM’s model.',
   },
   {
+    id: 'dungeonDirector', label: 'Dungeon Director', group: 'Narrative',
+    description: 'Decides how a dungeon reacts to what the party just did — doors, arrivals, a freed captive following — and writes the next quest of each story thread, or ends one. Runs only when something story-relevant happened. Reasoning matters more than speed. Unassigned, it uses the Virtual DM’s model.',
+  },
+  {
+    id: 'dungeonAdaptation', label: 'Dungeon Adaptation', group: 'Narrative',
+    description: 'Bends a dungeon when its story moves — a thread answered, a key thing taken, destroyed or transformed — following the change through the story to every force and thread it touches. Three short calls, a handful of times per dungeon; judgement matters more than speed. Unassigned, it uses the Dungeon Director’s model.',
+  },
+  {
+    id: 'dungeonStory', label: 'Dungeon Story', group: 'World',
+    description: 'Writes a new dungeon’s story beneath its threads — the central force, how its world works, who wants what, the natures of the things that matter, and what happens when key things change. Once per generated dungeon, streamed.',
+  },
+  {
+    id: 'dungeonEpilogue', label: 'Dungeon Epilogue', group: 'Narrative',
+    description: 'Writes the ending on the Congratulations screen: how each story thread resolved and how the tale ends because of it. Once per finished dungeon, streamed. Unassigned, it uses the Virtual DM’s model.',
+  },
+  {
     id: 'plotHookNormalize', label: 'Plot Hook Normalization', group: 'Narrative',
     description: 'Abstracts an admin-authored plot arc into a reusable, genre-agnostic skeleton for the Plot Hook Pool. Runs once per hook, on save — quality over speed, since a weak abstraction here degrades every later use of that hook.',
   },

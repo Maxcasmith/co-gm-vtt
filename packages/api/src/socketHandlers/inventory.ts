@@ -1,5 +1,5 @@
 import { isConsumable, isWeapon, isArmor, moveInventoryItem, effectiveWeaponProfs, effectiveArmorTraining, isPactWeapon } from 'shared';
-import type { Character, Item, Manoeuvre } from 'shared';
+import type { Character, Consumable, Item, Manoeuvre } from 'shared';
 import { getCharacter, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, playerSocketIds, fightOf, dungeonOf, getStateEngine } from '../state.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
@@ -7,6 +7,7 @@ import { rollDice, calcMaxHp } from '../combat/dice.ts';
 import { recomputeLightSources } from '../combat/runtime/environment.ts';
 import { healingBlocked } from '../combat/runtime/damage.ts';
 import { resolveLockpickAttempt, resolveTrapDisarmAttempt } from '../dungeon/runtime.ts';
+import { noteItemGone } from '../dungeon/facts.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 import { trySpendAction } from './combat.ts';
@@ -16,8 +17,8 @@ const LOCKPICK_NAME = /lockpick/i;
 const TRAP_DISARM_KIT_NAME = /trap disarm kit/i;
 
 /** Spends whatever the item itself says using it costs (Consumable.actionCost) — a no-op outside combat, see trySpendAction. Legacy items missing the field cost the action. */
-function spendItemCost(campaignId: string, characterId: string, item: Item): boolean {
-  return trySpendAction(campaignId, characterId, isConsumable(item) ? item.actionCost : 'action');
+function spendItemCost(campaignId: string, characterId: string, item: Consumable): boolean {
+  return trySpendAction(campaignId, characterId, item.actionCost ?? 'action');
 }
 
 // Saves from before healDice: read the dice out of the effect text ("Restores 2d4+4 HP.", Goodberry's "Restores 1 HP").
@@ -39,14 +40,16 @@ export function consumableHealDice(item: Item): string | null {
  * [[use_item]], narrated [[ITEM_USED]] (effects.ts) and AI tactics' "Use Consumable". Spends the
  * item's own action cost, burns one unit, then applies its effect: heal (Potion of Healing,
  * Goodberry) or a Lockpick / Trap Disarm Kit DEX check. No general effect system exists yet, so
- * anything else is just consumed.
+ * any other consumable is just consumed. Anything that isn't a consumable is never used up here — a
+ * key turned in a lock or a torch put to roots is the DM's to narrate (Castle Black: two-pass `use`
+ * deleted both).
  */
 export async function resolvePlayerItemUse(
   campaignId: string, { characterId, characterName, itemId }: { characterId: string; characterName: string; itemId: string },
 ): Promise<void> {
   const char = await getCharacter(campaignId, characterId);
   const item = char?.inventory?.find(i => i.id === itemId);
-  if (!char || !item || char.deathState) return;
+  if (!char || !item || !isConsumable(item) || char.deathState) return;
   if (!spendItemCost(campaignId, characterId, item)) return;
 
   const quantity = item.quantity - 1;
@@ -58,6 +61,7 @@ export async function resolvePlayerItemUse(
   }));
   const sid = playerSocketIds.get(characterId);
   if (sid) io.to(sid).emit('character:inventory:remove', { itemId, quantity: Math.max(0, quantity) });
+  await noteItemGone(campaignId, characterName, item.name);
 
   const healDice = consumableHealDice(item);
   if (healDice) {

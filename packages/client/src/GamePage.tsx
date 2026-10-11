@@ -13,6 +13,7 @@ import PartyMemberOverlay from './PartyMemberOverlay.tsx';
 import CommandPalette from './CommandPalette.tsx';
 import CharacterSheetOverlay from './CharacterSheetOverlay.tsx';
 import JournalOverlay from './JournalOverlay.tsx';
+import PartyOverlay from './PartyOverlay.tsx';
 import QuestLog from './QuestLog.tsx';
 import CombatLogOverlay from './CombatLogOverlay.tsx';
 import CombatLogWidget from './CombatLogWidget.tsx';
@@ -64,6 +65,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [journalOpen, setJournalOpen] = useState(false);
   const [journalVariant, setJournalVariant] = useState<'full' | 'side'>('side');
   const [combatLogOpen, setCombatLogOpen] = useState(false);
+  const [partyOpen, setPartyOpen] = useState(false);
   const [combatLogWidgetOpen, setCombatLogWidgetOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -194,9 +196,10 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   generationLockedRef.current = generationLocked;
   const [questLogOpen, setQuestLogOpen] = useState(false);
   const [quests, setQuests] = useState<Quest[]>([]);
-  // Set when a dungeon crawl is won (game:complete) — the full page Congrats -> Scores screens.
-  // Cleared by navigating away (Back to Lobby).
-  const [congrats, setCongrats] = useState<{ dungeonName: string; theme?: string; quests: Quest[]; roster: Character[] } | null>(null);
+  // Set when a dungeon crawl's story ends (game:complete) — the full page Congrats -> Scores screens.
+  // Cleared by navigating away (Back to Lobby). The epilogue streams in after it (game:epilogue).
+  const [congrats, setCongrats] = useState<{ dungeonName: string; theme?: string; threads: { name: string; outcome: string }[]; roster: Character[] } | null>(null);
+  const [epilogue, setEpilogue] = useState({ text: '', done: false });
   const [act, setAct] = useState(1);
   const [worldTimeSecs, setWorldTimeSecs] = useState(43200);
   // Reaction-sidebar display prefs — set on GameSettingsPage, fetched once here since they never
@@ -658,13 +661,14 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       setQuestNotifications(prev => [...prev, ...notifs]);
       notifs.forEach(n => setTimeout(() => setQuestNotifications(prev => prev.filter(x => x.id !== n.id)), 8500));
     });
-    socket.on('game:complete', ({ dungeonName, theme, quests: won }) => {
-      const show = (roster: Character[]) => setCongrats({ dungeonName, ...(theme ? { theme } : {}), quests: won, roster });
+    socket.on('game:complete', ({ dungeonName, theme, threads }) => {
+      const show = (roster: Character[]) => setCongrats({ dungeonName, ...(theme ? { theme } : {}), threads, roster });
       fetch(`${API}/api/campaigns/${character.campaignId}/party`)
         .then(r => r.json())
         .then(show)
         .catch(() => show([]));
     });
+    socket.on('game:epilogue', ({ token, done }) => setEpilogue(prev => ({ text: prev.text + (token ?? ''), done: prev.done || !!done })));
     socket.on('game:left', requestLeave);
     socket.on('clock:update', ({ worldTimeSecs: t }) => { setWorldTimeSecs(t); });
     socket.on('groups:update', setPartyGroups);
@@ -948,6 +952,11 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       onSelect: () => socketRef.current?.emit('rest:open'),
     }] : []),
     {
+      label: 'Party',
+      description: 'Who is in the party, and who travels with it',
+      onSelect: () => setPartyOpen(true),
+    },
+    {
       label: 'Notes',
       description: 'Shared party notes',
       onSelect: () => setNotesOpen(true),
@@ -1118,6 +1127,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       />
       <JournalOverlay open={journalOpen} variant={journalVariant} onClose={() => setJournalOpen(false)} character={character} sessionActive={sessionActive} dead={selfDead} dmThinking={dmThinking} typers={typers} liveSplitId={partyGroups ? activeSplit(partyGroups)?.id : undefined} />
       <QuestLog open={questLogOpen} onClose={() => setQuestLogOpen(false)} quests={quests} act={act} />
+      <PartyOverlay open={partyOpen} onClose={() => setPartyOpen(false)} campaignId={character.campaignId} roster={Object.keys(partyCharacterIds)} portraitUrls={portraitUrls} dead={deadPlayerNames} />
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />
       <NotesOverlay open={notesOpen} onClose={() => setNotesOpen(false)} character={character} />
       <DevModal open={devModalOpen && debugMode} campaignId={character.campaignId} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} forceEvents={forceEvents} onForceEventsChange={setForceEvents} />
@@ -1129,7 +1139,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         <CongratsScreen
           dungeonName={congrats.dungeonName}
           {...(congrats.theme ? { theme: congrats.theme } : {})}
-          quests={congrats.quests}
+          threads={congrats.threads}
+          epilogue={epilogue.text}
+          epilogueDone={epilogue.done}
           roster={congrats.roster}
           onBackToLobby={() => { socketRef.current?.disconnect(); window.location.href = `/${character.campaignId}/lobby`; }}
         />

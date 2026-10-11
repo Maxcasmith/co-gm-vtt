@@ -3,7 +3,7 @@
 // (storage/genSteps.ts) with its outcome in crawlgen.json, so a failure, a retry or a server
 // restart carries on from the step that hadn't finished, its half-written files cleared first.
 import { randomUUID } from 'crypto';
-import type { Quest, WorldConcept } from 'shared';
+import type { FactCondition, Quest, WorldConcept } from 'shared';
 import {
   getConfig, getWorldMeta, listCampaigns, readCampaignFile, saveDungeon, saveDungeonAscii, updateWorldMeta, upsertQuests, writeCampaignFile,
 } from '../storage.ts';
@@ -25,7 +25,8 @@ interface CrawlGenState {
   premise?: string;
   synopsis?: string;
   /** The opening goal derived from the synopsis — empty when that call failed (the manifest invents one). */
-  chain?: Array<{ id: string; name: string; description: string }>;
+  /** The crawl's goal (the goal step), then every revealed thread's opening beat (the dungeon step). */
+  opening?: Array<{ id: string; name: string; description: string; threadId?: string; condition?: FactCondition }>;
   dungeonId?: string;
   quests?: boolean;
   storyboard?: boolean;
@@ -36,7 +37,7 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').repla
 const STEP_DONE: Record<string, (st: CrawlGenState) => boolean> = {
   premise: st => st.premise !== undefined,
   synopsis: st => st.synopsis !== undefined,
-  goal: st => st.chain !== undefined,
+  goal: st => st.opening !== undefined,
   dungeon: st => st.dungeonId !== undefined,
   quests: st => !!st.quests,
   storyboard: st => !!st.storyboard,
@@ -115,15 +116,15 @@ async function crawlGen(slug: string): Promise<void> {
     st.storyboard = true;
   });
   try {
-    // One strong opening stage derived from the synopsis, not the manifest's own free-form
-    // invention — the same predefinedChain mechanism effects.ts's mid-campaign dungeon_gen uses.
+    // One strong opening goal derived from the synopsis, not the manifest's own free-form invention — the same
+    // opening-quest mechanism effects.ts's mid-campaign dungeon_gen uses. It opens the dungeon's main thread.
     await step('goal', async () => {
-      st.chain = [];
+      st.opening = [];
       try {
         const goal = parseLlmJson<{ id?: string; name?: string; description?: string }>(
           await getFeatureProvider(config, 'questGeneration').complete(buildDungeonScenarioGoalPrompt(synopsis, 'dungeon-crawl', [])),
         );
-        if (goal.name && goal.description) st.chain = [{ id: goal.id || slugify(goal.name), name: goal.name, description: goal.description }];
+        if (goal.name && goal.description) st.opening = [{ id: goal.id || slugify(goal.name), name: goal.name, description: goal.description }];
       } catch (err) { logError('crawlGen:goal', err); }
     });
 
@@ -134,25 +135,20 @@ async function crawlGen(slug: string): Promise<void> {
       let stage = 'Generating the dungeon';
       const dungeon = await generateDungeon(
         title, 'dungeon-crawl', shown(slug, 'dungeonGeneration', () => stage, getFeatureProvider(config, 'dungeonGeneration')), synopsis,
-        { width: 100, height: 100, roomRange: meta.testWorld ? [3, 4] : [14, 20], partySize: meta.partySize ?? 4, id, predefinedChain: st.chain ?? [], ...(genre ? { genre } : {}), onProgress: message => { stage = message; } },
+        { width: 100, height: 100, roomRange: meta.testWorld ? [3, 4] : [14, 20], partySize: meta.partySize ?? 4, id, opening: st.opening ?? [], ...(genre ? { genre } : {}), onProgress: message => { stage = message; } },
         () => {},
         config,
       );
       await saveDungeon(slug, dungeon);
       await saveDungeonAscii(slug, dungeon);
       st.dungeonId = id;
-      // dungeon.questChain[0] is authoritative either way — the goal above (preserved verbatim) or,
-      // if that call failed, whatever the manifest invented. Only stage 0 becomes a visible quest now;
-      // later stages activate one at a time as each one's trigger resolves (dungeon/questChain.ts).
-      const stage0 = dungeon.questChain?.[0];
-      st.chain = stage0 ? [{ id: stage0.id, name: stage0.name, description: stage0.description }] : [];
+      // Every revealed thread's opening becomes a visible quest now — the goal above (kept verbatim) among them. The
+      // rest of the story surfaces in play, as the Director writes each thread's next beat (session-processor/director.ts).
+      st.opening = (dungeon.threads ?? []).flatMap(t => t.revealed && t.opening ? [{ ...t.opening, threadId: t.id }] : []);
     });
 
     await step('quests', async () => {
-      const stage0 = st.chain?.[0];
-      const quests: Quest[] = stage0
-        ? [{ ...stage0, status: 'open', log: [], addedAt: new Date().toISOString().slice(0, 10), sourceDungeonId: st.dungeonId! }]
-        : [];
+      const quests: Quest[] = (st.opening ?? []).map(o => ({ ...o, status: 'open', log: [], addedAt: new Date().toISOString().slice(0, 10), sourceDungeonId: st.dungeonId! }));
       await upsertQuests(slug, quests);
       st.quests = true;
     });

@@ -1,11 +1,11 @@
 import { randomUUID } from 'crypto';
-import type { AppConfig, Dungeon, DungeonEntity, DungeonRoom, EnemyStatBlock, CampaignGenre, ClientToServerEvents, ServerToClientEvents } from 'shared';
+import type { AppConfig, Dungeon, DungeonEntity, DungeonRoom, DungeonThread, EnemyStatBlock, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents } from 'shared';
 import type { Socket } from 'socket.io';
 import { toDungeon, occupantsOf, PLAYER_SIGHT_RADIUS, type Audience } from '../state.ts';
 import { slugifyTheme, hasLineOfSight, closedDoorCells } from 'shared';
 import { getFeatureProviderOr, type StoryProviderAdapter } from '../providers/index.ts';
 import type { ArenaTerrain } from '../session-processor/imagePrompts.ts';
-import { fetchManifest, type ManifestRoom } from './manifest.ts';
+import { fetchManifest, type ManifestFact, type ManifestRoom, type ManifestThread, type OpeningQuest } from './manifest.ts';
 import { generateGrid, type DoorRect } from './generator.ts';
 import { generateBuildingLayout } from './buildingLayout.ts';
 import { collectPendingSpawns, pendingSpawnEntity, placeEntities, placeEncounterEntities } from './placer.ts';
@@ -18,6 +18,7 @@ import { EMPTY_PROP_PLAN, generatePropDressing } from './propDressing.ts';
 import { furnishRooms } from './roomLayout.ts';
 import { compassHeading } from '../worldMap.ts';
 import { creatureStance } from './narrateEvents.ts';
+import { writeDungeonStory } from './story.ts';
 
 export async function generateDungeon(
   name: string,
@@ -29,12 +30,10 @@ export async function generateDungeon(
     /** Use this id instead of generating a fresh one — lets a caller (dungeon_gen) generate quests
      * tagged with the dungeon's id before the dungeon itself exists. */
     id?: string;
-    /** Generated before this call — see session-processor's generateDungeonQuests. When present,
-     * this becomes questChain[0] (set directly below, id/name/description never re-echoed by the
-     * manifest LLM call) — the floor plan is designed to serve it, and the manifest call itself
-     * decides its trigger plus every stage that follows, since only it knows the real room/entity
-     * names to reference. */
-    predefinedChain?: { id: string; name: string; description: string }[];
+    /** Decided before this call — a campaign quest for this place (generateDungeonQuests) or a crawl's goal. It
+     * becomes the opening beat of one revealed thread, verbatim; the manifest call decides what completes it and
+     * every thread around it, since only it knows the real room and thing names to reference. */
+    opening?: OpeningQuest[];
     /** The campaign's persisted, fixed-set genre (see WorldMeta.genre) — undefined for campaigns
      * predating the field. Threaded through to fetchManifest (narrows the room-material prompt to
      * what's already reusable) and ensureTilesetSupport (records new materials against it). */
@@ -62,7 +61,7 @@ export async function generateDungeon(
   const progress = (message: string): void => opts?.onProgress?.(message);
 
   progress('Designing the floor plan…');
-  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.predefinedChain, opts?.genre, opts?.worldTimeSecs);
+  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.opening, opts?.genre, opts?.worldTimeSecs);
   logDebug(`dungeon "${name}": manifest (${manifest.rooms.length} rooms) ${since()}`);
   // Man-made structures get a deterministic floor-plan layout driven by the manifest's adjacency
   // graph; natural/carved spaces (cave, crypt, tomb) go straight to the procedural row-packer —
@@ -105,7 +104,7 @@ export async function generateDungeon(
     const { doorState, requiresKeyId, lockpickDC } = resolveDoorState(door, lootIdByName);
     entities.push({
       id: randomUUID(), type: 'door', x: door.x, y: door.y, width: door.width, height: door.height,
-      name: 'Door', discovered: true, doorState, transparency: 0,
+      name: door.label ?? 'Door', discovered: true, doorState, transparency: door.barred ? 1 : 0,
       ...(requiresKeyId ? { requiresKeyId } : {}),
       ...(lockpickDC ? { lockpickDC } : {}),
     });
@@ -144,7 +143,8 @@ export async function generateDungeon(
     cells,
     rooms,
     entities,
-    questChain: manifest.questChain,
+    threads: resolveThreads(manifest.threads, withHeld, rooms),
+    facts: [],
     ...(pendingSpawns.length ? { pendingSpawns } : {}),
     theme: manifest.theme,
     tilesetSlug: tileset.tilesetSlug,
@@ -154,7 +154,41 @@ export async function generateDungeon(
     baseIllumination: manifest.illumination,
   };
 
+  // The story beneath the threads (Planning VDM) — what lets the dungeon bend to whatever the party does.
+  if (config && dungeon.threads?.length) {
+    progress('Writing the story beneath it…');
+    await writeDungeonStory(dungeon, storyContext || name, getFeatureProviderOr(config, 'dungeonStory', adapter), onToken);
+    logDebug(`dungeon "${name}": story ${since()}`);
+  }
+
   return dungeon;
+}
+
+/** A manifest fact's names → the ids of what was placed (held creatures included). A name several things share
+ * (two Grave Sentinels) is met by any of them; a name nothing carries leaves the milestone judged. */
+function toCondition(f: ManifestFact, entities: DungeonEntity[], rooms: DungeonRoom[]): FactCondition | undefined {
+  if (f.fact === 'party_exit') return { fact: 'party_exit' };
+  if (f.fact === 'item_held' || f.fact === 'item_gone') return f.item ? { fact: f.fact, item: f.item } : undefined;
+  if (f.fact === 'room_entered') { const room = rooms.find(r => r.name === f.name); return room && { fact: 'room_entered', roomId: room.id }; }
+  const ids = entities.filter(e => e.name === f.name).map(e => e.id);
+  const one = (id: string): FactCondition => f.fact === 'loot_taken' ? { fact: 'loot_taken', lootId: id }
+    : f.fact === 'trap_sprung' ? { fact: 'trap_sprung', trapId: id }
+    : { fact: f.fact, entityId: id };
+  return ids.length > 1 ? { any: ids.map(one) } : ids.length ? one(ids[0]!) : undefined;
+}
+
+/** The manifest's threads with real ids, ready to play: open, nothing met yet. */
+export function resolveThreads(threads: ManifestThread[], entities: DungeonEntity[], rooms: DungeonRoom[]): DungeonThread[] {
+  return threads.map(t => {
+    const opening = t.opening && toCondition(t.opening.when, entities, rooms);
+    return {
+      id: t.id, name: t.name, premise: t.premise, stakes: t.stakes, status: 'open',
+      revealed: t.revealed && !!opening,
+      milestones: t.milestones.map(m => { const condition = m.when && toCondition(m.when, entities, rooms); return { id: m.id, description: m.description, ...(condition ? { condition } : {}) }; }),
+      ...(t.opening && opening ? { opening: { id: t.opening.id, name: t.opening.name, description: t.opening.description, condition: opening } } : {}),
+      ...(t.leads?.length ? { leads: t.leads.flatMap(l => { const condition = toCondition(l.when, entities, rooms); return condition ? [{ id: l.id, note: l.note, condition }] : []; }) } : {}),
+    };
+  });
 }
 
 // Resolves a carved doorway's lock into what actually ships on the Door entity. `door.keyName`
@@ -185,7 +219,7 @@ export function resolveDoorState(
  * (so the map is on screen immediately, not after the enemy-generation model call), then filled in
  * by placeArenaEnemies once the stat blocks arrive. */
 export function generateEncounterDungeon(statBlocks: EnemyStatBlock[] = []): Dungeon {
-  const { cells, rooms } = generateGrid({ rooms: [{ name: 'Battle', size: 'large' }], structureType: 'organic', theme: 'high_fantasy', questChain: [], illumination: 1, materials: [] });
+  const { cells, rooms } = generateGrid({ rooms: [{ name: 'Battle', size: 'large' }], structureType: 'organic', theme: 'high_fantasy', threads: [], illumination: 1, materials: [] });
   const room = rooms[0]!;
   const entities = placeEncounterEntities(room, statBlocks);
 
@@ -245,8 +279,8 @@ export function broadcastDungeon(cid: string, dungeon: Dungeon, audience: Audien
 
 export function toClientDungeon(dungeon: Dungeon): Dungeon {
   // Party-placed traps skip the discovered gate — you always know where your own trap is.
-  // pendingSpawns is spoiler data (who's coming, and when) — never sent.
-  const { pendingSpawns: _pendingSpawns, ...visible } = dungeon;
+  // pendingSpawns, threads, facts and the story are spoiler data (who's coming, what the story is) — never sent.
+  const { pendingSpawns: _pendingSpawns, threads: _threads, facts: _facts, story: _story, ...visible } = dungeon;
   // An illusion's DC is the caster's secret — only who has seen through it (and whether it can be moved) goes out.
   const entities = dungeon.entities.filter(e => e.discovered || e.placedBy).map(e => e.illusion ? { ...e, illusion: { seenBy: e.illusion.seenBy, moveRangeFt: e.illusion.moveRangeFt } } : e);
   return { ...visible, entities };
@@ -393,8 +427,9 @@ export function describeCombatLocation(dungeon: Dungeon, defeatedAt: { gx: numbe
 function entityStatus(e: DungeonEntity): string {
   if (!e.discovered) return `undiscovered, hideDC ${e.hideDC ?? '?'}`;
   if (e.type === 'door' && e.doorState === 'locked') {
-    return `discovered — locked (DM eyes only, NEVER state the DC ${e.lockpickDC ?? '?'}: a player picking it with a Lockpick from their inventory → [[ITEM_USED:PlayerName|Lockpick]], the system rolls and unlocks; using the key once it's discovered, or an improvised bypass with no Lockpick that beats the DC → [[DOOR_UNLOCK:PlayerName]]; within 5ft either way)`;
+    return `discovered — locked (DM eyes only, NEVER state the DC ${e.lockpickDC ?? '?'}: a player picking it with a Lockpick from their inventory → [[ITEM_USED:PlayerName|Lockpick]], the system rolls and unlocks; using the key — only the player carrying it in their inventory — or an improvised bypass with no Lockpick that beats the DC → [[DOOR_UNLOCK:PlayerName]]; within 5ft either way)`;
   }
+  if (e.type === 'door' && e.doorState === 'sealed') return 'discovered — sealed shut by what happened here: no key, pick or force opens it';
   if (e.type === 'door') return `discovered — ${e.doorState ?? 'closed'}`;
   if (e.type === 'stairs') return 'discovered — stairs to another floor, always usable, no lock';
   if (e.type === 'loot' && e.contents?.length) return `discovered — contains: ${e.contents.join(', ')}`;

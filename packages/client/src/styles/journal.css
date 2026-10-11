@@ -272,3 +272,70 @@
   font-family: inherit;
 }
 
+
+/* ── Party view ───────────────────────────────────────────────────────────── */
+
+.party-view-body {
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.party-view-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.party-view-member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.party-view-portrait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.party-view-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.party-view-initial {
+  color: var(--text-muted);
+  font-size: 32px;
+}
+
+.party-view-name {
+  color: var(--text);
+  font-size: 13px;
+  text-align: center;
+}
+
+.party-view-allies {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.party-view-heading {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}

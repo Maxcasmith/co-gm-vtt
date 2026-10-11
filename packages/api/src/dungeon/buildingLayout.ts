@@ -159,17 +159,21 @@ const center = (r: Rect) => ({ x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor
 // state wins — a lock should never be silently loosened by the other room's laxer entry.
 const RESTRICTIVENESS: Record<DoorState, number> = { none: -1, open: 0, closed: 1, locked: 2 };
 
-function lockFor(roomA: ManifestRoom, roomB: ManifestRoom): { doorState: DoorState; keyName?: string; lockpickDC?: number } | null {
+function lockFor(roomA: ManifestRoom, roomB: ManifestRoom): { doorState: DoorState; keyName?: string; lockpickDC?: number; label?: string; barred?: boolean } | null {
   const fromA = roomA.doors?.find(d => d.toRoom === roomB.name);
   const fromB = roomB.doors?.find(d => d.toRoom === roomA.name);
   const candidates = [fromA, fromB].filter((d): d is NonNullable<typeof d> => !!d);
   if (!candidates.length) return null;
   const winner = candidates.reduce((best, cur) =>
     RESTRICTIVENESS[cur.state ?? 'closed'] > RESTRICTIVENESS[best.state ?? 'closed'] ? cur : best);
+  const label = winner.label ?? candidates.find(d => d.label)?.label;
   return {
     doorState: winner.state ?? 'closed',
     ...(winner.keyName ? { keyName: winner.keyName } : {}),
     ...(winner.lockpickDC ? { lockpickDC: winner.lockpickDC } : {}),
+    // What the door is comes from whichever side said.
+    ...(label ? { label } : {}),
+    ...(candidates.some(d => d.barred) ? { barred: true } : {}),
   };
 }
 

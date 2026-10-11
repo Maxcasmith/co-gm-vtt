@@ -3,16 +3,17 @@ import { addCurrency, castableSlotLevels, removeCurrency, trackOf, trackTown } f
 import { randomUUID } from 'crypto';
 import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, readQuestsById, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
-import { generateDungeon, toClientDungeon, broadcastDungeon } from './dungeon/index.ts';
+import { generateDungeon, toClientDungeon, broadcastDungeon, roomAt } from './dungeon/index.ts';
 import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
 import { generateDungeonQuests } from './session-processor/index.ts';
-import { applyNpcRel, ensureNpc, itemNamed, npcGains, npcLoses, queueNpcDigest } from './session-processor/npcMemory.ts';
+import { applyNpcRel, ensureNpc, feelingsOf, itemNamed, npcGains, npcLoses, queueNpcDigest, seedRegard } from './session-processor/npcMemory.ts';
+import { holdingTalker, startingHostility } from './dungeon/hostility.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from './domain/encounter.ts';
 import { Creature } from './domain/creature.ts';
 import type { TagEffect, AcquiredItem } from './tag-processor.ts';
 import { logDebug, logError, logTagDebug } from './logger.ts';
 import {
-  io, campaignRoom, dungeonById, registerDungeon, unregisterDungeon, occupantsOf, locationOf, playerSocketIds, campaignPlayers, connected, fightOf, fightsIn, registerFight,
+  io, campaignRoom, dungeonById, dungeonOf, registerDungeon, unregisterDungeon, occupantsOf, locationOf, playerSocketIds, campaignPlayers, connected, fightOf, fightsIn, registerFight,
   NEMESIS_COOLDOWN_SESSIONS, NEMESIS_CAP_PER_TARGET, NEMESIS_MAX_DEATHS, ALLY_XP_PER_LEVEL, markDungeonGenerating,
 } from './state.ts';
 import { rollInitiative, dexLine, toSlug, escalateCr } from './combat/dice.ts';
@@ -22,11 +23,13 @@ import { expireConcentration } from './combat/runtime/concentration.ts';
 import { expireSpellCreations, summonOf } from './combat/runtime/summons.ts';
 import { trySpendSpellCast } from './combat/runtime/resources.ts';
 import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts';
-import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding } from './dungeon/runtime.ts';
+import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding, stampKeys } from './dungeon/runtime.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
+import { leaveDungeon } from './dungeon/toolkit.ts';
+import { endRecruiting } from './recruit.ts';
+import { noteItemGone, noteItemsHeld } from './dungeon/facts.ts';
 import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
 import { leaveTown, placeAtGroup, rumor, settlementOf, trackHex, travelTo } from './worldMap.ts';
-import { chainDungeonOf, checkQuestChainTriggers, completeChain, onStageSuccess } from './dungeon/questChain.ts';
 import { advancePlotArc } from './plotArcs.ts';
 import { parseReward, postMissives, rewardShares, takeMissive } from './missives.ts';
 import { findSpell } from './routes/spells.ts';
@@ -66,6 +69,7 @@ async function removeItem(cid: string, holder: string, itemName: string, quantit
   const sid = playerSocketIds.get(char.id);
   if (sid) io.to(sid).emit('character:inventory:remove', { itemId: item.id, quantity: left });
   await postInventoryNote(cid, char.name, `${char.name} no longer has ${taken > 1 ? `${item.name} ×${taken}` : item.name}.`);
+  await noteItemGone(cid, char.name, item.name);
 }
 
 type QuestEffect = Extract<TagEffect, { type: 'quest_add' | 'quest_update' | 'quest_resolve' | 'quest_reward' }>;
@@ -141,18 +145,26 @@ async function generateDungeonForTracks(
     // Generated first so the floor plan can be designed to actually serve the quest, not the
     // other way around — dungeonId is decided up front so this is tagged and written before
     // the dungeon itself exists, never the untagged/orphaned quest ensureSessionQuests avoids.
-    // At most one stage comes back (see buildDungeonQuestPrompt) — the manifest call below
-    // decides its trigger plus the entire rest of the chain, same as the campaign-creation path.
+    // At most one comes back (see buildDungeonQuestPrompt) — it opens the dungeon's main thread, and the manifest
+    // call below decides what completes it and every thread around it.
     const dungeonId = randomUUID();
     const predefinedQuests = await generateDungeonQuests(cid, dungeonId, effect.name, effect.dungeonType, storyContext, config);
     if (predefinedQuests.length) {
       await upsertQuests(cid, predefinedQuests);
       io.to(campaignRoom(cid)).emit('quest:update', { quests: await readQuests(cid, VISIBLE_QUEST_STATUSES), act: (await readManifest(cid))?.act ?? 1, newQuests: predefinedQuests.map(q => ({ id: q.id, name: q.name })) });
     }
-    const predefinedChain = predefinedQuests.map(q => ({ id: q.id, name: q.name, description: q.description }));
+    const opening = predefinedQuests.map(q => ({ id: q.id, name: q.name, description: q.description }));
 
     const worldMeta = await getWorldMeta(cid);
-    const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partySize, partyLevel, id: dungeonId, predefinedChain, ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}), worldTimeSecs: (await readManifest(cid))?.worldTimeSecs ?? 43200 }, undefined, config);
+    const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partySize, partyLevel, id: dungeonId, opening, ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}), worldTimeSecs: (await readManifest(cid))?.worldTimeSecs ?? 43200 }, undefined, config);
+    // The campaign quest is the main thread's opening beat now, and the thread reports back to it when the dungeon ends.
+    const main = dungeon.threads?.find(t => t.opening && predefinedQuests.some(q => q.id === t.opening!.id));
+    if (main?.opening) {
+      main.campaignQuestId = main.opening.id;
+      const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
+      const q = quests.find(x => x.id === main.opening!.id);
+      if (q) { q.threadId = main.id; q.condition = main.opening.condition; await upsertQuests(cid, quests); }
+    }
     registerDungeon(cid, dungeon);
     // The groups this narration was for are the ones who walked in; everyone else stays put.
     await setTrackLocations(cid, tracks, dungeon.id);
@@ -255,6 +267,10 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       // add to that stack's count rather than append a second entry under the same id.
       let merged = false;
       let next: NonNullable<Character['inventory']> = [];
+      // A key picked up in a dungeon is marked as its door's — only its carrier can unlock it (runtime.ts toggleDoor).
+      const here = dungeonOf(cid, char.name);
+      const at = here?.positions?.[char.name];
+      if (here && at) stampKeys(here, effect.items, undefined, roomAt(here, at.gx, at.gy));
       await updateCharacter(cid, char.id, c => {
         next = [...(c.inventory ?? [])];
         for (const item of effect.items) {
@@ -272,6 +288,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         else io.to(sid).emit('character:inventory:add', effect.items);
       }
       await postInventoryNote(cid, char.name, `${char.name} takes ${effect.items.map(i => i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name).join(', ')}.`);
+      await noteItemsHeld(cid, char.name, effect.items.map(i => i.name));
     } else if (effect.type === 'item_remove') {
       await removeItem(cid, effect.holder, effect.itemName, effect.quantity);
     } else if (effect.type === 'currency_add' || effect.type === 'currency_remove') {
@@ -373,18 +390,20 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
     } else if (effect.type === 'dungeon_exit') {
       // Only the group this narration was for leaves. Never mid-fight.
       const leaving = await toTracks(cid, tracks);
-      // A dungeon crawl has nowhere to leave TO — the dungeon is the whole game. Walking out is
-      // quitting: no exit_dungeon trigger, no reward, the group's clients do exactly what the
-      // menu's Leave does. Winning is the last goal succeeding (questChain.ts's completeChain).
-      if ((await getWorldMeta(cid))?.type === 'dungeon-crawl') {
-        leaving.emit('game:left');
-        return;
-      }
+      // A dungeon crawl has nowhere to leave TO — the dungeon is the whole game. The last group walking out ends
+      // the story (endStory below → the Congrats screen and its epilogue); a group leaving while another is still
+      // inside quits, as the menu's Leave does.
+      const crawl = (await getWorldMeta(cid))?.type === 'dungeon-crawl';
+      const groups = await getPartyGroups(cid);
       for (const dungeonId of await locationsOfTracks(cid, tracks)) {
         const dungeon = dungeonById(cid, dungeonId);
         if (!dungeon || fightsIn(cid).some(f => f.arenaId === dungeonId)) continue;
-        // Must run before the dungeon is dropped below — checkQuestChainTriggers reads its questChain.
-        await checkQuestChainTriggers(cid, { kind: 'exit_dungeon' }, dungeon);
+        const inside = occupantsOf(cid, dungeonId);
+        const leavers = inside.filter(name => !tracks || tracks.includes(trackOf(groups, name)));
+        const last = leavers.length === inside.length;
+        // Must run before the dungeon is dropped below — the facts and threads live on it.
+        await leaveDungeon(cid, dungeon, leavers, last);
+        if (crawl) { if (!last || !dungeon.threads?.length) leaving.emit('game:left'); continue; }
         await setTrackLocations(cid, tracks, undefined);
         leaving.emit('dungeon:cleared');
         // Kept loaded while another group is still inside it; unloaded once the last one leaves.
@@ -496,6 +515,12 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       record.status = 'retired';
       await writeNemeses(cid, records);
       console.log(`[nemesis] retired: ${effect.name}`);
+    } else if (effect.type === 'party_leave') {
+      const allies = await loadPartyAllies(cid);
+      const ally = allies.find(a => a.name.trim().toLowerCase() === effect.allyName.toLowerCase());
+      if (!ally) { logTagDebug(`DROPPED party_leave — no ally named "${effect.allyName}"`); return; }
+      await savePartyAllies(cid, allies.filter(a => a !== ally));
+      console.log(`[allies] ${ally.name} left the party`);
     } else if (effect.type === 'ally_xp') {
       const allies = await loadPartyAllies(cid);
       const idx = allies.findIndex(a => a.name.toLowerCase() === effect.allyName.toLowerCase());
@@ -549,7 +574,6 @@ async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: Gr
   // pre-seeded relatedLocation, and there's no need to re-read per effect for that.
   const manifest = await readManifest(cid);
   const scene = manifest ? await sceneFor(cid, manifest, tracks) : null;
-  let finishedChain: Dungeon | undefined;
   const newQuests: { id: string; name: string }[] = [];
   const payouts: TagEffect[] = [];
 
@@ -579,18 +603,10 @@ async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: Gr
       if (q && !q.reward?.paid) q.reward = parseReward(effect.reward);
       else logTagDebug(`DROPPED quest_reward — no unpaid quest "${effect.id}"`);
     } else if (effect.type === 'quest_resolve') {
-      // A dungeon chain stage the DM declared done goes through the same onSuccess hook a
-      // mechanical trigger does — next stage opens, its creatures spawn, a last stage completes the
-      // game. Resolving it here directly skipped all of that (During the Storm's final stage never
-      // showed the Congrats screen).
-      const chainDungeon = chainDungeonOf(cid, effect.id);
-      if (chainDungeon) {
-        const before = new Set(quests.map(q => q.id));
-        if (await onStageSuccess(cid, chainDungeon, quests, effect.id)) finishedChain = chainDungeon;
-        for (const q of quests) if (!before.has(q.id)) newQuests.push({ id: q.id, name: q.name });
-        continue;
-      }
       const q = quests.find(q => q.id === effect.id);
+      // A dungeon thread's beat completes on its own condition (dungeon/facts.ts), and its thread is the
+      // Director's to end — a narrator marking it done would leave the thread with no beat and nobody to write one.
+      if (q?.threadId) { logTagDebug(`DROPPED quest_resolve — "${effect.id}" is a dungeon beat`); continue; }
       if (q) q.status = 'resolved';
       if (q?.reward?.coin && !q.reward.paid) {
         payouts.push(...await rewardPayouts(cid, tracks, q.reward.coin));
@@ -604,7 +620,6 @@ async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: Gr
 
   await upsertQuests(cid, quests);
   io.to(campaignRoom(cid)).emit('quest:update', { quests: quests.filter(q => q.status !== 'undiscovered'), act: manifest?.act ?? 1, ...(newQuests.length ? { newQuests } : {}) });
-  if (finishedChain) await completeChain(cid, finishedChain);
   return payouts;
 }
 
@@ -793,7 +808,7 @@ export async function triesToLeaveSealedTown(cid: string, effects: TagEffect[], 
 }
 
 /** Ends that close a conversation besides [[CONVERSATION:LEAVE]]: the group goes somewhere else or a fight starts. */
-const ENDS_CONVERSATION = new Set<TagEffect['type']>(['conversation_leave', 'travel', 'leave', 'dungeon_gen', 'combat_init']);
+const ENDS_CONVERSATION = new Set<TagEffect['type']>(['conversation_leave', 'travel', 'leave', 'dungeon_gen', 'dungeon_exit', 'combat_init']);
 
 /** Starts or ends the group's conversation (TrackScene.conversation). Ending one writes the NPC's
  * memory of it — what NPC_MET used to ask the DM for — with this group's players as who was there. */
@@ -808,9 +823,26 @@ async function applyConversation(cid: string, effects: TagEffect[], tracks: Grou
     const present = (campaignPlayers.get(cid) ?? []).filter(name =>
       connected.has(name) && (!tracks || tracks.includes(trackOf(groups, name))));
     queueNpcDigest(cid, await ensureNpc(cid, current.npc), current.npc, present, audience);
+    endRecruiting(cid, current.npc);
     console.log(`[talk] conversation with ${current.npc} ended`);
   }
   const npcSlug = enter && await ensureNpc(cid, enter.npcName);
+  // A dungeon creature the builder gave a first impression of the party (the Pale Count: 0) starts the talk feeling it;
+  // one that can turn on the party and hasn't met them yet gets its hostility (dungeon/hostility.ts) from the feelings
+  // of those here and its nature — kept on the creature from then on, across talks.
+  if (enter && npcSlug) {
+    const dungeon = (campaignPlayers.get(cid) ?? []).map(n => dungeonOf(cid, n)).find(Boolean);
+    const creature = dungeon?.entities.find(e => e.type === 'creature' && e.name.toLowerCase() === enter.npcName.trim().toLowerCase());
+    const regard = creature?.statBlock?.regard;
+    if (regard !== undefined) await seedRegard(cid, npcSlug, regard, (await listCharacters(cid)).map(c => c.name));
+    if (dungeon && creature && creature.hostility === undefined && holdingTalker(dungeon, enter.npcName)) {
+      const groups = await getPartyGroups(cid);
+      const here = (campaignPlayers.get(cid) ?? []).filter(n => !tracks || tracks.includes(trackOf(groups, n))).map(n => n.toLowerCase());
+      const feelings = Object.entries(await feelingsOf(cid, npcSlug)).filter(([n]) => !here.length || here.includes(n.toLowerCase())).map(([, s]) => s);
+      creature.hostility = startingHostility(creature.statBlock!.temperament, feelings);
+      await saveDungeon(cid, dungeon);
+    }
+  }
   await updateScene(cid, tracks, scene => {
     if (ends) delete scene.conversation;
     if (enter && npcSlug) {

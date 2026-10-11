@@ -23,7 +23,7 @@ export async function deepseekChat(system: string, messages: ChatMessage[], apiK
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
       model,
-      max_tokens: 1024,
+      max_tokens: 8000,
       ...thinkingParams(model, effort),
       ...(json ? { response_format: { type: 'json_object' } } : {}),
       messages: [{ role: 'system', content: system }, ...messages],
@@ -34,8 +34,11 @@ export async function deepseekChat(system: string, messages: ChatMessage[], apiK
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(err.error?.message ?? res.statusText);
   }
-  const data = await res.json() as { choices: { message: { content: string } }[]; usage?: unknown };
+  const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[]; usage?: unknown };
   reportUsage(openaiUsage(data.usage));
+  // V4-Flash thinks whether asked to or not: at 1024 its reasoning spent the whole budget and the Director got an
+  // empty answer 26 calls in 30 (Castle Black, 2026-10-10). Truncation is logged, never silent.
+  if (data.choices[0]?.finish_reason === 'length') logError('providers/deepseek:deepseekChat', new Error('response truncated at max_tokens'));
   return data.choices[0]?.message.content ?? '';
 }
 

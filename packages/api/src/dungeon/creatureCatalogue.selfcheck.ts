@@ -3,10 +3,9 @@
 // no storage or network: a wrong reuse silently pays for a duplicate portrait, and an incomplete
 // block leaks into combat, so both are checked without a real model call.
 import assert from 'node:assert/strict';
-import type { CampaignGenre, CreatureTemplate, CreatureTypeMap, EnemyStatBlock } from 'shared';
+import type { CampaignGenre, CreatureConcept, CreatureTemplate, CreatureTypeMap, EnemyStatBlock } from 'shared';
 import { FULL_SHEET_COUNT, mergeCreatureTemplates, missingStatFields, parseStorageKey, creatureStorageKey, serialized, slotOffer, templateKey, templatePortraitUrl } from './creatureCatalogue.ts';
 import { applyResolution, fallbackBlock } from './creatureResolve.ts';
-import type { CreatureConcept } from './creatureResolve.ts';
 
 const genre: CampaignGenre = { setting: 'modern', tone: 'horror' };
 

@@ -6,7 +6,7 @@ import {
   CAMPAIGNS_DIR,
   getConfig, writeCampaignFile, listCampaigns,
   getWorldMeta, writeWorldMeta, readWorldStatus,
-  writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, isListed, writeCharacterImage, getCharacterStoryboard,
+  writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, loadPartyAllies, isListed, writeCharacterImage, getCharacterStoryboard,
   getScenarioStoryboard,
   readCampaignFile, writeEntityPart, listEntitySlugs, writeManifest, readManifest, emptyManifest, upsertQuests,
   loadDungeons, deleteCampaign, campaignDeleteBlocker, updateWorldMeta,
@@ -437,6 +437,12 @@ async function requireGamePassword(req: Request<{ id: string }>, res: Response, 
 campaignsRouter.get('/:id/party', async (req, res) => {
   const chars = await listCharacters(req.params.id ?? '');
   res.json(chars.map(publicCharacter));
+});
+
+/** The NPCs travelling with the party (recruited, summoned) — for the Party view. */
+campaignsRouter.get('/:id/allies', async (req, res) => {
+  const allies = await loadPartyAllies(req.params.id ?? '');
+  res.json(allies.map(a => ({ id: a.id, name: a.name, ...(a.portraitSrc ? { portraitSrc: a.portraitSrc } : {}) })));
 });
 
 campaignsRouter.get('/:id/memorial', async (req, res) => {

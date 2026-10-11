@@ -54,5 +54,9 @@
   "dungeonGeneration": {
     "chars": 33127,
     "secs": 201
+  },
+  "npcDigest": {
+    "chars": 433,
+    "secs": 6
   }
 }

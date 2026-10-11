@@ -64,13 +64,24 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
     ])),
   ]);
 
+  // Every dungeon's story openings: the only thread beats a fresh start has (the rest are written in play).
+  const dungeonKeys = async () => [
+    ...(await textStore.list(path.join(dstDir, 'dungeons'))).filter(n => n.endsWith('.json')).map(n => path.join(dstDir, 'dungeons', n)),
+    path.join(dstDir, 'dungeon.json'),
+  ];
+  const openings = new Set<string>();
+  for (const key of await dungeonKeys()) {
+    const raw = await textStore.get(key);
+    if (raw !== null) for (const t of (JSON.parse(raw) as Dungeon).threads ?? []) if (t.opening) openings.add(t.opening.id);
+  }
+
   // Quests/dungeon reset to a fresh starting state — a template is replayed from scratch every
   // time, never resumed mid-progress. Any quest seeded by a dungeon's own goals (sourceDungeonId
-  // set — see generateDungeonQuests/questChain) was never discovery-gated: it's written straight
+  // set — see generateDungeonQuests and a thread's opening) was never discovery-gated: it's written straight
   // to 'open' at dungeon-generation time and the dungeon's closed-world narration never fires a
   // QUEST_ADD to un-hide it, so resetting it to 'undiscovered' would hide it forever. Only
   // campaign-level narrative quests (no sourceDungeonId — discovered mid-session via QUEST_ADD)
-  // reset to 'undiscovered'.
+  // reset to 'undiscovered'. A thread beat the Director wrote in play is dropped — only openings start a story.
   // Quests are filed by status (quests/<status>/<id>.json), so a reset is a move between folders.
   try {
     const questsDir = path.join(dstDir, 'quests');
@@ -80,6 +91,7 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
         const raw = await textStore.get(key);
         if (raw === null) continue;
         const quest = JSON.parse(raw) as Quest;
+        if (quest.threadId && !openings.has(quest.id)) { await textStore.delete(key); continue; }
         const reset: Quest = { ...quest, status: quest.sourceDungeonId ? 'open' : 'undiscovered', log: [] };
         await textStore.put(path.join(questsDir, reset.status, file), JSON.stringify(reset, null, 2));
         if (reset.status !== status) await textStore.delete(key);
@@ -92,12 +104,7 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
   // multi-dungeon campaign saving a template with its loot and traps still revealed.
   let hasDungeon = false;
   try {
-    const dungeonsDir = path.join(dstDir, 'dungeons');
-    const keys = [
-      ...(await textStore.list(dungeonsDir)).filter(n => n.endsWith('.json')).map(n => path.join(dungeonsDir, n)),
-      path.join(dstDir, 'dungeon.json'),
-    ];
-    for (const key of keys) {
+    for (const key of await dungeonKeys()) {
       const raw = await textStore.get(key);
       if (raw === null) continue;
       const dungeon = JSON.parse(raw) as Dungeon;
@@ -106,6 +113,20 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
       // furniture isn't something a search reveals. Resetting them too left every prop invisible in
       // any campaign cloned from a template.
       dungeon.entities = dungeon.entities.map(e => e.hideDC === undefined ? e : { ...e, discovered: false });
+      // The story starts over: nothing has happened, nothing is met, only the threads with an opening are known.
+      dungeon.facts = [];
+      if (dungeon.threads) dungeon.threads = dungeon.threads.map(({ outcome: _outcome, ask: _ask, ...t }) => ({ ...t, status: 'open', revealed: !!t.opening, milestones: t.milestones.filter(m => !m.fromPlay).map(({ hitAt: _hitAt, lost: _lost, ...m }) => m), ...(t.leads ? { leads: t.leads.map(({ hitAt: _hitAt, ...l }) => l) } : {}) }));
+      // The story beneath, as written: nothing bent, nothing triggered, everything back where it started.
+      if (dungeon.story) {
+        const s = dungeon.story;
+        dungeon.story = {
+          ...s, changes: [],
+          truths: s.truths.filter(t => !t.fromPlay),
+          triggers: s.triggers.map(({ fired: _fired, ...t }) => t),
+          forces: s.forces.map(({ intent: _intent, ...f }) => ({ ...f, where: f.home ?? f.where })),
+          assets: s.assets.map(({ form: _form, holder, ...a }) => ({ ...a, ...(a.home ?? holder ? { holder: a.home ?? holder! } : {}) })),
+        };
+      }
       await textStore.put(key, JSON.stringify(dungeon, null, 2));
       hasDungeon = true;
     }

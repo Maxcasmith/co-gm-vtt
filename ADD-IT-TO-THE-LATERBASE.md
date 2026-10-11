@@ -857,6 +857,10 @@ where each read costs real latency.
 - 2026-09-30 — `runtime.ts` now keeps an in-memory last-room map (`lastRoom`) for room descriptions.
   The quest trigger still fires on every step on purpose: a stage that opens while the party is
   already standing in its room needs it.
+- 2026-10-09 — mitigated. The linear quest chain is gone (dungeon threads, CLAUDE-README "Dungeon threads
+  and the Director"). Entering a room is now a fact (`dungeon/facts.ts`), recorded once per room per player
+  and checked in memory first — a repeat step reads nothing. Order no longer matters, since beats and
+  milestones are met against every fact ever recorded. Only the first entry into a room reads the quest files.
 
 ### Room-entry "last room" map lives in memory
 
@@ -1548,3 +1552,125 @@ So a rule is only as strong as the path it lives on. A modified client, or a pla
 - 2026-10-08 — entry created with the VFX build (three.js + three.quarks + cannon-es, loaded only when the setting is on).
 - 2026-10-09 — level-1 spells mapped (18 with a cast effect). Chaos Bolt/Chromatic Orb now draw each bolt and leap in its rolled type; Hellish Rebuke's reaction draws too. Coverage gap shrank to level 2+, heals/buffs and enemies.
 - 2026-10-09 — fixed: Tasha's Caustic Brew drew nothing (its only damage is a hook, which the element lookup skipped) and cones stopped short for slow elements (cold reached half the template). Create Bonfire mapped.
+
+---
+
+### Dungeon threads: what the Director doesn't do yet
+
+**What we accepted:**
+- **The Director has no forced JSON schema.** Strict `json_schema` (OpenAI, Kimi, LM Studio) needs every field of
+  every command and nested condition written out and required. The prompt spells the shape out instead, and the
+  reply is cut from its first `{` to its last `}`. A model that answers in prose makes no change that turn.
+- **It runs on every dungeon turn the classifier hands to the DM** ("other"), as well as on new facts. Talking to
+  a captive or smashing a coffin records nothing the engine can see. That's one extra model call on those turns.
+- **Where it last read up to lives in memory** (`seen` in `director.ts`). After a server restart it re-reads the last
+  five facts once.
+- **Out of a fight only.** No reinforcements, doors slamming or fleeing mid-fight; it wakes when the fight ends
+  (`fight_over`). The conversation toolkit is built (2026-10-09); open-world toolkits (attitude, offers) aren't.
+- **A conversation stays open across a dungeon fight** the narrator didn't start (the dungeon starts its own fights,
+  not via `COMBAT_INIT`), until the narrator closes it or the group leaves. The Director doesn't run mid-fight, so
+  the only effect is the conversation toolkit on the first turn after it.
+- **`LIGHT` is not built.** Rooms have no light field of their own (`lightSources` is per cell). Max: build it
+  after the threads work.
+- **`MOVE` never happens in sight and isn't narrated.** `BLOCK` props have no sprite, only the generic marker.
+- **A spawn concept is a model call** (`resolveCreatures`), so its line reaches the narrator a few seconds later.
+- **Old dungeons with a `questChain` aren't converted.** Their chain is ignored: no threads means no beats, no
+  Director, and a crawl's exit falls back to quitting (`game:left`). Only the Castle Black saved adventure was
+  converted (by hand).
+- **Saving a played campaign as an adventure** resets threads, facts and beats, but held creatures that already
+  arrived stay on the map. That was true of the chain too.
+
+**Why deferred:** each one is coverage, not correctness. The explore loop (facts → Director → beats → ending) works
+end to end on its own.
+
+**Trigger to revisit:** a Director that answers in prose on the configured model (strict schema); its call
+showing up heavily in the usage log (gate "other" turns); a fight that wants the story to move; the first
+conversation that should pull an NPC into the party; light wanted for a story beat.
+
+**Progress log:**
+- 2026-10-09 — entry created with the threads build.
+- 2026-10-09 — following removed; people join by conversation, through the recruiting rules (`recruit.ts`). Director decisions now go to the log file.
+- 2026-10-10 — the story beneath threads and the adaptation pass (`docs/ADAPTIVE-DUNGEON.md`); the Director now sees the story and each thread's reframed ask, and gains `RECORD`/`MARK`/`DAMAGE`.
+- 2026-10-11 — a refused `MOVE` (into the party's sight) tells the adaptation pass nothing, so its summaries can claim moves that never happened. Castle Black: the Solar's attendants were "moved" three times into rooms Ginny stood in and never left the Solar. Refusals are now logged (`[toolkit] MOVE … refused`). Not built: carrying a refused move out once the party looks away, or handing the refusal back to the pass. Revisit if a story leans on a force that "moved" but didn't.
+- 2026-10-11 — Castle Black playtest (`castle-black-no-systems-kimi-deepseek-test-1`): the Director answered nothing in 26 of 30 calls. DeepSeek `chat()` capped output at 1024 tokens and V4-Flash spent all of it thinking (now 8000, truncation logged; Qwen had the same cap). Kimi refused every adaptation schema ("type is not defined" on enum/const nodes) until `responseFormat` typed them (`providers/jsonFormat.ts`). Threads now carry leads, and the engine keeps the quest-log notes (CLAUDE-README "Dungeon threads").
+
+---
+
+### Adaptive dungeon: what's deliberately simple
+
+**What we accepted:**
+- **Adaptation quality varies run to run on a small model.** On gpt-oss-20b DETAILs sometimes land in the wrong room
+  (pendant shards in the hallway), forces get odd acts (the daughter moved "to flee earlier" while locked in), and a
+  reframed ask can read as a statement ("The rescue objective is satisfied."). The engine guards what breaks play.
+- **The generated story is thinner than a hand-written one.** 20b's story pass makes every creature a force, every
+  loot an asset, and 2–3 shallow triggers ("the key opens the gate") — it didn't write Castle Black's "the Count rises
+  when his anchor breaks" (held creatures still arrive on their milestone, so that one is covered). The engine guards what breaks play (no answered threads, no joins, no removals, real names only);
+  the rest is flavour drift.
+- **Marks aren't enforced.** "Dawn-silver within" is text every prompt sees, not a die or a resistance.
+- **DAMAGE floors at 1 HP** — a story consequence never kills.
+- **Adaptation writes no beats.** The Director posts them from the reframed ask; a change between Director runs has
+  no beat until the next one.
+- **A failed story pass leaves the dungeon story-less** — no retry; it plays without adaptation.
+- **Three calls per adaptation** (~30–55s on 20b). It runs between turns, but a fast table could act before it lands.
+
+**Why deferred:** each is quality on a weak model or coverage, and the engine-side guards keep the game playable.
+
+**Trigger to revisit:** a stronger configured model (try beats and thread answers again), a mark that plainly should
+change a roll, adaptation cost showing in the usage log, or a story pass failing on a real generation.
+
+**Progress log:**
+- 2026-10-10 — entry created with the adaptive dungeon build.
+
+---
+
+### Talk-first creatures and the hostility meter: what's deliberately simple
+
+**What we accepted:**
+- **The meter moves only on one-speaker turns** (`playerTurn`): two players talking over each other in one turn
+  move nothing that turn.
+- **Walking out relies on ordinary aggro reach** — hostility goes to 20, and a PC who somehow gets beyond 12 cells
+  in one step isn't chased until they're back in reach.
+- **One extra call per line in such a talk** — the hostility judge, run in parallel with the classifier (≈460 input +
+  70-300 output tokens on 20b; the pair took 0.73s low / 2.24s medium against 0.48s / 1.13s for the classifier alone —
+  the local server partly queues concurrent calls). Bundling it into the classifier was tried and measured worse.
+- **A line gets one label, no intensity** — "you're a coward" and a savage tirade score the same insult. Mild/strong
+  was tried and doubled the drift at low reasoning. Borderline lines ("we're only travellers") can still land on either
+  side of a boundary (neutral/appeal) — 1 in 10 held-out lines wavered.
+- **Two insults start a fight with an arrogant talker** (+6 each from 10). Tune BASE / the start if talks should last.
+- **NPC_REL barely fires in dungeon talks on 20b**, so feelings — and the meter's next start — stay near the
+  builder's regard.
+- **The narrator can leak a hidden truth in character** (the Count volunteered his pendant once in 6 runs).
+- **The builder's meets/regard is untested on generation** — Castle Black was set by hand.
+- **A household is "same side, same room"** — a guard posted next door doesn't hold, and fights on sight.
+
+**Why deferred:** none blocks the loop (talk → meter → fight or parting); each is cost, coverage or flavour.
+
+**Trigger to revisit:** players talking at once in a tense talk; the judge call showing in the usage log; a talker
+who should have warmed and didn't; a secret spilled in play; a generated boss that attacks when it should talk.
+
+**Progress log:**
+- 2026-10-10 — entry created with talk-first creatures; the Director's turn replaced by the hostility meter the same day, then hostility moved onto every creature (absent = 20 = attacks on sight).
+
+---
+
+### Recruiting: what's deliberately simple
+
+**What we accepted:**
+- **A guessed temperament is never re-guessed.** An NPC with no temperament on file is rated once from their profile
+  by a cheap call and saved to `temperament.json`. If their profile grows into someone quite different, the old
+  numbers stay.
+- **A pending roll and the asked-before count live in memory** (`recruit.ts`). A server restart forgets an ask
+  waiting on its roll (the roll then settles nothing and the narrator handles it) and resets the count.
+- **"In danger" and "rescued" are coarse**: inside any dungeon counts as danger, and a dungeon creature on the
+  party's side counts as rescued. Anything finer is left to the model's circumstances (±5).
+- **An open-world NPC has CR 0 for the sum** — they have no stat block until they join.
+
+**Why deferred:** each is a small error in a sum the model's circumstances can already nudge; none decides an
+outcome on its own.
+
+**Trigger to revisit:** a recruit that reads plainly wrong in play (a captive treated as a stranger, a powerful
+open-world NPC joining for nothing), or restarts mid-session becoming common.
+
+**Progress log:**
+- 2026-10-09 — entry created with the recruiting rules.
+

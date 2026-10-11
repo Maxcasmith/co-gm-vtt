@@ -261,6 +261,8 @@ export async function endCombat(cid: string, encounter: Encounter): Promise<void
     for (const p of encounter.players) {
       if (p.isPlayer && !connected.has(p.name)) delete positions[p.name];
     }
+    // Recruited allies step back out of sight with the fight over — only summons keep a token while exploring.
+    for (const p of encounter.players) if (!p.isPlayer && p.ownerId && !p.summon) delete positions[p.id];
   }
 
   // The campaign's hook registry is shared by every fight (and exploration) — drop only this
@@ -521,6 +523,16 @@ export async function rollPlayerInitiatives(cid: string, encounter: Encounter, c
       });
       team.addParticipant(p);
       registerStaticDamageModifiers(cid, creature.id, creature);
+      // A recruited ally has no token while exploring: it steps in beside its owner (a summon already has one).
+      const map = fightDungeon(cid, encounter);
+      const positions = map?.positions;
+      const owner = chars.find(c => c.id === sb.ownerId)?.name;
+      const anchor = owner ? positions?.[owner] : undefined;
+      if (positions && anchor && !positions[creature.id]) {
+        const pos = findOpenAdjacent(positions, anchor.gx, anchor.gy, map!.cells);
+        positions[creature.id] = pos;
+        toDungeonOf(cid, owner!).emit('token:moved', { tokenId: creature.id, gx: pos.gx, gy: pos.gy });
+      }
       return p;
     });
     encounter.expectedParticipantCount += allyEntries.length;
@@ -539,7 +551,7 @@ export async function rollPlayerInitiatives(cid: string, encounter: Encounter, c
     const anchorName = names.find(n => trackOf(groups, n) === trackOf(groups, char.name));
     const anchorPos = anchorName ? positions[anchorName] : undefined;
     if (!anchorPos) continue;
-    const pos = findOpenAdjacent(positions, anchorPos.gx, anchorPos.gy);
+    const pos = findOpenAdjacent(positions, anchorPos.gx, anchorPos.gy, fightDungeon(cid, encounter)?.cells);
     positions[char.name] = pos;
     toDungeonOf(cid, char.name).emit('token:moved', { tokenId: char.name, gx: pos.gx, gy: pos.gy });
     const participant = buildPlayerParticipant(cid, char.name, char, encounter.surprised);

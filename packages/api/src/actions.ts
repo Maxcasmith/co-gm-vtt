@@ -2,6 +2,7 @@
 // the paths the game already has, by id, and says in plain words what it did — the DM narrates from that
 // ("Game results", prompts.ts). Everything else in the turn is still the DM's, as tags.
 import type { ChatPayload, CheckRequest, Dungeon } from 'shared';
+import { stripDmTags } from 'shared';
 import { getFeatureProvider, getFeatureProviderOr, type StoryProviderAdapter } from './providers/index.ts';
 import { buildClassifierScene, classifyAction, recentChat, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
 import type { TagEffect } from './tag-processor.ts';
@@ -9,6 +10,10 @@ import { coinPickup, structureItems } from './tag-processor.ts';
 import { applyEffects } from './effects.ts';
 import { getConfig, listCharacters, readQuestsById, saveDungeon } from './storage.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
+import { recordFact } from './dungeon/facts.ts';
+import { stampKeys } from './dungeon/runtime.ts';
+import { attemptRecruit } from './recruit.ts';
+import type { Approach } from './combat/parley.ts';
 import { NON_PLAYER_SENDERS, readChatContext, type ChatAudience } from './partyGroups.ts';
 
 /** The game's half of a two-pass turn: who acted, what they did, what came of it. */
@@ -56,7 +61,7 @@ export function dropRepeats(turn: TwoPassTurn, effects: TagEffect[], checkReques
     || (did.has('accept') && (e.type === 'quest_add' || e.type === 'missive_take'));
   return {
     effects: effects.filter(e => !repeats(e)),
-    checkRequests: did.has('check') ? checkRequests.filter(r => !is(r.player)) : checkRequests,
+    checkRequests: did.has('check') || did.has('recruit') ? checkRequests.filter(r => !is(r.player)) : checkRequests,
   };
 }
 
@@ -115,8 +120,12 @@ export async function runActions(
         else itemNames.push(thing);
       }
       effects.push(...await pickupEffects(speaker, itemNames, structurer));
-      await applyEffects(cid, effects, audience);
+      // A key's loot: what comes out of it is that door's key.
+      for (const e of effects) if (e.type === 'inventory_add') stampKeys(dungeon!, e.items, loot);
+      // Emptied first: the pickup's own loot match (facts.ts noteItemsHeld) must not take from a neighbouring container.
       loot.contents = [];
+      await applyEffects(cid, effects, audience);
+      await recordFact(cid, dungeon!, { kind: 'loot_taken', lootId: loot.id, by: speaker });
       await saveDungeon(cid, dungeon!);
       out.results.push(`moved what was in ${loot.name} (${contents.join('; ')}) into ${speaker}'s inventory`);
       say(`${speaker} takes what was in ${loot.name}.`);
@@ -157,6 +166,13 @@ export async function runActions(
       }
       out.results.push(`added ${name(offer)} to the party's quests`);
       say(`${speaker} takes the job on.`);
+    } else if (c.cmd === 'recruit' && scene.talkingWith) {
+      // Asking the one they're talking with to join — the game sums the DC (recruit.ts), never the model.
+      const chat = (await readChatContext(cid, audience)).slice(-8).map(m => `${m.senderName}: ${stripDmTags(m.text)}`).join('\n');
+      const r = await attemptRecruit(cid, speaker, scene.talkingWith, c.approach as Approach, chat, structurer, dungeon);
+      out.checkRequests.push(...r.checkRequests);
+      out.results.push(...r.results);
+      say(r.fallback);
     }
   }
   return out;

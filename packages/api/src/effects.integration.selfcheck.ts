@@ -5,7 +5,7 @@
 // Writes real character.json files under a throwaway campaign slug (never touches a real
 // campaign), exercises the actual storage-backed code path (not a mock), then deletes the
 // throwaway campaign directory whether the checks pass or throw.
-import { deleteCampaign, writeCharacter, getCharacter, readEntity, readEntityMeta, appendChatLog, readChatLog, readManifest } from './storage.ts';
+import { deleteCampaign, writeCharacter, getCharacter, readEntity, readEntityMeta, appendChatLog, readChatLog, readManifest, loadPartyAllies, savePartyAllies } from './storage.ts';
 import { processVdmResponse, healingItem } from './tag-processor.ts';
 import { consumableHealDice } from './socketHandlers/inventory.ts';
 import { digestNpc } from './session-processor/npcMemory.ts';
@@ -148,9 +148,18 @@ async function main() {
   await applyEffects(SLUG, talk.effects, 'all');
   await applyEffects(SLUG, [{ type: 'combat_init', combatants: [] }], 'all');
   if ((await readManifest(SLUG))?.conversation) throw new Error('a fight starting should end the conversation');
+  await applyEffects(SLUG, talk.effects, 'all');
+  await applyEffects(SLUG, [{ type: 'dungeon_exit' }], 'all');
+  if ((await readManifest(SLUG))?.conversation) throw new Error('walking out of a dungeon should end the conversation');
+
+  // An ally stays until the VDM parts them: PARTY_LEAVE removes them by name.
+  await savePartyAllies(SLUG, [{ id: 'mira', name: 'Mira Ashvane' } as never, { id: 'tam', name: 'Tam' } as never]);
+  const parting = await processVdmResponse('She turns for home. [[PARTY_LEAVE:mira ashvane]]', undefined as never);
+  await applyEffects(SLUG, parting.effects, 'all');
+  if ((await loadPartyAllies(SLUG)).map(a => a.id).join() !== 'tam') throw new Error('PARTY_LEAVE should remove that ally, and only them');
 }
 
 main()
-  .then(() => console.log('effects.integration selfcheck: OK — spell slot spends/blocks/cantrip-frees correctly on real storage, currency writes the denomination field directly, never inventory, same-id pickups stack, pickups are confirmed in chat, healing reads healDice/effect not the name, conversation enters and ends, items change hands (ITEM_REMOVE, NPC inventory.md).'))
+  .then(() => console.log('effects.integration selfcheck: OK — spell slot spends/blocks/cantrip-frees correctly on real storage, currency writes the denomination field directly, never inventory, same-id pickups stack, pickups are confirmed in chat, healing reads healDice/effect not the name, conversation enters and ends (a dungeon exit too), items change hands (ITEM_REMOVE, NPC inventory.md), PARTY_LEAVE parts an ally.'))
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(() => deleteCampaign(SLUG));

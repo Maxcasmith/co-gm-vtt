@@ -132,12 +132,13 @@ function deriveSummonStatBlock(summoner: Creature, action: Extract<EnemyAction, 
   };
 }
 
-export function findOpenAdjacent(positions: Record<string, { gx: number; gy: number }>, gx: number, gy: number): { gx: number; gy: number } {
+/** An open cell next to (gx, gy) — floor too, when the dungeon's `cells` are given. */
+export function findOpenAdjacent(positions: Record<string, { gx: number; gy: number }>, gx: number, gy: number, cells?: number[][]): { gx: number; gy: number } {
   const offsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   const occupied = new Set(Object.values(positions).map(p => `${p.gx},${p.gy}`));
   for (const [dx, dy] of offsets) {
     const c = { gx: gx + dx!, gy: gy + dy! };
-    if (c.gx >= 0 && c.gy >= 0 && !occupied.has(`${c.gx},${c.gy}`)) return c;
+    if (c.gx >= 0 && c.gy >= 0 && !occupied.has(`${c.gx},${c.gy}`) && (!cells || cells[c.gy]?.[c.gx] === 1)) return c;
   }
   return { gx, gy }; // no open cell — stack on the summoner's own rather than fail the summon outright
 }

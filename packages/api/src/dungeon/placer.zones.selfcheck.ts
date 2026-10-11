@@ -3,7 +3,7 @@
 // Pure, no storage or network: placeRoomProps is exported precisely so the geometry that decides
 // whether a furnished room reads as a real place can be checked without an LLM or an image call.
 import type { DungeonRoom, PropSpec, RoomProp } from 'shared';
-import { placeRoomProps } from './placer.ts';
+import { isTheContainer, placeRoomProps } from './placer.ts';
 import { propTargetFor } from './propDressing.ts';
 
 // An 8x8 room of solid floor at (1,1), ringed by wall — so "against a wall" is a real, checkable
@@ -94,6 +94,11 @@ function main() {
   const target = propTargetFor(big, solid);
   if (target < 20 || target > 35) throw new Error(`a 13x13 room should target roughly 28 props, got ${target}`);
   if (propTargetFor(room, cells) < 8) throw new Error('an 8x8 room should still target a furnished-looking count');
+
+  // A loot line describing the container itself is no item inside it.
+  if (!isTheContainer("The Count's Coffin", 'a silk-lined coffin filled with dark valley soil, still faintly warm')) throw new Error('the coffin is not in itself');
+  if (isTheContainer("The Count's Coffin", 'a black onyx pendant resting in the soil')) throw new Error('the pendant is in the coffin');
+  if (isTheContainer("Jailer's Pouch", 'a set of manacle keys') || isTheContainer('Scrollcase', 'a scroll of protection from undead')) throw new Error('contents kept');
 
   console.log('placer zones selfcheck passed');
 }

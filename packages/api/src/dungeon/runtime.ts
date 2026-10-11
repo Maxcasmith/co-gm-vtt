@@ -1,7 +1,7 @@
 import type { Dungeon, DungeonEntity, DungeonRoom, EnemyStatBlock, RollBreakdown } from 'shared';
 import { hasLineOfSight, closedDoorCells } from 'shared';
 import { randomUUID } from 'crypto';
-import { saveDungeon, saveEncounter, getConfig, listCharacters, getCharacter, readNemeses, readManifest, getWorldMeta, saveLocationArena } from '../storage.ts';
+import { saveDungeon, saveEncounter, getConfig, listCharacters, updateCharacter, getCharacter, readNemeses, readManifest, getWorldMeta, saveLocationArena } from '../storage.ts';
 import { rollD20, withModifiers, dexLine, exhaustionLine } from '../combat/dice.ts';
 import { conditionModeSources } from '../combat/conditions/rollModeFor.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -13,11 +13,14 @@ import { dungeonEvents } from './events.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from '../domain/encounter.ts';
 import { Creature } from '../domain/creature.ts';
 import { logDebug, logError, timed } from '../logger.ts';
-import { io, campaignRoom, positionsOf, dungeonOf, occupantsOf, fightDungeon, registerDungeon, toDungeon, PLAYER_SIGHT_RADIUS, ENEMY_AGGRO_RADIUS, COMBAT_CHAIN_RADIUS, campaignPlayers, connected, fightOf, registerFight, toFight, toDungeonOf, markFightGenerating, availableNemeses } from '../state.ts';
+import { io, campaignRoom, positionsOf, dungeonOf, occupantsOf, fightDungeon, registerDungeon, toDungeon, PLAYER_SIGHT_RADIUS, ENEMY_AGGRO_RADIUS, COMBAT_CHAIN_RADIUS, campaignPlayers, connected, fightOf, registerFight, toFight, toDungeonOf, markFightGenerating, availableNemeses, playerSocketIds } from '../state.ts';
 import { addToTurnOrder, rollPlayerInitiatives, rollEnemyInitiatives, resolveFightChains, syncFight } from '../combat/runtime/lifecycle.ts';
 import { checkTrapAt } from '../combat/runtime/traps.ts';
-import { checkQuestChainTriggers } from './questChain.ts';
-import { audienceTracks, postChat, readChatContext, toTracks } from '../partyGroups.ts';
+import { recordFact, sameItem } from './facts.ts';
+import { audienceTracks, postChat, readChatContext, sceneFor, toTracks, updateScene } from '../partyGroups.ts';
+import { clampHostility, holdingTalker, hostilityOf, household, judgeHostility, talkerContext, HOSTILITY_LEAVE_MAX, HOSTILITY_MAX, type HostilityJudgement } from './hostility.ts';
+import type { StoryProviderAdapter } from '../providers/index.ts';
+import type { GroupColor } from 'shared';
 import { broadcastDungeon } from '../dungeon/index.ts';
 
 // Live cell positions of every participant currently in the fight — players keyed by name,
@@ -57,11 +60,8 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
   const blocked = closedDoorCells(dungeon);
 
   const room = roomAt(dungeon, gx, gy);
-  // Every entry, not just the first: a stage can open after its room was already visited
-  // (Wrenmarch: Coal Chute seen at 21:10, "escape through the Coal Chute" opened at 21:27).
-  // ponytail: fires on every step inside the room too — one small quest-folder read per move;
-  // track the mover's previous room if that ever shows up in a profile.
-  if (room) void checkQuestChainTriggers(cid, { kind: 'enter_room', roomName: room.name }, dungeon);
+  // Recorded once per room per player (facts.ts) — a beat or milestone that names this room is met whenever it opens.
+  if (room) void recordFact(cid, dungeon, { kind: 'room_entered', roomId: room.id, by: characterName });
 
   await checkTrapAt(cid, gx, gy, characterName, characterName, true);
 
@@ -74,10 +74,24 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
     if (!entity.discovered && seen) {
       entity.discovered = true;
       changed = true;
-      void checkQuestChainTriggers(cid, { kind: 'discover_entity', entityName: entity.name }, dungeon);
+      void recordFact(cid, dungeon, { kind: 'entity_discovered', entityId: entity.id });
     }
 
-    if (!onPartySide(entity) && aggroSources.some(pos => inAggroReach(dungeon, pos, entity, blocked))) aggro.push(entity);
+    if (startsFights(entity, dungeon) && aggroSources.some(pos => inAggroReach(dungeon, pos, entity, blocked))) aggro.push(entity);
+  }
+
+  // Walking out of a talk with one who can turn (Max): any PC of the group stepping out of its room — a doorway counts.
+  // Above HOSTILITY_LEAVE_MAX its hostility goes to 20 and the ordinary aggro takes it from there (it and its household
+  // attack whoever they can reach); at or below it the talk just ends (session.ts closes it on talk_left).
+  const talk = encounter ? undefined : await conversationOf(cid, [characterName]);
+  const talker = talk ? holdingTalker(dungeon, talk.npc) : undefined;
+  if (talker && !fightOf(cid, talker.id) && roomAt(dungeon, gx, gy)?.id !== roomAt(dungeon, talker.x, talker.y)?.id) {
+    const fought = hostilityOf(dungeon, talker) > HOSTILITY_LEAVE_MAX;
+    if (fought) {
+      for (const e of turnOn(cid, dungeon, talker)) if (!aggro.includes(e) && inAggroReach(dungeon, { gx, gy }, e, blocked)) aggro.push(e);
+      changed = true;
+    }
+    dungeonEvents.emit('talk_left', { cid, by: characterName, npc: talker.name, fought });
   }
 
   // Room text waits out a fight — the mover's own, or the one this step is about to start — so walking
@@ -85,14 +99,92 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
   // below), or on the first step after any other ending.
   if (room && !encounter && !aggro.length && tellRoom(cid, dungeon, characterName, room)) changed = true;
 
+  // Out of a fight, one who talks first and sees this PC come into its room speaks — once.
+  const hailer = !encounter && !aggro.length ? hailing(dungeon, { gx, gy }, blocked) : undefined;
+  if (hailer) { hailer.hailedBy = characterName; changed = true; }
+
   if (changed) {
     void saveDungeon(cid, dungeon);
     broadcastDungeon(cid, dungeon);
   }
+  if (hailer) dungeonEvents.emit('talker_hails', { cid, dungeon, entity: hailer, by: characterName });
   if (!aggro.length) return;
   if (encounter) joinReinforcements(cid, encounter, aggro);
   else await startDungeonCombat(cid, aggro, characterName);
 }
+
+/** The talk the group of `players` is in, if any (TrackScene.conversation). */
+export async function conversationOf(cid: string, players: string[], tracks?: GroupColor[] | null) {
+  const manifest = await readManifest(cid);
+  return manifest ? (await sceneFor(cid, manifest, tracks === undefined ? await audienceTracks(cid, players) : tracks)).conversation : undefined;
+}
+
+/** The talker turns, and its household with it: everyone who fights at its side now. */
+export function turnOn(cid: string, dungeon: Dungeon, talker: DungeonEntity): DungeonEntity[] {
+  const fighters = [talker, ...household(dungeon, talker)];
+  turnHostile(cid, dungeon, talker);
+  return fighters;
+}
+
+export interface ConversationTurn extends HostilityJudgement { npc: string; before: number; meter: number; turned: boolean }
+
+/**
+ * One line said in a talk with one who can turn: it's judged (always a figure), the meter moves, and at HOSTILITY_MAX
+ * the talker and its household start the fight against `speaker` — deterministically, the engine's call not a model's.
+ * Null when the group isn't in such a talk (or the judgement call itself failed).
+ */
+/** How a line moves the hostility of the talker the group is talking with — the judge call (dungeon/hostility.ts), run
+ * alongside the action classifier (session.ts; one bundled call cost more and scored calming worse —
+ * experiments/talks-first/cost.ts). Null when the group isn't in such a talk, or the call failed. */
+export async function scoreTalkLine(cid: string, dungeon: Dungeon, tracks: GroupColor[] | null, speaker: string, said: string, recent: string[], provider: StoryProviderAdapter): Promise<HostilityJudgement | null> {
+  const talk = await conversationOf(cid, [speaker], tracks);
+  const talker = talk ? holdingTalker(dungeon, talk.npc) : undefined;
+  if (!talker || fightOf(cid, talker.id)) return null;
+  return judgeHostility(provider, cid, { ...await talkerContext(cid, dungeon, talker), speaker, said, recent });
+}
+
+/** Applies a scored line (scoreTalkLine — judged here if it isn't given). */
+export async function conversationTurn(cid: string, dungeon: Dungeon, tracks: GroupColor[] | null, speaker: string, said: string, recent: string[], provider: StoryProviderAdapter, scored?: HostilityJudgement | null): Promise<ConversationTurn | null> {
+  const talk = await conversationOf(cid, [speaker], tracks);
+  const talker = talk ? holdingTalker(dungeon, talk.npc) : undefined;
+  if (!talker || fightOf(cid, talker.id)) return null;
+  const before = hostilityOf(dungeon, talker);
+  const judged = scored ?? await judgeHostility(provider, cid, { ...await talkerContext(cid, dungeon, talker), speaker, said, recent });
+  if (!judged) return null;
+  const meter = clampHostility(before + judged.delta);
+  talker.hostility = meter;
+  await saveDungeon(cid, dungeon);
+  logDebug(`[hostility] ${talker.name}: ${before} ${judged.delta >= 0 ? '+' : ''}${judged.delta} → ${meter} (${speaker}: "${said.slice(0, 80)}" — ${judged.category ? `${judged.category}: ` : ''}${judged.why})`);
+  if (meter < HOSTILITY_MAX) return { ...judged, npc: talker.name, before, meter, turned: false };
+  // At 20 it attacks like anything else — the ordinary aggro reach, from the one who pushed it there — and its
+  // household with it.
+  const fighters = turnOn(cid, dungeon, talker);
+  const at = dungeon.positions?.[speaker];
+  const reached = at ? fighters.filter(e => inAggroReach(dungeon, at, e, closedDoorCells(dungeon))) : [];
+  if (reached.length) await startDungeonCombat(cid, reached, speaker);
+  else await checkSpawnAggro(cid, dungeon, fighters);
+  return { ...judged, npc: talker.name, before, meter, turned: true };
+}
+
+/** The talk is over: its hostility goes to 20 — it attacks on sight from now on, and its household with it. */
+export function turnHostile(cid: string, dungeon: Dungeon, e: DungeonEntity): void {
+  e.hostility = HOSTILITY_MAX;
+  void recordFact(cid, dungeon, { kind: 'creature_stance', entityId: e.id, stance: 'hostile' });
+}
+
+/** One that talks first (meets "talks"), not on the party's side and not yet heard from, in the same room as `pos`
+ * with a clear line of sight — the boss in his hall when a PC walks in. */
+export function hailing(dungeon: Dungeon, pos: { gx: number; gy: number }, blocked: Set<string>, fighting: (id: string) => boolean = () => false): DungeonEntity | undefined {
+  const room = roomAt(dungeon, pos.gx, pos.gy);
+  if (!room) return undefined;
+  return dungeon.entities.find(e => e.type === 'creature' && e.statBlock?.meets === 'talks' && !e.hailedBy && !onPartySide(e) && !fighting(e.id) && hostilityOf(dungeon, e) < HOSTILITY_MAX &&
+    roomAt(dungeon, e.x, e.y)?.id === room.id && hasLineOfSight(dungeon.cells, pos.gx, pos.gy, e.x, e.y, blocked));
+}
+
+/** Attacks the party on sight: not on their side, and hostile to the full (20 — dungeon/hostility.ts). A talker below 20
+ * and its household (which reads its value) hold. */
+export const startsFights = (entity: DungeonEntity, dungeon: Dungeon): boolean =>
+  !onPartySide(entity) && hostilityOf(dungeon, entity) >= HOSTILITY_MAX;
 
 /** Within a creature's aggro radius with a clear line of sight — a shut door blocks it like a wall. */
 function inAggroReach(dungeon: Dungeon, pos: { gx: number; gy: number }, entity: DungeonEntity, blocked: Set<string>): boolean {
@@ -123,7 +215,7 @@ async function checkSpawnAggro(cid: string, dungeon: Dungeon, spawned: DungeonEn
     if (!seen) continue;
     entity.discovered = true;
     changed = true;
-    void checkQuestChainTriggers(cid, { kind: 'discover_entity', entityName: entity.name }, dungeon);
+    void recordFact(cid, dungeon, { kind: 'entity_discovered', entityId: entity.id });
   }
   if (changed) {
     void saveDungeon(cid, dungeon);
@@ -132,7 +224,14 @@ async function checkSpawnAggro(cid: string, dungeon: Dungeon, spawned: DungeonEn
 
   for (const { name, pos } of standing) {
     if (roomAt(dungeon, pos.gx, pos.gy)?.role === 'entrance') continue;
-    const aggro = spawned.filter(e => !fightOf(cid, e.id) && !onPartySide(e) && inAggroReach(dungeon, pos, e, blocked));
+    const aggro = spawned.filter(e => !fightOf(cid, e.id) && startsFights(e, dungeon) && inAggroReach(dungeon, pos, e, blocked));
+    // One who talks first, arriving where a PC stands (the Count rising in his hall), speaks.
+    const hailer = !aggro.length && !fightOf(cid, name) ? hailing({ ...dungeon, entities: spawned }, pos, blocked, id => !!fightOf(cid, id)) : undefined;
+    if (hailer) {
+      hailer.hailedBy = name;
+      void saveDungeon(cid, dungeon);
+      dungeonEvents.emit('talker_hails', { cid, dungeon, entity: hailer, by: name });
+    }
     if (!aggro.length) continue;
     const encounter = fightOf(cid, name);
     if (encounter) joinReinforcements(cid, encounter, aggro);
@@ -216,7 +315,7 @@ export async function checkDungeonHiddenReveal(cid: string, characterName: strin
     changed = true;
     found.push(entity);
     console.log(`[dungeon] ${characterName} notices ${entity.name}`);
-    void checkQuestChainTriggers(cid, { kind: 'discover_entity', entityName: entity.name }, dungeon);
+    void recordFact(cid, dungeon, { kind: 'entity_discovered', entityId: entity.id });
   }
 
   // Hidden dressing is text-only — no coordinates, no sprite — so it resolves against the room the
@@ -248,6 +347,39 @@ function feetToEntity(pos: { gx: number; gy: number }, door: { x: number; y: num
   return Math.max(dx, dy) * 5;
 }
 
+/** Keys (Max, 2026-10-11): a locked door's key is an item someone must carry. Items picked up from a key's loot
+ * (a loot some door's `requiresKeyId` names) are marked with it — matched by the loot's own name or a line of its
+ * contents, or `from` when the caller knows the loot. Mutates and returns the items. */
+export function stampKeys<T extends { name: string; keyFor?: string }>(dungeon: Dungeon, items: T[], from?: DungeonEntity, room?: DungeonRoom): T[] {
+  const keyIds = new Set(dungeon.entities.flatMap(e => e.type === 'door' && e.requiresKeyId ? [e.requiresKeyId] : []));
+  const inRoom = (e: DungeonEntity) => !room || (e.x >= room.x && e.x < room.x + room.width && e.y >= room.y && e.y < room.y + room.height);
+  const keys = dungeon.entities.filter(e => e.type === 'loot' && keyIds.has(e.id) && e.discovered && inRoom(e));
+  for (const item of items) {
+    const loot = from && keyIds.has(from.id) ? from : keys.find(k => sameItem(item.name, k.name) || (k.contents ?? []).some(line => sameItem(item.name, line)));
+    if (loot) item.keyFor = loot.id;
+  }
+  return items;
+}
+
+/** The key to `door` that `characterName` carries, if any: marked for it, or (a pickup from before keys were marked)
+ * named like its loot. */
+async function carriedKey(cid: string, dungeon: Dungeon, door: DungeonEntity, characterName: string) {
+  if (!door.requiresKeyId) return undefined;
+  const char = (await listCharacters(cid)).find(c => c.name === characterName);
+  const loot = dungeon.entities.find(e => e.id === door.requiresKeyId);
+  const item = char?.inventory?.find(i => i.keyFor === door.requiresKeyId) ?? char?.inventory?.find(i => !!loot && /\bkey\b/i.test(i.name) && sameItem(i.name, loot.name));
+  return char && item ? { char, item } : undefined;
+}
+
+/** A key turned in its lock stays there: out of the carrier's inventory. */
+async function useUpKey(cid: string, dungeon: Dungeon, key: NonNullable<Awaited<ReturnType<typeof carriedKey>>>): Promise<void> {
+  await updateCharacter(cid, key.char.id, c => ({ ...c, inventory: (c.inventory ?? []).filter(i => i.id !== key.item.id) }));
+  const sid = playerSocketIds.get(key.char.id);
+  if (sid) io.to(sid).emit('character:inventory:remove', { itemId: key.item.id, quantity: 0 });
+  void postChat(cid, { text: `${key.char.name} unlocks the door with ${key.item.name} and leaves it in the lock.`, senderName: 'System', timestamp: Date.now() }, [key.char.name]);
+  await recordFact(cid, dungeon, { kind: 'item_gone', item: key.item.name, from: key.char.name });
+}
+
 // Player-clicked open/closed toggle. A no-op (not an error) if the door doesn't exist or the
 // requester isn't within 5ft of any cell the door occupies. For a 'locked' door specifically, a
 // click also requires its key (requiresKeyId) to already be discovered — no key found yet means
@@ -263,15 +395,19 @@ export async function toggleDoor(cid: string, doorId: string, characterName: str
   const pos = dungeon.positions?.[characterName];
   if (!pos || feetToEntity(pos, door) > 5) return 'You need to be next to the door to open it.';
 
+  if (door.doorState === 'sealed') return 'It won\'t budge.';
   if (door.doorState === 'locked') {
-    const key = door.requiresKeyId ? dungeon.entities.find(e => e.id === door.requiresKeyId) : undefined;
-    if (!key?.discovered) return 'It\'s locked, and you haven\'t found its key.';
+    // Only whoever carries its key — anyone else picks the lock (a Lockpick).
+    const key = await carriedKey(cid, dungeon, door, characterName);
+    if (!key) return 'It\'s locked, and you don\'t carry its key. A lockpick might do it.';
     door.doorState = 'open';
-    console.log(`[dungeon] ${characterName} unlocks and opens a door with ${key.name}`);
+    console.log(`[dungeon] ${characterName} unlocks and opens a door with ${key.item.name}`);
+    await useUpKey(cid, dungeon, key);
   } else {
     door.doorState = door.doorState === 'open' ? 'closed' : 'open';
     console.log(`[dungeon] ${characterName} ${door.doorState === 'open' ? 'opens' : 'closes'} a door`);
   }
+  void recordFact(cid, dungeon, { kind: 'door_state', doorId: door.id, state: door.doorState });
   await saveDungeon(cid, dungeon);
   broadcastDungeon(cid, dungeon);
   // Opening a door can put a creature on the other side within sight/aggro range for the first
@@ -280,6 +416,40 @@ export async function toggleDoor(cid: string, doorId: string, characterName: str
   // door swings open.
   if (door.doorState === 'open') await checkDungeonProximity(cid, pos.gx, pos.gy, characterName);
   return null;
+}
+
+/**
+ * Snaps every object following tokenId to catch up whenever token:move puts them past its leash — or despawns it
+ * on a jump so large it "can't keep up" (100ft, RAW's cutoff for Tenser's Floating Disk). Called from the
+ * token:move handler for every mover, not just spellcasters — cheap no-op scan when nothing is following anyone.
+ */
+export function updateFollowers(cid: string, tokenId: string, gx: number, gy: number): void {
+  const dungeon = dungeonOf(cid, tokenId);
+  if (!dungeon?.entities.some(e => e.type === 'object' && e.followsId === tokenId)) return;
+
+  let changed = false;
+  const kept = dungeon.entities.filter(e => {
+    if (e.type !== 'object' || e.followsId !== tokenId) return true;
+    const distFt = Math.max(Math.abs(e.x - gx), Math.abs(e.y - gy)) * 5;
+    if (distFt > 100) {
+      changed = true;
+      const msg = { text: `${e.name} can't keep up and fades away.`, senderName: 'System', timestamp: Date.now() };
+      void postChat(cid, msg, [tokenId]);
+      return false;
+    }
+    if (distFt > (e.leashFt ?? 20)) {
+      changed = true;
+      e.x = gx;
+      e.y = gy;
+    }
+    return true;
+  });
+
+  if (changed) {
+    dungeon.entities = kept;
+    void saveDungeon(cid, dungeon);
+    broadcastDungeon(cid, dungeon);
+  }
 }
 
 // Player-clicked stairs — warps the clicker straight to the paired stairs entity's coordinates.
@@ -327,6 +497,7 @@ export async function addDetailWhereStanding(cid: string, characterName: string,
   const room = dungeon && pos ? roomAt(dungeon, pos.gx, pos.gy) : undefined;
   if (!dungeon || !room) return;
   addRoomDetail(room, detail);
+  void recordFact(cid, dungeon, { kind: 'room_changed', roomId: room.id, detail });
   await saveDungeon(cid, dungeon);
 }
 
@@ -337,9 +508,13 @@ export async function unlockDoorNear(cid: string, characterName: string): Promis
 
   const door = dungeon.entities.find(e => e.type === 'door' && e.doorState === 'locked' && feetToEntity(pos, e) <= 5);
   if (!door) return;
+  // The key, if they carry it, is used up; without it this is an improvised bypass the narrator judged against the DC.
+  const key = await carriedKey(cid, dungeon, door, characterName);
+  if (key) await useUpKey(cid, dungeon, key);
 
   door.doorState = 'open';
   console.log(`[dungeon] ${characterName} narrates a door unlocked`);
+  void recordFact(cid, dungeon, { kind: 'door_state', doorId: door.id, state: 'open' });
   await saveDungeon(cid, dungeon);
   broadcastDungeon(cid, dungeon);
   await checkDungeonProximity(cid, pos.gx, pos.gy, characterName);
@@ -372,6 +547,7 @@ export async function resolveLockpickAttempt(cid: string, characterId: string, c
     return;
   }
   door.doorState = 'open';
+  void recordFact(cid, dungeon, { kind: 'door_state', doorId: door.id, state: 'open' });
   await saveDungeon(cid, dungeon);
   broadcastDungeon(cid, dungeon);
   await checkDungeonProximity(cid, pos.gx, pos.gy, characterName);

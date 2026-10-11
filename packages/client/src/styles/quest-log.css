@@ -1,111 +1,355 @@
-/* ── Quest Log ─────────────────────────────────────────────────────────────── */
+/* ── Quest Log — an open book ─────────────────────────────────────────────────
+   Leather cover, two parchment pages and a spine. The pages carry the web site's paper textures (copied from
+   packages/web/public/textures), washed out so they read lightly, in muted tones that are easy on the eyes. The
+   left page is the contents, the right the chosen quest; a page "turns" (quest-book-turn-in) whenever the quest
+   on it changes. */
 
-.quest-header-right {
-  display: flex;
+.quest-book-scrim {
   align-items: center;
-  gap: 12px;
+  padding: 24px;
+  overflow-y: auto;
+  --ink: #4a3b2b;
+  --ink-faint: rgba(74, 59, 43, 0.6);
+  --rubric: #7a4034;
+  --leather: #33241a;
+  --page: #d8c9a8;
+  /* A parchment-toned veil over the textures — what keeps them light. */
+  --page-wash: linear-gradient(rgba(216, 201, 168, 0.5), rgba(216, 201, 168, 0.5));
 }
 
-.quest-act-badge {
-  font-family: 'Cinzel', serif;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--gold);
-  border: 1px solid var(--gold);
-  padding: 2px 8px;
-  border-radius: 3px;
+.quest-book {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr);
+  width: min(1340px, 100%);
+  min-height: min(680px, calc(100dvh - 48px));
+  padding: 18px;
+  border-radius: 10px 14px 14px 10px;
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(255, 255, 255, 0.06), transparent 60%),
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.05) 0 2px, transparent 2px 5px),
+    var(--leather);
+  box-shadow:
+    inset 0 0 0 2px #5a3a22,
+    inset 0 0 0 7px var(--leather),
+    inset 0 0 0 8px rgba(201, 168, 76, 0.55),
+    0 30px 80px rgba(0, 0, 0, 0.7),
+    0 4px 12px rgba(0, 0, 0, 0.5);
+  animation: quest-book-open 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.quest-item {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  flex-shrink: 0;
+@keyframes quest-book-open {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to { opacity: 1; transform: none; }
 }
 
-.quest-header-btn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  background: none;
-  border: none;
-  color: var(--text);
-  cursor: pointer;
-  padding: 10px 14px;
-  text-align: left;
-}
-.quest-header-btn:hover { background: rgba(255,255,255,0.03); }
-
-.quest-dot {
-  width: 8px;
-  height: 8px;
+.quest-book-close {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   border-radius: 50%;
-  flex-shrink: 0;
+  border: 1px solid rgba(201, 168, 76, 0.7);
+  background: var(--leather);
+  color: var(--page);
+  font-size: 18px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
 }
-.quest-dot--open     { background: var(--gold); }
-.quest-dot--resolved { background: #6dbf7e; }
+.quest-book-close:hover { background: #5a3a22; }
 
-.quest-name {
+.quest-book-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 44px 48px 64px;
+  color: var(--ink);
+  font-family: 'IM Fell English', 'Crimson Pro', Georgia, serif;
+  background-color: var(--page);
+  background-image: var(--page-wash), url('../assets/textures/coffee-stain-new-soft-30.jpg'), url('../assets/textures/paper-noise.jpg');
+  background-size: auto, cover, 420px 594px;
+  background-repeat: no-repeat, no-repeat, repeat;
+  background-blend-mode: normal, multiply, multiply;
+  overflow-y: auto;
+}
+
+/* The gutter shadow falls on each page's spine side; the outer edges show stacked leaves. */
+.quest-book-page--left {
+  border-radius: 6px 2px 2px 6px;
+  background-image: linear-gradient(to left, rgba(60, 40, 20, 0.24), transparent 14%), var(--page-wash), url('../assets/textures/coffee-stain-new-soft-30.jpg'), url('../assets/textures/paper-noise.jpg');
+  background-size: auto, auto, cover, 420px 594px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+  background-blend-mode: normal, normal, multiply, multiply;
+  box-shadow: -3px 0 0 #cdbe9f, -6px 0 0 #bfae8c, -7px 0 0 rgba(0, 0, 0, 0.25);
+}
+
+.quest-book-page--right {
+  border-radius: 2px 6px 6px 2px;
+  background-image: linear-gradient(to right, rgba(60, 40, 20, 0.24), transparent 14%), var(--page-wash), url('../assets/textures/coffee-stain-new-soft-30.jpg'), url('../assets/textures/paper-noise.jpg');
+  background-size: auto, auto, cover, 420px 594px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+  background-blend-mode: normal, normal, multiply, multiply;
+  box-shadow: 3px 0 0 #cdbe9f, 6px 0 0 #bfae8c, 7px 0 0 rgba(0, 0, 0, 0.25);
+  perspective: 1400px;
+}
+
+.quest-book-spine {
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.45), #2a180d 40%, #2a180d 60%, rgba(0, 0, 0, 0.45));
+}
+
+/* ── Left page: contents ── */
+.quest-book-act {
+  margin: 0;
+  text-align: center;
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--rubric);
+}
+
+.quest-book-title {
+  margin: 6px 0 0;
+  text-align: center;
+  font-family: 'Cinzel', serif;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+
+.quest-book-flourish {
+  text-align: center;
+  font-size: 22px;
+  color: var(--rubric);
+  margin: 4px 0 18px;
+}
+
+.quest-book-contents-section + .quest-book-contents-section { margin-top: 22px; }
+
+.quest-book-contents-heading {
+  margin: 0 0 8px;
   font-family: 'Cinzel', serif;
   font-size: 12px;
-  letter-spacing: 0.05em;
-  flex: 1;
+  font-weight: 400;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
 }
 
-.quest-chevron {
-  font-size: 9px;
-  color: var(--text-muted);
-}
-
-.quest-detail {
-  padding: 0 14px 12px 32px;
-  border-top: 1px solid var(--border);
-}
-
-.quest-description {
-  font-family: 'Crimson Pro', Georgia, serif;
-  font-size: 14px;
-  color: var(--text-muted);
-  margin: 10px 0 8px;
-}
-
-.quest-description-list {
-  list-style: disc;
-  margin: 10px 0 8px;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.quest-description-item {
-  font-family: 'Crimson Pro', Georgia, serif;
-  font-size: 14px;
-  color: var(--text-muted);
-}
-
-.quest-log-entries {
+.quest-book-contents-list {
   list-style: none;
-  padding: 0;
   margin: 0;
+  padding: 0;
+}
+
+.quest-book-entry {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 4px;
+  border: none;
+  border-radius: 2px;
+  background: none;
+  color: var(--ink);
+  font-family: 'IM Fell English', 'Crimson Pro', Georgia, serif;
+  font-size: 17px;
+  letter-spacing: 0;
+  text-align: left;
+  white-space: normal;
+}
+.quest-book-entry:hover { background: rgba(122, 64, 52, 0.08); }
+.quest-book-entry:focus-visible { outline: 1px dashed var(--rubric); outline-offset: 2px; }
+
+.quest-book-entry--current .quest-book-entry-name { color: var(--rubric); }
+.quest-book-entry--current .quest-book-entry-name::before { content: '☞ '; }
+.quest-book-entry--resolved .quest-book-entry-name {
+  text-decoration: line-through;
+  text-decoration-color: rgba(74, 59, 43, 0.4);
+  color: var(--ink-faint);
+}
+
+.quest-book-entry-name { flex: 0 1 auto; }
+.quest-book-entry-leader {
+  flex: 1;
+  min-width: 16px;
+  border-bottom: 1px dotted var(--ink-faint);
+  transform: translateY(-4px);
+}
+.quest-book-entry-page { font-variant-numeric: oldstyle-nums; color: var(--ink-faint); }
+
+.quest-book-empty {
+  margin: auto 0;
+  text-align: center;
+  font-style: italic;
+  font-size: 17px;
+  color: var(--ink-faint);
+}
+
+.quest-book-folio {
+  font-family: 'IM Fell English', Georgia, serif;
+  font-style: italic;
+  font-size: 14px;
+  color: var(--ink-faint);
+}
+.quest-book-folio--left { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; }
+
+/* ── Right page: the quest ── */
+.quest-book-leaf {
+  position: relative;
+  transform-origin: left center;
+  animation: quest-book-turn-in 0.5s ease-out;
+}
+
+@keyframes quest-book-turn-in {
+  from { opacity: 0; transform: rotateY(-18deg) translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+
+.quest-book-quest-name {
+  margin: 0 64px 0 0;
+  font-family: 'Cinzel', serif;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.quest-book-rule {
+  height: 1px;
+  margin: 12px 0 18px;
+  background: linear-gradient(to right, var(--rubric), rgba(122, 64, 52, 0));
+}
+
+.quest-book-text,
+.quest-book-steps li {
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.quest-book-text { margin: 0; }
+
+/* Illuminated initial on the first thing written on the page. */
+.quest-book-text::first-letter,
+.quest-book-steps li:first-child::first-letter {
+  float: left;
+  margin: 4px 8px 0 0;
+  font-family: 'Cinzel', serif;
+  font-size: 46px;
+  line-height: 0.85;
+  color: var(--rubric);
+}
+
+.quest-book-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 10px;
+}
+.quest-book-steps li + li { padding-left: 22px; text-indent: -22px; }
+.quest-book-steps li + li::before { content: '❧ '; color: var(--rubric); }
+
+.quest-book-notes-heading {
+  margin: 26px 0 8px;
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
 }
 
-.quest-log-entry {
-  font-family: 'Crimson Pro', Georgia, serif;
-  font-size: 13px;
-  color: var(--text-muted);
+.quest-book-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.quest-book-notes li {
   font-style: italic;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #56452f;
 }
 
-.quest-log-date {
-  font-size: 10px;
+.quest-book-note-date {
+  display: block;
   font-style: normal;
-  color: var(--text-muted);
-  margin-right: 6px;
-  opacity: 0.6;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--ink-faint);
+}
+
+/* A completed quest is sealed in red wax. */
+.quest-book-seal {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(236, 216, 196, 0.82);
+  background: radial-gradient(circle at 35% 30%, #9a4a3e, #6e2f26 60%, #4d1f19);
+  box-shadow: 0 0 0 4px rgba(110, 47, 38, 0.3), 0 3px 6px rgba(0, 0, 0, 0.3);
+  transform: rotate(-12deg);
+}
+
+.quest-book-turns {
+  position: absolute;
+  bottom: 16px;
+  left: 48px;
+  right: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.quest-book-turn {
+  border: none;
+  background: none;
+  padding: 4px 10px;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--rubric);
+}
+.quest-book-turn:hover:not(:disabled) { background: rgba(122, 64, 52, 0.08); }
+.quest-book-turn:disabled { opacity: 0.25; }
+
+/* ── A phone: the pages stack ── */
+@media (max-width: 760px) {
+  .quest-book-scrim { padding: 16px; align-items: flex-start; }
+  .quest-book { grid-template-columns: minmax(0, 1fr); min-height: 0; padding: 12px; }
+  .quest-book-spine { height: 10px; }
+  .quest-book-page { padding: 28px 22px 56px; overflow: visible; }
+  .quest-book-page--left, .quest-book-page--right {
+    border-radius: 4px;
+    box-shadow: none;
+    background-image: var(--page-wash), url('../assets/textures/coffee-stain-new-soft-30.jpg'), url('../assets/textures/paper-noise.jpg');
+    background-size: auto, cover, 420px 594px;
+    background-repeat: no-repeat, no-repeat, repeat;
+    background-blend-mode: normal, multiply, multiply;
+  }
+  .quest-book-turns { left: 22px; right: 22px; }
+  .quest-book-close { top: -8px; right: -8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quest-book, .quest-book-leaf { animation: none; }
 }
 
 /* ── tag input ── */

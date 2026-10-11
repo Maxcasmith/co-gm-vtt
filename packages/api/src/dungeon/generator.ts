@@ -21,6 +21,10 @@ export interface DoorRect {
   doorState?: 'open' | 'closed' | 'locked';
   keyName?: string;
   lockpickDC?: number;
+  /** What it is ("Cell door", "Portcullis") — the Door entity's name. */
+  label?: string;
+  /** Bars, a grille: seen through while shut (DungeonEntity.transparency). */
+  barred?: boolean;
 }
 
 export interface GeneratorResult {

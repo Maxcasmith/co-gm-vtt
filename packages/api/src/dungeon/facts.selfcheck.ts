@@ -1,0 +1,95 @@
+// Check for the thread fact feed — `tsx src/dungeon/facts.selfcheck.ts` from packages/api. Pure matching first, then
+// recordFact on real storage under a throwaway campaign: the Castle Black case — the coffin found before anything
+// asked for it still meets the milestone and the beat that name it later, and a held creature arrives on the
+// milestone that calls it. The throwaway campaign is deleted whether the checks pass or throw.
+import assert from 'node:assert';
+import type { Dungeon, DungeonRoom } from 'shared';
+import { deleteCampaign, readQuests, upsertQuests } from '../storage.ts';
+import { conditionMet, factMatches, recordFact, sameItem, takeFromLoot } from './facts.ts';
+
+const SLUG = '__selfcheck-facts__';
+
+function pure() {
+  assert(sameItem('onyx pendant', 'a black onyx pendant resting in the soil where a heart would lie'));
+  assert(sameItem('Black Onyx Pendant', 'onyx pendant'));
+  assert(!sameItem('pendant', 'a silver locket'));
+  assert(factMatches({ fact: 'item_gone', item: 'onyx pendant' }, { kind: 'item_gone', item: 'Black Onyx Pendant', from: 'Guy' }));
+  assert(!factMatches({ fact: 'item_gone', item: 'onyx pendant' }, { kind: 'item_held', item: 'Black Onyx Pendant', by: 'Guy' }));
+  assert(!factMatches({ fact: 'door_state', doorId: 'd1', state: 'open' }, { kind: 'door_state', doorId: 'd1', state: 'closed' }));
+  const facts = [{ kind: 'entity_discovered' as const, entityId: 'coffin' }];
+  assert(conditionMet({ any: [{ fact: 'creature_dead', entityId: 'count' }, { fact: 'entity_discovered', entityId: 'coffin' }] }, facts));
+  assert(!conditionMet({ all: [{ fact: 'creature_dead', entityId: 'count' }, { fact: 'entity_discovered', entityId: 'coffin' }] }, facts));
+
+  // A DM-tagged pickup takes its line out of the loot in the room — not a whole neighbouring container.
+  const room = { id: 'crypt', x: 0, y: 0, width: 5, height: 5 } as DungeonRoom;
+  const dungeon = { entities: [
+    { id: 'coffin', type: 'loot', x: 1, y: 1, name: "The Count's Coffin", discovered: true, contents: ['a silk-lined coffin full of soil', 'a black onyx pendant resting in the soil'] },
+    { id: 'key', type: 'loot', x: 2, y: 2, name: 'Oubliette Key', discovered: true, contents: ['a rusted skeleton key on a nail'] },
+  ] } as unknown as Dungeon;
+  assert.strictEqual(takeFromLoot(dungeon, room, 'Black Onyx Pendant'), 'coffin');
+  assert.deepStrictEqual(dungeon.entities[0]!.contents, ['a silk-lined coffin full of soil']);
+  assert.strictEqual(takeFromLoot(dungeon, room, 'Oubliette Key'), 'key', 'a one-line loot matches by its own name');
+  assert.strictEqual(takeFromLoot(dungeon, room, 'Silver Locket'), undefined);
+}
+
+async function engine() {
+  const dungeon = {
+    id: 'cb', name: 'Castle Black', rooms: [{ id: 'hall', x: 0, y: 0, width: 5, height: 5 }], entities: [], cells: [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]],
+    threads: [{ id: 'count', name: 'The Pale Count', premise: '', stakes: '', revealed: false, status: 'open', milestones: [
+      { id: 'coffin', description: 'coffin found', condition: { fact: 'entity_discovered', entityId: 'coffin' } },
+      { id: 'anchor-broken', description: 'pendant destroyed', condition: { fact: 'item_gone', item: 'onyx pendant' } },
+      { id: 'anchor-learned', description: 'judged' },
+    ] }],
+    pendingSpawns: [{ milestoneId: 'anchor-broken', roomId: 'hall', statBlock: { id: 'count', name: 'The Pale Count' } }],
+  } as unknown as Dungeon;
+
+  // Found before any beat names it.
+  await recordFact(SLUG, dungeon, { kind: 'entity_discovered', entityId: 'coffin' });
+  assert(dungeon.threads![0]!.milestones[0]!.hitAt !== undefined, 'the milestone is met on the spot');
+  assert.strictEqual(await recordFact(SLUG, dungeon, { kind: 'entity_discovered', entityId: 'coffin' }), null, 'seeing it again is not news');
+
+  // A beat written later that names it completes on the next fact, whatever that is.
+  await upsertQuests(SLUG, [{ id: 'coffin-below', name: 'The Coffin Below', description: '', status: 'open', log: [], addedAt: '', sourceDungeonId: 'cb', threadId: 'count', condition: { fact: 'entity_discovered', entityId: 'coffin' } }]);
+  const out = await recordFact(SLUG, dungeon, { kind: 'room_entered', roomId: 'hall', by: 'Guy' });
+  assert.deepStrictEqual(out?.beats.map(b => b.id), ['coffin-below']);
+  assert.strictEqual((await readQuests(SLUG, ['resolved']))[0]?.id, 'coffin-below');
+
+  // Breaking the anchor brings the Count in.
+  const broke = await recordFact(SLUG, dungeon, { kind: 'item_gone', item: 'Black Onyx Pendant', from: 'Veronica' });
+  assert.deepStrictEqual(broke?.milestones, [{ threadId: 'count', milestoneId: 'anchor-broken' }]);
+  assert(dungeon.entities.some(e => e.id === 'count'), 'the held Count is on the map');
+
+  // A judged milestone is met by the Director's fact alone.
+  await recordFact(SLUG, dungeon, { kind: 'milestone', threadId: 'count', milestoneId: 'anchor-learned', evidence: 'Arcana 25' });
+  assert(dungeon.threads![0]!.milestones[2]!.hitAt !== undefined);
+
+  // Leads: a hidden strand is heard of before it is reached. The diary found, the strand surfaces in the quest log with
+  // its note, aimed at the mace; a second lead is one more note; the mace taken completes it, noted too.
+  dungeon.threads!.push({ id: 'priest', name: "The Priest's Legacy", premise: '', stakes: '', revealed: false, status: 'open',
+    leads: [
+      { id: 'diary', note: 'A diary speaks of silver beneath the altar.', condition: { fact: 'entity_discovered', entityId: 'scrollcase' } },
+      { id: 'portrait', note: 'A portrait shows a priest with a silvered mace.', condition: { fact: 'room_entered', roomId: 'hall' } },
+    ],
+    milestones: [
+      { id: 'mace', description: 'The mace is taken up.', condition: { fact: 'item_held', item: 'silvered mace' } },
+      { id: 'dawn', description: 'The dawn strikes the Count.' },
+    ] });
+  await recordFact(SLUG, dungeon, { kind: 'entity_discovered', entityId: 'scrollcase' });
+  const priest = () => readQuests(SLUG, ['open', 'resolved']).then(qs => qs.find(q => q.threadId === 'priest'));
+  assert.deepStrictEqual(await priest().then(q => [q?.name, q?.description, q?.status, q?.condition]),
+    ["The Priest's Legacy", '- A diary speaks of silver beneath the altar.', 'open', { fact: 'item_held', item: 'silvered mace' }], 'a lead surfaces the strand, aimed at what is left to reach');
+  assert(dungeon.threads![1]!.revealed);
+  await recordFact(SLUG, dungeon, { kind: 'room_entered', roomId: 'hall', by: 'Ann' });
+  assert.deepStrictEqual(await priest().then(q => q?.log.map(e => e.text)), ['A portrait shows a priest with a silvered mace.'], 'another lead is a note');
+  await recordFact(SLUG, dungeon, { kind: 'item_held', item: 'Silvered Mace of the Rising Sun', by: 'Ann' });
+  assert.deepStrictEqual(await priest().then(q => [q?.status, q?.log.length]), ['resolved', 2], 'the find is noted and completes it');
+  // A milestone met on a strand with nothing open: a fresh entry, aimed at nothing the engine can see (judged).
+  await recordFact(SLUG, dungeon, { kind: 'milestone', threadId: 'priest', milestoneId: 'dawn', evidence: 'the Count burned' });
+  const dawn = (await readQuests(SLUG, ['open'])).find(q => q.threadId === 'priest');
+  assert.deepStrictEqual([dawn?.description, dawn?.condition], ['- The dawn strikes the Count.', undefined]);
+}
+
+pure();
+void engine()
+  .then(() => console.log('facts selfcheck: OK — order-free matching, loot lines leave their container, beats and milestones met whenever their fact arrives, held creatures spawn on their milestone, leads and milestones are noted in the quest log (a lead surfaces a hidden strand).'))
+  .finally(() => deleteCampaign(SLUG));

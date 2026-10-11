@@ -15,6 +15,7 @@ export interface ItemProps {
   cost?: number;
   weight?: number;
   spellcastingFocus?: boolean;
+  keyFor?: string;
 }
 
 export class Item {
@@ -36,6 +37,9 @@ export class Item {
   weight?: number;
   /** Stands in for a spell's Material component (2024 PHB: arcane focus, holy symbol, druidic focus, instrument, component pouch). See spellComponentBlocker. */
   spellcastingFocus?: boolean;
+  /** A dungeon key: the loot id a locked door's `requiresKeyId` names. Set when it's picked up (dungeon/runtime.ts
+   * stampKeys); only whoever carries it can unlock that door, and it's used up when they do. */
+  keyFor?: string;
 
   constructor(props: ItemProps) {
     this.id = props.id;
@@ -50,6 +54,7 @@ export class Item {
     this.cost = props.cost;
     this.weight = props.weight;
     this.spellcastingFocus = props.spellcastingFocus;
+    this.keyFor = props.keyFor;
   }
 }
 

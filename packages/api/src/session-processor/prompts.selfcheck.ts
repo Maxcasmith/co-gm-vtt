@@ -21,8 +21,8 @@ has(world('explore', { townBoard: true }), '## Missive board', '[[MISSIVE:', '[[
 
 // Conversation: memory, allies, rumours and missives; leaving the scene is one line each.
 const talk = world('conversation', { conversationWith: 'Obed Marsh' });
-has(talk, '[[ITEM_REMOVE:', 'The party is talking with Obed Marsh.', '[[CONVERSATION:LEAVE]]', '[[NPC_REL:', '[[PARTY_JOIN:', '[[RUMOR:', '[[MISSIVE_TAKE:', '[[QUEST_REWARD:', 'NPCs have their own agenda', '[[LEAVE:Town Name]]', '[[TRAVEL:Place Name]]', '[[DUNGEON_GEN:Location Name:genre]]', '[[PICKED_UP_', '[[CLOCK:');
-lacks(talk, '[[CONVERSATION:ENTER|NPC Name]] in that response', '[[SCENE_BUILD:', '## Missive board', '[[MISSIVE:', '[[DUNGEON_EXIT]]', '## Dungeon generation tag', '[[NPC_MET:');
+has(talk, '[[ITEM_REMOVE:', 'The party is talking with Obed Marsh.', '[[CONVERSATION:LEAVE]]', '[[NPC_REL:', '## Joining the party', '[[RUMOR:', '[[MISSIVE_TAKE:', '[[QUEST_REWARD:', 'NPCs have their own agenda', '[[LEAVE:Town Name]]', '[[TRAVEL:Place Name]]', '[[DUNGEON_GEN:Location Name:genre]]', '[[PICKED_UP_', '[[CLOCK:');
+lacks(talk, '[[PARTY_JOIN:', '[[CONVERSATION:ENTER|NPC Name]] in that response', '[[SCENE_BUILD:', '## Missive board', '[[MISSIVE:', '[[DUNGEON_EXIT]]', '## Dungeon generation tag', '[[NPC_MET:');
 
 // Open-world combat: narrate the fight, roll and keep time — nothing else.
 const fight = world('combat');
@@ -37,10 +37,16 @@ for (const mode of ['explore', 'conversation', 'combat'] as const) {
 }
 
 // Dungeon: a fight drops the exploring-only rules; doors and tools only when they exist.
-has(dungeon(), '[[ITEM_REMOVE:', 'PICKED_UP_WEAPON', '[[QUEST_ADD:', '[[DUNGEON_EXIT]]', '## Unknown-lore questions');
+has(dungeon(), '[[ITEM_REMOVE:', 'PICKED_UP_WEAPON', '[[QUEST_UPDATE:', '[[DUNGEON_EXIT]]', '## Unknown-lore questions');
 lacks(dungeon(), '[[DOOR_UNLOCK:', '[[ITEM_USED:', '[[REVIVIFY:');
-lacks(dungeon({ combatActive: true }), '[[ITEM_REMOVE:', 'PICKED_UP_WEAPON', '[[CURRENCY_ADD:', '[[QUEST_ADD:', '[[DUNGEON_EXIT]]', '## Unknown-lore questions');
+lacks(dungeon({ combatActive: true }), '[[ITEM_REMOVE:', 'PICKED_UP_WEAPON', '[[CURRENCY_ADD:', '[[QUEST_UPDATE:', '[[DUNGEON_EXIT]]', '## Unknown-lore questions');
 has(dungeon({ hasLockedDoor: true, hasPickTools: true, someoneDied: true }), '[[DOOR_UNLOCK:', '[[ITEM_USED:', '[[REVIVIFY:');
+// Conversations inside a dungeon: the tag to start one while exploring; while talking, the section that ends it — and
+// never a join tag — joining is the recruiting rules' (recruit.ts).
+has(dungeon(), '[[CONVERSATION:ENTER|');
+has(dungeon({ conversationWith: "Miller's Daughter" }), '## Conversation', '[[CONVERSATION:LEAVE]]');
+lacks(dungeon({ conversationWith: "Miller's Daughter" }), '[[CONVERSATION:ENTER|', '[[PARTY_JOIN:');
+lacks(dungeon({ combatActive: true }), '[[CONVERSATION:');
 
 // Two-pass results mode: the ability-check step and the dungeon's "Ability checks" point at the results, which
 // close the prompt; every tag rule stays for what NPCs and the world do.

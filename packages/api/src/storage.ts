@@ -1,8 +1,8 @@
 import path from 'path';
 import { LLM_STUB } from './providers/stub.ts';
 import { randomUUID } from 'crypto';
-import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue, TownMap, WorldMapState } from 'shared';
-import { DEFAULT_HOUSE_RULES, slugifyTheme, grantComponentPouch } from 'shared';
+import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue, TownMap, WorldMapState, Temperament } from 'shared';
+import { cleanTemperament, DEFAULT_HOUSE_RULES, slugifyTheme, grantComponentPouch } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
 import { serialized } from './dungeon/creatureCatalogue.ts';
@@ -37,7 +37,7 @@ export const ICONS_DIR      = 'icons';
 const NARRATIVE_FEATURES: TextFeature[] = [
   'campaignConcepts', 'dungeonPremise', 'dungeonScenarioSynopsis', 'backstoryGeneration', 'backstoryCheck', 'worldLoreSync', 'storyboardCaptions',
   'nemesisGeneration', 'dmBrief', 'questGeneration', 'dmChatResponse', 'sessionTriage', 'sessionRecap', 'tagEffectProcessing', 'plotHookNormalize',
-  'actionClassifier',
+  'actionClassifier', 'dungeonDirector', 'dungeonEpilogue', 'dungeonAdaptation', 'dungeonStory',
 ];
 const WORLD_AND_COMBAT_FEATURES: TextFeature[] = [
   'worldGeneration', 'worldFrame', 'worldSeed', 'worldLore', 'dungeonGeneration', 'worldStateAdvance', 'genreClassification',
@@ -570,6 +570,17 @@ export async function updateEntityPart(slug: string, type: string, entitySlug: s
   await campaignWriteQueue(slug, key)(async () => {
     await getTextStore().put(key, mutate((await getTextStore().get(key)) ?? ''));
   });
+}
+
+/** An NPC's temperament (recruit.ts): its own temperament.json, never one of the .md parts readEntity joins into the
+ * DM's context — the numbers are the rules', not the narrator's. Null when it has none yet. */
+export async function readNpcTemperament(slug: string, npcSlug: string): Promise<Temperament | null> {
+  const raw = await getTextStore().get(path.join(entityDir(slug, 'npc', npcSlug), 'temperament.json'));
+  return raw ? cleanTemperament(JSON.parse(raw)) ?? null : null;
+}
+
+export async function writeNpcTemperament(slug: string, npcSlug: string, t: Temperament): Promise<void> {
+  await getTextStore().put(path.join(entityDir(slug, 'npc', npcSlug), 'temperament.json'), JSON.stringify(t, null, 2));
 }
 
 /** Bookkeeping about an entity that never joins into its text (like quests.json). */

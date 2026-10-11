@@ -2,6 +2,7 @@ import { characterSize, type CreatureType, type SpellSaveResult, type TrapEffect
 import { saveDungeon, listCharacters } from '../../storage.ts';
 import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
 import { addRoomDetail } from '../../dungeon/narrateEvents.ts';
+import { recordFact } from '../../dungeon/facts.ts';
 import { Participant, PLAYERS_TEAM_ID } from '../../domain/encounter.ts';
 import { logDebug } from '../../logger.ts';
 import { fightOf, toFightOf, playerSocketIds, dungeonOf, io, getStateEngine } from '../../state.ts';
@@ -64,11 +65,19 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
 
   if (trapDef.kind === 'seal') {
     entity.discovered = true;
+    // One that drops over a door locks it — keyless, its escape DC the lock's, so it's picked or forced, never keyed.
+    const door = trapDef.locksDoorId ? dungeon.entities.find(e => e.id === trapDef.locksDoorId && e.type === 'door') : undefined;
+    if (door) {
+      door.doorState = 'locked';
+      door.lockpickDC ??= trapDef.escapeDC ?? 15;
+      void recordFact(cid, dungeon, { kind: 'door_state', doorId: door.id, state: 'locked' });
+    }
     void saveDungeon(cid, dungeon);
     broadcastDungeon(cid, dungeon);
-    const msg = { text: `${triggerName} triggers ${entity.name}!`, senderName: 'System', timestamp: Date.now() };
+    const msg = { text: `${triggerName} triggers ${entity.name}!${door ? ' The door slams shut and locks.' : ''}`, senderName: 'System', timestamp: Date.now() };
     void postChat(cid, msg, [isPlayer ? triggerName : triggerId]);
     logDebug(`[trap] ${entity.name} (seal) triggered by ${triggerName} at (${gx},${gy})`);
+    void recordFact(cid, dungeon, { kind: 'trap_sprung', trapId: entity.id, by: triggerName });
     return;
   }
 
@@ -154,6 +163,7 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
 
   const msg = { text: `${triggerName} triggers ${entity.name}!`, senderName: 'System', timestamp: Date.now(), breakdown: saveRoll?.breakdown };
   void postChat(cid, msg, [isPlayer ? triggerName : triggerId]);
+  void recordFact(cid, dungeon, { kind: 'trap_sprung', trapId: entity.id, by: triggerName, ...(trapDef.save ? { saved } : {}) });
 
   // Reuses the same SpellSaveResult broadcast every other save-based spell renders through the
   // combat log — a trap's save roll should be just as visible as Snare's DC was when it was cast.

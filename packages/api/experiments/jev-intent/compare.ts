@@ -213,7 +213,7 @@ export const reduce = (cs: Command[]) => JSON.stringify([...new Set(cs.map(c => 
 
 // ── Two pass, step 1: the classifier — the game's own (session-processor/actionClassifier.ts) ──
 const classifierScene = (s: Scenario): ClassifierScene => ({
-  speaker: s.speaker, place: s.place, here: s.here, carries: s.carries, ...(TALKING[s.src] ? { talkingWith: TALKING[s.src]! } : {}),
+  speaker: s.speaker, place: s.place, here: s.here, carries: s.carries, usable: Object.keys(s.carries), ...(TALKING[s.src] ? { talkingWith: TALKING[s.src]! } : {}),
 });
 
 // ── Two pass, step 2: the game's own prompt helpers (prompts.ts withGameResults / withTurnNote) ──

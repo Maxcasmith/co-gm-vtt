@@ -65,6 +65,13 @@ function main() {
   const store = undeclared.byRoom.get('Store') ?? [];
   if (store.length !== 1 || store[0]?.noun !== 'crate') throw new Error('a request naming an undeclared noun must be dropped');
 
+  // A door, gate or portcullis is never a prop — the map draws every doorway itself.
+  const gated = parsePropPlan({
+    props: [{ prop: 'iron-gate', category: 'structure', description: 'a gate', sizeXY: [1, 2] }, { prop: 'rusted-portcullis', category: 'structure', description: 'a portcullis', sizeXY: [1, 2] }, { prop: 'floor-hatch', category: 'structure', description: 'a hatch', sizeXY: [1, 1] }],
+    rooms: [{ name: 'Gate', props: [{ prop: 'iron-gate', count: 1, zone: 'wall' }, { prop: 'floor-hatch', count: 1, zone: 'floor' }] }],
+  }, catalogue);
+  if (gated.props.map(p => p.noun).join() !== 'floor-hatch') throw new Error('doorway props must be dropped, a floor hatch kept');
+
   // Out-of-enum values fall back rather than inventing a bucket or a placement the placer can't
   // read, and absurd dimensions are clamped rather than swallowing a room.
   const junk = parsePropPlan({

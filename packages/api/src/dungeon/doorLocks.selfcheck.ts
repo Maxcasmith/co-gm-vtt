@@ -56,7 +56,7 @@ import { resolveDoorState } from './index.ts';
     { name: 'Ambiguous', size: 'small', connectsTo: ['Entrance'], doors: [{ toRoom: 'Entrance', state: 'locked', keyName: 'Side Key' }], loot: [{ name: 'Side Key', hideDC: 20 }] },
     { name: 'Plain', size: 'small', connectsTo: ['Entrance'] },
   ]);
-  const manifest: DungeonManifest = { rooms, structureType: 'building', theme: 'medieval', questChain: [], illumination: 1, materials: [] };
+  const manifest: DungeonManifest = { rooms, structureType: 'building', theme: 'medieval', threads: [], illumination: 1, materials: [] };
   const { doors } = generateBuildingLayout(manifest, { width: 40, height: 40 });
 
   // Entrance<->Ambiguous: Entrance said 'open', Ambiguous said 'locked' — the more restrictive
@@ -75,6 +75,23 @@ import { resolveDoorState } from './index.ts';
   }
 
   console.log('lockFor/generateBuildingLayout: OK — conflicting declarations resolve to the more restrictive state, undeclared edges stay plain.');
+}
+
+// ── 2b. What a door is: a label and bars come through from either side; an open one stays open ──
+{
+  const rooms: ManifestRoom[] = resolveDoorLocks([
+    { name: 'Hall', size: 'medium', role: 'entrance', connectsTo: ['Cell', 'Kitchen'], doors: [{ toRoom: 'Kitchen', state: 'open' }] },
+    { name: 'Cell', size: 'small', connectsTo: ['Hall'], doors: [{ toRoom: 'Hall', state: 'closed', label: '  Cell door ', barred: true }] },
+    { name: 'Kitchen', size: 'small', connectsTo: ['Hall'] },
+  ]);
+  if (rooms[1]!.doors![0]!.label !== 'Cell door') throw new Error(`expected the label trimmed, got ${JSON.stringify(rooms[1]!.doors)}`);
+  const { doors } = generateBuildingLayout({ rooms, structureType: 'building', theme: 'medieval', threads: [], illumination: 1, materials: [] }, { width: 40, height: 40 });
+  const cell = doors!.find(d => d.label === 'Cell door');
+  if (!cell?.barred || cell.doorState !== 'closed') throw new Error(`expected a barred, closed cell door, got ${JSON.stringify(doors)}`);
+  if (!doors!.some(d => d.doorState === 'open' && !d.label)) throw new Error(`expected the kitchen door to stand open, got ${JSON.stringify(doors)}`);
+  const entity = resolveDoorState(cell, new Map());
+  if (entity.doorState !== 'closed') throw new Error('a labelled door keeps its state');
+  console.log('door labels: OK — label and bars carried from either side, open doors stay open.');
 }
 
 // ── 3. resolveDoorState: name -> real placed entity id ──────────────────────────────────────────
@@ -131,7 +148,7 @@ import { resolveDoorState } from './index.ts';
     { name: 'Lot', size: 'medium', connectsTo: ['Street'] },
     { name: 'Shop', size: 'medium', connectsTo: ['Street'] },
   ];
-  const { doors } = generateBuildingLayout({ rooms, structureType: 'building', theme: 'modern', questChain: [], illumination: 1, materials: [] });
+  const { doors } = generateBuildingLayout({ rooms, structureType: 'building', theme: 'modern', threads: [], illumination: 1, materials: [] });
   if ((doors ?? []).length !== 1) throw new Error(`expected only the Street-Shop connection to become a Door, got ${JSON.stringify(doors)}`);
   console.log("'none' doors: OK — carved as an open way through with no Door entity.");
 }

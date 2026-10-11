@@ -2,6 +2,7 @@ import type { Item, Weapon, Armor, Consumable, Ammunition } from "./items.ts";
 import { isWeapon, isArmor, isMonkWeapon } from "./items.ts";
 import type { ActiveCondition } from "./conditions.ts";
 import type { Manoeuvre } from "./tactics.ts";
+import type { CharacterMark } from "./threads.ts";
 
 export type AbilityKey = "str" | "dex" | "con" | "int" | "wis" | "cha";
 
@@ -143,6 +144,8 @@ export interface Character {
   // `| undefined` (not bare `?:`) so functional updaters like `c => ({ ...c, conditions })`
   // can assign a variable that's sometimes undefined under exactOptionalPropertyTypes.
   conditions?: ActiveCondition[] | undefined;
+  /** Lasting changes the story gave this character (the Director's MARK — dungeon/toolkit.ts): the dawn's light in their blood. Read by the narrators. */
+  marks?: CharacterMark[] | undefined;
   // Lifetime combat tallies — accumulated in-memory per encounter (runtime.ts combatScores)
   // and flushed onto the character sheet once, in endCombat.
   enemiesKilled?: number;

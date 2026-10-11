@@ -1,4 +1,5 @@
 import type { CreatureSize, CreatureType, EnemyStatBlock } from "./combat.ts";
+import type { DungeonStory, DungeonThread, RecordedFact } from "./threads.ts";
 import type { EffectSpec, HookSpec } from "./spells.ts";
 import type { AbilityKey } from "./character.ts";
 import type { Condition } from "./conditions.ts";
@@ -273,6 +274,9 @@ export interface TrapEffect {
   maxTriggerSize?: CreatureSize;
   /** Hooks the creature that springs it (and fails the save) gets, registered like a spell's own — Snare's end-of-turn Dexterity save and Arcana escape. */
   hooks?: HookSpec[];
+  /** kind === 'seal' only — the door it locks when it springs (a portcullis dropping over the chapel door). Locked
+   * with no key: `escapeDC` becomes its lock DC, so a Lockpick or a narrated bypass (heaving the portcullis up) opens it. */
+  locksDoorId?: string;
   /** kind === 'seal' only — the skill and DC needed to resolve it later. DM-eyes-only. */
   escapeSkill?: string;
   escapeDC?: number;
@@ -295,6 +299,14 @@ export interface DungeonEntity {
   discovered: boolean;
   /** A creature that surrendered to the party: it stays on the map but never starts a fight again. */
   surrendered?: true;
+  /** How hostile it is to the party, 0-20 (api/dungeon/hostility.ts): at 20 it attacks on sight — the ordinary aggro
+   * check. Absent = 20 for a creature that attacks, as every creature did before; one that talks first
+   * (statBlock.meets "talks") starts lower — from its feelings and nature when the party first meets it — and the
+   * talk moves it. A talker's household (same side, same room) reads the talker's value, not its own. */
+  hostility?: number;
+  /** One that talks first (statBlock.meets "talks") has addressed the party — set once, with the PC whose step into
+   * its room set it off (api/dungeon/runtime.ts hailing). */
+  hailedBy?: string;
   /** type === 'stairs' only — the id of the paired stairs entity this one warps to on click (see useStairs, runtime.ts). Always reciprocal: each side's linkTo points at the other. */
   linkTo?: string;
   /** A loot entity acting as a door's key (see requiresKeyId below) always has this forced to -99
@@ -318,6 +330,8 @@ export interface DungeonEntity {
   expiresAtSecs?: number;
   /**
    * type === 'object' only (Tenser's Floating Disk) — the token this object trails, as token:move names it (a player's name, otherwise the creature id).
+   * Snaps to that participant's cell whenever token:move puts them more than `leashFt` away (runtime.ts updateFollowers);
+   * vanishes if they get more than 100ft away in one jump (RAW's "can't keep up" clause).
    * Snaps to that participant's cell whenever token:move puts them more than `leashFt` away
    * (no terrain-aware path-following, just an instant catch-up — a real disk would thread
    * around obstacles, this doesn't model that); vanishes if they get more than 100ft away in
@@ -359,12 +373,14 @@ export interface DungeonEntity {
    * door's key (requiresKeyId) has been discovered. A player can also narrate using the key or
    * successfully picking the lock ("I use the key" / "I pick the lock") within 5ft — the DM tags
    * [[DOOR_UNLOCK:PlayerName]] to resolve that path (see tag-processor.ts, effects.ts).
+   * 'sealed' is the Director's (dungeon/toolkit.ts DOOR): shut by the story — a trap slammed it, the castle
+   * locked itself — with no key and no pick. Only a later DOOR opens it.
    */
-  doorState?: "open" | "closed" | "locked";
+  doorState?: "open" | "closed" | "locked" | "sealed";
   /**
    * type === 'door', doorState === 'locked' only — the id of the loot entity that unlocks it.
    * Every locked door is guaranteed to have one: authored by name in the manifest (same
-   * cross-reference discipline as DungeonQuestTrigger), resolved to a real placed entity id once
+   * cross-reference discipline as a thread milestone's condition), resolved to a real placed entity id once
    * placement assigns one, and downgraded to 'closed' rather than left locked if that resolution
    * ever fails — a lock with no reachable key is never shipped. See dungeon/index.ts.
    */
@@ -389,47 +405,12 @@ export interface DungeonEntity {
 }
 
 /**
- * What resolves a DungeonQuestStage and advances the chain to the next one:
- * - 'enter_room': the party steps into the room named `roomName`.
- * - 'discover_entity': the entity named `entityName` (creature/loot/trap/object) becomes
- *   `discovered` — the existing sight-radius/hideDC mechanic, not a separate inventory check.
- * - 'defeat_boss': the dungeon's one `isBoss` creature dies. No name needed — a dungeon has at
- *   most one boss (see manifest.ts), so this is never ambiguous.
- * - 'exit_dungeon': the party leaves the dungeon entirely ([[DUNGEON_EXIT]]). Campaigns only — in a
- *   dungeon crawl walking out is quitting (effects.ts's dungeon_exit), so this never fires there.
- */
-export type DungeonQuestTriggerKind = "enter_room" | "discover_entity" | "defeat_boss" | "exit_dungeon";
-
-export interface DungeonQuestTrigger {
-  kind: DungeonQuestTriggerKind;
-  /** 'enter_room' only — must exactly match a DungeonRoom.name in this same dungeon. */
-  roomName?: string;
-  /** 'discover_entity' only — must exactly match a DungeonEntity.name in this same dungeon. */
-  entityName?: string;
-}
-
-/**
- * One beat of a dungeon's quest chain — see Dungeon.questChain. Authored as an ordered list at
- * manifest generation time (the LLM designs the whole narrative arc up front, cross-referencing
- * the rooms/entities it invents in that same response), not invented incrementally mid-session.
- * Only one stage is ever the party's active (open) quest at a time; resolving it (its `trigger`
- * firing — see dungeon/questChain.ts) both closes it out and opens the next stage in the array,
- * so the quest log visibly mutates as the dungeon is explored instead of sitting static.
- */
-export interface DungeonQuestStage {
-  id: string;
-  name: string;
-  description: string;
-  trigger: DungeonQuestTrigger;
-}
-
-/**
- * A creature that isn't on the map yet. It appears in its room the moment quest stage `stageId`
- * becomes the active stage (see questChain.ts's resolveStage) — the boss of a "defeat the boss"
- * stage waits here so the party can't meet and kill it before that stage exists.
+ * A creature that isn't on the map yet — held back by the dungeon's story. It appears in its room the moment
+ * thread milestone `milestoneId` is met (dungeon/facts.ts), or whenever the Director SPAWNs it. Without a
+ * milestone only the Director brings it in. The Pale Count waits here until his anchor breaks.
  */
 export interface PendingSpawn {
-  stageId: string;
+  milestoneId?: string;
   roomId: string;
   statBlock: EnemyStatBlock;
 }
@@ -451,10 +432,14 @@ export interface Dungeon {
   /** Arenas only — the scene location slug the fight broke out at. Its furnished layout is saved
    * against that location and reopened for the next fight there (storage.ts readLocationArena). */
   arenaLocation?: string;
-  /** Ordered narrative quest chain for this dungeon — may be empty, never forced. See DungeonQuestStage. */
-  questChain?: DungeonQuestStage[];
   /** Creatures held back until a quest stage opens — server-only, stripped by toClientDungeon. See PendingSpawn. */
   pendingSpawns?: PendingSpawn[];
+  /** The dungeon's story strands — server-only (players see their beats as quests), stripped by toClientDungeon. See DungeonThread. */
+  threads?: DungeonThread[];
+  /** What has happened here, in order — server-only. Milestones and beats are met against these (dungeon/facts.ts). */
+  facts?: RecordedFact[];
+  /** The story beneath the threads — server-only, stripped by toClientDungeon. See DungeonStory. */
+  story?: DungeonStory;
   theme?: DungeonStylePack;
   /** Resolved folder key the client should fetch floor textures from — theme-slug, or theme-slug--<materials-hash> once a dynamic tileset has been generated for this dungeon's actual material set. Falls back to `theme` for dungeons predating this field. */
   tilesetSlug?: string;

@@ -4,7 +4,7 @@
 // from real game state, so the engine acts on them directly (actions.ts). Tested against one pass in
 // experiments/jev-intent/compare.ts, which imports the rules, schema and mapping from this file.
 import type { ChatPayload, Dungeon } from 'shared';
-import { trackOf, trackTown } from 'shared';
+import { isConsumable, trackOf, trackTown } from 'shared';
 import type { ChatMessage, StoryProviderAdapter } from '../providers/index.ts';
 import { getPartyGroups, sceneFor, audienceTracks, groupTrack, type ChatAudience } from '../partyGroups.ts';
 import { listCharacters, readEntity, readEntityQuestIds, readManifest, readQuestsById, readWorldMap } from '../storage.ts';
@@ -13,6 +13,7 @@ import { ensureBoard, parseBoard } from '../missives.ts';
 import { settlementOf } from '../worldMap.ts';
 import { toSlug } from '../combat/dice.ts';
 import { logError } from '../logger.ts';
+import { APPROACHES, type Approach } from '../combat/parley.ts';
 
 export type SceneThing =
   | { kind: 'container'; id: string; name: string; contents?: string[] }   // contents listed once known
@@ -28,6 +29,9 @@ export interface ClassifierScene {
   here: SceneThing[];
   /** The speaker's own items: id → name. */
   carries: Record<string, string>;
+  /** Ids of the carried items the game itself uses up (consumables) — the only ones `use` may name. A key or
+   * a torch is narrated by the DM instead (Castle Black: two-pass `use` deleted both). */
+  usable: string[];
 }
 
 export type ActionCommand = Record<string, string> & { cmd: string };
@@ -43,9 +47,10 @@ export const CLASSIFY_RULES = `You read one player message in a tabletop game an
   take    pick up, pocket or stash what is in an open container
   grab    pick up a loose thing the scene or chat mentions that no listed container holds (a jar off a shelf, a bone, a candle) — anything small enough to carry, worthless or not
   give    hand one of their own items to someone here
-  use     drink, read, apply or activate one of their own items
+  use     drink, eat or apply one of their own usable items (marked "usable" below) — using anything else (a key in a lock, a torch on something) is "other"
   travel  go through a way out or to a named place
   accept  agree to do a job someone here just offered
+  recruit ask the one they are talking with to come along and join the party — by Persuasion (asking, offering), Intimidation (threatening) or Deception (lying). Only while talking with someone (said below)
   take    (also) pull a posted notice down — take it from the notices on offer
   read    read or look over a board or a written thing — answer "other" with this one command, so the game master reads it out
 "ask" — a question to the game master about what is here, what happened or what they find ("do I find anything?", "does it have anything on it?", "please check whether I've done it"): no commands. Questions never trigger a roll.
@@ -61,6 +66,8 @@ Rules:
 - Only the player's own items, and only the ones the message names.
 
 Examples (other wording than you'll see):
+- "Come with us — it isn't safe for you here" (talking with a freed prisoner) → act, recruit by Persuasion
+- "You're coming with us, or we leave you for the rats" (talking with someone) → act, recruit by Intimidation
 - "I look over the bounty board" → other, read the board (the game master reads the notices out)
 - "what does the plaque say?" → ask
 - "anything else in here?" → ask
@@ -86,6 +93,7 @@ Commands, with ids in [brackets] from the scene below ("area" for a roll at noth
 {"cmd": "use", "item": "<their item id>"}
 {"cmd": "travel", "to": "<way out or place id>"}
 {"cmd": "accept", "offer": "<offer id>"}
+{"cmd": "recruit", "approach": "Persuasion|Intimidation|Deception"} — only while talking with someone
 "ask" always has "commands": []; "other" has [] or the one read command.`;
 
 const listing = (t: SceneThing) => `${t.name} [${t.id}]${t.kind === 'container' && t.contents ? `, holding ${t.contents.join('; ') || 'nothing'}` : ''}`;
@@ -101,7 +109,7 @@ export function sceneText(scene: ClassifierScene): string {
     `Ways out and nearby places:\n${list('exit', 'place')}`,
     `People here:\n${list('person')}`,
     has('quest') ? `The party's quests:\n${list('quest')}` : '',
-    `${scene.speaker} carries: ${Object.entries(scene.carries).map(([id, n]) => `${n} [${id}]`).join(', ') || 'nothing'}`,
+    `${scene.speaker} carries: ${Object.entries(scene.carries).map(([id, n]) => `${n} [${id}]${scene.usable.includes(id) ? ' (usable)' : ''}`).join(', ') || 'nothing'}`,
   ].filter(Boolean).join('\n\n');
 }
 
@@ -127,9 +135,10 @@ export function classifierSchema(scene: ClassifierScene) {
         { type: 'object', properties: { cmd: { const: 'grab' }, thing: { type: 'string' } }, required: ['cmd', 'thing'], additionalProperties: false },
         ...variant('read', { target: ids('board', 'object') }),
         ...variant('give', { item: items, to: ids('person') }),
-        ...variant('use', { item: items }),
+        ...variant('use', { item: scene.usable }),
         ...variant('travel', { to: ids('exit', 'place') }),
         ...variant('accept', { offer: ids('offer') }),
+        ...(scene.talkingWith ? variant('recruit', { approach: [...APPROACHES] }) : []),
       ] } },
     },
     required: ['intent', 'commands'], additionalProperties: false,
@@ -149,7 +158,9 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
   const commands = (answer.commands ?? []).map((c): ActionCommand =>
     c.cmd === 'roll' ? { ...c, cmd: 'check' }
     : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c);
-  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'thing' ? !!v.trim() : known.has(v)) && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')));
+  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'thing' ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
+    && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')) && (c.cmd !== 'use' || scene.usable.includes(c.item ?? ''))
+    && (c.cmd !== 'recruit' || (!!scene.talkingWith && APPROACHES.includes(c.approach as Approach))));
   if (answer.intent === 'ask') return { act: false, commands: [], question: true, note: `${scene.speaker} is asking, not acting: answer the question from what is plainly there and what has happened — no roll, and nothing new found.` };
   const board = commands.find(c => c.cmd === 'read' && scene.here.some(t => t.id === c.target && t.kind === 'board'));
   if (board && valid) return { act: false, commands: [], note: `${scene.speaker} is reading the missive board: read its notices out as the Missive board rules say — each notice in its three-line layout with its own MISSIVE tag.` };
@@ -186,6 +197,7 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
   const chars = await listCharacters(cid);
   const me = chars.find(c => c.name.trim().toLowerCase() === speaker.trim().toLowerCase());
   const carries = Object.fromEntries((me?.inventory ?? []).map(i => [i.id, i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name]));
+  const usable = (me?.inventory ?? []).filter(isConsumable).map(i => i.id);
   const here: SceneThing[] = [];
 
   if (dungeon) {
@@ -198,7 +210,10 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
       else if (e.type === 'object') here.push({ kind: 'object', id: e.id, name: e.name });
     }
     for (const c of chars) if (c.name !== me?.name && dungeon.positions?.[c.name]) here.push({ kind: 'person', id: c.id, name: c.name, party: true });
-    return { speaker, place: room ? `${room.name} (${dungeon.name})` : dungeon.name, here, carries };
+    // A conversation inside a dungeon is the group's scene state, as in the open world — it's what makes `recruit` possible.
+    const manifest = await readManifest(cid);
+    const talkingWith = manifest ? (await sceneFor(cid, manifest, await audienceTracks(cid, audience))).conversation?.npc : undefined;
+    return { speaker, place: room ? `${room.name} (${dungeon.name})` : dungeon.name, ...(talkingWith ? { talkingWith } : {}), here, carries, usable };
   }
 
   const [manifest, map, groups] = await Promise.all([readManifest(cid), readWorldMap(cid), getPartyGroups(cid)]);
@@ -231,5 +246,5 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
       if (q.status === 'undiscovered') here.push({ kind: 'offer', id: q.id, name: `${q.name}: ${q.description}` });
     }
   }
-  return { speaker, place: placeName, ...(scene?.conversation ? { talkingWith: scene.conversation.npc } : {}), here, carries };
+  return { speaker, place: placeName, ...(scene?.conversation ? { talkingWith: scene.conversation.npc } : {}), here, carries, usable };
 }

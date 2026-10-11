@@ -1,6 +1,7 @@
 import type { EnemyStatBlock } from "./combat.ts";
 import type { PlotHookTag } from "./plotHooks.ts";
 import type { CurrencyDenomination } from "./character.ts";
+import type { FactCondition } from "./threads.ts";
 
 export interface WorldConcept {
   name: string;
@@ -137,8 +138,8 @@ export const DEFAULT_HOUSE_RULES: HouseRules = {
   alertSwapTimerEnabled: true,
   alertSwapTimeoutSecs: 30,
   attributeMethods: { diceRoll: true, pointBuy: true, standardArray: true },
-  vfx: "basic",
-  dice3d: false,
+  vfx: "cinematic",
+  dice3d: true,
 };
 
 export interface Quest {
@@ -159,6 +160,10 @@ export interface Quest {
   /** What the quest-giver pays on QUEST_RESOLVE — haggled with QUEST_REWARD. Only `coin` is paid
    * automatically; anything else is the DM's to hand over with item tags. */
   reward?: { text: string; coin?: { denom: CurrencyDenomination; amount: number }; paid?: boolean };
+  /** A dungeon thread's beat (DungeonThread): the thread it tells. */
+  threadId?: string;
+  /** A beat's completion — met by the engine against the dungeon's facts (dungeon/facts.ts), never ticked by hand. */
+  condition?: FactCondition;
 }
 
 export interface SessionManifest {
@@ -167,7 +172,7 @@ export interface SessionManifest {
   factions: string[];
   connectedZones: string[];
   /** See TrackScene.conversation. */
-  conversation?: { npc: string };
+  conversation?: import("./partyGroups.ts").Conversation;
   updatedAt: string;
   act: number;
   worldTimeSecs: number;

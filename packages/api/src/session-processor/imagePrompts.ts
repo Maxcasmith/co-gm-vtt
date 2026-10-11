@@ -1,13 +1,12 @@
 import { randomUUID } from 'crypto';
 import { calcAC, cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, ENEMY_ROLES, MATERIAL_CATEGORIES, PROP_ART_ORIENTATION, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
-import type { ChatPayload, Character, EnemyStatBlock, EnemyRole, AttackResult, SpellAttackResult, SpellSaveResult, WorldState, WorldActor, Goal, NemesisRecord, DungeonMaterialSpec, MaterialCategory, CampaignGenre, AbilityKey } from 'shared';
+import type { ChatPayload, CreatureConcept, Character, EnemyStatBlock, EnemyRole, AttackResult, SpellAttackResult, SpellSaveResult, WorldState, WorldActor, Goal, NemesisRecord, DungeonMaterialSpec, MaterialCategory, CampaignGenre, AbilityKey } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from '../dungeon/genreTiles.ts';
 import { logError } from '../logger.ts';
 import { writeGoals } from '../storage.ts';
 import { renderRoleTemplatesForPrompt } from '../combat/ai/roleTemplates.ts';
 import { FALLBACK_STATS, resolveCreatures } from '../dungeon/creatureResolve.ts';
-import type { CreatureConcept } from '../dungeon/creatureResolve.ts';
 import { planningStream } from '../planningProgress.ts';
 import { PLAYERS_TEAM_ID } from '../domain/encounter.ts';
 

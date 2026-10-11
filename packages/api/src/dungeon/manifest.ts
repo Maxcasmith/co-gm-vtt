@@ -1,4 +1,4 @@
-import type { EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, DungeonQuestStage, DungeonQuestTrigger, DungeonQuestTriggerKind, MaterialCategory, PropCategory, CampaignGenre } from 'shared';
+import type { CreatureConcept, EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre } from 'shared';
 import { cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, MATERIAL_CATEGORIES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
@@ -6,7 +6,6 @@ import { buildGenreTileBlock } from './genreTiles.ts';
 import { logError } from '../logger.ts';
 import { resolveCreatures } from './creatureResolve.ts';
 import { DEFAULT_ENEMY_SIDE, sideText } from '../session-processor/imagePrompts.ts';
-import type { CreatureConcept } from './creatureResolve.ts';
 
 export interface ManifestHazard {
   name: string;
@@ -37,9 +36,37 @@ export interface ManifestTrap {
 /** 'none' is no door at all — an open way through; the rest become a Door entity in that state. */
 export type DoorState = 'none' | 'open' | 'closed' | 'locked';
 
-/** A room's creature. `appears` names the quest stage whose start brings it onto the map — the room
+/** A room's creature. `appears` names the thread milestone whose meeting brings it onto the map — the room
  * it's listed under is where it appears. Omitted = there from the beginning. */
 export type ManifestCreature = EnemyStatBlock & { appears?: string };
+
+/** A milestone's or an opening beat's completion as the manifest writes it — by name. dungeon/index.ts resolves
+ * names to ids once everything is placed (resolveThreads), the same way a locked door's keyName is resolved. */
+export interface ManifestFact {
+  fact: 'room_entered' | 'entity_discovered' | 'creature_dead' | 'npc_left' | 'loot_taken' | 'item_held' | 'item_gone' | 'trap_sprung' | 'party_exit';
+  /** A room's name (room_entered), or a placed creature/loot/trap's (the rest but the item facts and party_exit). */
+  name?: string;
+  /** item_held / item_gone — a word or two naming the item ("onyx pendant"), matched loosely. */
+  item?: string;
+}
+
+/** One strand of the dungeon's story as the manifest writes it (see DungeonThread). */
+export interface ManifestThread {
+  id: string;
+  name: string;
+  premise: string;
+  stakes: string;
+  revealed: boolean;
+  /** `when` absent = a judged milestone, ticked by the Director. */
+  milestones: { id: string; description: string; when?: ManifestFact }[];
+  /** Revealed threads only — the first quest-log beat. */
+  opening?: { id: string; name: string; description: string; when: ManifestFact };
+  /** What tells of the strand before it is reached (ThreadLead) — each names a placed thing. */
+  leads?: { id: string; note: string; when: ManifestFact }[];
+}
+
+/** A fixed opening quest decided before the manifest call (a campaign quest for this place, a crawl's goal). */
+export type OpeningQuest = { id: string; name: string; description: string };
 
 export interface ManifestRoom {
   name: string;
@@ -75,7 +102,7 @@ export interface ManifestRoom {
    * default-filled if omitted — every locked door gets one either way. See buildingLayout.ts's
    * lockFor and dungeon/index.ts's requiresKeyId resolution.
    */
-  doors?: { toRoom: string; state?: DoorState; keyName?: string; lockpickDC?: number }[];
+  doors?: { toRoom: string; state?: DoorState; keyName?: string; lockpickDC?: number; label?: string; barred?: boolean }[];
   description?: string; // 1-2 sentence read-aloud description, shown verbatim the moment a party first enters
   dressing?: string[]; // ambient set-dressing, always visible, no image/discovery gate
   hiddenDressing?: { id: string; text: string; hideDC: number }[]; // set-dressing that needs a hard search — id assigned on parse, `discovered` added when converted to DungeonRoom
@@ -85,7 +112,7 @@ export interface DungeonManifest {
   rooms: ManifestRoom[];
   structureType: DungeonStructureType;
   theme: DungeonStylePack; // dungeon-wide art style/theme keyword — free-form, lowercased/trimmed on parse
-  questChain: DungeonQuestStage[]; // ordered narrative quest chain for this dungeon — prompt asks for 1+ (6-10 for a crawl), but may be empty if the model returned none or every stage failed validation
+  threads: ManifestThread[]; // the dungeon's story strands — prompt asks for 1-3 (3-5 for a crawl); an opening quest given always lands as one revealed thread's opening
   illumination: number; // 0-1 ambient light level for the whole location — clamped on parse
   materials: DungeonMaterialSpec[]; // deduped, first-seen-order floor materials this dungeon's rooms actually reference — up to 16, feeds the tileset generator
 }
@@ -166,7 +193,7 @@ const GENERIC_ROOMS: ManifestRoom[] = [
 ];
 
 /** What the manifest model writes for a creature now — a concept, not a stat block. */
-type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; side?: unknown; temperament?: unknown };
+type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; side?: unknown; temperament?: unknown; meets?: unknown; regard?: unknown };
 
 /** How far above the party's level an outmatched creature's CR is floored — "run", not "fight". */
 const OUTMATCHED_CR_ABOVE_LEVEL = 4;
@@ -174,7 +201,7 @@ const OUTMATCHED_CR_ABOVE_LEVEL = 4;
 export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: number): CreatureConcept {
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Creature';
   const targetCr = typeof raw.targetCr === 'number' && Number.isFinite(raw.targetCr) && raw.targetCr >= 0 ? raw.targetCr : 0.25;
-  // Only a creature a stage brings in can be outmatched — one sitting there from the start would
+  // Only a creature a milestone brings in can be outmatched — one sitting there from the start would
   // just be an unwinnable room.
   const outmatched = raw.outmatched === true && typeof raw.appears === 'string';
   return {
@@ -191,7 +218,7 @@ export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: numbe
 
 // One batched resolve call for the whole dungeon. Concepts get positional ids for the call (the
 // model's own ids aren't trusted to be unique); each result is put back under its original id, with
-// its `appears` stage, in the same room it came from.
+// its `appears` milestone, in the same room it came from.
 async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partyContext: string, adapter: StoryProviderAdapter): Promise<ManifestRoom[]> {
   const raws = rooms.flatMap(r => (r.creatures ?? []) as RawCreatureConcept[]);
   const blocks = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`, partyLevel)), genre, partyContext, adapter);
@@ -201,10 +228,16 @@ async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre 
       ...room,
       creatures: (room.creatures as RawCreatureConcept[]).map((raw, i) => {
         const block = blocks[n++]!; // resolveCreatures returns exactly one block per concept, in order
-        return { ...block, id: typeof raw.id === 'string' && raw.id ? raw.id : `${slugifyTheme(room.name)}-creature-${i}`, side: sideText(raw.side) ?? DEFAULT_ENEMY_SIDE.name, ...(cleanTemperament(raw.temperament) ? { temperament: cleanTemperament(raw.temperament)! } : {}), ...(raw.appears ? { appears: raw.appears } : {}) };
+        return { ...block, id: typeof raw.id === 'string' && raw.id ? raw.id : `${slugifyTheme(room.name)}-creature-${i}`, side: sideText(raw.side) ?? DEFAULT_ENEMY_SIDE.name, ...(cleanTemperament(raw.temperament) ? { temperament: cleanTemperament(raw.temperament)! } : {}), ...meeting(raw), ...(raw.appears ? { appears: raw.appears } : {}) };
       }),
     }
     : room);
+}
+
+/** The builder's "how it meets the party": only "talks" is kept (absent = attacks on sight), and a regard 0-100. */
+export function meeting(raw: { meets?: unknown; regard?: unknown }): { meets?: 'talks'; regard?: number } {
+  const regard = typeof raw.regard === 'number' && Number.isFinite(raw.regard) ? Math.round(Math.min(100, Math.max(0, raw.regard))) : undefined;
+  return { ...(raw.meets === 'talks' ? { meets: 'talks' as const } : {}), ...(regard !== undefined ? { regard } : {}) };
 }
 
 // A-Z, deterministic — up to 26 rooms, well past the largest room range we ask for (20).
@@ -221,13 +254,11 @@ export async function fetchManifest(
   partySize = 4,
   partyLevel = 1,
   onToken: (t: string) => void = () => {},
-  // Generated before this call (see session-processor's generateDungeonQuests) — this fixed opening
-  // stage's id/name/description are set directly below regardless of what the model does, but it
-  // has no `trigger` yet (nothing to reference — the rooms/entities it'd point at don't exist
-  // until this very call creates them). The model decides stage 0's trigger AND authors the entire
-  // rest of the chain (stages 1+) in the same response, so it's described in the prompt so the
-  // floor plan is actually designed to serve it (a rescue stage needs a captive placed somewhere).
-  predefinedChain: { id: string; name: string; description: string }[] = [],
+  // Decided before this call (a campaign quest for this place — generateDungeonQuests — or a crawl's goal): its
+  // id/name/description are kept verbatim as the opening of one revealed thread, whatever the model does. It has no
+  // completion yet — nothing to reference until this very call places the rooms and things — so the model decides
+  // its "when", and the floor plan is designed to serve it (a rescue needs a captive placed somewhere).
+  opening: OpeningQuest[] = [],
   // The campaign's persisted, fixed-set genre (see WorldMeta.genre) — undefined for campaigns
   // predating the field, in which case this call behaves exactly as it did before the field
   // existed (no genre block, "high_fantasy" theme fallback unchanged). Used two ways below: (1)
@@ -239,32 +270,30 @@ export async function fetchManifest(
   worldTimeSecs?: number,
 ): Promise<DungeonManifest> {
   if (isGeneric(name)) {
-    // Test/debug dungeons never reach a real LLM call, so there's no way to author a trigger that
-    // references this dungeon's actual (fixed, generic) content meaningfully — exit_dungeon is the
-    // one trigger guaranteed to eventually fire regardless of what the stage is nominally about.
-    const questChain: DungeonQuestStage[] = predefinedChain.map(s => ({ ...s, trigger: { kind: 'exit_dungeon' } }));
-    return { rooms: assignKeys(GENERIC_ROOMS), structureType: 'organic', theme: 'high_fantasy', questChain, illumination: 1, materials: collectDungeonMaterials(GENERIC_ROOMS) };
+    // Test/debug dungeons never reach a real LLM call, so nothing here can name this dungeon's (fixed, generic)
+    // content — the opening completes on leaving, the one fact guaranteed to eventually come.
+    return { rooms: assignKeys(GENERIC_ROOMS), structureType: 'organic', theme: 'high_fantasy', threads: parseThreads([], opening, emptyNames()), illumination: 1, materials: collectDungeonMaterials(GENERIC_ROOMS) };
   }
 
   const contextBlock = storyContext
     ? `\nRecent story context (what's actually happening — use this to decide what belongs in each room, not just the genre label):\n${storyContext}\n`
     : '';
-  const questsBlock = predefinedChain.length
-    ? `\nThis dungeon's opening quest stage is already decided — do not invent a different one, and design rooms, creatures, and loot to actually serve it (a "rescue" stage needs a captive placed somewhere; a "retrieve X" stage needs X seeded as loot). Its id/name/description are fixed; YOU decide its "trigger" (below) plus every stage that follows it:\n${predefinedChain.map(q => `- ${q.id} — ${q.name}: ${q.description}`).join('\n')}\n`
+  const questsBlock = opening.length
+    ? `\nThis dungeon's opening quest is already decided — do not invent a different one, and design rooms, creatures, and loot to actually serve it (a rescue needs a captive placed somewhere; "retrieve X" needs X seeded as loot). Make it the "opening" of your one revealed thread, id/name/description verbatim; YOU decide its "when", and everything else in every thread:\n${opening.map(q => `- ${q.id} — ${q.name}: ${q.description}`).join('\n')}\n`
     : '';
   const timeBlock = worldTimeSecs === undefined ? '' : `\nCurrent in-world time: ${formatWorldTime(worldTimeSecs)} (${timeOfDay(worldTimeSecs)}). Anything that reaches in from outside — light through a window, grate or open door, street or yard noise — must fit this time (no daylight at night), and "illumination" must account for it.\n`;
   const genreBlock = await buildGenreTileBlock(genre);
   const themeFallback = genre ? `a theme fitting a ${genre.tone} ${genre.setting} world` : 'high_fantasy';
 
   const [minRooms, maxRooms] = roomRange;
-  // Every dungeon gets at least one goal. A dungeon crawl IS the whole game, so its chain is the
-  // campaign's entire arc — too few stages and it's over in an hour.
-  const chainCount = dungeonType === 'dungeon-crawl'
-    ? 'between 6 and 10 stages — this dungeon IS the whole game, so the chain is its full arc; the dungeon is not complete until the last one resolves'
-    : 'at least 1 stage, never an empty array';
+  // Every dungeon gets at least one thread. A dungeon crawl IS the whole game and ends when every thread is
+  // resolved, so it needs enough strands to be a whole story.
+  const threadCount = dungeonType === 'dungeon-crawl'
+    ? 'between 3 and 5 threads — this dungeon IS the whole game, and it ends when every thread has been resolved one way or another'
+    : 'between 1 and 3 threads, never an empty array';
   const prompt = `You are a location architect. Lay out "${name}" as a floor plan of connected ROOMS. A room is any distinct PLACE a party can stand in — indoors or out: a street, a parking lot, a courtyard, a cave chamber and a kitchen are all rooms.
 
-Return ONLY valid JSON, no markdown fences, no explanation:
+Return ONLY valid JSON, no markdown fences, no explanation (a "fact", used in "threads", is described after the shape):
 {
   "theme": "string — a short lowercase keyword for this location's overall art style/setting, e.g. high_fantasy. Pick whatever actually fits the genre; if nothing fits, use ${themeFallback}.",
   "illumination": "number 0-1 — this location's ambient light level, on a continuous scale, not a pick between a few fixed labels. 1.0 = full daylight or lamps/torches everywhere, 0.9 = bright interior with a few shadowed corners, 0.7 = overcast daylight or a well-lit room with some unlit spots, 0.55 = dusk or scattered torchlight, 0.4 = single flickering light source in an otherwise dark room, 0.2 = deep dusk or moonlight only, 0.05 = almost no light, a sliver under a door, 0.0 = pitch black, no ambient light source at all. Weigh the location's actual light sources (windows, torches, time of day, depth underground) and land on the specific number those imply — don't default to the midpoint.",
@@ -278,12 +307,12 @@ Return ONLY valid JSON, no markdown fences, no explanation:
       "isStairwell": "boolean — multi-floor locations only. true if this room IS the vertical connection between two floors. Always exactly a 2x2 footprint regardless of \"size\" — don't bother sizing it. Comes out of the same room budget as every other room.",
       "stairsTo": "string — isStairwell rooms ONLY. The EXACT \"name\" of the other isStairwell room (on the adjacent floor) this one connects to. Every floor transition needs exactly one such pair — one isStairwell room on each side, naming each other. Separate from \"connectsTo\": this is the vertical link, connectsTo is still how this room wires into its OWN floor's layout.",
       "connectsTo": "string[] — REQUIRED for every room. Names of the other rooms on THIS SAME FLOOR in this list that this room directly opens onto (a door or opening exists there). Every room must be reachable from its floor's entrance/stairwell through this graph — no isolated rooms. Never list a room from a different floor here — floors connect only via isStairwell/stairsTo.",
-      "doors": [{ "toRoom": "string — one of this room's connectsTo names. Declare an entry only for a connection that ISN'T an ordinary shut door — omitted connections get one.", "state": "none|closed|locked — 'none' means NO door at all, just an open way through (a street running into a parking lot, a cave passage, an archway). 'closed' is an ordinary shut-but-unlocked door (already the default, so only write it to be explicit). 'locked' REQUIRES keyName.", "keyName": "string — 'locked' only. Must be the EXACT \"name\" of a loot entry placed somewhere in THIS response, ideally in a different room than either side of this door. That loot entry is the key — it is always trivially found (no hard search) once discovered.", "lockpickDC": "number 10-20 — 'locked' only. The DC to bypass this specific lock with Thieves' Tools instead of the key, scaled to how sturdy/important it is. Never hinted at anywhere in room text, same discipline as a trap's hidden DC." }],
+      "doors": [{ "toRoom": "string — one of this room's connectsTo names. Declare EVERY connection once (from either side) — each one is a decision about what stands there.", "state": "none|open|closed|locked — 'none' means NO door at all, just an open way through (a street running into a parking lot, a cave passage). 'open' is a door standing open — as common as a shut one: a hall's doors propped wide, a kitchen door left ajar, an abandoned place's doors hanging open. 'closed' is shut but unlocked — a bedroom, a store room, anywhere kept private or warm. 'locked' REQUIRES keyName. Mix them as the real place would.", "label": "string — what this door IS, 2-3 words, shown to the players: 'Cell door', 'Portcullis', 'Iron gate', 'Chapel doors', 'Trapdoor'. Omit for a plain wooden door. A gate, grille or portcullis is a door here, never furniture.", "barred": "boolean — true when it can be seen through while shut (bars, a grille, a portcullis, a gate). Omit for a solid door.", "keyName": "string — 'locked' only. Must be the EXACT \"name\" of a loot entry placed somewhere in THIS response, ideally in a different room than either side of this door. That loot entry is the key — it is always trivially found (no hard search) once discovered.", "lockpickDC": "number 10-20 — 'locked' only. The DC to bypass this specific lock with Thieves' Tools instead of the key, scaled to how sturdy/important it is. Never hinted at anywhere in room text, same discipline as a trap's hidden DC." }],
       "material": "string — short lowercase key (1-2 words, e.g. wood, cracked-stone, wet-sand) naming this room's floor material, fitting its actual purpose (grass for an outdoor/dirt-floored space, wood for an indoor wood-floored room, stone for an indoor stone-floored room like a dungeon or crypt).",
       "materialDescription": "string — vivid visual description of this exact floor texture's appearance (color, wear, pattern) for an image generator. Reuse the EXACT SAME material key AND description verbatim across every room that should share the same texture (e.g. two plain-stone rooms both use key 'stone' with identical wording) rather than inventing near-duplicate keys for the same material — this dungeon may use AT MOST 16 distinct material keys in total across all rooms.",
       "materialCategory": "one of: ${MATERIAL_CATEGORIES.join('|')} — the coarse real-world material family this room's floor belongs to. Pick whichever actually matches; this is separate from \"material\" above (that's a specific short label, this is always one of this fixed list).",
       "materialReuse": "boolean — omit this. Copying a \"material\" key verbatim from the already-available list below reuses its art automatically. Set false ONLY when you want different art under a key that is already on that list.",
-      "description": "string — 1-2 sentence read-aloud description for the moment a party first steps into this room. Evocative, sensory, scene-setting. Never mention who is present or what they do — this text is shown verbatim regardless of which characters enter or when.",
+      "description": "string — 1-2 sentence read-aloud description for the moment a party first steps into this room. Evocative, sensory, scene-setting. It may place a notable door or gate this room's "doors" declare, by its side of the room (\"a rusted portcullis bars the east end\"). Never mention who is present or what they do — this text is shown verbatim regardless of which characters enter or when.",
       "creatures": [{
         "id": "string, unique per creature",
         "name": "string — this creature's own name, flavoured to the location (e.g. 'Mechanic Zombie'). No stat numbers here — they are written in a later step.",
@@ -293,8 +322,10 @@ Return ONLY valid JSON, no markdown fences, no explanation:
         "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
         "side": "string — who this creature fights for, a short name (e.g. The Ashcult). Use the EXACT same name for every creature in the dungeon that would fight together, and a different one for rivals that would also attack each other (two factions, a beast the cultists keep away from). Most dungeons are one side.",
         "temperament": { "bargaining": 0-1, "bravery": 0-1, "faith": 0-1, "greed": 0-1, "pride": 0-1, "suspicion": 0-1 } — how it can be talked out of a fight. bargaining: will it deal at all (0 = mindless, a beast in a frenzy, or a thrall bound to its master — it can never be talked down). bravery: holds against threats and losses (low = breaks and runs). faith: devotion to its master or cause (a thrall is 1). greed: swayed by payment. pride: takes threats and insults badly. suspicion: sees through lies.,
-        "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a questChain stage: the creature is NOT on the map until that stage begins, then appears in this room. Use it for threats the story brings in later — reinforcements, something that followed the party, a boss that arrives for its stage.",
-        "outmatched": "boolean — omit unless this creature \"appears\" for an escape stage and the scenario means the party to RUN from it, not fight it (the chase in a survival-horror beat). true puts it far beyond the party (CR at least party level + ${OUTMATCHED_CR_ABOVE_LEVEL}), ignoring the party-scaling rule below. Its stage's text must make fleeing the clear call."
+        "meets": "attacks|talks — how it meets the party. attacks: on sight (beasts, the mindless, guards, most monsters — and a boss that is only a horror). talks: it holds and speaks first, and turns on them when the talk gives it cause — a master, a schemer, a captor with terms, a boss with something to say; captives and the frightened talk too.",
+        "regard": "number 0-100 — how it feels about the party when they first meet: 50 neutral, 0 wants them dead, 100 overjoyed (a captive praying for rescue). Matters for those who talk.",
+        "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a thread milestone below: the creature is NOT on the map until that milestone is met, then appears in this room. Use it for threats the story brings in — a master who rises when his anchor breaks, guards who come when the alarm sounds.",
+        "outmatched": "boolean — omit unless this creature \"appears\" and the scenario means the party to RUN from it, not fight it (the chase in a survival-horror beat). true puts it far beyond the party (CR at least party level + ${OUTMATCHED_CR_ABOVE_LEVEL}), ignoring the party-scaling rule below. Its milestone's thread must make fleeing the clear call."
       }],
       "traps": [{
         "name": "string — pure sensory/flavor description of the trap. NEVER include a DC, a skill name, or how to beat it — e.g. write 'a swollen door with a rusted latch', never 'a swollen door (DC 14 Athletics to force)'.",
@@ -308,7 +339,7 @@ Return ONLY valid JSON, no markdown fences, no explanation:
         "escapeDC": "number — kind:'seal' only, the DC for escapeSkill",
         "disarmDC": "number 10-20 — either kind. The Thieves' Tools DC to neutralize this trap before it ever triggers (a Trap Disarm Kit rolls against this). Scale it to how well-hidden/dangerous the trap is. Never hinted at anywhere, same discipline as escapeDC."
       }],
-      "loot": [{ "name": "string — the container or where it's found, e.g. 'Treasure Chest', 'Loose Floorboard'", "hideDC": 8, "contents": ["string — a specific item actually inside, e.g. '15 gold pieces (gp)', 'a silver locket'. 1-3 entries. Coins are always their own entry: a number, the metal, then the marker — (pp), (gp), (ep), (sp) or (cp) — e.g. '8 silver pieces (sp)'. The marker is how the game puts them in the purse, so only coins get one: 'a gold chain worth 50 gp' is an item. This is the ONLY source of truth for what's in it — nothing else gets improvised when a player opens it."] }],
+      "loot": [{ "name": "string — the container or where it's found, e.g. 'Treasure Chest', 'Loose Floorboard'", "hideDC": 8, "contents": ["string — a specific item actually inside, e.g. '15 gold pieces (gp)', 'a silver locket'. 1-3 entries. Coins are always their own entry: a number, the metal, then the marker — (pp), (gp), (ep), (sp) or (cp) — e.g. '8 silver pieces (sp)'. The marker is how the game puts them in the purse, so only coins get one: 'a gold chain worth 50 gp' is an item. This is the ONLY source of truth for what's in it — nothing else gets improvised when a player opens it. Never the container itself: a coffin's contents are what lies in it, never 'a silk-lined coffin'."] }],
       "propCategories": "string[] — one of: ${FLOOR_PROP_CATEGORIES.join('|')}. Which KINDS of furniture/decor this room needs, not the objects themselves (those are decided separately). Pick every category a real room of this type would contain and no more: a diner is [\\"seating\\",\\"surface\\",\\"appliance\\",\\"cooking\\"], a walk-in freezer is [\\"storage\\",\\"container\\",\\"machinery\\"], a barracks is [\\"bedding\\",\\"storage\\",\\"lighting\\"]. Omit entirely for a room that really is bare (a stripped corridor, a collapsed passage).",
       "dressing": ["string — a short ambient sensory or set-dressing detail, always visible the instant a party enters (no roll needed, no sprite generated). E.g. 'Cold draft from a cracked window', 'Faint smell of tallow smoke', 'Scorch marks streak the ceiling.'"],
       "hiddenDressing": [{
@@ -317,16 +348,24 @@ Return ONLY valid JSON, no markdown fences, no explanation:
       }]
     }
   ],
-  "questChain": [
+  "threads": [
     {
       "id": "kebab-slug, unique",
-      "name": "Short, evocative quest title (2-6 words) — a proper name for the stage, not a restatement of its description, e.g. 'The Cellar Key', 'Silence the Ritual'.",
-      "description": "2-3 short bullet points, one per line, each starting with '- ' — concrete, distinct beats of what the party needs to do for this stage specifically.",
-      "trigger": {
-        "kind": "enter_room|discover_entity|defeat_boss|exit_dungeon — what mechanically resolves this stage and advances to the next one. An escape or extraction goal (get out, reach the evac point) is enter_room on the room the party escapes through — never exit_dungeon, which is only for walking off to somewhere else in a wider campaign. Leaving by any way out also counts for it, so its description says "get out" — never tell the party which route to take unless the scenario truly leaves only one (the entrance collapsed or sealed, a helicopter on the roof).",
-        "roomName": "enter_room ONLY — must be the EXACT \"name\" of one of the rooms in \"rooms\" above.",
-        "entityName": "discover_entity ONLY — must be the EXACT \"name\" of a creature, loot, or trap nested inside one of the rooms above. Never a prop: props are always visible, so nothing ever 'discovers' one and a stage triggered on it can never resolve."
-      }
+      "name": "Short name for this strand of the story (2-6 words)",
+      "premise": "2-3 sentences: what is really going on in this strand — who wants what, what is hidden where. Never shown to players; the game's Director reads it to make the dungeon react.",
+      "stakes": "1-2 sentences: what is at risk, and what becomes of the world if the party leaves this unresolved.",
+      "revealed": "boolean — true ONLY for the one strand the party arrives knowing about (why they came). Every other strand starts hidden and surfaces in play.",
+      "milestones": [{
+        "id": "kebab-slug, unique across the WHOLE dungeon",
+        "description": "one sentence — something that CAN happen in this strand (found, freed, destroyed, learned, killed)",
+        "when": "a fact (below) that marks it met — omit only for something no game event can see (learning a secret, striking a bargain)"
+      }],
+      "opening": { "id": "kebab-slug", "name": "Short, evocative quest title (2-6 words)", "description": "2-3 short bullet points, one per line, each starting with '- ' — what the party sets out to do first", "when": "the fact that completes it" },
+      "leads": [{
+        "id": "kebab-slug, unique across the WHOLE dungeon",
+        "note": "one sentence, as the party would jot it in their journal — what they learned and where it points, never how it ends: 'A chaplain's diary in the library speaks of a sun-silvered mace hidden where the dawn is prayed to.'",
+        "when": "the fact that finds it — entity_discovered or loot_taken naming the loot or creature that carries it, or room_entered"
+      }]
     }
   ]
 }
@@ -340,13 +379,17 @@ Most traps should be "seal" kind, not "damage" — an environmental obstacle (a 
 
 Give most rooms the "propCategories" a real room of that type would need — furnishing is what makes a room feel inhabited rather than empty. Leave it off only for rooms that are truly bare (hallways, a stripped cell, a collapsed passage). Never give an isStairwell room creatures, traps, loot, or propCategories — it's a fixed 2x2 passage, not a destination, and anything placed there is dropped anyway.
 
-Give most rooms 2-5 "dressing" entries and, where it fits, 0-2 "hiddenDressing" entries — mundane, concrete sensory texture (temperature, smell, sound, wear, small clutter) that makes the room feel inhabited without needing an image or a stat block. The description and its dressing are posted together, so a dressing entry must never restate something the description already says (description "smells of ale and yeast" → no "ale and yeast hang in the air" dressing), and no two dressing entries may repeat each other. Dressing must never imply a named person, faction, event, or plot thread that isn't already established by the story context or "questChain" below — an unresolvable hint left dangling in a dungeon with no way to follow up on it misleads the players, it's not atmosphere. "Scorch marks on the ceiling" is fine anywhere; "scorch marks matching the Ashcult's ritual brand" is only fine if the Ashcult is actually part of this dungeon's story context.
+Give most rooms 2-5 "dressing" entries and, where it fits, 0-2 "hiddenDressing" entries — mundane, concrete sensory texture (temperature, smell, sound, wear, small clutter) that makes the room feel inhabited without needing an image or a stat block. The description and its dressing are posted together, so a dressing entry must never restate something the description already says (description "smells of ale and yeast" → no "ale and yeast hang in the air" dressing), and no two dressing entries may repeat each other. Dressing must never imply a named person, faction, event, or plot thread that isn't already established by the story context or "threads" below — an unresolvable hint left dangling in a dungeon with no way to follow up on it misleads the players, it's not atmosphere. "Scorch marks on the ceiling" is fine anywhere; "scorch marks matching the Ashcult's ritual brand" is only fine if the Ashcult is actually part of this dungeon's story context.
 
 This dungeon is built for a party of ${partySize} level ${partyLevel} player characters. Scale creature counts and targetCrs per room to that party size and level using standard 5e encounter-building guidance — a larger party can handle more/tougher creatures per room, a smaller party needs fewer/weaker ones. The final room (or wherever the boss sits) should be a genuine threat for ${partySize} characters, not a single trivial monster.
 
 At most ONE creature in the entire dungeon may have "isBoss": true — only set it when the scenario genuinely supports a climactic final threat (a named leader, the thing the story context is building toward). Leave every other creature without the field entirely; not every dungeon needs a boss.
 
-"questChain" (${chainCount}, ordered — this is the sequence a party actually plays through, not a flat wishlist): a mutating quest, each stage replacing the last as it resolves. Pace it in bites, the way a survival-horror scenario does: each stage is one concrete step that opens the next, not the same pattern repeated. The last stage can be reaching a way out, or a final confrontation, or anything else the story ends on — whatever this scenario really ends with. When a stage begins, creatures whose "appears" names it arrive; a "defeat_boss" stage's boss always arrives when that stage begins, so it is never met early. Design the ROOMS/CREATURES/LOOT above and this CHAIN together, as one coherent plan — a stage's trigger must reference something you actually placed (a real room name, or a real creature/loot/trap/prop name), never something invented only in the quest text. "defeat_boss" is only valid if you actually set a creature "isBoss": true above. Keep stages concrete and distinct from each other — never generic filler like "explore the dungeon" or "find the exit" as their own stage (a real "escape" stage should mean something specific happened first: supplies gathered, a threat that wasn't there before).
+"threads" (${threadCount}): the dungeon's story as strands of what is at stake — NEVER steps in an order. The party may do anything here in any order, or leave at any time, and the game adapts the dungeon as they do; a strand ends however their choices end it (won, lost, fled, made moot). Each strand has a premise, stakes, and milestones — things that CAN happen in it, in no order. Design the ROOMS/CREATURES/LOOT above and these THREADS together as one coherent situation: a rescue strand needs its captive placed (with "side" naming the party's side); a "destroy X" strand needs X held in a loot entry; a milestone's fact must name something you actually placed. Strands should touch each other — the ritual and its master, the captive and the ledger that names her, the weapon the master fears — so what the party does in one changes another. A creature's "appears" naming a milestone holds it off the map until that milestone is met. Never generic filler ("explore the dungeon", "find the exit").
+
+"leads" (1-3 per strand, most of all for hidden ones): how the party HEARS of a strand before reaching it — a rumour the party follows up, not a prize stumbled on. Each lead is something you placed above, in a DIFFERENT room from what it points to: a loot entry holding a book, letter, ledger page or map ("Library Shelf" holding "a chaplain's water-stained diary"); a creature who talks (a captive who has overheard things); a room whose own description shows it. Found, its note goes into the party's quest log and the strand surfaces there — so the weapon is read about in the library before it is lifted from the chapel. Spread a strand's leads around so different routes through the dungeon reach one. A lead never resolves anything; a milestone does.
+
+A fact is {"fact": "room_entered|entity_discovered|creature_dead|npc_left|loot_taken|item_held|item_gone|trap_sprung|party_exit", "name": "...", "item": "..."}. "name" is the EXACT "name" of a room (room_entered) or of a creature, loot or trap placed above (entity_discovered, creature_dead, npc_left — a creature the party can get out, loot_taken, trap_sprung) — never a prop, which is always visible. "item" (item_held — someone picks it up; item_gone — it is used up, destroyed or given away) is a word or two naming something a loot entry holds, e.g. "onyx pendant". party_exit names nothing.
 
 "doors" decides what stands between two connected rooms. Put a door wherever a real place would have one — between rooms of a building, at a building's street entrance — and "none" wherever it wouldn't (open ground, a passage, a hallway opening onto its rooms). Locked doors make a map worth exploring: a locked door whose key lies elsewhere turns a straight walk into a search, and stops the party skipping half the map. Use a few where they make sense; the goal rooms do NOT need to be locked away. Whenever you write a "locked" entry, its keyName's loot item must actually be reachable — place it somewhere the party can get to WITHOUT needing to go through this same locked door, and never behind a second lock whose own key sits behind this one (no circular locks). A key is always trivially found once its loot is discovered, so don't hesitate to place it plainly — the difficulty is in finding the room, not in the search roll once there.
 ${questsBlock}${contextBlock}${timeBlock}${genreBlock}
@@ -395,67 +438,88 @@ Genre: ${dungeonType}`;
     // creatureResolve.ts). GENERIC_ROOMS already carry complete hand-authored blocks.
     const rooms = parsed.rooms?.length ? await resolveRoomCreatures(draftRooms, genre, partyLevel, `a party of ${partySize} level ${partyLevel} player characters`, adapter) : draftRooms;
     const lockedRooms = dropUnreachableLocks(resolveStairLinks(resolveDoorLocks(rooms)));
-    const roomNames = new Set(lockedRooms.map(r => r.name));
-    const entityNames = new Set(lockedRooms.flatMap(r => [
-      ...(r.creatures ?? []).map(c => c.name),
-      ...(r.loot ?? []).map(l => l.name),
-      ...(r.traps ?? []).map(t => t.name),
-    ]));
-    const questChain = parseQuestChain(parsed.questChain, predefinedChain, roomNames, entityNames, bossSeen);
-    const spawnedRooms = resolveAppearances(lockedRooms, questChain);
+    const threads = parseThreads(parsed.threads, opening, namesIn(lockedRooms));
+    const spawnedRooms = resolveHolds(lockedRooms, threads);
     const illumination = typeof parsed.illumination === 'number' && Number.isFinite(parsed.illumination) ? Math.max(0, Math.min(1, parsed.illumination)) : 1;
-    return { rooms: assignKeys(spawnedRooms), structureType, theme, questChain, illumination, materials: collectDungeonMaterials(spawnedRooms) };
+    return { rooms: assignKeys(spawnedRooms), structureType, theme, threads, illumination, materials: collectDungeonMaterials(spawnedRooms) };
   } catch (err) {
     logError('dungeon/manifest:fetchManifest', err);
-    const questChain: DungeonQuestStage[] = predefinedChain.map(s => ({ ...s, trigger: { kind: 'exit_dungeon' } }));
-    return { rooms: assignKeys(GENERIC_ROOMS), structureType: 'organic', theme: 'high_fantasy', questChain, illumination: 1, materials: collectDungeonMaterials(GENERIC_ROOMS) };
+    return { rooms: assignKeys(GENERIC_ROOMS), structureType: 'organic', theme: 'high_fantasy', threads: parseThreads([], opening, emptyNames()), illumination: 1, materials: collectDungeonMaterials(GENERIC_ROOMS) };
   }
 }
 
-const VALID_TRIGGER_KINDS: readonly DungeonQuestTriggerKind[] = ['enter_room', 'discover_entity', 'defeat_boss', 'exit_dungeon'];
+/** What a fact may name: placed rooms, creatures, loot and traps, by exact name. */
+interface PlacedNames { room: Set<string>; creature: Set<string>; loot: Set<string>; trap: Set<string> }
+const emptyNames = (): PlacedNames => ({ room: new Set(), creature: new Set(), loot: new Set(), trap: new Set() });
+function namesIn(rooms: ManifestRoom[]): PlacedNames {
+  return {
+    room: new Set(rooms.map(r => r.name)),
+    creature: new Set(rooms.flatMap(r => (r.creatures ?? []).map(c => c.name))),
+    loot: new Set(rooms.flatMap(r => (r.loot ?? []).map(l => l.name))),
+    trap: new Set(rooms.flatMap(r => (r.traps ?? []).map(t => t.name))),
+  };
+}
 
-// Validates the model's proposed chain against what it actually placed in this same response —
-// a stage whose trigger references a room/entity name that doesn't exist (or a defeat_boss stage
-// when no creature was marked isBoss) is dropped rather than repaired, same conservative-parsing
-// convention the rest of this file uses. predefinedChain[0]'s id/name/description are authoritative
-// (see fetchManifest's predefinedChain param doc) — only its trigger comes from the model, since
-// nothing existed to reference when that stage's text was decided; falls back to exit_dungeon
-// (always eventually true) rather than ever silently dropping the upfront quest.
-function parseQuestChain(
-  raw: unknown,
-  predefinedChain: { id: string; name: string; description: string }[],
-  roomNames: Set<string>,
-  entityNames: Set<string>,
-  hasBoss: boolean,
-): DungeonQuestStage[] {
-  const rawStages = Array.isArray(raw) ? raw as Partial<DungeonQuestStage>[] : [];
-  const seenIds = new Set<string>();
-  const parsedStages: DungeonQuestStage[] = [];
-  for (const s of rawStages) {
-    const id = typeof s.id === 'string' ? s.id.trim() : '';
-    const name = typeof s.name === 'string' ? s.name.trim() : '';
-    const description = typeof s.description === 'string' ? s.description.trim() : '';
-    const trigger = s.trigger;
-    if (!id || !name || !description || !trigger || seenIds.has(id)) continue;
-    const kind = trigger.kind;
-    if (!VALID_TRIGGER_KINDS.includes(kind)) continue;
-    const roomName = typeof trigger.roomName === 'string' ? trigger.roomName : undefined;
-    const entityName = typeof trigger.entityName === 'string' ? trigger.entityName : undefined;
-    if (kind === 'enter_room' && !(roomName && roomNames.has(roomName))) continue;
-    if (kind === 'discover_entity' && !(entityName && entityNames.has(entityName))) continue;
-    if (kind === 'defeat_boss' && !hasBoss) continue;
-    seenIds.add(id);
-    const cleanTrigger: DungeonQuestTrigger = kind === 'enter_room' ? { kind, roomName: roomName! }
-      : kind === 'discover_entity' ? { kind, entityName: entityName! }
-      : { kind };
-    parsedStages.push({ id, name, description, trigger: cleanTrigger });
+const FACTS: readonly ManifestFact['fact'][] = ['room_entered', 'entity_discovered', 'creature_dead', 'npc_left', 'loot_taken', 'item_held', 'item_gone', 'trap_sprung', 'party_exit'];
+const str = (v: unknown) => typeof v === 'string' ? v.trim() : '';
+
+/** A fact that names something actually placed, or undefined. */
+function cleanFact(raw: unknown, placed: PlacedNames): ManifestFact | undefined {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const fact = FACTS.find(f => f === r.fact);
+  const name = str(r.name), item = str(r.item);
+  switch (fact) {
+    case 'party_exit': return { fact };
+    case 'item_held': case 'item_gone': return item ? { fact, item } : undefined;
+    case 'room_entered': return placed.room.has(name) ? { fact, name } : undefined;
+    case 'creature_dead': case 'npc_left': return placed.creature.has(name) ? { fact, name } : undefined;
+    case 'loot_taken': return placed.loot.has(name) ? { fact, name } : undefined;
+    case 'trap_sprung': return placed.trap.has(name) ? { fact, name } : undefined;
+    case 'entity_discovered': return placed.creature.has(name) || placed.loot.has(name) || placed.trap.has(name) ? { fact, name } : undefined;
+    default: return undefined;
   }
-  if (!predefinedChain.length) return parsedStages;
+}
 
-  const seed = predefinedChain[0]!;
-  const matched = parsedStages.find(s => s.id === seed.id);
-  const seedStage: DungeonQuestStage = { id: seed.id, name: seed.name, description: seed.description, trigger: matched?.trigger ?? { kind: 'exit_dungeon' } };
-  return [seedStage, ...parsedStages.filter(s => s.id !== seed.id)];
+/**
+ * The model's threads, checked against what it actually placed in this same response. A milestone whose fact names
+ * nothing real becomes a judged one (the Director ticks it) rather than being dropped; a thread with no id, name or
+ * premise is dropped. An opening quest given (`opening`) is authoritative: it becomes the opening of the revealed
+ * thread that carries its id — or the first revealed thread, or a thread of its own — with the model's "when" if it
+ * named something real, else leaving the dungeon (the one fact that always comes). A revealed thread with no opening
+ * is hidden instead — the Director surfaces it with a beat.
+ */
+export function parseThreads(raw: unknown, opening: OpeningQuest[], placed: PlacedNames): ManifestThread[] {
+  const seen = new Set<string>();
+  const threads: ManifestThread[] = [];
+  for (const t of Array.isArray(raw) ? raw as Record<string, unknown>[] : []) {
+    const id = str(t.id), name = str(t.name), premise = str(t.premise);
+    if (!id || !name || !premise || seen.has(id)) continue;
+    seen.add(id);
+    const milestones = (Array.isArray(t.milestones) ? t.milestones as Record<string, unknown>[] : []).flatMap(m => {
+      const mid = str(m.id), description = str(m.description);
+      if (!mid || !description || seen.has(mid)) return [];
+      seen.add(mid);
+      const when = cleanFact(m.when, placed);
+      return [{ id: mid, description, ...(when ? { when } : {}) }];
+    });
+    const o = (t.opening ?? {}) as Record<string, unknown>;
+    const openingWhen = cleanFact(o.when, placed);
+    const parsedOpening = str(o.id) && str(o.name) && str(o.description) && openingWhen ? { id: str(o.id), name: str(o.name), description: str(o.description), when: openingWhen } : undefined;
+    // A lead must name something placed — one that finds nothing could never be found.
+    const leads = (Array.isArray(t.leads) ? t.leads as Record<string, unknown>[] : []).flatMap(l => {
+      const lid = str(l.id), note = str(l.note), when = cleanFact(l.when, placed);
+      if (!lid || !note || !when || seen.has(lid)) return [];
+      seen.add(lid);
+      return [{ id: lid, note, when }];
+    });
+    threads.push({ id, name, premise, stakes: str(t.stakes), revealed: t.revealed === true && !!parsedOpening, milestones, ...(parsedOpening ? { opening: parsedOpening } : {}), ...(leads.length ? { leads } : {}) });
+  }
+  const seed = opening[0];
+  if (!seed) return threads;
+  const host = threads.find(t => t.opening?.id === seed.id) ?? threads.find(t => t.revealed) ?? threads[0];
+  const fixed = { ...seed, when: host?.opening?.when ?? { fact: 'party_exit' as const } };
+  if (host) return threads.map(t => t === host ? { ...t, revealed: true, opening: fixed } : t);
+  return [{ id: seed.id, name: seed.name, premise: seed.description, stakes: '', revealed: true, milestones: [], opening: fixed }];
 }
 
 const VALID_DOOR_STATES: readonly DoorState[] = ['none', 'open', 'closed', 'locked'];
@@ -464,7 +528,7 @@ const VALID_DOOR_STATES: readonly DoorState[] = ['none', 'open', 'closed', 'lock
 // a lockpick DC" is a hard guarantee, not something the model can skip by omission.
 const DEFAULT_LOCKPICK_DC = 15;
 
-// Validates every room's `doors` entries the same conservative way as parseQuestChain: an entry
+// Validates every room's `doors` entries the same conservative way as parseThreads: an entry
 // pointing at a room that doesn't exist is dropped outright; a 'locked' entry whose keyName
 // doesn't match a real loot item anywhere in this dungeon is downgraded to 'closed' rather than
 // shipped as a door nothing can ever open. Every loot item that DOES end up as a real key has its
@@ -481,11 +545,14 @@ export function resolveDoorLocks(rooms: ManifestRoom[]): ManifestRoom[] {
       .filter(d => typeof d.toRoom === 'string' && roomNames.has(d.toRoom))
       .map(d => {
         const state = VALID_DOOR_STATES.includes(d.state!) ? d.state! : 'closed';
-        if (state !== 'locked') return { toRoom: d.toRoom, state };
-        if (typeof d.keyName !== 'string' || !lootNames.has(d.keyName)) return { toRoom: d.toRoom, state: 'closed' as const };
+        // What it is — "Cell door", "Portcullis" — and whether it's bars (seen through while shut). A doorway has neither.
+        const label = typeof d.label === 'string' && d.label.trim() && state !== 'none' ? { label: d.label.trim().slice(0, 40) } : {};
+        const barred = d.barred === true && state !== 'none' ? { barred: true } : {};
+        if (state !== 'locked') return { toRoom: d.toRoom, state, ...label, ...barred };
+        if (typeof d.keyName !== 'string' || !lootNames.has(d.keyName)) return { toRoom: d.toRoom, state: 'closed' as const, ...label, ...barred };
         keysUsed.add(d.keyName);
         const lockpickDC = typeof d.lockpickDC === 'number' && Number.isFinite(d.lockpickDC) ? Math.max(1, Math.min(30, Math.round(d.lockpickDC))) : DEFAULT_LOCKPICK_DC;
-        return { toRoom: d.toRoom, state, keyName: d.keyName, lockpickDC };
+        return { toRoom: d.toRoom, state, keyName: d.keyName, lockpickDC, ...label, ...barred };
       });
     return { ...r, doors };
   });
@@ -510,7 +577,7 @@ export function resolveStairLinks(rooms: ManifestRoom[]): ManifestRoom[] {
   // Pass 1: greedily accept edges in array order, each accepted edge claiming BOTH its rooms —
   // this is what stops a 3-way tangle (A->B and C->B both naming the same target) from surviving
   // into buildingLayout.ts as two 'stairs' entities stacked on B's one 2x2 cell. First valid
-  // claimant wins, same "first-come" discipline resolveDoorLocks and parseQuestChain already use
+  // claimant wins, same "first-come" discipline resolveDoorLocks already uses
   // elsewhere in this file. A room with no stairsTo of its own (the one-directional case — only
   // the OTHER side names it) contributes no claim here but can still be claimed BY that other room.
   const claimed = new Set<string>();
@@ -578,26 +645,17 @@ export function dropUnreachableLocks(rooms: ManifestRoom[]): ManifestRoom[] {
     if (!stuck.size) return current;
     current = current.map(r => !r.doors?.some(d => stuck.has(`${r.name}|${d.toRoom}`)) ? r : {
       ...r,
-      doors: r.doors.map(d => stuck.has(`${r.name}|${d.toRoom}`) ? { toRoom: d.toRoom, state: 'closed' as const } : d),
+      doors: r.doors.map(d => stuck.has(`${r.name}|${d.toRoom}`) ? { toRoom: d.toRoom, state: 'closed' as const, ...(d.label ? { label: d.label } : {}), ...(d.barred ? { barred: true } : {}) } : d),
     });
   }
 }
 
-/**
- * Settles every creature's `appears` against the parsed chain. An id that names no stage, or the
- * first stage (active from the start anyway), is dropped — the creature is simply there from the
- * beginning. A "defeat_boss" stage past the first always holds its boss back until that stage
- * begins, whatever the model wrote: a boss standing on the map from turn one gets killed during
- * stage one, its defeat_boss event arrives while it can't match, and the chain can never finish.
- */
-export function resolveAppearances(rooms: ManifestRoom[], chain: DungeonQuestStage[]): ManifestRoom[] {
-  const laterStages = new Set(chain.slice(1).map(s => s.id));
-  const bossStage = chain.slice(1).find(s => s.trigger.kind === 'defeat_boss')?.id;
+/** Settles every creature's `appears` against the threads: a milestone id holds it off the map until that milestone
+ * is met; anything else (no such milestone) and it is simply there from the start. */
+export function resolveHolds(rooms: ManifestRoom[], threads: ManifestThread[]): ManifestRoom[] {
+  const milestones = new Set(threads.flatMap(t => t.milestones.map(m => m.id)));
   return rooms.map(r => !r.creatures?.length ? r : {
     ...r,
-    creatures: r.creatures.map(({ appears, ...c }) => {
-      const stage = c.isBoss && bossStage ? bossStage : typeof appears === 'string' && laterStages.has(appears) ? appears : undefined;
-      return stage ? { ...c, appears: stage } : c;
-    }),
+    creatures: r.creatures.map(({ appears, ...c }) => typeof appears === 'string' && milestones.has(appears) ? { ...c, appears } : c),
   });
 }

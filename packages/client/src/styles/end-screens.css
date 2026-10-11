@@ -238,19 +238,50 @@
   margin: 0 0 16px;
 }
 
-.congrats-quests {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.congrats-thread {
+  border-bottom: 1px solid rgba(212, 175, 55, 0.15);
+  text-align: left;
 }
 
-.congrats-quests li {
+.congrats-thread-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 4px;
+  cursor: pointer;
+  list-style: none;
   font-family: 'Cinzel', serif;
-  font-size: 17px;
+  font-size: 16px;
   color: rgba(255, 255, 255, 0.85);
+}
+.congrats-thread-summary::-webkit-details-marker { display: none; }
+.congrats-thread-summary::before {
+  content: '▸';
+  color: rgba(212, 175, 55, 0.7);
+  transition: transform 0.2s;
+}
+.congrats-thread[open] > .congrats-thread-summary::before { transform: rotate(90deg); }
+.congrats-thread-summary:hover { color: #d4af37; }
+
+.congrats-thread-outcome {
+  margin-left: auto;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-style: italic;
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.55);
+  text-align: right;
+}
+
+.congrats-thread .congrats-epilogue { padding: 0 4px 16px 22px; }
+
+.congrats-epilogue {
+  margin: 0;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 17px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.82);
+  text-align: left;
+  white-space: pre-wrap;
 }
 
 .congrats-finish {
