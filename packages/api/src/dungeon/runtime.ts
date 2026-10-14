@@ -17,6 +17,9 @@ import { io, campaignRoom, positionsOf, dungeonOf, occupantsOf, fightDungeon, re
 import { addToTurnOrder, rollPlayerInitiatives, rollEnemyInitiatives, resolveFightChains, syncFight } from '../combat/runtime/lifecycle.ts';
 import { checkTrapAt } from '../combat/runtime/traps.ts';
 import { recordFact, sameItem } from './facts.ts';
+import { claimTurnTime, newClockTurn } from '../effects.ts';
+import { noteFightOver } from './pacing.ts';
+import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { audienceTracks, postChat, readChatContext, sceneFor, toTracks, updateScene } from '../partyGroups.ts';
 import { clampHostility, holdingTalker, hostilityOf, household, judgeHostility, talkerContext, HOSTILITY_LEAVE_MAX, HOSTILITY_MAX, type HostilityJudgement } from './hostility.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
@@ -97,7 +100,15 @@ export async function checkDungeonProximity(cid: string, gx: number, gy: number,
   // Room text waits out a fight — the mover's own, or the one this step is about to start — so walking
   // into a room mid-fight doesn't break the fight's flow. It's told once the fight is over (fight_over
   // below), or on the first step after any other ending.
-  if (room && !encounter && !aggro.length && tellRoom(cid, dungeon, characterName, room)) changed = true;
+  if (room && !encounter && !aggro.length) {
+    // Walking into another room takes a minute of in-world time, once for the party: one stepping in after another
+    // already stands there costs nothing more. A fight's rounds count its own time.
+    const was = lastRoom.get(`${cid}:${characterName}`);
+    const walkedIn = was !== undefined && was !== room.id
+      && !Object.entries(dungeon.positions ?? {}).some(([who, p]) => who !== characterName && roomAt(dungeon, p.gx, p.gy)?.id === room.id);
+    if (tellRoom(cid, dungeon, characterName, room)) changed = true;
+    if (walkedIn) { newClockTurn(cid); await claimTurnTime(cid, ROOM_ENTRY_SECS, 'measured'); }
+  }
 
   // Out of a fight, one who talks first and sees this PC come into its room speaks — once.
   const hailer = !encounter && !aggro.length ? hailing(dungeon, { gx, gy }, blocked) : undefined;
@@ -327,6 +338,18 @@ export async function checkDungeonHiddenReveal(cid: string, characterName: strin
     changed = true;
     found.push(hd);
     console.log(`[dungeon] ${characterName} notices: ${hd.text}`);
+  }
+
+  // A lead the room itself shows (the names scratched into the hall's table) is read on any search of it, whatever
+  // the roll — recordFact puts it in the quest log; here it's told, like a find.
+  if (playerRoom) {
+    for (const thread of dungeon.threads ?? []) {
+      if (thread.status !== 'open') continue;
+      for (const l of thread.leads ?? []) {
+        if (l.hitAt === undefined && 'fact' in l.condition && l.condition.fact === 'room_searched' && l.condition.roomId === playerRoom.id) found.push({ id: l.id, text: l.note.charAt(0).toLowerCase() + l.note.slice(1), hideDC: 0, discovered: true });
+      }
+    }
+    void recordFact(cid, dungeon, { kind: 'room_searched', roomId: playerRoom.id, by: characterName });
   }
 
   if (changed) {
@@ -783,6 +806,7 @@ export function joinReinforcements(cid: string, encounter: Encounter, triggerEnt
 // every step inside. Lost on restart — the first step after one re-checks the room (only posts if
 // it still has untold details). Persist on Dungeon.positions' side if that ever reads as a glitch.
 const lastRoom = new Map<string, string>();
+const ROOM_ENTRY_SECS = 60;
 
 /** The room the mover just walked into, told once per walk-in: its untold details (the description too on
  * a first visit) and who's in it. True when the room changed and needs saving. */
@@ -813,6 +837,11 @@ function tellRoom(cid: string, dungeon: Dungeon, characterName: string, room: Du
 // A fight just ended (damage.ts, after its aftermath line): everyone in it hears the room they ended up
 // in, which waited out the fight.
 dungeonEvents.on('fight_over', ({ cid, players }) => {
+  // The breather after it (dungeon/pacing.ts) — once per dungeon the fight touched.
+  void (async () => {
+    const now = await getWorldTimeSecs(cid);
+    for (const dungeon of new Set(players.flatMap(name => dungeonOf(cid, name) ?? []))) { noteFightOver(dungeon, now); await saveDungeon(cid, dungeon); }
+  })().catch(err => logError('dungeon/runtime:fight_over:pacing', err));
   for (const name of players) {
     const dungeon = dungeonOf(cid, name);
     const pos = dungeon?.positions?.[name];

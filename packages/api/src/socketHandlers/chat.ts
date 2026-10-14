@@ -4,7 +4,7 @@ import { listCharacters, getConfig, getCharacter } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { resolveImprovisedAction, generateCombatFlavour } from '../session-processor/imagePrompts.ts';
 import { resolveParley } from '../combat/parley.ts';
-import { handleAdminCommand } from '../effects.ts';
+import { handleAdminCommand, newClockTurn } from '../effects.ts';
 import { logError } from '../logger.ts';
 import { fightOf, dungeonOf, positionsOf, STAT_FULL } from '../state.ts';
 import { findSpell } from '../routes/spells.ts';
@@ -33,6 +33,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
   socket.on('chat:message', ({ text }) => {
     // Always the socket's own character — the payload's senderName isn't trusted.
     const senderName = player;
+    newClockTurn(campaignId);
     if (text.startsWith('/admin ')) {
       // Spawns items and speaks as the DM — a development tool, never available in a real game.
       if (process.env.NODE_ENV === 'development') void handleAdminCommand(campaignId, charId, senderName, text.slice(7).trim());

@@ -15,7 +15,7 @@ import { household, HOSTILITY_MAX } from './hostility.ts';
 import { broadcastDungeon, resolveRoom, roomAt } from './index.ts';
 import { findFreeCell, occupiedCells, pendingSpawnEntity, trapEffectFor } from './placer.ts';
 import { addRoomDetail } from './narrateEvents.ts';
-import { conditionMet, recordFact } from './facts.ts';
+import { conditionMet, recordFact, sameItem } from './facts.ts';
 import { dungeonEvents } from './events.ts';
 import { resolveCreatures } from './creatureResolve.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
@@ -97,6 +97,31 @@ export function threadOf(d: Dungeon, named: string): DungeonThread | undefined {
   return d.threads?.find(t => t.id === named) ?? d.threads?.find(t => t.id === head) ?? d.threads?.find(t => n.includes(t.name.toLowerCase()));
 }
 
+/**
+ * Why a beat can't be posted, if it can't: one of its ways is already at the party's feet — something lying in plain
+ * sight to take, or a room to walk into, where they stand, or an item they already carry — or asks for an item that exists nowhere. Castle
+ * Black test 2's "The Guttering Flame" was a candle only a DETAIL had made: it couldn't be searched for, and picking it
+ * up met the beat on the very next turn.
+ */
+export function beatProblem(d: Dungeon, c: FactCondition, partyRooms: ReadonlySet<string>, carried: readonly string[]): string | undefined {
+  if ('all' in c || 'any' in c) {
+    for (const x of 'all' in c ? c.all : c.any) { const why = beatProblem(d, x, partyRooms, carried); if (why) return why; }
+    return undefined;
+  }
+  const loot = d.entities.filter(e => e.type === 'loot');
+  if ((c.fact === 'item_held' || c.fact === 'item_gone') && c.item) {
+    const held = carried.some(i => sameItem(c.item!, i));
+    const lying = loot.filter(l => l.contents?.some(i => sameItem(c.item!, i)));
+    if (!held && !lying.length) return `no "${c.item}" is anywhere — place it with LOOT first`;
+    if (c.fact === 'item_held' && (held || lying.some(l => partyRooms.has(roomAt(d, l.x, l.y)?.id ?? '')))) return `"${c.item}" is already at hand`;
+  }
+  if (c.fact === 'room_entered' && c.roomId && partyRooms.has(c.roomId)) return 'the party is already there';
+  // Finding something hidden here is still a search; taking what's in plain sight is not a quest.
+  const near = c.fact === 'loot_taken' && d.entities.find(e => e.id === c.lootId);
+  if (near && near.discovered && partyRooms.has(roomAt(d, near.x, near.y)?.id ?? '')) return `${near.name} is already at hand`;
+  return undefined;
+}
+
 async function beat(cid: string, d: Dungeon, c: Cmd<'BEAT'>): Promise<string | null> {
   const thread = threadOf(d, c.threadId);
   if (thread?.status !== 'open') return null;
@@ -104,8 +129,13 @@ async function beat(cid: string, d: Dungeon, c: Cmd<'BEAT'>): Promise<string | n
   if (!thread || unknown.length) { if (unknown.length) logDebug(`[toolkit] BEAT "${c.name}" names unknown ids ${unknown.join(', ')} — dropped`); return null; }
   // A beat already met would resolve the moment it's written — that's a milestone to mark, not a quest to post.
   if (conditionMet(c.condition, d.facts ?? [])) return null;
+  const party = await listCharacters(cid);
+  const partyRooms = new Set(party.flatMap(ch => { const at = d.positions?.[ch.name]; const room = at && roomAt(d, at.gx, at.gy); return room ? [room.id] : []; }));
+  const problem = beatProblem(d, c.condition, partyRooms, party.flatMap(ch => (ch.inventory ?? []).map(i => i.name)));
+  if (problem) { logDebug(`[toolkit] BEAT "${c.name}" refused — ${problem}`); return null; }
   const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
-  if (c.replaces) for (const q of quests) if (q.id === c.replaces && q.threadId === thread.id) q.status = 'resolved';
+  // A beat that "replaces" one takes its place below — the old aim moves into its notes. It never shows as done:
+  // marking it resolved read as the quest finishing for no reason (Castle Black test 2, "The Tithe").
   // One open quest per thread: the one already open (the engine's notes — facts.ts noteInQuestLog — or a beat
   // nothing replaced) becomes this beat, its notes kept, its old aim moved into them.
   const open = quests.find(q => q.threadId === thread.id && q.sourceDungeonId === d.id && q.status === 'open');

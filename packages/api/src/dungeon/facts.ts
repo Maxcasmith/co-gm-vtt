@@ -48,6 +48,7 @@ export function neverMet(c: FactCondition, facts: readonly DungeonFact[]): boole
 // Recorded once: walking around inside a room, or seeing the same thing twice, isn't news.
 function alreadyKnown(facts: readonly DungeonFact[], fact: DungeonFact): boolean {
   if (fact.kind === 'room_entered') return facts.some(f => f.kind === 'room_entered' && f.roomId === fact.roomId && f.by === fact.by);
+  if (fact.kind === 'room_searched') return facts.some(f => f.kind === 'room_searched' && f.roomId === fact.roomId);
   if (fact.kind === 'entity_discovered') return facts.some(f => f.kind === 'entity_discovered' && f.entityId === fact.entityId);
   return false;
 }
@@ -135,9 +136,8 @@ function leadsFound(dungeon: Dungeon, at: number): { thread: DungeonThread; text
 
 /**
  * The party's notes as they go (Max, 2026-10-10): a lead found or a milestone met is written into its strand's open
- * quest-log entry. A strand with none open gets one — the thread's name, the note, and the strand's remaining
- * engine-met milestones as what completes it — and a hidden strand surfaces that way: heard of through a lead before
- * its milestone is reached, or, with no lead found first, at its milestone (Castle Black: the mace taken, and nothing
+ * quest-log entry. A strand with none open gets one — the thread's name and the note — and a hidden strand surfaces
+ * that way: heard of through a lead before its milestone is reached, or, with no lead found first, at its milestone (Castle Black: the mace taken, and nothing
  * in the quest log). Mutates `quests` and the threads; says what changed.
  */
 export function noteInQuestLog(dungeon: Dungeon, quests: Quest[], notes: { thread: DungeonThread; text: string }[]): { changed: boolean; added: { id: string; name: string }[] } {
@@ -146,12 +146,11 @@ export function noteInQuestLog(dungeon: Dungeon, quests: Quest[], notes: { threa
   for (const { thread, text } of notes) {
     const open = quests.find(q => q.threadId === thread.id && q.sourceDungeonId === dungeon.id && q.status === 'open');
     if (open) { if (!open.log.some(e => e.text === text)) open.log.push({ date, text }); continue; }
-    const next = thread.milestones.flatMap(m => m.hitAt === undefined && !m.lost && m.condition ? [m.condition] : []);
+    // No condition of its own: it stays open, gathering notes, until a Director beat takes its place or the thread
+    // ends. Closing on the thread's next milestone ended it at the first one and opened a second by the same name
+    // with the next note (Castle Black test 2: two "The Tithe"s, and nothing open for the rescue after she was found).
     const id = quests.some(q => q.id === thread.id) ? `${thread.id}-${quests.length + 1}` : thread.id;
-    quests.push({
-      id, name: thread.name, description: `- ${text}`, status: 'open', log: [], addedAt: date, sourceDungeonId: dungeon.id, threadId: thread.id,
-      ...(next.length ? { condition: next.length === 1 ? next[0]! : { any: next } } : {}),
-    });
+    quests.push({ id, name: thread.name, description: `- ${text}`, status: 'open', log: [], addedAt: date, sourceDungeonId: dungeon.id, threadId: thread.id });
     thread.revealed = true;
     added.push({ id, name: thread.name });
   }

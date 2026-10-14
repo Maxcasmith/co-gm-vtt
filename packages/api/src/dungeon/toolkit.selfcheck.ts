@@ -6,7 +6,7 @@ import assert from 'node:assert';
 import type { Dungeon } from 'shared';
 import { deleteCampaign, loadPartyAllies, readQuests, writeCharacter } from '../storage.ts';
 import { stubAdapter } from '../providers/stub.ts';
-import { leaveDungeon, runDirectorCommands } from './toolkit.ts';
+import { beatProblem, leaveDungeon, runDirectorCommands } from './toolkit.ts';
 import { joinParty } from '../recruit.ts';
 import { dungeonEvents } from './events.ts';
 
@@ -58,6 +58,19 @@ async function main() {
   assert(dungeon.threads![0]!.milestones[0]!.hitAt !== undefined);
   assert((await loadPartyAllies(SLUG)).some(a => a.id === 'girl'), 'still an ally until a PARTY_LEAVE');
   assert.strictEqual((await readQuests(SLUG, ['resolved']))[0]?.id, 'get-her-out');
+
+  // A beat that replaces another takes its place — the old one is never shown as done (Castle Black test 2, "The Tithe").
+  await runDirectorCommands(SLUG, dungeon, [{ cmd: 'BEAT', threadId: 'count', name: 'The Hall', description: '- Look in the hall.', condition: { fact: 'room_entered', roomId: 'hall' } }], stubAdapter);
+  await runDirectorCommands(SLUG, dungeon, [{ cmd: 'BEAT', threadId: 'count', name: 'The Gate', description: '- Open the gate.', condition: { fact: 'door_state', doorId: 'gate', state: 'open' }, replaces: 'the-hall' }], stubAdapter);
+  const count = (await readQuests(SLUG, ['open', 'resolved'])).filter(q => q.threadId === 'count');
+  assert.deepStrictEqual(count.map(q => [q.name, q.status]), [['The Gate', 'open']], 'replaced in place, nothing resolved');
+
+  // A beat met at the party's feet, or naming an item that exists nowhere, is refused (beatProblem).
+  const here = new Set(['cell']);
+  assert(/already there/.test(beatProblem(dungeon, { fact: 'room_entered', roomId: 'cell' }, here, []) ?? ''));
+  assert(/anywhere/.test(beatProblem(dungeon, { any: [{ fact: 'item_held', item: 'soul-candle' }, { fact: 'room_entered', roomId: 'hall' }] }, here, []) ?? ''), 'a candle only a DETAIL made');
+  assert(/at hand/.test(beatProblem(dungeon, { fact: 'item_held', item: 'candle' }, here, ['Soul Candle']) ?? ''), 'already carried');
+  assert.strictEqual(beatProblem(dungeon, { fact: 'room_entered', roomId: 'hall' }, here, []), undefined, 'a room elsewhere is a real aim');
 
   await runDirectorCommands(SLUG, dungeon, [{ cmd: 'THREAD_RESOLVE', threadId: 'rescue', outcome: 'She walked out alive.', evidence: 'npc_left' }], stubAdapter);
   assert(!over, 'one thread still open');

@@ -20,7 +20,7 @@ import { registerPassiveClassHooks, registerPassiveFightingStyleHooks } from '..
 import type { SpeedModifierHook } from '../stateEngine/hooks/SpeedModifierHook.ts';
 import type { ActionUnlockHook } from '../stateEngine/hooks/ActionUnlockHook.ts';
 import { findSpell } from '../../routes/spells.ts';
-import { applyEffects } from '../../effects.ts';
+import { applyEffects, advanceClock } from '../../effects.ts';
 import { endSession } from '../../session.ts';
 import { findOpenAdjacent } from '../ai/executor.ts';
 import { runEnemyAI, runPlayerTactics } from './ai.ts';
@@ -217,6 +217,8 @@ export async function endCombat(cid: string, encounter: Encounter): Promise<void
   const scope = fightScope(encounter);
   // Awaited before teardown so afterCombat hooks still see a live encounter.
   const engine = getStateEngine(cid);
+  // The round the fight ended in never reached its end-of-round tick, so count it here.
+  if (encounter.currentRound) await advanceClock(cid, 6);
   await engine.trigger('afterCombat', { round: encounter.currentRound?.number ?? 0 }, scope);
 
   void evaluateNemesisAfterCombat(cid, encounter);
@@ -384,6 +386,8 @@ export function advanceTurn(cid: string, encounter: Encounter) {
       console.log(`[turn] advanceTurn: ${before} → ${after} (order=[${encounter.turnOrder.map(p => p.name).join(',')}])`);
 
       if (roundStarted) {
+        // Every round is 6 in-world seconds, counted as it ends.
+        await advanceClock(cid, 6);
         const scope = fightScope(encounter);
         await engine.trigger('afterRound', { round }, scope);
         await engine.trigger('beforeRound', { round: encounter.currentRound?.number ?? round + 1 }, scope);

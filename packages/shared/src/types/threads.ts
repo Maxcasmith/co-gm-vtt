@@ -9,6 +9,8 @@ export type CreatureStanceFact = "hostile" | "party" | "surrendered" | "fled";
 /** Something that happened in a dungeon. Only ever appended (Dungeon.facts), so conditions are order-free. */
 export type DungeonFact =
   | { kind: "room_entered"; roomId: string; by: string }
+  /** Someone rolled Perception/Investigation standing in the room — what a room-borne lead waits on. */
+  | { kind: "room_searched"; roomId: string; by: string }
   | { kind: "entity_discovered"; entityId: string }
   | { kind: "loot_taken"; lootId: string; by: string }
   /** A player now carries this item — whether two-pass took it or the DM tagged the pickup. */

@@ -472,112 +472,97 @@ export interface BackgroundFeat {
 
 export const CLASS_BLURBS: Record<string, string> = {
   Artificer:
-    "Think mad scientist crossed with a spellcaster — Artificers turn ordinary junk into magic gadgets, then cast spells on top of that.",
+    "You're the inventor, the mad scientist, the tinkerer. Nobody can keep you away from your toys — and nobody should, because your toys are awesome. Build to your heart's content, then flatten your enemies with it.",
   Barbarian:
-    "Barbarians solve most problems by getting angry and hitting them very hard, and honestly, it works.",
-  Bard: "Bards talk, sing, and charm their way through problems just as often as they solve them with a spell — a proper jack-of-all-trades.",
+    "You're the one on the front line who strikes terror into your enemies — the one-person army people tell tales about on cold nights. In a straight fight you're second to none. Your fury makes empires cower, kings fall, and shopkeepers suddenly discover wildly generous discounts.",
+  Bard: "Bards aren't just singers. You're a debater, a poet, a dancer, a rousing speaker — and a little bit good at everything else too. You may never be the master of any one skill, but where everyone else falls flat, you won't.",
   Cleric:
-    "Clerics channel a god's power to heal, protect, or smite, depending on how their deity is feeling that day.",
+    "You're the faithful hand of a higher power. When the party is bloodied and the darkness closes in, you're the one still standing in the light — mending wounds, shielding friends, and reminding the wicked exactly whose attention they've earned.",
   Druid:
-    "Druids pull magic straight from nature, and if things get hairy, they can just turn into a bear and sort it out that way.",
+    "You're the voice of the wild. Storms, roots, beasts and blossoms all answer when you call. Cities and kingdoms come and go; you speak for the things that were here first and will be here long after.",
   Fighter:
-    "Fighters don't overthink it — pick a weapon, get good with it, and hit things until the problem goes away.",
-  Monk: "Monks fight bare-handed using speed and discipline instead of steel, and somehow still hit like a truck.",
+    "You're the master of arms. Sword, axe, bow or shield — hand you anything and you'll make it look easy. No tricks, no gimmicks, just raw skill honed through a thousand battles, and the stubborn refusal to go down first.",
+  Monk: "You're living proof that the body is the finest weapon there is. Through discipline and focus you move faster, strike harder and endure more than anyone has a right to. Who needs a sword when you've got two perfectly good fists?",
   Paladin:
-    "Paladins are knights with a holy oath backing them up — heavy armor, a big weapon, and a bit of divine magic on the side.",
+    "You're a knight bound by a sacred oath, and that oath burns inside you. Clad in steel and carrying divine fire, you stand between the innocent and the darkness — and the darkness learns to fear you.",
   Ranger:
-    "Rangers are at home in the wild, mixing archery or dual-wielding with just enough nature magic to keep the woods on their side.",
+    "You're the hunter at the edge of the map. The wilds are your home, every track tells you a story, and whatever's out there in the trees, you've probably already found it — and it probably didn't see you coming.",
   Rogue:
-    "Rogues get things done quietly — one good hit from the shadows beats ten in a straight fight.",
+    "You're the professional. Whatever your trade — thief, spy, scout, smooth talker — you're the best in the business, and the better you get, the harder it is for you to fail at it. Eventually, you just don't. And when a fight does break out? You make sure it's over before the other side knows it started.",
   Sorcerer:
-    "Sorcerers are born with magic already in them, no books required, which makes them a little unpredictable but a lot of fun.",
+    "Magic isn't something you learned — it's something you are. It runs in your blood, raw and restless, and you've learned to shape it on instinct. Nobody taught you this, and nobody can quite predict what you'll do with it.",
   Warlock:
-    "Warlocks made a deal with something powerful and otherworldly, and now they get to borrow its magic — no strings attached, probably.",
+    "You made a deal with something vast and otherworldly, and now its power is yours to wield. The fine print? Let's not worry about the fine print. Mysterious, dangerous and just a little bit sinister — you wear it well.",
   Wizard:
-    "Wizards earn their magic the hard way, through books and study, and end up knowing a spell for pretty much anything.",
+    "You're the scholar of the arcane. Where others were born lucky or made bargains, you earned your power through study, sweat and late nights over dusty tomes. The result? You've got a spell for almost everything — and you know it.",
 };
 
 // Plain-English perk summaries for beginners — no rules jargon (no "long rest", "spell slot", etc).
 // Keep separate from CLASS_FEATURES below, which stays rules-accurate for the character sheet.
 export const CLASS_PLAIN_PERKS: Record<string, string[]> = {
   Artificer: [
-    "You can turn everyday objects into magic gadgets and tools.",
-    "You cast spells through cleverness and know-how, not raw magical talent.",
-    "You know the Mending cantrip and can conjure a handy mundane item out of thin air.",
-    "You're great at souping up gear and inventing useful items on the fly.",
+    "You're the best there is at crafting magical items, weapons and armor.",
+    "You've got a real spark for magic, even if you're not the most gifted spellcaster around.",
+    "You're incredibly versatile — you can build a great damage dealer, tank, healer or support. Maybe not all at once, though: pick one and do it brilliantly.",
   ],
   Barbarian: [
-    "You can fly into a rage that makes your attacks hit harder and makes you tougher to hurt.",
-    "You fight just fine without armor — raw grit does the job instead.",
-    "You train hard with two chosen weapon types, unlocking extra combat tricks with them.",
-    "You're one of the toughest, hardest-hitting fighters around in melee.",
+    "You thrive in the thick of the fight, soaking up punishment and staying on your feet. Big hits come in, small hits are what's left.",
+    "You have more natural health than any other class.",
   ],
   Bard: [
-    "You use music and performance to inspire allies, helping them succeed at things.",
-    "You cast a wide variety of spells for support, trickery, and damage.",
-    "You're great at talking, entertaining, and thinking on your feet.",
-    "You're a flexible jack-of-all-trades — rarely useless in any situation.",
+    "You're equal parts infuriating to your foes and inspiring to your allies — lifting friends up and dragging enemies down as you see fit.",
+    "You cast spells with the best of them, though your magic leans toward controlling the battlefield and supporting the party.",
+    "You're naturally good at just about every skill there is.",
   ],
   Cleric: [
-    "You channel the power of a god to heal allies and smite enemies.",
-    "You're one of the best healers in the game, full stop.",
-    "You choose to lean toward front-line fighting or scholarly divine magic — your call.",
-    "You can prepare a huge range of divine spells to fit whatever the day throws at you.",
+    "You're the heart of the party — few can match you at keeping everyone alive and fighting.",
+    "Your divine magic is broad and powerful, from protective blessings to holy wrath.",
+    "You can hold your own on the front line or stay back as a pillar of support — your faith, your call.",
   ],
   Druid: [
-    "You draw on nature magic to heal, control the battlefield, and support allies.",
-    "You can transform into animals to fight, scout, or just get around faster.",
-    "You feel right at home in forests and wild places, and you know the secret language of druids.",
-    "You choose to lean toward extra spellcasting tricks or frontline durability — your call.",
+    "Nature itself is your weapon — you can heal, shape the battlefield and unleash the elements.",
+    "You're one of the most adaptable characters in the game, able to fight, scout or support depending on what the moment needs.",
+    "You're at home in the wild places of the world, and the wild is at home with you.",
   ],
   Fighter: [
-    "You're the most straightforward, reliable warrior — excels with any weapon or armor.",
-    "You pick a personal combat style, like archery or dual-wielding, for a steady bonus.",
-    "You can patch yourself up mid-fight with a burst of quick healing.",
-    "You get more attacks per turn than almost any other class.",
-    "Easy to learn, hard to kill.",
+    "You're the most reliable warrior there is — any weapon, any armor, no problem.",
+    "You hit more often and keep fighting longer than almost anyone else.",
+    "Easy to learn, hard to kill, and always useful.",
   ],
   Monk: [
-    "You fight unarmed or with simple weapons using speed, precision, and inner energy.",
-    "You're extremely mobile — great at closing distance and dodging danger.",
-    "You can throw out extra unarmed strikes, landing a lot of hits over multiple attacks.",
-    "No spells, no gear — just raw skill and discipline.",
+    "You're blindingly fast and incredibly mobile — nowhere on the battlefield is out of reach.",
+    "You land a flurry of blows every turn, wearing enemies down with speed and precision.",
+    "No spells and no heavy gear — just raw skill, discipline and focus.",
   ],
   Paladin: [
-    "You're a holy knight, mixing sword-and-armor combat with divine magic.",
-    "You can heal, protect allies, and smite evil with holy power.",
-    "You swear an oath that shapes your abilities and grants unique bonuses.",
-    "You can sense evil and fey creatures nearby before they get the drop on you.",
+    "You blend heavy-armored combat with divine magic, making you a fearsome front-line warrior.",
+    "You can protect and heal your allies just as well as you can punish your enemies.",
+    "Your oath shapes who you are, giving you a clear purpose and powers to match.",
   ],
   Ranger: [
-    "You're a skilled hunter, combining archery or dual-wielding with nature magic.",
-    "You're excellent at tracking, surviving in the wild, and fighting from range.",
-    "A blend of fighter and spellcaster, right at home outdoors.",
-    "You train with weapons to unlock extra combat tricks, just like a Fighter.",
+    "You're a skilled hunter, deadly at range or up close.",
+    "You blend weapon skill with a touch of nature magic, giving you tricks other warriors don't have.",
+    "Out in the wild, tracking, exploring and surviving, you're in your element.",
   ],
   Rogue: [
-    "You rely on stealth, cunning, and precision instead of brute strength.",
-    "You deal huge burst damage by striking targets that never saw you coming.",
-    "You're excellent at sneaking, lockpicking, and avoiding danger altogether.",
-    "You react fast — dodging out of danger and thinking on your feet better than most.",
+    "You're the master of skills — pick the things you want to be great at and you'll become better at them than anyone else in the party.",
+    "The more you level, the less you fail. In time, your best skills become near-impossible to get wrong.",
+    "You win with cunning and precision rather than brute strength, and when you catch an enemy off guard, you hit devastatingly hard.",
   ],
   Sorcerer: [
-    "You're born with magic in your blood rather than learning it from books.",
-    "You can bend and combine spells in unique ways other classes simply can't.",
-    "A flexible, powerful spellcaster with a wild, unpredictable streak.",
-    "You spend a limited pool of personal magic points to twist spells for extra effect.",
+    "You're a natural-born spellcaster with raw, explosive power.",
+    "You bend and shape your magic in ways no other class can.",
+    "You know fewer spells than some, but you get more out of every one.",
   ],
   Warlock: [
-    "You gain magic power through a bargain with a mysterious, otherworldly being.",
-    "You have fewer spells than a Wizard, but they recharge quickly and hit hard.",
-    "You learn invocations — small permanent magical perks — from your patron.",
-    "You get very good at one flashy signature spell, and you'll cast it again and again.",
+    "Your power comes from a mysterious otherworldly patron, and it shapes everything you can do.",
+    "Your magic is focused and hard-hitting — fewer spells, but you'll be casting them often.",
+    "You're highly customisable, letting you build a character that's dark, dangerous and uniquely yours.",
   ],
   Wizard: [
-    "You master magic through rigorous study and a carefully kept spellbook.",
-    "You can learn more spells over time than any other class.",
-    "Incredibly versatile — you've got a spell for almost every situation.",
-    "You can recover some spent magic after a short breather, no full rest needed.",
+    "You know more spells than anyone, with an answer for almost every problem.",
+    "You're the most versatile spellcaster in the game, able to adapt your magic to whatever the day brings.",
+    "Fragile up close, but devastating when given room to work.",
   ],
 };
 

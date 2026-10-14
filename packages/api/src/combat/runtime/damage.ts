@@ -20,6 +20,8 @@ import { endTethersOnAllyDamage } from './tether.ts';
 import { markPlayerDead, runDeathSave, combatantName } from './deathSaves.ts';
 import { advanceTurn, emitTurn, endCombat, endCombatDefeated, syncFight } from './lifecycle.ts';
 import { postChat, whereIs } from '../../partyGroups.ts';
+import { noteDown, noteHit } from '../../dungeon/pacing.ts';
+import { getWorldTimeSecs } from './environment.ts';
 
 /**
  * Blade Ward's "-1d4 from the attacker's roll" — sums every rollModifierVsAttacker hook the
@@ -128,6 +130,14 @@ export async function applyDamageToPlayer(
   if (damage > 0) bumpScore(cid, charId, 'damageReceived', damage);
   if (damage > 0) checkDamageEndings(cid, charId, opts?.sourceId);
   if (damage > 0 && opts?.sourceId) void endHostilityCharms(cid, opts.sourceId);
+  // How hard the party is being pushed — the Director's pacing (dungeon/pacing.ts) reads it after the fight.
+  const fight = damage > 0 ? fightOf(cid, charId) : undefined;
+  const paced = fight && fightDungeon(cid, fight);
+  if (paced) {
+    const now = await getWorldTimeSecs(cid);
+    noteHit(paced, now, damage, participant.maxHp);
+    if (death) noteDown(paced, now);
+  }
 
   if (wasDown) {
     // Damage while already at 0 HP burns two death saves (5e: a hit on a downed creature).

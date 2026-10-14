@@ -10,7 +10,7 @@ import { rollCheck, rollSave } from '../combat/runtime/rolls.ts';
 import { checkDungeonHiddenReveal } from '../dungeon/runtime.ts';
 import { templateSearchResult } from '../dungeon/narrateEvents.ts';
 import { dispatchDMResponse } from '../session.ts';
-import { resolveSpellCast } from '../effects.ts';
+import { resolveSpellCast, claimTurnTime } from '../effects.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 
@@ -41,6 +41,9 @@ export function registerRollHandlers(ctx: JoinContext): void {
       const settled = await resolveRecruitRoll(campaignId, char.name, skill, total,
         getFeatureProviderOr(config, 'tagEffectProcessing', getFeatureProvider(config, 'dmChatResponse')), dungeonOf(campaignId, char.name));
       if (settled) await postChat(campaignId, { text: settled, senderName: 'System', timestamp: Date.now() }, [char.name]);
+      // A check out of a fight takes in-world time: a full search of a room ten minutes, a careful look five, anything
+      // else a minute. In a fight the rounds count it.
+      if (skill && !fightOf(campaignId, char.name)) await claimTurnTime(campaignId, /^investigation$/i.test(skill) ? 600 : /^perception$/i.test(skill) ? 300 : 60, 'measured');
       if (skill && /^(perception|investigation)$/i.test(skill)) {
         const finds = await checkDungeonHiddenReveal(campaignId, char.name, total);
         // A dungeon hideDC actually resolved (a hit, or a clean miss against something hidden

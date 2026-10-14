@@ -9,11 +9,13 @@ import type { ChatMessage, StoryProviderAdapter } from '../providers/index.ts';
 import { loadPartyAllies, readQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
 import { roomAt } from '../dungeon/index.ts';
 import { runDirectorCommands } from '../dungeon/toolkit.ts';
+import { gate, locks, pacingContext, pacingLine, type GateContext } from '../dungeon/pacing.ts';
 import { onPartySide } from '../dungeon/narrateEvents.ts';
 import { holdingTalker, hostilityOf, HOSTILITY_MAX } from '../dungeon/hostility.ts';
 import { feelingsOf } from './npcMemory.ts';
 import { toSlug } from '../combat/dice.ts';
 import { withUsageTags } from '../usage.ts';
+import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { logDebug, logError } from '../logger.ts';
 
 // What a ref'd thing is, by its prefix — the schema offers each command only the kinds it acts on.
@@ -33,6 +35,7 @@ export interface DirectorScene {
 export const describeFact = (f: RecordedFact, name: (id: string) => string): string => {
   switch (f.kind) {
     case 'room_entered': return `${f.by} entered ${name(f.roomId)}`;
+    case 'room_searched': return `${f.by} searched ${name(f.roomId)}`;
     case 'entity_discovered': return `${name(f.entityId)} was discovered`;
     case 'loot_taken': return `${f.by} took everything from ${name(f.lootId)}`;
     case 'item_held': return `${f.by} now carries ${f.item}`;
@@ -171,12 +174,14 @@ const SHAPES: Record<DirectorCommand['cmd'], string> = {
   DAMAGE: '{"cmd": "DAMAGE", "who": "<player name>", "amount": 6, "type": "fire"}',
 };
 
-/** The Director's rules for one state: the shared story rules, that state's own, and only its commands. */
-export function directorRules(state: DirectorState): string {
+/** The Director's rules for one state: the shared story rules, that state's own, and only its commands — none the
+ * pacing (dungeon/pacing.ts) has locked right now, and a line saying why. */
+export function directorRules(state: DirectorState, pacing?: { dungeon: Dungeon; ctx: GateContext }): string {
+  const locked = pacing ? locks(pacing.dungeon, pacing.ctx) : new Map();
   const people = state === 'conversation'
     ? `6. This is a conversation — your tools are about people. Joining the party is never yours: the game decides it from the player's ask, by its rules. PARTY_LEAVE when an ally parts ways (home reached, dismissed, betrayed — or one cowed into joining who sees a chance). LEAVE takes someone off the map who goes on their own (runs for the exit, flees).`
     : `6. People: LEAVE takes someone off the map when they go on their own — run for the exit, flee the dungeon. PARTY_LEAVE when an ally travelling with the party parts ways — told to wait, hide or go no further, too: inside the dungeon they stay on the map where they parted, out of the party's fights, and come along again when asked. Nobody joins the party outside a conversation.
-7. The world: reactions fit the threads' premises. SPAWN only when the story calls for it (the master answering an insult, guards drawn by noise); a held creature comes by its ref, a new one is a concept with one of the roles. MOVE only out of everyone's sight. Never repeat a reaction already made (read the facts and chat).`;
+7. The world: reactions fit the threads' premises. SPAWN only when the story calls for it (the master answering an insult, guards drawn by noise); a held creature comes by its ref, a new one is a concept with one of the roles — never a new one by the name of someone already here (bring them by MOVE). MOVE only out of everyone's sight. Never repeat a reaction already made (read the facts and chat).\n8. Things: something a beat asks the party to take, read or use is placed first with LOOT, then named by the beat — never only in a DETAIL.${pacing ? `\n${pacingLine(pacing.dungeon, pacing.ctx)}` : ''}`;
   return `You are the Director of a tabletop dungeon. You never narrate and never speak to the players. You decide how the dungeon reacts to what just happened, and you keep the party's quest log telling the dungeon's story.
 
 The story is a set of THREADS — what is at stake here, never an order to do things in. The party may do anything, in any order, or leave. Each thread has milestones; the engine marks the ones with a condition itself. Your job:
@@ -191,7 +196,7 @@ ${people}
 Answer with one JSON object and nothing else — no prose, no markdown:
 {"commands": [ zero or more commands ]}
 Commands (refs in [brackets] from the scene) — these and no others:
-${[...TOOLKITS[state]].map(c => SHAPES[c]).join('\n')}
+${[...TOOLKITS[state]].filter(c => !locked.has(c)).map(c => SHAPES[c]).join('\n')}
 A condition is one fact, or {"any": [facts]} / {"all": [facts]}. Facts:
 {"fact": "room_entered", "roomId": "<r>"} · {"fact": "entity_discovered", "entityId": "<ref>"} · {"fact": "loot_taken", "lootId": "<l>"} · {"fact": "item_held", "item": "item name"} · {"fact": "item_gone", "item": "item name"} · {"fact": "creature_dead", "entityId": "<c or h>"} · {"fact": "creature_stance", "entityId": "<c>", "stance": "..."} · {"fact": "npc_joined", "entityId": "<c>"} · {"fact": "npc_left", "entityId": "<c or a>"} · {"fact": "door_state", "doorId": "<d>", "state": "open"} · {"fact": "trap_sprung", "trapId": "<t>"} · {"fact": "party_exit"} · {"fact": "milestone", "threadId": "...", "milestoneId": "..."}`;
 }
@@ -243,10 +248,14 @@ export async function directDungeon(cid: string, dungeon: Dungeon, players: stri
     // condition spelled out and required — the prompt spells the shape out instead, and the reply is cut to its JSON.
     const messages: ChatMessage[] = [{ role: 'user', content: scene.text }];
     try {
-      const raw = await withUsageTags({ campaign: cid, kind: `director-${state}` }, () => provider.chat(directorRules(state), messages));
+      const pacing = { dungeon, ctx: await pacingContext(cid, dungeon, !newFacts.length) };
+      const raw = await withUsageTags({ campaign: cid, kind: `director-${state}` }, () => provider.chat(directorRules(state, pacing), messages));
       // One who talks first turns only by the talk's hostility meter (dungeon/hostility.ts) — never by the Director.
       const talks = talkingWith ? holdingTalker(dungeon, talkingWith) : undefined;
-      const commands = parseDirectorAnswer(raw, scene, state).filter(c => !(talks && c.cmd === 'STANCE' && c.entityId === talks.id && c.stance === 'hostile'));
+      const answered = parseDirectorAnswer(raw, scene, state).filter(c => !(talks && c.cmd === 'STANCE' && c.entityId === talks.id && c.stance === 'hostile'));
+      // The pacing has the last word on what the dungeon may do now — the prompt only tells it.
+      const { kept: commands, refused } = gate(dungeon, answered, { ...pacing.ctx, now: await getWorldTimeSecs(cid) });
+      for (const r of refused) logDebug(`[pacing] ${dungeon.name}: refused ${r.cmd.cmd} — ${r.why}`);
       logDebug(`[director] ${dungeon.name} (${state}): ${newFacts.length} new fact(s) → ${commands.length ? JSON.stringify(commands) : 'no change'}`);
       const lines = commands.length ? await runDirectorCommands(cid, dungeon, commands, provider) : [];
       // What its own commands recorded (a DETAIL, a LEAVE) is already known to it — never a reason to wake again.

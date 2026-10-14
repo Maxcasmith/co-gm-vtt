@@ -47,7 +47,7 @@ async function main() {
   assert.deepStrictEqual(live[1]!.milestones[0]!.condition, { any: [{ fact: 'creature_dead', entityId: 's1' }, { fact: 'creature_dead', entityId: 's2' }] });
   assert.deepStrictEqual(live[1]!.milestones[1]!.condition, { fact: 'item_gone', item: 'onyx pendant' });
   assert(live.every(t => t.status === 'open'));
-  assert.deepStrictEqual(live[1]!.leads, [{ id: 'cold-bed', note: 'His bed is unslept.', condition: { fact: 'room_entered', roomId: 'r-cell' } }]);
+  assert.deepStrictEqual(live[1]!.leads, [{ id: 'cold-bed', note: 'His bed is unslept.', condition: { fact: 'room_searched', roomId: 'r-cell' } }], 'a room-borne lead waits on a search, not a step inside');
 
   // The no-model path ("cave"): the opening still lands, completing when the party leaves.
   const generic = await fetchManifest('cave', 'dungeon-crawl', {} as StoryProviderAdapter, '', [6, 10], 4, 1, undefined, opening);

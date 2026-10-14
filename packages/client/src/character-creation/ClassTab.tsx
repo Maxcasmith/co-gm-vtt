@@ -7,6 +7,10 @@ import TileDetailPanel from './TileDetailPanel.tsx';
 import { pruneSkills } from './SkillPicker.tsx';
 import { pruneSpells } from './SpellsTab.tsx';
 
+// Panel art per class: Classes/Panel_<Class>.png — classes without a file fall back to the text panel.
+const PANELS = import.meta.glob('../assets/Character_Creation/Classes/Panel_*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const panelFor = (cls: string) => PANELS[`../assets/Character_Creation/Classes/Panel_${cls}.png`];
+
 export default function ClassTab() {
   const c = useCharacter();
   const { classes } = playable(useAppMeta().srdOnly);
@@ -31,6 +35,7 @@ export default function ClassTab() {
       {c.characterClass && (
         <TileDetailPanel
           name={c.characterClass}
+          image={panelFor(c.characterClass)}
           blurb={CLASS_BLURBS[c.characterClass]}
           perks={CLASS_PLAIN_PERKS[c.characterClass] ?? []}
         />

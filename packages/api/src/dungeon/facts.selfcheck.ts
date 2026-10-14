@@ -64,7 +64,9 @@ async function engine() {
   assert(dungeon.threads![0]!.milestones[2]!.hitAt !== undefined);
 
   // Leads: a hidden strand is heard of before it is reached. The diary found, the strand surfaces in the quest log with
-  // its note, aimed at the mace; a second lead is one more note; the mace taken completes it, noted too.
+  // its note; a second lead is one more note; the mace taken is noted too — and the entry stays open, one per strand,
+  // until a Director beat takes its place or the thread ends (it closed at the first milestone, then a second entry
+  // by the same name opened with the next note: Castle Black test 2's two "The Tithe"s).
   dungeon.threads!.push({ id: 'priest', name: "The Priest's Legacy", premise: '', stakes: '', revealed: false, status: 'open',
     leads: [
       { id: 'diary', note: 'A diary speaks of silver beneath the altar.', condition: { fact: 'entity_discovered', entityId: 'scrollcase' } },
@@ -75,18 +77,16 @@ async function engine() {
       { id: 'dawn', description: 'The dawn strikes the Count.' },
     ] });
   await recordFact(SLUG, dungeon, { kind: 'entity_discovered', entityId: 'scrollcase' });
-  const priest = () => readQuests(SLUG, ['open', 'resolved']).then(qs => qs.find(q => q.threadId === 'priest'));
-  assert.deepStrictEqual(await priest().then(q => [q?.name, q?.description, q?.status, q?.condition]),
-    ["The Priest's Legacy", '- A diary speaks of silver beneath the altar.', 'open', { fact: 'item_held', item: 'silvered mace' }], 'a lead surfaces the strand, aimed at what is left to reach');
+  const priest = () => readQuests(SLUG, ['open', 'resolved']).then(qs => qs.filter(q => q.threadId === 'priest'));
+  assert.deepStrictEqual(await priest().then(qs => qs.map(q => [q.name, q.description, q.status, q.condition])),
+    [["The Priest's Legacy", '- A diary speaks of silver beneath the altar.', 'open', undefined]], 'a lead surfaces the strand');
   assert(dungeon.threads![1]!.revealed);
   await recordFact(SLUG, dungeon, { kind: 'room_entered', roomId: 'hall', by: 'Ann' });
-  assert.deepStrictEqual(await priest().then(q => q?.log.map(e => e.text)), ['A portrait shows a priest with a silvered mace.'], 'another lead is a note');
+  assert.deepStrictEqual(await priest().then(qs => qs[0]?.log.map(e => e.text)), ['A portrait shows a priest with a silvered mace.'], 'another lead is a note');
   await recordFact(SLUG, dungeon, { kind: 'item_held', item: 'Silvered Mace of the Rising Sun', by: 'Ann' });
-  assert.deepStrictEqual(await priest().then(q => [q?.status, q?.log.length]), ['resolved', 2], 'the find is noted and completes it');
-  // A milestone met on a strand with nothing open: a fresh entry, aimed at nothing the engine can see (judged).
   await recordFact(SLUG, dungeon, { kind: 'milestone', threadId: 'priest', milestoneId: 'dawn', evidence: 'the Count burned' });
-  const dawn = (await readQuests(SLUG, ['open'])).find(q => q.threadId === 'priest');
-  assert.deepStrictEqual([dawn?.description, dawn?.condition], ['- The dawn strikes the Count.', undefined]);
+  assert.deepStrictEqual(await priest().then(qs => qs.map(q => [q.status, q.log.map(e => e.text)])),
+    [['open', ['A portrait shows a priest with a silvered mace.', 'The mace is taken up.', 'The dawn strikes the Count.']]], 'milestones are notes in the one open entry — never a close and a second entry');
 }
 
 pure();

@@ -16,6 +16,7 @@ import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { listCharacters, saveDungeon } from '../storage.ts';
 import { roomAt } from '../dungeon/index.ts';
 import { runDirectorCommands } from '../dungeon/toolkit.ts';
+import { gate, pacingContext } from '../dungeon/pacing.ts';
 import { describeFact } from './director.ts';
 import { withUsageTags } from '../usage.ts';
 import { toSlug } from '../combat/dice.ts';
@@ -283,8 +284,12 @@ export async function adaptDungeon(cid: string, dungeon: Dungeon, cause: string,
     logDebug(`[adaptation] ${dungeon.name} (${cause}): change "${traced.change}"; ripples ${ripples.map(r => r.to).join(', ') || '—'}; commands ${JSON.stringify(commands)}`);
     adapting.add(`${cid}:${dungeon.id}`);
     try {
-      const lines = await runDirectorCommands(cid, dungeon, commands, provider);
-      return { lines, summary: bent.summary ?? '', commands };
+      // The same pacing as the Director's (dungeon/pacing.ts): the story bending may not bring a fight the gate
+      // wouldn't — Castle Black test 2 had it walk the Archivist into the party's room.
+      const { kept, refused } = gate(dungeon, commands, await pacingContext(cid, dungeon));
+      for (const r of refused) logDebug(`[pacing] ${dungeon.name} (adaptation): refused ${r.cmd.cmd} — ${r.why}`);
+      const lines = await runDirectorCommands(cid, dungeon, kept, provider);
+      return { lines, summary: bent.summary ?? '', commands: kept };
     } finally { adapting.delete(`${cid}:${dungeon.id}`); }
   } catch (err) {
     logError('adaptation:adaptDungeon', err);

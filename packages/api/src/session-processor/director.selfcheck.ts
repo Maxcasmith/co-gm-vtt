@@ -8,6 +8,8 @@ import type { Dungeon } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { deleteCampaign, readQuests } from '../storage.ts';
 import { recordFact } from '../dungeon/facts.ts';
+import { noteFightOver } from '../dungeon/pacing.ts';
+import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { buildDirectorScene, directDungeon, directorRules, parseDirectorAnswer } from './director.ts';
 
 const SLUG = '__selfcheck-director__';
@@ -58,6 +60,17 @@ async function main() {
   assert.strictEqual(calls, 1, 'no new facts, no call — its own commands\' facts included');
   await directDungeon(SLUG, dungeon, ['Guy'], [], { chat: async () => { calls++; return '{"commands": []}'; } } as unknown as StoryProviderAdapter, true);
   assert.strictEqual(calls, 2);
+
+  // Just after a fight (dungeon/pacing.ts): the prompt leaves SPAWN out and says why, and a SPAWN it answers anyway
+  // never reaches the toolkit — while a beat in the same answer still lands.
+  noteFightOver(dungeon, await getWorldTimeSecs(SLUG));
+  let rules = '';
+  const spawner = { chat: async (system: string) => { rules = system; return '{"commands":[{"cmd":"SPAWN","roomId":"r1","stance":"hostile","held":"x"},{"cmd":"DETAIL","roomId":"r1","text":"Straw stirs."}]}'; } } as unknown as StoryProviderAdapter;
+  const before = dungeon.entities.length;
+  const told = await directDungeon(SLUG, dungeon, ['Guy'], [], spawner, true);
+  assert(!rules.includes('"SPAWN"') && /SPAWN \(the party is catching its breath/.test(rules), 'the prompt is told, not shown the tool');
+  assert.strictEqual(dungeon.entities.length, before, 'no creature arrives');
+  assert(told.some(l => /Straw stirs/.test(l)), 'the rest of the reaction still lands');
 }
 
 void main()

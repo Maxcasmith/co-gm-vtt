@@ -616,6 +616,39 @@
               ]
             },
             "path": "creatures/fantasy/horror/undead/medium/grave-sentinel"
+          },
+          "undead-servant": {
+            "statBlock": {
+              "id": "undead-servant",
+              "name": "Undead Servant",
+              "cr": 1,
+              "hp": 16,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 10,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 12
+              },
+              "attacks": [
+                {
+                  "name": "Pale Touch",
+                  "bonus": 2,
+                  "damage": "1d2",
+                  "damageType": "Cold"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A grey-faced humanoid undead in faded, tattered formal clothes, holding a candle with a cold white flame. Its expression is blank and it moves with slow, deliberate purpose.",
+              "damageImmunities": [
+                "Poison"
+              ]
+            },
+            "path": "creatures/fantasy/horror/undead/medium/undead-servant"
           }
         },
         "Large": {
@@ -884,6 +917,42 @@
               "appearance": "an ordinary villager in simple homespun clothes, pale and travel-worn, unarmed and clearly no warrior"
             },
             "path": "creatures/fantasy/horror/humanoid/medium/commoner"
+          },
+          "pale-servitor": {
+            "statBlock": {
+              "id": "pale-servitor",
+              "name": "Pale Servitor",
+              "cr": 1,
+              "hp": 22,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 12,
+                "dex": 13,
+                "con": 12,
+                "int": 10,
+                "wis": 12,
+                "cha": 14
+              },
+              "attacks": [
+                {
+                  "name": "Candle Flame",
+                  "bonus": 3,
+                  "damage": "1d6+1",
+                  "damageType": "Fire"
+                },
+                {
+                  "name": "Waxen Grasp",
+                  "bonus": 3,
+                  "damage": "1d4+1",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "a pallid humanoid dressed in somber black formal wear, one hand cupped around a tall lit candle, with a blank watchful face and slow deliberate movements"
+            },
+            "path": "creatures/fantasy/horror/humanoid/medium/pale-servitor"
           }
         },
         "Small": {

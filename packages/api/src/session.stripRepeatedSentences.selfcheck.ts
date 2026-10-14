@@ -30,6 +30,10 @@ const wouldEmpty = stripRepeatedSentences(
 );
 if (!wouldEmpty.trim().length) throw new Error('stripping to empty should fall back to the original text, not go blank');
 
+// Everything but a tag stripped — still blank once the client hides the tag, so falls back too.
+const tagOnly = stripRepeatedSentences('The mine continues on, rocks are half fallen across the passage. [[CLOCK:30]]', recent);
+if (!tagOnly.includes('mine continues')) throw new Error(`a tag-only result should fall back to the original: "${tagOnly}"`);
+
 // No recent DM history at all — nothing to compare against, text passes through untouched.
 if (stripRepeatedSentences('Anything at all.', '') !== 'Anything at all.') {
   throw new Error('empty recent history should be a no-op');

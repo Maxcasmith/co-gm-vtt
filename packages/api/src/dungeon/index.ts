@@ -186,7 +186,13 @@ export function resolveThreads(threads: ManifestThread[], entities: DungeonEntit
       revealed: t.revealed && !!opening,
       milestones: t.milestones.map(m => { const condition = m.when && toCondition(m.when, entities, rooms); return { id: m.id, description: m.description, ...(condition ? { condition } : {}) }; }),
       ...(t.opening && opening ? { opening: { id: t.opening.id, name: t.opening.name, description: t.opening.description, condition: opening } } : {}),
-      ...(t.leads?.length ? { leads: t.leads.flatMap(l => { const condition = toCondition(l.when, entities, rooms); return condition ? [{ id: l.id, note: l.note, condition }] : []; }) } : {}),
+      // A lead a room shows is read when someone searches it, not the moment they walk in (Castle Black: the hall's
+      // scratched names were in the quest log before anyone looked at the table).
+      ...(t.leads?.length ? { leads: t.leads.flatMap(l => {
+        const condition = toCondition(l.when, entities, rooms);
+        if (!condition) return [];
+        return [{ id: l.id, note: l.note, condition: 'fact' in condition && condition.fact === 'room_entered' ? { ...condition, fact: 'room_searched' as const } : condition }];
+      }) } : {}),
     };
   });
 }
@@ -279,8 +285,8 @@ export function broadcastDungeon(cid: string, dungeon: Dungeon, audience: Audien
 
 export function toClientDungeon(dungeon: Dungeon): Dungeon {
   // Party-placed traps skip the discovered gate — you always know where your own trap is.
-  // pendingSpawns, threads, facts and the story are spoiler data (who's coming, what the story is) — never sent.
-  const { pendingSpawns: _pendingSpawns, threads: _threads, facts: _facts, story: _story, ...visible } = dungeon;
+  // pendingSpawns, threads, facts, the story and the pacing are spoiler data (who's coming, what the story is) — never sent.
+  const { pendingSpawns: _pendingSpawns, threads: _threads, facts: _facts, story: _story, pacing: _pacing, ...visible } = dungeon;
   // An illusion's DC is the caster's secret — only who has seen through it (and whether it can be moved) goes out.
   const entities = dungeon.entities.filter(e => e.discovered || e.placedBy).map(e => e.illusion ? { ...e, illusion: { seenBy: e.illusion.seenBy, moveRangeFt: e.illusion.moveRangeFt } } : e);
   return { ...visible, entities };

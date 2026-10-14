@@ -456,7 +456,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         void postChat(cid, joinMsg, [creature.id]);
       }
     } else if (effect.type === 'clock') {
-      await advanceClock(cid, effect.secs);
+      await claimTurnTime(cid, effect.secs, 'told');
     } else if (effect.type === 'nemesis_create') {
       const slug = toSlug(effect.name);
       const manifest = await readManifest(cid) ?? emptyManifest();
@@ -761,6 +761,27 @@ function consolidateEffects(effects: TagEffect[]): TagEffect[] {
   for (const [npcName, details] of npcByName) result.push({ type: 'npc_build', npcName, detail: details.join('\n- ') });
 
   return result;
+}
+
+/** The in-world time each campaign's current player turn has claimed: what the game measured (a room walked into, a
+ * search) and what the narrator told ([[CLOCK]]). The two describe the same minutes, so the turn costs the larger. */
+const turnClock = new Map<string, { measured: number; told: number }>();
+
+/** A player spoke — a new turn starts claiming time (socketHandlers/chat.ts). */
+export function newClockTurn(cid: string): void {
+  turnClock.delete(cid);
+}
+
+/** Time a turn took, as the game measured it or the narrator told it: the clock moves only by what this adds beyond
+ * the other — "search the cellar" measured at 10 minutes and told at 3 is 10 minutes, not 13 (dungeon/pacing.ts
+ * reads this clock). */
+export async function claimTurnTime(cid: string, secs: number, by: 'measured' | 'told'): Promise<void> {
+  const turn = turnClock.get(cid) ?? { measured: 0, told: 0 };
+  const before = Math.max(turn.measured, turn.told);
+  turn[by] += secs;
+  turnClock.set(cid, turn);
+  const extra = Math.max(turn.measured, turn.told) - before;
+  if (extra > 0) await advanceClock(cid, extra);
 }
 
 /** Moves the campaign clock forward (one clock for the whole party, split or not) and runs

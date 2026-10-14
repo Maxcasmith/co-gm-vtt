@@ -415,6 +415,24 @@ export interface PendingSpawn {
   statBlock: EnemyStatBlock;
 }
 
+/**
+ * How hard the dungeon may push right now (api dungeon/pacing.ts): Left 4 Dead's director (intensity → a relax window
+ * after a fight) and RimWorld's storyteller (a threat budget spent on spawns). Every time is in-world seconds
+ * (WorldManifest.worldTimeSecs).
+ */
+export interface DungeonPacing {
+  /** 0-100: rises with damage taken and players going down, decays a point per in-world minute. */
+  intensity: number;
+  intensityAt: number;
+  /** No spawns or hostile turns until then — the breather after a fight. */
+  relaxUntil?: number;
+  /** Threat points a SPAWN spends (its CR); refills with time. Unset until the Director is first gated. */
+  budget?: number;
+  budgetAt?: number;
+  /** When each Director command was last used, for its cooldown. */
+  used: Partial<Record<string, number>>;
+}
+
 export interface Dungeon {
   id: string;
   name: string;
@@ -440,6 +458,8 @@ export interface Dungeon {
   facts?: RecordedFact[];
   /** The story beneath the threads — server-only, stripped by toClientDungeon. See DungeonStory. */
   story?: DungeonStory;
+  /** The Director's pacing — server-only, stripped by toClientDungeon. See DungeonPacing. */
+  pacing?: DungeonPacing;
   theme?: DungeonStylePack;
   /** Resolved folder key the client should fetch floor textures from — theme-slug, or theme-slug--<materials-hash> once a dynamic tileset has been generated for this dungeon's actual material set. Falls back to `theme` for dungeons predating this field. */
   tilesetSlug?: string;

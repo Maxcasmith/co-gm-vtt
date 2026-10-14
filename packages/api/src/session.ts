@@ -21,6 +21,7 @@ import { adaptDungeon, adapting, isPivotal } from './session-processor/adaptatio
 import { runDirectorCommands } from './dungeon/toolkit.ts';
 import { conversationTurn, lockedDoorNear, scoreTalkLine } from './dungeon/runtime.ts';
 import { dungeonEvents } from './dungeon/events.ts';
+import { pendingOf } from './dungeon/narrateEvents.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, sceneFor, type ChatAudience } from './partyGroups.ts';
 
 // Keyed per campaign + audience tracks, not per campaign alone — two split groups' DM turns are
@@ -361,7 +362,8 @@ export function stripRepeatedSentences(newText: string, recentDmText: string): s
   });
 
   const result = kept.join(' ').replace(/\s{2,}/g, ' ').trim();
-  return result.length ? result : newText;
+  // Only a tag left ("[[CLOCK:30]]") is still a blank bubble once the client strips it.
+  return stripDmTags(result).trim().length ? result : newText;
 }
 
 // A dungeon narrator reply is one short paragraph. Anything after its first line break has only
@@ -594,7 +596,9 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       // only for the prose heuristics below.
       // Inside a dungeon the room texts count as already said: the narrator has every room's
       // description in its floor plan and has pasted them back, unentered rooms included (Wrenmarch [100]).
-      const roomText = dungeon ? dungeon.rooms.flatMap(r => [r.description ?? '', ...(r.dressing ?? [])]).join(' ') : '';
+      // A pending detail hasn't been told yet — it's what a world turn is here to narrate (Castle Black: the Director's
+      // "the stallion's ribs have split" was stripped as a repeat, leaving a blank reply).
+      const roomText = dungeon ? dungeon.rooms.flatMap(r => { const pending = pendingOf(r); return [r.description ?? '', ...(r.dressing ?? []).filter(d => !pending.includes(d))]; }).join(' ') : '';
       const deduped = stripRepeatedSentences(rawResponse, `${recentDmText} ${roomText}`);
       const taggedResponse = dungeon ? dropPastedBlock(deduped) : deduped;
       const cleanResponse = stripDmTags(taggedResponse);

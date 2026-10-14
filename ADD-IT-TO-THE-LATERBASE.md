@@ -1593,6 +1593,37 @@ conversation that should pull an NPC into the party; light wanted for a story be
 - 2026-10-10 — the story beneath threads and the adaptation pass (`docs/ADAPTIVE-DUNGEON.md`); the Director now sees the story and each thread's reframed ask, and gains `RECORD`/`MARK`/`DAMAGE`.
 - 2026-10-11 — a refused `MOVE` (into the party's sight) tells the adaptation pass nothing, so its summaries can claim moves that never happened. Castle Black: the Solar's attendants were "moved" three times into rooms Ginny stood in and never left the Solar. Refusals are now logged (`[toolkit] MOVE … refused`). Not built: carrying a refused move out once the party looks away, or handing the refusal back to the pass. Revisit if a story leans on a force that "moved" but didn't.
 - 2026-10-11 — Castle Black playtest (`castle-black-no-systems-kimi-deepseek-test-1`): the Director answered nothing in 26 of 30 calls. DeepSeek `chat()` capped output at 1024 tokens and V4-Flash spent all of it thinking (now 8000, truncation logged; Qwen had the same cap). Kimi refused every adaptation schema ("type is not defined" on enum/const nodes) until `responseFormat` typed them (`providers/jsonFormat.ts`). Threads now carry leads, and the engine keeps the quest-log notes (CLAUDE-README "Dungeon threads").
+- 2026-10-14 — Castle Black test 2: 4 of 20 Director calls came back empty again (V4-Flash thinking past 8000), ~55 s each, and the Director averaged 32 s per call, blocking narration. `max_tokens` raised to 32000 (`providers/deepseek.ts`) rather than capping its thinking — see "Director pacing". Spawns are now gated by the engine (`dungeon/pacing.ts`).
+
+---
+
+### Director pacing: what's deliberately simple
+
+**What we accepted:**
+- **A bigger DeepSeek budget instead of less thinking.** V4-Flash thinks whether asked to or not, and spent the whole
+  8000 on 4 of 20 Director calls (Castle Black test 2), returning nothing. `max_tokens` is 32000 for every DeepSeek
+  `chat()` call — cheap per call, but it doesn't make the call faster: the Director averaged 32 s (worst 58 s), and
+  narration waits for it. A note elsewhere in `deepseek.ts` says DeepSeek caps output at 8192 whatever is asked; if
+  that holds for `chat()`, the empty answers will keep coming.
+- **The pacing numbers are first guesses** (`dungeon/pacing.ts`): relax 10 in-world minutes (+1 per 10 intensity),
+  peak at intensity 60, a player down +30, a SPAWN cooldown of 25 minutes, a budget of the party's total level refilling
+  a point per 10 minutes. Tuned against nothing but one replayed run.
+- **The in-world clock is measured coarsely**: 6 s a round, 60 s a room walked into, Investigation 10 minutes,
+  Perception 5, any other check 1. Movement inside a room, talking and a fight's aftermath cost nothing. A turn costs
+  the larger of what was measured and what the narrator's `[[CLOCK]]` told; the turn resets on a player's chat line or
+  a new room.
+- **Where each player last stood lives in memory** (`lastRoom`, `dungeon/runtime.ts`), so a restart costs the first
+  room walked into nothing.
+- **A spawn of a name already in the dungeon is refused outright**, even when a second of the same kind would make
+  sense (two guards). The Director is told to bring the ones there.
+
+**Why deferred:** the gate works end to end and stops the relentless run; the numbers want real play to tune.
+
+**Trigger to revisit:** empty Director answers in the usage log (`chars: 0`); a run that feels empty rather than
+relentless; a story that needs two of the same creature.
+
+**Progress log:**
+- 2026-10-14 — entry created with the pacing build (L4D intensity + RimWorld threat budget + cooldowns).
 
 ---
 

@@ -7,7 +7,7 @@ import { broadcastWorldMap } from './worldMap.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { generateWorldState, tickWorldNarrative } from '../session-processor/imagePrompts.ts';
 import { factionsDigest } from '../worldGen.ts';
-import { applyEffects } from '../effects.ts';
+import { advanceClock } from '../effects.ts';
 import { applyLongRest, applyShortRest, offlineHitDiceToSpend, restDurationHours } from '../rest.ts';
 import { logError } from '../logger.ts';
 import type { JoinContext } from './context.ts';
@@ -67,7 +67,8 @@ export async function maybeResolveRest(campaignId: string): Promise<void> {
 
   let worldEvents: string | undefined;
   if (hours > 0) {
-    await applyEffects(campaignId, [{ type: 'clock', secs: hours * 3600 }], 'all');
+    // Straight onto the clock — a [[CLOCK]] tag would share the turn's time with whatever the game measured before it.
+    await advanceClock(campaignId, hours * 3600);
   }
   if (longRestHappened) {
     worldEvents = await tickWorldForRest(campaignId, hours);

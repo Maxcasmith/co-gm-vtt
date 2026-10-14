@@ -868,7 +868,9 @@ Intentional, don't re-flag:
   `dungeon/spawns`.
 - **Leads and the party's notes (Max, 2026-10-10).** A thread can carry `leads` (`ThreadLead`): something placed that
   tells of it before it's reached, like a diary in the library, a portrait or a captive's words. The manifest writes
-  them, each naming a placed thing in a different room from what it points to. The engine (`facts.ts`
+  them, each naming a placed thing in a different room from what it points to. A lead a room shows (the portrait, the
+  hall's scratched names) is found when someone rolls Perception/Investigation in that room (`room_searched`, read out
+  like a find by `runtime.ts` `checkDungeonHiddenReveal`), not on walking in (2026-10-12). The engine (`facts.ts`
   `noteInQuestLog`) writes into the thread's open quest:
   - every lead found;
   - every milestone met.
@@ -908,6 +910,33 @@ Intentional, don't re-flag:
 - **A world turn applies only world tags** (`session.ts` `WORLD_TURN_EFFECTS`). Its narration re-telling the last
   player line ("I take the potion") never runs that action again; that was the duplicated potion. Its
   "[Something in the dungeon just changed]" line is posted in the queue, after any player turn ahead of it.
+
+## Director pacing (2026-10-14)
+
+Castle Black test 2 spawned nine creatures in 45 minutes (a new Pale Attendant each time, CR 1 → 3) while the prompt
+said "SPAWN only when the story calls for it". The engine now decides what the Director and the adaptation pass may
+do (`dungeon/pacing.ts`); the prompt is only told. Intentional, not bugs:
+
+- **The in-world clock moves on its own**: 6 s at the end of every combat round, plus 6 s for the round a fight ends in, 60 s for a room
+  walked into (once for the party), Investigation 600 s, Perception 300 s, other checks 60 s. A narrator `[[CLOCK]]`
+  only adds what it claims beyond what the turn measured (`effects.ts` `claimTurnTime`). Rests, travel and rituals
+  go straight onto the clock.
+- **Left 4 Dead's director**: intensity rises with damage taken (share of max HP) and +30 for a player down, and
+  decays a point per in-world minute. A fight's end opens a relax window (10 min + 1 per 10 intensity). Relaxing, or
+  at intensity 60+, no SPAWN, TRAP or hostile STANCE.
+- **RimWorld's storyteller**: a threat budget of the party's total level, +1 per 10 in-world minutes, capped at
+  twice that. A SPAWN costs its CR (concept target × count, or a held block's CR).
+- **Cooldowns** (in-world minutes): SPAWN 25, MOVE 10, hostile STANCE 10, TRAP 25, BLOCK 15. A batch is one
+  reaction: several fleeing or out-of-sight moves go together, but only one SPAWN. Story bookkeeping (DETAIL, LOOT,
+  RECORD, BEAT, thread commands) is never gated.
+- **Also refused**: a SPAWN on a run with no new facts, a new creature by the name of one alive in the dungeon, and a
+  MOVE into a room a party member stands in. Every refusal is logged as `[pacing] … refused CMD — why`.
+- **Authored story triggers and leaving the dungeon are not gated** — they're designed content and bookkeeping.
+- **Quests** (`toolkit.ts` `beat`, `facts.ts` `noteInQuestLog`): a beat that `replaces` another takes its place and is
+  never shown as resolved. An engine-made entry for a strand has no condition; it gathers notes until a Director beat
+  replaces it or the thread resolves. A beat is refused when a way to meet it is at the party's feet (a room they
+  stand in, loot in plain sight there, an item they carry) or names an item that exists nowhere: things a beat asks
+  for are placed with LOOT first.
 
 ## Adaptive dungeon story (2026-10-10)
 
