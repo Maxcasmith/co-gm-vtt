@@ -363,7 +363,7 @@ export async function checkDungeonHiddenReveal(cid: string, characterName: strin
 // Chebyshev distance in feet from a character's cell to the nearest cell a door/stairs/entity
 // occupies — shared by toggleDoor's/useStairs' click gate and the narrated door_unlock effect's
 // proximity check.
-function feetToEntity(pos: { gx: number; gy: number }, door: { x: number; y: number; width?: number; height?: number }): number {
+export function feetToEntity(pos: { gx: number; gy: number }, door: { x: number; y: number; width?: number; height?: number }): number {
   const w = door.width ?? 1, h = door.height ?? 1;
   const dx = Math.max(door.x - pos.gx, 0, pos.gx - (door.x + w - 1));
   const dy = Math.max(door.y - pos.gy, 0, pos.gy - (door.y + h - 1));
@@ -519,7 +519,7 @@ export async function addDetailWhereStanding(cid: string, characterName: string,
   const pos = dungeon?.positions?.[characterName];
   const room = dungeon && pos ? roomAt(dungeon, pos.gx, pos.gy) : undefined;
   if (!dungeon || !room) return;
-  addRoomDetail(room, detail);
+  addRoomDetail(room, detail, true); // the narration carrying the tag just told it
   void recordFact(cid, dungeon, { kind: 'room_changed', roomId: room.id, detail });
   await saveDungeon(cid, dungeon);
 }
@@ -531,7 +531,8 @@ export async function unlockDoorNear(cid: string, characterName: string): Promis
 
   const door = dungeon.entities.find(e => e.type === 'door' && e.doorState === 'locked' && feetToEntity(pos, e) <= 5);
   if (!door) return;
-  // The key, if they carry it, is used up; without it this is an improvised bypass the narrator judged against the DC.
+  // The key, if they carry it, is used up; without it it opened by a means that needs no roll (a spell) — forcing is
+  // the game's roll (dungeon/obstacle.ts).
   const key = await carriedKey(cid, dungeon, door, characterName);
   if (key) await useUpKey(cid, dungeon, key);
 

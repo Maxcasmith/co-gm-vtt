@@ -433,15 +433,17 @@ export function describeCombatLocation(dungeon: Dungeon, defeatedAt: { gx: numbe
 function entityStatus(e: DungeonEntity): string {
   if (!e.discovered) return `undiscovered, hideDC ${e.hideDC ?? '?'}`;
   if (e.type === 'door' && e.doorState === 'locked') {
-    return `discovered — locked (DM eyes only, NEVER state the DC ${e.lockpickDC ?? '?'}: a player picking it with a Lockpick from their inventory → [[ITEM_USED:PlayerName|Lockpick]], the system rolls and unlocks; using the key — only the player carrying it in their inventory — or an improvised bypass with no Lockpick that beats the DC → [[DOOR_UNLOCK:PlayerName]]; within 5ft either way)`;
+    return `discovered — locked (DM eyes only, NEVER state the DC ${e.lockpickDC ?? '?'}: a player picking it with a Lockpick from their inventory → [[ITEM_USED:PlayerName|Lockpick]], the system rolls and unlocks; using the key — only the player carrying it in their inventory — or a spell that opens it → [[DOOR_UNLOCK:PlayerName]]; forcing or any improvised bypass → a [[REQUEST_CHECK]] the game settles and posts; within 5ft either way)${e.obstacleEffects?.length ? ` — damage done to it so far: ${e.obstacleEffects.map(x => x.label).join('; ')}` : ''}`;
   }
   if (e.type === 'door' && e.doorState === 'sealed') return 'discovered — sealed shut by what happened here: no key, pick or force opens it';
   if (e.type === 'door') return `discovered — ${e.doorState ?? 'closed'}`;
   if (e.type === 'stairs') return 'discovered — stairs to another floor, always usable, no lock';
   if (e.type === 'loot' && e.contents?.length) return `discovered — contains: ${e.contents.join(', ')}`;
   if (e.type === 'trap') {
-    const seal = e.trap?.kind === 'seal' && e.trap.escapeDC
-      ? ` — sealed shut (DM eyes only, NEVER state this: resolves on a DC ${e.trap.escapeDC} ${e.trap.escapeSkill ?? 'Athletics'} check when a player attempts something that would plausibly force/bypass it)`
+    // Once sprung, getting past it is the game's roll (dungeon/obstacle.ts) — on the door it locked, if it locked one.
+    const seal = e.trap?.kind !== 'seal' ? ''
+      : e.trap.sprung && e.trap.locksDoorId ? ' — sprung: it locked a door, and getting past is that door\'s'
+      : e.trap.sprung ? ` — sprung, blocking the way (DM eyes only, NEVER state this: getting past is a [[REQUEST_CHECK:PlayerName|${e.trap.escapeSkill ?? 'Athletics'}]] the game settles against a DC ${e.trap.escapeDC ?? 15} and posts — never judge it yourself)`
       : '';
     const disarm = e.trap?.disarmDC ? ` (DM eyes only, NEVER state the DC — DC ${e.trap.disarmDC}: a player narrating using a Trap Disarm Kit on this trap removes it entirely if their roll beats it. Requires the kit — tag [[ITEM_USED:PlayerName|Trap Disarm Kit]], the roll and result happen automatically.)` : '';
     return `discovered${seal}${disarm}`;

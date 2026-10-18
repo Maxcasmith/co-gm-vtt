@@ -140,7 +140,14 @@ export function gate(d: Dungeon, commands: DirectorCommand[], ctx: GateContext):
     if (COOLDOWN_MINS[c.cmd] !== undefined && (c.cmd !== 'STANCE' || pressure(c))) p.used[c.cmd] = ctx.now;
     kept.push(c);
   }
-  return { kept, refused };
+  // A DETAIL showing someone the batch couldn't bring tells of a creature who isn't there — Castle Black test 3's Pale
+  // Attendant "frozen at the hall's threshold", its MOVE refused.
+  const stranded = refused.flatMap(({ cmd: c }) => c.cmd === 'MOVE' ? [d.entities.find(e => e.id === c.entityId)?.name]
+    : c.cmd === 'SPAWN' ? [c.concept?.name ?? d.pendingSpawns?.find(s => s.statBlock.id === c.held)?.statBlock.name] : [])
+    .filter((name): name is string => !!name?.trim());
+  const shows = (c: DirectorCommand) => c.cmd === 'DETAIL' && stranded.find(name => c.text.toLowerCase().includes(name.trim().toLowerCase()));
+  for (const c of kept.filter(shows)) refused.push({ cmd: c, why: `it shows ${shows(c)}, who couldn't be brought there` });
+  return { kept: kept.filter(c => !shows(c)), refused };
 }
 
 /** The pacing as the Director's prompt tells it: what it can't use now and why, and the threat it has left. */

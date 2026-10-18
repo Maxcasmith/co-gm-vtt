@@ -300,9 +300,12 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
     case 'DETAIL': {
       const room = roomOf(d, c.roomId);
       if (!room) return null;
-      addRoomDetail(room, c.text);
+      // Told now only where the party stands; anywhere else it waits for the walk-in. Castle Black test 3: a DETAIL
+      // in the Great Hall, told to a party in the pantry, came out as the kitchen's room text again.
+      const here = occupantsOf(cid, d.id).some(name => { const at = d.positions?.[name]; return !!at && roomAt(d, at.gx, at.gy)?.id === room.id; });
+      addRoomDetail(room, c.text, here);
       await recordFact(cid, d, { kind: 'room_changed', roomId: room.id, detail: c.text });
-      return `in the ${room.name}: ${c.text}`;
+      return here ? `in the ${room.name}: ${c.text}` : null;
     }
     case 'MILESTONE_LOST': {
       const m = threadOf(d, c.threadId)?.milestones.find(x => x.id === c.milestoneId);

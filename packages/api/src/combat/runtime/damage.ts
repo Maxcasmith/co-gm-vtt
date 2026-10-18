@@ -368,13 +368,13 @@ export function claimVictory(cid: string, encounter: Encounter): void {
   const liveDungeon = fightMap;
   if (liveDungeon) {
     const killedIds = new Set(dead.map(e => e.id));
-    // The body stays part of the room: told on the next walk-in (describeRoom), and it overrides
-    // anything the room's brief says the creature was doing while alive.
+    // The body stays part of the room's dressing, and it overrides anything the room's brief says the creature was
+    // doing while alive. The party saw it fall — the aftermath tells it, a walk back in doesn't again.
     for (const e of liveDungeon.entities) {
       if (e.type !== 'creature' || !killedIds.has(e.id)) continue;
       const pos = liveDungeon.positions?.[e.id] ?? { gx: e.x, gy: e.y };
       const room = roomAt(liveDungeon, pos.gx, pos.gy);
-      if (room) addRoomDetail(room, `the body of ${e.name}`);
+      if (room) addRoomDetail(room, `the body of ${e.name}`, true);
     }
     liveDungeon.entities = liveDungeon.entities.filter(e => !(e.type === 'creature' && goneIds.has(e.id)));
     for (const e of liveDungeon.entities) if (surrenderedIds.has(e.id)) e.surrendered = true;

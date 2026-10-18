@@ -23,10 +23,12 @@ export function pendingOf(room: DungeonRoom): string[] {
 }
 
 // Something lasting changed in the room (a body, a sprung trap, a DM-narrated change): it joins the
-// room's established facts (dressing — what the DM's floor plan reads) and waits to be told on the
-// next entry. Seeds pending first, or an unvisited legacy room would lose its dressing to the new line.
-export function addRoomDetail(room: DungeonRoom, text: string): void {
-  room.pending = [...pendingOf(room), text];
+// room's established facts (dressing — what the DM's floor plan reads). One the party `witnessed` (they
+// killed it, sprang it, were told it just now) is never told again; anything else waits for the next
+// entry. Castle Black test 3: every walk back into a room re-told the bodies the party had left there.
+// Seeds pending first, or an unvisited legacy room would lose its dressing to the new line.
+export function addRoomDetail(room: DungeonRoom, text: string, witnessed: boolean): void {
+  room.pending = witnessed ? pendingOf(room) : [...pendingOf(room), text];
   room.dressing = [...(room.dressing ?? []), text];
 }
 

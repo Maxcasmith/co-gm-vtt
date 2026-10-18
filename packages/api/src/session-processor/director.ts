@@ -150,7 +150,7 @@ export const TOOLKITS: Record<DirectorState, ReadonlySet<DirectorCommand['cmd']>
 };
 
 const SHAPES: Record<DirectorCommand['cmd'], string> = {
-  DOOR: '{"cmd": "DOOR", "doorId": "<d ref>", "state": "open|closed|locked|sealed"}',
+  DOOR: '{"cmd": "DOOR", "doorId": "<d ref>", "state": "open|closed|locked|sealed"} — also when the chat shows a door opened with no roll (a spell, the wall around it gone) and the floor plan still has it shut; never for one forced or picked, which the game rolls',
   SPAWN: `{"cmd": "SPAWN", "roomId": "<r ref>", "near": "<player name or ref, optional>", "held": "<h ref>"}
 {"cmd": "SPAWN", "roomId": "<r ref>", "near": "<optional>", "count": 1, "stance": "hostile|party|surrendered", "concept": {"name": "...", "creatureType": "${CREATURE_TYPES.join('|')}", "size": "${CREATURE_SIZES.join('|')}", "targetCr": 1, "role": "${ENEMY_ROLES.join('|')}", "appearance": "..."}}`,
   MOVE: '{"cmd": "MOVE", "entityId": "<c ref>", "roomId": "<r ref>"}',
@@ -162,7 +162,7 @@ const SHAPES: Record<DirectorCommand['cmd'], string> = {
   DISARM: '{"cmd": "DISARM", "trapId": "<t ref>"}',
   BLOCK: '{"cmd": "BLOCK", "roomId": "<r ref>", "near": "<ref or player>", "what": "rubble"}',
   CLEAR: '{"cmd": "CLEAR", "entityId": "<o ref>"}',
-  DETAIL: '{"cmd": "DETAIL", "roomId": "<r ref>", "text": "a lasting change, one plain sentence"}',
+  DETAIL: '{"cmd": "DETAIL", "roomId": "<r ref>", "text": "a lasting change, one plain sentence — never a door opening, shutting or giving way (only DOOR changes a door)"}',
   PARTY_LEAVE: '{"cmd": "PARTY_LEAVE", "allyId": "<a ref>"}',
   MILESTONE: '{"cmd": "MILESTONE", "threadId": "<thread>", "milestoneId": "<judged milestone>", "evidence": "..."}',
   MILESTONE_LOST: '{"cmd": "MILESTONE_LOST", "threadId": "<thread>", "milestoneId": "<unmet milestone>", "why": "what made it impossible"}',

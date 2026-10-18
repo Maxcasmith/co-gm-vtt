@@ -12,6 +12,8 @@ import { getConfig, listCharacters, readQuestsById, saveDungeon } from './storag
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { recordFact } from './dungeon/facts.ts';
 import { stampKeys } from './dungeon/runtime.ts';
+import { dropObstacleCheck, forcesWith, holdObstacleCheck } from './dungeon/obstacle.ts';
+import { offerHelp } from './help.ts';
 import { attemptRecruit } from './recruit.ts';
 import type { Approach } from './combat/parley.ts';
 import { NON_PLAYER_SENDERS, readChatContext, type ChatAudience } from './partyGroups.ts';
@@ -61,7 +63,7 @@ export function dropRepeats(turn: TwoPassTurn, effects: TagEffect[], checkReques
     || (did.has('accept') && (e.type === 'quest_add' || e.type === 'missive_take'));
   return {
     effects: effects.filter(e => !repeats(e)),
-    checkRequests: did.has('check') || did.has('recruit') ? checkRequests.filter(r => !is(r.player)) : checkRequests,
+    checkRequests: did.has('check') || did.has('recruit') || did.has('help') ? checkRequests.filter(r => !is(r.player)) : checkRequests,
   };
 }
 
@@ -102,8 +104,19 @@ export async function runActions(
   for (const c of commands) {
     if (c.cmd === 'check') {
       out.checkRequests.push({ player: speaker, skill: c.skill!, type: 'check' });
+      // At a barred way the game settles the roll and the map (dungeon/obstacle.ts).
+      // Only a skill that could force it — an Investigation aimed at the doors is a look, not an attempt.
+      const obstacle = scene.here.some(t => t.id === c.target && t.kind === 'obstacle') ? dungeon?.entities.find(e => e.id === c.target && forcesWith(e, c.skill!)) : undefined;
+      if (obstacle) holdObstacleCheck(cid, dungeon!, obstacle, speaker, c.skill!, await readChatContext(cid, audience), structurer);
+      else dropObstacleCheck(cid, speaker);
       say(c.target && c.target !== 'area' ? `${speaker} turns to ${name(c.target)}.` : `${speaker} sets to it.`);
       out.results.push(`showed ${speaker} a ${c.skill} check button${c.target && c.target !== 'area' ? ` for ${name(c.target)}` : ''}. Write only the setup — what they do and the build-up — and stop; the result comes from the roll`);
+    } else if (c.cmd === 'help') {
+      // Advantage on the helped one's next check, if the helper is trained in its skill — settled at the roll (help.ts).
+      const helped = name(c.to);
+      offerHelp(cid, speaker, helped);
+      out.results.push(`${speaker} is helping ${helped}: ${helped}'s next check has Advantage if ${speaker} is trained in its skill. Write only ${speaker} lending a hand — no roll for ${speaker}`);
+      say(`${speaker} lends ${helped} a hand.`);
     } else if (c.cmd === 'open') {
       out.results.push(`opened ${name(c.target)}`);
       say(`${speaker} opens ${name(c.target)}.`);

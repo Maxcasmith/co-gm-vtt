@@ -889,8 +889,8 @@ Intentional, don't re-flag:
 - **Keys are items (Max, 2026-10-11).** Picking something up from a key's loot (a loot some door's `requiresKeyId`
   names) marks it `keyFor` (`runtime.ts` `stampKeys`, on both pickup paths). Only the character carrying it unlocks
   that door by clicking, and the key stays in the lock: out of their inventory. Anyone else gets "A lockpick might do
-  it". A narrated `DOOR_UNLOCK` uses up a carried key, and without one it's still the improvised bypass the narrator
-  judged against the DC.
+  it". A narrated `DOOR_UNLOCK` uses up a carried key; without one it's a no-roll opening (a spell). Forcing is the game's
+  roll ("Obstacle checks", 2026-10-18).
 - **A seal trap can lock a door** (`TrapEffect.locksDoorId`). When it springs, that door is locked with no key, and
   its `escapeDC` becomes the lock DC (a Lockpick, or a narrated heave). Castle Black's portcullis drops over the
   chapel door.
@@ -1015,3 +1015,60 @@ gone) and not the Director. A player in a conversation asks ("come with us"); th
   from their profile, with a combat role (Civilian for non-fighters).
 - Selfchecks: `recruit.selfcheck.ts` (the sums, the temperament sources, a roll settled), `combat/parley.selfcheck.ts`.
 
+
+## Castle Black test 3 fixes (2026-10-18)
+
+Intentional, don't re-flag:
+- **Room text tells a change once.** `addRoomDetail(room, text, witnessed)`: a body from a fight the party won, a trap
+  someone sprang, a `ROOM_DETAIL` the narrator just told, and a Director/adaptation `DETAIL` in a room a party member
+  stands in all go into the room's dressing only. A walk back in says nothing new about them. A `DETAIL` anywhere else
+  isn't narrated now (no world turn) and waits in `pending` for the walk-in — that list is for what changed while the
+  party was away.
+- **A sprung seal trap never springs again** (`TrapEffect.sprung`); it stays on the map for the DM's ground truth. Its
+  `escapeDC` replaces any lock DC the door had.
+- **A `DETAIL` naming a creature whose MOVE/SPAWN the pacing refused is refused with it** (`pacing.ts` `gate`), and
+  the adaptation's change-log entry lists what wasn't carried out, so the Director doesn't record it as fact.
+- **Nothing is narrated after End Session or mid-fight.** `wakeDirector` re-checks after the adaptation (which can
+  think for 1-2 minutes) and again before dispatch; mid-fight its lines wait for `fight_over`. `dispatchToTracks`
+  drops a queued turn, or a reply that finished, once the session is over. The Director is event-driven (1.5 s
+  debounce after an engine event), not on a real-time timer; its pacing runs on the in-world clock.
+
+## Obstacle checks (2026-10-18)
+
+Intentional, don't re-flag (Max's call after the chapel portcullis, Castle Black test 3):
+- **What's an obstacle** (`dungeon/obstacle.ts` `obstacleBase`): a discovered locked door (its `lockpickDC`) and a
+  sprung seal trap that locked no door (its `escapeDC`). A seal trap that locked a door makes the door the obstacle.
+  Armed traps aren't: disarming still needs the Trap Disarm Kit. Ordinary checks still have no game DC.
+- **The DC is summed at the roll**: base + lasting damage (`DungeonEntity.obstacleEffects`; weakened −2, badly
+  weakened −5, all together capped at −5) + light at the obstacle (dim +2, dark +5; darkvision reaching it counts as
+  dim; a light reaching it is bright) + this attempt's tool (improvised −2, proper −5). A natural 20 always gets
+  through. The DC and the factors are never shown to players.
+- **The model only labels.** When a roll at an obstacle is asked for, one cheap forced-JSON read names the tool of
+  THIS ATTEMPT (the roller's last line) and the lasting changes made BEFORE it (since the last attempt, by anyone —
+  Cress's fire bolt charring the beam), never one already on record. Split that way because, read as one block, 20b
+  took the fire bolt for part of Shifter's kick and missed it half the time. Changes are saved onto the obstacle for
+  everyone. A change sharing two words with one on record ("beam", "charred") is the same one, dropped by the game
+  (`alreadyNoted`) — prompting it away traded against missing new ones. Failed attempts alone never make it easier
+  (Max). A helper is the Help action's (help.ts), not this read's. Bench at 30 reps: 209/210
+  (`experiments/obstacle/bench.ts SET=none REPS=30`).
+- **Which rolls count**: the classifier lists barred ways in the dungeon scene and a `roll` may target one; the
+  narrator's `REQUEST_CHECK` beside exactly one obstacle counts if the skill could force it (Athletics, Sleight of Hand,
+  or the trap's `escapeSkill`). Any newer check for that player clears an unrolled one. A Lockpick still goes its own
+  way (`ITEM_USED`) and doesn't use these factors.
+- **The game settles it on the map** (`resolveObstacleRoll`, from `socketHandlers/rolls.ts`): through opens the door
+  (or removes the seal) and posts "X forces the chapel doors open."; a miss posts "X can't get past …". The narrator
+  only tells what was posted. `DOOR_UNLOCK` is for the key and no-roll openings; the Director's `DOOR` covers a door
+  the chat opened with no roll.
+- Selfchecks: `dungeon/obstacle.selfcheck.ts`, `dungeon/obstacle.integration.selfcheck.ts` (the chapel replayed).
+
+## Help action out of a fight (2026-10-18)
+
+Intentional, don't re-flag (2024 PHB Help, Max): "I help Shifter lift the gate" is the action classifier's `help`
+(to a party member, no skill). The helped one's next ability check has Advantage only if the helper is proficient in
+the skill that check actually rolls (`combat/runtime/rolls.ts` `proficientIn`) — the classifier doesn't name it: 20b
+got the skill right about half the time on 26 held-out lines (`SET=help`), and the roll already knows it (Max). So a
+helper can't pick the skill ahead, a small step from RAW. The next check uses it up either way, and a line says why
+when it gave nothing. It's cleared when the helped one is answered without a roll (`session.ts`). Only the helper's
+own line is help ("can you help me?" is talk). The helper gets no roll. Help is held in memory (`help.ts`). No Help in
+combat yet. The
+classifier's rules carry a one-line-per-skill reference (2024 PHB). Bench: `experiments/obstacle/bench.ts` (local model).

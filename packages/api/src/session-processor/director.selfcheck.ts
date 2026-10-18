@@ -70,7 +70,8 @@ async function main() {
   const told = await directDungeon(SLUG, dungeon, ['Guy'], [], spawner, true);
   assert(!rules.includes('"SPAWN"') && /SPAWN \(the party is catching its breath/.test(rules), 'the prompt is told, not shown the tool');
   assert.strictEqual(dungeon.entities.length, before, 'no creature arrives');
-  assert(told.some(l => /Straw stirs/.test(l)), 'the rest of the reaction still lands');
+  // Nobody stands in that room, so it isn't told now — it waits for the walk-in.
+  assert(!told.length && dungeon.rooms.some(r => r.pending?.includes('Straw stirs.')), 'the rest of the reaction still lands');
 }
 
 void main()

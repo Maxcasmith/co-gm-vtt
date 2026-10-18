@@ -29,7 +29,7 @@ const DEFAULT_TRAP_EFFECT: TrapEffect = { effects: [] };
 export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId: string, triggerName: string, isPlayer: boolean): Promise<void> {
   const dungeon = dungeonOf(cid, isPlayer ? triggerName : triggerId);
   const entity = dungeon?.entities.find(e => {
-    if (e.type !== 'trap') return false;
+    if (e.type !== 'trap' || e.trap?.sprung) return false;
     const radius = e.trap?.radiusFt ?? 0;
     return Math.max(Math.abs(e.x - gx), Math.abs(e.y - gy)) * 5 <= radius;
   });
@@ -57,19 +57,21 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
   // alarm sounding) outlasts the trigger, so the entity stays in place with its hidden
   // escapeSkill/escapeDC intact for the DM's ground truth to keep reasoning about (see
   // describeDungeonGroundTruth's entityStatus). No save, no damage: just narrate the trigger, plain.
-  // A sprung trap stays part of the room — told on the next walk-in (describeRoom). Not an alarm:
-  // that one's a secret between the trap and whoever set it.
+  // A sprung trap stays part of the room's dressing — whoever sprang it saw it, so it isn't re-told on a walk-in. Not
+  // an alarm: that one's a secret between the trap and whoever set it.
   const alarm = trapDef.kind !== 'seal' && !trapDef.save && trapDef.effects.length === 0;
   const room = alarm ? undefined : roomAt(dungeon, entity.x, entity.y);
-  if (room) addRoomDetail(room, `${entity.name} — already sprung`);
+  if (room) addRoomDetail(room, `${entity.name} — already sprung`, true);
 
   if (trapDef.kind === 'seal') {
     entity.discovered = true;
+    // Once: Castle Black test 3's portcullis dropped again on Shifter, stepping up to heave it.
+    entity.trap = { ...trapDef, sprung: true };
     // One that drops over a door locks it — keyless, its escape DC the lock's, so it's picked or forced, never keyed.
     const door = trapDef.locksDoorId ? dungeon.entities.find(e => e.id === trapDef.locksDoorId && e.type === 'door') : undefined;
     if (door) {
       door.doorState = 'locked';
-      door.lockpickDC ??= trapDef.escapeDC ?? 15;
+      door.lockpickDC = trapDef.escapeDC ?? door.lockpickDC ?? 15;
       void recordFact(cid, dungeon, { kind: 'door_state', doorId: door.id, state: 'locked' });
     }
     void saveDungeon(cid, dungeon);

@@ -1,5 +1,5 @@
 import type { CharacterStats } from 'shared';
-import { getCharacter, getConfig } from '../storage.ts';
+import { getCharacter, getConfig, listCharacters } from '../storage.ts';
 import { getFeatureProvider, getFeatureProviderOr } from '../providers/index.ts';
 import { resolveRecruitRoll } from '../recruit.ts';
 import { postChat } from '../partyGroups.ts';
@@ -9,6 +9,8 @@ import { adv, keptDie } from '../combat/dice.ts';
 import { rollCheck, rollSave } from '../combat/runtime/rolls.ts';
 import { checkDungeonHiddenReveal } from '../dungeon/runtime.ts';
 import { templateSearchResult } from '../dungeon/narrateEvents.ts';
+import { resolveObstacleRoll } from '../dungeon/obstacle.ts';
+import { takeHelp } from '../help.ts';
 import { dispatchDMResponse } from '../session.ts';
 import { resolveSpellCast, claimTurnTime } from '../effects.ts';
 import type { JoinContext } from './context.ts';
@@ -26,8 +28,12 @@ export function registerRollHandlers(ctx: JoinContext): void {
       const luckSpent = await trySpendLuckForAdvantage(campaignId, characterId, char, useLuckPoint);
       const inspirationSpent = await trySpendHeroicInspiration(campaignId, characterId, char, useInspiration);
       const statKey = stat as keyof CharacterStats;
+      // The 2024 Help action's Advantage (help.ts). Help that doesn't fit is used up all the same, and the table is told why.
+      const help = takeHelp(campaignId, char.name, skill, await listCharacters(campaignId));
+      if (help.why) await postChat(campaignId, { text: help.why, senderName: 'System', timestamp: Date.now() }, [char.name]);
+      const helped = help.advantage;
       const breakdown = rollCheck(getStateEngine(campaignId), characterId, char.stats, char, char, statKey, skill,
-        [luckSpent && adv('Luck Point'), inspirationSpent && adv('Heroic Inspiration')]);
+        [luckSpent && adv('Luck Point'), inspirationSpent && adv('Heroic Inspiration'), helped && adv('Help')]);
       const roll = keptDie(breakdown);
       const { total } = breakdown;
       const label = skill ?? (STAT_FULL[stat.toUpperCase()] ?? stat.toUpperCase());
@@ -41,10 +47,13 @@ export function registerRollHandlers(ctx: JoinContext): void {
       const settled = await resolveRecruitRoll(campaignId, char.name, skill, total,
         getFeatureProviderOr(config, 'tagEffectProcessing', getFeatureProvider(config, 'dmChatResponse')), dungeonOf(campaignId, char.name));
       if (settled) await postChat(campaignId, { text: settled, senderName: 'System', timestamp: Date.now() }, [char.name]);
+      // A roll at a barred way: the game settles it on the map, and the narrator tells what it posted.
+      const forced = await resolveObstacleRoll(campaignId, char.name, skill, total, roll, dungeonOf(campaignId, char.name));
+      if (forced) await postChat(campaignId, { text: forced, senderName: 'System', timestamp: Date.now() }, [char.name]);
       // A check out of a fight takes in-world time: a full search of a room ten minutes, a careful look five, anything
       // else a minute. In a fight the rounds count it.
       if (skill && !fightOf(campaignId, char.name)) await claimTurnTime(campaignId, /^investigation$/i.test(skill) ? 600 : /^perception$/i.test(skill) ? 300 : 60, 'measured');
-      if (skill && /^(perception|investigation)$/i.test(skill)) {
+      if (!forced && skill && /^(perception|investigation)$/i.test(skill)) {
         const finds = await checkDungeonHiddenReveal(campaignId, char.name, total);
         // A dungeon hideDC actually resolved (a hit, or a clean miss against something hidden
         // nearby) → the outcome is fully determined by the map, so template it and skip the LLM

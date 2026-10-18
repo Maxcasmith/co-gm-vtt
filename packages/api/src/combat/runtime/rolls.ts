@@ -34,9 +34,14 @@ export function saveModifiers(engine: StateEngine, ownerId: string, stats: Chara
  * it was cast on; of the unscoped 'rollModifier' dice only the one-shot ones (consumeOnUse —
  * Bardic Inspiration, "any d20 Test") — Bless/Bane and enemy buff dice cover attacks and saves only.
  */
+/** Proficient in a skill — from the sheet or the background. */
+export function proficientIn(char: Character, skill: string): boolean {
+  return char.skillProficiencies.includes(skill) || (BG_SKILLS[char.background] ?? []).includes(skill);
+}
+
 export function checkModifiers(engine: StateEngine, ownerId: string, stats: CharacterStats, char: Character | undefined, ability: AbilityKey, skill?: string): RollModifier[] {
   const lines = [abilityLine(stats, ability)];
-  const proficient = !!char && !!skill && (char.skillProficiencies.includes(skill) || (BG_SKILLS[char.background] ?? []).includes(skill));
+  const proficient = !!char && !!skill && proficientIn(char, skill);
   if (proficient) {
     const pb = char.proficiencyBonus ?? 2;
     lines.push({ label: 'Proficiency', value: pb });

@@ -288,6 +288,10 @@ export async function adaptDungeon(cid: string, dungeon: Dungeon, cause: string,
       // wouldn't — Castle Black test 2 had it walk the Archivist into the party's room.
       const { kept, refused } = gate(dungeon, commands, await pacingContext(cid, dungeon));
       for (const r of refused) logDebug(`[pacing] ${dungeon.name} (adaptation): refused ${r.cmd.cmd} — ${r.why}`);
+      // The change log says what didn't happen too: the Director read "the attendant has stopped at the threshold"
+      // and recorded it as fact, though that MOVE was refused (Castle Black test 3).
+      const change = story.changes.at(-1);
+      if (change && refused.length) change.summary += ` (Not carried out: ${refused.map(r => `${r.cmd.cmd} — ${r.why}`).join('; ')}.)`;
       const lines = await runDirectorCommands(cid, dungeon, kept, provider);
       return { lines, summary: bent.summary ?? '', commands: kept };
     } finally { adapting.delete(`${cid}:${dungeon.id}`); }

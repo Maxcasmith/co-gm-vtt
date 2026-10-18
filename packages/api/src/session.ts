@@ -22,6 +22,8 @@ import { runDirectorCommands } from './dungeon/toolkit.ts';
 import { conversationTurn, lockedDoorNear, scoreTalkLine } from './dungeon/runtime.ts';
 import { dungeonEvents } from './dungeon/events.ts';
 import { pendingOf } from './dungeon/narrateEvents.ts';
+import { dropObstacleCheck, forcesWith, holdObstacleCheck, obstaclesNear } from './dungeon/obstacle.ts';
+import { clearHelp } from './help.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, sceneFor, type ChatAudience } from './partyGroups.ts';
 
 // Keyed per campaign + audience tracks, not per campaign alone — two split groups' DM turns are
@@ -148,8 +150,13 @@ function wakeDirector(cid: string, dungeonId: string, lines: string[] = []): voi
         ? (pendingAdapt.delete(key), (await adaptDungeon(cid, dungeon, story.causes.join('; '), story.facts,
             getFeatureProviderOr(config, 'dungeonAdaptation', getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse'))))).lines)
         : [];
-      const world = [...queued, ...adapted, ...await directDungeon(cid, dungeon, players, await readChatContext(cid, players), provider, false, await talkingWith(cid, tracks))];
-      if (!world.length) return;
+      // The adaptation thinks for a minute or more: the session may have ended, or a fight begun, since the check above.
+      // Castle Black test 3 narrated a world change mid-fight and another after End Session.
+      if (!activeSessions.has(cid)) return;
+      const world = [...queued, ...adapted, ...(players.some(p => fightOf(cid, p)) ? [] : await directDungeon(cid, dungeon, players, await readChatContext(cid, players), provider, false, await talkingWith(cid, tracks)))];
+      if (!world.length || !activeSessions.has(cid)) return;
+      // Mid-fight it waits for fight_over's wake, like queued lines do.
+      if (players.some(p => fightOf(cid, p))) { queuedWorld.set(key, [...world, ...queuedWorld.get(key) ?? []]); return; }
       dispatchToTracks(cid, players, tracks, await toTracks(cid, tracks), undefined, world);
     })().catch(err => logError('session:wakeDirector', err));
   }, 1500));
@@ -469,6 +476,8 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
   queueDMResponse(key, async () => {
     let turnKey = '';
     try {
+      // Ended while this waited in the queue: nothing more is told (Castle Black test 3 narrated after End Session).
+      if (!activeSessions.has(cid)) return;
       // A turn the last reply already answered: two players a few seconds apart (outside the batch window) got
       // one reply covering both, then the second turn's reply repeated it, tags and all — the Castle Black cellar
       // key and wine went into inventory twice. Nothing since that reply, and every line before it read → skip.
@@ -539,7 +548,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       const response = dungeon
         ? await getDungeonNarrationResponse(cid, dungeon, groundTruth!, combatActive, audience, game)
         : await getDMResponse(cid, audience, combatActive, false, game);
-      if (!response) return;
+      if (!response || !activeSessions.has(cid)) return;
 
       if (response.includes('[COMBAT END]')) {
         // The game ends its own fights (claimVictory: dead, surrendered or fled); the DM's tag only
@@ -588,6 +597,15 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
           console.warn(`[dm] cid=${cid} asked ${player} for a lockpicking check instead of ITEM_USED — rerouted to the Lockpick`);
           effects.push({ type: 'item_used', characterName: player, itemName: 'Lockpick' });
         }
+        // A forcing check beside exactly one barred way is a roll at it — the game settles it and the map
+        // (dungeon/obstacle.ts), whatever the narration then says. A search beside a locked door stays a search.
+        const log = await readChatContext(cid, audience);
+        // The classifier's own roll buttons were held or cleared already (actions.ts).
+        for (const c of checkRequests.filter(x => !twoPass?.outcome.checkRequests.includes(x))) {
+          const near = c.type === 'check' ? obstaclesNear(dungeon, c.player) : [];
+          if (near.length === 1 && forcesWith(near[0]!, c.skill)) holdObstacleCheck(cid, dungeon, near[0]!, c.player, c.skill, log, getFeatureProviderOr(config, 'actionClassifier', getFeatureProvider(config, 'dmChatResponse')));
+          else dropObstacleCheck(cid, c.player);
+        }
       }
 
       const recentLog = await readChatContext(cid, audience);
@@ -627,6 +645,8 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
 
       const missedChecks = detectMissedSkillCheck(recentLog, checkRequests);
       const finalCheckRequests = [...checkRequests, ...missedChecks];
+      // Help lasts for the helped one's next check: answered without a roll, it's gone (help.ts).
+      if (said && !finalCheckRequests.some(c => c.player === said.speaker)) clearHelp(cid, said.speaker);
       for (const missed of missedChecks) console.warn(`[dm] cid=${cid} ${missed.player} asked for a ${missed.skill} check but no REQUEST_CHECK tag was emitted — synthesizing one`);
 
       const senderName = speakingAs ? `${speakingAs} (Virtual DM)` : 'Virtual DM';

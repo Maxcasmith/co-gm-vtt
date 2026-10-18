@@ -1705,3 +1705,39 @@ open-world NPC joining for nothing), or restarts mid-session becoming common.
 **Progress log:**
 - 2026-10-09 — entry created with the recruiting rules.
 
+
+---
+
+### An adaptation started before End Session still lands
+
+**What we accepted:** `adaptDungeon` can take 1-2 minutes. One already running when the session ends still applies
+its world changes to the dungeon (out of sight — the pacing gate allows nothing else) and saves; only the narration
+is dropped. The party finds them next session.
+
+**Why deferred:** the changes are the story bending as it would have anyway; cancelling mid-call needs an abort path
+through every provider, and the selfcheck/harness call it with no live session.
+
+**Trigger to revisit:** a next session opening on a world change nobody can account for.
+
+**Progress log:**
+- 2026-10-18 — entry created (Castle Black test 3: narration after End Session).
+
+---
+
+### Obstacle checks: what's deliberately simple
+
+**What we accepted:**
+- **An asked-for obstacle roll lives in memory** (`dungeon/obstacle.ts` `pending`) — a restart forgets it, and the
+  roll then goes to the narrator as an ordinary check. So does the "chat since the last attempt" marker.
+- **The value table is coarse**: two light steps, two tool steps, two damage steps, one cap. Light is distance-only
+  (no walls), like combat's darkness.
+- **Lockpicking ignores the factors** (light, damage) — it has its own roll in `resolveLockpickAttempt`.
+- **The read can miss a lasting change, or count one twice** if it's re-described in other words.
+
+**Why deferred:** the obvious case (the chapel) works; finer steps need play to show where they're wrong.
+
+**Trigger to revisit:** an obstacle that felt unfair in play, restarts mid-session, or lockpicking in the dark
+coming up.
+
+**Progress log:**
+- 2026-10-18 — entry created with obstacle checks.

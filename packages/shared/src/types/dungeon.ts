@@ -277,6 +277,8 @@ export interface TrapEffect {
   /** kind === 'seal' only — the door it locks when it springs (a portcullis dropping over the chapel door). Locked
    * with no key: `escapeDC` becomes its lock DC, so a Lockpick or a narrated bypass (heaving the portcullis up) opens it. */
   locksDoorId?: string;
+  /** kind === 'seal' only — it has sprung. It stays on the map for the DM's ground truth, but never springs again. */
+  sprung?: boolean;
   /** kind === 'seal' only — the skill and DC needed to resolve it later. DM-eyes-only. */
   escapeSkill?: string;
   escapeDC?: number;
@@ -402,6 +404,19 @@ export interface DungeonEntity {
    * threads through.
    */
   transparency?: number;
+  /**
+   * A locked door or a trap only — what the party has done to it that lasts (a beam charred, bars levered). Each
+   * lowers the DC of every later attempt by anyone, capped together (dungeon/obstacle.ts). DM-eyes-only.
+   */
+  obstacleEffects?: ObstacleEffect[];
+}
+
+/** A lasting change to an obstacle. The model names it and picks the factor; the game sets what it's worth. */
+export interface ObstacleEffect {
+  label: string;
+  factor: 'weakened' | 'badlyWeakened';
+  /** In-world seconds when it was made. */
+  at: number;
 }
 
 /**

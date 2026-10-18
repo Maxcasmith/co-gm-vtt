@@ -50,7 +50,7 @@ import type { ActionUnlockHook } from '../combat/stateEngine/hooks/ActionUnlockH
 import { endSpellEarly } from '../combat/runtime/spellEnd.ts';
 import { tokenKey } from '../combat/ai/planEvaluator.ts';
 import { resolveUnarmedSpecial, tryPunchAndGrab, releaseGrapple, dragGrappled, endBrokenGrapples } from '../combat/runtime/grapple.ts';
-import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
+import { getWorldTimeSecs, litAt, DARKVISION_THRESHOLD } from '../combat/runtime/environment.ts';
 import { stabilizeParticipant, stabilizeBlocker, revivifyBlocker, reviveCharacter } from '../combat/runtime/deathSaves.ts';
 import { checkDungeonProximity, toggleDoor, updateFollowers, useStairs } from '../dungeon/runtime.ts';
 import { applyEffects } from '../effects.ts';
@@ -516,11 +516,6 @@ function clearHazardCells(cid: string, origin: { gx: number; gy: number }, area:
   broadcastDungeon(cid, dungeon);
 }
 
-// Matches the canvas's DARKVISION_THRESHOLD (client/canvas/constants.ts) — illumination at/below
-// this counts as actual darkness, where seeing clearly needs darkvision (or better); merely dim
-// light (above this) needs no special sense at all, per PHB.
-const DARKVISION_THRESHOLD = 0.5;
-
 /**
  * True when the target is standing somewhere dark enough that seeing it clearly needs a sense
  * that works in darkness (PHB: no light + no darkvision imposes Disadvantage on the attack roll)
@@ -535,15 +530,7 @@ function targetBeyondAttackerVisionInDarkness(
 ): boolean {
   const dungeon = dungeonOf(cid, char.name);
   if ((dungeon?.illumination ?? 1) > DARKVISION_THRESHOLD) return false;
-
-  const positions = positionsOf(cid, char.name);
-  const targetLit = (dungeon?.pointLights ?? []).some(l =>
-    Math.max(Math.abs(l.gx - targetGx), Math.abs(l.gy - targetGy)) * 5 <= l.rangeFt
-  ) || Object.entries(dungeon?.lightSources ?? {}).some(([key, rangeFt]) => {
-    const pos = positions[key];
-    return !!pos && Math.max(Math.abs(pos.gx - targetGx), Math.abs(pos.gy - targetGy)) * 5 <= rangeFt;
-  });
-  if (targetLit) return false;
+  if (dungeon && litAt(dungeon, positionsOf(cid, char.name), targetGx, targetGy)) return false;
 
   const distFt = Math.max(Math.abs(attackerGx - targetGx), Math.abs(attackerGy - targetGy)) * 5;
   return !getSenses(char.species).some(s => s.rangeFt >= distFt);

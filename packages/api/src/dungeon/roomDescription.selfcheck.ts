@@ -1,6 +1,6 @@
 // Standalone check for room-entry details — `LLM_STUB=1 npx tsx src/dungeon/roomDescription.selfcheck.ts` from packages/api.
 // Asserts: a legacy unvisited room's pending is its dressing, a visited one has none; addRoomDetail
-// lands in both lists without dropping the seeded dressing; with no roomDescription provider the
+// lands in both lists without dropping the seeded dressing, and a witnessed one only in dressing; with no roomDescription provider the
 // fallback is description (first entry only) + details; an empty return visit says nothing; the
 // ROOM_DETAIL tag parses.
 import type { DungeonRoom } from 'shared';
@@ -13,9 +13,11 @@ const fresh: DungeonRoom = { id: 'a', name: 'Root Cellar', x: 0, y: 0, width: 3,
 if (pendingOf(fresh).join('|') !== 'A low hum.|Damp earth smell.') throw new Error('legacy unvisited room should seed pending from dressing');
 if (pendingOf({ ...fresh, visited: true }).length) throw new Error('legacy visited room should have nothing pending');
 
-addRoomDetail(fresh, 'the body of Humming Root');
+addRoomDetail(fresh, 'the body of Humming Root', false);
 if (fresh.pending?.join('|') !== 'A low hum.|Damp earth smell.|the body of Humming Root') throw new Error(`kill dropped the seeded dressing: ${fresh.pending}`);
 if (!fresh.dressing?.includes('the body of Humming Root')) throw new Error('detail missing from dressing (DM floor plan)');
+addRoomDetail(fresh, 'a toppled stool', true);
+if (fresh.pending?.includes('a toppled stool') || !fresh.dressing?.includes('a toppled stool')) throw new Error('a witnessed detail is dressing only, never re-told');
 
 // Entry empties pending (runtime.ts does this); a return visit with nothing new is silent.
 const items = pendingOf(fresh);
@@ -26,7 +28,7 @@ if (process.env.LLM_STUB !== '1' && first !== fallbackRoomText(fresh, items, tru
 if (!first) throw new Error('first entry said nothing');
 if (fallbackRoomText(fresh, pendingOf(fresh), false) !== null) throw new Error('empty return visit should be silent');
 
-addRoomDetail(fresh, 'a smashed barrel');
+addRoomDetail(fresh, 'a smashed barrel', false);
 if (fallbackRoomText(fresh, pendingOf(fresh), false) !== 'a smashed barrel') throw new Error('return visit should tell only the new detail, no description');
 
 // Stub adapter: the tag path never calls the model.

@@ -31,6 +31,21 @@ export async function computeLightSources(cid: string): Promise<Record<string, n
   return out;
 }
 
+// Matches the canvas's DARKVISION_THRESHOLD (client/canvas/constants.ts) — illumination at/below
+// this counts as actual darkness, where seeing clearly needs darkvision (or better); merely dim
+// light (above this) needs no special sense at all, per PHB.
+export const DARKVISION_THRESHOLD = 0.5;
+
+/** Does a light reach this cell — a fixed light on the map, or one someone carries (`positions` keyed as
+ * lightSources is)? Distance only, no walls, like the other range checks. */
+export function litAt(dungeon: Dungeon, positions: Record<string, { gx: number; gy: number }>, gx: number, gy: number): boolean {
+  return (dungeon.pointLights ?? []).some(l => Math.max(Math.abs(l.gx - gx), Math.abs(l.gy - gy)) * 5 <= l.rangeFt)
+    || Object.entries(dungeon.lightSources ?? {}).some(([key, rangeFt]) => {
+      const pos = positions[key];
+      return !!pos && Math.max(Math.abs(pos.gx - gx), Math.abs(pos.gy - gy)) * 5 <= rangeFt;
+    });
+}
+
 /**
  * Re-derives the dungeon's `lightSources` and re-broadcasts it if it changed. The one writer: called
  * on equip/unequip (inventory.ts), right after a light spell registers (registerSpellHooks), once per

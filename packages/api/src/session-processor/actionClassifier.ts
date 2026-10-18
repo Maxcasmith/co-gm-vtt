@@ -9,6 +9,8 @@ import type { ChatMessage, StoryProviderAdapter } from '../providers/index.ts';
 import { getPartyGroups, sceneFor, audienceTracks, groupTrack, type ChatAudience } from '../partyGroups.ts';
 import { listCharacters, readEntity, readEntityQuestIds, readManifest, readQuestsById, readWorldMap } from '../storage.ts';
 import { roomAt } from '../dungeon/index.ts';
+import { obstacleBase } from '../dungeon/obstacle.ts';
+import { feetToEntity } from '../dungeon/runtime.ts';
 import { ensureBoard, parseBoard } from '../missives.ts';
 import { settlementOf } from '../worldMap.ts';
 import { toSlug } from '../combat/dice.ts';
@@ -17,7 +19,7 @@ import { APPROACHES, type Approach } from '../combat/parley.ts';
 
 export type SceneThing =
   | { kind: 'container'; id: string; name: string; contents?: string[] }   // contents listed once known
-  | { kind: 'object' | 'board' | 'exit' | 'place' | 'offer' | 'quest'; id: string; name: string }
+  | { kind: 'object' | 'board' | 'exit' | 'place' | 'offer' | 'quest' | 'obstacle'; id: string; name: string }
   | { kind: 'person'; id: string; name: string; party?: true };
 
 /** What the classifier is told about the moment: where the speaker is and what they can act on, by id. */
@@ -50,11 +52,14 @@ export const CLASSIFY_RULES = `You read one player message in a tabletop game an
   use     drink, eat or apply one of their own usable items (marked "usable" below) — using anything else (a key in a lock, a torch on something) is "other"
   travel  go through a way out or to a named place
   accept  agree to do a job someone here just offered
+  help    assist another party member in what they are doing or about to do — the 2024 Help action: their next check has Advantage. Backing them up, standing over them as they threaten, playing along with their song, keeping watch beside them all count
   recruit ask the one they are talking with to come along and join the party — by Persuasion (asking, offering), Intimidation (threatening) or Deception (lying). Only while talking with someone (said below)
   take    (also) pull a posted notice down — take it from the notices on offer
   read    read or look over a board or a written thing — answer "other" with this one command, so the game master reads it out
 "ask" — a question to the game master about what is here, what happened or what they find ("do I find anything?", "does it have anything on it?", "please check whether I've done it"): no commands. Questions never trigger a roll.
 "other" — everything else, which the game master handles: talking to characters in the story, complaining, checking, reading or looking at a notice board (the read command above — never a roll), haggling over a price, asking for a quest to be marked done, or anything you are not sure about.
+
+Skills (2024 PHB): Athletics (climb, jump, swim, lift, shove, force); Acrobatics (balance, tumble, keep footing); Sleight of Hand (pick a lock, palm, deft fingerwork); Stealth (sneak, hide); Arcana (magic, runes, spells, arcane lore); History (past events, old records, lineages); Investigation (search, deduce from clues, go through things); Nature (plants, animals' lore, weather, terrain); Religion (gods, rites, holy symbols); Animal Handling (calm, control or read an animal); Insight (read a person's intent, spot a lie); Medicine (treat wounds, stabilise, diagnose); Perception (notice, keep watch, listen); Survival (track, forage, find the way); Deception (lie, bluff); Intimidation (threaten); Performance (music, acting, storytelling to entertain); Persuasion (convince honestly, talk round).
 
 Rules:
 - Only what the message itself does. Never add a step they didn't state.
@@ -72,6 +77,10 @@ Examples (other wording than you'll see):
 - "what does the plaque say?" → ask
 - "anything else in here?" → ask
 - "I search under the bed" → act, roll Investigation
+- "I kick out the rotten beam holding the grate" (a barred way here) → act, roll Athletics at that barred way
+- "I help Shifter lift the gate" / "I'll give Cress a hand with that" / "I help her" (a party member) → act, help them
+- "Cress should help me" / "can you help me with this?" / "can someone help?" → other (asking for help isn't helping; only the helper's own line is help)
+- "I heave the bars up" / "I lever it with the plank" / "I try again" (just tried a barred way) → act, roll Athletics at that barred way
 - "I'd like a perception check on that window" → act, roll Perception
 - "I'm off to the old mill — anyone know the way?" (the mill is a place or way out here) → act, travel there
 - "I grab the coins out of the chest" (open chest) → act, take from the chest
@@ -84,7 +93,7 @@ Examples (other wording than you'll see):
 Answer with one JSON object and nothing else — no prose, no markdown:
 {"intent": "act" | "ask" | "other", "commands": [ at most one command ]}
 Commands, with ids in [brackets] from the scene below ("area" for a roll at nothing in particular):
-{"cmd": "roll", "skill": "Investigation", "target": "area"}
+{"cmd": "roll", "skill": "Investigation", "target": "area"} — forcing, lifting, prying, levering or breaking a barred way or what blocks it is an Athletics roll at the barred way's id (Sleight of Hand for deft work); looking it over is Investigation
 {"cmd": "open", "target": "<id>"}
 {"cmd": "take", "from": "<container or notice id>"}
 {"cmd": "grab", "thing": "<what, in a few words, as the chat describes it>"}
@@ -93,6 +102,7 @@ Commands, with ids in [brackets] from the scene below ("area" for a roll at noth
 {"cmd": "use", "item": "<their item id>"}
 {"cmd": "travel", "to": "<way out or place id>"}
 {"cmd": "accept", "offer": "<offer id>"}
+{"cmd": "help", "to": "<party member's person id>"}
 {"cmd": "recruit", "approach": "Persuasion|Intimidation|Deception"} — only while talking with someone
 "ask" always has "commands": []; "other" has [] or the one read command.`;
 
@@ -107,6 +117,7 @@ export function sceneText(scene: ClassifierScene): string {
     `Found here:\n${list('container', 'object', 'board')}`,
     has('offer') ? `Jobs and notices on offer:\n${list('offer')}` : '',
     `Ways out and nearby places:\n${list('exit', 'place')}`,
+    has('obstacle') ? `Barred ways here (locked or blocked):\n${list('obstacle')}` : '',
     `People here:\n${list('person')}`,
     has('quest') ? `The party's quests:\n${list('quest')}` : '',
     `${scene.speaker} carries: ${Object.entries(scene.carries).map(([id, n]) => `${n} [${id}]${scene.usable.includes(id) ? ' (usable)' : ''}`).join(', ') || 'nothing'}`,
@@ -129,7 +140,7 @@ export function classifierSchema(scene: ClassifierScene) {
       intent: { enum: ['act', 'ask', 'other'] },
       commands: { type: 'array', maxItems: 1, items: { oneOf: [
         // A roll is aimed at the area, a thing, a way out or a person — never a board, notice or quest.
-        ...variant('roll', { skill: SKILLS, target: ['area', ...ids('container', 'object', 'exit', 'person')] }),
+        ...variant('roll', { skill: SKILLS, target: ['area', ...ids('container', 'object', 'exit', 'person', 'obstacle')] }),
         ...variant('open', { target: ids('container', 'exit') }),
         ...variant('take', { from: ids('container', 'offer') }),
         { type: 'object', properties: { cmd: { const: 'grab' }, thing: { type: 'string' } }, required: ['cmd', 'thing'], additionalProperties: false },
@@ -138,6 +149,8 @@ export function classifierSchema(scene: ClassifierScene) {
         ...variant('use', { item: scene.usable }),
         ...variant('travel', { to: ids('exit', 'place') }),
         ...variant('accept', { offer: ids('offer') }),
+        // No skill: 20b named the right one about half the time — the helped one's own roll says which (help.ts).
+        ...variant('help', { to: scene.here.filter(t => t.kind === 'person' && t.party).map(t => t.id) }),
         ...(scene.talkingWith ? variant('recruit', { approach: [...APPROACHES] }) : []),
       ] } },
     },
@@ -160,7 +173,8 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
     : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c);
   const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'thing' ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
     && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')) && (c.cmd !== 'use' || scene.usable.includes(c.item ?? ''))
-    && (c.cmd !== 'recruit' || (!!scene.talkingWith && APPROACHES.includes(c.approach as Approach))));
+    && (c.cmd !== 'recruit' || (!!scene.talkingWith && APPROACHES.includes(c.approach as Approach)))
+    && (c.cmd !== 'help' || scene.here.some(t => t.id === c.to && t.kind === 'person' && t.party)));
   if (answer.intent === 'ask') return { act: false, commands: [], question: true, note: `${scene.speaker} is asking, not acting: answer the question from what is plainly there and what has happened — no roll, and nothing new found.` };
   const board = commands.find(c => c.cmd === 'read' && scene.here.some(t => t.id === c.target && t.kind === 'board'));
   if (board && valid) return { act: false, commands: [], note: `${scene.speaker} is reading the missive board: read its notices out as the Missive board rules say — each notice in its three-line layout with its own MISSIVE tag.` };
@@ -208,6 +222,13 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
       if (!e.discovered || !inRoom(e.x, e.y)) continue;
       if (e.type === 'loot') here.push({ kind: 'container', id: e.id, name: e.name, contents: e.contents ?? [] });
       else if (e.type === 'object') here.push({ kind: 'object', id: e.id, name: e.name });
+    }
+    // Locked doors and blocking seals in the room or beside the speaker: forcing one is a roll at it (dungeon/obstacle.ts).
+    for (const e of dungeon.entities) {
+      if (!e.discovered || obstacleBase(e) === undefined || !pos || !(inRoom(e.x, e.y) || feetToEntity(pos, e) <= 10)) continue;
+      // What dropped over it is what the players call it ("the portcullis", "the gate").
+      const blocker = dungeon.entities.find(t => t.trap?.locksDoorId === e.id && t.trap.sprung)?.name;
+      here.push({ kind: 'obstacle', id: e.id, name: `${e.name} (${e.type === 'door' ? 'locked' : 'blocking the way'}${blocker ? ` — ${blocker} has dropped over it` : ''})` });
     }
     for (const c of chars) if (c.name !== me?.name && dungeon.positions?.[c.name]) here.push({ kind: 'person', id: c.id, name: c.name, party: true });
     // A conversation inside a dungeon is the group's scene state, as in the open world — it's what makes `recruit` possible.

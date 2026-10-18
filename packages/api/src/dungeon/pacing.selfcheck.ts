@@ -42,6 +42,10 @@ assert(/already in the dungeon/.test(r.refused[0]!.why), 'no second Pale Attenda
 assert(/nothing new/.test(gate(dungeon(), [attendant()], ctx(0, { quiet: true })).refused[0]!.why));
 r = gate(dungeon(), [{ cmd: 'MOVE', entityId: 'pa1', roomId: 'hall' }, { cmd: 'MOVE', entityId: 'pa2', roomId: 'solar' }, { cmd: 'MOVE', entityId: 'pa3', roomId: 'gallery' }], ctx(0, { partyRooms: new Set(['hall']) }));
 assert.deepStrictEqual(r.kept.map(c => c.cmd === 'MOVE' && c.roomId), ['solar', 'gallery'], 'a batch of moves is one reaction');
+// A DETAIL showing the one whose MOVE was refused goes with it; one about something else stays.
+r = gate(dungeon(), [{ cmd: 'MOVE', entityId: 'pa1', roomId: 'hall' }, { cmd: 'DETAIL', roomId: 'hall', text: 'A pale attendant stands frozen at the threshold.' }, { cmd: 'DETAIL', roomId: 'hall', text: 'Frost creeps over the hearth.' }], ctx(0, { partyRooms: new Set(['hall']) }));
+assert.deepStrictEqual(r.kept.map(c => c.cmd === 'DETAIL' && c.text), ['Frost creeps over the hearth.'], 'no phantom attendant');
+assert(/Pale Attendant, who couldn't be brought/.test(r.refused.at(-1)!.why));
 
 // Intensity: a player going down and a hard hit put the party at its peak; it decays a point a minute.
 d = dungeon();
