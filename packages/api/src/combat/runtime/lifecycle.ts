@@ -445,7 +445,8 @@ function registerReactionOffers(cid: string, char: Character): void {
   // spells surface together as a single combined offer instead of one prompt after another.
   // Deterministic ids so the two paths that roll player initiative (dungeon entry and the
   // combat_init effect) cannot register the same broker twice.
-  if (triggers.includes('beingHit')) {
+  // The hit broker also carries Silvery Barbs when the owner is the one hit (one sidebar for Shield and Barbs).
+  if (triggers.includes('beingHit') || triggers.includes('d20Success')) {
     engine.register(new ReactionOfferHook({ id: `reaction-broker:defend:${char.id}`, ownerId: char.id, source: 'Reaction (defend)' }));
   }
   if (triggers.includes('takingDamage')) {

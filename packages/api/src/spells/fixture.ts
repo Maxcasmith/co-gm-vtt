@@ -12,6 +12,7 @@ import { issueToken } from '@/characterAuth.ts';
 import { findSpell } from '@/routes/spells.ts';
 import { Encounter, Participant, Round, PLAYERS_TEAM_ID } from '@/domain/encounter.ts';
 import { RetaliationOfferHook } from '@/combat/stateEngine/hooks/RetaliationOfferHook.ts';
+import { ReactionOfferHook } from '@/combat/stateEngine/hooks/ReactionOfferHook.ts';
 import { RerollOfferHook } from '@/combat/stateEngine/hooks/RerollOfferHook.ts';
 import { Creature } from '@/domain/creature.ts';
 import { effectiveSpeedFor, enforceActionLocks } from '@/combat/runtime/statusEffects.ts';
@@ -198,6 +199,7 @@ export const withSeq = async <T>(values: number[], fn: () => Promise<T>): Promis
 };
 export const registerBarbs = () => {
   const engine = getStateEngine(SLUG);
+  engine.register(new ReactionOfferHook({ id: 'reaction-broker:defend:aria', ownerId: idOf('Aria'), source: 'Reaction (defend)' }));
   engine.register(new RerollOfferHook({ id: 'reaction-broker:reroll-attack', ownerId: idOf('Aria'), source: 'Reaction (reroll)', stage: 'afterAttackRoll' }));
   engine.register(new RerollOfferHook({ id: 'reaction-broker:reroll-save', ownerId: idOf('Aria'), source: 'Reaction (reroll)', stage: 'afterSave' }));
 };

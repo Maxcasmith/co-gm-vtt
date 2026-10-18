@@ -25,30 +25,6 @@
   gap: 8px;
 }
 
-/* Same look as .reaction-timer-track/-fill, on a native <progress>. */
-.alert-swap-timer {
-  appearance: none;
-  width: 100%;
-  height: 4px;
-  border: none;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.12);
-  overflow: hidden;
-}
-
-.alert-swap-timer::-webkit-progress-bar {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.alert-swap-timer::-webkit-progress-value {
-  background: rgba(120, 170, 255, 0.9);
-  transition: width 0.1s linear;
-}
-
-.alert-swap-timer::-moz-progress-bar {
-  background: rgba(120, 170, 255, 0.9);
-}
-
 .alert-swap-ai {
   font-size: 10px;
   font-weight: 700;

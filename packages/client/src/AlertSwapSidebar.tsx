@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AlertPause, Character } from 'shared';
 import { dispatch, on } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
+import './styles/reaction-prompt.css'; // .reaction-timer
 import './styles/alert-swap.css';
 
 const API = `http://${window.location.hostname}:3001`;
@@ -87,7 +88,7 @@ export default function AlertSwapSidebar({ character, portraitUrls }: Props) {
     <aside className="alert-swap-sidebar" aria-label="Initiative Swap">
       <div className="alert-swap-header">
         <p className="alert-swap-eyebrow">Alert — Initiative Swap{secondsLeft}</p>
-        {timed && <progress className="alert-swap-timer" max={pause.expiresInMs} value={msLeft} />}
+        {timed && <progress className="reaction-timer" max={pause.expiresInMs} value={msLeft} />}
       </div>
 
       <div className="alert-swap-me">

@@ -39,19 +39,27 @@
   margin: 0;
 }
 
-.reaction-timer-track {
+.reaction-timer {
+  appearance: none;
   width: 100%;
   height: 4px;
+  border: none;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
 }
 
-.reaction-timer-fill {
-  height: 100%;
-  width: calc(var(--pct) * 1%);
+.reaction-timer::-webkit-progress-bar {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.reaction-timer::-webkit-progress-value {
   background: rgba(120, 170, 255, 0.9);
   transition: width 0.1s linear;
+}
+
+.reaction-timer::-moz-progress-bar {
+  background: rgba(120, 170, 255, 0.9);
 }
 
 .reaction-info {
@@ -89,6 +97,18 @@
   border-radius: 12px;
   background: rgba(120, 170, 255, 0.08);
   border: 1px solid rgba(120, 170, 255, 0.3);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.reaction-option:hover {
+  background: rgba(120, 170, 255, 0.14);
+}
+
+.reaction-option--selected {
+  background: rgba(120, 170, 255, 0.22);
+  border-color: rgba(120, 170, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(120, 170, 255, 0.9);
 }
 
 .reaction-option-title {
@@ -123,8 +143,12 @@
   background: rgba(120, 170, 255, 0.22);
   border: 1px solid rgba(120, 170, 255, 0.7);
   color: #dce8ff;
-  align-self: flex-start;
-  margin-top: 4px;
+  margin-top: auto;
+}
+
+.reaction-accept:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .reaction-accept:hover {
@@ -135,7 +159,6 @@
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.25);
   color: rgba(255, 255, 255, 0.65);
-  margin-top: auto;
 }
 
 .reaction-decline:hover {

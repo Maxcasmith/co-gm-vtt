@@ -219,6 +219,11 @@ Restrained (Ensnaring Strike, Entangle, Snare), Burning (Searing Smite).
 `resist`). Player choice via `combat:reaction:respond`, prompt in `stateEngine/reactionPrompt.ts`.
 Both hooks spend through `trySpendSpellCast` and silently drop the offer if components/slot fail.
 `d20Success` → RerollOfferHook (afterAttackRoll + afterSave brokers; Silvery Barbs, §4.14).
+**One sidebar per moment:** everything one player could react with at the same moment goes in a single
+offer (they pick one, then Confirm). An attack on the player themselves is ReactionOfferHook's: it puts
+Shield and Silvery Barbs (`rerollOffer`, exported from RerollOfferHook.ts) in one offer, and the
+afterAttackRoll RerollOfferHook skips attacks on its own owner. Feather Fall-style `falling` spells are
+one offer per reactor too. A new reaction at an existing moment joins that moment's broker, not a new hook.
 
 ### 4.7 Battlefield effects
 
@@ -351,7 +356,7 @@ spell that needs one declares a field; it never reaches into the system.
 | **Ability checks and saves read hooks too** — Disadvantage on checks with one chosen ability; "Advantage on your next d20 test" is used up by whichever of attack roll, check or save comes first | `hookCheckModeSources` / `hookSaveModeSources` (`attackModeSources.ts`), called by `rollCheck` / `rollSave` | `abilityCheckMode` + cast-time `abilityOptions` (`chosenAbility` in the payload and `SpellHookContext`), `onTarget` (an autoHit spell's hook that belongs to the marked creature); `grantAdvantage` with `anyD20Test` | Hex, Silvery Barbs |
 | **A mark moves only when its target is down** | `resolvePlayerSpellCast` (refused before anything is spent) | `autoHit` + concentration | Hex, Hunter's Mark |
 | **Concentration that lasts longer from a bigger slot** | `concentrationSecsAt` (shared), `startConcentrating(…, durationSecs)` | `concentrationSecsBySlot` | Hex |
-| **Reroll reaction** — an enemy's hit or made save can be made to reroll, keeping the lower die; one option per creature that could get the Advantage | `RerollOfferHook` (stage-parametrised broker, registered per player in `registerReactionOffers`), `SaveContext.autoSucceeds`; the save branch re-derives the outcome after `afterSave` | `reactionTrigger: { on: 'd20Success', resolve: 'reroll' }` | Silvery Barbs |
+| **Reroll reaction** — an enemy's hit or made save can be made to reroll, keeping the lower die; one option per creature that could get the Advantage | `RerollOfferHook` (stage-parametrised broker, registered per player in `registerReactionOffers`; an attack on the owner goes through `ReactionOfferHook` so it shares Shield's sidebar), `SaveContext.autoSucceeds`; the save branch re-derives the outcome after `afterSave` | `reactionTrigger: { on: 'd20Success', resolve: 'reroll' }` | Silvery Barbs |
 | **Roll dice reach every attacker** — Bless, Bane and Bardic Inspiration were only added to *player* attacks; creature attack rolls and Opportunity Attacks ignored them | `attackRollMods` (`RollModifierHook.ts`): player weapon + spell attacks, `resolveCreatureAttack`, both Opportunity Attack branches | `rollModifier` | Bless, Bane |
 | **A condition immunity clears what is already there** | `registerSpellHooks` | `conditionImmunity` | Heroism |
 | **'ability-mod' scaling is the modifier, not modifier + 1** (`1d1+N` was N+1; Heroism gave 4 temp HP to a +3 caster; none at all for a modifier of 0 or less) | `resolveSpellDamageDice`, `RecurringDamageHook` | `scaling.mode: 'ability-mod'` | Heroism |

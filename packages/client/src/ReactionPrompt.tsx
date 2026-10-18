@@ -1,8 +1,20 @@
-import { useEffect, useState, type CSSProperties } from 'react';
-import type { ReactionOffer } from 'shared';
+import { useEffect, useState } from 'react';
+import type { ReactionOffer, ReactionOfferOption } from 'shared';
 import { on } from './events';
 import { Button } from './components/Button/Button.tsx';
 import './styles/reaction-prompt.css';
+
+/** The decline button, by what the offer answers. 'luck'/'protect' come before the d20 is rolled, so the attack may still miss. */
+const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
+  defend: 'Take the hit',
+  retaliate: 'Let it go',
+  opportunity: 'Let them go',
+  protect: 'Let it roll',
+  luck: 'Let it roll',
+  luckReroll: 'Accept the miss',
+  reroll: 'Let it stand',
+  fall: 'Let it fall',
+};
 
 interface Props {
   /** Answers the server with the chosen option's spellName, or null to decline. */
@@ -16,16 +28,20 @@ interface Props {
  * lists every reaction spell currently eligible, not just one, since a single hit can make more
  * than one of a player's known reactions (Shield, Hellish Rebuke, ...) usable at once.
  *
+ * Clicking an option only selects it; Confirm sends the pick. Only one can be taken (one Reaction).
+ *
  * The countdown is real: when it reaches zero the server has already auto-declined, so the
  * panel closes itself rather than sending a response that would arrive too late.
  */
 export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Props) {
   const [offer, setOffer] = useState<ReactionOffer | null>(null);
   const [msLeft, setMsLeft] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => on('vtt:combat:reaction:offer', payload => {
     setOffer(payload);
     setMsLeft(payload.expiresInMs);
+    setSelected(null);
   }), []);
 
   // The server withdrew the offer (timed out on its side) — drop it without answering.
@@ -53,20 +69,27 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
   };
 
   const secondsLeft = Math.ceil(msLeft / 1000);
-  const pct = (msLeft / offer.expiresInMs) * 100;
 
   return (
     <div className="reaction-sidebar">
       <div className="reaction-sidebar-header">
         <p className="reaction-eyebrow">Reaction — {secondsLeft}s</p>
-        <div className="reaction-timer-track">
-          <div className="reaction-timer-fill" style={{ '--pct': pct } as CSSProperties} />
-        </div>
+        <progress className="reaction-timer" max={offer.expiresInMs} value={msLeft} />
       </div>
 
-      <div className="reaction-options">
-        {offer.options.map(option => (
-          <div className="reaction-option" key={option.key ?? option.spellName}>
+      <div className="reaction-options" role="radiogroup" aria-label="Reactions">
+        {offer.options.map(option => {
+          const key = option.key ?? option.spellName;
+          return (
+          <div
+            role="radio"
+            tabIndex={0}
+            aria-checked={selected === key}
+            className={`reaction-option${selected === key ? ' reaction-option--selected' : ''}`}
+            key={key}
+            onClick={() => setSelected(key)}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(key); } }}
+          >
             <h3 className="reaction-option-title">{option.spellName}{option.slotLevel ? ` (level ${option.slotLevel} slot)` : ''}{option.kind === 'reroll' ? ` — ${option.targetName}` : ''}</h3>
             {option.kind === 'defend' ? (
               <>
@@ -115,15 +138,17 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
                 {option.boostedAc !== undefined && (<><dt>Boosted AC</dt><dd>{option.boostedAc}</dd></>)}
               </dl>
             )}
-            <Button variant="ghost" className="reaction-accept" onClick={() => respond(option.key ?? option.spellName)}>
-              {option.kind === 'opportunity' ? 'Attack' : option.kind === 'protect' ? 'Protect' : option.kind === 'luck' || option.kind === 'luckReroll' ? 'Spend Luck Point' : `Cast ${option.spellName}${option.slotLevel ? ` at level ${option.slotLevel}` : ''}`}
-            </Button>
           </div>
-        ))}
+          );
+        })}
       </div>
 
+      <Button variant="ghost" className="reaction-accept" disabled={!selected} onClick={() => respond(selected)}>
+        Confirm
+      </Button>
+
       <Button variant="ghost" className="reaction-decline" onClick={() => respond(null)}>
-        {offer.options[0]?.kind === 'luckReroll' ? 'Accept the miss' : offer.options[0]?.kind === 'reroll' ? 'Let it stand' : offer.options[0]?.kind === 'fall' ? 'Let it fall' : 'Take the hit'}
+        {DECLINE_LABEL[offer.options[0]?.kind ?? 'defend']}
       </Button>
     </div>
   );

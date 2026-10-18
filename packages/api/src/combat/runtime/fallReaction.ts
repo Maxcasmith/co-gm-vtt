@@ -1,4 +1,4 @@
-import { spellRangeFeet } from 'shared';
+import { spellRangeFeet, type Spell } from 'shared';
 import { fightOf, getStateEngine, positionsOf } from '../../state.ts';
 import { getCharacter } from '../../storage.ts';
 import { findSpell } from '../../routes/spells.ts';
@@ -32,28 +32,30 @@ export async function offerFallReactions(cid: string, faller: Participant, fellF
     if (!char) continue;
     const reactorPos = positionsOf(cid, reactor.id)[tokenKey(reactor)];
 
-    for (const name of char.spells ?? []) {
-      const spell = findSpell(name);
-      if (spell?.combat?.reactionTrigger?.on !== 'falling' || engine.hooksFrom(faller.id, spell.name).some(h => h.kind)) continue; // already carrying it (a spent spell's expiry timer has no kind)
+    // Every falling spell this reactor could cast goes in one sidebar.
+    const spells = (char.spells ?? []).map(n => findSpell(n)).filter((spell): spell is Spell => {
+      if (spell?.combat?.reactionTrigger?.on !== 'falling' || engine.hooksFrom(faller.id, spell.name).some(h => h.kind)) return false; // already carrying it (a spent spell's expiry timer has no kind)
       const range = spellRangeFeet(spell, char.level);
-      if (range > 0 && range !== Infinity && fallerPos && reactorPos
-        && Math.max(Math.abs(fallerPos.gx - reactorPos.gx), Math.abs(fallerPos.gy - reactorPos.gy)) * 5 > range) continue;
+      return !(range > 0 && range !== Infinity && fallerPos && reactorPos
+        && Math.max(Math.abs(fallerPos.gx - reactorPos.gx), Math.abs(fallerPos.gy - reactorPos.gy)) * 5 > range);
+    });
+    if (!spells.length) continue;
 
-      const picked = await offerReaction(cid, reactor.id, [{
-        spellName: spell.name, slotLevel: spell.level, kind: 'fall', attackerName: faller.name, sourceName: `a ${fellFt} ft fall`, targetName: faller.name,
-      }]);
-      if (!picked) continue;
-      // Re-check after the await — the player spent the whole window deciding.
-      if (!fightOf(cid, reactor.id) || !reactor.hasResource('reaction')) return;
-      if (await trySpendSpellCast(cid, reactor.id, char, spell.level, spell.name)) continue;
-      reactor.trySpend('reaction');
-      emitResources(cid, reactor);
-      await registerSpellHooks(engine, spell.combat?.hooks ?? [], spell.name, {
-        ownerId: faller.id, casterId: reactor.id, casterLevel: char.level ?? 1, slotLevel: spell.level,
-        currentRound: encounter.currentRound?.number ?? 1, currentWorldTimeSecs: await getWorldTimeSecs(cid),
-      });
-      void postChat(cid, { text: `${reactor.name} casts ${spell.name}: ${faller.name} drifts down.`, senderName: 'System', timestamp: Date.now() }, [reactor.id]);
-      return;
-    }
+    const picked = await offerReaction(cid, reactor.id, spells.map(spell => ({
+      spellName: spell.name, slotLevel: spell.level, kind: 'fall' as const, attackerName: faller.name, sourceName: `a ${fellFt} ft fall`, targetName: faller.name,
+    })));
+    const spell = spells.find(s => s.name === picked);
+    if (!spell) continue;
+    // Re-check after the await — the player spent the whole window deciding.
+    if (!fightOf(cid, reactor.id) || !reactor.hasResource('reaction')) return;
+    if (await trySpendSpellCast(cid, reactor.id, char, spell.level, spell.name)) continue;
+    reactor.trySpend('reaction');
+    emitResources(cid, reactor);
+    await registerSpellHooks(engine, spell.combat?.hooks ?? [], spell.name, {
+      ownerId: faller.id, casterId: reactor.id, casterLevel: char.level ?? 1, slotLevel: spell.level,
+      currentRound: encounter.currentRound?.number ?? 1, currentWorldTimeSecs: await getWorldTimeSecs(cid),
+    });
+    void postChat(cid, { text: `${reactor.name} casts ${spell.name}: ${faller.name} drifts down.`, senderName: 'System', timestamp: Date.now() }, [reactor.id]);
+    return;
   }
 }

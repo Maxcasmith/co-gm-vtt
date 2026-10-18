@@ -4,6 +4,7 @@ import type { StateEngine } from '../StateEngine.ts';
 import { fightOf } from '../../../state.ts';
 import { getCharacter } from '../../../storage.ts';
 import { offerReaction } from '../reactionPrompt.ts';
+import { rerollOffer } from './RerollOfferHook.ts';
 import { trySpendSpellCast } from '../../runtime/resources.ts';
 import { emitResources } from '../../runtime/shared.ts';
 import { registerSpellHooks } from '../registerSpellHooks.ts';
@@ -21,6 +22,9 @@ function boostValueFor(hooks: HookSpec[] | undefined): number {
  * One broker per player, registered once at combat start — not one hook per spell — so a
  * player who knows more than one defend-shaped reaction sees them together in a single sidebar
  * offer instead of being asked about each spell in sequence.
+ *
+ * Silvery Barbs on the same hit is offered here too (rerollOffer), so the owner picks between Shield and
+ * Barbs in one sidebar; RerollOfferHook leaves attacks on its own owner to this broker.
  *
  * Runs at low priority so any AC modifier already in play has been applied first; otherwise this
  * would offer Shield to someone whose Shield is already up.
@@ -58,20 +62,25 @@ export class ReactionOfferHook extends Hook<'afterAttackRoll'> {
       const missesAfterBoost = ctx.total < ctx.ac + boost;
       if (landsNow && missesAfterBoost) candidates.push({ spell, boost });
     }
-    if (!candidates.length) return;
+    // Silvery Barbs on the same hit goes in the same sidebar — one Reaction, one pick.
+    const reroll = await rerollOffer(ctx, 'afterAttackRoll', this.ownerId, engine);
+    if (!candidates.length && !reroll) return;
 
     const picked = await offerReaction(
       cid,
       this.ownerId,
-      candidates.map(c => ({
-        spellName: c.spell.name, kind: 'defend' as const,
-        attackerName: ctx.attackerName, sourceName: ctx.sourceName,
-        attackTotal: ctx.total, currentAc: ctx.ac, boostedAc: ctx.ac + c.boost,
-      })),
+      [
+        ...candidates.map(c => ({
+          spellName: c.spell.name, kind: 'defend' as const,
+          attackerName: ctx.attackerName, sourceName: ctx.sourceName,
+          attackTotal: ctx.total, currentAc: ctx.ac, boostedAc: ctx.ac + c.boost,
+        })),
+        ...(reroll?.options ?? []),
+      ],
     );
     if (!picked) return;
     const chosen = candidates.find(c => c.spell.name === picked);
-    if (!chosen) return;
+    if (!chosen) return reroll?.settle(picked);
 
     // Re-check after the await — the player spent the whole window deciding, and anything could
     // have changed in it (another reaction resolved, the fight ended, the last slot went).

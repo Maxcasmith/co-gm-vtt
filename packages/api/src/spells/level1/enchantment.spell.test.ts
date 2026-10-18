@@ -518,6 +518,18 @@ describe('Level 1 enchantment', () => {
     await resetSlots(); f.teardown();
   });
 
+  check('Silvery Barbs and Shield on the same hit are one offer, and the pick settles it', async () => {
+    const f = fight({ z1: { gx: 4, gy: 5 } }); startRound(f);
+    registerBarbs();
+    const ans = answerReaction('Shield');
+    await withDice(0.5, async () => { await creatureAttack(f, 'z1', { name: 'Slam', bonus: 0, damage: '1d4' }); await sleep(1500); }); // 11 vs AC 10: Shield saves it
+    ans.stop();
+    assert.strictEqual(ans.offers.length, 1, 'one sidebar, not one per reaction');
+    assert.deepStrictEqual([...new Set(ans.offers[0]!.options.map(o => o.spellName))].sort(), ['Shield', 'Silvery Barbs']);
+    assert.strictEqual(f.aria.currentHp, 40, 'Shield turned it into a miss');
+    assert.deepStrictEqual([barbsOwed(idOf('Aria')), barbsOwed(idOf('Bex'))], [0, 0], 'Barbs was not cast');
+    await resetSlots(); f.teardown();
+  });
 
   check('Silvery Barbs: a reroll that comes up higher changes nothing; declining spends nothing; an ability check also uses up the Advantage', async () => {
     const f = fight({ z1: { gx: 4, gy: 5 } }); startRound(f);
