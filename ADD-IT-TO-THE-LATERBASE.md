@@ -1850,6 +1850,10 @@ corner, or players asking about the moon or weather.
 - 2026-10-19 — Castle Black 14:45 played dark at 1:22pm: its saved adventure (5 Oct) had no exposures. Set by hand
   (gate and courtyard open; stables, hall, kitchen, chapel, gallery, library windowed). The only other saved adventure
   is open-world, so no backfill code.
+- 2026-10-19 — Castle Black 19:09 started dark until the first roll moved the clock: the saved adventure stores no
+  `daylight`. Now set from the clock whenever a stored dungeon is loaded (connection.ts) or reopened (effects.ts).
+  The doorway/wall gap between rooms now takes the brightest room it borders, so a lit courtyard's door isn't
+  a dark seam. Daylight still doesn't spill further into a neighbouring room.
 
 ---
 

@@ -49,6 +49,8 @@ assert.strictEqual(illuminationAt(night, 12, 2), 0.3, 'a window at night is no b
 assert.strictEqual(illuminationAt(noon, 22, 2), 0.3);
 assert.strictEqual(illuminationAt(castle, 2, 2), 0.3, 'no daylight set: the place\'s own');
 assert.strictEqual(darkestIllumination(night), DAYLIGHT.night);
+assert.strictEqual(illuminationAt(noon, 5, 2), 1, 'the doorway out of the courtyard is as lit as the courtyard');
+assert.strictEqual(illuminationAt(noon, 7, 2), 0.3, 'a corridor away from any room keeps the place\'s own');
 assert.strictEqual(lightFor({ ...dungeon(0.3), ...noon }, { x: 2, y: 2 }, { name: 'Luna', species: 'Human' }), 'bright', 'a search in the noon courtyard sees');
 
 // The sum: 12, +5 dark, -2 improvised lever.

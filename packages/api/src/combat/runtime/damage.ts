@@ -425,6 +425,9 @@ export function claimVictory(cid: string, encounter: Encounter): void {
       // The room they fought their way into is told with the fall, not after it as "You step into…".
       const held = narrated && fightMap && !fightMap.arena ? takeFightRoom(cid, fightMap, fightPlayers) : undefined;
       if (held) void saveDungeon(cid, fightMap!);
+      // The aftermath is a model call like any DM turn — show the DM typing while it's written (dispatchDMResponse's
+      // fallback below sets its own).
+      if (narrated) fightAudience.emit('dm:thinking', true);
       const aftermath = narrated
         ? await generateCombatAftermath(kills, getFeatureProvider(config, 'combatNarration'), held && {
           name: held.room.name,
@@ -435,7 +438,7 @@ export function claimVictory(cid: string, encounter: Encounter): void {
           creatures: held.creatures,
           things: held.things,
           firstEntry: held.firstEntry,
-        }, here(fightMap, fightPlayers))
+        }, here(fightMap, fightPlayers)).finally(() => fightAudience.emit('dm:thinking', false))
         : null;
       if (aftermath) {
         await postChat(cid, { text: aftermath, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'combatVoice' }, fightPlayers,

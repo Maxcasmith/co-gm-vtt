@@ -1,4 +1,4 @@
-import { trackOf } from 'shared';
+import { daylightAt, trackOf } from 'shared';
 import { computeLightSources } from '../combat/runtime/environment.ts';
 import { readNotes, readQuests, VISIBLE_QUEST_STATUSES, readManifest, listCharacters, loadDungeons, loadEncounters, getCharacter } from '../storage.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
@@ -80,6 +80,9 @@ export function registerJoin(ctx: JoinContext): void {
       // Rebuild lightSources from scratch on (re)connect — the in-memory dungeon may be freshly
       // loaded from disk (server restart) with no idea who's holding a lit torch or glowing from a spell.
       dungeon.lightSources = await computeLightSources(campaignId);
+      // Same for the sky: a dungeon saved before daylight existed (a saved adventure) or at another hour
+      // would sit at its enclosed light until the clock next moved (Castle Black 2026-10-19).
+      dungeon.daylight = daylightAt((await readManifest(campaignId))?.worldTimeSecs ?? 43200);
       broadcastDungeon(campaignId, dungeon, socket);
       Object.entries(dungeon.positions ?? {}).forEach(([tokenId, pos]) => socket.emit('token:moved', { tokenId, ...pos }));
     }

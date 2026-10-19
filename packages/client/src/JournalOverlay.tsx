@@ -219,8 +219,8 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
               return (
                 <span key={key} className="journal-roll-request">
                   <Button
-                    variant="ghost"
-                    className={`journal-roll-cta${rolling ? ' journal-roll-cta--rolling' : ''}`}
+                    size="sm"
+                    className={rolling ? 'journal-roll-cta--rolling' : undefined}
                     disabled={rolling}
                     onClick={() => rollRequest(msg.timestamp, req)}
                     leftIcon={
@@ -229,8 +229,7 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
                       </svg>
                     }
                   >
-                    <span className="journal-roll-cta-label">{rolling ? 'Rolling…' : `Roll ${req.skill}`}</span>
-                    {!rolling && <span className="journal-roll-cta-kind">{req.type === 'save' ? 'Save' : 'Check'}</span>}
+                    {rolling ? 'Rolling…' : `Roll ${req.skill} ${req.type === 'save' ? 'Save' : 'Check'}`}
                   </Button>
                   {luckPoints > 0 && !rolling && (
                     <Button

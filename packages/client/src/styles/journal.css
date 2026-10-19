@@ -220,53 +220,17 @@
   cursor: default;
 }
 
-.journal-roll-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px 6px 9px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 16%, var(--surface-hover)), var(--surface));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold) 25%, transparent), 0 0 0 0 transparent;
-  color: var(--platinum);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.2s, transform 0.1s;
-}
-
-.journal-roll-cta:hover:not(:disabled) {
-  border-color: var(--gold);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold) 35%, transparent), 0 0 12px color-mix(in srgb, var(--gold) 35%, transparent);
-}
-
-.journal-roll-cta:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.journal-roll-cta:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
-}
-
-.journal-roll-cta:disabled {
-  opacity: 1;
-  cursor: default;
-}
-
 .journal-roll-cta-die {
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   fill: none;
-  stroke: var(--gold);
-  stroke-width: 1.4;
+  stroke: currentColor;
+  stroke-width: 1.8;
   stroke-linejoin: round;
   transition: transform 0.3s ease;
 }
 
-.journal-roll-cta:hover:not(:disabled) .journal-roll-cta-die {
+.btn:hover:not(:disabled) > .btn__icon > .journal-roll-cta-die {
   transform: rotate(60deg);
 }
 
@@ -276,17 +240,6 @@
 
 @keyframes journal-die-spin {
   to { transform: rotate(360deg); }
-}
-
-.journal-roll-cta-kind {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--gold) 18%, transparent);
-  color: var(--gold);
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 
 @media (prefers-reduced-motion: reduce) {

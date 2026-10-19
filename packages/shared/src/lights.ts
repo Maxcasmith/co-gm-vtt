@@ -44,13 +44,19 @@ export const daylightAt = (worldTimeSecs: number): number => DAYLIGHT[timeOfDay(
  * room has the sky's (`daylight`), a windowed one the brighter of the place's own and WINDOW_SHARE of the sky's, and
  * anything else — an enclosed room, a corridor between rooms, a dungeon made before rooms had an exposure — the place's
  * own `illumination`. Castle Black 2026-10-19: one 0.3 for the whole castle left its courtyard dark at noon.
+ * A cell in no room (the doorways and walls in the gap between two rooms) takes the brightest room it borders, so a
+ * courtyard's door isn't a dark seam in daylight; a corridor away from any room keeps the place's own.
  */
 export function illuminationAt(dungeon: Pick<Dungeon, "illumination" | "daylight" | "rooms">, gx: number, gy: number): number {
   const base = dungeon.illumination ?? 1;
   const sky = dungeon.daylight;
   if (sky === undefined) return base;
-  const room = dungeon.rooms.find(r => gx >= r.x && gx < r.x + r.width && gy >= r.y && gy < r.y + r.height);
-  return room?.exposure === "open" ? sky : room?.exposure === "windowed" ? Math.max(base, sky * WINDOW_SHARE) : base;
+  const roomAt = (x: number, y: number) => dungeon.rooms.find(r => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
+  const lightOf = (room: Dungeon["rooms"][number] | undefined) =>
+    room?.exposure === "open" ? sky : room?.exposure === "windowed" ? Math.max(base, sky * WINDOW_SHARE) : base;
+  const room = roomAt(gx, gy);
+  if (room) return lightOf(room);
+  return Math.max(base, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => lightOf(roomAt(gx + dx!, gy + dy!))));
 }
 
 /** The darkest any cell of the dungeon gets — whether there is darkness anywhere to draw or to see through. */

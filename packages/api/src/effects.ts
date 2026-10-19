@@ -121,6 +121,8 @@ async function reopenStoredDungeon(cid: string, name: string, tracks: GroupColor
   const live = dungeonById(cid, stored.id);
   const dungeon = live ?? stored;
   if (!live) registerDungeon(cid, dungeon);
+  // Stored at the hour it was left — the sky has moved on since.
+  dungeon.daylight = daylightAt((await readManifest(cid))?.worldTimeSecs ?? 43200);
   await setTrackLocations(cid, tracks, dungeon.id);
   broadcastDungeon(cid, dungeon);
   console.log(`[dungeon] reopened ${dungeon.name} (${dungeon.rooms.length} rooms) — not regenerated`);
