@@ -5,7 +5,7 @@ import { fightOf } from '../../../state.ts';
 import { getCharacter } from '../../../storage.ts';
 import { offerReaction } from '../reactionPrompt.ts';
 import { rerollOffer } from './RerollOfferHook.ts';
-import { trySpendSpellCast } from '../../runtime/resources.ts';
+import { spellCastBlocker, trySpendSpellCast } from '../../runtime/resources.ts';
 import { emitResources } from '../../runtime/shared.ts';
 import { registerSpellHooks } from '../registerSpellHooks.ts';
 import { findSpell } from '../../../routes/spells.ts';
@@ -52,15 +52,17 @@ export class ReactionOfferHook extends Hook<'afterAttackRoll'> {
     // ctx.hit is only re-derived by the runtime after the whole chain, so it can be stale by the
     // time this runs (a higher-priority AC modifier may have moved the goalposts). Recompute from
     // the live numbers instead: offer only spells that currently land and whose boost saves it.
+    // Only what can be cast now, and only when AC can still turn it: a natural 20 hits whatever the AC, and a Shield with
+    // no hand free for its Somatic component or no slot left can't be cast (Max, 2026-10-19: both were offered).
     const candidates: { spell: Spell; boost: number }[] = [];
-    for (const name of char.spells ?? []) {
+    if (ctx.d20 !== 20) for (const name of char.spells ?? []) {
       const spell = findSpell(name);
       if (spell?.combat?.reactionTrigger?.on !== 'beingHit') continue;
       const boost = boostValueFor(spell.combat.hooks);
       if (boost <= 0) continue;
       const landsNow = ctx.total >= ctx.ac;
       const missesAfterBoost = ctx.total < ctx.ac + boost;
-      if (landsNow && missesAfterBoost) candidates.push({ spell, boost });
+      if (landsNow && missesAfterBoost && !spellCastBlocker(char, spell.level, spell.name)) candidates.push({ spell, boost });
     }
     // Silvery Barbs on the same hit goes in the same sidebar — one Reaction, one pick.
     const reroll = await rerollOffer(ctx, 'afterAttackRoll', this.ownerId, engine);

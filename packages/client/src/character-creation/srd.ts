@@ -653,6 +653,14 @@ export const BACKGROUND_SKILLS: Record<string, string[]> = {
   Wayfarer: ["Insight", "Stealth"],
 };
 
+// ── Tools (2024 PHB) — shared so the server's Thieves' Tools rolls read the same grants ──
+
+export type { Tool } from "shared";
+export {
+  ARTISANS_TOOLS, GAMING_SETS, MUSICAL_INSTRUMENTS, TOOLS, BACKGROUND_TOOLS, BACKGROUND_TOOL_CHOICE,
+  CLASS_TOOLS, CLASS_TOOL_CHOICE, FEAT_PICKS,
+} from "shared";
+
 // ── Origin Feats (Human Versatile + chooseable) ───────────────────────────────
 
 export const ORIGIN_FEAT_DETAILS: Record<string, BackgroundFeat> = {

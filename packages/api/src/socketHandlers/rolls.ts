@@ -5,11 +5,11 @@ import { resolveRecruitRoll } from '../recruit.ts';
 import { postChat } from '../partyGroups.ts';
 import { trySpendLuckForAdvantage, trySpendHeroicInspiration } from '../combat/runtime/resources.ts';
 import { STAT_FULL, getStateEngine, fightOf, dungeonOf } from '../state.ts';
-import { adv, keptDie } from '../combat/dice.ts';
+import { adv, dis, keptDie } from '../combat/dice.ts';
 import { rollCheck, rollSave } from '../combat/runtime/rolls.ts';
 import { checkDungeonHiddenReveal } from '../dungeon/runtime.ts';
 import { templateSearchResult } from '../dungeon/narrateEvents.ts';
-import { resolveObstacleRoll } from '../dungeon/obstacle.ts';
+import { lightFor, resolveObstacleRoll } from '../dungeon/obstacle.ts';
 import { takeHelp } from '../help.ts';
 import { dispatchDMResponse } from '../session.ts';
 import { resolveSpellCast, claimTurnTime } from '../effects.ts';
@@ -32,8 +32,14 @@ export function registerRollHandlers(ctx: JoinContext): void {
       const help = takeHelp(campaignId, char.name, skill, await listCharacters(campaignId));
       if (help.why) await postChat(campaignId, { text: help.why, senderName: 'System', timestamp: Date.now() }, [char.name]);
       const helped = help.advantage;
+      // Seeing where they stand (2024 PHB): Darkness is Heavily Obscured — Blinded there, so a look or a search fails by
+      // sight whatever the roll (Castle Black 2026-10-19: Investigation 14 in a 0.3 stable found the Tack Locker). Dim
+      // light, or darkness through darkvision, is Lightly Obscured: Disadvantage on Perception.
+      const dungeon = dungeonOf(campaignId, char.name);
+      const at = dungeon?.positions?.[char.name];
+      const light = dungeon && at && skill && /^(perception|investigation)$/i.test(skill) ? lightFor(dungeon, { x: at.gx, y: at.gy }, char) : 'bright';
       const breakdown = rollCheck(getStateEngine(campaignId), characterId, char.stats, char, char, statKey, skill,
-        [luckSpent && adv('Luck Point'), inspirationSpent && adv('Heroic Inspiration'), helped && adv('Help')]);
+        [luckSpent && adv('Luck Point'), inspirationSpent && adv('Heroic Inspiration'), helped && adv('Help'), light === 'dim' && /^perception$/i.test(skill ?? '') && dis('Dim light')]);
       const roll = keptDie(breakdown);
       const { total } = breakdown;
       const label = skill ?? (STAT_FULL[stat.toUpperCase()] ?? stat.toUpperCase());
@@ -45,14 +51,22 @@ export function registerRollHandlers(ctx: JoinContext): void {
       // narrator reads the outcome from the line, as it does a parley's.
       const config = await getConfig();
       const settled = await resolveRecruitRoll(campaignId, char.name, skill, total,
-        getFeatureProviderOr(config, 'tagEffectProcessing', getFeatureProvider(config, 'dmChatResponse')), dungeonOf(campaignId, char.name));
+        getFeatureProviderOr(config, 'tagEffectProcessing', getFeatureProvider(config, 'dmChatResponse')), dungeon);
       if (settled) await postChat(campaignId, { text: settled, senderName: 'System', timestamp: Date.now() }, [char.name]);
       // A roll at a barred way: the game settles it on the map, and the narrator tells what it posted.
-      const forced = await resolveObstacleRoll(campaignId, char.name, skill, total, roll, dungeonOf(campaignId, char.name));
+      const forced = await resolveObstacleRoll(campaignId, char.name, skill, total, roll, dungeon);
       if (forced) await postChat(campaignId, { text: forced, senderName: 'System', timestamp: Date.now() }, [char.name]);
       // A check out of a fight takes in-world time: a full search of a room ten minutes, a careful look five, anything
       // else a minute. In a fight the rounds count it.
       if (skill && !fightOf(campaignId, char.name)) await claimTurnTime(campaignId, /^investigation$/i.test(skill) ? 600 : /^perception$/i.test(skill) ? 300 : 60, 'measured');
+      // A search by sight in darkness fails whatever the roll (2024 Blinded) — told as the search, not as a rule (Max,
+      // 2026-10-19: "Gia can't see in the dark" read as the system talking).
+      if (!forced && light === 'dark') {
+        const text = 'You search, but the murky darkness is too great — you struggle to find anything.';
+        await postChat(campaignId, { text, senderName: 'Virtual DM', timestamp: Date.now() }, [char.name],
+          (to, tags) => to.emit('session:recap', { text, senderName: 'Virtual DM', checkRequests: [], ...tags }));
+        return;
+      }
       if (!forced && skill && /^(perception|investigation)$/i.test(skill)) {
         const finds = await checkDungeonHiddenReveal(campaignId, char.name, total);
         // A dungeon hideDC actually resolved (a hit, or a clean miss against something hidden

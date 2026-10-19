@@ -103,6 +103,8 @@ export interface PropSpec {
   cover?: PropCover;
   /** @deprecated Pre-`cover` entries recorded a height word. Read through propCover(), which converts. */
   coverHeight?: LegacyPropHeight;
+  /** Light it gives off, in feet from its centre (a lit brazier, a lantern). Absent or 0 = none. See shared lights.ts emitters(). Authored with the footprint, per prop TYPE. */
+  emission?: number;
 }
 
 // One room's request for a prop type it already named in PropSpec — how many, and where they go.
@@ -130,6 +132,8 @@ export interface PropCatalogueEntry {
   sizeXY?: [number, number];
   /** See PropSpec.cover. */
   cover?: PropCover;
+  /** See PropSpec.emission. */
+  emission?: number;
   /** @deprecated See PropSpec.coverHeight. */
   coverHeight?: LegacyPropHeight;
   /** @deprecated Pre-sizeXY entries recorded feet. Read through propSizeXY(), which converts. */
@@ -224,6 +228,9 @@ export function iconSlug(name: string): string {
 
 export type DungeonStructureType = "building" | "organic";
 
+export const ROOM_EXPOSURES = ["open", "windowed", "enclosed"] as const;
+export type RoomExposure = (typeof ROOM_EXPOSURES)[number];
+
 export interface DungeonRoom {
   id: string;
   name: string;
@@ -233,6 +240,8 @@ export interface DungeonRoom {
   height: number;
   role?: "entrance" | "exit";
   material?: string;
+  /** How much sky the room gets: `open` air takes the clock's daylight, `windowed` part of it, enclosed (omitted) none — see shared lights.ts illuminationAt. */
+  exposure?: RoomExposure;
   isHallway?: boolean;
   /** Building layouts only — this room is a stairwell, always exactly 2x2, connecting to another floor. */
   isStairwell?: boolean;
@@ -356,8 +365,10 @@ export interface DungeonEntity {
   coverHeight?: LegacyPropHeight;
   /** type === 'object' props: hit points left once damaged. Omitted = untouched (objectProfile's maxHp). */
   hp?: number;
-  /** type === 'object' props: on fire — takes 1d4 Fire damage at the start of each round (2024 Burning hazard) until it burns away. */
+  /** type === 'object' props: on fire — takes 1d4 Fire damage at the start of each round (2024 Burning hazard) until it burns away. Also sheds light (BURNING_EMISSION_FT). */
   burning?: boolean;
+  /** Light it gives off, in feet from its centre (a lit brazier, a lantern). Absent or 0 = none. See shared lights.ts emitters(). Props copy it from their PropSpec at placement; a creature's lives on its statBlock instead. */
+  emission?: number;
   /** type === 'object' decorative props only (no followsId) — server-relative path to the generated sprite, same pattern as statBlock.portraitSrc. Unset while generation is still pending. */
   spriteSrc?: string;
   /** type === 'object' decorative props only, or type === 'door' — footprint in grid cells, anchored at (x,y) as the top-left corner (same convention as DungeonRoom). Omitted = 1x1. */
@@ -376,7 +387,7 @@ export interface DungeonEntity {
    * successfully picking the lock ("I use the key" / "I pick the lock") within 5ft — the DM tags
    * [[DOOR_UNLOCK:PlayerName]] to resolve that path (see tag-processor.ts, effects.ts).
    * 'sealed' is the Director's (dungeon/toolkit.ts DOOR): shut by the story — a trap slammed it, the castle
-   * locked itself — with no key and no pick. Only a later DOOR opens it.
+   * locked itself — with no key and no pick. Forced open by Athletics at SEALED_DC (dungeon/obstacle.ts), or a later DOOR.
    */
   doorState?: "open" | "closed" | "locked" | "sealed";
   /**
@@ -497,6 +508,9 @@ export interface Dungeon {
   illumination?: number;
   /** The location's authored ambient light at generation. Kept alongside `illumination`, which nothing derives from it any more. */
   baseIllumination?: number;
+  /** The sky's light at the campaign clock (daylightAt) — what open and windowed rooms are lit by. Written at generation and
+   * whenever the clock moves (api effects.ts advanceTime). Unset: no room takes daylight. */
+  daylight?: number;
   /**
    * Temporary movement-cost overlay (Entangle/Grease's Difficult Terrain) — separate from `cells`
    * since it's a spell effect layered on top of the permanent map, not a change to the map
@@ -514,6 +528,8 @@ export interface Dungeon {
     /** How this cell is drawn (Canvas.tsx's drawHazardCell) — omitted entirely for a hazard with no visual (none exist today, but the mechanic doesn't require one). */
     style?: 'vines' | 'smudge' | undefined;
     color?: string | undefined;
+    /** Light this cell gives off, in feet from its centre (Create Bonfire's fire). */
+    emission?: number | undefined;
     /** The spell that laid this cell — it goes when the caster loses concentration on it (Entangle's vines, Fog Cloud, Create Bonfire's fire). */
     spell?: { casterId: string; name: string } | undefined;
     /**
@@ -524,9 +540,9 @@ export interface Dungeon {
     saveEffect?: { id: string; ability: AbilityKey; dc: number; dice?: string | undefined; damageType?: string | undefined; condition?: Condition | undefined; oncePerTurn: boolean } | undefined;
   }[];
   /**
-   * Static light sources (wall sconces, braziers) — fixed position, same radius/cutoff/wall-block
-   * rules as `lightSources` below. Not authored anywhere yet (no dungeon-gen or GM placement path) —
-   * populate by hand for now.
+   * Hand-placed static light sources — fixed position, same radius/cutoff/wall-block rules as
+   * `lightSources` below. Generated lights don't go here: anything with an `emission` (props,
+   * creatures, hazard cells) is a light already — read every fixed light through emitters().
    */
   pointLights?: { gx: number; gy: number; rangeFt: number }[];
   /**

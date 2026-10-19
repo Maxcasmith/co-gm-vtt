@@ -41,7 +41,8 @@
     },
     "hazardVisual": {
       "style": "smudge",
-      "color": "rgba(255,110,20,0.6)"
+      "color": "rgba(255,110,20,0.6)",
+      "emission": 20
     }
   },
   "Infestation": {

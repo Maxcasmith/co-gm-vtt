@@ -5,10 +5,10 @@
 import { randomUUID } from 'crypto';
 import type { FactCondition, Quest, WorldConcept } from 'shared';
 import {
-  getConfig, getWorldMeta, listCampaigns, readCampaignFile, saveDungeon, saveDungeonAscii, updateWorldMeta, upsertQuests, writeCampaignFile,
+  emptyManifest, getConfig, getWorldMeta, listCampaigns, readCampaignFile, readManifest, saveDungeon, saveDungeonAscii, updateWorldMeta, upsertQuests, writeCampaignFile, writeManifest,
 } from '../storage.ts';
 import { getFeatureProvider, type StoryProviderAdapter } from '../providers/index.ts';
-import { buildDungeonCrawlPremisePrompt, buildDungeonScenarioGoalPrompt, buildDungeonScenarioSynopsisPrompt } from '../prompts.ts';
+import { buildDungeonCrawlPremisePrompt, buildDungeonLorePrompt, buildDungeonScenarioGoalPrompt, buildDungeonScenarioSynopsisPrompt } from '../prompts.ts';
 import { planningStream } from '../planningProgress.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { logError } from '../logger.ts';
@@ -19,11 +19,16 @@ import { serialized } from './creatureCatalogue.ts';
 import { classifyCampaignGenre } from './genreTiles.ts';
 import { generateScenarioStoryboard } from './storyboard.ts';
 import { generateDungeon } from './index.ts';
+import { LORE_FILE, stripFence } from './lore.ts';
 
 /** crawlgen.json — each step's outcome. Written empty when the crawl is created. */
 interface CrawlGenState {
   premise?: string;
   synopsis?: string;
+  /** The clock the party arrives at, from the synopsis — the campaign clock starts here and the dungeon is lit for it. */
+  worldTimeSecs?: number;
+  /** lore.md is written — the history the dungeon is built from and played by. */
+  lore?: boolean;
   /** The opening goal derived from the synopsis — empty when that call failed (the manifest invents one). */
   /** The crawl's goal (the goal step), then every revealed thread's opening beat (the dungeon step). */
   opening?: Array<{ id: string; name: string; description: string; threadId?: string; condition?: FactCondition }>;
@@ -37,6 +42,7 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').repla
 const STEP_DONE: Record<string, (st: CrawlGenState) => boolean> = {
   premise: st => st.premise !== undefined,
   synopsis: st => st.synopsis !== undefined,
+  lore: st => !!st.lore,
   goal: st => st.opening !== undefined,
   dungeon: st => st.dungeonId !== undefined,
   quests: st => !!st.quests,
@@ -100,15 +106,36 @@ async function crawlGen(slug: string): Promise<void> {
   // context so the dungeon serves this scenario rather than just the bare genre tags.
   await step('synopsis', async () => {
     let synopsis = st.premise!;
+    let startingTime: string | undefined;
     try {
       const reply = await planningStream(slug, 'dungeonScenarioSynopsis', 'Writing the scenario synopsis', getFeatureProvider(config, 'dungeonScenarioSynopsis'), buildDungeonScenarioSynopsisPrompt(tags, title, st.premise!));
-      synopsis = parseLlmJson<{ synopsis?: string }>(reply).synopsis || synopsis;
+      const parsed = parseLlmJson<{ synopsis?: string; startingTime?: string }>(reply);
+      synopsis = parsed.synopsis || synopsis;
+      startingTime = parsed.startingTime;
     } catch (err) { logError('crawlGen:synopsis', err); }
+    // The clock starts where the story says it does (Castle Black 2026-10-19: "the sun is already setting" at the
+    // default noon, and a castle generated dark at midday). Noon when the synopsis gives none, as before.
+    const [hh, mm] = (startingTime ?? '').split(':').map(Number);
+    st.worldTimeSecs = Number.isFinite(hh) && Number.isFinite(mm) ? hh! * 3600 + mm! * 60 : 43200;
+    const manifest = (await readManifest(slug)) ?? emptyManifest();
+    await writeManifest(slug, { ...manifest, worldTimeSecs: st.worldTimeSecs });
     const genre = await classifyCampaignGenre(tags, config);
     await updateWorldMeta(slug, m => { m.scenarioSynopsis = synopsis; m.genre = genre; }, true);
     st.synopsis = synopsis;
   });
   const synopsis = st.synopsis!;
+
+  // The lore before the dungeon (Max, 2026-10-18): its rooms, clues and story name what this writes, and the narrator
+  // plays from it — so "never invent lore" still leaves a pool to draw on. A failed call leaves the crawl without one.
+  await step('lore', async () => {
+    try {
+      const reply = await planningStream(slug, 'dungeonLore', 'Writing the lore', getFeatureProvider(config, 'dungeonScenarioSynopsis'), buildDungeonLorePrompt(tags, title, st.premise!, synopsis));
+      const lore = stripFence(reply);
+      if (lore) await writeCampaignFile(slug, LORE_FILE, lore);
+    } catch (err) { logError('crawlGen:lore', err); }
+    st.lore = true;
+  });
+  const lore = await readCampaignFile(slug, LORE_FILE) ?? undefined;
 
   // The storyboard runs alongside the goal and the dungeon, and never throws.
   const storyboard = step('storyboard', async () => {
@@ -135,7 +162,7 @@ async function crawlGen(slug: string): Promise<void> {
       let stage = 'Generating the dungeon';
       const dungeon = await generateDungeon(
         title, 'dungeon-crawl', shown(slug, 'dungeonGeneration', () => stage, getFeatureProvider(config, 'dungeonGeneration')), synopsis,
-        { width: 100, height: 100, roomRange: meta.testWorld ? [3, 4] : [14, 20], partySize: meta.partySize ?? 4, id, opening: st.opening ?? [], ...(genre ? { genre } : {}), onProgress: message => { stage = message; } },
+        { width: 100, height: 100, roomRange: meta.testWorld ? [3, 4] : [14, 20], partySize: meta.partySize ?? 4, id, opening: st.opening ?? [], ...(genre ? { genre } : {}), ...(lore ? { lore } : {}), ...(st.worldTimeSecs !== undefined ? { worldTimeSecs: st.worldTimeSecs } : {}), onProgress: message => { stage = message; } },
         () => {},
         config,
       );

@@ -6,6 +6,7 @@ import GameLobbyPage from './GameLobbyPage.tsx';
 import PlayerCreatePage from './PlayerCreatePage.tsx';
 import GameSettingsPage from './GameSettingsPage.tsx';
 import MemorialPage from './MemorialPage.tsx';
+import HallOfFamePage from './HallOfFamePage.tsx';
 import AdminLayout, { type AdminTab } from './AdminLayout.tsx';
 import LicenseGate from './LicenseGate.tsx';
 import { AppMetaProvider } from './AppMetaContext.tsx';
@@ -54,6 +55,11 @@ function renderRoute(parts: string[]) {
   // /{campaignId}/memorial
   if (parts.length === 2 && parts[1] === 'memorial') {
     return <MemorialPage campaignId={parts[0]!} />;
+  }
+
+  // /{campaignId}/hall-of-fame
+  if (parts.length === 2 && parts[1] === 'hall-of-fame') {
+    return <HallOfFamePage campaignId={parts[0]!} />;
   }
 
   // /{campaignId}/game-settings

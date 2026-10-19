@@ -50,10 +50,13 @@ export function parseStoryboardBeats(raw: string, count: number): StoryboardBeat
 }
 
 async function describeAppearance(subject: StoryboardSubject, portraitBuffer: Buffer | null, apiKey: string): Promise<string> {
-  const fallback = [subject.species, subject.class].filter(Boolean).join(' ') || 'an adventurer';
+  // The player's own words lead — the portrait fills in what they didn't describe.
+  const written = subject.appearance?.trim();
+  const fallback = written || [subject.species, subject.class].filter(Boolean).join(' ') || 'an adventurer';
   if (!portraitBuffer) return fallback;
   try {
-    return await describeImage(portraitBuffer.toString('base64'), apiKey);
+    const described = await describeImage(portraitBuffer.toString('base64'), apiKey);
+    return written ? `${written}\nFrom the portrait: ${described}` : described;
   } catch (err) {
     logError('dungeon/storyboard:describeAppearance', err);
     return fallback;

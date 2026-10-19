@@ -53,7 +53,8 @@ async function main() {
   const open = await readQuests(SLUG, ['open']);
   assert.deepStrictEqual(open.map(q => [q.id, q.name]), [['rescue', 'Get Her Out']], 'one open quest per thread');
   assert.deepStrictEqual(open[0]!.log.map(e => e.text), ['gate opened'], 'the note it had is kept');
-  assert.strictEqual(lines.length, 2, 'the stance and the new quest go to the narrator');
+  // Nobody stands in the dungeon here, so nobody sees the stance; a quest is the quest log's, never the narrator's.
+  assert.strictEqual(lines.length, 0, 'nothing unseen goes to the narrator');
 
   // Nothing new since: no call — unless a turn forces one.
   await directDungeon(SLUG, dungeon, ['Guy'], [], provider);

@@ -50,6 +50,8 @@ export interface Campaign {
   worldStatus?: "pending" | "failed" | "building" | "ready";
   /** Generated as a small test world (AppConfig.devTestWorlds). */
   testWorld?: boolean;
+  /** A dungeon crawl whose story has ended (ending.json): its lobby leads to the Hall of Fame, not back into play. */
+  finished?: boolean;
 }
 
 export interface WorldMeta {

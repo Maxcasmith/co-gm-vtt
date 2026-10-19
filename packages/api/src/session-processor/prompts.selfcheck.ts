@@ -67,4 +67,32 @@ for (const p of all) lacks(p, 'undefined', '${');
 
 const tok = (s: string) => Math.round(s.length / 4);
 console.log(`rules only, ~tokens: explore ${tok(explore)}, conversation ${tok(talk)}, combat ${tok(fight)}, dungeon ${tok(dungeon())}, dungeon combat ${tok(dungeon({ combatActive: true }))}`);
+// The lore a dungeon was built from: exploring only, and absent without a lore file.
+assert(dungeon({ worldLore: '- **Saint Alibaster**' }).includes("This place's lore") && !dungeon().includes("This place's lore") && !dungeon({ worldLore: 'x', combatActive: true }).includes("This place's lore"), 'lore section only with lore, never mid-fight');
+// Prompt cache (providers reuse the longest shared prefix): two turns of one talk — the NPC's mood, a quest, the story's
+// truths (adaptation rewrites them), the inventory and the floor plan all moved — share the rules and the lore file; only
+// the per-turn tail differs. Walking into a talk keeps the lore file cached too: only the talk's rules on change.
+const turn = (n: number, talk = true) => dungeon({
+  ...(talk ? { conversationWith: 'Nell', conversationHostility: n, conversationFeelings: { Vance: 40 + n } } : {}),
+  dungeonQuests: [{ id: 'q', name: 'Find Nell', description: 'Find her.', status: n ? 'open' : 'undiscovered', log: [], addedAt: '2026-10-18' }],
+  characterSummaries: `Vance: ${n} gold`, groundTruth: `Vance at ${n},${n}`, storyLore: `- the ledger is in ${n ? 'the crypt' : 'the chapel'}`,
+  worldLore: 'Castle Black was raised by the first count.',
+});
+const sharedPrefix = (x: string, y: string) => { let i = 0; while (x[i] === y[i]) i++; return x.slice(0, i); };
+const [a, b] = [turn(3), turn(0)];
+const shared = sharedPrefix(a, b);
+assert.ok(shared.includes('raised by the first count') && shared.includes('## Conversation\n'), 'the rules and the lore file are in the shared prefix');
+assert.ok(a.indexOf('### What is true here') > a.indexOf('## Conversation\n') && a.indexOf('### What is true here') > a.indexOf('raised by the first count'), 'the story\'s truths are per-turn, after the rules and the lore file');
+assert.ok(a.indexOf('of 20 —') > shared.length, 'so is the talk\'s mood');
+assert.ok(sharedPrefix(turn(3, false), turn(3)).includes('raised by the first count'), 'entering a talk leaves the lore file cached');
+assert.ok(dungeon().startsWith(dungeon({ dungeonName: 'Somewhere Else' }).slice(0, dungeon().indexOf('## This dungeon:'))), 'the rules are the same in every dungeon');
+
+// Open world, same rule: the world knowledge (character sheets, entity notes — what changes turn to turn) closes the
+// prompt, after every rule, so two turns with different notes share all the rules.
+const openTurn = (notes: string, chars: string) => buildDMSystemPrompt('Castle Black', 'campaign', notes, chars, ['fantasy'], [], 'explore', NO_FACTS);
+const openShared = sharedPrefix(openTurn('## The Rusty Flagon\nBusy.', 'Vance: 3 gold'), openTurn('## The Rusty Flagon\nEmpty.', 'Vance: 9 gold'));
+assert.ok(openShared.includes('## Strict rules') && openShared.includes('## Quest tags') && openShared.includes('## What you know about this world'), 'every open-world rule is in the shared prefix');
+const talkOpen = buildDMSystemPrompt('Castle Black', 'campaign', '', '', ['fantasy'], [], 'conversation', { ...NO_FACTS, conversationWith: 'Tam' });
+assert.ok(sharedPrefix(world('explore'), talkOpen).includes('## Strict rules'), 'walking into a talk keeps the rules every mode shares cached');
+
 console.log('prompts selfcheck OK');

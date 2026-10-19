@@ -1,5 +1,5 @@
 import type { Character, Dungeon } from 'shared';
-import { characterLightRangeFt } from 'shared';
+import { characterLightRangeFt, emitters } from 'shared';
 import { listCharacters, readManifest, saveDungeon } from '../../storage.ts';
 import { toClientDungeon, broadcastDungeon } from '../../dungeon/index.ts';
 import { dungeonsIn, fightOf, getStateEngine, stateEngines } from '../../state.ts';
@@ -36,10 +36,11 @@ export async function computeLightSources(cid: string): Promise<Record<string, n
 // light (above this) needs no special sense at all, per PHB.
 export const DARKVISION_THRESHOLD = 0.5;
 
-/** Does a light reach this cell — a fixed light on the map, or one someone carries (`positions` keyed as
- * lightSources is)? Distance only, no walls, like the other range checks. */
+/** Does a light reach this cell — one the dungeon gives off (emitters: placed lights, lit props, glowing
+ * creatures, fire), or one someone carries (`positions` keyed as lightSources is)? Distance only, no
+ * walls, like the other range checks. */
 export function litAt(dungeon: Dungeon, positions: Record<string, { gx: number; gy: number }>, gx: number, gy: number): boolean {
-  return (dungeon.pointLights ?? []).some(l => Math.max(Math.abs(l.gx - gx), Math.abs(l.gy - gy)) * 5 <= l.rangeFt)
+  return emitters(dungeon, positions).some(l => Math.max(Math.abs(l.gx - gx), Math.abs(l.gy - gy)) * 5 <= l.rangeFt)
     || Object.entries(dungeon.lightSources ?? {}).some(([key, rangeFt]) => {
       const pos = positions[key];
       return !!pos && Math.max(Math.abs(pos.gx - gx), Math.abs(pos.gy - gy)) * 5 <= rangeFt;

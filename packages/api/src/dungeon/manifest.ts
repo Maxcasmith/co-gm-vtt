@@ -1,5 +1,5 @@
-import type { CreatureConcept, EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre } from 'shared';
-import { cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, MATERIAL_CATEGORIES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
+import type { CreatureConcept, EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure } from 'shared';
+import { cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, MATERIAL_CATEGORIES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
@@ -88,6 +88,7 @@ export interface ManifestRoom {
   materialDescription?: string; // visual description of this room's texture — server-only, feeds the tileset prompt, never forwarded to DungeonRoom
   materialCategory?: MaterialCategory; // coarse fixed-enum bucket for this room's material — always set (defaulted on parse) whenever `material` is, feeds the genre tile map, never forwarded to DungeonRoom
   materialReuse?: boolean; // explicit opt-OUT only (false = draw fresh art even though this key already exists); reuse of a listed key is automatic, see ensureTilesetSupport. Never forwarded to DungeonRoom
+  exposure?: RoomExposure; // how much sky it gets — dropped on parse unless one of ROOM_EXPOSURES
   isHallway?: boolean; // building layouts only — a passage/circulation room, not a destination
   floor?: number; // building layouts only — omitted/0 = ground floor, negative = basement, positive = upper. Every room on the same floor is laid out together; a multi-floor building is generateBuildingLayout stitching one per-floor layout per distinct value used here.
   isStairwell?: boolean; // building layouts only — this room IS the vertical connection to another floor. Always exactly 2x2 (footprint() forces this regardless of "size"). Comes out of the same room-count budget as every other room, not on top of it.
@@ -268,6 +269,8 @@ export async function fetchManifest(
   // fix for themes drifting to high_fantasy regardless of a campaign's real tone.
   genre?: CampaignGenre,
   worldTimeSecs?: number,
+  // The lore written before the dungeon (dungeon/lore.ts): what it names, it names from here.
+  lore?: string,
 ): Promise<DungeonManifest> {
   if (isGeneric(name)) {
     // Test/debug dungeons never reach a real LLM call, so nothing here can name this dungeon's (fixed, generic)
@@ -281,7 +284,10 @@ export async function fetchManifest(
   const questsBlock = opening.length
     ? `\nThis dungeon's opening quest is already decided — do not invent a different one, and design rooms, creatures, and loot to actually serve it (a rescue needs a captive placed somewhere; "retrieve X" needs X seeded as loot). Make it the "opening" of your one revealed thread, id/name/description verbatim; YOU decide its "when", and everything else in every thread:\n${opening.map(q => `- ${q.id} — ${q.name}: ${q.description}`).join('\n')}\n`
     : '';
-  const timeBlock = worldTimeSecs === undefined ? '' : `\nCurrent in-world time: ${formatWorldTime(worldTimeSecs)} (${timeOfDay(worldTimeSecs)}). Anything that reaches in from outside — light through a window, grate or open door, street or yard noise — must fit this time (no daylight at night), and "illumination" must account for it.\n`;
+  const loreBlock = lore
+    ? `\nThe lore this place stands on (established — build from it):\n${lore}\nName people, relics, orders and events only from this lore; invent no other proper nouns. Rooms, dressing and leads show it the way a visitor would meet it (a portrait, an inscription, a relic, a grave), never as a history lesson.\n`
+    : '';
+  const timeBlock = worldTimeSecs === undefined ? '' : `\nCurrent in-world time: ${formatWorldTime(worldTimeSecs)} (${timeOfDay(worldTimeSecs)}). Anything that reaches in from outside — light through a window, grate or open door, street or yard noise — must fit this time (no daylight at night). The game lights open and windowed rooms from this clock itself (each room's "exposure"); "illumination" is the light of the enclosed spaces only.\n`;
   const genreBlock = await buildGenreTileBlock(genre);
   const themeFallback = genre ? `a theme fitting a ${genre.tone} ${genre.setting} world` : 'high_fantasy';
 
@@ -296,12 +302,13 @@ export async function fetchManifest(
 Return ONLY valid JSON, no markdown fences, no explanation (a "fact", used in "threads", is described after the shape):
 {
   "theme": "string — a short lowercase keyword for this location's overall art style/setting, e.g. high_fantasy. Pick whatever actually fits the genre; if nothing fits, use ${themeFallback}.",
-  "illumination": "number 0-1 — this location's ambient light level, on a continuous scale, not a pick between a few fixed labels. 1.0 = full daylight or lamps/torches everywhere, 0.9 = bright interior with a few shadowed corners, 0.7 = overcast daylight or a well-lit room with some unlit spots, 0.55 = dusk or scattered torchlight, 0.4 = single flickering light source in an otherwise dark room, 0.2 = deep dusk or moonlight only, 0.05 = almost no light, a sliver under a door, 0.0 = pitch black, no ambient light source at all. Weigh the location's actual light sources (windows, torches, time of day, depth underground) and land on the specific number those imply — don't default to the midpoint.",
+  "illumination": "number 0-1 — the ambient light of this location's ENCLOSED spaces (rooms with no daylight), on a continuous scale, not a pick between a few fixed labels. Daylight is not yours to add: the game lights open-air and windowed rooms from the clock (each room's \"exposure\"). 1.0 = lamps/torches everywhere, 0.9 = bright interior with a few shadowed corners, 0.7 = overcast daylight or a well-lit room with some unlit spots, 0.55 = dusk or scattered torchlight, 0.4 = single flickering light source in an otherwise dark room, 0.2 = deep dusk or moonlight only, 0.05 = almost no light, a sliver under a door, 0.0 = pitch black, no ambient light source at all. Weigh the enclosed spaces' own light sources (lamps, torches, hearths, glowing things, depth underground) and land on the specific number those imply — don't default to the midpoint.",
   "rooms": [
     {
       "name": "string",
       "size": "small|medium|large",
       "role": "entrance|exit — omit for a normal room. Mark exactly as many entrance/exit rooms as make sense for this location (usually one of each, sometimes more).",
+      "exposure": "open|windowed|enclosed — how much sky this room gets. open: under the open sky (a courtyard, yard, roofless ruin, street, clearing). windowed: indoors with windows, skylights or arrow-slits letting daylight in. enclosed: no daylight at all (a cellar, crypt, inner corridor, cave, sealed vault). The game lights open and windowed rooms from the clock.",
       "isHallway": "boolean — true if this room's job is passage/circulation (a corridor or hallway) rather than being a destination in itself. Never use this for a stairwell — see isStairwell below.",
       "floor": "number — omit for single-floor locations. Which floor this room sits on: omit or 0 for the ground floor, negative for a basement (-1, -2...), positive for upper floors (1, 2...). Decide the total floor count yourself, from what this location actually is (a house is 1-2 floors, a school 2-3, a mansion 2-4, a police precinct might have a basement). The ${minRooms}-${maxRooms} rooms are DISTRIBUTED across however many floors you choose, never added on top — a 16-room 3-floor building has roughly 5-6 rooms per floor, not 16 per floor.",
       "isStairwell": "boolean — multi-floor locations only. true if this room IS the vertical connection between two floors. Always exactly a 2x2 footprint regardless of \"size\" — don't bother sizing it. Comes out of the same room budget as every other room.",
@@ -315,7 +322,7 @@ Return ONLY valid JSON, no markdown fences, no explanation (a "fact", used in "t
       "description": "string — 1-2 sentence read-aloud description for the moment a party first steps into this room. Evocative, sensory, scene-setting. It may place a notable door or gate this room's "doors" declare, by its side of the room (\"a rusted portcullis bars the east end\"). Never mention who is present or what they do — this text is shown verbatim regardless of which characters enter or when.",
       "creatures": [{
         "id": "string, unique per creature",
-        "name": "string — this creature's own name, flavoured to the location (e.g. 'Mechanic Zombie'). No stat numbers here — they are written in a later step.",
+        "name": "string — this creature's own name, flavoured to the location (e.g. 'Mechanic Zombie'). A person the party can talk to — a captive, a leader, anyone the lore names — goes by their personal name from the lore (e.g. 'Elsa Varn'), never only a role ('Miller's Daughter'). No stat numbers here — they are written in a later step.",
         "creatureType": "one of: ${CREATURE_TYPES.join('|')} — the D&D creature type as printed (an undead dragon is Undead)",
         "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
         "targetCr": "number — the CR this creature should be for this party (e.g. 0.25)",
@@ -392,7 +399,7 @@ At most ONE creature in the entire dungeon may have "isBoss": true — only set 
 A fact is {"fact": "room_entered|entity_discovered|creature_dead|npc_left|loot_taken|item_held|item_gone|trap_sprung|party_exit", "name": "...", "item": "..."}. "name" is the EXACT "name" of a room (room_entered) or of a creature, loot or trap placed above (entity_discovered, creature_dead, npc_left — a creature the party can get out, loot_taken, trap_sprung) — never a prop, which is always visible. "item" (item_held — someone picks it up; item_gone — it is used up, destroyed or given away) is a word or two naming something a loot entry holds, e.g. "onyx pendant". party_exit names nothing.
 
 "doors" decides what stands between two connected rooms. Put a door wherever a real place would have one — between rooms of a building, at a building's street entrance — and "none" wherever it wouldn't (open ground, a passage, a hallway opening onto its rooms). Locked doors make a map worth exploring: a locked door whose key lies elsewhere turns a straight walk into a search, and stops the party skipping half the map. Use a few where they make sense; the goal rooms do NOT need to be locked away. Whenever you write a "locked" entry, its keyName's loot item must actually be reachable — place it somewhere the party can get to WITHOUT needing to go through this same locked door, and never behind a second lock whose own key sits behind this one (no circular locks). A key is always trivially found once its loot is discovered, so don't hesitate to place it plainly — the difficulty is in finding the room, not in the search roll once there.
-${questsBlock}${contextBlock}${timeBlock}${genreBlock}
+${questsBlock}${contextBlock}${loreBlock}${timeBlock}${genreBlock}
 Location: ${name}
 Genre: ${dungeonType}`;
 
@@ -411,7 +418,8 @@ Genre: ${dungeonType}`;
     const theme: DungeonStylePack = rawTheme || 'high_fantasy';
     let bossSeen = false;
     const draftRooms: ManifestRoom[] = (parsed.rooms?.length ? parsed.rooms : GENERIC_ROOMS).map((r, i) => {
-      const { material, materialDescription, materialCategory, materialReuse, creatures, propCategories, dressing, hiddenDressing, ...rest } = r;
+      const { material, materialDescription, materialCategory, materialReuse, creatures, propCategories, dressing, hiddenDressing, exposure, ...unexposed } = r;
+      const rest = ROOM_EXPOSURES.includes(exposure as RoomExposure) ? { ...unexposed, exposure: exposure as RoomExposure } : unexposed;
       const materialed = typeof material === 'string' && material.trim()
         ? { ...rest, material: slugifyTheme(material), materialCategory: normalizeMaterialCategory(materialCategory), ...(materialReuse === false ? { materialReuse: false } : {}), ...(typeof materialDescription === 'string' && materialDescription.trim() ? { materialDescription: materialDescription.trim() } : {}) }
         : rest;

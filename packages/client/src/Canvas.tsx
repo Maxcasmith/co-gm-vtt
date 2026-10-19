@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Player, EnemyStatBlock, Dungeon, Character, TurnOrderEntry, HouseRules } from 'shared';
 import type { CoverDegree } from 'shared';
-import { COVER_BONUS, coverOnMap, isTargetableObject, spellRangeFeet, spellTargetCount, closedDoorCells } from 'shared';
+import { COVER_BONUS, coverOnMap, isTargetableObject, spellRangeFeet, spellTargetCount, closedDoorCells, darkestIllumination } from 'shared';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { CELL, TOKEN_R, DOOR_BUTTON_R } from './canvas/constants.ts';
@@ -258,28 +258,22 @@ export default function Canvas({ player, characterId, character, connected, show
     return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
   }, []);
 
-  // One-off redraw outside the normal state-driven draw effect below — for dev toggles (perf
-  // overlay, DevModal's lighting switch) that flip a module-level flag rather than React state,
-  // so nothing in the draw effect's dependency array would otherwise pick the change up.
-  function forceRedraw() {
-    const c = ref.current;
-    const params = latestDrawParamsRef.current;
-    const cx = c?.getContext('2d');
-    if (c && cx && params) drawScene(c, cx, params);
-  }
+  // DevModal (lighting + perf overlay toggles) forces a redraw after flipping a module-level flag
+  // the draw effect's dependency array can't see. scheduleDraw (below) coalesces it into the
+  // once-per-frame draw like everything else.
+  useEffect(() => on('vtt:dev:redraw', scheduleDraw), []);
 
-  // DevModal (lighting + perf overlay toggles) forces a redraw after flipping a module-level flag.
-  useEffect(() => on('vtt:dev:redraw', forceRedraw), []);
-
-  // Torch flicker — the vignette gradient itself is static per draw, so without a periodic nudge
-  // it'd only redraw (and thus only re-sample the flicker curve) when something else changes the
-  // scene. 8/s is plenty for a "breathing" pulse and far cheaper than riding the 60fps combat-effect
-  // rAF loop (useCombatEffects' animTick) just for this.
+  // Torch flicker — each draw samples the flicker curve once, so without a periodic nudge it'd only
+  // move when something else changes the scene. 8/s is plenty for a "breathing" pulse and far
+  // cheaper than riding the 60fps combat-effect rAF loop (useCombatEffects' animTick) just for
+  // this. Off in a fully lit dungeon: lighting.ts draws no darkness there, so there's no flicker to
+  // see and every tick would be a wasted full redraw.
+  const illumination = dungeon ? darkestIllumination(dungeon) : 1;
   useEffect(() => {
-    if (!lightSources?.length) return;
-    const id = setInterval(forceRedraw, 120);
+    if (!lightSources?.length || illumination >= 1) return;
+    const id = setInterval(scheduleDraw, 120);
     return () => clearInterval(id);
-  }, [lightSources]);
+  }, [lightSources, illumination]);
 
   // Esc cancels active targeting (registered once) — the only window-level listener that isn't a
   // camera/drag concern, so it stays here rather than in useCanvasPointerControls.
@@ -324,6 +318,10 @@ export default function Canvas({ player, characterId, character, connected, show
       tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, floatEffectsRef, swingEffectsRef,
     };
 
+    scheduleDraw();
+  }, [player, connected, showBattleMap, encounter, tokenCacheVer, tokenPositions, dragTick, targeting, movementRemaining, downPlayerNames, deadPlayerNames, animTick, dungeon, sizeTick, aoeTick, visibleCells, visiblePolygon, senses, hoverHitChance, hoveredTokenKey, multiTargetsPicked, multiTargetCursor, concentrating, marks, raging, invisible]);
+
+  function scheduleDraw() {
     if (drawRafPendingRef.current) return;
     drawRafPendingRef.current = true;
     requestAnimationFrame(() => {
@@ -342,7 +340,7 @@ export default function Canvas({ player, characterId, character, connected, show
       const rect = c.getBoundingClientRect();
       if (params.showBattleMap) drawFloats(fx, params, rect.left, rect.top);
     });
-  }, [player, connected, showBattleMap, encounter, tokenCacheVer, tokenPositions, dragTick, targeting, movementRemaining, downPlayerNames, deadPlayerNames, animTick, dungeon, sizeTick, aoeTick, visibleCells, visiblePolygon, senses, hoverHitChance, hoveredTokenKey, multiTargetsPicked, multiTargetCursor, concentrating, marks, raging, invisible]);
+  }
 
   function handleMouseDown(e: React.MouseEvent<HTMLCanvasElement>) {
     if (!showBattleMap) return;
@@ -806,6 +804,15 @@ export default function Canvas({ player, characterId, character, connected, show
         const tx = p.gx * grabCellSz + grabCellSz / 2;
         const ty = p.gy * grabCellSz + grabCellSz / 2;
         if (Math.hypot(mx - tx, my - ty) <= TOKEN_R) { hovered = enemy.id; break; }
+      }
+    }
+    if (!hovered) {
+      for (const companion of companions) {
+        const p = tokenPositions[companion.id];
+        if (!p || !isCellVisible(p.gx, p.gy)) continue;
+        const tx = p.gx * grabCellSz + grabCellSz / 2;
+        const ty = p.gy * grabCellSz + grabCellSz / 2;
+        if (Math.hypot(mx - tx, my - ty) <= TOKEN_R) { hovered = companion.id; break; }
       }
     }
     if (!hovered && dungeon) {

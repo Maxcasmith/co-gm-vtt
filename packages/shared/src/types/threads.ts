@@ -168,6 +168,16 @@ export type DirectorCommand =
 export const EPILOGUE_ENDING = "THE ENDING";
 export const epilogueMarker = (title: string) => `=== ${title} ===`;
 
+/** A finished dungeon crawl, kept (ending.json) for the Hall of Fame: each strand's outcome and the whole epilogue. */
+export interface StoryEnding {
+  dungeonName: string;
+  theme?: string;
+  threads: { name: string; outcome: string }[];
+  /** The epilogue as written, in its marked sections (parseEpilogue). Empty if it failed. */
+  epilogue: string;
+  endedAt: string;
+}
+
 /** The streamed epilogue so far, split into its sections by title (EPILOGUE_ENDING, or a thread's name). */
 export function parseEpilogue(text: string): Map<string, string> {
   const sections = new Map<string, string>();

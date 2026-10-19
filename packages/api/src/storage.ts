@@ -1,7 +1,7 @@
 import path from 'path';
 import { LLM_STUB } from './providers/stub.ts';
 import { randomUUID } from 'crypto';
-import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue, TownMap, WorldMapState, Temperament } from 'shared';
+import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue, TownMap, WorldMapState, Temperament, StoryEnding } from 'shared';
 import { cleanTemperament, DEFAULT_HOUSE_RULES, slugifyTheme, grantComponentPouch } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
@@ -360,6 +360,7 @@ export async function listCampaigns(): Promise<Campaign[]> {
       if (meta.testWorld) campaign.testWorld = true;
       const worldStatus = await readWorldStatus(name, meta);
       if (worldStatus) campaign.worldStatus = worldStatus;
+      if (meta.type === 'dungeon-crawl' && await readCampaignFile(name, 'ending.json')) campaign.finished = true;
       return campaign;
     })
   );
@@ -747,6 +748,21 @@ export async function readCampaignFile(slug: string, filename: string): Promise<
   try {
     return await getTextStore().get(path.join(campaignDir(slug), filename));
   } catch (err) { logError('storage:readCampaignFile', err); return null; }
+}
+
+/** How a finished dungeon crawl ended (session.ts threads_resolved) — the Hall of Fame reads it. Null until it has. */
+export async function readEnding(slug: string): Promise<StoryEnding | null> {
+  const raw = await readCampaignFile(slug, 'ending.json');
+  return raw ? JSON.parse(raw) as StoryEnding : null;
+}
+
+export async function writeEnding(slug: string, ending: StoryEnding): Promise<void> {
+  await writeCampaignFile(slug, 'ending.json', JSON.stringify(ending, null, 2));
+}
+
+/** Everyone still alive in the party — the heroes a finished campaign's Hall of Fame lists. */
+export async function listSurvivors(slug: string): Promise<Character[]> {
+  return (await allCharacters(slug)).filter(c => !c.deathState);
 }
 
 export async function loadPartyAllies(slug: string): Promise<EnemyStatBlock[]> {

@@ -1,11 +1,11 @@
 import type { AttackContext, SaveContext, Spell, ReactionOfferOption } from 'shared';
-import { castableSlotLevels, spellRangeFeet, hasLineOfSight, closedDoorCells } from 'shared';
+import { spellRangeFeet, hasLineOfSight, closedDoorCells } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
 import { fightOf, dungeonOf, positionsOf } from '../../../state.ts';
 import { getCharacter } from '../../../storage.ts';
 import { offerReaction } from '../reactionPrompt.ts';
-import { trySpendSpellCast } from '../../runtime/resources.ts';
+import { spellCastBlocker, trySpendSpellCast } from '../../runtime/resources.ts';
 import { emitResources } from '../../runtime/shared.ts';
 import { registerSpellHooks } from '../registerSpellHooks.ts';
 import { tokenKey } from '../../ai/planEvaluator.ts';
@@ -37,7 +37,7 @@ export async function rerollOffer(
   if (!subject) return undefined;
   const char = await getCharacter(cid, ownerId);
   const spell = (char?.spells ?? []).map(n => findSpell(n)).find((s): s is Spell => s?.combat?.reactionTrigger?.on === 'd20Success');
-  if (!char || !spell || !castableSlotLevels(char, spell.level).length) return undefined;
+  if (!char || !spell || spellCastBlocker(char, spell.level, spell.name)) return undefined;
 
   // "A creature you can see within range": the roller must be near and in sight; so must whoever gets the Advantage.
   const positions = positionsOf(cid, ownerId);

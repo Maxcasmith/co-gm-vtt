@@ -609,3 +609,83 @@ export const PRIMAL_ORDERS: ChoiceOption[] = [
       "Trained for battle, you gain proficiency with Martial weapons.",
   },
 ];
+
+// ── Tools (2024 PHB) ──────────────────────────────────────────────────────────
+
+export interface Tool {
+  name: string;
+  kind: "ART" | "KIT" | "GAME" | "MUS";
+}
+
+const tools = (kind: Tool["kind"], names: string[]): Tool[] => names.map(name => ({ name, kind }));
+
+export const ARTISANS_TOOLS = [
+  "Alchemist's Supplies", "Brewer's Supplies", "Calligrapher's Supplies", "Carpenter's Tools",
+  "Cartographer's Tools", "Cobbler's Tools", "Cook's Utensils", "Glassblower's Tools", "Jeweler's Tools",
+  "Leatherworker's Tools", "Mason's Tools", "Painter's Supplies", "Potter's Tools", "Smith's Tools",
+  "Tinker's Tools", "Weaver's Tools", "Woodcarver's Tools",
+];
+export const GAMING_SETS = ["Dice Set", "Dragonchess Set", "Playing Cards", "Three-Dragon Ante Set"];
+export const MUSICAL_INSTRUMENTS = ["Bagpipes", "Drum", "Dulcimer", "Flute", "Horn", "Lute", "Lyre", "Pan Flute", "Shawm", "Viol"];
+
+export const TOOLS: Tool[] = [
+  ...tools("ART", ARTISANS_TOOLS),
+  ...tools("KIT", ["Disguise Kit", "Forgery Kit", "Herbalism Kit", "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"]),
+  ...tools("GAME", GAMING_SETS),
+  ...tools("MUS", MUSICAL_INSTRUMENTS),
+];
+
+/** A background's fixed tool. Backgrounds granting "one kind of" a category are in BACKGROUND_TOOL_CHOICE instead. */
+export const BACKGROUND_TOOLS: Record<string, string> = {
+  Acolyte: "Calligrapher's Supplies",
+  Charlatan: "Forgery Kit",
+  Criminal: "Thieves' Tools",
+  Farmer: "Carpenter's Tools",
+  Guide: "Cartographer's Tools",
+  Hermit: "Herbalism Kit",
+  Merchant: "Navigator's Tools",
+  Sage: "Calligrapher's Supplies",
+  Sailor: "Navigator's Tools",
+  Scribe: "Calligrapher's Supplies",
+  Wayfarer: "Thieves' Tools",
+};
+
+export const BACKGROUND_TOOL_CHOICE: Record<string, string[]> = {
+  Artisan: ARTISANS_TOOLS,
+  Entertainer: MUSICAL_INSTRUMENTS,
+  Guard: GAMING_SETS,
+  Noble: GAMING_SETS,
+  Soldier: GAMING_SETS,
+};
+
+export const CLASS_TOOLS: Record<string, string[]> = {
+  Artificer: ["Thieves' Tools", "Tinker's Tools"],
+  Druid: ["Herbalism Kit"],
+  Rogue: ["Thieves' Tools"],
+};
+
+export const CLASS_TOOL_CHOICE: Record<string, { tools: string[]; count: number }> = {
+  Artificer: { tools: ARTISANS_TOOLS, count: 1 },
+  Bard: { tools: MUSICAL_INSTRUMENTS, count: 3 },
+  Monk: { tools: [...ARTISANS_TOOLS, ...MUSICAL_INSTRUMENTS], count: 1 },
+};
+
+/** Origin feats that grant picks — `skills`/`tools` omitted = none of that kind, empty = any. */
+export const FEAT_PICKS: Record<string, { skills?: string[]; tools?: string[]; count: number }> = {
+  Skilled: { skills: [], tools: [], count: 3 },
+  Crafter: { tools: ARTISANS_TOOLS, count: 3 },
+  Musician: { tools: MUSICAL_INSTRUMENTS, count: 3 },
+};
+
+/** Tools granted outright by background and class — tool name → what granted it. */
+export function fixedTools(cls: string, background: string): Record<string, string> {
+  return {
+    ...Object.fromEntries((CLASS_TOOLS[cls] ?? []).map(t => [t, cls])),
+    ...(BACKGROUND_TOOLS[background] ? { [BACKGROUND_TOOLS[background]!]: background } : {}),
+  };
+}
+
+/** Proficient with a tool — picked at creation, or granted by class/background (covers characters saved before tools were tracked). */
+export function toolProficient(char: { class: string; background: string; toolProficiencies?: string[] | undefined }, tool: string): boolean {
+  return !!char.toolProficiencies?.includes(tool) || tool in fixedTools(char.class, char.background);
+}

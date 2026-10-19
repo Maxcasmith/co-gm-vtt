@@ -66,12 +66,18 @@ function normalizeCover(v: unknown): PropCover | undefined {
   return typeof v === 'string' ? PROP_COVERS.find(c => c.toLowerCase() === v.trim().toLowerCase()) : undefined;
 }
 
+/** The model's light radius in feet, snapped to 5ft cells and capped at 60ft; 0 or junk = gives off no light. */
+function normalizeEmission(v: unknown): number | undefined {
+  const ft = typeof v === 'number' && Number.isFinite(v) ? Math.min(60, Math.round(v / 5) * 5) : 0;
+  return ft > 0 ? ft : undefined;
+}
+
 function normalizeSize(v: unknown): [number, number] {
   return Array.isArray(v) ? [normalizeAxis(v[0]), normalizeAxis(v[1])] : [1, 1];
 }
 
 interface RawPropPlan {
-  props?: { prop?: unknown; category?: unknown; description?: unknown; sizeXY?: unknown; cover?: unknown }[];
+  props?: { prop?: unknown; category?: unknown; description?: unknown; sizeXY?: unknown; cover?: unknown; emission?: unknown }[];
   rooms?: { name?: unknown; props?: { prop?: unknown; count?: unknown; zone?: unknown }[] }[];
 }
 
@@ -100,12 +106,15 @@ export function parsePropPlan(raw: RawPropPlan, catalogue: PropCategoryMap): Pro
     seen.add(noun);
     // Recorded cover wins like recorded size: one sprite, one answer to "can I hide behind it".
     const cover = (existing && recordedCover(existing)) ?? normalizeCover(p.cover);
+    // Same for light: one sprite, one answer to "is it lit".
+    const emission = existing?.emission ?? normalizeEmission(p.emission);
     props.push({
       noun,
       category,
       description: typeof p.description === 'string' && p.description.trim() ? p.description.trim() : noun.replace(/-/g, ' '),
       sizeXY: (existing && propSizeXY(existing)) ?? normalizeSize(p.sizeXY),
       ...(cover ? { cover } : {}),
+      ...(emission ? { emission } : {}),
     });
   }
 
@@ -190,7 +199,8 @@ export async function generatePropDressing(
     "category": "one of: ${FLOOR_PROP_CATEGORIES.join('|')}",
     "description": "string — vivid visual description of this object seen FROM DIRECTLY ABOVE (its top surface, materials, colour, wear), isolated with no background or scenery. This feeds an image generator.",
     "sizeXY": "[x, y] — footprint in GRID CELLS, one cell being 5 feet. x is across, y is down, measured with the object's LONG AXIS VERTICAL. Scale against a person, who stands in exactly one cell: something one person sits on is [1,1], a table four people sit round is [1,2], a bed [1,2], anything the size of a cart or a car [2,4]. Never bigger than [6,6].",
-    "cover": "one of: ${PROP_COVERS.join('|')} — the combat cover this object gives a creature standing behind it, and with it whether people can walk or see through it. 'none' = lies on the floor, hides nothing, walk and see across it (a rug, a puddle, rubble, a floor sigil). 'half' = waist high or slender, so you can walk past it and see over it, +2 AC (a table, crate, barrel, bench, counter, bed, lamp post). 'threeQuarters' = thick, so it blocks movement but you can still see round it, +5 AC (a statue, pillar, wardrobe, shelving unit, machine, car, big tree). 'total' = so large it hides a person completely, blocking movement and all sight, so nothing behind it can be targeted (a shipping container, boulder, haystack, bus-sized wreck)."
+    "cover": "one of: ${PROP_COVERS.join('|')} — the combat cover this object gives a creature standing behind it, and with it whether people can walk or see through it. 'none' = lies on the floor, hides nothing, walk and see across it (a rug, a puddle, rubble, a floor sigil). 'half' = waist high or slender, so you can walk past it and see over it, +2 AC (a table, crate, barrel, bench, counter, bed, lamp post). 'threeQuarters' = thick, so it blocks movement but you can still see round it, +5 AC (a statue, pillar, wardrobe, shelving unit, machine, car, big tree). 'total' = so large it hides a person completely, blocking movement and all sight, so nothing behind it can be targeted (a shipping container, boulder, haystack, bus-sized wreck).",
+    "emission": "number — feet of light it gives off as it stands in this room, from its centre: a candle 5, a torch or brazier or lit lamp 20, a bonfire or forge 30. 0 for anything unlit — including a lamp that is broken, cold or switched off."
   }],
   "rooms": [{
     "name": "string — must be the EXACT name of one of the rooms listed below",

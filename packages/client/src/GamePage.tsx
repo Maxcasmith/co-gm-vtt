@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState } from 'shared';
+import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding } from 'shared';
 import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf, formatWorldTime, speedFt, trackTown } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
@@ -1204,15 +1204,40 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
 export default function GamePage({ campaignId }: { campaignId: string }) {
   const [login] = useState(() => readLogin(campaignId));
   const [character, setCharacter] = useState<Character | null>(null);
+  // A finished crawl (ending.json) is never played again: reached anyway (a bookmark, an old tab), it shows its
+  // Congrats screen and the game never connects. undefined = still checking, null = not finished.
+  const [finished, setFinished] = useState<{ ending: StoryEnding; heroes: Character[] } | null | undefined>(undefined);
 
   useEffect(() => {
+    fetch(`${API}/api/campaigns/${campaignId}/hall-of-fame`)
+      .then(r => r.json())
+      .then((d: { ending: StoryEnding | null; heroes: Character[] }) => setFinished(d.ending ? { ending: d.ending, heroes: d.heroes } : null))
+      .catch(() => setFinished(null));
+  }, [campaignId]);
+
+  useEffect(() => {
+    if (finished !== null) return;
     if (!login) { signOutToLobby(campaignId); return; }
     fetch(`${API}/api/campaigns/${campaignId}/party/${login.characterId}`)
       .then(r => (r.ok ? r.json() : null))
       .then((c: Character | null) => (c?.stats ? setCharacter(c) : signOutToLobby(campaignId)))
       .catch(() => signOutToLobby(campaignId));
-  }, [campaignId, login]);
+  }, [campaignId, login, finished]);
 
+  if (finished) {
+    const { ending, heroes } = finished;
+    return (
+      <CongratsScreen
+        dungeonName={ending.dungeonName}
+        {...(ending.theme ? { theme: ending.theme } : {})}
+        threads={ending.threads}
+        epilogue={ending.epilogue}
+        epilogueDone
+        roster={heroes}
+        onBackToLobby={() => { window.location.href = `/${campaignId}/lobby`; }}
+      />
+    );
+  }
   if (!login || !character) return null;
   return (
     <GameCanvas

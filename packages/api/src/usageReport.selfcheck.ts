@@ -10,6 +10,9 @@ const prices = { 'kimi/kimi-k3': { input: 1, output: 4 }, 'openai/gpt-image-2 10
 
 assert.strictEqual(lineCost(line({ input: 1_000_000, output: 500_000 }), prices['kimi/kimi-k3']), 3, '$1 in + $2 out');
 assert.strictEqual(lineCost(line({}), prices['kimi/kimi-k3']), null, 'no token counts, no cost');
+// Cache hits bill at the cached rate, the rest of the prompt at the input rate — or all at the input rate with no cached price.
+assert.strictEqual(lineCost(line({ input: 1_000_000, cached: 800_000, output: 0 }), { input: 3, cached: 0.3 }), 0.6 + 0.24);
+assert.strictEqual(lineCost(line({ input: 1_000_000, cached: 800_000, output: 0 }), { input: 3 }), 3);
 assert.strictEqual(lineCost(line({ input: 10 }), undefined), null, 'no price, no cost');
 assert.strictEqual(lineCost(line({ provider: 'openai', model: 'gpt-image-2 1024x1024', method: 'image', images: 2 }), prices['openai/gpt-image-2 1024x1024']), 0.1);
 
@@ -22,7 +25,7 @@ const lines = [
 const byCampaign = Object.fromEntries(summarise(lines, prices, l => l.campaign ?? ''));
 assert.deepStrictEqual(
   { ...byCampaign['a'] },
-  { calls: 2, failed: 1, input: 1_000_000, output: 1_000_000, reasoning: 600_000, images: 0, unmetered: 1, chars: 9100, cost: 5 },
+  { calls: 2, failed: 1, input: 1_000_000, cached: 0, output: 1_000_000, reasoning: 600_000, images: 0, unmetered: 1, chars: 9100, cost: 5 },
 );
 assert.strictEqual(byCampaign['b']!.cost, 0.5);
 assert.strictEqual(byCampaign['']!.cost, null, 'an unpriced model shows no cost, not $0');

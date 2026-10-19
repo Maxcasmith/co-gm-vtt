@@ -42,16 +42,18 @@ function applyTokenDim(ctx: CanvasRenderingContext2D, x: number, y: number, toke
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.clip();
-  if (dim.grayscale) {
-    ctx.globalCompositeOperation = 'saturation';
-    ctx.fillStyle = 'rgb(128,128,128)';
-  } else if (dim.redHue) {
-    ctx.globalCompositeOperation = 'hue';
-    ctx.fillStyle = '#ff2222';
-  } else {
-    ctx.fillStyle = `rgba(0, 0, 0, ${1 - (dim.brightness ?? 1)})`;
+  if (dim.grayscale || dim.redHue) {
+    ctx.save();
+    ctx.globalCompositeOperation = dim.grayscale ? 'saturation' : 'hue';
+    ctx.fillStyle = dim.grayscale ? 'rgb(128,128,128)' : '#ff2222';
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.restore();
   }
-  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  // Applied after (and alongside) grayscale — darkvision is monochrome *and* dim, see tokenLightFilter.
+  if (dim.brightness !== undefined) {
+    ctx.fillStyle = `rgba(0, 0, 0, ${1 - dim.brightness})`;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
   ctx.restore();
 }
 
@@ -279,19 +281,18 @@ export function drawTokenEffect(ctx: CanvasRenderingContext2D, x: number, y: num
   }
 }
 
-/** Small gold diamond badge on a token's edge — marks whoever is concentrating on a spell. */
-export function drawConcentrationBadge(ctx: CanvasRenderingContext2D, x: number, y: number, tokenR: number) {
-  const bx = x + tokenR * 0.72, by = y - tokenR * 0.72;
-  const r = Math.max(4, tokenR * 0.22);
+/** Hovering a concentrating token: the spell's name under its nameplate (drawToken), in the concentration icon's gold. */
+export function drawConcentrationLabel(ctx: CanvasRenderingContext2D, x: number, y: number, tokenR: number, spellName: string, zoom: number) {
+  const text = `Concentrating: ${spellName}`;
   ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(bx, by - r); ctx.lineTo(bx + r, by); ctx.lineTo(bx, by + r); ctx.lineTo(bx - r, by);
-  ctx.closePath();
-  ctx.fillStyle = '#d4af37';
-  ctx.fill();
+  ctx.font = `${Math.round(10 * zoom)}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineWidth = 3;
   ctx.strokeStyle = 'rgba(10,8,16,0.85)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  ctx.strokeText(text, x, y + tokenR + 24 * zoom);
+  ctx.fillStyle = '#d4af37';
+  ctx.fillText(text, x, y + tokenR + 24 * zoom);
   ctx.restore();
 }
 

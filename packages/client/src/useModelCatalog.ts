@@ -3,38 +3,39 @@ import type { StoryProvider } from 'shared';
 
 export type ModelCatalog = { id: StoryProvider; label: string; models: { id: string; label: string; supportsEffort?: boolean }[] }[];
 
-// Fallback used for the instant first render — and if /api/models is unreachable.
+// Fallback used for the instant first render — and if /api/models is unreachable. Mirrors db/seed's newest models seed
+// (20261019120000_seed_models_2026_10.sql); keep the two in step.
 export const LOCAL_STORY_PROVIDERS: ModelCatalog = [
   {
     id: 'claude',
     label: 'Claude (Anthropic)',
     models: [
-      { id: 'claude-fable-5', label: 'Claude Fable 5' },
-      { id: 'claude-opus-4-8', label: 'Claude Opus 4.8' },
-      { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' },
-      { id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5' },
+      { id: 'claude-fable-5-1', label: 'Claude Fable 5.1' },
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
     ],
   },
   {
     id: 'openai',
     label: 'OpenAI (GPT)',
     models: [
+      { id: 'gpt-6-astra', label: 'GPT-6 Astra', supportsEffort: true },
+      { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', supportsEffort: true },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna', supportsEffort: true },
+      { id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol', supportsEffort: true },
+      { id: 'gpt-5.6-terra', label: 'GPT-5.6 Terra', supportsEffort: true },
+      { id: 'gpt-5.6-luna', label: 'GPT-5.6 Luna', supportsEffort: true },
       { id: 'gpt-5.5', label: 'GPT-5.5', supportsEffort: true },
-      { id: 'gpt-5.4-mini', label: 'GPT-5.4 Mini', supportsEffort: true },
       { id: 'gpt-5.4', label: 'GPT-5.4', supportsEffort: true },
-      { id: 'gpt-4.1', label: 'GPT-4.1' },
-      { id: 'gpt-4.1-mini', label: 'GPT-4.1 Mini' },
-      { id: 'gpt-4.1-nano', label: 'GPT-4.1 Nano' },
-      { id: 'o4-mini', label: 'o4 Mini (Reasoning)', supportsEffort: true },
-      { id: 'gpt-4o', label: 'GPT-4o' },
-      { id: 'gpt-4o-mini', label: 'GPT-4o Mini' },
+      { id: 'gpt-5.4-mini', label: 'GPT-5.4 Mini', supportsEffort: true },
     ],
   },
   {
     id: 'deepseek',
     label: 'DeepSeek',
     models: [
-      { id: 'deepseek-v4-flash', label: 'DeepSeek V4 Flash' },
+      { id: 'deepseek-flash', label: 'DeepSeek V4.1 Flash', supportsEffort: true },
       { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro', supportsEffort: true },
     ],
   },
@@ -43,8 +44,8 @@ export const LOCAL_STORY_PROVIDERS: ModelCatalog = [
     label: 'Kimi (Moonshot AI)',
     models: [
       { id: 'kimi-k3', label: 'Kimi K3', supportsEffort: true },
-      { id: 'kimi-k2.7-code', label: 'Kimi K2.7 Code' },
       { id: 'kimi-k2.6', label: 'Kimi K2.6' },
+      { id: 'kimi-k2.7-code', label: 'Kimi K2.7 Code' },
     ],
   },
   {
@@ -52,6 +53,7 @@ export const LOCAL_STORY_PROVIDERS: ModelCatalog = [
     label: 'Qwen (Alibaba)',
     models: [
       { id: 'qwen3.8-max', label: 'Qwen3.8 Max' },
+      { id: 'qwen3.8-flash', label: 'Qwen3.8 Flash' },
     ],
   },
 ];

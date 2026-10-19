@@ -1,0 +1,68 @@
+/* Hall of Fame — the Memorial's wall, gilded: the same stones, warm and in full colour, with the story's ending above. */
+.hall-of-fame {
+  --memorial-slate:       #1d1910;
+  --memorial-stone:       #3a3020;
+  --memorial-stone-edge:  #5a4a2c;
+  --memorial-cut:         #120e06;
+  --memorial-bone:        #efe2c0;
+  --memorial-candle:      #e8bd4f;
+}
+
+.hall-of-fame .memorial-candlelight {
+  background: radial-gradient(ellipse at 50% 40%, rgba(232, 189, 79, 0.26), transparent 65%);
+}
+
+.hall-of-fame .memorial-niche img { filter: none; }
+
+.hall-of-fame-story {
+  position: relative;
+  max-width: 720px;
+  margin: 0 auto 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hall-of-fame-heading {
+  margin: 0 0 4px;
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 1.4rem;
+  letter-spacing: 0.06em;
+  text-align: center;
+  color: var(--memorial-candle);
+}
+
+/* A party is a few heroes, not a wall of the fallen: keep them centred. */
+.hall-of-fame .memorial-wall {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 300px));
+  justify-content: center;
+}
+
+/* Each hero hangs as a heraldic banner, not a headstone: a gilt rod across the top, the cloth falling to a point,
+   the portrait in a gold medallion. clip-path cuts the point, so depth comes from the gradient, not a shadow. */
+.hall-of-fame .memorial-stone {
+  padding: 32px 24px 64px;
+  border-radius: 0;
+  border-top: 6px solid var(--memorial-candle);
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 18%, transparent 82%, rgba(0, 0, 0, 0.35)),
+    linear-gradient(180deg, #6b1f1f, #4a1414 70%, #3a0f0f);
+  box-shadow: none;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 40px), 50% 100%, 0 calc(100% - 40px));
+}
+
+.hall-of-fame .memorial-niche {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 3px solid var(--memorial-candle);
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.35), 0 0 24px rgba(232, 189, 79, 0.35);
+}
+
+/* No epitaph on a hero: a gold rule sets the scores apart from the lineage. */
+.hall-of-fame .memorial-tallies {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(232, 189, 79, 0.45);
+}

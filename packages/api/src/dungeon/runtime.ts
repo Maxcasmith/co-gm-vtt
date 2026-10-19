@@ -1,5 +1,5 @@
-import type { Dungeon, DungeonEntity, DungeonRoom, EnemyStatBlock, RollBreakdown } from 'shared';
-import { hasLineOfSight, closedDoorCells } from 'shared';
+import type { Character, Dungeon, DungeonEntity, DungeonRoom, EnemyStatBlock, RollBreakdown, RollModifier } from 'shared';
+import { hasLineOfSight, closedDoorCells, toolProficient } from 'shared';
 import { randomUUID } from 'crypto';
 import { saveDungeon, saveEncounter, getConfig, listCharacters, updateCharacter, getCharacter, readNemeses, readManifest, getWorldMeta, saveLocationArena } from '../storage.ts';
 import { rollD20, withModifiers, dexLine, exhaustionLine } from '../combat/dice.ts';
@@ -8,8 +8,8 @@ import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateEncounterEnemies, assignCombatTeams, sideNamed, DEFAULT_ENEMY_SIDE, type CombatSide } from '../session-processor/imagePrompts.ts';
 import { generateEncounterDungeon, placeArenaEnemies, applyArenaTerrain, furnishArena, roomAt, chainClosure } from './index.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
-import { pendingOf, fallbackRoomText, addRoomDetail, onPartySide, creatureStance, type SearchFind } from './narrateEvents.ts';
-import { dungeonEvents } from './events.ts';
+import { pendingOf, fallbackRoomText, addRoomDetail, onPartySide, creatureStance, THINGS_LINE, type SearchFind } from './narrateEvents.ts';
+import { dungeonEvents, reacting } from './events.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from '../domain/encounter.ts';
 import { Creature } from '../domain/creature.ts';
 import { logDebug, logError, timed } from '../logger.ts';
@@ -342,11 +342,16 @@ export async function checkDungeonHiddenReveal(cid: string, characterName: strin
 
   // A lead the room itself shows (the names scratched into the hall's table) is read on any search of it, whatever
   // the roll — recordFact puts it in the quest log; here it's told, like a find.
+  // Not told twice: the manifest often writes the same thing as the room's hidden dressing too (Castle Black 2026-10-19,
+  // "each place setting is scratched with a different name" twice in one search).
   if (playerRoom) {
+    const words = (t: string) => t.toLowerCase().match(/[a-z]{4,}/g) ?? [];
+    const seen = (playerRoom.hiddenDressing ?? []).filter(h => h.discovered).map(h => new Set(words(h.text)));
+    const alreadyTold = (note: string) => seen.some(s => words(note).filter(w => s.has(w)).length >= words(note).length * 0.4);
     for (const thread of dungeon.threads ?? []) {
       if (thread.status !== 'open') continue;
       for (const l of thread.leads ?? []) {
-        if (l.hitAt === undefined && 'fact' in l.condition && l.condition.fact === 'room_searched' && l.condition.roomId === playerRoom.id) found.push({ id: l.id, text: l.note.charAt(0).toLowerCase() + l.note.slice(1), hideDC: 0, discovered: true });
+        if (l.hitAt === undefined && 'fact' in l.condition && l.condition.fact === 'room_searched' && l.condition.roomId === playerRoom.id && !alreadyTold(l.note)) found.push({ id: l.id, text: l.note.charAt(0).toLowerCase() + l.note.slice(1), hideDC: 0, discovered: true });
       }
     }
     void recordFact(cid, dungeon, { kind: 'room_searched', roomId: playerRoom.id, by: characterName });
@@ -418,7 +423,7 @@ export async function toggleDoor(cid: string, doorId: string, characterName: str
   const pos = dungeon.positions?.[characterName];
   if (!pos || feetToEntity(pos, door) > 5) return 'You need to be next to the door to open it.';
 
-  if (door.doorState === 'sealed') return 'It won\'t budge.';
+  if (door.doorState === 'sealed') return 'It won\'t budge — something holds it shut from the other side. It would take real force.';
   if (door.doorState === 'locked') {
     // Only whoever carries its key — anyone else picks the lock (a Lockpick).
     const key = await carriedKey(cid, dungeon, door, characterName);
@@ -544,9 +549,17 @@ export async function unlockDoorNear(cid: string, characterName: string): Promis
   await checkDungeonProximity(cid, pos.gx, pos.gy, characterName);
 }
 
+/** Every term of a Dexterity (Thieves' Tools) check — Proficiency only when proficient with the tools. */
+function thievesToolsModifiers(char: Character): RollModifier[] {
+  return [
+    dexLine(char.stats),
+    ...(toolProficient(char, "Thieves' Tools") ? [{ label: 'Proficiency', value: char.proficiencyBonus ?? 2 }] : []),
+    ...exhaustionLine(char),
+  ];
+}
+
 // A consumable Lockpick's whole job — unlike unlockDoorNear (the key/narration path, AI-trusted,
-// no roll), this always rolls a real DEX check (labeled Thieves' Tools; no tool-proficiency bonus
-// is modeled — this codebase has no tool-proficiency concept on Character at all) against the
+// no roll), this always rolls a real Dexterity (Thieves' Tools) check against the
 // nearest locked door's lockpickDC. Called from resolvePlayerItemUse (socketHandlers/inventory.ts),
 // which every consumable use routes through — the item is already spent and consumed there,
 // this only resolves what the roll does.
@@ -556,14 +569,16 @@ export async function resolveLockpickAttempt(cid: string, characterId: string, c
   const pos = dungeon?.positions?.[characterName];
   if (!char || !dungeon || !pos) return;
 
-  // Thieves' Tools is a DEX check — conditions affecting checks (Poisoned) apply; no tool proficiency is modeled.
-  const breakdown = withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), [dexLine(char.stats), ...exhaustionLine(char)]);
+  // Thieves' Tools is a DEX check — conditions affecting checks (Poisoned) apply.
+  const breakdown = withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), thievesToolsModifiers(char));
   const { total } = breakdown;
   await appendChatLogAndBroadcast(cid, characterName, `${characterName} rolls Thieves' Tools (DEX) to pick a lock: ${total}.`, breakdown);
 
   const door = dungeon.entities.find(e => e.type === 'door' && e.doorState === 'locked' && feetToEntity(pos, e) <= 5);
   if (!door) {
-    await appendChatLogAndBroadcast(cid, characterName, `${characterName} has no locked door within reach.`);
+    // A sealed door has no lock to work — it's forced (dungeon/obstacle.ts), and the line says so.
+    const sealed = dungeon.entities.find(e => e.type === 'door' && e.doorState === 'sealed' && feetToEntity(pos, e) <= 5);
+    await appendChatLogAndBroadcast(cid, characterName, sealed ? `${characterName} finds no lock to pick — ${sealed.name === 'Door' ? 'the door' : sealed.name} is held from the other side.` : `${characterName} has no locked door within reach.`);
     return;
   }
   if (total < (door.lockpickDC ?? 15)) {
@@ -588,7 +603,7 @@ export async function resolveTrapDisarmAttempt(cid: string, characterId: string,
   const pos = dungeon?.positions?.[characterName];
   if (!char || !dungeon || !pos) return;
 
-  const breakdown = withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), [dexLine(char.stats), ...exhaustionLine(char)]);
+  const breakdown = withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), thievesToolsModifiers(char));
   const { total } = breakdown;
   await appendChatLogAndBroadcast(cid, characterName, `${characterName} rolls Thieves' Tools (DEX) to disarm a trap: ${total}.`, breakdown);
 
@@ -721,7 +736,11 @@ export async function generateAndBroadcastEnemies(campaignId: string, encounter:
 // Starts combat straight from dungeon-placed creatures (their stat blocks were already generated
 // at dungeon-gen time) — same shape as combat_init/generateAndBroadcastEnemies, minus the LLM calls
 // and map regeneration, since the dungeon map stays as-is.
-export async function startDungeonCombat(cid: string, triggerEntities: DungeonEntity[], triggeredBy: string): Promise<void> {
+export function startDungeonCombat(cid: string, triggerEntities: DungeonEntity[], triggeredBy: string): Promise<void> {
+  // Started from a Director run or a turn's tags, the fight's own facts (a boss down) still wake the Director.
+  return reacting.exit(() => beginDungeonCombat(cid, triggerEntities, triggeredBy));
+}
+async function beginDungeonCombat(cid: string, triggerEntities: DungeonEntity[], triggeredBy: string): Promise<void> {
   if (fightOf(cid, triggeredBy)) return;
   const fight = Encounter.empty(cid);
   registerFight(cid, fight);
@@ -812,14 +831,42 @@ const ROOM_ENTRY_SECS = 60;
 /** The room the mover just walked into, told once per walk-in: its untold details (the description too on
  * a first visit) and who's in it. True when the room changed and needs saving. */
 function tellRoom(cid: string, dungeon: Dungeon, characterName: string, room: DungeonRoom): boolean {
+  const told = takeRoom(cid, dungeon, characterName, room);
+  if (told?.tell) dungeonEvents.emit('room_entered', { cid, room, characterName, ...told.tell });
+  return !!told?.changed;
+}
+
+export type HeldRoom = { room: DungeonRoom; items: string[]; firstEntry: boolean; creatures: string[]; things: string[] };
+
+/** The room a fight ended in, if it waited out the fight — taken by the aftermath (damage.ts) to tell in the same
+ * breath, so fight_over has nothing left to post. Only when every fighter stands in it untold. */
+export function takeFightRoom(cid: string, dungeon: Dungeon, players: string[]): HeldRoom | undefined {
+  const rooms = players.map(name => { const p = dungeon.positions?.[name]; return p && roomAt(dungeon, p.gx, p.gy); });
+  const room = rooms[0];
+  if (!room || rooms.some(r => r?.id !== room.id) || players.some(name => lastRoom.get(`${cid}:${name}`) === room.id)) return undefined;
+  let held: HeldRoom | undefined;
+  for (const name of players) {
+    const told = takeRoom(cid, dungeon, name, room);
+    if (told?.tell) held ??= { room, ...told.tell };
+  }
+  return held;
+}
+
+/** Marks the room told for this mover; what there is to tell (nothing on arrival or with nothing new). */
+function takeRoom(cid: string, dungeon: Dungeon, characterName: string, room: DungeonRoom): { changed: boolean; tell?: Omit<HeldRoom, 'room'> } | undefined {
   const moverKey = `${cid}:${characterName}`;
-  if (lastRoom.get(moverKey) === room.id) return false;
+  if (lastRoom.get(moverKey) === room.id) return undefined;
   lastRoom.set(moverKey, room.id);
   const firstEntry = !room.visited;
   const items = pendingOf(room);
   const creatures = dungeon.entities
     .filter(e => e.type === 'creature' && e.discovered && !fightOf(cid, e.id) && roomAt(dungeon, e.x, e.y)?.id === room.id)
     .map(e => `${e.name} (${creatureStance(e)})`);
+  // What a player could search or use here, named on the way in — Castle Black test 4's library text never mentioned
+  // the study desk the ledger lay on (the brief had it, but only the details are told).
+  const things = firstEntry ? [...new Set(dungeon.entities
+    .filter(e => (e.type === 'loot' || e.type === 'object') && e.discovered && roomAt(dungeon, e.x, e.y)?.id === room.id)
+    .map(e => e.name.replace(/-/g, ' ')))] : [];
   // The first room is where the party is placed on arrival — the DM's own opening already sets
   // that scene, and posting it too landed in the Adventure Log before play had begun.
   const arriving = !dungeon.rooms.some(r => r.visited);
@@ -829,10 +876,8 @@ function tellRoom(cid: string, dungeon: Dungeon, characterName: string, room: Du
     // Emptied before the model call, not after, so two quick steps can't tell the same thing twice.
     room.pending = [];
   }
-  if (!arriving && (items.length || creatures.length || (firstEntry && room.description))) {
-    dungeonEvents.emit('room_entered', { cid, room, characterName, items, firstEntry, creatures });
-  }
-  return changed;
+  const tell = !arriving && (items.length || creatures.length || (firstEntry && room.description)) ? { items, firstEntry, creatures, things } : undefined;
+  return { changed, ...(tell ? { tell } : {}) };
 }
 
 // A fight just ended (damage.ts, after its aftermath line): everyone in it hears the room they ended up
@@ -860,13 +905,13 @@ dungeonEvents.on('fight_over', ({ cid, players }) => {
 // lands as an assistant turn in the LLM's chat history rather than being replayed back to it as if
 // a player had said it.
 // The DM "..." shows while the model writes it, to the walker's own track only.
-dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry, creatures }) => {
+dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry, creatures, things }) => {
   void (async () => {
     const to = await toTracks(cid, await audienceTracks(cid, [characterName]));
     to.emit('dm:thinking', true);
     try {
       const genre = (await getWorldMeta(cid))?.genre;
-      const text = await describeRoom(room, items, firstEntry, genre && `${genre.setting}, ${genre.tone} tone`, creatures);
+      const text = await describeRoom(room, items, firstEntry, genre && `${genre.setting}, ${genre.tone} tone`, creatures, things);
       if (text) await postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'dungeonRoomVoice' }, [characterName]);
     } finally {
       to.emit('dm:thinking', false);
@@ -874,7 +919,9 @@ dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry,
   })().catch(err => logError('dungeon/runtime:room_entered', err));
 });
 
-export async function describeRoom(room: DungeonRoom, items: string[], firstEntry: boolean, genre?: string, creatures: string[] = []): Promise<string | null> {
+// Stances are shown, never stated: "Elsbeth Hale, a captive and not hostile, is inside" read as the game talking
+// (Castle Black, 2026-10-19).
+export async function describeRoom(room: DungeonRoom, items: string[], firstEntry: boolean, genre?: string, creatures: string[] = [], things: string[] = []): Promise<string | null> {
   const fallback = fallbackRoomText(room, [...items, ...creatures], firstEntry);
   const config = await getConfig();
   if (!fallback || !hasFeatureProvider(config, 'roomDescription')) return fallback;
@@ -886,13 +933,15 @@ Room: ${room.name}${genre ? `\nSetting: ${genre}` : ''}
 ${room.description ? `Background brief (context only — never quote it, and use nothing from it the details below don't cover${firstEntry ? ', except to set the scene in one clause' : ''}): ${room.description}\n` : ''}${told.length ? `Already told to the party — do not mention again: ${told.join('; ')}\n` : ''}
 Details to get across:
 ${items.map(i => `- ${i}`).join('\n') || '- (none — set the scene from the brief alone)'}
-${creatures.length ? `Who's here — name each one where they are, plainly; one that isn't hostile stands out most (a captive, someone on the party's side, someone who gave up):\n${creatures.map(c => `- ${c}`).join('\n')}\n` : ''}
+${creatures.length ? `Who's here — name each one where they are, plainly; one that isn't hostile stands out most (a captive, someone on the party's side, someone who gave up):\n${creatures.map(c => `- ${c}`).join('\n')}\n` : ''}${things.length ? `${THINGS_LINE}${things.join('; ')}\n` : ''}
 How to write it:
-- ${firstEntry ? '2-4' : '1-2'} sentences, second person, present tense ("You step into...", "The air here...").
+- ${firstEntry ? '2-4 sentences, at most 80 words' : '1-2 sentences, at most 40 words'}, second person, present tense ("You step into...", "The air here...").
+- Many details: keep to what someone walking in now would notice; a later detail about the same thing replaces an earlier one.
+- The party is "you". Never name a party member or call one he or she.
 - Lead with the strongest sense, then weave the rest in — sight, sound, smell, temperature, texture. Group details naturally; never list them.
 - Concrete and plain. At most one comparison; no stacked metaphors, no "as if" chains, no telling the players how to feel.
 - Cover every detail and everyone above and nothing beyond them and the brief. Never invent a person, creature, event, sound, or clue.
-- Never write the stance in brackets out as words of game state ("hasn't noticed the party") — show it (it's turned away, it hasn't looked up).
+- Never write the stance in brackets out as words of game state ("not hostile", "has surrendered", "hasn't noticed the party") — show it (she sits waiting by the gate, it has thrown down its blade, it's turned away).
 - A body, corpse, or remains in the details means that creature is dead — nothing in the brief about it moving, humming, or watching still holds.
 - No questions, no prompts to act, no game terms or numbers.
 

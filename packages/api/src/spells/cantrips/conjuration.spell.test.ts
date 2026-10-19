@@ -22,6 +22,7 @@ describe('Cantrips: conjuration', () => {
     const cell = dungeon.hazardCells?.find(h => h.saveEffect);
     assert.ok(cell, 'the bonfire is on the map');
     assert.strictEqual(cell!.saveEffect!.dice, '2d8', 'level 5: 2d8, not the old fixed 1d8');
+    assert.strictEqual(cell!.emission, 20, 'the fire sheds light');
     assert.strictEqual(dungeon.entities.find(e => e.id === 'crate5')!.burning, true, 'the crate caught fire');
     // z2 walks in: save and burn once; a second step into it the same turn is free.
     const before = f.z.z2!.creature!.currentHp;

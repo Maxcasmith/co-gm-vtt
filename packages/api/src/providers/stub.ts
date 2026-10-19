@@ -48,6 +48,7 @@ function stubComplete(prompt: string): string {
     return JSON.stringify({ items: names.map(name => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), type: 'item', name, description: '', quantity: 1 })) });
   }
   if (prompt.includes("keep a non-player character's memory")) return JSON.stringify({ summary: prompt.includes('Memory of this same conversation so far') ? '[stub memory, extended]' : '[stub memory]' });
+  if (prompt.includes('Write the scenario synopsis')) return JSON.stringify({ synopsis: '[stub synopsis] You reach the gate as the sun sets.', startingTime: '19:00' });
   if (/JSON/.test(prompt)) return 'null';
   return '[stub]';
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Character } from 'shared';
 import { EPILOGUE_ENDING, parseEpilogue } from 'shared';
 import { Button } from './components/Button/Button.tsx';
+import { titleCase } from './adminUtils.ts';
 import ScoresScreen from './ScoresScreen.tsx';
 import './app.css';
 
@@ -30,7 +31,7 @@ export default function CongratsScreen({ dungeonName, theme, threads, epilogue, 
       <div className="congrats-page-inner">
         <p className="congrats-eyebrow">The Story Ends</p>
         <h1 className="congrats-title">Congratulations</h1>
-        <p className="congrats-subtitle">{dungeonName}{theme ? ` — ${theme}` : ''}</p>
+        <p className="congrats-subtitle">{dungeonName}{theme ? ` — ${titleCase(theme)}` : ''}</p>
 
         <div className="congrats-quests-section">
           <h2 className="congrats-section-title">Epilogue</h2>

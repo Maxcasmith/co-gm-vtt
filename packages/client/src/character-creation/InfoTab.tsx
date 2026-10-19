@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { gamePasswordFor } from '../login.ts';
 import { Button } from '../components/Button/Button.tsx';
+import { CHARACTER_GENDERS } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
+import TileGrid from './TileGrid.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
 interface CheckResult { score: number; verdict: string; issues: string[]; suggestions: string[] }
 
-export default function BackstoryTab({ campaignId }: { campaignId: string }) {
+/** `showBackstory` off (dungeon crawls): gender and appearance only — backstory feeds campaign world lore. */
+export default function InfoTab({ campaignId, showBackstory }: { campaignId: string; showBackstory: boolean }) {
   const c = useCharacter();
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState('');
@@ -30,6 +33,8 @@ export default function BackstoryTab({ campaignId }: { campaignId: string }) {
           species: c.species,
           background: c.background,
           characterClass: c.characterClass,
+          gender: c.gender,
+          appearance: c.appearance,
           backstory: c.backstory,
         }),
       });
@@ -56,6 +61,8 @@ export default function BackstoryTab({ campaignId }: { campaignId: string }) {
           species: c.species,
           background: c.background,
           characterClass: c.characterClass,
+          gender: c.gender,
+          appearance: c.appearance,
         }),
       });
       const data = await r.json() as { backstory?: string; error?: string };
@@ -83,6 +90,8 @@ export default function BackstoryTab({ campaignId }: { campaignId: string }) {
           species: c.species,
           background: c.background,
           characterClass: c.characterClass,
+          gender: c.gender,
+          appearance: c.appearance,
           backstory: c.backstory,
           suggestions: result.suggestions,
         }),
@@ -102,60 +111,84 @@ export default function BackstoryTab({ campaignId }: { campaignId: string }) {
 
   return (
     <>
+      <div className="select-section">
+        <span className="modal-label">Gender</span>
+        <TileGrid
+          items={CHARACTER_GENDERS.map(g => ({ id: g, name: g }))}
+          selectedId={c.gender}
+          onSelect={id => c.set('gender', id as typeof c.gender)}
+        />
+      </div>
+
       <section className="spells-section">
         <div className="spells-section-header">
-          <h3 className="spells-section-title">Backstory</h3>
+          <h3 className="spells-section-title">Appearance</h3>
         </div>
         <textarea
           className="modal-textarea"
-          value={c.backstory}
-          onChange={e => c.set('backstory', e.target.value)}
-          placeholder="Where did your character come from? What do they want?"
-          rows={10}
+          value={c.appearance}
+          onChange={e => c.set('appearance', e.target.value)}
+          placeholder="Optional — what does your character look like, and what are they wearing?"
+          rows={5}
         />
-        <div className="finished-create-row">
-          <Button variant="outline" color="secondary" onClick={generateBackstory} disabled={generating}>
-            {generating ? 'Generating…' : 'Generate Backstory From World'}
-          </Button>
-          <Button variant="outline" color="secondary" onClick={checkConcept} disabled={checking || !c.backstory.trim()}>
-            {checking ? 'Checking…' : 'Check Concept Against World Lore'}
-          </Button>
-        </div>
-        {generateError && <p className="modal-error">{generateError}</p>}
-        {checkError && <p className="modal-error">{checkError}</p>}
       </section>
 
-      {result && (
+      {showBackstory && <>
         <section className="spells-section">
           <div className="spells-section-header">
-            <h3 className="spells-section-title">Lore Fit</h3>
-            <span className={`lore-score ${scoreClass}`}>{result.score}/100</span>
+            <h3 className="spells-section-title">Backstory</h3>
           </div>
-          <p className="origin-feat-desc">{result.verdict}</p>
-          {result.issues.length > 0 && (
-            <div>
-              <span className="spells-section-title">Issues</span>
-              <ul className="lore-list">
-                {result.issues.map((issue, i) => <li key={i}>{issue}</li>)}
-              </ul>
-            </div>
-          )}
-          {result.suggestions.length > 0 && (
-            <div>
-              <span className="spells-section-title">Suggestions</span>
-              <ul className="lore-list">
-                {result.suggestions.map((s, i) => <li key={i}>{s}</li>)}
-              </ul>
-              <div className="finished-create-row">
-                <Button variant="outline" color="secondary" onClick={rewriteBackstory} disabled={rewriting}>
-                  {rewriting ? 'Rewriting…' : 'Rewrite Using Suggestions'}
-                </Button>
-              </div>
-              {rewriteError && <p className="modal-error">{rewriteError}</p>}
-            </div>
-          )}
+          <textarea
+            className="modal-textarea"
+            value={c.backstory}
+            onChange={e => c.set('backstory', e.target.value)}
+            placeholder="Where did your character come from? What do they want?"
+            rows={10}
+          />
+          <div className="finished-create-row">
+            <Button variant="outline" color="secondary" onClick={generateBackstory} disabled={generating}>
+              {generating ? 'Generating…' : 'Generate Backstory From World'}
+            </Button>
+            <Button variant="outline" color="secondary" onClick={checkConcept} disabled={checking || !c.backstory.trim()}>
+              {checking ? 'Checking…' : 'Check Concept Against World Lore'}
+            </Button>
+          </div>
+          {generateError && <p className="modal-error">{generateError}</p>}
+          {checkError && <p className="modal-error">{checkError}</p>}
         </section>
-      )}
+
+        {result && (
+          <section className="spells-section">
+            <div className="spells-section-header">
+              <h3 className="spells-section-title">Lore Fit</h3>
+              <span className={`lore-score ${scoreClass}`}>{result.score}/100</span>
+            </div>
+            <p className="origin-feat-desc">{result.verdict}</p>
+            {result.issues.length > 0 && (
+              <div>
+                <span className="spells-section-title">Issues</span>
+                <ul className="lore-list">
+                  {result.issues.map((issue, i) => <li key={i}>{issue}</li>)}
+                </ul>
+              </div>
+            )}
+            {result.suggestions.length > 0 && (
+              <div>
+                <span className="spells-section-title">Suggestions</span>
+                <ul className="lore-list">
+                  {result.suggestions.map((s, i) => <li key={i}>{s}</li>)}
+                </ul>
+                <div className="finished-create-row">
+                  <Button variant="outline" color="secondary" onClick={rewriteBackstory} disabled={rewriting}>
+                    {rewriting ? 'Rewriting…' : 'Rewrite Using Suggestions'}
+                  </Button>
+                </div>
+                {rewriteError && <p className="modal-error">{rewriteError}</p>}
+              </div>
+            )}
+          </section>
+        )}
+      </>}
     </>
   );
 }

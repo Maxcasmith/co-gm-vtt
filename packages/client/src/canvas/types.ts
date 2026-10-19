@@ -11,9 +11,6 @@ export interface LightSourceCells {
   gy: number;
   radiusCells: number;
   cells: Set<string>;
-  /** Cosmetic-only: cells out to radiusCells + LIGHT_PENUMBRA_FT, same wall-blocking, purely for the ground vignette's soft outer glow — never merged into litCells, so it doesn't touch fog-of-war/dimming/senses gameplay. */
-  glowCells: Set<string>;
-  glowRadiusCells: number;
 }
 
 /**
@@ -21,8 +18,7 @@ export interface LightSourceCells {
  * `ctx.filter` and `ctx.shadowBlur` are known to knock a 2D canvas off its GPU-accelerated path in
  * Chromium (the whole context, not just the filtered call), so drawToken() applies these itself
  * via clip + globalCompositeOperation('saturation')/globalAlpha instead of ever setting ctx.filter.
- * `grayscale` and `brightness` are mutually exclusive in practice (see tokenLightFilter) but both
- * fields exist so a caller could combine them with `opacity` (dead/down) if that ever changes.
+ * `grayscale` and `brightness` combine for darkvision (monochrome and dim, see tokenLightFilter).
  */
 export interface TokenDim {
   grayscale?: boolean;

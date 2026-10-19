@@ -13,10 +13,12 @@ import { getFeatureProvider, type ChatMessage, type StoryProviderAdapter } from 
 import { toSlug } from '../combat/dice.ts';
 import { feelingsOf } from './npcMemory.ts';
 import { holdingTalker, hostilityOf } from '../dungeon/hostility.ts';
+import { readDungeonLore } from '../dungeon/lore.ts';
 import { readChatContext, sceneFor, audienceTracks, groupTrack, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { eventBrief, insideSettlement, mapContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
 import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
+import { looksLines } from '../prompts.ts';
 import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
 import { PLOT_HOOK_TAGS, formatWorldTime, regionAt, stripDmTags, trackTown } from 'shared';
 import type { AppConfig, ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag, DungeonStory } from 'shared';
@@ -109,7 +111,9 @@ function formatCharacterSummary(char: Character): string {
   const exhaustion = char.exhaustion ? `; Exhaustion level ${char.exhaustion} (−${char.exhaustion * 2} to d20 tests, applied automatically)` : '';
   // What the story gave them (the Director's MARK) — every narrator plays it.
   const marks = char.marks?.length ? `; bears ${char.marks.map(m => `${m.name} (${m.effect})`).join('; ')}` : '';
-  return `- ${char.name}: inventory — ${items.length ? items.join(', ') : 'nothing'}; currency — ${coins.length ? coins.join(', ') : 'none'}${exhaustion}${marks}`;
+  // Gender and the player's appearance text so narration gets pronouns and looks right.
+  const looks = looksLines(char).trim().split('\n').filter(Boolean).join('; ');
+  return `- ${char.name}${looks ? ` (${looks})` : ''}: inventory — ${items.length ? items.join(', ') : 'nothing'}; currency — ${coins.length ? coins.join(', ') : 'none'}${exhaustion}${marks}`;
 }
 
 const summarizeParty = (chars: Character[]) => chars.length ? chars.map(formatCharacterSummary).join('\n') : '(no party members yet)';
@@ -822,6 +826,7 @@ export async function getDungeonNarrationResponse(
     someoneDied: someoneDied(log),
     ...(conversation ? { conversationWith: conversation.npc, conversationFeelings: await feelingsOf(campaignSlug, toSlug(conversation.npc)), conversationBrief: conversationBrief(dungeon, conversation.npc), ...talkerHostility(dungeon, conversation.npc) } : {}),
     ...(dungeon.story ? { storyLore: storyLore(dungeon.story) } : {}),
+    ...await readDungeonLore(campaignSlug, dungeon.id).then(worldLore => worldLore ? { worldLore } : {}),
   });
 
   const kind = `${combatActive ? 'dm-dungeon-combat' : conversation ? 'dm-dungeon-conversation' : 'dm-dungeon'}${game?.results ? '-results' : ''}${game?.world?.length ? '-world' : ''}`;

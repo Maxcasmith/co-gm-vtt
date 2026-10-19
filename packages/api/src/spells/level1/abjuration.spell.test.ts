@@ -198,6 +198,17 @@ describe('Level 1 abjuration', () => {
     await resetSlots(); f.teardown();
   });
 
+  check('Shield: never offered on a natural 20 — it hits whatever the AC', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    getStateEngine(SLUG).register(new ReactionOfferHook({ id: 'reaction-broker:defend:aria', ownerId: idOf('Aria'), source: 'Reaction (defend)' }));
+    const ans = answerReaction('Shield');
+    await withDice(0.99, async () => { await creatureAttack(f, 'z1', { name: 'Slam', bonus: -6, damage: '1d4' }); await sleep(1500); }); // 20 - 6 = 14: under AC 15, but a natural 20
+    ans.stop();
+    assert.ok(f.aria.currentHp < 40, 'the hit lands');
+    assert.deepStrictEqual(await slotsUsed(), [0, 0, 0], 'no Shield cast');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, currentHp: 40 })); await resetSlots(); f.teardown();
+  });
+
 
   check('Shield of Faith: +2 AC on the target for as long as you concentrate', async () => {
     const f = fight({ z1: { gx: 3, gy: 6 } }, true);

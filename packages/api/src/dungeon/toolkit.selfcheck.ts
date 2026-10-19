@@ -43,7 +43,7 @@ async function main() {
   assert.strictEqual(ally?.ownerId, 'guy', 'she is Guy\'s ally, same id');
   const open = await readQuests(SLUG, ['open']);
   assert.deepStrictEqual(open.map(q => q.id), ['get-her-out'], 'the beat with real ids is posted; the one naming nothing is dropped');
-  assert.strictEqual(lines.length, 2, 'the door and the new quest are told; the dropped beat is not');
+  assert.strictEqual(lines.length, 1, 'the door is told; a quest is the quest log\'s, never the narrator\'s');
 
   // Told to wait (PARTY_LEAVE inside the dungeon): she stays on the map beside Guy, off the roster — and hasn't left
   // the castle, so "she gets out" isn't met. Asked along again she rejoins.
@@ -72,9 +72,11 @@ async function main() {
   assert(/at hand/.test(beatProblem(dungeon, { fact: 'item_held', item: 'candle' }, here, ['Soul Candle']) ?? ''), 'already carried');
   assert.strictEqual(beatProblem(dungeon, { fact: 'room_entered', roomId: 'hall' }, here, []), undefined, 'a room elsewhere is a real aim');
 
-  await runDirectorCommands(SLUG, dungeon, [{ cmd: 'THREAD_RESOLVE', threadId: 'rescue', outcome: 'She walked out alive.', evidence: 'npc_left' }], stubAdapter);
-  assert(!over, 'one thread still open');
-  await runDirectorCommands(SLUG, dungeon, [{ cmd: 'THREAD_RESOLVE', threadId: 'count', outcome: 'Party abandoned mission', evidence: 'party_exit' }], stubAdapter);
+  // The last group out: the Director judges first, then a strand with every milestone reached is won, the rest abandoned.
+  let judged = false;
+  await leaveDungeon(SLUG, dungeon, ['Guy'], true, async () => { judged = true; });
+  assert(judged, 'the Director has its last look');
+  assert.deepStrictEqual(dungeon.threads!.map(t => [t.id, t.outcome]), [['rescue', 'out'], ['count', 'Party abandoned mission']], 'won on the way out is won');
   assert(over, 'the last thread resolved ends the story');
 }
 

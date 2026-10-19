@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { gamePasswordFor, saveCreatedLogin } from './login.ts';
 import type { WorldMeta } from 'shared';
-import { DEFAULT_HOUSE_RULES, CLASS_FEATURES, TEST_BATTLE_GOLD } from 'shared';
+import { DEFAULT_HOUSE_RULES, CLASS_FEATURES, TEST_BATTLE_GOLD, fixedTools } from 'shared';
 import { CharacterProvider, useCharacter, type AttributeMethod } from './character-creation/CharacterContext.tsx';
 import { Button } from './components/Button/Button.tsx';
 import { Journey } from './components/Journey/Journey.tsx';
@@ -11,7 +11,8 @@ import ClassTab from './character-creation/ClassTab.tsx';
 import ClassFeaturesTab, { hasClassFeaturesStep } from './character-creation/ClassFeaturesTab.tsx';
 import SpeciesTab from './character-creation/SpeciesTab.tsx';
 import AttributesTab from './character-creation/AttributesTab.tsx';
-import BackstoryTab from './character-creation/BackstoryTab.tsx';
+import InfoTab from './character-creation/InfoTab.tsx';
+import SkillPicker from './character-creation/SkillPicker.tsx';
 import SpellsTab from './character-creation/SpellsTab.tsx';
 import ShopTab from './character-creation/ShopTab.tsx';
 import FinishedTab from './character-creation/FinishedTab.tsx';
@@ -20,7 +21,7 @@ import { TEST_BATTLE_HOME } from './testBattle.ts';
 import './app.css';
 import { genId } from './genId.ts';
 
-type Tab = 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'spells' | 'shop' | 'backstory' | 'finished';
+type Tab = 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'skills' | 'spells' | 'shop' | 'info' | 'finished';
 
 interface Props {
   campaignId: string;
@@ -58,9 +59,10 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
     ...(hasClassFeatures ? ['classFeatures' as const] : []),
     'species',
     'attributes',
+    'skills',
     ...(hasSpellcasting ? ['spells' as const] : []),
     'shop',
-    ...(isCampaign ? ['backstory' as const] : []),
+    'info',
     'finished',
   ];
   const stepIndex = steps.indexOf(c.activeTab);
@@ -72,9 +74,10 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
       case 'classFeatures': return 'Class Features';
       case 'species': return 'Species';
       case 'attributes': return 'Attributes';
+      case 'skills': return 'Skills';
       case 'spells': return 'Spells';
       case 'shop': return 'Shop';
-      case 'backstory': return 'Backstory';
+      case 'info': return 'Info';
       case 'finished': return 'Finished';
     }
   }
@@ -104,11 +107,14 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           ...(c.draconicAncestry ? { draconicAncestry: c.draconicAncestry } : {}),
           speciesOriginFeat: c.speciesOriginFeat,
           backstory: c.backstory,
+          ...(c.gender ? { gender: c.gender } : {}),
+          ...(c.appearance.trim() ? { appearance: c.appearance.trim() } : {}),
           stats: c.toStats(),
           skillProficiencies: [
             ...(BACKGROUND_SKILLS[c.background] ?? []),
             ...Object.keys(c.skillProficiencies),
           ],
+          toolProficiencies: [...new Set([...Object.keys(fixedTools(c.characterClass, c.background)), ...Object.keys(c.toolProficiencies)])],
           expertiseSkills: c.expertiseSkills,
           fightingStyle: c.fightingStyle,
           classOrder: c.classOrder,
@@ -169,7 +175,8 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           : c.activeTab === 'classFeatures' && hasClassFeatures ? <ClassFeaturesTab />
           : c.activeTab === 'species' ? <SpeciesTab />
           : c.activeTab === 'attributes' ? <AttributesTab attributeMethods={attributeMethods} uncapped={testBattle} />
-          : c.activeTab === 'backstory' && isCampaign ? <BackstoryTab campaignId={campaignId} />
+          : c.activeTab === 'skills' ? <SkillPicker />
+          : c.activeTab === 'info' ? <InfoTab campaignId={campaignId} showBackstory={isCampaign} />
           : c.activeTab === 'spells' && hasSpellcasting ? <SpellsTab />
           : c.activeTab === 'shop' ? <ShopTab />
           : c.activeTab === 'finished' ? <FinishedTab error={error} />

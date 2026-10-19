@@ -40,7 +40,7 @@ import { deleteCampaign, loadDungeons, readManifest, writeManifest } from '@/sto
 import { copyAdventureToCampaign } from '@/adventures/storage.ts';
 import { describeDungeonGroundTruth } from '@/dungeon/index.ts';
 import { HELD_OUT, SCENARIOS, type Command, type Scenario, type Thing } from './scenarios.ts';
-import { CLASSIFY_RULES, classifierSchema, fromClassifier, sceneText, type ClassifierScene } from '@/session-processor/actionClassifier.ts';
+import { classifierPrompt, classifierSchema, fromClassifier, type ClassifierScene } from '@/session-processor/actionClassifier.ts';
 
 const URL_ = process.env.JEV_URL ?? 'http://192.168.0.118:8008';
 const MODEL = process.env.JEV_MODEL ?? 'openai/gpt-oss-20b';
@@ -66,6 +66,7 @@ function stateText(s: Scenario): string {
     `Ways out and nearby places:\n${listOf(s, 'exit', 'place')}`,
     `People here:\n${listOf(s, 'person')}`,
     s.here.some(t => t.kind === 'quest') ? `The party's quests:\n${listOf(s, 'quest')}` : '',
+    s.spells?.length ? `${s.speaker}'s spells: ${s.spells.join(', ')}` : '',
     `${s.speaker} carries: ${Object.entries(s.carries).map(([id, n]) => `${n} [${id}]`).join(', ')}`,
   ].filter(Boolean).join('\n\n');
 }
@@ -187,6 +188,8 @@ export function tagsToCommands(reply: string, s: Scenario): Command[] {
       const item = pick(carried, rest.join(':'));
       out.push({ cmd: removed.includes(item) ? 'give' : 'add', to: pick(s.here.filter(t => t.kind === 'person'), who), item });
     } else if (tag!.startsWith('PICKED_UP_') || tag === 'CURRENCY_ADD') out.push({ cmd: 'take', from: open.find(c => c.contents!.some(i => overlap(i, body)))?.id ?? (open.length === 1 ? open[0]!.id : '?') });
+    // A spell of their own is a cast; anything else (a scroll) is the item it came from.
+    else if (tag === 'CAST_SPELL' && s.spells?.some(sp => overlap(sp, body))) out.push({ cmd: 'cast', spell: s.spells.find(sp => overlap(sp, body))!, on: 'self' });
     else if (tag === 'CAST_SPELL' || tag === 'ITEM_USED') out.push({ cmd: 'use', item: pick(carried, body) });
     else if (tag === 'MISSIVE') out.push({ cmd: 'read', target: s.here.find(t => t.kind === 'board')?.id ?? '?' });
     // Re-adding a quest the party already holds changes nothing (effects.ts keeps it open) — not a command.
@@ -213,7 +216,7 @@ export const reduce = (cs: Command[]) => JSON.stringify([...new Set(cs.map(c => 
 
 // ── Two pass, step 1: the classifier — the game's own (session-processor/actionClassifier.ts) ──
 const classifierScene = (s: Scenario): ClassifierScene => ({
-  speaker: s.speaker, place: s.place, here: s.here, carries: s.carries, usable: Object.keys(s.carries), ...(TALKING[s.src] ? { talkingWith: TALKING[s.src]! } : {}),
+  speaker: s.speaker, place: s.place, here: s.here, carries: s.carries, usable: Object.keys(s.carries), ...(s.spells ? { spells: s.spells } : {}), ...(TALKING[s.src] ? { talkingWith: TALKING[s.src]! } : {}),
 });
 
 // ── Two pass, step 2: the game's own prompt helpers (prompts.ts withGameResults / withTurnNote) ──
@@ -224,6 +227,7 @@ function gameResults(s: Scenario, cs: Command[]): string[] {
     check: c => `showed ${s.speaker} a ${c.skill} check button${c.target && c.target !== 'area' ? ` for ${n(c.target)}` : ''}. Write only the setup — what they do and the build-up — and stop; the result comes from the roll`,
     open: c => `opened ${n(c.target)}`, take: c => `moved what was in ${n(c.from)} into ${s.speaker}'s inventory`,
     give: c => `moved one ${n(c.item)} from ${s.speaker} to ${n(c.to)}`, use: c => `used ${n(c.item)} for ${s.speaker}`,
+    cast: c => `${s.speaker} cast ${c.spell}. Narrate the casting and only what the spell itself does`,
     accept: c => `added ${n(c.offer)} to the party's quests`, travel: c => `moved the party to ${n(c.to)}`,
   };
   return cs.map(c => say[c.cmd]?.(c) ?? c.cmd);
@@ -330,7 +334,7 @@ async function run() {
     // The light passes need only the scene and the last few lines — as text to read, not a conversation to join.
     const recent = log.slice(-7, -1).map(m => `${m.senderName}: ${m.text.replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');
     const classifierMessages: Msg[] = [
-      { role: 'system', content: `${CLASSIFY_RULES}\n\n${sceneText(classifierScene(s))}` },
+      { role: 'system', content: classifierPrompt(classifierScene(s)) },
       { role: 'user', content: `Recent chat:\n${recent}\n\nThe message to decide — ${s.speaker}: "${s.said}"` },
     ];
     const runs: Record<Method, Run[]> = { one: [], two: [], prose: [] };

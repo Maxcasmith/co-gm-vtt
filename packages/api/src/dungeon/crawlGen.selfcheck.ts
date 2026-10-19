@@ -3,7 +3,7 @@
 // step it stopped at; green, with its dungeon, opening quest and saved adventure, once done.
 import assert from 'node:assert';
 import {
-  deleteCampaign, getWorldMeta, listQuestIds, loadDungeons, readCampaignFile, readWorldStatus, writeCampaignFile, writeWorldMeta,
+  deleteCampaign, getWorldMeta, listQuestIds, loadDungeons, readCampaignFile, readManifest, readWorldStatus, writeCampaignFile, writeWorldMeta,
 } from '../storage.ts';
 import { deleteSavedAdventure, isSavedAdventureBuilding, startSavedAdventure } from '../adventures/storage.ts';
 import { mirrorGeneration } from '../storage/mirror.ts';
@@ -27,11 +27,12 @@ try {
   await runCrawlGen(SLUG);
   assert.strictEqual(await status(), 'ready', `green: ${JSON.stringify((await getWorldMeta(SLUG))!.generating)}`);
   assert.notStrictEqual(await readCampaignFile(SLUG, 'world.md'), 'HALF', 'the cut-off premise redone');
-  const st = JSON.parse((await readCampaignFile(SLUG, 'crawlgen.json'))!) as { premise?: string; synopsis?: string; chain?: unknown[]; dungeonId?: string; quests?: boolean; storyboard?: boolean };
-  assert.ok(st.premise !== undefined && st.synopsis !== undefined && st.dungeonId && st.quests && st.storyboard, JSON.stringify(st));
+  const st = JSON.parse((await readCampaignFile(SLUG, 'crawlgen.json'))!) as { premise?: string; synopsis?: string; lore?: boolean; opening?: unknown[]; dungeonId?: string; quests?: boolean; storyboard?: boolean };
+  assert.ok(st.premise !== undefined && st.synopsis !== undefined && st.lore && st.dungeonId && st.quests && st.storyboard, JSON.stringify(st));
   assert.strictEqual((await loadDungeons(SLUG)).length, 1, 'the dungeon saved');
   assert.ok((await getWorldMeta(SLUG))!.scenarioSynopsis, 'synopsis in world.json');
-  assert.strictEqual((await listQuestIds(SLUG, 'open')).length, st.chain!.length, 'the opening quest, when the dungeon has one');
+  assert.strictEqual((await readManifest(SLUG))?.worldTimeSecs, 19 * 3600, 'the clock starts at the synopsis\'s hour');
+  assert.strictEqual((await listQuestIds(SLUG, 'open')).length, st.opening!.length, 'the opening quest, when the dungeon has one');
   assert.strictEqual(await isSavedAdventureBuilding(adventure), false, 'saved adventure finished');
   console.log('crawlGen selfcheck passed');
 } finally {

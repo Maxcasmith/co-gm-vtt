@@ -1,6 +1,7 @@
 {
   "Blade Ward": {
     "resolution": "none",
+    "explorationCastable": true,
     "hooks": [
       {
         "type": "rollModifier",

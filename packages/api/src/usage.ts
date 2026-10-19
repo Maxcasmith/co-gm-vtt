@@ -10,8 +10,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 export interface Usage {
-  /** Prompt tokens. */
+  /** Prompt tokens, cached ones included. */
   input?: number;
+  /** The part of `input` read from the provider's prompt cache, billed at its cached rate — the longest prefix the
+   * call shared with an earlier one. */
+  cached?: number;
   /** Generated tokens, thinking included (what's billed as output). */
   output?: number;
   /** The thinking part of `output`, when the provider says. */
@@ -53,12 +56,17 @@ export function reportUsage(usage: Usage | null): void {
   if (current && usage) current.usage = usage;
 }
 
-/** Usage from an OpenAI-compatible `usage` object (OpenAI, Kimi, DeepSeek, Qwen, custom servers). */
+/** Usage from an OpenAI-compatible `usage` object (OpenAI, Kimi, DeepSeek, Qwen, custom servers). Each names its cache hits
+ * its own way: OpenAI `prompt_tokens_details.cached_tokens`, Kimi `cached_tokens`, DeepSeek `prompt_cache_hit_tokens`. */
 export function openaiUsage(raw: unknown): Usage | null {
-  const u = raw as { prompt_tokens?: number; completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number } } | null | undefined;
+  const u = raw as {
+    prompt_tokens?: number; completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number };
+    prompt_tokens_details?: { cached_tokens?: number }; cached_tokens?: number; prompt_cache_hit_tokens?: number;
+  } | null | undefined;
   if (typeof u?.prompt_tokens !== 'number') return null;
   const reasoning = u.completion_tokens_details?.reasoning_tokens;
-  return { input: u.prompt_tokens, output: u.completion_tokens ?? 0, ...(reasoning ? { reasoning } : {}) };
+  const cached = u.prompt_tokens_details?.cached_tokens ?? u.cached_tokens ?? u.prompt_cache_hit_tokens;
+  return { input: u.prompt_tokens, output: u.completion_tokens ?? 0, ...(reasoning ? { reasoning } : {}), ...(cached ? { cached } : {}) };
 }
 
 /** Runs one model call and logs a line for it, whether it succeeds or throws. `chars` measures what

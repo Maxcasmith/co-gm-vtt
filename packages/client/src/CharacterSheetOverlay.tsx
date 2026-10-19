@@ -69,8 +69,7 @@ export default function CharacterSheetOverlay({
       })
       .catch(() => {});
   }, [character.campaignId, visible]);
-  const showInfoTab = worldType === "campaign";
-  const TABS = TAB_ORDER.filter((t) => (t.id !== "spells" || hasSpells) && (t.id !== "info" || showInfoTab) && (t.id !== "goals" || worldType !== "dungeon-crawl"));
+  const TABS = TAB_ORDER.filter((t) => (t.id !== "spells" || hasSpells) && (t.id !== "goals" || worldType !== "dungeon-crawl"));
   const [combatActive, setCombatActive] = useState(false);
   const [isMyTurn, setIsMyTurn] = useState(false);
   const [actionAvailable, setActionAvailable] = useState(true);
@@ -403,7 +402,7 @@ export default function CharacterSheetOverlay({
           {tab === "ai" && <AITab character={character} />}
           {tab === "scores" && <ScoresTab character={character} />}
           {tab === "info" && (
-            <InfoTab character={character} onPlay={setPlayingBackstory} />
+            <InfoTab character={character} onPlay={setPlayingBackstory} showBackstory={worldType === "campaign"} />
           )}
           {tab === "spells" && (
             <SpellsTab

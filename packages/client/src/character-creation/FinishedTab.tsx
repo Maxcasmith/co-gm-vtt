@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CLASS_FEATURES, PACT_OF_THE_TOME } from "shared";
+import { CLASS_FEATURES, PACT_OF_THE_TOME, fixedTools } from "shared";
 import type { Spell } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
 import { STAT_NAMES, BACKGROUND_ASI, BACKGROUND_SKILLS, CLASS_SPELL_ALLOWANCE, SPECIES_SUBSPECIES } from './srd.ts';
@@ -32,6 +32,7 @@ export default function FinishedTab({ error }: Props) {
   const missing: { text: string; tab: Tab }[] = [];
   if (!c.name.trim()) missing.push({ text: 'Character name', tab: 'profile' });
   if (!c.password.trim()) missing.push({ text: 'Join password', tab: 'profile' });
+  if (!c.gender) missing.push({ text: 'Gender', tab: 'info' });
   if (!c.characterClass) missing.push({ text: 'Class', tab: 'class' });
   if (!c.species) missing.push({ text: 'Species', tab: 'species' });
   else if ((SPECIES_SUBSPECIES[c.species] ?? []).length > 0 && !c.subspecies) missing.push({ text: 'Lineage', tab: 'species' });
@@ -49,13 +50,17 @@ export default function FinishedTab({ error }: Props) {
     if (asiLeft > 0) missing.push({ text: `${asiLeft} background ability point(s) unspent`, tab: 'attributes' });
   }
   for (const src of skillSources(c)) {
-    const picked = Object.values(c.skillProficiencies).filter(label => label === src.label).length;
-    if (picked < src.count) missing.push({ text: `${src.count - picked} ${src.label} skill(s) not chosen`, tab: 'attributes' });
+    const picked = [...Object.values(c.skillProficiencies), ...Object.values(c.toolProficiencies)].filter(label => label === src.label).length;
+    if (picked < src.count) missing.push({ text: `${src.count - picked} ${src.label} pick(s) not chosen`, tab: 'skills' });
   }
   // Background skills are fixed grants; everything else is a pick, labelled by what granted it.
   const skills = [
     ...(BACKGROUND_SKILLS[c.background] ?? []).map(name => ({ name, source: c.background })),
     ...Object.entries(c.skillProficiencies).map(([name, source]) => ({ name, source })),
+  ].sort((a, b) => a.name.localeCompare(b.name));
+  const tools = [
+    ...Object.entries(fixedTools(c.characterClass, c.background)).map(([name, source]) => ({ name, source })),
+    ...Object.entries(c.toolProficiencies).map(([name, source]) => ({ name, source })),
   ].sort((a, b) => a.name.localeCompare(b.name));
   if (c.characterClass) {
     const features = CLASS_FEATURES[c.characterClass] ?? [];
@@ -121,6 +126,22 @@ export default function FinishedTab({ error }: Props) {
             </div>
           )}
         </section>
+
+        {tools.length > 0 && (
+          <section className="spells-section">
+            <div className="spells-section-header">
+              <h3 className="spells-section-title">Tools</h3>
+            </div>
+            <div className="spells-learned-list">
+              {tools.map(tool => (
+                <div key={`${tool.name}:${tool.source}`} className="spells-learned-chip">
+                  <span className="spells-learned-name">{tool.name}</span>
+                  <span className="spells-tag spells-tag--ritual">{tool.source}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="spells-section">
           <div className="spells-section-header">

@@ -30,6 +30,8 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const [party, setParty] = useState<Character[]>([]);
   // The Memorial button only appears once someone has fallen for good.
   const [hasFallen, setHasFallen] = useState(false);
+  // The crawl's story has ended (ending.json): the lobby leads to its Hall of Fame instead of back into play.
+  const [finished, setFinished] = useState(false);
   // Character login: pick who you're playing, then its password. A saved login joins straight away.
   const [savedLogin, setSavedLogin] = useState(() => readLogin(campaignId));
   const [characterId, setCharacterId] = useState('');
@@ -151,6 +153,10 @@ export default function GameLobbyPage({ campaignId }: Props) {
     fetch(`${API}/api/campaigns/${campaignId}/memorial`)
       .then(r => r.json())
       .then((fallen: Character[]) => setHasFallen(fallen.length > 0))
+      .catch(() => {});
+    fetch(`${API}/api/campaigns/${campaignId}/hall-of-fame`)
+      .then(r => r.json())
+      .then((d: { ending: unknown }) => setFinished(!!d.ending))
       .catch(() => {});
   }, [campaignId]);
 
@@ -306,7 +312,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
               ))}
             </ul>
           )}
-          {savedMember ? (
+          {finished ? null : savedMember ? (
             <div className="modal-form">
               <p className="lobby-synopsis">Playing as <strong>{savedMember.name}</strong>.</p>
               <Button variant="ghost" className="btn-create-player-link" onClick={switchCharacter}>Not you? Switch character</Button>
@@ -344,11 +350,13 @@ export default function GameLobbyPage({ campaignId }: Props) {
             <Button variant="outline" color="secondary" onClick={copyLobbyLink}>{linkCopied ? '✓ Copied' : '🔗 Copy Link'}</Button>
             {hasFallen && <Button variant="outline" color="secondary" navigate={`/${campaignId}/memorial`}>Memorial</Button>}
             <Button variant="outline" color="secondary" navigate={`/${campaignId}/game-settings`}>Game Settings</Button>
-            <Button
-              onClick={() => void handleJoin()}
-              disabled={notPlayable || (!savedMember && (!characterId || !password || loading))}
-              title={notPlayable ? 'Not playable yet — still being generated' : undefined}
-            >Join</Button>
+            {finished ? <Button navigate={`/${campaignId}/hall-of-fame`}>Hall of Fame</Button> : (
+              <Button
+                onClick={() => void handleJoin()}
+                disabled={notPlayable || (!savedMember && (!characterId || !password || loading))}
+                title={notPlayable ? 'Not playable yet — still being generated' : undefined}
+              >Join</Button>
+            )}
           </div>
         </div>
       </div>

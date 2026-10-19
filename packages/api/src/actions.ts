@@ -7,16 +7,19 @@ import { getFeatureProvider, getFeatureProviderOr, type StoryProviderAdapter } f
 import { buildClassifierScene, classifyAction, recentChat, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
 import type { TagEffect } from './tag-processor.ts';
 import { coinPickup, structureItems } from './tag-processor.ts';
-import { applyEffects } from './effects.ts';
-import { getConfig, listCharacters, readQuestsById, saveDungeon } from './storage.ts';
+import { applyEffects, resolveSpellCast } from './effects.ts';
+import { findSpell } from './routes/spells.ts';
+import { getConfig, listCharacters, readQuestsById, removePartyAlly, saveDungeon } from './storage.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
-import { recordFact } from './dungeon/facts.ts';
+import { recordFact, sameItem, takeFromLoot } from './dungeon/facts.ts';
 import { stampKeys } from './dungeon/runtime.ts';
+import { roomAt } from './dungeon/index.ts';
 import { dropObstacleCheck, forcesWith, holdObstacleCheck } from './dungeon/obstacle.ts';
 import { offerHelp } from './help.ts';
-import { attemptRecruit } from './recruit.ts';
+import { allyWaits, attemptRecruit } from './recruit.ts';
 import type { Approach } from './combat/parley.ts';
 import { NON_PLAYER_SENDERS, readChatContext, type ChatAudience } from './partyGroups.ts';
+import { logDebug } from './logger.ts';
 
 /** The game's half of a two-pass turn: who acted, what they did, what came of it. */
 export interface TwoPassTurn { speaker: string; scene: ClassifierScene; commands: ActionCommand[]; outcome: ActionOutcome }
@@ -27,7 +30,9 @@ export function playerTurn(log: ChatPayload[]): { speaker: string; said: string;
   const isDm = (m: ChatPayload) => m.senderName === 'Virtual DM' || m.senderName.endsWith('(Virtual DM)');
   let i = log.length;
   while (i > 0 && !isDm(log[i - 1]!)) i--;
-  const turn = log.slice(i);
+  // A game notice (a cast, a pickup, lost concentration) isn't the player's turn; a roll result is (it carries its
+  // breakdown) and goes to the DM. Castle Black 2026-10-19: "Gia casts Light." sent the pantry search past two-pass.
+  const turn = log.slice(i).filter(m => m.senderName !== 'System' || m.breakdown);
   const speakers = new Set(turn.map(m => m.senderName));
   if (!turn.length || speakers.size !== 1 || turn.some(m => NON_PLAYER_SENDERS.has(m.senderName))) return null;
   return { speaker: turn[0]!.senderName, said: turn.map(m => m.text).join(' '), before: log.slice(0, i) };
@@ -42,7 +47,7 @@ export async function twoPassAction(cid: string, audience: ChatAudience, dungeon
   const dm = getFeatureProvider(config, 'dmChatResponse');
   const scene = await buildClassifierScene(cid, turn.speaker, audience, dungeon);
   const { act, commands, note, question } = await classifyAction(getFeatureProviderOr(config, 'actionClassifier', dm), scene, recentChat(turn.before), turn.said);
-  console.log(`[two-pass] ${turn.speaker}: "${turn.said.slice(0, 80)}" → ${act ? JSON.stringify(commands) : note ? `other (${note.slice(0, 40)}…)` : 'other'}`);
+  logDebug(`[two-pass] ${turn.speaker}: "${turn.said.slice(0, 80)}" → ${act ? JSON.stringify(commands) : note ? `other (${note.slice(0, 40)}…)` : 'other'}`);
   if (note) return { speaker: turn.speaker, note, ...(question ? { question } : {}) };
   if (!act) return null;
   const outcome = await runActions(cid, audience, scene, commands, getFeatureProviderOr(config, 'tagEffectProcessing', dm), dungeon);
@@ -57,8 +62,10 @@ export function dropRepeats(turn: TwoPassTurn, effects: TagEffect[], checkReques
   const given = turn.commands.filter(c => c.cmd === 'give').map(c => (turn.scene.carries[c.item!] ?? '').replace(/ ×\d+$/, '').toLowerCase());
   const repeats = (e: TagEffect): boolean =>
     ((did.has('take') || did.has('grab')) && (e.type === 'inventory_add' || e.type === 'currency_add') && is(e.player))
+    || (did.has('break') && e.type === 'item_remove' && is(e.holder))
     || (did.has('give') && ((e.type === 'item_remove' && is(e.holder)) || (e.type === 'inventory_add' && e.items.some(i => given.includes(i.name.toLowerCase())))))
     || (did.has('use') && ((e.type === 'item_used' && is(e.characterName)) || (e.type === 'spell_cast' && is(e.player))))
+    || (did.has('cast') && e.type === 'spell_cast' && is(e.player))
     || (did.has('travel') && (e.type === 'travel' || e.type === 'leave' || e.type === 'dungeon_gen'))
     || (did.has('accept') && (e.type === 'quest_add' || e.type === 'missive_take'));
   return {
@@ -101,7 +108,20 @@ export async function runActions(
   const chars = await listCharacters(cid);
   const me = chars.find(c => c.name.trim().toLowerCase() === speaker.trim().toLowerCase());
 
-  for (const c of commands) {
+  // A grab of what a container here holds is a take from it, so the loot's own item (and the story fact it carries) moves:
+  // Castle Black 2026-10-19, "I take the fresh candle" made a new "Fresh Ritual Candle" while Elsbeth's candle — the one
+  // the quest waited on — stayed in its container.
+  const heldHere = (thing: string) => {
+    const noun = thing.toLowerCase().match(/[a-z]+$/)?.[0];
+    const hits = noun ? scene.here.filter(t => t.kind === 'container' && t.contents?.length && new RegExp(`\\b${noun}s?\\b`).test(`${t.name} ${t.contents.join(' ')}`.toLowerCase())) : [];
+    return hits.length === 1 ? hits[0]!.id : undefined;
+  };
+  const steps = commands.map(c => c.cmd === 'grab' && heldHere(c.thing ?? '') ? { cmd: 'take', from: heldHere(c.thing!)! } : c);
+
+  for (const c of steps) {
+    // Steps run in order and stop at the first roll: "heave the portcullis, then go through" can't walk through
+    // before the Athletics roll is back. What's left is the DM's, once the roll is in.
+    if (out.checkRequests.length) { out.results.push(`stopped at the roll: the rest of what ${speaker} said waits on it — narrate none of it as done`); break; }
     if (c.cmd === 'check') {
       out.checkRequests.push({ player: speaker, skill: c.skill!, type: 'check' });
       // At a barred way the game settles the roll and the map (dungeon/obstacle.ts).
@@ -147,6 +167,19 @@ export async function runActions(
       await applyEffects(cid, await pickupEffects(speaker, [c.thing!], structurer), audience);
       out.results.push(`put ${c.thing} into ${speaker}'s inventory`);
       say(`${speaker} takes ${c.thing}.`);
+    } else if (c.cmd === 'break') {
+      // Gone from the game the turn it happens, so a story waiting on it moves then: Castle Black 2026-10-19, the Count's
+      // onyx anchor smashed in its coffin recorded nothing until "so that's the pendant smashed then?".
+      const owned = me?.inventory?.find(i => sameItem(c.thing!, i.name));
+      if (owned) await applyEffects(cid, [{ type: 'item_remove', holder: speaker, itemName: owned.name, quantity: 1 }], audience);
+      else if (dungeon) {
+        const at = dungeon.positions?.[speaker];
+        const room = at && roomAt(dungeon, at.gx, at.gy);
+        if (room && takeFromLoot(dungeon, room, c.thing!)) await saveDungeon(cid, dungeon);
+        await recordFact(cid, dungeon, { kind: 'item_gone', item: c.thing!, from: speaker });
+      }
+      out.results.push(`destroyed ${owned?.name ?? c.thing} — it is gone`);
+      say(`${speaker} breaks ${owned?.name ?? c.thing}.`);
     } else if (c.cmd === 'give') {
       // The giver's own item object moves — it isn't rebuilt from its name.
       const item = me?.inventory?.find(i => i.id === c.item);
@@ -163,6 +196,27 @@ export async function runActions(
       await resolvePlayerItemUse(cid, { characterId: me.id, characterName: me.name, itemId: c.item! });
       out.results.push(`used ${name(c.item)} for ${speaker}`);
       say(`${speaker} uses ${name(c.item)}.`);
+    } else if (c.cmd === 'cast') {
+      // The DM's CAST_SPELL path (effects.ts resolveSpellCast), run before the narration: a cast the game refuses is never
+      // written as done (Castle Black 2026-10-19: "needs a free hand" came after the DM had narrated False Life).
+      const on = c.on && c.on !== 'self' ? name(c.on) : undefined;
+      const r = await resolveSpellCast(cid, speaker, c.spell!, on);
+      if (!r.ok) {
+        out.results.push(`${speaker} could not cast ${c.spell}: ${r.reason ?? 'the game refused it'} Write ${speaker} reaching for the spell and it not happening for that reason — no effect, nothing spent`);
+        say(`${speaker} can't cast ${c.spell}.`);
+        continue;
+      }
+      const applied = !!findSpell(c.spell!)?.combat?.explorationCastable;
+      out.results.push(`${speaker} cast ${c.spell}${on ? ` on ${on}` : ''}${applied ? ' — the game applied its effect' : ''}. Narrate the casting and only what the spell itself does`);
+      say(`${speaker} casts ${c.spell}.`);
+    } else if (c.cmd === 'dismiss') {
+      // The player's word, not the Director's a turn later: Castle Black 2026-10-19, "wait here" to Elsbeth at the gate
+      // left her in the party, and the Director's PARTY_LEAVE then set her down in the Great Hall beside Gia.
+      const at = dungeon?.positions?.[speaker];
+      const stayed = dungeon && at ? await allyWaits(cid, dungeon, c.ally!, at) : null;
+      if (!stayed) await removePartyAlly(cid, c.ally!);
+      out.results.push(stayed ? `${name(c.ally)} parted from the party and stays here, where ${speaker} left them` : `${name(c.ally)} left the party`);
+      say(`${name(c.ally)} stays behind.`);
     } else if (c.cmd === 'travel') {
       await applyEffects(cid, [{ type: 'travel', locationName: name(c.to) }], audience);
       out.results.push(`moved the party to ${name(c.to)}`);
@@ -180,7 +234,9 @@ export async function runActions(
       out.results.push(`added ${name(offer)} to the party's quests`);
       say(`${speaker} takes the job on.`);
     } else if (c.cmd === 'recruit' && scene.talkingWith) {
-      // Asking the one they're talking with to join — the game sums the DC (recruit.ts), never the model.
+      // Asking the one they're talking with to join — the game sums the DC (recruit.ts), never the model. One just
+      // standing there (no talk open) is talked with from now on.
+      if (scene.nearby) await applyEffects(cid, [{ type: 'conversation_enter', npcName: scene.talkingWith }], audience);
       const chat = (await readChatContext(cid, audience)).slice(-8).map(m => `${m.senderName}: ${stripDmTags(m.text)}`).join('\n');
       const r = await attemptRecruit(cid, speaker, scene.talkingWith, c.approach as Approach, chat, structurer, dungeon);
       out.checkRequests.push(...r.checkRequests);

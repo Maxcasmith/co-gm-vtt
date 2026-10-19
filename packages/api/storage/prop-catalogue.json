@@ -102,7 +102,8 @@
           "path": "props/modern/horror/neon-sign",
           "description": "A buzzing neon sign viewed from above, pink and red glass tubes bent into letters along a rusted steel frame, several tubes dead and dark, the live ones throwing a sickly buzzing glow over cracked mounting brackets.",
           "widthFt": 8,
-          "depthFt": 2
+          "depthFt": 2,
+          "emission": 10
         },
         "vacancy-sign": {
           "path": "props/modern/horror/vacancy-sign",
@@ -292,7 +293,8 @@
           "sizeXY": [
             1,
             1
-          ]
+          ],
+          "emission": 5
         },
         "radio-rig": {
           "path": "props/modern/horror/radio-rig",
@@ -418,7 +420,8 @@
           "sizeXY": [
             1,
             1
-          ]
+          ],
+          "emission": 10
         }
       },
       "remains": {
@@ -576,7 +579,8 @@
           "sizeXY": [
             1,
             1
-          ]
+          ],
+          "emission": 15
         },
         "battery-lantern": {
           "path": "props/modern/horror/battery-lantern",
@@ -584,7 +588,8 @@
           "sizeXY": [
             1,
             1
-          ]
+          ],
+          "emission": 15
         },
         "tallow-candle": {
           "path": "props/modern/horror/tallow-candle",
@@ -592,7 +597,8 @@
           "sizeXY": [
             1,
             1
-          ]
+          ],
+          "emission": 5
         }
       },
       "vegetation": {
@@ -976,7 +982,8 @@
             1,
             1
           ],
-          "cover": "none"
+          "cover": "none",
+          "emission": 5
         },
         "black-candelabrum": {
           "path": "props/fantasy/horror/black-candelabrum",
@@ -985,7 +992,8 @@
             1,
             1
           ],
-          "cover": "half"
+          "cover": "half",
+          "emission": 10
         },
         "green-shaded-lamp": {
           "path": "props/fantasy/horror/green-shaded-lamp",
@@ -994,7 +1002,8 @@
             1,
             1
           ],
-          "cover": "half"
+          "cover": "half",
+          "emission": 15
         },
         "floor-candelabrum": {
           "path": "props/fantasy/horror/floor-candelabrum",
@@ -1003,7 +1012,8 @@
             1,
             1
           ],
-          "cover": "half"
+          "cover": "half",
+          "emission": 10
         }
       },
       "container": {

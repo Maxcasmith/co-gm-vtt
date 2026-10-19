@@ -1,6 +1,7 @@
 import type { CheckRequest, RollResult, RollBreakdown, EnemyStatBlock, TokenPosition, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, CombatVictory } from "./combat.ts";
 import type { Dungeon, DungeonEntity } from "./dungeon.ts";
 import type { Quest } from "./world.ts";
+import type { StoryEnding } from "./threads.ts";
 import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
 import type { TownState } from "../townMap.ts";
 import type { Weapon, Item } from "./items.ts";
@@ -399,7 +400,7 @@ export interface ServerToClientEvents {
   "quest:update": (data: { quests: Quest[]; act: number; newQuests?: { id: string; name: string }[] }) => void;
   /** A dungeon crawl's story is over — every thread resolved (by play, or "Party abandoned mission" when the last group
    * walked out). Never sent for a campaign. `threads` is each strand of the story with how it ended. */
-  "game:complete": (data: { dungeonName: string; theme?: string; threads: { name: string; outcome: string }[] }) => void;
+  "game:complete": (data: Omit<StoryEnding, "epilogue" | "endedAt">) => void;
   /** That ending's epilogue, streamed as it's written: a `token` at a time, then `done`. */
   "game:epilogue": (data: { token?: string; done?: true }) => void;
   /** This group left a dungeon crawl without winning ([[DUNGEON_EXIT]]) — the client leaves exactly as the menu's Leave does. */

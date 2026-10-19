@@ -1,8 +1,9 @@
 import type { AppConfig, Character, CurrencyDenomination, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
-import { addCurrency, castableSlotLevels, removeCurrency, trackOf, trackTown } from 'shared';
+import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, removeCurrency, trackOf, trackTown } from 'shared';
 import { randomUUID } from 'crypto';
-import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, readQuestsById, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
-import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
+import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, readQuestsById, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readCampaignFile, writeCampaignFile, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
+import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
+import { directDungeon } from './session-processor/director.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon, roomAt } from './dungeon/index.ts';
 import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
 import { generateDungeonQuests } from './session-processor/index.ts';
@@ -12,8 +13,11 @@ import { Encounter, Participant, PLAYERS_TEAM_ID } from './domain/encounter.ts';
 import { Creature } from './domain/creature.ts';
 import type { TagEffect, AcquiredItem } from './tag-processor.ts';
 import { logDebug, logError, logTagDebug } from './logger.ts';
+import { buildSiteLorePrompt } from './prompts.ts';
+import { factionsDigest } from './worldGen.ts';
+import { siteLoreFile, stripFence } from './dungeon/lore.ts';
 import {
-  io, campaignRoom, dungeonById, dungeonOf, registerDungeon, unregisterDungeon, occupantsOf, locationOf, playerSocketIds, campaignPlayers, connected, fightOf, fightsIn, registerFight,
+  io, campaignRoom, dungeonById, dungeonOf, registerDungeon, unregisterDungeon, occupantsOf, locationOf, playerSocketIds, campaignPlayers, connected, fightOf, fightsIn, registerFight, positionsOf, dungeonsIn,
   NEMESIS_COOLDOWN_SESSIONS, NEMESIS_CAP_PER_TARGET, NEMESIS_MAX_DEATHS, ALLY_XP_PER_LEVEL, markDungeonGenerating,
 } from './state.ts';
 import { rollInitiative, dexLine, toSlug, escalateCr } from './combat/dice.ts';
@@ -21,7 +25,8 @@ import { rollPlayerInitiatives, addToTurnOrder, syncFight } from './combat/runti
 import { sweepGameTimeExpiries } from './combat/runtime/environment.ts';
 import { expireConcentration } from './combat/runtime/concentration.ts';
 import { expireSpellCreations, summonOf } from './combat/runtime/summons.ts';
-import { trySpendSpellCast } from './combat/runtime/resources.ts';
+import { spellCastBlocker, trySpendSpellCast } from './combat/runtime/resources.ts';
+import { resolvePlayerSpellCast } from './socketHandlers/combat.ts';
 import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts';
 import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding, stampKeys } from './dungeon/runtime.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
@@ -156,7 +161,21 @@ async function generateDungeonForTracks(
     const opening = predefinedQuests.map(q => ({ id: q.id, name: q.name, description: q.description }));
 
     const worldMeta = await getWorldMeta(cid);
-    const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partySize, partyLevel, id: dungeonId, opening, ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}), worldTimeSecs: (await readManifest(cid))?.worldTimeSecs ?? 43200 }, undefined, config);
+    // The site's own lore, from the campaign's (dungeon/lore.ts): what kind of place, who made it, why it's here. Its
+    // rooms and story are built from it with the world's digest — before, only the last ten chat lines reached it.
+    const location = (await sceneFor(cid, await readManifest(cid) ?? emptyManifest(), tracks)).currentLocation;
+    const digest = [
+      (await readCampaignFile(cid, 'world.md'))?.slice(0, 1500),
+      (await factionsDigest(cid)).slice(0, 1500),
+      location ? (await readEntity(cid, 'location', location, ['profile']))?.slice(0, 800) : undefined,
+    ].filter(Boolean).join('\n\n');
+    let siteLore = '';
+    try {
+      siteLore = stripFence(await getFeatureProvider(config, 'dungeonGeneration').stream(buildSiteLorePrompt(effect.name, effect.dungeonType, digest, storyContext), () => {}));
+      if (siteLore) await writeCampaignFile(cid, siteLoreFile(dungeonId), siteLore);
+    } catch (err) { logError('effects:dungeon_gen:siteLore', err); }
+    const lore = [siteLore, digest && `## The wider world\n${digest}`].filter(Boolean).join('\n\n');
+    const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partySize, partyLevel, id: dungeonId, opening, ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}), ...(lore ? { lore } : {}), worldTimeSecs: (await readManifest(cid))?.worldTimeSecs ?? 43200 }, undefined, config);
     // The campaign quest is the main thread's opening beat now, and the thread reports back to it when the dungeon ends.
     const main = dungeon.threads?.find(t => t.opening && predefinedQuests.some(q => q.id === t.opening!.id));
     if (main?.opening) {
@@ -402,7 +421,12 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         const leavers = inside.filter(name => !tracks || tracks.includes(trackOf(groups, name)));
         const last = leavers.length === inside.length;
         // Must run before the dungeon is dropped below — the facts and threads live on it.
-        await leaveDungeon(cid, dungeon, leavers, last);
+        const judge = async () => {
+          const config = await getConfig();
+          return directDungeon(cid, dungeon, leavers, await readChatContext(cid, audience),
+            getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse')), true);
+        };
+        await leaveDungeon(cid, dungeon, leavers, last, judge);
         if (crawl) { if (!last || !dungeon.threads?.length) leaving.emit('game:left'); continue; }
         await setTrackLocations(cid, tracks, undefined);
         leaving.emit('dungeon:cleared');
@@ -632,13 +656,14 @@ async function rewardPayouts(cid: string, tracks: GroupColor[] | null, coin: { d
 }
 
 /**
- * The one place an exploration-mode spell cast resolves its resource cost — cantrips are free,
- * anything else goes through the same trySpendSpellCast combat uses (components, then a slot),
- * and blocks privately if either is missing. Both the DM's own [[CAST_SPELL:...]] tag (a freeform journal message)
- * and the journal's cast-spell UI control route through this exact function, so there's one
- * source of truth for "did this cast actually cost anything" regardless of which one triggered it.
+ * The one place a cast outside the sheet resolves — the DM's [[CAST_SPELL:...]] tag and the classifier's `cast`
+ * command (actions.ts) both route here. A spell the sheet can cast out of a fight (combat.explorationCastable:
+ * False Life, Detect Magic, Snare, ...) goes through that same path, resolvePlayerSpellCast, so it applies its effect
+ * as well as its cost (Castle Black 2026-10-19: a typed False Life spent Magic Initiate and gave no temp HP).
+ * Anything else only pays: cantrips are free, a leveled spell goes through trySpendSpellCast (components, then a
+ * slot). A refusal goes to the caster privately and comes back as `reason`, for the narrator.
  */
-export async function resolveSpellCast(cid: string, playerName: string, spellName: string): Promise<{ ok: boolean; charId?: string }> {
+export async function resolveSpellCast(cid: string, playerName: string, spellName: string, targetName?: string): Promise<{ ok: boolean; charId?: string; reason?: string }> {
   const chars = await listCharacters(cid);
   const char = findCharByName(chars, playerName);
   if (!char) { console.warn(`[spell_cast] no character named "${playerName}"`); return { ok: false }; }
@@ -647,13 +672,25 @@ export async function resolveSpellCast(cid: string, playerName: string, spellNam
   // leveled spell goes in the lowest free slot that fits (no upcast picker out of combat); with
   // none free it asks at its own level so trySpendSpellCast refuses or spends Magic Initiate.
   const slotLevel = !spell || spell.level === 0 ? 0 : castableSlotLevels(char, spell.level)[0] ?? spell.level;
-  const castRefusal = slotLevel === 0 ? null : await trySpendSpellCast(cid, char.id, char, slotLevel, spell?.name ?? spellName);
+  const applies = !!spell?.combat?.explorationCastable && !fightOf(cid, char.id);
+  // Checked without paying when the sheet's path pays below.
+  const castRefusal = applies ? spellCastBlocker(char, slotLevel, spell!.name) ?? heldWeaponBlocker(char, spell!)
+    : slotLevel === 0 ? null : await trySpendSpellCast(cid, char.id, char, slotLevel, spell?.name ?? spellName);
   if (castRefusal) {
     const sid = playerSocketIds.get(char.id);
     // Private to the caster, not persisted — matches checkTrapAt's alert-only message, the
     // one other "blocked" style notice outside combat's own combat:attack:blocked convention.
-    if (sid) io.to(sid).emit('chat:message', { text: castRefusal === 'No spell slots left' ? `No spell slots left to cast ${spellName}.` : castRefusal, senderName: 'System', timestamp: Date.now() });
-    return { ok: false, charId: char.id };
+    const reason = castRefusal === 'No spell slots left' ? `No spell slots left to cast ${spellName}.` : castRefusal;
+    if (sid) io.to(sid).emit('chat:message', { text: reason, senderName: 'System', timestamp: Date.now() });
+    return { ok: false, charId: char.id, reason };
+  }
+  if (applies) {
+    const target = targetName ? findCharByName(chars, targetName) : undefined;
+    const at = positionsOf(cid, char.name)[char.name];
+    await resolvePlayerSpellCast(cid, {
+      casterId: char.id, casterName: char.name, spell: spell!, slotLevel, targetIds: [target?.id ?? char.id],
+      ...(at ? { originGx: at.gx, originGy: at.gy } : {}),
+    });
   }
   return { ok: true, charId: char.id };
 }
@@ -793,6 +830,14 @@ export async function advanceClock(cid: string, secs: number): Promise<number> {
   await writeManifest(cid, manifest);
   io.to(campaignRoom(cid)).emit('clock:update', { worldTimeSecs: manifest.worldTimeSecs });
   sweepGameTimeExpiries(cid, manifest.worldTimeSecs);
+  // Open-air and windowed rooms follow the sky (shared lights.ts illuminationAt).
+  const daylight = daylightAt(manifest.worldTimeSecs);
+  for (const d of dungeonsIn(cid)) {
+    if (d.daylight === daylight) continue;
+    d.daylight = daylight;
+    broadcastDungeon(cid, d);
+    void saveDungeon(cid, d);
+  }
   await expireConcentration(cid, manifest.worldTimeSecs);
   await expireSpellCreations(cid, manifest.worldTimeSecs);
   return manifest.worldTimeSecs;

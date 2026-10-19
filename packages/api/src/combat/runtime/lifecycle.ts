@@ -11,6 +11,7 @@ import { logError } from '../../logger.ts';
 import { campaignRoom, io, positionsOf, dungeonOf, dungeonsIn, fightDungeon, occupantsOf, campaignPlayers, pendingWeaponBonuses, connected, getStateEngine, COMBAT_CHAIN_RADIUS, fightsIn, fightOf, unregisterFight, toFight, toSockets, playerSocketIds, toDungeonOf } from '../../state.ts';
 import { rollInitiative, dexLine, calcMaxHp, exhaustionLine, dis } from '../dice.ts';
 import { ReactionOfferHook } from '../stateEngine/hooks/ReactionOfferHook.ts';
+import { RoundExpiryHook } from '../stateEngine/hooks/ExpiryHook.ts';
 import { initiativeRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { trackSightCondition } from './invisibility.ts';
 import { RerollOfferHook } from '../stateEngine/hooks/RerollOfferHook.ts';
@@ -267,10 +268,28 @@ export async function endCombat(cid: string, encounter: Encounter): Promise<void
     for (const p of encounter.players) if (!p.isPlayer && p.ownerId && !p.summon) delete positions[p.id];
   }
 
+  // A creature's Concentrating (an ally's, an enemy's) lives on the fight's own copy of it and ends with the fight —
+  // its icon goes too. A character's outlasts the fight (concentration.ts), so the client keeps those.
+  const audience = toFight(encounter, cid);
+  for (const p of [...encounter.turnOrder, ...encounter.players]) {
+    if (p.creature?.conditions?.some(c => c.name === 'Concentrating')) audience.emit('combat:concentration', { targetId: p.id, targetName: p.name, spellName: null });
+  }
+
+  // A character's concentration outlasts the fight (concentration.ts), so the spell's hooks on characters stay with it:
+  // Blade Ward cast in one fight wards the next (Castle Black 2026-10-19: the icon stayed, its -1d4 didn't). Not their
+  // round timers — rounds don't run between fights; the world clock ends the spell (expireConcentration).
+  const held = new Map<string, string[]>();
+  for (const c of await listCharacters(cid)) {
+    const link = c.conditions?.find(x => x.name === 'Concentrating')?.concentration;
+    for (const t of link?.targetIds ?? []) held.set(t, [...held.get(t) ?? [], link!.spellName]);
+  }
+
   // The campaign's hook registry is shared by every fight (and exploration) — drop only this
   // fight's combatants' hooks, never the whole engine, or ending one fight would strip another's.
   for (const id of scope) {
+    const kept = (held.get(id) ?? []).flatMap(spell => engine.hooksFrom(id, spell)).filter(h => !(h instanceof RoundExpiryHook));
     engine.unregisterByOwner(id);
+    for (const h of kept) engine.register(h);
     delete pendingWeaponBonuses.get(cid)?.[id];
   }
   encounter.teardown();

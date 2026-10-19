@@ -156,6 +156,9 @@ export function registerJoin(ctx: JoinContext): void {
     for (const c of await listCharacters(campaignId)) {
       for (const name of ['Invisible', 'Blinded']) trackSightCondition(campaignId, c.id, name, !!c.conditions?.some(x => x.name === name));
       if (c.conditions?.some(x => x.name === 'Invisible')) socket.emit('combat:invisible', { targetId: c.id, targetName: c.name, active: true });
+      // Concentration started out of a fight too (combat:concentration only fires when it starts or breaks).
+      const link = c.conditions?.find(x => x.name === 'Concentrating')?.concentration;
+      if (link) socket.emit('combat:concentration', { targetId: c.id, targetName: c.name, spellName: link.spellName });
     }
     for (const p of encounter?.enemies ?? []) {
       if (p.creature?.conditions.some(x => x.name === 'Invisible')) socket.emit('combat:invisible', { targetId: p.id, targetName: p.name, active: true });

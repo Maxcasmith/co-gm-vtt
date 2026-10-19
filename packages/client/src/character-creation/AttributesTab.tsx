@@ -17,7 +17,7 @@ import {
   POINT_BUY_COSTS,
   type StatName,
 } from "./srd.ts";
-import SkillPicker, { pruneSkills } from "./SkillPicker.tsx";
+import { pruneSkills } from "./SkillPicker.tsx";
 import { pruneSpells } from "./SpellsTab.tsx";
 
 const METHOD_LABEL: Record<AttributeMethod, string> = {
@@ -357,6 +357,7 @@ export default function AttributesTab({
               c.set("background", e.target.value);
               c.set("backgroundAsi", {});
               c.set("skillProficiencies", pruned.skillProficiencies);
+              c.set("toolProficiencies", pruned.toolProficiencies);
               c.set("expertiseSkills", pruned.expertiseSkills);
               c.set(
                 "learnedSpells",
@@ -442,8 +443,6 @@ export default function AttributesTab({
         )}
       </div>
 
-      {/* ── skills ── */}
-      <SkillPicker />
     </>
   );
 }

@@ -29,6 +29,8 @@ export interface Scenario {
   here: Thing[];
   /** id -> name. */
   carries: Record<string, string>;
+  /** The speaker's own spells, by name. */
+  spells?: string[];
   chat: string[];
   /** Undiscovered things here, as the DM's floor plan has them (only a search finds them). */
   hidden?: string[];
@@ -42,6 +44,9 @@ export interface Scenario {
 }
 
 const VANCE = { torch: 'Torch', whip: 'Whip', 'scale-mail': 'Scale Mail', shield: 'Shield', 'healers-kit': "Healer's Kit ×10", lockpick: 'Lockpick ×5', 'trap-disarm-kit': 'Trap Disarm Kit ×3' };
+const LUNA = { 'chain-mail': 'Chain Mail', shield: 'Shield', longsword: 'Longsword', 'component-pouch': 'Component Pouch' };
+const LUNA_SPELLS = ['Blade Ward', 'False Life', 'Sword Burst'];
+const LUNA_YARD = 'Courtyard (Castle Black): trampled black earth ringed by leaning walls, a stone well capped with an iron grate, a dead tree.';
 const STABLES = 'Stables (Castle Black): a low-beamed stable of rotting stalls, the floor gone to grey muck. One stall door hangs in splinters, and something large shifts in the shadows of the last bay.';
 const CHAPEL = 'Chapel (Castle Black): cracked marble, every holy symbol pried from the walls; votive candles snapped in half; one clean pew.';
 const YARD = "Morhollow, the coaching inn's stable yard: mud, rain, a delayed coach, armed riders counting heads. A missive board hangs by the doorway.";
@@ -342,5 +347,21 @@ export const HELD_OUT: Scenario[] = [
     carries: VANCE_LATE,
     chat: ['Vance: Then why did you mention it twice? I investigate the rest of the room', 'System: Vance rolls Investigation: 7', 'Virtual DM: Vance finds nothing.'],
     expect: [],
+  },
+  // cbk = castle-black-19-10-26-10-20/sessions/2026-10-19-001.json. Live: the DM narrated both casts and tagged CAST_SPELL,
+  // which spent Magic Initiate and gave no temp HP; the second was refused for no free hand after the narration.
+  {
+    src: 'cbk#1', speaker: 'Luna', said: 'I cast false life on myself', place: LUNA_YARD, heldOut: true,
+    here: [{ kind: 'object', id: 'well', name: 'a stone well capped with an iron grate' }, { kind: 'exit', id: 'stable-door', name: 'the stable door' }],
+    carries: LUNA, spells: LUNA_SPELLS,
+    chat: ["Virtual DM: Wind moans through the empty tower arrow-slits as you stand beneath Castle Black's gate arch, where ravens watch in silence."],
+    expect: [{ cmd: 'cast', spell: 'False Life', on: 'self' }],
+  },
+  {
+    src: 'cbk#32', speaker: 'Luna', said: 'I cast blade ward on myself', place: LUNA_YARD, heldOut: true,
+    here: [{ kind: 'object', id: 'well', name: 'a stone well capped with an iron grate' }, { kind: 'exit', id: 'stable-door', name: 'the stable door' }],
+    carries: LUNA, spells: LUNA_SPELLS,
+    chat: ['Virtual DM: The grave hounds collapse with a wet rasp, their snarling cut off, and the sudden quiet smells of blood.'],
+    expect: [{ cmd: 'cast', spell: 'Blade Ward', on: 'self' }],
   },
 ];

@@ -149,6 +149,16 @@ export const TOOLKITS: Record<DirectorState, ReadonlySet<DirectorCommand['cmd']>
   conversation: new Set(['PARTY_LEAVE', 'STANCE', 'LEAVE', 'LOOT', 'DETAIL', 'MARK', ...STORY]),
 };
 
+/** What a DETAIL may say — the room text tells it word for word. Castle Black test 4's DETAILs were story notes: the
+ * girl's hopes, "the Count's anchored heart" in the crypt, "a man's footprints" for Boobarian, a key "somewhere
+ * above", attendants standing in a line who weren't on the map. */
+export const DETAIL_TEXT = 'a lasting physical change anyone standing in that room would now see, hear or smell: one plain sentence, under 25 words. Never a creature or person (creatures come and go only by MOVE, SPAWN or LEAVE), a feeling or intention, what something secretly is, where something is kept, or a party member. Never a door opening, shutting or giving way (only DOOR changes a door)';
+/** A beat is the party's quest log: short, and only what they know. Test 4's ran to three long lines telling them how
+ * to end the Count and where the mace was. */
+export const BEAT_TEXT = "- one or two lines, each starting '- ', each under 20 words: what to do next and why, from only what the party has seen or been told — never a way through they haven't found, or where something is they haven't learned";
+/** Party members' genders are unknown to the game. */
+export const NO_PRONOUNS = 'Never call a party member he, she, him or her: use their name.';
+
 const SHAPES: Record<DirectorCommand['cmd'], string> = {
   DOOR: '{"cmd": "DOOR", "doorId": "<d ref>", "state": "open|closed|locked|sealed"} — also when the chat shows a door opened with no roll (a spell, the wall around it gone) and the floor plan still has it shut; never for one forced or picked, which the game rolls',
   SPAWN: `{"cmd": "SPAWN", "roomId": "<r ref>", "near": "<player name or ref, optional>", "held": "<h ref>"}
@@ -162,12 +172,12 @@ const SHAPES: Record<DirectorCommand['cmd'], string> = {
   DISARM: '{"cmd": "DISARM", "trapId": "<t ref>"}',
   BLOCK: '{"cmd": "BLOCK", "roomId": "<r ref>", "near": "<ref or player>", "what": "rubble"}',
   CLEAR: '{"cmd": "CLEAR", "entityId": "<o ref>"}',
-  DETAIL: '{"cmd": "DETAIL", "roomId": "<r ref>", "text": "a lasting change, one plain sentence — never a door opening, shutting or giving way (only DOOR changes a door)"}',
+  DETAIL: `{"cmd": "DETAIL", "roomId": "<r ref>", "text": "${DETAIL_TEXT}"}`,
   PARTY_LEAVE: '{"cmd": "PARTY_LEAVE", "allyId": "<a ref>"}',
   MILESTONE: '{"cmd": "MILESTONE", "threadId": "<thread>", "milestoneId": "<judged milestone>", "evidence": "..."}',
   MILESTONE_LOST: '{"cmd": "MILESTONE_LOST", "threadId": "<thread>", "milestoneId": "<unmet milestone>", "why": "what made it impossible"}',
   MILESTONE_ADD: '{"cmd": "MILESTONE_ADD", "threadId": "<thread>", "description": "the new way the question can still be answered, one sentence"}',
-  BEAT: `{"cmd": "BEAT", "threadId": "<thread>", "name": "2-6 word quest title", "description": "- one to three lines, each starting '- '", "condition": <condition>, "replaces": "<open beat id, optional>"}`,
+  BEAT: `{"cmd": "BEAT", "threadId": "<thread>", "name": "2-6 word quest title", "description": "${BEAT_TEXT}", "condition": <condition>, "replaces": "<open beat id, optional>"}`,
   THREAD_RESOLVE: '{"cmd": "THREAD_RESOLVE", "threadId": "<thread>", "outcome": "one sentence", "evidence": "..."}',
   RECORD: '{"cmd": "RECORD", "text": "one sentence the story must remember that no game event shows", "involves": ["<refs or player names>"]}',
   MARK: '{"cmd": "MARK", "who": "<player name>", "name": "short name", "effect": "exactly what it does in play — who, when, a die or (dis)advantage or damage type"}',
@@ -179,8 +189,8 @@ const SHAPES: Record<DirectorCommand['cmd'], string> = {
 export function directorRules(state: DirectorState, pacing?: { dungeon: Dungeon; ctx: GateContext }): string {
   const locked = pacing ? locks(pacing.dungeon, pacing.ctx) : new Map();
   const people = state === 'conversation'
-    ? `6. This is a conversation — your tools are about people. Joining the party is never yours: the game decides it from the player's ask, by its rules. PARTY_LEAVE when an ally parts ways (home reached, dismissed, betrayed — or one cowed into joining who sees a chance). LEAVE takes someone off the map who goes on their own (runs for the exit, flees).`
-    : `6. People: LEAVE takes someone off the map when they go on their own — run for the exit, flee the dungeon. PARTY_LEAVE when an ally travelling with the party parts ways — told to wait, hide or go no further, too: inside the dungeon they stay on the map where they parted, out of the party's fights, and come along again when asked. Nobody joins the party outside a conversation.
+    ? `6. This is a conversation — your tools are about people. Joining the party is never yours: the game decides it from the player's ask, by its rules. PARTY_LEAVE when an ally parts ways of their own accord (home reached, betrayed — or one cowed into joining who sees a chance); a player telling them to wait or go is the game's, already done. LEAVE takes someone off the map who goes on their own (runs for the exit, flees).`
+    : `6. People: LEAVE takes someone off the map when they go on their own — run for the exit, flee the dungeon. PARTY_LEAVE when an ally travelling with the party parts ways of their own accord: inside the dungeon they stay on the map where they parted, out of the party's fights, and come along again when asked. A player telling them to wait, hide or go no further is the game's, already done — never PARTY_LEAVE for it. Nobody joins the party outside a conversation.
 7. The world: reactions fit the threads' premises. SPAWN only when the story calls for it (the master answering an insult, guards drawn by noise); a held creature comes by its ref, a new one is a concept with one of the roles — never a new one by the name of someone already here (bring them by MOVE). MOVE only out of everyone's sight. Never repeat a reaction already made (read the facts and chat).\n8. Things: something a beat asks the party to take, read or use is placed first with LOOT, then named by the beat — never only in a DETAIL.${pacing ? `\n${pacingLine(pacing.dungeon, pacing.ctx)}` : ''}`;
   return `You are the Director of a tabletop dungeon. You never narrate and never speak to the players. You decide how the dungeon reacts to what just happened, and you keep the party's quest log telling the dungeon's story.
 
@@ -192,6 +202,8 @@ The story is a set of THREADS — what is at stake here, never an order to do th
 4. MILESTONE only for a judged milestone (no engine condition), and only when the chat or facts plainly show it — quote the evidence. MILESTONE_LOST for one that can no longer happen in this story (the one it needs is dead, the thing is destroyed).
 5. THREAD_RESOLVE when a thread's story is over in any reasonable way: won, lost, abandoned, made moot. Quote the evidence. A thread whose every milestone is met is over. A thread with NOTHING LEFT TO REACH must be settled now: THREAD_RESOLVE with the outcome its stakes give — or, only if its question can still be answered another way, MILESTONE_ADD that way. Do not resolve a thread just to end the game.
 ${people}
+
+${NO_PRONOUNS}
 
 Answer with one JSON object and nothing else — no prose, no markdown:
 {"commands": [ zero or more commands ]}

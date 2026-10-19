@@ -6,9 +6,13 @@ const ANTHROPIC_VERSION = '2023-06-01';
 
 export interface ChatMessage { role: 'user' | 'assistant'; content: string }
 
-interface ClaudeUsage { input_tokens?: number; output_tokens?: number }
-const claudeUsage = (u: ClaudeUsage | undefined): Usage | null =>
-  typeof u?.input_tokens === 'number' ? { input: u.input_tokens, output: u.output_tokens ?? 0 } : null;
+interface ClaudeUsage { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
+// Anthropic counts cache reads and writes apart from input_tokens; `input` is the whole prompt, as for the others.
+const claudeUsage = (u: ClaudeUsage | undefined): Usage | null => {
+  if (typeof u?.input_tokens !== 'number') return null;
+  const cached = u.cache_read_input_tokens ?? 0;
+  return { input: u.input_tokens + cached + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens ?? 0, ...(cached ? { cached } : {}) };
+};
 
 export async function claudeChat(system: string, messages: ChatMessage[], apiKey: string, model: string, timeoutSeconds?: number): Promise<string> {
   const res = await fetch(`${API_BASE}/messages`, {

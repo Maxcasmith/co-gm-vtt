@@ -1,5 +1,5 @@
 import type { Character, SenseKind } from "shared";
-import { effectiveWeaponProfs, effectiveArmorTraining, getSenses, characterDamageResistances, proficiencyBonusForLevel } from "shared";
+import { fixedTools, effectiveWeaponProfs, effectiveArmorTraining, getSenses, characterDamageResistances, proficiencyBonusForLevel } from "shared";
 import { dispatch } from "../events.ts";
 import { PipCounter } from "../components/PipCounter/PipCounter.tsx";
 import { STAT_NAMES, CLASS_SAVING_THROWS, BACKGROUND_SKILLS, SKILLS } from "../character-creation/srd.ts";
@@ -35,6 +35,11 @@ export function AbilitiesTab({ character }: { character: Character }) {
     ...(character.skillProficiencies ?? []),
   ]);
   const expertSkills = new Set<string>(character.expertiseSkills ?? []);
+  // Fixed grants merged in so characters saved before tools were tracked still show theirs.
+  const tools = [...new Set([
+    ...Object.keys(fixedTools(cls, character.background)),
+    ...(character.toolProficiencies ?? []),
+  ])].sort();
 
   return (
     <>
@@ -133,6 +138,12 @@ export function AbilitiesTab({ character }: { character: Character }) {
                     .map((a) => a.charAt(0).toUpperCase() + a.slice(1))
                     .join(", ")
                   : "None"}
+              </span>
+            </div>
+            <div className="sheet-proficiency-row">
+              <span className="sheet-proficiency-label">Tools</span>
+              <span className="sheet-proficiency-value">
+                {tools.join(", ") || "None"}
               </span>
             </div>
             <div className="sheet-proficiency-row">

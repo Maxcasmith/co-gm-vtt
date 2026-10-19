@@ -3,6 +3,8 @@ import assert from 'node:assert';
 import { updateCharacter } from '@/storage.ts';
 import { getStateEngine } from '@/state.ts';
 import { resolveCreatureAttack } from '@/combat/runtime/ai.ts';
+import { endCombat } from '@/combat/runtime/lifecycle.ts';
+import { breakConcentration } from '@/combat/runtime/concentration.ts';
 import { getCharacter } from '@/storage.ts';
 import { SLUG, bootFixture, cast, check, dungeon, fight, idOf, rolls, shutdownFixture, swings, withDice } from '@/spells/fixture.ts';
 
@@ -21,6 +23,16 @@ describe('Cantrips: abjuration', () => {
     const conditions = (await getCharacter(SLUG, idOf('Aria')))!.conditions?.map(c => c.name) ?? [];
     assert.ok(conditions.includes('Concentrating'), 'a concentration spell');
     await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, conditions: [] }));
+    f.teardown();
+  });
+
+  check('Blade Ward: held after the fight ends, its ward is still on — and goes with the concentration', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    await withDice(0.5, () => cast('Blade Ward', [idOf('Aria')]));
+    await endCombat(SLUG, f.enc);
+    assert.ok(getStateEngine(SLUG).hasHookOwnedBy(idOf('Aria'), 'rollModifierVsAttacker'), 'the -1d4 outlasts the fight with the concentration (Castle Black 2026-10-19)');
+    await breakConcentration(SLUG, idOf('Aria'));
+    assert.ok(!getStateEngine(SLUG).hasHookOwnedBy(idOf('Aria'), 'rollModifierVsAttacker'), 'and ends with it');
     f.teardown();
   });
 

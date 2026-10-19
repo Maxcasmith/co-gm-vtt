@@ -7,7 +7,7 @@ import assert from 'node:assert';
 import type { Dungeon, EnemyStatBlock, Temperament } from 'shared';
 import { parleyVerdict } from './combat/parley.ts';
 import type { StoryProviderAdapter } from './providers/index.ts';
-import { allyWaits, attemptRecruit, npcTemperament, recruitDc, resolveRecruitRoll, type RecruitContext } from './recruit.ts';
+import { allyWaits, attemptRecruit, awaitingRecruitRoll, dropRecruitRoll, npcTemperament, recruitDc, resolveRecruitRoll, type RecruitContext } from './recruit.ts';
 import { deleteCampaign, loadPartyAllies, readNpcTemperament, writeCharacter, writeNpcTemperament } from './storage.ts';
 
 const daughter: Temperament = { bargaining: 0.9, bravery: 0.2, faith: 0, greed: 0.1, pride: 0.1, suspicion: 0.3 };
@@ -61,8 +61,13 @@ async function engine() {
   const ask = await attemptRecruit(SLUG, 'Vance', 'Tam', 'Persuasion', 'Vance: Come with us, Tam.', provider);
   assert.deepStrictEqual(ask.checkRequests, [{ player: 'Vance', skill: 'Persuasion', type: 'check' }]);
   assert.strictEqual(await resolveRecruitRoll(SLUG, 'Vance', 'Athletics', 20, provider), null, 'a different roll settles nothing');
+  assert(awaitingRecruitRoll(SLUG, ['Vance']), 'the world waits on the button');
   assert(/refuses/.test((await resolveRecruitRoll(SLUG, 'Vance', 'Persuasion', 2, provider)) ?? ''), 'a miss is a refusal');
+  assert(!awaitingRecruitRoll(SLUG, ['Vance']), 'settled: the world moves again');
   assert.strictEqual(await resolveRecruitRoll(SLUG, 'Vance', 'Persuasion', 20, provider), null, 'the roll was spent');
+  await attemptRecruit(SLUG, 'Vance', 'Tam', 'Persuasion', 'Vance: Tam?', provider);
+  dropRecruitRoll(SLUG, 'Vance');
+  assert.strictEqual(await resolveRecruitRoll(SLUG, 'Vance', 'Persuasion', 25, provider), null, 'talked on instead of rolling: the button is stale');
   await attemptRecruit(SLUG, 'Vance', 'Tam', 'Persuasion', 'Vance: Please, Tam.', provider);
   assert(/joins the party/.test((await resolveRecruitRoll(SLUG, 'Vance', 'Persuasion', 25, provider)) ?? ''));
   const tam = (await loadPartyAllies(SLUG)).find(a => a.name === 'Tam');

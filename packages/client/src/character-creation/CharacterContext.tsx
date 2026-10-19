@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { CharacterStats, InventoryItem } from 'shared';
+import type { CharacterGender, CharacterStats, InventoryItem } from 'shared';
 import { STANDARD_ARRAY, type StatName } from './srd.ts';
 
 export type AttributeMethod = 'roll' | 'pointBuy' | 'standardArray';
@@ -16,6 +16,7 @@ interface CharacterDraft {
   backgroundAsi: Partial<Record<StatName, number>>;
   characterClass: string;
   skillProficiencies: Record<string, string>; // skill name → source label
+  toolProficiencies: Record<string, string>;  // tool name → source label (picks only — fixed grants come from fixedTools)
   stats: number[];       // 6 slots, 0 = unassigned — Dice Roll tab's assignment
   pool: number[];        // rolled values not yet placed
   rolled: boolean;
@@ -31,11 +32,13 @@ interface CharacterDraft {
   fightingStyle: string;
   classOrder: string;
   invocations: string[];
-  activeTab: 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'spells' | 'shop' | 'backstory' | 'finished';
+  activeTab: 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'skills' | 'spells' | 'shop' | 'info' | 'finished';
   gold: number;
   inventory: InventoryItem[];
   learnedSpells: Record<string, string>; // spell name → source label (class name or feat name)
   backstory: string;
+  gender: CharacterGender | '';
+  appearance: string;
   aiConcept: string;
   aiConceptSuggestions: ConceptSuggestions | null;
 }
@@ -73,7 +76,7 @@ const BLANK: Omit<CharacterDraft, 'id'> = {
   name: '', password: '',
   species: '', subspecies: '', draconicAncestry: '', speciesOriginFeat: '',
   background: '', backgroundAsi: {},
-  characterClass: '', skillProficiencies: {},
+  characterClass: '', skillProficiencies: {}, toolProficiencies: {},
   stats: [0, 0, 0, 0, 0, 0], pool: [], rolled: false, rerollUsed: false,
   attributeMethod: 'roll',
   pointBuyStats: [8, 8, 8, 8, 8, 8],
@@ -89,6 +92,8 @@ const BLANK: Omit<CharacterDraft, 'id'> = {
   inventory: [],
   learnedSpells: {},
   backstory: '',
+  gender: '',
+  appearance: '',
   aiConcept: '',
   aiConceptSuggestions: null,
 };

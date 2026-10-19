@@ -465,7 +465,7 @@ export interface SpellCombatMeta {
   /** What a chosen mode does mechanically, by its label in modeOptions. difficultTerrain/clearsDifficultTerrain act on the area at the cast point; extinguishes puts out Burning props and creatures in it. */
   modeEffects?: Record<string, { difficultTerrain?: { multiplier: number; durationRounds: number }; clearsDifficultTerrain?: boolean; extinguishes?: boolean; /** Disperses fog in the area — every obscuring hazard cell in it goes (Create or Destroy Water's Destroy Water). */ clearsObscurement?: boolean }>;
   /** How difficultTerrain/obscuresArea's cells are drawn on the map (Entangle's vines, Grease/Fog Cloud's smudge) — see Dungeon.hazardCells.style. */
-  hazardVisual?: { style: "vines" | "smudge"; color: string };
+  hazardVisual?: { style: "vines" | "smudge"; color: string; /** Light each laid cell gives off, in feet (Create Bonfire's fire). */ emission?: number };
   /** The cast's visual effect (Cinematic VFX setting): which reusable shape plays, in which element. `element` defaults to the cast's damage type (chosen, else the first damage effect's) — see spellVfxElement. Absent = no cast effect; hits still flash by damage type. */
   vfx?: { shape: VfxShape; element?: VfxElement };
   /** Places an illusion (Minor Illusion, Silent Image) at the targeted cell: a labelled 'object' entity the size of the spell's cube that ends with the spell's concentration and that others see through by Studying it (Investigation vs the caster's save DC). */

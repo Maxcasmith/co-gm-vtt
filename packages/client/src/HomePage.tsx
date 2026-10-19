@@ -19,6 +19,7 @@ interface Game {
   tags?: string[];
   worldStatus?: Campaign['worldStatus'];
   testWorld?: boolean;
+  finished?: boolean;
 }
 
 const API = `http://${window.location.hostname}:3001`;
@@ -33,6 +34,7 @@ function campaignToGame(c: Campaign): Game {
     tags: c.tags,
     worldStatus: c.worldStatus,
     testWorld: c.testWorld,
+    finished: c.finished,
   };
 }
 
@@ -62,6 +64,9 @@ export default function HomePage() {
   }
 
   useEffect(() => { fetchCampaigns(); }, []);
+
+  // A finished crawl's story is over — nothing to continue (its lobby shows the Hall of Fame).
+  const resumable = sessions.filter(s => !games?.find(g => g.id === s.campaignId)?.finished);
 
   return (
       <HomePageShell
@@ -124,11 +129,11 @@ export default function HomePage() {
           </Paginated>
         )}
 
-        {sessions.length > 0 && (
+        {resumable.length > 0 && (
           <section className="continue-section">
             <h2 className="continue-title">Continue as</h2>
             <div className="continue-row">
-              {sessions.map(char => {
+              {resumable.map(char => {
                 const campaignName = games?.find(g => g.id === char.campaignId)?.name ?? char.campaignId;
                 const portraitCharId = char.portraitPath
                   ? char.portraitPath.split('/')[1] ?? char.characterId

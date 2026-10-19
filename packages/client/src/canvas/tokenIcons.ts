@@ -3,11 +3,28 @@
  * conditions, ...). Add a new one by giving it a TokenIconKey and a drawer in ICON_DRAWERS, then
  * push that key into the list a caller passes to drawTokenIconStack — drawScene.ts builds that
  * list per token and this file just lays the icons out and draws them, so a new status never
- * needs its own hand-placed offset the way drawConcentrationBadge (drawToken.ts, kept as-is for
- * the one existing caller) had to.
+ * needs its own hand-placed offset.
  */
 
-export type TokenIconKey = 'marked' | 'raging' | 'invisible';
+export type TokenIconKey = 'concentrating' | 'marked' | 'raging' | 'invisible';
+
+/** Gold diamond with a "C" — the concentration mark D&D spell lists use. */
+function drawConcentrationIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 1.15); ctx.lineTo(x + r * 1.15, y); ctx.lineTo(x, y + r * 1.15); ctx.lineTo(x - r * 1.15, y);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(10,8,16,0.85)';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, r * 0.2);
+  ctx.strokeStyle = '#d4af37';
+  ctx.stroke();
+
+  ctx.font = `bold ${Math.round(r * 1.2)}px serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f2d36b';
+  ctx.fillText('C', x, y + r * 0.05);
+}
 
 /** Crosshair-in-a-circle — reads as "target-locked" at a glance. */
 function drawCrosshairIcon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
@@ -78,6 +95,7 @@ function drawInvisibleIcon(ctx: CanvasRenderingContext2D, x: number, y: number, 
 }
 
 const ICON_DRAWERS: Record<TokenIconKey, (ctx: CanvasRenderingContext2D, x: number, y: number, r: number) => void> = {
+  concentrating: drawConcentrationIcon,
   marked: drawCrosshairIcon,
   raging: drawFlameIcon,
   invisible: drawInvisibleIcon,

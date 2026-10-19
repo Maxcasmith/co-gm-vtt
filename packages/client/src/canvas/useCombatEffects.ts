@@ -243,7 +243,8 @@ export function useCombatEffects(
       return next;
     });
   }), []);
-  useEffect(() => on('vtt:combat:state', ({ active }) => { if (!active) { setConcentrating({}); setMarks({}); setRaging({}); } }), []);
+  // Concentration outlasts the fight (the server ends it with its own null event), so its badge stays.
+  useEffect(() => on('vtt:combat:state', ({ active }) => { if (!active) { setMarks({}); setRaging({}); } }), []);
 
   return { floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, concentrating, marks, raging, invisible, animTick };
 }

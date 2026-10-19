@@ -51,6 +51,7 @@ export default function SpeciesTab() {
   function pruneSpeciesSkills(species: string, speciesOriginFeat: string) {
     const pruned = pruneSkills({ ...c, species, speciesOriginFeat });
     c.set("skillProficiencies", pruned.skillProficiencies);
+    c.set("toolProficiencies", pruned.toolProficiencies);
     c.set("expertiseSkills", pruned.expertiseSkills);
   }
 

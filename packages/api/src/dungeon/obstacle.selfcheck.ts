@@ -3,7 +3,8 @@
 // and lasting damage — capped together so it never becomes trivial.
 import assert from 'node:assert';
 import type { Dungeon, DungeonEntity } from 'shared';
-import { alreadyNoted, lightFor, obstacleBase, obstacleDc, obstaclesNear } from './obstacle.ts';
+import { DAYLIGHT, WINDOW_SHARE, darkestIllumination, daylightAt, illuminationAt } from 'shared';
+import { alreadyNoted, forcesWith, lightFor, obstacleBase, obstacleDc, obstaclesNear, SEALED_DC } from './obstacle.ts';
 import { classifierSchema, sceneText, type ClassifierScene } from '../session-processor/actionClassifier.ts';
 
 const door: DungeonEntity = { id: 'chapel', type: 'door', x: 172, y: 70, width: 1, height: 2, name: 'Chapel doors', discovered: true, doorState: 'locked', lockpickDC: 12 };
@@ -17,6 +18,8 @@ const dwarf = { name: 'Shifter', species: 'Dwarf' };
 // What counts: a locked door, a doorless sprung seal; an open door, an armed or door-locking trap don't.
 assert.strictEqual(obstacleBase(door), 12);
 assert.strictEqual(obstacleBase({ ...door, doorState: 'open' }), undefined);
+assert.strictEqual(obstacleBase({ ...door, doorState: 'sealed' }), SEALED_DC, 'a sealed door is forced, hard but possible');
+assert(forcesWith({ ...door, doorState: 'sealed' }, 'Athletics') && !forcesWith({ ...door, doorState: 'sealed' }, 'Sleight of Hand'), 'no lock to pick on a bar');
 const bottles: DungeonEntity = { id: 'b', type: 'trap', x: 0, y: 0, name: 'bottles', discovered: true, trap: { kind: 'seal', effects: [], escapeDC: 12, sprung: true } };
 assert.strictEqual(obstacleBase(bottles), 12);
 assert.strictEqual(obstacleBase({ ...bottles, trap: { ...bottles.trap!, sprung: false } }), undefined, 'not sprung yet');
@@ -28,6 +31,25 @@ assert.strictEqual(lightFor(dungeon(0.6), door, human), 'dim');
 assert.strictEqual(lightFor(dungeon(0.1), door, human), 'dark');
 assert.strictEqual(lightFor(dungeon(0.1), door, dwarf), 'dim', 'darkvision sees darkness as dim');
 assert.strictEqual(lightFor(dungeon(0.1, { lightSources: { Shifter: 20 } }), door, human), 'bright', 'a torch reaches the door');
+// Where a roller stands (rolls.ts, a Perception/Investigation check): the 0.3 stable Luna searched is dark to a Human.
+assert.strictEqual(lightFor(dungeon(0.3), { x: 0, y: 0 }, { name: 'Luna', species: 'Human' }), 'dark');
+
+// Light by the clock (shared lights.ts): Castle Black's courtyard is bright at noon though the castle is 0.3; a windowed
+// hall gets part of the sky; enclosed rooms, corridors and a dungeon with no daylight keep the place's own.
+const castle = { illumination: 0.3, rooms: [
+  { id: 'yard', name: 'Courtyard', x: 0, y: 0, width: 5, height: 5, exposure: 'open' as const },
+  { id: 'hall', name: 'Great Hall', x: 10, y: 0, width: 5, height: 5, exposure: 'windowed' as const },
+  { id: 'crypt', name: 'Crypt', x: 20, y: 0, width: 5, height: 5 },
+] };
+const noon = { ...castle, daylight: daylightAt(12 * 3600) }, night = { ...castle, daylight: daylightAt(23 * 3600) };
+assert.strictEqual(illuminationAt(noon, 2, 2), 1);
+assert.strictEqual(illuminationAt(night, 2, 2), DAYLIGHT.night);
+assert.strictEqual(illuminationAt(noon, 12, 2), WINDOW_SHARE);
+assert.strictEqual(illuminationAt(night, 12, 2), 0.3, 'a window at night is no brighter than the castle');
+assert.strictEqual(illuminationAt(noon, 22, 2), 0.3);
+assert.strictEqual(illuminationAt(castle, 2, 2), 0.3, 'no daylight set: the place\'s own');
+assert.strictEqual(darkestIllumination(night), DAYLIGHT.night);
+assert.strictEqual(lightFor({ ...dungeon(0.3), ...noon }, { x: 2, y: 2 }, { name: 'Luna', species: 'Human' }), 'bright', 'a search in the noon courtyard sees');
 
 // The sum: 12, +5 dark, -2 improvised lever.
 assert.strictEqual(obstacleDc(door, 'dark', 'improvised').dc, 15);

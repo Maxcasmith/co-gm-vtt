@@ -3,6 +3,8 @@ import { calcAC, cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, ENEMY_ROLES, 
 import type { ChatPayload, CreatureConcept, Character, EnemyStatBlock, EnemyRole, AttackResult, SpellAttackResult, SpellSaveResult, WorldState, WorldActor, Goal, NemesisRecord, DungeonMaterialSpec, MaterialCategory, CampaignGenre, AbilityKey } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from '../dungeon/genreTiles.ts';
+import { looksLines } from '../prompts.ts';
+import { THINGS_LINE } from '../dungeon/narrateEvents.ts';
 import { logError } from '../logger.ts';
 import { writeGoals } from '../storage.ts';
 import { renderRoleTemplatesForPrompt } from '../combat/ai/roleTemplates.ts';
@@ -211,7 +213,17 @@ export async function generateCombatFlavour(result: AttackResult | SpellAttackRe
 // routing through the general dungeon/world narrator (getDungeonNarrationResponse), which sees
 // the full chat history and open-ended DM instructions and tends to recap the whole fight instead
 // of just landing this one short beat.
-export async function generateCombatAftermath(defeatedNames: string[], adapter: StoryProviderAdapter): Promise<string | null> {
+/** A room the party fought their way into, never told: the aftermath takes in the room too (dungeon/runtime.ts
+ * `takeFightRoom`) — one message, not the aftermath and then "You step into…" for a room they came in fighting. */
+export type AftermathRoom = { name: string; brief?: string; told: string[]; details: string[]; creatures: string[]; things: string[]; firstEntry: boolean };
+
+export async function generateCombatAftermath(defeatedNames: string[], adapter: StoryProviderAdapter, room?: AftermathRoom, where?: string): Promise<string | null> {
+  const roomPart = room ? `
+
+The party fought their way into this room and only now, with the fight over, take it in. After the fall, turn to the room in ${room.firstEntry ? '2-3' : '1-2'} more sentences. They came in fighting: never write that they step, walk or enter in.
+Room: ${room.name}
+${room.brief ? `Background brief (context only — never quote it, and use nothing from it the details below don't cover${room.firstEntry ? ', except to set the scene in one clause' : ''}; the defeated are dead, whatever it says they were doing): ${room.brief}\n` : ''}${room.told.length ? `Already told — do not mention again: ${room.told.join('; ')}\n` : ''}Details to get across: ${room.details.join('; ') || '(none — set the scene from the brief alone)'}
+${room.creatures.length ? `Who else is here — name each one where they are, plainly, showing (never stating) their stance: ${room.creatures.join('; ')}\n` : ''}${room.things.length ? `${THINGS_LINE}${room.things.join('; ')}\n` : ''}Cover every detail and everyone above and nothing beyond them and the brief. Never invent a person, creature, event, sound or clue.` : '';
   const text = await llmText([
     {
       role: 'system',
@@ -219,7 +231,7 @@ export async function generateCombatAftermath(defeatedNames: string[], adapter: 
     },
     {
       role: 'user',
-      content: `Defeated: ${defeatedNames.join(', ')}.`,
+      content: `Defeated: ${defeatedNames.join(', ')}.${where ? `\nWhere: ${where} — the sounds and smells belong to this place; never call it something it isn't.` : ''}${roomPart}`,
     },
   ], adapter);
   // The prompt forbids it, but a closing "What do you do?" still slips through — cut it.
@@ -880,6 +892,8 @@ export interface StoryboardSubject {
   species?: string;
   class?: string;
   backstory?: string;
+  gender?: string;
+  appearance?: string;
 }
 
 // A matched visual/narration pair for one storyboard panel — produced together by
@@ -906,7 +920,7 @@ export function buildStoryboardBeatsPrompt(character: StoryboardSubject, count: 
   const roleLine = [character.species, character.class].filter(Boolean).join(' ');
   return `You are breaking a tabletop RPG character's backstory into exactly ${count} key moments for a cold-open cutscene storyboard (Resident Evil 2/3 style) — a sequence of panels with a first-person voiceover.
 
-CHARACTER: ${character.name}${roleLine ? `, a ${roleLine}` : ''}
+CHARACTER: ${character.name}${roleLine ? `, a ${roleLine}` : ''}${looksLines(character)}
 
 BACKSTORY:
 ${(character.backstory ?? '').slice(0, 2400)}
@@ -955,7 +969,7 @@ export function buildStoryboardPrompt(
 
 # CHARACTER
 
-Name: ${character.name}${roleLine ? `\n${roleLine}` : ''}
+Name: ${character.name}${roleLine ? `\n${roleLine}` : ''}${character.gender ? `\nGender: ${character.gender}` : ''}
 Appearance: ${appearanceDescription}
 
 # PANELS (exact position — this is a literal map of the atlas, not a loose ordering)

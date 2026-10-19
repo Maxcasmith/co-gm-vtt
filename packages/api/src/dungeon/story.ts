@@ -20,7 +20,7 @@ type Raw = {
   triggers?: { id?: string; note?: string; when?: { fact?: string; name?: string; item?: string }; then?: { cmd: string; who?: string; where?: string; to?: string; state?: string; text?: string }[] }[];
 };
 
-export function storyPrompt(d: Dungeon, scenario: string): string {
+export function storyPrompt(d: Dungeon, scenario: string, lore?: string): string {
   const creatures = d.entities.filter(e => e.type === 'creature').map(e => `${e.name}${e.statBlock?.side ? ` (side: ${e.statBlock.side})` : ''}${e.statBlock?.isBoss ? ' [boss]' : ''}`);
   const held = (d.pendingSpawns ?? []).map(p => `${p.statBlock.name} (held back until the story calls them)`);
   const loot = d.entities.filter(e => e.type === 'loot').map(e => `${e.name}: ${(e.contents ?? []).join('; ')}`);
@@ -29,7 +29,7 @@ export function storyPrompt(d: Dungeon, scenario: string): string {
 
 The scenario:
 ${scenario}
-
+${lore ? `\nThe lore this place stands on (established): ${lore}\nAdapt the truths, forces and assets from it where they fit, by its names; never contradict it.\n` : ''}
 The dungeon "${d.name}":
 Rooms: ${d.rooms.map(r => `${r.name}${r.description ? ` — ${r.description}` : ''}`).join(' | ')}
 Creatures: ${[...new Set([...creatures, ...held])].join('; ')}
@@ -99,9 +99,9 @@ function triggerCondition(d: Dungeon, w?: { fact?: string; name?: string; item?:
 }
 
 /** Writes `dungeon.story` (streamed). Returns whether it did. */
-export async function writeDungeonStory(d: Dungeon, scenario: string, provider: StoryProviderAdapter, onToken: (t: string) => void = () => {}): Promise<boolean> {
+export async function writeDungeonStory(d: Dungeon, scenario: string, provider: StoryProviderAdapter, onToken: (t: string) => void = () => {}, lore?: string): Promise<boolean> {
   try {
-    const story = parseStory(d, parseLlmJson<Raw>(await provider.stream(storyPrompt(d, scenario), onToken)));
+    const story = parseStory(d, parseLlmJson<Raw>(await provider.stream(storyPrompt(d, scenario, lore), onToken)));
     if (!story) return false;
     d.story = story;
     logDebug(`[story] ${d.name}: ${story.truths.length} truths, ${story.forces.length} forces, ${story.assets.length} assets, ${story.triggers.length} triggers`);

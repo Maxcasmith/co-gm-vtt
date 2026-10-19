@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { Character, Dungeon } from 'shared';
-import { hasLineOfSight, getSenses, closedDoorCells } from 'shared';
-import { SIGHT_RADIUS, LIGHT_PENUMBRA_FT } from './constants.ts';
+import { hasLineOfSight, getSenses, closedDoorCells, emitters } from 'shared';
+import { SIGHT_RADIUS } from './constants.ts';
 import { computeVisibilityPolygon } from './geometry.ts';
 import type { SenseCells, LightSourceCells } from './types.ts';
 
@@ -39,15 +39,20 @@ export function useVision(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dungeon, myPos?.gx, myPos?.gy, blockedDoors]);
 
-  // Light sources (torches, point lights) — hard-cutoff radius, wall-blocked (same
+  // Light sources (torches, light spells, and everything the dungeon gives off — see shared
+  // emitters()) — hard-cutoff radius, wall-blocked (same
   // hasLineOfSight walk fog uses), 5ft/cell Chebyshev distance (same convention as
   // nearbyParticipantIds server-side). Every source is full-bright inside its radius — no
   // per-source level, no falloff — combined with `illumination` via max() when rendered.
   //
-  // Dep key below is only the light-carrying tokens' own positions, not the whole tokenPositions
-  // object — that object gets a new identity on every token move (any player/enemy/companion
-  // step), which would otherwise re-walk every source's wall-raycast radius on unrelated moves.
-  const lightSourceTokenIds = dungeon?.lightSources ? Object.keys(dungeon.lightSources) : null;
+  // Dep key below is only the light-carrying tokens' own positions (torch carriers + glowing
+  // creatures), not the whole tokenPositions object — that object gets a new identity on every
+  // token move (any player/enemy/companion step), which would otherwise re-walk every source's
+  // wall-raycast radius on unrelated moves.
+  const lightSourceTokenIds = dungeon ? [
+    ...Object.keys(dungeon.lightSources ?? {}),
+    ...dungeon.entities.filter(e => e.statBlock?.emission).map(e => e.id),
+  ] : null;
   const lightCarrierPosKey = lightSourceTokenIds?.length
     ? lightSourceTokenIds.map(id => { const p = tokenPositions?.[id]; return p ? `${id}:${p.gx},${p.gy}` : id; }).join('|')
     : null;
@@ -58,7 +63,7 @@ export function useVision(
   const { litCells, lightSources } = useMemo(() => {
     if (!dungeon) return { litCells: null, lightSources: null };
     const sources: { gx: number; gy: number; rangeFt: number }[] = [
-      ...(dungeon.pointLights ?? []),
+      ...emitters(dungeon, tokenPositions),
       ...Object.entries(dungeon.lightSources ?? {})
         .map(([tokenId, rangeFt]) => { const pos = tokenPositions?.[tokenId]; return pos ? { gx: pos.gx, gy: pos.gy, rangeFt } : null; })
         .filter((s): s is { gx: number; gy: number; rangeFt: number } => s !== null),
@@ -68,22 +73,17 @@ export function useVision(
     const perSource: LightSourceCells[] = [];
     for (const src of sources) {
       const radiusCells = Math.floor(src.rangeFt / 5);
-      const glowRangeFt = src.rangeFt + LIGHT_PENUMBRA_FT;
-      const glowRadiusCells = Math.floor(glowRangeFt / 5);
       const cells = new Set<string>();
-      const glowCells = new Set<string>();
-      for (let dy = -glowRadiusCells; dy <= glowRadiusCells; dy++) {
-        for (let dx = -glowRadiusCells; dx <= glowRadiusCells; dx++) {
-          const distFt = Math.max(Math.abs(dx), Math.abs(dy)) * 5;
-          if (distFt > glowRangeFt) continue;
+      for (let dy = -radiusCells; dy <= radiusCells; dy++) {
+        for (let dx = -radiusCells; dx <= radiusCells; dx++) {
           const tx = src.gx + dx, ty = src.gy + dy;
           if (tx < 0 || ty < 0 || tx >= dungeon.width || ty >= dungeon.height) continue;
           if (!hasLineOfSight(dungeon.cells, src.gx, src.gy, tx, ty, blockedDoors)) continue;
-          glowCells.add(`${tx},${ty}`);
-          if (distFt <= src.rangeFt) { cells.add(`${tx},${ty}`); merged.add(`${tx},${ty}`); }
+          cells.add(`${tx},${ty}`);
+          merged.add(`${tx},${ty}`);
         }
       }
-      perSource.push({ gx: src.gx, gy: src.gy, radiusCells, cells, glowCells, glowRadiusCells });
+      perSource.push({ gx: src.gx, gy: src.gy, radiusCells, cells });
     }
     return { litCells: merged, lightSources: perSource };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -6,7 +6,7 @@ import {
   CAMPAIGNS_DIR,
   getConfig, writeCampaignFile, listCampaigns,
   getWorldMeta, writeWorldMeta, readWorldStatus,
-  writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, loadPartyAllies, isListed, writeCharacterImage, getCharacterStoryboard,
+  writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, listSurvivors, readEnding, loadPartyAllies, isListed, writeCharacterImage, getCharacterStoryboard,
   getScenarioStoryboard,
   readCampaignFile, writeEntityPart, listEntitySlugs, writeManifest, readManifest, emptyManifest, upsertQuests,
   loadDungeons, deleteCampaign, campaignDeleteBlocker, updateWorldMeta,
@@ -450,6 +450,13 @@ campaignsRouter.get('/:id/memorial', async (req, res) => {
   res.json(chars.map(publicCharacter));
 });
 
+/** A finished dungeon crawl: how it ended (ending.json) and everyone who lived through it. Ending null = not finished. */
+campaignsRouter.get('/:id/hall-of-fame', async (req, res) => {
+  const slug = req.params.id ?? '';
+  const ending = await readEnding(slug);
+  res.json({ ending, heroes: ending ? (await listSurvivors(slug)).map(publicCharacter) : [] });
+});
+
 campaignsRouter.post('/:id/party', async (req, res) => {
   const slug = req.params.id ?? '';
   // Secrets and server-owned credentials never come from the body; the plain password is only read to hash it.
@@ -508,15 +515,15 @@ campaignsRouter.post('/:id/party/concept-suggest', requireGamePassword, async (r
 
 campaignsRouter.post('/:id/party/backstory-check', requireGamePassword, async (req, res) => {
   const slug = req.params.id ?? '';
-  const { name, species, background, characterClass, backstory } = req.body as
-    { name: string; species: string; background: string; characterClass: string; backstory: string };
+  const { name, species, background, characterClass, backstory, gender, appearance } = req.body as
+    { name: string; species: string; background: string; characterClass: string; backstory: string; gender?: string; appearance?: string };
   const meta = await getWorldMeta(slug);
   if (meta?.type !== 'campaign') { res.status(403).json({ error: 'Backstory tools are only available for campaign-type worlds' }); return; }
   const config = await getConfig();
   try {
     const worldMd = await readCampaignFile(slug, 'world.md') ?? '';
     const raw = await getFeatureProvider(config, 'backstoryCheck').complete(
-      buildBackstoryCheckPrompt(worldMd, { name, species, background, characterClass, backstory }),
+      buildBackstoryCheckPrompt(worldMd, { name, species, background, characterClass, backstory, gender, appearance }),
     );
     const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
     res.json(parseLlmJson<{ score: number; verdict: string; issues: string[]; suggestions: string[] }>(cleaned));
@@ -528,8 +535,8 @@ campaignsRouter.post('/:id/party/backstory-check', requireGamePassword, async (r
 
 campaignsRouter.post('/:id/party/backstory-generate', requireGamePassword, async (req, res) => {
   const slug = req.params.id ?? '';
-  const { name, species, background, characterClass } = req.body as
-    { name: string; species: string; background: string; characterClass: string };
+  const { name, species, background, characterClass, gender, appearance } = req.body as
+    { name: string; species: string; background: string; characterClass: string; gender?: string; appearance?: string };
   const meta = await getWorldMeta(slug);
   if (meta?.type !== 'campaign') { res.status(403).json({ error: 'Backstory tools are only available for campaign-type worlds' }); return; }
   const config = await getConfig();
@@ -538,7 +545,7 @@ campaignsRouter.post('/:id/party/backstory-generate', requireGamePassword, async
     // Picked server-side — left to the LLM it reaches for tragedy nearly every time.
     const hook = BACKSTORY_HOOKS[Math.floor(Math.random() * BACKSTORY_HOOKS.length)]!;
     const backstory = await getFeatureProvider(config, 'backstoryGeneration').complete(
-      buildBackstoryGeneratePrompt(worldMd, { name, species, background, characterClass }, hook),
+      buildBackstoryGeneratePrompt(worldMd, { name, species, background, characterClass, gender, appearance }, hook),
     );
     res.json({ backstory: backstory.trim() });
   } catch (err) {
@@ -549,8 +556,8 @@ campaignsRouter.post('/:id/party/backstory-generate', requireGamePassword, async
 
 campaignsRouter.post('/:id/party/backstory-rewrite', requireGamePassword, async (req, res) => {
   const slug = req.params.id ?? '';
-  const { name, species, background, characterClass, backstory, suggestions } = req.body as
-    { name: string; species: string; background: string; characterClass: string; backstory: string; suggestions: string[] };
+  const { name, species, background, characterClass, backstory, suggestions, gender, appearance } = req.body as
+    { name: string; species: string; background: string; characterClass: string; backstory: string; suggestions: string[]; gender?: string; appearance?: string };
   if (!backstory?.trim() || !Array.isArray(suggestions) || suggestions.length === 0) {
     res.status(400).json({ error: 'A backstory and at least one suggestion are required' });
     return;
@@ -561,7 +568,7 @@ campaignsRouter.post('/:id/party/backstory-rewrite', requireGamePassword, async 
   try {
     const worldMd = await readCampaignFile(slug, 'world.md') ?? '';
     const rewritten = await getFeatureProvider(config, 'backstoryGeneration').complete(
-      buildBackstoryRewritePrompt(worldMd, { name, species, background, characterClass, backstory }, suggestions),
+      buildBackstoryRewritePrompt(worldMd, { name, species, background, characterClass, backstory, gender, appearance }, suggestions),
     );
     res.json({ backstory: rewritten.trim() });
   } catch (err) {

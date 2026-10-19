@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import type { AppConfig, Dungeon, DungeonEntity, DungeonRoom, DungeonThread, EnemyStatBlock, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents } from 'shared';
 import type { Socket } from 'socket.io';
 import { toDungeon, occupantsOf, PLAYER_SIGHT_RADIUS, type Audience } from '../state.ts';
-import { slugifyTheme, hasLineOfSight, closedDoorCells } from 'shared';
+import { slugifyTheme, hasLineOfSight, closedDoorCells, daylightAt } from 'shared';
 import { getFeatureProviderOr, type StoryProviderAdapter } from '../providers/index.ts';
 import type { ArenaTerrain } from '../session-processor/imagePrompts.ts';
 import { fetchManifest, type ManifestFact, type ManifestRoom, type ManifestThread, type OpeningQuest } from './manifest.ts';
@@ -41,6 +41,8 @@ export async function generateDungeon(
     /** The campaign clock at generation (WorldManifest.worldTimeSecs) — so light and sound from
      * outside (a grate, a window) match the hour. Omitted by a dungeon crawl, which has no clock. */
     worldTimeSecs?: number;
+    /** The lore written before it (dungeon/lore.ts) — the manifest and the story pass build from it. */
+    lore?: string;
     /** Surfaced to whoever is watching the loading screen. Generation is several minutes of
      * sequential model and image calls, and a single "Generating dungeon…" for all of them leaves
      * both the player and us unable to tell a slow stage from a hung one. */
@@ -61,7 +63,7 @@ export async function generateDungeon(
   const progress = (message: string): void => opts?.onProgress?.(message);
 
   progress('Designing the floor plan…');
-  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.opening, opts?.genre, opts?.worldTimeSecs);
+  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.opening, opts?.genre, opts?.worldTimeSecs, opts?.lore);
   logDebug(`dungeon "${name}": manifest (${manifest.rooms.length} rooms) ${since()}`);
   // Man-made structures get a deterministic floor-plan layout driven by the manifest's adjacency
   // graph; natural/carved spaces (cave, crypt, tomb) go straight to the procedural row-packer —
@@ -152,12 +154,13 @@ export async function generateDungeon(
     structureType: manifest.structureType,
     illumination: manifest.illumination,
     baseIllumination: manifest.illumination,
+    ...(opts?.worldTimeSecs !== undefined ? { daylight: daylightAt(opts.worldTimeSecs) } : {}),
   };
 
   // The story beneath the threads (Planning VDM) — what lets the dungeon bend to whatever the party does.
   if (config && dungeon.threads?.length) {
     progress('Writing the story beneath it…');
-    await writeDungeonStory(dungeon, storyContext || name, getFeatureProviderOr(config, 'dungeonStory', adapter), onToken);
+    await writeDungeonStory(dungeon, storyContext || name, getFeatureProviderOr(config, 'dungeonStory', adapter), onToken, opts?.lore);
     logDebug(`dungeon "${name}": story ${since()}`);
   }
 

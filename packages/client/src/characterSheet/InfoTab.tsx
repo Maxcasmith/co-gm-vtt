@@ -7,35 +7,52 @@ import { hasVoice, narrate, stopNarration } from "../narration.ts";
 interface Props {
   character: Character;
   onPlay: (storyboard: CharacterStoryboard) => void;
+  /** Off for dungeon crawls — backstory is a campaign thing, same as character creation. */
+  showBackstory: boolean;
 }
 
-export function InfoTab({ character, onPlay }: Props) {
+export function InfoTab({ character, onPlay, showBackstory }: Props) {
   const [storyboard, setStoryboard] = useState<CharacterStoryboard | null>(null);
 
   useEffect(() => {
+    if (!showBackstory) return;
     fetch(`${API}/api/campaigns/${character.campaignId}/party/${character.id}/storyboard`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data: CharacterStoryboard | null) => setStoryboard(data))
       .catch(() => setStoryboard(null));
-  }, [character.campaignId, character.id]);
+  }, [character.campaignId, character.id, showBackstory]);
 
   return (
-    <div className="sheet-feature-group">
-      <div className="sheet-info-header">
-        <p className="sheet-feature-group-title">Backstory</p>
-        <span className="sheet-info-actions">
-          <ReadBackstoryButton backstory={character.backstory} />
-          {storyboard && (
-            <Button variant="outline" onClick={() => onPlay(storyboard)}>
-              ▶ Play Backstory
-            </Button>
-          )}
-        </span>
+    <>
+      <div className="sheet-feature-group">
+        <p className="sheet-feature-group-title">Gender</p>
+        <p className="sheet-backstory-text">{character.gender ?? "Not recorded."}</p>
       </div>
-      <p className="sheet-backstory-text">
-        {character.backstory?.trim() || "No backstory recorded."}
-      </p>
-    </div>
+      <div className="sheet-feature-group">
+        <p className="sheet-feature-group-title">Appearance</p>
+        <p className="sheet-backstory-text">
+          {character.appearance?.trim() || "No appearance recorded."}
+        </p>
+      </div>
+      {showBackstory && (
+        <div className="sheet-feature-group">
+          <div className="sheet-info-header">
+            <p className="sheet-feature-group-title">Backstory</p>
+            <span className="sheet-info-actions">
+              <ReadBackstoryButton backstory={character.backstory} />
+              {storyboard && (
+                <Button variant="outline" onClick={() => onPlay(storyboard)}>
+                  ▶ Play Backstory
+                </Button>
+              )}
+            </span>
+          </div>
+          <p className="sheet-backstory-text">
+            {character.backstory?.trim() || "No backstory recorded."}
+          </p>
+        </div>
+      )}
+    </>
   );
 }
 

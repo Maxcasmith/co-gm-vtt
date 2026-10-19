@@ -234,6 +234,8 @@ latency/cost creeping up on campaigns with several long-lived recurring NPCs in 
   conversation, 30 exploring, 20 in a fight (was 60 everywhere). The entity files are unchanged.
 
 ---
+- 2026-10-18 — the dungeon narrator now also carries the dungeon's lore file (a crawl's `lore.md`, 8-12 entries, or a
+  campaign site's, ≤5 entries) while exploring. Not truncated; kept short by its prompt.
 
 ### `chat.json` is a single ever-growing document per active session
 
@@ -566,6 +568,8 @@ before `trySpendAction`); or cantrip materials mattering (e.g. Booming Blade's 1
   the chosen slot level, so the "slots stop at level 1" half is gone. Components deliberately stay
   gated on **level-1 spells** (Max: log it, don't author ~200 materials now) — a 2nd+ level spell
   casts with no V/S/M check. Trigger unchanged: authoring `SPELL_MATERIALS` above level 1.
+- 2026-10-19 — cantrips still skip V/S/M: Luna (sword and shield, no free hand) cast Blade Ward with no check, while
+  False Life was refused. Now reachable from typed casts too (the classifier's `cast`). Trigger unchanged.
 
 ### Creature catalogue writes are serialized in-process only
 
@@ -1470,6 +1474,7 @@ So a rule is only as strong as the path it lives on. A modified client, or a pla
 
 **Progress log:**
 - 2026-10-03 — entry created: established that the combat UI and the AI party are server-gated, the typed log is DM-adjudicated, and the CAST_SPELL tag only spends a slot. Related gaps recorded under "Invisible: drawn and enforced, a few edges left" (weapon attack on an unseen creature, the tag, the AI party's own casts).
+- 2026-10-19 — **trigger hit** (Castle Black 19-10-26-10-20): a typed False Life spent Magic Initiate and gave no temp HP, and a second was refused for no free hand after the DM had narrated it. The two-pass classifier (built since) is the intent parser this was waiting on: it now has a `cast` command, run through `resolveSpellCast` before the narration — an `explorationCastable` spell resolves through the sheet's own path (effect + cost), anything else still only pays, and a refusal goes to the narrator as a Game result. CAST_SPELL routes the same way. Still open: typed attacks, typed casts in combat, a typed cast's target beyond "self or a party member", range/sight on typed casts.
 
 ---
 
@@ -1741,3 +1746,151 @@ coming up.
 
 **Progress log:**
 - 2026-10-18 — entry created with obstacle checks.
+
+---
+
+### The Director reacting never queues an adaptation
+
+**What we accepted:** facts the dungeon records while it reacts (`dungeon/events.ts` `reacting` 'world': a
+`wakeDirector` run or a world turn's tags) never wake the Director or queue an adaptation. That broke the Castle Black test 4 loop, but it
+also drops the one adaptation that used to follow a fight: the Director's post-fight HAPPENED ("the master knows his
+servants are ended") no longer bends the story. The Solar sealing and the Count waking came from that path. Adaptation
+now comes only from real pivotal facts (story assets, forces, milestones, threads answered) and HAPPENED facts recorded
+during a player's turn.
+
+**Why deferred:** Max's call (2026-10-18) — in a crawl the party kills the enemies anyway, so the pivotal facts should
+carry the story. We'll see in play.
+
+**The middle ground, if needed:** the Director's first reaction to a player/engine event may queue one adaptation;
+facts recorded by that adaptation, and by the Director run right after it in the same wake, don't queue another.
+Still loop-free, and the castle reacts once to its servants dying.
+
+**Trigger to revisit:** a crawl where clearing rooms changes nothing in the story (no force reacts, no thread
+tightens) until a story asset or a force is touched.
+
+**Progress log:**
+- 2026-10-18 — entry created with the reacting-loop fix (Castle Black test 4).
+- 2026-10-18 — `reacting` moved to `dungeon/events.ts` with a second mode, 'turn': a player's turn may still queue an
+  adaptation, but its own facts no longer wake a second Director run (session 2 of the same test).
+
+### The dungeon changes the party's room silently
+
+**What we accepted:** a DETAIL the Director or the adaptation writes on its own (`wakeDirector`, `reacting` 'world') in
+a room the party stands in or sees into goes into the room's dressing and is never narrated (`toolkit.ts` DETAIL). Only
+a player's turn tells its Director's DETAILs. So a real change the dungeon makes while the party stands still — frost
+creeping, grave dirt slumping, footsteps above — reaches the players only when they look again or ask, through the
+narrator's ground truth. MOVE in sight is refused, so the Director has no way left to show creatures approaching
+between turns.
+
+**Why deferred:** Castle Black test 4 (session 2): nearly every off-turn DETAIL restated what the player had just done
+(the coffin opened, twice) or was atmosphere nobody asked for, posted minutes later, and Max said it's fine for this to
+stay behind the scenes. Telling apart a new event from a restatement needs a model's judgement or a diff of state.
+
+**Trigger to revisit:** a session where a dungeon change mattered (a threat closing in, a way out closing) and the
+party never heard of it until it was on them.
+
+**Progress log:**
+- 2026-10-18 — entry created.
+
+
+---
+
+### Dungeon light: hidden glowing creatures light the server's cells but not the client's
+
+**What we accepted:** `emitters()` (shared/src/lights.ts) runs on both sides, but the client only
+receives discovered entities (toClientDungeon). An undiscovered creature with `statBlock.emission`
+counts as lit for server rules (`litAt`) while the player's screen shows that area dark.
+
+**Why deferred:** Max's call (2026-10-18) — whether a hidden creature's glow should give its position
+away is its own design question. Glowing creatures are rare, and the mismatch only touches them.
+
+**Trigger to revisit:** a glowing creature that hides or ambushes, or a player sees a rules effect
+(sneak attack denied, a "you're in light" check) in an area their map shows dark.
+
+**Progress log:**
+- 2026-10-18 — entry created with the emission light-source work.
+
+
+---
+
+### A hostage joins as a plain ally
+
+**What we accepted:** taking someone hostage is a recruit by Intimidation (`TALK_RULES`, actionClassifier.ts), and a
+recruit joins through `joinParty` like any other: on the roster, fighting at their owner's side, staying until a
+PARTY_LEAVE. Nothing makes a captive behave like one — no slipping away, no turning on the party, no difference from a
+willing ally.
+
+**Why deferred:** Max's call (2026-10-18) — needs thought. Attacked by undead or goblins a hostage would likely fight
+beside the party to survive, but they might also run. Hostages haven't come up in play yet.
+
+**Trigger to revisit:** the first real hostage in a session, or a hostage fighting loyally where they should have bolted
+(or bolting where they'd have fought).
+
+**Progress log:**
+- 2026-10-18 — entry created with the hostage recruit rule.
+
+---
+
+### Daylight is four flat steps and three room kinds
+
+**What we accepted:** the sky's light (`daylightAt`, shared `lights.ts`) is a step per period of `timeOfDay` — day 1,
+dawn/dusk 0.55, night 0.15 — not a curve through the hour, with no weather, moon phase or season. A room is open,
+windowed (WINDOW_SHARE = 0.6 of the sky) or enclosed; one window lights the whole room evenly, and a doorway to the
+courtyard lets no daylight into the hall beside it. The model writes each room's exposure once at generation;
+dungeons made before 2026-10-19 have none, so every room stays at the place's own `illumination`.
+
+**Why deferred:** Castle Black 19-10-26-10-20 needed noon to be bright and the crypt to stay dark — steps do that.
+The numbers in `DAYLIGHT` / `WINDOW_SHARE` are tuning knobs.
+
+**Trigger to revisit:** a dusk/dawn change visibly snapping mid-scene, a windowed room that should be dark in a
+corner, or players asking about the moon or weather.
+
+**Progress log:**
+- 2026-10-19 — entry created with per-room lighting.
+- 2026-10-19 — Castle Black 14:45 played dark at 1:22pm: its saved adventure (5 Oct) had no exposures. Set by hand
+  (gate and courtyard open; stables, hall, kitchen, chapel, gallery, library windowed). The only other saved adventure
+  is open-world, so no backfill code.
+
+---
+
+### The dungeon DM prompt caches only its rules and lore, not the floor plan or chat history
+
+**What we accepted:** providers cache the longest prefix a call shares with an earlier one. `buildDungeonNarrationPrompt`
+now runs fixed rules → the dungeon's lore file → rules a mode switches (the talk's last) → per-turn state (the story's
+truths, which adaptation rewrites most turns; quests, the talk's mood, inventory, floor plan), so the rules and lore file
+cache every turn and survive walking into or out of a talk. The floor plan — most of the ~20k a turn — changes on every move
+or discovery and sits before the chat history, so neither caches. The open-world prompt got the same order (world
+knowledge last). And `withGameResults` rewrites the ability-check step near the top on two-pass turns, so a plain turn,
+a roll-pending turn and an action-done turn each have their own opening and share only the text above it.
+
+**Why deferred:** Max's call (2026-10-19): measure first. Moving the per-turn state after the history, or splitting
+the floor plan into a fixed layout and a changing state, is a bigger change and the history window slides once full.
+
+**Trigger to revisit:** the usage log's `cached` tokens (usage.ts, `pnpm --filter api usage`) showing DM turns still
+mostly uncached after a playtest, or DM input cost staying the largest line.
+
+**Progress log:**
+- 2026-10-19 — entry created with the cache-ordered dungeon prompt and cached-token logging.
+- 2026-10-19 — open-world prompt reordered the same way; the withGameResults rewrite noted as a cache break (fix: keep
+  the rule text and put the pointer in the appended Game results block — needs a playtest, since the rewrite is what
+  stopped the narrator deciding a roll ahead of it).
+- 2026-10-19 — first playtest on it (Castle Black 14:45, deepseek-flash): DM narration 769k input tokens, 300k cached
+  (39%); Director 279k, 77k cached (28%). Not yet the trigger — DM input was $0.08 of a $1.98 session.
+
+### Two-pass matches things by a shared word
+
+**What we accepted:** two small word heuristics, not a model call. A `grab` becomes a `take` when exactly one listed
+container holds something named by the grabbed thing's last word ("fresh candle" → the loot holding Elsbeth's candle;
+`heldHere`, actions.ts). A room lead isn't told on a search when a found hidden-dressing line of that room shares 40%
+of its 4+-letter words (`checkDungeonHiddenReveal`, runtime.ts).
+
+**Why deferred:** both failures were exact-wording misses in one playtest (Castle Black, 2026-10-19); the heuristics
+fix them for nothing. A "candle" grab in a room with two candle containers stays a grab; a lead reworded past 40%
+is told twice.
+
+**Trigger to revisit:** a grab that should have emptied a container (a quest waiting on the item never ticks), a take
+of the wrong container, or a clue told twice again in a playtest.
+
+**Progress log:**
+- 2026-10-19 — entry created.
+

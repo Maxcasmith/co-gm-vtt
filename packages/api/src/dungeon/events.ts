@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Dungeon, DungeonEntity, DungeonRoom, DungeonThread, Quest, RecordedFact, StoryTrigger } from 'shared';
 
 // Dungeon-scoped event map. Add new event types here as dungeon features need them
@@ -7,8 +8,9 @@ import type { Dungeon, DungeonEntity, DungeonRoom, DungeonThread, Quest, Recorde
 export interface DungeonEventMap {
   /** Someone walked into a room with untold details (or a first-time description) or someone in it, outside
    * a fight. `items` is what was pending — already emptied from room.pending by the time this fires;
-   * `creatures` is "Name (stance)" for each creature seen standing there. */
-  room_entered: { cid: string; room: DungeonRoom; characterName: string; items: string[]; firstEntry: boolean; creatures: string[] };
+   * `creatures` is "Name (stance)" for each creature seen standing there; `things`, on a first entry, what's in it to
+   * search or use. */
+  room_entered: { cid: string; room: DungeonRoom; characterName: string; items: string[]; firstEntry: boolean; creatures: string[]; things: string[] };
   /** A won fight is over and its aftermath told (combat/runtime/damage.ts) — room text held back during it can go out now. */
   fight_over: { cid: string; players: string[] };
   /** Held creatures just arrived on the map (facts.ts, a milestone met; the Director's SPAWN). */
@@ -26,6 +28,12 @@ export interface DungeonEventMap {
   /** A fact was recorded against a dungeon with threads, with what it met (facts.ts recordFact) — wakes the Director. */
   story_fact: { cid: string; dungeon: Dungeon; fact: RecordedFact; milestones: { threadId: string; milestoneId: string }[]; beats: Quest[]; lost: { threadId: string; milestoneId: string }[] };
 }
+
+/** Who is moving the dungeon right now, carried through the async calls: 'world' — the dungeon on its own (session.ts
+ * wakeDirector, a world turn's tags); 'turn' — a player's turn (its Director run, its narration's tags) or an authored
+ * story trigger. Read by session.ts (what wakes the Director again) and toolkit.ts DETAIL (what's told). A fight never
+ * carries it (runtime.ts startDungeonCombat): its facts are its own. */
+export const reacting = new AsyncLocalStorage<'turn' | 'world'>();
 
 class DungeonEvents extends EventEmitter {
   override emit<K extends keyof DungeonEventMap>(event: K, payload: DungeonEventMap[K]): boolean {

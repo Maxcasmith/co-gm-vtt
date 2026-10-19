@@ -171,7 +171,7 @@ export function placeRoomProps(
       if (remaining <= 0) break;
       if (!footprintFree(room, x, y, w, h, occupied, cells)) continue;
       occupyFootprint(x, y, w, h, occupied);
-      placed.push({ id: randomUUID(), type: 'object', x, y, width: w, height: h, name: spec.noun, discovered: true, ...(spec.cover ? { cover: spec.cover } : {}) });
+      placed.push({ id: randomUUID(), type: 'object', x, y, width: w, height: h, name: spec.noun, discovered: true, ...(spec.cover ? { cover: spec.cover } : {}), ...(spec.emission ? { emission: spec.emission } : {}) });
       remaining--;
     }
   }

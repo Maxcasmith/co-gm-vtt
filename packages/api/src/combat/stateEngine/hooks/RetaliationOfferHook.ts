@@ -5,7 +5,7 @@ import type { StateEngine } from '../StateEngine.ts';
 import { positionsOf, pendingWeaponBonuses, fightOf, toFightOf } from '../../../state.ts';
 import { getCharacter } from '../../../storage.ts';
 import { offerReaction } from '../reactionPrompt.ts';
-import { trySpendSpellCast } from '../../runtime/resources.ts';
+import { spellCastBlocker, trySpendSpellCast } from '../../runtime/resources.ts';
 import { emitResources, emitSpellVfx } from '../../runtime/shared.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from '../../runtime/damage.ts';
 import { rollSavingThrow } from '../../runtime/rolls.ts';
@@ -77,12 +77,13 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
     for (const name of char.spells ?? []) {
       const spell = findSpell(name);
       if (spell?.combat?.reactionTrigger?.on !== 'takingDamage') continue;
-      if (inRange(spell) && triggerTypeAllowed(spell)) candidates.push(spell);
+      // Offered only when it can be cast now — a slot, its components (Max, 2026-10-19: no reaction the player can't take).
+      if (inRange(spell) && triggerTypeAllowed(spell) && !spellCastBlocker(char, spell.level, spell.name)) candidates.push(spell);
     }
     if (!candidates.length) return;
 
     // One option per slot level the player can pay with, so the reaction can be upcast (Hellish Rebuke's
-    // extra 1d10 per level). With no free slot the spell's own level is offered; trySpendSpellCast refuses it below.
+    // extra 1d10 per level); a free cast (Magic Initiate) with no slot is the spell's own level.
     const choices = candidates.flatMap(spell => {
       const levels = castableSlotLevels(char, spell.level);
       return (levels.length ? levels : [spell.level]).map(slotLevel => ({ spell, slotLevel, key: `${spell.name}@${slotLevel}` }));

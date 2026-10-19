@@ -220,11 +220,17 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
                 <span key={key} className="journal-roll-request">
                   <Button
                     variant="ghost"
-                    className="journal-roll-btn"
+                    className={`journal-roll-cta${rolling ? ' journal-roll-cta--rolling' : ''}`}
                     disabled={rolling}
                     onClick={() => rollRequest(msg.timestamp, req)}
+                    leftIcon={
+                      <svg className="journal-roll-cta-die" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 2 21 7v10l-9 5-9-5V7z M12 2 7.5 9.5h9z M3 7l4.5 2.5L12 17l4.5-7.5L21 7 M7.5 9.5 3 17h18l-4.5-7.5 M12 17v5" />
+                      </svg>
+                    }
                   >
-                    {rolling ? 'Rolling…' : `Roll ${req.skill} ${req.type === 'save' ? 'Save' : 'Check'}`}
+                    <span className="journal-roll-cta-label">{rolling ? 'Rolling…' : `Roll ${req.skill}`}</span>
+                    {!rolling && <span className="journal-roll-cta-kind">{req.type === 'save' ? 'Save' : 'Check'}</span>}
                   </Button>
                   {luckPoints > 0 && !rolling && (
                     <Button
@@ -291,14 +297,6 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
           )}
         </div>
 
-        {pageCount > 1 && (
-          <div className="notes-pagination">
-            <Button variant="ghost" onClick={() => setPage(currentPage + 1)} disabled={currentPage >= pageCount - 1}>Older</Button>
-            <span className="notes-page-label">Page {pageCount - currentPage} of {pageCount}</span>
-            <Button variant="ghost" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 0}>Newer</Button>
-          </div>
-        )}
-
         {dmThinking && (
           <div className="journal-msg journal-msg--recap journal-thinking">
             <div className="journal-msg-header">
@@ -318,6 +316,14 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
             <div className="journal-msg-text">
               <span className="journal-thinking-dots"><span>.</span><span>.</span><span>.</span></span>
             </div>
+          </div>
+        )}
+
+        {pageCount > 1 && (
+          <div className="notes-pagination">
+            <Button variant="ghost" onClick={() => setPage(currentPage + 1)} disabled={currentPage >= pageCount - 1}>Older</Button>
+            <span className="notes-page-label">Page {pageCount - currentPage} of {pageCount}</span>
+            <Button variant="ghost" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 0}>Newer</Button>
           </div>
         )}
 

@@ -7,16 +7,24 @@ const API_BASE = 'https://api.deepseek.com/v1';
 
 export interface ChatMessage { role: 'user' | 'assistant'; content: string }
 
-// V4-Pro only. DeepSeek accepts low|high|max — collapse the app's 4-level UI onto that.
+// DeepSeek accepts low|high|max — collapse the app's 4-level UI onto that.
 // https://api-docs.deepseek.com/guides/thinking_mode/
+const toDeepseekEffort = (effort?: ReasoningEffort) => effort === 'low' ? 'low' : effort === 'maximum' ? 'max' : 'high';
 function thinkingParams(model: string, effort?: ReasoningEffort) {
-  if (model !== 'deepseek-v4-pro') return {};
-  const reasoning_effort = effort === 'low' ? 'low' : effort === 'maximum' ? 'max' : 'high';
-  return { thinking: { type: 'enabled' }, reasoning_effort };
+  if (model === 'deepseek-v4-pro') return { thinking: { type: 'enabled' }, reasoning_effort: toDeepseekEffort(effort) };
+  // V4.1 Flash thinks by default (~2,400 thinking tokens on a one-line room description). An effort set is how hard it
+  // thinks; none set turns thinking off — the cheap flavour-line gates (docs/MODEL-CHOICE.md).
+  if (model === 'deepseek-flash') return effort ? { thinking: { type: 'enabled' }, reasoning_effort: toDeepseekEffort(effort) } : { thinking: { type: 'disabled' } };
+  return {};
 }
 
 // DeepSeek has no json_schema mode, only JSON Output (`json_object`): valid JSON, shape not enforced — the
 // prompt carries the shape and the caller validates. https://api-docs.deepseek.com/guides/json_mode
+// JSON mode refuses a prompt without the word "json" in it: every adaptation step did (216 calls, all fell back to
+// Sol — Castle Black, 2026-10-19), so the system prompt gets a line saying so when nothing else does.
+const withJsonWord = (system: string, messages: ChatMessage[]) =>
+  /json/i.test(system + messages.map(m => m.content).join('')) ? system : `${system}\n\nReply in JSON.`;
+
 export async function deepseekChat(system: string, messages: ChatMessage[], apiKey: string, model: string, effort?: ReasoningEffort, timeoutSeconds?: number, json?: JsonFormat): Promise<string> {
   const res = await fetch(`${API_BASE}/chat/completions`, {
     method: 'POST',
@@ -26,7 +34,7 @@ export async function deepseekChat(system: string, messages: ChatMessage[], apiK
       max_tokens: 32000,
       ...thinkingParams(model, effort),
       ...(json ? { response_format: { type: 'json_object' } } : {}),
-      messages: [{ role: 'system', content: system }, ...messages],
+      messages: [{ role: 'system', content: json ? withJsonWord(system, messages) : system }, ...messages],
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });

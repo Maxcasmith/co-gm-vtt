@@ -774,9 +774,16 @@ button.skill-tab {
 .skill-list {
   display: flex;
   flex-direction: column;
-  max-height: 280px;
-  overflow-y: auto;
   background: var(--bg);
+}
+
+.skill-list-heading {
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+  padding: 10px 14px 6px;
+  border-bottom: 1px solid var(--border);
 }
 
 .skill-item {

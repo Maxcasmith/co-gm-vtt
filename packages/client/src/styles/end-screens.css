@@ -245,8 +245,9 @@
 
 .congrats-thread-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 12px;
+  gap: 4px 12px;
   padding: 12px 4px;
   cursor: pointer;
   list-style: none;
@@ -263,13 +264,14 @@
 .congrats-thread[open] > .congrats-thread-summary::before { transform: rotate(90deg); }
 .congrats-thread-summary:hover { color: #d4af37; }
 
+/* Outcomes are whole sentences — under the strand's name, not squeezing it. */
 .congrats-thread-outcome {
-  margin-left: auto;
+  flex-basis: 100%;
+  padding-left: 22px;
   font-family: 'Crimson Pro', Georgia, serif;
   font-style: italic;
   font-size: 15px;
   color: rgba(255, 255, 255, 0.55);
-  text-align: right;
 }
 
 .congrats-thread .congrats-epilogue { padding: 0 4px 16px 22px; }

@@ -119,6 +119,12 @@ const pending = new Map<string, PendingRecruit>();
 /** Asks so far, by `${cid}:${npc}` — each makes the next harder. Cleared when the conversation ends. */
 const asked = new Map<string, number>();
 
+/** A recruiting roll waits on one of `players`: whether the NPC comes is the roll's, so the world holds its turn. */
+export const awaitingRecruitRoll = (cid: string, players: string[]) => players.some(p => pending.has(`${cid}:${p}`));
+
+/** `speaker` said something else instead of rolling: the button is stale, and the world stops waiting on it. */
+export const dropRecruitRoll = (cid: string, speaker: string) => { pending.delete(`${cid}:${speaker}`); };
+
 /** The conversation with `npcName` ended (effects.ts applyConversation): a fresh talk starts clean. */
 export function endRecruiting(cid: string, npcName: string): void {
   asked.delete(`${cid}:${npcName.toLowerCase()}`);

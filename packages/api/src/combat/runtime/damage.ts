@@ -3,6 +3,7 @@ import { resourceMax, trySpendResource } from 'shared';
 import { getCharacter, updateCharacter, saveEncounter, clearDungeon, saveDungeon, listCharacters, getConfig, removePartyAlly } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
 import { generateCombatAftermath } from '../../session-processor/imagePrompts.ts';
+import { takeFightRoom } from '../../dungeon/runtime.ts';
 import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
 import { addRoomDetail } from '../../dungeon/narrateEvents.ts';
 import { recordFact } from '../../dungeon/facts.ts';
@@ -412,10 +413,29 @@ export function claimVictory(cid: string, encounter: Encounter): void {
     }
 
     const kills = outcomes;
+    // Where the fight ended, so the quiet after it belongs there — "the hush of the chamber" was in the open courtyard.
+    const here = (d: typeof fightMap, names: string[]) => {
+      const at = d && !d.arena ? d.positions?.[names[0] ?? ''] : undefined;
+      const room = at && roomAt(d!, at.gx, at.gy);
+      return room ? `${room.name}${room.exposure === 'open' ? ' (open air, under the sky)' : ''}` : undefined;
+    };
     void (async () => {
       const config = await getConfig();
-      const aftermath = hasFeatureProvider(config, 'combatNarration')
-        ? await generateCombatAftermath(kills, getFeatureProvider(config, 'combatNarration'))
+      const narrated = hasFeatureProvider(config, 'combatNarration');
+      // The room they fought their way into is told with the fall, not after it as "You step into…".
+      const held = narrated && fightMap && !fightMap.arena ? takeFightRoom(cid, fightMap, fightPlayers) : undefined;
+      if (held) void saveDungeon(cid, fightMap!);
+      const aftermath = narrated
+        ? await generateCombatAftermath(kills, getFeatureProvider(config, 'combatNarration'), held && {
+          name: held.room.name,
+          ...(held.room.description ? { brief: held.room.description } : {}),
+          // The bodies went into the room's details as already seen — this is the line that tells them.
+          told: (held.room.dressing ?? []).filter(d => !held.items.includes(d) && !kills.some(k => d === `the body of ${k}`)),
+          details: held.items,
+          creatures: held.creatures,
+          things: held.things,
+          firstEntry: held.firstEntry,
+        }, here(fightMap, fightPlayers))
         : null;
       if (aftermath) {
         await postChat(cid, { text: aftermath, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'combatVoice' }, fightPlayers,

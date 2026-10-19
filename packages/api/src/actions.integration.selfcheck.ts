@@ -5,8 +5,8 @@
 // throwaway campaign is deleted whether the checks pass or throw.
 import assert from 'node:assert';
 import type { ChatPayload, Dungeon } from 'shared';
-import { deleteCampaign, getCharacter, readQuests, upsertQuests, writeCharacter } from './storage.ts';
-import { classifierSchema, fromClassifier, type ClassifierScene } from './session-processor/actionClassifier.ts';
+import { deleteCampaign, getCharacter, loadPartyAllies, readQuests, savePartyAllies, upsertQuests, writeCharacter } from './storage.ts';
+import { buildClassifierScene, classifierPrompt, classifierSchema, fromClassifier, MAX_COMMANDS, TALK_RULES, type ClassifierScene } from './session-processor/actionClassifier.ts';
 import { dropRepeats, playerTurn, runActions, type TwoPassTurn } from './actions.ts';
 import { stubAdapter } from './providers/stub.ts';
 
@@ -23,6 +23,7 @@ const scene: ClassifierScene = {
   ],
   carries: { 'potion-of-healing': 'Potion of Healing ×2', torch: 'Torch' },
   usable: ['potion-of-healing'],
+  spells: ['False Life'],
 };
 
 function pure() {
@@ -34,6 +35,20 @@ function pure() {
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'take', from: 'nowhere' }] }).act, false, 'an id not in the scene is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'roll', skill: 'Juggling', target: 'area' }] }).act, false, 'an unknown skill is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'other', commands: [] }).act, false);
+  const six = Array.from({ length: 6 }, () => ({ cmd: 'roll', skill: 'Perception', target: 'area' }));
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: six }).commands.length, MAX_COMMANDS, 'held to MAX_COMMANDS where the schema isn\'t enforced');
+  assert.strictEqual(fromClassifier(scene, { intent: 'ask', commands: [] }).question, true);
+  const talkingNell = { ...scene, talkingWith: 'Nell' };
+  assert.deepStrictEqual(fromClassifier(talkingNell, { intent: 'ask', commands: [] }), { act: false, commands: [] }, 'mid-talk a question is the NPC\'s, not the GM\'s');
+  const mill = { ...scene, here: [...scene.here, { kind: 'place' as const, id: 'mill', name: 'the Mill' }] };
+  const toMill = { intent: 'act', commands: [{ cmd: 'travel', to: 'mill' }] };
+  assert.ok(fromClassifier(mill, toMill).act && !fromClassifier({ ...mill, talkingWith: 'Tam' }, toMill).act, 'travel is exploring\'s — none mid-talk, even unforced');
+  // A cast names one of the speaker's own spells, on themselves or a party member.
+  assert.ok(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'cast', spell: 'False Life', on: 'self' }] }).act);
+  assert.ok(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'cast', spell: 'False Life', on: 'fixture-vega' }] }).act);
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'cast', spell: 'Fireball', on: 'self' }] }).act, false, 'a spell they don\'t know is "other"');
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'cast', spell: 'False Life', on: 'locker' }] }).act, false, 'cast on a thing is "other"');
+  assert.ok(classifierPrompt(talkingNell).includes(TALK_RULES) && !classifierPrompt(scene).includes(TALK_RULES), 'talk rules ride on conversation turns only');
   // Only consumables are the game's to use up — a torch put to roots or a key in a lock goes to the DM (Castle Black).
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'use', item: 'torch' }] }).act, false, 'using a non-consumable is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'use', item: 'potion-of-healing' }] }).act, true);
@@ -48,7 +63,7 @@ function pure() {
   assert(!ask.act && ask.question && /no roll/.test(ask.note ?? ''), 'a question goes to the DM marked as a question');
   assert(/reading the missive board/.test(fromClassifier(scene, { intent: 'other', commands: [{ cmd: 'read', target: 'board:yard' }] }).note ?? ''), 'a board read on "other" still carries the note');
   // Checks are never aimed at a board or a notice; take reaches notices (pulling one down).
-  const variants = (classifierSchema(scene).properties.commands.items.oneOf as { properties: { cmd: { const: string }; target?: { enum: string[] }; from?: { enum: string[] } } }[]);
+  const variants = (classifierSchema(scene).properties.commands.items.anyOf as { properties: { cmd: { const: string }; target?: { enum: string[] }; from?: { enum: string[] } } }[]);
   const roll = variants.find(v => v.properties.cmd.const === 'roll')!;
   assert(!roll.properties.target!.enum.includes('board:yard') && !roll.properties.target!.enum.includes('find-tam'));
   assert(variants.find(v => v.properties.cmd.const === 'take')!.properties.from!.enum.includes('notice:alda-trout'));
@@ -58,6 +73,8 @@ function pure() {
   assert.deepStrictEqual(playerTurn([at('Virtual DM', 'The stable.'), at('Vance', 'I search'), at('Vance', 'the back bay')])?.said, 'I search the back bay');
   assert.strictEqual(playerTurn([at('Virtual DM', 'x'), at('Vance', 'I search'), at('Vega', 'me too')]), null);
   assert.strictEqual(playerTurn([at('Virtual DM', 'x'), at('System', 'Vance rolls Investigation: 12')]), null);
+  assert.strictEqual(playerTurn([at('Virtual DM', 'x'), { ...at('System', 'Vance rolls Investigation: 12'), breakdown: {} as never }, at('Vance', 'and?')]), null, 'a roll result is the DM\'s');
+  assert.strictEqual(playerTurn([at('Virtual DM', 'The pantry.'), at('System', 'Vance casts Light.'), at('Vance', 'I investigate the area')])?.said, 'I investigate the area', 'a game notice is not part of the turn');
 
   // The narration's repeats of what the game ran are dropped; an NPC's own tags stay.
   const turn: TwoPassTurn = { speaker: 'Fixture Vance', scene, commands: [{ cmd: 'take', from: 'locker' }, { cmd: 'check', skill: 'Perception', target: 'area' }], outcome: { checkRequests: [], results: [], fallback: '' } };
@@ -92,6 +109,24 @@ async function engine() {
   assert((await getCharacter(SLUG, 'fixture-vance'))?.inventory?.some(i => /jar/i.test(i.name)), 'a loose thing goes into inventory');
   assert.match(grab.results[0]!, /put wax-sealed jar into Fixture Vance's inventory/);
 
+  // A grab of what a container here holds is a take from it (Castle Black 2026-10-19: Elsbeth's candle stayed in its loot).
+  const candle = { id: 'spiral', type: 'loot', x: 0, y: 0, name: 'Unlit Name-Candle', discovered: true, contents: ["Elsbeth's candle, tall and unlit"] };
+  dungeon.entities.push(candle as never);
+  const solar = { ...scene, here: [...scene.here, { kind: 'container' as const, id: 'spiral', name: 'Unlit Name-Candle', contents: candle.contents }] };
+  const grabbed = await runActions(SLUG, 'all', solar, [{ cmd: 'grab', thing: 'fresh candle' }], stubAdapter, dungeon);
+  assert.match(grabbed.results[0]!, /moved what was in Unlit Name-Candle/, grabbed.results[0]);
+  assert.deepStrictEqual(candle.contents, [], 'taken out of the container');
+
+  // Smashed where it lies, it's gone from its coffin and the story's milestone waiting on it is met that turn.
+  const crypt = { id: 'd3', name: 'Castle Black', cells: [[1, 1]], positions: { 'Fixture Vance': { gx: 0, gy: 0 } },
+    rooms: [{ id: 'crypt', name: 'Crypt', x: 0, y: 0, width: 2, height: 1 }],
+    entities: [{ id: 'coffin', type: 'loot', x: 1, y: 0, name: "The Count's Coffin", discovered: true, contents: ['a black onyx pendant resting in the soil'] }],
+    threads: [{ id: 'count', name: 'Count', premise: '', stakes: '', revealed: true, status: 'open', milestones: [{ id: 'anchor', description: 'broken', condition: { fact: 'item_gone', item: 'onyx pendant' } }] }] } as unknown as Dungeon;
+  const smashed = await runActions(SLUG, 'all', scene, [{ cmd: 'break', thing: 'onyx pendant' }], stubAdapter, crypt);
+  assert.match(smashed.results[0]!, /destroyed onyx pendant/);
+  assert.deepStrictEqual(crypt.entities[0]!.contents, [], 'out of the coffin');
+  assert.notStrictEqual(crypt.threads![0]!.milestones[0]!.hitAt, undefined, 'the milestone waiting on it is met');
+
   await runActions(SLUG, 'all', scene, [{ cmd: 'give', item: 'potion-of-healing', to: 'fixture-vega' }], stubAdapter, dungeon);
   const vega = await getCharacter(SLUG, 'fixture-vega');
   assert.strictEqual(vega?.inventory?.find(i => i.id === 'potion-of-healing')?.quantity, 1, 'the receiver gets one');
@@ -104,13 +139,59 @@ async function engine() {
   await runActions(SLUG, 'all', scene, [{ cmd: 'accept', offer: 'find-tam' }], stubAdapter, dungeon);
   assert.strictEqual((await readQuests(SLUG, ['open'])).find(q => q.id === 'find-tam')?.status, 'open', 'an accepted job opens its quest');
 
+  // No talk open: the one on the party's side in sight is who "come with me" is for — not through her cell's bars.
+  const cell = { id: 'd2', name: 'Castle Black', cells: [[1, 1, 1, 1, 1]], rooms: [], positions: { 'Fixture Vance': { gx: 0, gy: 0 } },
+    entities: [{ id: 'nell', type: 'creature', x: 4, y: 0, name: 'Nell', discovered: true, statBlock: { side: 'party' } },
+      { id: 'gate', type: 'door', x: 2, y: 0, name: 'Cell gate', doorState: 'locked', transparency: 1 }] } as unknown as Dungeon;
+  assert(!(await buildClassifierScene(SLUG, 'Fixture Vance', 'all', cell)).talkingWith, 'not through a shut gate, bars or not');
+  (cell.entities[1] as { doorState: string }).doorState = 'open';
+  const near = await buildClassifierScene(SLUG, 'Fixture Vance', 'all', cell);
+  assert(near.talkingWith === 'Nell' && near.nearby, 'the gate open, she can be asked along');
+  assert(near.here.some(t => t.kind === 'person' && t.name === 'Nell'), 'she is someone here to hand things to');
+
+  // Told to wait, an ally travelling with the party stays where the speaker stands (Castle Black 2026-10-19: Elsbeth at the gate).
+  await savePartyAllies(SLUG, [{ id: 'elsbeth', name: 'Elsbeth Hale', ownerId: 'fixture-vance', side: 'party' } as never]);
+  const gate = await buildClassifierScene(SLUG, 'Fixture Vance', 'all', cell);
+  assert(gate.here.some(t => t.kind === 'ally' && t.id === 'elsbeth'), 'she is listed as travelling with the party');
+  assert.strictEqual(fromClassifier(gate, { intent: 'act', commands: [{ cmd: 'dismiss', ally: 'elsbeth' }] }).act, true);
+  const left = await runActions(SLUG, 'all', gate, [{ cmd: 'dismiss', ally: 'elsbeth' }], stubAdapter, cell);
+  assert.match(left.results[0]!, /Elsbeth Hale parted from the party and stays here/);
+  assert(!(await loadPartyAllies(SLUG)).length && cell.entities.some(e => e.id === 'elsbeth'), 'off the roster, on the map');
+
   const check = await runActions(SLUG, 'all', scene, [{ cmd: 'check', skill: 'Perception', target: 'area' }], stubAdapter, dungeon);
   assert.deepStrictEqual(check.checkRequests, [{ player: 'Fixture Vance', skill: 'Perception', type: 'check' }]);
   assert.strictEqual(check.fallback, 'Fixture Vance sets to it.', 'a plain line to post if the DM comes back empty');
+  // Steps stop at the first roll: what's after it waits on the roll, as the DM's.
+  const twice = await runActions(SLUG, 'all', scene, [{ cmd: 'check', skill: 'Perception', target: 'area' }, { cmd: 'check', skill: 'Investigation', target: 'area' }], stubAdapter, dungeon);
+  assert.strictEqual(twice.checkRequests.length, 1, 'one roll button, the first');
+  assert.ok(twice.results.some(r => r.startsWith('stopped at the roll')));
+
+  // A typed cast (Castle Black 2026-10-19, Luna): refused before the narration with sword and shield in hand — nothing
+  // spent — then, with a hand free, Magic Initiate's charge pays for it and the temp HP land.
+  const alcohol = { id: 'material-drop-of-alcohol', type: 'item', name: 'Drop of Alcohol', description: '', quantity: 1, weight: 0 };
+  const longsword = { id: 'longsword', type: 'weapon', name: 'Longsword', description: '', quantity: 1, damage: '1d8', damageType: 'slashing', attackBonus: 0, range: 5, properties: [], isFinesse: false };
+  const shield = { id: 'shield', type: 'armor', name: 'Shield', description: '', quantity: 1, armorType: 'none', acBonus: 2, isShield: true };
+  await writeCharacter(SLUG, 'fixture-luna', {
+    ...base, id: 'fixture-luna', name: 'Fixture Luna', level: 1, maxHp: 12, currentHp: 12, tempHp: 0, speciesOriginFeat: 'Magic Initiate (Wizard)',
+    spells: ['False Life'], spellSources: { 'False Life': 'Magic Initiate (Wizard)' }, inventory: [alcohol, longsword, shield],
+    equipment: { mainHand: 'longsword', offHand: 'shield' },
+  } as never);
+  const luna = { ...scene, speaker: 'Fixture Luna', carries: {}, usable: [] };
+  const blocked = await runActions(SLUG, 'all', luna, [{ cmd: 'cast', spell: 'False Life', on: 'self' }], stubAdapter, dungeon);
+  assert.ok(blocked.results[0]?.includes('could not cast False Life') && /Somatic/.test(blocked.results[0]), `refused for the hands: ${blocked.results[0]}`);
+  const unpaid = await getCharacter(SLUG, 'fixture-luna');
+  assert.strictEqual(unpaid?.tempHp ?? 0, 0);
+  assert.deepStrictEqual(unpaid?.resourceUses ?? {}, {}, 'a refused cast spends nothing');
+  await writeCharacter(SLUG, 'fixture-luna', { ...unpaid!, equipment: { mainHand: 'longsword' } });
+  const cast = await runActions(SLUG, 'all', luna, [{ cmd: 'cast', spell: 'False Life', on: 'self' }], stubAdapter, dungeon);
+  assert.ok(cast.results[0]?.includes('applied its effect'), cast.results[0]);
+  const paid = await getCharacter(SLUG, 'fixture-luna');
+  assert.ok((paid?.tempHp ?? 0) >= 6, `False Life gives 2d4+4 temp HP, got ${paid?.tempHp}`);
+  assert.notDeepStrictEqual(paid?.resourceUses ?? {}, {}, 'Magic Initiate\'s charge pays for it');
 }
 
 pure();
 engine()
-  .then(() => console.log('actions.integration selfcheck: OK — answers map to commands, one-speaker turns, repeats dropped, take/grab/give/use/accept/check run on real storage.'))
+  .then(() => console.log('actions.integration selfcheck: OK — answers map to commands, one-speaker turns, repeats dropped, take/grab/break/give/use/accept/dismiss/check/cast run on real storage.'))
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(() => deleteCampaign(SLUG));

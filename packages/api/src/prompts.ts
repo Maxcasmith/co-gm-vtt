@@ -11,9 +11,17 @@ const LORE_INSTRUCTION = `Read each tag for HOW it references something:
 Only draw on a named IP when a tag names it. A genre, era, or tone tag (e.g. "grim fantasy", "war of five kingdoms") is NOT a reference to any particular franchise — never import characters, houses, places, or plot from a famous work just because the tags resemble it; invent original names instead.
 For original or custom worlds, apply the same level of specificity using invented names and concrete details.`;
 
+/** Player-chosen gender and appearance as prompt lines (each on its own line, leading newline) — empty when neither is set. */
+export function looksLines(c: { gender?: string | undefined; appearance?: string | undefined }): string {
+  return [
+    c.gender && `Gender: ${c.gender === 'Other' ? 'Other (use they/them)' : c.gender}`,
+    c.appearance?.trim() && `Appearance: ${c.appearance.trim()}`,
+  ].filter(Boolean).map(l => `\n${l}`).join('');
+}
+
 export function buildBackstoryCheckPrompt(
   worldLore: string,
-  concept: { name: string; species: string; background: string; characterClass: string; backstory: string },
+  concept: { name: string; species: string; background: string; characterClass: string; backstory: string; gender?: string | undefined; appearance?: string | undefined },
 ): string {
   return `You are a tabletop RPG session-zero advisor. Judge how well a player's character concept fits the TONE AND FEEL of the world below.
 
@@ -22,7 +30,7 @@ ${worldLore || '(no world lore has been established yet — score based on inter
 
 CHARACTER CONCEPT:
 Name: ${concept.name || '(unnamed)'}
-Species: ${concept.species || '(unspecified)'}
+Species: ${concept.species || '(unspecified)'}${looksLines(concept)}
 Background: ${concept.background || '(unspecified)'}
 Class: ${concept.characterClass || '(unspecified)'}
 Backstory: ${concept.backstory || '(none written yet)'}
@@ -117,7 +125,7 @@ Rules:
 
 export function buildBackstoryGeneratePrompt(
   worldLore: string,
-  concept: { name: string; species: string; background: string; characterClass: string },
+  concept: { name: string; species: string; background: string; characterClass: string; gender?: string | undefined; appearance?: string | undefined },
   hook: typeof BACKSTORY_HOOKS[number],
 ): string {
   return `You are a tabletop RPG writer. Write a short character backstory that fits the tone and feel of the world below.
@@ -127,7 +135,7 @@ ${worldLore || '(no world lore has been established yet — invent grounded, gen
 
 CHARACTER CONCEPT:
 Name: ${concept.name || '(unnamed — invent a fitting name)'}
-Species: ${concept.species || '(unspecified — pick one that fits the world)'}
+Species: ${concept.species || '(unspecified — pick one that fits the world)'}${looksLines(concept)}
 Background: ${concept.background || '(unspecified — pick one that fits the world)'}
 Class: ${concept.characterClass || '(unspecified — pick one that fits the world)'}
 
@@ -140,7 +148,7 @@ Write EXACTLY 2 paragraphs of prose — paragraph 1 is who they were before, par
 
 export function buildBackstoryRewritePrompt(
   worldLore: string,
-  concept: { name: string; species: string; background: string; characterClass: string; backstory: string },
+  concept: { name: string; species: string; background: string; characterClass: string; backstory: string; gender?: string | undefined; appearance?: string | undefined },
   suggestions: string[],
 ): string {
   return `You are a tabletop RPG editor. Rewrite a player's character backstory so it better fits the tone and feel of the world below, applying the suggestions given.
@@ -150,7 +158,7 @@ ${worldLore || '(no world lore has been established yet — keep the tone genre-
 
 CHARACTER CONCEPT:
 Name: ${concept.name || '(unnamed)'}
-Species: ${concept.species || '(unspecified)'}
+Species: ${concept.species || '(unspecified)'}${looksLines(concept)}
 Background: ${concept.background || '(unspecified)'}
 Class: ${concept.characterClass || '(unspecified)'}
 
@@ -169,7 +177,7 @@ Write between 2 and 4 paragraphs of prose.`;
 
 export function buildBackstoryExtractPrompt(
   worldLore: string,
-  character: { name: string; species: string; background: string; class: string; backstory?: string },
+  character: { name: string; species: string; background: string; class: string; backstory?: string; gender?: string | undefined; appearance?: string | undefined },
   anchors: string,
 ): string {
   return `You are a tabletop RPG world-builder. A new player character has just joined the campaign. Read their backstory and extract concrete world content from it, so the character feels like they already belong in this world rather than being bolted on.
@@ -182,7 +190,7 @@ ${anchors}
 
 NEW PARTY MEMBER:
 Name: ${character.name}
-Species: ${character.species}
+Species: ${character.species}${looksLines(character)}
 Background: ${character.background}
 Class: ${character.class}
 Backstory: ${character.backstory || '(none provided)'}
@@ -785,8 +793,53 @@ Keep it short and easy to read: 3-4 short paragraphs, plain grammar, no run-ons.
 
 Return ONLY a single valid JSON object — no markdown fences, no explanation:
 {
-  "synopsis": "string — 3-4 short paragraphs, second person plural, present tense. Read in full by players before the game starts and also used to guide the dungeon's design, so it must be concrete about the situation, not just atmosphere — but it should read like jacket-copy flavor text, not a recap of events that already happened to this specific party."
+  "synopsis": "string — 3-4 short paragraphs, second person plural, present tense. Read in full by players before the game starts and also used to guide the dungeon's design, so it must be concrete about the situation, not just atmosphere — but it should read like jacket-copy flavor text, not a recap of events that already happened to this specific party.",
+  "startingTime": "string — HH:MM, 24-hour: the hour the party stands at the way in, as the premise and your synopsis tell it (dusk 19:00, midnight 00:00, dawn 06:00). The game clock starts here, so it must match every time-of-day word you wrote. No time in the story → pick the one the scene implies."
 }`;
+}
+
+/** The lore a dungeon is built from and played by: why the place exists, who built it, what happened there, and a
+ * handful of named people, relics and events. Written before the dungeon so its rooms, clues and story name real
+ * things — the narrator's "never invent lore" then has a pool to draw on (Max, 2026-10-18). Light on purpose: just
+ * enough to go off. Markdown, read whole by later prompts. */
+const LORE_SHAPE = `Write it as markdown and nothing else — no fences, no preamble:
+## The site
+2-4 sentences: what this place is, who made it and why, what happened to it, and how it stands now.
+## Lore
+A list, one entry per line: "- **Name** — what or who it is, and its part in this place's story." Each entry one or two short sentences.
+
+Concrete and plain: names, places, dates or eras, deeds. Nothing about the party or what they'll do — this is the world before they arrive.
+Every person has a personal name, never only a role: whoever the scenario puts here now (a captive, a missing child, a rival) is an entry too — "**Elsa Varn** — the miller's daughter, …", never "**The Miller's Daughter**".`;
+
+export function buildDungeonLorePrompt(tags: string[], title: string, premise: string, synopsis: string): string {
+  return `You are a tabletop RPG world-builder. Before a dungeon crawl is built, write the lore it stands on: the history its rooms, clues and inhabitants will be drawn from.
+
+Adventure title: "${title}"
+Premise: ${premise}
+Scenario: ${synopsis}
+Tags: ${tags.join(', ')}
+
+${LORE_INSTRUCTION}
+
+Stay inside this scenario: everything here is about this place and those tied to it. Never contradict the premise or the scenario. 8-12 lore entries: the people who built, ruled, fell in or haunt it (named), the relics and weapons that matter here (named, with what they are), the events that made it what it is, and any order, faith or family behind them.
+
+${LORE_SHAPE}`;
+}
+
+/** A dungeon inside a campaign: lore that justifies the site from the campaign's own (effects.ts). It never invents
+ * the wider world — only what this place is and why it's here. */
+export function buildSiteLorePrompt(name: string, dungeonType: string, worldDigest: string, recentChat: string): string {
+  return `You are a tabletop RPG world-builder. The party is about to enter "${name}" (${dungeonType}). Write the lore of this one site, from the campaign's world below.
+
+## The campaign's world (established — never contradict it)
+${worldDigest || '(nothing written yet)'}
+
+## What led here (recent play)
+${recentChat || '(none)'}
+
+Build only on what's established: the site belongs to a people, faith, faction, war or era named above wherever one fits. Invent only this place's own story — who made it, why it's here, why it's abandoned or what holds it now — and at most 5 lore entries, each tied to this site. Never invent a new nation, faction, god or world event.
+
+${LORE_SHAPE}`;
 }
 
 // Fully replaces the manifest's own free-form goal invention (the same "already decided" opening quest manifest.ts

@@ -5,7 +5,7 @@ import type { TargetingStartPayload } from '../events.ts';
 import { getTextureLoadVersion } from '../dungeonThemes.ts';
 import { CELL, TOKEN_R, DUNGEON_ENTITY_R, FLOAT_DUR, DUNGEON_BG, FOG_OF_WAR_COLOR, DOOR_AWARENESS_RADIUS, DOOR_BUTTON_R } from './constants.ts';
 import { inArea, resolveAoeOrigin, drawAoeShape, nearestRingCell } from './aoe.ts';
-import { drawToken, drawHitFlash, drawTargetRing, drawDeadMarker, drawDeadSkull, drawTokenEffect, drawConcentrationBadge } from './drawToken.ts';
+import { drawToken, drawHitFlash, drawTargetRing, drawDeadMarker, drawDeadSkull, drawTokenEffect, drawConcentrationLabel } from './drawToken.ts';
 import { drawTokenIconStack, markIconFor, type TokenIconKey } from './tokenIcons.ts';
 import { drawDoorMarker } from './drawDoor.ts';
 import { drawStairsMarker } from './drawStairs.ts';
@@ -510,9 +510,9 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             drawHitFlash(ctx, x, y, tokenR, flashEffectsRef.current.find(f => f.tokenKey === name));
             tokenEffectsRef.current.filter(e => e.tokenKey === name).forEach(e => drawTokenEffect(ctx, x, y, tokenR, e));
             if (isDead) drawDeadMarker(ctx, x, y, tokenR);
-            if (concentrating[name]) drawConcentrationBadge(ctx, x, y, tokenR);
+            if (concentrating[name] && hoveredTokenKey === name) drawConcentrationLabel(ctx, x, y, tokenR, concentrating[name], zoom);
             const markIcon = marks[name] && markIconFor(marks[name]);
-            const icons: TokenIconKey[] = [...(raging[name] ? ['raging' as const] : []), ...(markIcon ? [markIcon] : [])];
+            const icons: TokenIconKey[] = [...(concentrating[name] ? ['concentrating' as const] : []), ...(raging[name] ? ['raging' as const] : []), ...(markIcon ? [markIcon] : [])];
             if (icons.length) drawTokenIconStack(ctx, x, y, tokenR, icons);
           });
         });
@@ -569,9 +569,9 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             drawHitFlash(ctx, x, y, tokenR, flashEffectsRef.current.find(f => f.tokenKey === enemy.id));
             // Impact burst (enemies never carry an aura — only players arm self-buffs)
             tokenEffectsRef.current.filter(e => e.tokenKey === enemy.id).forEach(e => drawTokenEffect(ctx, x, y, tokenR, e));
-            if (concentrating[enemy.id]) drawConcentrationBadge(ctx, x, y, tokenR);
+            if (concentrating[enemy.id] && hoveredTokenKey === enemy.id) drawConcentrationLabel(ctx, x, y, tokenR, concentrating[enemy.id], zoom);
             const markIcon = marks[enemy.id] && markIconFor(marks[enemy.id]);
-            const icons: TokenIconKey[] = [...(raging[enemy.id] ? ['raging' as const] : []), ...(markIcon ? [markIcon] : [])];
+            const icons: TokenIconKey[] = [...(concentrating[enemy.id] ? ['concentrating' as const] : []), ...(raging[enemy.id] ? ['raging' as const] : []), ...(markIcon ? [markIcon] : [])];
             if (icons.length) drawTokenIconStack(ctx, x, y, tokenR, icons);
           });
         });
@@ -592,6 +592,9 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           if (!inSight(pos.gx, pos.gy)) return;
           effectDraws.push(() => {
             tokenEffectsRef.current.filter(e => e.tokenKey === companion.id).forEach(e => drawTokenEffect(ctx, x, y, tokenR, e));
+            if (!concentrating[companion.id]) return;
+            if (hoveredTokenKey === companion.id) drawConcentrationLabel(ctx, x, y, tokenR, concentrating[companion.id], zoom);
+            drawTokenIconStack(ctx, x, y, tokenR, ['concentrating']);
           });
         });
 
@@ -685,9 +688,9 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             drawHitFlash(ctx, x, y, tokenR, flashEffectsRef.current.find(f => f.tokenKey === player));
             tokenEffectsRef.current.filter(e => e.tokenKey === player).forEach(e => drawTokenEffect(ctx, x, y, tokenR, e));
             if (isDead) drawDeadMarker(ctx, x, y, tokenR);
-            if (concentrating[player]) drawConcentrationBadge(ctx, x, y, tokenR);
+            if (concentrating[player] && hoveredTokenKey === player) drawConcentrationLabel(ctx, x, y, tokenR, concentrating[player], zoom);
             const markIcon = marks[player] && markIconFor(marks[player]);
-            const icons: TokenIconKey[] = [...(raging[player] ? ['raging' as const] : []), ...(invisible[player] ? ['invisible' as const] : []), ...(markIcon ? [markIcon] : [])];
+            const icons: TokenIconKey[] = [...(concentrating[player] ? ['concentrating' as const] : []), ...(raging[player] ? ['raging' as const] : []), ...(invisible[player] ? ['invisible' as const] : []), ...(markIcon ? [markIcon] : [])];
             if (icons.length) drawTokenIconStack(ctx, x, y, tokenR, icons);
           });
         }

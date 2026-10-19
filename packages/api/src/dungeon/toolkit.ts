@@ -16,7 +16,7 @@ import { broadcastDungeon, resolveRoom, roomAt } from './index.ts';
 import { findFreeCell, occupiedCells, pendingSpawnEntity, trapEffectFor } from './placer.ts';
 import { addRoomDetail } from './narrateEvents.ts';
 import { conditionMet, recordFact, sameItem } from './facts.ts';
-import { dungeonEvents } from './events.ts';
+import { dungeonEvents, reacting } from './events.ts';
 import { resolveCreatures } from './creatureResolve.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
 import { logDebug, logError } from '../logger.ts';
@@ -42,6 +42,10 @@ function seenByAnyone(cid: string, d: Dungeon, x: number, y: number): boolean {
     return !!p && Math.max(Math.abs(p.gx - x), Math.abs(p.gy - y)) <= PLAYER_SIGHT_RADIUS && hasLineOfSight(d.cells, p.gx, p.gy, x, y, blocked);
   });
 }
+
+/** Does a party member stand in this room? */
+const partyIn = (cid: string, d: Dungeon, room: DungeonRoom) =>
+  occupantsOf(cid, d.id).some(name => { const at = d.positions?.[name]; return !!at && roomAt(d, at.gx, at.gy)?.id === room.id; });
 
 /** Ids a condition names that this dungeon doesn't hold — a beat must point at real things. The party's allies
  * count: one who joined here is off the map but still the one a "get her out" beat is about. */
@@ -122,17 +126,17 @@ export function beatProblem(d: Dungeon, c: FactCondition, partyRooms: ReadonlySe
   return undefined;
 }
 
-async function beat(cid: string, d: Dungeon, c: Cmd<'BEAT'>): Promise<string | null> {
+async function beat(cid: string, d: Dungeon, c: Cmd<'BEAT'>): Promise<void> {
   const thread = threadOf(d, c.threadId);
-  if (thread?.status !== 'open') return null;
+  if (thread?.status !== 'open') return;
   const unknown = unknownIds(d, c.condition, new Set((await loadPartyAllies(cid)).map(a => a.id)));
-  if (!thread || unknown.length) { if (unknown.length) logDebug(`[toolkit] BEAT "${c.name}" names unknown ids ${unknown.join(', ')} — dropped`); return null; }
+  if (!thread || unknown.length) { if (unknown.length) logDebug(`[toolkit] BEAT "${c.name}" names unknown ids ${unknown.join(', ')} — dropped`); return; }
   // A beat already met would resolve the moment it's written — that's a milestone to mark, not a quest to post.
-  if (conditionMet(c.condition, d.facts ?? [])) return null;
+  if (conditionMet(c.condition, d.facts ?? [])) return;
   const party = await listCharacters(cid);
   const partyRooms = new Set(party.flatMap(ch => { const at = d.positions?.[ch.name]; const room = at && roomAt(d, at.gx, at.gy); return room ? [room.id] : []; }));
   const problem = beatProblem(d, c.condition, partyRooms, party.flatMap(ch => (ch.inventory ?? []).map(i => i.name)));
-  if (problem) { logDebug(`[toolkit] BEAT "${c.name}" refused — ${problem}`); return null; }
+  if (problem) { logDebug(`[toolkit] BEAT "${c.name}" refused — ${problem}`); return; }
   const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
   // A beat that "replaces" one takes its place below — the old aim moves into its notes. It never shows as done:
   // marking it resolved read as the quest finishing for no reason (Castle Black test 2, "The Tithe").
@@ -145,7 +149,7 @@ async function beat(cid: string, d: Dungeon, c: Cmd<'BEAT'>): Promise<string | n
     thread.revealed = true;
     await upsertQuests(cid, quests);
     io.to(campaignRoom(cid)).emit('quest:update', { quests, act: (await readManifest(cid))?.act ?? 1 });
-    return `the party's quest log now reads "${c.name}" — ${c.description.replace(/\s+/g, ' ')}`;
+    return;
   }
   const base = toSlug(c.name) || 'beat';
   const id = quests.some(q => q.id === base) ? `${base}-${quests.length + 1}` : base;
@@ -157,7 +161,6 @@ async function beat(cid: string, d: Dungeon, c: Cmd<'BEAT'>): Promise<string | n
   thread.revealed = true;
   await upsertQuests(cid, quests);
   io.to(campaignRoom(cid)).emit('quest:update', { quests, act: (await readManifest(cid))?.act ?? 1, newQuests: [{ id, name: c.name }] });
-  return `the party's quest log gained "${c.name}" — ${c.description.replace(/\s+/g, ' ')}`;
 }
 
 async function resolveThread(cid: string, d: Dungeon, c: Cmd<'THREAD_RESOLVE'>): Promise<void> {
@@ -226,6 +229,8 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
         if (c.stance === 'hostile') dungeonEvents.emit('creatures_spawned', { cid, dungeon: d, spawned: [e, ...household(d, e)] });
       }
       await recordFact(cid, d, { kind: 'creature_stance', entityId: e.id, stance: c.stance });
+      // Only what the party can see is the narrator's (Castle Black test 4 told the Solar's unseen attendant).
+      if (!seenByAnyone(cid, d, e.x, e.y)) return null;
       return `${e.name} is now ${c.stance === 'party' ? 'on the party\'s side' : c.stance}`;
     }
     case 'PARTY_LEAVE': {
@@ -243,10 +248,11 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
     case 'LEAVE': {
       const e = entityOf(d, c.entityId, 'creature');
       if (!e) return null;
+      const seen = seenByAnyone(cid, d, e.x, e.y);
       d.entities = d.entities.filter(x => x !== e);
       if (d.positions) delete d.positions[e.id];
       await recordFact(cid, d, { kind: 'npc_left', entityId: e.id });
-      return `${e.name} has left the ${d.name}`;
+      return seen ? `${e.name} has left the ${d.name}` : null;
     }
     case 'REVEAL': {
       const e = entityOf(d, c.entityId);
@@ -257,13 +263,13 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
     }
     case 'LOOT': {
       const existing = c.lootId ? entityOf(d, c.lootId, 'loot') : undefined;
-      if (existing) { existing.contents = [...existing.contents ?? [], ...c.contents]; return `${existing.name} now holds ${c.contents.join('; ')}`; }
+      if (existing) { existing.contents = [...existing.contents ?? [], ...c.contents]; return seenByAnyone(cid, d, existing.x, existing.y) ? `${existing.name} now holds ${c.contents.join('; ')}` : null; }
       const room = c.roomId ? roomOf(d, c.roomId) : undefined;
       const cell = room && findFreeCell(room, centre(room).x, centre(room).y, occupiedCells(d), d.cells);
       if (!room || !cell) return null;
       const name = c.name?.trim() || c.contents[0] || 'something left behind';
       d.entities.push({ id: randomUUID(), type: 'loot', x: cell.x, y: cell.y, name, discovered: true, contents: c.contents });
-      return `${name} is now in the ${room.name}, holding ${c.contents.join('; ')}`;
+      return partyIn(cid, d, room) ? `${name} is now in the ${room.name}, holding ${c.contents.join('; ')}` : null;
     }
     case 'TRAP': {
       const room = roomOf(d, c.roomId);
@@ -289,23 +295,27 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
       const cell = room && at && findFreeCell(room, at.x, at.y, occupiedCells(d), d.cells);
       if (!room || !cell) return null;
       d.entities.push({ id: randomUUID(), type: 'object', x: cell.x, y: cell.y, name: c.what, discovered: true, cover: 'total' });
-      return `${c.what} now blocks the way in the ${room.name}`;
+      return partyIn(cid, d, room) ? `${c.what} now blocks the way in the ${room.name}` : null;
     }
     case 'CLEAR': {
       const e = entityOf(d, c.entityId, 'object');
       if (!e) return null;
       d.entities = d.entities.filter(x => x !== e);
-      return `${e.name} no longer blocks the way`;
+      return seenByAnyone(cid, d, e.x, e.y) ? `${e.name} no longer blocks the way` : null;
     }
     case 'DETAIL': {
       const room = roomOf(d, c.roomId);
       if (!room) return null;
-      // Told now only where the party stands; anywhere else it waits for the walk-in. Castle Black test 3: a DETAIL
-      // in the Great Hall, told to a party in the pantry, came out as the kitchen's room text again.
-      const here = occupantsOf(cid, d.id).some(name => { const at = d.positions?.[name]; return !!at && roomAt(d, at.gx, at.gy)?.id === room.id; });
+      // Told now only where the party stands, and only on a player's turn; anywhere else it waits for the walk-in.
+      // Castle Black test 3: a DETAIL in the Great Hall, told to a party in the pantry, came out as the kitchen's room
+      // text again. Test 4: the dungeon's own DETAILs where the party stood, minutes after, re-told what the player had
+      // just done ("the coffin lid grates back…" twice) — on its own the dungeon changes the room silently.
+      // Seen into counts: test 4's oubliette, watched through its bars from the crypt, piled up five DETAILs for the
+      // walk-in.
+      const here = partyIn(cid, d, room) || seenByAnyone(cid, d, centre(room).x, centre(room).y);
       addRoomDetail(room, c.text, here);
       await recordFact(cid, d, { kind: 'room_changed', roomId: room.id, detail: c.text });
-      return here ? `in the ${room.name}: ${c.text}` : null;
+      return here && reacting.getStore() !== 'world' ? `in the ${room.name}: ${c.text}` : null;
     }
     case 'MILESTONE_LOST': {
       const m = threadOf(d, c.threadId)?.milestones.find(x => x.id === c.milestoneId);
@@ -329,7 +339,9 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
       await recordFact(cid, d, { kind: 'milestone', threadId: thread.id, milestoneId: c.milestoneId, evidence: c.evidence });
       return null;
     }
-    case 'BEAT': return beat(cid, d, c);
+    // The quest log shows it (with a toast); told, its notes came out as narration — stale, and things unseen
+    // (Castle Black test 4: "the key is in Boobarian's hand" after the gate was open).
+    case 'BEAT': await beat(cid, d, c); return null;
     case 'THREAD_RESOLVE': await resolveThread(cid, d, c); return null;
     case 'RECORD': {
       // The story's memory of something no game event shows — read by the adaptation pass and the epilogue.
@@ -381,7 +393,7 @@ export async function runDirectorCommands(cid: string, dungeon: Dungeon, command
  * group out the story is over: every thread still open resolves as "Party abandoned mission" — the epilogue reads
  * what was and wasn't done from the milestones — and the last THREAD_RESOLVE ends the dungeon (threads_resolved).
  */
-export async function leaveDungeon(cid: string, dungeon: Dungeon, leavers: string[], last: boolean): Promise<void> {
+export async function leaveDungeon(cid: string, dungeon: Dungeon, leavers: string[], last: boolean, judge?: () => Promise<unknown>): Promise<void> {
   const allies = new Set((await loadPartyAllies(cid)).map(a => a.id));
   const left = new Set((dungeon.facts ?? []).flatMap(f => f.kind === 'npc_left' ? [f.entityId] : []));
   for (const f of [...dungeon.facts ?? []]) {
@@ -391,6 +403,14 @@ export async function leaveDungeon(cid: string, dungeon: Dungeon, leavers: strin
   }
   if (leavers[0]) await recordFact(cid, dungeon, { kind: 'party_exit', by: leavers[0] });
   if (!last) return;
+  // The Director's last look first: a strand won on the way out (the mace carried into daylight) is judged, not abandoned.
+  await judge?.();
+  // A strand with every milestone reached or overtaken, one of them reached, is won: Castle Black 2026-10-19's miller's
+  // daughter, walked out of the gate as her last milestone, came up "abandoned" on the congratulations screen.
   const open = (dungeon.threads ?? []).filter(t => t.status === 'open');
-  await runDirectorCommands(cid, dungeon, open.map(t => ({ cmd: 'THREAD_RESOLVE', threadId: t.id, outcome: 'Party abandoned mission', evidence: 'the party left the dungeon' })));
+  await runDirectorCommands(cid, dungeon, open.map(t => {
+    const hit = t.milestones.filter(m => m.hitAt !== undefined);
+    const won = hit.length > 0 && t.milestones.every(m => m.hitAt !== undefined || m.lost);
+    return { cmd: 'THREAD_RESOLVE', threadId: t.id, outcome: won ? hit.at(-1)!.description : 'Party abandoned mission', evidence: won ? 'every milestone reached' : 'the party left the dungeon' };
+  }));
 }

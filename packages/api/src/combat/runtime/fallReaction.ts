@@ -8,7 +8,7 @@ import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import { registerSpellHooks } from '../stateEngine/registerSpellHooks.ts';
 import { restrictionsOf } from '../conditions/restrictions.ts';
 import { tokenKey } from '../ai/planEvaluator.ts';
-import { trySpendSpellCast } from './resources.ts';
+import { spellCastBlocker, trySpendSpellCast } from './resources.ts';
 import { conditionsHolder } from './statusEffects.ts';
 import { getWorldTimeSecs } from './environment.ts';
 import { emitResources } from './shared.ts';
@@ -35,6 +35,7 @@ export async function offerFallReactions(cid: string, faller: Participant, fellF
     // Every falling spell this reactor could cast goes in one sidebar.
     const spells = (char.spells ?? []).map(n => findSpell(n)).filter((spell): spell is Spell => {
       if (spell?.combat?.reactionTrigger?.on !== 'falling' || engine.hooksFrom(faller.id, spell.name).some(h => h.kind)) return false; // already carrying it (a spent spell's expiry timer has no kind)
+      if (spellCastBlocker(char, spell.level, spell.name)) return false; // offered only when it can be cast: a slot, its components
       const range = spellRangeFeet(spell, char.level);
       return !(range > 0 && range !== Infinity && fallerPos && reactorPos
         && Math.max(Math.abs(fallerPos.gx - reactorPos.gx), Math.abs(fallerPos.gy - reactorPos.gy)) * 5 > range);

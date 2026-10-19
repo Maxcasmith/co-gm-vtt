@@ -25,6 +25,7 @@ export default function ClassTab() {
           const pruned = pruneSkills({ ...c, characterClass: id });
           c.set('characterClass', id);
           c.set('skillProficiencies', pruned.skillProficiencies);
+          c.set('toolProficiencies', pruned.toolProficiencies);
           c.set('expertiseSkills', pruned.expertiseSkills);
           // Drops the old class's spells (and its invocations' spells when leaving Warlock).
           const invocations = id === 'Warlock' ? c.invocations : [];

@@ -6,7 +6,7 @@
 // settles the roll and changes the map itself, and the narrator tells what it posted — Castle Black test 3's
 // narrator opened the chapel doors on a failed roll while the map kept them locked.
 import type { ChatPayload, Character, Dungeon, DungeonEntity, ObstacleEffect } from 'shared';
-import { getSenses, stripDmTags } from 'shared';
+import { getSenses, illuminationAt, stripDmTags } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { listCharacters, saveDungeon } from '../storage.ts';
 import { broadcastDungeon } from './index.ts';
@@ -25,9 +25,14 @@ export const OBSTACLE_VALUES = { dark: 5, dim: 2, improvised: -2, proper: -5, we
 /** Everything done to an obstacle together lowers it by at most this much. */
 export const WEAKENED_CAP = -5;
 
-/** The DC this obstacle starts from, if it's one: a locked door's lock, a doorless seal trap's escape. */
+/** A door sealed with no key (the Director locking a keyless door, toolkit.ts) — barred from the other side. Hard,
+ * never impossible: Castle Black test 4's Solar, its only way in, took Athletics 19 and 18 and nothing could open it. */
+export const SEALED_DC = 20;
+
+/** The DC this obstacle starts from, if it's one: a locked door's lock, a sealed door's bar, a doorless seal trap's escape. */
 export function obstacleBase(e: DungeonEntity): number | undefined {
   if (e.type === 'door' && e.doorState === 'locked') return e.lockpickDC ?? 15;
+  if (e.type === 'door' && e.doorState === 'sealed') return SEALED_DC;
   if (e.type === 'trap' && e.trap?.kind === 'seal' && e.trap.sprung && !e.trap.locksDoorId) return e.trap.escapeDC ?? 15;
   return undefined;
 }
@@ -45,11 +50,11 @@ export function obstacleDc(e: DungeonEntity, light: Light, tool: Tool): { dc: nu
   return { dc: terms.reduce((n, t) => n + t.value, 0), terms };
 }
 
-/** How well the roller sees the obstacle: lit by a light that reaches it, or by the place's own light; in darkness,
- * darkvision that reaches it sees it as dim (2024 PHB). Same thresholds as the canvas and darkness in combat. */
-export function lightFor(dungeon: Dungeon, e: DungeonEntity, roller: Pick<Character, 'name' | 'species'>): Light {
+/** How well the roller sees a spot (an obstacle, or where they stand): lit by a light that reaches it, or by the place's
+ * own light; in darkness, darkvision that reaches it sees it as dim (2024 PHB). Same thresholds as the canvas and darkness in combat. */
+export function lightFor(dungeon: Dungeon, e: { x: number; y: number; width?: number; height?: number }, roller: Pick<Character, 'name' | 'species'>): Light {
   if (litAt(dungeon, dungeon.positions ?? {}, e.x, e.y)) return 'bright';
-  const illumination = dungeon.illumination ?? 1;
+  const illumination = illuminationAt(dungeon, e.x, e.y);
   if (illumination > DARKVISION_THRESHOLD) return illumination >= 0.7 ? 'bright' : 'dim';
   const at = dungeon.positions?.[roller.name];
   const dist = at ? feetToEntity(at, e) : Infinity;
@@ -66,6 +71,8 @@ export const obstacleName = (e: DungeonEntity) => e.type === 'door' ? (e.name ==
 
 /** A skill that could force it: brute force or deft hands, or the escape a seal trap names (Arcana for a ward). */
 export function forcesWith(e: DungeonEntity, skill: string): boolean {
+  // A bar on the far side has no lock to work: only brute force.
+  if (e.type === 'door' && e.doorState === 'sealed') return /^athletics$/i.test(skill);
   return /^(athletics|sleight of hand)$/i.test(skill) || (!!e.trap?.escapeSkill && e.trap.escapeSkill.toLowerCase() === skill.toLowerCase());
 }
 

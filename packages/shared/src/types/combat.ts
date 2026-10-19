@@ -203,6 +203,8 @@ export interface EnemyStatBlock {
   species?: string;
   /** Senses that see past Invisible (Blindsight, Truesight) and how far; absent = none. A Darkvision entry does nothing here. */
   senses?: Sense[];
+  /** Light it sheds, in feet from its centre (a fire elemental, a will-o'-wisp). Absent or 0 = none. Follows its token — see shared lights.ts emitters(). */
+  emission?: number;
   size?: CreatureSize;
   /** "<type>/<size>/<slug>" of the creature-catalogue template this block was built from (see
    * api/dungeon/creatureCatalogue.ts) — the instance keeps its own display name and tweaked numbers,

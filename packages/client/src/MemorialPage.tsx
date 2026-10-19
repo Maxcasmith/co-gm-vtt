@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { SCORE_FIELDS, characterClasses, type Character } from 'shared';
+import type { Character } from 'shared';
 import { Button } from './components/Button/Button.tsx';
+import CharacterStone from './CharacterStone.tsx';
 import './app.css';
 
 interface Props { campaignId: string }
@@ -38,32 +39,10 @@ export default function MemorialPage({ campaignId }: Props) {
 
       <ul className="memorial-wall">
         {fallen?.map(c => (
-          <li key={c.id} className="memorial-stone">
-            <div className="memorial-niche">
-              {c.portraitPath
-                ? <img src={`${API}/api/campaigns/${c.campaignId}/party/${c.id}/portrait`} alt="" />
-                : <span className="memorial-initial" aria-hidden="true">{c.name[0]?.toUpperCase()}</span>}
-            </div>
-            <h2 className="memorial-name">{c.name}</h2>
-            <p className="memorial-lineage">{c.species}</p>
-            {characterClasses(c).map(cl => (
-              <p key={cl.class} className="memorial-lineage">Level {cl.level} {cl.class}</p>
-            ))}
-
-            <div className="memorial-epitaph">
-              <p>Fell at <strong>{c.death?.diedAt ?? 'an unknown place'}</strong></p>
-              <p>Slain by <strong>{c.death?.killedBy ?? 'an unknown hand'}</strong></p>
-            </div>
-
-            <dl className="memorial-tallies">
-              {SCORE_FIELDS.map(({ field, label }) => (
-                <div key={field}>
-                  <dt>{label}</dt>
-                  <dd>{c[field] ?? 0}</dd>
-                </div>
-              ))}
-            </dl>
-          </li>
+          <CharacterStone key={c.id} character={c}>
+            <p>Fell at <strong>{c.death?.diedAt ?? 'an unknown place'}</strong></p>
+            <p>Slain by <strong>{c.death?.killedBy ?? 'an unknown hand'}</strong></p>
+          </CharacterStone>
         ))}
       </ul>
     </div>

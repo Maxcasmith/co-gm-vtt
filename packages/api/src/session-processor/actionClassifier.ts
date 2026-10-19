@@ -1,16 +1,18 @@
 // Two-pass DM, pass one (session.ts, every turn outside a fight): a light classifier reads the speaking player's message and decides
-// whether it is a physical action the game carries out itself ("act", with one command) or anything else
+// whether it is a physical action the game carries out itself ("act", with its commands) or anything else
 // ("other" — the DM handles the line as it always has). Commands name things by id from the scene built here
 // from real game state, so the engine acts on them directly (actions.ts). Tested against one pass in
 // experiments/jev-intent/compare.ts, which imports the rules, schema and mapping from this file.
 import type { ChatPayload, Dungeon } from 'shared';
-import { isConsumable, trackOf, trackTown } from 'shared';
+import { closedDoorCells, hasLineOfSight, isConsumable, trackOf, trackTown } from 'shared';
 import type { ChatMessage, StoryProviderAdapter } from '../providers/index.ts';
 import { getPartyGroups, sceneFor, audienceTracks, groupTrack, type ChatAudience } from '../partyGroups.ts';
-import { listCharacters, readEntity, readEntityQuestIds, readManifest, readQuestsById, readWorldMap } from '../storage.ts';
+import { listCharacters, loadPartyAllies, readEntity, readEntityQuestIds, readManifest, readQuestsById, readWorldMap } from '../storage.ts';
 import { roomAt } from '../dungeon/index.ts';
 import { obstacleBase } from '../dungeon/obstacle.ts';
 import { feetToEntity } from '../dungeon/runtime.ts';
+import { onPartySide } from '../dungeon/narrateEvents.ts';
+import { PLAYER_SIGHT_RADIUS } from '../state.ts';
 import { ensureBoard, parseBoard } from '../missives.ts';
 import { settlementOf } from '../worldMap.ts';
 import { toSlug } from '../combat/dice.ts';
@@ -20,26 +22,37 @@ import { APPROACHES, type Approach } from '../combat/parley.ts';
 export type SceneThing =
   | { kind: 'container'; id: string; name: string; contents?: string[] }   // contents listed once known
   | { kind: 'object' | 'board' | 'exit' | 'place' | 'offer' | 'quest' | 'obstacle'; id: string; name: string }
+  /** Someone travelling with the party who isn't a player (a recruited NPC): the one `dismiss` may name. */
+  | { kind: 'ally'; id: string; name: string }
   | { kind: 'person'; id: string; name: string; party?: true };
 
 /** What the classifier is told about the moment: where the speaker is and what they can act on, by id. */
 export interface ClassifierScene {
   speaker: string;
   place: string;
-  /** The NPC the speaker's group is talking with (TrackScene.conversation). */
+  /** The NPC the speaker's group is talking with (TrackScene.conversation) — or, in a dungeon with no talk open, the one
+   * creature on the party's side in the speaker's sight (`nearby`): who else a "come with me" could be for. */
   talkingWith?: string;
+  nearby?: true;
   here: SceneThing[];
   /** The speaker's own items: id → name. */
   carries: Record<string, string>;
   /** Ids of the carried items the game itself uses up (consumables) — the only ones `use` may name. A key or
    * a torch is narrated by the DM instead (Castle Black: two-pass `use` deleted both). */
   usable: string[];
+  /** The speaker's own spells, by name — the only ones `cast` may name. */
+  spells?: string[];
 }
 
 export type ActionCommand = Record<string, string> & { cmd: string };
 
 const SKILLS = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation',
   'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
+
+/** Commands a turn: one per thing the player does, in order. Measured 2026-10-18 (experiments/multi-command): one a turn
+ * lost an action on every two-action line and sometimes kept the second ("grab the coins and head out" left the coins);
+ * five caught 55/60 with no padding on real turns (jev.ts). runActions stops at the first roll. */
+export const MAX_COMMANDS = 5;
 
 export const CLASSIFY_RULES = `You read one player message in a tabletop game and decide whether the game itself carries it out.
 
@@ -48,12 +61,15 @@ export const CLASSIFY_RULES = `You read one player message in a tabletop game an
   open    open a container or door
   take    pick up, pocket or stash what is in an open container
   grab    pick up a loose thing the scene or chat mentions that no listed container holds (a jar off a shelf, a bone, a candle) — anything small enough to carry, worthless or not
+  break   smash, shatter, burn or otherwise destroy a small thing here or one they carry (a pendant, a jar, a candle, an idol) — never a door, gate, wall or barred way (forcing those is an Athletics roll)
   give    hand one of their own items to someone here
   use     drink, eat or apply one of their own usable items (marked "usable" below) — using anything else (a key in a lock, a torch on something) is "other"
+  cast    cast one of their own spells (listed below) right now, on themselves or a party member here — reading a scroll they carry is "use", asking what a spell does is "ask"
   travel  go through a way out or to a named place
   accept  agree to do a job someone here just offered
-  help    assist another party member in what they are doing or about to do — the 2024 Help action: their next check has Advantage. Backing them up, standing over them as they threaten, playing along with their song, keeping watch beside them all count
-  recruit ask the one they are talking with to come along and join the party — by Persuasion (asking, offering), Intimidation (threatening) or Deception (lying). Only while talking with someone (said below)
+  help    assist another party member in what they are doing or about to do — the 2024 Help action: their next check has Advantage. Backing them up, standing over them as they threaten, playing along with their song, guarding them while they work all count — keeping watch on a place is a Perception roll, not help
+  recruit ask the one they are talking with (or the one said below to be here on the party's side) to come along and join the party. Only with such a person — see "While talking" below
+  dismiss tell someone travelling with the party (listed below) to stay behind — wait here, hide, stay put, go home, go no further: they part from the party where they are
   take    (also) pull a posted notice down — take it from the notices on offer
   read    read or look over a board or a written thing — answer "other" with this one command, so the game master reads it out
 "ask" — a question to the game master about what is here, what happened or what they find ("do I find anything?", "does it have anything on it?", "please check whether I've done it"): no commands. Questions never trigger a roll.
@@ -63,16 +79,15 @@ Skills (2024 PHB): Athletics (climb, jump, swim, lift, shove, force); Acrobatics
 
 Rules:
 - Only what the message itself does. Never add a step they didn't state.
+- Only what the speaker does. What they tell or ask someone else to do — go home, wait here, open the gate, run — is that one's to do, never a command for the speaker: no travel, open or take for it.
 - A message that speaks and also acts (thanks someone, then walks off) is "act" with the command for the act.
 - A question to the game master is "ask", even if it mentions an action or a skill — except a request to roll: "I want to make an X check", "make me roll X", "can I roll X on him?" is "act", roll X.
 - Setting off somewhere with a question tacked on ("heading to X — you know it?") is "act", travel: the going is the act, the question is talk.
 - When in doubt: "other". A wrong "act" is worse than handing the line to the game master.
-- Exactly one command for "act": the one physical thing the message does. Shouting, asking or talking alongside it is not a command.
+- One command for each physical thing the message does, in the order said — at most ${MAX_COMMANDS}. Never a step they didn't state. Shouting, asking or talking alongside them is not a command.
 - Only the player's own items, and only the ones the message names.
 
 Examples (other wording than you'll see):
-- "Come with us — it isn't safe for you here" (talking with a freed prisoner) → act, recruit by Persuasion
-- "You're coming with us, or we leave you for the rats" (talking with someone) → act, recruit by Intimidation
 - "I look over the bounty board" → other, read the board (the game master reads the notices out)
 - "what does the plaque say?" → ask
 - "anything else in here?" → ask
@@ -86,25 +101,55 @@ Examples (other wording than you'll see):
 - "I grab the coins out of the chest" (open chest) → act, take from the chest
 - "I'll take the bottle anyway" (a bottle the game master just described, in no listed container) → act, grab "bottle"
 - "I pick up the altar" → other (too big to carry)
+- "I bring my hammer down on the amulet" / "I crush the vial under my boot" → act, break "amulet" / "vial"
 - "Fine, I'll track the wolf down for you" (a job just offered) → act, accept that job
 - "I rip the wanted poster off the wall and yell for the sheriff" → act, accept that notice — the yelling is talk
 - "I'll do it for ten gold instead" → other (the NPC decides the price)
+- "I cast Mage Armor on myself" / "casting Bless on Cress" (their own spells) → act, cast it on self / on her
+- "Wait here for me, I'll be back" / "Stay by the gate" / "I leave her here" (to one travelling with the party) → act, dismiss them
 
 Answer with one JSON object and nothing else — no prose, no markdown:
-{"intent": "act" | "ask" | "other", "commands": [ at most one command ]}
+{"intent": "act" | "ask" | "other", "commands": [ one command per thing done, at most ${MAX_COMMANDS} ]}
 Commands, with ids in [brackets] from the scene below ("area" for a roll at nothing in particular):
 {"cmd": "roll", "skill": "Investigation", "target": "area"} — forcing, lifting, prying, levering or breaking a barred way or what blocks it is an Athletics roll at the barred way's id (Sleight of Hand for deft work); looking it over is Investigation
 {"cmd": "open", "target": "<id>"}
 {"cmd": "take", "from": "<container or notice id>"}
 {"cmd": "grab", "thing": "<what, in a few words, as the chat describes it>"}
+{"cmd": "break", "thing": "<what, in a few words, as the chat describes it>"}
 {"cmd": "read", "target": "<board or object id>"}
 {"cmd": "give", "item": "<their item id>", "to": "<person id>"}
 {"cmd": "use", "item": "<their item id>"}
+{"cmd": "cast", "spell": "<one of their spells>", "on": "self" | "<party member's person id>"}
 {"cmd": "travel", "to": "<way out or place id>"}
 {"cmd": "accept", "offer": "<offer id>"}
 {"cmd": "help", "to": "<party member's person id>"}
 {"cmd": "recruit", "approach": "Persuasion|Intimidation|Deception"} — only while talking with someone
+{"cmd": "dismiss", "ally": "<id of one travelling with the party>"}
 "ask" always has "commands": []; "other" has [] or the one read command.`;
+
+/** Added only while talking with someone (`talkingWith`), dungeon or open world alike: the recruit rules and examples
+ * ride on conversation turns only. Tuned on experiments/recruit-intent (SET=tune), judged on all. */
+export const TALK_RULES = `While talking with someone (said below):
+- Asking or ordering them to come along is "act", recruit — though it is talk, and though it comes inside a vow, a promise, an explanation or a line that also does something (takes their hand, grips them, raises a weapon, pays them). Any wording counts: come with me, follow me, stay close, you're with us, join us, walk ahead of us, get up and move.
+- Taking them hostage or prisoner — seizing them, binding them, a blade at their throat, marching them along — is recruit by Intimidation: they come with the party as its captive.
+- The approach is how they ask. Honest asking, promising, offering pay or a share: Persuasion. A threat or force, spoken or shown (a weapon aimed at them, a grip on them, "or else", a punishment if they refuse): Intimidation — a weapon or a threat with an order to move makes it Intimidation however short. Anything the player says or shows that is false — a lie, a pretended identity, a false claim, an aside that they're lying: Deception, however friendly the words.
+- Coin or a gift handed over as part of the ask is the recruit alone — no take, grab or give beside it.
+- Telling them to stay, wait, hide or go somewhere without the party is not recruit, and not the speaker's travel: dismiss when they travel with the party (listed below), otherwise other. Handing them something as you do is give, to them.
+Examples (other wording than you'll see):
+- "Come with us — it isn't safe for you here" → act, recruit by Persuasion
+- "You're coming with us, or we leave you for the rats" → act, recruit by Intimidation
+- I put my sword to his throat: "Walk." → act, recruit by Intimidation
+- I twist the scout's arm behind her back: "You're our prisoner now." → act, recruit by Intimidation
+- "The duke himself sent for you — ride with us" (the duke sent nobody) → act, recruit by Deception
+- I press five silver into her palm: "Guide us to the pass." → act, recruit by Persuasion
+- "I'll be back for you — hide in here until then" (not travelling with the party) → other; to one travelling with it → act, dismiss them
+- "Hold my lantern and wait by the stair" → act, give the lantern to them
+- "Go back to your family, we'll manage" (not travelling with the party) → other — they go, the speaker stays
+- "Head to the smithy and wait for us there" → other — never the speaker's travel
+- "You'll haul our packs. Up, or the chains go back on." → act, recruit by Intimidation`;
+
+/** The classifier's whole system prompt for a scene. */
+export const classifierPrompt = (scene: ClassifierScene) => [CLASSIFY_RULES, scene.talkingWith ? TALK_RULES : '', sceneText(scene)].filter(Boolean).join('\n\n');
 
 const listing = (t: SceneThing) => `${t.name} [${t.id}]${t.kind === 'container' && t.contents ? `, holding ${t.contents.join('; ') || 'nothing'}` : ''}`;
 
@@ -113,18 +158,23 @@ export function sceneText(scene: ClassifierScene): string {
   const has = (kind: SceneThing['kind']) => scene.here.some(t => t.kind === kind);
   return [
     `Place: ${scene.place}`,
-    scene.talkingWith ? `${scene.speaker} is talking with ${scene.talkingWith}.` : '',
+    scene.talkingWith ? scene.nearby ? `${scene.talkingWith} is here, on the party's side.` : `${scene.speaker} is talking with ${scene.talkingWith}.` : '',
     `Found here:\n${list('container', 'object', 'board')}`,
     has('offer') ? `Jobs and notices on offer:\n${list('offer')}` : '',
     `Ways out and nearby places:\n${list('exit', 'place')}`,
     has('obstacle') ? `Barred ways here (locked or blocked):\n${list('obstacle')}` : '',
     `People here:\n${list('person')}`,
+    has('ally') ? `Travelling with the party:\n${list('ally')}` : '',
     has('quest') ? `The party's quests:\n${list('quest')}` : '',
+    scene.spells?.length ? `${scene.speaker}'s spells: ${scene.spells.join(', ')}` : '',
     `${scene.speaker} carries: ${Object.entries(scene.carries).map(([id, n]) => `${n} [${id}]${scene.usable.includes(id) ? ' (usable)' : ''}`).join(', ') || 'nothing'}`,
   ].filter(Boolean).join('\n\n');
 }
 
-/** The forced answer: intent first, then one command whose ids exist in the scene. Every intention the model
+/** In a conversation — not just someone on the party's side in sight (`nearby`). */
+const talking = (scene: ClassifierScene) => !!scene.talkingWith && !scene.nearby;
+
+/** The forced answer: intent first, then up to MAX_COMMANDS commands whose ids exist in the scene. Every intention the model
  * might reach gets a legal slot — with a board reading or a notice taken off a board blocked, the decoder fell
  * through to whatever was left ("give the longsword to the stablehand"); `fromClassifier` maps them back. The
  * skill command is "roll": a player's "I check the board" pulled the model onto a command named check. */
@@ -138,20 +188,26 @@ export function classifierSchema(scene: ClassifierScene) {
     type: 'object',
     properties: {
       intent: { enum: ['act', 'ask', 'other'] },
-      commands: { type: 'array', maxItems: 1, items: { oneOf: [
+      // anyOf, not oneOf: OpenAI's strict mode refuses oneOf (every gpt-6-luna classifier call, 2026-10-19).
+      commands: { type: 'array', maxItems: MAX_COMMANDS, items: { anyOf: [
         // A roll is aimed at the area, a thing, a way out or a person — never a board, notice or quest.
         ...variant('roll', { skill: SKILLS, target: ['area', ...ids('container', 'object', 'exit', 'person', 'obstacle')] }),
         ...variant('open', { target: ids('container', 'exit') }),
         ...variant('take', { from: ids('container', 'offer') }),
         { type: 'object', properties: { cmd: { const: 'grab' }, thing: { type: 'string' } }, required: ['cmd', 'thing'], additionalProperties: false },
+        { type: 'object', properties: { cmd: { const: 'break' }, thing: { type: 'string' } }, required: ['cmd', 'thing'], additionalProperties: false },
         ...variant('read', { target: ids('board', 'object') }),
         ...variant('give', { item: items, to: ids('person') }),
         ...variant('use', { item: scene.usable }),
-        ...variant('travel', { to: ids('exit', 'place') }),
+        ...variant('cast', { spell: scene.spells ?? [], on: ['self', ...scene.here.filter(t => t.kind === 'person' && t.party).map(t => t.id)] }),
+        // Travel is exploring's (Max, 2026-10-18): mid-talk "run to the Rusty Flagon and tell them we're coming" to Tam
+        // moved the party 5/5 whatever the rules said. Leaving a talk goes to the DM, who has TRAVEL.
+        ...(talking(scene) ? [] : variant('travel', { to: ids('exit', 'place') })),
         ...variant('accept', { offer: ids('offer') }),
         // No skill: 20b named the right one about half the time — the helped one's own roll says which (help.ts).
         ...variant('help', { to: scene.here.filter(t => t.kind === 'person' && t.party).map(t => t.id) }),
         ...(scene.talkingWith ? variant('recruit', { approach: [...APPROACHES] }) : []),
+        ...variant('dismiss', { ally: ids('ally') }),
       ] } },
     },
     required: ['intent', 'commands'], additionalProperties: false,
@@ -167,14 +223,21 @@ export interface ActionVerdict { act: boolean; commands: ActionCommand[]; note?:
  * the schema) make it "other". */
 export function fromClassifier(scene: ClassifierScene, answer: { intent?: string; commands?: ActionCommand[] }): ActionVerdict {
   const offers = new Set(scene.here.filter(t => t.kind === 'offer').map(t => t.id));
-  const known = new Set([...scene.here.map(t => t.id), ...Object.keys(scene.carries), 'area']);
-  const commands = (answer.commands ?? []).map((c): ActionCommand =>
+  const known = new Set([...scene.here.map(t => t.id), ...Object.keys(scene.carries), 'area', 'self']);
+  // Providers that don't enforce the schema (DeepSeek's plain JSON mode) aren't held to its maxItems.
+  const commands = (answer.commands ?? []).slice(0, MAX_COMMANDS).map((c): ActionCommand =>
     c.cmd === 'roll' ? { ...c, cmd: 'check' }
     : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c);
-  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'thing' ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
+  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'thing' ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
     && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')) && (c.cmd !== 'use' || scene.usable.includes(c.item ?? ''))
     && (c.cmd !== 'recruit' || (!!scene.talkingWith && APPROACHES.includes(c.approach as Approach)))
-    && (c.cmd !== 'help' || scene.here.some(t => t.id === c.to && t.kind === 'person' && t.party)));
+    && (c.cmd !== 'travel' || !talking(scene))
+    && (c.cmd !== 'help' || scene.here.some(t => t.id === c.to && t.kind === 'person' && t.party))
+    && (c.cmd !== 'dismiss' || scene.here.some(t => t.id === c.ally && t.kind === 'ally'))
+    && (c.cmd !== 'cast' || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party)));
+  // Mid-talk a question is the NPC's to answer, not "nothing new found": gpt-oss-20b kept calling "do you know where the
+  // key is?" to Nell an "ask" whatever the talk rules said (experiments/recruit-intent).
+  if (answer.intent === 'ask' && talking(scene)) return { act: false, commands: [] };
   if (answer.intent === 'ask') return { act: false, commands: [], question: true, note: `${scene.speaker} is asking, not acting: answer the question from what is plainly there and what has happened — no roll, and nothing new found.` };
   const board = commands.find(c => c.cmd === 'read' && scene.here.some(t => t.id === c.target && t.kind === 'board'));
   if (board && valid) return { act: false, commands: [], note: `${scene.speaker} is reading the missive board: read its notices out as the Missive board rules say — each notice in its three-line layout with its own MISSIVE tag.` };
@@ -187,7 +250,7 @@ export async function classifyAction(provider: StoryProviderAdapter, scene: Clas
   const messages: ChatMessage[] = [{ role: 'user', content: `Recent chat:\n${recent}\n\nThe message to decide — ${scene.speaker}: "${said}"` }];
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const raw = await provider.chat(`${CLASSIFY_RULES}\n\n${sceneText(scene)}`, messages, { name: 'action', schema: classifierSchema(scene) });
+      const raw = await provider.chat(classifierPrompt(scene), messages, { name: 'action', schema: classifierSchema(scene) });
       // Providers that can't force the schema may still wrap the object in a fence or a sentence.
       const json = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
       return fromClassifier(scene, JSON.parse(json) as { intent?: string; commands?: ActionCommand[] });
@@ -202,6 +265,11 @@ export async function classifyAction(provider: StoryProviderAdapter, scene: Clas
 export const recentChat = (before: ChatPayload[]) =>
   before.slice(-6).map(m => `${m.senderName}: ${m.text.replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');
 
+/** The recruited NPCs whose owner is one of `owners` (the speaker and the party members with them) — summons aren't sent away. */
+async function alliesWith(cid: string, owners: (string | undefined)[]): Promise<SceneThing[]> {
+  return (await loadPartyAllies(cid)).filter(a => !a.summonedBy && owners.includes(a.ownerId)).map(a => ({ kind: 'ally', id: a.id, name: a.name }));
+}
+
 const titleCase = (slug: string) => slug.split('-').map(w => (w[0] ?? '').toUpperCase() + w.slice(1)).join(' ');
 
 /** The scene from real game state, by id: in a dungeon, the speaker's room — its discovered loot (with what's
@@ -212,6 +280,7 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
   const me = chars.find(c => c.name.trim().toLowerCase() === speaker.trim().toLowerCase());
   const carries = Object.fromEntries((me?.inventory ?? []).map(i => [i.id, i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name]));
   const usable = (me?.inventory ?? []).filter(isConsumable).map(i => i.id);
+  const spells = me?.spells ?? [];
   const here: SceneThing[] = [];
 
   if (dungeon) {
@@ -228,13 +297,23 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
       if (!e.discovered || obstacleBase(e) === undefined || !pos || !(inRoom(e.x, e.y) || feetToEntity(pos, e) <= 10)) continue;
       // What dropped over it is what the players call it ("the portcullis", "the gate").
       const blocker = dungeon.entities.find(t => t.trap?.locksDoorId === e.id && t.trap.sprung)?.name;
-      here.push({ kind: 'obstacle', id: e.id, name: `${e.name} (${e.type === 'door' ? 'locked' : 'blocking the way'}${blocker ? ` — ${blocker} has dropped over it` : ''})` });
+      here.push({ kind: 'obstacle', id: e.id, name: `${e.name} (${e.type !== 'door' ? 'blocking the way' : e.doorState === 'sealed' ? 'barred from the far side' : 'locked'}${blocker ? ` — ${blocker} has dropped over it` : ''})` });
     }
     for (const c of chars) if (c.name !== me?.name && dungeon.positions?.[c.name]) here.push({ kind: 'person', id: c.id, name: c.name, party: true });
     // A conversation inside a dungeon is the group's scene state, as in the open world — it's what makes `recruit` possible.
     const manifest = await readManifest(cid);
     const talkingWith = manifest ? (await sceneFor(cid, manifest, await audienceTracks(cid, audience))).conversation?.npc : undefined;
-    return { speaker, place: room ? `${room.name} (${dungeon.name})` : dungeon.name, ...(talkingWith ? { talkingWith } : {}), here, carries, usable };
+    // No talk open, but the one on the party's side is right there, nothing shut between: Castle Black test 4 talked to Nell through her bars
+    // for five turns with no conversation ever opened, so "will you come with me?" was never a recruit and she never joined.
+    // Any shut door between counts, bars included: asked through her cell's bars, she can't come yet.
+    const blocked = closedDoorCells(dungeon, { forMovement: true, doorsOnly: true });
+    const near = !talkingWith && pos ? dungeon.entities.filter(e => e.type === 'creature' && e.discovered && onPartySide(e)
+      && Math.max(Math.abs(e.x - pos.gx), Math.abs(e.y - pos.gy)) <= PLAYER_SIGHT_RADIUS && hasLineOfSight(dungeon.cells, pos.gx, pos.gy, e.x, e.y, blocked)) : [];
+    const ask = talkingWith ? { talkingWith } : near.length === 1 ? { talkingWith: near[0]!.name, nearby: true as const } : {};
+    // The one talked with is someone here to hand things to: "take this torch and wait" to Nell had no one to give to, so it came back a grab.
+    if (ask.talkingWith) here.push({ kind: 'person', id: toSlug(ask.talkingWith), name: ask.talkingWith });
+    here.push(...await alliesWith(cid, [me?.id, ...here.filter(t => t.kind === 'person' && t.party).map(t => t.id)]));
+    return { speaker, place: room ? `${room.name} (${dungeon.name})` : dungeon.name, ...ask, here, carries, usable, spells };
   }
 
   const [manifest, map, groups] = await Promise.all([readManifest(cid), readWorldMap(cid), getPartyGroups(cid)]);
@@ -267,5 +346,6 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
       if (q.status === 'undiscovered') here.push({ kind: 'offer', id: q.id, name: `${q.name}: ${q.description}` });
     }
   }
-  return { speaker, place: placeName, ...(scene?.conversation ? { talkingWith: scene.conversation.npc } : {}), here, carries, usable };
+  here.push(...await alliesWith(cid, [me?.id, ...here.filter(t => t.kind === 'person' && t.party).map(t => t.id)]));
+  return { speaker, place: placeName, ...(scene?.conversation ? { talkingWith: scene.conversation.npc } : {}), here, carries, usable, spells };
 }

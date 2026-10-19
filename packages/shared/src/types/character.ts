@@ -44,6 +44,9 @@ export interface CharacterClassLevel {
   subclass?: string | undefined;
 }
 
+export const CHARACTER_GENDERS = ['Male', 'Female', 'Other'] as const;
+export type CharacterGender = typeof CHARACTER_GENDERS[number];
+
 export interface Character {
   id: string;
   campaignId: string;
@@ -58,8 +61,13 @@ export interface Character {
   /** Full multiclass breakdown. Undefined for a single-class character — see characterClasses, which falls back to `[{ class, level }]` so untouched consumers reading `class`/`level` (primary class / total level) keep working unchanged. */
   classes?: CharacterClassLevel[];
   backstory?: string;
+  gender?: CharacterGender;
+  /** Player-written description of looks and clothing — optional. */
+  appearance?: string;
   stats: CharacterStats;
   skillProficiencies: string[];
+  /** Tool proficiencies from creation (background, class, origin feats) — Thieves' Tools, a Lute, ... */
+  toolProficiencies?: string[];
   expertiseSkills?: string[];
   /** Legacy plain-text login password — only on characters saved before hashing; moved to passwordHash at their next login. Never sent to a client. */
   password?: string | undefined;

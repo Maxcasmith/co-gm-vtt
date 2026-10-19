@@ -16,6 +16,5 @@ export const DOOR_AWARENESS_RADIUS = 5;
 export const FOG_OF_WAR_COLOR = '#020201';
 export const DUNGEON_BG = FOG_OF_WAR_COLOR;
 export const DARKVISION_THRESHOLD = 0.5; // illumination at/below this counts as "dark" — darkvision only activates here, not in merely dim light
-export const LIGHT_PENUMBRA_FT = 20; // cosmetic-only glow past a light source's hard mechanical cutoff (fog-of-war/senses ignore this) — see useVision's glowCells
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 2.0;

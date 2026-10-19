@@ -1,33 +1,37 @@
 import { useState, useEffect } from 'react';
-import { CLASS_FEATURES, CLASS_SKILLS } from "shared";
+import { CLASS_FEATURES, CLASS_SKILLS, fixedTools } from "shared";
 import { Button } from '../components/Button/Button.tsx';
 import { useCharacter } from './CharacterContext.tsx';
-import { SKILLS, BACKGROUND_FEAT, BACKGROUND_SKILLS } from './srd.ts';
+import { SKILLS, TOOLS, BACKGROUND_FEAT, BACKGROUND_SKILLS, BACKGROUND_TOOL_CHOICE, CLASS_TOOL_CHOICE, FEAT_PICKS } from './srd.ts';
 
 export interface SkillSource {
   key: string;
   label: string;
-  skills: string[]; // empty = any skill allowed
+  // Omitted = none of that kind from this source, empty = any.
+  skills?: string[];
+  tools?: string[];
   count: number;
 }
 
 type SourceInputs = Pick<ReturnType<typeof useCharacter>, 'characterClass' | 'background' | 'species' | 'speciesOriginFeat'>;
 
-/** Every pick-your-own skill grant the current choices give — shared with FinishedTab's missing check and SpeciesTab's pruning. */
+/** Every pick-your-own skill/tool grant the current choices give — shared with FinishedTab's missing check and SpeciesTab's pruning. */
 export function skillSources(c: SourceInputs): SkillSource[] {
   const sources: SkillSource[] = [];
   if (c.characterClass && CLASS_SKILLS[c.characterClass]) {
     const cs = CLASS_SKILLS[c.characterClass]!;
     sources.push({ key: 'class', label: c.characterClass, skills: cs.skills, count: cs.count });
   }
-  if (c.background && BACKGROUND_FEAT[c.background] === 'Skilled') {
-    sources.push({ key: 'bg-skilled', label: 'Skilled', skills: [], count: 3 });
-  }
+  const classTools = CLASS_TOOL_CHOICE[c.characterClass];
+  if (classTools) sources.push({ key: 'class-tools', label: `${c.characterClass} Tools`, tools: classTools.tools, count: classTools.count });
+  const bgTools = BACKGROUND_TOOL_CHOICE[c.background];
+  if (bgTools) sources.push({ key: 'bg-tools', label: c.background, tools: bgTools, count: 1 });
+  const bgFeat = BACKGROUND_FEAT[c.background];
+  if (bgFeat && FEAT_PICKS[bgFeat]) sources.push({ key: 'bg-feat', label: bgFeat, ...FEAT_PICKS[bgFeat] });
   if (c.species === 'Human') {
     sources.push({ key: 'skillful', label: 'Skillful', skills: [], count: 1 });
-    if (c.speciesOriginFeat === 'Skilled') {
-      sources.push({ key: 'origin-skilled', label: 'Skilled (Origin)', skills: [], count: 3 });
-    }
+    const originPicks = FEAT_PICKS[c.speciesOriginFeat];
+    if (originPicks) sources.push({ key: 'origin-feat', label: `${c.speciesOriginFeat} (Origin)`, ...originPicks });
   }
   if (c.species === 'Elf') {
     sources.push({ key: 'keen-senses', label: 'Keen Senses', skills: ['Insight', 'Perception', 'Survival'], count: 1 });
@@ -36,17 +40,19 @@ export function skillSources(c: SourceInputs): SkillSource[] {
 }
 
 /**
- * Re-validates skill picks after a species/origin feat/background change: drops picks whose source
- * no longer exists or that the new background now grants outright, then any Expertise left riding
- * on a skill the character is no longer proficient in (or all of it, if the class has no Expertise).
+ * Re-validates skill/tool picks after a class/species/origin feat/background change: drops picks whose
+ * source no longer exists or that are now granted outright, then any Expertise left riding on a
+ * skill the character is no longer proficient in (or all of it, if the class has no Expertise).
  */
-export function pruneSkills(c: SourceInputs & Pick<ReturnType<typeof useCharacter>, 'skillProficiencies' | 'expertiseSkills'>) {
+export function pruneSkills(c: SourceInputs & Pick<ReturnType<typeof useCharacter>, 'skillProficiencies' | 'toolProficiencies' | 'expertiseSkills'>) {
   const labels = new Set(skillSources(c).map(s => s.label));
   const bgSkills = BACKGROUND_SKILLS[c.background] ?? [];
+  const fixed = fixedTools(c.characterClass, c.background);
   const skillProficiencies = Object.fromEntries(Object.entries(c.skillProficiencies).filter(([name, label]) => labels.has(label) && !bgSkills.includes(name)));
+  const toolProficiencies = Object.fromEntries(Object.entries(c.toolProficiencies).filter(([name, label]) => labels.has(label) && !fixed[name]));
   const proficient = new Set([...Object.keys(skillProficiencies), ...bgSkills]);
   const hasExpertise = (CLASS_FEATURES[c.characterClass] ?? []).some(f => f.name === 'Expertise');
-  return { skillProficiencies, expertiseSkills: hasExpertise ? c.expertiseSkills.filter(s => proficient.has(s)) : [] };
+  return { skillProficiencies, toolProficiencies, expertiseSkills: hasExpertise ? c.expertiseSkills.filter(s => proficient.has(s)) : [] };
 }
 
 function usedBySource(profs: Record<string, string>, label: string): number {
@@ -69,8 +75,6 @@ export default function SkillPicker() {
   const allKeys = [...sources.map(s => s.key), ...(hasExpertise ? ['expertise'] : [])];
   const validKey = allKeys.includes(activeKey) ? activeKey : (allKeys[0] ?? '');
   useEffect(() => { setActiveKey(validKey); }, [validKey]);
-
-  if (sources.length === 0 && !hasExpertise) return null;
 
   const bgSkills = new Set(c.background ? (BACKGROUND_SKILLS[c.background] ?? []) : []);
 
@@ -102,7 +106,7 @@ export default function SkillPicker() {
         </div>
         <div className="skill-tabs">
           {sources.map(src => {
-            const used = usedBySource(c.skillProficiencies, src.label);
+            const used = usedBySource(c.skillProficiencies, src.label) + usedBySource(c.toolProficiencies, src.label);
             return (
               <Button key={src.key} variant="ghost" className={`skill-tab ${validKey === src.key ? 'skill-tab--active' : ''}`} onClick={() => setActiveKey(src.key)}>
                 {src.label}
@@ -145,40 +149,79 @@ export default function SkillPicker() {
   }
 
   // ── Normal proficiency tab rendering ────────────────────────────────────
-  const source = sources.find(s => s.key === validKey)!;
-  if (!source) return null;
-  const profs = c.skillProficiencies;
+  // No source (no class chosen yet) — the lists show read-only.
+  const source = sources.find(s => s.key === validKey);
+  const fixed = fixedTools(c.characterClass, c.background);
+  // Only tools something grants or lets you pick — a source with `tools: []` (Skilled) opens them all.
+  const toolSources = sources.filter(s => s.tools);
+  const shownTools = toolSources.some(s => s.tools!.length === 0) ? TOOLS
+    : TOOLS.filter(t => fixed[t.name] || toolSources.some(s => s.tools!.includes(t.name)));
 
-  function isAllowed(skillName: string): boolean {
-    return source.skills.length === 0 || source.skills.includes(skillName);
-  }
+  // One row list for skills or tools: `granted` = proficient outright (not a pick), `allowedList` = the source's.
+  const rows = (
+    entries: { name: string; badge: string }[],
+    picks: Record<string, string>,
+    granted: Record<string, string>,
+    allowedList: string[] | undefined,
+    pickKey: 'skillProficiencies' | 'toolProficiencies',
+  ) => {
+    const slotsLeft = source ? source.count - usedBySource(c.skillProficiencies, source.label) - usedBySource(c.toolProficiencies, source.label) : 0;
+    const toggle = (name: string) => {
+      if (!source || (picks[name] && picks[name] !== source.label)) return;
+      const next = { ...picks };
+      if (picks[name] === source.label) delete next[name];
+      else if (slotsLeft > 0) next[name] = source.label;
+      else return;
+      c.set(pickKey, next);
+    };
+    return entries.map(({ name, badge }) => {
+      const grantedBy = granted[name];
+      const takenBy = picks[name];
+      const isMine = !!source && takenBy === source.label;
+      const isTakenByOther = Boolean(takenBy && !isMine);
+      const allowed = !!source && !!allowedList && (allowedList.length === 0 || allowedList.includes(name));
+      const canAdd = !takenBy && !grantedBy && allowed && slotsLeft > 0;
+      const isDisabled = !!grantedBy || isTakenByOther || (!isMine && !allowed);
 
-  function toggle(skillName: string) {
-    const takenBy = profs[skillName];
-    if (takenBy && takenBy !== source.label) return;
-    if (!isAllowed(skillName)) return;
-
-    const next = { ...profs };
-    if (takenBy === source.label) {
-      delete next[skillName];
-    } else {
-      if (usedBySource(profs, source.label) >= source.count) return;
-      next[skillName] = source.label;
-    }
-    c.set('skillProficiencies', next);
-  }
-
-  const slotsLeft = source.count - usedBySource(profs, source.label);
+      return (
+        <Button
+          key={name}
+          variant="ghost"
+          className={[
+            'skill-item',
+            grantedBy       ? 'skill-item--bg'       : '',
+            isMine          ? 'skill-item--active'   : '',
+            isTakenByOther  ? 'skill-item--other'    : '',
+            isDisabled      ? 'skill-item--disabled'  : '',
+            !canAdd && !isMine && !isTakenByOther && !grantedBy && allowed ? 'skill-item--full' : '',
+          ].filter(Boolean).join(' ')}
+          onClick={() => toggle(name)}
+          disabled={isDisabled}
+        >
+          <span className="skill-stat-badge">{badge}</span>
+          <span className="skill-name">{name}</span>
+          {grantedBy
+            ? <span className="skill-source skill-source--bg">{grantedBy}</span>
+            : takenBy && (
+              <span className={`skill-source ${isMine ? 'skill-source--mine' : 'skill-source--other'}`}>
+                {takenBy}
+              </span>
+            )
+          }
+        </Button>
+      );
+    });
+  };
 
   return (
     <div className="skill-picker">
       <div className="skill-picker-header">
-        <span className="settings-section-title">Skill Proficiencies</span>
+        <span className="settings-section-title">Skill & Tool Proficiencies</span>
       </div>
 
       <div className="skill-tabs">
         {sources.map(src => {
-          const used = usedBySource(profs, src.label);
+          const used = usedBySource(c.skillProficiencies, src.label) + usedBySource(c.toolProficiencies, src.label);
           return (
             <Button key={src.key} variant="ghost" className={`skill-tab ${validKey === src.key ? 'skill-tab--active' : ''}`} onClick={() => setActiveKey(src.key)}>
               {src.label}
@@ -197,43 +240,13 @@ export default function SkillPicker() {
       </div>
 
       <div className="skill-list">
-        {SKILLS.map(skill => {
-          const fromBg = bgSkills.has(skill.name);
-          const takenBy = profs[skill.name];
-          const isMine = takenBy === source.label;
-          const isTakenByOther = Boolean(takenBy && !isMine);
-          const allowed = isAllowed(skill.name);
-          const canAdd = !takenBy && !fromBg && allowed && slotsLeft > 0;
-          const isDisabled = fromBg || isTakenByOther || (!isMine && !allowed);
-
-          return (
-            <Button
-              key={skill.name}
-              variant="ghost"
-              className={[
-                'skill-item',
-                fromBg          ? 'skill-item--bg'       : '',
-                isMine          ? 'skill-item--active'   : '',
-                isTakenByOther  ? 'skill-item--other'    : '',
-                isDisabled      ? 'skill-item--disabled'  : '',
-                !canAdd && !isMine && !isTakenByOther && !fromBg && allowed ? 'skill-item--full' : '',
-              ].filter(Boolean).join(' ')}
-              onClick={() => toggle(skill.name)}
-              disabled={isDisabled}
-            >
-              <span className="skill-stat-badge">{skill.stat}</span>
-              <span className="skill-name">{skill.name}</span>
-              {fromBg
-                ? <span className="skill-source skill-source--bg">{c.background}</span>
-                : takenBy && (
-                  <span className={`skill-source ${isMine ? 'skill-source--mine' : 'skill-source--other'}`}>
-                    {takenBy}
-                  </span>
-                )
-              }
-            </Button>
-          );
-        })}
+        <span className="skill-list-heading">Skills</span>
+        {rows(SKILLS.map(s => ({ name: s.name, badge: s.stat })), c.skillProficiencies,
+          Object.fromEntries([...bgSkills].map(s => [s, c.background])), source?.skills, 'skillProficiencies')}
+        {shownTools.length > 0 && <>
+          <span className="skill-list-heading">Tools</span>
+          {rows(shownTools.map(t => ({ name: t.name, badge: t.kind })), c.toolProficiencies, fixed, source?.tools, 'toolProficiencies')}
+        </>}
       </div>
     </div>
   );

@@ -98,6 +98,7 @@ export async function recordPropSprites(genre: CampaignGenre, fresh: PropSpec[],
         description: prop.description,
         sizeXY: prop.sizeXY,
         ...(prop.cover ? { cover: prop.cover } : {}),
+        ...(prop.emission ? { emission: prop.emission } : {}),
       };
       bucket[prop.category] = { ...(bucket[prop.category] ?? {}), [prop.noun]: entry };
       changed = true;
@@ -105,7 +106,7 @@ export async function recordPropSprites(genre: CampaignGenre, fresh: PropSpec[],
 
     for (const prop of reused) {
       const entry = bucket[prop.category]?.[prop.noun];
-      if (!entry || (entry.description && propSizeXY(entry) !== undefined && (recordedCover(entry) || !prop.cover))) continue;
+      if (!entry || (entry.description && propSizeXY(entry) !== undefined && (recordedCover(entry) || !prop.cover) && (entry.emission !== undefined || !prop.emission))) continue;
       bucket[prop.category] = {
         ...bucket[prop.category],
         [prop.noun]: {
@@ -113,6 +114,7 @@ export async function recordPropSprites(genre: CampaignGenre, fresh: PropSpec[],
           description: entry.description ?? prop.description,
           sizeXY: propSizeXY(entry) ?? prop.sizeXY,
           ...((recordedCover(entry) ?? prop.cover) ? { cover: recordedCover(entry) ?? prop.cover } : {}),
+          ...((entry.emission ?? prop.emission) ? { emission: entry.emission ?? prop.emission } : {}),
         },
       };
       changed = true;

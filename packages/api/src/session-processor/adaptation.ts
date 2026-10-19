@@ -17,7 +17,7 @@ import { listCharacters, saveDungeon } from '../storage.ts';
 import { roomAt } from '../dungeon/index.ts';
 import { runDirectorCommands } from '../dungeon/toolkit.ts';
 import { gate, pacingContext } from '../dungeon/pacing.ts';
-import { describeFact } from './director.ts';
+import { DETAIL_TEXT, describeFact, NO_PRONOUNS } from './director.ts';
 import { withUsageTags } from '../usage.ts';
 import { toSlug } from '../combat/dice.ts';
 import { logDebug, logError } from '../logger.ts';
@@ -57,8 +57,9 @@ Decide:
 - WORLD: every other change the game should carry out.
 - MARK is for a change that now lives in a player's body or soul (a nature the Interpreter traced INTO them) — always MARK them then; never for an item they merely carry.
 Commands — names exactly as listed, never invented ones:
-  MOVE {who: force or creature, to: place} · SPAWN {who: a creature held back, where: place} · DOOR {where: place, state: open|closed|locked|sealed} · DETAIL {where: place, text: a lasting change in one sentence} · STANCE {who, state: hostile|party|surrendered|fled} · LEAVE {who} · LOOT {where: place, text: what is left there} · DAMAGE {who: player, amount, type} · MARK {who: player, name, effect: exactly what it does in play — who, when, a die, (dis)advantage or damage type} · RECORD {text: what the story must remember} · none
-Be proportionate. Keep the dungeon playable — no instant death, no dead ends. Prefer consequences that open choices to ones that only punish.`;
+  MOVE {who: force or creature, to: place} · SPAWN {who: a creature held back, where: place} · DOOR {where: place, state: open|closed|locked|sealed} · DETAIL {where: place, text: ${DETAIL_TEXT}} · STANCE {who, state: hostile|party|surrendered|fled} · LEAVE {who} · LOOT {where: place, text: what is left there} · DAMAGE {who: player, amount, type} · MARK {who: player, name, effect: exactly what it does in play — who, when, a die, (dis)advantage or damage type} · RECORD {text: what the story must remember} · none
+Be proportionate. Keep the dungeon playable — no instant death, no dead ends. Prefer consequences that open choices to ones that only punish.
+${NO_PRONOUNS}`;
 const CMD = S({ cmd: { enum: ['MOVE', 'SPAWN', 'DOOR', 'DETAIL', 'STANCE', 'LEAVE', 'LOOT', 'DAMAGE', 'MARK', 'RECORD', 'none'] }, who: str, where: str, to: str, state: str, text: str, name: str, effect: str, amount: { type: 'number' }, type: str });
 const BEND_SCHEMA = S({
   forces: list(S({ id: str, intent: str, act: CMD })),
@@ -85,9 +86,6 @@ export function storyText(d: Dungeon, story: DungeonStory, party: Character[]): 
     `THE PARTY: ${party.map(c => { const at = d.positions?.[c.name]; const r = at && roomAt(d, at.gx, at.gy); return `${c.name}${r ? ` (in ${r.name})` : ''}${marksOf(c)}`; }).join('; ')}`,
   ].join('\n\n');
 }
-
-/** Adaptations running now, by `${cid}:${dungeonId}` — the facts their own commands record never queue another. */
-export const adapting = new Set<string>();
 
 const factLine = (d: Dungeon, f: RecordedFact) => {
   const name = (id: string) => d.rooms.find(r => r.id === id)?.name ?? d.entities.find(e => e.id === id)?.name ?? d.pendingSpawns?.find(p => p.statBlock.id === id)?.statBlock.name ?? id;
@@ -282,19 +280,16 @@ export async function adaptDungeon(cid: string, dungeon: Dungeon, cause: string,
     story.changes.push({ at: await getWorldTimeSecs(cid), cause, summary: bent.summary ?? traced.change ?? '' });
     await saveDungeon(cid, dungeon);
     logDebug(`[adaptation] ${dungeon.name} (${cause}): change "${traced.change}"; ripples ${ripples.map(r => r.to).join(', ') || '—'}; commands ${JSON.stringify(commands)}`);
-    adapting.add(`${cid}:${dungeon.id}`);
-    try {
-      // The same pacing as the Director's (dungeon/pacing.ts): the story bending may not bring a fight the gate
-      // wouldn't — Castle Black test 2 had it walk the Archivist into the party's room.
-      const { kept, refused } = gate(dungeon, commands, await pacingContext(cid, dungeon));
-      for (const r of refused) logDebug(`[pacing] ${dungeon.name} (adaptation): refused ${r.cmd.cmd} — ${r.why}`);
-      // The change log says what didn't happen too: the Director read "the attendant has stopped at the threshold"
-      // and recorded it as fact, though that MOVE was refused (Castle Black test 3).
-      const change = story.changes.at(-1);
-      if (change && refused.length) change.summary += ` (Not carried out: ${refused.map(r => `${r.cmd.cmd} — ${r.why}`).join('; ')}.)`;
-      const lines = await runDirectorCommands(cid, dungeon, kept, provider);
-      return { lines, summary: bent.summary ?? '', commands: kept };
-    } finally { adapting.delete(`${cid}:${dungeon.id}`); }
+    // The same pacing as the Director's (dungeon/pacing.ts): the story bending may not bring a fight the gate
+    // wouldn't — Castle Black test 2 had it walk the Archivist into the party's room.
+    const { kept, refused } = gate(dungeon, commands, await pacingContext(cid, dungeon));
+    for (const r of refused) logDebug(`[pacing] ${dungeon.name} (adaptation): refused ${r.cmd.cmd} — ${r.why}`);
+    // The change log says what didn't happen too: the Director read "the attendant has stopped at the threshold"
+    // and recorded it as fact, though that MOVE was refused (Castle Black test 3).
+    const change = story.changes.at(-1);
+    if (change && refused.length) change.summary += ` (Not carried out: ${refused.map(r => `${r.cmd.cmd} — ${r.why}`).join('; ')}.)`;
+    const lines = await runDirectorCommands(cid, dungeon, kept, provider);
+    return { lines, summary: bent.summary ?? '', commands: kept };
   } catch (err) {
     logError('adaptation:adaptDungeon', err);
     return { lines: [], summary: '', commands: [] };

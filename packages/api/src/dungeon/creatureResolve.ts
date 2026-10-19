@@ -36,7 +36,9 @@ export interface ResolvedCreature {
 function numbers(sb: Partial<EnemyStatBlock> | undefined): Partial<EnemyStatBlock> {
   if (!sb) return {};
   const { cr, hp, ac, speed, stats, attacks, actions, damageResistances, damageVulnerabilities, damageImmunities } = sb;
-  return Object.fromEntries(Object.entries({ cr, hp, ac, speed, stats, attacks, actions, damageResistances, damageVulnerabilities, damageImmunities }).filter(([, v]) => v !== undefined));
+  // Light radius snapped to 5ft cells, capped at 60ft; 0 or junk = sheds none.
+  const emission = typeof sb.emission === 'number' && Number.isFinite(sb.emission) ? Math.max(0, Math.min(60, Math.round(sb.emission / 5) * 5)) || undefined : undefined;
+  return Object.fromEntries(Object.entries({ cr, hp, ac, speed, stats, attacks, actions, damageResistances, damageVulnerabilities, damageImmunities, emission }).filter(([, v]) => v !== undefined));
 }
 
 // The instance keeps the concept's own flavour appearance ("a corpse in a garage uniform") — that's
@@ -160,7 +162,8 @@ Return ONLY valid JSON:
         "stats": { "str": 16, "dex": 6, "con": 16, "int": 3, "wis": 6, "cha": 5 },
         "attacks": [{ "name": "Slam", "bonus": 3, "damage": "1d6+1", "damageType": "Bludgeoning" }],
         "actions": "optional — only for roles whose kit needs more than attacks[], see role reference",
-        "damageResistances": ["optional"], "damageImmunities": ["optional"], "damageVulnerabilities": ["optional"]
+        "damageResistances": ["optional"], "damageImmunities": ["optional"], "damageVulnerabilities": ["optional"],
+        "emission": "optional — feet of light it sheds from its own body, as printed (a fire elemental 30, a will-o'-wisp 20, a flameskull 15). Omit for anything that gives off no light."
       },
       "newTemplate": { "name": "new templates only — generic name", "appearance": "new templates only — generic 1-2 sentence physical description for the portrait" }
     }
