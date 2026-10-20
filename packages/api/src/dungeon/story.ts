@@ -17,7 +17,7 @@ type Raw = {
   forces?: { id?: string; name?: string; wants?: string; acts?: string; where?: string; truths?: string[]; entity?: string }[];
   assets?: { id?: string; name?: string; nature?: string; truths?: string[]; entity?: string; where?: string }[];
   threads?: { id?: string; truths?: string[]; ask?: string }[];
-  triggers?: { id?: string; note?: string; when?: { fact?: string; name?: string; item?: string }; then?: { cmd: string; who?: string; where?: string; to?: string; state?: string; text?: string }[] }[];
+  triggers?: { id?: string; note?: string; setback?: boolean; when?: { fact?: string; name?: string; item?: string }; then?: { cmd: string; who?: string; where?: string; to?: string; state?: string; text?: string }[] }[];
 };
 
 export function storyPrompt(d: Dungeon, scenario: string, lore?: string): string {
@@ -35,6 +35,7 @@ Rooms: ${d.rooms.map(r => `${r.name}${r.description ? ` — ${r.description}` : 
 Creatures: ${[...new Set([...creatures, ...held])].join('; ')}
 Loot: ${loot.join(' | ')}
 Traps: ${traps.join('; ')}
+Doors: ${d.entities.filter(e => e.type === 'door').map(e => e.name).join('; ')}
 Threads (the questions the story asks): ${(d.threads ?? []).map(t => `${t.id} — ${t.name}: ${t.premise} Stakes: ${t.stakes}`).join(' | ')}
 
 Return ONLY one JSON object:
@@ -44,7 +45,7 @@ Return ONLY one JSON object:
   "forces": [{"id": "kebab", "name": "...", "wants": "...", "acts": "how they act on it — and WHEN they act (what makes them move)", "where": "a room", "truths": ["truth ids"], "entity": "EXACT creature name above, or empty"}],
   "assets": [{"id": "kebab", "name": "...", "nature": "what it IS — its substance and meaning, never what it unlocks", "truths": ["truth ids"], "entity": "EXACT loot or trap name above, or empty", "where": "a room"}],
   "threads": [{"id": "thread id above", "truths": ["the truth ids it rests on"]}],
-  "triggers": [{"id": "kebab", "note": "when X happens, Y acts", "when": {"fact": "item_held|item_gone|creature_dead|npc_left|entity_discovered|room_entered", "name": "EXACT creature/loot/room name", "item": "item_held/item_gone: a word or two naming the item"}, "then": [ONE OF THE COMMANDS BELOW]}]
+  "triggers": [{"id": "kebab", "note": "when X happens, Y acts", "setback": false, "when": {"fact": "item_held|item_gone|creature_dead|npc_left|entity_discovered|room_entered|door_opened|door_closed", "name": "EXACT creature/loot/room/door name", "item": "item_held/item_gone: a word or two naming the item"}, "then": [ONE OF THE COMMANDS BELOW]}]
 }
 
 Trigger commands — exactly these shapes, nothing else:
@@ -58,7 +59,8 @@ A state not listed, or a DETAIL with no room, is thrown away.
 Rules:
 - 4-8 truths, each linked to at least two things. Truths should CHAIN: the threads must touch the same truths, so what players do in one strand changes another.
 - Every creature that matters is a force; every key item, relic or record is an asset. Natures are physical and meaningful ("silver blessed by the dawn's priests; it holds their light"), so a transformed thing keeps its nature.
-- Triggers are for what a force's own description says it does when something specific happens (a master rises when his anchor breaks; guards are sent when a relic is taken). 2-5 of them, each naming real things above. A trigger never kills or ends the game.`;
+- Triggers are for what a force's own description says it does when something specific happens (a master rises when his anchor breaks; guards are sent when a relic is taken). 2-5 of them, each naming real things above. A trigger never kills or ends the game.
+- At least one trigger is a SETBACK ("setback": true): a reversal right after the party wins something — the way out seals behind a freed captive, hunters are sent when a relic is taken, a captive is moved before she is reached, a servant turns. Its commands are only DOOR sealed, SPAWN, MOVE or STANCE. Write no way around it: its note says what is now blocked and why, in this story's terms, and the players find their own way through.`;
 }
 
 /** The model's answer → a story with real ids: forces and assets bound to their entities, triggers' conditions and
@@ -79,7 +81,7 @@ export function parseStory(d: Dungeon, raw: Raw): DungeonStory | null {
   for (const t of raw.triggers ?? []) {
     const when = triggerCondition(d, t.when);
     const then: DirectorCommand[] = toToolkit(d, story, [], (t.then ?? []).map(c => ({ ...c })));
-    if (when && then.length) story.triggers.push({ id: id(t.id) || `trigger-${story.triggers.length + 1}`, note: t.note ?? '', when, then });
+    if (when && then.length) story.triggers.push({ id: id(t.id) || `trigger-${story.triggers.length + 1}`, note: t.note ?? '', when, then, ...(t.setback === true ? { setback: true as const } : {}) });
   }
   return story;
 }
@@ -89,6 +91,10 @@ function triggerCondition(d: Dungeon, w?: { fact?: string; name?: string; item?:
   switch (w?.fact) {
     case 'item_held': case 'item_gone': { const item = w.item?.trim() || w.name?.trim(); return item ? { fact: w.fact, item } : undefined; }
     case 'room_entered': { const r = d.rooms.find(x => x.name.toLowerCase() === name); return r && { fact: 'room_entered', roomId: r.id }; }
+    case 'door_opened': case 'door_closed': {
+      const door = d.entities.find(e => e.type === 'door' && e.name.toLowerCase() === name);
+      return door && { fact: 'door_state', doorId: door.id, state: w.fact === 'door_opened' ? 'open' : 'closed' };
+    }
     case 'creature_dead': case 'npc_left': case 'entity_discovered': {
       const ids = [...d.entities.filter(e => e.name.toLowerCase() === name).map(e => e.id), ...(d.pendingSpawns ?? []).filter(p => p.statBlock.name.toLowerCase() === name).map(p => p.statBlock.id)];
       const fact = w.fact;

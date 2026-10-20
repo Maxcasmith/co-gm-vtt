@@ -22,7 +22,7 @@ export type TagEffect =
   | { type: 'npc_rel'; npcName: string; character: string; delta: number; note: string }
   | { type: 'dungeon_gen'; name: string; dungeonType: string; reopen?: boolean }
   | { type: 'dungeon_exit' }
-  | { type: 'door_unlock'; characterName: string }
+  | { type: 'door_unlock'; characterName: string; doorName?: string }
   | { type: 'room_detail'; characterName: string; detail: string }
   | { type: 'item_used'; characterName: string; itemName: string }
   | { type: 'item_remove'; holder: string; itemName: string; quantity: number }
@@ -324,12 +324,15 @@ export async function processVdmResponse(
     effects.push({ type: 'missive_take', poster: poster!.trim(), id: id!.trim(), name: name!.trim() });
   }
 
-  const DOOR_UNLOCK_RE = /\[\[DOOR_UNLOCK:([^\]]+)\]\]/g;
+  // [[DOOR_UNLOCK:PlayerName]] opens the locked door beside them; [[DOOR_UNLOCK:PlayerName|Door name]] opens that door
+  // wherever it is, sealed ones too — a story's way through (the winch raised, someone on the far side).
+  const DOOR_UNLOCK_RE = /\[\[DOOR_UNLOCK:([^|\]]+)(?:\|([^\]]+))?\]\]/g;
   for (const match of [...text.matchAll(DOOR_UNLOCK_RE)]) {
     const characterName = match[1]?.trim();
+    const doorName = match[2]?.trim();
     if (characterName) {
-      console.log(`[tag] DOOR_UNLOCK: ${characterName}`);
-      effects.push({ type: 'door_unlock', characterName });
+      console.log(`[tag] DOOR_UNLOCK: ${characterName}${doorName ? ` | ${doorName}` : ''}`);
+      effects.push({ type: 'door_unlock', characterName, ...(doorName ? { doorName } : {}) });
     }
   }
 

@@ -27,6 +27,11 @@ const scene: ClassifierScene = {
 };
 
 function pure() {
+  // Leaving: a dungeon's command only.
+  assert.deepStrictEqual(fromClassifier({ ...scene, dungeon: true }, { intent: 'act', commands: [{ cmd: 'leave' }] }).commands, [{ cmd: 'leave' }]);
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'leave' }] }).act, false);
+  assert.ok(JSON.stringify(classifierSchema({ ...scene, dungeon: true })).includes('"leave"'));
+  assert.ok(!JSON.stringify(classifierSchema(scene)).includes('"leave"'));
   // The answer's slots back to game commands.
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'roll', skill: 'Investigation', target: 'area' }] }).commands, [{ cmd: 'check', skill: 'Investigation', target: 'area' }]);
   assert.deepStrictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'take', from: 'notice:alda-trout' }] }).commands, [{ cmd: 'accept', offer: 'notice:alda-trout' }]);

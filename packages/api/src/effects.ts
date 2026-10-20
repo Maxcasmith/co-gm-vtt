@@ -31,6 +31,7 @@ import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts
 import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding, stampKeys } from './dungeon/runtime.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { leaveDungeon } from './dungeon/toolkit.ts';
+import { exitBlockedFor } from './dungeon/exitRoute.ts';
 import { endRecruiting } from './recruit.ts';
 import { noteItemGone, noteItemsHeld } from './dungeon/facts.ts';
 import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
@@ -421,6 +422,12 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         if (!dungeon || fightsIn(cid).some(f => f.arenaId === dungeonId)) continue;
         const inside = occupantsOf(cid, dungeonId);
         const leavers = inside.filter(name => !tracks || tracks.includes(trackOf(groups, name)));
+        // The narrator's tag can come on a line the classifier didn't call leaving: the way out is checked here too.
+        const blocked = exitBlockedFor(dungeon, leavers);
+        if (blocked) {
+          leaving.emit('chat:message', { text: `[The way out is barred — ${blocked}.]`, senderName: 'System', timestamp: Date.now() });
+          continue;
+        }
         const last = leavers.length === inside.length;
         // Must run before the dungeon is dropped below — the facts and threads live on it.
         const judge = async () => {
@@ -444,7 +451,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         console.log(`[dungeon] last group left ${dungeon.name} — unloaded${dungeon.arena ? ' and cleared' : ', kept for re-entry'}`);
       }
     } else if (effect.type === 'door_unlock') {
-      await unlockDoorNear(cid, effect.characterName);
+      await unlockDoorNear(cid, effect.characterName, effect.doorName);
     } else if (effect.type === 'room_detail') {
       await addDetailWhereStanding(cid, effect.characterName, effect.detail);
     } else if (effect.type === 'item_used') {

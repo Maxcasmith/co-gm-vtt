@@ -209,6 +209,8 @@ dungeonEvents.on('story_triggers', ({ cid, dungeon, triggers }) => {
     const provider = getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse'));
     // Authored content, told like a turn's — whatever moved it.
     const lines = await reacting.run('turn', () => runDirectorCommands(cid, dungeon, triggers.flatMap(t => t.then), provider));
+    // A setback is a challenge, never a wall: told as one, so whatever the players try that fits the fiction can get them through.
+    for (const t of triggers) if (t.setback) lines.push(`A setback: ${t.note}. It has no set answer — any way through that fits the fiction can work ("yes, and" / "no, but"); never a dead end.`);
     wakeDirector(cid, dungeon.id, lines);
   })().catch(err => logError('session:story_triggers', err));
 });

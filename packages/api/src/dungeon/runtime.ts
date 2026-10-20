@@ -529,12 +529,16 @@ export async function addDetailWhereStanding(cid: string, characterName: string,
   await saveDungeon(cid, dungeon);
 }
 
-export async function unlockDoorNear(cid: string, characterName: string): Promise<void> {
+export async function unlockDoorNear(cid: string, characterName: string, doorName?: string): Promise<void> {
   const dungeon = dungeonOf(cid, characterName);
   const pos = dungeon?.positions?.[characterName];
   if (!dungeon || !pos) return;
 
-  const door = dungeon.entities.find(e => e.type === 'door' && e.doorState === 'locked' && feetToEntity(pos, e) <= 5);
+  // Named: that door, anywhere, sealed too — a setback's way through is the fiction's, not a 5ft key turn.
+  const name = doorName?.trim().toLowerCase();
+  const door = name
+    ? dungeon.entities.find(e => e.type === 'door' && (e.doorState === 'locked' || e.doorState === 'sealed') && e.name.toLowerCase() === name)
+    : dungeon.entities.find(e => e.type === 'door' && e.doorState === 'locked' && feetToEntity(pos, e) <= 5);
   if (!door) return;
   // The key, if they carry it, is used up; without it it opened by a means that needs no roll (a spell) — forcing is
   // the game's roll (dungeon/obstacle.ts).

@@ -117,7 +117,9 @@ export interface StoryAsset { id: string; name: string; nature: string; truths: 
 
 /** An authored "when this happens, that acts" — fired by the engine, never left to a model: the Count rises when his
  * anchor breaks. `then` runs through the Director's toolkit; a trigger fires once. */
-export interface StoryTrigger { id: string; when: FactCondition; then: DirectorCommand[]; note: string; fired?: boolean }
+/** `setback`: a reversal on a win (the exit sealed, hunters sent). Never pre-solved — the narrator and the Director let
+ * players through by whatever fits the fiction ("yes, and" / "no, but"), so no setback is a dead end. */
+export interface StoryTrigger { id: string; when: FactCondition; then: DirectorCommand[]; note: string; fired?: boolean; setback?: true }
 
 /** One adaptation, as it happened — what caused it and how the dungeon now differs. The epilogue and the next pass read these. */
 export interface StoryChange { at: number; cause: string; summary: string }

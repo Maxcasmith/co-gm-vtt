@@ -2,7 +2,7 @@
 // the paths the game already has, by id, and says in plain words what it did — the DM narrates from that
 // ("Game results", prompts.ts). Everything else in the turn is still the DM's, as tags.
 import type { ChatPayload, CheckRequest, Dungeon } from 'shared';
-import { stripDmTags } from 'shared';
+import { stripDmTags, trackOf } from 'shared';
 import { getFeatureProvider, getFeatureProviderOr, type StoryProviderAdapter } from './providers/index.ts';
 import { buildClassifierScene, classifyAction, recentChat, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
 import type { TagEffect } from './tag-processor.ts';
@@ -18,7 +18,9 @@ import { dropObstacleCheck, forcesWith, holdObstacleCheck } from './dungeon/obst
 import { offerHelp } from './help.ts';
 import { allyWaits, attemptRecruit } from './recruit.ts';
 import type { Approach } from './combat/parley.ts';
-import { NON_PLAYER_SENDERS, readChatContext, type ChatAudience } from './partyGroups.ts';
+import { NON_PLAYER_SENDERS, audienceTracks, getPartyGroups, readChatContext, type ChatAudience } from './partyGroups.ts';
+import { occupantsOf } from './state.ts';
+import { exitBlockedFor } from './dungeon/exitRoute.ts';
 import { logDebug } from './logger.ts';
 
 /** The game's half of a two-pass turn: who acted, what they did, what came of it. */
@@ -217,6 +219,16 @@ export async function runActions(
       if (!stayed) await removePartyAlly(cid, c.ally!);
       out.results.push(stayed ? `${name(c.ally)} parted from the party and stays here, where ${speaker} left them` : `${name(c.ally)} left the party`);
       say(`${name(c.ally)} stays behind.`);
+    } else if (c.cmd === 'leave' && dungeon) {
+      // Checked before the prose (Max, 2026-10-20): the narrator never writes them out of a place they can't leave. Clear,
+      // the walk-out itself stays the narrator's [[DUNGEON_EXIT]], as before — effects.ts checks it again.
+      const tracks = await audienceTracks(cid, audience);
+      const groups = await getPartyGroups(cid);
+      const blocked = exitBlockedFor(dungeon, occupantsOf(cid, dungeon.id).filter(n => !tracks || tracks.includes(trackOf(groups, n))));
+      out.results.push(blocked
+        ? `${speaker}'s group could not leave ${dungeon.name}: ${blocked}. Write them setting off for the way out and that stopping them — no, but: show what they could do about it. They are still inside: no [[DUNGEON_EXIT]]`
+        : `the way out of ${dungeon.name} is clear: narrate the group leaving, with [[DUNGEON_EXIT]]`);
+      say(blocked ? `The way out is barred: ${blocked}.` : `${speaker} heads for the way out.`);
     } else if (c.cmd === 'travel') {
       await applyEffects(cid, [{ type: 'travel', locationName: name(c.to) }], audience);
       out.results.push(`moved the party to ${name(c.to)}`);

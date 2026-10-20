@@ -438,7 +438,7 @@ function entityStatus(e: DungeonEntity): string {
   if (e.type === 'door' && e.doorState === 'locked') {
     return `discovered — locked (DM eyes only, NEVER state the DC ${e.lockpickDC ?? '?'}: a player picking it with a Lockpick from their inventory → [[ITEM_USED:PlayerName|Lockpick]], the system rolls and unlocks; using the key — only the player carrying it in their inventory — or a spell that opens it → [[DOOR_UNLOCK:PlayerName]]; forcing or any improvised bypass → a [[REQUEST_CHECK]] the game settles and posts; within 5ft either way)${e.obstacleEffects?.length ? ` — damage done to it so far: ${e.obstacleEffects.map(x => x.label).join('; ')}` : ''}`;
   }
-  if (e.type === 'door' && e.doorState === 'sealed') return 'discovered — sealed shut by what happened here: no key, pick or force opens it';
+  if (e.type === 'door' && e.doorState === 'sealed') return `discovered — sealed shut by what happened here: no key or pick opens it; forcing is a [[REQUEST_CHECK]] the game settles; a way through the story allows (a winch, someone on the far side) → [[DOOR_UNLOCK:PlayerName|${e.name}]]`;
   if (e.type === 'door') return `discovered — ${e.doorState ?? 'closed'}`;
   if (e.type === 'stairs') return 'discovered — stairs to another floor, always usable, no lock';
   if (e.type === 'loot' && e.contents?.length) return `discovered — contains: ${e.contents.join(', ')}`;

@@ -1898,3 +1898,38 @@ of the wrong container, or a clue told twice again in a playtest.
 **Progress log:**
 - 2026-10-19 — entry created.
 
+
+---
+
+### Dungeon stakes the engine doesn't enforce (a clock, a power source)
+
+**What we accepted:** a dungeon's truths can state a mechanic the engine never acts on. Castle Black's `rite` says the
+rite is at midnight of the new moon, and `candles-feed` says the Count never weakens while the soul-candles burn —
+neither does anything. The 2026-10-19 party walked out the next afternoon; midnight came and went.
+
+**Why deferred:** Max's call (2026-10-20) — these are a dungeon's stakes, not story-structure beats; setbacks (5 room
+dungeon's "trick or setback") came first. Likely shape when built: a clock fact the Director checks against the game
+clock on each event, and buffs a trigger can apply.
+
+**Trigger to revisit:** a playtest where a deadline or power source in the story should have mattered and didn't, or
+a second dungeon whose truths lean on one.
+
+**Progress log:**
+- 2026-10-20 — entry created during setback / exit-route work.
+
+---
+
+### The Director doesn't wake on a turn that records no fact
+
+**What we accepted:** the Director only runs on turns that recorded a fact (docs/DUNGEON-TOOLKIT.md Part 3). A creative
+way past a setback that the narrator handles as plain talk ("I convince the attendant to raise the gate") records
+nothing, so only the narrator can answer it. Mitigated: the narrator can now open any named door, sealed included
+(`[[DOOR_UNLOCK:PlayerName|Door name]]`), and a fired setback is told to it as "no set answer — never a dead end".
+
+**Why deferred:** waking the Director every turn is a model call per turn; the narrator's tools cover the door case.
+
+**Trigger to revisit:** a setback a party couldn't get past although what they tried fits the fiction — especially a
+SPAWN / MOVE / STANCE setback the narrator has no tag to undo.
+
+**Progress log:**
+- 2026-10-20 — entry created.

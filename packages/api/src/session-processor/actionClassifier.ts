@@ -42,6 +42,8 @@ export interface ClassifierScene {
   usable: string[];
   /** The speaker's own spells, by name — the only ones `cast` may name. */
   spells?: string[];
+  /** In a dungeon: `leave` (walking out of it) is offered. */
+  dungeon?: true;
 }
 
 export type ActionCommand = Record<string, string> & { cmd: string };
@@ -66,6 +68,7 @@ export const CLASSIFY_RULES = `You read one player message in a tabletop game an
   use     drink, eat or apply one of their own usable items (marked "usable" below) — using anything else (a key in a lock, a torch on something) is "other"
   cast    cast one of their own spells (listed below) right now, on themselves or a party member here — reading a scroll they carry is "use", asking what a spell does is "ask"
   travel  go through a way out or to a named place
+  leave   in a dungeon: walk out of it for good, back out the way they came — not a retreat to another room
   accept  agree to do a job someone here just offered
   help    assist another party member in what they are doing or about to do — the 2024 Help action: their next check has Advantage. Backing them up, standing over them as they threaten, playing along with their song, guarding them while they work all count — keeping watch on a place is a Perception roll, not help
   recruit ask the one they are talking with (or the one said below to be here on the party's side) to come along and join the party. Only with such a person — see "While talking" below
@@ -107,6 +110,8 @@ Examples (other wording than you'll see):
 - "I'll do it for ten gold instead" → other (the NPC decides the price)
 - "I cast Mage Armor on myself" / "casting Bless on Cress" (their own spells) → act, cast it on self / on her
 - "Wait here for me, I'll be back" / "Stay by the gate" / "I leave her here" (to one travelling with the party) → act, dismiss them
+- "We're done here, let's get out of this place" / "I head back to the surface" (in a dungeon) → act, leave
+- "Fall back to the hall!" (in a dungeon) → other — another room, not leaving
 
 Answer with one JSON object and nothing else — no prose, no markdown:
 {"intent": "act" | "ask" | "other", "commands": [ one command per thing done, at most ${MAX_COMMANDS} ]}
@@ -125,6 +130,7 @@ Commands, with ids in [brackets] from the scene below ("area" for a roll at noth
 {"cmd": "help", "to": "<party member's person id>"}
 {"cmd": "recruit", "approach": "Persuasion|Intimidation|Deception"} — only while talking with someone
 {"cmd": "dismiss", "ally": "<id of one travelling with the party>"}
+{"cmd": "leave"} — only in a dungeon
 "ask" always has "commands": []; "other" has [] or the one read command.`;
 
 /** Added only while talking with someone (`talkingWith`), dungeon or open world alike: the recruit rules and examples
@@ -208,6 +214,7 @@ export function classifierSchema(scene: ClassifierScene) {
         ...variant('help', { to: scene.here.filter(t => t.kind === 'person' && t.party).map(t => t.id) }),
         ...(scene.talkingWith ? variant('recruit', { approach: [...APPROACHES] }) : []),
         ...variant('dismiss', { ally: ids('ally') }),
+        ...(scene.dungeon ? [{ type: 'object', properties: { cmd: { const: 'leave' } }, required: ['cmd'], additionalProperties: false }] : []),
       ] } },
     },
     required: ['intent', 'commands'], additionalProperties: false,
@@ -234,6 +241,7 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
     && (c.cmd !== 'travel' || !talking(scene))
     && (c.cmd !== 'help' || scene.here.some(t => t.id === c.to && t.kind === 'person' && t.party))
     && (c.cmd !== 'dismiss' || scene.here.some(t => t.id === c.ally && t.kind === 'ally'))
+    && (c.cmd !== 'leave' || !!scene.dungeon)
     && (c.cmd !== 'cast' || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party)));
   // Mid-talk a question is the NPC's to answer, not "nothing new found": gpt-oss-20b kept calling "do you know where the
   // key is?" to Nell an "ask" whatever the talk rules said (experiments/recruit-intent).
@@ -313,7 +321,7 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
     // The one talked with is someone here to hand things to: "take this torch and wait" to Nell had no one to give to, so it came back a grab.
     if (ask.talkingWith) here.push({ kind: 'person', id: toSlug(ask.talkingWith), name: ask.talkingWith });
     here.push(...await alliesWith(cid, [me?.id, ...here.filter(t => t.kind === 'person' && t.party).map(t => t.id)]));
-    return { speaker, place: room ? `${room.name} (${dungeon.name})` : dungeon.name, ...ask, here, carries, usable, spells };
+    return { speaker, place: room ? `${room.name} (${dungeon.name})` : dungeon.name, ...ask, here, carries, usable, spells, dungeon: true };
   }
 
   const [manifest, map, groups] = await Promise.all([readManifest(cid), readWorldMap(cid), getPartyGroups(cid)]);

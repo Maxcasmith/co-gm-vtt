@@ -84,10 +84,18 @@ async function main() {
   fixture().positions!.Hades = { gx: 9, gy: 9 };
   await unlockDoorNear(SLUG, 'Hades');
   assert.strictEqual(door().doorState, 'locked');
+
+  // Named (DOOR_UNLOCK:Hades|Portcullis): a sealed door opens from across the map — a setback's way through.
+  await place();
+  fixture().positions!.Hades = { gx: 9, gy: 9 };
+  Object.assign(fixture().entities.find(e => e.id === 'door-2')!, { name: 'Portcullis', doorState: 'sealed' });
+  await unlockDoorNear(SLUG, 'Hades', 'portcullis');
+  assert.strictEqual(fixture().entities.find(e => e.id === 'door-2')!.doorState, 'open');
+  assert.strictEqual(door().doorState, 'locked', 'only the named door');
 }
 
 main()
-  .then(() => console.log('doorUnlock selfcheck: OK — keys marked on pickup; only the carrier unlocks by click, a key turned is used up (click or narration); out of range or keyless stays locked; a seal trap locks the door it drops over.'))
+  .then(() => console.log('doorUnlock selfcheck: OK — keys marked on pickup; only the carrier unlocks by click, a key turned is used up (click or narration); out of range or keyless stays locked; a seal trap locks the door it drops over; a named DOOR_UNLOCK opens a sealed door from anywhere.'))
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(async () => {
     for (const d of dungeonsIn(SLUG)) unregisterDungeon(SLUG, d.id);

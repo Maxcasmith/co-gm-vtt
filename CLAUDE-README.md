@@ -1222,3 +1222,22 @@ Intentional, don't re-flag:
 - Saved adventure Castle Black predates room `exposure`; it was set by hand on 2026-10-19 (backup in
   `storage/backups/castle-black-dungeon-2026-10-19-before-exposure.json`).
 
+
+## Setbacks and leaving a dungeon (2026-10-20)
+
+Intentional, don't re-flag:
+- **Every generated dungeon story has at least one setback trigger** (`StoryTrigger.setback`, story.ts prompt): a
+  reversal right after a win, using only DOOR sealed, SPAWN, MOVE or STANCE — never BLOCK (nothing can clear it). No way
+  around it is pre-written (Max): when it fires the narrator is told it has no set answer, and any way through that
+  fits the fiction can work ("yes, and" / "no, but"). Triggers can fire on a door opening or closing (`door_opened` /
+  `door_closed` by the door's name).
+- **`[[DOOR_UNLOCK:PlayerName|Door name]]` opens that door from anywhere, sealed doors too** — the story's way through
+  (the winch raised, someone on the far side). Without a name it is still the locked door within 5ft.
+- **Leaving needs a clear route** (`dungeon/exitRoute.ts`): from each leaver back to the entrance room, through stairs,
+  with no locked or sealed door and no room holding a discovered, living creature at hostility 20. A shut but unlocked
+  door doesn't block; a talker still holding (below 20) doesn't either. The classifier's `leave` checks it before the
+  prose — blocked, the narrator writes "no, but" and no exit; clear, the narrator's `[[DUNGEON_EXIT]]` walks them out as
+  before. The tag path is checked again in effects.ts (a System line when barred). No entrance on record = never blocked.
+  The menu's Leave is leaving the game room, not the dungeon, and isn't checked.
+- Saved adventure Castle Black got its setback by hand on 2026-10-20: `gate-drops` — when the Cell gate opens, the
+  Portcullis over the castle gate is sealed.
