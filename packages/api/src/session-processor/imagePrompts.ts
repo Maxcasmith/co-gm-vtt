@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { calcAC, cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, ENEMY_ROLES, MATERIAL_CATEGORIES, PROP_ART_ORIENTATION, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
+import { calcAC, cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, PICKABLE_ROLES, MATERIAL_CATEGORIES, PROP_ART_ORIENTATION, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
 import type { ChatPayload, CreatureConcept, Character, EnemyStatBlock, EnemyRole, AttackResult, SpellAttackResult, SpellSaveResult, WorldState, WorldActor, Goal, NemesisRecord, DungeonMaterialSpec, MaterialCategory, CampaignGenre, AbilityKey } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from '../dungeon/genreTiles.ts';
@@ -9,13 +9,14 @@ import { logError } from '../logger.ts';
 import { writeGoals } from '../storage.ts';
 import { renderRoleTemplatesForPrompt } from '../combat/ai/roleTemplates.ts';
 import { FALLBACK_STATS, resolveCreatures } from '../dungeon/creatureResolve.ts';
+import { partsFor } from '../combat/bodyParts.ts';
 import { planningStream } from '../planningProgress.ts';
 import { PLAYERS_TEAM_ID } from '../domain/encounter.ts';
 
 // Unlike creatureType, an unrecognized/missing role stays undefined rather than defaulting —
 // Creature treats "no role" as Infantry (see tacticsForRole).
 function normalizeRole(r: unknown): EnemyRole | undefined {
-  return ENEMY_ROLES.includes(r as EnemyRole) ? (r as EnemyRole) : undefined;
+  return PICKABLE_ROLES.find(role => role === r);
 }
 
 const FALLBACK_ENEMY: EnemyStatBlock = {
@@ -94,7 +95,7 @@ export async function generateEncounterEnemies(
       "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
       "targetCr": "number — the CR this enemy should be, scaled to the party below (e.g. 0.25)",
       "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing — this feeds an image generator. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
-      "role": "one of: ${ENEMY_ROLES.join('|')}",
+      "role": "one of: ${PICKABLE_ROLES.join('|')}",
       "side": "string — who this enemy fights for, a short name (e.g. The Ashcult). Enemies that cooperate use the EXACT same name; rivals that would also attack each other (two factions, predator and prey) use different ones. Most fights are one side.",
       "temperament": { "bargaining": 0-1, "bravery": 0-1, "faith": 0-1, "greed": 0-1, "pride": 0-1, "suspicion": 0-1 } — how it can be talked out of a fight. bargaining: will it deal at all (0 = mindless, a beast in a frenzy, or a thrall bound to its master — it can never be talked down). bravery: holds against threats and losses (low = breaks and runs). faith: devotion to its master or cause (a thrall is 1). greed: swayed by payment. pride: takes threats and insults badly. suspicion: sees through lies.
     }
@@ -195,7 +196,7 @@ export async function generateCombatFlavour(result: AttackResult | SpellAttackRe
     : `MISS — the blow fails to land (rolled ${result.total} vs AC ${result.ac}).`;
   const actionLine = improvisedAction
     ? `${result.attackerName} attacks ${result.targetName}, described as: "${improvisedAction}". Base the narration on exactly what's described — do not invent a different weapon or prop.`
-    : `${result.attackerName} attacks ${result.targetName} with their ${actionName}.`;
+    : `${result.attackerName} attacks ${result.targetName}${result.targetPart ? `'s ${result.targetPart}` : ''} with their ${actionName}.`;
 
   return llmText([
     {
@@ -261,7 +262,14 @@ export async function generateSpellSaveFlavour(result: SpellSaveResult, adapter:
 }
 
 export interface ImprovisedActionResult {
-  type: 'attack' | 'use_item' | 'aoe_damage' | 'question' | 'parley';
+  type: 'strike' | 'attack' | 'use_item' | 'aoe_damage' | 'question' | 'parley';
+  /** strike / attack: the listed part of the target aimed at ("right arm"); absent or "body" = the body. */
+  part?: string;
+  /** strike only: the player's own equipped weapon, or one of their attack spells (spellName). */
+  with?: 'weapon' | 'spell';
+  /** attack only: the stunt is meant to stop what its target is readying (combat/battlefield.ts) — a hit stops it. */
+  interrupts?: boolean;
+  spellName?: string;
   answer: string;
   /** parley only (see combat/parley.ts) — the game sums the DC; the model only reads the attempt. */
   approach?: string;
@@ -291,10 +299,14 @@ export async function resolveImprovisedAction(
     knownSpells: string[];
     objects: { id: string; name: string }[];
     roomBounds?: { x: number; y: number; width: number; height: number };
+    /** Bosses' readied battlefield actions, by enemy id — what an interrupting stunt would be aimed at. */
+    readying?: Record<string, { name: string; telegraph: string }>;
   },
   adapter: StoryProviderAdapter,
 ): Promise<ImprovisedActionResult | null> {
-  const enemyList = context.enemies.map(e => `${e.name} (id: ${e.id}, HP: ${e.hp}, AC: ${e.ac}${e.side ? `, side: ${e.side}` : ''})`).join(', ');
+  const partList = (e: EnemyStatBlock) => partsFor(e).map(p => `${p.name}${p.holds.length ? ` [carries ${p.holds.join(', ')}]` : ''}`).join(', ');
+  const readyingLine = (e: EnemyStatBlock) => { const r = context.readying?.[e.id]; return r ? `; READYING ${r.name}: "${r.telegraph}"` : ''; };
+  const enemyList = context.enemies.map(e => `${e.name} (id: ${e.id}, HP: ${e.hp}, AC: ${e.ac}${e.side ? `, side: ${e.side}` : ''}; parts: body${partsFor(e).length ? `, ${partList(e)}` : ''}${readyingLine(e)})`).join('; ');
   const inventoryList = context.inventory.map(i => `${i.name} (id: ${i.id}, qty: ${i.quantity})`).join(', ') || 'none';
   const knownSpellsList = context.knownSpells.join(', ') || 'none';
   const objectList = context.objects.map(o => `${o.name} (id: ${o.id})`).join(', ') || 'none';
@@ -306,7 +318,7 @@ export async function resolveImprovisedAction(
     {
       role: 'system',
       content: `You are a D&D 5e DM running a live combat encounter. A player says something during their turn.
-Determine if it is: (A) an improvised attack on a creature, (B) using/consuming an item from their inventory, (C) an area-of-effect action against a location or object (igniting something explosive, burning a structure, etc.), (D) a question or statement requiring a DM response, or (E) a parley — words meant to end the fight with a side of enemies: getting them to surrender, to leave or run, or to fight beside the party against another side.
+Determine if it is: (S) a strike — an ordinary attack on a listed enemy with the player's own weapon or one of their attack spells, at its body or at one of its listed parts ("I swing my sword at the goblin's sword arm", "I shoot the dragon's wing", "I fire bolt its eye stalk", "I hit the orc"), (A) an improvised attack on a creature by unusual means — the environment, a thrown object, a stunt ("I kick the brazier onto him", "I throw my chair at it"), (B) using/consuming an item from their inventory, (C) an area-of-effect action against a location or object (igniting something explosive, burning a structure, etc.), (D) a question or statement requiring a DM response, or (E) a parley — words meant to end the fight with a side of enemies: getting them to surrender, to leave or run, or to fight beside the party against another side.
 
 Enemies present: ${enemyList}
 Inventory: ${inventoryList}
@@ -315,8 +327,10 @@ Objects in the room: ${objectList}
 ${roomBoundsLine}
 
 Respond with JSON only:
-{ "type": "attack"|"use_item"|"aoe_damage"|"question"|"parley", "answer": "narrative text (always required)", "dc": <save/attack DC>, "stat": "str|dex|con|int|wis|cha", "damageFormula": "XdY+Z", "damageType": "bludgeoning|piercing|slashing|fire|...", "targetId": "<enemy id if attack>", "itemId": "<inventory id if use_item>", "radiusFt": <blast radius if aoe_damage>, "originObjectId": "<object id if aoe_damage targets something in Objects list>", "originGx": <grid x if aoe_damage has no matching object>, "originGy": <grid y if aoe_damage has no matching object>, "saveAbility": "str|dex|con|int|wis|cha" }
+{ "type": "strike"|"attack"|"use_item"|"aoe_damage"|"question"|"parley", "answer": "narrative text (always required)", "interrupts": true (attack only, when it is meant to stop a READYING action), "part": "<for strike/attack: one of the target's listed parts, or body>", "with": "weapon|spell (strike only)", "spellName": "<strike with a spell: one of Known spells>", "dc": <save/attack DC>, "stat": "str|dex|con|int|wis|cha", "damageFormula": "XdY+Z", "damageType": "bludgeoning|piercing|slashing|fire|...", "targetId": "<enemy id if attack>", "itemId": "<inventory id if use_item>", "radiusFt": <blast radius if aoe_damage>, "originObjectId": "<object id if aoe_damage targets something in Objects list>", "originGx": <grid x if aoe_damage has no matching object>, "originGy": <grid y if aoe_damage has no matching object>, "saveAbility": "str|dex|con|int|wis|cha" }
 
+If type is "strike", give targetId and part: the listed part the player names or plainly means, whatever words they use for it — pick the closest listed part ("hind leg" or "haunch" is a back leg, "wing" is a left or right wing), never body when they aimed somewhere ("its sword arm" is the arm that wields its weapon — the right arm unless told otherwise; "the eye that turns people to stone" is the part that carries that ability), or "body" when no part is named. The game rolls the attack against the real weapon or spell, so "answer" narrates only the swing or cast beginning — never whether it hits, and give no dc or damage. A strike with a spell needs the spell in Known spells. Everything that is not the player's own weapon or spell aimed at a creature is not a strike.
+If an enemy is READYING something and the player's improvised stunt is meant to stop it (sand in the dragon's eyes as it breathes, a spear wedged in its jaws, the chandelier dropped on it mid-ritual), it is type "attack" against that enemy with "interrupts": true — the game stops what it is readying if the attack lands, so judge the DC by how plausible the stunt is. Hitting it with an ordinary weapon or spell is a strike, never an interrupt.
 If type is "use_item", only use an id that appears in Inventory above — never invent one. If type is "aoe_damage" and the target matches something in Objects, set originObjectId to its id and do NOT invent originGx/originGy. Only fall back to originGx/originGy (within Room grid bounds) when nothing in Objects matches. If the player names a specific spell by name (e.g. "I cast firebolt") that does NOT appear in Known spells above, this is invalid — return type "question" with an answer explaining they don't know that spell, and do not resolve any attack/damage for it. Improvised (non-spell) actions are unaffected by this check. If type is "question", only "type" and "answer" are needed. Be fair but decisive on DCs.
 If type is "parley", also give: "approach": "Persuasion"|"Intimidation"|"Deception" (reasoning or an offer is Persuasion, a threat is Intimidation, a bluff is Deception); "ask": "surrender"|"flee"|"truce" (truce = fight beside the party against another side); "side": the side name (or a creature's name) it is aimed at; "levers": any of "wealth","safety","cause","threat","lie" the words pull on; "quality": -3 (insulting, senseless) to 3 (a real reason to stop, said well); "yieldLine": one line of what they say or do as they give in; "refuseLine": one hostile, defiant line as they refuse. The game decides whether it works — "answer" narrates only the words being delivered, never their effect. Taunts or battle cries that ask for nothing are not a parley.`,
     },

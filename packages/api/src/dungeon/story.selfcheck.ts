@@ -25,5 +25,9 @@ assert.equal(story.triggers[0]!.setback, true);
 assert.equal(story.triggers[1]!.setback, undefined);
 assert.match(storyPrompt(d, 's'), /SETBACK/);
 assert.match(storyPrompt(d, 's'), /Doors: Cell gate/);
+// A boss's weakness goes to the story as a hidden truth someone can tell of; without one, nothing is said.
+assert.doesNotMatch(storyPrompt(d, 's'), /boss's weakness/);
+const held = { ...d, pendingSpawns: [{ roomId: 'r', statBlock: { id: 'c', name: 'The Count', isBoss: true, weakness: { kind: 'vulnerability', damageType: 'Radiant', lore: 'Dawn-light burns him.' } } }] } as unknown as Dungeon;
+assert.match(storyPrompt(held, 's'), /The boss's weakness — a hidden truth: The Count: Dawn-light burns him\./);
 
 console.log('story selfcheck ok');

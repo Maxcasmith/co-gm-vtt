@@ -10,6 +10,7 @@ import { tryEscapeGrapple } from '../runtime/grapple.ts';
 import { effectiveSpeedFor } from '../runtime/statusEffects.ts';
 import { emitResources } from '../runtime/shared.ts';
 import { trySpendAction } from '../../socketHandlers/combat.ts';
+import { fightOf } from '../../state.ts';
 import { normalizeManoeuvres, type ActorKit, type Resource } from './executionLoop.ts';
 
 /**
@@ -48,6 +49,7 @@ function pickAction(creature: Creature, actor: Participant, directive: Directive
   let best: { action: EnemyAction; score: number } | undefined;
   for (const action of creature.actions) {
     if (directive.spellName && action.name.toLowerCase() !== directive.spellName.toLowerCase()) continue;
+    if (creature.spentActions.has(action.id) || creature.hasLost(action.name)) continue; // waiting on its d6, or its part is broken
     if (!fitsTarget(action, actor, target)) continue;
     if (action.kind === 'summon' && ctx.round - creature.lastDamagedRound < action.triggerRoundsUnchallenged) continue;
     const score = evaluatePlan({ id: action.id, movement: 'hold', actionRef: { source: 'action', actionId: action.id }, targetId: target!.id }, ctx);
@@ -64,7 +66,7 @@ function pickAttack(creature: Creature, actor: Participant, target: Participant,
   const dist = self && there ? distanceFt(self, there) : 0;
   let best: { index: number; score: number } | undefined;
   creature.attacks.forEach((a, index) => {
-    if (attackRangeFt(a) < dist) return;
+    if (attackRangeFt(a) < dist || creature.hasLost(a.name)) return;
     const score = evaluatePlan({ id: `atk${index}`, movement: 'hold', actionRef: { source: 'attack', index }, targetId: target.id }, ctx);
     if (!best || score > best.score) best = { index, score };
   });
@@ -77,7 +79,7 @@ export function creatureKit(cid: string, actor: Participant, creature: Creature,
     const self = posOf(ctx, actor);
     return !!self && livingOpposing(ctx).some(p => { const q = posOf(ctx, p); return !!q && distanceFt(self, q) <= MELEE_REACH_FT; });
   };
-  const maxAttackRangeFt = (): number => creature.attacks.reduce((m, a) => Math.max(m, attackRangeFt(a)), 0);
+  const maxAttackRangeFt = (): number => creature.attacks.reduce((m, a) => creature.hasLost(a.name) ? m : Math.max(m, attackRangeFt(a)), 0);
 
   return {
     self: () => ({ id: actor.id, conditions: creature.conditions }),
@@ -86,7 +88,7 @@ export function creatureKit(cid: string, actor: Participant, creature: Creature,
     refresh: async () => {},
     resource: (d): Resource => d.kind === 'move' ? 'movement' : 'action',
     reach: (d, target) => {
-      if (d.kind === 'attackWithWeapon') return creature.attacks.length ? maxAttackRangeFt() : -1;
+      if (d.kind === 'attackWithWeapon') return creature.attacks.some(a => !creature.hasLost(a.name)) ? maxAttackRangeFt() : -1;
       if (d.kind === 'castSpell') {
         const picked = target && pickAction(creature, actor, d, target, ctx);
         if (!picked) return -1;
@@ -121,12 +123,25 @@ export function creatureKit(cid: string, actor: Participant, creature: Creature,
         // Held by a grapple, it spends its action trying to break free unless it's going after the grappler itself.
         const grappler = grapplerOf(creature.conditions);
         if (grappler && grappler !== target.id) { await tryEscapeGrapple(cid, actor); return; }
-        await resolveCreatureAttack(cid, actor, creature, creature.attacks[picked.index]!, target, ctx.positions, ctx.positions[tokenKey(target)]);
+        // Multiattack: every swing is the best one in reach; a felled target hands the rest to the next foe in reach.
+        let foe: Participant | undefined = target;
+        let swing: { index: number } | undefined = picked;
+        for (let i = 0; i < creature.multiattack; i++) {
+          if (i > 0) {
+            if (!fightOf(cid, actor.id) || actor.isDown()) return;
+            if (!foe || foe.isDown() || !(swing = pickAttack(creature, actor, foe, ctx))) {
+              foe = livingOpposing(ctx).find(p => (swing = pickAttack(creature, actor, p, ctx)));
+              if (!foe || !swing) return;
+            }
+          }
+          await resolveCreatureAttack(cid, actor, creature, creature.attacks[swing!.index]!, foe!, ctx.positions, ctx.positions[tokenKey(foe!)]);
+        }
         return;
       }
       if (d.kind === 'castSpell') {
         const picked = pickAction(creature, actor, d, target, ctx);
         if (!picked || !trySpendAction(cid, actor.id, 'action')) return;
+        if ('recharge' in picked.action && picked.action.recharge) creature.spentActions.add(picked.action.id);
         await executeSpecialAction(cid, actor, picked.action, target, ctx.round);
       }
     },

@@ -282,6 +282,8 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   let damageType: string | undefined = 'Bludgeoning';
   let toHitLines: RollModifier[] = [];
   let statBonus = 0;
+  // A magic weapon's +N (2024 PHB): to the attack roll and to its damage.
+  let magicBonus = 0;
   let statName = 'Strength';
   let reactorChar: Character | undefined;
 
@@ -312,11 +314,13 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
       ...(weapon?.attackBonus ? [{ label: weapon.name, value: weapon.attackBonus }] : []),
       ...exhaustionLine(char),
     ];
+    magicBonus = weapon?.attackBonus || 0;
     weaponName = effectiveWeapon.name;
     damageFormula = monkActive && isMonkWeapon(effectiveWeapon) ? martialArtsDie(monkLevel(char)) : effectiveWeapon.damage;
     damageType = weaponDamageType(char, effectiveWeapon);
   } else if (reactor.creature) {
-    const atk = reactor.creature.attacks[0];
+    // Its first attack it still has — a broken part may have taken the others (combat/bodyParts.ts).
+    const atk = reactor.creature.attacks.find(a => !reactor.creature!.hasLost(a.name));
     if (!atk) return;
     weaponName = atk.name;
     damageFormula = atk.damage;
@@ -378,7 +382,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   let resistances: DamageContext['resistances'];
   let remainingHp: number | undefined;
   let targetDead = false;
-  const damageStatBonus = reactor.isPlayer ? statBonus : undefined;
+  const damageStatBonus = reactor.isPlayer ? statBonus + magicBonus : undefined;
   if (atkCtx.hit) {
     if (isCrit) ({ total: damageRoll, critRolls } = rollCritDamage(damageFormula, !!houseRules.perkinsCrit));
     else damageRoll = rollDice(damageFormula);

@@ -1,10 +1,13 @@
 import type { CreatureConcept, EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure } from 'shared';
-import { cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, MATERIAL_CATEGORIES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
+import { cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
 import { logError } from '../logger.ts';
+import { parseLlmJson } from '../utils/llmJson.ts';
 import { resolveCreatures } from './creatureResolve.ts';
+import { writeBossKit, type BossClue } from './bossKit.ts';
+import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
 import { DEFAULT_ENEMY_SIDE, sideText } from '../session-processor/imagePrompts.ts';
 
 export interface ManifestHazard {
@@ -190,7 +193,7 @@ const GENERIC_ROOMS: ManifestRoom[] = [
   { name: 'Storage Room', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', loot: [{ name: 'Supplies', hideDC: 8, contents: ['a coil of rope', 'a half-empty waterskin'] }] },
   { name: 'Junction', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood' },
   { name: 'Vault', size: 'medium', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', traps: [{ name: 'Trapped Chest', hideDC: 15, kind: 'damage', saveAbility: 'dex', dc: 13, damageFormula: '1d4', damageType: 'Piercing' }], loot: [{ name: 'Treasure Chest', hideDC: 12, contents: ['10 gold pieces (gp)'] }] },
-  { name: 'Inner Chamber', size: 'large', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'boss-1', name: 'Boss', cr: 1, hp: 27, ac: 14, speed: 30, stats: { str: 15, dex: 13, con: 14, int: 10, wis: 11, cha: 12 }, attacks: [{ name: 'Greatsword', bonus: 5, damage: '2d6+3' }], creatureType: 'Humanoid', size: 'Medium', isBoss: true, side: 'Enemies', appearance: 'A towering armored warlord, a notched greatsword resting on one shoulder, a battle-scarred face set in a cold glare.' }], role: 'exit' },
+  { name: 'Inner Chamber', size: 'large', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'boss-1', name: 'Boss', cr: 1, hp: 27, ac: 14, speed: 30, stats: { str: 15, dex: 13, con: 14, int: 10, wis: 11, cha: 12 }, attacks: [{ name: 'Greatsword', bonus: 5, damage: '2d6+3' }], multiattack: 2, creatureType: 'Humanoid', size: 'Medium', role: 'Boss', isBoss: true, side: 'Enemies', appearance: 'A towering armored warlord, a notched greatsword resting on one shoulder, a battle-scarred face set in a cold glare.' }], role: 'exit' },
 ];
 
 /** What the manifest model writes for a creature now — a concept, not a stat block. */
@@ -205,6 +208,8 @@ export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: numbe
   // Only a creature a milestone brings in can be outmatched — one sitting there from the start would
   // just be an unwinnable room.
   const outmatched = raw.outmatched === true && typeof raw.appears === 'string';
+  // The boss's role is the game's; any other is the model's pick if it names a real one, else Infantry by default.
+  const role = raw.isBoss ? 'Boss' : PICKABLE_ROLES.find(r => r === raw.role);
   return {
     id,
     name,
@@ -212,6 +217,7 @@ export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: numbe
     size: normalizeCreatureSize(raw.size),
     targetCr: outmatched ? Math.max(targetCr, partyLevel + OUTMATCHED_CR_ABOVE_LEVEL) : targetCr,
     appearance: typeof raw.appearance === 'string' && raw.appearance.trim() ? raw.appearance.trim() : name,
+    ...(role ? { role } : {}),
     ...(raw.isBoss ? { isBoss: true } : {}),
     ...(outmatched ? { outmatched: true } : {}),
   };
@@ -220,11 +226,24 @@ export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: numbe
 // One batched resolve call for the whole dungeon. Concepts get positional ids for the call (the
 // model's own ids aren't trusted to be unique); each result is put back under its original id, with
 // its `appears` milestone, in the same room it came from.
-async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partyContext: string, adapter: StoryProviderAdapter): Promise<ManifestRoom[]> {
+async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partyContext: string, adapter: StoryProviderAdapter, story: string, onToken: (t: string) => void): Promise<ManifestRoom[]> {
   const raws = rooms.flatMap(r => (r.creatures ?? []) as RawCreatureConcept[]);
-  const blocks = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`, partyLevel)), genre, partyContext, adapter);
+  const resolved = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`, partyLevel)), genre, partyContext, adapter);
+  // The boss's kit is written once its numbers are settled (dungeon/bossKit.ts), with clues to it for the other rooms.
   let n = 0;
-  return rooms.map(room => room.creatures?.length
+  const bossRoom = rooms.find(r => (r.creatures as RawCreatureConcept[] | undefined)?.some(c => c.isBoss))?.name;
+  const clues: BossClue[] = [];
+  const blocks = await Promise.all(resolved.map(async b => {
+    if (!b.isBoss) return b;
+    const kit = await writeBossKit(b, story, adapter, onToken, rooms.map(r => r.name).filter(r => r !== bossRoom));
+    clues.push(...kit.clues);
+    return kit.boss;
+  }));
+  const clued = (room: ManifestRoom): ManifestRoom => {
+    const here = clues.filter(c => c.room === room.name).map((c, i) => ({ id: `${slugifyTheme(room.name)}-boss-clue-${i}`, text: c.text, hideDC: c.hideDC }));
+    return here.length ? { ...room, hiddenDressing: [...room.hiddenDressing ?? [], ...here] } : room;
+  };
+  return rooms.map(clued).map(room => room.creatures?.length
     ? {
       ...room,
       creatures: (room.creatures as RawCreatureConcept[]).map((raw, i) => {
@@ -325,6 +344,7 @@ Return ONLY valid JSON, no markdown fences, no explanation (a "fact", used in "t
         "name": "string — this creature's own name, flavoured to the location (e.g. 'Mechanic Zombie'). A person the party can talk to — a captive, a leader, anyone the lore names — goes by their personal name from the lore (e.g. 'Elsa Varn'), never only a role ('Miller's Daughter'). No stat numbers here — they are written in a later step.",
         "creatureType": "one of: ${CREATURE_TYPES.join('|')} — the D&D creature type as printed (an undead dragon is Undead)",
         "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
+        "role": "how it fights, one of: ${PICKABLE_ROLES.map(r => `${r} (${ROLE_TEMPLATES[r].description})`).join(' | ')}. Omit for the boss — the game gives it its own.",
         "targetCr": "number — the CR this creature should be for this party (e.g. 0.25)",
         "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
         "side": "string — who this creature fights for, a short name (e.g. The Ashcult). Use the EXACT same name for every creature in the dungeon that would fight together, and a different one for rivals that would also attack each other (two factions, a beast the cultists keep away from). Most dungeons are one side.",
@@ -332,6 +352,7 @@ Return ONLY valid JSON, no markdown fences, no explanation (a "fact", used in "t
         "meets": "attacks|talks — how it meets the party. attacks: on sight (beasts, the mindless, guards, most monsters — and a boss that is only a horror). talks: it holds and speaks first, and turns on them when the talk gives it cause — a master, a schemer, a captor with terms, a boss with something to say; captives and the frightened talk too.",
         "regard": "number 0-100 — how it feels about the party when they first meet: 50 neutral, 0 wants them dead, 100 overjoyed (a captive praying for rescue). Matters for those who talk.",
         "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a thread milestone below: the creature is NOT on the map until that milestone is met, then appears in this room. Use it for threats the story brings in — a master who rises when his anchor breaks, guards who come when the alarm sounds.",
+        "isBoss": "boolean — omit for all but at most one creature: the boss (see the boss rule below)",
         "outmatched": "boolean — omit unless this creature \"appears\" and the scenario means the party to RUN from it, not fight it (the chase in a survival-horror beat). true puts it far beyond the party (CR at least party level + ${OUTMATCHED_CR_ABOVE_LEVEL}), ignoring the party-scaling rule below. Its milestone's thread must make fleeing the clear call."
       }],
       "traps": [{
@@ -390,7 +411,7 @@ Give most rooms 2-5 "dressing" entries and, where it fits, 0-2 "hiddenDressing" 
 
 This dungeon is built for a party of ${partySize} level ${partyLevel} player characters. Scale creature counts and targetCrs per room to that party size and level using standard 5e encounter-building guidance — a larger party can handle more/tougher creatures per room, a smaller party needs fewer/weaker ones. The final room (or wherever the boss sits) should be a genuine threat for ${partySize} characters, not a single trivial monster.
 
-At most ONE creature in the entire dungeon may have "isBoss": true — only set it when the scenario genuinely supports a climactic final threat (a named leader, the thing the story context is building toward). Leave every other creature without the field entirely; not every dungeon needs a boss.
+At most ONE creature in the entire dungeon may have "isBoss": true — the climactic final threat. When the story context names a villain, leader or monster the party is here to defeat or end, that creature IS the boss: set it. Otherwise set it only when the scenario genuinely builds toward one final threat. Leave every other creature without the field entirely; a dungeon with no such threat has no boss.
 
 "threads" (${threadCount}): the dungeon's story as strands of what is at stake — NEVER steps in an order. The party may do anything here in any order, or leave at any time, and the game adapts the dungeon as they do; a strand ends however their choices end it (won, lost, fled, made moot). Each strand has a premise, stakes, and milestones — things that CAN happen in it, in no order. Design the ROOMS/CREATURES/LOOT above and these THREADS together as one coherent situation: a rescue strand needs its captive placed (with "side" naming the party's side); a "destroy X" strand needs X held in a loot entry; a milestone's fact must name something you actually placed. Strands should touch each other — the ritual and its master, the captive and the ledger that names her, the weapon the master fears — so what the party does in one changes another. A creature's "appears" naming a milestone holds it off the map until that milestone is met. Never generic filler ("explore the dungeon", "find the exit").
 
@@ -406,7 +427,7 @@ Genre: ${dungeonType}`;
   try {
     const raw = await adapter.stream(prompt, onToken);
     const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
-    const parsed = JSON.parse(cleaned) as Partial<DungeonManifest>;
+    const parsed = parseLlmJson<Partial<DungeonManifest>>(cleaned);
     // Always building. The organic generator (generator.ts's generateGrid) chained rooms in list
     // order with thin corridors, which read as nonsense ("subway -> ambulance -> pharmacy"), so the
     // model is no longer told it exists. Kept dormant for the fallback manifest and arenas, and so
@@ -444,7 +465,7 @@ Genre: ${dungeonType}`;
     });
     // The model only conceived the creatures; the numbers come from the catalogue resolve step (see
     // creatureResolve.ts). GENERIC_ROOMS already carry complete hand-authored blocks.
-    const rooms = parsed.rooms?.length ? await resolveRoomCreatures(draftRooms, genre, partyLevel, `a party of ${partySize} level ${partyLevel} player characters`, adapter) : draftRooms;
+    const rooms = parsed.rooms?.length ? await resolveRoomCreatures(draftRooms, genre, partyLevel, `a party of ${partySize} level ${partyLevel} player characters`, adapter, storyContext, onToken) : draftRooms;
     const lockedRooms = dropUnreachableLocks(resolveStairLinks(resolveDoorLocks(rooms)));
     const threads = parseThreads(parsed.threads, opening, namesIn(lockedRooms));
     const spawnedRooms = resolveHolds(lockedRooms, threads);

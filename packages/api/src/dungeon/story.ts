@@ -25,6 +25,9 @@ export function storyPrompt(d: Dungeon, scenario: string, lore?: string): string
   const held = (d.pendingSpawns ?? []).map(p => `${p.statBlock.name} (held back until the story calls them)`);
   const loot = d.entities.filter(e => e.type === 'loot').map(e => `${e.name}: ${(e.contents ?? []).join('; ')}`);
   const traps = d.entities.filter(e => e.type === 'trap').map(e => e.name);
+  // The boss's weakness (dungeon/bossKit.ts) becomes a hidden truth someone here can tell of — how the party hears of it.
+  const boss = [...d.entities.map(e => e.statBlock), ...(d.pendingSpawns ?? []).map(p => p.statBlock)].find(sb => sb?.isBoss && sb.weakness);
+  const weakness = boss?.weakness ? `\nThe boss's weakness — a hidden truth: ${boss.name}: ${boss.weakness.lore} Make it one of the truths (known: false), and give it to a force here who knows it and could let it slip (a captive, a servant, a rival).\n` : '';
   return `You are the story architect of a tabletop dungeon that has already been laid out. Write the STORY BENEATH IT — not events, not steps: what is true here, who wants what, what the important things ARE. A game master will use this to make the dungeon react to anything the players do, in any order.
 
 The scenario:
@@ -37,7 +40,7 @@ Loot: ${loot.join(' | ')}
 Traps: ${traps.join('; ')}
 Doors: ${d.entities.filter(e => e.type === 'door').map(e => e.name).join('; ')}
 Threads (the questions the story asks): ${(d.threads ?? []).map(t => `${t.id} — ${t.name}: ${t.premise} Stakes: ${t.stakes}`).join(' | ')}
-
+${weakness}
 Return ONLY one JSON object:
 {
   "core": "2-3 sentences: the one central force here and the situation it has made. This never changes.",

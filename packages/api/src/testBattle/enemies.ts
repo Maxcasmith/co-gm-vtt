@@ -14,6 +14,7 @@ const BASELINE: Record<EnemyRole, { hp: number; ac: number; speed: number; bonus
   Commander: { hp: 40, ac: 15, speed: 30, bonus: 5, damage: '1d8+3' },
   Healer:    { hp: 24, ac: 12, speed: 30, bonus: 3, damage: '1d6' },
   Civilian:  { hp: 6, ac: 10, speed: 30, bonus: 2, damage: '1d2' },
+  Boss:      { hp: 90, ac: 16, speed: 30, bonus: 6, damage: '2d8+4' },
 };
 
 const ADJECTIVES = ['blue', 'grumpy', 'swift', 'rusty', 'sleepy', 'bristly', 'pale', 'cunning', 'mossy', 'ashen', 'jolly', 'feral'];
@@ -46,6 +47,7 @@ export function buildEnemy(role: EnemyRole, name: string): EnemyStatBlock {
     role,
     actions: structuredClone(ROLE_TEMPLATES[role].exampleActions),
     tactics: tacticsForRole(role),
+    ...(role === 'Boss' ? { isBoss: true } : {}),
   };
 }
 

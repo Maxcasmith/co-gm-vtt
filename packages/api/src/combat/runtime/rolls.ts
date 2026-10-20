@@ -2,7 +2,7 @@ import type { AbilityKey, ActiveCondition, Character, CharacterStats, CombatRoll
 import { statMod, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage } from 'shared';
 import { getCharacter } from '../../storage.ts';
 import { fightOf, toFight, getStateEngine, STAT_FULL, BG_SKILLS } from '../../state.ts';
-import { rollD20, withModifiers, keptDie, exhaustionLine } from '../dice.ts';
+import { rollD20, withModifiers, keptDie, exhaustionLine, dis } from '../dice.ts';
 import { conditionModeSources } from '../conditions/rollModeFor.ts';
 import { hookSaveModeSources, hookCheckModeSources } from '../stateEngine/attackModeSources.ts';
 import { rollAndConsumeRollMods, type RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
@@ -94,7 +94,10 @@ export async function rollSavingThrow(
   const stats = creature?.stats ?? char?.stats;
   if (!stats) return { saved: true, roll: 0, bonus: 0, total: 0, breakdown: undefined };
 
-  const breakdown = rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, extraSources, againstConditions);
+  // A boss weak to a condition (dungeon/bossKit.ts) saves against it with Disadvantage.
+  const weakness = creature?.weakness;
+  const weak = weakness?.kind === 'condition' && againstConditions.includes(weakness.condition) ? [dis(`Weak to ${weakness.condition}`)] : [];
+  const breakdown = rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, [...extraSources, ...weak], againstConditions);
   const roll = keptDie(breakdown);
   return { saved: breakdown.total >= dc, roll, bonus: breakdown.total - roll, total: breakdown.total, breakdown };
 }

@@ -192,6 +192,8 @@ export interface ServerToClientEvents {
   "token:moved": (pos: TokenPosition) => void;
   /** speedMultiplier is only present when reduced below 1 (Wardaway) — omitted means full/normal speed. */
   "combat:turn": (data: { actorId: string; actorName: string; speedMultiplier?: number; speedBonusFt?: number; buffs?: string[]; resync?: boolean; movementRemainingFt?: number }) => void;
+  /** A boss finale (api/combat/finishHim.ts): `active` while it holds the fight; who it is asking now (null while the DM narrates). */
+  "combat:cinematic": (data: { active: boolean; promptedName: string | null }) => void;
   "combat:initiative": (entry: TurnOrderEntry) => void;
   "combat:turn:order": (entries: TurnOrderEntry[]) => void;
   "combat:attack:result": (result: AttackResult) => void;

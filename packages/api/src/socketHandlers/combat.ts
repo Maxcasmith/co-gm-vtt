@@ -17,6 +17,7 @@ import { resolveReaction } from '../combat/stateEngine/reactionPrompt.ts';
 import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollDiceRerollLow, fmtMod, rollApplicableDamage, rollApplicableHeal, rollChainableDamage, resolveHit, maxDiceValue, rollCritDamage, exhaustionLine } from '../combat/dice.ts';
 import { conditionModeSources, targetModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, bladeWardPenalty, endHostilityCharms } from '../combat/runtime/damage.ts';
+import { findPart } from '../combat/bodyParts.ts';
 import { endSummon, summonMoveGate } from '../combat/runtime/summons.ts';
 import { resolveHoldEscape } from '../combat/runtime/escape.ts';
 import { isLineObscured } from '../combat/runtime/hazards.ts';
@@ -351,7 +352,9 @@ export async function dashFtFor(cid: string, char: Character): Promise<number> {
 }
 
 export function trySpendAction(cid: string, actorId: string, kind: ActionResource): boolean {
-  const participant = fightOf(cid, actorId)?.findParticipant(actorId);
+  const fight = fightOf(cid, actorId);
+  if (fight?.cinematic) return false; // a boss finale holds the fight (combat/finishHim.ts)
+  const participant = fight?.findParticipant(actorId);
   if (!participant) return true; // not tracked in this encounter — don't block on missing state
   if (participant.trySpend(kind)) {
     emitResources(cid, participant);
@@ -681,8 +684,10 @@ export async function resolvePlayerAbilityUse(
 
 export async function resolvePlayerAttack(
   campaignId: string,
-  { attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode }: {
+  { attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode, targetPart }: {
     attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode;
+    /** A targeted attack's body part (combat/bodyParts.ts): harder to hit by the part's AC modifier, and the damage runs it down too. */
+    targetPart?: string | undefined;
   },
 ): Promise<{ hit: boolean } | undefined> {
       const cid = campaignId;
@@ -704,7 +709,8 @@ export async function resolvePlayerAttack(
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `${creature.name} has total cover` });
         return;
       }
-      const creatureAc = creature.ac + COVER_BONUS[cover];
+      const part = findPart(creature.parts, targetPart);
+      const creatureAc = creature.ac + COVER_BONUS[cover] + (part?.acMod ?? 0);
       if (charmerIds(cid, attackerId).includes(targetId)) {
         const sid = playerSocketIds.get(attackerId);
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `You can't attack ${creature.name} — you're charmed by them` });
@@ -903,7 +909,8 @@ export async function resolvePlayerAttack(
         // attacker has the Two-Weapon Fighting style.
         const offhandStatBonus = !isOffhand || char.fightingStyle === 'Two-Weapon Fighting';
         // A spell-imbued weapon adds the casting modifier to damage only if the spell says so (Magic Stone yes, Produce Flame no).
-        damageStatBonus = offhandStatBonus && (!imbuedBy || weapon.properties.includes(IMBUED_PLUS_MOD)) ? statBonus : 0;
+        // A magic weapon's +N (2024 PHB) adds to its damage as well as the attack roll — folded into the flat bonus.
+        damageStatBonus = (offhandStatBonus && (!imbuedBy || weapon.properties.includes(IMBUED_PLUS_MOD)) ? statBonus : 0) + (weapon.attackBonus || 0);
         damage = damageRoll + damageStatBonus;
 
         // Divine-Smite-style bonus damage, evaluated against this actual target so appliesIf
@@ -1116,7 +1123,7 @@ export async function resolvePlayerAttack(
             ? { spellName: `${bonus.spellName} + ${hookNames}`, damageType: bonus.damageType, total: bonus.total + hookTotal }
             : { spellName: hookNames, damageType: dmgCtx.bonusSources[0]?.damageType, total: hookTotal };
         }
-        await applyDamageToCreature(cid, targetId, damage, { sourceId: attackerId, isCrit, damageType: dmgCtx.damageType });
+        await applyDamageToCreature(cid, targetId, damage, { sourceId: attackerId, isCrit, damageType: dmgCtx.damageType, part: part?.name });
         await engine.trigger('afterDamage', dmgCtx);
 
         // Tavern Brawler: once per turn, push the target 5 feet on an Unarmed Strike hit.
@@ -1145,6 +1152,7 @@ export async function resolvePlayerAttack(
         attackerName,
         targetName: creature.name,
         targetId,
+        ...(part ? { targetPart: part.name } : {}),
         weaponName: weapon.name,
         isMelee,
         d20: roll,
@@ -1205,14 +1213,17 @@ async function canonicalTargetIds(cid: string, casterId: string, ids: string[]):
 
 export async function resolvePlayerSpellAttack(
   campaignId: string,
-  { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType }: {
+  { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, targetPart }: {
     casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string;
+    /** A targeted attack's body part on targetIds[0] — every beam at that creature aims at it (see resolvePlayerAttack). */
+    targetPart?: string | undefined;
   },
 ): Promise<{ hit: boolean } | undefined> {
       const cid = campaignId;
       const encounter = fightOf(cid, casterId);
       if (!encounter || !targetIds.length) return;
       targetIds = await canonicalTargetIds(cid, casterId, targetIds);
+      const aimedAt = targetIds[0];
       if (spell.combat?.reactionTrigger) return; // reaction spells are cast from the reaction offer only
 
       const char = await getCharacter(cid, casterId);
@@ -1324,7 +1335,8 @@ export async function resolvePlayerSpellAttack(
           continue;
         }
         const cover = spell.combat?.ignoresCover ? 'none' : rawCover; // Spellfire Flare: no benefit from Half or Three-Quarters Cover
-        const creatureAc = creature.ac + COVER_BONUS[cover];
+        const part = targetId === aimedAt ? findPart(creature.parts, targetPart) : undefined;
+        const creatureAc = creature.ac + COVER_BONUS[cover] + (part?.acMod ?? 0);
         attackIndex++;
         const toHitLines = [...baseToHitLines, ...bladeWardPenalty(cid, targetId)];
         const attackBonus = sumModifiers(toHitLines);
@@ -1414,7 +1426,7 @@ export async function resolvePlayerSpellAttack(
             const hookNames = dmgCtx.bonusSources.map(s => s.sourceName).join(' + ');
             bonus = { spellName: hookNames, damageType: dmgCtx.bonusSources[0]?.damageType, total: hookTotal };
           }
-          await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, isCrit, damageType: rolledDamage.damageType });
+          await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, isCrit, damageType: rolledDamage.damageType, part: part?.name });
           await engine.trigger('afterDamage', dmgCtx);
 
           if (chainable && chainJumps < chainCap && 'matchedDie' in rolledDamage && rolledDamage.matchedDie) {
@@ -1471,6 +1483,7 @@ export async function resolvePlayerSpellAttack(
           attackerName: casterName,
           targetName: creature.name,
           targetId,
+          ...(part ? { targetPart: part.name } : {}),
           spellName: spell.name,
           d20: roll,
           breakdown,
@@ -2373,6 +2386,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
         || fightOf(campaignId, tokenId)?.findParticipant(tokenId)?.ownerId === charId
         || (await loadPartyAllies(campaignId)).some(a => a.id === tokenId && a.ownerId === charId);
       if (!ownsToken) return refuse();
+      if (fightOf(campaignId, tokenId)?.cinematic) return refuse(); // frozen for a boss finale
       if (!(await canMove(campaignId, tokenId))) return refuse();
       // Compelled Duel: no willing step to a space beyond the tether.
       const leash = tetherBlocks(campaignId, tokenId === ctx.player ? charId : tokenId, { gx, gy });
@@ -2846,7 +2860,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     console.log(`[turn] combat:turn:end received — currentActor=${actor?.name ?? 'none'} isPlayer=${actor?.isPlayer}`);
     // Only the actor can end their own turn — a late click from someone whose fight was just merged
     // into this one must not skip whoever's actually up.
-    if (actor?.isPlayer && actor.id === charId) {
+    if (actor?.isPlayer && actor.id === charId && !encounter?.cinematic) {
       // Unused on-hit buffs (e.g. Divine Smite) expire if not spent by end of turn — advanceTurn drops them.
       if (encounter) advanceTurn(campaignId, encounter);
     }

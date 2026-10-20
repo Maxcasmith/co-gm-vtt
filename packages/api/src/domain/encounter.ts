@@ -1,7 +1,8 @@
 import { randomUUID } from 'crypto';
-import type { TurnOrderEntry, ActionResource, EnemyStatBlock, RollBreakdown } from 'shared';
+import type { TurnOrderEntry, ActionResource, BossLoot, EnemyStatBlock, RollBreakdown } from 'shared';
 import { setTempHp } from 'shared';
 import { Creature } from './creature.ts';
+import type { Cinematic } from '../combat/finishHim.ts';
 import { rollInitiative, dexLine } from '../combat/dice.ts';
 
 // ── Turn ──────────────────────────────────────────────────────────────────────
@@ -309,6 +310,10 @@ export class Encounter {
   marks = new Map<string, { targetId: string; targetName: string; spellName: string }>();
   /** One advanceTurn in flight at a time — see advanceTurn. */
   advancing = false;
+  /** A fallen boss's finale holding the fight frozen (combat/finishHim.ts) — no turns, actions or moves while set. */
+  cinematic: Cinematic | undefined = undefined;
+  /** Fallen bosses' weapons, owed to their killers when the fight is won (combat/finishHim.ts awardBossLoot). */
+  bossLoot: { killerId: string; bossName: string; cr: number; loot: BossLoot }[] = [];
   /** Players who belong to this fight but have no participant yet — claimed the instant a fight
    * starts (before initiative is rolled, so a racing second fight can't grab them too), or restored
    * off disk (player participants aren't serialized). fightOf treats them as members. */

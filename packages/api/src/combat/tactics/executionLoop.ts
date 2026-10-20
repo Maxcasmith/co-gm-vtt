@@ -264,6 +264,20 @@ export function normalizeManoeuvres(tactics: Manoeuvre[] | undefined): Manoeuvre
     .map(m => ({ ...m, defaultTarget: (m.defaultTarget && typeof m.defaultTarget === 'object') ? m.defaultTarget : { strategy: 'closestEnemy' as const } }));
 }
 
+/**
+ * Where an approach stops: within reach of what its own manoeuvre means to do on arrival — "Close and
+ * strike" walks into melee even when the actor also owns a 60 ft spell elsewhere (the Pale Count stood
+ * 60 ft off, out of his own claws' reach, every turn). A bare move with nothing beside it ("Close to
+ * range") falls back to the kit's longest useful reach.
+ */
+function approachStopFt(kit: ActorKit, candidates: Candidate[], move: Candidate): number {
+  const reaches = candidates
+    .filter(c => c.manoeuvreId === move.manoeuvreId && c.directive.kind !== 'move')
+    .map(c => kit.reach(c.directive, c.target))
+    .filter(r => r >= 0 && r !== Infinity);
+  return reaches.length ? Math.max(...reaches) : kit.approachStopFt();
+}
+
 /** Plays out an aiControlled party member's turn — see runTurn. */
 export async function runManoeuvres(cid: string, actor: Participant, character: Character, ctx: TacticalContext): Promise<void> {
   await runTurn(cid, actor, characterKit(cid, actor, character), ctx);
@@ -290,7 +304,7 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
   const hasResource = (r: Resource): boolean => r === 'movement' ? movementFt > 0 : actor.hasResource(r);
 
   for (let i = 0; i < SAFETY_MAX_ITERATIONS; i++) {
-    if (!fightOf(cid, actor.id) || actor.isDown()) return;
+    if (!fightOf(cid, actor.id) || fightOf(cid, actor.id)?.cinematic || actor.isDown()) return;
     if (!(['action', 'bonusAction', 'reaction', 'movement'] as const).some(hasResource)) return;
     await kit.refresh();
 
@@ -322,7 +336,7 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
       const targetPos = moveTarget && posOf(ctx, moveTarget);
       let movedFt = 0;
       if (selfPos && targetPos) {
-        const stopAtRangeFt = intent === 'approach' ? kit.approachStopFt() : 0;
+        const stopAtRangeFt = intent === 'approach' ? approachStopFt(kit, candidates, chosen) : 0;
         const newPos = await walkParticipant(cid, actor, selfPos, intent, targetPos, movementFt, stopAtRangeFt, kit.conditions());
         movedFt = distanceFt(selfPos, newPos);
         movementFt = Math.max(0, movementFt - movedFt);

@@ -118,7 +118,7 @@ export function missingStatFields(sb: Partial<EnemyStatBlock> | undefined): stri
  * never belongs to the template every future instance is built from. `actions` are left out too:
  * they're the role's kit (a Healer's heal, a Conjurer's summon), and role is chosen per instance. */
 export function templateStatBlock(slug: string, sb: EnemyStatBlock): EnemyStatBlock {
-  const { name, cr, creatureType, size, hp, ac, speed, stats, attacks, appearance, damageResistances, damageVulnerabilities, damageImmunities, emission } = sb;
+  const { name, cr, creatureType, size, hp, ac, speed, stats, attacks, appearance, damageResistances, damageVulnerabilities, damageImmunities, emission, bodyPlan } = sb;
   return {
     id: slug, name, cr, hp, ac, speed, stats, attacks,
     ...(creatureType ? { creatureType } : {}),
@@ -128,6 +128,7 @@ export function templateStatBlock(slug: string, sb: EnemyStatBlock): EnemyStatBl
     ...(damageVulnerabilities?.length ? { damageVulnerabilities } : {}),
     ...(damageImmunities?.length ? { damageImmunities } : {}),
     ...(emission ? { emission } : {}),
+    ...(bodyPlan ? { bodyPlan } : {}),
   };
 }
 

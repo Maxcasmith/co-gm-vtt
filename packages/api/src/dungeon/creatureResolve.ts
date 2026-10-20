@@ -1,5 +1,5 @@
 import type { CampaignGenre, CreatureConcept, CreatureTypeMap, EnemyStatBlock } from 'shared';
-import { slugifyTheme } from 'shared';
+import { BODY_PLANS, PICKABLE_ROLES, slugifyTheme } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { logError } from '../logger.ts';
@@ -35,24 +35,38 @@ export interface ResolvedCreature {
 /** The printed numbers the model may tweak — everything else is forced from the concept/template. */
 function numbers(sb: Partial<EnemyStatBlock> | undefined): Partial<EnemyStatBlock> {
   if (!sb) return {};
-  const { cr, hp, ac, speed, stats, attacks, actions, damageResistances, damageVulnerabilities, damageImmunities } = sb;
+  const { cr, hp, ac, speed, stats, actions, damageResistances, damageVulnerabilities, damageImmunities } = sb;
+  // A range that isn't a positive number (the schema's hint echoed back) would read as always in reach — melee instead.
+  const attacks = sb.attacks?.map(({ range, ...a }) => (typeof range === 'number' && range > 0 ? { ...a, range } : a));
+  // Multiattack swings per action, whole and capped — junk = absent (1 swing).
+  const multiattack = typeof sb.multiattack === 'number' && sb.multiattack >= 2 ? Math.min(4, Math.floor(sb.multiattack)) : undefined;
   // Light radius snapped to 5ft cells, capped at 60ft; 0 or junk = sheds none.
   const emission = typeof sb.emission === 'number' && Number.isFinite(sb.emission) ? Math.max(0, Math.min(60, Math.round(sb.emission / 5) * 5)) || undefined : undefined;
-  return Object.fromEntries(Object.entries({ cr, hp, ac, speed, stats, attacks, actions, damageResistances, damageVulnerabilities, damageImmunities, emission }).filter(([, v]) => v !== undefined));
+  const bodyPlan = BODY_PLANS.find(p => p === sb.bodyPlan);
+  return Object.fromEntries(Object.entries({ cr, hp, ac, speed, stats, attacks, actions, multiattack, bodyPlan, damageResistances, damageVulnerabilities, damageImmunities, emission }).filter(([, v]) => v !== undefined));
 }
 
 // The instance keeps the concept's own flavour appearance ("a corpse in a garage uniform") — that's
 // what narration and a nemesis portrait want. The template's generic appearance lives in the catalogue,
 // which is where the shared portrait is drawn from (creaturePortraits.ts reads it there).
 function instance(concept: CreatureConcept, block: Omit<EnemyStatBlock, 'id' | 'name'>): EnemyStatBlock {
+  // Boss is the engine's call (isBoss), never the model's; any other role passes only if it's real.
+  const role = concept.isBoss ? 'Boss' : PICKABLE_ROLES.find(r => r === concept.role);
+  // A boss always has its fighting kit, whatever the model forgot: at least two swings, and its big aoe/debuff on a
+  // recharge. The rest of what makes it a boss (parts, set pieces, setbacks) is its own call — dungeon/bossKit.ts.
+  const bossKit = concept.isBoss ? {
+    multiattack: Math.max(2, block.multiattack ?? 0),
+    actions: (block.actions ?? []).map(a => (a.kind === 'aoe' || a.kind === 'debuff') && !a.recharge ? { ...a, recharge: 5 } : a),
+  } : {};
   return {
     ...block,
+    ...bossKit,
     id: concept.id,
     name: concept.name,
     appearance: concept.appearance,
     creatureType: concept.creatureType,
     size: concept.size,
-    ...(concept.role ? { role: concept.role } : {}),
+    ...(role ? { role } : {}),
     ...(concept.isBoss ? { isBoss: true } : {}),
   };
 }
@@ -160,8 +174,10 @@ Return ONLY valid JSON:
       "statBlock": {
         "cr": 0.25, "hp": 22, "ac": 8, "speed": 20,
         "stats": { "str": 16, "dex": 6, "con": 16, "int": 3, "wis": 6, "cha": 5 },
-        "attacks": [{ "name": "Slam", "bonus": 3, "damage": "1d6+1", "damageType": "Bludgeoning" }],
+        "attacks": [{ "name": "Slam", "bonus": 3, "damage": "1d6+1", "damageType": "Bludgeoning", "range": "optional — feet, ranged attacks only (shortbow 80, longbow 150, javelin 30); omit for melee" }],
         "actions": "optional — only for roles whose kit needs more than attacks[], see role reference",
+        "multiattack": "optional — Boss only: swings per Attack action, see role reference",
+        "bodyPlan": "${BODY_PLANS.join('|')} — its body's shape: a skeleton or ogre biped, a wolf quadruped, a wyvern or giant bat winged, a snake or naga serpent, an ooze, swarm or beholder amorphous",
         "damageResistances": ["optional"], "damageImmunities": ["optional"], "damageVulnerabilities": ["optional"],
         "emission": "optional — feet of light it sheds from its own body, as printed (a fire elemental 30, a will-o'-wisp 20, a flameskull 15). Omit for anything that gives off no light."
       },

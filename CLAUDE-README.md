@@ -418,6 +418,139 @@ new one. Catalogue = `creature-catalogue.json`, keyed setting → tone → type 
   template untweaked, then `FALLBACK_STATS` (which gets no portrait).
 
 
+### Boss role, Multiattack and Recharge — confirmed design, 2026-10-20
+
+Phase 0 of the boss overhaul (the full plan — body parts, battlefield actions, setback phases, Finish Him, loot,
+clues — is phased; this is only the skeleton). Intentional, don't re-flag:
+
+- **`Boss` is its own role** (`roleTemplates.json`), separate from Commander on purpose (Max may merge them later).
+  It's the engine's call, never a model's: `toConcept` (manifest) and `creatureResolve.instance()` give it to an
+  `isBoss` concept and strip it from anything else. Prompts that let a model pick a role use `PICKABLE_ROLES`.
+- **Every dungeon creature now gets a role** from the manifest (`"role"` on each creature). Before this, none did —
+  every generated dungeon creature played Infantry whatever actions it carried. Dungeons generated before
+  2026-10-20 keep role-less creatures (Infantry), apart from the approach fix below.
+- **An approach stops at its own manoeuvre's reach** (`approachStopFt` in `executionLoop.ts`): "Close and strike"
+  walks into melee even if the creature also owns a 60 ft spell. The Pale Count used to stop 60 ft out (his AoE's
+  range), out of reach of his own claws, and did nothing. A bare "Close to range" move still stops at the kit's
+  longest reach (Artillery keeps its distance).
+- **Multiattack** (`multiattack` on the stat block): one Attack action, N swings, each the best attack in reach; a
+  felled target hands the rest to the next foe in reach. **Recharge** (`recharge` on an action, 5 = Recharge 5–6):
+  spent on use, rolled back at the start of the creature's turn (`Creature.rechargeActions`). Engine support is
+  for every creature; only the Boss prompt asks for them.
+- Castle Black's Pale Count (`saved-adventures/castle-black`, `pendingSpawns`) is the hand-set fixture: Boss role,
+  Multiattack 2, Grave Chill Recharge 5. `combat/tactics/creatureKit.selfcheck.ts` covers all of the above.
+
+### Body parts and strikes — confirmed design, 2026-10-20
+
+Boss plan phase 1 (`combat/bodyParts.ts`). Intentional, don't re-flag:
+
+- **Every creature has parts, the body is not one.** Anatomy comes from its `bodyPlan` (biped, quadruped, winged,
+  serpent, amorphous), or a guess from its creatureType when the block has none. A boss's `parts` lie over it by name
+  (its "right arm" carries Withering Grasp) or add to it (an eye stalk).
+- **All numbers come from the part's kind** (`PART_KIND_RULES`): HP share, AC modifier to aim at it, and what
+  breaking it does. A model only names parts and what they hold. HUD attacks always hit the body.
+- **A hit on a part also hits the body**, for the full amount, and still does once the part is broken. A part breaks
+  once. Its effects land on the whole creature through existing hooks: AC down (`AcModifierHook`), speed halved
+  (`SpeedModifierHook`), Disadvantage (`grantDisadvantageSelf*`). Whatever it held is gone (`Creature.lostAbilities`,
+  which the AI and opportunity attacks skip). The fight's end drops the hooks with everything else.
+- **Strike vs improvised, chosen by the improvised resolver.** "I swing at its sword arm" or "I fire bolt its eye
+  stalk" is a `strike`: chat's `resolveStrike` sends it through the real `resolvePlayerAttack` /
+  `resolvePlayerSpellAttack` with `targetPart` (real weapon, real AC plus the part's modifier). "I kick the brazier
+  onto it" stays an improvised `attack` with the model's DC (it can carry a part too). Chat strikes check weapon
+  reach themselves, because the HUD is what normally gates it.
+- **Players see none of it except the log line** ("The Goblin's right arm is broken!") — Max's call, for now.
+
+### Battlefield actions — confirmed design, 2026-10-20
+
+Boss plan phase 2 (`combat/battlefield.ts`). Intentional, don't re-flag:
+
+- **Readied at the end of the boss's turn, landing at the start of its next**, before it acts. Then it takes its normal
+  turn. With nothing pending and its cooldown at 0 it readies the next action; otherwise the cooldown ticks down. Every
+  action is used once before any repeats.
+- **The cooldown is the engine's** (`battlefieldCooldown`: average damage, area size, whether a save halves it), never
+  the model's. Cancelled actions start their cooldown too, so a stopped breath isn't readied again straight away.
+- **The area is fixed when it's readied**, aimed by the AI's own `bestAreaPlacement` to catch the most of the other side.
+  It's painted as red hazard cells tagged `BATTLEFIELD_CELLS`, so it's cleared on landing, on cancel, when the boss
+  dies, and at the fight's end. Whoever is still in those cells when it lands rolls the save, the boss's own minions
+  included.
+- **It may move into position first** (`moveFt`) without provoking Opportunity Attacks (it's flagged Disengaging only
+  for that walk).
+- **Ways to stop it:** the boss can't act when it would land (Stunned, Incapacitated, Paralysed...); the part holding it
+  breaks; or an improvised attack the resolver marks `interrupts` lands (sand in its eyes). Hitting it with an ordinary
+  weapon or spell doesn't stop it.
+- **The telegraph is posted as the Virtual DM**, so it's voiced when a voice model is on. The landing line is a plain
+  Combat line.
+
+### Setbacks (a boss's phase 2) — confirmed design, 2026-10-20
+
+Boss plan phase 3 (`combat/setback.ts`). Intentional, don't re-flag:
+
+- **How many is the CR's call** (`setbackCount`: 1 at CR 0-4, 2 at 5-10, 3 above), not the stat block's. Extra setbacks
+  are ignored. The thresholds split its HP evenly: half; two-thirds and a third; or the quarters.
+- **Each fires once, in order**, from `applyDamageToCreature`. One big hit through two thresholds fires both. A boss
+  killed outright never turns.
+- **Kept deliberately light: four effects.** `hazard`: a save or take damage at the start of each PC's turn
+  (`SetbackHazardHook`, owned by the boss, so it goes when the boss does). `reinforcements`: Infantry summoned beside it.
+  `enrage`: +1 Multiattack and its next set piece readied at once. `harden`: AC +2. Max wants the framework first and
+  more depth later.
+- **The line is the boss's own, voiced** (posted as the Virtual DM). The rules text after it is the engine's
+  (`explain`), so it always matches what actually runs.
+
+### Finish Him (a boss's finale) — confirmed design, 2026-10-20
+
+Boss plan phase 4 (`combat/finishHim.ts`). Intentional, don't re-flag:
+
+- **A boss at 0 HP freezes the fight** (`encounter.cinematic`). Clients get a turn that belongs to nobody (`resync`, so
+  nothing is refilled), so the HUD and map moves go dark. The server refuses every action (`trySpendAction`), every move
+  (`token:move`) and every end turn; `advanceTurn` and `claimVictory` wait for the finale to close. The AI turn loop
+  stops too.
+- **Beats: max(5, standing PCs), killer first**, then round the standing PCs in turn order (`beatOrder`). Downed PCs
+  sit it out; a PC under a condition is still asked ("they shake it off in the nick of time"). NPC allies never get a
+  beat. If the killer isn't a standing PC (an ally, a hazard), it's the nearest one.
+- **Only the asked PC can write**: their line is the beat (no DM turn, no classifier), and everyone else's chat is
+  refused. The client locks the journal input on `combat:cinematic`, which is replayed to a client rejoining mid-finale.
+  No timeouts.
+- **The game asks the question, not the model** (`withQuestion`): "<Name>, what do you do?" on every beat, and
+  "<Name>, how would you like to do this?" on the closing one. Any question the model wrote is cut.
+- **Pure narration.** Nothing in it deals damage, applies conditions or moves tokens, whatever the prose says. Beats
+  are posted as the Virtual DM, so they're voiced.
+- **The ending:** if the boss was the last enemy, the killer gets "How would you like to do this?" and the fight is won
+  on their answer. If anything else is still up, the last beat closes the finale and the fight picks up exactly where
+  it was (a turn that tried to end meanwhile ends now).
+- **The boss's death breaks its side's nerve** (`parley.ts` `bossDown`): morale DC +8 instead of +3, and faith no longer
+  steadies anyone or exempts the devoted. Only the fearless (bravery 0.9+) hold without a test.
+
+### The boss kit call and boss loot — confirmed design, 2026-10-20
+
+Boss plan phases 2-5 share one generation step (`dungeon/bossKit.ts`).
+
+- **The boss's kit is its own streamed call**, made after the batched stat-block resolve (`manifest.ts`
+  resolveRoomCreatures). It writes the boss's `bodyPlan`, `parts`, `battlefieldActions`, `setbacks` and `loot` against
+  its finished stat block. It's separate because asking the one batched resolve for all of it made a small model drop
+  the boss's whole block 2 runs in 3 (it fell back to a CR 1/8 stub). Every field goes through a sanitizer; a failed
+  call leaves the boss its stat block and nothing more. The resolve itself still guarantees a boss Multiattack 2+ and
+  a recharging aoe/debuff.
+- **Loot is a weapon its killer takes** (`awardBossLoot`, run when the fight is won — at once if the boss was the last
+  enemy, otherwise at the later victory). The model writes the base weapon's real stats and the story; the +N is the
+  engine's, from CR (`lootBonus`: +1 to CR 8, +2 to 15, +3 above), priced by 2024 rarity. Its `extras` (Misty Step once
+  a day, +1d4 necrotic) are narrative, written into the description until a loot builder runs them — Max's call.
+- **A magic weapon's +N now adds to damage too** (2024 PHB), in `resolvePlayerAttack` and in opportunity attacks. It
+  used to add to the attack roll only. It shows in the log's flat damage bonus.
+
+### A boss's weakness and the clues to it — confirmed design, 2026-10-20
+
+Boss plan phase 6 (`dungeon/bossKit.ts`, written by the boss kit call). Intentional, don't re-flag:
+
+- **The weakness is mechanical, from a closed set** (`BossWeakness`, open to more kinds): a `vulnerability` (added to
+  `damageVulnerabilities`, and dropped from its resistances/immunities), a `condition` it saves against at Disadvantage
+  (`rollSavingThrow`), or a `part` of its own that breaks at half HP (`partsFor`). Its `lore` is the plain truth.
+- **Clues reach the party three ways.** (1) 2-3 room clues, written as `hiddenDressing` in the dungeon's other rooms
+  (never the boss's), found by searching there. (2) The lore is handed to the dungeon's story pass (`storyPrompt`) as a
+  hidden truth that a force here knows, so a captive or servant can let it slip. (3) The telegraphs, setbacks and the
+  creature's own description are clues too. Town rumours aren't wired up: the boss plan is dungeon-only for now.
+- Castle Black's Count: Radiant vulnerability (fits Dawnbringer), clues in the Chapel (a dawn-scorched outline) and the
+  Upper Gallery (a roost, for his Crimson Host).
+
 ### Level-up, spell slots and grappling — confirmed design, 2026-09-28
 
 Decided with Max; don't re-flag:

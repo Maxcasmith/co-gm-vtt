@@ -36,6 +36,8 @@ export interface Situation {
   partyBloodied: boolean;
   /** Its side had a boss or bigger leader who is now down. */
   leaderDown: boolean;
+  /** …and that leader was the dungeon's boss: its side's nerve all but breaks (devotion dies with it). */
+  bossDown?: boolean;
   /** Earlier parleys with this side this fight. */
   attempts: number;
 }
@@ -92,7 +94,7 @@ export function surrenderDc(o: {
     { label: 'wounds', value: s.hpShare < 0.25 ? -6 : s.hpShare < 0.5 ? -4 : 0 },
     { label: 'outnumbered', value: s.outnumbered ? -3 : 0 },
     { label: 'party bloodied', value: s.partyBloodied ? 4 : 0 },
-    { label: 'leader down', value: s.leaderDown ? -3 : 0 },
+    { label: s.bossDown ? 'boss down' : 'leader down', value: s.bossDown ? -6 : s.leaderDown ? -3 : 0 },
     { label: 'asked before', value: 2 * s.attempts },
   ].filter(x => x.value !== 0);
   const dc = Math.max(1, Math.min(40, terms.reduce((n, x) => n + x.value, 0)));
@@ -134,6 +136,7 @@ export function situationOf(fight: Encounter, sideId: string, attempts: number):
       outnumbered: players.length >= 2 * Math.max(1, standing.length),
       partyBloodied: players.filter(p => p.isPlayer).length > 0 && players.filter(p => p.isPlayer && share(p) < 0.5).length * 2 > players.filter(p => p.isPlayer).length,
       leaderDown: !!biggest && biggest !== leader && biggest.isDead(),
+      bossDown: !!biggest?.creature?.isBoss && biggest.isDead(),
       attempts,
     },
   };
@@ -146,7 +149,8 @@ export function situationOf(fight: Encounter, sideId: string, attempts: number):
  */
 export function moraleTriggers(p: Participant, situation: Situation): string[] {
   const t = p.creature ? temperamentOf(p.creature.toStatBlock()) : undefined;
-  if (!t || t.bravery >= 0.9 || t.faith >= 0.9) return [];
+  // The fearless never test; the devoted don't either — until the boss they were devoted to falls.
+  if (!t || t.bravery >= 0.9 || (t.faith >= 0.9 && !situation.bossDown)) return [];
   const share = p.creature ? p.creature.currentHp / Math.max(1, p.creature.hp) : 1;
   const now = [share < 0.5 && 'bloodied', situation.sideLost >= 0.5 && 'half side down', situation.leaderDown && 'leader down'].filter((x): x is string => !!x);
   return now.filter(x => !p.moraleTested.includes(x));
@@ -154,7 +158,9 @@ export function moraleTriggers(p: Participant, situation: Situation): string[] {
 
 /** The DC its Wisdom roll must meet to hold its nerve. */
 export function moraleDc(t: Temperament, situation: Situation, hpShare: number): number {
-  return 8 + Math.round((1 - t.bravery) * 8) + Math.round(situation.sideLost * 4) + (hpShare < 0.25 ? 3 : 0) + (situation.leaderDown ? 3 : 0) - Math.round(t.faith * 4);
+  // A fallen boss is the worst blow a side can take, and faith in it no longer steadies anyone.
+  const leader = situation.bossDown ? 8 : situation.leaderDown ? 3 : 0;
+  return 8 + Math.round((1 - t.bravery) * 8) + Math.round(situation.sideLost * 4) + (hpShare < 0.25 ? 3 : 0) + leader - (situation.bossDown ? 0 : Math.round(t.faith * 4));
 }
 
 /** Who a parley is aimed at: the named side, else the only enemy side. */

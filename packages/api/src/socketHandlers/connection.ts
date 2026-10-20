@@ -5,6 +5,7 @@ import { broadcastDungeon } from '../dungeon/index.ts';
 import { io, campaignRoom, DEBUG_LOG_ROOM, connected, playerSocketIds, playerCharIds, campaignPlayers, activeSessions, dungeonsIn, dungeonOf, registerDungeon, fightOf, fightsIn, registerFight, isDungeonGeneratingFor, isFightGenerating } from '../state.ts';
 import { maybeResolveRest, broadcastRestProgress } from './rest.ts';
 import { turnPayload } from '../combat/runtime/lifecycle.ts';
+import { cinematicState } from '../combat/finishHim.ts';
 import { broadcastRoster } from '../session.ts';
 import { conditionsHolder } from '../combat/runtime/statusEffects.ts';
 import { trackSightCondition } from '../combat/runtime/invisibility.ts';
@@ -142,7 +143,11 @@ export function registerJoin(ctx: JoinContext): void {
         socket.emit('combat:turn:order', encounter.turnOrder.map(p => p.toTurnOrderEntry()));
         const actor = encounter.currentActor;
         // resync: client keeps its own movement/buffs state instead of refilling as for a fresh turn.
-        if (actor) socket.emit('combat:turn', { ...turnPayload(campaignId, actor), resync: true, ...(actor.movementRemainingFt !== undefined ? { movementRemainingFt: actor.movementRemainingFt } : {}) });
+        if (encounter.cinematic) {
+          // Rejoining mid boss finale: still nobody's turn, and the journal knows who's being asked.
+          socket.emit('combat:turn', { actorId: '', actorName: '', resync: true });
+          socket.emit('combat:cinematic', cinematicState(encounter));
+        } else if (actor) socket.emit('combat:turn', { ...turnPayload(campaignId, actor), resync: true, ...(actor.movementRemainingFt !== undefined ? { movementRemainingFt: actor.movementRemainingFt } : {}) });
         for (const p of encounter.turnOrder) if (p.elevationFt) socket.emit('combat:elevation:update', { targetId: p.id, elevationFt: p.elevationFt });
 
         // Re-sync any concentration badges a reconnecting client would otherwise have missed

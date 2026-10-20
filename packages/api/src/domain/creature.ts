@@ -1,5 +1,7 @@
 import { statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction, type Manoeuvre } from 'shared';
 import { tacticsForRole } from '../combat/ai/roleTemplates.ts';
+import { partsFor, type BodyPart } from '../combat/bodyParts.ts';
+import type { BattlefieldState } from '../combat/battlefield.ts';
 
 /**
  * LLM-authored stat blocks (dungeon manifest, world entities) sometimes come back with attacks[]
@@ -37,6 +39,27 @@ export class Creature {
   // already used before it was ubiquitous.
   role: EnemyRole | undefined;
   actions: EnemyAction[];
+  /** Swings per Attack action (Multiattack), at least 1. */
+  multiattack: number;
+  /** Ids of recharge actions used and not yet rolled back — combat-scoped like conditions, never saved. */
+  spentActions: Set<string>;
+  /** Its stat block's own body-plan/parts definition, kept to round-trip; `parts` is the live state built from it. */
+  private bodyPlan: EnemyStatBlock['bodyPlan'];
+  private partSpecs: EnemyStatBlock['parts'];
+  /** Live part HP for targeted attacks (combat/bodyParts.ts) — combat-scoped, rebuilt fresh from the block. */
+  parts: BodyPart[];
+  /** attacks[] / actions[] names a broken part took away (lower-cased). */
+  lostAbilities: Set<string>;
+  /** A boss's telegraphed set pieces (combat/battlefield.ts) and where it is in cycling them — the state is combat-scoped. */
+  battlefieldActions: NonNullable<EnemyStatBlock['battlefieldActions']>;
+  battlefield: BattlefieldState;
+  /** A boss's phase changes (combat/setback.ts), and how many have fired this fight. */
+  setbacks: NonNullable<EnemyStatBlock['setbacks']>;
+  setbacksFired: number;
+  /** A boss's weapon, owed to its killer (combat/finishHim.ts). */
+  loot: EnemyStatBlock['loot'];
+  /** A boss's weakness (dungeon/bossKit.ts) — a vulnerability is already in damageVulnerabilities; the others are read where they bite. */
+  weakness: EnemyStatBlock['weakness'];
   /** Behaviour trees run by combat/tactics/executionLoop.ts — the role template's, unless the stat block carries its own. */
   tactics: Manoeuvre[];
   /** True only when the stat block carried its own tactics — the role template's are re-derived on load, so they're never persisted (keeps saved entities small). */
@@ -82,6 +105,18 @@ export class Creature {
     this.damageImmunities = data.damageImmunities ?? [];
     this.role = data.role;
     this.actions = data.actions ?? [];
+    this.multiattack = Math.max(1, Math.floor(data.multiattack ?? 1));
+    this.spentActions = new Set();
+    this.bodyPlan = data.bodyPlan;
+    this.partSpecs = data.parts;
+    this.parts = partsFor(data);
+    this.lostAbilities = new Set();
+    this.battlefieldActions = data.battlefieldActions ?? [];
+    this.battlefield = { cooldown: 0, cycled: new Set() };
+    this.setbacks = data.setbacks ?? [];
+    this.setbacksFired = 0;
+    this.loot = data.loot;
+    this.weakness = data.weakness;
     this.tactics = data.tactics ?? tacticsForRole(data.role);
     this.hasOwnTactics = data.tactics !== undefined;
     this.lastDamagedRound = 0;
@@ -115,6 +150,28 @@ export class Creature {
     return this.effects.includes('Dead');
   }
 
+  /** Whether a broken part took this attack or action away. */
+  hasLost(abilityName: string): boolean {
+    return this.lostAbilities.has(abilityName.toLowerCase());
+  }
+
+  /** A hit on one part: its HP runs down (the body's is the caller's takeDamage). Returns the part if this hit broke it. */
+  damagePart(part: BodyPart, amount: number): BodyPart | undefined {
+    if (part.broken || amount <= 0) return undefined;
+    part.hp = Math.max(0, part.hp - amount);
+    if (part.hp > 0) return undefined;
+    part.broken = true;
+    for (const name of part.holds) this.lostAbilities.add(name.toLowerCase());
+    return part;
+  }
+
+  /** Start of its turn: each spent recharge action comes back on a d6 of its recharge number or higher. */
+  rechargeActions(rollD6: () => number = () => Math.floor(Math.random() * 6) + 1): void {
+    for (const action of this.actions) {
+      if (this.spentActions.has(action.id) && 'recharge' in action && rollD6() >= (action.recharge ?? 1)) this.spentActions.delete(action.id);
+    }
+  }
+
   toStatBlock(): EnemyStatBlock {
     return {
       id: this.id,
@@ -135,6 +192,13 @@ export class Creature {
       damageImmunities: this.damageImmunities,
       ...(this.role !== undefined ? { role: this.role } : {}),
       actions: this.actions,
+      ...(this.multiattack > 1 ? { multiattack: this.multiattack } : {}),
+      ...(this.bodyPlan !== undefined ? { bodyPlan: this.bodyPlan } : {}),
+      ...(this.partSpecs !== undefined ? { parts: this.partSpecs } : {}),
+      ...(this.battlefieldActions.length ? { battlefieldActions: this.battlefieldActions } : {}),
+      ...(this.setbacks.length ? { setbacks: this.setbacks } : {}),
+      ...(this.loot ? { loot: this.loot } : {}),
+      ...(this.weakness ? { weakness: this.weakness } : {}),
       ...(this.hasOwnTactics ? { tactics: this.tactics } : {}),
       ...(this.appearance !== undefined ? { appearance: this.appearance } : {}),
       ...(this.portraitSrc !== undefined ? { portraitSrc: this.portraitSrc } : {}),

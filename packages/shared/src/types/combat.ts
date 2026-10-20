@@ -93,8 +93,12 @@ export const ENEMY_ROLES = [
   "Infantry", "Brute", "Cavalry", "Artillery", "Conjurer", "Commander", "Healer", "Ranged",
   // Not a fighter (a captive, a bystander): disengages and runs from anything within 10ft — roleTemplates.json.
   "Civilian",
+  // A dungeon's climactic threat — given by the engine to a concept marked isBoss, never picked by a model.
+  "Boss",
 ] as const;
 export type EnemyRole = (typeof ENEMY_ROLES)[number];
+/** The roles a generator may choose — every role but Boss (see dungeon/creatureResolve.ts instance()). */
+export const PICKABLE_ROLES = ENEMY_ROLES.filter((r): r is Exclude<EnemyRole, "Boss"> => r !== "Boss");
 
 /**
  * A creature as conceived before it has numbers: who it is, what it looks like, its type, size and a
@@ -125,11 +129,14 @@ export interface TestBattleTeam { id: string; counts: Partial<Record<EnemyRole, 
 // Field shapes match the existing hook constructors that execute them directly
 // (RollModifierHook's dieSize/sign, AcModifierHook's value) rather than an abstract
 // "magnitude" — see stateEngine/hooks/RollModifierHook.ts and AcModifierHook.ts.
+//
+// `recharge` is the printed "Recharge X–6": once used, the action is spent until a d6 at the start of one of the
+// creature's turns rolls X or higher (Creature.rechargeActions). Absent = usable every turn.
 export type EnemyAction =
-  | { id: string; kind: "aoe"; name: string; range: number; radius: number; damage: string; damageType?: string; saveAbility?: AbilityKey; saveDC?: number }
-  | { id: string; kind: "heal"; name: string; range: number; healFormula: string }
-  | { id: string; kind: "buff"; name: string; range: number; durationRounds: number; rollBonusDie?: number; acBonus?: number }
-  | { id: string; kind: "debuff"; name: string; range: number; durationRounds: number; saveAbility?: AbilityKey; saveDC?: number; rollPenaltyDie?: number; acPenalty?: number }
+  | { id: string; kind: "aoe"; name: string; range: number; radius: number; damage: string; damageType?: string; saveAbility?: AbilityKey; saveDC?: number; recharge?: number }
+  | { id: string; kind: "heal"; name: string; range: number; healFormula: string; recharge?: number }
+  | { id: string; kind: "buff"; name: string; range: number; durationRounds: number; rollBonusDie?: number; acBonus?: number; recharge?: number }
+  | { id: string; kind: "debuff"; name: string; range: number; durationRounds: number; saveAbility?: AbilityKey; saveDC?: number; rollPenaltyDie?: number; acPenalty?: number; recharge?: number }
   | { id: string; kind: "summon"; name: string; templateRole: EnemyRole; count: number; triggerRoundsUnchallenged: number };
 
 /** A creature attack's damage type: its own, else read off the attack's name (Slam → Bludgeoning).
@@ -173,6 +180,92 @@ export function cleanTemperament(raw: unknown): Temperament | undefined {
   }
   return Object.keys(out).length === TEMPERAMENT_TRAITS.length ? (out as Temperament) : undefined;
 }
+
+// Body parts (api/combat/bodyParts.ts): every creature can be struck in a named part through a targeted attack.
+// A part's HP, AC modifier and what breaking it does all come from its kind — never written per creature —
+// so a model only ever names parts and says which abilities they carry.
+export const BODY_PLANS = ["biped", "quadruped", "winged", "serpent", "amorphous"] as const;
+export type BodyPlan = (typeof BODY_PLANS)[number];
+export const BODY_PART_KINDS = ["head", "arm", "leg", "wing", "tail", "appendage"] as const;
+export type BodyPartKind = (typeof BODY_PART_KINDS)[number];
+/** One part a boss's stat block adds to its anatomy, or overrides by name ("right arm"). */
+export interface BodyPartSpec {
+  name: string;
+  kind: BodyPartKind;
+  /** attacks[] / actions[] names this part carries: breaking it takes them away. */
+  holds?: string[];
+}
+
+/**
+ * A boss's telegraphed set piece (api/combat/battlefield.ts): announced at the end of its turn over fixed cells drawn
+ * on the map, it lands at the start of its next turn on whoever is still standing in them — unless the boss is stopped
+ * first. Its cooldown is the engine's, worked out from how hard it hits and how hard it is to avoid.
+ */
+export interface BattlefieldAction {
+  name: string;
+  /** Read aloud when it is readied — what the party sees coming, never the mechanics. */
+  telegraph: string;
+  shape: "cone" | "line" | "sphere" | "emanation";
+  /** Cone/line length, sphere/emanation radius, in feet. */
+  sizeFt: number;
+  damage: string;
+  damageType: string;
+  save: AbilityKey;
+  dc: number;
+  /** A made save halves the damage (otherwise it negates it). */
+  halfOnSave: boolean;
+  /** Laid on whoever fails, for a round. */
+  condition?: "Prone" | "Frightened" | "Restrained" | "Blinded" | "Poisoned";
+  /** Feet it may move into position first, provoking no Opportunity Attacks (the dragon takes to the air). */
+  moveFt?: number;
+}
+
+/**
+ * A boss's turn in the fight — "phase 2" (api/combat/setback.ts). Crossing an HP threshold, it says its line and the
+ * fight changes for good, from a closed set of effects the engine runs: ground that hurts the party at the start of
+ * each of their turns, reinforcements, more attacks with its next set piece readied now, or tougher hide.
+ */
+export type SetbackEffect =
+  | { kind: "hazard"; save: AbilityKey; dc: number; damage: string; damageType: string }
+  | { kind: "reinforcements"; count: number }
+  | { kind: "enrage" }
+  | { kind: "harden" };
+export interface Setback {
+  /** What it says or does as the fight turns — read aloud, cinematic, no mechanics. */
+  line: string;
+  effect: SetbackEffect;
+}
+
+/**
+ * What a boss leaves its killer (api/combat/finishHim.ts awardBossLoot): a weapon of its own, with a story. The magic
+ * bonus is the engine's, from the boss's CR; `extras` are its other powers, narrative until a loot builder runs them.
+ */
+export interface BossLoot {
+  /** Its own name ("Tithe-Drinker"). */
+  name: string;
+  /** What kind of weapon it is ("Rapier") — the base its stats are. */
+  base: string;
+  damage: string;
+  damageType: string;
+  /** Feet: 5 (10 with reach) for melee, the normal range for a ranged one. */
+  range: number;
+  properties: string[];
+  description: string;
+  extras: string[];
+  /** Read aloud when it's found, after the fight is won. */
+  found: string;
+}
+
+/**
+ * A boss's mechanical weakness, for the party to learn of and exploit (api/dungeon/bossKit.ts writes it, clues to it go
+ * in the dungeon's rooms and its story): extra damage of one type, a condition it can't shake, or a part that breaks
+ * easily. `lore` is the plain truth of it, for the story pass to hand to whoever knows.
+ */
+export type BossWeakness = { lore: string } & (
+  | { kind: "vulnerability"; damageType: string }
+  | { kind: "condition"; condition: "Frightened" | "Blinded" | "Prone" | "Restrained" | "Charmed" | "Poisoned" }
+  | { kind: "part"; part: string }
+);
 
 export interface EnemyStatBlock {
   id: string;
@@ -224,6 +317,20 @@ export interface EnemyStatBlock {
   regard?: number;
   role?: EnemyRole;
   actions?: EnemyAction[];
+  /** Multiattack: how many attacks[] swings one Attack action makes. Absent = 1. */
+  multiattack?: number;
+  /** Its anatomy's shape. Absent = guessed from creatureType (api/combat/bodyParts.ts bodyPlanFor). */
+  bodyPlan?: BodyPlan;
+  /** Boss only: parts added to its anatomy (an eye stalk) or overriding one by name, with the abilities they carry. */
+  parts?: BodyPartSpec[];
+  /** Boss only: its telegraphed set pieces, cycled through. A part may hold one by name. */
+  battlefieldActions?: BattlefieldAction[];
+  /** Boss only: its phase changes, in order — how many fire depends on its CR (api/combat/setback.ts). */
+  setbacks?: Setback[];
+  /** Boss only: the weapon its killer takes from it. */
+  loot?: BossLoot;
+  /** Boss only: what the party can learn to exploit. */
+  weakness?: BossWeakness;
   /** Combat behaviour — the same Manoeuvre trees party allies use, copied from the role's template (combat/ai/roleTemplates.json) at creation and freely editable per creature. Absent on old saved blocks; Creature fills it from the role. */
   tactics?: Manoeuvre[];
   /** The player who controls this ally on the map (Find Familiar/Unseen Servant's summoner) — omitted for GM-recruited party allies, which stay GM-controlled. Same idea as "the telepathic link," simplified to full token control instead of a separate see/hear/command mechanic. */
@@ -268,6 +375,8 @@ export interface AttackResult {
   attackerId?: string | undefined;
   targetName: string;
   targetId: string;
+  /** The body part a targeted attack aimed at ("right arm") — absent = the body. */
+  targetPart?: string | undefined;
   weaponName: string;
   isMelee: boolean;
   d20: number;
@@ -316,6 +425,8 @@ export interface SpellAttackResult {
   attackerName: string;
   targetName: string;
   targetId: string;
+  /** As AttackResult.targetPart. */
+  targetPart?: string | undefined;
   spellName: string;
   d20: number;
   /** Absent for a free redirect (Witch Bolt) — no attack roll was made. */

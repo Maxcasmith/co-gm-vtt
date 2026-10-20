@@ -1,8 +1,11 @@
-import type { AttackResult, CharacterStats } from 'shared';
-import { Weapon as WeaponClass, statMod, castsOnSelf } from 'shared';
+import type { AttackResult, Character, CharacterStats } from 'shared';
+import { Weapon as WeaponClass, aiCastRoute, castableSlotLevels, statMod, castsOnSelf } from 'shared';
 import { listCharacters, getConfig, getCharacter } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
-import { resolveImprovisedAction, generateCombatFlavour } from '../session-processor/imagePrompts.ts';
+import { resolveImprovisedAction, generateCombatFlavour, type ImprovisedActionResult } from '../session-processor/imagePrompts.ts';
+import { weaponFor } from '../combat/runtime/ai.ts';
+import { cancelBattlefieldAction } from '../combat/battlefield.ts';
+import { answerFinishHim, promptedId } from '../combat/finishHim.ts';
 import { resolveParley } from '../combat/parley.ts';
 import { handleAdminCommand, newClockTurn } from '../effects.ts';
 import { logError } from '../logger.ts';
@@ -14,11 +17,37 @@ import { conditionModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from '../combat/runtime/damage.ts';
 import { rollSavingThrow } from '../combat/runtime/rolls.ts';
 import { resolvePlayerItemUse } from './inventory.ts';
-import { participantsNearPoint, trySpendAction, resolvePlayerSpellCast } from './combat.ts';
+import { participantsNearPoint, trySpendAction, resolvePlayerAttack, resolvePlayerSpellAttack, resolvePlayerSpellCast } from './combat.ts';
 import { nearbyObjects, roomAt } from '../dungeon/index.ts';
 import { dispatchDMResponse } from '../session.ts';
 import { postChat, audienceTracks, toTracks, readChatContext } from '../partyGroups.ts';
 import type { JoinContext } from './context.ts';
+
+/**
+ * A strike from chat ("I swing at the goblin's sword arm"): the same weapon or spell attack the HUD makes, aimed at a
+ * body part — it rolls the real weapon against the real AC plus the part's modifier, never a guessed DC. The HUD gates
+ * weapon reach; chat has no HUD, so reach is checked here (the spell path checks its own range).
+ */
+export async function resolveStrike(cid: string, char: Character, name: string, result: ImprovisedActionResult, refuse: (reason: string) => void): Promise<void> {
+  const targetId = result.targetId!;
+  const part = result.part && result.part.toLowerCase() !== 'body' ? result.part : undefined;
+  if (result.with === 'spell') {
+    const spell = result.spellName ? findSpell(result.spellName) : undefined;
+    if (!spell || !(char.spells ?? []).some(s => s.toLowerCase() === spell.name.toLowerCase())) return refuse(`You don't know ${result.spellName ?? 'that spell'}`);
+    if (aiCastRoute(spell) !== 'attack') return refuse(`${spell.name} isn't an attack roll — cast it from your spell sheet`);
+    const slotLevel = spell.level === 0 ? 0 : castableSlotLevels(char, spell.level)[0] ?? spell.level;
+    await resolvePlayerSpellAttack(cid, { casterId: char.id, casterName: name, targetIds: [targetId], spell, slotLevel, targetPart: part });
+    return;
+  }
+  const weapon = weaponFor(char);
+  const positions = positionsOf(cid, name);
+  const from = positions[name];
+  const to = positions[targetId];
+  if (from && to && Math.max(Math.abs(to.gx - from.gx), Math.abs(to.gy - from.gy)) * 5 > (weapon.extendedRange ?? weapon.range)) {
+    return refuse(`That's out of reach of your ${weapon.name}`);
+  }
+  await resolvePlayerAttack(cid, { attackerId: char.id, attackerName: name, targetId, weapon, targetPart: part });
+}
 
 export function registerChatHandlers(ctx: JoinContext): void {
   const { socket, player, charId, campaignId } = ctx;
@@ -64,6 +93,15 @@ export function registerChatHandlers(ctx: JoinContext): void {
     void (async () => {
       // The dead watch but don't speak — the client disables the input too (GamePage's deathState check).
       if ((await getCharacter(campaignId, charId))?.deathState) return;
+      // A boss finale (combat/finishHim.ts): only the PC it's asking speaks, and their line is their beat — no DM turn.
+      const frozen = fightOf(campaignId, player);
+      if (frozen?.cinematic) {
+        const asked = promptedId(frozen.cinematic);
+        if (asked !== charId) { socket.emit('combat:attack:blocked', { reason: asked ? `${frozen.findParticipant(asked)?.name} has the moment` : 'Wait for the DM' }); return; }
+        await postChat(campaignId, { text, senderName, timestamp: Date.now() }, [player]);
+        await answerFinishHim(campaignId, frozen, charId, text);
+        return;
+      }
       await postChat(campaignId, { text, senderName, timestamp: Date.now() }, [player]);
 
       const encounter = fightOf(campaignId, player);
@@ -101,20 +139,29 @@ export function registerChatHandlers(ctx: JoinContext): void {
                 objects: objects.map(o => ({ id: o.id, name: o.name })),
                 ...(room && { roomBounds: { x: room.x, y: room.y, width: room.width, height: room.height } }),
                 recentChat: recent,
+                readying: Object.fromEntries(encounter.enemies.flatMap(p => {
+                  const pending = p.creature?.battlefield.pending;
+                  const action = pending && p.creature!.battlefieldActions.find(a => a.name === pending.name);
+                  return action ? [[p.id, { name: action.name, telegraph: action.telegraph }]] : [];
+                })),
               }, getFeatureProvider(config, 'improvisedResolution'));
               if (!result) return;
 
               // Validity checks before any narration is posted — mechanically rejecting the action
               // after the DM has already narrated it happening reads as broken (the flavour text
               // implies success while the action never actually resolved).
-              if (result.type !== 'question' && char && !trySpendAction(campaignId, char.id, 'action')) return;
+              // A strike spends its own action inside the real attack resolver.
+              if (result.type !== 'question' && result.type !== 'strike' && char && !trySpendAction(campaignId, char.id, 'action')) return;
 
               const dmMsg = { text: result.answer, senderName: 'Virtual DM', timestamp: Date.now() };
               await postChat(campaignId, dmMsg, [player]);
 
               if (result.type === 'parley' && char) await resolveParley(campaignId, encounter, char, result, [player]);
 
-              if (result.type === 'attack' && result.dc && result.damageFormula && result.targetId && char) {
+              if (result.type === 'strike' && char && result.targetId) await resolveStrike(campaignId, char, senderName, result, (reason) => socket.emit('combat:attack:blocked', { reason }));
+
+              // An interrupting stunt may do no damage at all (sand in its eyes) — it still rolls to land.
+              if (result.type === 'attack' && result.dc && (result.damageFormula || result.interrupts) && result.targetId && char) {
                 const statKey = (result.stat ?? 'str') as keyof CharacterStats;
                 const lines = [{ label: STAT_FULL[statKey.toUpperCase()] ?? statKey.toUpperCase(), value: statMod(char.stats[statKey]) }, ...exhaustionLine(char)];
                 const mod = sumModifiers(lines);
@@ -123,14 +170,17 @@ export function registerChatHandlers(ctx: JoinContext): void {
                 const { total } = breakdown;
                 const hit = resolveHit(roll, mod, result.dc);
                 const isCrit = roll === 20;
-                const dmgRoll = hit ? (isCrit ? rollDice(result.damageFormula) + rollDice(result.damageFormula) : rollDice(result.damageFormula)) : undefined;
+                const formula = result.damageFormula;
+                const dmgRoll = hit && formula ? (isCrit ? rollDice(formula) + rollDice(formula) : rollDice(formula)) : undefined;
 
-                const rollMsg = { text: `${senderName} rolls ${result.stat?.toUpperCase() ?? 'STR'}: ${roll}${fmtMod(mod)} = ${total} vs DC ${result.dc} — ${hit ? `HIT! ${dmgRoll} ${result.damageType ?? ''} damage` : 'MISS'}.`, senderName: 'System', timestamp: Date.now(), breakdown };
+                const rollMsg = { text: `${senderName} rolls ${result.stat?.toUpperCase() ?? 'STR'}: ${roll}${fmtMod(mod)} = ${total} vs DC ${result.dc} — ${!hit ? 'MISS' : dmgRoll === undefined ? 'HIT!' : `HIT! ${dmgRoll} ${result.damageType ?? ''} damage`}.`, senderName: 'System', timestamp: Date.now(), breakdown };
                 await postChat(campaignId, rollMsg, [player]);
 
                 if (hit && dmgRoll) {
-                  void applyDamageToCreature(campaignId, result.targetId, dmgRoll, { isCrit, damageType: result.damageType });
+                  void applyDamageToCreature(campaignId, result.targetId, dmgRoll, { isCrit, damageType: result.damageType, part: result.part });
                 }
+                const interrupted = hit && result.interrupts ? encounter.findCreature(result.targetId) : undefined;
+                if (interrupted) await cancelBattlefieldAction(campaignId, interrupted, `${senderName} stopped it`);
 
                 const weapon = new WeaponClass({
                   id: 'improvised',

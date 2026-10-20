@@ -29,7 +29,7 @@ export async function executeSpecialAction(cid: string, actor: Participant, acti
   }
 }
 
-async function dealDamage(cid: string, sourceId: string, sourceName: string, target: Participant, amount: number, damageType: string | undefined): Promise<void> {
+export async function dealDamage(cid: string, sourceId: string, sourceName: string, target: Participant, amount: number, damageType: string | undefined): Promise<void> {
   const engine = getStateEngine(cid);
   const dmgCtx = await engine.trigger('beforeDamage', {
     sourceId, targetId: target.id, targetName: target.name, amount, damageType, sourceName,

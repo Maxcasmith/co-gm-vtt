@@ -4,7 +4,7 @@
 // table hears one reply. It runs on a dungeon player turn that recorded facts or wasn't a plain roll or question, and
 // on its own after an engine event (session.ts). Things are named by short refs (r3, c4) that map back to real ids.
 import type { ChatPayload, DirectorCommand, Dungeon, DungeonEntity, EnemyStatBlock, FactCondition, Quest, RecordedFact } from 'shared';
-import { ENEMY_ROLES, CREATURE_SIZES, CREATURE_TYPES } from 'shared';
+import { PICKABLE_ROLES, CREATURE_SIZES, CREATURE_TYPES } from 'shared';
 import type { ChatMessage, StoryProviderAdapter } from '../providers/index.ts';
 import { loadPartyAllies, readQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
 import { roomAt } from '../dungeon/index.ts';
@@ -162,7 +162,7 @@ export const NO_PRONOUNS = 'Never call a party member he, she, him or her: use t
 const SHAPES: Record<DirectorCommand['cmd'], string> = {
   DOOR: '{"cmd": "DOOR", "doorId": "<d ref>", "state": "open|closed|locked|sealed"} — also when the chat shows a door opened with no roll (a spell, the wall around it gone) and the floor plan still has it shut; never for one forced or picked, which the game rolls',
   SPAWN: `{"cmd": "SPAWN", "roomId": "<r ref>", "near": "<player name or ref, optional>", "held": "<h ref>"}
-{"cmd": "SPAWN", "roomId": "<r ref>", "near": "<optional>", "count": 1, "stance": "hostile|party|surrendered", "concept": {"name": "...", "creatureType": "${CREATURE_TYPES.join('|')}", "size": "${CREATURE_SIZES.join('|')}", "targetCr": 1, "role": "${ENEMY_ROLES.join('|')}", "appearance": "..."}}`,
+{"cmd": "SPAWN", "roomId": "<r ref>", "near": "<optional>", "count": 1, "stance": "hostile|party|surrendered", "concept": {"name": "...", "creatureType": "${CREATURE_TYPES.join('|')}", "size": "${CREATURE_SIZES.join('|')}", "targetCr": 1, "role": "${PICKABLE_ROLES.join('|')}", "appearance": "..."}}`,
   MOVE: '{"cmd": "MOVE", "entityId": "<c ref>", "roomId": "<r ref>"}',
   STANCE: '{"cmd": "STANCE", "entityId": "<c ref>", "stance": "hostile|party|surrendered|fled"}',
   LEAVE: '{"cmd": "LEAVE", "entityId": "<c ref>"}',

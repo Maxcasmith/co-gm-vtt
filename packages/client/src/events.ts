@@ -103,6 +103,8 @@ export interface TacticsUpdatePayload { characterId: string; tactics: Manoeuvre[
 export interface GoalSavePayload { characterId: string; id?: string; tier: GoalTier; description: string }
 export interface GoalDeletePayload { characterId: string; id: string }
 export interface GoalsFetchPayload { characterId: string }
+/** A boss finale holding the fight (api/combat/finishHim.ts): only `promptedName` may speak; nobody while the DM narrates. */
+export interface CombatCinematicPayload { active: boolean; promptedName: string | null }
 export interface CombatTurnPayload { actorId: string; actorName: string; speedMultiplier?: number; speedBonusFt?: number; buffs?: string[]; resync?: boolean; movementRemainingFt?: number }
 export type CombatTurnEndPayload = Record<string, never>
 export interface ConditionEscapeAttemptPayload { targetId: string; name: Condition }
@@ -311,6 +313,7 @@ export interface VTTEventMap {
   'vtt:goal:delete':            GoalDeletePayload;
   'vtt:goals:fetch':            GoalsFetchPayload;
   'vtt:combat:turn':            CombatTurnPayload;
+  'vtt:combat:cinematic':       CombatCinematicPayload;
   'vtt:combat:turn:end':        CombatTurnEndPayload;
   'vtt:condition:escape:attempt': ConditionEscapeAttemptPayload;
   'vtt:combat:stand': CombatStandPayload;

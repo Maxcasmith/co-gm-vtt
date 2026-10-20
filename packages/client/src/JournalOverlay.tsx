@@ -83,6 +83,10 @@ const TYPING_HEARTBEAT_MS = 2000;
 
 export default function JournalOverlay({ open, variant = 'full', onClose, character, sessionActive, dead = false, dmThinking, typers, liveSplitId }: Props) {
   const [input, setInput] = useState('');
+  // A boss finale: only the PC it's asking may write — everyone else waits, and nobody while the DM narrates.
+  const [cinematic, setCinematic] = useState<{ active: boolean; promptedName: string | null }>({ active: false, promptedName: null });
+  useEffect(() => on('vtt:combat:cinematic', setCinematic), []);
+  const waiting = cinematic.active && cinematic.promptedName !== character.name;
   const lastTypingSent = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -334,10 +338,10 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
             value={input}
             onChange={e => changeInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder={dead ? 'The dead cannot speak' : sessionActive ? 'Say something…' : 'Session hasn\'t started yet'}
-            disabled={!sessionActive || dead}
+            placeholder={dead ? 'The dead cannot speak' : waiting ? (cinematic.promptedName ? `${cinematic.promptedName} has the moment…` : 'The DM is narrating…') : sessionActive ? 'Say something…' : 'Session hasn\'t started yet'}
+            disabled={!sessionActive || dead || waiting}
           />
-          <Button onClick={send} disabled={!sessionActive || dead || !input.trim()}>Send</Button>
+          <Button onClick={send} disabled={!sessionActive || dead || waiting || !input.trim()}>Send</Button>
         </div>
       </div>
     </div>

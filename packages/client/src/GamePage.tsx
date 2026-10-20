@@ -493,6 +493,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       }
     });
     socket.on('combat:turn', data => dispatch('vtt:combat:turn', data));
+    socket.on('combat:cinematic', data => dispatch('vtt:combat:cinematic', data));
     socket.on('combat:initiative', entry => dispatch('vtt:combat:initiative', { entry }));
     socket.on('combat:turn:order', entries => dispatch('vtt:combat:turn:order', { entries }));
     socket.on('combat:attack:result', result => dispatch('vtt:combat:attack:result', result));

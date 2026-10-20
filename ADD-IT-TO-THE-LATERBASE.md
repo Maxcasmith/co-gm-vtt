@@ -1971,3 +1971,123 @@ missed often enough to matter (reading each listed place's Kind into the scene w
 
 **Progress log:**
 - 2026-10-20 — entry created with the guard (experiments/town-explore).
+
+---
+
+### Bosses: Multiattack and Recharge are deliberately simple
+
+**What we accepted:**
+- **Multiattack swings the best attack every time** — no printed mixes ("one Bite and two Claws"). Each swing is
+  whichever of its attacks scores best in reach.
+- **Spent recharge actions live only on the in-memory Creature** — a server restart mid-fight hands every spent
+  action back.
+- **Old dungeons keep role-less creatures** (Infantry) — no backfill of roles onto saved dungeons.
+- **A boss is only a stat block so far** — no body parts, battlefield actions, phases, Finish Him, loot or clues yet
+  (phases 1–6 of the boss plan).
+
+**Why deferred:** each is fidelity, not something that breaks a fight; the boss systems are being built in order.
+
+**Trigger to revisit:** a creature whose printed Multiattack mix matters to its identity; a restart mid-boss-fight in
+real play; an old saved dungeon replayed whose creatures should be casting.
+
+**Progress log:**
+- 2026-10-20 — entry created with the Boss role (boss plan phase 0).
+
+---
+
+### Body parts: what's deliberately simple
+
+**What we accepted:**
+- **Part state lives on the in-memory Creature** — a server restart mid-fight heals every part (the body's HP is kept).
+- **Players can't see parts or their HP** — only the log line when one breaks, and whatever the resolver lists.
+- **Creatures never aim at a PC's parts.**
+- **Old blocks guess their anatomy from creatureType** — a Monstrosity is a quadruped, an Aberration amorphous, even
+  when wrong (a harpy). Fresh stat blocks set `bodyPlan`.
+- **"Its sword arm" is the model's guess** (the right arm unless told otherwise) — nothing records which hand holds what.
+- **Breaking both arms or both legs just stacks** (AC -2, speed quartered) — no "can't attack" or prone at two.
+
+**Why deferred:** each is fidelity or visibility; Max wants to see the mechanic in play before showing it in the UI.
+
+**Trigger to revisit:** a request to show parts on the token or sheet; a restart in a real boss fight; a creature
+whose guessed anatomy reads wrong in play.
+
+**Progress log:**
+- 2026-10-20 — entry created with body parts (boss plan phase 1).
+
+---
+
+### Battlefield actions: what's deliberately simple
+
+**What we accepted:**
+- **The cooldown formula is flat** (`floor(avg damage / 7) + floor(size / 30) + 1 if unhalved - 1`, 0-10) and untuned.
+- **Repositioning picks the best cell within reach by straight count**, then walks there. The walk can stop short (a
+  wall, a body in the way), and the area is aimed from wherever it ends up.
+- **Elevation isn't used** — "the dragon takes to the air" is flavour plus a free move.
+- **A readied action lives on the in-memory Creature** — a server restart mid-fight drops it (its cells are left on the
+  map until the fight ends).
+- **Interrupts trust the model's `interrupts` flag** on an improvised attack, and the stunt's DC is the model's.
+- **One condition, for one round** (Prone until they stand), from a closed list of five.
+
+**Why deferred:** each is tuning or fidelity; the loop (telegraph, react, land or stop) works.
+
+**Trigger to revisit:** bosses firing too often or too rarely in play; a boss that should use height; an interrupt that
+reads unfair either way.
+
+**Progress log:**
+- 2026-10-20 — entry created with battlefield actions (boss plan phase 2).
+
+---
+
+### Finish Him: what's deliberately simple
+
+**What we accepted:**
+- **No timeouts** — an AFK player holds the whole table's finale (Max's call: see how it goes).
+- **The cinematic lives on the in-memory Encounter** — a server restart mid-finale drops it, and the fight is left with
+  a dead boss and no victory claimed until the next death or turn.
+- **Each beat is one Playing VDM call** (`combatNarration`): 6-7 small calls per boss.
+- **The killer is `sourceId`** — damage with no source (a hazard, a trap) falls back to the nearest standing PC.
+
+**Why deferred:** each is an edge of a once-per-dungeon moment; the loop itself works.
+
+**Trigger to revisit:** an AFK player stalling a finale in a real session; a restart during one.
+
+**Progress log:**
+- 2026-10-20 — entry created with Finish Him (boss plan phase 4).
+
+---
+
+### Boss loot: what's deliberately simple
+
+**What we accepted:**
+- **Always a weapon, always the killer's.** No armour, wondrous items or party choice. Whoever wants it can `give` it.
+- **Extras are words** in the item's description (Misty Step once a day, an extra 1d4 necrotic) — the engine runs only
+  the +N.
+- **The model writes the base weapon's stats** (no SRD weapon table exists to look them up), sanitized to real
+  weapon dice, a physical damage type, known properties and a sane range. A "finesse longsword" can still get through.
+- **The bonus is three CR bands**, untuned.
+
+**Why deferred:** Max plans a separate loot builder; this sets bosses up to hand something real over.
+
+**Trigger to revisit:** the loot builder; players asking why an extra didn't happen.
+
+**Progress log:**
+- 2026-10-20 — entry created with boss loot (boss plan phase 5).
+
+---
+
+### Boss weakness and clues: what's deliberately simple
+
+**What we accepted:**
+- **Clues are the model's prose**, not checked against the weakness — a weak model writes clues that barely hint (seen
+  on 20b), or a weakness that doesn't fit the creature (a wyvern "weak to Poisoned").
+- **Room clues only in the dungeon, and the NPC channel is indirect**: the story pass is asked to give the lore to a
+  force, and whether it does (and whether the narrator lets it slip) is the model's call. No town rumours.
+- **Three kinds of weakness only**, and the `condition` kind does nothing against a condition that has no save.
+
+**Why deferred:** framework first (Max's call); the kinds and channels are lists meant to grow.
+
+**Trigger to revisit:** a playtest where nobody could have known the weakness; town rumour boards wanting boss lore;
+bosses outside dungeons.
+
+**Progress log:**
+- 2026-10-20 — entry created with boss weakness and clues (boss plan phase 6).

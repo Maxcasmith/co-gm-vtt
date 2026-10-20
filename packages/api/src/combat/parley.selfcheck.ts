@@ -90,5 +90,6 @@ scared.moraleTested.push('bloodied');
 assert.deepStrictEqual(moraleTriggers(scared, calm), [], 'bloodied is tested once');
 assert.deepStrictEqual(moraleTriggers(ghoul, { ...calm, sideLost: 1 }), [], 'a thrall never breaks');
 assert(moraleDc(temperamentOf(guard), { ...calm, sideLost: 0.5, leaderDown: true }, 0.2) > moraleDc(temperamentOf(guard), calm, 1), 'worse odds, harder to hold');
+assert(moraleDc(temperamentOf(guard), { ...calm, leaderDown: true, bossDown: true }, 1) >= moraleDc(temperamentOf(guard), { ...calm, leaderDown: true }, 1) + 5, 'a fallen boss shakes them far more than a fallen captain');
 
 console.log('parley selfcheck OK');

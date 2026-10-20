@@ -36,6 +36,7 @@ import { autoStandUp } from './prone.ts';
 import { autoEscape } from './escape.ts';
 import { resetCommands, summonOf } from './summons.ts';
 import { triggerHazardsAtTurnEnd } from './hazards.ts';
+import { clearBattlefield } from '../battlefield.ts';
 import { delay, emitResources } from './shared.ts';
 import { getPartyGroups, postChat } from '../../partyGroups.ts';
 
@@ -291,6 +292,7 @@ export async function endCombat(cid: string, encounter: Encounter): Promise<void
     engine.unregisterByOwner(id);
     for (const h of kept) engine.register(h);
     delete pendingWeaponBonuses.get(cid)?.[id];
+    clearBattlefield(cid, id); // a surviving boss's readied area leaves the map with the fight
   }
   encounter.teardown();
   unregisterFight(cid, encounter);
@@ -367,6 +369,8 @@ async function dropArmedBonus(cid: string, outgoing: Participant): Promise<void>
 // same actor and skip a participant. One advance in flight per fight (encounter.advancing).
 export function advanceTurn(cid: string, encounter: Encounter) {
   if (encounter.ended || !encounter.turnOrder.length) return;
+  // Frozen for a boss finale: the turn moves on once it closes.
+  if (encounter.cinematic) { encounter.cinematic.advancePending = true; return; }
   if (encounter.advancing) {
     console.log('[turn] advanceTurn ignored — an advance is already in flight');
     return;

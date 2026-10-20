@@ -14,6 +14,7 @@ import type { AttackerDisadvantageHook } from '../stateEngine/hooks/AttackerDisa
 import type { TacticalContext } from '../ai/types.ts';
 import { runManoeuvres, runTurn } from '../tactics/executionLoop.ts';
 import { creatureKit } from '../tactics/creatureKit.ts';
+import { endBossTurn, startBossTurn } from '../battlefield.ts';
 import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty } from './damage.ts';
 import { attackRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { advanceTurn } from './lifecycle.ts';
@@ -111,10 +112,16 @@ export async function runEnemyAI(cid: string, actor: Participant): Promise<void>
 
   // Same turn loop as an aiControlled party member (combat/tactics/executionLoop.ts): the creature's
   // Manoeuvre trees — its role template's unless the stat block carries its own — gate and the
-  // creature kit scores/executes. See combat/ai/roleTemplates.json.
+  // creature kit scores/executes. See combat/ai/roleTemplates.json. Recharge rolls come first: start of its turn.
+  creature.rechargeActions();
+  // A boss's readied battlefield action lands first, then it takes its turn, then readies the next (combat/battlefield.ts).
+  await startBossTurn(cid, actor, creature);
+  if (encounter.ended) return;
   const round = encounter.currentRound?.number ?? 1;
   const tacticalCtx: TacticalContext = { cid, actor, positions, allParticipants: encounter.turnOrder, round };
   await runTurn(cid, actor, creatureKit(cid, actor, creature, tacticalCtx), tacticalCtx);
+  if (encounter.ended) return;
+  if (!actor.isDown()) await endBossTurn(cid, actor, creature, tacticalCtx);
   if (encounter.ended) return;
   // Cut down mid-walk (an Opportunity Attack, a trap) — nothing ends a creature's turn for it.
   if (actor.isDown()) return advanceTurn(cid, encounter);

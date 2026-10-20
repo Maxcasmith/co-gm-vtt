@@ -6,7 +6,7 @@
 // reach is refused, anything else is the approach's roll.
 import { randomUUID } from 'crypto';
 import type { CheckRequest, Dungeon, EnemyStatBlock, Temperament } from 'shared';
-import { cleanTemperament, ENEMY_ROLES } from 'shared';
+import { cleanTemperament, PICKABLE_ROLES } from 'shared';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import { LEVERS, parleyVerdict, skillBounds, temperamentOf, temperamentTerms, type Approach, type DcTerm, type Lever } from './combat/parley.ts';
 import { listCharacters, loadPartyAllies, readEntity, readNpcTemperament, saveDungeon, savePartyAllies, writeNpcTemperament } from './storage.ts';
@@ -255,7 +255,7 @@ Return ONLY valid JSON, no markdown fences, no explanation:
   "hp": 8,
   "ac": 11,
   "speed": 30,
-  "role": "one of: ${ENEMY_ROLES.join('|')} — Civilian for anyone who isn't a fighter",
+  "role": "one of: ${PICKABLE_ROLES.join('|')} — Civilian for anyone who isn't a fighter",
   "stats": { "str": 11, "dex": 12, "con": 12, "int": 10, "wis": 10, "cha": 10 },
   "attacks": [{ "name": "string", "bonus": 2, "damage": "1d6", "damageType": "Bludgeoning|Piercing|Slashing|Fire|..." }]
 }
@@ -265,7 +265,7 @@ Description: ${description}`;
   try {
     const parsed = parseLlmJson<Partial<EnemyStatBlock>>(await adapter.complete(prompt));
     if (!parsed.hp || !parsed.ac) return null;
-    const role = ENEMY_ROLES.find(r => r === parsed.role);
+    const role = PICKABLE_ROLES.find(r => r === parsed.role);
     const { role: _role, ...rest } = parsed;
     return { ...rest, id: randomUUID(), name: parsed.name ?? name, ...(role ? { role } : {}) } as EnemyStatBlock;
   } catch (err) {

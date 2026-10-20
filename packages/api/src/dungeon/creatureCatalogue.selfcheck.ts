@@ -64,6 +64,22 @@ async function main() {
   const broken = applyResolution([concept()], bucket, genre, [{ id: 'c0', template: 'zombie', statBlock: { attacks: [] } }]);
   assert.equal(broken.blocks.get('c0')!.attacks.length, 1);
 
+  // A ranged attack keeps a real range; a hint echoed back as the range is dropped (melee). Boss role/multiattack ride through.
+  const archer = applyResolution([concept({ role: 'Ranged' })], bucket, genre, [{ id: 'c0', template: 'zombie', statBlock: { attacks: [
+    { name: 'Shortbow', bonus: 4, damage: '1d6+2', range: 80 },
+    { name: 'Club', bonus: 2, damage: '1d4', range: 'optional — feet' as never },
+  ] } }]).blocks.get('c0')!;
+  assert.equal(archer.attacks[0]!.range, 80);
+  assert.equal(archer.attacks[1]!.range, undefined);
+  assert.equal(archer.role, 'Ranged');
+  const boss = applyResolution([concept({ isBoss: true, role: 'Commander' })], bucket, genre, [{ id: 'c0', template: 'zombie', statBlock: { multiattack: 9 } }]).blocks.get('c0')!;
+  assert.equal(boss.role, 'Boss', 'a boss concept plays the Boss role whatever the model said');
+  assert.equal(boss.multiattack, 4, 'multiattack capped');
+  const forgot = applyResolution([concept({ isBoss: true })], bucket, genre, [{ id: 'c0', template: 'zombie', statBlock: { actions: [{ id: 'a', kind: 'aoe', name: 'Chill', range: 60, radius: 10, damage: '4d6' }] } }]).blocks.get('c0')!;
+  assert.equal(forgot.multiattack, 2, 'a boss the model left at one swing gets two');
+  assert.equal((forgot.actions![0] as { recharge?: number }).recharge, 5, 'and its aoe recharges');
+  assert.equal(applyResolution([concept({ role: 'Boss' })], bucket, genre, [{ id: 'c0', template: 'zombie', statBlock: {} }]).blocks.get('c0')!.role, undefined, 'only isBoss makes a Boss');
+
   // --- A new template: generic name/appearance recorded; incomplete answers go to the repair list.
   const troll = concept({ id: 't', name: 'Grave Troll', size: 'Large', targetCr: 5 });
   const fresh = applyResolution([troll], bucket, genre, [{ id: 't', template: null, statBlock: block({ cr: 5, hp: 84 }), newTemplate: { name: 'Undead Troll', appearance: 'a hulking rotting troll' } }]);

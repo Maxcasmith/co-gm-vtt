@@ -13,6 +13,14 @@ import { checkMorale } from '../parley.ts';
 import { io, campaignRoom, positionsOf, dungeonOf, fightDungeon, unregisterDungeon, playerSocketIds, getStateEngine, fightOf, toFight, toFightOf, isRegisteredFight } from '../../state.ts';
 import { crToXp } from '../dice.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
+import { AcModifierHook } from '../stateEngine/hooks/AcModifierHook.ts';
+import { SpeedModifierHook } from '../stateEngine/hooks/SpeedModifierHook.ts';
+import { GrantAdvantageHook } from '../stateEngine/hooks/GrantAdvantageHook.ts';
+import { findPart, PART_KIND_RULES, type BodyPart } from '../bodyParts.ts';
+import { cancelBattlefieldAction, clearBattlefield } from '../battlefield.ts';
+import { checkSetbacks } from '../setback.ts';
+import { awardBossLoot, startFinishHim } from '../finishHim.ts';
+import type { Creature } from '../../domain/creature.ts';
 import { rollModLine, type RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
 import { dispatchDMResponse } from '../../session.ts';
 import { breakConcentration, checkConcentration } from './concentration.ts';
@@ -253,7 +261,30 @@ export function grantTempHpToPlayer(cid: string, participant: Participant, amoun
   });
 }
 
-export async function applyDamageToCreature(cid: string, targetId: string, damage: number, opts?: { sourceId?: string; isCrit?: boolean; damageType?: string | undefined }): Promise<void> {
+/**
+ * A part just broke: its kind's effects land on the whole creature for the rest of the fight (the fight's end drops its
+ * hooks with everything else it owns), and the table hears about it. What it held is already gone (Creature.damagePart).
+ */
+async function breakPart(cid: string, creature: Creature, part: BodyPart): Promise<void> {
+  const rules = PART_KIND_RULES[part.kind];
+  const engine = getStateEngine(cid);
+  const source = `Broken ${part.name}`;
+  if (rules.acOnBreak) engine.register(new AcModifierHook({ ownerId: creature.id, source, kind: 'acModifier', value: rules.acOnBreak }));
+  if (rules.speedOnBreak !== undefined) engine.register(new SpeedModifierHook({ ownerId: creature.id, source, kind: 'speedModifier', multiplier: rules.speedOnBreak }));
+  if (rules.disadvantageOnBreak) engine.register(new GrantAdvantageHook({
+    ownerId: creature.id, source, self: true,
+    kind: rules.disadvantageOnBreak === 'weapon' ? 'grantDisadvantageSelfWeapon' : 'grantDisadvantageSelf',
+    ...(rules.disadvantageOnBreak === 'weapon' ? { weaponOnly: true } : {}),
+  }));
+  const lost = part.holds.length ? ` It can no longer use ${part.holds.join(' or ')}.` : '';
+  console.log(`[parts] ${creature.name}'s ${part.name} breaks`);
+  await postChat(cid, { text: `${creature.name}'s ${part.name} is broken!${lost}`, senderName: 'Combat', timestamp: Date.now() }, [creature.id]);
+  const readied = creature.battlefield.pending?.name;
+  if (readied && creature.hasLost(readied)) await cancelBattlefieldAction(cid, creature, `its ${part.name} is broken`);
+}
+
+/** `part`: a targeted attack's part name (combat/bodyParts.ts) — the same damage runs down that part too; absent = the body. */
+export async function applyDamageToCreature(cid: string, targetId: string, damage: number, opts?: { sourceId?: string; isCrit?: boolean; damageType?: string | undefined; part?: string | undefined }): Promise<void> {
   const encounter = fightOf(cid, targetId);
   if (!encounter) return;
 
@@ -261,6 +292,10 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
   if (!creature || creature.isDead()) return;
 
   creature.takeDamage(damage);
+  const part = opts?.part ? findPart(creature.parts, opts.part) : undefined;
+  const broke = part && !creature.isDead() ? creature.damagePart(part, damage) : undefined;
+  if (broke) await breakPart(cid, creature, broke);
+  if (damage > 0 && creature.setbacks.length && !creature.isDead()) await checkSetbacks(cid, creature);
   // Its side tests morale after the hit (combat/parley.ts) — never the party's own allies.
   const side = encounter.findParticipant(targetId)?.teamId;
   const sideId = side && side !== PLAYERS_TEAM_ID ? side : undefined;
@@ -296,12 +331,15 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
     });
     // A dead participant's lingering effects go with it — nothing should tick for a corpse.
     engine.unregisterByOwner(targetId);
+    clearBattlefield(cid, targetId);
 
     // The dungeon entity's flag, not the creature's, marks the boss.
     const targetMap = dungeonOf(cid, targetId);
     const entity = targetMap?.entities.find(e => e.id === targetId);
     if (targetMap && entity) void recordFact(cid, targetMap, { kind: 'creature_dead', entityId: targetId, ...(entity.statBlock?.isBoss ? { boss: true as const } : {}) });
 
+    // A boss doesn't just drop: its finale holds the fight (combat/finishHim.ts) — victory waits for it.
+    if (creature.isBoss) startFinishHim(cid, encounter, creature, opts?.sourceId);
     if (encounter.allEnemiesOut()) claimVictory(cid, encounter);
     else if (sideId) await checkMorale(cid, encounter, sideId);
   } else if (damage > 0) {
@@ -315,7 +353,8 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
  * and the fight goes on; otherwise the party wins — XP for every enemy, alive or not.
  */
 export function claimVictory(cid: string, encounter: Encounter): void {
-  if (encounter.ended) return;
+  if (encounter.ended || encounter.cinematic) return; // a boss finale claims it when it closes
+
   const turned = encounter.endTruces();
   if (turned.length) {
     void postChat(cid, { text: `With no common enemy left, ${turned.map(p => p.name).join(', ')} turn${turned.length === 1 ? 's' : ''} on the party again.`, senderName: 'System', timestamp: Date.now() }, encounter.players.filter(p => p.isPlayer).map(p => p.name));
@@ -323,6 +362,7 @@ export function claimVictory(cid: string, encounter: Encounter): void {
     void saveEncounter(cid, encounter);
     return;
   }
+  void awardBossLoot(cid, encounter);
   const dead = encounter.enemies.filter(p => p.creature).map(p => p.creature!.toStatBlock());
   const enemyStatBlocks = [...dead, ...encounter.yielded.map(y => y.statBlock)];
   // Fled creatures leave the map with the dead; the surrendered stay on it, peaceful.
