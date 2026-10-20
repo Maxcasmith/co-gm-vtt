@@ -16,6 +16,7 @@ import { holdingTalker, hostilityOf } from '../dungeon/hostility.ts';
 import { readDungeonLore } from '../dungeon/lore.ts';
 import { readChatContext, sceneFor, audienceTracks, groupTrack, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { eventBrief, insideSettlement, mapContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
+import { vibeLine } from '@/establishments/place.ts';
 import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
 import { looksLines } from '../prompts.ts';
@@ -280,6 +281,9 @@ export async function buildEntitySummaries(campaignSlug: string, audience: ChatA
   const nearby = worldMap ? new Set(nearbyPlaceSlugs(worldMap, trackHex(worldMap, track))) : null;
   if (worldMap) {
     lines.push(`### Where the group is now — world map (hex = 1 league). This is ground truth: if the chat last showed them somewhere else, they've since moved\n${mapContext(worldMap, track)}`);
+    // An inn, a smithy, a home: how it is inside right now, rolled for this band of the day (establishments/).
+    const vibe = here.currentLocation && await vibeLine(campaignSlug, worldMap, here.currentLocation, manifest.worldTimeSecs ?? 43200);
+    if (vibe) lines.push(`### The mood inside — play the scene to it\n${vibe}`);
     const brief = eventBrief(worldMap, track);
     if (brief) lines.push(`### Travel event — DM EYES ONLY (play this now)\n${brief}`);
     lines.push(...await regionContext(campaignSlug, worldMap, trackHex(worldMap, track), here.currentLocation));

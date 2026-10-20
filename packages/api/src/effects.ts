@@ -37,6 +37,7 @@ import { noteItemGone, noteItemsHeld } from './dungeon/facts.ts';
 import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
 import { leaveTown, placeAtGroup, rumor, settlementOf, trackHex, travelTo } from './worldMap.ts';
 import { advancePlotArc } from './plotArcs.ts';
+import { namePlace } from './establishments/place.ts';
 import { parseReward, postMissives, rewardShares, takeMissive } from './missives.ts';
 import { findSpell } from './routes/spells.ts';
 import { postChat, audienceTracks, groupTrack, updateScene, sceneFor, readChatContext, getPartyGroups, setTrackLocations, locationsOfTracks, toTracks, type ChatAudience } from './partyGroups.ts';
@@ -373,6 +374,9 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       if (!(await readEntity(cid, kind, slug))) await writeEntityPart(cid, kind, slug, 'profile', `# ${name}\n`);
       await writeEntityPart(cid, kind, slug, 'current-state', `## Current State\n${effect.state.trim()}\n`);
       console.log(`[state] ${kind}/${slug} → ${effect.state}`);
+    } else if (effect.type === 'place_name') {
+      if (await namePlace(cid, tracks, effect.name)) await broadcastWorldMap(cid);
+      else logTagDebug(`DROPPED place_name "${effect.name}" — the group's place already has a name`);
     } else if (effect.type === 'npc_build') {
       const npcSlug = effect.npcName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       if (!(await readEntity(cid, 'npc', npcSlug))) await writeEntityPart(cid, 'npc', npcSlug, 'profile', `# ${effect.npcName}\n`);

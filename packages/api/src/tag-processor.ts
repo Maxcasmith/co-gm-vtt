@@ -36,6 +36,7 @@ export type TagEffect =
   | { type: 'rumor'; locationName: string; hint?: string }
   | { type: 'travel'; locationName: string }
   | { type: 'leave'; locationName: string }
+  | { type: 'place_name'; name: string }
   | { type: 'nemesis_create'; boundTo: string; name: string; detail: string; statBlock?: EnemyStatBlock }
   | { type: 'nemesis_retire'; name: string }
   | { type: 'ally_xp'; allyName: string; amount: number }
@@ -382,6 +383,8 @@ export async function processVdmResponse(
     console.log(`[tag] TRAVEL: ${name!.trim()}`);
     effects.push({ type: 'travel', locationName: name!.trim() });
   }
+  // An establishment rolled without a name (establishments/place.ts) takes the one the DM gives it.
+  for (const [, name] of text.matchAll(/\[\[PLACE_NAME:([^:[\]]+)\]\]/g)) if (name?.trim()) effects.push({ type: 'place_name', name: name.trim() });
   for (const [, name] of text.matchAll(/\[\[LEAVE:([^:[\]]+)\]\]/g)) {
     console.log(`[tag] LEAVE: ${name!.trim()}`);
     effects.push({ type: 'leave', locationName: name!.trim() });

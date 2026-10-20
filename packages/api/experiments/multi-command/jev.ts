@@ -5,7 +5,9 @@
 // with nothing for the game to do, passes when the classifier hands it over (no "act").
 //
 //   JEV_URL=http://192.168.0.118:8008 JEV_MODEL=openai/gpt-oss-20b npx tsx experiments/multi-command/jev.ts
-//   Env: RUNS (5), TEMPERATURE (0.4), REASONING (low). Local servers only.
+//   Env: RUNS (5), TEMPERATURE (0.4), REASONING (low), TOWN (src prefixes played as in a town — the town classifier
+//   rules on, e.g. cr,mh for Morhollow — played as the game builds a town scene: no exits, so a line that took one
+//   wants leave), ONLY (src prefixes to run). Local servers only.
 import { classifierPrompt, classifierSchema, fromClassifier, recentChat, type ActionCommand, type ClassifierScene } from '@/session-processor/actionClassifier.ts';
 import { HELD_OUT, SCENARIOS, type Scenario } from '../jev-intent/scenarios.ts';
 import { reduce } from '../jev-intent/compare.ts';
@@ -18,8 +20,13 @@ const REASONING = process.env.REASONING ?? 'low';
 // compare.ts TALKING: the lines said mid-conversation.
 const TALKING: Record<string, string> = { 'vh#33': 'Obed Marsh', 'vh#19': 'Obed Marsh', 'vh#18': 'Obed Marsh', 'mh#8': 'Mira Hollows' };
 
+const prefixes = (env?: string) => (env ?? '').split(',').filter(Boolean);
+const TOWN = prefixes(process.env.TOWN), ONLY = prefixes(process.env.ONLY);
+const under = (src: string, list: string[]) => list.some(p => src.startsWith(`${p}#`));
+
 const sceneOf = (s: Scenario): ClassifierScene => ({
-  speaker: s.speaker, place: s.place, here: s.here, carries: s.carries, usable: Object.keys(s.carries), ...(TALKING[s.src] ? { talkingWith: TALKING[s.src]! } : {}),
+  speaker: s.speaker, place: s.place, here: under(s.src, TOWN) ? s.here.filter(t => t.kind !== 'exit') : s.here, carries: s.carries, usable: Object.keys(s.carries), ...(TALKING[s.src] ? { talkingWith: TALKING[s.src]! } : {}),
+  ...(under(s.src, TOWN) ? { town: true as const } : {}),
 });
 
 async function classify(s: Scenario): Promise<string> {
@@ -36,15 +43,18 @@ async function classify(s: Scenario): Promise<string> {
   if (!r.ok) return `error ${r.status}`;
   const raw = ((await r.json()) as { choices: { message?: { content?: string } }[] }).choices[0]?.message?.content ?? '';
   try {
-    const v = fromClassifier(scene, JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) as { intent?: string; commands?: ActionCommand[] });
+    const v = fromClassifier(scene, JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) as { intent?: string; commands?: ActionCommand[] }, s.said);
     return v.act ? reduce(v.commands) : 'dm';
   } catch { return 'unparsed'; }
 }
 
 console.log(`jev-intent through the classifier — ${MODEL}, ${RUNS} runs, temperature ${TEMPERATURE}, reasoning ${REASONING}\n`);
 let pass = 0, good = 0, total = 0, extra = 0;
-for (const s of [...SCENARIOS, ...HELD_OUT]) {
-  const want = s.dmDecides || !s.expect.length ? 'dm' : reduce(s.expect);
+const LINES = [...SCENARIOS, ...HELD_OUT].filter(s => !ONLY.length || under(s.src, ONLY));
+for (const s of LINES) {
+  const exits = new Set(s.here.filter(t => t.kind === 'exit').map(t => t.id));
+  const expect = under(s.src, TOWN) ? s.expect.map(c => c.cmd === 'travel' && exits.has(c.to ?? '') ? { cmd: 'leave' } : c) : s.expect;
+  const want = s.dmDecides || !expect.length ? 'dm' : reduce(expect);
   const got: string[] = [];
   for (let n = 0; n < RUNS; n++) got.push(await classify(s));
   const ok = got.filter(g => g === want).length;
@@ -54,4 +64,4 @@ for (const s of [...SCENARIOS, ...HELD_OUT]) {
   extra += got.filter(g => g !== 'dm' && !g.startsWith('error') && g !== 'unparsed' && (JSON.parse(g) as string[]).some(c => !wanted.has(c))).length;
   console.log(`${ok === RUNS ? 'PASS' : 'FAIL'} ${s.src.padEnd(8)} ${ok}/${RUNS} want ${want}\n       got ${[...new Set(got)].map(g => `${got.filter(x => x === g).length}× ${g}`).join(' | ')} — ${s.said.slice(0, 80)}`);
 }
-console.log(`\n${pass}/${SCENARIOS.length + HELD_OUT.length} lines all-runs right · ${good}/${total} runs right · runs with a command not asked for ${extra}`);
+console.log(`\n${pass}/${LINES.length} lines all-runs right · ${good}/${total} runs right · runs with a command not asked for ${extra}`);

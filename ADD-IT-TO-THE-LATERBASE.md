@@ -1933,3 +1933,41 @@ SPAWN / MOVE / STANCE setback the narrator has no tag to undo.
 
 **Progress log:**
 - 2026-10-20 — entry created.
+
+---
+
+### Establishment vibes flip at a band boundary, and the tables never learn
+
+**What we accepted:** an establishment's vibe is rolled per band of the day (six ~4h bands) from its seed, not stored.
+Walking out at 4:59 and back in at 5:00 can find a different mood. The tables themselves are static data
+(`api/src/establishments/tables/`): every tavern draws from the same rows forever, and nothing that happens in play
+changes what a place rolls.
+
+**Why deferred:** storing a vibe with "rolled at" and re-rolling only after real time away is more state for an edge case
+nobody has hit; per-campaign table drift is speculative.
+
+**Trigger to revisit:** a playtest where a mood flip at a boundary breaks a scene, or players notice two places in a
+campaign sharing the same distinctive row often enough to feel samey.
+
+**Progress log:**
+- 2026-10-20 — entry created with the establishment tables.
+
+---
+
+### Classifier travel guard is word lists, not understanding
+
+**What we accepted:** the two-pass classifier's travel / `into` / town `leave` answers are checked against the player's
+own words (`namesPlace`, `pointsAtBuilding`, `leavesTown` in `session-processor/actionClassifier.ts`). A place is
+"named" only by a word of its name or its kind, so "I go to the inn" when the listed inn is called the Sooted Swan goes
+to the DM; leaving town is recognised from a fixed list (town, gate, road, hills…), so an unusual way of saying it goes
+to the DM too. Every miss is the DM's turn — safe, the DM moves the party with TRAVEL / LEAVE — but it costs the
+classifier's move (43 DM turns in 1,050 town runs vs 17 without the guard).
+
+**Why deferred:** without it gpt-oss-20b moved the party to a place nobody named 22 times in 1,050 runs; a wrong move
+is worse than a DM turn, and the word lists closed it at no model cost.
+
+**Trigger to revisit:** a playtest where players notice the DM doing moves the game should have, or a named place
+missed often enough to matter (reading each listed place's Kind into the scene would catch "the inn").
+
+**Progress log:**
+- 2026-10-20 — entry created with the guard (experiments/town-explore).

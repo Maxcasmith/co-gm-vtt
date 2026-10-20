@@ -18,6 +18,7 @@ import { settlementOf } from '../worldMap.ts';
 import { toSlug } from '../combat/dice.ts';
 import { logError } from '../logger.ts';
 import { APPROACHES, type Approach } from '../combat/parley.ts';
+import { typeOf } from '@/establishments/index.ts';
 
 export type SceneThing =
   | { kind: 'container'; id: string; name: string; contents?: string[] }   // contents listed once known
@@ -42,8 +43,10 @@ export interface ClassifierScene {
   usable: string[];
   /** The speaker's own spells, by name — the only ones `cast` may name. */
   spells?: string[];
-  /** In a dungeon: `leave` (walking out of it) is offered. */
+  /** In a dungeon: `leave` (walking out of it) is offered. In a town (`town`) too — out of the town itself. */
   dungeon?: true;
+  /** In a town: `explore` and travel `into` a building that isn't listed (rolled on the spot — establishments/place.ts) are offered. */
+  town?: true;
 }
 
 export type ActionCommand = Record<string, string> & { cmd: string };
@@ -154,8 +157,25 @@ Examples (other wording than you'll see):
 - "Head to the smithy and wait for us there" → other — never the speaker's travel
 - "You'll haul our packs. Up, or the chains go back on." → act, recruit by Intimidation`;
 
+/** Added only in a town, outside a conversation (`town`, the same turns the schema offers explore and travel `into`):
+ * every other scene's prompt stays exactly as it was. The town's ordinary buildings are rolled by the game
+ * (establishments/place.ts). One verb for going anywhere: a separate "enter" split the model between two (town-explore). */
+export const TOWN_RULES = `In a town (as here), also:
+  explore      look around at the buildings, shops and doors nearby, or wander the street to see what's there — not a search for something hidden (that is a Perception or Investigation roll)
+  travel into  go into a building of the town that is not listed below ("that house", "the corner shop", "a bakery", "the nearest tavern") — the game finds or builds it
+  leave        here too: walk out of the town itself — through its gates, onto a road, out into the country or to somewhere beyond it. Never stepping out of a building into the street: that is travel to a listed place, or "other"
+{"cmd": "explore"}
+{"cmd": "travel", "into": "<the building, in a few words as said>"}
+{"cmd": "leave"}
+Examples (other wording than you'll see):
+- "I wander the square looking at the shops" / "let's walk the street and see what's there" → act, explore
+- "I step into the little house on the corner" / "is there a bakery? I go in" (not a listed place) → act, travel into "little house on the corner" / "bakery"
+- "we're off to the old quarry north of town" / "out the gate and onto the coast road" → act, leave — never travel to a listed place they didn't name
+- "I leave the inn" / "I step outside" (from a building) → not leave: travel to the listed place they go to, or other`;
+
 /** The classifier's whole system prompt for a scene. */
-export const classifierPrompt = (scene: ClassifierScene) => [CLASSIFY_RULES, scene.talkingWith ? TALK_RULES : '', sceneText(scene)].filter(Boolean).join('\n\n');
+export const classifierPrompt = (scene: ClassifierScene) =>
+  [CLASSIFY_RULES, scene.town && !talking(scene) ? TOWN_RULES : '', scene.talkingWith ? TALK_RULES : '', sceneText(scene)].filter(Boolean).join('\n\n');
 
 const listing = (t: SceneThing) => `${t.name} [${t.id}]${t.kind === 'container' && t.contents ? `, holding ${t.contents.join('; ') || 'nothing'}` : ''}`;
 
@@ -214,7 +234,11 @@ export function classifierSchema(scene: ClassifierScene) {
         ...variant('help', { to: scene.here.filter(t => t.kind === 'person' && t.party).map(t => t.id) }),
         ...(scene.talkingWith ? variant('recruit', { approach: [...APPROACHES] }) : []),
         ...variant('dismiss', { ally: ids('ally') }),
-        ...(scene.dungeon ? [{ type: 'object', properties: { cmd: { const: 'leave' } }, required: ['cmd'], additionalProperties: false }] : []),
+        ...(scene.dungeon || (scene.town && !talking(scene)) ? [{ type: 'object', properties: { cmd: { const: 'leave' } }, required: ['cmd'], additionalProperties: false }] : []),
+        ...(scene.town && !talking(scene) ? [
+          { type: 'object', properties: { cmd: { const: 'explore' } }, required: ['cmd'], additionalProperties: false },
+          { type: 'object', properties: { cmd: { const: 'travel' }, into: { type: 'string' } }, required: ['cmd', 'into'], additionalProperties: false },
+        ] : []),
       ] } },
     },
     required: ['intent', 'commands'], additionalProperties: false,
@@ -225,23 +249,56 @@ export function classifierSchema(scene: ClassifierScene) {
  * classifier saw what it is (reading a board) without it being the game's to carry out. */
 export interface ActionVerdict { act: boolean; commands: ActionCommand[]; note?: string; question?: true }
 
+const NOT_A_NAME = new Set(['the', 'and', 'off', 'old', 'new', 'for', 'with']);
+const nameWords = (text: string) => text.toLowerCase().replace(/['’]s\b/g, '').split(/[^a-z]+/)
+  .filter(w => w.length > 2 && !NOT_A_NAME.has(w)).map(w => w.replace(/s$/, ''));
+
+/** Whether the player's words name a listed place: a word of its name ("the Flagon" for the Rusty Flagon), or its kind
+ * ("the temple" for the Temple of the Dawn). A rolled stand-in's "off Market Square" doesn't count — every door on the
+ * square has it. gpt-oss-20b moved the party to a place nobody named in 48 of 1,200 town runs (the Rusty Flagon from "the
+ * east road", the Waystation from "the peat banks"); experiments/town-explore.
+ * ponytail: names and kinds only — "the inn" for a listed inn called the Sooted Swan goes to the DM; reading each
+ * place's Kind would catch it. */
+export function namesPlace(said: string, place: string): boolean {
+  const heard = new Set(nameWords(said));
+  const kind = typeOf(place)?.type;
+  return nameWords(place.replace(/\s+off\s+.*$/i, '')).some(w => heard.has(w)) || (!!kind && typeOf(said)?.type === kind);
+}
+
+/** A building the player's words point at, for travel `into`: their own words (not a listed place's name — "the
+ * nearest shop" came back as into "the Rusty Flagon" 17/30), and a kind of building or a plain "building"/"door" — not
+ * "the peat banks west of the causeway", which would roll a random building to walk into (Morhollow, 6/30). A listed
+ * place they named passes too: "I head to the Rusty Flagon" often comes back as into "Rusty Flagon" (fromClassifier). */
+const BUILDING = /\b(building|door|doorway|establishment|premises|storefront|shopfront)\b/i;
+export const pointsAtBuilding = (said: string, into: string) => namesPlace(said, into) && (!!typeOf(into) || BUILDING.test(into));
+
+/** `leave` in a town is out of the town itself; "I leave the tavern" / "I step outside" left town 9 in 60 runs
+ * (town-explore). Words about a building or going outside, with nothing about the town or a way out of it, are the DM's.
+ * ponytail: word lists — a way out they phrase some other way ("I'm off to see my mum in the next valley") still passes. */
+const OUT_OF_TOWN = /\b(town|city|village|hamlet|gates?|walls?|road|roads|country|countryside|wilds?|hills?|forest|woods|outskirts|coast|moor|bog|fields?)\b/i;
+export const leavesTown = (said: string) => OUT_OF_TOWN.test(said) || !(typeOf(said) || /\b(outside|indoors|inside|the street)\b/i.test(said));
+
 /** The answer back to game commands: a roll is a check, a notice taken off a board is accepted, a read goes to
  * the DM (with a note when it's the missive board). Ids that aren't in the scene (a provider that couldn't force
- * the schema) make it "other". */
-export function fromClassifier(scene: ClassifierScene, answer: { intent?: string; commands?: ActionCommand[] }): ActionVerdict {
+ * the schema) make it "other", and so does travel to a listed place the player's words (`said`) don't name. */
+export function fromClassifier(scene: ClassifierScene, answer: { intent?: string; commands?: ActionCommand[] }, said?: string): ActionVerdict {
   const offers = new Set(scene.here.filter(t => t.kind === 'offer').map(t => t.id));
   const known = new Set([...scene.here.map(t => t.id), ...Object.keys(scene.carries), 'area', 'self']);
   // Providers that don't enforce the schema (DeepSeek's plain JSON mode) aren't held to its maxItems.
   const commands = (answer.commands ?? []).slice(0, MAX_COMMANDS).map((c): ActionCommand =>
     c.cmd === 'roll' ? { ...c, cmd: 'check' }
     : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c);
-  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'thing' ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
+  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'thing' || k === 'into' ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
     && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')) && (c.cmd !== 'use' || scene.usable.includes(c.item ?? ''))
     && (c.cmd !== 'recruit' || (!!scene.talkingWith && APPROACHES.includes(c.approach as Approach)))
     && (c.cmd !== 'travel' || !talking(scene))
+    && (c.cmd !== 'travel' || said === undefined || !scene.here.some(t => t.id === c.to && t.kind === 'place') || namesPlace(said, scene.here.find(t => t.id === c.to)!.name))
+    && (!c.into || said === undefined || pointsAtBuilding(said, c.into)
+      || scene.here.some(t => t.kind === 'place' && namesPlace(c.into!, t.name) && namesPlace(said, t.name)))
     && (c.cmd !== 'help' || scene.here.some(t => t.id === c.to && t.kind === 'person' && t.party))
     && (c.cmd !== 'dismiss' || scene.here.some(t => t.id === c.ally && t.kind === 'ally'))
-    && (c.cmd !== 'leave' || !!scene.dungeon)
+    && (c.cmd !== 'leave' || !!scene.dungeon || (!!scene.town && !talking(scene) && (said === undefined || leavesTown(said))))
+    && (c.cmd !== 'explore' && !c.into || (!!scene.town && !talking(scene)))
     && (c.cmd !== 'cast' || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party)));
   // Mid-talk a question is the NPC's to answer, not "nothing new found": gpt-oss-20b kept calling "do you know where the
   // key is?" to Nell an "ask" whatever the talk rules said (experiments/recruit-intent).
@@ -261,7 +318,7 @@ export async function classifyAction(provider: StoryProviderAdapter, scene: Clas
       const raw = await provider.chat(classifierPrompt(scene), messages, { name: 'action', schema: classifierSchema(scene) });
       // Providers that can't force the schema may still wrap the object in a fence or a sentence.
       const json = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
-      return fromClassifier(scene, JSON.parse(json) as { intent?: string; commands?: ActionCommand[] });
+      return fromClassifier(scene, JSON.parse(json) as { intent?: string; commands?: ActionCommand[] }, said);
     } catch (err) {
       if (attempt === 2) logError('actionClassifier:classifyAction', err);
     }
@@ -355,5 +412,6 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
     }
   }
   here.push(...await alliesWith(cid, [me?.id, ...here.filter(t => t.kind === 'person' && t.party).map(t => t.id)]));
-  return { speaker, place: placeName, ...(scene?.conversation ? { talkingWith: scene.conversation.npc } : {}), here, carries, usable, spells };
+  const inTown = !!map && !!trackTown(map, track);
+  return { speaker, place: placeName, ...(scene?.conversation ? { talkingWith: scene.conversation.npc } : {}), here, carries, usable, spells, ...(inTown ? { town: true as const } : {}) };
 }

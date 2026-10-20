@@ -72,6 +72,10 @@ export interface MapLocation {
   visitedAt?: number;
   /** Other names this place has been called — see resolveLocationSlug (api storage). */
   aliases: string[];
+  /** An establishment rolled in play (api establishments/): the town place it was found from. */
+  near?: string | undefined;
+  /** Its name is a stand-in ("Bakery off Market Square") until the DM names it with PLACE_NAME. */
+  unnamed?: true | undefined;
 }
 
 /** One campaign's `map.json`. */

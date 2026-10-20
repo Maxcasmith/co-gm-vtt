@@ -2,14 +2,14 @@
 // the paths the game already has, by id, and says in plain words what it did — the DM narrates from that
 // ("Game results", prompts.ts). Everything else in the turn is still the DM's, as tags.
 import type { ChatPayload, CheckRequest, Dungeon } from 'shared';
-import { stripDmTags, trackOf } from 'shared';
+import { stripDmTags, trackOf, trackTown } from 'shared';
 import { getFeatureProvider, getFeatureProviderOr, type StoryProviderAdapter } from './providers/index.ts';
 import { buildClassifierScene, classifyAction, recentChat, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
 import type { TagEffect } from './tag-processor.ts';
 import { coinPickup, structureItems } from './tag-processor.ts';
-import { applyEffects, resolveSpellCast } from './effects.ts';
+import { applyEffects, resolveSpellCast, triesToLeaveSealedTown } from './effects.ts';
 import { findSpell } from './routes/spells.ts';
-import { getConfig, listCharacters, readQuestsById, removePartyAlly, saveDungeon } from './storage.ts';
+import { getConfig, listCharacters, readQuestsById, readWorldMap, removePartyAlly, saveDungeon } from './storage.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { recordFact, sameItem, takeFromLoot } from './dungeon/facts.ts';
 import { stampKeys } from './dungeon/runtime.ts';
@@ -18,9 +18,10 @@ import { dropObstacleCheck, forcesWith, holdObstacleCheck } from './dungeon/obst
 import { offerHelp } from './help.ts';
 import { allyWaits, attemptRecruit } from './recruit.ts';
 import type { Approach } from './combat/parley.ts';
-import { NON_PLAYER_SENDERS, audienceTracks, getPartyGroups, readChatContext, type ChatAudience } from './partyGroups.ts';
+import { NON_PLAYER_SENDERS, audienceTracks, getPartyGroups, groupTrack, readChatContext, type ChatAudience } from './partyGroups.ts';
 import { occupantsOf } from './state.ts';
 import { exitBlockedFor } from './dungeon/exitRoute.ts';
+import { enter, explore, frontageNote } from './establishments/place.ts';
 import { logDebug } from './logger.ts';
 
 /** The game's half of a two-pass turn: who acted, what they did, what came of it. */
@@ -50,7 +51,11 @@ export async function twoPassAction(cid: string, audience: ChatAudience, dungeon
   const scene = await buildClassifierScene(cid, turn.speaker, audience, dungeon);
   const { act, commands, note, question } = await classifyAction(getFeatureProviderOr(config, 'actionClassifier', dm), scene, recentChat(turn.before), turn.said);
   logDebug(`[two-pass] ${turn.speaker}: "${turn.said.slice(0, 80)}" → ${act ? JSON.stringify(commands) : note ? `other (${note.slice(0, 40)}…)` : 'other'}`);
-  if (note) return { speaker: turn.speaker, note, ...(question ? { question } : {}) };
+  if (note) {
+    // A question in town may be "what's around here?": the doors come along, rolled, so the DM doesn't invent them.
+    const doors = question && scene.town ? await frontageNote(cid, await audienceTracks(cid, audience)) : null;
+    return { speaker: turn.speaker, note: doors ? `${note}\n${doors}` : note, ...(question ? { question } : {}) };
+  }
   if (!act) return null;
   const outcome = await runActions(cid, audience, scene, commands, getFeatureProviderOr(config, 'tagEffectProcessing', dm), dungeon);
   return { speaker: turn.speaker, scene, commands, outcome };
@@ -69,6 +74,7 @@ export function dropRepeats(turn: TwoPassTurn, effects: TagEffect[], checkReques
     || (did.has('use') && ((e.type === 'item_used' && is(e.characterName)) || (e.type === 'spell_cast' && is(e.player))))
     || (did.has('cast') && e.type === 'spell_cast' && is(e.player))
     || (did.has('travel') && (e.type === 'travel' || e.type === 'leave' || e.type === 'dungeon_gen'))
+    || (did.has('leave') && e.type === 'leave')
     || (did.has('accept') && (e.type === 'quest_add' || e.type === 'missive_take'));
   return {
     effects: effects.filter(e => !repeats(e)),
@@ -229,10 +235,38 @@ export async function runActions(
         ? `${speaker}'s group could not leave ${dungeon.name}: ${blocked}. Write them setting off for the way out and that stopping them — no, but: show what they could do about it. They are still inside: no [[DUNGEON_EXIT]]`
         : `the way out of ${dungeon.name} is clear: narrate the group leaving, with [[DUNGEON_EXIT]]`);
       say(blocked ? `The way out is barred: ${blocked}.` : `${speaker} heads for the way out.`);
+    } else if (c.cmd === 'leave') {
+      // Out of the town itself, the game's own [[LEAVE]]: before this the classifier had no way out of a town and sent
+      // "heading to the peat banks west of the causeway" into the Waystation 19/20 (Morhollow, experiments/town-explore).
+      const tracks = await audienceTracks(cid, audience);
+      const map = await readWorldMap(cid);
+      const town = map && trackTown(map, await groupTrack(cid, tracks));
+      const townName = (town && map.locations[town]?.name) ?? 'town';
+      const effects: TagEffect[] = [{ type: 'leave', locationName: townName }];
+      // The starting town stays shut until the world is built (worldGen.ts): say so rather than walk them out.
+      if (!town || await triesToLeaveSealedTown(cid, effects, audience)) {
+        out.results.push(`${speaker}'s group could not leave ${townName}: its gates are not open to them yet. Write them turned back at the gate — they are still inside: no [[LEAVE]]`);
+        say(`The way out of ${townName} is shut.`);
+        continue;
+      }
+      await applyEffects(cid, effects, audience);
+      out.results.push(`moved the group out of ${townName}: they stand just outside it, open country ahead. Narrate them walking out — no [[LEAVE]] tag, the game has done it`);
+      say(`${speaker} heads out of ${townName}.`);
+    } else if (c.cmd === 'travel' && c.into) {
+      // A building of the town nobody listed: found or rolled on the establishment tables, then travelled into.
+      const door = await enter(cid, await audienceTracks(cid, audience), c.into);
+      if (!door) { out.results.push(`${speaker} is not in a town — narrate what is plainly there`); continue; }
+      await applyEffects(cid, [{ type: 'travel', locationName: door.name }], audience);
+      out.results.push(`moved the party into ${door.name}. ${door.line}`);
+      say(`${speaker} steps inside.`);
     } else if (c.cmd === 'travel') {
       await applyEffects(cid, [{ type: 'travel', locationName: name(c.to) }], audience);
       out.results.push(`moved the party to ${name(c.to)}`);
       say(`${speaker} sets off for ${name(c.to)}.`);
+    } else if (c.cmd === 'explore') {
+      // The buildings around the group's place, rolled on the establishment tables the first time anyone looks.
+      out.results.push(await explore(cid, await audienceTracks(cid, audience)));
+      say(`${speaker} looks around.`);
     } else if (c.cmd === 'accept') {
       const offer = c.offer!;
       if (offer.startsWith('notice:')) {

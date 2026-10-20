@@ -155,6 +155,46 @@ of the hex map. Layout in `api/src/townMap.ts` (pure, seeded), glue + per-track 
 - **Unlit places are just buildings** — their names never reach the browser (`playerTownMap`).
 - Parchment look only for now; tone-driven styling is planned next (Max).
 
+### Establishments — how it works (2026-10-20)
+
+The ordinary buildings of a town (inns, smithies, temples, homes…) are rolled on dice tables on the spot, no model call.
+`api/src/establishments/`: `roll.ts` (seeded XdY tables), `tables/` (shared tables + RAW prices in `shared.ts`, one file
+per category), `index.ts` (roll, render, vibe), `place.ts` (campaign glue). Runnable checks: `index.selfcheck.ts`,
+`place.integration.selfcheck.ts` (LLM_STUB=1).
+- **Town only, in the two-pass classifier:** `explore` ("what's on this street?") rolls unvisited doors near the group's
+  place up to three (the same three until one is visited). Going into a building is plain `travel` — one verb for
+  going anywhere, since a separate `enter` split the model between two: `to` a listed place's id as everywhere, or
+  `into` ("the corner house", "a bakery") for any other. `into` resolves a place by its own name first, else an
+  unvisited door of the named type, else rolls a new one (type from `typeOf`, longest keyword match; random weighted
+  type for "that building"), then travels in. A question ("what shops are there?") stays the classifier's "ask" —
+  gpt-oss-20b wouldn't move it off whatever the rules said — so any question in town sends the same rolled doors along
+  with the DM's note (`frontageNote`), and the answer names only those. `experiments/town-explore/run.ts` measures the
+  routing by where the party ends up (957/1,050 at 30 runs a line on 2026-10-20; `TOWN=cr,mh` on `multi-command/jev.ts` reruns the real Morhollow lines with it on). `explore`, `into` and their rules (`TOWN_RULES`) reach
+  the classifier only in a town and outside a talk — every other scene's classifier prompt is unchanged. The dungeon's
+  `leave` is offered there too: walking out of the town itself (the game's `[[LEAVE]]`, refused while the starting town
+  is sealed). Before it a town scene had no way out for the classifier — no exits are listed in a town — so "heading to
+  the peat banks" could land in a listed place. Stepping out of a building is never leave (travel, or the DM's).
+- **Guarded by the player's words, not the model's** (`fromClassifier` with `said`, actionClassifier.ts): travel to a
+  listed place needs the line to name it (a word of its name, or its kind — `namesPlace`); travel `into` needs their own
+  words and a building (`pointsAtBuilding`), or a listed place they named; `leave` in town needs nothing that reads as
+  leaving a building (`leavesTown`). A miss is the DM's turn, which moves the party with its own tags. Without it
+  gpt-oss-20b moved the party somewhere nobody named 22 times in 1,050 town runs (the Rusty Flagon from "the east road",
+  the Waystation from "the peat banks"); with it 0, and 0 town exits from "I leave the tavern" (2026-10-20). Each is a
+  real place: profile written once, map entry under the town with
+  `near` (the place it was found from — a point-crawl edge for later) — `claimBuilding` gives it a building.
+- **XdY everywhere, never 1dX:** the commonest result sits in the middle of the range. Ordinal tables (lifestyle,
+  condition, security, vibe) run low → high so a bonus slides along them.
+- **Lifestyle** 2d6 + town tier (city +1, capital +2), Squalid → Aristocratic, clamped per type (a flophouse is never
+  Wealthy). Prices: `{inn}`/`{meal}` are RAW per tier (2024 SRD Food, Drink, and Lodging); `{5 sp}` scales by Max's
+  lifestyle mod (Squalid −50% … Aristocratic +100%); a plain price (an SRD item's RAW price, a reward) never scales.
+- **Unnamed until the DM names it:** it starts as "Bakery off Market Square" (`unnamed`); the DM's
+  `[[PLACE_NAME:…]]` names the group's current place once, the stand-in kept as an alias. Intentional (Max): names are
+  the Playing VDM's.
+- **Vibe isn't stored:** rolled per place + day + band of the day (six ~4h bands), `busy` offsets per type, the
+  `CLOSED` table outside `hours`. Leave and walk straight back in = same vibe. Any place whose **Kind** maps to a type
+  gets one — world-gen inns and temples too. It's a "The mood inside" line in the DM's live state.
+- Shop stock / buying is not built — `Shop` (`shared/types/shop.ts`) is for later (Max).
+
 ### Missive boards — how it works (2026-10-01)
 
 The template for quests that start from nothing (Max: get this right, then reuse it elsewhere).

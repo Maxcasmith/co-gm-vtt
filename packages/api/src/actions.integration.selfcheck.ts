@@ -48,6 +48,22 @@ function pure() {
   const mill = { ...scene, here: [...scene.here, { kind: 'place' as const, id: 'mill', name: 'the Mill' }] };
   const toMill = { intent: 'act', commands: [{ cmd: 'travel', to: 'mill' }] };
   assert.ok(fromClassifier(mill, toMill).act && !fromClassifier({ ...mill, talkingWith: 'Tam' }, toMill).act, 'travel is exploring\'s — none mid-talk, even unforced');
+  // Only to a place the player's words name (by name or kind) — else the DM's (namesPlace).
+  assert.ok(fromClassifier(mill, toMill, 'I head down to the mill').act, 'named, travels');
+  assert.ok(!fromClassifier(mill, toMill, 'heading west to the peat banks').act, 'not named, the DM\'s');
+  const temple = { ...scene, here: [...scene.here, { kind: 'place' as const, id: 'dawn', name: 'Temple of the Dawn' }] };
+  assert.ok(fromClassifier(temple, { intent: 'act', commands: [{ cmd: 'travel', to: 'dawn' }] }, 'I go into the church').act, 'named by its kind');
+  const town = { ...temple, town: true as const };
+  const into = (what: string, said: string) => fromClassifier(town, { intent: 'act', commands: [{ cmd: 'travel', into: what }] }, said).act;
+  assert.ok(into('nearest shop', 'I duck into the nearest shop') && into('that building', 'I go into that building'), 'into a building, in their words');
+  const flagon = { ...town, here: [...town.here, { kind: 'place' as const, id: 'flagon', name: 'The Rusty Flagon' }] };
+  const intoFlagon = (said: string) => fromClassifier(flagon, { intent: 'act', commands: [{ cmd: 'travel', into: 'Rusty Flagon' }] }, said).act;
+  assert.ok(intoFlagon('I head to the Rusty Flagon'), 'into a listed place they named');
+  assert.ok(!intoFlagon('I duck into the nearest shop'), 'into a name they never said is the DM\'s');
+  const leave = (said: string) => fromClassifier(town, { intent: 'act', commands: [{ cmd: 'leave' }] }, said).act;
+  assert.ok(leave('We drink up and leave town') && leave('out the north gate') && leave('Let\'s get going'), 'out of the town');
+  assert.ok(!leave('I leave the tavern') && !leave('I step outside for some air'), 'out of a building is the DM\'s');
+  assert.ok(!into('peak banks west of causeway', 'heading to the peak banks west of causeway'), 'into somewhere that isn\'t a building is the DM\'s');
   // A cast names one of the speaker's own spells, on themselves or a party member.
   assert.ok(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'cast', spell: 'False Life', on: 'self' }] }).act);
   assert.ok(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'cast', spell: 'False Life', on: 'fixture-vega' }] }).act);
