@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import type { CampaignGenre, CreatureConcept, CreatureTemplate, CreatureTypeMap, EnemyStatBlock } from 'shared';
 import { FULL_SHEET_COUNT, mergeCreatureTemplates, missingStatFields, parseStorageKey, creatureStorageKey, serialized, slotOffer, templateKey, templatePortraitUrl } from './creatureCatalogue.ts';
-import { applyResolution, fallbackBlock } from './creatureResolve.ts';
+import { applyResolution, bodiesFor, fallbackBlock } from './creatureResolve.ts';
+import { partsFor } from '../combat/bodyParts.ts';
 
 const genre: CampaignGenre = { setting: 'modern', tone: 'horror' };
 
@@ -72,10 +73,14 @@ async function main() {
   assert.equal(archer.attacks[0]!.range, 80);
   assert.equal(archer.attacks[1]!.range, undefined);
   assert.equal(archer.role, 'Ranged');
-  const boss = applyResolution([concept({ isBoss: true, role: 'Commander' })], bucket, genre, [{ id: 'c0', template: 'zombie', statBlock: { multiattack: 9 } }]).blocks.get('c0')!;
+  // A boss is one of a kind: a template it names is ignored, and its own new one never joins the catalogue.
+  const bossRun = applyResolution([concept({ isBoss: true, role: 'Commander' })], bucket, genre, [{ id: 'c0', template: null, statBlock: block({ multiattack: 9 }), newTemplate: { name: 'Count', appearance: 'a vampire' } }]);
+  const boss = bossRun.blocks.get('c0')!;
+  assert.equal(bossRun.newTemplates.length, 0, 'a boss never becomes a catalogue template');
+  assert.equal(applyResolution([concept({ isBoss: true })], bucket, genre, [{ id: 'c0', template: 'zombie', statBlock: {} }]).blocks.get('c0'), undefined, 'nor stands in for one: an incomplete answer goes to repair');
   assert.equal(boss.role, 'Boss', 'a boss concept plays the Boss role whatever the model said');
   assert.equal(boss.multiattack, 4, 'multiattack capped');
-  const forgot = applyResolution([concept({ isBoss: true })], bucket, genre, [{ id: 'c0', template: 'zombie', statBlock: { actions: [{ id: 'a', kind: 'aoe', name: 'Chill', range: 60, radius: 10, damage: '4d6' }] } }]).blocks.get('c0')!;
+  const forgot = applyResolution([concept({ isBoss: true })], bucket, genre, [{ id: 'c0', template: null, statBlock: block({ actions: [{ id: 'a', kind: 'aoe', name: 'Chill', range: 60, radius: 10, damage: '4d6' }] }), newTemplate: { name: 'Count', appearance: 'a vampire' } }]).blocks.get('c0')!;
   assert.equal(forgot.multiattack, 2, 'a boss the model left at one swing gets two');
   assert.equal((forgot.actions![0] as { recharge?: number }).recharge, 5, 'and its aoe recharges');
   assert.equal(applyResolution([concept({ role: 'Boss' })], bucket, genre, [{ id: 'c0', template: 'zombie', statBlock: {} }]).blocks.get('c0')!.role, undefined, 'only isBoss makes a Boss');
@@ -135,6 +140,22 @@ async function main() {
   await run(async () => { throw new Error('boom'); }).catch(() => undefined);
   await write('c');
   assert.deepEqual(doc, ['a', 'b', 'c'], 'a failed job does not wedge the queue');
+
+  // --- Every new template's body: its plan, plus only the parts beyond it. A goblin is just a biped; a beholder adds stalks.
+  const goblin = { key: 'Humanoid/Small/goblin', statBlock: block({ name: 'Goblin', creatureType: 'Humanoid', size: 'Small', appearance: 'a goblin' }) };
+  const eye = { key: 'Aberration/Large/eye-tyrant', statBlock: block({ name: 'Eye Tyrant', creatureType: 'Aberration', size: 'Large', appearance: 'a floating eye with stalks' }) };
+  const answer = { creatures: [
+    { key: goblin.key, bodyPlan: 'biped', extraParts: [] },
+    { key: eye.key, bodyPlan: 'amorphous', extraParts: [{ name: 'eye stalk', kind: 'appendage' }, { name: 'soul', kind: 'spirit' }] },
+    { key: 'Not/A/template', bodyPlan: 'winged', extraParts: [] },
+  ] };
+  const bodies = await bodiesFor([goblin, eye], { complete: async () => JSON.stringify(answer) } as never);
+  assert.deepStrictEqual(bodies.get(goblin.key), { bodyPlan: 'biped' }, 'a goblin is its plan alone');
+  assert.deepStrictEqual(bodies.get(eye.key), { bodyPlan: 'amorphous', parts: [{ name: 'eye stalk', kind: 'appendage' }] }, 'its own parts beyond the plan, unknown kinds dropped');
+  assert.strictEqual(bodies.size, 2, 'only the templates asked about');
+  assert.deepStrictEqual(partsFor({ ...goblin.statBlock, ...bodies.get(goblin.key) }).map(p => p.name), ['head', 'left arm', 'right arm', 'left leg', 'right leg']);
+  assert.deepStrictEqual(partsFor({ ...eye.statBlock, ...bodies.get(eye.key) }).map(p => p.name), ['eye stalk'], 'a body with nothing but its own part');
+  assert.strictEqual((await bodiesFor([goblin], { complete: async () => 'nope' } as never)).size, 0, 'a failed call leaves them their plan');
 
   console.log('creatureCatalogue selfcheck: ok');
 }

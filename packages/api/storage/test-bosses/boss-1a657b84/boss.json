@@ -1,0 +1,174 @@
+{
+  "cr": 3,
+  "hp": 60,
+  "ac": 16,
+  "speed": 30,
+  "stats": {
+    "str": 18,
+    "dex": 10,
+    "con": 16,
+    "int": 1,
+    "wis": 12,
+    "cha": 5
+  },
+  "attacks": [
+    {
+      "name": "Crystalline Pulverization",
+      "bonus": 6,
+      "damage": "5d8+4",
+      "damageType": "force"
+    },
+    {
+      "name": "Runic Shard Throw",
+      "bonus": 6,
+      "damage": "2d10+4",
+      "damageType": "force",
+      "range": 60
+    }
+  ],
+  "actions": [
+    {
+      "id": "phase0-0",
+      "kind": "aoe",
+      "name": "Echoing Tremor",
+      "range": 5,
+      "radius": 20,
+      "damage": "3d8",
+      "damageType": "force",
+      "saveAbility": "con",
+      "saveDC": 13,
+      "recharge": 5
+    }
+  ],
+  "multiattack": 2,
+  "bodyPlan": "biped",
+  "damageResistances": [],
+  "damageVulnerabilities": [
+    "Radiant"
+  ],
+  "damageImmunities": [
+    "Poison",
+    "Psychic"
+  ],
+  "id": "boss-1a657b84",
+  "name": "Eldritch Golem of the Broken Vault",
+  "appearance": "The Eldritch Golem towers in a ten‑foot square, its massive frame of weathered stone gleaming with jagged crystal veins that pulse in deep violet light. Its surface is etched with glowing runes and it wears no armor, yet the faint aura of eldritch power radiates from every ridge, making it appear both ancient and alive. A broad, stone‑clad fist rises at its shoulder, hinting at the crushing blows it delivers to any who dare disturb the vault's silence.",
+  "creatureType": "Construct",
+  "size": "Large",
+  "role": "Boss",
+  "isBoss": true,
+  "templateKey": "Construct/Large/construct-boss",
+  "portraitSrc": "/api/creatures/fantasy/standard/construct/large/construct-boss/portrait_01.jpg",
+  "temperament": {
+    "bargaining": 0.1,
+    "bravery": 0.9,
+    "faith": 0.8,
+    "greed": 0.2,
+    "pride": 0.7,
+    "suspicion": 0.4
+  },
+  "parts": [
+    {
+      "name": "head",
+      "kind": "head",
+      "holds": [
+        "Eldritch Maw"
+      ]
+    },
+    {
+      "name": "left arm",
+      "kind": "arm",
+      "holds": [
+        "Crystalline Pulverization"
+      ]
+    },
+    {
+      "name": "right arm",
+      "kind": "arm",
+      "holds": [
+        "Runic Shard Throw"
+      ]
+    }
+  ],
+  "battlefieldActions": [
+    {
+      "name": "Obsidian Wall",
+      "telegraph": "The golem's stone surface ripples, and a jagged wall of crystal erupts from the floor, stretching across the corridor like a razor‑lined blade.",
+      "shape": "line",
+      "sizeFt": 30,
+      "damage": "4d10+5",
+      "damageType": "slashing",
+      "save": "dex",
+      "dc": 13,
+      "halfOnSave": true,
+      "condition": "Prone"
+    },
+    {
+      "name": "Eldritch Maw",
+      "telegraph": "A violet vortex swirls at the center of a 15‑foot sphere, pulsing with dark energy that seems to devour air itself.",
+      "shape": "sphere",
+      "sizeFt": 15,
+      "damage": "3d12",
+      "damageType": "necrotic",
+      "save": "con",
+      "dc": 12,
+      "halfOnSave": true,
+      "condition": "Frightened"
+    },
+    {
+      "name": "Crumbling Shard Storm",
+      "telegraph": "The golem leaps to higher ground, its crystal veins flaring as a cone of razor‑shattered shards rains down from above.",
+      "shape": "cone",
+      "sizeFt": 40,
+      "damage": "5d8+4",
+      "damageType": "bludgeoning",
+      "save": "str",
+      "dc": 14,
+      "halfOnSave": true
+    }
+  ],
+  "setbacks": [
+    {
+      "line": "The Eldritch Golem's crystal veins flare as its core cracks, a low roar echoing through the vault.",
+      "effect": {
+        "kind": "enrage"
+      }
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Brute",
+        "Artillery"
+      ],
+      "actions": [
+        {
+          "id": "phase1-0",
+          "kind": "aoe",
+          "name": "Crystalline Pulverization",
+          "range": 5,
+          "radius": 10,
+          "damage": "5d8+4",
+          "damageType": "bludgeoning",
+          "saveAbility": "dex",
+          "saveDC": 13
+        },
+        {
+          "id": "phase1-2",
+          "kind": "debuff",
+          "name": "Eldritch Shockwave",
+          "range": 20,
+          "durationRounds": 2,
+          "saveAbility": "con",
+          "saveDC": 13,
+          "rollPenaltyDie": 6
+        }
+      ]
+    }
+  ],
+  "weakness": {
+    "kind": "vulnerability",
+    "damageType": "Radiant",
+    "lore": "The golem weakens when exposed to bright, holy light."
+  }
+}

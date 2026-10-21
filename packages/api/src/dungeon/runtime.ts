@@ -865,7 +865,8 @@ function takeRoom(cid: string, dungeon: Dungeon, characterName: string, room: Du
   const items = pendingOf(room);
   const creatures = dungeon.entities
     .filter(e => e.type === 'creature' && e.discovered && !fightOf(cid, e.id) && roomAt(dungeon, e.x, e.y)?.id === room.id)
-    .map(e => `${e.name} (${creatureStance(e)})`);
+    // Its size when it isn't human-sized, so the DM tells it at its scale.
+    .map(e => `${e.name} (${e.statBlock?.size && e.statBlock.size !== 'Medium' ? `${e.statBlock.size}, ` : ''}${creatureStance(e)})`);
   // What a player could search or use here, named on the way in — Castle Black test 4's library text never mentioned
   // the study desk the ledger lay on (the brief had it, but only the details are told).
   const things = firstEntry ? [...new Set(dungeon.entities

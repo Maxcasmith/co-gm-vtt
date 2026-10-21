@@ -776,7 +776,7 @@
     "description": "The dungeon's climactic threat, one at most. Fights at full strength itself: several blows a turn, a devastating ability it has to recharge, and a rally for whoever still stands with it.",
     "generationPrompt": "The final threat, built to hold a whole party. attacks[] with its signature blows at full CR strength, plus \"multiattack\": how many of those swings one Attack action makes (2 at CR 1-5, 3 at CR 6-10, 4 above). actions[]: one `aoe` or `debuff` of its full spell tier with \"recharge\": 5 (Recharge 5-6: once used it comes back only on a d6 roll of 5-6 at the start of its turn), and optionally a `buff` for its side. HP clearly above every other creature in the dungeon (the top of its CR's range), AC 1-2 above its CR's norm, speed 30-40. Spell tier by CR: cantrip-tier damage (1d10 / 2d6) at CR 0-1; max spell level = ceil(CR/2), capped at 9 (CR 3-4 \u2192 level 2, CR 5-6 \u2192 level 3, CR 7-8 \u2192 level 4, CR 9-10 \u2192 level 5). Damage dice for an action should match that spell level's real damage (a level-3 AoE is ~8d6; a level-1 attack ~3d6). Save DC = 8 + proficiency (2 at CR 0-4, 3 at CR 5-8, 4 at CR 9-12) + the caster's casting-modifier.",
     "exampleActions": [
-      { "id": "boss-aoe", "kind": "aoe", "name": "Grave Chill", "range": 60, "radius": 10, "damage": "4d6", "damageType": "Necrotic", "saveAbility": "con", "saveDC": 13, "recharge": 5 }
+      { "id": "boss-aoe", "kind": "aoe", "name": "Searing Burst", "range": 60, "radius": 10, "damage": "4d6", "damageType": "Fire", "saveAbility": "dex", "saveDC": 13, "recharge": 5 }
     ],
     "tactics": [
       {

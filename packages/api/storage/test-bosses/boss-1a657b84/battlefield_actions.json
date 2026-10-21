@@ -1,0 +1,37 @@
+[
+  {
+    "name": "Obsidian Wall",
+    "telegraph": "The golem's stone surface ripples, and a jagged wall of crystal erupts from the floor, stretching across the corridor like a razor‑lined blade.",
+    "shape": "line",
+    "sizeFt": 30,
+    "damage": "4d10+5",
+    "damageType": "slashing",
+    "save": "dex",
+    "dc": 13,
+    "halfOnSave": true,
+    "condition": "Prone"
+  },
+  {
+    "name": "Eldritch Maw",
+    "telegraph": "A violet vortex swirls at the center of a 15‑foot sphere, pulsing with dark energy that seems to devour air itself.",
+    "shape": "sphere",
+    "sizeFt": 15,
+    "damage": "3d12",
+    "damageType": "necrotic",
+    "save": "con",
+    "dc": 12,
+    "halfOnSave": true,
+    "condition": "Frightened"
+  },
+  {
+    "name": "Crumbling Shard Storm",
+    "telegraph": "The golem leaps to higher ground, its crystal veins flaring as a cone of razor‑shattered shards rains down from above.",
+    "shape": "cone",
+    "sizeFt": 40,
+    "damage": "5d8+4",
+    "damageType": "bludgeoning",
+    "save": "str",
+    "dc": 14,
+    "halfOnSave": true
+  }
+]

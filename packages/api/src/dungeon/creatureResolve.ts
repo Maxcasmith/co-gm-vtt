@@ -4,6 +4,7 @@ import type { StoryProviderAdapter } from '../providers/index.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { logError } from '../logger.ts';
 import { renderRoleTemplatesForPrompt } from '../combat/ai/roleTemplates.ts';
+import { PARTS_RULE, bossParts } from './parts.ts';
 import { catalogueGenre, missingStatFields, readCreatureBucket, recordCreatureTemplates, slotOffer, slotTemplates, templateKey, templatePortraitUrl } from './creatureCatalogue.ts';
 
 /**
@@ -49,7 +50,7 @@ function numbers(sb: Partial<EnemyStatBlock> | undefined): Partial<EnemyStatBloc
 // The instance keeps the concept's own flavour appearance ("a corpse in a garage uniform") — that's
 // what narration and a nemesis portrait want. The template's generic appearance lives in the catalogue,
 // which is where the shared portrait is drawn from (creaturePortraits.ts reads it there).
-function instance(concept: CreatureConcept, block: Omit<EnemyStatBlock, 'id' | 'name'>): EnemyStatBlock {
+function instance(concept: CreatureConcept, block: Omit<EnemyStatBlock, 'id' | 'name' | 'size'>): EnemyStatBlock {
   // Boss is the engine's call (isBoss), never the model's; any other role passes only if it's real.
   const role = concept.isBoss ? 'Boss' : PICKABLE_ROLES.find(r => r === concept.role);
   // A boss always has its fighting kit, whatever the model forgot: at least two swings, and its big aoe/debuff on a
@@ -68,6 +69,8 @@ function instance(concept: CreatureConcept, block: Omit<EnemyStatBlock, 'id' | '
     size: concept.size,
     ...(role ? { role } : {}),
     ...(concept.isBoss ? { isBoss: true } : {}),
+    // A boss's CR is the engine's (dice.ts bossCr), whatever block it came out of — the repair fallback included.
+    ...(concept.isBoss ? { cr: concept.targetCr } : {}),
   };
 }
 
@@ -94,7 +97,8 @@ export function applyResolution(concepts: CreatureConcept[], bucket: CreatureTyp
   for (const concept of concepts) {
     const answer = byId.get(concept.id);
     if (!answer) { failed.set(concept.id, ['no answer for this id']); continue; }
-    const slot = slotTemplates(bucket, concept.creatureType, concept.size);
+    // A boss is one of a kind: it never stands in for a template, nor becomes one the next dungeon reuses.
+    const slot = concept.isBoss ? {} : slotTemplates(bucket, concept.creatureType, concept.size);
     const pickedSlug = typeof answer.template === 'string' ? answer.template : undefined;
     const picked = pickedSlug !== undefined ? slot[pickedSlug] : undefined;
 
@@ -117,7 +121,7 @@ export function applyResolution(concepts: CreatureConcept[], bucket: CreatureTyp
 
     // The model called it new, but the slot (or this batch) already has that exact template — reuse it.
     const existing = slot[slug]?.statBlock ?? claimed.get(key);
-    if (!existing) {
+    if (!existing && !concept.isBoss) {
       const template = { ...block, name: templateName, appearance: templateAppearance };
       claimed.set(key, template);
       newTemplates.push({ key, statBlock: template });
@@ -139,6 +143,7 @@ export function fallbackBlock(concept: CreatureConcept, bucket: CreatureTypeMap,
 }
 
 function describeSlot(concept: CreatureConcept, bucket: CreatureTypeMap): string {
+  if (concept.isBoss) return '  A boss is one of a kind: write it a new template, never reuse one.';
   const { index, sheets } = slotOffer(slotTemplates(bucket, concept.creatureType, concept.size), concept.targetCr);
   if (!index.length) return '  Existing templates in this slot: none — write a new template.';
   const lines = index.map(t => `  - ${t.slug}: ${t.name} (CR ${t.cr})`).join('\n');
@@ -172,9 +177,9 @@ Return ONLY valid JSON:
       "id": "the creature id above",
       "template": "the slug of the template you are reusing, or null for a new template",
       "statBlock": {
-        "cr": 0.25, "hp": 22, "ac": 8, "speed": 20,
-        "stats": { "str": 16, "dex": 6, "con": 16, "int": 3, "wis": 6, "cha": 5 },
-        "attacks": [{ "name": "Slam", "bonus": 3, "damage": "1d6+1", "damageType": "Bludgeoning", "range": "optional — feet, ranged attacks only (shortbow 80, longbow 150, javelin 30); omit for melee" }],
+        "cr": "number — its target CR above", "hp": "number", "ac": "number", "speed": "number — feet",
+        "stats": { "str": "number", "dex": "number", "con": "number", "int": "number", "wis": "number", "cha": "number" },
+        "attacks": [{ "name": "string — what it strikes with", "bonus": "number — to hit", "damage": "dice, e.g. 1d8+2", "damageType": "string", "range": "optional — feet, ranged attacks only (shortbow 80, longbow 150, javelin 30); omit for melee" }],
         "actions": "optional — only for roles whose kit needs more than attacks[], see role reference",
         "multiattack": "optional — Boss only: swings per Attack action, see role reference",
         "bodyPlan": "${BODY_PLANS.join('|')} — its body's shape: a skeleton or ogre biped, a wolf quadruped, a wyvern or giant bat winged, a snake or naga serpent, an ooze, swarm or beholder amorphous",
@@ -195,6 +200,32 @@ async function ask(prompt: string, adapter: StoryProviderAdapter): Promise<Resol
   } catch (err) {
     logError('dungeon/creatureResolve:ask', err);
     return [];
+  }
+}
+
+/**
+ * Each new template's body, in one call for the batch: its plan, and only the parts it has beyond it (a beholder's eye
+ * stalks) — what partsFor lays over the plan for every creature built on it. Kept on the template, so a reuse never asks
+ * again. A failed call leaves them their plan alone.
+ */
+export async function bodiesFor(templates: { key: string; statBlock: EnemyStatBlock }[], adapter: StoryProviderAdapter): Promise<Map<string, Pick<EnemyStatBlock, 'bodyPlan' | 'parts'>>> {
+  if (!templates.length) return new Map();
+  const list = templates.map(t => `- "${t.key}": ${t.statBlock.name} (${t.statBlock.creatureType}, ${t.statBlock.size}) — ${t.statBlock.appearance}`).join('\n');
+  try {
+    const raw = parseLlmJson<{ creatures?: { key?: unknown; bodyPlan?: unknown; extraParts?: unknown }[] }>(await adapter.complete(`For each D&D creature below, its body: ${PARTS_RULE}
+
+${list}
+
+Return ONLY JSON: {"creatures": [{"key": "the key above", "bodyPlan": "...", "extraParts": [...]}]}`));
+    return new Map((raw.creatures ?? []).flatMap(c => {
+      const t = templates.find(x => x.key === c.key);
+      const bodyPlan = BODY_PLANS.find(p => p === c.bodyPlan) ?? t?.statBlock.bodyPlan;
+      const parts = bossParts(c.extraParts, []);
+      return t ? [[t.key, { ...(bodyPlan ? { bodyPlan } : {}), ...(parts.length ? { parts } : {}) }]] : [];
+    }));
+  } catch (err) {
+    logError('dungeon/creatureResolve:bodiesFor', err);
+    return new Map();
   }
 }
 
@@ -226,6 +257,8 @@ export async function resolveCreatures(
     newTemplates.push(...retry.newTemplates.filter(t => !seen.has(t.key)));
   }
 
-  await recordCreatureTemplates(g, newTemplates);
-  return concepts.map(c => blocks.get(c.id) ?? fallbackBlock(c, bucket, g));
+  const bodies = await bodiesFor(newTemplates, adapter);
+  const bodyOf = (key: string | undefined) => (key ? bodies.get(key) : undefined) ?? {};
+  await recordCreatureTemplates(g, newTemplates.map(t => ({ ...t, statBlock: { ...t.statBlock, ...bodyOf(t.key) } })));
+  return concepts.map(c => { const b = blocks.get(c.id); return b ? { ...b, ...bodyOf(b.templateKey) } : fallbackBlock(c, bucket, g); });
 }

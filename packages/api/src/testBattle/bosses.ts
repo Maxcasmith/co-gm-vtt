@@ -18,7 +18,9 @@ import { writeBossKit } from '../dungeon/bossKit.ts';
 export const COUNT_ID = 'the-pale-count';
 const CASTLE_BLACK = new URL('../../storage/saved-adventures/castle-black/dungeons/3afd2268-6fc7-46c1-bd9d-776b04bcd6d6.json', import.meta.url);
 const BOSS_DIR = 'test-bosses';
-const keyOf = (id: string) => `${BOSS_DIR}/${id}.json`;
+/** Each generated boss is a folder: its kit's files (dungeon/bossKit.ts) and boss.json, the fighting whole. */
+const folderOf = (id: string) => `${BOSS_DIR}/${id}`;
+const keyOf = (id: string) => `${folderOf(id)}/boss.json`;
 
 export interface BossEntry { id: string; name: string; cr: number; generated: boolean }
 
@@ -34,9 +36,9 @@ function readTheCount(): EnemyStatBlock {
 export async function listBosses(): Promise<BossEntry[]> {
   const count = readTheCount();
   const store = getTextStore();
-  const generated = await Promise.all((await store.list(BOSS_DIR)).filter(n => n.endsWith('.json')).map(async n => {
-    const b = JSON.parse((await store.get(`${BOSS_DIR}/${n}`)) ?? 'null') as EnemyStatBlock | null;
-    return b && { id: n.replace(/\.json$/, ''), name: b.name, cr: b.cr, generated: true };
+  const generated = await Promise.all((await store.list(BOSS_DIR)).map(async id => {
+    const b = JSON.parse((await store.get(keyOf(id))) ?? 'null') as EnemyStatBlock | null;
+    return b && { id, name: b.name, cr: b.cr, generated: true };
   }));
   return [{ id: COUNT_ID, name: count.name, cr: count.cr, generated: false }, ...generated.filter((b): b is BossEntry => !!b)];
 }
@@ -50,7 +52,7 @@ export async function readBoss(id: string): Promise<EnemyStatBlock> {
 }
 
 export async function deleteBoss(id: string): Promise<void> {
-  if (id !== COUNT_ID) await getTextStore().delete(keyOf(id));
+  if (id !== COUNT_ID) await getTextStore().deletePrefix(folderOf(id));
 }
 
 /** The concept step: one boss, in the manifest's own fields and boss rule. */
@@ -78,13 +80,13 @@ export type GenStage = 'concept' | 'stats' | 'kit';
 export async function generateBoss(idea: string, partySize: number, partyLevel: number, onStage: (s: GenStage) => void, onToken: (t: string) => void, adapter: StoryProviderAdapter): Promise<BossEntry> {
   onStage('concept');
   const raw = theBoss(parseLlmJson<unknown>(await adapter.stream(conceptPrompt(idea.trim(), partySize, partyLevel), onToken)));
-  const concept = toConcept({ ...raw, isBoss: true } as Parameters<typeof toConcept>[0], `boss-${randomUUID().slice(0, 8)}`, partyLevel);
+  const concept = toConcept({ ...raw, isBoss: true } as Parameters<typeof toConcept>[0], `boss-${randomUUID().slice(0, 8)}`, partyLevel, partySize);
   onStage('stats');
   const [block] = await resolveCreatures([concept], undefined, `a party of ${partySize} level ${partyLevel} player characters`, adapter);
   onStage('kit');
   // How it can be talked down (and how it holds its nerve) rides on the concept, as the dungeon lays it on (manifest.ts).
   const temperament = cleanTemperament(raw.temperament);
-  const { boss } = await writeBossKit({ ...block!, ...(temperament ? { temperament } : {}) }, idea.trim(), adapter, onToken, []);
+  const { boss } = await writeBossKit({ ...block!, ...(temperament ? { temperament } : {}) }, idea.trim(), adapter, onToken, [], folderOf(concept.id));
   await getTextStore().put(keyOf(concept.id), JSON.stringify(boss, null, 2));
   return { id: concept.id, name: boss.name, cr: boss.cr, generated: true };
 }

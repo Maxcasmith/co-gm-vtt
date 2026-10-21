@@ -78,7 +78,7 @@ async function spawn(cid: string, d: Dungeon, c: Cmd<'SPAWN'>, adapter?: StoryPr
   const at = anchorIn(d, room, c.near);
   const placed: DungeonEntity[] = [];
   for (const block of blocks) {
-    const cell = findFreeCell(room, at.x, at.y, occupiedCells(d), d.cells);
+    const cell = findFreeCell(room, at.x, at.y, occupiedCells(d), d.cells, block.size);
     if (!cell) break;
     const entity = pendingSpawnEntity({ roomId: room.id, statBlock: { ...block, ...(c.stance === 'party' ? { side: 'party' } : {}) } }, cell.x, cell.y);
     if (c.stance === 'surrendered') entity.surrendered = true;

@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { calcAC, cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, PICKABLE_ROLES, MATERIAL_CATEGORIES, PROP_ART_ORIENTATION, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
+import { calcAC, capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, PICKABLE_ROLES, MATERIAL_CATEGORIES, PROP_ART_ORIENTATION, normalizeCreatureSize, normalizeCreatureType, slugifyTheme } from 'shared';
 import type { ChatPayload, CreatureConcept, Character, EnemyStatBlock, EnemyRole, AttackResult, SpellAttackResult, SpellSaveResult, WorldState, WorldActor, Goal, NemesisRecord, DungeonMaterialSpec, MaterialCategory, CampaignGenre, AbilityKey } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from '../dungeon/genreTiles.ts';
@@ -42,7 +42,7 @@ function toEncounterConcept(raw: RawEncounterEnemy, i: number): CreatureConcept 
     id: `concept-${i}`,
     name,
     creatureType: normalizeCreatureType(raw.creatureType),
-    size: normalizeCreatureSize(raw.size),
+    size: capSize(normalizeCreatureSize(raw.size), DUNGEON_MAX_SIZE),
     targetCr: typeof raw.targetCr === 'number' && Number.isFinite(raw.targetCr) && raw.targetCr >= 0 ? raw.targetCr : 0.25,
     appearance: typeof raw.appearance === 'string' && raw.appearance.trim() ? raw.appearance.trim() : name,
     ...(role !== undefined ? { role } : {}),
@@ -92,7 +92,7 @@ export async function generateEncounterEnemies(
       "id": "enemy-1",
       "name": "string — this enemy's own name, flavoured to the scene (e.g. 'Mechanic Zombie'). No stat numbers — they are written in a later step.",
       "creatureType": "one of: ${CREATURE_TYPES.join('|')} — the D&D creature type as printed (an undead dragon is Undead)",
-      "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
+      "size": "one of: ${DUNGEON_SIZES.join('|')} — the D&D size as printed on its stat block",
       "targetCr": "number — the CR this enemy should be, scaled to the party below (e.g. 0.25)",
       "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing — this feeds an image generator. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
       "role": "one of: ${PICKABLE_ROLES.join('|')}",
@@ -306,7 +306,7 @@ export async function resolveImprovisedAction(
 ): Promise<ImprovisedActionResult | null> {
   const partList = (e: EnemyStatBlock) => partsFor(e).map(p => `${p.name}${p.holds.length ? ` [carries ${p.holds.join(', ')}]` : ''}`).join(', ');
   const readyingLine = (e: EnemyStatBlock) => { const r = context.readying?.[e.id]; return r ? `; READYING ${r.name}: "${r.telegraph}"` : ''; };
-  const enemyList = context.enemies.map(e => `${e.name} (id: ${e.id}, HP: ${e.hp}, AC: ${e.ac}${e.side ? `, side: ${e.side}` : ''}; parts: body${partsFor(e).length ? `, ${partList(e)}` : ''}${readyingLine(e)})`).join('; ');
+  const enemyList = context.enemies.map(e => `${e.name} (id: ${e.id}, ${e.size}, HP: ${e.hp}, AC: ${e.ac}${e.side ? `, side: ${e.side}` : ''}; parts: body${partsFor(e).length ? `, ${partList(e)}` : ''}${readyingLine(e)})`).join('; ');
   const inventoryList = context.inventory.map(i => `${i.name} (id: ${i.id}, qty: ${i.quantity})`).join(', ') || 'none';
   const knownSpellsList = context.knownSpells.join(', ') || 'none';
   const objectList = context.objects.map(o => `${o.name} (id: ${o.id})`).join(', ') || 'none';

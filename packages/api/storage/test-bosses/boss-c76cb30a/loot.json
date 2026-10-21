@@ -1,0 +1,16 @@
+{
+  "name": "Gauntlet of the Hollow",
+  "base": "Greataxe",
+  "damage": "1d12",
+  "damageType": "bludgeoning",
+  "range": 5,
+  "properties": [
+    "heavy",
+    "two-handed"
+  ],
+  "description": "A massive, bone‑laden gauntlet forged from the ribs and marrow of forgotten souls, its edges etched with crimson runes that pulse faintly with necrotic energy.",
+  "extras": [
+    "On a hit, the wielder deals an additional 1d4 necrotic damage; once per long rest, the wielder can channel the gauntlet to cast *Animate Dead* targeting up to one creature within 60 feet."
+  ],
+  "found": "The great club lies shattered beside the skeletal hand that once gripped it. As you lift it, a chill wind whispers through the crypt’s stone walls—Marrowfang’s curse now bound to your own strength."
+}

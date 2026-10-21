@@ -1,9 +1,9 @@
 import { hiddenFrom } from '../runtime/invisibility.ts';
-import { closedDoorCells, hasLineOfSight, inArea, resolveAoeOrigin, spellRangeFeet } from 'shared';
+import { closedDoorCells, creatureInArea, hasLineOfSight, resolveAoeOrigin, spellRangeFeet } from 'shared';
 import type { Spell } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
-import { posOf } from '../ai/planEvaluator.ts';
+import { posOf, sizeOf } from '../ai/planEvaluator.ts';
 import { dungeonOf } from '../../state.ts';
 
 /** Where an AI caster puts an area template, and who is inside it — everyone, friend or foe, exactly as for a human's click. */
@@ -45,7 +45,7 @@ function placementFor(
   const inside = ctx.allParticipants.filter(p => {
     if (p.isDown()) return false;
     const pos = posOf(ctx, p);
-    if (!pos || !inArea(area, o.originGx, o.originGy, o.dirGx, o.dirGy, pos.gx + 0.5, pos.gy + 0.5, o.isSelf)) return false;
+    if (!pos || !creatureInArea(area, o.originGx, o.originGy, o.dirGx, o.dirGy, pos, sizeOf(p), o.isSelf)) return false;
     return !dungeon || hasLineOfSight(dungeon.cells, cell.gx, cell.gy, pos.gx, pos.gy, doors);
   });
   let net = 0, hostiles = 0, friends = 0;

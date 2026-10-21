@@ -1,14 +1,16 @@
 import type { Character, UnarmedMode } from 'shared';
 import {
-  characterSize, closedDoorCells, grapplerOf, hasFeat, hasFreeHand, resolveForcedMovement, statMod, unarmedSaveAbility, unarmedSaveDc, withinGrappleSize,
+  SIZE_CELLS, characterSize, closedDoorCells, gapFt, grapplerOf, hasFeat, hasFreeHand, resolveForcedMovement, statMod, unarmedSaveAbility, unarmedSaveDc, withinGrappleSize,
 } from 'shared';
 import type { Encounter, Participant } from '../../domain/encounter.ts';
+import { sizeOf } from '../ai/planEvaluator.ts';
 import { io, campaignRoom, fightOf, positionsOf, dungeonOf, toDungeonOf, playerSocketIds } from '../../state.ts';
 import { postChat } from '../../partyGroups.ts';
 import { rollSavingThrow, rollSkillCheck, emitCombatRoll } from './rolls.ts';
 import { applyCondition, clearCondition, conditionsHolder } from './statusEffects.ts';
 import { restrictionsOf } from '../conditions/restrictions.ts';
 import { trySpendAction } from '../../socketHandlers/combat.ts';
+import { takenCells } from './movement.ts';
 
 // 2024 PHB Unarmed Strike: instead of damage, Grapple (target makes a Str/Dex save or is Grappled)
 // or Shove (save or pushed 5 feet), DC 8 + Str mod + PB. Players grapple
@@ -23,9 +25,6 @@ function blocked(attackerId: string, reason: string): false {
   return false;
 }
 
-function distanceFt(a: { gx: number; gy: number }, b: { gx: number; gy: number }): number {
-  return Math.max(Math.abs(a.gx - b.gx), Math.abs(a.gy - b.gy)) * 5;
-}
 
 /** Players' tokens are keyed by name, everyone else by id (see tokenKey). */
 function tokenOf(p: Participant): string {
@@ -56,8 +55,8 @@ async function contestUnarmed(cid: string, char: Character, target: Participant,
     const at = positions[target.id];
     const dungeon = dungeonOf(cid, target.id);
     if (from && at) {
-      const occupied = new Set(Object.entries(positions).filter(([id]) => id !== target.id).map(([, p]) => `${p.gx},${p.gy}`));
-      const moved = resolveForcedMovement(dungeon?.cells, occupied, at.gx, at.gy, from.gx, from.gy, 5, 'push', dungeon ? closedDoorCells(dungeon, { forMovement: true }) : undefined);
+      const occupied = takenCells(fightOf(cid, target.id), positions, target.id);
+      const moved = resolveForcedMovement(dungeon?.cells, occupied, at.gx, at.gy, from.gx, from.gy, 5, 'push', dungeon ? closedDoorCells(dungeon, { forMovement: true }) : undefined, SIZE_CELLS[sizeOf(target)]);
       positions[target.id] = moved;
       toDungeonOf(cid, target.id).emit('token:moved', { tokenId: target.id, gx: moved.gx, gy: moved.gy });
     }
@@ -82,8 +81,8 @@ function unarmedBlocker(cid: string, char: Character, target: Participant, mode:
   const positions = positionsOf(cid, target.id);
   const a = positions[char.name];
   const b = positions[target.id];
-  if (!a || !b || distanceFt(a, b) > REACH_FT) return `${target.name} is out of reach`;
-  if (!withinGrappleSize(characterSize(char), creature.size ?? 'Medium')) return `${target.name} is too large to ${mode === 'grapple' ? 'grapple' : 'shove'}`;
+  if (!a || !b || gapFt(a, characterSize(char), b, sizeOf(target)) > REACH_FT) return `${target.name} is out of reach`;
+  if (!withinGrappleSize(characterSize(char), creature.size)) return `${target.name} is too large to ${mode === 'grapple' ? 'grapple' : 'shove'}`;
   if (mode === 'grapple' && !hasFreeHand(char)) return 'You need a free hand to grapple';
   if (mode === 'grapple' && grapplerOf(creature.conditions) === char.id) return `You're already grappling ${target.name}`;
   return null;
@@ -134,7 +133,7 @@ export async function endBrokenGrapples(cid: string, encounter: Encounter): Prom
     const b = positions[held.id];
     const lost = !grappler || grappler.isDown()
       || restrictionsOf(holder?.conditions).noActions /* 2024: the Incapacitated family drops the hold */
-      || !a || !b || distanceFt(a, b) > REACH_FT;
+      || !a || !b || gapFt(a, sizeOf(grappler), b, sizeOf(held)) > REACH_FT;
     if (lost) await releaseGrapple(cid, held.id);
   }
 }

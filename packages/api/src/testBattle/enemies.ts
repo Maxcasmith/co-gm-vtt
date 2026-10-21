@@ -40,6 +40,7 @@ export function buildEnemy(role: PickableRole, name: string): EnemyStatBlock {
   return {
     id: randomUUID(),
     name,
+    size: 'Medium',
     cr: 1,
     hp: b.hp,
     ac: b.ac,

@@ -31,10 +31,11 @@ describe('Cantrips: transmutation', () => {
 
 
   check('Thorn Whip: pulls a Large creature up to 10 ft closer, not a Huge one', async () => {
-    const f = fight({ z1: { gx: 7, gy: 5 }, z2: { gx: 7, gy: 6 } }, false, { z1: 'Large', z2: 'Huge' });
+    // Big creatures fill their squares (Large 2x2, Huge 3x3), so they stand apart: the Huge one's 7-9 x 7-9 is 25 ft from Aria.
+    const f = fight({ z1: { gx: 7, gy: 5 }, z2: { gx: 7, gy: 7 } }, false, { z1: 'Large', z2: 'Huge' });
     await withDice(0.5, () => castAttack('Thorn Whip', ['z1', 'z2']));
     assert.ok(dungeon.positions!.z1!.gx < 7, 'Large pulled');
-    assert.deepStrictEqual(dungeon.positions!.z2, { gx: 7, gy: 6 }, 'Huge not pulled');
+    assert.deepStrictEqual(dungeon.positions!.z2, { gx: 7, gy: 7 }, 'Huge not pulled');
     f.teardown();
   });
 

@@ -1,4 +1,5 @@
 import type { SpellCombatMeta } from "./spells.ts";
+import { footprint, type CreatureSize } from "./combat.ts";
 
 export type SpellArea = NonNullable<SpellCombatMeta["area"]>;
 
@@ -110,4 +111,15 @@ export function straightLine(x0: number, y0: number, x1: number, y1: number, max
   const n = Math.max(Math.abs(dx), Math.abs(dy));
   if (n === 0) return [];
   return Array.from({ length: maxCells }, (_, i) => ({ gx: Math.round(x0 + (dx * (i + 1)) / n), gy: Math.round(y0 + (dy * (i + 1)) / n) }));
+}
+
+/** Whether a creature is caught: any cell of its space inside the template (a Large creature clipped at one corner is in). */
+export function creatureInArea(
+  area: SpellArea,
+  originGx: number, originGy: number,
+  dirGx: number, dirGy: number,
+  at: { gx: number; gy: number }, size: CreatureSize | undefined,
+  isSelf: boolean,
+): boolean {
+  return footprint(at, size).some(c => inArea(area, originGx, originGy, dirGx, dirGy, c.gx + 0.5, c.gy + 0.5, isSelf));
 }

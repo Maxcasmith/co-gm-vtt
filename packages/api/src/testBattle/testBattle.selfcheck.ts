@@ -8,6 +8,8 @@ import { STORAGE_DIR } from '../storage.ts';
 import { buildTeams } from './enemies.ts';
 import { readTestArena } from './arena.ts';
 import { COUNT_ID, listBosses, readBoss } from './bosses.ts';
+import { placeEncounterEntities } from '../dungeon/placer.ts';
+import { footprint } from 'shared';
 
 const built = buildTeams([{ id: 't1', counts: { Infantry: 2, Ranged: 1 } }, { id: 't2', counts: { Healer: 1, Brute: 0 } }]);
 assert.strictEqual(built.length, 4);
@@ -30,6 +32,15 @@ void (async () => {
     assert.ok(e.x >= room.x && e.x < room.x + room.width && e.y >= room.y && e.y < room.y + room.height, `${e.name} inside the room`);
     assert.ok(existsSync(path.join(STORAGE_DIR, e.spriteSrc!.replace('/api/', ''))), `${e.name} sprite exists on disk`);
   }
+  // Big creatures take their whole square, never overlapping and never leaving the room.
+  const room = arena.rooms[0]!;
+  const [big, small, big2] = buildTeams([{ id: 't', counts: { Brute: 3 } }]).map(b => b.statBlock);
+  const placed = placeEncounterEntities(room, [{ ...big!, size: 'Large' }, small!, { ...big2!, size: 'Large' }]);
+  const cells = placed.flatMap(e => footprint({ gx: e.x, gy: e.y }, e.statBlock!.size).map(c => `${c.gx},${c.gy}`));
+  assert.strictEqual(cells.length, 9, 'two 2x2s and a 1x1');
+  assert.strictEqual(new Set(cells).size, 9, 'no two bodies overlap');
+  assert.ok(placed.every(e => footprint({ gx: e.x, gy: e.y }, e.statBlock!.size).every(c => c.gx >= room.x && c.gx < room.x + room.width && c.gy >= room.y && c.gy < room.y + room.height)), 'all inside the room');
+
   // The Count is always on the boss list and comes out as a boss ready to fight (no parley fields).
   assert.ok((await listBosses()).some(b => b.id === COUNT_ID && !b.generated), 'the Count is listed');
   const count = await readBoss(COUNT_ID);

@@ -3,7 +3,7 @@ import { grapplerOf } from 'shared';
 import type { Creature } from '../../domain/creature.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
-import { evaluatePlan, livingOpposing, distanceFt, posOf, tokenKey, MELEE_REACH_FT } from '../ai/planEvaluator.ts';
+import { evaluatePlan, livingOpposing, gapBetween, posOf, tokenKey, MELEE_REACH_FT } from '../ai/planEvaluator.ts';
 import { executeSpecialAction } from '../ai/executor.ts';
 import { resolveCreatureAttack } from '../runtime/ai.ts';
 import { tryEscapeGrapple } from '../runtime/grapple.ts';
@@ -65,7 +65,7 @@ function pickAction(creature: Creature, actor: Participant, directive: Directive
 function pickAttack(creature: Creature, actor: Participant, target: Participant, ctx: TacticalContext): { index: number; score: number } | undefined {
   const self = posOf(ctx, actor);
   const there = posOf(ctx, target);
-  const dist = self && there ? distanceFt(self, there) : 0;
+  const dist = self && there ? gapBetween(ctx, actor, target) : 0;
   let best: { index: number; score: number } | undefined;
   creature.attacks.forEach((a, index) => {
     if (attackRangeFt(a) < dist || creature.hasLost(a.name)) return;
@@ -79,7 +79,7 @@ function pickAttack(creature: Creature, actor: Participant, target: Participant,
 export function creatureKit(cid: string, actor: Participant, creature: Creature, ctx: TacticalContext): ActorKit {
   const adjacentHostile = (): boolean => {
     const self = posOf(ctx, actor);
-    return !!self && livingOpposing(ctx).some(p => { const q = posOf(ctx, p); return !!q && distanceFt(self, q) <= MELEE_REACH_FT; });
+    return !!self && livingOpposing(ctx).some(p => gapBetween(ctx, actor, p) <= MELEE_REACH_FT);
   };
   const maxAttackRangeFt = (): number => creature.attacks.reduce((m, a) => creature.hasLost(a.name) ? m : Math.max(m, attackRangeFt(a)), 0);
 

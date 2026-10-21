@@ -1,17 +1,20 @@
 import type { BattlefieldAction, BodyPartSpec, BossLoot, BossWeakness, EnemyAction, EnemyStatBlock, Moveset, Setback } from 'shared';
-import { BODY_PART_KINDS, BODY_PLANS, PICKABLE_ROLES } from 'shared';
+import { BODY_PLANS, PICKABLE_ROLES, anatomyOf, bodyPlanFor } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { logError, logDebug } from '../logger.ts';
 import { setbackCount } from '../combat/setback.ts';
-import { partsFor } from '../combat/bodyParts.ts';
+import { PARTS_RULE, bossParts } from './parts.ts';
+import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
+import { getTextStore } from '../storage/index.ts';
 
 /**
- * What makes a boss more than a big stat block, written in its own call once its numbers are settled: the parts that
- * carry its signature abilities (combat/bodyParts.ts), its telegraphed set pieces (combat/battlefield.ts) and its turns
- * in the fight (combat/setback.ts) and the weapon its killer takes (combat/finishHim.ts). Its own call because asking the one batched stat-block call for all of it lost the
- * boss's whole block on a small model. Everything comes back through the engine's sanitizers; a failed call leaves the
- * boss its stat block and nothing more.
+ * What makes a boss more than a big stat block, once its numbers are settled: its own attacks, the parts that carry its
+ * signature abilities (combat/bodyParts.ts), its telegraphed set pieces (combat/battlefield.ts), its turns in the fight
+ * (combat/setback.ts), the weapon its killer takes (combat/finishHim.ts), its weakness and the clues to it. Each is its
+ * own small call with one job — one call doing all of it skimmed past whole sections on a small model, and more reasoning
+ * only made it drop more. Everything comes back through the engine's sanitizers and `settle`; a failed call leaves its
+ * piece out.
  */
 
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
@@ -19,6 +22,12 @@ const BF_SHAPES = ['cone', 'line', 'sphere', 'emanation'] as const;
 const BF_CONDITIONS = ['Prone', 'Frightened', 'Restrained', 'Blinded', 'Poisoned'] as const;
 const DICE = /^\d+d\d+([+-]\d+)?$/;
 const text = (v: unknown): string | undefined => typeof v === 'string' && v.trim() ? v.trim() : undefined;
+/** The dice at the front of "2d6 + 3 necrotic" — the type, a model's habit, is its own field. */
+const dice = (v: unknown): string => typeof v === 'string' ? (v.toLowerCase().match(/^\s*(\d+d\d+(?:\s*[+-]\s*\d+)?)/)?.[1] ?? '').replace(/\s/g, '') : '';
+/** "3d6+2" → its average roll. */
+const avgDice = (f: string): number => [...f.matchAll(/(\d*)d(\d+)|([+-]?\d+)/g)].reduce((t, m) => t + (m[2] ? Number(m[1] || 1) * (Number(m[2]) + 1) / 2 : Number(m[3] ?? 0)), 0);
+/** "DEX", "dex" or "Dexterity" — a save ability however it was written. */
+const ability = (v: unknown) => typeof v === 'string' ? ABILITIES.find(a => a === v.trim().toLowerCase().slice(0, 3)) : undefined;
 const clampFt = (ft: unknown, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round((typeof ft === 'number' && Number.isFinite(ft) ? ft : lo) / 5) * 5));
 
 /** One battlefield action as the engine can run it, or undefined if anything it needs is missing. */
@@ -26,8 +35,8 @@ export function battlefieldAction(raw: unknown): BattlefieldAction | undefined {
   const a = raw as Partial<Record<keyof BattlefieldAction, unknown>> | null;
   const name = text(a?.name), telegraph = text(a?.telegraph);
   const shape = BF_SHAPES.find(s => s === a?.shape);
-  const save = ABILITIES.find(s => s === (typeof a?.save === 'string' ? a.save.toLowerCase() : ''));
-  const damage = typeof a?.damage === 'string' ? a.damage.replace(/\s/g, '') : '';
+  const save = ability(a?.save);
+  const damage = dice(a?.damage);
   if (!a || !name || !telegraph || !shape || !save || !DICE.test(damage)) return undefined;
   const condition = BF_CONDITIONS.find(c => c === a.condition);
   return {
@@ -45,9 +54,9 @@ export function setback(raw: unknown): Setback | undefined {
   if (!line || !e) return undefined;
   switch (e.kind) {
     case 'hazard': {
-      const save = ABILITIES.find(a => a === (typeof e.save === 'string' ? e.save.toLowerCase() : ''));
-      const damage = typeof e.damage === 'string' ? e.damage.replace(/\s/g, '') : '';
-      if (!save || !DICE.test(damage)) return undefined;
+      // A hazard is small by design: a save it forgot is CON, a bare number of dice is that many d4.
+      const save = ability(e.save) ?? 'con';
+      const damage = typeof e.damage === 'number' && e.damage >= 1 ? `${Math.min(4, Math.round(e.damage))}d4` : dice(e.damage) || '2d4';
       return { line, effect: { kind: 'hazard', save, dc: Math.max(10, Math.min(20, Math.round(typeof e.dc === 'number' ? e.dc : 12))), damage, damageType: text(e.damageType) ?? 'Necrotic' } };
     }
     case 'reinforcements': return { line, effect: { kind: 'reinforcements', count: Math.max(1, Math.min(4, Math.round(typeof e.count === 'number' ? e.count : 2))) } };
@@ -63,7 +72,7 @@ const WEAPON_DAMAGE = /^[12]d(4|6|8|10|12)$/;
 export function bossLoot(raw: unknown): BossLoot | undefined {
   const l = raw as Partial<Record<keyof BossLoot, unknown>> | null;
   const name = text(l?.name), base = text(l?.base), description = text(l?.description), found = text(l?.found);
-  const damage = typeof l?.damage === 'string' ? l.damage.replace(/\s/g, '').toLowerCase() : '';
+  const damage = dice(l?.damage);
   const damageType = ['slashing', 'piercing', 'bludgeoning'].find(t => t === (typeof l?.damageType === 'string' ? l.damageType.toLowerCase() : ''));
   if (!l || !name || !base || !description || !found || !damageType || !WEAPON_DAMAGE.test(damage)) return undefined;
   const properties = (Array.isArray(l.properties) ? l.properties : []).flatMap(p => typeof p === 'string' && WEAPON_PROPERTIES.includes(p.toLowerCase()) ? [p.toLowerCase()] : []);
@@ -80,11 +89,11 @@ function enemyAction(raw: unknown, i: number, phase: number): EnemyAction | unde
   if (!a || !name) return undefined;
   const id = `phase${phase}-${i}`;
   const range = clampFt(a.range, 5, 120);
-  const save = ABILITIES.find(s => s === (typeof a.saveAbility === 'string' ? a.saveAbility.toLowerCase() : ''));
+  const save = ability(a.saveAbility);
   const dc = typeof a.saveDC === 'number' ? Math.max(10, Math.min(22, Math.round(a.saveDC))) : undefined;
   const rounds = Math.max(1, Math.min(10, Math.round(typeof a.durationRounds === 'number' ? a.durationRounds : 2)));
   const recharge = a.recharge === 5 || a.recharge === 6 ? { recharge: a.recharge } : {};
-  const damage = typeof a.damage === 'string' ? a.damage.replace(/\s/g, '') : '';
+  const damage = dice(a.damage);
   switch (a.kind) {
     case 'aoe': return DICE.test(damage) ? { id, kind: 'aoe', name, range, radius: clampFt(a.radius, 5, 30), damage, ...(text(a.damageType) ? { damageType: text(a.damageType)! } : {}), ...(save ? { saveAbility: save } : {}), ...(dc ? { saveDC: dc } : {}), ...recharge } : undefined;
     case 'debuff': return { id, kind: 'debuff', name, range, durationRounds: rounds, ...(save ? { saveAbility: save } : {}), ...(dc ? { saveDC: dc } : {}), ...(typeof a.rollPenaltyDie === 'number' ? { rollPenaltyDie: Math.max(4, Math.min(8, a.rollPenaltyDie)) } : {}), ...(typeof a.acPenalty === 'number' ? { acPenalty: Math.max(1, Math.min(4, a.acPenalty)) } : {}), ...recharge };
@@ -131,73 +140,285 @@ export function bossClues(raw: unknown, rooms: string[]): BossClue[] {
   }).slice(0, 3);
 }
 
-/** Parts of a known kind, holding only abilities the boss really has (by name, any case). */
-export function bossParts(raw: unknown, abilities: string[]): BodyPartSpec[] {
-  const known = new Map(abilities.map(a => [a.toLowerCase(), a]));
-  return (Array.isArray(raw) ? raw : []).flatMap((p: Partial<Record<keyof BodyPartSpec, unknown>> | null) => {
-    const name = text(p?.name);
-    const kind = BODY_PART_KINDS.find(k => k === p?.kind);
-    if (!name || !kind) return [];
-    const holds = (Array.isArray(p!.holds) ? p!.holds : []).flatMap(h => typeof h === 'string' && known.has(h.toLowerCase()) ? [known.get(h.toLowerCase())!] : []);
-    return [{ name, kind, ...(holds.length ? { holds } : {}) }];
-  }).slice(0, 6);
-}
-
-function buildPrompt(boss: EnemyStatBlock, story: string, setbacks: number, rooms: string[]): string {
-  const abilities = [...boss.attacks.map(a => `${a.name} (attack, ${a.damage})`), ...(boss.actions ?? []).map(a => `${a.name} (${a.kind})`)].join(', ');
-  return `You are designing the climactic boss fight of a D&D 2024 (5.5e) dungeon. The boss's stat block is done — now write what makes the fight memorable. Players should feel smart for choosing where to aim and when to run.
-
-Boss: ${boss.name} — ${boss.creatureType}, ${boss.size}, CR ${boss.cr}, ${boss.hp} HP, AC ${boss.ac}, body plan ${boss.bodyPlan ?? 'guess from its type'}.
-Looks like: ${boss.appearance}
-Its abilities: ${abilities}
-${story ? `Story: ${story}\n` : ''}
-Write:
-1. "bodyPlan": ${BODY_PLANS.join('|')} — its body's shape.
-2. "parts": 1-3 body parts that carry its signature abilities, each {"name", "kind": ${BODY_PART_KINDS.join('|')}, "holds": [names of its abilities or set pieces]}. A beholder's "petrifying eye stalk" (appendage) holds its Petrifying Ray; an axe-wielding giant's "right arm" (arm) holds its Greataxe; a dragon's "head" holds its breath. Name one like its body plan's own (head, left arm, right arm, tail) to replace that one. In the fight, breaking a part takes away what it holds.
-3. "battlefieldActions": 2-3 telegraphed set pieces, its most dangerous moves. It readies one at the end of its turn — the party sees it coming and the area is marked on the map — and it lands at the start of its next turn on whoever is still in it, unless they stop it. Each {"name", "telegraph": one or two vivid present-tense sentences of what the party sees it begin ("The dragon rears up thirty feet, the cracks in its throat scales glowing like a forge") — never mechanics, "shape": cone|line|sphere|emanation (cone or line from it, a sphere centred anywhere within 90 ft, an emanation around it), "sizeFt": 10-60, "damage": dice one spell tier above its own actions (it can be dodged), "damageType", "save": ${ABILITIES.join('|')}, "dc", "halfOnSave": true unless the save avoids it entirely, "condition": optional ${BF_CONDITIONS.join('|')} on a failed save, "moveFt": optional feet it moves into position first (it takes to the air, leaps onto the altar)}. A part may hold one by name, so breaking that part stops it.
-4. "setbacks": exactly ${setbacks}, its turns in the fight as its HP falls, in order. Each {"line": what it says or does as the fight turns, cinematic and in character ("The hag lets out a desperate cry: If you won't leave my lair, you'll become part of it! She dashes a vial to the floor and green mist pours out") — never mechanics, "effect": one of {"kind": "hazard", "save", "dc", "damage": small dice like 2d4, "damageType"} (the place turns on the party at the start of each of their turns), {"kind": "reinforcements", "count": 1-3} (help arrives), {"kind": "enrage"} (a frenzy: one more attack a turn, and its next set piece at once) or {"kind": "harden"} (AC +2)}. The line sets up its effect.
-5. "loot": the weapon its killer takes from it — its own, made from what it is ("In the ashes that were once the Count you find his rapier, a long black blade; when you touch it you hear the whispers of the souls paid to the blood tithe"). {"name": its own name, "base": the real weapon it is (Rapier, Greataxe, Longbow…), "damage": that weapon's real dice (1d8), "damageType": slashing|piercing|bludgeoning, "range": feet for a ranged or thrown weapon, "properties": its real properties from ${WEAPON_PROPERTIES.join('|')}, "description": one or two sentences of what it looks and feels like, "extras": 1-2 short magical properties in rules-like words, drawn from what THIS boss was and did — its own powers turned to the wielder's use (a frost giant's axe might "deal an extra 1d6 cold damage on a hit"; a hag's knife might let you "cast Disguise Self once per day") — never these examples, "found": one or two sentences read aloud when the party finds it after the fight}.
-5b. "movesets": exactly ${setbacks}, one for each setback, in order — what it ADDS from then on. It keeps everything it had; each phase gives it new, more dangerous tricks on top: a brute, once wounded, might start hurling bolts from its mist; a caster driven to fury might start tearing in with its claws too. Each {"roles": 1-2 of ${PICKABLE_ROLES.join('|')} whose tactics it adds (Artillery casts; Brute strikes hard; Cavalry picks off the isolated; Ranged shoots; Commander rallies its side), "actions": 1-3 new actions it gains, each {"name", "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice, "damageType", "saveAbility", "saveDC"; for debuff "durationRounds", "saveAbility", "saveDC", "rollPenaltyDie" or "acPenalty"; for buff "durationRounds", "rollBonusDie" or "acBonus"; optional "recharge": 5}. Match its roles: an Artillery phase needs a ranged aoe or debuff to cast.
-6. "weakness": the one thing that turns this fight — what a party who paid attention can exploit. One of {"kind": "vulnerability", "damageType": ${DAMAGE_TYPES.join('|')}} (it takes double damage from it), {"kind": "condition", "condition": ${WEAK_CONDITIONS.join('|')}} (it can barely resist it), or {"kind": "part", "part": one of its parts by name} (that part breaks easily — best when it carries its greatest strength). Plus "lore": the plain truth of it in one sentence ("The griffin panics at thunder"). Make it fit what it is.
-7. "clues": 2-3 things the party can find BEFORE the fight that hint at its weakness, its strengths or how it fights, without stating them — a story they can read ("Bodies nailed to the cliff, chests laid open by something like an executioner's axe, only larger" tells of a huge axe, so aim for the arm that holds it; "Claw marks gouged down from the ceiling" tells it strikes from above). Each {"room": one of: ${rooms.join(' | ') || 'none'}, "text": what a careful search finds there, "hideDC": 10-15}.
-
-Return ONLY valid JSON: { "bodyPlan": "...", "parts": [...], "battlefieldActions": [...], "setbacks": [...], "movesets": [...], "loot": {...}, "weakness": {...}, "clues": [...] }`;
+/** Its own signature attacks as the engine runs them: a name, a to-hit bonus, real dice. */
+export function bossAttacks(raw: unknown): EnemyStatBlock['attacks'] {
+  return (Array.isArray(raw) ? raw : []).flatMap((a: Partial<Record<string, unknown>> | null) => {
+    const name = text(a?.name);
+    const damage = dice(a?.damage);
+    const bonus = typeof a!.bonus === 'number' ? a!.bonus : typeof a!.bonus === 'string' ? parseInt(a!.bonus, 10) : NaN;
+    if (!name || !DICE.test(damage) || !Number.isFinite(bonus)) return [];
+    const range = typeof a!.range === 'number' && a!.range > 5 ? { range: clampFt(a!.range, 10, 150) } : {};
+    return [{ name, bonus: Math.max(0, Math.min(15, Math.round(bonus))), damage, ...(text(a!.damageType) ? { damageType: text(a!.damageType)! } : {}), ...range }];
+  }).slice(0, 3);
 }
 
 /**
- * The boss with its kit laid on, and the clues to it for the dungeon's other `rooms` — or the boss exactly as it came
- * and no clues, if the call fails. Streams, so the generation shows progress.
+ * The engine's last word on the kit — no model: a buff or debuff that came without its effect gets a d4. An action that
+ * does nothing is never picked, so it would sit dead. Damage is the model's, written against the CR's numbers (crSpace).
  */
-export async function writeBossKit(boss: EnemyStatBlock, story: string, adapter: StoryProviderAdapter, onToken: (t: string) => void = () => {}, rooms: string[] = []): Promise<{ boss: EnemyStatBlock; clues: BossClue[] }> {
+export function settle(boss: EnemyStatBlock): EnemyStatBlock {
+  const effect = (a: EnemyAction): EnemyAction =>
+    a.kind === 'debuff' && !a.rollPenaltyDie && !a.acPenalty ? { ...a, rollPenaltyDie: 4 }
+      : a.kind === 'buff' && !a.rollBonusDie && !a.acBonus ? { ...a, rollBonusDie: 4 } : a;
+  return {
+    ...boss,
+    ...(boss.actions ? { actions: boss.actions.map(effect) } : {}),
+    ...(boss.movesets ? { movesets: boss.movesets.map(m => ({ ...m, actions: m.actions.map(effect) })) } : {}),
+  };
+}
+
+/**
+ * What a monster of this CR looks like in numbers — the space a model writes in, not a cap. HP and damage per round are
+ * fits to the 2024 Monster Manual (Blog of Holding); AC one above the 2014 DMG's "Monster Statistics by Challenge
+ * Rating" (the 2024 books print no such table); to-hit and save DC as that table.
+ */
+export function crSpace(cr: number): { hp: number; ac: number; bonus: number; dc: number; dpr: number } {
+  const low: Record<number, [number, number]> = { 0: [3, 2], 0.125: [9, 4], 0.25: [15, 6], 0.5: [24, 8] };
+  const [hp, dpr] = low[cr] ?? (cr <= 20 ? [15 + 15 * cr, Math.ceil(7.5 * cr / 5) * 5] : [315 + 50 * (cr - 20), Math.ceil((150 + 12.5 * (cr - 20)) / 5) * 5]);
+  const step = (table: [number, number][]) => table.find(([upTo]) => cr <= upTo)?.[1] ?? table.at(-1)![1];
+  return {
+    hp, dpr,
+    ac: step([[3, 14], [4, 15], [7, 16], [9, 17], [12, 18], [16, 19], [30, 20]]),
+    bonus: step([[2, 3], [3, 4], [4, 5], [7, 6], [10, 7], [15, 8], [16, 9], [20, 10], [30, 12]]),
+    dc: step([[3, 13], [4, 14], [7, 15], [10, 16], [12, 17], [16, 18], [20, 19], [30, 21]]),
+  };
+}
+
+/** The numbers a creature of its CR has, told plainly. */
+function spaceLine(cr: number): string {
+  const s = crSpace(cr);
+  return `A CR ${cr} monster has about ${s.hp} HP, AC ${s.ac}, +${s.bonus} to hit, save DC ${s.dc}, and deals about ${s.dpr} damage a round across its attacks (a die averages half its size plus a half: d6 3.5, d8 4.5, d10 5.5, d12 6.5). A boss sits at the top of that: up to half as much HP again, a point or two more AC and to-hit — never more. Resisting all weapon damage (bludgeoning, piercing and slashing) makes it as hard to kill as half as much HP again, so a creature that resists them has less HP to match.`;
+}
+
+/** What an Intelligence score means — so it's picked for what the creature is, not copied. */
+const INT_KEY = 'Intelligence: 1-2 runs on instinct (beasts, oozes); 3-5 mindless or barely thinking (a walking corpse, an animated thing); 6-9 dim but cunning in a fight (a skeleton, an ogre); 10-11 an ordinary person; 12-15 clever, a schemer; 16-19 brilliant (a court wizard); 20+ a genius (an archmage, an ancient dragon). Pick what it IS.';
+
+/**
+ * One focused call: its job, parsed and checked, retried once with what was wrong when the check fails. Null when both
+ * tries fail — the stage it fed is simply left out.
+ */
+async function focused<T>(job: string, adapter: StoryProviderAdapter, onToken: (t: string) => void, prompt: string, check: (raw: unknown) => T | string, tries = 2): Promise<T | null> {
+  let ask = prompt;
+  for (let attempt = 0; attempt < tries; attempt++) {
+    let reply = '';
+    try {
+      reply = await adapter.stream(ask, onToken);
+      const got = check(parseLlmJson<unknown>(reply));
+      if (typeof got !== 'string') return got;
+      logDebug(`[bossKit] ${job} unusable (try ${attempt + 1}): ${got} — ${reply.slice(0, 3000).replace(/\s+/g, ' ')}`);
+      ask = `${prompt}\n\nYour last answer was unusable: ${got} Answer again, fixing that.`;
+    } catch (err) {
+      logDebug(`[bossKit] ${job} not JSON (try ${attempt + 1}): ${reply.slice(0, 300)}`);
+      ask = `${prompt}\n\nYour last answer was not valid JSON (${err instanceof Error ? err.message : String(err)}). Return ONLY the JSON.`;
+    }
+  }
+  return null;
+}
+
+/** What every focused call is told about the boss: who it is, as the lore step wrote it, and its body. */
+function about(boss: EnemyStatBlock, lore: string): string {
+  return `You are designing one part of the climactic boss of a D&D 2024 (5.5e) dungeon — this call does ONE job, below, and only that.
+
+Boss: ${boss.name} — ${boss.creatureType}, ${boss.size}, CR ${boss.cr}, ${boss.hp} HP, AC ${boss.ac}. ${sizeLine(boss.size)}
+Looks like: ${boss.appearance}
+Who it is:
+${lore}
+`;
+}
+
+const abilityList = (boss: EnemyStatBlock) => [...boss.attacks.map(a => `${a.name} (attack, ${a.damage})`), ...(boss.actions ?? []).map(a => `${a.name} (${a.kind}${a.kind === 'aoe' ? `, ${a.damage}` : ''})`)].join(', ');
+
+/** What a size means on the table — so lore and looks fit the space it really takes on the map. */
+const sizeLine = (size: string | undefined) => `It is ${size ?? 'Medium'} (Tiny: cat-sized; Small: child-sized; Medium: human-sized; Large: a horse or ogre, filling a 10-ft square; Huge: a giant or elephant, 15 ft; Gargantuan: 20 ft or more) — everything about it fits that size.`;
+
+const lorePrompt = (boss: EnemyStatBlock, story: string) => `You are writing the lore of the climactic boss of a D&D 2024 (5.5e) dungeon, for the designers who will build its fight.
+
+Boss: ${boss.name} — ${boss.creatureType}, ${boss.size}, CR ${boss.cr}. ${sizeLine(boss.size)}
+Looks like: ${boss.appearance}
+${story ? `The story it belongs to:\n${story}\n` : ''}
+In 120-200 words of plain prose: who it is, what it wants, what it has done, how it fights and what it fears, and the place it lairs in. Build only from the story above — name people, places and things only from it, invent no other proper nouns. Concrete and specific: its habits, its signature cruelty, what it carries. Return ONLY the prose.`;
+
+const appearancePrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}
+Your job: what it looks like, for its portrait and for the DM describing it — 2-3 sentences of the physical only: its build and size, its colouring and skin, what it wears and carries, how it holds itself, and one telling detail drawn from who it is above. Keep it non-graphic: no blood, gore, open wounds or exposed bone or organs — show menace through build, posture, colour and dress.
+Return ONLY JSON: {"appearance": "..."}`;
+
+const statsPrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}
+Your job: its numbers and its OWN signature attacks and actions — made from who it is above, never generic ("Slam", "Strike", "Claw" alone) and never borrowed from another creature.
+${spaceLine(boss.cr)}
+${INT_KEY}
+${ROLE_TEMPLATES.Boss.generationPrompt}
+Return ONLY JSON: {"hp": number, "ac": number, "speed": feet, "stats": {"str", "dex", "con", "int", "wis", "cha"}, "damageResistances": [types, optional], "damageImmunities": [types, optional], "damageVulnerabilities": [types, optional — never one of its own attacks' types], "attacks": [2-3 of {"name", "bonus": to-hit number, "damage": dice like 2d6+3, "damageType", "range": feet, only for a ranged attack}], "multiattack": number, "actions": [1-2 of {"name", "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage", "damageType", "saveAbility", "saveDC"; for debuff "durationRounds", "saveAbility", "saveDC", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4); "recharge": 5 on its big one}]}`;
+
+const partsPrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}
+Your job: its body. ${PARTS_RULE}
+Return ONLY JSON: {"bodyPlan": "...", "extraParts": [...]}`;
+
+const battlefieldPrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}Its own attacks and actions: ${abilityList(boss)}.
+
+Your job: 2-3 telegraphed set pieces, its most dangerous moves — new ones, never its attacks or actions above again — each a different shape. It readies one at the end of its turn — the party sees it coming and the area is marked on the map — and it lands at the start of its next turn on whoever is still in it, unless they stop it. Grow them from who it is above.
+Each {"name", "telegraph": one or two vivid present-tense sentences of what the party sees it begin ("The dragon rears up thirty feet, the cracks in its throat scales glowing like a forge") — never mechanics, "shape": cone|line|sphere|emanation (cone or line from it, a sphere centred anywhere within 90 ft, an emanation around it), "sizeFt": 10-60, "damage": dice — a set piece is its big move and can be dodged, so it hits as hard as its whole round or harder: about ${crSpace(boss.cr).dpr}-${Math.round(crSpace(boss.cr).dpr * 1.5)} on average at CR ${boss.cr}, "damageType", "save": ${ABILITIES.join('|')}, "dc", "halfOnSave": true unless the save avoids it entirely, "condition": ${BF_CONDITIONS.join('|')} on a failed save — give at least one set piece a condition, "moveFt": feet it moves into position first, when it fits (it takes to the air, it vaults to higher ground)}.
+Return ONLY JSON: {"battlefieldActions": [...]}`;
+
+const setbacksPrompt = (boss: EnemyStatBlock, lore: string, count: number) => `${about(boss, lore)}Its own attacks and actions: ${abilityList(boss)}.
+
+Your job: its ${count} turn${count === 1 ? '' : 's'} in the fight as its HP falls, in order, and what each adds to how it fights.
+"setbacks": exactly ${count}. Each {"line": what it says or does as the fight turns, cinematic and in character, from who it is above ("The hag lets out a desperate cry: If you won't leave my lair, you'll become part of it! She dashes a vial to the floor and green mist pours out") — never mechanics, "effect": one of {"kind": "hazard", "save", "dc", "damage": small dice like 2d4, "damageType"} (the place turns on the party at the start of each of their turns), {"kind": "reinforcements", "count": 1-3} (help arrives), {"kind": "enrage"} (a frenzy: one more attack a turn, and its next set piece at once) or {"kind": "harden"} (AC +2)}. The line sets up its effect.
+"movesets": exactly ${count}, one for each setback, in order — what it ADDS from then on. It keeps everything it had; each phase gives it new, more dangerous tricks on top: a brute, once wounded, might start hurling bolts from its mist; a caster driven to fury might start tearing in with its claws too. Each {"roles": 1-2 of ${PICKABLE_ROLES.join('|')} whose tactics it adds (Artillery casts; Brute strikes hard; Cavalry picks off the isolated; Ranged shoots; Commander rallies its side), "actions": 1-3 new actions, each {"name", "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice, "damageType", "saveAbility", "saveDC"; for debuff "durationRounds", "saveAbility", "saveDC", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4); optional "recharge": 5}}. An aoe or debuff an Artillery phase casts needs range 30+.
+Return ONLY JSON: {"setbacks": [...], "movesets": [...]}`;
+
+const lootPrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}
+Your job: the weapon its killer takes from it — its own, made from what it is and did ("Beneath the troll king's collapsed bulk lies his cleaver, notched with every bridge-toll he ever took").
+{"name": its own name, "base": the real weapon it is (Rapier, Greataxe, Longbow…), "damage": that weapon's real dice (1d8), "damageType": slashing|piercing|bludgeoning, "range": feet for a ranged or thrown weapon, "properties": its real properties from ${WEAPON_PROPERTIES.join('|')}, "description": one or two sentences of what it looks and feels like, "extras": 1-2 short magical properties in rules-like words, drawn from what THIS boss was and did — its own powers turned to the wielder's use (a frost giant's axe might "deal an extra 1d6 cold damage on a hit"; a hag's knife might let you "cast Disguise Self once per day") — never these examples, "found": one or two sentences read aloud when the party finds it after the fight}.
+Return ONLY JSON: {"loot": {...}}`;
+
+const weaknessPrompt = (boss: EnemyStatBlock, lore: string, partNames: string[]) => `${about(boss, lore)}Its parts: ${partNames.join(', ') || 'none — just a body'}.
+
+Your job: the one thing that turns this fight — what a party who paid attention can exploit, grown from who it is above. One of {"kind": "vulnerability", "damageType": ${DAMAGE_TYPES.join('|')}} (it takes double damage from it), {"kind": "condition", "condition": ${WEAK_CONDITIONS.join('|')}} (it can barely resist it), or {"kind": "part", "part": one of its parts by name} (that part breaks easily — best when it carries its greatest strength). And "lore": the plain truth of it in one sentence ("The griffin panics at thunder").
+Return ONLY JSON: {"weakness": {"kind": "...", "damageType" or "condition" or "part": "...", "lore": "..."}}`;
+
+const cluesPrompt = (boss: EnemyStatBlock, lore: string, weakness: BossWeakness | undefined, rooms: string[]) => `${about(boss, lore)}${weakness ? `Its weakness: ${weakness.lore}\n` : ''}
+Your job: 2-3 things the party can find BEFORE the fight that hint at its weakness, its strengths or how it fights, without stating them — a story they can read ("Bodies nailed to the cliff, chests laid open by something like an executioner's axe, only larger" tells of a huge axe, so aim for the arm that holds it; "Claw marks gouged down from the ceiling" tells it strikes from above). Each {"room": one of: ${rooms.join(' | ')}, "text": what a careful search finds there, "hideDC": 10-15}.
+Return ONLY JSON: {"clues": [...]}`;
+
+const holdsPrompt = (boss: EnemyStatBlock, partNames: string[], abilities: string[]) => `A D&D boss, ${boss.name} (${boss.appearance}), has these body parts: ${partNames.join(', ')}.
+And these abilities: ${abilities.join(', ')}.
+Which part carries which ability? Breaking a part in the fight takes away what it holds. An arm carries what it wields or strikes with, a head what it breathes, bites or gazes, a leg only a kick, stomp or leap, a wing or tail what it beats or lashes with. Spells, auras, summonings and anything its whole body does come from no one part — leave those out. Most abilities belong to no part; only give one that plainly comes from it.
+Return ONLY JSON: {"holds": {"part name": ["ability", ...]}}`;
+
+/** Every focused call's file, by name — what's left in the boss's folder to read back. */
+export type KitFiles = Record<string, string>;
+
+/**
+ * The boss's kit, written by focused calls that each do one job well — its lore first, then its own attacks, body, set
+ * pieces, setbacks and loot side by side, then its weakness (which may be a part), then its clues and which part holds
+ * what — combined and settled by the engine. Each call's file is put in `folder` (text store) when one is given. A boss
+ * whose calls all fail comes back exactly as it went in, with no clues. Streams, so the generation shows progress.
+ */
+export async function writeBossKit(boss: EnemyStatBlock, story: string, adapter: StoryProviderAdapter, onToken: (t: string) => void = () => {}, rooms: string[] = [], folder?: string): Promise<{ boss: EnemyStatBlock; clues: BossClue[] }> {
+  const files: KitFiles = {};
+  const keep = async (name: string, content: unknown) => {
+    files[name] = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
+    if (folder) await getTextStore().put(`${folder}/${name}`, files[name]!).catch(err => logError('dungeon/bossKit:keep', err));
+  };
   try {
-    const raw = parseLlmJson<Record<string, unknown>>(await adapter.stream(buildPrompt(boss, story, setbackCount(boss.cr), rooms), onToken));
-    const battlefieldActions = (Array.isArray(raw.battlefieldActions) ? raw.battlefieldActions : []).map(battlefieldAction).filter((a): a is BattlefieldAction => !!a).slice(0, 3);
-    const setbacks = (Array.isArray(raw.setbacks) ? raw.setbacks : []).map(setback).filter((s): s is Setback => !!s).slice(0, setbackCount(boss.cr));
-    const movesets = (Array.isArray(raw.movesets) ? raw.movesets : []).map((m, i) => moveset(m, i + 1)).filter((m): m is Moveset => !!m).slice(0, setbacks.length);
-    const parts = bossParts(raw.parts, [...boss.attacks, ...(boss.actions ?? []), ...battlefieldActions].map(a => a.name));
-    const bodyPlan = BODY_PLANS.find(p => p === raw.bodyPlan) ?? boss.bodyPlan;
-    const loot = bossLoot(raw.loot);
-    const weakness = bossWeakness(raw.weakness, partsFor({ ...boss, ...(bodyPlan ? { bodyPlan } : {}), parts }).map(p => p.name));
-    const clues = bossClues(raw.clues, rooms);
+    const setbacks = setbackCount(boss.cr);
+    const lore = (await adapter.stream(lorePrompt(boss, story), onToken).catch(() => '')).trim() || story || boss.appearance || boss.name;
+    await keep('lore.md', lore);
+
+    // Wrapped: a bare string back from a check reads as what was wrong with the answer.
+    const look = await focused('appearance', adapter, onToken, appearancePrompt(boss, lore), raw => {
+      const appearance = text((raw as { appearance?: unknown })?.appearance);
+      return appearance ? { appearance } : 'it needs "appearance": 2-3 sentences.';
+    });
+    if (look) await keep('appearance.json', look);
+    const seen: EnemyStatBlock = { ...boss, ...(look ?? {}) };
+
+    const [stats, body] = await Promise.all([
+      focused('stats', adapter, onToken, statsPrompt(seen, lore), raw => {
+        const r = raw as { hp?: unknown; ac?: unknown; speed?: unknown; stats?: Record<string, unknown>; damageResistances?: unknown; damageImmunities?: unknown; damageVulnerabilities?: unknown; attacks?: unknown; multiattack?: unknown; actions?: unknown };
+        const space = crSpace(boss.cr);
+        const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(lo, Math.min(hi, v))) : undefined;
+        const scores = Object.fromEntries(ABILITIES.map(k => [k, num(r?.stats?.[k], 1, 30)]));
+        if (ABILITIES.some(k => scores[k] === undefined)) return '"stats" needs all six scores (str, dex, con, int, wis, cha) as numbers.';
+        const types = (v: unknown) => (Array.isArray(v) ? v : []).flatMap(t => DAMAGE_TYPES.find(d => d.toLowerCase() === String(t).toLowerCase()) ?? []);
+        // The engine's bounds on the CR's space: half as much HP again at most, and resisting every weapon counts as that much HP already.
+        const toughHide = ['Bludgeoning', 'Piercing', 'Slashing'].every(t => types(r.damageResistances).includes(t) || types(r.damageImmunities).includes(t));
+        const hp = num(r.hp, Math.round(space.hp * 0.75), Math.round(space.hp * 1.5 / (toughHide ? 1.5 : 1))), ac = num(r.ac, space.ac - 2, space.ac + 2);
+        if (!hp || !ac) return 'it needs a numeric "hp" and "ac".';
+        const attacks = bossAttacks(r?.attacks).map(a => ({ ...a, bonus: Math.min(a.bonus, space.bonus + 2) }));
+        const actions = (Array.isArray(r?.actions) ? r.actions : []).map((a, i) => enemyAction(a, i, 0)).filter((a): a is EnemyAction => !!a).slice(0, 2);
+        if (attacks.length < 2) return 'it needs 2-3 attacks, each with a name, a numeric "bonus" and "damage" dice.';
+        if (!actions.length) return 'it needs 1-2 actions of kind aoe, debuff or buff with what each kind needs.';
+        const multiattack = typeof r.multiattack === 'number' && r.multiattack >= 2 ? Math.min(4, Math.floor(r.multiattack)) : 2;
+        return { hp, ac, speed: num(r.speed, 20, 60) ?? 30, stats: scores as unknown as EnemyStatBlock['stats'], damageResistances: types(r.damageResistances), damageImmunities: types(r.damageImmunities), damageVulnerabilities: types(r.damageVulnerabilities), attacks, multiattack, actions: actions.map(a => (a.kind === 'aoe' || a.kind === 'debuff') && !a.recharge ? { ...a, recharge: 5 } : a) };
+      }),
+      focused('parts', adapter, onToken, partsPrompt(seen, lore), raw => {
+        const r = raw as { bodyPlan?: unknown; extraParts?: unknown };
+        const bodyPlan = BODY_PLANS.find(p => p === r?.bodyPlan);
+        return bodyPlan ? { bodyPlan, extraParts: bossParts(r.extraParts, []) } : `"bodyPlan" must be one of ${BODY_PLANS.join(', ')}.`;
+      }),
+    ]);
+    await Promise.all([stats && keep('stats.json', stats), body && keep('parts.json', body)]);
+    const armed: EnemyStatBlock = { ...seen, ...(stats ?? {}), ...(body ? { bodyPlan: body.bodyPlan } : {}) };
+
+    // Its set pieces, turns and loot are written against its real attacks and numbers.
+    const [pieces, turns, loot] = await Promise.all([
+      focused('set pieces', adapter, onToken, battlefieldPrompt(armed, lore), raw => {
+        const list = (Array.isArray((raw as { battlefieldActions?: unknown })?.battlefieldActions) ? (raw as { battlefieldActions: unknown[] }).battlefieldActions : []).map(battlefieldAction).filter((a): a is BattlefieldAction => !!a).slice(0, 3);
+        if (list.length < 2) return 'it needs 2-3 set pieces, each with name, telegraph, shape, save and damage dice.';
+        // Checked, not fixed: a set piece that is one of its attacks again, or too light to be worth dodging, goes back to the model.
+        const own = new Set([...armed.attacks, ...(armed.actions ?? [])].map(a => a.name.toLowerCase()));
+        const floor = Math.round(crSpace(armed.cr).dpr * 0.75);
+        const wrong = list.filter(p => own.has(p.name.toLowerCase()) || avgDice(p.damage) < floor);
+        return wrong.length ? `each set piece must be a NEW move (not one of its attacks or actions) averaging at least ${floor} damage; fix: ${wrong.map(p => `${p.name} (${p.damage}, about ${Math.round(avgDice(p.damage))})`).join(', ')}.` : list;
+      }, 3), // its signature moves: worth a third try rather than a boss without them
+      focused('setbacks', adapter, onToken, setbacksPrompt(armed, lore, setbacks), raw => {
+        const r = raw as { setbacks?: unknown; movesets?: unknown };
+        const s = (Array.isArray(r?.setbacks) ? r.setbacks : []).map(setback).filter((x): x is Setback => !!x).slice(0, setbacks);
+        const m = (Array.isArray(r?.movesets) ? r.movesets : []).map((x, i) => moveset(x, i + 1)).filter((x): x is Moveset => !!x).slice(0, s.length);
+        if (s.length === setbacks && m.length === setbacks) return { setbacks: s, movesets: m };
+        return `it needs exactly ${setbacks} setbacks (each a "line" and an "effect" of a listed kind; a hazard needs "damage" dice like 2d4) and ${setbacks} movesets (each "roles" from the list and its actions); ${s.length} setbacks and ${m.length} movesets were usable.`;
+      }),
+      focused('loot', adapter, onToken, lootPrompt(armed, lore), raw => {
+        const given = ((raw as { loot?: unknown })?.loot ?? {}) as Record<string, unknown>;
+        const l = bossLoot(given);
+        if (l?.extras.length) return l;
+        // Every gap at once — named one at a time, a retry fixed that one and dropped another.
+        const missing = ['name', 'base', 'description', 'found'].filter(k => !text(given[k]));
+        if (!WEAPON_DAMAGE.test(dice(given.damage))) missing.push('"damage" as real weapon dice (1d8)');
+        if (!['slashing', 'piercing', 'bludgeoning'].includes(String(given.damageType ?? '').toLowerCase())) missing.push('"damageType" slashing, piercing or bludgeoning');
+        if (!l?.extras.length) missing.push('1-2 "extras"');
+        return `the loot is missing: ${missing.join(', ')}. Return the whole loot again with every field.`;
+      }),
+    ]);
+    await Promise.all([pieces && keep('battlefield_actions.json', pieces), turns && keep('setbacks.json', turns), loot && keep('loot.json', loot)]);
+
+    const partNames = [...anatomyOf(bodyPlanFor(armed)).map(s => s.name), ...(body?.extraParts ?? []).map(p => p.name)];
+    const weakness = (await focused('weakness', adapter, onToken, weaknessPrompt(armed, lore, partNames), raw => {
+      // Its lore written beside the weakness rather than inside it is still its lore.
+      const r = raw as { weakness?: Record<string, unknown>; lore?: unknown } | null;
+      return bossWeakness(r?.weakness ? { lore: r.lore, ...r.weakness } : r, partNames) ?? `"weakness" needs "kind" (vulnerability, condition or part), what that kind names, and "lore", all inside it.`;
+    })) ?? undefined;
+    if (weakness) await keep('weakness.json', weakness);
+
+    const abilities = [...armed.attacks, ...(armed.actions ?? []), ...(pieces ?? [])].map(a => a.name);
+    const [clues, holds] = await Promise.all([
+      rooms.length ? focused('clues', adapter, onToken, cluesPrompt(armed, lore, weakness, rooms), raw => {
+        const c = bossClues((raw as { clues?: unknown })?.clues, rooms);
+        return c.length ? c : `it needs 2-3 clues, each in one of these rooms: ${rooms.join(', ')}.`;
+      }) : Promise.resolve([] as BossClue[]),
+      partNames.length ? focused('holds', adapter, onToken, holdsPrompt(armed, partNames, abilities), raw => {
+        const map = (raw as { holds?: unknown })?.holds;
+        return map && typeof map === 'object' ? map as Record<string, unknown> : 'return {"holds": {"part name": ["ability"]}}.';
+      }) : Promise.resolve(null),
+    ]);
+    if (clues?.length) await keep('clues.json', clues);
+    if (holds) await keep('holds.json', holds);
+
+    // Every part it has, its plan's and its own, carrying what the holds call gave it (abilities it really has, by name).
+    const byName = new Map(Object.entries(holds ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    const allParts = [...anatomyOf(bodyPlanFor(armed)), ...(body?.extraParts ?? [])];
+    // A leg carries only what a leg does — a model hands it whatever is left over, and breaking it then stops a spell.
+    const legMove = /kick|stomp|stamp|leap|pounce|charge|trampl|sweep/i;
+    const parts = bossParts(allParts.map(p => ({ ...p, holds: ([] as unknown[]).concat(byName.get(p.name.toLowerCase()) ?? []).filter(h => p.kind !== 'leg' || legMove.test(String(h))) })), abilities).filter(p => p.holds?.length || !anatomyOf(bodyPlanFor(armed)).some(a => a.name === p.name));
+
     // A vulnerability is the engine's own (damageVulnerabilities) — and it can't also resist or ignore that type.
     const vuln = weakness?.kind === 'vulnerability' ? weakness.damageType : undefined;
     const notVuln = (types: string[] | undefined) => types?.filter(t => t.toLowerCase() !== vuln?.toLowerCase());
-    logDebug(`[bossKit] ${boss.name}: ${parts.length} parts, ${battlefieldActions.length} set pieces, ${setbacks.length} setbacks${loot ? `, loot ${loot.name}` : ''}${weakness ? `, weak: ${weakness.kind}` : ''}, ${clues.length} clues`);
-    const kitted: EnemyStatBlock = {
-      ...boss,
-      ...(bodyPlan ? { bodyPlan } : {}),
+    const kitted = settle({
+      ...armed,
       ...(parts.length ? { parts } : {}),
-      ...(battlefieldActions.length ? { battlefieldActions } : {}),
-      ...(setbacks.length ? { setbacks } : {}),
-      ...(movesets.length ? { movesets } : {}),
+      ...(pieces?.length ? { battlefieldActions: pieces } : {}),
+      ...(turns ? turns : {}),
       ...(loot ? { loot } : {}),
       ...(weakness ? { weakness } : {}),
       ...(vuln ? {
         damageVulnerabilities: [...new Set([...boss.damageVulnerabilities ?? [], vuln])],
         damageResistances: notVuln(boss.damageResistances) ?? [], damageImmunities: notVuln(boss.damageImmunities) ?? [],
       } : {}),
-    };
-    return { boss: kitted, clues };
+    });
+    logDebug(`[bossKit] ${boss.name}: ${stats ? 'own attacks' : 'template attacks'}, ${parts.length} parts, ${pieces?.length ?? 0} set pieces, ${turns?.setbacks.length ?? 0} setbacks${loot ? `, loot ${loot.name}` : ''}${weakness ? `, weak: ${weakness.kind}` : ''}, ${clues?.length ?? 0} clues`);
+    return { boss: kitted, clues: clues ?? [] };
   } catch (err) {
     logError('dungeon/bossKit:writeBossKit', err);
     return { boss, clues: [] };

@@ -1,5 +1,5 @@
-import type { BodyPartKind, BodyPartSpec, BodyPlan, CreatureType, EnemyStatBlock } from 'shared';
-import { BODY_PART_KINDS } from 'shared';
+import type { BodyPartKind, EnemyStatBlock } from 'shared';
+import { partSpecsFor } from 'shared';
 
 /**
  * Body parts — a targeted attack ("I swing at the goblin's sword arm") hits a part and the body together: the part's
@@ -31,40 +31,6 @@ export const PART_KIND_RULES: Record<BodyPartKind, PartKindRules> = {
   appendage: { hpShare: 0.15, acMod: 3, acOnBreak: 0 },
 };
 
-const ANATOMY: Record<BodyPlan, BodyPartSpec[]> = {
-  biped: [
-    { name: 'head', kind: 'head' },
-    { name: 'left arm', kind: 'arm' }, { name: 'right arm', kind: 'arm' },
-    { name: 'left leg', kind: 'leg' }, { name: 'right leg', kind: 'leg' },
-  ],
-  quadruped: [
-    { name: 'head', kind: 'head' },
-    { name: 'left front leg', kind: 'leg' }, { name: 'right front leg', kind: 'leg' },
-    { name: 'left back leg', kind: 'leg' }, { name: 'right back leg', kind: 'leg' },
-    { name: 'tail', kind: 'tail' },
-  ],
-  winged: [
-    { name: 'head', kind: 'head' },
-    { name: 'left wing', kind: 'wing' }, { name: 'right wing', kind: 'wing' },
-    { name: 'left leg', kind: 'leg' }, { name: 'right leg', kind: 'leg' },
-    { name: 'tail', kind: 'tail' },
-  ],
-  serpent: [{ name: 'head', kind: 'head' }, { name: 'tail', kind: 'tail' }],
-  amorphous: [],
-};
-
-const PLAN_BY_TYPE: Record<CreatureType, BodyPlan> = {
-  Humanoid: 'biped', Giant: 'biped', Fiend: 'biped', Celestial: 'biped', Fey: 'biped', Undead: 'biped', Construct: 'biped',
-  Beast: 'quadruped', Monstrosity: 'quadruped',
-  Dragon: 'winged',
-  Ooze: 'amorphous', Elemental: 'amorphous', Plant: 'amorphous', Aberration: 'amorphous',
-};
-
-/** Its own plan, else a guess from its type (a stat block written before body plans existed). */
-export function bodyPlanFor(block: Pick<EnemyStatBlock, 'bodyPlan' | 'creatureType'>): BodyPlan {
-  return block.bodyPlan ?? PLAN_BY_TYPE[block.creatureType ?? 'Humanoid'];
-}
-
 export interface BodyPart {
   name: string;
   kind: BodyPartKind;
@@ -76,14 +42,9 @@ export interface BodyPart {
   broken: boolean;
 }
 
-/** The anatomy for its plan, with a boss's own parts laid over it: same name replaces, a new name is added. */
+/** Its parts (shared partSpecsFor) with HP and AC modifier from their kinds. */
 export function partsFor(block: Pick<EnemyStatBlock, 'bodyPlan' | 'creatureType' | 'parts' | 'hp' | 'weakness'>): BodyPart[] {
-  const specs = [...ANATOMY[bodyPlanFor(block)]];
-  for (const own of block.parts ?? []) {
-    if (!BODY_PART_KINDS.includes(own.kind)) continue;
-    const at = specs.findIndex(s => s.name.toLowerCase() === own.name.toLowerCase());
-    if (at >= 0) specs[at] = own; else specs.push(own);
-  }
+  const specs = partSpecsFor(block);
   // A boss weak in one part (dungeon/bossKit.ts) has it break at half the usual HP.
   const fragile = block.weakness?.kind === 'part' ? block.weakness.part.toLowerCase() : undefined;
   return specs.map(s => {
@@ -97,4 +58,11 @@ export function findPart(parts: BodyPart[], name: string | undefined): BodyPart 
   const want = name?.trim().toLowerCase();
   if (!want || want === 'body' || want === 'torso') return undefined;
   return parts.find(p => p.name.toLowerCase() === want) ?? parts.find(p => want.includes(p.name.toLowerCase()) || p.name.toLowerCase().includes(want));
+}
+
+/** The part a hit lands on: the one aimed at, else (an untargeted hit) an unbroken part at random. Absent = the body alone. */
+export function partStruck(parts: BodyPart[], aimed: BodyPart | undefined): BodyPart | undefined {
+  if (aimed) return aimed;
+  const whole = parts.filter(p => !p.broken);
+  return whole[Math.floor(Math.random() * whole.length)];
 }

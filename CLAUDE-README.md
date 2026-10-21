@@ -449,7 +449,12 @@ Boss plan phase 1 (`combat/bodyParts.ts`). Intentional, don't re-flag:
   serpent, amorphous), or a guess from its creatureType when the block has none. A boss's `parts` lie over it by name
   (its "right arm" carries Withering Grasp) or add to it (an eye stalk).
 - **All numbers come from the part's kind** (`PART_KIND_RULES`): HP share, AC modifier to aim at it, and what
-  breaking it does. A model only names parts and what they hold. HUD attacks always hit the body.
+  breaking it does. A model only names parts and what they hold.
+- **HUD aiming (2026-10-21).** Right-clicking an enemy in reach while a weapon or single-target attack spell is
+  aimed opens its part list (shared `partSpecsFor`); picking one sends `targetPart` (AC + the part's modifier). A plain
+  click rolls against the body's AC, and on a hit `partStruck` lands it on a random unbroken part too — that part
+  takes the damage alongside the body and goes into the prose. A miss names no part. Breaking a part by random hits
+  is intended.
 - **A hit on a part also hits the body**, for the full amount, and still does once the part is broken. A part breaks
   once. Its effects land on the whole creature through existing hooks: AC down (`AcModifierHook`), speed halved
   (`SpeedModifierHook`), Disadvantage (`grantDisadvantageSelf*`). Whatever it held is gone (`Creature.lostAbilities`,
@@ -459,7 +464,8 @@ Boss plan phase 1 (`combat/bodyParts.ts`). Intentional, don't re-flag:
   `resolvePlayerSpellAttack` with `targetPart` (real weapon, real AC plus the part's modifier). "I kick the brazier
   onto it" stays an improvised `attack` with the model's DC (it can carry a part too). Chat strikes check weapon
   reach themselves, because the HUD is what normally gates it.
-- **Players see none of it except the log line** ("The Goblin's right arm is broken!") — Max's call, for now.
+- **Players see part names (the right-click menu) but not part HP or broken state** — only the log line
+  ("The Goblin's right arm is broken!") tells them. A broken part is still listed and still pickable.
 
 ### Battlefield actions — confirmed design, 2026-10-20
 
@@ -583,18 +589,57 @@ Boss plan phase 4 (`combat/finishHim.ts`). Intentional, don't re-flag:
 
 Boss plan phases 2-5 share one generation step (`dungeon/bossKit.ts`).
 
-- **The boss's kit is its own streamed call**, made after the batched stat-block resolve (`manifest.ts`
-  resolveRoomCreatures). It writes the boss's `bodyPlan`, `parts`, `battlefieldActions`, `setbacks` and `loot` against
-  its finished stat block. It's separate because asking the one batched resolve for all of it made a small model drop
-  the boss's whole block 2 runs in 3 (it fell back to a CR 1/8 stub). Every field goes through a sanitizer; a failed
-  call leaves the boss its stat block and nothing more. The resolve itself still guarantees a boss Multiattack 2+ and
-  a recharging aoe/debuff.
+- **The boss's kit is a set of focused calls, each with one job** (reworked 2026-10-21, Max's call), made after the
+  batched stat-block resolve (`manifest.ts` resolveRoomCreatures). `lore.md` first (who it is, from the dungeon's
+  story); then side by side `stats.json` (its OWN attacks and actions, replacing the resolve's — the Boss role example
+  "Grave Chill" was being copied onto every boss), `parts.json` (its plan + only parts beyond it), `battlefield_actions.json`,
+  `setbacks.json` (setbacks with their movesets) and `loot.json`; then `weakness.json` (may name a part); then
+  `clues.json` and `holds.json` (which part carries which ability). Each file lands in
+  `campaigns/<cid>/creatures/<boss>/` (a test boss: `test-bosses/<id>/`). One call doing it all skimmed past whole
+  sections on 20b, and medium reasoning made it drop more (no set pieces, no loot).
+- **The engine checks every piece and fixes format, not content**: a save written in full, dice with their type after
+  them ("1d6+3 necrotic"), a hazard missing its save or damage (CON, 2d4), lore written beside the weakness. Real gaps
+  get a retry naming every gap at once; set pieces get three tries. `settle` only gives a buff/debuff without its effect
+  a d4 — the engine never raises damage (Max, 2026-10-21: help the model understand the space instead).
+- **A boss's CR is the engine's** (`dice.ts` bossCr, 2024 DMG): the biggest CR whose XP fits a High-difficulty budget
+  for the party at the level it reaches the boss — one above its start (Max: a level 1 party is level 2 by its boss).
+  Four level 1s → CR 3. The 2024 books print no CR-building table, so each focused call is told the CR's space
+  (`crSpace`: HP and damage a round fit to the 2024 Monster Manual, AC/to-hit/DC from the 2014 DMG table, AC +1) and an
+  INT key; the stats call owns HP, AC, scores, resistances and vulnerabilities, held to 0.75-1.5x the HP (less when it
+  resists all weapon damage), AC and to-hit at most +2. Set pieces must be new moves averaging 3/4 of a round or more.
+- **Order**: lore → appearance → stats + parts → set pieces, setbacks + movesets, loot → weakness → clues + holds. A
+  leg holds only leg moves (kick, stomp, leap…). Every prompt carries a size key so lore and looks fit the space.
+- **Measured** (`experiments/boss-gen/score.ts`, 5 bosses from Castle Black's story on 20b, 14 yes/no checks each):
+  the single call 52/70, the focused calls 64-69/70 as the checks got stricter (set pieces beating its own round is the
+  usual miss). About 19 s and ~15k tokens a boss on 20b (11-14 calls).
+- **Every creature gets a body the same way**: a new catalogue template's plan and any parts beyond it come from one
+  batched call (`creatureResolve.ts` bodiesFor, `dungeon/parts.ts` PARTS_RULE — the boss's own wording), kept on the
+  template so a reuse never asks again. A goblin or a vampire is just a biped; `amorphous` is the "nothing but a body"
+  plan.
 - **Loot is a weapon its killer takes** (`awardBossLoot`, run when the fight is won — at once if the boss was the last
   enemy, otherwise at the later victory). The model writes the base weapon's real stats and the story; the +N is the
   engine's, from CR (`lootBonus`: +1 to CR 8, +2 to 15, +3 above), priced by 2024 rarity. Its `extras` (Misty Step once
   a day, +1d4 necrotic) are narrative, written into the description until a loot builder runs them — Max's call.
 - **A magic weapon's +N now adds to damage too** (2024 PHB), in `resolvePlayerAttack` and in opportunity attacks. It
   used to add to the attack roll only. It shows in the log's flat damage bonus.
+
+### Creature size on the map — confirmed design (Max, 2026-10-21)
+
+- **Every creature has a size** (`EnemyStatBlock.size`, required): its space on the map — Tiny, Small and Medium 1x1,
+  Large 2x2, Huge 3x3, Gargantuan 4x4 (`SIZE_CELLS`), anchored at its **top-left** cell. An old save without one loads
+  as Medium (`Creature.from` takes a `SavedStatBlock`). Summons are Medium, familiars Tiny.
+- **Generated creatures stop at Large for now** (`DUNGEON_MAX_SIZE`, `capSize` in `toConcept` and the encounter
+  concepts; the prompts list Tiny-Large). Huge and Gargantuan are built in end to end, held back by Max's call.
+- **Distance between two creatures is nearest cell to nearest cell** (shared `gapFt`; `planEvaluator.gapBetween`,
+  `proximity.withinFt`): a Large creature is in reach from any side of its square — reach, opportunity attacks,
+  grapples, the AI's range and approach. An area catches a creature if any of its cells is inside (`creatureInArea`,
+  battlefield landings by footprint). Hero-to-door/prop/cell measures stay one cell (heroes are Small/Medium).
+- **Its whole square moves**: `findPath` takes a size (and a goal — an approach ends at the first spot in reach of its
+  quarry's whole body), so a Large creature can't pass a gap narrower than itself; shoves move the whole square and aim
+  from its centre (`resolveForcedMovement` size). Occupancy counts every cell of every body (`takenCells`,
+  `occupiedCells`); placement reserves whole squares (`findFreeCell` size, `placeEncounterEntities`).
+- **Client**: a creature's token is drawn at its square's centre, as wide as the square; hit-tests, range rings and
+  AoE targeting use its footprint (`canvas/tokenSpace.ts`). The DM's combat and room lines carry its size.
 
 ### Test Battle page — party, bosses and generated bosses (Max, 2026-10-21)
 

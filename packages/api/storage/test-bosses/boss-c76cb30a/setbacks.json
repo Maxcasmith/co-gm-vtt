@@ -1,0 +1,41 @@
+{
+  "setbacks": [
+    {
+      "line": "Marrowfang's cracked jaw curls as he bellows, \"The walls will crumble beneath your feet!\"",
+      "effect": {
+        "kind": "enrage"
+      }
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Brute",
+        "Artillery"
+      ],
+      "actions": [
+        {
+          "id": "phase1-0",
+          "kind": "aoe",
+          "name": "Necrotic Burst",
+          "range": 30,
+          "radius": 15,
+          "damage": "4d8",
+          "damageType": "necrotic",
+          "saveAbility": "dex",
+          "saveDC": 14
+        },
+        {
+          "id": "phase1-1",
+          "kind": "debuff",
+          "name": "Bone Shards",
+          "range": 5,
+          "durationRounds": 2,
+          "saveAbility": "con",
+          "saveDC": 13,
+          "acPenalty": 1
+        }
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import { resolveHolds, type DungeonManifest, type ManifestRoom, type ManifestThr
 import { collectPendingSpawns, placeEntities, spawnPending } from './placer.ts';
 
 const stat = (name: string, extra: Partial<EnemyStatBlock> = {}): EnemyStatBlock => ({
-  id: name, name, cr: 1, hp: 10, ac: 12, speed: 30, stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, attacks: [], ...extra,
+  id: name, name, cr: 1, hp: 10, ac: 12, speed: 30, stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, attacks: [], size: 'Medium', ...extra,
 });
 
 const threads: ManifestThread[] = [

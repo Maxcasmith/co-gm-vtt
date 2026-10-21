@@ -9,7 +9,7 @@ import { Encounter, Participant, PLAYERS_TEAM_ID } from '../domain/encounter.ts'
 import { moraleDc, moraleTriggers, otherEnemySide, parleySide, parleyVerdict, situationOf, skillBounds, surrenderDc, temperamentOf, willing, type Situation } from './parley.ts';
 
 const block = (over: Partial<EnemyStatBlock>): EnemyStatBlock => ({
-  id: 'x', name: 'X', cr: 0.25, hp: 10, ac: 12, speed: 30, stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, attacks: [], creatureType: 'Humanoid', ...over,
+  id: 'x', name: 'X', cr: 0.25, hp: 10, ac: 12, speed: 30, stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, attacks: [], creatureType: 'Humanoid', size: 'Medium', ...over,
 });
 const calm: Situation = { sideLost: 0, hpShare: 1, outnumbered: false, partyBloodied: false, leaderDown: false, attempts: 0 };
 const guard = block({ id: 'guard', name: 'Crypt Guard', temperament: { bargaining: 0.5, bravery: 0.5, faith: 0.4, greed: 0.4, pride: 0.4, suspicion: 0.5 } });

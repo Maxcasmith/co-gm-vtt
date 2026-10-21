@@ -45,7 +45,7 @@ function character(name: AnyName | string): Character {
 // Speed 0 and no attacks: creatures take their turns without moving (so they can't wander into
 // chain range) or hurting anyone (so nobody drops mid-check).
 function creature(id: string, name: string): EnemyStatBlock {
-  return { id, name, cr: 1, hp: 500, ac: 10, speed: 0, stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, attacks: [] };
+  return { id, name, cr: 1, hp: 500, ac: 10, speed: 0, stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, attacks: [], size: 'Medium' };
 }
 
 const W = 40, H = 12;

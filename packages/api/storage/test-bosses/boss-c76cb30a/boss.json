@@ -1,0 +1,191 @@
+{
+  "cr": 3,
+  "hp": 90,
+  "ac": 16,
+  "speed": 30,
+  "stats": {
+    "str": 18,
+    "dex": 10,
+    "con": 16,
+    "int": 2,
+    "wis": 12,
+    "cha": 14
+  },
+  "attacks": [
+    {
+      "name": "Ritualic Gauntlet Slam",
+      "bonus": 5,
+      "damage": "2d8+4",
+      "damageType": "bludgeoning"
+    },
+    {
+      "name": "Bone‑Choked Whip",
+      "bonus": 5,
+      "damage": "1d10+4",
+      "damageType": "piercing",
+      "range": 15
+    }
+  ],
+  "actions": [
+    {
+      "id": "phase0-0",
+      "kind": "aoe",
+      "name": "Necrotic Resonance",
+      "range": 30,
+      "radius": 15,
+      "damage": "4d8",
+      "damageType": "necrotic",
+      "saveAbility": "wis",
+      "saveDC": 13,
+      "recharge": 5
+    },
+    {
+      "id": "phase0-1",
+      "kind": "buff",
+      "name": "Darkened Aura",
+      "range": 5,
+      "durationRounds": 6,
+      "acBonus": 1
+    }
+  ],
+  "multiattack": 2,
+  "bodyPlan": "biped",
+  "id": "boss-c76cb30a",
+  "name": "Marrowfang, Lord of the Hollow Crypt",
+  "appearance": "Marrowfang towers over the crypt’s dim corridors, a skeletal Large creature whose bony frame stretches across a ten‑foot square and gives him an imposing silhouette. He drapes tattered black robes over his gauntleted limbs, the rusted iron gauntlet pulsing faintly with necrotic glow while crimson inlaid eyes burn through the darkness. With one arm raised in a slow, deliberate swing, he exudes a chilling presence that whispers of forgotten prayers and the promise of eternal dominion.",
+  "creatureType": "Undead",
+  "size": "Large",
+  "role": "Boss",
+  "isBoss": true,
+  "templateKey": "Undead/Large/boss-skeleton",
+  "portraitSrc": "/api/creatures/fantasy/standard/undead/large/boss-skeleton/portrait_01.jpg",
+  "temperament": {
+    "bargaining": 0,
+    "bravery": 1,
+    "faith": 1,
+    "greed": 0,
+    "pride": 1,
+    "suspicion": 0
+  },
+  "damageResistances": [],
+  "damageImmunities": [],
+  "damageVulnerabilities": [
+    "Radiant"
+  ],
+  "parts": [
+    {
+      "name": "left arm",
+      "kind": "arm",
+      "holds": [
+        "Ritualic Gauntlet Slam"
+      ]
+    },
+    {
+      "name": "right arm",
+      "kind": "arm",
+      "holds": [
+        "Bone‑Choked Whip"
+      ]
+    }
+  ],
+  "battlefieldActions": [
+    {
+      "name": "Ritualic Gauntlet Slam",
+      "telegraph": "A low groan reverberates through the stone as Marrowfang lifts a colossal iron gauntlet high above his head, its surface pulsing with necrotic light.",
+      "shape": "line",
+      "sizeFt": 40,
+      "damage": "2d8+4",
+      "damageType": "bludgeoning",
+      "save": "dex",
+      "dc": 13,
+      "halfOnSave": true,
+      "condition": "Prone",
+      "moveFt": 10
+    },
+    {
+      "name": "Bone‑Choked Whip",
+      "telegraph": "From his bony wrist, Marrowfang releases a jagged chain of bone fragments that whip across the corridor like a dark, living scythe.",
+      "shape": "cone",
+      "sizeFt": 30,
+      "damage": "1d10+4",
+      "damageType": "piercing",
+      "save": "dex",
+      "dc": 13,
+      "halfOnSave": true,
+      "condition": "Restrained",
+      "moveFt": 5
+    },
+    {
+      "name": "Necrotic Resonance",
+      "telegraph": "A sickly green glow swirls around Marrowfang as he channels death’s breath, forming a pulsing sphere that expands with each beat of his hollow heart.",
+      "shape": "sphere",
+      "sizeFt": 20,
+      "damage": "4d8",
+      "damageType": "necrotic",
+      "save": "con",
+      "dc": 13,
+      "halfOnSave": true,
+      "condition": "Blinded"
+    }
+  ],
+  "setbacks": [
+    {
+      "line": "Marrowfang's cracked jaw curls as he bellows, \"The walls will crumble beneath your feet!\"",
+      "effect": {
+        "kind": "enrage"
+      }
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Brute",
+        "Artillery"
+      ],
+      "actions": [
+        {
+          "id": "phase1-0",
+          "kind": "aoe",
+          "name": "Necrotic Burst",
+          "range": 30,
+          "radius": 15,
+          "damage": "4d8",
+          "damageType": "necrotic",
+          "saveAbility": "dex",
+          "saveDC": 14
+        },
+        {
+          "id": "phase1-1",
+          "kind": "debuff",
+          "name": "Bone Shards",
+          "range": 5,
+          "durationRounds": 2,
+          "saveAbility": "con",
+          "saveDC": 13,
+          "acPenalty": 1
+        }
+      ]
+    }
+  ],
+  "loot": {
+    "name": "Gauntlet of the Hollow",
+    "base": "Greataxe",
+    "damage": "1d12",
+    "damageType": "bludgeoning",
+    "range": 5,
+    "properties": [
+      "heavy",
+      "two-handed"
+    ],
+    "description": "A massive, bone‑laden gauntlet forged from the ribs and marrow of forgotten souls, its edges etched with crimson runes that pulse faintly with necrotic energy.",
+    "extras": [
+      "On a hit, the wielder deals an additional 1d4 necrotic damage; once per long rest, the wielder can channel the gauntlet to cast *Animate Dead* targeting up to one creature within 60 feet."
+    ],
+    "found": "The great club lies shattered beside the skeletal hand that once gripped it. As you lift it, a chill wind whispers through the crypt’s stone walls—Marrowfang’s curse now bound to your own strength."
+  },
+  "weakness": {
+    "kind": "vulnerability",
+    "damageType": "Radiant",
+    "lore": "Undead creatures like Marrowfang are weakened by the pure light of faith."
+  }
+}

@@ -121,6 +121,7 @@ function deriveSummonStatBlock(summoner: Creature, action: Extract<EnemyAction, 
   return {
     id: randomUUID(),
     name: `${action.name} ${index + 1}`,
+    size: 'Medium',
     cr: Math.max(0.125, summoner.cr / 4),
     hp: Math.max(1, Math.round(summoner.hp / 3)),
     ac: summoner.ac,

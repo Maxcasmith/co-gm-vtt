@@ -85,6 +85,43 @@ export function normalizeCreatureSize(s: unknown): CreatureSize {
   return CREATURE_SIZES.find(size => size.toLowerCase() === lower) ?? "Medium";
 }
 
+/** Cells a side its space takes on the battle map (5 ft each): Tiny to Medium 1, Large 2x2, Huge 3x3, Gargantuan 4x4. */
+export const SIZE_CELLS: Record<CreatureSize, number> = { Tiny: 1, Small: 1, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4 };
+
+/** The biggest a dungeon's own creatures come — Huge and Gargantuan are built in but kept for later (Max, 2026-10-21). */
+export const DUNGEON_MAX_SIZE: CreatureSize = "Large";
+
+/** The sizes a dungeon's generated creatures may be. */
+export const DUNGEON_SIZES = CREATURE_SIZES.slice(0, CREATURE_SIZES.indexOf(DUNGEON_MAX_SIZE) + 1);
+
+/** A size held to at most `max`. */
+export function capSize(size: CreatureSize, max: CreatureSize): CreatureSize {
+  return CREATURE_SIZES.indexOf(size) > CREATURE_SIZES.indexOf(max) ? max : size;
+}
+
+/** Every cell a creature at `at` (its top-left cell) covers. */
+export function footprint(at: { gx: number; gy: number }, size: CreatureSize | undefined): { gx: number; gy: number }[] {
+  const n = SIZE_CELLS[size ?? "Medium"];
+  return Array.from({ length: n * n }, (_, i) => ({ gx: at.gx + (i % n), gy: at.gy + Math.floor(i / n) }));
+}
+
+/** Whether a cell is one of a creature's. */
+export function covers(at: { gx: number; gy: number }, size: CreatureSize | undefined, cell: { gx: number; gy: number }): boolean {
+  const n = SIZE_CELLS[size ?? "Medium"];
+  return cell.gx >= at.gx && cell.gx < at.gx + n && cell.gy >= at.gy && cell.gy < at.gy + n;
+}
+
+/**
+ * Feet between two creatures the way the table counts it: from the nearest cell of one to the nearest cell of the other,
+ * 5 ft a cell, diagonals the same (Chebyshev). Two adjacent creatures are 5 ft apart whatever their size; 0 if they overlap.
+ */
+export function gapFt(a: { gx: number; gy: number }, aSize: CreatureSize | undefined, b: { gx: number; gy: number }, bSize: CreatureSize | undefined): number {
+  const an = SIZE_CELLS[aSize ?? "Medium"], bn = SIZE_CELLS[bSize ?? "Medium"];
+  const dx = Math.max(0, a.gx - (b.gx + bn - 1), b.gx - (a.gx + an - 1));
+  const dy = Math.max(0, a.gy - (b.gy + bn - 1), b.gy - (a.gy + an - 1));
+  return Math.max(dx, dy) * 5;
+}
+
 // Combat-role templates (Infantry/Brute/etc) — drive the tactical AI's decision layer
 // (packages/api/src/combat/ai/) instead of every enemy running the same nearest-target/
 // random-attack loop. Optional: old saved encounters/nemeses predate this and fall back
@@ -194,6 +231,56 @@ export interface BodyPartSpec {
   kind: BodyPartKind;
   /** attacks[] / actions[] names this part carries: breaking it takes them away. */
   holds?: string[];
+}
+
+const ANATOMY: Record<BodyPlan, BodyPartSpec[]> = {
+  biped: [
+    { name: 'head', kind: 'head' },
+    { name: 'left arm', kind: 'arm' }, { name: 'right arm', kind: 'arm' },
+    { name: 'left leg', kind: 'leg' }, { name: 'right leg', kind: 'leg' },
+  ],
+  quadruped: [
+    { name: 'head', kind: 'head' },
+    { name: 'left front leg', kind: 'leg' }, { name: 'right front leg', kind: 'leg' },
+    { name: 'left back leg', kind: 'leg' }, { name: 'right back leg', kind: 'leg' },
+    { name: 'tail', kind: 'tail' },
+  ],
+  winged: [
+    { name: 'head', kind: 'head' },
+    { name: 'left wing', kind: 'wing' }, { name: 'right wing', kind: 'wing' },
+    { name: 'left leg', kind: 'leg' }, { name: 'right leg', kind: 'leg' },
+    { name: 'tail', kind: 'tail' },
+  ],
+  serpent: [{ name: 'head', kind: 'head' }, { name: 'tail', kind: 'tail' }],
+  amorphous: [],
+};
+
+const PLAN_BY_TYPE: Record<CreatureType, BodyPlan> = {
+  Humanoid: 'biped', Giant: 'biped', Fiend: 'biped', Celestial: 'biped', Fey: 'biped', Undead: 'biped', Construct: 'biped',
+  Beast: 'quadruped', Monstrosity: 'quadruped',
+  Dragon: 'winged',
+  Ooze: 'amorphous', Elemental: 'amorphous', Plant: 'amorphous', Aberration: 'amorphous',
+};
+
+/** The parts a body plan already has — what a creature's own `parts` add to or replace. */
+export function anatomyOf(plan: BodyPlan): BodyPartSpec[] {
+  return ANATOMY[plan];
+}
+
+/** Its own plan, else a guess from its type (a stat block written before body plans existed). */
+export function bodyPlanFor(block: Pick<EnemyStatBlock, 'bodyPlan' | 'creatureType'>): BodyPlan {
+  return block.bodyPlan ?? PLAN_BY_TYPE[block.creatureType ?? 'Humanoid'];
+}
+
+/** The anatomy for its plan with its own parts laid over it: same name replaces, a new name is added. */
+export function partSpecsFor(block: Pick<EnemyStatBlock, 'bodyPlan' | 'creatureType' | 'parts'>): BodyPartSpec[] {
+  const specs = [...ANATOMY[bodyPlanFor(block)]];
+  for (const own of block.parts ?? []) {
+    if (!BODY_PART_KINDS.includes(own.kind)) continue;
+    const at = specs.findIndex(s => s.name.toLowerCase() === own.name.toLowerCase());
+    if (at >= 0) specs[at] = own; else specs.push(own);
+  }
+  return specs;
 }
 
 /**
@@ -308,7 +395,8 @@ export interface EnemyStatBlock {
   senses?: Sense[];
   /** Light it sheds, in feet from its centre (a fire elemental, a will-o'-wisp). Absent or 0 = none. Follows its token — see shared lights.ts emitters(). */
   emission?: number;
-  size?: CreatureSize;
+  /** Its printed size — the space it takes on the map (SIZE_CELLS) and the scale the DM tells it at. Always set; an old save without one loads as Medium (Creature.from). */
+  size: CreatureSize;
   /** "<type>/<size>/<slug>" of the creature-catalogue template this block was built from (see
    * api/dungeon/creatureCatalogue.ts) — the instance keeps its own display name and tweaked numbers,
    * but shares the template's portrait. Absent for nemeses and pre-catalogue saved blocks. */

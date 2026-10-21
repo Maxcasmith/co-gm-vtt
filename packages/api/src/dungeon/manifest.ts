@@ -1,5 +1,5 @@
 import type { CreatureConcept, EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure } from 'shared';
-import { cleanTemperament, CREATURE_SIZES, CREATURE_TYPES, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
+import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
@@ -7,6 +7,8 @@ import { logError } from '../logger.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { resolveCreatures } from './creatureResolve.ts';
 import { writeBossKit, type BossClue } from './bossKit.ts';
+import { CAMPAIGNS_DIR } from '../storage.ts';
+import { bossCr } from '../combat/dice.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
 import { DEFAULT_ENEMY_SIDE, sideText } from '../session-processor/imagePrompts.ts';
 
@@ -208,7 +210,7 @@ export const CREATURE_FIELDS = `{
         "id": "string, unique per creature",
         "name": "string — this creature's own name, flavoured to the location (e.g. 'Mechanic Zombie'). A person the party can talk to — a captive, a leader, anyone the lore names — goes by their personal name from the lore (e.g. 'Elsa Varn'), never only a role ('Miller's Daughter'). No stat numbers here — they are written in a later step.",
         "creatureType": "one of: ${CREATURE_TYPES.join('|')} — the D&D creature type as printed (an undead dragon is Undead)",
-        "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
+        "size": "one of: ${DUNGEON_SIZES.join('|')} — the D&D size as printed on its stat block",
         "role": "how it fights, one of: ${PICKABLE_ROLES.map(r => `${r} (${ROLE_TEMPLATES[r].description})`).join(' | ')}. Omit for the boss — the game gives it its own.",
         "targetCr": "number — the CR this creature should be for this party (e.g. 0.25)",
         "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
@@ -224,7 +226,7 @@ export const CREATURE_FIELDS = `{
 /** Who the boss is — the same rule wherever a boss is conceived. */
 export const BOSS_RULE = `At most ONE creature in the entire dungeon may have "isBoss": true — the climactic final threat. When the story context names a villain, leader or monster the party is here to defeat or end, that creature IS the boss: set it. Otherwise set it only when the scenario genuinely builds toward one final threat. Leave every other creature without the field entirely; a dungeon with no such threat has no boss.`;
 
-export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: number): CreatureConcept {
+export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: number, partySize = 4): CreatureConcept {
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Creature';
   const targetCr = typeof raw.targetCr === 'number' && Number.isFinite(raw.targetCr) && raw.targetCr >= 0 ? raw.targetCr : 0.25;
   // Only a creature a milestone brings in can be outmatched — one sitting there from the start would
@@ -236,8 +238,9 @@ export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: numbe
     id,
     name,
     creatureType: normalizeCreatureType(raw.creatureType),
-    size: normalizeCreatureSize(raw.size),
-    targetCr: outmatched ? Math.max(targetCr, partyLevel + OUTMATCHED_CR_ABOVE_LEVEL) : targetCr,
+    size: capSize(normalizeCreatureSize(raw.size), DUNGEON_MAX_SIZE),
+    // A boss's CR is the engine's (dice.ts bossCr, the DMG's encounter budget); the model's pick only for the rest.
+    targetCr: raw.isBoss ? bossCr(partySize, partyLevel) : outmatched ? Math.max(targetCr, partyLevel + OUTMATCHED_CR_ABOVE_LEVEL) : targetCr,
     appearance: typeof raw.appearance === 'string' && raw.appearance.trim() ? raw.appearance.trim() : name,
     ...(role ? { role } : {}),
     ...(raw.isBoss ? { isBoss: true } : {}),
@@ -248,16 +251,17 @@ export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: numbe
 // One batched resolve call for the whole dungeon. Concepts get positional ids for the call (the
 // model's own ids aren't trusted to be unique); each result is put back under its original id, with
 // its `appears` milestone, in the same room it came from.
-async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partyContext: string, adapter: StoryProviderAdapter, story: string, onToken: (t: string) => void): Promise<ManifestRoom[]> {
+async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partySize: number, partyContext: string, adapter: StoryProviderAdapter, story: string, onToken: (t: string) => void, campaignId?: string): Promise<ManifestRoom[]> {
   const raws = rooms.flatMap(r => (r.creatures ?? []) as RawCreatureConcept[]);
-  const resolved = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`, partyLevel)), genre, partyContext, adapter);
+  const resolved = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`, partyLevel, partySize)), genre, partyContext, adapter);
   // The boss's kit is written once its numbers are settled (dungeon/bossKit.ts), with clues to it for the other rooms.
   let n = 0;
   const bossRoom = rooms.find(r => (r.creatures as RawCreatureConcept[] | undefined)?.some(c => c.isBoss))?.name;
   const clues: BossClue[] = [];
   const blocks = await Promise.all(resolved.map(async b => {
     if (!b.isBoss) return b;
-    const kit = await writeBossKit(b, story, adapter, onToken, rooms.map(r => r.name).filter(r => r !== bossRoom));
+    const folder = campaignId ? `${CAMPAIGNS_DIR}/${campaignId}/creatures/${slugifyTheme(b.name)}` : undefined;
+    const kit = await writeBossKit(b, story, adapter, onToken, rooms.map(r => r.name).filter(r => r !== bossRoom), folder);
     clues.push(...kit.clues);
     return kit.boss;
   }));
@@ -312,6 +316,8 @@ export async function fetchManifest(
   worldTimeSecs?: number,
   // The lore written before the dungeon (dungeon/lore.ts): what it names, it names from here.
   lore?: string,
+  // The campaign it's for — where the boss's kit files are kept (campaigns/<id>/creatures/<boss>/).
+  campaignId?: string,
 ): Promise<DungeonManifest> {
   if (isGeneric(name)) {
     // Test/debug dungeons never reach a real LLM call, so nothing here can name this dungeon's (fixed, generic)
@@ -465,14 +471,14 @@ Genre: ${dungeonType}`;
           // rather than dropped, so a model that over-marks doesn't lose the creature entirely.
           const isBoss = !!c.isBoss && !bossSeen;
           if (isBoss) bossSeen = true;
-          const { isBoss: _rawIsBoss, ...normalized } = { ...c, creatureType: normalizeCreatureType(c.creatureType), size: normalizeCreatureSize(c.size) };
+          const { isBoss: _rawIsBoss, ...normalized } = { ...c, creatureType: normalizeCreatureType(c.creatureType), size: capSize(normalizeCreatureSize(c.size), DUNGEON_MAX_SIZE) };
           return isBoss ? { ...normalized, isBoss: true } : normalized;
         }),
       };
     });
     // The model only conceived the creatures; the numbers come from the catalogue resolve step (see
     // creatureResolve.ts). GENERIC_ROOMS already carry complete hand-authored blocks.
-    const rooms = parsed.rooms?.length ? await resolveRoomCreatures(draftRooms, genre, partyLevel, `a party of ${partySize} level ${partyLevel} player characters`, adapter, storyContext, onToken) : draftRooms;
+    const rooms = parsed.rooms?.length ? await resolveRoomCreatures(draftRooms, genre, partyLevel, partySize, `a party of ${partySize} level ${partyLevel} player characters`, adapter, storyContext, onToken, campaignId) : draftRooms;
     const lockedRooms = dropUnreachableLocks(resolveStairLinks(resolveDoorLocks(rooms)));
     const threads = parseThreads(parsed.threads, opening, namesIn(lockedRooms));
     const spawnedRooms = resolveHolds(lockedRooms, threads);

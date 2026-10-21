@@ -11,3 +11,30 @@
   letter-spacing: 0.04em;
 }
 
+
+/* Canvas.tsx — the body-part menu, opened by right-clicking an enemy while aiming an attack. Placed at the cursor via `translate`. */
+.part-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 150;
+  min-width: 150px;
+  margin: 4px 0 0 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
+  overflow: hidden;
+}
+.part-menu-title {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--gold);
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.part-menu .context-menu-item { padding: 7px 12px; }
+.part-menu .context-menu-item-label { font-size: 13px; text-transform: capitalize; }
+.part-menu .context-menu-item--active { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--gold); }

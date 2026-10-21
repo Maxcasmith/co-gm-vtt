@@ -10,6 +10,38 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Creature size: no squeezing, no size-changing spells, Huge/Gargantuan held back
+
+**What we accepted:** a creature can't enter a gap narrower than its square at all (2024 PHB lets it squeeze into one
+size smaller, at extra movement and Disadvantage); Enlarge/Reduce and mounts don't resize tokens; Tiny creatures don't
+share a cell; dungeons and encounters generate nothing above Large (Huge and Gargantuan work end to end, unused).
+
+**Why deferred:** Max (2026-10-21): block for now, spells later, big sizes when maps are built for them.
+
+**Trigger to revisit:** a Large creature gets stuck behind a doorway in play; a party casts Enlarge/Reduce; a story
+wants a giant or a dragon.
+
+**Progress log:**
+- 2026-10-21 — entry created when sizes went on the map.
+
+---
+
+### Boss kit: seven-plus focused calls per boss instead of one
+
+**What we accepted:** a boss's kit (dungeon/bossKit.ts) is now ~8 small calls (lore, stats, parts, set pieces,
+setbacks, loot, weakness, clues, holds), each resending the boss and its lore, plus one batched body call for a
+dungeon's new creature templates — several times the tokens of the old single call on the paid model.
+
+**Why deferred:** Max (2026-10-21): quality first, cost later. On 20b the focused calls scored 69/70 against 52/70.
+
+**Trigger to revisit:** dungeon generation cost becomes noticeable on the bill, or a cheaper shape (shorter shared
+header, fewer stages, prompt caching of the shared prefix) holds the same score on the probe.
+
+**Progress log:**
+- 2026-10-21 — entry created when the kit was split.
+
+---
+
 ### Hex world map: water is impassable, no boats
 
 **What we accepted:** lake/sea hexes on the world hex map can't be entered — no boats, ferries, or
@@ -1999,7 +2031,8 @@ real play; an old saved dungeon replayed whose creatures should be casting.
 
 **What we accepted:**
 - **Part state lives on the in-memory Creature** — a server restart mid-fight heals every part (the body's HP is kept).
-- **Players can't see parts or their HP** — only the log line when one breaks, and whatever the resolver lists.
+- **Players can't see part HP or which parts are broken** — the right-click menu lists names only; the log line
+  says when one breaks.
 - **Creatures never aim at a PC's parts.**
 - **Old blocks guess their anatomy from creatureType** — a Monstrosity is a quadruped, an Aberration amorphous, even
   when wrong (a harpy). Fresh stat blocks set `bodyPlan`.
@@ -2013,6 +2046,8 @@ whose guessed anatomy reads wrong in play.
 
 **Progress log:**
 - 2026-10-20 — entry created with body parts (boss plan phase 1).
+- 2026-10-21 — part names now shown in a right-click menu while aiming (the "show parts" trigger, partly hit:
+  names only, no HP/broken). Untargeted hits now land on a random unbroken part.
 
 ---
 

@@ -152,6 +152,18 @@ async function main(): Promise<void> {
     s.restore(); teardown();
   }
 
+  // A Large creature at (3,0) fills 3-4 x 0-1: its corner touches the hero at (2,2), so it swings from where it stands —
+  // its anchor alone is 10 ft off, which read as out of reach before size counted.
+  {
+    const { count, dungeon, teardown } = setup({ size: 'Large', speed: 0 }, { gx: 3, gy: 0 });
+    const s = spy();
+    count.refillResources();
+    await runEnemyAI(SLUG, count);
+    assert.deepStrictEqual(dungeon.positions!.count, { gx: 3, gy: 0 }, 'it never moved');
+    assert.ok(s.rolls.includes('Hero'), `a Large creature reaches from its whole space: ${s.rolls.join(',')}`);
+    s.restore(); teardown();
+  }
+
   // A plain Artillery caster with a hero in its face casts its save spell point-blank — Disengage is the last resort.
   {
     const bolt = { id: 'bolt', kind: 'aoe' as const, name: 'Blood Bolt', range: 60, radius: 5, damage: '3d8', damageType: 'Necrotic', saveAbility: 'dex' as const, saveDC: 30 };

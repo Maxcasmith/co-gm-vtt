@@ -1,5 +1,5 @@
 import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition, SpellCombatMeta, Dungeon } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, castsOnSelf, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, illuminationAt, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, SIZE_CELLS, castsOnSelf, gapFt, type CreatureSize, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, illuminationAt, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -17,7 +17,7 @@ import { resolveReaction } from '../combat/stateEngine/reactionPrompt.ts';
 import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollDiceRerollLow, fmtMod, rollApplicableDamage, rollApplicableHeal, rollChainableDamage, resolveHit, maxDiceValue, rollCritDamage, exhaustionLine } from '../combat/dice.ts';
 import { conditionModeSources, targetModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, bladeWardPenalty, endHostilityCharms } from '../combat/runtime/damage.ts';
-import { findPart } from '../combat/bodyParts.ts';
+import { findPart, partStruck } from '../combat/bodyParts.ts';
 import { finaleTells } from '../combat/finishHim.ts';
 import { endSummon, summonMoveGate } from '../combat/runtime/summons.ts';
 import { resolveHoldEscape } from '../combat/runtime/escape.ts';
@@ -42,10 +42,10 @@ import { sightBlocker } from '../combat/runtime/invisibility.ts';
 import { launchBlocker, planLaunch, landObject } from '../combat/runtime/launch.ts';
 import { extinguishBurning, hasStandardBurning } from '../combat/runtime/burning.ts';
 import { resolveSpellAttackOnObject } from '../combat/runtime/objects.ts';
-import { hpOf, maxHpOf } from '../combat/ai/planEvaluator.ts';
+import { hpOf, maxHpOf, sizeOf } from '../combat/ai/planEvaluator.ts';
 import { coverFrom, coverSaveEffect } from '../combat/runtime/cover.ts';
 import { hookAttackModeSources } from '../combat/stateEngine/attackModeSources.ts';
-import { canMove, applyElevationChange, checkMovementTriggers } from '../combat/runtime/movement.ts';
+import { canMove, applyElevationChange, checkMovementTriggers, takenCells } from '../combat/runtime/movement.ts';
 import { tetherBlocks, endTethersOnCasterTargets } from '../combat/runtime/tether.ts';
 import { fearBlocks } from '../combat/runtime/fear.ts';
 import type { ActionUnlockHook } from '../combat/stateEngine/hooks/ActionUnlockHook.ts';
@@ -65,8 +65,14 @@ function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+/** Cells a side the participant `id` covers on the map — 1 for a hero or a Medium creature, 2 for a Large one. */
+function cellsOfId(cid: string, id: string): number {
+  const p = fightOf(cid, id)?.findParticipant(id);
+  return SIZE_CELLS[p ? sizeOf(p) : 'Medium'];
+}
+
 /** Every living participant within radiusFt (Chebyshev, 5ft/cell — same convention as checkTrapAt/RetaliationOfferHook's range check) of a grid point. Positions are best-effort; a participant with no placed token is skipped rather than assumed in range. Exported for origin points that aren't an existing participant (e.g. an environmental blast). */
-export function participantsNearPoint(cid: string, encounter: Encounter, gx: number, gy: number, radiusFt: number, excludeIds: Set<string> = new Set()): string[] {
+export function participantsNearPoint(cid: string, encounter: Encounter, gx: number, gy: number, radiusFt: number, excludeIds: Set<string> = new Set(), pointSize: CreatureSize = 'Medium'): string[] {
   const positions = fightDungeon(cid, encounter)?.positions ?? {};
   const all = [...encounter.players, ...encounter.enemies];
   return all
@@ -74,7 +80,9 @@ export function participantsNearPoint(cid: string, encounter: Encounter, gx: num
     .filter(p => {
       const pos = positions[p.id] ?? positions[p.name];
       if (!pos) return false;
-      return Math.max(Math.abs(pos.gx - gx), Math.abs(pos.gy - gy)) * 5 <= radiusFt;
+      // Any of its cells will do: a Large creature is near a point its far side touches. A point that is itself a creature's
+      // place (pointSize) counts from that creature's whole space.
+      return gapFt({ gx, gy }, pointSize, pos, sizeOf(p)) <= radiusFt;
     })
     .map(p => p.id);
 }
@@ -90,7 +98,7 @@ export function hasHostileWithinMeleeRange(cid: string, actorId: string, gx: num
   const encounter = fightOf(cid, actorId);
   const actor = encounter?.findParticipant(actorId);
   if (!encounter || !actor) return false;
-  return participantsNearPoint(cid, encounter, gx, gy, 5, new Set([actorId]))
+  return participantsNearPoint(cid, encounter, gx, gy, 5, new Set([actorId]), sizeOf(actor))
     .some(id => encounter.findParticipant(id)?.teamId !== actor.teamId);
 }
 
@@ -873,6 +881,8 @@ export async function resolvePlayerAttack(
           isCrit = rerolled === 20;
         }
       }
+      // An untargeted hit still lands somewhere: a random part takes the damage alongside the body, and the prose names it.
+      const struck = hit ? partStruck(creature.parts, part) : part;
 
       let damage: number | undefined;
       let damageRoll: number | undefined;
@@ -1053,13 +1063,11 @@ export async function resolvePlayerAttack(
                     const targetPos2 = positions2[targetId];
                     if (casterPos && targetPos2) {
                       const dungeon = dungeonOf(cid, attackerName);
-                      const occupied = new Set(
-                        Object.entries(positions2).filter(([id]) => id !== targetId).map(([, p]) => `${p.gx},${p.gy}`),
-                      );
+                      const occupied = takenCells(fightOf(cid, targetId), positions2, targetId);
                       const moved = resolveForcedMovement(
                         dungeon?.cells, occupied, targetPos2.gx, targetPos2.gy, casterPos.gx, casterPos.gy,
                         e.distance, e.type === 'pull' ? 'pull' : 'push',
-                        dungeon ? closedDoorCells(dungeon, { forMovement: true }) : undefined,
+                        dungeon ? closedDoorCells(dungeon, { forMovement: true }) : undefined, cellsOfId(cid, targetId),
                       );
                       if (moved.gx !== targetPos2.gx || moved.gy !== targetPos2.gy) {
                         positions2[targetId] = moved;
@@ -1124,18 +1132,16 @@ export async function resolvePlayerAttack(
             ? { spellName: `${bonus.spellName} + ${hookNames}`, damageType: bonus.damageType, total: bonus.total + hookTotal }
             : { spellName: hookNames, damageType: dmgCtx.bonusSources[0]?.damageType, total: hookTotal };
         }
-        await applyDamageToCreature(cid, targetId, damage, { sourceId: attackerId, isCrit, damageType: dmgCtx.damageType, part: part?.name });
+        await applyDamageToCreature(cid, targetId, damage, { sourceId: attackerId, isCrit, damageType: dmgCtx.damageType, part: struck?.name });
         await engine.trigger('afterDamage', dmgCtx);
 
         // Tavern Brawler: once per turn, push the target 5 feet on an Unarmed Strike hit.
         if (weapon.id === 'unarmed-strike' && hasOriginFeat(char, 'Tavern Brawler') && attackerPos && targetPos && !attackerParticipant?.tavernBrawlerPushUsed) {
           const dungeon = dungeonOf(cid, attackerName);
-          const occupied = new Set(
-            Object.entries(positions).filter(([id]) => id !== targetId).map(([, p]) => `${p.gx},${p.gy}`),
-          );
+          const occupied = takenCells(fightOf(cid, targetId), positions, targetId);
           const moved = resolveForcedMovement(
             dungeon?.cells, occupied, targetPos.gx, targetPos.gy, attackerPos.gx, attackerPos.gy, 5, 'push',
-            dungeon ? closedDoorCells(dungeon, { forMovement: true }) : undefined,
+            dungeon ? closedDoorCells(dungeon, { forMovement: true }) : undefined, cellsOfId(cid, targetId),
           );
           if (moved.gx !== targetPos.gx || moved.gy !== targetPos.gy) {
             positions[targetId] = moved;
@@ -1153,7 +1159,7 @@ export async function resolvePlayerAttack(
         attackerName,
         targetName: creature.name,
         targetId,
-        ...(part ? { targetPart: part.name } : {}),
+        ...(struck ? { targetPart: struck.name } : {}),
         weaponName: weapon.name,
         isMelee,
         d20: roll,
@@ -1387,6 +1393,7 @@ export async function resolvePlayerSpellAttack(
         }
 
         const isCrit = atkCtx.d20 === 20;
+        const struck = hit ? partStruck(creature.parts, part) : part; // as resolvePlayerAttack: an untargeted hit lands on a random part
         const rollSpellDamage = () => beam && free
         ? { total: rollDice(beam.damage), formula: beam.damage, damageType: beam.damageType }
         : chainable && primaryEffect
@@ -1427,7 +1434,7 @@ export async function resolvePlayerSpellAttack(
             const hookNames = dmgCtx.bonusSources.map(s => s.sourceName).join(' + ');
             bonus = { spellName: hookNames, damageType: dmgCtx.bonusSources[0]?.damageType, total: hookTotal };
           }
-          await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, isCrit, damageType: rolledDamage.damageType, part: part?.name });
+          await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, isCrit, damageType: rolledDamage.damageType, part: struck?.name });
           await engine.trigger('afterDamage', dmgCtx);
 
           if (chainable && chainJumps < chainCap && 'matchedDie' in rolledDamage && rolledDamage.matchedDie) {
@@ -1452,13 +1459,11 @@ export async function resolvePlayerSpellAttack(
             const targetPos2 = positions2[targetId];
             if (casterPos2 && targetPos2) {
               const dungeon2 = dungeonOf(cid, casterName);
-              const occupied2 = new Set(
-                Object.entries(positions2).filter(([id]) => id !== targetId).map(([, p]) => `${p.gx},${p.gy}`),
-              );
+              const occupied2 = takenCells(fightOf(cid, targetId), positions2, targetId);
               const moved2 = resolveForcedMovement(
                 dungeon2?.cells, occupied2, targetPos2.gx, targetPos2.gy, casterPos2.gx, casterPos2.gy,
                 forcedMove.distance, forcedMove.type === 'pull' ? 'pull' : 'push',
-                dungeon2 ? closedDoorCells(dungeon2, { forMovement: true }) : undefined,
+                dungeon2 ? closedDoorCells(dungeon2, { forMovement: true }) : undefined, cellsOfId(cid, targetId),
               );
               if (moved2.gx !== targetPos2.gx || moved2.gy !== targetPos2.gy) {
                 positions2[targetId] = moved2;
@@ -1484,7 +1489,7 @@ export async function resolvePlayerSpellAttack(
           attackerName: casterName,
           targetName: creature.name,
           targetId,
-          ...(part ? { targetPart: part.name } : {}),
+          ...(struck ? { targetPart: struck.name } : {}),
           spellName: spell.name,
           d20: roll,
           breakdown,
@@ -2208,13 +2213,11 @@ export async function resolvePlayerSpellCast(
           const targetPos0 = positions0[targetId] ?? positions0[participant.name];
           if (casterPos0 && targetPos0) {
             const dungeon0 = dungeonOf(cid, casterName);
-            const occupied0 = new Set(
-              Object.entries(positions0).filter(([id]) => id !== targetId && id !== participant.name).map(([, p]) => `${p.gx},${p.gy}`),
-            );
+            const occupied0 = takenCells(fightOf(cid, targetId), positions0, positions0[targetId] ? targetId : participant.name);
             const dryMove = resolveForcedMovement(
               dungeon0?.cells, occupied0, targetPos0.gx, targetPos0.gy, casterPos0.gx, casterPos0.gy,
               forcedMove.distance, forcedMove.type === 'pull' ? 'pull' : 'push',
-              dungeon0 ? closedDoorCells(dungeon0, { forMovement: true }) : undefined,
+              dungeon0 ? closedDoorCells(dungeon0, { forMovement: true }) : undefined, cellsOfId(cid, targetId),
             );
             const endDistFt = Math.max(Math.abs(dryMove.gx - casterPos0.gx), Math.abs(dryMove.gy - casterPos0.gy)) * 5;
             pullDamageGateOk = endDistFt <= forcedMove.requireEndWithinFt;
@@ -2289,11 +2292,7 @@ export async function resolvePlayerSpellCast(
           const targetPos = positions[targetKey];
           if (casterPos && targetPos) {
             const dungeon = dungeonOf(cid, casterName);
-            const occupied = new Set(
-              Object.entries(positions)
-                .filter(([id]) => id !== targetKey)
-                .map(([, p]) => `${p.gx},${p.gy}`),
-            );
+            const occupied = takenCells(fightOf(cid, targetId), positions, targetKey);
             const doorBlocked = dungeon ? closedDoorCells(dungeon, { forMovement: true }) : undefined;
             // Infestation: a d4 picks the direction, and only a creature that can actually walk 5 ft goes anywhere.
             const moved = forcedMove.randomDirection
@@ -2302,7 +2301,7 @@ export async function resolvePlayerSpellCast(
                 : targetPos)
               : resolveForcedMovement(
                 dungeon?.cells, occupied, targetPos.gx, targetPos.gy, casterPos.gx, casterPos.gy,
-                forcedMove.distance, forcedMove.type === 'pull' ? 'pull' : 'push', doorBlocked,
+                forcedMove.distance, forcedMove.type === 'pull' ? 'pull' : 'push', doorBlocked, cellsOfId(cid, targetId),
               );
             if (moved.gx !== targetPos.gx || moved.gy !== targetPos.gy) {
               positions[targetKey] = moved;
@@ -2658,7 +2657,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     })();
   });
 
-  socket.on('combat:attack', (payload: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode }) => {
+  socket.on('combat:attack', (payload: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode; targetPart?: string }) => {
     if (payload.attackerId !== charId || payload.attackerName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
     void resolvePlayerAttack(campaignId, payload);
@@ -2769,7 +2768,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // One attack roll per entry in targetIds — most spells send a single entry (spellTargetCount
   // defaults to {min:1,max:1}), darts/blasts send one per accumulated target, and Chaos
   // Bolt/Chromatic Orb's dice-triggered leap pushes extra entries onto the queue mid-resolution.
-  socket.on('combat:spell:attack', (payload: { casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string }) => {
+  socket.on('combat:spell:attack', (payload: { casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string }) => {
     if (payload.casterId !== charId || payload.casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
     void resolvePlayerSpellAttack(campaignId, payload);

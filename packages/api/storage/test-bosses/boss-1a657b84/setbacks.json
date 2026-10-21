@@ -1,0 +1,41 @@
+{
+  "setbacks": [
+    {
+      "line": "The Eldritch Golem's crystal veins flare as its core cracks, a low roar echoing through the vault.",
+      "effect": {
+        "kind": "enrage"
+      }
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Brute",
+        "Artillery"
+      ],
+      "actions": [
+        {
+          "id": "phase1-0",
+          "kind": "aoe",
+          "name": "Crystalline Pulverization",
+          "range": 5,
+          "radius": 10,
+          "damage": "5d8+4",
+          "damageType": "bludgeoning",
+          "saveAbility": "dex",
+          "saveDC": 13
+        },
+        {
+          "id": "phase1-2",
+          "kind": "debuff",
+          "name": "Eldritch Shockwave",
+          "range": 20,
+          "durationRounds": 2,
+          "saveAbility": "con",
+          "saveDC": 13,
+          "rollPenaltyDie": 6
+        }
+      ]
+    }
+  ]
+}

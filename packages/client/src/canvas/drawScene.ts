@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import type { CoverDegree, Dungeon, EnemyStatBlock, Player, TurnOrderEntry } from 'shared';
-import { COVER_LABEL, spellRangeFeet, spellTargetCount } from 'shared';
+import { COVER_LABEL, creatureInArea, spellRangeFeet, spellTargetCount } from 'shared';
+import { cellsTo, sizeCells, tokenCentre } from './tokenSpace.ts';
 import type { TargetingStartPayload } from '../events.ts';
 import { getTextureLoadVersion } from '../dungeonThemes.ts';
 import { CELL, TOKEN_R, DUNGEON_ENTITY_R, FLOAT_DUR, DUNGEON_BG, FOG_OF_WAR_COLOR, DOOR_AWARENESS_RADIUS, DOOR_BUTTON_R } from './constants.ts';
@@ -327,7 +328,8 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           const portraitImg = portraitSrc ? enemyImgCache.current?.[portraitSrc] : undefined;
           // Full combat-token size (tokenR), not the smaller entityR other map markers use —
           // a creature should read at its normal battle size while exploring, not as a pip.
-          drawToken(ctx, entity.x * cellSz + cellSz / 2 + panX, entity.y * cellSz + cellSz / 2 + panY, (entity.name[0] ?? '?').toUpperCase(), entity.name, 'rgba(192,57,43,0.8)', tokenR, hoveredTokenKey === entity.id, zoom, portraitImg);
+          const c = tokenCentre({ gx: entity.x, gy: entity.y }, entity.statBlock?.size, cellSz);
+          drawToken(ctx, c.x + panX, c.y + panY, (entity.name[0] ?? '?').toUpperCase(), entity.name, 'rgba(192,57,43,0.8)', tokenR * sizeCells(entity.statBlock?.size), hoveredTokenKey === entity.id, zoom, portraitImg);
         }
       } else {
         // Plain battle map grid with pan/zoom
@@ -525,8 +527,11 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           const pos = tokenPositions[enemy.id];
           if (!pos) return;
           const isDragged = drag?.id === enemy.id;
-          const x = isDragged ? drag!.x : pos.gx * cellSz + cellSz / 2 + panX;
-          const y = isDragged ? drag!.y : pos.gy * cellSz + cellSz / 2 + panY;
+          // A big creature fills its whole square: drawn at its centre, its token as wide as the square.
+          const centre = tokenCentre(pos, enemy.size, cellSz);
+          const x = isDragged ? drag!.x : centre.x + panX;
+          const y = isDragged ? drag!.y : centre.y + panY;
+          const enemyR = tokenR * sizeCells(enemy.size);
 
           const isDead = deadCreatureIds?.has(enemy.id);
           const dim: TokenDim = isDead ? { redHue: true, opacity: 0.3 } : tokenLightFilter(pos.gx, pos.gy, litCells, senses, lighting);
@@ -534,8 +539,8 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           // or never ran) -> img is undefined -> drawToken's existing img-less branch (colored
           // circle + initial) covers it, same fallback it's always had.
           const portraitImg = enemy.portraitSrc ? enemyImgCache.current?.[enemy.portraitSrc] : undefined;
-          drawToken(ctx, x, y, (enemy.name[0] ?? '?').toUpperCase(), enemy.name, isDead ? '#555' : '#c0392b', tokenR, hoveredTokenKey === enemy.id, zoom, portraitImg, undefined, dim);
-          if (isDead) drawDeadSkull(ctx, x, y, tokenR);
+          drawToken(ctx, x, y, (enemy.name[0] ?? '?').toUpperCase(), enemy.name, isDead ? '#555' : '#c0392b', enemyR, hoveredTokenKey === enemy.id, zoom, portraitImg, undefined, dim);
+          if (isDead) drawDeadSkull(ctx, x, y, enemyR);
 
           if (!inSight(pos.gx, pos.gy)) return;
           effectDraws.push(() => {
@@ -543,22 +548,22 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             // template — abilities (Bardic Inspiration) target allies only, so enemies never ring for them.
             if (targeting && targeting.kind !== 'ability' && playerPos && !isDead) {
               if (spellArea && aoeOrigin) {
-                if (inArea(spellArea, aoeOrigin.originGx, aoeOrigin.originGy, aoeOrigin.dirGx, aoeOrigin.dirGy, pos.gx + 0.5, pos.gy + 0.5, aoeOrigin.isSelf)) {
-                  drawTargetRing(ctx, x, y, tokenR);
+                if (creatureInArea(spellArea, aoeOrigin.originGx, aoeOrigin.originGy, aoeOrigin.dirGx, aoeOrigin.dirGy, pos, enemy.size, aoeOrigin.isSelf)) {
+                  drawTargetRing(ctx, x, y, enemyR);
                 }
               } else if (!spellArea) {
                 const range = targeting.kind === 'weapon' ? targeting.weapon.range : spellRangeFeet(targeting.spell, targeting.casterLevel);
                 const extendedRange = targeting.kind === 'weapon' ? targeting.weapon.extendedRange : undefined;
-                const dist = Math.max(Math.abs(pos.gx - playerPos.gx), Math.abs(pos.gy - playerPos.gy));
+                const dist = cellsTo(playerPos, pos, enemy.size);
                 const inNormal = dist <= Math.floor(range / 5);
                 const inExtended = !inNormal && !!extendedRange && dist <= Math.floor(extendedRange / 5);
                 if (inNormal) {
-                  drawTargetRing(ctx, x, y, tokenR);
+                  drawTargetRing(ctx, x, y, enemyR);
                 } else if (inExtended) {
                   ctx.save();
                   ctx.setLineDash([4, 4]);
                   ctx.beginPath();
-                  ctx.arc(x, y, tokenR + 6, 0, Math.PI * 2);
+                  ctx.arc(x, y, enemyR + 6, 0, Math.PI * 2);
                   ctx.strokeStyle = 'rgba(255, 60, 60, 0.45)';
                   ctx.lineWidth = 2;
                   ctx.stroke();
@@ -566,13 +571,13 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
                 }
               }
             }
-            drawHitFlash(ctx, x, y, tokenR, flashEffectsRef.current.find(f => f.tokenKey === enemy.id));
+            drawHitFlash(ctx, x, y, enemyR, flashEffectsRef.current.find(f => f.tokenKey === enemy.id));
             // Impact burst (enemies never carry an aura — only players arm self-buffs)
-            tokenEffectsRef.current.filter(e => e.tokenKey === enemy.id).forEach(e => drawTokenEffect(ctx, x, y, tokenR, e));
-            if (concentrating[enemy.id] && hoveredTokenKey === enemy.id) drawConcentrationLabel(ctx, x, y, tokenR, concentrating[enemy.id], zoom);
+            tokenEffectsRef.current.filter(e => e.tokenKey === enemy.id).forEach(e => drawTokenEffect(ctx, x, y, enemyR, e));
+            if (concentrating[enemy.id] && hoveredTokenKey === enemy.id) drawConcentrationLabel(ctx, x, y, enemyR, concentrating[enemy.id], zoom);
             const markIcon = marks[enemy.id] && markIconFor(marks[enemy.id]);
             const icons: TokenIconKey[] = [...(concentrating[enemy.id] ? ['concentrating' as const] : []), ...(raging[enemy.id] ? ['raging' as const] : []), ...(markIcon ? [markIcon] : [])];
-            if (icons.length) drawTokenIconStack(ctx, x, y, tokenR, icons);
+            if (icons.length) drawTokenIconStack(ctx, x, y, enemyR, icons);
           });
         });
 

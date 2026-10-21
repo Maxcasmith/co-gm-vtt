@@ -1,0 +1,40 @@
+[
+  {
+    "name": "Ritualic Gauntlet Slam",
+    "telegraph": "A low groan reverberates through the stone as Marrowfang lifts a colossal iron gauntlet high above his head, its surface pulsing with necrotic light.",
+    "shape": "line",
+    "sizeFt": 40,
+    "damage": "2d8+4",
+    "damageType": "bludgeoning",
+    "save": "dex",
+    "dc": 13,
+    "halfOnSave": true,
+    "condition": "Prone",
+    "moveFt": 10
+  },
+  {
+    "name": "Bone‑Choked Whip",
+    "telegraph": "From his bony wrist, Marrowfang releases a jagged chain of bone fragments that whip across the corridor like a dark, living scythe.",
+    "shape": "cone",
+    "sizeFt": 30,
+    "damage": "1d10+4",
+    "damageType": "piercing",
+    "save": "dex",
+    "dc": 13,
+    "halfOnSave": true,
+    "condition": "Restrained",
+    "moveFt": 5
+  },
+  {
+    "name": "Necrotic Resonance",
+    "telegraph": "A sickly green glow swirls around Marrowfang as he channels death’s breath, forming a pulsing sphere that expands with each beat of his hollow heart.",
+    "shape": "sphere",
+    "sizeFt": 20,
+    "damage": "4d8",
+    "damageType": "necrotic",
+    "save": "con",
+    "dc": 13,
+    "halfOnSave": true,
+    "condition": "Blinded"
+  }
+]

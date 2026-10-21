@@ -1,4 +1,4 @@
-import type { EnemyAction } from 'shared';
+import { gapFt, type CreatureSize, type EnemyAction } from 'shared';
 import type { Creature } from '../../domain/creature.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import { charmerIds } from '../runtime/statusEffects.ts';
@@ -75,7 +75,21 @@ export function posOf(ctx: TacticalContext, p: Participant): { gx: number; gy: n
   return ctx.positions[tokenKey(p)];
 }
 
-/** Chebyshev distance in feet — the grid metric the rest of combat already uses. */
+/** How big a participant is on the map — a creature's printed size; a hero is one cell (Small or Medium). */
+export function sizeOf(p: Participant): CreatureSize {
+  return p.creature?.size ?? 'Medium';
+}
+
+/**
+ * Feet between two participants as the table counts it — nearest cell to nearest cell, so a Large creature is in reach
+ * from any side of its 2x2 (shared gapFt). Infinity when either has no token.
+ */
+export function gapBetween(ctx: TacticalContext, a: Participant, b: Participant): number {
+  const pa = posOf(ctx, a), pb = posOf(ctx, b);
+  return pa && pb ? gapFt(pa, sizeOf(a), pb, sizeOf(b)) : Infinity;
+}
+
+/** Chebyshev distance in feet between two cells — how far one token moved; between two creatures use gapBetween. */
 export function distanceFt(a: { gx: number; gy: number }, b: { gx: number; gy: number }): number {
   return Math.max(Math.abs(a.gx - b.gx), Math.abs(a.gy - b.gy)) * FEET_PER_TILE;
 }
@@ -149,7 +163,7 @@ function aoeFraction(action: Extract<EnemyAction, { kind: 'aoe' }>, target: Part
   return livingOpposing(ctx)
     .filter(p => {
       const q = posOf(ctx, p);
-      return q !== undefined && distanceFt(centre, q) <= action.radius;
+      return q !== undefined && gapFt(centre, 'Medium', q, sizeOf(p)) <= action.radius;
     })
     .reduce((sum, p) => sum + damageFraction(expected, p, pool), 0);
 }
@@ -201,17 +215,14 @@ function positionFraction(plan: TacticalPlan, ctx: TacticalContext, creature: Cr
   if (!self) return 0;
 
   if (plan.movement === 'retreat') {
-    const threatened = livingOpposing(ctx).some(p => {
-      const q = posOf(ctx, p);
-      return q !== undefined && distanceFt(self, q) <= MELEE_REACH_FT;
-    });
+    const threatened = livingOpposing(ctx).some(p => gapBetween(ctx, ctx.actor, p) <= MELEE_REACH_FT);
     return threatened ? POSITION_WEIGHT : -POSITION_WEIGHT;
   }
 
   if (plan.movement === 'approach') {
     const tp = target && posOf(ctx, target);
     if (!tp) return 0;
-    const gap = distanceFt(self, tp) - actionRangeFt(creature, plan.actionRef);
+    const gap = gapBetween(ctx, ctx.actor, target!) - actionRangeFt(creature, plan.actionRef);
     if (gap <= 0) return 0; // already in range — walking buys nothing
     return gap <= creature.speed ? POSITION_WEIGHT : -POSITION_WEIGHT; // closes it, or burns the turn short
   }

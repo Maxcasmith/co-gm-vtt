@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
-import type { Dungeon, DungeonRoom, DungeonEntity, EnemyStatBlock, PendingSpawn, PropSpec, PropZone, RoomProp, TrapEffect } from 'shared';
+import type { CreatureSize, Dungeon, DungeonRoom, DungeonEntity, EnemyStatBlock, PendingSpawn, PropSpec, PropZone, RoomProp, TrapEffect } from 'shared';
+import { SIZE_CELLS, footprint } from 'shared';
 import type { DungeonManifest, ManifestTrap } from './manifest.ts';
 
 // Every AI-authored dungeon trap not otherwise given one gets this Thieves' Tools disarm DC — a
@@ -55,8 +56,11 @@ function key(x: number, y: number): string {
 // room's bounding box. Floor check matters because a room's bounding box can include wall cells
 // once rooms are irregular shapes, not solid rectangles — the geometric center isn't always floor.
 // Returns null only if the room has no free floor cell at all (won't happen at realistic sizes).
-export function findFreeCell(room: DungeonRoom, targetX: number, targetY: number, occupied: Set<string>, cells: number[][]): { x: number; y: number } | null {
-  const isFree = (x: number, y: number) => cells[y]?.[x] === 1 && !occupied.has(key(x, y));
+/** The free spot nearest (targetX, targetY) in the room — for a creature of `size`, a free square of its size, all inside the room. */
+export function findFreeCell(room: DungeonRoom, targetX: number, targetY: number, occupied: Set<string>, cells: number[][], size: CreatureSize = 'Medium'): { x: number; y: number } | null {
+  const n = SIZE_CELLS[size];
+  const isFree = (x: number, y: number) => x + n <= room.x + room.width && y + n <= room.y + room.height
+    && footprint({ gx: x, gy: y }, size).every(c => cells[c.gy]?.[c.gx] === 1 && !occupied.has(key(c.gx, c.gy)));
   if (isFree(targetX, targetY)) return { x: targetX, y: targetY };
   const maxRadius = Math.max(room.width, room.height);
   for (let r = 1; r <= maxRadius; r++) {
@@ -210,9 +214,14 @@ export function occupiedCells(dungeon: Dungeon, except?: DungeonEntity): Set<str
   const occupied = new Set<string>();
   for (const e of dungeon.entities) {
     if (e === except) continue;
-    for (let dy = 0; dy < (e.height ?? 1); dy++) for (let dx = 0; dx < (e.width ?? 1); dx++) occupied.add(key(e.x + dx, e.y + dy));
+    // A creature's whole square (its statBlock size); anything else its own width x height.
+    const side = e.type === 'creature' && e.statBlock ? SIZE_CELLS[e.statBlock.size ?? 'Medium'] : undefined;
+    for (let dy = 0; dy < (side ?? e.height ?? 1); dy++) for (let dx = 0; dx < (side ?? e.width ?? 1); dx++) occupied.add(key(e.x + dx, e.y + dy));
   }
-  for (const pos of Object.values(dungeon.positions ?? {})) occupied.add(key(pos.gx, pos.gy));
+  for (const [k, pos] of Object.entries(dungeon.positions ?? {})) {
+    const size = dungeon.entities.find(e => e.id === k)?.statBlock?.size;
+    for (const c of footprint(pos, size)) occupied.add(key(c.gx, c.gy));
+  }
   return occupied;
 }
 
@@ -223,9 +232,9 @@ export function spawnPending(dungeon: Dungeon, milestoneId: string): DungeonEnti
   const kept: PendingSpawn[] = [];
   for (const spawn of dungeon.pendingSpawns ?? []) {
     const room = spawn.milestoneId === milestoneId ? dungeon.rooms.find(r => r.id === spawn.roomId) : undefined;
-    const cell = room && findFreeCell(room, room.x + Math.floor(room.width / 2), room.y + Math.floor(room.height / 2), occupied, dungeon.cells);
+    const cell = room && findFreeCell(room, room.x + Math.floor(room.width / 2), room.y + Math.floor(room.height / 2), occupied, dungeon.cells, spawn.statBlock.size);
     if (!cell) { kept.push(spawn); continue; }
-    occupied.add(key(cell.x, cell.y));
+    for (const c of footprint({ gx: cell.x, gy: cell.y }, spawn.statBlock.size)) occupied.add(key(c.gx, c.gy));
     spawned.push(pendingSpawnEntity(spawn, cell.x, cell.y));
   }
   dungeon.entities.push(...spawned);
@@ -276,9 +285,9 @@ export function placeEntities(rooms: DungeonRoom[], manifest: DungeonManifest, c
 
     // Creatures that arrive with a later quest stage aren't placed — collectPendingSpawns holds them.
     for (const creatureHint of skipContent ? [] : (hints?.creatures ?? []).filter(c => !c.appears)) {
-      const cell = findFreeCell(room, cx, cy, occupied, cells);
+      const cell = findFreeCell(room, cx, cy, occupied, cells, creatureHint.size);
       if (cell) {
-        occupied.add(key(cell.x, cell.y));
+        for (const c of footprint({ gx: cell.x, gy: cell.y }, creatureHint.size)) occupied.add(key(c.gx, c.gy));
         const statBlock = { ...creatureHint, id: randomUUID() };
         entities.push({ id: statBlock.id, type: 'creature', x: cell.x, y: cell.y, name: statBlock.name, discovered: false, statBlock });
       }
@@ -314,17 +323,20 @@ export function placeEntities(rooms: DungeonRoom[], manifest: DungeonManifest, c
 // in the same room, so the two groups never land on the same cell.
 export function placeEncounterEntities(room: DungeonRoom, statBlocks: EnemyStatBlock[]): DungeonEntity[] {
   const cx = room.x + Math.floor(room.width / 2);
-  const clampX = (x: number) => Math.max(room.x, Math.min(x, cx - 1));
-  const clampY = (y: number) => Math.max(room.y, Math.min(y, room.y + room.height - 1));
-  const perRow = Math.max(1, cx - room.x);
-
-  return statBlocks.map((statBlock, i) => ({
-    id: statBlock.id,
-    type: 'creature',
-    x: clampX(cx - 1 - (i % perRow)),
-    y: clampY(room.y + 1 + Math.floor(i / perRow)),
-    name: statBlock.name,
-    discovered: true,
-    statBlock,
-  }));
+  const taken = new Set<string>();
+  // Row by row from the top, right to left across the room's left half — each creature the first spot its whole square fits.
+  const spot = (size: CreatureSize): { x: number; y: number } => {
+    const n = SIZE_CELLS[size];
+    for (let y = room.y + 1; y + n <= room.y + room.height; y++) {
+      for (let x = cx - n; x >= room.x; x--) {
+        if (footprint({ gx: x, gy: y }, size).every(c => !taken.has(key(c.gx, c.gy)))) return { x, y };
+      }
+    }
+    return { x: Math.max(room.x, cx - n), y: room.y }; // ponytail: a full left half stacks the rest at its corner; widen to the whole room if fights get that big
+  };
+  return statBlocks.map(statBlock => {
+    const at = spot(statBlock.size);
+    for (const c of footprint({ gx: at.x, gy: at.y }, statBlock.size)) taken.add(key(c.gx, c.gy));
+    return { id: statBlock.id, type: 'creature' as const, x: at.x, y: at.y, name: statBlock.name, discovered: true, statBlock };
+  });
 }

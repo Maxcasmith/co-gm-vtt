@@ -43,6 +43,8 @@ export async function generateDungeon(
     worldTimeSecs?: number;
     /** The lore written before it (dungeon/lore.ts) — the manifest and the story pass build from it. */
     lore?: string;
+    /** The campaign it's for: the boss's kit files go in its creatures folder (dungeon/bossKit.ts). */
+    campaignId?: string;
     /** Surfaced to whoever is watching the loading screen. Generation is several minutes of
      * sequential model and image calls, and a single "Generating dungeon…" for all of them leaves
      * both the player and us unable to tell a slow stage from a hung one. */
@@ -63,7 +65,7 @@ export async function generateDungeon(
   const progress = (message: string): void => opts?.onProgress?.(message);
 
   progress('Designing the floor plan…');
-  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.opening, opts?.genre, opts?.worldTimeSecs, opts?.lore);
+  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.opening, opts?.genre, opts?.worldTimeSecs, opts?.lore, opts?.campaignId);
   logDebug(`dungeon "${name}": manifest (${manifest.rooms.length} rooms) ${since()}`);
   // Man-made structures get a deterministic floor-plan layout driven by the manifest's adjacency
   // graph; natural/carved spaces (cave, crypt, tomb) go straight to the procedural row-packer —

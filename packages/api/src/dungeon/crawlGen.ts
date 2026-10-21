@@ -162,7 +162,7 @@ async function crawlGen(slug: string): Promise<void> {
       let stage = 'Generating the dungeon';
       const dungeon = await generateDungeon(
         title, 'dungeon-crawl', shown(slug, 'dungeonGeneration', () => stage, getFeatureProvider(config, 'dungeonGeneration')), synopsis,
-        { width: 100, height: 100, roomRange: meta.testWorld ? [3, 4] : [14, 20], partySize: meta.partySize ?? 4, id, opening: st.opening ?? [], ...(genre ? { genre } : {}), ...(lore ? { lore } : {}), ...(st.worldTimeSecs !== undefined ? { worldTimeSecs: st.worldTimeSecs } : {}), onProgress: message => { stage = message; } },
+        { width: 100, height: 100, roomRange: meta.testWorld ? [3, 4] : [14, 20], partySize: meta.partySize ?? 4, id, campaignId: slug, opening: st.opening ?? [], ...(genre ? { genre } : {}), ...(lore ? { lore } : {}), ...(st.worldTimeSecs !== undefined ? { worldTimeSecs: st.worldTimeSecs } : {}), onProgress: message => { stage = message; } },
         () => {},
         config,
       );

@@ -1,4 +1,4 @@
-import { statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction, type Group, type Manoeuvre } from 'shared';
+import { normalizeCreatureSize, statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction, type Group, type Manoeuvre } from 'shared';
 import { tacticsForRole } from '../combat/ai/roleTemplates.ts';
 import { partsFor, type BodyPart } from '../combat/bodyParts.ts';
 import type { BattlefieldState } from '../combat/battlefield.ts';
@@ -27,6 +27,9 @@ function plusFlat(formula: string, n: number): string {
   const flat = parseInt(m[2] ?? '0') + n;
   return `${m[1]}${flat ? (flat > 0 ? `+${flat}` : `${flat}`) : ''}`;
 }
+
+/** A stat block as it may come off disk — one saved before every creature carried a size loads as Medium. */
+export type SavedStatBlock = Omit<EnemyStatBlock, 'size'> & { size?: EnemyStatBlock['size'] | undefined };
 
 export class Creature {
   id: string;
@@ -90,14 +93,14 @@ export class Creature {
   portraitSrc: string | undefined;
   // Catalogue identity (see dungeon/creatureCatalogue.ts) — carried through so a block that round-trips
   // through a Creature (encounter save, nemesis creation) keeps its size and template link.
-  size: CreatureSize | undefined;
+  size: CreatureSize;
   templateKey: string | undefined;
   /** Carried through for parley (combat/parley.ts) and so a saved encounter keeps them — see EnemyStatBlock. */
   side: string | undefined;
   temperament: EnemyStatBlock['temperament'];
   isBoss: boolean;
 
-  constructor(data: EnemyStatBlock) {
+  constructor(data: SavedStatBlock) {
     this.id = data.id;
     this.name = data.name;
     this.cr = data.cr;
@@ -143,14 +146,14 @@ export class Creature {
     this.lastDamagedRound = 0;
     this.appearance = data.appearance;
     this.portraitSrc = data.portraitSrc;
-    this.size = data.size;
+    this.size = normalizeCreatureSize(data.size);
     this.templateKey = data.templateKey;
     this.side = data.side;
     this.temperament = data.temperament;
     this.isBoss = !!data.isBoss;
   }
 
-  static from(data: EnemyStatBlock): Creature {
+  static from(data: SavedStatBlock): Creature {
     return new Creature(data);
   }
 
@@ -238,7 +241,7 @@ export class Creature {
       ...(this.hasOwnTactics ? { tactics: this.tactics } : {}),
       ...(this.appearance !== undefined ? { appearance: this.appearance } : {}),
       ...(this.portraitSrc !== undefined ? { portraitSrc: this.portraitSrc } : {}),
-      ...(this.size !== undefined ? { size: this.size } : {}),
+      size: this.size,
       ...(this.templateKey !== undefined ? { templateKey: this.templateKey } : {}),
       ...(this.side !== undefined ? { side: this.side } : {}),
       ...(this.temperament !== undefined ? { temperament: this.temperament } : {}),

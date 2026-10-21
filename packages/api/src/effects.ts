@@ -179,7 +179,7 @@ async function generateDungeonForTracks(
       if (siteLore) await writeCampaignFile(cid, siteLoreFile(dungeonId), siteLore);
     } catch (err) { logError('effects:dungeon_gen:siteLore', err); }
     const lore = [siteLore, digest && `## The wider world\n${digest}`].filter(Boolean).join('\n\n');
-    const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partySize, partyLevel, id: dungeonId, opening, ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}), ...(lore ? { lore } : {}), worldTimeSecs: (await readManifest(cid))?.worldTimeSecs ?? 43200 }, undefined, config);
+    const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partySize, partyLevel, id: dungeonId, campaignId: cid, opening, ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}), ...(lore ? { lore } : {}), worldTimeSecs: (await readManifest(cid))?.worldTimeSecs ?? 43200 }, undefined, config);
     // The campaign quest is the main thread's opening beat now, and the thread reports back to it when the dungeon ends.
     const main = dungeon.threads?.find(t => t.opening && predefinedQuests.some(q => q.id === t.opening!.id));
     if (main?.opening) {
@@ -525,7 +525,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         const { templateKey: _template, portraitSrc: _templatePortrait, ...own } = effect.statBlock ?? {} as Partial<EnemyStatBlock>;
         const statBlock: EnemyStatBlock = effect.statBlock
           ? { ...own as EnemyStatBlock, id: randomUUID(), name: effect.name, portraitSrc: nemesisPortraitUrl(cid, slug) }
-          : { id: randomUUID(), name: effect.name, cr: 0.25, hp: 11, ac: 12, speed: 30, stats: { str: 11, dex: 11, con: 11, int: 8, wis: 8, cha: 8 }, attacks: [{ name: 'Attack', bonus: 3, damage: '1d6+1' }], creatureType: 'Humanoid' };
+          : { id: randomUUID(), name: effect.name, cr: 0.25, hp: 11, ac: 12, speed: 30, stats: { str: 11, dex: 11, con: 11, int: 8, wis: 8, cha: 8 }, attacks: [{ name: 'Attack', bonus: 3, damage: '1d6+1' }], creatureType: 'Humanoid', size: 'Medium' };
 
         records.push({
           id: slug,

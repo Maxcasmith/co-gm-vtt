@@ -1,62 +1,112 @@
 // Standalone check for dungeon/bossKit.ts — `LLM_STUB=1 npx tsx src/dungeon/bossKit.selfcheck.ts` from packages/api.
-// A stub adapter answers with a kit full of junk the sanitizers must catch; a failing call leaves the boss untouched.
+// A stub adapter answers each focused call (told apart by its job line) with junk the sanitizers must catch; a call that
+// fails twice leaves its piece out; the engine's settle fixes what is only numbers; each call's file lands in the folder.
 import assert from 'node:assert';
 import type { EnemyStatBlock } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
-import { moveset, writeBossKit } from './bossKit.ts';
+import { getTextStore } from '../storage/index.ts';
+import { battlefieldAction, moveset, setback, settle, writeBossKit } from './bossKit.ts';
 
 const count: EnemyStatBlock = {
   id: 'count', name: 'The Pale Count', cr: 3, hp: 80, ac: 15, speed: 30, isBoss: true, role: 'Boss', creatureType: 'Undead', size: 'Medium',
   stats: { str: 16, dex: 14, con: 14, int: 13, wis: 12, cha: 16 },
-  attacks: [{ name: 'Withering Grasp', bonus: 5, damage: '2d6+3' }],
+  attacks: [{ name: 'Slam', bonus: 5, damage: '2d6+3' }],
   actions: [{ id: 'chill', kind: 'aoe', name: 'Grave Chill', range: 60, radius: 10, damage: '4d6', recharge: 5 }],
 };
-const answer = (json: unknown): StoryProviderAdapter => ({ stream: async (_: string, on: (t: string) => void) => { const s = typeof json === 'string' ? json : JSON.stringify(json); on(s); return s; } }) as unknown as StoryProviderAdapter;
 
-const { boss: kit, clues } = await writeBossKit(count, 'A vampire count takes a blood tithe.', answer({
-  bodyPlan: 'biped',
-  parts: [
-    { name: 'right arm', kind: 'arm', holds: ['withering grasp', 'Made Up Ability'] },
-    { name: 'heart', kind: 'core' },                                     // not a kind
-    { name: 'head', kind: 'head', holds: ['Blood Tithe'] },              // holds a set piece
+/** Answers by the job each prompt names; a list answers its calls in turn (the retry gets the next). */
+function adapter(jobs: Record<string, unknown | unknown[]>): StoryProviderAdapter & { asked: string[] } {
+  const asked: string[] = [];
+  const turn = new Map<string, number>();
+  const stream = async (prompt: string, on: (t: string) => void) => {
+    const job = Object.keys(jobs).find(k => prompt.includes(k));
+    asked.push(job ?? '?');
+    const v = job ? jobs[job] : 'no idea';
+    const i = turn.get(job ?? '') ?? 0;
+    turn.set(job ?? '', i + 1);
+    const pick = Array.isArray(v) && job !== 'writing the lore' ? v[Math.min(i, v.length - 1)] : v;
+    const s = typeof pick === 'string' ? pick : JSON.stringify(pick);
+    on(s);
+    return s;
+  };
+  return { stream, asked } as unknown as StoryProviderAdapter & { asked: string[] };
+}
+
+const FOLDER = '__selfcheck-bosskit__';
+const a = adapter({
+  'writing the lore': 'The Count has fed on the valley for three hundred years.',
+  'its OWN signature attacks': [
+    { hp: 999, ac: 15, speed: 30, stats: { str: 16, dex: 14, con: 14, int: 'clever', wis: 12, cha: 16 },          // junk: retried
+      attacks: [{ name: 'Withering Grasp', bonus: 5, damage: '2d6+3', damageType: 'Necrotic' }, { name: 'Claw', bonus: '+5', damage: '1d8+3' }], multiattack: 2,
+      actions: [{ name: 'Blood Bolt', kind: 'aoe', range: 60, radius: 5, damage: '3d8', saveAbility: 'dex', saveDC: 13 }] },
+    { hp: 999, ac: 15, speed: 30, stats: { str: 16, dex: 14, con: 14, int: 13, wis: 12, cha: 16 }, damageResistances: ['necrotic', 'feelings'],
+      attacks: [{ name: 'Withering Grasp', bonus: 5, damage: '2d6+3', damageType: 'Necrotic' }, { name: 'Claw', bonus: '+5', damage: '1d8+3' }], multiattack: 2,
+      actions: [{ name: 'Blood Bolt', kind: 'aoe', range: 60, radius: 5, damage: '3d8', saveAbility: 'dex', saveDC: 13 }, { name: 'Gaze', kind: 'debuff', range: 30, durationRounds: 2 }] },
   ],
-  battlefieldActions: [
+  'Your job: what it looks like': { appearance: 'Tall, bone-white, in old black velvet.' },
+  'Your job: its body': { bodyPlan: 'biped', extraParts: [{ name: 'shadow', kind: 'appendage' }, { name: 'heart', kind: 'core' }] },
+  'telegraphed set pieces': [
+    { battlefieldActions: [
     { name: 'Blood Tithe', telegraph: 'Red threads rise.', shape: 'emanation', sizeFt: 17, damage: '4d10', damageType: 'Necrotic', save: 'CON', dc: 40, halfOnSave: true },
     { name: 'Bad Shape', telegraph: 'x', shape: 'square', sizeFt: 20, damage: '2d6', save: 'dex', dc: 13 },
-    { name: 'No Dice', telegraph: 'x', shape: 'cone', sizeFt: 30, damage: 'lots', save: 'dex', dc: 13 },
-    { name: 'Bats', telegraph: 'Wings.', shape: 'cone', sizeFt: 30, damage: '3d10', save: 'dex', dc: 13, condition: 'Charmed', moveFt: 22 },
+    { name: 'Bats', telegraph: 'Wings.', shape: 'cone', sizeFt: 30, damage: '1d4', save: 'dex', dc: 13, condition: 'Charmed', moveFt: 22 },
+    ] },                                                                    // Bats too light: retried
+    { battlefieldActions: [
+    { name: 'Blood Tithe', telegraph: 'Red threads rise.', shape: 'emanation', sizeFt: 17, damage: '4d10', damageType: 'Necrotic', save: 'CON', dc: 40, halfOnSave: true },
+    { name: 'Bad Shape', telegraph: 'x', shape: 'square', sizeFt: 20, damage: '2d6', save: 'dex', dc: 13 },
+    { name: 'Bats', telegraph: 'Wings.', shape: 'cone', sizeFt: 30, damage: '5d10', save: 'dex', dc: 13, condition: 'Charmed', moveFt: 22 },
+    ] },
   ],
-  setbacks: [
+  'turn in the fight': { setbacks: [
     { line: 'Enough!', effect: { kind: 'hazard', save: 'con', dc: 13, damage: '2d4', damageType: 'Necrotic' } },
-    { line: 'More!', effect: { kind: 'enrage' } },                      // a CR 3 boss gets one
-  ],
-  weakness: { kind: 'vulnerability', damageType: 'radiant', lore: 'Dawn-light burns him.' },
-  clues: [
-    { room: 'chapel', text: 'Scorch marks in the shape of a man at the altar rail.', hideDC: 30 },
-    { room: 'Nowhere', text: 'Not a room here.' },
-    { room: 'Crypt', text: '' },
-  ],
-}), () => {}, ['Chapel', 'Crypt']);
+    { line: 'More!', effect: { kind: 'enrage' } },
+  ], movesets: [{ roles: ['Artillery', 'Boss'], actions: [{ name: 'Veil', kind: 'buff', range: 5, durationRounds: 2 }] }] },
+  'the weapon its killer takes': [{ loot: { name: 'Tithe-Drinker', base: 'Rapier', damage: '1d8', damageType: 'piercing', properties: ['finesse'], description: 'Black.', found: 'You find it.', extras: [] } }, 'still no extras {{'],
+  'the one thing that turns this fight': { weakness: { kind: 'part', part: 'Shadow', lore: 'His shadow is where he keeps his life.' } },
+  'BEFORE the fight': { clues: [{ room: 'chapel', text: 'Scorch marks at the altar rail.', hideDC: 30 }, { room: 'Nowhere', text: 'Not a room.' }] },
+  'Which part carries which ability': { holds: { 'right arm': ['withering grasp', 'Made Up'], head: ['Blood Tithe'], shadow: ['Bats'], 'left leg': ['Blood Bolt'] } },     // a spell in a leg: dropped
+});
+const { boss: kit, clues } = await writeBossKit(count, 'A vampire count takes a blood tithe.', a, () => {}, ['Chapel', 'Crypt'], FOLDER);
+
+assert.deepStrictEqual(kit.attacks.map(x => x.name), ['Withering Grasp', 'Claw'], 'its own attacks, from the retried stats call, replace the template\'s');
+assert.deepStrictEqual(kit.actions!.map(x => [x.name, x.kind === 'debuff' ? x.rollPenaltyDie : 'recharge' in x ? x.recharge : undefined]), [['Blood Bolt', 5], ['Gaze', 4]], 'own actions; a debuff without its effect gets a d4');
+assert.deepStrictEqual([kit.hp, kit.ac, kit.stats.int, kit.damageResistances], [90, 15, 13, ['Necrotic']], 'its own numbers: HP held to half again its CR\'s (CR 3: 60), the full INT on the retry, only real damage types');
+assert.strictEqual(kit.appearance, 'Tall, bone-white, in old black velvet.', 'the appearance call writes its look');
 assert.strictEqual(kit.bodyPlan, 'biped');
-assert.deepStrictEqual(kit.parts, [{ name: 'right arm', kind: 'arm', holds: ['Withering Grasp'] }, { name: 'head', kind: 'head', holds: ['Blood Tithe'] }], 'unknown kinds and abilities dropped, names canonical');
-assert.deepStrictEqual(kit.battlefieldActions!.map(a => a.name), ['Blood Tithe', 'Bats'], 'bad shape and bad dice dropped');
-const tithe = kit.battlefieldActions![0]!, bats = kit.battlefieldActions![1]!;
-assert.deepStrictEqual([tithe.sizeFt, tithe.save, tithe.dc], [15, 'con', 22], 'snapped to 5 ft, save lower-cased, DC capped');
-assert.deepStrictEqual([bats.condition, bats.moveFt, bats.halfOnSave], [undefined, 20, true], 'unknown condition dropped, move snapped, halves by default');
-assert.strictEqual(kit.setbacks!.length, 1, 'CR 3: one setback');
-assert.strictEqual(kit.attacks, count.attacks, 'the stat block itself is untouched');
+assert.deepStrictEqual(kit.parts, [
+  { name: 'head', kind: 'head', holds: ['Blood Tithe'] },
+  { name: 'right arm', kind: 'arm', holds: ['Withering Grasp'] },
+  { name: 'shadow', kind: 'appendage', holds: ['Bats'] },
+], 'its plan\'s parts only where they hold something, its own extra part always; unknown kinds and abilities dropped');
+assert.deepStrictEqual(kit.battlefieldActions!.map(x => x.name), ['Blood Tithe', 'Bats'], 'a bad shape is dropped');
+const [tithe, bats] = kit.battlefieldActions!;
+assert.deepStrictEqual([tithe!.sizeFt, tithe!.save, tithe!.dc], [15, 'con', 22], 'snapped to 5 ft, save lower-cased, DC capped');
+assert.deepStrictEqual([bats!.condition, bats!.moveFt], [undefined, 20], 'unknown condition dropped, move snapped');
+assert.strictEqual(bats!.damage, '5d10', 'a set piece too light to dodge goes back to the model, which fixes it — the engine never raises it');
+assert.strictEqual(a.asked.filter(x => x === 'telegraphed set pieces').length, 2);
+assert.deepStrictEqual([kit.setbacks!.length, kit.movesets![0]!.roles, kit.movesets![0]!.actions[0]!.kind === 'buff' && kit.movesets![0]!.actions[0]!.rollBonusDie], [1, ['Artillery'], 4], 'CR 3: one setback; Boss is no phase role; a buff without its effect gets a d4');
+assert.strictEqual(kit.loot, undefined, 'loot without extras, twice, is left out');
+assert.deepStrictEqual(kit.weakness, { kind: 'part', part: 'shadow', lore: 'His shadow is where he keeps his life.' }, 'a part weakness names one of its real parts, extras included');
+assert.deepStrictEqual(clues, [{ room: 'Chapel', text: 'Scorch marks at the altar rail.', hideDC: 15 }], 'only real rooms, DC capped');
+assert.strictEqual(a.asked.filter(x => x === 'its OWN signature attacks').length, 2, 'the stats call was retried once');
+assert.strictEqual(a.asked.indexOf('Your job: what it looks like'), 1, 'its look is written right after its lore');
+assert.strictEqual(await getTextStore().get(`${FOLDER}/lore.md`), 'The Count has fed on the valley for three hundred years.', 'each call leaves its file');
+assert.ok(JSON.parse((await getTextStore().get(`${FOLDER}/stats.json`))!).attacks.length === 2);
+await getTextStore().deletePrefix(FOLDER);
 
-assert.deepStrictEqual(kit.weakness, { kind: 'vulnerability', damageType: 'Radiant', lore: 'Dawn-light burns him.' });
-assert.deepStrictEqual(kit.damageVulnerabilities, ['Radiant'], 'a vulnerability weakness is a real one');
-assert.deepStrictEqual(clues, [{ room: 'Chapel', text: 'Scorch marks in the shape of a man at the altar rail.', hideDC: 15 }], 'only real rooms, DC capped');
+// Every call failing leaves the boss as it came (settled), with no clues.
+const failed = await writeBossKit(count, '', adapter({}));
+assert.deepStrictEqual(failed, { boss: settle(count), clues: [] }, 'nothing usable: the boss as it was');
+assert.deepStrictEqual(settle(count), count, 'settle leaves a sound boss alone');
 
-const partWeak = await writeBossKit(count, '', answer({ parts: [{ name: 'right arm', kind: 'arm', holds: ['Withering Grasp'] }], weakness: { kind: 'part', part: 'Right Arm', lore: 'His sword arm is half rot.' } }));
-assert.deepStrictEqual(partWeak.boss.weakness, { kind: 'part', part: 'right arm', lore: 'His sword arm is half rot.' }, 'a part weakness names one of its real parts');
-const nowhere = await writeBossKit(count, '', answer({ weakness: { kind: 'part', part: 'tentacle', lore: 'x' } }));
-assert.strictEqual(nowhere.boss.weakness, undefined, 'a biped has no tentacle');
+// Format a small model gets wrong is the engine's to fix, not a reason to throw the piece away.
+assert.deepStrictEqual(setback({ line: 'The floor runs red.', effect: { kind: 'hazard', damage: 2, damageType: 'necrotic' } })!.effect, { kind: 'hazard', save: 'con', dc: 12, damage: '2d4', damageType: 'necrotic' }, 'a hazard\'s missing save is CON, a bare number of dice is d4s');
+assert.strictEqual(battlefieldAction({ name: 'X', telegraph: 'Y', shape: 'cone', damage: '2d6', save: 'Dexterity' })!.save, 'dex', 'a save written out in full');
+assert.strictEqual(battlefieldAction({ name: 'X', telegraph: 'Y', shape: 'cone', damage: '4d8 + 2 necrotic', save: 'dex' })!.damage, '4d8+2', 'dice with their type written after');
+assert.deepStrictEqual(setback({ line: 'It hums.', effect: { kind: 'hazard' } })!.effect, { kind: 'hazard', save: 'con', dc: 12, damage: '2d4', damageType: 'Necrotic' }, 'a hazard with nothing said is a small one');
+const lenient = await writeBossKit(count, '', adapter({ 'the one thing that turns this fight': { weakness: { kind: 'vulnerability', damageType: 'radiant' }, lore: 'Dawn burns him.' } }));
+assert.deepStrictEqual(lenient.boss.weakness, { kind: 'vulnerability', damageType: 'Radiant', lore: 'Dawn burns him.' }, 'its lore beside the weakness is still its lore');
 
-const failed = await writeBossKit(count, '', answer('not json at all {{{'));
-assert.deepStrictEqual(failed, { boss: count, clues: [] }, 'a failed call leaves the boss exactly as it was');
 // A phase's moveset: real roles only (never Boss, at most two), runnable actions only, ids its own.
 const phase = moveset({ roles: ['Artillery', 'Boss', 'Brute', 'Healer'], actions: [
   { name: 'Blood Bolt', kind: 'aoe', range: 60, radius: 5, damage: '3d8', damageType: 'Necrotic', saveAbility: 'DEX', saveDC: 13 },
@@ -65,7 +115,7 @@ const phase = moveset({ roles: ['Artillery', 'Boss', 'Brute', 'Healer'], actions
   { name: 'Gaze', kind: 'debuff', range: 30, durationRounds: 2, rollPenaltyDie: 4, recharge: 5 },
 ] }, 1)!;
 assert.deepStrictEqual(phase.roles, ['Artillery', 'Brute']);
-assert.deepStrictEqual(phase.actions.map(a => [a.id, a.name]), [['phase1-0', 'Blood Bolt'], ['phase1-3', 'Gaze']]);
+assert.deepStrictEqual(phase.actions.map(x => [x.id, x.name]), [['phase1-0', 'Blood Bolt'], ['phase1-3', 'Gaze']]);
 assert.strictEqual(moveset({ roles: ['Boss'], actions: [] }, 1), undefined, 'no real role, no moveset');
 console.log('bossKit selfcheck OK');
 process.exit(0);

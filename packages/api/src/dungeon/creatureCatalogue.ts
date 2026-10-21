@@ -1,6 +1,6 @@
 import path from 'path';
 import type { CampaignGenre, CreatureCatalogue, CreatureSize, CreatureSizeMap, CreatureTemplate, CreatureType, CreatureTypeMap, EnemyStatBlock } from 'shared';
-import { CREATURE_SIZES, CREATURE_TYPES, DEFAULT_CAMPAIGN_GENRE, slugifyTheme } from 'shared';
+import { CREATURE_SIZES, CREATURE_TYPES, DEFAULT_CAMPAIGN_GENRE, normalizeCreatureSize, slugifyTheme } from 'shared';
 import { CREATURES_DIR, readCreatureCatalogue, writeCreatureCatalogue } from '../storage.ts';
 import { getMediaStore } from '../storage/index.ts';
 import { logError } from '../logger.ts';
@@ -122,7 +122,7 @@ export function templateStatBlock(slug: string, sb: EnemyStatBlock): EnemyStatBl
   return {
     id: slug, name, cr, hp, ac, speed, stats, attacks,
     ...(creatureType ? { creatureType } : {}),
-    ...(size ? { size } : {}),
+    size: normalizeCreatureSize(size),
     ...(appearance ? { appearance } : {}),
     ...(damageResistances?.length ? { damageResistances } : {}),
     ...(damageVulnerabilities?.length ? { damageVulnerabilities } : {}),

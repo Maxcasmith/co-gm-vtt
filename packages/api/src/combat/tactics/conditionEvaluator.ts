@@ -5,7 +5,7 @@ export type SelfRef = Pick<Character, 'id' | 'conditions'>;
 import { getStateEngine } from '../../state.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
-import { distanceFt, hpOf, livingAllies, livingOpposing, maxHpOf, posOf, tokenKey } from '../ai/planEvaluator.ts';
+import { gapBetween, hpOf, livingAllies, livingOpposing, maxHpOf, posOf, tokenKey } from '../ai/planEvaluator.ts';
 
 /** Closest of `candidates` to the actor, or just the first one if positions aren't available. */
 function nearestOf(candidates: Participant[], ctx: TacticalContext): Participant | undefined {
@@ -17,7 +17,7 @@ function nearestOf(candidates: Participant[], ctx: TacticalContext): Participant
   for (const p of candidates) {
     const pos = posOf(ctx, p);
     if (!pos) continue;
-    const d = distanceFt(self, pos);
+    const d = gapBetween(ctx, ctx.actor, p);
     if (d < bestDist) { best = p; bestDist = d; }
   }
   return best ?? candidates[0];
@@ -38,7 +38,7 @@ function mostIsolated(candidates: Participant[], ctx: TacticalContext): Particip
     if (!self) return 0;
     return ctx.allParticipants
       .filter(o => o.teamId === p.teamId && o.id !== p.id && !o.isDown())
-      .reduce((min, o) => { const q = posOf(ctx, o); return q ? Math.min(min, distanceFt(self, q)) : min; }, Infinity);
+      .reduce((min, o) => Math.min(min, gapBetween(ctx, p, o)), Infinity);
   };
   return candidates.reduce<Participant | undefined>((b, p) => !b || isolation(p) > isolation(b) ? p : b, undefined);
 }
@@ -130,7 +130,7 @@ export function evaluateCondition(
       if (!target) return false;
       const self = ctx.positions[tokenKey(ctx.actor)];
       const targetPos = posOf(ctx, target);
-      return !!self && !!targetPos && distanceFt(self, targetPos) <= condition.ft;
+      return !!self && !!targetPos && gapBetween(ctx, ctx.actor, target) <= condition.ft;
     }
     case 'always':
       return true;

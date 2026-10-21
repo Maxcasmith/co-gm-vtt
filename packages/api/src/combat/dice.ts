@@ -249,6 +249,20 @@ export function calcMaxHp(char: Character): number {
 
 export function crToXp(cr: number): number { return CR_XP.find(([c]) => c === cr)?.[1] ?? Math.round(cr * 200); }
 
+/** 2024 DMG "XP Budget per Character", High difficulty, by party level (index = level - 1). */
+const HIGH_BUDGET = [100, 200, 400, 500, 1100, 1400, 1700, 2100, 2600, 3100, 4100, 4700, 5400, 6200, 7800, 9800, 11700, 14200, 17200, 22000];
+
+/**
+ * A dungeon boss's CR, the 2024 DMG's way: the biggest CR whose XP fits a High-difficulty budget for the party — at
+ * the level it will be by the time it gets there, one above where it starts (a level 1 party reaches its boss at 2).
+ * Four level 1s get CR 3; a lone level 3 gets CR 2. The model never picks a boss's CR.
+ */
+export function bossCr(partySize: number, partyLevel: number): number {
+  const level = Math.max(1, Math.min(20, Math.round(partyLevel) + 1));
+  const budget = HIGH_BUDGET[level - 1]! * Math.max(1, partySize);
+  return CR_XP.filter(([, xp]) => xp <= budget).at(-1)?.[0] ?? 0.125;
+}
+
 export function escalateCr(cr: number): number {
   const next = CR_STEPS.find(c => c > cr);
   return next ?? cr + 1;

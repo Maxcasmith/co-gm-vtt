@@ -686,42 +686,57 @@ export function findPath(
   targetY: number,
   occupied?: Set<string>,
   wallBlocked?: Set<string>,
+  /**
+   * `size`: cells a side the walker covers (a Large creature 2) — every cell of its square must be floor, unwalled and free
+   * at each step, so it can't pass a gap narrower than itself. `goal`: stop at the first spot that satisfies it (in reach
+   * of its quarry) instead of at the target cell, which a big walker's square often can't fit onto.
+   */
+  opts: { size?: number; goal?: (gx: number, gy: number) => boolean } = {},
 ): { gx: number; gy: number }[] | null {
   const height = cells.length;
   const width = cells[0]?.length ?? 0;
-  if (targetX < 0 || targetY < 0 || targetX >= width || targetY >= height) return null;
-  if (cells[targetY]?.[targetX] !== 1 || wallBlocked?.has(`${targetX},${targetY}`)) return null;
-  if (startX === targetX && startY === targetY) return [];
-
+  const n = Math.max(1, opts.size ?? 1);
   const key = (x: number, y: number) => `${x},${y}`;
-  const startKey = key(startX, startY);
   const targetKey = key(targetX, targetY);
+  // Its whole square: on the map, floor, no wall in it, and nobody else in it (the target cell excepted — the walk stops short).
+  const fits = (x: number, y: number): boolean => {
+    for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) {
+      const cx = x + dx, cy = y + dy, k = key(cx, cy);
+      if (cx < 0 || cy < 0 || cx >= width || cy >= height || cells[cy]?.[cx] !== 1 || wallBlocked?.has(k)) return false;
+      if (occupied?.has(k) && k !== targetKey) return false;
+    }
+    return true;
+  };
+  if (!opts.goal) {
+    if (targetX < 0 || targetY < 0 || targetX >= width || targetY >= height) return null;
+    if (cells[targetY]?.[targetX] !== 1 || wallBlocked?.has(targetKey) || !fits(targetX, targetY)) return null;
+    if (startX === targetX && startY === targetY) return [];
+  } else if (opts.goal(startX, startY)) return [];
+
+  const startKey = key(startX, startY);
   const parent = new Map<string, string>();
   const visited = new Set<string>([startKey]);
   const queue: { x: number; y: number }[] = [{ x: startX, y: startY }];
+  let reached: string | undefined;
   for (let i = 0; i < queue.length; i++) {
     const { x, y } = queue[i]!;
-    if (key(x, y) === targetKey) break;
+    if (opts.goal ? i > 0 && opts.goal(x, y) : key(x, y) === targetKey) { reached = key(x, y); break; }
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
         if (dx === 0 && dy === 0) continue;
         const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || ny >= height || nx >= width) continue;
-        if (cells[ny]?.[nx] !== 1) continue;
         const k = key(nx, ny);
-        if (wallBlocked?.has(k)) continue;
-        if (visited.has(k)) continue;
-        if (occupied?.has(k) && k !== targetKey) continue;
+        if (visited.has(k) || !fits(nx, ny)) continue;
         visited.add(k);
         parent.set(k, key(x, y));
         queue.push({ x: nx, y: ny });
       }
     }
   }
-  if (!visited.has(targetKey)) return null;
+  if (!reached) return null;
 
   const path: { gx: number; gy: number }[] = [];
-  for (let cur = targetKey; cur !== startKey; cur = parent.get(cur)!) {
+  for (let cur = reached; cur !== startKey; cur = parent.get(cur)!) {
     const [x, y] = cur.split(',').map(Number) as [number, number];
     path.push({ gx: x, gy: y });
   }
@@ -742,23 +757,31 @@ export function resolveForcedMovement(
   distanceFeet: number,
   mode: "push" | "pull",
   wallBlocked?: Set<string>,
+  /** Cells a side the moved creature covers (Large 2): its whole square must fit at each step, and it is aimed from its centre. */
+  size = 1,
 ): { gx: number; gy: number } {
   let gx = fromGx,
     gy = fromGy;
   const sign = mode === "push" ? 1 : -1;
   const steps = Math.round(distanceFeet / 5);
+  // Aimed from its centre to the origin's; within its own width on an axis (a shover under either column of a 2x2) that axis holds.
+  const away = (from: number, origin: number) => { const d = from + size / 2 - (origin + 0.5); return Math.abs(d) <= (size - 1) / 2 ? 0 : Math.sign(d); };
+  const fits = (x: number, y: number): boolean => {
+    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) {
+      const cx = x + dx, cy = y + dy, k = `${cx},${cy}`;
+      if (cx < 0 || cy < 0 || (cells && cells[cy]?.[cx] !== 1) || wallBlocked?.has(k) || occupied.has(k)) return false;
+    }
+    return true;
+  };
   for (let i = 0; i < steps; i++) {
     // Re-aimed every step: a pull that closes one axis first must not keep stepping on it and
     // slide past the origin (3 across, 1 down: two diagonal steps, then straight in).
-    const stepX = Math.sign(gx - originGx) * sign;
-    const stepY = Math.sign(gy - originGy) * sign;
+    const stepX = away(gx, originGx) * sign;
+    const stepY = away(gy, originGy) * sign;
     if (stepX === 0 && stepY === 0) break;
     const nx = gx + stepX,
       ny = gy + stepY;
-    if (nx < 0 || ny < 0) break;
-    if (cells && cells[ny]?.[nx] !== 1) break;
-    if (wallBlocked?.has(`${nx},${ny}`)) break;
-    if (occupied.has(`${nx},${ny}`)) break;
+    if (!fits(nx, ny)) break;
     gx = nx;
     gy = ny;
   }

@@ -50,7 +50,7 @@ const BO = character('fixture-bo', 'Bo', 'Fighter', 'bo-pw', {
 
 function goblin(): EnemyStatBlock {
   // Str/Dex 1: always fails a Grapple save. Speed 0, no attacks: it never moves or hurts anyone.
-  return { id: 'goblin', name: 'Goblin', cr: 1, hp: 500, ac: 1, speed: 0, stats: { str: 1, dex: 1, con: 10, int: 10, wis: 10, cha: 10 }, attacks: [] };
+  return { id: 'goblin', name: 'Goblin', cr: 1, hp: 500, ac: 1, speed: 0, stats: { str: 1, dex: 1, con: 10, int: 10, wis: 10, cha: 10 }, attacks: [], size: 'Medium' };
 }
 const dungeon: Dungeon = {
   id: 'auth-dungeon', name: 'Auth Test Hall', width: 30, height: 10,

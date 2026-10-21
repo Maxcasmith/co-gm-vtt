@@ -703,7 +703,7 @@ export function effectApplies(effect: Pick<EffectSpec, "appliesIf">, targetCreat
 
 type FamiliarForm = Omit<EnemyStatBlock, "id">;
 const familiar = (name: string, creatureType: CreatureType, cr: number, hp: number, ac: number, speed: number, [str, dex, con, int, wis, cha]: number[], reactionAttack: FamiliarForm["reactionAttack"] | undefined, extra: Partial<FamiliarForm> = {}): FamiliarForm =>
-  ({ name, creatureType, cr, hp, ac, speed, stats: { str: str!, dex: dex!, con: con!, int: int!, wis: wis!, cha: cha! }, attacks: [], ...(reactionAttack ? { reactionAttack } : {}), ...extra });
+  ({ name, creatureType, cr, hp, ac, speed, stats: { str: str!, dex: dex!, con: con!, int: int!, wis: wis!, cha: cha! }, attacks: [], size: "Tiny", ...(reactionAttack ? { reactionAttack } : {}), ...extra });
 
 /**
  * Find Familiar's named animal shapes (2024 PHB: "Bat, Cat, Frog, Hawk, Lizard, Octopus, Owl, Rat, Raven, Spider, Weasel, or another Beast that has a

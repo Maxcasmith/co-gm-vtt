@@ -1,5 +1,5 @@
 import type { AttackResult, Character, DamageContext, Weapon } from 'shared';
-import { COVER_BONUS, attackDamageType, calcAC, grappleAttackSources, grapplerOf, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
+import { COVER_BONUS, attackDamageType, gapFt, calcAC, grappleAttackSources, grapplerOf, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, listCharacters, getConfig, getHouseRules } from '../../storage.ts';
 import { getFeatureProvider } from '../../providers/index.ts';
 import { generateCombatFlavour } from '../../session-processor/imagePrompts.ts';
@@ -22,7 +22,7 @@ import { walkParticipant } from './movement.ts';
 import { delay, emitResources } from './shared.ts';
 import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { coverFrom } from './cover.ts';
-import { distanceFt, tokenKey } from '../ai/planEvaluator.ts';
+import { sizeOf, tokenKey } from '../ai/planEvaluator.ts';
 import { isLineObscured } from './hazards.ts';
 import { checkSanctuary } from './statusEffects.ts';
 import { postChat } from '../../partyGroups.ts';
@@ -217,7 +217,7 @@ export async function resolveCreatureAttack(
   const from = positions[tokenKey(actor)];
   const obscured = !!(from && targetPos && isLineObscured(cid, tokenKey(actor), from.gx, from.gy, targetPos.gx, targetPos.gy));
   let breakdown = withModifiers(rollD20([
-    ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant, positions[tokenKey(actor)] && targetPos ? distanceFt(positions[tokenKey(actor)]!, targetPos) : undefined),
+    ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant, positions[tokenKey(actor)] && targetPos ? gapFt(positions[tokenKey(actor)]!, sizeOf(actor), targetPos, sizeOf(targetParticipant)) : undefined),
     ...grappleAttackSources({ id: actor.id, conditions: creature.conditions }, { id: targetKeyId, conditions: targetHolder?.conditions }),
     wardedAgainst && dis('Protection from Evil and Good'), protectedAgainst && dis('Protection Fighting Style'),
     luckDisadvantage && dis('Luck Point'), ...hookAttackModeSources(engine, actor.id, targetKeyId, 'weapon'),

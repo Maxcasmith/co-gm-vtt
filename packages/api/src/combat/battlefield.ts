@@ -1,5 +1,5 @@
 import type { BattlefieldAction, Spell, VfxShape } from 'shared';
-import { closedDoorCells, hasLineOfSight, inArea, vfxElementOf } from 'shared';
+import { closedDoorCells, footprint, hasLineOfSight, inArea, vfxElementOf } from 'shared';
 import type { Creature } from '../domain/creature.ts';
 import type { Participant } from '../domain/encounter.ts';
 import type { TacticalContext } from './ai/types.ts';
@@ -11,7 +11,7 @@ import { broadcastDungeon } from '../dungeon/index.ts';
 import { postChat } from '../partyGroups.ts';
 import { rollDice } from './dice.ts';
 import { bestAreaPlacement } from './tactics/areaCast.ts';
-import { posOf, tokenKey } from './ai/planEvaluator.ts';
+import { posOf, sizeOf, tokenKey } from './ai/planEvaluator.ts';
 import { dealDamage } from './ai/executor.ts';
 import { clearHazardsOf } from './runtime/hazards.ts';
 import { rollSavingThrow, emitCombatRoll } from './runtime/rolls.ts';
@@ -217,7 +217,7 @@ export async function startBossTurn(cid: string, actor: Participant, creature: C
   const covered = new Set(pending.cells.map(c => `${c.gx},${c.gy}`));
   const caught = encounter.turnOrder.filter(p => {
     const at = positions[tokenKey(p)];
-    return p.id !== actor.id && !p.isDown() && !!at && covered.has(`${at.gx},${at.gy}`);
+    return p.id !== actor.id && !p.isDown() && !!at && footprint(at, sizeOf(p)).some(c => covered.has(`${c.gx},${c.gy}`));
   });
   console.log(`[battlefield] ${creature.name}'s ${action.name} lands on ${caught.map(p => p.name).join(', ') || 'nobody'}`);
   emitLanding(cid, actor, action, pending.aim, caught);

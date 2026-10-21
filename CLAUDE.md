@@ -16,6 +16,17 @@ Before building or fixing any spell (overrides, hooks, V/S/M components, a new s
 read `packages/api/storage/spells/CLAUDE-README.md` — it maps every system a spell touches and
 which level-1 spells already use each one.
 
+# DON'T OVERTRAIN THE PROMPTS (hard rule)
+
+Every model prompt in this repo must stay general — it runs against every campaign, arena, boss, encounter and hero,
+not the one we happen to be testing. Never put the case in front of you into a prompt: no names, lines, items, props
+or moves from a test run, a probe fixture or Max's own play (the Pale Count, Castle Black, Gia, "the plinth is stone",
+"Light doesn't blind"). Examples in a prompt must be neutral and must not match any probe case. When a model gets one
+case wrong, fix it with a general rule, an engine-side check, or a validator — never by naming that case. Before
+adding a line to any prompt, ask: would this line read the same for a dragon in a swamp? If not, it's overtrained.
+Known past offenders, removed 2026-10-21: the Boss role's example action "Grave Chill" (copied onto every boss), the
+loot example quoting the Count's own blade, judge examples lifted from the probe.
+
 # Research Before Asking
 
 Whenever a question comes up (SCOPING open questions included), research codebase first —

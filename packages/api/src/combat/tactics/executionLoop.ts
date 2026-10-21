@@ -13,7 +13,7 @@ import { resolvePlayerItemUse } from '../../socketHandlers/inventory.ts';
 import { findSpell } from '../../routes/spells.ts';
 import { fightOf, getStateEngine } from '../../state.ts';
 import { getCharacter } from '../../storage.ts';
-import { distanceFt, hpOf, maxHpOf, posOf, tokenKey } from '../ai/planEvaluator.ts';
+import { distanceFt, gapBetween, hpOf, maxHpOf, posOf, tokenKey } from '../ai/planEvaluator.ts';
 
 const SAFETY_MAX_ITERATIONS = 20;
 
@@ -340,7 +340,7 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
       if (reach < 0) return false; // nothing to swing/cast with
       if (reach === Infinity) return true;
       const targetPos = c.target && posOf(ctx, c.target);
-      return !selfPos || !targetPos || distanceFt(selfPos, targetPos) <= reach;
+      return !selfPos || !targetPos || gapBetween(ctx, actor, c.target!) <= reach;
     });
     if (!eligible.length) return;
 

@@ -1,5 +1,5 @@
-import type { Character, ActiveCondition, DamageContext, RollModifier } from 'shared';
-import { COVER_BONUS, attackDamageType, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
+import type { Character, ActiveCondition, CreatureSize, DamageContext, RollModifier } from 'shared';
+import { COVER_BONUS, SIZE_CELLS, attackDamageType, covers, footprint, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
@@ -7,7 +7,7 @@ import { io, campaignRoom, fightOf, toFightOf, positionsOf, dungeonOf, toDungeon
 import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, rollCritDamage, exhaustionLine } from '../dice.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
-import { tokenKey } from '../ai/planEvaluator.ts';
+import { sizeOf, tokenKey } from '../ai/planEvaluator.ts';
 import { offerLuckDisadvantage, runEnemyAI } from './ai.ts';
 import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty } from './damage.ts';
 import { attackRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
@@ -27,8 +27,26 @@ import { offerFallReactions } from './fallReaction.ts';
 
 // Dead tokens stay on the map (faded) but don't hold their cell — anyone can walk through or stop
 // on a corpse, so a body in a doorway can't wall off a corridor.
-function isOccupied(fight: Encounter | undefined, positions: Record<string, { gx: number; gy: number }>, gx: number, gy: number, excludeId: string): boolean {
-  return Object.entries(positions).some(([id, p]) => id !== excludeId && p.gx === gx && p.gy === gy && !fight?.findParticipant(id)?.isDead());
+/** The live participant a token key belongs to (a hero's is their name, everyone else's their id). */
+function byKey(fight: Encounter | undefined, key: string): Participant | undefined {
+  return fight?.turnOrder.find(p => tokenKey(p) === key) ?? fight?.findParticipant(key);
+}
+
+/** Every cell someone else's body fills, whole squares for the big ones — the dead and `excludeKey` left out. */
+export function takenCells(fight: Encounter | undefined, positions: Record<string, { gx: number; gy: number }>, excludeKey: string): Set<string> {
+  const taken = new Set<string>();
+  for (const [k, p] of Object.entries(positions)) {
+    const who = byKey(fight, k);
+    if (k === excludeKey || who?.isDead()) continue;
+    for (const c of footprint(p, who ? sizeOf(who) : 'Medium')) taken.add(`${c.gx},${c.gy}`);
+  }
+  return taken;
+}
+
+/** Whether a body of `size` standing at (gx, gy) would overlap anyone else's. */
+function isOccupied(fight: Encounter | undefined, positions: Record<string, { gx: number; gy: number }>, gx: number, gy: number, excludeKey: string, size: CreatureSize = 'Medium'): boolean {
+  const taken = takenCells(fight, positions, excludeKey);
+  return footprint({ gx, gy }, size).some(c => taken.has(`${c.gx},${c.gy}`));
 }
 
 /**
@@ -65,29 +83,34 @@ export async function walkParticipant(
   const doorBlocked = dungeon ? closedDoorCells({ ...dungeon, entities: dungeon.entities.filter(e => e.doorState !== 'closed') }, { forMovement: true }) : undefined;
   const fight = fightOf(cid, actor.id);
   const startPositions = positionsOf(cid, key);
-  const occupied = new Set(
-    Object.entries(startPositions).filter(([k]) => k !== key && !fight?.findParticipant(k)?.isDead()).map(([, p]) => `${p.gx},${p.gy}`),
-  );
+  const occupied = takenCells(fight, startPositions, key);
+  // A big walker's whole square moves (it can't pass a gap narrower than itself), and an approach ends at the first spot in
+  // range of its quarry's whole body — its square seldom fits onto the quarry's own cell.
+  const size = sizeOf(actor);
+  const quarry = intent === 'approach' ? Object.entries(startPositions).find(([k, p]) => k !== key && covers(p, byKey(fight, k) ? sizeOf(byKey(fight, k)!) : 'Medium', targetPos)) : undefined;
+  const quarrySize: CreatureSize = quarry && byKey(fight, quarry[0]) ? sizeOf(byKey(fight, quarry[0])!) : 'Medium';
+  const quarryAt = quarry?.[1] ?? targetPos;
+  const inRange = (x: number, y: number) => gapFt({ gx: x, gy: y }, size, quarryAt, quarrySize) <= stopAtRangeFt;
+  const route = { size: SIZE_CELLS[size], ...(intent === 'approach' && stopAtRangeFt > 0 ? { goal: inRange } : {}) };
   // If every detour is also blocked by other combatants, fall back to the wall-only route so
   // the actor still makes partial progress and stops at the first occupied cell (below), rather
   // than not moving at all — same graceful degradation as the pre-occupancy-aware behavior. A
   // locked door blocks either route the same as a wall.
   const path = cells
-    ? (findPath(cells, gx, gy, destination.gx, destination.gy, occupied, doorBlocked) ??
-      findPath(cells, gx, gy, destination.gx, destination.gy, undefined, doorBlocked))
+    ? (findPath(cells, gx, gy, destination.gx, destination.gy, occupied, doorBlocked, route) ??
+      findPath(cells, gx, gy, destination.gx, destination.gy, undefined, doorBlocked, route))
     : null;
 
   for (let step = 0; step < maxSteps; step++) {
     if (intent === 'approach') {
-      const distFt = Math.max(Math.abs(targetPos.gx - gx), Math.abs(targetPos.gy - gy)) * 5;
-      if (distFt <= stopAtRangeFt) break;
+      if (inRange(gx, gy)) break;
     }
 
     const pos = positionsOf(cid, key);
     let next: { gx: number; gy: number } | undefined;
     if (cells) {
       next = path?.[step];
-      if (!next || isOccupied(fight, pos, next.gx, next.gy, key)) break;
+      if (!next || isOccupied(fight, pos, next.gx, next.gy, key, size)) break;
       if (!opts.forced && (tetherBlocks(cid, actor.id, next) || fearBlocks(cid, actor.id, next))) break;
       const door = openableDoors.find(d => d.doorState === 'closed' && inDoor(d, next!.gx, next!.gy));
       if (door && dungeon) {
@@ -103,7 +126,7 @@ export async function walkParticipant(
         { gx: gx + dx, gy: gy + dy },
         { gx: gx + dx, gy },
         { gx,          gy: gy + dy },
-      ].filter(c => c.gx >= 0 && c.gy >= 0 && !isOccupied(fight, pos, c.gx, c.gy, key));
+      ].filter(c => c.gx >= 0 && c.gy >= 0 && !isOccupied(fight, pos, c.gx, c.gy, key, size));
       next = candidates[0];
       if (!next) break;
     }
@@ -238,8 +261,9 @@ async function checkOpportunityAttacks(
     if (!reactorPos) continue;
 
     const reach = await reactorReachFt(cid, reactor);
-    const wasInReach = cellDistFt(reactorPos.gx, reactorPos.gy, fromGx, fromGy) <= reach;
-    const stillInReach = cellDistFt(reactorPos.gx, reactorPos.gy, toGx, toGy) <= reach;
+    // Reach runs nearest cell to nearest cell: a Large mover is still in reach while any of its space is.
+    const wasInReach = gapFt(reactorPos, sizeOf(reactor), { gx: fromGx, gy: fromGy }, sizeOf(mover)) <= reach;
+    const stillInReach = gapFt(reactorPos, sizeOf(reactor), { gx: toGx, gy: toGy }, sizeOf(mover)) <= reach;
     if (!wasInReach || stillInReach) continue;
     if (dungeon && !hasLineOfSight(dungeon.cells, reactorPos.gx, reactorPos.gy, fromGx, fromGy, sightBlocked)) continue;
     if (!canSeeSubject(cid, reactor.id, mover.id)) continue; // "a creature that you can see": an Invisible mover, or a Blinded reactor

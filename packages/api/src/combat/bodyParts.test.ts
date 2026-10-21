@@ -60,9 +60,14 @@ describe('Body parts', () => {
     const lost = 100 - f.z.z1!.creature!.currentHp;
     assert.ok(lost > 0, 'a d20 of 13 + bonus hits AC 10');
     assert.strictEqual(arm.maxHp - arm.hp, lost, 'the arm loses exactly what the body lost');
-    // An untargeted swing is the body: no modifier.
+    // An untargeted swing is the body: no modifier. On a hit it lands on a random part all the same, and says which.
+    const hpBefore = f.z.z1!.creature!.currentHp;
     await withDice(0.6, () => swingAt('z1'));
     assert.strictEqual(await lastAc(), 8);
+    const struck = swings[swings.length - 1]!.targetPart;
+    assert.strictEqual(struck, 'left leg', 'Math.random 0.6 over the five biped parts');
+    const leg = part(f, 'z1', 'left leg');
+    assert.strictEqual(leg.maxHp - leg.hp, hpBefore - f.z.z1!.creature!.currentHp, 'the random part loses what the body lost');
     f.teardown();
   });
 

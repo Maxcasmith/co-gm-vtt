@@ -8,7 +8,7 @@ import { consumableHealDice } from '../../socketHandlers/inventory.ts';
 import { getStateEngine } from '../../state.ts';
 import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
-import { averageDamage, distanceFt, hpOf, livingOpposing, maxHpOf, MELEE_REACH_FT, posOf } from '../ai/planEvaluator.ts';
+import { averageDamage, gapBetween, hpOf, livingOpposing, maxHpOf, MELEE_REACH_FT, posOf } from '../ai/planEvaluator.ts';
 import { selfHpPct } from './conditionEvaluator.ts';
 import { bestAreaPlacement, type AreaPlacement } from './areaCast.ts';
 
@@ -68,7 +68,7 @@ function adjacentThreat(character: Character, ctx: TacticalContext): number {
   if (!self) return 0;
   const myAc = calcAC(character);
   return livingOpposing(ctx)
-    .filter(p => { const q = posOf(ctx, p); return !!q && distanceFt(self, q) <= MELEE_REACH_FT; })
+    .filter(p => gapBetween(ctx, ctx.actor, p) <= MELEE_REACH_FT)
     .reduce((sum, p) => sum + threatOf(p, myAc), 0);
 }
 
@@ -81,8 +81,8 @@ function attackMode(character: Character, target: Participant, ctx: TacticalCont
   const engine = getStateEngine(ctx.cid);
   const self = posOf(ctx, ctx.actor);
   const there = posOf(ctx, target);
-  const dist = self && there ? distanceFt(self, there) : 0;
-  const hostileAdjacent = !!self && livingOpposing(ctx).some(p => { const q = posOf(ctx, p); return !!q && distanceFt(self, q) <= MELEE_REACH_FT; });
+  const dist = self && there ? gapBetween(ctx, ctx.actor, target) : 0;
+  const hostileAdjacent = !!self && livingOpposing(ctx).some(p => gapBetween(ctx, ctx.actor, p) <= MELEE_REACH_FT);
   return modeOf([
     ...conditionModeSources(character, 'attack'), ...targetModeSources(target.creature ?? {}, target, self && there ? dist : undefined),
     dist > normalRangeFt && { label: 'Long range', sign: -1 },

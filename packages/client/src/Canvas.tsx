@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Player, EnemyStatBlock, Dungeon, Character, TurnOrderEntry, HouseRules } from 'shared';
 import type { CoverDegree } from 'shared';
-import { COVER_BONUS, coverOnMap, isTargetableObject, spellRangeFeet, spellTargetCount, closedDoorCells, darkestIllumination } from 'shared';
+import { COVER_BONUS, coverOnMap, creatureInArea, isTargetableObject, partSpecsFor, spellRangeFeet, spellTargetCount, closedDoorCells, darkestIllumination } from 'shared';
+import { cellsTo, sizeCells, tokenCentre } from './canvas/tokenSpace.ts';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { CELL, TOKEN_R, DOOR_BUTTON_R } from './canvas/constants.ts';
+import { ContextMenuItem } from './components/ContextMenuItem/ContextMenuItem.tsx';
 import { bfsReachable } from './canvas/geometry.ts';
 import { inArea, resolveAoeOrigin, nearestRingCell } from './canvas/aoe.ts';
 import { attackBonusFor, hitChancePercent } from './canvas/combatMath.ts';
@@ -133,6 +135,9 @@ export default function Canvas({ player, characterId, character, connected, show
   // Screen-space cursor position, tracked only while multi-targeting, so the "Targeting X/Y"
   // label can follow the mouse instead of sitting fixed at the top of the screen.
   const [multiTargetCursor, setMultiTargetCursor] = useState<{ x: number; y: number } | null>(null);
+  // Right-clicking an enemy while aiming an attack opens its body parts (combat/bodyParts.ts) at the cursor; picking one strikes it.
+  const [partMenu, setPartMenu] = useState<{ x: number; y: number; enemy: EnemyStatBlock; parts: string[] } | null>(null);
+  const [partHover, setPartHover] = useState<string | null>(null);
   // Nameplate reveal — set to the hovered token's key ("player name" or enemy id); null = no nameplate shown
   const [hoveredTokenKey, setHoveredTokenKey] = useState<string | null>(null);
 
@@ -215,6 +220,7 @@ export default function Canvas({ player, characterId, character, connected, show
       setTargeting(payload);
     });
     const u2 = on('vtt:targeting:cancel', () => {
+      setPartMenu(null);
       targetingRef.current = null;
       aoeMouseRef.current = null;
       multiTargetsRef.current = [];
@@ -226,12 +232,14 @@ export default function Canvas({ player, characterId, character, connected, show
       if (ref.current) ref.current.style.cursor = 'default';
     });
     const u3 = on('vtt:combat:attack', () => {
+      setPartMenu(null);
       targetingRef.current = null;
       aoeMouseRef.current = null;
       setTargeting(null);
       setHoverHitChance(null);
     });
     const u4 = on('vtt:combat:spell:attack', () => {
+      setPartMenu(null);
       targetingRef.current = null;
       aoeMouseRef.current = null;
       setTargeting(null);
@@ -275,11 +283,19 @@ export default function Canvas({ player, characterId, character, connected, show
     return () => clearInterval(id);
   }, [lightSources, illumination]);
 
+  // A left click anywhere off the part menu closes it (on the canvas, handleMouseDown swallows that click too).
+  useEffect(() => {
+    if (!partMenu) return;
+    const close = (e: MouseEvent) => { if (e.button === 0 && !(e.target as Element).closest('.part-menu')) setPartMenu(null); };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [partMenu]);
+
   // Esc cancels active targeting (registered once) — the only window-level listener that isn't a
   // camera/drag concern, so it stays here rather than in useCanvasPointerControls.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') movingIllusionRef.current = null;
+      if (e.key === 'Escape') { movingIllusionRef.current = null; setPartMenu(null); }
       if (e.key === 'Escape' && targetingRef.current) {
         targetingRef.current = null;
         setTargeting(null);
@@ -342,8 +358,64 @@ export default function Canvas({ player, characterId, character, connected, show
     });
   }
 
+  /** Cells this targeting reaches — a weapon's long range, an ability's 60 ft, else the spell's range. */
+  function reachCells(t: TargetingStartPayload): number {
+    const range = t.kind === 'weapon' ? t.weapon.range : t.kind === 'ability' ? 60 : spellRangeFeet(t.spell, t.casterLevel);
+    const extendedRange = t.kind === 'weapon' ? t.weapon.extendedRange : undefined;
+    return Math.floor((extendedRange || range) / 5);
+  }
+
+  /** The living, visible enemy token under board point (mx, my) within `maxRangeCells` of the player. */
+  function enemyAt(mx: number, my: number, maxRangeCells: number): EnemyStatBlock | undefined {
+    const playerPos = tokenPositions?.[player];
+    const cellSz = CELL * dungeonZoomRef.current;
+    if (!playerPos) return undefined;
+    return encounter?.find(enemy => {
+      const epos = tokenPositions?.[enemy.id];
+      if (deadCreatureIds?.has(enemy.id) || invisible[enemy.id] || !epos) return false;
+      if (cellsTo(playerPos, epos, enemy.size) > maxRangeCells) return false;
+      const c = tokenCentre(epos, enemy.size, cellSz);
+      return Math.hypot(mx - c.x, my - c.y) <= TOKEN_R * sizeCells(enemy.size);
+    });
+  }
+
+  /** A weapon attack, or a single-target attack-roll spell — the targetings that can aim at a part. */
+  function aimsAtParts(t: TargetingStartPayload | null): t is Extract<TargetingStartPayload, { kind: 'weapon' | 'spell' }> {
+    if (t?.kind === 'weapon') return !t.viaFamiliar && (!t.unarmedMode || t.unarmedMode === 'damage');
+    return t?.kind === 'spell' && t.spell.combat?.resolution === 'attack' && !t.spell.combat.area
+      && spellTargetCount(t.spell, t.slotLevel ?? t.spell.level, t.casterLevel).max === 1;
+  }
+
+  /** Attack `enemy` with the aimed weapon or spell — at `targetPart`, or the body (the server then picks a part on a hit). */
+  function attackEnemy(t: Extract<TargetingStartPayload, { kind: 'weapon' | 'spell' }>, enemy: EnemyStatBlock, targetPart?: string) {
+    const part = targetPart ? { targetPart } : {};
+    if (t.kind === 'spell') {
+      dispatch('vtt:combat:spell:attack', { casterName: player, casterId: t.casterId, targetIds: [enemy.id], spell: t.spell, slotLevel: t.slotLevel ?? t.spell.level, chosenDamageType: t.chosenDamageType, ...part });
+      return;
+    }
+    dispatch('vtt:combat:attack', { attackerName: player, attackerId: characterId, targetId: enemy.id, targetName: enemy.name, weapon: t.weapon, actionType: t.actionType === 'bonusAction' ? 'bonusAction' : 'action', ...(t.bonusSpell ? { bonusSpell: t.bonusSpell } : {}), ...(t.bonusSpellDamageType ? { bonusSpellDamageType: t.bonusSpellDamageType } : {}), ...(t.bonusSpellSlotLevel ? { bonusSpellSlotLevel: t.bonusSpellSlotLevel } : {}), ...(t.isOffhand ? { isOffhand: true } : {}), ...(t.useInspiration ? { useInspiration: true } : {}), ...(t.unarmedMode ? { unarmedMode: t.unarmedMode } : {}), ...part });
+  }
+
   function handleMouseDown(e: React.MouseEvent<HTMLCanvasElement>) {
     if (!showBattleMap) return;
+
+    // The part menu is open: a left click on the board only closes it (the window listener does that).
+    if (partMenu && e.button === 0) { e.preventDefault(); return; }
+
+    // Right-click an enemy in reach while aiming an attack: pick a part from a menu instead of panning.
+    const aimed = targetingRef.current;
+    if (e.button === 2 && sessionActive && encounter && isMyTurnRef.current && aimsAtParts(aimed)) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const enemy = enemyAt(e.clientX - rect.left - dungeonPanRef.current.x, e.clientY - rect.top - dungeonPanRef.current.y, reachCells(aimed));
+      // The body heads the list: a plain attack, as a left click (a random part on a hit). A creature with no parts gets no menu.
+      const parts = enemy ? ['body', ...partSpecsFor(enemy).map(p => p.name)] : [];
+      if (enemy && parts.length > 1) {
+        setPartMenu({ x: e.clientX, y: e.clientY, enemy, parts });
+        setPartHover(null);
+        e.preventDefault();
+        return;
+      }
+    }
 
     // Right-mouse: start pan
     if (e.button === 2) {
@@ -473,7 +545,7 @@ export default function Canvas({ player, characterId, character, connected, show
           if (!targetingNow.spell.combat.placesTrap) {
             for (const enemy of encounter!) {
               const epos = tokenPositions[enemy.id];
-              if (epos && inArea(area, origin.originGx, origin.originGy, origin.dirGx, origin.dirGy, epos.gx + 0.5, epos.gy + 0.5, origin.isSelf)) targetIds.push(enemy.id);
+              if (epos && creatureInArea(area, origin.originGx, origin.originGy, origin.dirGx, origin.dirGy, epos, enemy.size, origin.isSelf)) targetIds.push(enemy.id);
             }
             for (const name of connected) {
               const ppos = tokenPositions[name];
@@ -541,32 +613,21 @@ export default function Canvas({ player, characterId, character, connected, show
 
         if (playerPos) {
           // Bardic Inspiration is currently the only ability targeting, at 60ft per the 2024 PHB —
-          // hardcoded rather than a lookup table until a second ranged ability shows up.
-          const range = targetingNow.kind === 'weapon' ? targetingNow.weapon.range
-            : targetingNow.kind === 'ability' ? 60
-            : spellRangeFeet(targetingNow.spell, targetingNow.casterLevel);
-          const extendedRange = targetingNow.kind === 'weapon' ? targetingNow.weapon.extendedRange : undefined;
-          const maxRangeCells = extendedRange ? Math.floor(extendedRange / 5) : Math.floor(range / 5);
-          // Abilities (Bardic Inspiration) target allies only — skip the enemy loop entirely.
+          // hardcoded rather than a lookup table until a second ranged ability shows up (reachCells).
+          const maxRangeCells = reachCells(targetingNow);
+          // Abilities (Bardic Inspiration) target allies only — skip the enemy lookup entirely.
           // An invisible creature isn't drawn, so it can't be clicked as a single target (an area spell still catches it, see the area branch).
-          if (targetingNow.kind !== 'ability') for (const enemy of encounter!) {
-            if (deadCreatureIds?.has(enemy.id) || invisible[enemy.id]) continue;
-            const epos = tokenPositions[enemy.id];
-            if (!epos) continue;
-            if (Math.max(Math.abs(epos.gx - playerPos.gx), Math.abs(epos.gy - playerPos.gy)) > maxRangeCells) continue;
-            const ex = epos.gx * hdCellSz + hdCellSz / 2;
-            const ey = epos.gy * hdCellSz + hdCellSz / 2;
-            if (Math.hypot(mx - ex, my - ey) <= TOKEN_R) {
-              if (targetingNow.kind === 'weapon' && targetingNow.viaFamiliar) {
-                dispatch('vtt:combat:familiar:attack', { attackerId: characterId, targetId: enemy.id });
-              } else if (targetingNow.kind === 'weapon') {
-                dispatch('vtt:combat:attack', { attackerName: player, attackerId: characterId, targetId: enemy.id, targetName: enemy.name, weapon: targetingNow.weapon, actionType: targetingNow.actionType === 'bonusAction' ? 'bonusAction' : 'action', ...(targetingNow.bonusSpell ? { bonusSpell: targetingNow.bonusSpell } : {}), ...(targetingNow.bonusSpellDamageType ? { bonusSpellDamageType: targetingNow.bonusSpellDamageType } : {}), ...(targetingNow.bonusSpellSlotLevel ? { bonusSpellSlotLevel: targetingNow.bonusSpellSlotLevel } : {}), ...(targetingNow.isOffhand ? { isOffhand: true } : {}), ...(targetingNow.useInspiration ? { useInspiration: true } : {}), ...(targetingNow.unarmedMode ? { unarmedMode: targetingNow.unarmedMode } : {}) });
-              } else {
-                tryCastOnTarget(enemy.id);
-              }
-              e.preventDefault();
-              return;
+          const enemy = targetingNow.kind !== 'ability' ? enemyAt(mx, my, maxRangeCells) : undefined;
+          if (enemy && targetingNow.kind !== 'ability') {
+            if (targetingNow.kind === 'weapon' && targetingNow.viaFamiliar) {
+              dispatch('vtt:combat:familiar:attack', { attackerId: characterId, targetId: enemy.id });
+            } else if (targetingNow.kind === 'weapon') {
+              attackEnemy(targetingNow, enemy);
+            } else {
+              tryCastOnTarget(enemy.id);
             }
+            e.preventDefault();
+            return;
           }
 
           // "A creature or an object" (Fire Bolt, Eldritch Blast, ...): a prop is a legal attack-roll
@@ -741,10 +802,9 @@ export default function Canvas({ player, characterId, character, connected, show
         for (const enemy of encounter ?? []) {
           if (deadCreatureIds?.has(enemy.id) || invisible[enemy.id]) continue;
           const epos = tokenPositions[enemy.id];
-          if (!epos || Math.max(Math.abs(epos.gx - playerPos.gx), Math.abs(epos.gy - playerPos.gy)) > maxRangeCells) continue;
-          const ex = epos.gx * mmCellSz + mmCellSz / 2;
-          const ey = epos.gy * mmCellSz + mmCellSz / 2;
-          if (Math.hypot(mx - ex, my - ey) <= TOKEN_R) {
+          if (!epos || cellsTo(playerPos, epos, enemy.size) > maxRangeCells) continue;
+          const { x: ex, y: ey } = tokenCentre(epos, enemy.size, mmCellSz);
+          if (Math.hypot(mx - ex, my - ey) <= TOKEN_R * sizeCells(enemy.size)) {
             e.currentTarget.style.cursor = 'crosshair';
             if (character) {
               const attackBonus = attackBonusFor(character, targetingNow);
@@ -801,9 +861,8 @@ export default function Canvas({ player, characterId, character, connected, show
       for (const enemy of liveFirst) {
         const p = tokenPositions[enemy.id];
         if (!p || !isCellVisible(p.gx, p.gy) || invisible[enemy.id]) continue;
-        const tx = p.gx * grabCellSz + grabCellSz / 2;
-        const ty = p.gy * grabCellSz + grabCellSz / 2;
-        if (Math.hypot(mx - tx, my - ty) <= TOKEN_R) { hovered = enemy.id; break; }
+        const { x: tx, y: ty } = tokenCentre(p, enemy.size, grabCellSz);
+        if (Math.hypot(mx - tx, my - ty) <= TOKEN_R * sizeCells(enemy.size)) { hovered = enemy.id; break; }
       }
     }
     if (!hovered) {
@@ -865,6 +924,17 @@ export default function Canvas({ player, characterId, character, connected, show
       onContextMenu={e => { if (showBattleMap) e.preventDefault(); }}
     />
     <canvas ref={floatRef} className="float-overlay" />
+    {partMenu && (
+      // Positioned through the DOM, not a style prop: it sits at the cursor that opened it.
+      <div className="part-menu" role="menu" aria-label={`${partMenu.enemy.name}'s body parts`}
+        ref={el => el?.style.setProperty('translate', `${partMenu.x}px ${partMenu.y}px`)}>
+        <div className="part-menu-title">{partMenu.enemy.name}</div>
+        {partMenu.parts.map(name => (
+          <ContextMenuItem key={name} label={name} active={partHover === name} onHover={() => setPartHover(name)}
+            onSelect={() => { const t = targetingRef.current; setPartMenu(null); if (aimsAtParts(t)) attackEnemy(t, partMenu.enemy, name === 'body' ? undefined : name); }} />
+        ))}
+      </div>
+    )}
     </>
   );
 }
