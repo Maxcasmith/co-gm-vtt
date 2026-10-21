@@ -14,9 +14,9 @@ function defaultAttack(stats: CharacterStats): { name: string; bonus: number; da
   return { name: 'Strike', bonus: m + 2, damage: `1d6${m >= 0 ? '+' : ''}${m}` };
 }
 
-/** A role's manoeuvres with every move and dash taken out — what a second role adds to a blend (Creature.switchMoveset). */
+/** A role's manoeuvres with every move, dash and disengage taken out — what a phase's roles add to a boss (Creature.switchMoveset). */
 function withoutMoves(tactics: Manoeuvre[]): Manoeuvre[] {
-  const strip = (g: Group): Group => ({ ...g, children: g.children.flatMap((c): Group['children'] => c.type === 'group' ? [strip(c)] : c.kind === 'move' || c.kind === 'dash' ? [] : [c]) });
+  const strip = (g: Group): Group => ({ ...g, children: g.children.flatMap((c): Group['children'] => c.type === 'group' ? [strip(c)] : c.kind === 'move' || c.kind === 'dash' || c.kind === 'disengage' ? [] : [c]) });
   return tactics.map(m => ({ ...m, root: strip(m.root) }));
 }
 
@@ -187,14 +187,15 @@ export class Creature {
   }
 
   /**
-   * Into its next phase: the moveset's roles' tactics blended — the first role decides how it moves, the others add only
-   * what it does (a Brute's swing, never its charge: an Artillery that backs off then charges straight back in ends the
-   * turn where it began) — its actions fresh, and every swing harder: +1 to hit and +2 damage a phase. Combat-scoped.
+   * Into its next phase: everything it had stays, and the phase adds to it — its roles' manoeuvres after its own, with
+   * every move taken out so its base role still decides where it stands (an Artillery phase that disengaged from a hero
+   * in its face spent every turn running), its new actions beside the old, and every swing harder: +1 to hit and +2
+   * damage a phase. Combat-scoped.
    */
   switchMoveset(set: { roles: EnemyRole[]; actions: EnemyAction[] }, phase: number): void {
-    this.tactics = set.roles.flatMap((r, i) => i === 0 ? tacticsForRole(r) : withoutMoves(tacticsForRole(r)));
-    this.actions = set.actions;
-    this.spentActions.clear();
+    const known = new Set(this.tactics.map(m => m.id));
+    this.tactics = [...this.tactics, ...set.roles.flatMap(r => withoutMoves(tacticsForRole(r))).filter(m => !known.has(m.id))];
+    this.actions = [...this.actions, ...set.actions];
     this.attacks = this.attacks.map(a => ({ ...a, bonus: a.bonus + 1, damage: plusFlat(a.damage, 2) }));
     this.phase = phase;
   }

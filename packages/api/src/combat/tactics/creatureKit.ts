@@ -14,11 +14,11 @@ import { fightOf } from '../../state.ts';
 import { normalizeManoeuvres, type ActorKit, type Resource } from './executionLoop.ts';
 
 /**
- * Hostile adjacent to an actor about to move away takes an Opportunity Attack unless it Disengaged
- * first — these three scores make Disengage (above any action's 1–20 score: a trapped caster should
- * run, not cast point-blank) fire before the retreat, and the retreat before a wasted bare walk.
+ * Hostile adjacent to an actor about to move away takes an Opportunity Attack unless it Disengaged first. Disengage
+ * spends the action, so it is the last resort: under any real action (1–20 — its save spells take no disadvantage
+ * point-blank, so a caster in melee casts), above a bare walk. Once it has acted it backs off and takes the OA.
  */
-const DISENGAGE_SCORE = 25;
+const DISENGAGE_SCORE = 0.9;
 const RETREAT_SCORE = 5;
 const RETREAT_PROVOKING_SCORE = -1;
 /** Nothing at its throat: act first, then back off — a retreat first walked the Count out of his own spells' range. */
@@ -150,5 +150,6 @@ export function creatureKit(cid: string, actor: Participant, creature: Creature,
     },
     approachStopFt: () => creature.actions.reduce((m, a) => a.kind === 'aoe' || a.kind === 'debuff' ? Math.max(m, a.range) : m, maxAttackRangeFt()),
     conditions: () => creature.conditions,
+    wits: () => creature.stats.int,
   };
 }

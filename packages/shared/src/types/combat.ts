@@ -268,9 +268,9 @@ export type BossWeakness = { lore: string } & (
 );
 
 /**
- * How a boss fights in one phase of the fight (api/combat/setback.ts): one or two roles whose tactics it blends — Artillery
- * + Brute keeps its distance and casts, and hits hard when cornered — and the actions it fights with now. Each setback
- * moves it to the next; how much harder it hits each phase is the engine's.
+ * What a boss adds in one phase of the fight (api/combat/setback.ts): one or two roles whose tactics join its own — never
+ * their moves, its base role still decides where it stands — and new actions beside its old ones. Each setback adds the
+ * next; how much harder it hits each phase is the engine's.
  */
 export interface Moveset {
   roles: EnemyRole[];

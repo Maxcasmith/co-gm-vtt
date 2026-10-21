@@ -498,11 +498,18 @@ Boss plan phase 3 (`combat/setback.ts`). Intentional, don't re-flag:
   (`SetbackHazardHook`, owned by the boss, so it goes when the boss does). `reinforcements`: Infantry summoned beside it.
   `enrage`: +1 Multiattack and its next set piece readied at once. `harden`: AC +2. Max wants the framework first and
   more depth later.
-- **Every setback also switches its moveset** (`movesets`, one per setback, written by the boss kit call): one or two
-  roles blended, where the first role decides how it moves and the second adds only what it does (Artillery + Brute
-  backs off and casts, and strikes hard if cornered). It gets that phase's own actions, and +1 to hit and +2 damage per
-  phase. Creatures with nothing in melee now act before they back off (`STEP_BACK_SCORE`): backing off first used to
+- **Every setback also adds a moveset** (`movesets`, one per setback, written by the boss kit call; appended, not
+  swapped — Max, 2026-10-21): it keeps its own tactics and actions, gains the phase's new actions, and its one or two
+  roles add their manoeuvres with every move/dash/disengage stripped, so its base role still decides where it stands.
+  Swapping used to hand the Count to Artillery, which disengaged from Gia (a melee hero) every turn and never cast. +1
+  to hit and +2 damage per phase. Creatures with nothing in melee now act before they back off (`STEP_BACK_SCORE`): backing off first used to
   walk Artillery out of its own spells' range.
+- **Disengage is a creature's last resort** (`DISENGAGE_SCORE` 0.9, Max 2026-10-21): it spends the action, so it ranks
+  under every real action and only wins when there is nothing else worth doing (a Civilian). A caster in melee casts
+  its save spell point-blank (no disadvantage) and backs off after, taking the OA. It used to be 25, above everything.
+- **Intelligence sets how surely a creature picks the best option** (`pickByWits`, executionLoop.ts): real options
+  (score 1+) within INT/18 of the best form a pool, one drawn at random. INT 18+ always the best, the Count's 13 ~72%,
+  a zombie's 3 nearly anything. Party allies play their player's tactics exactly.
 - **The line is the boss's own, voiced** (posted as the Virtual DM). The rules text after it is the engine's
   (`explain`), so it always matches what actually runs.
 

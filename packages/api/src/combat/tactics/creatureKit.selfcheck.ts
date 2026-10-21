@@ -10,6 +10,7 @@ import { Encounter, Participant, PLAYERS_TEAM_ID } from '../../domain/encounter.
 import { Creature } from '../../domain/creature.ts';
 import { distanceFt } from '../ai/planEvaluator.ts';
 import { runEnemyAI } from '../runtime/ai.ts';
+import { pickByWits } from './executionLoop.ts';
 
 const SLUG = '__selfcheck-creature-kit__';
 const stats: CharacterStats = { str: 16, dex: 14, con: 14, int: 13, wis: 12, cha: 16 };
@@ -133,23 +134,46 @@ async function main(): Promise<void> {
     s.restore(); teardown();
   }
 
-  // Phase 2 as Artillery + Brute: in melee it disengages and backs off; from range it casts first, then steps back.
+  // Phase 2 adds Artillery + Brute: it keeps its own way of moving and its old actions, gains the new one, and in melee
+  // it fights — no disengaging away from a hero in its face.
   {
     const bolt = { id: 'bolt', kind: 'aoe' as const, name: 'Blood Bolt', range: 60, radius: 5, damage: '3d8', damageType: 'Necrotic', saveAbility: 'dex' as const, saveDC: 30 };
-    const { count, creature, dungeon, teardown } = setup({ role: 'Boss', multiattack: 2 }, { gx: 3, gy: 2 });
+    const { count, creature, dungeon, teardown } = setup({ role: 'Boss', multiattack: 2, actions: [GRAVE_CHILL] }, { gx: 3, gy: 2 });
+    const before = creature.tactics.length;
     creature.switchMoveset({ roles: ['Artillery', 'Brute'], actions: [bolt] }, 1);
+    assert.deepStrictEqual(creature.actions.map(a => a.name), [GRAVE_CHILL.name, 'Blood Bolt'], 'old actions stay, new ones join');
+    assert.ok(creature.tactics.length > before, 'its own tactics stay, the roles add theirs');
+    const s = spy();
     count.refillResources();
     await runEnemyAI(SLUG, count);
-    assert.ok(count.disengaging, 'in melee it disengages');
-    const away = distanceFt(dungeon.positions!.count!, dungeon.positions!.Hero!);
-    assert.ok(away >= 30, `and backs off, ended ${away} ft away`);
-    const s = spy();
-    dungeon.positions!.count = { gx: 9, gy: 2 };
-    count.refillResources(); count.disengaging = false;
-    await runEnemyAI(SLUG, count);
-    assert.ok(s.damage.some(d => d.type === 'Necrotic'), `from 35 ft it casts: ${JSON.stringify(s.damage)}`);
-    assert.ok(distanceFt(dungeon.positions!.count!, dungeon.positions!.Hero!) >= 35, 'and stays off');
+    assert.ok(!count.disengaging, 'in melee it does not disengage');
+    assert.ok(distanceFt(dungeon.positions!.count!, dungeon.positions!.Hero!) <= 5, 'it stays in the hero\'s face');
+    assert.ok(s.damage.length || s.rolls.length, `it does something with its turn: ${JSON.stringify(s)}`);
     s.restore(); teardown();
+  }
+
+  // A plain Artillery caster with a hero in its face casts its save spell point-blank — Disengage is the last resort.
+  {
+    const bolt = { id: 'bolt', kind: 'aoe' as const, name: 'Blood Bolt', range: 60, radius: 5, damage: '3d8', damageType: 'Necrotic', saveAbility: 'dex' as const, saveDC: 30 };
+    const { count, teardown } = setup({ role: 'Artillery', actions: [bolt] }, { gx: 3, gy: 2 });
+    const s = spy();
+    count.refillResources();
+    await runEnemyAI(SLUG, count);
+    assert.ok(s.damage.some(d => d.type === 'Necrotic'), `in melee it casts: ${JSON.stringify(s.damage)}`);
+    assert.ok(!count.disengaging, 'and does not spend its action disengaging');
+    s.restore(); teardown();
+  }
+
+  // Intelligence narrows the pool: 18+ only the best, lower takes anything within INT/18 of it; under the baseline the best stands.
+  {
+    const scored = [{ score: 10 }, { score: 8 }, { score: 5 }, { score: 0.5 }];
+    const random = Math.random;
+    Math.random = () => 0.999;
+    assert.strictEqual(pickByWits(scored, 18).score, 10, 'INT 18 takes the best');
+    assert.strictEqual(pickByWits(scored, 13).score, 8, 'INT 13 may take one within ~72%');
+    assert.strictEqual(pickByWits(scored, 3).score, 5, 'INT 3 may take any real option');
+    assert.strictEqual(pickByWits([{ score: 0.75 }, { score: 0.5 }], 3).score, 0.75, 'no real option: the best stands');
+    Math.random = random;
   }
 }
 

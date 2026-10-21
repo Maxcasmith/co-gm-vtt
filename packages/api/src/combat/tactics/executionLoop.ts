@@ -43,6 +43,8 @@ export interface ActorKit {
   /** An approach move stops once within this many feet of its target. */
   approachStopFt(): number;
   conditions(): ActiveCondition[] | undefined;
+  /** Its Intelligence score — how surely it picks the best option (pickByWits). */
+  wits(): number;
 }
 
 interface Candidate {
@@ -254,6 +256,7 @@ function characterKit(cid: string, actor: Participant, initial: Character): Acto
     execute: (d, target, ctx) => executeDirective(cid, actor, character, d, target, ctx),
     approachStopFt: () => weaponFor(character).range,
     conditions: () => character.conditions,
+    wits: () => SHARP_WITS, // an ally plays its player's tactics exactly
   };
 }
 
@@ -276,6 +279,21 @@ function approachStopFt(kit: ActorKit, candidates: Candidate[], move: Candidate)
     .map(c => kit.reach(c.directive, c.target))
     .filter(r => r >= 0 && r !== Infinity);
   return reaches.length ? Math.max(...reaches) : kit.approachStopFt();
+}
+
+/** At this Intelligence or above it always takes the best option. */
+const SHARP_WITS = 18;
+
+/**
+ * Intelligence picks the move: real options (score 1+, the baseline) that score at least INT/18 of the best go in a pool
+ * and one is drawn at random — INT 18+ only the best, the Count's 13 anything within ~72% of it, a zombie's 3 nearly
+ * anything that does something. Below the baseline (moves, a retreat) there is nothing to weigh and the best stands.
+ * `scored` is best first.
+ */
+export function pickByWits<T extends { score: number }>(scored: T[], wits: number): T {
+  const floor = Math.max(1, scored[0]!.score * Math.min(1, wits / SHARP_WITS));
+  const pool = scored.filter(c => c.score >= floor);
+  return pool[Math.floor(Math.random() * pool.length)] ?? scored[0]!;
 }
 
 /** Plays out an aiControlled party member's turn — see runTurn. */
@@ -328,7 +346,7 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
 
     const scored = eligible.map(c => ({ ...c, score: kit.score(c.directive, c.target, ctx) }));
     scored.sort((a, b) => b.score - a.score);
-    const chosen = scored[0]!;
+    const chosen = pickByWits(scored, kit.wits());
 
     if (chosen.directive.kind === 'move') {
       const moveTarget = (chosen.targetRef ? resolveTarget(chosen.targetRef, ctx) : undefined) ?? chosen.target;
