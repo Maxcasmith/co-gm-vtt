@@ -1,14 +1,10 @@
-// PROBE — a whole Finish Him on the local model: the judge scores each scripted reply, the meter moves, and every beat
-// kind is narrated (open, success, answer, fail, deflect, finale, kill). Read the prose; the meter must follow the
-// replies.   npx tsx experiments/boss-finale/finale.ts   (from packages/api)
+// PROBE — Finish Him's prose on the local model: Max's own replies from a real run, played through every beat kind (open,
+// success, answer, cost, finale, kill) in the test arena's scene. No judge — the beat kinds are fixed, so only the
+// writing varies. Read it: can you follow where everyone is, does it stay inside the scene, is the answer plain?
+//   npx tsx experiments/boss-finale/finale.ts   REPS=5 (from packages/api)
 process.env.LLM_STUB = '1';
-import { readFileSync } from 'fs';
-// Gia as she is in her campaign: the spells and gear the judge's "grounded" is measured against.
-const sheet = JSON.parse(readFileSync('storage/campaigns/castle-black-19-10-26-14-45/party/4c3a3b05-0b2f-4e5d-9871-4247d3e0c839/character.json', 'utf-8'));
-const held = new Set(Object.values(sheet.equipment ?? {}));
-const hero = { name: 'Gia', spells: sheet.spells ?? [], gear: (sheet.inventory ?? []).map((i: { id: string; name: string }) => `${i.name}${held.has(i.id) ? ' (equipped)' : ''}`) };
 import type { Participant } from '@/domain/encounter.ts';
-const { promptFor, withQuestion, beatOrder, takeDanger, judgeReply, stepFor, STEP } = await import('@/combat/finishHim.ts');
+const { promptFor, withQuestion, beatOrder, takeDanger } = await import('@/combat/finishHim.ts');
 type Cin = Parameters<typeof promptFor>[1];
 type Beat = Parameters<typeof promptFor>[2];
 
@@ -19,35 +15,27 @@ const post = async (content: string) => {
   return ((await r.json()) as { choices: { message?: { content?: string } }[] }).choices[0]?.message?.content ?? '';
 };
 const gia = { id: 'Gia', name: 'Gia' } as unknown as Participant;
-const c: Cin = { bossId: 'm', bossName: 'The Pale Count', appearance: 'a tall, imperious vampire lord, bone-white skin, black velvet, nails like polished horn', order: beatOrder(['Gia'], 'Gia'), attempts: 0, cap: 12, meter: 0, speaks: true, stage: 'beats', lastHitterId: 'Gia', history: [], dangers: [], advancePending: false, busy: false };
-const lastMoment = () => c.history.filter(h => h.startsWith('DM: ')).at(-1)?.slice(4) ?? '';
-const run = async (beat: Beat) => { const t = withQuestion(takeDanger((await post(await promptFor('-', c, beat))).trim(), c), c, beat); c.history.push(`DM: ${t}`); console.log(`\n[${beat.kind}] ${t}`); };
-const replies = [
-  'How far away is the nearest wall?',
-  'I jerk my head back, grab his wrist and wrench his thumb until it snaps',
-  'I roll around on the floor crying',
-  'I kill him',
-  'I hook my boot behind his knee and drive him down into the flagstones, my shield edge on his throat',
-  'I tear the iron candelabrum from the wall and ram its spikes into his chest',
-  'I rip the curtain from the window and let the grey dawn spill over him',
-  'I wrench my sword from his ribs and take his arm off at the elbow',
-  'I pin him under my boot',
+// The test arena around the Count, as sceneOf reads it.
+const SCENE = 'a stone floor; around them: brick pier, wooden crate, sandbag line, wooden bench, stone plinth';
+const SCRIPT: Beat[] = [
+  { kind: 'open', to: gia },
+  { kind: 'success', from: gia, said: 'I parry his hand with my shield and cut down his chest with my sword', to: gia },
+  { kind: 'success', from: gia, said: 'I sidestep the lunge swiping his gut with my sword in the process', to: gia },
+  { kind: 'answer', from: gia, said: "What's around me right now?" },
+  { kind: 'cost', from: gia, said: 'I drop my sword and force him to let go as a hot combustion of burning hands explodes from my palm', to: gia, why: 'Force him to let go is vague.' },
+  { kind: 'finale', from: gia, said: 'I follow his momentum, I run into him with my shield raised bashing him to the ground', to: gia },
+  { kind: 'kill', from: gia, said: '"When you meet your maker tell him he\'s next" I stomp on his throat', fightGoesOn: false },
 ];
-await run({ kind: 'open', to: gia });
-for (const said of replies) {
-  if (c.stage === 'kill') break;
-  const j = await judgeReply({ complete: post }, c, hero, said, lastMoment(), c.history.filter(h => !h.startsWith('DM: ')));
-  c.history.push(`Gia: ${said}`);
-  console.log(`  > Gia: ${said}\n    judge ${JSON.stringify(j)}`);
-  if (j.question) { await run({ kind: 'answer', from: gia, said }); continue; }
-  const step = stepFor(j);
-  c.meter = Math.max(-1, Math.min(1, Math.round((c.meter + step) * 10) / 10));
-  c.attempts++;
-  console.log(`    meter ${c.meter} (${c.attempts}/${c.cap})`);
-  if (c.meter >= 1 || (c.attempts >= c.cap && c.meter > 0)) { c.stage = 'kill'; await run({ kind: 'finale', from: gia, said, to: gia }); }
-  else if (c.meter <= -1 || c.attempts >= c.cap) { console.log('    → comeback'); break; }
-  else await run({ kind: j.overreach ? 'deflect' : step < 0 ? 'fail' : 'success', from: gia, said, to: gia, hurt: step < 0 ? 5 : 0 });
+
+for (let rep = 1; rep <= Number(process.env.REPS ?? 5); rep++) {
+  console.log(`\n===== RUN ${rep} =====`);
+  const c: Cin = { bossId: 'm', bossName: 'The Pale Count', appearance: 'a tall, imperious vampire lord, bone-white skin, black velvet, nails like polished horn', order: beatOrder(['Gia'], 'Gia'), attempts: 0, cap: 12, meter: 0, speaks: true, stage: 'beats', lastHitterId: 'Gia', scene: SCENE, history: [], dangers: [], advancePending: false, busy: false };
+  for (const beat of SCRIPT) {
+    if ('said' in beat) { c.history.push(`Gia: ${beat.said}`); console.log(`  > Gia: ${beat.said}`); }
+    if (beat.kind !== 'answer' && beat.kind !== 'open' && beat.kind !== 'kill') c.attempts++;
+    const t = withQuestion(takeDanger((await post(await promptFor('-', c, beat))).trim(), c), c, beat);
+    c.history.push(`DM: ${t}`);
+    console.log(`[${beat.kind}] ${t}`);
+  }
 }
-if (c.stage === 'kill') { c.history.push('Gia: I take his head with one clean stroke'); await run({ kind: 'kill', from: gia, said: 'I take his head with one clean stroke', fightGoesOn: false }); }
-console.log('\nDANGERS', JSON.stringify(c.dangers), 'STEP', STEP);
 process.exit(0);

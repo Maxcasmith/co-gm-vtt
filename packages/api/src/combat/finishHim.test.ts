@@ -10,7 +10,7 @@ import { Creature } from '@/domain/creature.ts';
 import { applyDamageToCreature } from '@/combat/runtime/damage.ts';
 import { advanceTurn } from '@/combat/runtime/lifecycle.ts';
 import { resolvePlayerAttack, trySpendAction } from '@/socketHandlers/combat.ts';
-import { MIN_CAP, STEP, answerFinishHim, asks, canSpeak, heroKit, judgePrompt, markLost, overreaches, promptFor, whatsMissing, asYou, beatOrder, lootBonus, lootWeapon, promptedId, tierFor, withQuestion, yeses, type Cinematic } from '@/combat/finishHim.ts';
+import { MIN_CAP, STEP, answerFinishHim, asks, canSpeak, heroKit, judgePrompt, markLost, overreaches, promptFor, whatsMissing, asYou, beatOrder, lootBonus, lootWeapon, promptedId, tierFor, withQuestion, dropRepeats, yeses, type Cinematic } from '@/combat/finishHim.ts';
 import { getCharacter } from '@/storage.ts';
 import { SLUG, aria, bootFixture, check, fight, idOf, shutdownFixture, sleep, withDice } from '@/spells/fixture.ts';
 
@@ -53,11 +53,15 @@ describe('Finish Him', () => {
     assert.deepStrictEqual(['His actual shadow or is that just a metaphor?', 'Is he holding my arm?"', 'I strike — does it land?', 'I kick him!'].map(asks), [true, true, true, false]);
     for (const maim of ['I cut off his hand', 'I take his arm off at the elbow', 'I stab him in the gut', 'I deadlift the brazier onto him']) assert.ok(!overreaches(maim), maim);
     assert.strictEqual(asYou('I put both hands on my sword and say "I will end you!" I\'m done.'), 'you put both hands on your sword and say "I will end you!" you\'re done.');
-    const c = { bossName: 'X' } as Cinematic;
+    const c = { bossName: 'X', history: [] } as unknown as Cinematic;
     const to = { name: 'Bram' } as never;
     assert.strictEqual(withQuestion('DM: It howls. What will you do?', c, { kind: 'success', from: to, said: '', to }), 'It howls. Bram, what do you do?');
     assert.strictEqual(withQuestion('It falls. "Is this the end?"', c, { kind: 'finale', from: to, said: '', to }), 'It falls. Bram, how would you like to do this?');
     assert.strictEqual(withQuestion('', c, { kind: 'kill', from: to, said: '', fightGoesOn: false }), 'X is no more.');
+    assert.strictEqual(withQuestion('"You stagger back, bleeding."', c, { kind: 'success', from: to, said: '', to }), 'You stagger back, bleeding. Bram, what do you do?');
+    // A copied sentence goes; a new one that only shares a name stays.
+    const last = '"You will never see the dawn again," it hisses, voice like a funeral march. A bench splinters toward you.';
+    assert.strictEqual(dropRepeats('"You will never see the dawn again," it hisses, voice like a funeral march. Your blade opens his chest and the Count staggers into the crate.', last), 'Your blade opens his chest and the Count staggers into the crate.');
   });
 
   check('what the judge sees: the hero\'s spells and gear, earlier replies that change what is in hand, and the fail beat carries its reason', async () => {

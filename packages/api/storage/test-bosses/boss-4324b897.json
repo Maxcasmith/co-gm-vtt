@@ -1,0 +1,162 @@
+{
+  "cr": 2,
+  "hp": 50,
+  "ac": 14,
+  "speed": 30,
+  "stats": {
+    "str": 18,
+    "dex": 10,
+    "con": 16,
+    "int": 12,
+    "wis": 11,
+    "cha": 15
+  },
+  "attacks": [
+    {
+      "name": "Bone Claw",
+      "bonus": 5,
+      "damage": "2d6+4",
+      "damageType": "Slashing"
+    },
+    {
+      "name": "Bone Lance",
+      "bonus": 3,
+      "damage": "1d8+3",
+      "damageType": "Piercing"
+    }
+  ],
+  "actions": [
+    {
+      "id": "boss-aoe",
+      "kind": "aoe",
+      "name": "Bone Shatter",
+      "range": 60,
+      "radius": 10,
+      "damage": "4d6",
+      "damageType": "Necrotic",
+      "saveAbility": "con",
+      "saveDC": 13,
+      "recharge": 5
+    }
+  ],
+  "multiattack": 2,
+  "bodyPlan": "biped",
+  "damageResistances": [],
+  "damageVulnerabilities": [],
+  "damageImmunities": [],
+  "id": "boss-4324b897",
+  "name": "Ghor'Zar the Bone-Hearted",
+  "appearance": "A towering skeletal figure draped in tattered black robes, its eyes glowing crimson, a jagged bone crown perched upon its skull.",
+  "creatureType": "Undead",
+  "size": "Large",
+  "role": "Boss",
+  "isBoss": true,
+  "templateKey": "Undead/Large/skeleton-boss",
+  "portraitSrc": "/api/creatures/fantasy/standard/undead/large/skeleton-boss/portrait_01.jpg",
+  "parts": [
+    {
+      "name": "Head",
+      "kind": "head",
+      "holds": [
+        "Bone Shatter",
+        "Rending Rattle"
+      ]
+    },
+    {
+      "name": "Right Arm",
+      "kind": "arm",
+      "holds": [
+        "Bone Claw"
+      ]
+    },
+    {
+      "name": "Left Leg",
+      "kind": "leg",
+      "holds": [
+        "Bone Lance"
+      ]
+    }
+  ],
+  "battlefieldActions": [
+    {
+      "name": "Rending Rattle",
+      "telegraph": "The skeletal head shudders, and a low, bone-chilling groan reverberates through the chamber.",
+      "shape": "cone",
+      "sizeFt": 30,
+      "damage": "2d6",
+      "damageType": "bludgeoning",
+      "save": "dex",
+      "dc": 12,
+      "halfOnSave": true,
+      "condition": "Prone"
+    },
+    {
+      "name": "Bone Storm",
+      "telegraph": "A swirl of bone fragments spirals from the altar, coalescing into a roaring vortex.",
+      "shape": "sphere",
+      "sizeFt": 20,
+      "damage": "3d6",
+      "damageType": "piercing",
+      "save": "con",
+      "dc": 13,
+      "halfOnSave": true
+    },
+    {
+      "name": "Skeletal Sweep",
+      "telegraph": "The creature's left leg lifts, its foot slamming into the ground and sending a shockwave forward.",
+      "shape": "line",
+      "sizeFt": 40,
+      "damage": "2d8",
+      "damageType": "bludgeoning",
+      "save": "str",
+      "dc": 12,
+      "halfOnSave": true
+    }
+  ],
+  "setbacks": [
+    {
+      "line": "\"Enough! Your bones will feed the altar,\" Ghor'Zar hisses, a tremor of fury cracking through his frame.",
+      "effect": {
+        "kind": "enrage"
+      }
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Brute"
+      ],
+      "actions": [
+        {
+          "id": "phase1-0",
+          "kind": "aoe",
+          "name": "Bone Barrage",
+          "range": 30,
+          "radius": 10,
+          "damage": "2d8",
+          "damageType": "piercing",
+          "saveAbility": "dex",
+          "saveDC": 13
+        }
+      ]
+    }
+  ],
+  "loot": {
+    "name": "Ghor'Zar's Bone Lance",
+    "base": "Spear",
+    "damage": "1d6",
+    "damageType": "piercing",
+    "range": 10,
+    "properties": [
+      "reach"
+    ],
+    "description": "A long, jagged spear forged from the creature's own ribs, its tip humming with a faint crimson glow.",
+    "extras": [],
+    "found": "\"The spear feels lighter than its size would suggest, yet it carries an unsettling weight of cold bones.\""
+  },
+  "weakness": {
+    "kind": "part",
+    "part": "Head",
+    "lore": "The creature's crown cracks with a high‑pitched groan when struck, and the head seems to crumble under repeated blows."
+  }
+}

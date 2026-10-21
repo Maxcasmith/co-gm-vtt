@@ -7,6 +7,7 @@ import { ENEMY_ROLES } from 'shared';
 import { STORAGE_DIR } from '../storage.ts';
 import { buildTeams } from './enemies.ts';
 import { readTestArena } from './arena.ts';
+import { COUNT_ID, listBosses, readBoss } from './bosses.ts';
 
 const built = buildTeams([{ id: 't1', counts: { Infantry: 2, Ranged: 1 } }, { id: 't2', counts: { Healer: 1, Brute: 0 } }]);
 assert.strictEqual(built.length, 4);
@@ -29,5 +30,9 @@ void (async () => {
     assert.ok(e.x >= room.x && e.x < room.x + room.width && e.y >= room.y && e.y < room.y + room.height, `${e.name} inside the room`);
     assert.ok(existsSync(path.join(STORAGE_DIR, e.spriteSrc!.replace('/api/', ''))), `${e.name} sprite exists on disk`);
   }
+  // The Count is always on the boss list and comes out as a boss ready to fight (no parley fields).
+  assert.ok((await listBosses()).some(b => b.id === COUNT_ID && !b.generated), 'the Count is listed');
+  const count = await readBoss(COUNT_ID);
+  assert.ok(count.isBoss && !('meets' in count), 'the Count fights, not talks');
   console.log('testBattle selfcheck ok');
 })();

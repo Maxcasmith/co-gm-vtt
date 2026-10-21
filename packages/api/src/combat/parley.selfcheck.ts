@@ -89,6 +89,9 @@ assert.deepStrictEqual(moraleTriggers(scared, { ...calm, sideLost: 0.5 }), ['blo
 scared.moraleTested.push('bloodied');
 assert.deepStrictEqual(moraleTriggers(scared, calm), [], 'bloodied is tested once');
 assert.deepStrictEqual(moraleTriggers(ghoul, { ...calm, sideLost: 1 }), [], 'a thrall never breaks');
+const boss = new Participant({ id: 'b', name: 'B', initiative: 1, isPlayer: false, teamId: 'x', creature: Creature.from({ ...guard, id: 'b', hp: 10, isBoss: true }) });
+boss.creature!.takeDamage(9);
+assert.deepStrictEqual(moraleTriggers(boss, { ...calm, sideLost: 1, leaderDown: true }), [], 'a boss never breaks — only its finale can see it flee');
 assert(moraleDc(temperamentOf(guard), { ...calm, sideLost: 0.5, leaderDown: true }, 0.2) > moraleDc(temperamentOf(guard), calm, 1), 'worse odds, harder to hold');
 assert(moraleDc(temperamentOf(guard), { ...calm, leaderDown: true, bossDown: true }, 1) >= moraleDc(temperamentOf(guard), { ...calm, leaderDown: true }, 1) + 5, 'a fallen boss shakes them far more than a fallen captain');
 

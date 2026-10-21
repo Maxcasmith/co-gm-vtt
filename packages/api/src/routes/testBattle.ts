@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
-import { listCharacters } from '../storage.ts';
+import { getConfig, listCharacters } from '../storage.ts';
+import { getFeatureProvider } from '../providers/index.ts';
 import { publicCharacter } from '../characterAuth.ts';
 import { logError } from '../logger.ts';
-import { ROSTER_ID, createBossSession, createSession, deleteSession, ensureRoster, isTestBattle, removeFromRoster } from '../testBattle/session.ts';
+import { PREMADE_HEROES, ROSTER_ID, addPremade, createSession, deleteSession, ensureRoster, isTestBattle, removeFromRoster } from '../testBattle/session.ts';
+import { deleteBoss, generateBoss, listBosses } from '../testBattle/bosses.ts';
 import { QUICK_PARTY, addQuickCharacters } from '../testBattle/quickParty.ts';
 import { startTestFight } from '../testBattle/fight.ts';
 import type { TestBattleTeam } from 'shared';
@@ -47,9 +49,33 @@ testBattleRouter.post('/session', async (_req, res) => {
   try { res.json(await createSession()); } catch (err) { fail(res, 'session', err); }
 });
 
-// The boss test: Gia, very hard to kill, against Castle Black's Count (testBattle/session.ts createBossSession).
-testBattleRouter.post('/boss-session', async (_req, res) => {
-  try { res.json(await createBossSession()); } catch (err) { fail(res, 'boss-session', err); }
+// What can be picked ready-made: heroes for the party, bosses for the enemy side.
+testBattleRouter.get('/premades', async (_req, res) => {
+  try { res.json({ heroes: PREMADE_HEROES, bosses: await listBosses() }); } catch (err) { fail(res, 'premades', err); }
+});
+
+testBattleRouter.post('/roster/premade', async (req, res) => {
+  const { name } = req.body as { name?: unknown };
+  try { await addPremade(typeof name === 'string' ? name : ''); res.json({ ok: true }); } catch (err) { fail(res, 'premade', err); }
+});
+
+// Generates a boss the way a dungeon does, streamed as NDJSON: {"stage"} lines, then {"boss"} or {"error"}.
+testBattleRouter.post('/bosses', async (req, res) => {
+  const { idea, partySize, partyLevel } = req.body as { idea?: unknown; partySize?: unknown; partyLevel?: unknown };
+  const n = (v: unknown, d: number) => typeof v === 'number' && v >= 1 ? Math.min(20, Math.floor(v)) : d;
+  res.setHeader('Content-Type', 'application/x-ndjson');
+  const line = (o: object) => res.write(`${JSON.stringify(o)}\n`);
+  try {
+    line({ boss: await generateBoss(typeof idea === 'string' ? idea : '', n(partySize, 4), n(partyLevel, 1), stage => line({ stage }), () => {}, getFeatureProvider(await getConfig(), 'dungeonGeneration')) });
+  } catch (err) {
+    logError('routes/testBattle:bosses', err);
+    line({ error: err instanceof Error ? err.message : String(err) });
+  }
+  res.end();
+});
+
+testBattleRouter.delete('/bosses/:id', async (req, res) => {
+  try { await deleteBoss(req.params.id ?? ''); res.json({ ok: true }); } catch (err) { fail(res, 'delete-boss', err); }
 });
 
 testBattleRouter.delete('/session/:id', async (req, res) => {
@@ -58,7 +84,7 @@ testBattleRouter.delete('/session/:id', async (req, res) => {
 
 testBattleRouter.post('/session/:id/fight', async (req, res) => {
   const cid = req.params.id ?? '';
-  const { teams } = req.body as { teams?: TestBattleTeam[] };
+  const { teams, bossId } = req.body as { teams?: TestBattleTeam[]; bossId?: unknown };
   if (!(await isTestBattle(cid)) || !Array.isArray(teams)) { res.status(400).json({ error: 'Not a test battle' }); return; }
-  try { await startTestFight(cid, teams); res.json({ ok: true }); } catch (err) { fail(res, 'fight', err); }
+  try { await startTestFight(cid, teams, typeof bossId === 'string' && bossId ? bossId : undefined); res.json({ ok: true }); } catch (err) { fail(res, 'fight', err); }
 });

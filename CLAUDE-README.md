@@ -296,7 +296,8 @@ Decided with Max; don't re-flag these as bugs:
   the fight goes on — a truce with no other side is a surrender). **Morale** is the same system
   unprompted: after a hit, creatures on the struck side facing a new trigger (bloodied, half the
   side down, leader down — each once) make a WIS save vs their morale DC or flee; bravery or
-  faith 0.9+ never test. **Victory** = every enemy dead, surrendered or fled (`allEnemiesOut`,
+  faith 0.9+ never test, and a boss never does (Max, 2026-10-21 — a generated boss with default bravery broke at
+  half HP and skipped its finale; only Finish Him can see a boss flee). **Victory** = every enemy dead, surrendered or fled (`allEnemiesOut`,
   `claimVictory`), full XP for all. The DM's `[COMBAT END]` only closes a fight with no enemy
   standing; it never decides a surrender itself.
 - **XP splits among the fight's own player characters**, not the whole campaign.
@@ -594,6 +595,20 @@ Boss plan phases 2-5 share one generation step (`dungeon/bossKit.ts`).
   a day, +1d4 necrotic) are narrative, written into the description until a loot builder runs them — Max's call.
 - **A magic weapon's +N now adds to damage too** (2024 PHB), in `resolvePlayerAttack` and in opportunity attacks. It
   used to add to the attack roll only. It shows in the log's flat damage bonus.
+
+### Test Battle page — party, bosses and generated bosses (Max, 2026-10-21)
+
+- **Two columns** (`AdminTestBattlePage.tsx`): the party on the left (quick party / one class, a premade, or the
+  journey), enemies on the right (teams counted by role, Boss never counted, and one picked boss).
+- **Premade heroes** (`testBattle/session.ts` `PREMADE_HEROES`, Gia only) are copied from their real campaign into the
+  roster, and every session makes them hard to kill: 500 HP, 50 supreme potions, fresh as after a Long Rest. They keep
+  their own XP. This replaced the old one-button "Boss test" (and the `bossTest` world flag).
+- **Bosses** (`testBattle/bosses.ts`): the Count from Castle Black, plus every generated boss, kept in
+  `test-bosses/<id>.json` until deleted. A boss fights with Team 1, or alone.
+- **A generated boss is made the dungeon's way**: conceived in the manifest's own words (`CREATURE_FIELDS`, `BOSS_RULE`,
+  exported from `manifest.ts` — the dungeon prompt is byte-identical), then `toConcept`, `resolveCreatures` and
+  `writeBossKit` unchanged, on the `dungeonGeneration` provider. No portrait and no clues (no rooms). Streamed to the page
+  as NDJSON stages.
 
 ### A boss's weakness and the clues to it — confirmed design, 2026-10-20
 

@@ -1,40 +1,26 @@
 import type { TestBattleTeam } from 'shared';
 import { Encounter, Participant } from '../domain/encounter.ts';
 import { Creature } from '../domain/creature.ts';
-import { readFileSync } from 'fs';
-import type { Dungeon, EnemyStatBlock } from 'shared';
-import { getWorldMeta, listCharacters, saveDungeon, saveEncounter } from '../storage.ts';
+import { listCharacters, saveDungeon, saveEncounter } from '../storage.ts';
 import { campaignPlayers, connected, fightOf, registerFight, toDungeonOf } from '../state.ts';
 import { rollPlayerInitiatives, rollEnemyInitiatives, syncFight } from '../combat/runtime/lifecycle.ts';
 import { openArena } from '../dungeon/runtime.ts';
 import { placeArenaEnemies, broadcastDungeon } from '../dungeon/index.ts';
 import { readTestArena } from './arena.ts';
 import { buildTeams } from './enemies.ts';
-
-// The boss test's opponent: Castle Black's Count exactly as the saved adventure holds him — the boss plan's full fixture.
-const CASTLE_BLACK = new URL('../../storage/saved-adventures/castle-black/dungeons/3afd2268-6fc7-46c1-bd9d-776b04bcd6d6.json', import.meta.url);
-
-async function readTheCount(): Promise<EnemyStatBlock> {
-  const d = JSON.parse(readFileSync(CASTLE_BLACK, 'utf-8')) as Dungeon;
-  const count = d.pendingSpawns?.find(p => p.statBlock.isBoss)?.statBlock;
-  if (!count) throw new Error('Castle Black has no boss held back');
-  // He talks first in his hall; here he comes to fight.
-  const { meets: _meets, regard: _regard, ...fighting } = count;
-  return fighting;
-}
+import { readBoss } from './bosses.ts';
 
 /**
  * Starts the fight in the saved test arena — generateAndBroadcastEnemies' shape (runtime.ts) minus
  * every model call: enemies come from buildTeams, sides are the teams themselves, and the arena is
  * the saved one (props already placed). Whoever is connected fights; the rest of the party joins as
- * AI-controlled members (rollPlayerInitiatives).
+ * AI-controlled members (rollPlayerInitiatives). A chosen boss (bosses.ts) fights with Team 1, or on its own side.
  */
-export async function startTestFight(cid: string, teams: TestBattleTeam[]): Promise<void> {
+export async function startTestFight(cid: string, teams: TestBattleTeam[], bossId?: string): Promise<void> {
   const fighters = (campaignPlayers.get(cid) ?? []).filter(name => connected.has(name) && !fightOf(cid, name));
   if (!fighters.length) throw new Error('Nobody is connected');
-  const bossTest = (await getWorldMeta(cid))?.bossTest === true;
-  if (bossTest) teams = [{ id: 'boss', counts: {} }];
-  const built = bossTest ? [{ teamId: 'boss', statBlock: await readTheCount() }] : buildTeams(teams);
+  if (bossId && !teams.length) teams = [{ id: 'boss', counts: {} }];
+  const built = [...(bossId ? [{ teamId: teams[0]!.id, statBlock: await readBoss(bossId) }] : []), ...buildTeams(teams)];
   if (!built.length) throw new Error('Add at least one enemy');
 
   const fight = Encounter.empty(cid);

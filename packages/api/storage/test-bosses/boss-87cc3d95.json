@@ -1,0 +1,171 @@
+{
+  "cr": 2.5,
+  "hp": 60,
+  "ac": 13,
+  "speed": 30,
+  "stats": {
+    "str": 18,
+    "dex": 10,
+    "con": 16,
+    "int": 6,
+    "wis": 12,
+    "cha": 14
+  },
+  "attacks": [
+    {
+      "name": "Dreadful Touch",
+      "bonus": 5,
+      "damage": "2d8+4",
+      "damageType": "Necrotic"
+    }
+  ],
+  "actions": [
+    {
+      "id": "boss-aoe",
+      "kind": "aoe",
+      "name": "Grave Chill",
+      "range": 60,
+      "radius": 10,
+      "damage": "4d6",
+      "damageType": "Necrotic",
+      "saveAbility": "con",
+      "saveDC": 14,
+      "recharge": 5
+    }
+  ],
+  "multiattack": 2,
+  "bodyPlan": "biped",
+  "damageResistances": [
+    "necrotic"
+  ],
+  "damageImmunities": [
+    "poison",
+    "blight"
+  ],
+  "id": "boss-87cc3d95",
+  "name": "Lord Corvinus Blackthorn",
+  "appearance": "A tall, gaunt figure draped in tattered black velvet, pale skin veined with crimson, eyes glowing amber, a silver crucifix broken at the base of his neck.",
+  "creatureType": "Undead",
+  "size": "Medium",
+  "role": "Boss",
+  "isBoss": true,
+  "templateKey": "Undead/Medium/zombie",
+  "portraitSrc": "/api/creatures/fantasy/standard/undead/medium/zombie/portrait_01.jpg",
+  "parts": [
+    {
+      "name": "head",
+      "kind": "head",
+      "holds": [
+        "Grave Chill"
+      ]
+    },
+    {
+      "name": "right arm",
+      "kind": "arm",
+      "holds": [
+        "Dreadful Touch"
+      ]
+    },
+    {
+      "name": "left leg",
+      "kind": "leg"
+    }
+  ],
+  "battlefieldActions": [
+    {
+      "name": "Blood Surge",
+      "telegraph": "A crimson mist curls from Lord Corvinus’s throat, coalescing into a widening cone of roiling blood.",
+      "shape": "cone",
+      "sizeFt": 30,
+      "damage": "3d10",
+      "damageType": "necrotic",
+      "save": "con",
+      "dc": 13,
+      "halfOnSave": true
+    },
+    {
+      "name": "Shadow Maw",
+      "telegraph": "His eyes flare amber as a shadowy spear of darkness shoots forward in a straight line.",
+      "shape": "line",
+      "sizeFt": 20,
+      "damage": "3d10",
+      "damageType": "cold",
+      "save": "dex",
+      "dc": 13,
+      "halfOnSave": true
+    },
+    {
+      "name": "Necrotic Grasp",
+      "telegraph": "The ground beneath him ripples, forming a sphere of swirling necrotic energy that lingers for a heartbeat.",
+      "shape": "sphere",
+      "sizeFt": 10,
+      "damage": "3d10",
+      "damageType": "necrotic",
+      "save": "wis",
+      "dc": 13,
+      "halfOnSave": true
+    }
+  ],
+  "setbacks": [
+    {
+      "line": "\"You dare disturb my dominion?\" he hisses, and the stone floor cracks open to reveal a pit of living blood that sears the flesh of anyone who steps inside.",
+      "effect": {
+        "kind": "hazard",
+        "save": "dex",
+        "dc": 12,
+        "damage": "2d4",
+        "damageType": "necrotic"
+      }
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Brute",
+        "Conjurer"
+      ],
+      "actions": [
+        {
+          "id": "phase1-0",
+          "kind": "debuff",
+          "name": "Blood Drain",
+          "range": 5,
+          "durationRounds": 2,
+          "saveAbility": "con",
+          "saveDC": 13
+        },
+        {
+          "id": "phase1-1",
+          "kind": "buff",
+          "name": "Ethereal Veil",
+          "range": 5,
+          "durationRounds": 2
+        }
+      ]
+    }
+  ],
+  "loot": {
+    "name": "Blackthorn's Sanguine Rapier",
+    "base": "Rapier",
+    "damage": "1d8",
+    "damageType": "piercing",
+    "range": 5,
+    "properties": [
+      "finesse"
+    ],
+    "description": "A slender blade of obsidian‑black steel, its hilt wrapped in faded crimson velvet. When held, a faint chill tingles along the wielder’s forearm.",
+    "extras": [
+      "On a hit, deals an extra 1d6 necrotic damage",
+      "Once per day, can cast *Hold Person* as a 2nd‑level spell"
+    ],
+    "found": "\"The blade sings with a sorrowful wail when drawn. It seems to crave the blood of its owner.\""
+  },
+  "weakness": {
+    "kind": "vulnerability",
+    "damageType": "Radiant",
+    "lore": "The undead shudder and falter when bathed in holy light."
+  },
+  "damageVulnerabilities": [
+    "Radiant"
+  ]
+}

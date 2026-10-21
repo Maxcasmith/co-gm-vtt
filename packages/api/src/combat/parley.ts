@@ -149,8 +149,9 @@ export function situationOf(fight: Encounter, sideId: string, attempts: number):
  */
 export function moraleTriggers(p: Participant, situation: Situation): string[] {
   const t = p.creature ? temperamentOf(p.creature.toStatBlock()) : undefined;
-  // The fearless never test; the devoted don't either — until the boss they were devoted to falls.
-  if (!t || t.bravery >= 0.9 || (t.faith >= 0.9 && !situation.bossDown)) return [];
+  // The fearless never test; the devoted don't either — until the boss they were devoted to falls. A boss never does:
+  // it holds to the end, and only its finale (combat/finishHim.ts) can see it flee.
+  if (!t || p.creature?.isBoss || t.bravery >= 0.9 || (t.faith >= 0.9 && !situation.bossDown)) return [];
   const share = p.creature ? p.creature.currentHp / Math.max(1, p.creature.hp) : 1;
   const now = [share < 0.5 && 'bloodied', situation.sideLost >= 0.5 && 'half side down', situation.leaderDown && 'leader down'].filter((x): x is string => !!x);
   return now.filter(x => !p.moraleTested.includes(x));

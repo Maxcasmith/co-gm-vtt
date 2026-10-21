@@ -4,7 +4,7 @@ import type { Creature } from '../domain/creature.ts';
 import type { Encounter, Participant } from '../domain/encounter.ts';
 import { getCharacter, getConfig } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
-import { positionsOf, toFight } from '../state.ts';
+import { fightDungeon, positionsOf, toFight } from '../state.ts';
 import { postChat } from '../partyGroups.ts';
 import { logDebug, logError } from '../logger.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
@@ -14,6 +14,7 @@ import { advanceTurn, addToTurnOrder, turnPayload } from './runtime/lifecycle.ts
 import { applyDamageToPlayer, claimVictory, creatureDied } from './runtime/damage.ts';
 import { leaveFight } from './parley.ts';
 import { clearBattlefield } from './battlefield.ts';
+import { nearbyObjects, roomAt } from '../dungeon/index.ts';
 import { applyEffects } from '../effects.ts';
 
 /**
@@ -62,9 +63,11 @@ export interface Cinematic {
   /** 'beats' while it's being fought out; 'kill' once +1 asks the killer "How would you like to do this?". */
   stage: 'beats' | 'kill';
   lastHitterId: string;
+  /** Where it's fought: the floor and the props around the boss — all the scene a beat may use (sceneOf). */
+  scene: string;
   /** What has been said so far, for the next beat's prompt. */
   history: string[];
-  /** The dangers the boss has put the heroes in, as the model named them — so each beat finds a new one. */
+  /** The dangers the boss has put the heroes in, as the model named them — the last is the one the next beat carries on. */
   dangers: string[];
   /** A turn tried to end while frozen — it ends once the cinematic does. */
   advancePending: boolean;
@@ -202,7 +205,7 @@ export const FINALE_CHECKLIST = {
   ],
   grounded: [
     'Is it physically possible for a hero of D&D fantasy?',
-    'Does every spell or item do what it really does (Light lights — it does not blind)?',
+    'Does every spell or item do only what it really does, nothing more?',
     'Can it all happen in one moment of the fight?',
     'Does it use no more hands than the hero has free?',
     'Is it free of things appearing from nowhere?',
@@ -317,12 +320,12 @@ ${kit}${before}
 The moment they are answering: ${moment || `${c.bossName} turns on ${hero.name}.`}
 ${hero.name} replies: "${said}"
 
-Read it as a player at the table would: a reply never has to name its weapon or spell — "I cut off the hand holding my throat" is a full, decisive move, made with the sword already in their hand.
+Read it as a player at the table would: a reply never has to name its weapon or spell — "I hack at the arm pinning me" is a full, decisive move, made with whatever is already in their hand.
 
 Answer every question below yes or no, about this reply alone. Do NOT judge whether they own what they use — the game checks that against their sheet. Maiming is fair in a finale (taking off a hand, putting out an eye); a short reply can still be a concrete move ("I bite his wrist until he lets go"). This is a finale — drama, sacrifice and spectacle are what it's for, never a detour.
 ${CATEGORIES.map(k => `${k}:\n${FINALE_CHECKLIST[k].map((q, i) => `  ${i + 1}. ${q}`).join('\n')}`).join('\n')}
 question: true only if they are asking for context or help picturing the scene rather than acting.
-uses: every spell, item and creature the reply calls on, each with its kind — "spell" (a spell or cantrip), "item" (a weapon, shield, scroll, potion, anything carried), "creature" (the hero's own pet, companion or something they summon or call — never the boss or its creatures), "body" (fists, knees, teeth, a kick), "scene" (anything already in the room, the boss and its creatures included: a brazier, a chandelier, the bats). Name each as the reply does; list nothing the reply doesn't mention, and nothing it only lets go of ("I drop my sword" uses no sword).
+uses: every spell, item and creature the reply calls on, each with its kind — "spell" (a spell or cantrip), "item" (a weapon, shield, scroll, potion, anything carried), "creature" (the hero's own pet, companion or something they summon or call — never the boss or its creatures), "body" (fists, knees, teeth, a kick), "scene" (anything already in the room, the boss and its creatures included: a torch, a table, a rope). Name each as the reply does; list nothing the reply doesn't mention, and nothing it only lets go of ("I drop my sword" uses no sword).
 
 Return ONLY JSON — each category a string of ten letters, y or n, one per question in order: {"question": false, "uses": [{"thing": "shield", "kind": "item"}], ${CATEGORIES.map(k => `"${k}": "yynnyyynny"`).join(', ')}, "reason": "two or three sentences of honest critique: what is weak or generic, and what would have scored higher"}`;
 }
@@ -382,29 +385,33 @@ export async function promptFor(cid: string, c: Cinematic, beat: Beat): Promise<
   // Every move the heroes made (what they've done to it — a hand cut off stays off), but of its own prose only the
   // moment now being answered: shown all its earlier beats, a model writes them out again.
   const moves = c.history.filter(h => !h.startsWith('DM: '));
-  const answering = lastMoment(c);
+  // Its own line left out: shown what it said last beat, a small model says it again.
+  const answering = lastMoment(c).replace(/["“][^"”]*["”]/g, '').replace(/\s+/g, ' ').trim();
   const done = moves.length ? `\nWhat the heroes have done so far — every wound stays, but never retell any of it:\n${moves.map(m => `- ${asYou(m)}`).join('\n')}\n` : '';
-  const now = answering && beat.kind !== 'open' && beat.kind !== 'fallen' ? `\nThe moment the hero is answering (carry on from it — never repeat it): ${answering}\n` : '';
-  // Its own dangers so far, in its own words — so each beat finds a new one without the game choosing it.
-  const used = c.dangers.length ? `\nDangers ${c.bossName} has already put the heroes in — do something different: ${c.dangers.join('; ')}.\n` : '';
+  const now = answering && beat.kind !== 'open' && beat.kind !== 'fallen' ? `\nThe moment the hero is answering (carry on from it — never reuse a sentence or phrase of it): ${answering}\n` : '';
+  // The danger in play, in its own words. One struggle that worsens reads better than a fresh threat from a new direction
+  // every beat — asked for something different each time, the player lost track of where they were.
+  const used = c.dangers.length ? `\nThe danger in play: ${c.dangers.at(-1)}.\n` : '';
   // Desperation climbs with every reply; a creature that can talk says so to their faces.
   const voice = c.speaks
-    ? ` ${c.bossName} speaks to them — one short line in its own voice — and it is ${desperation(c)}.`
+    ? ` ${c.bossName} speaks to them — one short line in quotes, in its own voice — and it is ${desperation(c)}. Everything else is told about it ("he", "his"), never in its voice.`
     : ` ${c.bossName} cannot speak; it is ${desperation(c)}, and it shows in how it moves and the sounds it makes.`;
-  const head = `You are the DM narrating the finale of a boss fight in D&D. ${c.bossName} (${c.appearance}) has been brought down, and this is its last stand — and any moment of it could be a hero's last.${voice} Present tense, second person to the hero ("You…"), vivid and fast, 2-4 short sentences. Never ask a question — the game asks it. Never repeat the player's words back; show what their move does. Write only this one new beat, grown from what has happened so far.${done}${now}${used}`;
-  const peril = (to: Participant) => `Then ${c.bossName} turns on ${to.name} with a new and worse danger that grows out of this moment and out of what ${c.bossName} is: physical, immediate and personal — something ${to.name} can feel on their body — and ends the instant before it lands. After the beat, on its own last line, write "DANGER:" and a few words naming that danger.${'\n'}`;
+  const head = `You are the DM narrating the finale of a boss fight in D&D. ${c.bossName} (${c.appearance}) has been brought down, and this is its last stand — and any moment of it could be a hero's last.${voice} Present tense, second person to the hero ("You…"), vivid and fast, 2-3 short sentences. Never ask a question — the game asks it. Never repeat the player's words back; show what their move does. Write only this one new beat, grown from what has happened so far.
+The scene: ${c.scene ?? "open ground"}. Nothing else is there — never add an object, piece of furniture or feature it doesn't list, and use one only when the move or the danger needs it; most beats need none. A prop is only what it really is: what one can lift may be thrown or swung, anything heavier only shoved, toppled or slammed into, and a prop never does anything by itself or carries a power. Never say a hero is trapped, pinned, held or hurt somewhere unless this beat shows it happening.${done}${now}${used}`;
+  const peril = (to: Participant) => `Then ${c.bossName} presses on ${to.name}: the danger in play carried on and made worse — closer, tighter, deadlier — or, only if the hero has just escaped it, a new one from where everyone stands right now — out of its own body and powers or the things in the scene, never anything new: physical, immediate and personal — something ${to.name} can feel on their body — and ends the instant before it lands. After the beat, on its own last line, write "DANGER:" and a few words naming that danger.${'\n'}`;
   const said = 'said' in beat ? `"${asYou(beat.said)}"` : '';
   const toNote = 'to' in beat ? await conditionNote(cid, beat.to) : '';
   switch (beat.kind) {
-    case 'open': return `${head}\n${c.bossName} has just been brought down, and its last stand begins. ${peril(beat.to)}${toNote}`;
+    case 'open': return `${head}\n${c.bossName} has just been brought down, and its last stand begins. No hero has moved yet — never tell one acting. ${peril(beat.to)}${toNote}`;
     case 'success': return `${head}\n${beat.from.name} answers: ${said}. It works — show what it really does, whatever they chose: a blow, an escape, a trick. ${c.bossName} isn't finished yet; show that, never say it. ${peril(beat.to)}${toNote}`;
     case 'cost': return `${head}\n${beat.from.name} answers: ${said}. It works, but at a cost: your first sentence MUST show it working, the next what it costs ${beat.from.name}${beat.why ? ` — grown from this (a critic's note: show it in the story, never quote it or talk rules): ${beat.why}` : ''} — the danger catches them on the way through and it hurts; show the wound. ${c.bossName} isn't finished yet; show that, never say it. ${peril(beat.to)}${toNote}`;
     case 'fail': return `${head}\n${beat.from.name} answers: ${said}. Your first sentence MUST show ${beat.from.name} doing exactly that, and the next show it falling short${beat.why ? ` — for this reason (a critic's note: show it happening in the story, never quote it or talk rules): ${beat.why}` : ''}. Never skip their move. Then the danger they were in lands, and it hurts${beat.hurt ? ` — badly` : ''}; show the wound. ${peril(beat.to)}${toNote}`;
     case 'deflect': return `${head}\n${beat.from.name} answers: ${said} — going for the kill too soon. Begin with them trying exactly that; at the last instant ${c.bossName} slips it, turns it or catches it, and punishes them for it: the danger lands and it hurts. ${peril(beat.to)}${toNote}`;
-    case 'answer': return `${head}\n${beat.from.name} asks: ${said}. Answer it inside the story — what they see, know or would notice right now, more detail about this moment — and hand the moment back without moving the danger on.`;
-    case 'finale': return `${head}\n${beat.from.name} answers: ${said}. It breaks ${c.bossName}, but leaves it alive and at ${beat.to.name}'s mercy — show it, never say it. The killing blow is ${beat.to.name}'s to choose.`;
+    // Not a beat: a plain answer, then the same moment handed back — no line from the boss, nothing moves.
+    case 'answer': return `You are the DM of a D&D boss fight's finale. ${beat.from.name} asks a question about it: ${said}.\nThe scene: ${c.scene ?? "open ground"}.${now}\nAnswer it plainly in one or two short sentences, second person ("You…"): only what they asked, from what has been described and the scene. No drama, nothing new happens, ${c.bossName} says nothing. If it was never described, say so plainly — never make it up. Never ask a question.`;
+    case 'finale': return `${head}\n${beat.from.name} answers: ${said}. It breaks ${c.bossName}, but leaves it alive and at ${beat.to.name}'s mercy: first show what they see — where it lies and what is broken — then its line. The killing blow is ${beat.to.name}'s to choose.`;
     case 'fallen': return `${head}\n${c.bossName}'s last stand fails: it falls again, broken and alive, at ${beat.to.name}'s mercy. The killing blow is ${beat.to.name}'s to choose.`;
-    case 'kill': return `${head}\n${beat.from.name} delivers the final blow: ${said}. In 3-4 sentences, the blow itself, the end of ${c.bossName}, and the moment after.${beat.fightGoesOn ? ' Then the battle around them crashes back in — it isn\'t over yet.' : ''} No danger now: this is the hero's moment.`;
+    case 'kill': return `${head}\n${beat.from.name} delivers the final blow: ${said}. In 3-4 sentences: open on that blow landing exactly as they made it, then the end of ${c.bossName} — it says nothing more — and the moment after.${beat.fightGoesOn ? ' Then the battle around them crashes back in — it isn\'t over yet.' : ''} No danger now: this is the hero's moment.`;
     case 'comeback': return `${head}\n${beat.from.name} answers: ${said} — and it fails. ${c.bossName} seizes the moment and comes back with everything it has left, a blow that hits every hero standing and hurts. ${beat.flees ? `Then, before they recover, it flees — it gets away.` : `Then it rises for a last stand, its strength flooding back.`}`;
   }
 }
@@ -422,10 +429,25 @@ const FALLBACK: Record<Beat['kind'], (c: Cinematic) => string> = {
   comeback: c => `${c.bossName} surges back with a terrible blow.`,
 };
 
+/**
+ * A small model copies the beat it's answering, sentence for sentence. Any sentence whose words are mostly (70%) one of
+ * the last beat's sentences goes — the engine's check, not one more line in the prompt it was already ignoring.
+ * ponytail: word overlap, not meaning; a reworded copy gets through.
+ */
+export function dropRepeats(text: string, previous: string): string {
+  const before = previous.split(/(?<=[.!?…])["”]?\s+/).map(t => new Set(words(t).filter(w => w.length > 3)));
+  return text.split(/(?<=[.!?…]["”]?)\s+/).filter(sentence => {
+    const w = words(sentence).filter(x => x.length > 3);
+    return w.length < 4 || !before.some(b => w.filter(x => b.has(x)).length / w.length >= 0.7);
+  }).join(' ');
+}
+
 /** The model's beat as posted: any question it asked anyway goes (and any echoed "DM:" or "Gia:" label), and the game's own goes on the end. */
 export function withQuestion(text: string, c: Cinematic, beat: Beat): string {
   // The history it was shown reads "DM: …" — a model that echoes the label loses it here.
-  const told = text.replace(/^\s*(DM|Narrator|[A-Z][\w'-]*)\s*:\s*/, '').replace(/["“]?[^.!?"“”]*\?["”]?\s*$/, '').trim() || FALLBACK[beat.kind](c);
+  // A beat wrapped whole in quotes is narration the model mistook for the boss's line.
+  const unquoted = text.trim().replace(/^["“]([^"“”]*)["”]$/, '$1');
+  const told = dropRepeats(unquoted, lastMoment(c)).replace(/^\s*(DM|Narrator|[A-Z][\w'-]*)\s*:\s*/, '').replace(/["“]?[^.!?"“”]*\?["”]?\s*$/, '').trim() || FALLBACK[beat.kind](c);
   if (beat.kind === 'open' || beat.kind === 'success' || beat.kind === 'cost' || beat.kind === 'fail' || beat.kind === 'deflect') return `${told} ${beat.to.name}, what do you do?`;
   if (beat.kind === 'answer') return `${told} ${beat.from.name}, what do you do?`;
   if (beat.kind === 'finale' || beat.kind === 'fallen') return `${told} ${beat.to.name}, how would you like to do this?`;
@@ -479,6 +501,22 @@ function rollAvg(formula: string): number {
   return [...formula.replace(/\s/g, '').matchAll(/(\d*)d(\d+)|([+-]?\d+)/g)].reduce((s, m) => s + (m[2] ? Number(m[1] || 1) * (Number(m[2]) + 1) / 2 : Number(m[3] ?? 0)), 0);
 }
 
+/** Props within this of the boss are the finale's scene. */
+const SCENE_FT = 30;
+
+/**
+ * The room as the finale may use it: its floor and the props around the boss, by name. A beat told only "the room" made
+ * up a sarcophagus lid and a broken flagstone the arena never had, and the player lost track of where they were.
+ */
+function sceneOf(cid: string, encounter: Encounter, bossId: string): string {
+  const dungeon = fightDungeon(cid, encounter);
+  const at = dungeon?.positions?.[bossId];
+  if (!dungeon || !at) return 'open ground';
+  const floor = roomAt(dungeon, at.gx, at.gy)?.material;
+  const props = [...new Set(nearbyObjects(dungeon, at.gx, at.gy, SCENE_FT).map(o => o.name.replace(/[-_]/g, ' ').toLowerCase()))];
+  return `${floor ? `a ${floor.replace(/[-_]/g, ' ')} floor` : 'the floor'}${props.length ? `; around them: ${props.join(', ')}` : ''}`;
+}
+
 /**
  * The boss just hit 0 HP. Freezes the fight into its finale — or, after a last stand, straight to "How would you like to
  * do this?". False when no PC is standing to see it, and the fight carries on as any other death.
@@ -493,7 +531,7 @@ export function startFinishHim(cid: string, encounter: Encounter, boss: Creature
     bossId: boss.id, bossName: boss.name, appearance: boss.appearance ?? boss.name,
     order: beatOrder(standing.map(p => p.id), killer.id), attempts: 0, cap: Math.max(MIN_CAP, standing.length), meter: 0, speaks: canSpeak(boss),
     stage: boss.lastStand ? 'kill' : 'beats', lastHitterId: killer.id,
-    history: [], dangers: [], advancePending: false, busy: false,
+    scene: sceneOf(cid, encounter, boss.id), history: [], dangers: [], advancePending: false, busy: false,
   };
   // Whatever it had readied dies with the fight's last stand begun — it's never landing now.
   delete boss.battlefield.pending;

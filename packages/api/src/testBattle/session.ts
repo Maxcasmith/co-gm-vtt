@@ -41,9 +41,10 @@ export async function createSession(): Promise<TestLogin> {
   let login: TestLogin | undefined;
   for (const [i, source] of roster.entries()) {
     const char: Character = {
-      ...source,
+      ...(PREMADE_HEROES.includes(source.name) ? hardToKill(source) : source),
       campaignId,
-      xp: START_XP,
+      // A premade keeps the XP they earned; a test character can level all the way.
+      xp: PREMADE_HEROES.includes(source.name) ? source.xp ?? 0 : START_XP,
       deathSaves: { successes: 0, failures: 0, stable: false },
       aiControlled: i > 0,
     };
@@ -64,50 +65,41 @@ export async function createSession(): Promise<TestLogin> {
   return login!;
 }
 
-/** The boss test's hero: who it copies (by name, from any real campaign) and how it makes them unkillable enough to test with. */
-const BOSS_TEST_HERO = 'Gia';
-const BOSS_TEST_HP = 500;
-const BOSS_TEST_POTIONS = 50;
+/** Premade heroes: real characters (by name, from any real campaign) copied into the roster — and, being here to test
+ * against, made hard to kill each time a session starts (hardToKill). */
+export const PREMADE_HEROES = ['Gia'];
+const PREMADE_HP = 500;
+const PREMADE_POTIONS = 50;
 
-/**
- * The boss test: a fresh skeleton campaign holding Gia exactly as she is in her campaign, but with BOSS_TEST_HP and a
- * stack of supreme healing potions — and flagged so "Start fight" brings in Castle Black's Count (fight.ts).
- */
-export async function createBossSession(): Promise<TestLogin> {
-  await sweepSessions();
+/** Copies a premade hero from their campaign into the roster, portrait and token too (replacing any earlier copy). */
+export async function addPremade(name: string): Promise<void> {
+  if (!PREMADE_HEROES.includes(name)) throw new Error(`${name} is not a premade hero`);
+  await ensureRoster();
   const campaigns = (await getTextStore().list(CAMPAIGNS_DIR)).filter(n => !n.startsWith('test-battle'));
-  let found: { cid: string; char: Character } | undefined;
   for (const cid of campaigns) {
-    const char = (await listCharacters(cid)).find(c => c.name === BOSS_TEST_HERO);
-    if (char) { found = { cid, char }; break; }
+    const char = (await listCharacters(cid)).find(c => c.name === name);
+    if (!char) continue;
+    await removeFromRoster(char.id);
+    await getMediaStore().copyPrefix(partyDir(cid, char.id), partyDir(ROSTER_ID, char.id));
+    await writeCharacter(ROSTER_ID, char.id, { ...char, campaignId: ROSTER_ID, createdAt: new Date().toISOString() });
+    return;
   }
-  if (!found) throw new Error(`No character called ${BOSS_TEST_HERO} in any campaign`);
-  const campaignId = `${SESSION_PREFIX}${randomUUID().slice(0, 8)}`;
-  await writeWorldMeta(campaignId, { id: randomUUID(), name: 'Boss Test', campaignDir: campaignId, type: 'dungeon-crawl', partySize: 1, testBattle: true, bossTest: true });
-  await writeManifest(campaignId, emptyManifest());
+  throw new Error(`No character called ${name} in any campaign`);
+}
+
+/** A premade as a session gets them: near-unkillable HP, a stack of supreme healing potions, fresh as after a Long Rest. */
+function hardToKill(char: Character): Character {
   const potions = new PotionOfHealing({
-    id: 'boss-test-supreme-healing', name: 'Potion of Supreme Healing', description: `Restores ${HEALING_POTION_TIERS.supreme} HP.`,
-    healDice: HEALING_POTION_TIERS.supreme, quantity: BOSS_TEST_POTIONS,
+    id: 'test-premade-supreme-healing', name: 'Potion of Supreme Healing', description: `Restores ${HEALING_POTION_TIERS.supreme} HP.`,
+    healDice: HEALING_POTION_TIERS.supreme, quantity: PREMADE_POTIONS,
   });
-  const char: Character = {
-    ...found.char,
-    campaignId,
-    maxHp: BOSS_TEST_HP,
-    deathSaves: { successes: 0, failures: 0, stable: false },
-    aiControlled: false,
-    inventory: [...(found.char.inventory ?? []).filter(i => i.id !== potions.id), potions],
-    // Fresh as after a Long Rest: every slot, use and Hit Die back, nothing lingering.
-    spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed: 0, resourceUses: applyResourceRestRegain(found.char, 'long'),
+  return {
+    ...char,
+    maxHp: PREMADE_HP,
+    inventory: [...(char.inventory ?? []).filter(i => i.id !== potions.id), potions],
+    spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed: 0, resourceUses: applyResourceRestRegain(char, 'long'),
     conditions: [], tempHp: 0, exhaustion: 0,
   };
-  delete char.currentHp; // full health at the fight's start
-  delete char.deathState;
-  const { token, fields } = issueToken(char, 'test-battle');
-  Object.assign(char, fields);
-  await getMediaStore().copyPrefix(partyDir(found.cid, char.id), partyDir(campaignId, char.id));
-  await writeCharacter(campaignId, char.id, char);
-  activeSessions.set(campaignId, randomUUID());
-  return { campaignId, characterId: char.id, name: char.name, portraitPath: char.portraitPath ?? '', token };
 }
 
 /** Drops one character from the roster — the only thing in the roster that is ever deleted. */

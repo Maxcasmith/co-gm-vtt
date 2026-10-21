@@ -202,6 +202,28 @@ type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; side?: 
 /** How far above the party's level an outmatched creature's CR is floored — "run", not "fight". */
 const OUTMATCHED_CR_ABOVE_LEVEL = 4;
 
+/** One creature as the dungeon call conceives it — shared with Test Battle's boss generation (testBattle/bosses.ts), so a
+ * test boss is conceived in exactly the dungeon's words. */
+export const CREATURE_FIELDS = `{
+        "id": "string, unique per creature",
+        "name": "string — this creature's own name, flavoured to the location (e.g. 'Mechanic Zombie'). A person the party can talk to — a captive, a leader, anyone the lore names — goes by their personal name from the lore (e.g. 'Elsa Varn'), never only a role ('Miller's Daughter'). No stat numbers here — they are written in a later step.",
+        "creatureType": "one of: ${CREATURE_TYPES.join('|')} — the D&D creature type as printed (an undead dragon is Undead)",
+        "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
+        "role": "how it fights, one of: ${PICKABLE_ROLES.map(r => `${r} (${ROLE_TEMPLATES[r].description})`).join(' | ')}. Omit for the boss — the game gives it its own.",
+        "targetCr": "number — the CR this creature should be for this party (e.g. 0.25)",
+        "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
+        "side": "string — who this creature fights for, a short name (e.g. The Ashcult). Use the EXACT same name for every creature in the dungeon that would fight together, and a different one for rivals that would also attack each other (two factions, a beast the cultists keep away from). Most dungeons are one side.",
+        "temperament": { "bargaining": 0-1, "bravery": 0-1, "faith": 0-1, "greed": 0-1, "pride": 0-1, "suspicion": 0-1 } — how it can be talked out of a fight. bargaining: will it deal at all (0 = mindless, a beast in a frenzy, or a thrall bound to its master — it can never be talked down). bravery: holds against threats and losses (low = breaks and runs). faith: devotion to its master or cause (a thrall is 1). greed: swayed by payment. pride: takes threats and insults badly. suspicion: sees through lies.,
+        "meets": "attacks|talks — how it meets the party. attacks: on sight (beasts, the mindless, guards, most monsters — and a boss that is only a horror). talks: it holds and speaks first, and turns on them when the talk gives it cause — a master, a schemer, a captor with terms, a boss with something to say; captives and the frightened talk too.",
+        "regard": "number 0-100 — how it feels about the party when they first meet: 50 neutral, 0 wants them dead, 100 overjoyed (a captive praying for rescue). Matters for those who talk.",
+        "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a thread milestone below: the creature is NOT on the map until that milestone is met, then appears in this room. Use it for threats the story brings in — a master who rises when his anchor breaks, guards who come when the alarm sounds.",
+        "isBoss": "boolean — omit for all but at most one creature: the boss (see the boss rule below)",
+        "outmatched": "boolean — omit unless this creature \"appears\" and the scenario means the party to RUN from it, not fight it (the chase in a survival-horror beat). true puts it far beyond the party (CR at least party level + ${OUTMATCHED_CR_ABOVE_LEVEL}), ignoring the party-scaling rule below. Its milestone's thread must make fleeing the clear call."
+      }`;
+
+/** Who the boss is — the same rule wherever a boss is conceived. */
+export const BOSS_RULE = `At most ONE creature in the entire dungeon may have "isBoss": true — the climactic final threat. When the story context names a villain, leader or monster the party is here to defeat or end, that creature IS the boss: set it. Otherwise set it only when the scenario genuinely builds toward one final threat. Leave every other creature without the field entirely; a dungeon with no such threat has no boss.`;
+
 export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: number): CreatureConcept {
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Creature';
   const targetCr = typeof raw.targetCr === 'number' && Number.isFinite(raw.targetCr) && raw.targetCr >= 0 ? raw.targetCr : 0.25;
@@ -339,22 +361,7 @@ Return ONLY valid JSON, no markdown fences, no explanation (a "fact", used in "t
       "materialCategory": "one of: ${MATERIAL_CATEGORIES.join('|')} — the coarse real-world material family this room's floor belongs to. Pick whichever actually matches; this is separate from \"material\" above (that's a specific short label, this is always one of this fixed list).",
       "materialReuse": "boolean — omit this. Copying a \"material\" key verbatim from the already-available list below reuses its art automatically. Set false ONLY when you want different art under a key that is already on that list.",
       "description": "string — 1-2 sentence read-aloud description for the moment a party first steps into this room. Evocative, sensory, scene-setting. It may place a notable door or gate this room's "doors" declare, by its side of the room (\"a rusted portcullis bars the east end\"). Never mention who is present or what they do — this text is shown verbatim regardless of which characters enter or when.",
-      "creatures": [{
-        "id": "string, unique per creature",
-        "name": "string — this creature's own name, flavoured to the location (e.g. 'Mechanic Zombie'). A person the party can talk to — a captive, a leader, anyone the lore names — goes by their personal name from the lore (e.g. 'Elsa Varn'), never only a role ('Miller's Daughter'). No stat numbers here — they are written in a later step.",
-        "creatureType": "one of: ${CREATURE_TYPES.join('|')} — the D&D creature type as printed (an undead dragon is Undead)",
-        "size": "one of: ${CREATURE_SIZES.join('|')} — the D&D size as printed on its stat block",
-        "role": "how it fights, one of: ${PICKABLE_ROLES.map(r => `${r} (${ROLE_TEMPLATES[r].description})`).join(' | ')}. Omit for the boss — the game gives it its own.",
-        "targetCr": "number — the CR this creature should be for this party (e.g. 0.25)",
-        "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
-        "side": "string — who this creature fights for, a short name (e.g. The Ashcult). Use the EXACT same name for every creature in the dungeon that would fight together, and a different one for rivals that would also attack each other (two factions, a beast the cultists keep away from). Most dungeons are one side.",
-        "temperament": { "bargaining": 0-1, "bravery": 0-1, "faith": 0-1, "greed": 0-1, "pride": 0-1, "suspicion": 0-1 } — how it can be talked out of a fight. bargaining: will it deal at all (0 = mindless, a beast in a frenzy, or a thrall bound to its master — it can never be talked down). bravery: holds against threats and losses (low = breaks and runs). faith: devotion to its master or cause (a thrall is 1). greed: swayed by payment. pride: takes threats and insults badly. suspicion: sees through lies.,
-        "meets": "attacks|talks — how it meets the party. attacks: on sight (beasts, the mindless, guards, most monsters — and a boss that is only a horror). talks: it holds and speaks first, and turns on them when the talk gives it cause — a master, a schemer, a captor with terms, a boss with something to say; captives and the frightened talk too.",
-        "regard": "number 0-100 — how it feels about the party when they first meet: 50 neutral, 0 wants them dead, 100 overjoyed (a captive praying for rescue). Matters for those who talk.",
-        "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a thread milestone below: the creature is NOT on the map until that milestone is met, then appears in this room. Use it for threats the story brings in — a master who rises when his anchor breaks, guards who come when the alarm sounds.",
-        "isBoss": "boolean — omit for all but at most one creature: the boss (see the boss rule below)",
-        "outmatched": "boolean — omit unless this creature \"appears\" and the scenario means the party to RUN from it, not fight it (the chase in a survival-horror beat). true puts it far beyond the party (CR at least party level + ${OUTMATCHED_CR_ABOVE_LEVEL}), ignoring the party-scaling rule below. Its milestone's thread must make fleeing the clear call."
-      }],
+      "creatures": [${CREATURE_FIELDS}],
       "traps": [{
         "name": "string — pure sensory/flavor description of the trap. NEVER include a DC, a skill name, or how to beat it — e.g. write 'a swollen door with a rusted latch', never 'a swollen door (DC 14 Athletics to force)'.",
         "hideDC": 14,
@@ -411,7 +418,7 @@ Give most rooms 2-5 "dressing" entries and, where it fits, 0-2 "hiddenDressing" 
 
 This dungeon is built for a party of ${partySize} level ${partyLevel} player characters. Scale creature counts and targetCrs per room to that party size and level using standard 5e encounter-building guidance — a larger party can handle more/tougher creatures per room, a smaller party needs fewer/weaker ones. The final room (or wherever the boss sits) should be a genuine threat for ${partySize} characters, not a single trivial monster.
 
-At most ONE creature in the entire dungeon may have "isBoss": true — the climactic final threat. When the story context names a villain, leader or monster the party is here to defeat or end, that creature IS the boss: set it. Otherwise set it only when the scenario genuinely builds toward one final threat. Leave every other creature without the field entirely; a dungeon with no such threat has no boss.
+${BOSS_RULE}
 
 "threads" (${threadCount}): the dungeon's story as strands of what is at stake — NEVER steps in an order. The party may do anything here in any order, or leave at any time, and the game adapts the dungeon as they do; a strand ends however their choices end it (won, lost, fled, made moot). Each strand has a premise, stakes, and milestones — things that CAN happen in it, in no order. Design the ROOMS/CREATURES/LOOT above and these THREADS together as one coherent situation: a rescue strand needs its captive placed (with "side" naming the party's side); a "destroy X" strand needs X held in a loot entry; a milestone's fact must name something you actually placed. Strands should touch each other — the ritual and its master, the captive and the ledger that names her, the weapon the master fears — so what the party does in one changes another. A creature's "appears" naming a milestone holds it off the map until that milestone is met. Never generic filler ("explore the dungeon", "find the exit").
 

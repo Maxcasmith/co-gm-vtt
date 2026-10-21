@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from './components/Button/Button.tsx';
-import { API, leaveTestBattle, readTeams } from './testBattle.ts';
+import { API, leaveTestBattle, readBossId, readTeams } from './testBattle.ts';
 import './styles/test-battle.css';
 
 /** Admin Test Battle: the blank stage before a fight — the sheet, inventory and level-up all work behind it. */
@@ -15,7 +15,7 @@ export default function TestBattleOverlay({ campaignId }: { campaignId: string }
       const r = await fetch(`${API}/api/test-battle/session/${campaignId}/fight`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teams: readTeams() }),
+        body: JSON.stringify({ teams: readTeams(), bossId: readBossId() }),
       });
       const data = await r.json() as { error?: string };
       if (!r.ok) throw new Error(data.error ?? 'Could not start the fight');
