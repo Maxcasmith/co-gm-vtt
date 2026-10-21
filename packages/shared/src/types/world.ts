@@ -87,6 +87,8 @@ export interface WorldMeta {
   testWorld?: boolean;
   /** Admin Test Battle (development only) — a throwaway skeleton campaign (api/src/testBattle/): no generation, no model calls to set a fight up. */
   testBattle?: true;
+  /** Test Battle's boss test: "Start fight" brings in Castle Black's Count instead of the page's teams (api/src/testBattle/). */
+  bossTest?: true;
   /** Grown from actual play (session-end classification), not set at creation — what this campaign's
    * play has actually proven to be about, used to filter the plot hook pool. Empty/undefined means
    * "not yet known", not "nothing fits" — pool eligibility treats that as no tag filter at all. */

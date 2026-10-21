@@ -5,7 +5,7 @@ import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { resolveImprovisedAction, generateCombatFlavour, type ImprovisedActionResult } from '../session-processor/imagePrompts.ts';
 import { weaponFor } from '../combat/runtime/ai.ts';
 import { cancelBattlefieldAction } from '../combat/battlefield.ts';
-import { answerFinishHim, promptedId } from '../combat/finishHim.ts';
+import { answerFinishHim, finaleTells, promptedId } from '../combat/finishHim.ts';
 import { resolveParley } from '../combat/parley.ts';
 import { handleAdminCommand, newClockTurn } from '../effects.ts';
 import { logError } from '../logger.ts';
@@ -212,7 +212,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
                   remainingHp: encounter.findCreature(result.targetId)?.currentHp,
                   targetDead: encounter.findCreature(result.targetId)?.isDead() ?? false,
                 };
-                if (hasFeatureProvider(config, 'combatNarration')) {
+                if (hasFeatureProvider(config, 'combatNarration') && !finaleTells(encounter, atkResult)) {
                   const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'), text);
                   if (flavour) {
                     const flavourMsg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated

@@ -1,4 +1,4 @@
-import { statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction, type Manoeuvre } from 'shared';
+import { statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction, type Group, type Manoeuvre } from 'shared';
 import { tacticsForRole } from '../combat/ai/roleTemplates.ts';
 import { partsFor, type BodyPart } from '../combat/bodyParts.ts';
 import type { BattlefieldState } from '../combat/battlefield.ts';
@@ -12,6 +12,20 @@ import type { BattlefieldState } from '../combat/battlefield.ts';
 function defaultAttack(stats: CharacterStats): { name: string; bonus: number; damage: string } {
   const m = statMod(stats.str);
   return { name: 'Strike', bonus: m + 2, damage: `1d6${m >= 0 ? '+' : ''}${m}` };
+}
+
+/** A role's manoeuvres with every move and dash taken out — what a second role adds to a blend (Creature.switchMoveset). */
+function withoutMoves(tactics: Manoeuvre[]): Manoeuvre[] {
+  const strip = (g: Group): Group => ({ ...g, children: g.children.flatMap((c): Group['children'] => c.type === 'group' ? [strip(c)] : c.kind === 'move' || c.kind === 'dash' ? [] : [c]) });
+  return tactics.map(m => ({ ...m, root: strip(m.root) }));
+}
+
+/** "2d6+3" + 2 → "2d6+5": the dice roller reads one flat modifier, so a bonus folds into it. */
+function plusFlat(formula: string, n: number): string {
+  const m = formula.match(/^(\d+d\d+)([+-]\d+)?$/i);
+  if (!m) return formula;
+  const flat = parseInt(m[2] ?? '0') + n;
+  return `${m[1]}${flat ? (flat > 0 ? `+${flat}` : `${flat}`) : ''}`;
 }
 
 export class Creature {
@@ -56,6 +70,12 @@ export class Creature {
   /** A boss's phase changes (combat/setback.ts), and how many have fired this fight. */
   setbacks: NonNullable<EnemyStatBlock['setbacks']>;
   setbacksFired: number;
+  /** A boss's phases (combat/setback.ts): each setback switches it to the next. */
+  movesets: NonNullable<EnemyStatBlock['movesets']>;
+  /** Which phase a boss is in — 0 until its first setback. */
+  phase = 0;
+  /** A boss that came back from its finale for a last stand: when it next falls, it goes straight to its killing blow. */
+  lastStand = false;
   /** A boss's weapon, owed to its killer (combat/finishHim.ts). */
   loot: EnemyStatBlock['loot'];
   /** A boss's weakness (dungeon/bossKit.ts) — a vulnerability is already in damageVulnerabilities; the others are read where they bite. */
@@ -115,6 +135,7 @@ export class Creature {
     this.battlefield = { cooldown: 0, cycled: new Set() };
     this.setbacks = data.setbacks ?? [];
     this.setbacksFired = 0;
+    this.movesets = data.movesets ?? [];
     this.loot = data.loot;
     this.weakness = data.weakness;
     this.tactics = data.tactics ?? tacticsForRole(data.role);
@@ -165,6 +186,19 @@ export class Creature {
     return part;
   }
 
+  /**
+   * Into its next phase: the moveset's roles' tactics blended — the first role decides how it moves, the others add only
+   * what it does (a Brute's swing, never its charge: an Artillery that backs off then charges straight back in ends the
+   * turn where it began) — its actions fresh, and every swing harder: +1 to hit and +2 damage a phase. Combat-scoped.
+   */
+  switchMoveset(set: { roles: EnemyRole[]; actions: EnemyAction[] }, phase: number): void {
+    this.tactics = set.roles.flatMap((r, i) => i === 0 ? tacticsForRole(r) : withoutMoves(tacticsForRole(r)));
+    this.actions = set.actions;
+    this.spentActions.clear();
+    this.attacks = this.attacks.map(a => ({ ...a, bonus: a.bonus + 1, damage: plusFlat(a.damage, 2) }));
+    this.phase = phase;
+  }
+
   /** Start of its turn: each spent recharge action comes back on a d6 of its recharge number or higher. */
   rechargeActions(rollD6: () => number = () => Math.floor(Math.random() * 6) + 1): void {
     for (const action of this.actions) {
@@ -197,6 +231,7 @@ export class Creature {
       ...(this.partSpecs !== undefined ? { parts: this.partSpecs } : {}),
       ...(this.battlefieldActions.length ? { battlefieldActions: this.battlefieldActions } : {}),
       ...(this.setbacks.length ? { setbacks: this.setbacks } : {}),
+      ...(this.movesets.length ? { movesets: this.movesets } : {}),
       ...(this.loot ? { loot: this.loot } : {}),
       ...(this.weakness ? { weakness: this.weakness } : {}),
       ...(this.hasOwnTactics ? { tactics: this.tactics } : {}),

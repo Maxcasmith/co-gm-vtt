@@ -1,10 +1,12 @@
-import type { BattlefieldAction, Spell } from 'shared';
-import { closedDoorCells, hasLineOfSight, inArea } from 'shared';
+import type { BattlefieldAction, Spell, VfxShape } from 'shared';
+import { closedDoorCells, hasLineOfSight, inArea, vfxElementOf } from 'shared';
 import type { Creature } from '../domain/creature.ts';
 import type { Participant } from '../domain/encounter.ts';
 import type { TacticalContext } from './ai/types.ts';
-import { dungeonOf, fightOf, getStateEngine } from '../state.ts';
-import { saveDungeon } from '../storage.ts';
+import { dungeonOf, fightOf, getStateEngine, toFightOf } from '../state.ts';
+import { getConfig, saveDungeon } from '../storage.ts';
+import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
+import { logError } from '../logger.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
 import { postChat } from '../partyGroups.ts';
 import { rollDice } from './dice.ts';
@@ -17,6 +19,7 @@ import { applyCondition } from './runtime/statusEffects.ts';
 import { walkParticipant } from './runtime/movement.ts';
 import { restrictionsOf } from './conditions/restrictions.ts';
 import { RoundExpiryHook } from './stateEngine/hooks/ExpiryHook.ts';
+import { RecurringDamageHook } from './stateEngine/hooks/RecurringDamageHook.ts';
 
 /**
  * Battlefield actions — a boss's telegraphed set pieces. At the end of its turn, with nothing pending and its cooldown
@@ -34,7 +37,7 @@ const WARNING_COLOR = '#c62828';
 const SPHERE_RANGE_FT = 90;
 
 export interface BattlefieldState {
-  pending?: { name: string; cells: { gx: number; gy: number }[] };
+  pending?: { name: string; cells: { gx: number; gy: number }[]; aim: Aim };
   cooldown: number;
   /** Used since the cycle last restarted — every action goes once before any repeats. */
   cycled: Set<string>;
@@ -66,8 +69,11 @@ function asAreaSpell(a: BattlefieldAction): Spell {
 /** Hostiles caught count for it, its own side against. */
 const worth = (actor: Participant) => (p: Participant) => p.id === actor.id ? 0 : p.teamId === actor.teamId ? -1 : 1;
 
+/** Where the area was put down — what its landing visual is drawn from. */
+interface Aim { originGx: number; originGy: number; aimGx: number; aimGy: number }
+
 /** The fixed cells the action covers from where the boss stands now, aimed to catch the most of the other side. */
-function aimCells(cid: string, actor: Participant, a: BattlefieldAction, ctx: TacticalContext): { gx: number; gy: number }[] | undefined {
+function aimCells(cid: string, actor: Participant, a: BattlefieldAction, ctx: TacticalContext): { cells: { gx: number; gy: number }[]; aim: Aim } | undefined {
   const spell = asAreaSpell(a);
   const placed = bestAreaPlacement(spell, ctx, worth(actor));
   const dungeon = dungeonOf(cid, actor.id);
@@ -83,7 +89,17 @@ function aimCells(cid: string, actor: Participant, a: BattlefieldAction, ctx: Ta
     if (!inArea(area, placed.originGx, placed.originGy, placed.aimGx, placed.aimGy, gx + 0.5, gy + 0.5, isSelf)) continue;
     if (hasLineOfSight(dungeon.cells, ox, oy, gx, gy, doors)) cells.push({ gx, gy });
   }
-  return cells.length ? cells : undefined;
+  return cells.length ? { cells, aim: { originGx: placed.originGx, originGy: placed.originGy, aimGx: placed.aimGx, aimGy: placed.aimGy } } : undefined;
+}
+
+const VFX_SHAPE: Record<BattlefieldAction['shape'], VfxShape> = { cone: 'cone', line: 'line', sphere: 'explosion', emanation: 'explosion' };
+
+/** The landing, drawn with the spell visuals (Cinematic VFX): its shape, in its damage type's element — force for blades and claws. */
+function emitLanding(cid: string, actor: Participant, a: BattlefieldAction, aim: Aim, caught: Participant[]): void {
+  toFightOf(cid, actor.id).emit('combat:spell:vfx', {
+    casterId: actor.id, casterName: actor.name, shape: VFX_SHAPE[a.shape], element: vfxElementOf(a.damageType) ?? 'force',
+    targetIds: caught.map(p => p.id), fromSelf: a.shape !== 'sphere', areaFt: a.sizeFt, ...aim,
+  });
 }
 
 /** Hostiles the action would catch with the boss standing at `at` — what a repositioning move is chosen by. */
@@ -135,6 +151,19 @@ function nextAction(creature: Creature): BattlefieldAction | undefined {
   return fresh[Math.floor(Math.random() * fresh.length)];
 }
 
+/** The telegraph in fresh words each time it's readied — the same tell, never the same sentence twice. Falls back to the stored one. */
+async function reword(boss: string, a: BattlefieldAction): Promise<string> {
+  try {
+    const config = await getConfig();
+    if (!hasFeatureProvider(config, 'combatNarration')) return a.telegraph;
+    const text = (await getFeatureProvider(config, 'combatNarration').complete(`Rewrite this moment from a D&D boss fight in fresh words: ${boss} is readying ${a.name}, and the party sees it coming. Keep exactly what they can see and where it's aimed, so they know what is about to happen — but never reuse its sentences. Present tense, one or two sentences, no game mechanics. Return only the new text.\n\n${a.telegraph}`)).trim();
+    return text || a.telegraph;
+  } catch (err) {
+    logError('combat/battlefield:reword', err);
+    return a.telegraph;
+  }
+}
+
 /** End of the boss's turn: count the cooldown down, or ready the next action. */
 export async function endBossTurn(cid: string, actor: Participant, creature: Creature, ctx: TacticalContext): Promise<void> {
   const state = creature.battlefield;
@@ -143,12 +172,12 @@ export async function endBossTurn(cid: string, actor: Participant, creature: Cre
   const action = nextAction(creature);
   if (!action) return;
   await moveIntoPosition(cid, actor, creature, action, ctx);
-  const cells = aimCells(cid, actor, action, ctx);
-  if (!cells) return; // nobody to catch from here — it tries again next turn
-  state.pending = { name: action.name, cells };
-  paint(cid, creature, cells);
-  console.log(`[battlefield] ${creature.name} readies ${action.name} over ${cells.length} cells`);
-  await postChat(cid, { text: action.telegraph, senderName: 'Virtual DM', timestamp: Date.now() }, [actor.id]);
+  const aimed = aimCells(cid, actor, action, ctx);
+  if (!aimed) return; // nobody to catch from here — it tries again next turn
+  state.pending = { name: action.name, cells: aimed.cells, aim: aimed.aim };
+  paint(cid, creature, aimed.cells);
+  console.log(`[battlefield] ${creature.name} readies ${action.name} over ${aimed.cells.length} cells`);
+  await postChat(cid, { text: await reword(creature.name, action), senderName: 'Virtual DM', timestamp: Date.now() }, [actor.id]);
 }
 
 function settle(cid: string, creature: Creature, action: BattlefieldAction | undefined): void {
@@ -191,6 +220,7 @@ export async function startBossTurn(cid: string, actor: Participant, creature: C
     return p.id !== actor.id && !p.isDown() && !!at && covered.has(`${at.gx},${at.gy}`);
   });
   console.log(`[battlefield] ${creature.name}'s ${action.name} lands on ${caught.map(p => p.name).join(', ') || 'nobody'}`);
+  emitLanding(cid, actor, action, pending.aim, caught);
   await postChat(cid, { text: `${creature.name} unleashes ${action.name}!${caught.length ? '' : ' It catches no one.'}`, senderName: 'Combat', timestamp: Date.now() }, [actor.id]);
   const round = encounter.currentRound?.number ?? 1;
   for (const p of caught) {
@@ -201,8 +231,14 @@ export async function startBossTurn(cid: string, actor: Participant, creature: C
     if (damage > 0) await dealDamage(cid, actor.id, action.name, p, damage, action.damageType);
     if (!saved && action.condition && !p.isDown()) {
       await applyCondition(cid, p.id, action.condition);
-      // Prone lasts until they stand; anything else wears off at the next round.
-      if (action.condition !== 'Prone') getStateEngine(cid).register(new RoundExpiryHook({ ownerId: p.id, source: action.name, targetHookIds: [], expiresOnRound: round + 1, clearCondition: { ownerId: p.id, name: action.condition } }));
+      // Prone lasts until they stand; anything else wears off at the next round. The boss is its source, as a spell's
+      // caster is — what Frightened's Disadvantage and "can't move closer" are measured from (runtime/fear.ts).
+      if (action.condition !== 'Prone') {
+        const engine = getStateEngine(cid);
+        const source = new RecurringDamageHook({ ownerId: p.id, source: action.name, kind: 'recurringDamage', casterId: actor.id, casterLevel: 1, slotLevel: 1, conditionName: action.condition });
+        engine.register(source);
+        engine.register(new RoundExpiryHook({ ownerId: p.id, source: action.name, targetHookIds: [source.id], expiresOnRound: round + 1, clearCondition: { ownerId: p.id, name: action.condition } }));
+      }
     }
   }
 }

@@ -63,6 +63,13 @@ export async function checkSetbacks(cid: string, boss: Creature): Promise<void> 
   const setbacks = boss.setbacks.slice(0, setbackCount(boss.cr));
   const thresholds = setbackThresholds(setbacks.length);
   while (boss.setbacksFired < setbacks.length && !boss.isDead() && boss.currentHp <= thresholds[boss.setbacksFired]! * boss.hp) {
-    await fire(cid, boss, setbacks[boss.setbacksFired++]!);
+    const phase = ++boss.setbacksFired;
+    await fire(cid, boss, setbacks[phase - 1]!);
+    // Every setback also moves it to its next way of fighting, if it has one.
+    const set = boss.movesets[phase - 1];
+    if (set) {
+      boss.switchMoveset(set, phase);
+      await postChat(cid, { text: `${boss.name} changes how it fights — and hits harder.`, senderName: 'Combat', timestamp: Date.now() }, [boss.id]);
+    }
   }
 }

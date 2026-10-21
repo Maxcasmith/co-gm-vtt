@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { XP_THRESHOLDS } from 'shared';
+import { HEALING_POTION_TIERS, PotionOfHealing, XP_THRESHOLDS, applyResourceRestRegain } from 'shared';
 import type { Character } from 'shared';
 import { getMediaStore, getTextStore } from '../storage/index.ts';
 import { CAMPAIGNS_DIR, deleteCampaign, emptyManifest, partyDir, getWorldMeta, listCharacters, writeCharacter, writeManifest, writeWorldMeta } from '../storage.ts';
@@ -62,6 +62,52 @@ export async function createSession(): Promise<TestLogin> {
   // Running from the start: the "Start session" step is a model call (the DM's recap) and a test has no use for it.
   activeSessions.set(campaignId, randomUUID());
   return login!;
+}
+
+/** The boss test's hero: who it copies (by name, from any real campaign) and how it makes them unkillable enough to test with. */
+const BOSS_TEST_HERO = 'Gia';
+const BOSS_TEST_HP = 500;
+const BOSS_TEST_POTIONS = 50;
+
+/**
+ * The boss test: a fresh skeleton campaign holding Gia exactly as she is in her campaign, but with BOSS_TEST_HP and a
+ * stack of supreme healing potions — and flagged so "Start fight" brings in Castle Black's Count (fight.ts).
+ */
+export async function createBossSession(): Promise<TestLogin> {
+  await sweepSessions();
+  const campaigns = (await getTextStore().list(CAMPAIGNS_DIR)).filter(n => !n.startsWith('test-battle'));
+  let found: { cid: string; char: Character } | undefined;
+  for (const cid of campaigns) {
+    const char = (await listCharacters(cid)).find(c => c.name === BOSS_TEST_HERO);
+    if (char) { found = { cid, char }; break; }
+  }
+  if (!found) throw new Error(`No character called ${BOSS_TEST_HERO} in any campaign`);
+  const campaignId = `${SESSION_PREFIX}${randomUUID().slice(0, 8)}`;
+  await writeWorldMeta(campaignId, { id: randomUUID(), name: 'Boss Test', campaignDir: campaignId, type: 'dungeon-crawl', partySize: 1, testBattle: true, bossTest: true });
+  await writeManifest(campaignId, emptyManifest());
+  const potions = new PotionOfHealing({
+    id: 'boss-test-supreme-healing', name: 'Potion of Supreme Healing', description: `Restores ${HEALING_POTION_TIERS.supreme} HP.`,
+    healDice: HEALING_POTION_TIERS.supreme, quantity: BOSS_TEST_POTIONS,
+  });
+  const char: Character = {
+    ...found.char,
+    campaignId,
+    maxHp: BOSS_TEST_HP,
+    deathSaves: { successes: 0, failures: 0, stable: false },
+    aiControlled: false,
+    inventory: [...(found.char.inventory ?? []).filter(i => i.id !== potions.id), potions],
+    // Fresh as after a Long Rest: every slot, use and Hit Die back, nothing lingering.
+    spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed: 0, resourceUses: applyResourceRestRegain(found.char, 'long'),
+    conditions: [], tempHp: 0, exhaustion: 0,
+  };
+  delete char.currentHp; // full health at the fight's start
+  delete char.deathState;
+  const { token, fields } = issueToken(char, 'test-battle');
+  Object.assign(char, fields);
+  await getMediaStore().copyPrefix(partyDir(found.cid, char.id), partyDir(campaignId, char.id));
+  await writeCharacter(campaignId, char.id, char);
+  activeSessions.set(campaignId, randomUUID());
+  return { campaignId, characterId: char.id, name: char.name, portraitPath: char.portraitPath ?? '', token };
 }
 
 /** Drops one character from the roster — the only thing in the roster that is ever deleted. */

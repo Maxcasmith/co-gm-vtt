@@ -3,7 +3,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { listCharacters } from '../storage.ts';
 import { publicCharacter } from '../characterAuth.ts';
 import { logError } from '../logger.ts';
-import { ROSTER_ID, createSession, deleteSession, ensureRoster, isTestBattle, removeFromRoster } from '../testBattle/session.ts';
+import { ROSTER_ID, createBossSession, createSession, deleteSession, ensureRoster, isTestBattle, removeFromRoster } from '../testBattle/session.ts';
 import { QUICK_PARTY, addQuickCharacters } from '../testBattle/quickParty.ts';
 import { startTestFight } from '../testBattle/fight.ts';
 import type { TestBattleTeam } from 'shared';
@@ -45,6 +45,11 @@ testBattleRouter.delete('/roster/:charId', async (req, res) => {
 // A fresh skeleton campaign + a ready login for its first character.
 testBattleRouter.post('/session', async (_req, res) => {
   try { res.json(await createSession()); } catch (err) { fail(res, 'session', err); }
+});
+
+// The boss test: Gia, very hard to kill, against Castle Black's Count (testBattle/session.ts createBossSession).
+testBattleRouter.post('/boss-session', async (_req, res) => {
+  try { res.json(await createBossSession()); } catch (err) { fail(res, 'boss-session', err); }
 });
 
 testBattleRouter.delete('/session/:id', async (req, res) => {

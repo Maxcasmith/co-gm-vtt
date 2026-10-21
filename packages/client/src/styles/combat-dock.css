@@ -566,3 +566,56 @@
 .combat-hotbar .combat-end-turn-btn {
   margin-left: 12px;
 }
+
+/* ── Fatality meter: the combat HUD's stand-in while a boss finale holds the fight (FatalityMeter.tsx) ── */
+.fatality-meter {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.fatality-meter-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fatality-segment {
+  width: 22px;
+  height: 12px;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  transition: background 0.25s, box-shadow 0.25s;
+}
+
+.fatality-segment--doom.fatality-segment--lit {
+  background: var(--dmg-fire);
+  box-shadow: 0 0 6px var(--dmg-fire);
+}
+
+.fatality-segment--fate.fatality-segment--lit {
+  background: var(--gold);
+  box-shadow: 0 0 6px var(--gold);
+}
+
+.fatality-meter-mid {
+  width: 2px;
+  height: 18px;
+  background: var(--text-muted);
+}
+
+.fatality-meter-caption {
+  font-size: 12px;
+  color: var(--text-muted);
+}

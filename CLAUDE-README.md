@@ -480,6 +480,11 @@ Boss plan phase 2 (`combat/battlefield.ts`). Intentional, don't re-flag:
   weapon or spell doesn't stop it.
 - **The telegraph is posted as the Virtual DM**, so it's voiced when a voice model is on. The landing line is a plain
   Combat line.
+- **It lands with the spell visuals** (`combat:spell:vfx`): cone and line draw as themselves, sphere and emanation as an
+  explosion, in the damage type's element (force for blades and claws). No custom effects yet.
+- **A condition it lays has the boss as its source**, through the same `recurringDamage` hook a spell's caster uses, so
+  Frightened gives Disadvantage while the boss is in sight and blocks moving closer. A bare condition with no source
+  did neither (Max's playtest 2026-10-20).
 
 ### Setbacks (a boss's phase 2) — confirmed design, 2026-10-20
 
@@ -493,32 +498,78 @@ Boss plan phase 3 (`combat/setback.ts`). Intentional, don't re-flag:
   (`SetbackHazardHook`, owned by the boss, so it goes when the boss does). `reinforcements`: Infantry summoned beside it.
   `enrage`: +1 Multiattack and its next set piece readied at once. `harden`: AC +2. Max wants the framework first and
   more depth later.
+- **Every setback also switches its moveset** (`movesets`, one per setback, written by the boss kit call): one or two
+  roles blended, where the first role decides how it moves and the second adds only what it does (Artillery + Brute
+  backs off and casts, and strikes hard if cornered). It gets that phase's own actions, and +1 to hit and +2 damage per
+  phase. Creatures with nothing in melee now act before they back off (`STEP_BACK_SCORE`): backing off first used to
+  walk Artillery out of its own spells' range.
 - **The line is the boss's own, voiced** (posted as the Virtual DM). The rules text after it is the engine's
   (`explain`), so it always matches what actually runs.
 
-### Finish Him (a boss's finale) — confirmed design, 2026-10-20
+### Finish Him (a boss's finale) — confirmed design, 2026-10-20, reworked 2026-10-21
 
 Boss plan phase 4 (`combat/finishHim.ts`). Intentional, don't re-flag:
 
-- **A boss at 0 HP freezes the fight** (`encounter.cinematic`). Clients get a turn that belongs to nobody (`resync`, so
-  nothing is refilled), so the HUD and map moves go dark. The server refuses every action (`trySpendAction`), every move
-  (`token:move`) and every end turn; `advanceTurn` and `claimVictory` wait for the finale to close. The AI turn loop
-  stops too.
-- **Beats: max(5, standing PCs), killer first**, then round the standing PCs in turn order (`beatOrder`). Downed PCs
-  sit it out; a PC under a condition is still asked ("they shake it off in the nick of time"). NPC allies never get a
-  beat. If the killer isn't a standing PC (an ally, a hazard), it's the nearest one.
-- **Only the asked PC can write**: their line is the beat (no DM turn, no classifier), and everyone else's chat is
-  refused. The client locks the journal input on `combat:cinematic`, which is replayed to a client rejoining mid-finale.
-  No timeouts.
-- **The game asks the question, not the model** (`withQuestion`): "<Name>, what do you do?" on every beat, and
-  "<Name>, how would you like to do this?" on the closing one. Any question the model wrote is cut.
-- **Pure narration.** Nothing in it deals damage, applies conditions or moves tokens, whatever the prose says. Beats
-  are posted as the Virtual DM, so they're voiced.
-- **The ending:** if the boss was the last enemy, the killer gets "How would you like to do this?" and the fight is won
-  on their answer. If anything else is still up, the last beat closes the finale and the fight picks up exactly where
-  it was (a turn that tried to end meanwhile ends now).
+- **A boss at 0 HP freezes the fight into its finale state** (`encounter.cinematic`). The client swaps the combat HUD
+  for the fatality meter (`FatalityMeter.tsx`: the meter and whose move it is, nothing else; the DM's typing shows in the
+  adventure log, through the judging as well as the writing), it's nobody's turn, and actions, moves and end-turns are all refused
+  server-side. Its death is held back too: `creatureDied` (turn order, hooks, the "boss dead" fact, morale) runs only
+  when the finale actually kills it.
+- **It's story, not dice — and it's a game.** Every reply is scored by a judge, the same pattern as the hostility meter:
+  the model answers, the engine owns the numbers. A checklist (`FINALE_CHECKLIST`): five categories — plays along /
+  faces the danger / grounded / adds to the story / style (flourish, sacrifice and style) — of ten yes/no questions
+  each, the category's score its yeses. Yes/no, not 0-10 scales, because on 20b a 0-10 score swung 0 to 8 on the same
+  reply, and checklists are the published fix (CheckEval, EMNLP 2025). The average lands in Powered by the Apocalypse's
+  three tiers (Max, 2026-10-21): **strong** (7+) climbs +0.2; **weak** (4-7) climbs +0.2 *at a cost* — the danger
+  lands for real and the `cost` beat shows it working and what it cost; **miss** falls −0.2 and the danger lands.
+  Fiction first: under 3 yeses on facing the danger is a miss whatever the average ("I roll around crying" is
+  believable, so it scored yes on grounded). The kill answer to "How would you like to do this?" is never judged.
+- **What the judge sees:** the moment, the reply, the hero's spells and gear, and the party's earlier replies, which
+  can override the gear ("with my free hand" after dropping the sword is fine). Creative use of spells and gear is
+  judged as a dramatic beat, not by the rules text. Its reason is an honest critique, and every reply's scores and reason
+  go to the day's log. On 20b, asking for a "harsh critic" made the scores harsh too, failing good replies.
+- **Ownership is the engine's, not the judge's** (`whatsMissing`). The judge only lists what a reply uses (spell, item,
+  creature, body, scene). The engine checks that list against the hero's spells and gear (minus anything an earlier
+  reply lost), and a reply calling on something they don't have fails, with the fail beat telling them so. Asked to
+  weigh ownership itself, 20b failed a shield it had listed in front of it. An all-zero or unreadable answer is asked
+  once more: small models collapse to zeros on good replies, and an unreadable one falls through to full marks. A
+  spell they don't know still counts off a scroll or wand they carry.
+- **Measured** (2026-10-21, 20b, 30 runs × 22 replies, `experiments/boss-finale/judge.ts`, the checklist): 647/660
+  right (the 0-10 judge: 645). Playing along 179/180 (all strong but the scroll: weak 18, strong 11), flair 30/30,
+  doing nothing 56/60, off topic 30/30, things they don't have 143/150, earlier-reply hands 59/60, kills too soon 90/90,
+  questions 60/60. The strong runs among the wrong ones are the judge leaving the thing out of `uses`, so the engine
+  never saw it. About 10 s a call on 20b, one at a time: 30 reps of the probe is ~1h50.
+- **The engine decides, not the judge,** on three things. Kill-too-soon comes from kill words alone (`overreaches`): the
+  judge's own call flagged spells it couldn't place as killing blows. A line ending in "?" is a question (`asks`). And
+  gear an earlier reply threw, dropped or broke is shown as lost (`markLost`), because the judge read past "the latest
+  reply wins" on its own.
+- **The judge probe** (`experiments/boss-finale/judge.ts`, 22 replies against Gia's sheet, `ONLY=` to pick groups, never
+  `GROUPS=`, which is a bash variable) is how to check a change.
+- **A boss that can speak** (INT 6+, not a beast, ooze or plant: `canSpeak`) talks to the heroes in the finale. Every
+  boss grows more desperate as the replies go on, in what it says or, if it can't speak, in how it moves. A weak hit
+  or a miss lands the danger for real: the boss's hardest attack, never taking a PC below 1 HP. The meter
+  runs −1 to +1 from 0, with no combos. Max's calls, 2026-10-21.
+- **A failed reply still happens in the story**: the fail beat must open with the hero's move, then show it falling
+  short for the judge's own reason (a dazzle of Light that's only light), so the dip on the meter reads as their move
+  failing, not being ignored.
+- **"I kill him" too soon is `overreach`**: turned aside in the story, −0.2, and the danger lands. Cutting off a limb
+  is fine. A question ("help me picture where he is") is answered in the story and costs no attempt.
+- **The cap is max(12, standing PCs) replies**, room for a long finale (Max, 2026-10-21). Above 0 at the cap counts as +1; 0 or below counts as −1.
+- **+1:** the killer gets "How would you like to do this?", even with minions still up. The boss dies on their answer,
+  then victory, or the fight resumes.
+- **−1: the comeback.** A blow on every standing PC (its strongest set piece, or two of its hardest hits), never below
+  1 HP. Then a d20 against its bravery decides: it flees (leaves the fight, takes its loot with it, becomes a nemesis)
+  or it makes a last stand (back up with 25% HP, `lastStand`). When a last stand falls, it goes straight to "How would
+  you like to do this?" with no second finale.
+- **The rotation:** the killer first, then round the standing PCs, one reply each. NPC allies and downed PCs get none.
+- **Nothing is prewritten.** Each beat comes only from the boss, the heroes' moves so far, the beat being answered,
+  and the dangers the boss has used (named by the model itself, so the next beat finds a new one). The game adds only
+  the questions ("<Name>, what do you do?", "How would you like to do this?"), as literal strings. The DM shows as
+  typing (`dm:thinking`) while a beat is written.
+- **The boss looks alive until the finale ends it**: its skull is held back, the killing blow gets no flavour line
+  (`finaleTells`), and the after-fight line leaves it out.
 - **The boss's death breaks its side's nerve** (`parley.ts` `bossDown`): morale DC +8 instead of +3, and faith no longer
-  steadies anyone or exempts the devoted. Only the fearless (bravery 0.9+) hold without a test.
+  steadies anyone or exempts the devoted.
 
 ### The boss kit call and boss loot — confirmed design, 2026-10-20
 

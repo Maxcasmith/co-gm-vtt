@@ -196,7 +196,7 @@ export function applyParley(cid: string, fight: Encounter, side: { id: string; n
 }
 
 /** One creature out of the fight alive; a fleeing one leaves the map too. */
-function leaveFight(cid: string, fight: Encounter, p: Participant, how: 'surrendered' | 'fled'): void {
+export function leaveFight(cid: string, fight: Encounter, p: Participant, how: 'surrendered' | 'fled'): void {
   fight.yieldParticipant(p, how);
   const map = fightDungeon(cid, fight);
   if (map?.entities.some(e => e.id === p.id)) void recordFact(cid, map, { kind: 'creature_stance', entityId: p.id, stance: how });

@@ -2042,6 +2042,10 @@ reads unfair either way.
 
 **What we accepted:**
 - **No timeouts** — an AFK player holds the whole table's finale (Max's call: see how it goes).
+- **The judge is a model's opinion of prose.** Its four 0-10 scores and the pass mark of 4 are untuned; one bad call
+  costs 0.2 and a bit of HP, never the fight.
+- **The comeback's flee-or-stand is one d20 against bravery**, and a last stand comes back at a flat 25% HP.
+- **Telegraph rewording is one extra narration call per readied set piece**, on top of the narration it replaces.
 - **The cinematic lives on the in-memory Encounter** — a server restart mid-finale drops it, and the fight is left with
   a dead boss and no victory claimed until the next death or turn.
 - **Each beat is one Playing VDM call** (`combatNarration`): 6-7 small calls per boss.

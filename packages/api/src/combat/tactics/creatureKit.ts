@@ -21,6 +21,8 @@ import { normalizeManoeuvres, type ActorKit, type Resource } from './executionLo
 const DISENGAGE_SCORE = 25;
 const RETREAT_SCORE = 5;
 const RETREAT_PROVOKING_SCORE = -1;
+/** Nothing at its throat: act first, then back off — a retreat first walked the Count out of his own spells' range. */
+const STEP_BACK_SCORE = 0.75;
 /** Beats nothing, loses to any real action (evaluatePlan scores start at 1). */
 const MOVE_SCORE = 0.5;
 
@@ -105,7 +107,8 @@ export function creatureKit(cid: string, actor: Participant, creature: Creature,
         case 'disengage': return adjacentHostile() ? DISENGAGE_SCORE : 0;
         case 'move':
           if (d.direction !== 'away') return MOVE_SCORE;
-          return adjacentHostile() && !actor.disengaging ? RETREAT_PROVOKING_SCORE : RETREAT_SCORE;
+          if (!adjacentHostile()) return STEP_BACK_SCORE;
+          return actor.disengaging ? RETREAT_SCORE : RETREAT_PROVOKING_SCORE;
         default: return MOVE_SCORE;
       }
     },

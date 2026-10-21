@@ -132,7 +132,7 @@ export function registerJoin(ctx: JoinContext): void {
       socket.emit('combat:downed:sync', {
         downNames: encounter.teams.flatMap(t => t.participants).filter(p => p.isPlayer && p.currentHp <= 0 && !p.isDead()).map(p => p.name),
         deadNames: encounter.teams.flatMap(t => t.participants).filter(p => p.isPlayer && p.isDead()).map(p => p.name),
-        deadCreatureIds: encounter.teams.flatMap(t => t.participants).filter(p => !p.isPlayer && p.isDead()).map(p => p.id),
+        deadCreatureIds: encounter.teams.flatMap(t => t.participants).filter(p => !p.isPlayer && p.isDead() && p.id !== encounter.cinematic?.bossId).map(p => p.id), // a boss mid-finale isn't shown dead yet
         players: encounter.teams.flatMap(t => t.participants).filter(p => p.isPlayer).map(p => ({ id: p.id, name: p.name, currentHp: p.currentHp, maxHp: p.maxHp, tempHp: p.tempHp })),
       });
 

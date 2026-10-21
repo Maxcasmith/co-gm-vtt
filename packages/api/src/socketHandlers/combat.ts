@@ -18,6 +18,7 @@ import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rol
 import { conditionModeSources, targetModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, bladeWardPenalty, endHostilityCharms } from '../combat/runtime/damage.ts';
 import { findPart } from '../combat/bodyParts.ts';
+import { finaleTells } from '../combat/finishHim.ts';
 import { endSummon, summonMoveGate } from '../combat/runtime/summons.ts';
 import { resolveHoldEscape } from '../combat/runtime/escape.ts';
 import { isLineObscured } from '../combat/runtime/hazards.ts';
@@ -1181,7 +1182,7 @@ export async function resolvePlayerAttack(
       void (async () => {
         try {
           const config = await getConfig();
-          if (!hasFeatureProvider(config, 'combatNarration')) return;
+          if (!hasFeatureProvider(config, 'combatNarration') || finaleTells(encounter, atkResult)) return;
           const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'));
           if (!flavour) return;
           const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
@@ -1518,7 +1519,7 @@ export async function resolvePlayerSpellAttack(
           void (async () => {
             try {
               const config = await getConfig();
-              if (!hasFeatureProvider(config, 'combatNarration')) return;
+              if (!hasFeatureProvider(config, 'combatNarration') || finaleTells(encounter, atkResult)) return;
               const flavour = await generateCombatFlavour(atkResult, getFeatureProvider(config, 'combatNarration'));
               if (!flavour) return;
               const msg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated

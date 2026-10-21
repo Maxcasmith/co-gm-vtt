@@ -1,5 +1,5 @@
-import type { BattlefieldAction, BodyPartSpec, BossLoot, BossWeakness, EnemyStatBlock, Setback } from 'shared';
-import { BODY_PART_KINDS, BODY_PLANS } from 'shared';
+import type { BattlefieldAction, BodyPartSpec, BossLoot, BossWeakness, EnemyAction, EnemyStatBlock, Moveset, Setback } from 'shared';
+import { BODY_PART_KINDS, BODY_PLANS, PICKABLE_ROLES } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { logError, logDebug } from '../logger.ts';
@@ -73,6 +73,35 @@ export function bossLoot(raw: unknown): BossLoot | undefined {
   return { name, base, damage, damageType, range, properties: [...new Set(properties)], description, extras, found };
 }
 
+/** One action as the engine can run it (combat/ai/executor.ts) — aoe, debuff or buff with what each needs — or undefined. */
+function enemyAction(raw: unknown, i: number, phase: number): EnemyAction | undefined {
+  const a = raw as Partial<Record<string, unknown>> | null;
+  const name = text(a?.name);
+  if (!a || !name) return undefined;
+  const id = `phase${phase}-${i}`;
+  const range = clampFt(a.range, 5, 120);
+  const save = ABILITIES.find(s => s === (typeof a.saveAbility === 'string' ? a.saveAbility.toLowerCase() : ''));
+  const dc = typeof a.saveDC === 'number' ? Math.max(10, Math.min(22, Math.round(a.saveDC))) : undefined;
+  const rounds = Math.max(1, Math.min(10, Math.round(typeof a.durationRounds === 'number' ? a.durationRounds : 2)));
+  const recharge = a.recharge === 5 || a.recharge === 6 ? { recharge: a.recharge } : {};
+  const damage = typeof a.damage === 'string' ? a.damage.replace(/\s/g, '') : '';
+  switch (a.kind) {
+    case 'aoe': return DICE.test(damage) ? { id, kind: 'aoe', name, range, radius: clampFt(a.radius, 5, 30), damage, ...(text(a.damageType) ? { damageType: text(a.damageType)! } : {}), ...(save ? { saveAbility: save } : {}), ...(dc ? { saveDC: dc } : {}), ...recharge } : undefined;
+    case 'debuff': return { id, kind: 'debuff', name, range, durationRounds: rounds, ...(save ? { saveAbility: save } : {}), ...(dc ? { saveDC: dc } : {}), ...(typeof a.rollPenaltyDie === 'number' ? { rollPenaltyDie: Math.max(4, Math.min(8, a.rollPenaltyDie)) } : {}), ...(typeof a.acPenalty === 'number' ? { acPenalty: Math.max(1, Math.min(4, a.acPenalty)) } : {}), ...recharge };
+    case 'buff': return { id, kind: 'buff', name, range, durationRounds: rounds, ...(typeof a.rollBonusDie === 'number' ? { rollBonusDie: Math.max(4, Math.min(8, a.rollBonusDie)) } : {}), ...(typeof a.acBonus === 'number' ? { acBonus: Math.max(1, Math.min(4, a.acBonus)) } : {}), ...recharge };
+    default: return undefined;
+  }
+}
+
+/** A phase's way of fighting: one or two real roles (never Boss) and the actions it fights with then. */
+export function moveset(raw: unknown, phase: number): Moveset | undefined {
+  const m = raw as { roles?: unknown; actions?: unknown } | null;
+  const roles = [...new Set((Array.isArray(m?.roles) ? m.roles : []).flatMap(r => PICKABLE_ROLES.filter(p => p === r)))].slice(0, 2);
+  if (!roles.length) return undefined;
+  const actions = (Array.isArray(m!.actions) ? m!.actions : []).map((a, i) => enemyAction(a, i, phase)).filter((a): a is EnemyAction => !!a).slice(0, 3);
+  return { roles, actions };
+}
+
 const DAMAGE_TYPES = ['Acid', 'Bludgeoning', 'Cold', 'Fire', 'Force', 'Lightning', 'Necrotic', 'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder'];
 const WEAK_CONDITIONS = ['Frightened', 'Blinded', 'Prone', 'Restrained', 'Charmed', 'Poisoned'] as const;
 
@@ -128,10 +157,11 @@ Write:
 3. "battlefieldActions": 2-3 telegraphed set pieces, its most dangerous moves. It readies one at the end of its turn — the party sees it coming and the area is marked on the map — and it lands at the start of its next turn on whoever is still in it, unless they stop it. Each {"name", "telegraph": one or two vivid present-tense sentences of what the party sees it begin ("The dragon rears up thirty feet, the cracks in its throat scales glowing like a forge") — never mechanics, "shape": cone|line|sphere|emanation (cone or line from it, a sphere centred anywhere within 90 ft, an emanation around it), "sizeFt": 10-60, "damage": dice one spell tier above its own actions (it can be dodged), "damageType", "save": ${ABILITIES.join('|')}, "dc", "halfOnSave": true unless the save avoids it entirely, "condition": optional ${BF_CONDITIONS.join('|')} on a failed save, "moveFt": optional feet it moves into position first (it takes to the air, leaps onto the altar)}. A part may hold one by name, so breaking that part stops it.
 4. "setbacks": exactly ${setbacks}, its turns in the fight as its HP falls, in order. Each {"line": what it says or does as the fight turns, cinematic and in character ("The hag lets out a desperate cry: If you won't leave my lair, you'll become part of it! She dashes a vial to the floor and green mist pours out") — never mechanics, "effect": one of {"kind": "hazard", "save", "dc", "damage": small dice like 2d4, "damageType"} (the place turns on the party at the start of each of their turns), {"kind": "reinforcements", "count": 1-3} (help arrives), {"kind": "enrage"} (a frenzy: one more attack a turn, and its next set piece at once) or {"kind": "harden"} (AC +2)}. The line sets up its effect.
 5. "loot": the weapon its killer takes from it — its own, made from what it is ("In the ashes that were once the Count you find his rapier, a long black blade; when you touch it you hear the whispers of the souls paid to the blood tithe"). {"name": its own name, "base": the real weapon it is (Rapier, Greataxe, Longbow…), "damage": that weapon's real dice (1d8), "damageType": slashing|piercing|bludgeoning, "range": feet for a ranged or thrown weapon, "properties": its real properties from ${WEAPON_PROPERTIES.join('|')}, "description": one or two sentences of what it looks and feels like, "extras": 1-2 short magical properties in rules-like words, drawn from what THIS boss was and did — its own powers turned to the wielder's use (a frost giant's axe might "deal an extra 1d6 cold damage on a hit"; a hag's knife might let you "cast Disguise Self once per day") — never these examples, "found": one or two sentences read aloud when the party finds it after the fight}.
+5b. "movesets": exactly ${setbacks}, one for each setback, in order — how it fights from then on. Each turn of the fight it should fight DIFFERENTLY: a brute that starts wading in might, once wounded, back off into its mist and cast; a caster driven to fury might drop the spells and tear in. Each {"roles": 1-2 of ${PICKABLE_ROLES.join('|')} whose tactics it blends (Artillery keeps its distance and casts; Brute wades in; Cavalry picks off the isolated; Ranged shoots from range; Commander rallies its side), "actions": 1-3 actions it uses in that phase, each {"name", "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice, "damageType", "saveAbility", "saveDC"; for debuff "durationRounds", "saveAbility", "saveDC", "rollPenaltyDie" or "acPenalty"; for buff "durationRounds", "rollBonusDie" or "acBonus"; optional "recharge": 5}. Match its roles: an Artillery phase needs a ranged aoe or debuff to cast.
 6. "weakness": the one thing that turns this fight — what a party who paid attention can exploit. One of {"kind": "vulnerability", "damageType": ${DAMAGE_TYPES.join('|')}} (it takes double damage from it), {"kind": "condition", "condition": ${WEAK_CONDITIONS.join('|')}} (it can barely resist it), or {"kind": "part", "part": one of its parts by name} (that part breaks easily — best when it carries its greatest strength). Plus "lore": the plain truth of it in one sentence ("The griffin panics at thunder"). Make it fit what it is.
 7. "clues": 2-3 things the party can find BEFORE the fight that hint at its weakness, its strengths or how it fights, without stating them — a story they can read ("Bodies nailed to the cliff, chests laid open by something like an executioner's axe, only larger" tells of a huge axe, so aim for the arm that holds it; "Claw marks gouged down from the ceiling" tells it strikes from above). Each {"room": one of: ${rooms.join(' | ') || 'none'}, "text": what a careful search finds there, "hideDC": 10-15}.
 
-Return ONLY valid JSON: { "bodyPlan": "...", "parts": [...], "battlefieldActions": [...], "setbacks": [...], "loot": {...}, "weakness": {...}, "clues": [...] }`;
+Return ONLY valid JSON: { "bodyPlan": "...", "parts": [...], "battlefieldActions": [...], "setbacks": [...], "movesets": [...], "loot": {...}, "weakness": {...}, "clues": [...] }`;
 }
 
 /**
@@ -143,6 +173,7 @@ export async function writeBossKit(boss: EnemyStatBlock, story: string, adapter:
     const raw = parseLlmJson<Record<string, unknown>>(await adapter.stream(buildPrompt(boss, story, setbackCount(boss.cr), rooms), onToken));
     const battlefieldActions = (Array.isArray(raw.battlefieldActions) ? raw.battlefieldActions : []).map(battlefieldAction).filter((a): a is BattlefieldAction => !!a).slice(0, 3);
     const setbacks = (Array.isArray(raw.setbacks) ? raw.setbacks : []).map(setback).filter((s): s is Setback => !!s).slice(0, setbackCount(boss.cr));
+    const movesets = (Array.isArray(raw.movesets) ? raw.movesets : []).map((m, i) => moveset(m, i + 1)).filter((m): m is Moveset => !!m).slice(0, setbacks.length);
     const parts = bossParts(raw.parts, [...boss.attacks, ...(boss.actions ?? []), ...battlefieldActions].map(a => a.name));
     const bodyPlan = BODY_PLANS.find(p => p === raw.bodyPlan) ?? boss.bodyPlan;
     const loot = bossLoot(raw.loot);
@@ -158,6 +189,7 @@ export async function writeBossKit(boss: EnemyStatBlock, story: string, adapter:
       ...(parts.length ? { parts } : {}),
       ...(battlefieldActions.length ? { battlefieldActions } : {}),
       ...(setbacks.length ? { setbacks } : {}),
+      ...(movesets.length ? { movesets } : {}),
       ...(loot ? { loot } : {}),
       ...(weakness ? { weakness } : {}),
       ...(vuln ? {

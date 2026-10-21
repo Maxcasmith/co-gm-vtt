@@ -51,11 +51,12 @@ export default function AdminTestBattlePage({ onHome }: { onHome: () => void }) 
     updateTeams(teams.map(t => t.id === teamId ? { ...t, counts: { ...t.counts, [role]: Math.max(0, Math.min(20, count || 0)) } } : t));
   }
 
-  async function enterStage() {
+  // `boss-session`: Gia, very hard to kill, against Castle Black's Count — the roster and teams aren't used.
+  async function enterStage(kind: 'session' | 'boss-session' = 'session') {
     setBusy(true);
     setError('');
     try {
-      const r = await fetch(`${API}/api/test-battle/session`, { method: 'POST' });
+      const r = await fetch(`${API}/api/test-battle/${kind}`, { method: 'POST' });
       const d = await r.json() as { error?: string; campaignId: string; characterId: string; name: string; portraitPath: string; token: string };
       if (!r.ok) throw new Error(d.error ?? 'Could not open the stage');
       saveCreatedLogin(d.campaignId, { id: d.characterId, name: d.name, portraitPath: d.portraitPath }, d.token);
@@ -125,7 +126,10 @@ export default function AdminTestBattlePage({ onHome }: { onHome: () => void }) 
         </section>
 
         {error && <p className="test-battle-error">{error}</p>}
-        <div><Button size="lg" onClick={enterStage} disabled={busy || !party.length}>{busy ? 'Opening…' : 'FIGHT'}</Button></div>
+        <div>
+          <Button size="lg" onClick={() => void enterStage()} disabled={busy || !party.length}>{busy ? 'Opening…' : 'FIGHT'}</Button>
+          <Button size="lg" variant="outline" onClick={() => void enterStage('boss-session')} disabled={busy}>Boss test: Gia vs the Count</Button>
+        </div>
       </div>
     </AdminPageShell>
   );

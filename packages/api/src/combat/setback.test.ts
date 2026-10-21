@@ -55,6 +55,19 @@ describe('Setbacks', () => {
     f.teardown();
   });
 
+  check('every setback moves it to its next moveset: blended tactics, new actions, and it hits harder', async () => {
+    const blood = { id: 'p1', kind: 'aoe' as const, name: 'Blood Bolt', range: 60, radius: 5, damage: '3d8' };
+    const f = bossFight({ cr: 3, setbacks: [rage], movesets: [{ roles: ['Artillery', 'Brute'], actions: [blood] }] });
+    const boss = f.boss;
+    const before = boss.attacks[0]!;
+    await applyDamageToCreature(SLUG, 'z1', 60);
+    assert.strictEqual(boss.phase, 1);
+    assert.ok(boss.tactics.some(m => m.id.startsWith('art-')) && boss.tactics.some(m => m.id.startsWith('bru-')), 'Artillery and Brute tactics, blended');
+    assert.deepStrictEqual(boss.actions.map(a => a.name), ['Blood Bolt']);
+    assert.deepStrictEqual([boss.attacks[0]!.bonus, boss.attacks[0]!.damage], [before.bonus + 1, '1d4+2'], '+1 to hit, +2 damage');
+    f.teardown();
+  });
+
   check('no setbacks, nothing happens; a dead boss never turns', async () => {
     const plain = bossFight({ cr: 3 });
     await applyDamageToCreature(SLUG, 'z1', 60);

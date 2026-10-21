@@ -49,6 +49,13 @@ function stubComplete(prompt: string): string {
   }
   if (prompt.includes("keep a non-player character's memory")) return JSON.stringify({ summary: prompt.includes('Memory of this same conversation so far') ? '[stub memory, extended]' : '[stub memory]' });
   if (prompt.includes('Write the scenario synopsis')) return JSON.stringify({ synopsis: '[stub synopsis] You reach the gate as the sun sets.', startingTime: '19:00' });
+  // Finish Him's judge (combat/finishHim.ts): a question asks, "crying" misses, "barely" is a weak hit, the rest strong (kill words are the engine's own check).
+  if (prompt.includes("You judge one player's reply in the climactic finale")) {
+    const said = (prompt.match(/replies: "([\s\S]*?)"\n/)?.[1] ?? '').toLowerCase();
+    const yes = /crying|nothing/.test(said) ? 1 : /barely/.test(said) ? 5 : 8;
+    const answers = 'y'.repeat(yes) + 'n'.repeat(10 - yes);
+    return JSON.stringify({ question: said.trim().endsWith('?'), playsAlong: answers, facesDanger: answers, grounded: answers, addsToStory: answers, style: answers, reason: '[stub judge]' });
+  }
   if (/JSON/.test(prompt)) return 'null';
   return '[stub]';
 }

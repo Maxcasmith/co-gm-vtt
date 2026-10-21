@@ -3,7 +3,7 @@
 import assert from 'node:assert';
 import type { EnemyStatBlock } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
-import { writeBossKit } from './bossKit.ts';
+import { moveset, writeBossKit } from './bossKit.ts';
 
 const count: EnemyStatBlock = {
   id: 'count', name: 'The Pale Count', cr: 3, hp: 80, ac: 15, speed: 30, isBoss: true, role: 'Boss', creatureType: 'Undead', size: 'Medium',
@@ -57,5 +57,15 @@ assert.strictEqual(nowhere.boss.weakness, undefined, 'a biped has no tentacle');
 
 const failed = await writeBossKit(count, '', answer('not json at all {{{'));
 assert.deepStrictEqual(failed, { boss: count, clues: [] }, 'a failed call leaves the boss exactly as it was');
+// A phase's moveset: real roles only (never Boss, at most two), runnable actions only, ids its own.
+const phase = moveset({ roles: ['Artillery', 'Boss', 'Brute', 'Healer'], actions: [
+  { name: 'Blood Bolt', kind: 'aoe', range: 60, radius: 5, damage: '3d8', damageType: 'Necrotic', saveAbility: 'DEX', saveDC: 13 },
+  { name: 'No Dice', kind: 'aoe', range: 60, radius: 5, damage: 'lots' },
+  { name: 'Summon', kind: 'summon' },
+  { name: 'Gaze', kind: 'debuff', range: 30, durationRounds: 2, rollPenaltyDie: 4, recharge: 5 },
+] }, 1)!;
+assert.deepStrictEqual(phase.roles, ['Artillery', 'Brute']);
+assert.deepStrictEqual(phase.actions.map(a => [a.id, a.name]), [['phase1-0', 'Blood Bolt'], ['phase1-3', 'Gaze']]);
+assert.strictEqual(moveset({ roles: ['Boss'], actions: [] }, 1), undefined, 'no real role, no moveset');
 console.log('bossKit selfcheck OK');
 process.exit(0);

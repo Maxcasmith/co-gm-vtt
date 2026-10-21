@@ -312,6 +312,8 @@ export class Encounter {
   advancing = false;
   /** A fallen boss's finale holding the fight frozen (combat/finishHim.ts) — no turns, actions or moves while set. */
   cinematic: Cinematic | undefined = undefined;
+  /** Bosses whose end a finale already told — the after-fight narration leaves them out (damage.ts claimVictory). */
+  finaleTold: string[] = [];
   /** Fallen bosses' weapons, owed to their killers when the fight is won (combat/finishHim.ts awardBossLoot). */
   bossLoot: { killerId: string; bossName: string; cr: number; loot: BossLoot }[] = [];
   /** Players who belong to this fight but have no participant yet — claimed the instant a fight

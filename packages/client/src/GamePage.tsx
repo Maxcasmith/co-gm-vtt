@@ -23,6 +23,8 @@ import ShortcutsOverlay from './ShortcutsOverlay.tsx';
 import DevModal from './DevModal.tsx';
 import RestModal from './RestModal.tsx';
 import CombatDock from './CombatDock.tsx';
+import FatalityMeter from './FatalityMeter.tsx';
+import type { CombatCinematicPayload } from './events.ts';
 import PartyHud from './PartyHud.tsx';
 import PartyGroupsModal from './PartyGroupsModal.tsx';
 import TurnOrderBar from './TurnOrderBar.tsx';
@@ -87,6 +89,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [victory, setVictory] = useState<import('./VictoryScreen.tsx').VictoryData | null>(null);
   const [defeated, setDefeated] = useState(false);
   const [deadCreatureIds, setDeadCreatureIds] = useState<Set<string>>(new Set());
+  // A boss finale's state (api/combat/finishHim.ts): while active the combat HUD gives way to the fatality meter.
+  const [cinematic, setCinematic] = useState<CombatCinematicPayload>({ active: false, promptedName: null, meter: 0 });
+  useEffect(() => on('vtt:combat:cinematic', setCinematic), []);
   const [downPlayerNames, setDownPlayerNames] = useState<Set<string>>(new Set());
   // This session's dead party members (skull on the HUD) — outlives any one fight; the server
   // resends it on join (party:dead) and clears it when the session ends and they're buried.
@@ -1114,7 +1119,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           onClose={() => setGroupsOpen(false)}
         />
       )}
-      <CombatDock grappling={grappling} character={liveCharacter} combatActive={combatActive} movementRemaining={movementRemaining} playerCurrentHp={playerHpState?.current} activeBuffs={activeBuffs} elevationFt={elevations[character.id] ?? 0} connectedAllies={connected} allyCharacterIds={partyCharacterIds} />
+      {cinematic.active && <FatalityMeter {...cinematic} />}
+      {!cinematic.active && <CombatDock grappling={grappling} character={liveCharacter} combatActive={combatActive} movementRemaining={movementRemaining} playerCurrentHp={playerHpState?.current} activeBuffs={activeBuffs} elevationFt={elevations[character.id] ?? 0} connectedAllies={connected} allyCharacterIds={partyCharacterIds} />}
       <EncounterLoadingOverlay onActiveChange={setCombatLoading} />
       <DungeonLoadingOverlay visible={mapLoading} generating={dungeonGenerating} />
       {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => setStoryboardQueue(null)} skippable={false} />}

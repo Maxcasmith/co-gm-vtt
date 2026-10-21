@@ -302,12 +302,9 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
   // Conjurer's summon action reads this — "unchallenged for N rounds" means rounds since the
   // creature was last actually hit, not since combat started.
   if (damage > 0) creature.lastDamagedRound = encounter.currentRound?.number ?? creature.lastDamagedRound;
-  toFight(encounter).emit('creature:update', {
-    id: targetId,
-    currentHp: creature.currentHp,
-    maxHp: creature.hp,
-    effects: creature.effects,
-  });
+  // A boss's skull waits for its finale to close (combat/finishHim.ts) — it's shown dead only once that's told.
+  const skull = (effects: string[]) => toFight(encounter).emit('creature:update', { id: targetId, currentHp: creature.currentHp, maxHp: creature.hp, effects });
+  skull(creature.isBoss ? creature.effects.filter(e => e !== 'Dead') : creature.effects);
   if (damage > 0) toFight(encounter).emit('combat:damage:dealt', { targetId, targetName: creature.name, damage, isCrit: !!opts?.isCrit, damageType: opts?.damageType });
   if (damage > 0) bumpScore(cid, opts?.sourceId, 'damageDealt', damage);
   if (damage > 0) checkDamageEndings(cid, targetId, opts?.sourceId);
@@ -315,37 +312,50 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
   void saveEncounter(cid, encounter);
 
   if (creature.isDead()) {
-    bumpScore(cid, opts?.sourceId, 'enemiesKilled', 1);
-    console.log(`[combat] ${creature.name} is dead`);
-    encounter.removeFromTurnOrder(targetId);
-    void saveEncounter(cid, encounter);
-    // A familiar that drops to 0 Hit Points "disappears", an Unseen Servant's spell "ends": either way it is off the roster until recast.
-    if (encounter.findParticipant(targetId)?.summon) await removePartyAlly(cid, targetId);
-    // 5e: death ends concentration outright, no save — monsters have no death-save stage to
-    // route this through, so it's checked directly rather than via a wasDown-style branch.
-    await breakConcentration(cid, targetId);
-
-    const engine = getStateEngine(cid);
-    await engine.trigger('onKill', {
-      participantId: targetId, participantName: creature.name, isPlayer: false,
-    });
-    // A dead participant's lingering effects go with it — nothing should tick for a corpse.
-    engine.unregisterByOwner(targetId);
-    clearBattlefield(cid, targetId);
-
-    // The dungeon entity's flag, not the creature's, marks the boss.
-    const targetMap = dungeonOf(cid, targetId);
-    const entity = targetMap?.entities.find(e => e.id === targetId);
-    if (targetMap && entity) void recordFact(cid, targetMap, { kind: 'creature_dead', entityId: targetId, ...(entity.statBlock?.isBoss ? { boss: true as const } : {}) });
-
-    // A boss doesn't just drop: its finale holds the fight (combat/finishHim.ts) — victory waits for it.
-    if (creature.isBoss) startFinishHim(cid, encounter, creature, opts?.sourceId);
-    if (encounter.allEnemiesOut()) claimVictory(cid, encounter);
-    else if (sideId) await checkMorale(cid, encounter, sideId);
+    // A boss's death waits on its finale (combat/finishHim.ts): it may yet flee or rise for a last stand.
+    if (creature.isBoss && startFinishHim(cid, encounter, creature, opts?.sourceId)) return;
+    if (creature.isBoss) skull(creature.effects);
+    await creatureDied(cid, encounter, targetId, opts?.sourceId);
   } else if (damage > 0) {
     await checkConcentration(cid, targetId, damage);
     if (sideId) await checkMorale(cid, encounter, sideId);
   }
+}
+
+/**
+ * Everything a creature's death sets off: off the turn order, its concentration and hooks gone, the dungeon told (the
+ * boss down), victory or its side's morale. Right after the killing blow — or, for a boss, once its finale ends it.
+ */
+export async function creatureDied(cid: string, encounter: Encounter, targetId: string, sourceId: string | undefined): Promise<void> {
+  const creature = encounter.findCreature(targetId);
+  if (!creature) return;
+  const side = encounter.findParticipant(targetId)?.teamId;
+  const sideId = side && side !== PLAYERS_TEAM_ID ? side : undefined;
+  bumpScore(cid, sourceId, 'enemiesKilled', 1);
+  console.log(`[combat] ${creature.name} is dead`);
+  encounter.removeFromTurnOrder(targetId);
+  void saveEncounter(cid, encounter);
+  // A familiar that drops to 0 Hit Points "disappears", an Unseen Servant's spell "ends": either way it is off the roster until recast.
+  if (encounter.findParticipant(targetId)?.summon) await removePartyAlly(cid, targetId);
+  // 5e: death ends concentration outright, no save — monsters have no death-save stage to
+  // route this through, so it's checked directly rather than via a wasDown-style branch.
+  await breakConcentration(cid, targetId);
+
+  const engine = getStateEngine(cid);
+  await engine.trigger('onKill', {
+    participantId: targetId, participantName: creature.name, isPlayer: false,
+  });
+  // A dead participant's lingering effects go with it — nothing should tick for a corpse.
+  engine.unregisterByOwner(targetId);
+  clearBattlefield(cid, targetId);
+
+  // The dungeon entity's flag, not the creature's, marks the boss.
+  const targetMap = dungeonOf(cid, targetId);
+  const entity = targetMap?.entities.find(e => e.id === targetId);
+  if (targetMap && entity) void recordFact(cid, targetMap, { kind: 'creature_dead', entityId: targetId, ...(entity.statBlock?.isBoss ? { boss: true as const } : {}) });
+
+  if (encounter.allEnemiesOut()) claimVictory(cid, encounter);
+  else if (sideId) await checkMorale(cid, encounter, sideId);
 }
 
 /**
@@ -464,12 +474,15 @@ export function claimVictory(cid: string, encounter: Encounter): void {
       const narrated = hasFeatureProvider(config, 'combatNarration');
       // The room they fought their way into is told with the fall, not after it as "You step into…".
       const held = narrated && fightMap && !fightMap.arena ? takeFightRoom(cid, fightMap, fightPlayers) : undefined;
+      // A boss finale already told its fall: with nothing else to tell, there's no after-fight line at all.
+      const untold = kills.filter(k => !encounter.finaleTold.includes(k));
+      if (encounter.finaleTold.length && !untold.length && !held) return;
       if (held) void saveDungeon(cid, fightMap!);
       // The aftermath is a model call like any DM turn — show the DM typing while it's written (dispatchDMResponse's
       // fallback below sets its own).
       if (narrated) fightAudience.emit('dm:thinking', true);
       const aftermath = narrated
-        ? await generateCombatAftermath(kills, getFeatureProvider(config, 'combatNarration'), held && {
+        ? await generateCombatAftermath(untold, getFeatureProvider(config, 'combatNarration'), held && {
           name: held.room.name,
           ...(held.room.description ? { brief: held.room.description } : {}),
           // The bodies went into the room's details as already seen — this is the line that tells them.

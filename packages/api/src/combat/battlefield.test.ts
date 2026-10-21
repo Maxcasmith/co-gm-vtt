@@ -10,7 +10,8 @@ import { applyCondition } from '@/combat/runtime/statusEffects.ts';
 import { applyDamageToCreature } from '@/combat/runtime/damage.ts';
 import { BATTLEFIELD_CELLS, battlefieldCooldown, endBossTurn, startBossTurn, cancelBattlefieldAction } from '@/combat/battlefield.ts';
 import type { TacticalContext } from '@/combat/ai/types.ts';
-import { SLUG, bootFixture, check, dungeon, fight, idOf, shutdownFixture, withDice } from '@/spells/fixture.ts';
+import { SLUG, bootFixture, check, dungeon, fight, idOf, shutdownFixture, sleep, vfxCasts, withDice } from '@/spells/fixture.ts';
+import { frightenedModeSources } from '@/combat/runtime/fear.ts';
 
 const breath: BattlefieldAction = { name: 'Ashen Breath', telegraph: 'Its throat glows.', shape: 'cone', sizeFt: 30, damage: '6d6', damageType: 'Fire', save: 'dex', dc: 15, halfOnSave: true };
 const stomp: BattlefieldAction = { name: 'Quake', telegraph: 'It lifts a foot high.', shape: 'emanation', sizeFt: 10, damage: '2d6', damageType: 'Bludgeoning', save: 'str', dc: 12, halfOnSave: true, condition: 'Prone' };
@@ -50,6 +51,18 @@ describe('Battlefield actions', () => {
     for (let i = 0; i < cd; i++) { await endBossTurn(SLUG, f.boss, f.creature, f.ctx); assert.strictEqual(f.creature.battlefield.pending, undefined, `quiet turn ${i + 1}`); }
     await endBossTurn(SLUG, f.boss, f.creature, f.ctx);
     assert.strictEqual(f.creature.battlefield.pending?.name, 'Ashen Breath', 'readied again once the cooldown has run out');
+    f.teardown();
+  });
+
+  check('it lands with the spell visuals, and its Frightened has the boss as its source: Disadvantage while Aria can see it', async () => {
+    await heal();
+    const f = bossFight({ gx: 5, gy: 5 }, { battlefieldActions: [{ ...breath, condition: 'Frightened' }] });
+    vfxCasts.length = 0;
+    await endBossTurn(SLUG, f.boss, f.creature, f.ctx);
+    await withDice(0.01, () => startBossTurn(SLUG, f.boss, f.creature));
+    await sleep(300);
+    assert.deepStrictEqual(vfxCasts.map(v => [v.shape, v.element, v.casterId, v.targetIds]), [['cone', 'fire', 'z1', [idOf('Aria')]]]);
+    assert.deepStrictEqual(frightenedModeSources(SLUG, idOf('Aria')).map(s => s.sign), [-1], 'frightened of the boss she can see');
     f.teardown();
   });
 

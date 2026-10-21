@@ -132,6 +132,25 @@ async function main(): Promise<void> {
     assert.strictEqual(creature.toStatBlock().multiattack, 2);
     s.restore(); teardown();
   }
+
+  // Phase 2 as Artillery + Brute: in melee it disengages and backs off; from range it casts first, then steps back.
+  {
+    const bolt = { id: 'bolt', kind: 'aoe' as const, name: 'Blood Bolt', range: 60, radius: 5, damage: '3d8', damageType: 'Necrotic', saveAbility: 'dex' as const, saveDC: 30 };
+    const { count, creature, dungeon, teardown } = setup({ role: 'Boss', multiattack: 2 }, { gx: 3, gy: 2 });
+    creature.switchMoveset({ roles: ['Artillery', 'Brute'], actions: [bolt] }, 1);
+    count.refillResources();
+    await runEnemyAI(SLUG, count);
+    assert.ok(count.disengaging, 'in melee it disengages');
+    const away = distanceFt(dungeon.positions!.count!, dungeon.positions!.Hero!);
+    assert.ok(away >= 30, `and backs off, ended ${away} ft away`);
+    const s = spy();
+    dungeon.positions!.count = { gx: 9, gy: 2 };
+    count.refillResources(); count.disengaging = false;
+    await runEnemyAI(SLUG, count);
+    assert.ok(s.damage.some(d => d.type === 'Necrotic'), `from 35 ft it casts: ${JSON.stringify(s.damage)}`);
+    assert.ok(distanceFt(dungeon.positions!.count!, dungeon.positions!.Hero!) >= 35, 'and stays off');
+    s.restore(); teardown();
+  }
 }
 
 main()
