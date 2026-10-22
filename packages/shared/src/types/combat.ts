@@ -3,6 +3,7 @@ import type { CharacterStats, AbilityKey, Sense } from "./character.ts";
 import type { ActiveCondition } from "./conditions.ts";
 import type { CoverDegree } from "./cover.ts";
 import type { Manoeuvre } from "./tactics.ts";
+import type { RoomAirKind } from "./dungeon.ts";
 
 /** One labeled term summed into a d20 roll — "Proficiency" +2, "Bless (d4)" +3, "Blade Ward (d4)" -2. */
 export interface RollModifier {
@@ -320,6 +321,9 @@ export type SetbackWhen = (typeof SETBACK_WHENS)[number];
 /** What a hero's save can leave them with — the set pieces' conditions, and "slowed" (half speed). */
 export const SETBACK_CONDITIONS = ["prone", "restrained", "blinded", "poisoned", "frightened", "slowed"] as const;
 export type SetbackCondition = (typeof SETBACK_CONDITIONS)[number];
+/** What a setback can do to its room's light — how bright each is lives in api/combat/setbackCommands.ts. */
+export const SETBACK_LIGHTS = ["dark", "dim", "bright"] as const;
+export type SetbackLight = (typeof SETBACK_LIGHTS)[number];
 /**
  * What a command does. Numbers are never stored: the engine sizes heal, temp HP and damage from the boss's CR when it
  * fires (api/combat/setbackCommands.ts), so a model only says WHAT happens. Any boss effect may sit on any trigger.
@@ -342,6 +346,10 @@ export interface SetbackEffectSpec {
   save?: { ability: AbilityKey; damageType?: string; condition?: SetbackCondition };
   /** Creatures of this kind join the fight — how many is the CR's. */
   spawn?: EnemyRole;
+  /** The boss's room: its light ("dark" also puts out what burns or glows in it), a `#rrggbb` tint, its air. */
+  light?: SetbackLight;
+  tint?: string;
+  air?: { kind: RoomAirKind; color?: string };
 }
 export interface SetbackCommand {
   when: SetbackWhen;

@@ -40,6 +40,8 @@ for (const seed of ['alpha', 'beta', 'gamma']) {
   }
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
   check(byHour[15] > byHour[5], `${seed}: afternoons warmer than dawns`);
+  check(Math.abs(skyAt(seed, calendar, 10 * DAY + 7.5 * 3600).tempC - skyAt(seed, calendar, 10 * DAY).lowC) < 0.01, `${seed}: a Hammer day bottoms out at 07:30`);
+  check(Math.abs(skyAt(seed, calendar, 190 * DAY + 16 * 3600).tempC - skyAt(seed, calendar, 190 * DAY).highC) < 0.01, `${seed}: a midsummer day peaks at 16:00`);
   check(avg(monthMean.Flamerule!) - avg(monthMean.Hammer!) > 8, `${seed}: Flamerule ${avg(monthMean.Flamerule!).toFixed(1)} vs Hammer ${avg(monthMean.Hammer!).toFixed(1)}`);
   const share = (s: string) => wetBySeason[s]![0] / wetBySeason[s]![1];
   check(share('Summer') < share('Winter'), `${seed}: summer drier than winter (${share('Summer').toFixed(2)} vs ${share('Winter').toFixed(2)})`);

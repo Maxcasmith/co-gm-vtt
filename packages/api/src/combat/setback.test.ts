@@ -8,9 +8,9 @@ import { getStateEngine } from '@/state.ts';
 import { Creature } from '@/domain/creature.ts';
 import { applyDamageToCreature } from '@/combat/runtime/damage.ts';
 import { setbackCount, setbackThresholds } from '@/combat/setback.ts';
-import { explainSetback } from '@/combat/setbackCommands.ts';
+import { explainSetback, readCommands } from '@/combat/setbackCommands.ts';
 import { dealDamage } from '@/combat/ai/executor.ts';
-import { SLUG, beginTurn, bootFixture, check, fight, idOf, shutdownFixture, withDice } from '@/spells/fixture.ts';
+import { SLUG, beginTurn, bootFixture, check, dungeon, fight, idOf, prop, shutdownFixture, withDice } from '@/spells/fixture.ts';
 
 const turn = (name: string, commands: Setback['commands']): Setback => ({ name, line: `${name}!`, idea: name, commands });
 const mist = turn('Choking Air', [{ when: 'party_turn', effect: { save: { ability: 'con', damageType: 'Poison' } } }]);
@@ -114,6 +114,39 @@ describe('Setbacks', () => {
     await engine.trigger('beforeRound', { round: round + 2 });
     assert.ok(!engine.hasHookOwnedBy('z1', 'acModifier') && !engine.hasHookOwnedBy('z1', 'damageResistance'), 'gone after two rounds');
     f.teardown();
+  });
+
+  check('its room turns: the lights go out (its brazier too), the light reddens, smoke fills it — and all of it comes back after its rounds', async () => {
+    const f = bossFight({ cr: 5, setbacks: [turn('Snuffed', [{ when: 'now', effect: { light: 'dark', tint: '#550000', air: { kind: 'fog' } }, rounds: 2 }])] });
+    const brazier = { ...prop('brazier', 'brazier', 4, 4), emission: 20 };
+    dungeon.rooms = [{ id: 'hall', name: 'Hall', x: 0, y: 0, width: 12, height: 12 }];
+    dungeon.entities = [brazier];
+    await applyDamageToCreature(SLUG, 'z1', 50);
+    const hall = dungeon.rooms[0]!;
+    assert.deepStrictEqual([hall.light, hall.tint, hall.environmentVfx?.map(v => v.kind), brazier.emission], [0.1, '#550000', ['fog'], 0]);
+    const round = f.enc.currentRound?.number ?? 1;
+    await getStateEngine(SLUG).trigger('beforeRound', { round: round + 2 });
+    assert.deepStrictEqual([hall.light, hall.tint, hall.environmentVfx, brazier.emission], [undefined, undefined, undefined, 20], 'all back after two rounds');
+    dungeon.rooms = [];
+    dungeon.entities = [];
+    f.teardown();
+  });
+
+  check('its room comes back when it dies: the fog and the dark both go', async () => {
+    const f = bossFight({ cr: 5, setbacks: [turn('Last Breath', [{ when: 'now', effect: { air: { kind: 'fog' }, light: 'dark' } }])] });
+    dungeon.rooms = [{ id: 'hall', name: 'Hall', x: 0, y: 0, width: 12, height: 12 }];
+    await applyDamageToCreature(SLUG, 'z1', 50);
+    const hall = dungeon.rooms[0]!;
+    assert.deepStrictEqual([hall.environmentVfx?.length, hall.light], [1, 0.1]);
+    await getStateEngine(SLUG).trigger('onKill', { participantId: 'z1', participantName: 'z1', isPlayer: false });
+    assert.deepStrictEqual([hall.environmentVfx, hall.light], [undefined, undefined], 'both died with it');
+    dungeon.rooms = [];
+    f.teardown();
+  });
+
+  check('a model\'s room words are read: darkness, a hex tint, smoke as fog; a colour that isn\'t hex is dropped', async () => {
+    assert.deepStrictEqual(readCommands([{ when: 'now', effect: { light: 'darkness', tint: '#AA2200', air: 'smoke' } }, { when: 'now', effect: { tint: 'crimson' } }]),
+      [{ when: 'now', effect: { light: 'dark', tint: '#aa2200', air: { kind: 'fog' } } }]);
   });
 
   check('what the table is told: only a save at the start of their own turns, with the CR\'s numbers', async () => {

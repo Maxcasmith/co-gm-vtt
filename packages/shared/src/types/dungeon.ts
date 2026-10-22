@@ -244,6 +244,9 @@ export const ENV_VFX_DEFAULTS: Record<EnvironmentVfxKind, Omit<EnvironmentVfx, "
 };
 /** What falls from the sky — only ever the campaign's weather (shared climate.ts), never a room's own. */
 export const FALLING_VFX_KINDS: readonly EnvironmentVfxKind[] = ["rain", "snow"];
+/** What a room's own air can hold — everything that doesn't fall from the sky. */
+export const ROOM_AIR_KINDS = ["fog", "embers", "motes"] as const satisfies readonly EnvironmentVfxKind[];
+export type RoomAirKind = (typeof ROOM_AIR_KINDS)[number];
 
 /** A purely visual weather/atmosphere effect drawn over a room, in depth from the camera — no rules weight. Drawn by client canvas/environmentVfx.ts. */
 export interface EnvironmentVfx {
@@ -276,6 +279,11 @@ export interface DungeonRoom {
   /** The room's own air (fog, embers, motes) drawn inside its bounds. Omitted/empty = none. An open room also draws the
    * campaign's weather — see roomVfx. Rooms saved before the climate can still carry rain or snow here; it's ignored. */
   environmentVfx?: EnvironmentVfx[];
+  /** A light level set on the room itself, 0-1, over its exposure and the place's own (a boss setback putting the lights
+   * out) — see shared lights.ts illuminationAt. Omitted = from its exposure. */
+  light?: number;
+  /** Hex `#rrggbb` the room's light is tinted, drawn over its floor (client canvas/lighting.ts). Omitted = none. */
+  tint?: string;
   isHallway?: boolean;
   /** Building layouts only — this room is a stairwell, always exactly 2x2, connecting to another floor. */
   isStairwell?: boolean;

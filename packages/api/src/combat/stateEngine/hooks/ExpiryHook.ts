@@ -94,12 +94,15 @@ export class RoundExpiryHook extends Hook<'beforeRound'> {
   private readonly targetHookIds: string[];
   private readonly expiresOnRound: number;
   private readonly clearConditionSpec: ConditionClear | undefined;
+  /** Anything else to undo that isn't a hook (a boss setback's change to its room). */
+  private readonly onExpire: (() => void) | undefined;
 
-  constructor(props: HookProps & { targetHookIds: string[]; expiresOnRound: number; clearCondition?: ConditionClear | undefined }) {
+  constructor(props: HookProps & { targetHookIds: string[]; expiresOnRound: number; clearCondition?: ConditionClear | undefined; onExpire?: () => void }) {
     super({ priority: -100, ...props });
     this.targetHookIds = props.targetHookIds;
     this.expiresOnRound = props.expiresOnRound;
     this.clearConditionSpec = props.clearCondition;
+    this.onExpire = props.onExpire;
   }
 
   matches(ctx: RoundContext): boolean {
@@ -109,6 +112,7 @@ export class RoundExpiryHook extends Hook<'beforeRound'> {
   async apply(_ctx: RoundContext, engine: StateEngine): Promise<void> {
     for (const id of this.targetHookIds) engine.unregister(id);
     if (this.clearConditionSpec) await clearConditions(engine.campaignId, this.clearConditionSpec);
+    this.onExpire?.();
     engine.unregister(this.id);
     console.log(`[hook] ${this.source} expired for ${this.ownerId}`);
   }

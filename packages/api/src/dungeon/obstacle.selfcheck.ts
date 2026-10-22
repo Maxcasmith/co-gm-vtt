@@ -51,6 +51,10 @@ assert.strictEqual(illuminationAt(castle, 2, 2), 0.3, 'no daylight set: the plac
 assert.strictEqual(darkestIllumination(night), DAYLIGHT.night);
 assert.strictEqual(illuminationAt(noon, 5, 2), 1, 'the doorway out of the courtyard is as lit as the courtyard');
 assert.strictEqual(illuminationAt(noon, 7, 2), 0.3, 'a corridor away from any room keeps the place\'s own');
+// A room's own light (a setback putting the lights out) wins over the sky, with or without one.
+const doused = { ...noon, rooms: noon.rooms.map(r => (r.id === 'yard' ? { ...r, light: 0.1 } : r)) };
+assert.strictEqual(illuminationAt(doused, 2, 2), 0.1);
+assert.strictEqual(darkestIllumination({ ...castle, rooms: doused.rooms }), 0.1, 'no daylight: still darker where a room was doused');
 assert.strictEqual(lightFor({ ...dungeon(0.3), ...noon }, { x: 2, y: 2 }, { name: 'Luna', species: 'Human' }), 'bright', 'a search in the noon courtyard sees');
 
 // The sum: 12, +5 dark, -2 improvised lever.

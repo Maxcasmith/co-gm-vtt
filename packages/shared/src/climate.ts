@@ -7,7 +7,8 @@
  * and cloudy at night and dawn — so a sky drifts (rain, rain, rain, overcast) rather than flipping clear → downpour.
  * The season sets the odds that a change goes wetter or drier.
  *
- * Temperature follows a daily curve (low near 05:00, high near 15:00, eased into the next day's low). Each day's mean
+ * Temperature follows a daily curve — coldest just before sunrise, warmest mid-afternoon, both hours set per month
+ * (Climate.dailyCurve), eased into the next day's low. Each day's mean
  * steps up or down from yesterday's; the season sets the odds of which — the further below the season's normal, the
  * likelier a warmer day. Cloud and rain flatten the day's curve, clear skies widen it, and precipitation at or below
  * SNOW_AT_C falls as snow.
@@ -29,6 +30,8 @@ interface Climate {
   coldestAt: number;
   /** Half the high–low range of a clear day, in deep winter and high summer. */
   dailySwingC: [number, number];
+  /** Per twelfth of the year from its start: the hour the day is coldest (just before sunrise) and warmest. */
+  dailyCurve: [lowHour: number, highHour: number][];
   /** Per season: the chance a change in the sky goes wetter (else drier), and the chance a calm night turns to fog. */
   wetness: Record<Season, number>;
   fogginess: Record<Season, number>;
@@ -40,6 +43,8 @@ const TEMPERATE: Climate = {
   seasonalSwingC: 8.5,
   coldestAt: 0.05,
   dailySwingC: [3, 6],
+  // Short winter days bottom out late and peak early; long summer ones bottom out at first light and peak late.
+  dailyCurve: [[7.5, 14], [7, 14], [6, 14.5], [5.5, 15], [5, 15.5], [4.5, 16], [4.5, 16], [5, 15.5], [5.5, 15], [6, 14.5], [7, 14], [7.5, 14]],
   wetness: { Winter: 0.55, Spring: 0.55, Summer: 0.35, Autumn: 0.5 },
   fogginess: { Winter: 0.25, Spring: 0.15, Summer: 0.05, Autumn: 0.3 },
 };
@@ -54,7 +59,7 @@ const DRIER: Partial<Record<SkyState, SkyState>> = { cloudy: "clear", fog: "clea
 /** How much of the sun each sky shuts out — what flattens the day's temperature curve. */
 const COVER: Record<SkyState, number> = { clear: 0, fog: 0.5, cloudy: 0.7, light: 0.9, heavy: 1 };
 
-interface Day { meanC: number; highC: number; lowC: number; wind: number }
+interface Day { meanC: number; highC: number; lowC: number; lowHour: number; highHour: number; wind: number }
 interface Run { rng: () => number; days: Day[]; blocks: SkyState[] }
 
 // ponytail: one run per campaign, kept for the process's life — a few numbers a day; evict if servers ever hold thousands.
@@ -107,7 +112,8 @@ function extend(run: Run, calendar: CalendarStart, n: number, c: Climate): void 
     }
     const cover = blocks.slice(-BLOCKS_PER_DAY).reduce((s, b) => s + COVER[b], 0) / BLOCKS_PER_DAY;
     const swing = (c.dailySwingC[0] + (c.dailySwingC[1] - c.dailySwingC[0]) * w) * (1 - 0.6 * cover);
-    days.push({ meanC, highC: meanC + swing, lowC: meanC - swing, wind: rng() * 60 - 30 });
+    const [lowHour, highHour] = c.dailyCurve[Math.min(11, Math.floor((date.dayOfYear / date.yearLength) * 12))]!;
+    days.push({ meanC, highC: meanC + swing, lowC: meanC - swing, lowHour, highHour, wind: rng() * 60 - 30 });
   }
 }
 
@@ -118,7 +124,7 @@ export interface Sky {
   /** Precipitation falling as snow — the air at or below SNOW_AT_C. */
   snow: boolean;
   tempC: number;
-  /** Today's high and low (05:00 low, 15:00 high). */
+  /** Today's high and low (at the month's dailyCurve hours). */
   highC: number;
   lowC: number;
   /** What to draw over anything open to the sky. */
@@ -133,9 +139,10 @@ export function skyAt(seed: string, calendar: CalendarStart, worldTimeSecs: numb
   extend(run, calendar, n + 1, c);
   const today = run.days[n]!, yesterday = run.days[n - 1] ?? today, tomorrow = run.days[n + 1]!;
   const h = (worldTimeSecs % 86400) / 3600;
-  const tempC = h < 5 ? ease(yesterday.highC, today.lowC, (h + 9) / 14)
-    : h < 15 ? ease(today.lowC, today.highC, (h - 5) / 10)
-    : ease(today.highC, tomorrow.lowC, (h - 15) / 14);
+  // Each stretch runs between the same two points the neighbouring day's does, so midnight never jumps.
+  const tempC = h < today.lowHour ? ease(yesterday.highC, today.lowC, (h + 24 - yesterday.highHour) / (today.lowHour + 24 - yesterday.highHour))
+    : h < today.highHour ? ease(today.lowC, today.highC, (h - today.lowHour) / (today.highHour - today.lowHour))
+    : ease(today.highC, tomorrow.lowC, (h - today.highHour) / (tomorrow.lowHour + 24 - today.highHour));
   const state = run.blocks[Math.floor(worldTimeSecs / BLOCK_SECS)]!;
   const snow = (state === "light" || state === "heavy") && tempC <= SNOW_AT_C;
   return { state, snow, tempC, highC: today.highC, lowC: today.lowC, vfx: skyVfx(state, snow, today.wind) };

@@ -477,6 +477,15 @@ clues — is phased; this is only the skeleton). Intentional, don't re-flag:
   being hit; lasting changes switch on the first time their trigger fires; repeat spawns stop after two. A save goes
   to the hero it hit / who hit it / whose turn it is, or every hero now and on its own turn. Creatures now have temp HP
   (`Creature.tempHp`, used before HP, never saved). Only a save at the start of the heroes' own turns gets a rules line.
+- **Setbacks can change their room** (2026-10-22): `light` (dark / dim / bright), `tint` (#rrggbb) and `air`
+  (fog / embers / motes — the room's `environmentVfx`) on the boss's room. Light goes through the one light model —
+  `DungeonRoom.light` wins over exposure in shared lights.ts `illuminationAt`, so "dark" (0.1, at/below the darkvision
+  threshold) gives real Disadvantage without darkvision or a light; it also puts out what glows in the room (props'
+  `emission`), while a hero's torch or spell still lights it — that is the party's answer. The tint is a 'color' wash
+  over the floor (client canvas/lighting.ts). All of it comes back after its `rounds` (RoundExpiryHook `onExpire`) or
+  when the boss dies (`SetbackOnDeathHook`, onKill), whichever is first. A per-change "on_death" flag (stays vs dies)
+  was built and tried: 20b never wrote it (0/55), so every room change dies with the boss. Weather (rain, snow) is the
+  campaign sky's, not a room's, so a setback can't change it.
 - **Measured** (20b, 50 mock bosses, 95 setbacks, `experiments/boss-gen/setback-pool.ts`, scored by a word check):
   concept usable first try 50/50, commands 88-90/95, fallbacks 1-2, names on a bare word of power 50% → 9% over four
   rounds (twice at 9%), no trigger cut to one round, no duplicate commands. Brute still the most picked template

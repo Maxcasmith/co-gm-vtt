@@ -417,7 +417,9 @@ export function roomKey(dungeon: Dungeon, room: DungeonRoom): string {
   }
   const things = [...counts].map(([n, k]) => (k > 1 ? `${n} ×${k}` : n));
   const open = room.exposure === 'open' ? 'open air' : room.exposure === 'windowed' ? 'windowed' : 'enclosed';
-  return `${room.name}: ${room.material ? `${room.material.replace(/[-_]+/g, ' ')}, ` : ''}${open}${things.length ? `; in it: ${things.join(', ')}` : '; nothing standing in it'}${room.dressing?.length ? `; also: ${room.dressing.join('; ')}` : ''}`;
+  // A light set on the room itself (a setback's) is news the model must use: the lights are out.
+  const lit = room.light === undefined ? '' : room.light <= 0.5 ? ', dark' : room.light < 1 ? ', dim' : ', brightly lit';
+  return `${room.name}: ${room.material ? `${room.material.replace(/[-_]+/g, ' ')}, ` : ''}${open}${lit}${things.length ? `; in it: ${things.join(', ')}` : '; nothing standing in it'}${room.dressing?.length ? `; also: ${room.dressing.join('; ')}` : ''}`;
 }
 
 // Connector corridors between rooms are carved as raw floor cells (buildingLayout's corridorTo

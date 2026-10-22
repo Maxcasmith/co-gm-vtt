@@ -82,10 +82,13 @@ const blockOf = ([name, creatureType, size, cr, appearance, , attacks]: (typeof 
 // What a concept promises that no command can do — moved, teleported, walls, sight, raising or killing outright.
 const CANT = /\b(teleport\w*|push(es|ed)? (back|away)|knock(s|ed)? back|pulls? (them|the|nearby|all)|line of sight|invisib\w*|wall of|resurrect\w*|raises? (the |them|fallen)|instantly kills?|disarm\w*|swap\w*|burrow\w*|flies|fly|takes? flight)\b/i;
 const FALLBACK_NAMES = new Set(SETBACK_ROLES.map(r => ROLE_TEMPLATES[r].setbackFallback!.name));
+/** An idea that talks about the room's light or air — it should come out with a light, tint or air command. */
+const ROOM_IDEA = /\b(dark\w*|light(s|ing)?|glow\w*|dim\w*|fog|smoke|mist|haze|steam|embers?|sparks?|motes?|spores?|gloom|shadows? (fill|swallow))\b/i;
+const ROOM_KEYS = ['light', 'tint', 'air'];
 const WORDS = /\b(mist|fog|cloud|smoke|storm|blood|shadow|flame|fire|frenzy|fury|rage|roar|wrath|vengeance|rebirth|reckoning)\b/gi;
 
 const n = Number(process.env.N ?? POOL.length);
-let conceptFirst = 0, conceptCalls = 0, cmdFirst = 0, cmdCalls = 0, dropped = 0, fellBack = 0, setbacksTotal = 0, cant = 0;
+let conceptFirst = 0, conceptCalls = 0, cmdFirst = 0, cmdCalls = 0, dropped = 0, fellBack = 0, setbacksTotal = 0, cant = 0, roomIdeas = 0, roomMissed = 0, roomUninvited = 0;
 const tally = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
 const kinds = new Map<string, number>(), whens = new Map<string, number>(), effects = new Map<string, number>(), words = new Map<string, number>();
 const started = Date.now();
@@ -119,6 +122,8 @@ for (const entry of POOL.slice(0, n)) {
     setbacksTotal++;
     if (FALLBACK_NAMES.has(s.name)) fellBack++;
     if (CANT.test(s.idea)) cant++;
+    const roomCmd = s.commands.some(c => ROOM_KEYS.some(k => k in c.effect));
+    if (ROOM_IDEA.test(s.idea)) { roomIdeas++; if (!roomCmd) roomMissed++; } else if (roomCmd) roomUninvited++;
     for (const w of `${s.name} ${s.line}`.match(WORDS) ?? []) tally(words, w.toLowerCase());
     for (const c of s.commands) { tally(whens, c.when); for (const k of Object.keys(c.effect)) tally(effects, k); }
     if (process.env.DETAIL) console.log(`\n[${boss.name} | CR ${boss.cr} | ${templates.join('+')}] ${s.name} — ${s.line}\n  idea: ${s.idea}${CANT.test(s.idea) ? '  !! promises what it cannot' : ''}\n  ${JSON.stringify(s.commands)}`);
@@ -129,5 +134,6 @@ console.log(`\nBOSSES ${n}  SETBACKS ${setbacksTotal}  TIME ${Math.round((Date.n
 console.log(`CONCEPT first-try ${conceptFirst}/${n} (calls ${conceptCalls})`);
 console.log(`COMMANDS first-try ${cmdFirst}/${setbacksTotal} (calls ${cmdCalls}), commands dropped by the mender ${dropped}`);
 console.log(`FALLBACK ${fellBack}/${setbacksTotal}   PROMISES-WHAT-IT-CAN'T ${cant}/${setbacksTotal}`);
+console.log(`ROOM ideas ${roomIdeas}, with no room command ${roomMissed}; room commands no idea asked for ${roomUninvited}`);
 console.log(`KINDS ${show(kinds)}\nWHEN ${show(whens)}\nEFFECTS ${show(effects)}\nREPEATED WORDS ${show(words)}`);
 process.exit(0);

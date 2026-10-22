@@ -76,8 +76,12 @@ export default function CalendarOverlay({ open, onClose, calendar, worldTimeSecs
           <span className="calendar-weather">
             <span className="calendar-weather-icon" aria-hidden>{skyIcon}</span>
             {describeSky(sky, night)}
-            <span className="calendar-temp">{formatTemp(sky.tempC, unit)}</span>
-            <span className="calendar-temp-range">H {formatTemp(sky.highC, unit)} · L {formatTemp(sky.lowC, unit)}</span>
+            <span
+              className="calendar-temp sheet-ac-tooltip"
+              tabIndex={0}
+              data-tooltip={`Today's high ${formatTemp(sky.highC, unit)}\nToday's low ${formatTemp(sky.lowC, unit)}`}
+              aria-label={`${formatTemp(sky.tempC, unit)} — today's high ${formatTemp(sky.highC, unit)}, low ${formatTemp(sky.lowC, unit)}`}
+            >{formatTemp(sky.tempC, unit)}</span>
           </span>
         </div>
 

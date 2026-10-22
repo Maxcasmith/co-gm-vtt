@@ -1,9 +1,11 @@
-import type { AbilityKey, EnemyRole, Setback, SetbackCommand, SetbackCondition, SetbackEffectSpec, SetbackWhen } from 'shared';
-import { PICKABLE_ROLES, SETBACK_CONDITIONS, SETBACK_WHENS } from 'shared';
+import type { AbilityKey, DungeonRoom, EnemyRole, Setback, SetbackCommand, SetbackCondition, SetbackEffectSpec, SetbackLight, SetbackWhen } from 'shared';
+import { ENV_VFX_DEFAULTS, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_CONDITIONS, SETBACK_LIGHTS, SETBACK_WHENS } from 'shared';
 import type { Creature } from '@/domain/creature.ts';
 import type { Participant } from '@/domain/encounter.ts';
-import { fightOf, getStateEngine } from '@/state.ts';
+import { dungeonOf, fightOf, getStateEngine } from '@/state.ts';
 import { crSpace, DAMAGE_TYPES } from '@/dungeon/bossKit.ts';
+import { broadcastDungeon, roomAt } from '@/dungeon/index.ts';
+import { saveDungeon } from '@/storage.ts';
 import { rollDice } from './dice.ts';
 import { dealDamage, executeSpecialAction } from './ai/executor.ts';
 import { applyHealingToCreature } from './runtime/damage.ts';
@@ -14,18 +16,18 @@ import { DamageResistanceHook } from './stateEngine/hooks/DamageResistanceHook.t
 import { SpeedModifierHook } from './stateEngine/hooks/SpeedModifierHook.ts';
 import { GrantAdvantageHook } from './stateEngine/hooks/GrantAdvantageHook.ts';
 import { RoundExpiryHook } from './stateEngine/hooks/ExpiryHook.ts';
-import { SetbackOnDamageHook, SetbackOnTurnHook } from './stateEngine/hooks/SetbackTriggerHooks.ts';
+import { SetbackOnDamageHook, SetbackOnDeathHook, SetbackOnTurnHook } from './stateEngine/hooks/SetbackTriggerHooks.ts';
 import type { Hook } from './stateEngine/Hook.ts';
 
 /**
  * A boss setback's commands (Max, 2026-10-22): the Planning VDM composes what happens — when (now, on its hits, on
  * hits it takes, its turns, the heroes' turns) and what (more attacks, armour, resistances, speed, Advantage, healing,
- * temp HP, extra damage, damage back, a save with damage or a condition, creatures arriving) — and this runs it on the
- * engine's own hooks. Every number is the CR's (crSpace), never the model's, so the difficulty pass has one place to tune.
+ * temp HP, extra damage, damage back, a save with damage or a condition, creatures arriving, its room's light, tint and
+ * air) — and this runs it on the engine's own hooks. Every number is the CR's (crSpace), never the model's, so the difficulty pass has one place to tune.
  *
  * Keep it growing with combat: when a new hook, condition or effect lands (level 2+ spells will bring more), add it here
  * (readCommands + applySetback), to the commands prompt (dungeon/bossKit.ts setbackCommandsPrompt, SETBACK_CAN), and
- * re-run experiments/boss-gen/setback-pool.ts. Planned: room lights and tints, environment VFX — see the Laterbase.
+ * re-run experiments/boss-gen/setback-pool.ts.
  */
 
 const ABILITIES: AbilityKey[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -37,6 +39,10 @@ const damageType = (v: unknown) => pick(DAMAGE_TYPES, typeof v === 'object' && v
 /** "restrained|blinded" or "Restrained" — the first real condition in it. */
 const condition = (v: unknown): SetbackCondition | undefined =>
   typeof v === 'string' ? v.split(/[|,/\s]+/).map(c => pick(SETBACK_CONDITIONS, c)).find(Boolean) : undefined;
+const hex = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : undefined);
+/** "darkness", "dim", "brighter" — the nearest of the three. */
+const lightWord = (v: unknown): SetbackLight | undefined =>
+  typeof v !== 'string' ? undefined : /dark|out|black/i.test(v) ? 'dark' : /dim|low|gloom/i.test(v) ? 'dim' : /bright|blaz|flare/i.test(v) ? 'bright' : pick(SETBACK_LIGHTS, v);
 
 /**
  * What a model wrote, as commands the engine can run — its slips mended rather than thrown away: snake_case keys,
@@ -72,6 +78,14 @@ export function readCommands(raw: unknown): SetbackCommand[] {
     if (hurt || cond) effect.save = { ability: pick(ABILITIES, s.ability) ?? (cond ? SAVE_FOR[cond] : 'dex'), ...(hurt ? { damageType: hurt } : {}), ...(cond ? { condition: cond } : {}) };
     const spawn = (typeof e.spawn === 'object' && e.spawn ? (e.spawn as { kind?: unknown }).kind : e.spawn) ?? target.spawn;
     if (spawn !== undefined) effect.spawn = pick(PICKABLE_ROLES, spawn) ?? 'Infantry';
+    const light = lightWord(e.light);
+    if (light) effect.light = light;
+    const tint = hex(e.tint);
+    if (tint) effect.tint = tint;
+    const a = (typeof e.air === 'object' && e.air ? e.air : { kind: e.air }) as Record<string, unknown>;
+    // Smoke, mist and steam are fog to the canvas; sparks are embers.
+    const airKind = pick(ROOM_AIR_KINDS, typeof a.kind === 'string' ? a.kind.replace(/^(smoke|mist|steam|haze)$/i, 'fog').replace(/^sparks?$/i, 'embers') : a.kind);
+    if (airKind) effect.air = { kind: airKind, ...(hex(a.color) ? { color: hex(a.color)! } : {}) };
     if (!when || !Object.keys(effect).length) return [];
     const r = Number((c.duration as { rounds?: unknown } | null)?.rounds ?? c.rounds);
     // A trigger "for 1 round" is a small model saying each firing lasts a round, not that the trigger stops after one
@@ -99,6 +113,40 @@ function sizes(boss: Creature, triggered: boolean) {
     back: diceFor(s.dpr * 0.1),
     save: diceFor(s.dpr * (triggered ? 0.15 : 0.5)),
     spawns: boss.cr <= 4 ? 1 : boss.cr <= 10 ? 2 : 3,
+  };
+}
+
+/** How bright each setback light leaves its room: dark is at or below the darkvision threshold (combat/runtime/environment.ts
+ * DARKVISION_THRESHOLD — Disadvantage on attacks without darkvision or a light), dim is above it. */
+const LIGHT_LEVEL: Record<SetbackLight, number> = { dark: 0.1, dim: 0.6, bright: 1 };
+
+/**
+ * Changes the boss's room — its light, tint and air — and returns how to put it back. "dark" also puts out whatever in
+ * the room glows (a lit brazier, a lamp), so its own light isn't left lighting the dark; a hero's torch or a spell
+ * still lights it, which is how the party answers it. Nothing to change without a map or a room.
+ */
+function changeRoom(cid: string, boss: Creature, e: SetbackEffectSpec): (() => void) | undefined {
+  const dungeon = dungeonOf(cid, boss.id);
+  const at = dungeon?.positions?.[boss.id] ?? dungeon?.entities.find(x => x.id === boss.id);
+  const room = dungeon && at && roomAt(dungeon, 'gx' in at ? at.gx : at.x, 'gy' in at ? at.gy : at.y);
+  if (!dungeon || !room) return undefined;
+  const was = { light: room.light, tint: room.tint, air: room.environmentVfx };
+  const doused = e.light === 'dark'
+    ? dungeon.entities.filter(x => !x.statBlock && (x.emission ?? 0) > 0 && roomAt(dungeon, x.x, x.y)?.id === room.id).map(x => [x, x.emission] as const)
+    : [];
+  const send = () => { broadcastDungeon(cid, dungeon); void saveDungeon(cid, dungeon); };
+  if (e.light) room.light = LIGHT_LEVEL[e.light];
+  for (const [x] of doused) x.emission = 0;
+  if (e.tint) room.tint = e.tint;
+  if (e.air) room.environmentVfx = [...(room.environmentVfx ?? []).filter(v => v.kind !== e.air!.kind), { kind: e.air.kind, ...ENV_VFX_DEFAULTS[e.air.kind], ...(e.air.color ? { color: e.air.color } : {}) }];
+  send();
+  const put = <K extends 'light' | 'tint' | 'environmentVfx'>(k: K, v: DungeonRoom[K]) => { if (v === undefined) delete room[k]; else room[k] = v; };
+  return () => {
+    if (e.light) put('light', was.light);
+    for (const [x, emission] of doused) x.emission = emission!;
+    if (e.tint) put('tint', was.tint);
+    if (e.air) put('environmentVfx', was.air);
+    send();
   };
 }
 
@@ -141,7 +189,8 @@ async function saveAgainst(cid: string, boss: Creature, source: string, hero: Pa
 
 /**
  * Runs a setback's commands as it fires. "now" happens once; a trigger runs its effect each time it fires, its lasting
- * changes (more attacks, armour, resistance, speed, Advantage) switching on the first time and staying. Extra damage
+ * changes (more attacks, armour, resistance, speed, Advantage, the room's light, tint and air) switching on the first
+ * time and staying. Extra damage
  * always rides its hits and damage back always its being hit, whatever trigger the model put them on — that is the only
  * place either can happen.
  */
@@ -150,8 +199,8 @@ export async function applySetback(cid: string, boss: Creature, actor: Participa
   const source = setback.name;
   const own = new Set(boss.setbacks.map(s => s.name));
   const round = () => fightOf(cid, boss.id)?.currentRound?.number ?? 1;
-  const expire = (ids: string[], rounds: number | undefined) => {
-    if (rounds && ids.length) engine.register(new RoundExpiryHook({ ownerId: boss.id, source, targetHookIds: ids, expiresOnRound: round() + rounds }));
+  const expire = (ids: string[], rounds: number | undefined, onExpire?: () => void) => {
+    if (rounds && (ids.length || onExpire)) engine.register(new RoundExpiryHook({ ownerId: boss.id, source, targetHookIds: ids, expiresOnRound: round() + rounds, ...(onExpire ? { onExpire } : {}) }));
   };
   for (const cmd of setback.commands) {
     const { bonusDamage, retaliate, ...rest } = cmd.effect;
@@ -171,7 +220,13 @@ export async function applySetback(cid: string, boss: Creature, actor: Participa
           if (e.multiattack) boss.multiattack++;
           const hooks = statHooks(boss, e, source);
           for (const h of hooks) engine.register(h);
-          expire(hooks.map(h => h.id), cmd.rounds);
+          // A room change ends after its rounds or when the boss dies, whichever comes first. ponytail: always on death —
+          // an "on_death" flag per change (stays vs dies) was built and 20b never wrote it (0/55, 2026-10-22).
+          const change = e.light || e.tint || e.air ? changeRoom(cid, boss, e) : undefined;
+          let undone = false;
+          const restore = change && (() => { if (!undone) { undone = true; change(); } });
+          if (restore) engine.register(new SetbackOnDeathHook({ ownerId: boss.id, source, kind: 'setbackTrigger', onDeath: restore }));
+          expire(hooks.map(h => h.id), cmd.rounds, restore);
         }
         if (e.heal) applyHealingToCreature(cid, boss.id, n.heal);
         if (e.tmpHp) boss.tempHp = Math.max(boss.tempHp, n.tmpHp);

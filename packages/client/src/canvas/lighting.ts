@@ -118,6 +118,9 @@ function buildSourceVignettes(lightSources: LightSourceCells[] | null): SourceVi
   }));
 }
 
+// How strongly a room's tint recolours its floor ('color' blend: its hue, the floor's own brightness). Tuning knob.
+const TINT_ALPHA = 0.45;
+
 // How many of a source's outermost lit cells fade toward dark. Tuning knob.
 const LIGHT_FADE_CELLS = 2;
 
@@ -215,6 +218,17 @@ export function applyGroundLighting(
     cache = buildCache(dungeon, litCells, lightSources, senses, state);
   }
   const zoom = cellSz / CELL;
+
+  // A tinted room's light (a boss setback's): its hue washed over the floor before the dark goes on, so the dark still dims it.
+  for (const room of dungeon.rooms) {
+    if (!room.tint) continue;
+    ctx.save();
+    ctx.globalCompositeOperation = 'color';
+    ctx.globalAlpha = TINT_ALPHA;
+    ctx.fillStyle = room.tint;
+    ctx.fillRect(room.x * cellSz + panX, room.y * cellSz + panY, room.width * cellSz, room.height * cellSz);
+    ctx.restore();
+  }
 
   // Viewport crop, screen-space (before any translate/scale below) — the darkness layer covers only
   // these cells and satPath is clipped to them: both used to paint unbounded by pan/zoom (see the

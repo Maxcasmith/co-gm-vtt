@@ -2211,6 +2211,12 @@ setback.
   snow are no longer a room's own: they come only from the campaign sky (shared climate.ts `skyAt`), drawn in open
   rooms via shared `roomVfx`. A setback that changes a room's air sets fog/embers/motes; one that changes the weather
   would have to change the campaign's sky, which is worked out from the clock and has no override yet.
+- 2026-10-22 — **built**: setbacks set the boss room's `light` (dark/dim/bright, through `illuminationAt`, dousing its
+  glowing props), `tint` and `air` (fog/embers/motes). Decided: it all comes back after its rounds or when the boss dies;
+  the party undoes darkness with their own light. A per-change "on_death" flag (some changes outlive the boss — lights
+  put out stay out) was tried and dropped: 20b never set it (0/55). Revisit with a stronger model or an engine rule. Still open: weather (needs the climate entry's
+  `weatherOverride`), and relighting: a doused brazier lights again only by catching fire (fire damage, combat/runtime
+  objects.ts `burning`); "I relight the brazier" as a plain action doesn't exist yet.
 
 ### Climate: one temperate climate for the whole world, no weather overrides
 

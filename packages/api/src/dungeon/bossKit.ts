@@ -1,5 +1,5 @@
 import type { BattlefieldAction, BodyPartSpec, BossLoot, BossWeakness, EnemyAction, EnemyStatBlock, Moveset, Setback } from 'shared';
-import { BODY_PLANS, PICKABLE_ROLES, anatomyOf, bodyPlanFor } from 'shared';
+import { BODY_PLANS, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_LIGHTS, anatomyOf, bodyPlanFor } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { logError, logDebug } from '../logger.ts';
@@ -278,6 +278,7 @@ const SETBACK_CAN = `Build them only from what the game can change in a fight �
 - its hits deal extra damage of a type; whoever hits it takes damage back
 - the heroes must make a saving throw or take damage, perhaps knocked prone, restrained, blinded, poisoned, frightened or slowed
 - creatures join the fight
+- its room changes: the light goes dark, dim or bright, takes on a colour, or the air fills with fog, smoke, embers or drifting motes
 It never moves the heroes, never teleports, never kills or raises anyone outright.`;
 
 /** The setback concept call (Planning VDM): which kinds of fighter it is, then each turn's name, line and idea — told
@@ -336,6 +337,7 @@ One command per change: "two allies appear" is one spawn, not two.
 - on the boss: "multiattack_count" (attacks a turn), "ac_add", "resistance_add" (a list of damage types), "speed_add" (feet), "advantage": true (on its attacks), "heal", "tmp_hp", "bonus_damage": {"type": damage type} (on its hits), "retaliate": {"type": damage type} (on whoever hits it)
 - on the heroes: "save": {"ability": "str|dex|con|int|wis|cha", "damage_type": type, "condition": one of prone, restrained, blinded, poisoned, frightened, slowed — optional}
 - creatures arrive: "spawn": {"kind": "${SETBACK_ROLES.join('|')}"}
+- on the room: "light": "${SETBACK_LIGHTS.join('|')}", "tint": "#rrggbb" (the colour its light turns), "air": {"kind": "${ROOM_AIR_KINDS.join('|')}" (fog is any mist, smoke or steam), "color": "#rrggbb" — optional}
 Damage types: ${DAMAGE_TYPES.join(', ')}. Numbers are the game's — never write any.
 Return ONLY a JSON array of commands.`;
 

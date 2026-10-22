@@ -1,4 +1,4 @@
-import type { DamageContext, TurnContext } from 'shared';
+import type { DamageContext, DeathContext, TurnContext } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 
 /**
@@ -51,5 +51,24 @@ export class SetbackOnTurnHook extends Hook<'beforeTurn'> {
 
   async apply(ctx: TurnContext): Promise<void> {
     await this.onFire(this.mode === 'party_turn' ? ctx.participantId : undefined);
+  }
+}
+
+/** A setback's change to its room ends when the boss dies (combat/setbackCommands.ts changeRoom). */
+export class SetbackOnDeathHook extends Hook<'onKill'> {
+  readonly stage = 'onKill' as const;
+  private readonly onDeath: () => void;
+
+  constructor(props: HookProps & { onDeath: () => void }) {
+    super(props);
+    this.onDeath = props.onDeath;
+  }
+
+  matches(ctx: DeathContext): boolean {
+    return ctx.participantId === this.ownerId;
+  }
+
+  async apply(): Promise<void> {
+    this.onDeath();
   }
 }
