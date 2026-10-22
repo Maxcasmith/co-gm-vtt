@@ -1,5 +1,5 @@
-import type { CreatureConcept, EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure } from 'shared';
-import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
+import type { CreatureConcept, EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure, EnvironmentVfx, EnvironmentVfxKind } from 'shared';
+import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, ENVIRONMENT_VFX_KINDS, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
@@ -94,6 +94,7 @@ export interface ManifestRoom {
   materialCategory?: MaterialCategory; // coarse fixed-enum bucket for this room's material — always set (defaulted on parse) whenever `material` is, feeds the genre tile map, never forwarded to DungeonRoom
   materialReuse?: boolean; // explicit opt-OUT only (false = draw fresh art even though this key already exists); reuse of a listed key is automatic, see ensureTilesetSupport. Never forwarded to DungeonRoom
   exposure?: RoomExposure; // how much sky it gets — dropped on parse unless one of ROOM_EXPOSURES
+  environmentVfx?: EnvironmentVfx[]; // weather/atmosphere drawn over the room — normalizeEnvironmentVfx on parse
   isHallway?: boolean; // building layouts only — a passage/circulation room, not a destination
   floor?: number; // building layouts only — omitted/0 = ground floor, negative = basement, positive = upper. Every room on the same floor is laid out together; a multi-floor building is generateBuildingLayout stitching one per-floor layout per distinct value used here.
   isStairwell?: boolean; // building layouts only — this room IS the vertical connection to another floor. Always exactly 2x2 (footprint() forces this regardless of "size"). Comes out of the same room-count budget as every other room, not on top of it.
@@ -172,6 +173,34 @@ function normalizePropCategories(categories: unknown): PropCategory[] | undefine
 function normalizeDressing(dressing: unknown): string[] | undefined {
   if (!Array.isArray(dressing)) return undefined;
   const normalized = dressing.filter((d): d is string => typeof d === 'string' && d.trim().length > 0).map(d => d.trim());
+  return normalized.length ? normalized : undefined;
+}
+
+const ENV_VFX_DEFAULTS: Record<EnvironmentVfxKind, Omit<EnvironmentVfx, 'kind'>> = {
+  rain: { color: '#9aa0a6', intensity: 0.5, speed: 0.6, opacity: 0.5, direction: 100 },
+  fog: { color: '#9aa0a6', intensity: 0.5, speed: 0.2, opacity: 0.4, direction: 0, scale: 0.5 },
+};
+
+/** The model's room weather, made safe to draw: unknown kinds dropped, numbers clamped 0-1, a bad colour back to grey. */
+export function normalizeEnvironmentVfx(raw: unknown): EnvironmentVfx[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const unit = (v: unknown, d: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : d;
+  const normalized = raw.flatMap((v): EnvironmentVfx[] => {
+    if (!v || typeof v !== 'object') return [];
+    const r = v as Record<string, unknown>;
+    if (!ENVIRONMENT_VFX_KINDS.includes(r.kind as EnvironmentVfxKind)) return [];
+    const kind = r.kind as EnvironmentVfxKind;
+    const d = ENV_VFX_DEFAULTS[kind];
+    return [{
+      kind,
+      color: typeof r.color === 'string' && /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : d.color,
+      intensity: unit(r.intensity, d.intensity),
+      speed: unit(r.speed, d.speed),
+      opacity: unit(r.opacity, d.opacity),
+      direction: typeof r.direction === 'number' && Number.isFinite(r.direction) ? ((r.direction % 360) + 360) % 360 : d.direction,
+      ...(kind === 'fog' ? { scale: unit(r.scale, d.scale!) } : {}),
+    }];
+  });
   return normalized.length ? normalized : undefined;
 }
 
@@ -356,6 +385,7 @@ Return ONLY valid JSON, no markdown fences, no explanation (a "fact", used in "t
       "size": "small|medium|large",
       "role": "entrance|exit — omit for a normal room. Mark exactly as many entrance/exit rooms as make sense for this location (usually one of each, sometimes more).",
       "exposure": "open|windowed|enclosed — how much sky this room gets. open: under the open sky (a courtyard, yard, roofless ruin, street, clearing). windowed: indoors with windows, skylights or arrow-slits letting daylight in. enclosed: no daylight at all (a cellar, crypt, inner corridor, cave, sealed vault). The game lights open and windowed rooms from the clock.",
+      "environmentVfx": [{ "kind": "rain|fog — weather or atmosphere visible from above, drawn over the room. rain: only in a room open to the sky, and only if it fits the location's weather. fog: mist, damp haze, steam or smoke hanging in the air. Omit the whole field for most rooms — a room only gets this when the air itself is a notable part of it.", "color": "string #rrggbb — the tint; grey (#9aa0a6) unless the place gives it a colour", "intensity": "number 0-1 — how much: a light drizzle or thin haze is low, a downpour or a bank you can barely see through is high", "speed": "number 0-1 — how fast it falls or drifts", "opacity": "number 0-1 — how visible", "direction": "number, degrees — the wind: 0 = toward east, 90 = toward south", "scale": "number 0-1 — fog only, how large the banks are" }],
       "isHallway": "boolean — true if this room's job is passage/circulation (a corridor or hallway) rather than being a destination in itself. Never use this for a stairwell — see isStairwell below.",
       "floor": "number — omit for single-floor locations. Which floor this room sits on: omit or 0 for the ground floor, negative for a basement (-1, -2...), positive for upper floors (1, 2...). Decide the total floor count yourself, from what this location actually is (a house is 1-2 floors, a school 2-3, a mansion 2-4, a police precinct might have a basement). The ${minRooms}-${maxRooms} rooms are DISTRIBUTED across however many floors you choose, never added on top — a 16-room 3-floor building has roughly 5-6 rooms per floor, not 16 per floor.",
       "isStairwell": "boolean — multi-floor locations only. true if this room IS the vertical connection between two floors. Always exactly a 2x2 footprint regardless of \"size\" — don't bother sizing it. Comes out of the same room budget as every other room.",
@@ -452,8 +482,10 @@ Genre: ${dungeonType}`;
     const theme: DungeonStylePack = rawTheme || 'high_fantasy';
     let bossSeen = false;
     const draftRooms: ManifestRoom[] = (parsed.rooms?.length ? parsed.rooms : GENERIC_ROOMS).map((r, i) => {
-      const { material, materialDescription, materialCategory, materialReuse, creatures, propCategories, dressing, hiddenDressing, exposure, ...unexposed } = r;
-      const rest = ROOM_EXPOSURES.includes(exposure as RoomExposure) ? { ...unexposed, exposure: exposure as RoomExposure } : unexposed;
+      const { material, materialDescription, materialCategory, materialReuse, creatures, propCategories, dressing, hiddenDressing, exposure, environmentVfx, ...unexposed } = r;
+      const exposed = ROOM_EXPOSURES.includes(exposure as RoomExposure) ? { ...unexposed, exposure: exposure as RoomExposure } : unexposed;
+      const weather = normalizeEnvironmentVfx(environmentVfx);
+      const rest = weather ? { ...exposed, environmentVfx: weather } : exposed;
       const materialed = typeof material === 'string' && material.trim()
         ? { ...rest, material: slugifyTheme(material), materialCategory: normalizeMaterialCategory(materialCategory), ...(materialReuse === false ? { materialReuse: false } : {}), ...(typeof materialDescription === 'string' && materialDescription.trim() ? { materialDescription: materialDescription.trim() } : {}) }
         : rest;

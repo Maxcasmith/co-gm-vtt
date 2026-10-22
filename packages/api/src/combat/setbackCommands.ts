@@ -22,6 +22,10 @@ import type { Hook } from './stateEngine/Hook.ts';
  * hits it takes, its turns, the heroes' turns) and what (more attacks, armour, resistances, speed, Advantage, healing,
  * temp HP, extra damage, damage back, a save with damage or a condition, creatures arriving) — and this runs it on the
  * engine's own hooks. Every number is the CR's (crSpace), never the model's, so the difficulty pass has one place to tune.
+ *
+ * Keep it growing with combat: when a new hook, condition or effect lands (level 2+ spells will bring more), add it here
+ * (readCommands + applySetback), to the commands prompt (dungeon/bossKit.ts setbackCommandsPrompt, SETBACK_CAN), and
+ * re-run experiments/boss-gen/setback-pool.ts. Planned: room lights and tints, environment VFX — see the Laterbase.
  */
 
 const ABILITIES: AbilityKey[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];

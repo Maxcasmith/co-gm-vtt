@@ -13,6 +13,7 @@ import { hitChancePercent } from './canvas/combatMath.ts';
 import { useVision } from './canvas/useVision.ts';
 import { useCombatEffects } from './canvas/useCombatEffects.ts';
 import { useVfx } from './canvas/vfx/useVfx.ts';
+import { useEnvironmentVfx } from './canvas/environmentVfx.ts';
 import { useCanvasPointerControls } from './canvas/useCanvasPointerControls.ts';
 import { drawFloats, drawScene, type DrawSceneParams } from './canvas/drawScene.ts';
 import { useSceneReady } from './canvas/useSceneReady.ts';
@@ -113,6 +114,10 @@ export default function Canvas({ player, characterId, character, connected, show
     const rect = ref.current?.getBoundingClientRect();
     return { panX: (rect?.left ?? 0) + dungeonPanRef.current.x, panY: (rect?.top ?? 0) + dungeonPanRef.current.y, zoom: dungeonZoomRef.current };
   });
+
+  // Room weather (rain, fog): its own canvas above the map, animated only while a room with some is in sight.
+  const envRef = useRef<HTMLCanvasElement>(null);
+  useEnvironmentVfx(envRef, ref, dungeon?.rooms, dungeon?.cells, visiblePolygon, dungeonPanRef, dungeonZoomRef, !!showBattleMap && !!dungeon);
 
   const {
     floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, concentrating, marks, raging, invisible, animTick,
@@ -944,6 +949,7 @@ export default function Canvas({ player, characterId, character, connected, show
       onAuxClick={e => e.preventDefault()}
       onContextMenu={e => { if (showBattleMap) e.preventDefault(); }}
     />
+    <canvas ref={envRef} className="env-vfx-overlay" />
     <canvas ref={floatRef} className="float-overlay" />
     {partMenu && (
       // Positioned through the DOM, not a style prop: it sits at the cursor that opened it.

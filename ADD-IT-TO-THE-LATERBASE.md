@@ -2180,3 +2180,30 @@ pieces and the every-round hazard save — keep both, price them.
   real hooks (CLAUDE-README "Boss setbacks are composed"). The other two points stand: the kit's damage is still not
   priced against the CR (setback sizes are first-guess shares of the CR's round in `setbackCommands.ts sizes` — the
   one place to tune), and light set pieces are still rejected, not fixed.
+
+---
+
+### Boss setbacks that change the room: lights, tints and environment VFX
+
+**What we accepted (Max, 2026-10-22):** setback commands (combat/setbackCommands.ts) only change the boss, the heroes
+and who's in the fight. They can't touch the room itself yet, so a setback whose idea is "the candles gutter out" or
+"the chamber floods with green light" is narrated but changes nothing on the map.
+
+**To add, as new setback effects** (readCommands + applySetback, the commands prompt and SETBACK_CAN in
+dungeon/bossKit.ts, then re-run experiments/boss-gen/setback-pool.ts):
+- **Room lights and tints** — dim, brighten or put out the room's lights, and tint them. The light model is
+  `illumination` / per-room `exposure` / emitters (shared lights.ts `illuminationAt`, `emitters`), with the light
+  sources as entities. A setback that darkens the room should change what the heroes can see (darkvision, Disadvantage
+  in darkness) through that same model, never a cosmetic layer on top.
+- **Environment VFX on rooms** — another agent is building environment VFX that can be applied to dungeon rooms (Max,
+  2026-10-22). Once it lands, setbacks get control of it and its properties, so a setback can set a room's effect
+  (and, where the VFX carries one, its mechanical side) when the fight turns.
+
+**Why deferred:** room VFX is still being built; lights need deciding how a setback's change ends (rest of the fight,
+or it stays in the room after) and whether the party can undo it (relight a candle).
+
+**Trigger to revisit:** the environment-VFX work merges — do both together, since a darkened, tinted room is one
+setback.
+
+**Progress log:**
+- 2026-10-22 — entry created.

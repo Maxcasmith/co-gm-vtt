@@ -277,6 +277,7 @@ function layoutOneFloor(manifestRooms: ManifestRoom[], opts?: { width?: number; 
       ...(manifestRoom.role ? { role: manifestRoom.role } : {}),
       ...(manifestRoom.material ? { material: manifestRoom.material } : {}),
       ...(manifestRoom.exposure && manifestRoom.exposure !== 'enclosed' ? { exposure: manifestRoom.exposure } : {}),
+      ...(manifestRoom.environmentVfx?.length ? { environmentVfx: manifestRoom.environmentVfx } : {}),
       ...(manifestRoom.isHallway ? { isHallway: true } : {}),
       ...(manifestRoom.floor ? { floor: manifestRoom.floor } : {}),
       ...(manifestRoom.isStairwell ? { isStairwell: true } : {}),

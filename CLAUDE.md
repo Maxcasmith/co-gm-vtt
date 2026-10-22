@@ -16,6 +16,12 @@ Before building or fixing any spell (overrides, hooks, V/S/M components, a new s
 read `packages/api/storage/spells/CLAUDE-README.md` — it maps every system a spell touches and
 which level-1 spells already use each one.
 
+When a new combat capability is added or changed (a new hook, condition, damage path, summon, or anything a level 2+
+spell brings in), check whether boss setbacks should be able to use it too: their vocabulary is
+`packages/api/src/combat/setbackCommands.ts` (`readCommands` + `applySetback`) and the commands prompt in
+`packages/api/src/dungeon/bossKit.ts` (`setbackCommandsPrompt`, `SETBACK_CAN`). Add it there in the same pass and
+re-run `experiments/boss-gen/setback-pool.ts` on the local model.
+
 # DON'T OVERTRAIN THE PROMPTS (hard rule)
 
 Every model prompt in this repo must stay general — it runs against every campaign, arena, boss, encounter and hero,

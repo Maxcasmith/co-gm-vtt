@@ -7,6 +7,10 @@ engine work — say so rather than forcing it into the wrong field.
 
 **Auditing a batch of spells?** Follow `docs/SPELL-AUDIT.md` (the flow, the starter prompt, the pitfalls).
 
+**New engine capability from a spell?** Boss setbacks compose from the same combat hooks
+(`packages/api/src/combat/setbackCommands.ts`). If a spell adds a hook, condition or effect a boss could
+use when badly hurt, add it to the setback vocabulary in the same pass (see root `CLAUDE.md`).
+
 Rules source is the **2024 PHB** (see root `CLAUDE.md`). `Spells.csv` mixes sources (PHB'24,
 PHB'14-era XGE/TCE, AI, FRHoF...); prefer the PHB'24 text when both exist.
 

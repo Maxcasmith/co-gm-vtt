@@ -231,6 +231,26 @@ export type DungeonStructureType = "building" | "organic";
 export const ROOM_EXPOSURES = ["open", "windowed", "enclosed"] as const;
 export type RoomExposure = (typeof ROOM_EXPOSURES)[number];
 
+export const ENVIRONMENT_VFX_KINDS = ["rain", "fog"] as const;
+export type EnvironmentVfxKind = (typeof ENVIRONMENT_VFX_KINDS)[number];
+
+/** A purely visual weather/atmosphere effect drawn over a room, top-down — no rules weight. Drawn by client canvas/environmentVfx.ts. */
+export interface EnvironmentVfx {
+  kind: EnvironmentVfxKind;
+  /** Hex `#rrggbb` tint. */
+  color: string;
+  /** 0-1 — how much of it (rain streak count, fog bank count). */
+  intensity: number;
+  /** 0-1 — how fast it moves. */
+  speed: number;
+  /** 0-1. */
+  opacity: number;
+  /** Degrees, 0 = drifting/falling toward +x (east), 90 = toward +y (south) — the wind. */
+  direction: number;
+  /** 0-1, fog only — how big each bank is. */
+  scale?: number;
+}
+
 export interface DungeonRoom {
   id: string;
   name: string;
@@ -242,6 +262,8 @@ export interface DungeonRoom {
   material?: string;
   /** How much sky the room gets: `open` air takes the clock's daylight, `windowed` part of it, enclosed (omitted) none — see shared lights.ts illuminationAt. */
   exposure?: RoomExposure;
+  /** Weather/atmosphere drawn inside this room's bounds (rain, fog). Omitted/empty = none. */
+  environmentVfx?: EnvironmentVfx[];
   isHallway?: boolean;
   /** Building layouts only — this room is a stairwell, always exactly 2x2, connecting to another floor. */
   isStairwell?: boolean;

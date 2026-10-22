@@ -14,6 +14,16 @@
   z-index: 1;
 }
 .canvas--inactive { pointer-events: none; }
+/* canvas/environmentVfx.ts — room weather (rain, fog), straight after the map canvas in the DOM so it paints over it
+   at the same z-index, under the WebGL effects and the floats. */
+.env-vfx-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1;
+}
 /* canvas/vfx/overlay.ts — the WebGL spell-effect / 3D-dice layer, just above the map canvas, never clickable. */
 .vfx-overlay {
   position: fixed;
