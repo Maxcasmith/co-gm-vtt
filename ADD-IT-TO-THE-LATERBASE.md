@@ -2149,3 +2149,30 @@ where a made-up pet carried a finale.
 
 **Progress log:**
 - 2026-10-22 — entry created; measured wolf strong 3/30 on 20b (`experiments/boss-finale/judge.ts`).
+
+---
+
+### Boss building: the kit is never priced, setbacks repeat, light set pieces are thrown away
+
+**What we accepted (Max, 2026-10-22 — "sort the other stuff out first then come back to the boss building mechanics"):**
+- **CR ignores the kit.** `bossCr` picks the CR from the 2024 High XP budget and the stat block's attacks are capped at
+  that CR's damage, but set pieces (1-1.5x that damage, every other turn), recharge AoEs, the phase-2 hazard and the
+  enrage's extra attack and every-turn set piece go on top, uncounted. The CR 5 swamp hydra hit like CR 10-11 (Max
+  felt 9-14) — and it was built for four level-3 heroes and fought by one.
+- **Every phase 2 is the same mist.** The Pale Count's blood mist and the hydra's miasma are one hazard: the setback
+  prompt's only example is a hag whose "green mist pours out". Max wants the DM able to invent fresh setbacks from the
+  combat tools it has.
+- **A set piece under the damage floor is rejected, not fixed** ("checked, not fixed", bossKit.ts): on 20b three tries
+  each 1-3 damage short left the Mycelial Sovereign (probe, `boss-87bd924b`) with no set pieces at all.
+
+**Research done (2026-10-22), for the scope:** Blog of Holding's 2024 Monster Manual fit (normal ~6 damage/CR a round,
+legendary ~7.5 including legendary actions, ~15 HP/CR); the 2014 DMG's own method (every damage source, averaged over a
+3-round fight); Giffyglyph's Monster Maker solo template (HP x players, damage x1.2, a Paragon Action per player minus
+one, phases at 66% and 33%); MCDM's villain actions (once each, in order); Draw Steel's encounter-value budgets. The
+likely shape: an engine damage ledger per phase fitted to the CR's legendary budget. Max likes the ever-cycling set
+pieces and the every-round hazard save — keep both, price them.
+
+**Trigger to revisit:** now — it's next after the 2026-10-22 fixes.
+
+**Progress log:**
+- 2026-10-22 — entry created from the swamp hydra playtest.

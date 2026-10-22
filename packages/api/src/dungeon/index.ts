@@ -403,6 +403,23 @@ export function nearbyObjects(
     .map(e => ({ id: e.id, name: e.name, gx: e.x, gy: e.y }));
 }
 
+/**
+ * A room as a short explicit list for a prompt — what it's built of, how open it is, its visible dressing and every
+ * discovered thing standing in it, counted, no positions ("The Crypt: stone, enclosed; in it: wooden crate ×2, brazier,
+ * door; also: cobwebs thick in the corners"). For a model that must use the room and invent nothing else.
+ */
+export function roomKey(dungeon: Dungeon, room: DungeonRoom): string {
+  const counts = new Map<string, number>();
+  for (const e of dungeon.entities) {
+    if (!e.discovered || e.followsId || !['object', 'loot', 'door', 'stairs'].includes(e.type) || roomAt(dungeon, e.x, e.y)?.id !== room.id) continue;
+    const name = e.name.replace(/[-_]+/g, ' ').toLowerCase().trim();
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const things = [...counts].map(([n, k]) => (k > 1 ? `${n} ×${k}` : n));
+  const open = room.exposure === 'open' ? 'open air' : room.exposure === 'windowed' ? 'windowed' : 'enclosed';
+  return `${room.name}: ${room.material ? `${room.material.replace(/[-_]+/g, ' ')}, ` : ''}${open}${things.length ? `; in it: ${things.join(', ')}` : '; nothing standing in it'}${room.dressing?.length ? `; also: ${room.dressing.join('; ')}` : ''}`;
+}
+
 // Connector corridors between rooms are carved as raw floor cells (buildingLayout's corridorTo
 // repair) and never get their own DungeonRoom entry, so a position mid-corridor has no exact room
 // owner. Snap it to the nearest room by center distance instead of surfacing "an unmapped area".

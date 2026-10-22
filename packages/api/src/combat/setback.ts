@@ -3,7 +3,7 @@ import type { Creature } from '../domain/creature.ts';
 import { fightOf, getStateEngine } from '../state.ts';
 import { postChat } from '../partyGroups.ts';
 import { executeSpecialAction } from './ai/executor.ts';
-import { cancelBattlefieldAction } from './battlefield.ts';
+import { cancelBattlefieldAction, dressForRoom } from './battlefield.ts';
 import { AcModifierHook } from './stateEngine/hooks/AcModifierHook.ts';
 import { SetbackHazardHook } from './stateEngine/hooks/SetbackHazardHook.ts';
 
@@ -24,14 +24,10 @@ export function setbackThresholds(count: number): number[] {
   return Array.from({ length: count }, (_, i) => (count - i) / (count + 1));
 }
 
-/** What the table is told the fight now does — the engine's words, so they always match what it runs. */
-function explain(boss: Creature, s: Setback): string | undefined {
-  switch (s.effect.kind) {
-    case 'hazard': return `From now on, at the start of each of your turns: ${s.effect.save.toUpperCase()} save DC ${s.effect.dc} or take ${s.effect.damage} ${s.effect.damageType.toLowerCase()} damage.`;
-    case 'enrage': return `${boss.name} now attacks ${boss.multiattack} times a turn and readies its next set piece at once.`;
-    case 'harden': return `${boss.name}'s AC rises by 2.`;
-    case 'reinforcements': return undefined; // the summon announces itself
-  }
+/** What the table is told the fight now does, in the engine's words — only a hazard, which asks something of them each
+ * turn. More swings, more AC or new tricks show in the fight itself (Max, 2026-10-22: those lines go). */
+function explain(s: Setback): string | undefined {
+  return s.effect.kind === 'hazard' ? `From now on, at the start of each of your turns: ${s.effect.save.toUpperCase()} save DC ${s.effect.dc} or take ${s.effect.damage} ${s.effect.damageType.toLowerCase()} damage.` : undefined;
 }
 
 async function fire(cid: string, boss: Creature, s: Setback): Promise<void> {
@@ -57,12 +53,13 @@ async function fire(cid: string, boss: Creature, s: Setback): Promise<void> {
       engine.register(new AcModifierHook({ ownerId: boss.id, source: `${boss.name}'s setback`, kind: 'acModifier', value: 2 }));
       break;
   }
-  const said = explain(boss, s);
+  const said = explain(s);
   if (said) await postChat(cid, { text: said, senderName: 'Combat', timestamp: Date.now(), rulesNote: true }, [boss.id]);
 }
 
 /** After a hit on a living boss: every threshold its HP has now crossed fires, once each, in order. */
 export async function checkSetbacks(cid: string, boss: Creature): Promise<void> {
+  if (boss.setbacksFired < boss.setbacks.length) await dressForRoom(cid, boss); // its lines in this room's terms
   const setbacks = boss.setbacks.slice(0, setbackCount(boss.cr));
   const thresholds = setbackThresholds(setbacks.length);
   while (boss.setbacksFired < setbacks.length && !boss.isDead() && boss.currentHp <= thresholds[boss.setbacksFired]! * boss.hp) {
@@ -72,7 +69,6 @@ export async function checkSetbacks(cid: string, boss: Creature): Promise<void> 
     const set = boss.movesets[phase - 1];
     if (set) {
       boss.switchMoveset(set, phase);
-      await postChat(cid, { text: `${boss.name} has new tricks — and hits harder.`, senderName: 'Combat', timestamp: Date.now(), rulesNote: true }, [boss.id]);
     }
   }
 }

@@ -457,12 +457,42 @@ clues — is phased; this is only the skeleton). Intentional, don't re-flag:
 - Backfilled by hand 2026-10-22: the test bosses (Golem, Ruth'k, Marrowfang, Vorthe, the Hydra) and the Pale Count
   ("the Count") in the Castle Black saved adventure and its campaign copy. Backups untouched.
 
+### Boss set pieces in the room, and loot on the body — confirmed design, 2026-10-22
+
+- **A telling is the wind-up, never the result** (`TELL_RULE`, bossKit.ts): "vines snapping up to snare the party" read
+  to Max as the attack already landed. Generation also writes them **body-only** (`BODY_ONLY`) — where it will fight
+  isn't known, and a swamp hydra's water and reeds read as invented on the stone test arena.
+- **Re-dressed for the room, once a fight** (`dressForRoom`, combat/battlefield.ts): started at the boss's first turn,
+  awaited before its first telling or setback line. One Playing-VDM call gets the room as an explicit list
+  (`roomKey`, dungeon/index.ts: material, open or enclosed, every discovered thing in it counted, its dressing) and
+  writes fresh tellings and setback lines that use only that and the boss's body. It is told what each move *is*
+  (shape, damage, condition) — never its first tellings, which 20b reworded swamp and all — and answers in
+  `Name: telling` lines, because its JSON broke on curly quotes. Heroes are "you" or "the party" (it invented a wizard
+  and a paladin). Asked once more if any set piece came back short; whatever is still short keeps its generated text.
+  New objects on the live creature only — the saved boss and the dungeon's stat block keep what was generated.
+- **Loot stays on the body** (`awardBossLoot`): nothing is posted at the kill. A hidden loot entity (search DC 5) is
+  left where the boss fell, its `contents` line telling the DM what the weapon is and where it lies, and the built
+  weapon on it as `prepared`. A pickup that names it hands over that weapon, magic bonus and all (`takePrepared`,
+  dungeon/runtime.ts, punctuation-blind) instead of the item formatter's guess. No map: its killer takes it at once.
+- **Part names read as words**: "head5" → "fifth head" (`partName`), and parts sharing a name — with each other or
+  the body plan's own — are numbered ("tendril", "second tendril"), so each can be aimed at.
+- A boss buffing itself "raises Vine Shield", not "bolsters the Hydra with".
+
 ### Body parts and strikes — confirmed design, 2026-10-20
 
 - **A hit that breaks a part is told as the break** (Max, 2026-10-21): the attack result carries `partBroken`, and the
-  flavour line narrates the limb giving way (`imagePrompts.ts` breakShown) instead of "it fights on"; the Combat line
-  after it states what the break does in rules ("its speed is halved, its AC drops by 1") — a `rulesNote`, shown dimmed
-  like a System line, as are the setback's rules line, "has new tricks" and a stopped BA.
+  flavour line narrates the limb giving way (`imagePrompts.ts` breakShown) instead of "it fights on".
+- **Rules lines only where the table must act on them** (Max, 2026-10-22). Gone: the break's rules line ("Right leg
+  broken: its speed is halved…"), "has new tricks — and hits harder", the enrage's "now attacks 3 times a turn" and the
+  harden's "AC rises by 2" — the fight shows them. Kept, dimmed (`rulesNote`): a setback hazard's "From now on, at the
+  start of each of your turns: CON save…", and a stopped set piece ("…is stopped — why").
+- **A hit line ends on the blow** (Max, 2026-10-22): the flavour prompt no longer tells the model the target "is still
+  standing and fighting" — 20b said it back on every hit ("the golem stays standing") — and it's told never to say a
+  target stays up or survives. 0/10 on 20b after.
+- **A set piece's landing is told** (`landingOf`, battlefield.ts): one model sentence of the move striking where it was
+  aimed (no people, the room's things only, carrying on from its warning), then who it caught and how in the engine's
+  own words (`faredLine`: "Gia is caught full on and knocked prone. Bex gets clear." / "It catches no one."). Left to
+  the model, 20b named the wrong heroes, made a graze a collapse, and invented a party when it caught nobody.
 - **The hover hit chance comes from the server** (`combat:attack:preview`, `previewPlayerAttack` in
   socketHandlers/combat.ts), asked once each time the cursor enters an enemy. It shares the to-hit lines and the
   Advantage/Disadvantage sources with the real roll (`weaponToHit`, `weaponModeSources`, `spellModeSources`), plus

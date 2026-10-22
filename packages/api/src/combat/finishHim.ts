@@ -4,7 +4,9 @@ import type { Creature } from '../domain/creature.ts';
 import type { Encounter, Participant } from '../domain/encounter.ts';
 import { getCharacter, getConfig } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
-import { fightDungeon, positionsOf, toFight } from '../state.ts';
+import { dungeonOf, fightDungeon, positionsOf, toFight } from '../state.ts';
+import { saveDungeon } from '@/storage.ts';
+import { randomUUID } from 'crypto';
 import { postChat } from '../partyGroups.ts';
 import { logDebug, logError } from '../logger.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
@@ -14,7 +16,7 @@ import { advanceTurn, addToTurnOrder, turnPayload } from './runtime/lifecycle.ts
 import { applyDamageToPlayer, claimVictory, creatureDied } from './runtime/damage.ts';
 import { leaveFight } from './parley.ts';
 import { clearBattlefield } from './battlefield.ts';
-import { nearbyObjects, roomAt } from '../dungeon/index.ts';
+import { broadcastDungeon, nearbyObjects, roomAt } from '../dungeon/index.ts';
 import { applyEffects } from '../effects.ts';
 import { ALL_SPELLS } from '@/routes/spells.ts';
 
@@ -632,7 +634,7 @@ export function startFinishHim(cid: string, encounter: Encounter, boss: Creature
   // Whatever it had readied dies with the fight's last stand begun — it's never landing now.
   delete boss.battlefield.pending;
   clearBattlefield(cid, boss.id);
-  if (boss.loot && !encounter.bossLoot.some(l => l.bossName === boss.name)) encounter.bossLoot.push({ killerId: killer.id, bossName: boss.name, cr: boss.cr, loot: boss.loot });
+  if (boss.loot && !encounter.bossLoot.some(l => l.bossName === boss.name)) encounter.bossLoot.push({ killerId: killer.id, bossId: boss.id, bossName: boss.name, cr: boss.cr, loot: boss.loot });
   console.log(`[finishHim] ${boss.name} falls — ${boss.lastStand ? 'last stand over' : `finale, cap ${encounter.cinematic.cap}`}, ${killer.name} first`);
   // Nobody's turn: every client's HUD and map moves go dark (resync, so nobody's resources are refilled).
   toFight(encounter).emit('combat:turn', { actorId: '', actorName: '', resync: true });
@@ -771,13 +773,34 @@ export function lootWeapon(loot: BossLoot, cr: number, salt: string): Weapon {
 }
 
 /** The fight is won: every fallen boss's weapon goes to whoever brought it down, with the line that finds it. */
+/** A search finds it on the body without trying — it's there for anyone who looks, never for someone who doesn't. */
+const ON_THE_BODY_DC = 5;
+
+/**
+ * What a boss leaves stays on its body, untold, until someone searches it (Max, 2026-10-22: handed over at the kill, the
+ * weapon "just appeared"). A hidden loot entity where it fell, found by the floor plan's usual search, its line telling
+ * the DM what it is and where it lies; the weapon already built rides on it and a pickup hands it over as it is
+ * (effects.ts inventory_add). With no map to leave it on, its killer takes it at once, as before.
+ */
 export async function awardBossLoot(cid: string, encounter: Encounter): Promise<void> {
   const owed = encounter.bossLoot.splice(0);
   const pcs = encounter.players.filter(p => p.isPlayer).map(p => p.name);
-  for (const { killerId, bossName, cr, loot } of owed) {
+  for (const { killerId, bossId, bossName, cr, loot } of owed) {
+    const weapon = lootWeapon(loot, cr, killerId);
+    const dungeon = dungeonOf(cid, bossId);
+    const pos = dungeon?.positions?.[bossId];
+    const body = dungeon?.entities.find(e => e.id === bossId);
+    const at = pos ? { x: pos.gx, y: pos.gy } : body ? { x: body.x, y: body.y } : undefined;
+    if (dungeon && at) {
+      dungeon.entities.push({ id: randomUUID(), type: 'loot', ...at, name: `${bossName}'s remains`, discovered: false, hideDC: ON_THE_BODY_DC,
+        contents: [`${weapon.name} (${loot.found})`], prepared: [{ ...weapon }] });
+      console.log(`[finishHim] ${weapon.name} left on ${bossName}'s body`);
+      await saveDungeon(cid, dungeon);
+      broadcastDungeon(cid, dungeon);
+      continue;
+    }
     const killer = encounter.findParticipant(killerId);
     if (!killer) continue;
-    const weapon = lootWeapon(loot, cr, killerId);
     console.log(`[finishHim] ${killer.name} takes ${weapon.name} from ${bossName}`);
     await postChat(cid, { text: loot.found, senderName: 'Virtual DM', timestamp: Date.now() }, pcs);
     await applyEffects(cid, [{ type: 'inventory_add', player: killer.name, items: [weapon] }], pcs); // posts its own "X takes …" line

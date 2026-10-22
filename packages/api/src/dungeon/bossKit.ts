@@ -230,6 +230,12 @@ ${lore}
 
 const abilityList = (boss: EnemyStatBlock) => [...boss.attacks.map(a => `${a.name} (attack, ${a.damage})`), ...(boss.actions ?? []).map(a => `${a.name} (${a.kind}${a.kind === 'aoe' ? `, ${a.damage}` : ''})`)].join(', ');
 
+/** How a set piece's telling reads, here and when it's re-dressed for the room it's fought in (combat/battlefield.ts):
+ * the wind-up, never the result — told it "snapped up to snare the party", players read the move as already landed. */
+export const TELL_RULE = 'Each telling shows only the boss beginning the move — what its own body does as it winds up, and where it is aimed. Nothing has happened to anyone yet: no one is hit, caught, snared, pulled or moved.';
+/** Where it will be fought isn't known when it's written — one place's mud and pools read as invented in another. */
+export const BODY_ONLY = 'Where it will fight is not known yet: use only its own body and what it carries — never the ground, water, walls, plants or anything around it.';
+
 /** What a size means on the table — so lore and looks fit the space it really takes on the map. */
 const sizeLine = (size: string | undefined) => `It is ${size ?? 'Medium'} (Tiny: cat-sized; Small: child-sized; Medium: human-sized; Large: a horse or ogre, filling a 10-ft square; Huge: a giant or elephant, 15 ft; Gargantuan: 20 ft or more) — everything about it fits that size.`;
 
@@ -267,13 +273,13 @@ Return ONLY JSON: {"bodyPlan": "...", "extraParts": [...]}`;
 const battlefieldPrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}Its own attacks and actions: ${abilityList(boss)}.
 
 Your job: 2-3 telegraphed set pieces, its most dangerous moves — new ones, never its attacks or actions above again — each a different shape. It readies one at the end of its turn — the party sees it coming and the area is marked on the map — and it lands at the start of its next turn on whoever is still in it, unless they stop it. Grow them from who it is above.
-Each {"name", "telegraphs": 4 different tellings of what the party sees it begin — the same tell (the same thing coming, aimed the same way), each in its own words and images, one or two vivid present-tense sentences, never mechanics ("The dragon rears up thirty feet, the cracks in its throat scales glowing like a forge"), "shape": cone|line|sphere|emanation (cone or line from it, a sphere centred anywhere within 90 ft, an emanation around it), "sizeFt": 10-60, "damage": dice — a set piece is its big move and can be dodged, so it hits as hard as its whole round or harder: about ${crSpace(boss.cr).dpr}-${Math.round(crSpace(boss.cr).dpr * 1.5)} on average at CR ${boss.cr}, "damageType", "save": ${ABILITIES.join('|')}, "dc", "halfOnSave": true unless the save avoids it entirely, "condition": ${BF_CONDITIONS.join('|')} on a failed save — give at least one set piece a condition, "moveFt": feet it moves into position first, when it fits (it takes to the air, it vaults to higher ground)}.
+Each {"name", "telegraphs": 4 different tellings of what the party sees it begin — the same tell (the same thing coming, aimed the same way), each in its own words and images, one or two vivid present-tense sentences, never mechanics ("The dragon rears up thirty feet, the cracks in its throat scales glowing like a forge") — ${TELL_RULE} ${BODY_ONLY} "shape": cone|line|sphere|emanation (cone or line from it, a sphere centred anywhere within 90 ft, an emanation around it), "sizeFt": 10-60, "damage": dice — a set piece is its big move and can be dodged, so it hits as hard as its whole round or harder: about ${crSpace(boss.cr).dpr}-${Math.round(crSpace(boss.cr).dpr * 1.5)} on average at CR ${boss.cr}, "damageType", "save": ${ABILITIES.join('|')}, "dc", "halfOnSave": true unless the save avoids it entirely, "condition": ${BF_CONDITIONS.join('|')} on a failed save — give at least one set piece a condition, "moveFt": feet it moves into position first, when it fits (it takes to the air, it vaults to higher ground)}.
 Return ONLY JSON: {"battlefieldActions": [...]}`;
 
 const setbacksPrompt = (boss: EnemyStatBlock, lore: string, count: number) => `${about(boss, lore)}Its own attacks and actions: ${abilityList(boss)}.
 
 Your job: its ${count} turn${count === 1 ? '' : 's'} in the fight as its HP falls, in order, and what each adds to how it fights.
-"setbacks": exactly ${count}. Each {"line": what it says or does as the fight turns, cinematic and in character, from who it is above ("The hag lets out a desperate cry: If you won't leave my lair, you'll become part of it! She dashes a vial to the floor and green mist pours out") — never mechanics, "effect": one of {"kind": "hazard", "save", "dc", "damage": small dice like 2d4, "damageType"} (the place turns on the party at the start of each of their turns), {"kind": "reinforcements", "count": 1-3} (help arrives), {"kind": "enrage"} (a frenzy: one more attack a turn, and its next set piece at once) or {"kind": "harden"} (AC +2)}. The line sets up its effect.
+"setbacks": exactly ${count}. Each {"line": what it says or does as the fight turns, cinematic and in character, from who it is above ("The hag lets out a desperate cry: If you won't leave my lair, you'll become part of it! She crushes a vial in her fist and green mist pours out") — never mechanics; ${BODY_ONLY}, "effect": one of {"kind": "hazard", "save", "dc", "damage": small dice like 2d4, "damageType"} (the place turns on the party at the start of each of their turns), {"kind": "reinforcements", "count": 1-3} (help arrives), {"kind": "enrage"} (a frenzy: one more attack a turn, and its next set piece at once) or {"kind": "harden"} (AC +2)}. The line sets up its effect.
 "movesets": exactly ${count}, one for each setback, in order — what it ADDS from then on. It keeps everything it had; each phase gives it new, more dangerous tricks on top: a brute, once wounded, might start hurling bolts from its mist; a caster driven to fury might start tearing in with its claws too. Each {"roles": 1-2 of ${PICKABLE_ROLES.join('|')} whose tactics it adds (Artillery casts; Brute strikes hard; Cavalry picks off the isolated; Ranged shoots; Commander rallies its side), "actions": 1-3 new actions, each {"name", "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice, "damageType", "saveAbility", "saveDC"; for debuff "durationRounds", "saveAbility", "saveDC", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4); optional "recharge": 5}}. An aoe or debuff an Artillery phase casts needs range 30+.
 Return ONLY JSON: {"setbacks": [...], "movesets": [...]}`;
 
@@ -353,7 +359,7 @@ export async function writeBossKit(boss: EnemyStatBlock, story: string, adapter:
       focused('parts', adapter, onToken, partsPrompt(seen, lore), raw => {
         const r = raw as { bodyPlan?: unknown; extraParts?: unknown };
         const bodyPlan = BODY_PLANS.find(p => p === r?.bodyPlan);
-        return bodyPlan ? { bodyPlan, extraParts: bossParts(r.extraParts, []) } : `"bodyPlan" must be one of ${BODY_PLANS.join(', ')}.`;
+        return bodyPlan ? { bodyPlan, extraParts: bossParts(r.extraParts, [], anatomyOf(bodyPlan).map(p => p.name)) } : `"bodyPlan" must be one of ${BODY_PLANS.join(', ')}.`;
       }),
     ]);
     await Promise.all([stats && keep('stats.json', stats), body && keep('parts.json', body)]);

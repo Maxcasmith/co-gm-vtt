@@ -327,6 +327,9 @@ export interface DungeonEntity {
   hideDC?: number;
   /** type === 'loot' only — the actual items inside, seeded at generation so opening it reveals something concrete and consistent instead of the narrator improvising contents on the spot. */
   contents?: string[];
+  /** type === 'loot' only — items the engine already built (a boss's weapon, with its magic bonus), each named in
+   * `contents`: picked up, the item is handed over as it is, not rebuilt from its name by the item formatter. */
+  prepared?: NonNullable<import("./character.ts").Character["inventory"]>;
   statBlock?: EnemyStatBlock;
   /** type === 'trap' only. Missing = falls back to a generic default (see checkTrapAt). */
   trap?: TrapEffect;

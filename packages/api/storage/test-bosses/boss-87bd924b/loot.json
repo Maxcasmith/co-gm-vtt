@@ -1,0 +1,17 @@
+{
+  "name": "Sporeshaped Rapier",
+  "base": "Rapier",
+  "damage": "1d8",
+  "damageType": "piercing",
+  "range": 5,
+  "properties": [
+    "finesse",
+    "light"
+  ],
+  "description": "A slender blade carved from the mycelial flesh of the Sovereign, its edge shimmering with faint green‑blue spores that pulse like living veins.",
+  "extras": [
+    "On a hit you can impose half cover on the target for 1 round as spores cloud their vision",
+    "Once per day you may release a burst of spores dealing 2d6 poison damage to all creatures within 10 feet"
+  ],
+  "found": "The party discovers the rapier still clinging to the corpse of the Mycelial Sovereign, its blade dripping with living spores that seem eager to be wielded."
+}

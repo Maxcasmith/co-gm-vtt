@@ -389,6 +389,27 @@ export function stampKeys<T extends { name: string; keyFor?: string }>(dungeon: 
   return items;
 }
 
+/**
+ * A pickup of something the engine already built (a boss's weapon left on its body): the built item takes the place of
+ * the one the item formatter made from its name, and leaves the loot it lay in. Discovered loot in the picker's room
+ * only. Mutates the items; true when the dungeon changed (save it).
+ */
+export function takePrepared<T extends { name: string }>(dungeon: Dungeon, items: T[], room?: DungeonRoom): boolean {
+  // Punctuation aside: the formatter hands back "Hydras Sapblade" or a curly ’ as readily as the name it was given.
+  const plain = (n: string) => n.replace(/[-_]+/g, ' ').replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ');
+  const same = (a: string, b: string) => sameItem(plain(a), plain(b));
+  let changed = false;
+  items.forEach((item, n) => {
+    const loot = dungeon.entities.find(e => e.type === 'loot' && e.discovered && e.prepared?.some(p => same(item.name, p.name)) && (!room || roomAt(dungeon, e.x, e.y)?.id === room.id));
+    if (!loot) return;
+    const built = loot.prepared!.splice(loot.prepared!.findIndex(p => same(item.name, p.name)), 1)[0]!;
+    loot.contents = (loot.contents ?? []).filter(line => !same(built.name, line));
+    items[n] = { ...built, quantity: 1 } as unknown as T;
+    changed = true;
+  });
+  return changed;
+}
+
 /** The key to `door` that `characterName` carries, if any: marked for it, or (a pickup from before keys were marked)
  * named like its loot. */
 async function carriedKey(cid: string, dungeon: Dungeon, door: DungeonEntity, characterName: string) {

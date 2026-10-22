@@ -6,6 +6,7 @@ import type { EnemyStatBlock } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { getTextStore } from '../storage/index.ts';
 import { battlefieldAction, moveset, setback, settle, theIfNoun, writeBossKit } from './bossKit.ts';
+import { bossParts, partName } from './parts.ts';
 
 const count: EnemyStatBlock = {
   id: 'count', name: 'The Pale Count', cr: 3, hp: 80, ac: 15, speed: 30, isBoss: true, role: 'Boss', creatureType: 'Undead', size: 'Medium',
@@ -131,5 +132,8 @@ assert.strictEqual(moveset({ roles: ['Boss'], actions: [] }, 1), undefined, 'no 
 // A short name its own prose writes in lower case is a plain noun and gets its "the"; a given name is left alone.
 assert.deepStrictEqual([theIfNoun('Wyrm', 'The wyrm coils in the reeds.'), theIfNoun('Ossa', 'Ossa hunts the marsh.'), theIfNoun('the Wyrm', 'the wyrm'), theIfNoun('Bog Wyrm', 'two wyrms')],
   ['the Wyrm', 'Ossa', 'the Wyrm', 'the Bog Wyrm'], 'the only for a plain noun');
+assert.deepStrictEqual(['head5', 'Head 2', 'tail', 'eye_3', 'head 12'].map(partName), ['fifth head', 'second Head', 'tail', 'third eye', 'head 12'], 'numbered part names read as words');
+assert.deepStrictEqual(bossParts([{ name: 'tendril', kind: 'arm' }, { name: 'Tendril', kind: 'arm' }, { name: 'crown', kind: 'head' }, { name: 'tendril', kind: 'arm' }], []).map(p => p.name), ['tendril', 'second Tendril', 'crown', 'third tendril'], 'parts of one name are told apart');
+assert.deepStrictEqual(bossParts([{ name: 'head', kind: 'head' }], [], ['head', 'tail']).map(p => p.name), ['second head'], "an extra beside its plan's own");
 console.log('bossKit selfcheck OK');
 process.exit(0);

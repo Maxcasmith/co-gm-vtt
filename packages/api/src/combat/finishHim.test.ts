@@ -12,7 +12,8 @@ import { advanceTurn } from '@/combat/runtime/lifecycle.ts';
 import { resolvePlayerAttack, trySpendAction } from '@/socketHandlers/combat.ts';
 import { MIN_CAP, STEP, answerFinishHim, asks, canSpeak, heroKit, judgePrompt, markLost, overreaches, promptFor, whatsMissing, asYou, beatOrder, lootBonus, lootWeapon, promptedId, tierFor, withQuestion, dropRepeats, yeses, firstYes, judgeReply, weaponsOwned, dropBeforeItLands, readReply, spellsCast, type Cinematic } from '@/combat/finishHim.ts';
 import { getCharacter } from '@/storage.ts';
-import { SLUG, aria, bootFixture, check, fight, idOf, shutdownFixture, sleep, withDice } from '@/spells/fixture.ts';
+import { SLUG, aria, bootFixture, check, dungeon, fight, idOf, shutdownFixture, sleep, withDice } from '@/spells/fixture.ts';
+import { applyEffects } from '@/effects.ts';
 
 function bossFight(extra: Partial<EnemyStatBlock>, minion = false) {
   const f = fight({ z1: { gx: 3, gy: 5 }, ...(minion ? { z2: { gx: 6, gy: 5 } } : {}) }, true);
@@ -143,9 +144,18 @@ describe('Finish Him', () => {
     assert.ok(f.enc.ended, 'won on the answer');
     assert.ok(updates.at(-1)!.effects.includes('Dead'), 'the skull once it closes');
     assert.strictEqual(meters.at(-1)!.active, false);
-    const won = (await getCharacter(SLUG, idOf('Bex')))!.inventory?.find(i => i.name === 'Tithe-Drinker');
-    assert.ok(won, 'the killer takes the loot');
-    assert.strictEqual(allSaid.filter(m => /takes Tithe-Drinker/.test(m.text)).length, 1);
+    // Nothing handed over at the kill: the weapon waits on the body, hidden, for a search.
+    assert.ok(!(await getCharacter(SLUG, idOf('Bex')))!.inventory?.some(i => i.name === 'Tithe-Drinker'), 'nothing appears at the kill');
+    assert.ok(!allSaid.some(m => /Tithe-Drinker/.test(m.text)), 'and nothing is said of it');
+    const remains = dungeon.entities.find(e => e.type === 'loot' && e.prepared?.some(i => i.name === 'Tithe-Drinker'));
+    assert.ok(remains && !remains.discovered && remains.contents?.[0]?.startsWith('Tithe-Drinker ('), 'left on the body, its line telling the DM what it is');
+    // Searched and taken: the pickup — named as the item formatter might — is the built weapon, bonus and all.
+    remains!.discovered = true;
+    await applyEffects(SLUG, [{ type: 'inventory_add', player: 'Bex', items: [{ id: 'guess', type: 'item', name: 'Tithe Drinker', description: '', quantity: 1 }] }], ['Bex']);
+    const won = (await getCharacter(SLUG, idOf('Bex')))!.inventory?.find(i => i.name === 'Tithe-Drinker') as { attackBonus?: number } | undefined;
+    assert.ok(won && (won.attackBonus ?? 0) > 0, 'the killer takes the built weapon');
+    assert.ok(!remains!.prepared!.length, 'and it is gone from the body');
+    dungeon.entities.splice(dungeon.entities.indexOf(remains!), 1);
     f.teardown();
   });
 

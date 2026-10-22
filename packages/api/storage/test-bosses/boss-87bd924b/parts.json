@@ -1,0 +1,29 @@
+{
+  "bodyPlan": "amorphous",
+  "extraParts": [
+    {
+      "name": "spore crown",
+      "kind": "appendage"
+    },
+    {
+      "name": "tendril",
+      "kind": "appendage"
+    },
+    {
+      "name": "tendril",
+      "kind": "appendage"
+    },
+    {
+      "name": "tendril",
+      "kind": "appendage"
+    },
+    {
+      "name": "tendril",
+      "kind": "appendage"
+    },
+    {
+      "name": "tendril",
+      "kind": "appendage"
+    }
+  ]
+}

@@ -28,7 +28,7 @@ import { expireSpellCreations, summonOf } from './combat/runtime/summons.ts';
 import { spellCastBlocker, trySpendSpellCast } from './combat/runtime/resources.ts';
 import { resolvePlayerSpellCast } from './socketHandlers/combat.ts';
 import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts';
-import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding, stampKeys } from './dungeon/runtime.ts';
+import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding, stampKeys, takePrepared } from './dungeon/runtime.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { leaveDungeon } from './dungeon/toolkit.ts';
 import { exitBlockedFor } from './dungeon/exitRoute.ts';
@@ -291,9 +291,11 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       let merged = false;
       let next: NonNullable<Character['inventory']> = [];
       // A key picked up in a dungeon is marked as its door's — only its carrier can unlock it (runtime.ts toggleDoor).
-      const here = dungeonOf(cid, char.name);
+      // Or, with no location on record (a fight's arena once the fight is over), the loaded map their token stands on.
+      const here = dungeonOf(cid, char.name) ?? dungeonsIn(cid).find(d => d.positions?.[char.name]);
       const at = here?.positions?.[char.name];
       if (here && at) stampKeys(here, effect.items, undefined, roomAt(here, at.gx, at.gy));
+      if (here && at && takePrepared(here, effect.items, roomAt(here, at.gx, at.gy))) await saveDungeon(cid, here);
       await updateCharacter(cid, char.id, c => {
         next = [...(c.inventory ?? [])];
         for (const item of effect.items) {

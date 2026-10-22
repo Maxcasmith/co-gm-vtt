@@ -106,7 +106,7 @@ async function executeModifier(cid: string, actor: Participant, action: Extract<
   }
 
   announce(cid, actor, action.kind === 'buff'
-    ? `${actor.name} bolsters ${target.name} with ${action.name}.`
+    ? target.id === actor.id ? `${actor.name} raises ${action.name}.` : `${actor.name} bolsters ${target.name} with ${action.name}.`
     : `${actor.name} afflicts ${target.name} with ${action.name}.`);
 }
 

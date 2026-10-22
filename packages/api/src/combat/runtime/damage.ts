@@ -276,17 +276,9 @@ async function breakPart(cid: string, creature: Creature, part: BodyPart): Promi
     kind: rules.disadvantageOnBreak === 'weapon' ? 'grantDisadvantageSelfWeapon' : 'grantDisadvantageSelf',
     ...(rules.disadvantageOnBreak === 'weapon' ? { weaponOnly: true } : {}),
   }));
-  const lost = part.holds.length ? ` It can no longer use ${part.holds.join(' or ')}.` : '';
-  // The engine's own words for what the break does, beside the narrated one.
-  const does = [
-    rules.speedOnBreak !== undefined && `its speed is halved`,
-    rules.disadvantageOnBreak === 'weapon' ? 'its weapon attacks have Disadvantage' : rules.disadvantageOnBreak === 'attacks' && 'its attacks have Disadvantage',
-    rules.acOnBreak && `its AC drops by ${-rules.acOnBreak}`,
-  ].filter(Boolean).join(', ');
-  console.log(`[parts] ${creature.name}'s ${part.name} breaks`);
-  // The break itself is told in the hit's own narration (partBroken); this is only what it does, dimmed beside it.
-  const what = `${part.name[0]!.toUpperCase()}${part.name.slice(1)} broken`;
-  await postChat(cid, { text: `${what}${does ? `: ${does}` : ''}.${lost}`, senderName: 'Combat', timestamp: Date.now(), rulesNote: true }, [creature.id]);
+  // Told only in the hit's own narration (partBroken) — no rules line beside it: the table sees what a break does (Max,
+  // 2026-10-22).
+  console.log(`[parts] ${creature.name}'s ${part.name} breaks${part.holds.length ? `, losing ${part.holds.join(', ')}` : ''}`);
   const readied = creature.battlefield.pending?.name;
   if (readied && creature.hasLost(readied)) await cancelBattlefieldAction(cid, creature, `its ${part.name} is broken`);
 }

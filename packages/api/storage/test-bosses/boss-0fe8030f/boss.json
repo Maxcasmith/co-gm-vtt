@@ -95,19 +95,19 @@
       ]
     },
     {
-      "name": "head2",
+      "name": "second head",
       "kind": "head"
     },
     {
-      "name": "head3",
+      "name": "third head",
       "kind": "head"
     },
     {
-      "name": "head4",
+      "name": "fourth head",
       "kind": "head"
     },
     {
-      "name": "head5",
+      "name": "fifth head",
       "kind": "head"
     }
   ],

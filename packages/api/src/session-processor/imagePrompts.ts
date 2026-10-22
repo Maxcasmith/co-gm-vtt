@@ -203,7 +203,7 @@ function breakShown(part: string): string {
 export async function generateCombatFlavour(result: AttackResult | SpellAttackResult, adapter: StoryProviderAdapter, improvisedAction?: string): Promise<string | null> {
   const actionName = 'weaponName' in result ? result.weaponName : result.spellName;
   const outcome = result.hit
-    ? `HIT for ${result.damage} ${result.damageFormula ? `(${result.damageFormula})` : ''} damage.${result.targetDead ? ' Target is slain.' : result.partBroken ? ` The blow BREAKS its ${result.partBroken} — ${breakShown(result.partBroken)}. Tell the break (a CRACK, the limb giving way), not a plain hit; it keeps fighting.` : ` ${result.targetName} is still standing and fighting.`}`
+    ? `HIT for ${result.damage} ${result.damageFormula ? `(${result.damageFormula})` : ''} damage.${result.targetDead ? ' Target is slain.' : result.partBroken ? ` The blow BREAKS its ${result.partBroken} — ${breakShown(result.partBroken)}. Tell the break (a CRACK, the limb giving way), not a plain hit.` : ''}`
     : `MISS — the blow fails to land (rolled ${result.total} vs AC ${result.ac}).`;
   const actionLine = improvisedAction
     ? `${result.attackerName} attacks ${result.targetName}, described as: "${improvisedAction}". Base the narration on exactly what's described — do not invent a different weapon or prop.`
@@ -212,7 +212,7 @@ export async function generateCombatFlavour(result: AttackResult | SpellAttackRe
   return llmText([
     {
       role: 'system',
-      content: 'You are a punchy D&D combat narrator. Write ONE short sentence (max 15 words) describing the action — up to two (max 30 words) when a blow breaks part of the target. Style: visceral action verbs and impact sound effects — "looses an arrow, SMACK into the goblin\'s shoulder" — not flowery metaphor. No purple prose: no similes, no "light fading from eyes", no poetic mortality language, no internal feelings. Unless the target is slain, do NOT imply they are dying, fatally wounded, or near death — a hit is a hit, not a death scene. Never mention dice, numbers, or HP. Never use a gendered pronoun (he/him/she/her) for a character — use their name instead.',
+      content: 'You are a punchy D&D combat narrator. Write ONE short sentence (max 15 words) describing the action — up to two (max 30 words) when a blow breaks part of the target. Style: visceral action verbs and impact sound effects — "looses an arrow, SMACK into the goblin\'s shoulder" — not flowery metaphor. No purple prose: no similes, no "light fading from eyes", no poetic mortality language, no internal feelings. Unless the target is slain, do NOT imply they are dying, fatally wounded, or near death — a hit is a hit, not a death scene. Nor the other way: never say it stays up, keeps fighting or survives — that it isn\'t slain goes without saying, so end on the blow. Never mention dice, numbers, or HP. Never use a gendered pronoun (he/him/she/her) for a character — use their name instead.',
     },
     {
       role: 'user',
