@@ -2,7 +2,6 @@
 // places (hubs) and saved whole (`town-maps/<slug>.json`), so it never changes under the players.
 // Units are metres-ish, origin at the town centre, +y south.
 import type { LandTerrain } from "./worldMap.ts";
-import type { EnvironmentVfx } from "./types/dungeon.ts";
 
 /** Half-widths of a main street and a lane, in metres — the layout keeps buildings clear of them
  * and the map inks them at exactly this width. */
@@ -56,8 +55,6 @@ export interface TownMap {
    * ending at the shore where the town meets the water. Cities and capitals only. */
   walls?: TownPoint[][];
   gates: TownGate[];
-  /** The town's weather (rain, fog…), drawn over the whole map view. Omitted/empty = clear. */
-  weather?: EnvironmentVfx[];
 }
 
 /** What a player's browser gets: no seed, no hub junctions, and a building's `place` only when

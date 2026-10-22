@@ -234,6 +234,17 @@ export type RoomExposure = (typeof ROOM_EXPOSURES)[number];
 export const ENVIRONMENT_VFX_KINDS = ["rain", "snow", "fog", "embers", "motes"] as const;
 export type EnvironmentVfxKind = (typeof ENVIRONMENT_VFX_KINDS)[number];
 
+/** Each kind's natural look — what a field the model (or the climate) leaves out falls back to. */
+export const ENV_VFX_DEFAULTS: Record<EnvironmentVfxKind, Omit<EnvironmentVfx, "kind">> = {
+  rain: { color: "#9aa0a6", intensity: 0.5, speed: 0.6, opacity: 0.5, direction: 100, scale: 0.5 },
+  snow: { color: "#eef1f5", intensity: 0.5, speed: 0.3, opacity: 0.8, direction: 60, scale: 0.5 },
+  fog: { color: "#9aa0a6", intensity: 0.5, speed: 0.2, opacity: 0.4, direction: 0, scale: 0.5 },
+  embers: { color: "#ff8a3d", intensity: 0.4, speed: 0.5, opacity: 0.8, direction: 270, scale: 0.4 },
+  motes: { color: "#d8f0a0", intensity: 0.4, speed: 0.2, opacity: 0.7, direction: 0, scale: 0.4 },
+};
+/** What falls from the sky — only ever the campaign's weather (shared climate.ts), never a room's own. */
+export const FALLING_VFX_KINDS: readonly EnvironmentVfxKind[] = ["rain", "snow"];
+
 /** A purely visual weather/atmosphere effect drawn over a room, in depth from the camera — no rules weight. Drawn by client canvas/environmentVfx.ts. */
 export interface EnvironmentVfx {
   kind: EnvironmentVfxKind;
@@ -262,7 +273,8 @@ export interface DungeonRoom {
   material?: string;
   /** How much sky the room gets: `open` air takes the clock's daylight, `windowed` part of it, enclosed (omitted) none — see shared lights.ts illuminationAt. */
   exposure?: RoomExposure;
-  /** Weather/atmosphere drawn inside this room's bounds (rain, fog). Omitted/empty = none. */
+  /** The room's own air (fog, embers, motes) drawn inside its bounds. Omitted/empty = none. An open room also draws the
+   * campaign's weather — see roomVfx. Rooms saved before the climate can still carry rain or snow here; it's ignored. */
   environmentVfx?: EnvironmentVfx[];
   isHallway?: boolean;
   /** Building layouts only — this room is a stairwell, always exactly 2x2, connecting to another floor. */
@@ -811,4 +823,10 @@ export function resolveForcedMovement(
     gy = ny;
   }
   return { gx, gy };
+}
+
+/** Everything drawn in a room's air: its own (minus any rain or snow an older save baked in), plus the sky if it's open to it. */
+export function roomVfx(room: DungeonRoom, sky: EnvironmentVfx[]): EnvironmentVfx[] {
+  const own = (room.environmentVfx ?? []).filter(v => !FALLING_VFX_KINDS.includes(v.kind));
+  return room.exposure === "open" && sky.length ? [...sky, ...own] : own;
 }

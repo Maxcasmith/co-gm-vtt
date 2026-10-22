@@ -2,7 +2,7 @@ import path from 'path';
 import { LLM_STUB } from './providers/stub.ts';
 import { randomUUID } from 'crypto';
 import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, Campaign, WorldMeta, Character, ChatPayload, NotePayload, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, CharacterStoryboard, ScenarioStoryboard, HouseRules, PlotHook, ActivePlotArc, Goal, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PartyGroups, PropCatalogue, CreatureCatalogue, TownMap, WorldMapState, Temperament, StoryEnding } from 'shared';
-import { cleanTemperament, DEFAULT_HOUSE_RULES, slugifyTheme, grantComponentPouch } from 'shared';
+import { cleanTemperament, DEFAULT_HOUSE_RULES, slugifyTheme, grantComponentPouch, randomCalendarStart, seededRandom, skyAt, type CalendarStart, type Sky } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
 import { serialized } from './dungeon/creatureCatalogue.ts';
@@ -883,8 +883,18 @@ export async function writeManifest(slug: string, manifest: SessionManifest): Pr
   await writeCampaignFile(slug, 'manifest.json', JSON.stringify(manifest, null, 2));
 }
 
+/** A campaign's calendar. One from before the calendar gets a date seeded off its id — the same one every time, nothing written. */
+export function calendarOf(cid: string, manifest: SessionManifest | null): CalendarStart {
+  return manifest?.calendar ?? randomCalendarStart(seededRandom(cid));
+}
+
+/** The campaign's sky now (shared climate.ts) — what the client draws and shows, worked out the same way. */
+export function skyOf(cid: string, manifest: SessionManifest | null): Sky {
+  return skyAt(cid, calendarOf(cid, manifest), manifest?.worldTimeSecs ?? 43200);
+}
+
 export function emptyManifest(): SessionManifest {
-  return { currentLocation: null, npcs: [], factions: [], connectedZones: [], updatedAt: new Date().toISOString(), act: 1, worldTimeSecs: 43200, sessionsPlayed: 0 };
+  return { currentLocation: null, npcs: [], factions: [], connectedZones: [], updatedAt: new Date().toISOString(), act: 1, worldTimeSecs: 43200, calendar: randomCalendarStart(Math.random), sessionsPlayed: 0 };
 }
 
 export async function readNemeses(slug: string): Promise<NemesisRecord[]> {

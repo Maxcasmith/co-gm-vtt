@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { randomUUID } from 'crypto';
 import type { WorldConcept, Character, Quest, HouseRules, WorldGenFailure } from 'shared';
-import { DEFAULT_HOUSE_RULES, WORLD_GEN_STEPS, grantComponentPouch } from 'shared';
+import { CALENDARS, DEFAULT_HOUSE_RULES, WORLD_GEN_STEPS, convertCalendar, grantComponentPouch, type CalendarSystem } from 'shared';
 import {
   CAMPAIGNS_DIR,
   getConfig, writeCampaignFile, listCampaigns,
@@ -9,8 +9,9 @@ import {
   writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, listSurvivors, readEnding, loadPartyAllies, isListed, writeCharacterImage, getCharacterStoryboard,
   getScenarioStoryboard,
   readCampaignFile, writeEntityPart, listEntitySlugs, writeManifest, readManifest, emptyManifest, upsertQuests,
-  loadDungeons, deleteCampaign, campaignDeleteBlocker, updateWorldMeta,
+  loadDungeons, deleteCampaign, campaignDeleteBlocker, updateWorldMeta, calendarOf,
 } from '../storage.ts';
+import { io, campaignRoom } from '../state.ts';
 import { syncCharacterToWorldLore } from '../backstorySync.ts';
 import { retryWorldGenStep, runBackgroundPasses, worldBuildProgress, worldGenFailures } from '../worldGen.ts';
 import { subscribePlanning, withoutText } from '../planningProgress.ts';
@@ -143,10 +144,10 @@ campaignsRouter.get('/:id', async (req, res) => {
   try {
     const raw = await getTextStore().get(path.join(CAMPAIGNS_DIR, slug, 'meta.json'));
     const campaign = raw === null ? {} : (JSON.parse(raw) as { tags?: string[] });
-    res.json({ ...safeMeta, tags: campaign.tags ?? [], houseRules: meta.houseRules ?? DEFAULT_HOUSE_RULES });
+    res.json({ ...safeMeta, tags: campaign.tags ?? [], houseRules: meta.houseRules ?? DEFAULT_HOUSE_RULES, calendarSystem: calendarOf(slug, await readManifest(slug)).system });
   } catch (err) {
     logError('routes/campaigns:getById', err);
-    res.json({ ...safeMeta, houseRules: meta.houseRules ?? DEFAULT_HOUSE_RULES });
+    res.json({ ...safeMeta, houseRules: meta.houseRules ?? DEFAULT_HOUSE_RULES, calendarSystem: calendarOf(slug, await readManifest(slug)).system });
   }
 });
 
@@ -204,6 +205,19 @@ campaignsRouter.put('/:id/house-rules', async (req, res) => {
   const houseRules = req.body as HouseRules;
   await writeWorldMeta(slug, { ...meta, houseRules });
   res.json(houseRules);
+});
+
+// Switches the campaign's calendar: the same Day 1, as far through the year, on the other one (convertCalendar).
+campaignsRouter.put('/:id/calendar', async (req, res) => {
+  const slug = req.params.id ?? '';
+  const system = (req.body as { system?: unknown }).system;
+  if (typeof system !== 'string' || !(system in CALENDARS)) { res.status(400).json({ error: 'Unknown calendar' }); return; }
+  const manifest = await readManifest(slug);
+  if (!manifest) { res.status(404).json({ error: 'Campaign not found' }); return; }
+  manifest.calendar = convertCalendar(calendarOf(slug, manifest), system as CalendarSystem);
+  await writeManifest(slug, manifest);
+  io.to(campaignRoom(slug)).emit('clock:update', { worldTimeSecs: manifest.worldTimeSecs, calendar: manifest.calendar });
+  res.json({ calendarSystem: manifest.calendar.system });
 });
 
 // ── concept generation ────────────────────────────────────────────────────────

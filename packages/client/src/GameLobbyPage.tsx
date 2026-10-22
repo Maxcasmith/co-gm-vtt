@@ -256,7 +256,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
   return (
     <div className="home">
       <div className="home-atmosphere" aria-hidden="true" />
-      <div className="game-settings-page">
+      <div className="page-panel game-lobby-page">
         <div className="settings-sidebar-header">
           <Button variant="outline" color="secondary" navigate="/">&larr; Back</Button>
           <h2 className="settings-title lobby-title"><StatusDot status={worldStatus} /> {campaignName}{testWorld && <Badge>Test</Badge>}</h2>
@@ -279,7 +279,8 @@ export default function GameLobbyPage({ campaignId }: Props) {
             <WorldGenFailures failures={failures} onRetry={retryFailure} />
           </div>
         ) : (
-        <div className="settings-body">
+        <div className="settings-body lobby-body">
+          <div className="lobby-story">
           {worldStatus === 'pending' && (
             <p className="modal-hint">Still being generated — make your characters now; Join opens once it's playable.</p>
           )}
@@ -293,6 +294,8 @@ export default function GameLobbyPage({ campaignId }: Props) {
           {scenarioStoryboard && (
             <Button variant="outline" className="lobby-synopsis-play" onClick={() => setPlayingStoryboard(true)}>▶ Play Storyboard</Button>
           )}
+          </div>
+          <div className="lobby-party">
           {party.length === 0 && (
             <p className="party-empty">There are currently no adventurers in the party.</p>
           )}
@@ -313,15 +316,16 @@ export default function GameLobbyPage({ campaignId }: Props) {
             </ul>
           )}
           {finished ? null : savedMember ? (
-            <div className="modal-form">
-              <p className="lobby-synopsis">Playing as <strong>{savedMember.name}</strong>.</p>
+            <div className="lobby-playing-as">
+              <span className="lobby-playing-as-label">Playing as</span>
+              <strong className="lobby-playing-as-name">{savedMember.name}</strong>
               <Button variant="ghost" className="btn-create-player-link" onClick={switchCharacter}>Not you? Switch character</Button>
             </div>
           ) : party.length > 0 && (
             <div className="modal-form">
               <label className="modal-label">
                 Character
-                <select className="settings-select" value={characterId} onChange={e => setCharacterId(e.target.value)}>
+                <select className="modal-select" value={characterId} onChange={e => setCharacterId(e.target.value)}>
                   {party.map(char => <option key={char.id} value={char.id}>{char.name}</option>)}
                 </select>
               </label>
@@ -339,6 +343,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
               {joinError && <p className="modal-error">{joinError}</p>}
             </div>
           )}
+          </div>
         </div>
         )}
 

@@ -30,9 +30,9 @@
   border-bottom: 1px solid var(--border);
 }
 
-.game-settings-page {
+/* The framed page the Game Settings and Lobby pages share — each adds its own class for width and body layout. */
+.page-panel {
   position: relative;
-  max-width: 800px;
   margin: 0 auto;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -42,7 +42,44 @@
   overflow: hidden;
 }
 
-.game-settings-page .settings-sidebar-header {
+/* Game Settings: sections flow down two columns, each kept whole — no row gaps under the short ones. */
+.game-settings-page { max-width: 1280px; }
+.game-settings-page .settings-body {
+  display: block;
+  columns: 2;
+  column-gap: 48px;
+}
+.game-settings-page .settings-section { break-inside: avoid; }
+
+/* Lobby: the whole story on the left, the party and joining on the right. */
+.game-lobby-page { max-width: 1100px; }
+.game-lobby-page .lobby-body {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 48px;
+  align-items: start;
+}
+.lobby-story, .lobby-party { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.lobby-playing-as {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 16px;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.lobby-playing-as-label { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
+.lobby-playing-as-name { font-family: 'Cinzel', serif; font-size: 18px; font-weight: 400; color: var(--platinum); }
+
+@media (max-width: 900px) {
+  .game-settings-page .settings-body { columns: 1; }
+  .game-lobby-page .lobby-body { grid-template-columns: 1fr; }
+}
+
+.page-panel .settings-sidebar-header {
   display: flex;
   align-items: center;
   gap: 20px;

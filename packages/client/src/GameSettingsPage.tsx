@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { HouseRules } from 'shared';
-import { DEFAULT_HOUSE_RULES } from 'shared';
+import type { CalendarSystem, HouseRules } from 'shared';
+import { CALENDARS, DEFAULT_CALENDAR, DEFAULT_HOUSE_RULES } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import './app.css';
 
@@ -10,6 +10,8 @@ const API = `http://${window.location.hostname}:3001`;
 
 export default function GameSettingsPage({ campaignId }: Props) {
   const [rules, setRules] = useState<HouseRules>(DEFAULT_HOUSE_RULES);
+  const [calendarSystem, setCalendarSystem] = useState<CalendarSystem>(DEFAULT_CALENDAR);
+  const [savedCalendar, setSavedCalendar] = useState<CalendarSystem>(DEFAULT_CALENDAR);
   // The current password is never sent here (only the admin can read it) — just whether one is set.
   const [hasPassword, setHasPassword] = useState(false);
   const [newPassword, setNewPassword] = useState('');
@@ -18,7 +20,10 @@ export default function GameSettingsPage({ campaignId }: Props) {
   useEffect(() => {
     fetch(`${API}/api/campaigns/${campaignId}`)
       .then(r => r.json())
-      .then((c: { houseRules?: HouseRules }) => setRules({ ...DEFAULT_HOUSE_RULES, ...c.houseRules }))
+      .then((c: { houseRules?: HouseRules; calendarSystem?: CalendarSystem }) => {
+        setRules({ ...DEFAULT_HOUSE_RULES, ...c.houseRules });
+        if (c.calendarSystem) { setCalendarSystem(c.calendarSystem); setSavedCalendar(c.calendarSystem); }
+      })
       .catch(() => {});
     fetch(`${API}/api/campaigns/${campaignId}/game-password`)
       .then(r => r.json())
@@ -34,6 +39,14 @@ export default function GameSettingsPage({ campaignId }: Props) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(rules),
     });
+    // The calendar lives in the manifest, not world.json — and only moves when it's actually been changed.
+    if (calendarSystem !== savedCalendar) {
+      await fetch(`${API}/api/campaigns/${campaignId}/calendar`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ system: calendarSystem }),
+      });
+    }
     // Left blank = keep the current one.
     if (removePassword || newPassword) {
       await fetch(`${API}/api/campaigns/${campaignId}/game-password`, {
@@ -48,7 +61,7 @@ export default function GameSettingsPage({ campaignId }: Props) {
   return (
     <div className="home">
       <div className="home-atmosphere" aria-hidden="true" />
-      <div className="game-settings-page">
+      <div className="page-panel game-settings-page">
         <div className="settings-sidebar-header">
           <Button variant="outline" color="secondary" navigate={`/${campaignId}/lobby`}>&larr; Back</Button>
           <h2 className="settings-title">Game Settings</h2>
@@ -201,6 +214,38 @@ export default function GameSettingsPage({ campaignId }: Props) {
               >
                 <span className="settings-toggle-thumb" />
               </Button>
+            </div>
+          </section>
+          <section className="settings-section">
+            <h3 className="settings-section-title">Calendar</h3>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
+                <span className="settings-toggle-label">Calendar System</span>
+                <span className="settings-toggle-desc">Switching keeps today's season — the date is moved to the same point in the other calendar's year.</span>
+              </div>
+              <select
+                className="settings-select"
+                value={calendarSystem}
+                onChange={e => setCalendarSystem(e.target.value as CalendarSystem)}
+              >
+                {(Object.keys(CALENDARS) as CalendarSystem[]).map(system => (
+                  <option key={system} value={system}>{CALENDARS[system].name}{system === DEFAULT_CALENDAR ? ' (default)' : ''}</option>
+                ))}
+              </select>
+            </div>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
+                <span className="settings-toggle-label">Temperature</span>
+                <span className="settings-toggle-desc">The unit the calendar shows the temperature in.</span>
+              </div>
+              <select
+                className="settings-select"
+                value={rules.temperatureUnit}
+                onChange={e => setRules(r => ({ ...r, temperatureUnit: e.target.value as HouseRules['temperatureUnit'] }))}
+              >
+                <option value="C">Celsius (°C)</option>
+                <option value="F">Fahrenheit (°F)</option>
+              </select>
             </div>
           </section>
           <section className="settings-section">

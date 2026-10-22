@@ -1,5 +1,5 @@
 import type { CreatureConcept, EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure, EnvironmentVfx, EnvironmentVfxKind } from 'shared';
-import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, ENVIRONMENT_VFX_KINDS, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, timeOfDay } from 'shared';
+import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, ENVIRONMENT_VFX_KINDS, ENV_VFX_DEFAULTS, FALLING_VFX_KINDS, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, skyAt, skyLine, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
@@ -7,7 +7,7 @@ import { logError } from '../logger.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { resolveCreatures } from './creatureResolve.ts';
 import { writeBossKit, type BossClue } from './bossKit.ts';
-import { CAMPAIGNS_DIR } from '../storage.ts';
+import { CAMPAIGNS_DIR, calendarOf, readManifest } from '../storage.ts';
 import { bossCr } from '../combat/dice.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
 import { DEFAULT_ENEMY_SIDE, sideText } from '../session-processor/imagePrompts.ts';
@@ -176,22 +176,15 @@ function normalizeDressing(dressing: unknown): string[] | undefined {
   return normalized.length ? normalized : undefined;
 }
 
-const ENV_VFX_DEFAULTS: Record<EnvironmentVfxKind, Omit<EnvironmentVfx, 'kind'>> = {
-  rain: { color: '#9aa0a6', intensity: 0.5, speed: 0.6, opacity: 0.5, direction: 100, scale: 0.5 },
-  snow: { color: '#eef1f5', intensity: 0.5, speed: 0.3, opacity: 0.8, direction: 60, scale: 0.5 },
-  fog: { color: '#9aa0a6', intensity: 0.5, speed: 0.2, opacity: 0.4, direction: 0, scale: 0.5 },
-  embers: { color: '#ff8a3d', intensity: 0.4, speed: 0.5, opacity: 0.8, direction: 270, scale: 0.4 },
-  motes: { color: '#d8f0a0', intensity: 0.4, speed: 0.2, opacity: 0.7, direction: 0, scale: 0.4 },
-};
-
-/** The model's room weather, made safe to draw: unknown kinds dropped, numbers clamped 0-1, a bad colour back to grey. */
+/** The model's room air, made safe to draw: unknown kinds dropped — rain and snow too, which only the campaign's sky (shared
+ * climate.ts) brings — numbers clamped 0-1, a bad colour back to grey. */
 export function normalizeEnvironmentVfx(raw: unknown): EnvironmentVfx[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const unit = (v: unknown, d: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : d;
   const normalized = raw.flatMap((v): EnvironmentVfx[] => {
     if (!v || typeof v !== 'object') return [];
     const r = v as Record<string, unknown>;
-    if (!ENVIRONMENT_VFX_KINDS.includes(r.kind as EnvironmentVfxKind)) return [];
+    if (!ENVIRONMENT_VFX_KINDS.includes(r.kind as EnvironmentVfxKind) || FALLING_VFX_KINDS.includes(r.kind as EnvironmentVfxKind)) return [];
     const kind = r.kind as EnvironmentVfxKind;
     const d = ENV_VFX_DEFAULTS[kind];
     return [{
@@ -366,7 +359,9 @@ export async function fetchManifest(
   const loreBlock = lore
     ? `\nThe lore this place stands on (established — build from it):\n${lore}\nName people, relics, orders and events only from this lore; invent no other proper nouns. Rooms, dressing and leads show it the way a visitor would meet it (a portrait, an inscription, a relic, a grave), never as a history lesson.\n`
     : '';
-  const timeBlock = worldTimeSecs === undefined ? '' : `\nCurrent in-world time: ${formatWorldTime(worldTimeSecs)} (${timeOfDay(worldTimeSecs)}). Anything that reaches in from outside — light through a window, grate or open door, street or yard noise — must fit this time (no daylight at night). The game lights open and windowed rooms from this clock itself (each room's "exposure"); "illumination" is the light of the enclosed spaces only.\n`;
+  // The sky is the campaign's (shared climate.ts), so the rooms are described under the weather the game will draw.
+  const weather = campaignId && worldTimeSecs !== undefined ? `\nWeather outdoors right now: ${skyLine(skyAt(campaignId, calendarOf(campaignId, await readManifest(campaignId)), worldTimeSecs), timeOfDay(worldTimeSecs) === 'night')}. The game draws it in every open-air room itself — describe open rooms, and what blows or drips in through doors and windows, to fit it.` : '';
+  const timeBlock = worldTimeSecs === undefined ? '' : `\nCurrent in-world time: ${formatWorldTime(worldTimeSecs)} (${timeOfDay(worldTimeSecs)}).${weather} Anything that reaches in from outside — light through a window, grate or open door, street or yard noise — must fit this time (no daylight at night). The game lights open and windowed rooms from this clock itself (each room's "exposure"); "illumination" is the light of the enclosed spaces only.\n`;
   const genreBlock = await buildGenreTileBlock(genre);
   const themeFallback = genre ? `a theme fitting a ${genre.tone} ${genre.setting} world` : 'high_fantasy';
 
@@ -388,7 +383,7 @@ Return ONLY valid JSON, no markdown fences, no explanation (a "fact", used in "t
       "size": "small|medium|large",
       "role": "entrance|exit — omit for a normal room. Mark exactly as many entrance/exit rooms as make sense for this location (usually one of each, sometimes more).",
       "exposure": "open|windowed|enclosed — how much sky this room gets. open: under the open sky (a courtyard, yard, roofless ruin, street, clearing). windowed: indoors with windows, skylights or arrow-slits letting daylight in. enclosed: no daylight at all (a cellar, crypt, inner corridor, cave, sealed vault). The game lights open and windowed rooms from the clock.",
-      "environmentVfx": [{ "kind": "rain|snow|fog|embers|motes — weather or atmosphere visible from above, drawn in the room's air. rain/snow: only in a room open to the sky, and only if it fits the location's weather (snow also works for ash). fog: mist, damp haze, steam or smoke hanging in the air. embers: sparks rising off fire, coals or something burning. motes: small glowing specks hanging in the air — fireflies, spores, dust in light, drifting magic. Omit the whole field for most rooms — a room only gets this when the air itself is a notable part of it.", "color": "string #rrggbb — the tint; omit for the natural colour (grey rain and fog, white snow, orange embers) unless the place gives it a different one", "intensity": "number 0-1 — how much: a light drizzle or thin haze is low, a downpour or a bank you can barely see through is high", "speed": "number 0-1 — how fast it falls, rises or drifts", "opacity": "number 0-1 — how visible", "direction": "number, degrees — the wind: 0 = toward east, 90 = toward south", "scale": "number 0-1 — how large each drop, flake, spark, speck or fog bank is" }],
+      "environmentVfx": [{ "kind": "fog|embers|motes — the room's own air, drawn inside it. fog: mist, damp haze, steam or smoke hanging in the air. embers: sparks rising off fire, coals or something burning. motes: small glowing specks hanging in the air — fireflies, spores, dust in light, drifting magic. Never rain or snow: falling weather comes only from the location's \"weather\", which the game draws in every open room itself. Omit the whole field for most rooms — a room only gets this when the air itself is a notable part of it.", "color": "string #rrggbb — the tint; omit for the natural colour (grey fog, orange embers) unless the place gives it a different one", "intensity": "number 0-1 — how much: a thin haze is low, a bank you can barely see through is high", "speed": "number 0-1 — how fast it rises or drifts", "opacity": "number 0-1 — how visible", "direction": "number, degrees — the drift: 0 = toward east, 90 = toward south", "scale": "number 0-1 — how large each spark, speck or fog bank is" }],
       "isHallway": "boolean — true if this room's job is passage/circulation (a corridor or hallway) rather than being a destination in itself. Never use this for a stairwell — see isStairwell below.",
       "floor": "number — omit for single-floor locations. Which floor this room sits on: omit or 0 for the ground floor, negative for a basement (-1, -2...), positive for upper floors (1, 2...). Decide the total floor count yourself, from what this location actually is (a house is 1-2 floors, a school 2-3, a mansion 2-4, a police precinct might have a basement). The ${minRooms}-${maxRooms} rooms are DISTRIBUTED across however many floors you choose, never added on top — a 16-room 3-floor building has roughly 5-6 rooms per floor, not 16 per floor.",
       "isStairwell": "boolean — multi-floor locations only. true if this room IS the vertical connection between two floors. Always exactly a 2x2 footprint regardless of \"size\" — don't bother sizing it. Comes out of the same room budget as every other room.",

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { GroupColor, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
+import type { EnvironmentVfx, GroupColor, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
 import { GROUP_COLORS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, TRAVEL_HOURS, hexDistance, hexEquals, hexKey, hexToPixel, marchUsed, overtimeHours } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import LocationPanel from './LocationPanel.tsx';
@@ -22,6 +22,8 @@ interface Props {
   hexNotes: NotePayload[];
   /** Why the group can't travel or search right now (no session, in town), if it can't. */
   travelBlocked: string | undefined;
+  /** The campaign's sky (shared climate.ts skyAt), drawn over the whole map. */
+  weather: EnvironmentVfx[];
   onSelect: (slug: string | null) => void;
   onPreview: (hexes: Hex[]) => void;
   onTravel: (hexes: Hex[]) => void;
@@ -40,7 +42,7 @@ type Pending = { hours: number; overtime: number; go: () => void };
 
 /** The world hex map — the canvas outside combat and dungeons. Click a hex to open its panel (and
  * the place on it) and plan a route there; drag to pan, wheel to zoom. */
-export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, travelBlocked, onSelect, onPreview, onTravel, onSearch, onAddNote }: Props) {
+export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, travelBlocked, weather, onSelect, onPreview, onTravel, onSearch, onAddNote }: Props) {
   const probeRefs = useRef<Partial<Record<GroupColor, HTMLSpanElement | null>>>({});
   const frameRef = useRef(0);
   const [hover, setHover] = useState<Hex | null>(null);
@@ -50,7 +52,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
 
   const pins = useMemo(() => pinsByHex(map), [map]);
   const weatherRef = useRef<HTMLCanvasElement>(null);
-  useScreenVfx(weatherRef, map.weather);
+  useScreenVfx(weatherRef, weather);
   const myHex = myTrack ? map.groupHexes[myTrack] : undefined;
   const myPreview = previews.find(p => p.track === myTrack && p.player === player && p.hexes.length);
 

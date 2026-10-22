@@ -2,6 +2,8 @@ import type { EnemyStatBlock } from "./combat.ts";
 import type { PlotHookTag } from "./plotHooks.ts";
 import type { CurrencyDenomination } from "./character.ts";
 import type { FactCondition } from "./threads.ts";
+import type { CalendarStart } from "../calendar.ts";
+import type { TempUnit } from "../climate.ts";
 
 export interface WorldConcept {
   name: string;
@@ -128,6 +130,8 @@ export interface HouseRules {
   vfx: "basic" | "cinematic";
   /** Throws 3D dice over the map for every player / party-member roll. Independent of `vfx`. */
   dice3d: boolean;
+  /** Celsius or Fahrenheit, wherever a temperature is shown (the calendar). */
+  temperatureUnit: TempUnit;
 }
 
 export const DEFAULT_HOUSE_RULES: HouseRules = {
@@ -142,6 +146,7 @@ export const DEFAULT_HOUSE_RULES: HouseRules = {
   attributeMethods: { diceRoll: true, pointBuy: true, standardArray: true },
   vfx: "cinematic",
   dice3d: true,
+  temperatureUnit: "C",
 };
 
 export interface Quest {
@@ -178,6 +183,8 @@ export interface SessionManifest {
   updatedAt: string;
   act: number;
   worldTimeSecs: number;
+  /** The date Day 1 of worldTimeSecs falls on (calendar.ts). Absent on campaigns made before the calendar — see connection.ts. */
+  calendar?: CalendarStart;
   sessionsPlayed: number;
 }
 
@@ -248,10 +255,14 @@ export interface WorldState {
 
 /** In-world clock (WorldManifest.worldTimeSecs: seconds since Day 1 midnight) as "Day 2, 8:05 PM". */
 export function formatWorldTime(secs: number, separator = ', '): string {
-  const day = Math.floor(secs / 86400) + 1;
+  return `Day ${Math.floor(secs / 86400) + 1}${separator}${formatClockTime(secs)}`;
+}
+
+/** Just the time of day on the in-world clock: "8:05 PM". */
+export function formatClockTime(secs: number): string {
   const h = Math.floor((secs % 86400) / 3600);
   const m = Math.floor((secs % 3600) / 60);
-  return `Day ${day}${separator}${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
 /** Rough light period for the in-world clock — what generation needs to get windows and grates right. */

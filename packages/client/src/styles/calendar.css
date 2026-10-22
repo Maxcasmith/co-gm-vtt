@@ -1,0 +1,171 @@
+/* ── Calendar overlay ── */
+.calendar-panel {
+  max-width: none;
+  width: calc(100vw - 64px);
+  height: calc(100vh - 48px);
+  margin: 24px auto;
+  padding-bottom: 24px;
+}
+
+.calendar-today {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.calendar-today-date { font-family: 'Cinzel', serif; font-size: 20px; color: var(--platinum); }
+.calendar-today-time { font-size: 13px; color: var(--text-muted); letter-spacing: 0.05em; text-transform: uppercase; }
+.calendar-weather {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Cinzel', serif;
+  font-size: 16px;
+  color: var(--platinum);
+  letter-spacing: 0.04em;
+}
+.calendar-weather-icon { font-size: 22px; color: var(--gold); }
+.calendar-temp { font-size: 22px; color: var(--gold); margin-left: 6px; }
+.calendar-temp-range { font-family: inherit; font-size: 12px; color: var(--text-muted); letter-spacing: 0.05em; }
+
+.calendar-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 32px;
+}
+
+.calendar-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+
+/* ponytail: colour gradients until the seasonal artwork exists. */
+.calendar-season {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 32px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+/* Darkens the foot of the block so the name reads over any colour (or, later, any artwork). */
+.calendar-season::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.55), transparent 55%);
+  pointer-events: none;
+}
+.calendar-season--winter { background: linear-gradient(160deg, #9fc3dc 0%, #3d6488 45%, #1a2a40 100%); }
+.calendar-season--spring { background: linear-gradient(160deg, #cfe3a0 0%, #5f9a5a 45%, #22402c 100%); }
+.calendar-season--summer { background: linear-gradient(160deg, #f6d77e 0%, #d0882e 45%, #6a3418 100%); }
+.calendar-season--autumn { background: linear-gradient(160deg, #e6a65a 0%, #a2442a 45%, #3c1a1a 100%); }
+
+.calendar-season-label,
+.calendar-season-name { position: relative; z-index: 1; color: #f7f2e6; }
+.calendar-season-label {
+  font-size: 11px;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.calendar-season-label::after {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 1px;
+  margin: 10px 0 12px;
+  background: currentColor;
+}
+.calendar-season-name {
+  font-family: 'Cinzel', serif;
+  font-size: 44px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+
+.calendar-month { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+
+.calendar-month-heading { display: flex; flex-direction: column; gap: 2px; }
+.calendar-month-name {
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-size: 28px;
+  color: var(--gold);
+  letter-spacing: 0.04em;
+}
+.calendar-month-year { color: var(--text); font-size: 18px; }
+.calendar-month-alias { font-size: 14px; color: var(--text-muted); font-style: italic; }
+
+.calendar-grid {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: 1fr;
+}
+/* The weekday names take a short first row; the weeks share the rest. */
+.calendar-grid--named { grid-template-rows: auto; }
+.calendar-grid--week-6 { grid-template-columns: repeat(6, 1fr); }
+.calendar-grid--week-10 { grid-template-columns: repeat(10, 1fr); }
+
+.calendar-weekday {
+  padding: 0 10px 4px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.calendar-day { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.calendar-day-holiday {
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--electrum);
+}
+.calendar-today-holiday { font-family: 'Cinzel', serif; font-size: 14px; color: var(--electrum); }
+
+.calendar-day {
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 16px;
+}
+.calendar-day-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+
+/* A festival day sits outside the month's weeks — a day of its own under the grid. */
+.calendar-festival {
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--electrum);
+  font-family: 'Cinzel', serif;
+  font-size: 16px;
+}
+.calendar-festival .calendar-day-num { width: auto; padding: 0 12px; border-radius: 15px; }
+
+.calendar-day--today { border-color: var(--gold); }
+.calendar-day--today .calendar-day-num { background: var(--gold); color: var(--bg); font-weight: 700; }
+
+.calendar-month-nav { display: flex; justify-content: flex-end; gap: 12px; }
+
+@media (max-width: 720px) {
+  .calendar-season { flex: none; height: 140px; padding: 20px; }
+  .calendar-season-name { font-size: 28px; }
+  .calendar-panel { width: 100vw; height: 100vh; margin: 0; padding: 0 16px 16px; }
+  .calendar-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+}

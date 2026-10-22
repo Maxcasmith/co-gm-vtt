@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Player, EnemyStatBlock, Dungeon, Character, TurnOrderEntry, HouseRules, AttackPreview } from 'shared';
+import type { Player, EnemyStatBlock, Dungeon, Character, TurnOrderEntry, HouseRules, AttackPreview, EnvironmentVfx } from 'shared';
 import type { CoverDegree } from 'shared';
 import { creatureInArea, isTargetableObject, partSpecsFor, spellRangeFeet, spellTargetCount, closedDoorCells, darkestIllumination } from 'shared';
 import { cellsTo, sizeCells, tokenCentre } from './canvas/tokenSpace.ts';
@@ -23,6 +23,8 @@ import './app.css';
 // enemy.portraitSrc is a server-relative path ("/api/creatures/..."); client and API are
 // different origins (same reasoning as dungeonThemes.ts's identical constant).
 const API = `http://${window.location.hostname}:3001`;
+/** One stable empty sky, so a default prop doesn't re-run the weather effect every render. */
+const NO_WEATHER: EnvironmentVfx[] = [];
 
 interface Props {
   player: Player;
@@ -44,6 +46,8 @@ interface Props {
   downPlayerNames?: Set<string>;
   deadPlayerNames?: Set<string>;
   dungeon?: Dungeon;
+  /** The campaign's sky (shared climate.ts skyAt) — what open dungeon rooms draw. */
+  weather?: EnvironmentVfx[];
   speed?: number;
   sessionActive?: boolean;
   /** House-rule visuals: which element-effects module plays casts/hits, and whether rolls throw 3D dice. */
@@ -51,7 +55,7 @@ interface Props {
   dice3d?: boolean;
 }
 
-export default function Canvas({ player, characterId, character, connected, showBattleMap, encounter, companions = [], elevations = {}, tokenUrls, tokenPositions, movementRemaining = 0, moveCostMultiplier = 1, deadCreatureIds, downPlayerNames, deadPlayerNames, dungeon, speed = 30, sessionActive = true, vfx = 'basic', dice3d = false }: Props) {
+export default function Canvas({ player, characterId, character, connected, showBattleMap, encounter, companions = [], elevations = {}, tokenUrls, tokenPositions, movementRemaining = 0, moveCostMultiplier = 1, deadCreatureIds, downPlayerNames, deadPlayerNames, dungeon, weather = NO_WEATHER, speed = 30, sessionActive = true, vfx = 'basic', dice3d = false }: Props) {
   const ref            = useRef<HTMLCanvasElement>(null);
   const tokenImgCache  = useRef<Record<string, HTMLImageElement>>({});
   // Keyed by portraitSrc URL (not enemy id/name) — multiple entities of the same creature share
@@ -117,7 +121,7 @@ export default function Canvas({ player, characterId, character, connected, show
 
   // Room weather (rain, fog): its own canvas above the map, animated only while a room with some is in sight.
   const envRef = useRef<HTMLCanvasElement>(null);
-  useEnvironmentVfx(envRef, ref, dungeon?.rooms, dungeon?.cells, visiblePolygon, dungeonPanRef, dungeonZoomRef, !!showBattleMap && !!dungeon);
+  useEnvironmentVfx(envRef, ref, dungeon?.rooms, weather, dungeon?.cells, visiblePolygon, dungeonPanRef, dungeonZoomRef, !!showBattleMap && !!dungeon);
 
   const {
     floatEffectsRef, flashEffectsRef, tokenEffectsRef, swingEffectsRef, concentrating, marks, raging, invisible, animTick,

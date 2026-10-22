@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { GroupColor, PlayerTownMap, TownPoint } from 'shared';
+import type { EnvironmentVfx, GroupColor, PlayerTownMap, TownPoint } from 'shared';
 import { useMapCamera } from '../worldMap/useMapCamera.ts';
 import { MAX_ZOOM, MIN_ZOOM, drawTownMap, fitZoom, placeCentre } from './drawTownMap.ts';
 import { pathLength, pointAlong, streetPath } from './streetPath.ts';
@@ -14,17 +14,19 @@ interface Props {
   party: string[];
   /** Character name → portrait URL. */
   tokenUrls: Record<string, string>;
+  /** The campaign's sky (shared climate.ts skyAt), drawn over the whole map. */
+  weather: EnvironmentVfx[];
 }
 
 /** The town map — shown instead of the world map while my group is in a town. View only: the
  * Adventure Log moves the party around town. Drag to pan, wheel or +/− to zoom. */
-export default function TownMapCanvas({ town, hub, myTrack, party, tokenUrls }: Props) {
+export default function TownMapCanvas({ town, hub, myTrack, party, tokenUrls, weather }: Props) {
   const probeRef = useRef<HTMLSpanElement>(null);
   // `party` is a fresh array every GamePage render — key effects on its contents, not its identity.
   const partyKey = party.join('|');
   const frameRef = useRef(0);
   const weatherRef = useRef<HTMLCanvasElement>(null);
-  useScreenVfx(weatherRef, town.weather);
+  useScreenVfx(weatherRef, weather);
   const { canvasRef, camRef, tick, size, moveTo, handlers } = useMapCamera({
     // No further out than a little past the whole town — the canvas fills the window.
     minZoom: Math.max(MIN_ZOOM, fitZoom(town, window.innerWidth, window.innerHeight) * 0.7),

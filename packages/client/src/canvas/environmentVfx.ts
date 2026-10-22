@@ -1,5 +1,6 @@
 import { useEffect, useMemo, type RefObject } from 'react';
 import type { DungeonRoom, EnvironmentVfx } from 'shared';
+import { roomVfx } from 'shared';
 import { CELL } from './constants.ts';
 
 type Point = { x: number; y: number };
@@ -14,13 +15,15 @@ export function useEnvironmentVfx(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   mapRef: RefObject<HTMLCanvasElement | null>,
   rooms: DungeonRoom[] | undefined,
+  /** The campaign's sky (shared climate.ts skyAt), drawn in every open room as well as its own air. */
+  weather: EnvironmentVfx[],
   cells: number[][] | undefined,
   visiblePolygon: Point[] | null,
   panRef: { readonly current: Point },
   zoomRef: { readonly current: number },
   active: boolean,
 ) {
-  const wet = useMemo(() => (rooms ?? []).filter(r => r.environmentVfx?.length), [rooms]);
+  const wet = useMemo(() => (rooms ?? []).filter(r => roomVfx(r, weather).length), [rooms, weather]);
   // Only rooms the sight polygon can reach — decided per React change (a step, a door), never per frame.
   const inSight = useMemo(() => {
     if (!visiblePolygon) return wet;
@@ -32,8 +35,8 @@ export function useEnvironmentVfx(
   const draw = useMemo(() => !active || !cells || !inSight.length ? null : (ctx: CanvasRenderingContext2D, w: number, h: number, t: number) => {
     const rect = mapRef.current?.getBoundingClientRect();
     const view = { panX: (rect?.left ?? 0) + panRef.current.x, panY: (rect?.top ?? 0) + panRef.current.y, zoom: zoomRef.current };
-    drawEnvironmentVfx(ctx, inSight, cells, visiblePolygon, view, w, h, t);
-  }, [mapRef, panRef, zoomRef, active, cells, inSight, visiblePolygon]);
+    drawEnvironmentVfx(ctx, inSight, weather, cells, visiblePolygon, view, w, h, t);
+  }, [mapRef, panRef, zoomRef, active, cells, inSight, weather, visiblePolygon]);
   useAnimatedCanvas(canvasRef, draw);
 }
 
@@ -83,7 +86,7 @@ const rand = (i: number, k: number) => { const s = Math.sin(i * 127.1 + k * 311.
 const wrap = (v: number, m: number) => ((v % m) + m) % m;
 
 function drawEnvironmentVfx(
-  ctx: CanvasRenderingContext2D, rooms: DungeonRoom[], cells: number[][], polygon: Point[] | null,
+  ctx: CanvasRenderingContext2D, rooms: DungeonRoom[], weather: EnvironmentVfx[], cells: number[][], polygon: Point[] | null,
   view: { panX: number; panY: number; zoom: number }, w: number, h: number, t: number,
 ) {
   const cellSz = CELL * view.zoom;
@@ -106,7 +109,7 @@ function drawEnvironmentVfx(
     s.clip();
     s.clearRect(x, y, rw, rh);
     const area: Area = { x, y, w: rw, h: rh, cells: (room.width + 2) * (room.height + 2), zoom: view.zoom, t, cx: w / 2, cy: h / 2 };
-    for (const fx of room.environmentVfx ?? []) {
+    for (const fx of roomVfx(room, weather)) {
       s.globalCompositeOperation = 'source-over';
       DRAW[fx.kind](s, fx, area);
     }

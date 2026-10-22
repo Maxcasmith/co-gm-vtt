@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview } from 'shared';
-import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf, formatWorldTime, speedFt, trackTown } from 'shared';
+import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart } from 'shared';
+import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, skyAt, speedFt, trackTown } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
 import type { Login } from './login.ts';
@@ -20,6 +20,7 @@ import CombatLogWidget from './CombatLogWidget.tsx';
 import NotesOverlay from './NotesOverlay.tsx';
 import ChatWidget from './ChatWidget.tsx';
 import ShortcutsOverlay from './ShortcutsOverlay.tsx';
+import CalendarOverlay from './CalendarOverlay.tsx';
 import DevModal from './DevModal.tsx';
 import RestModal from './RestModal.tsx';
 import CombatDock from './CombatDock.tsx';
@@ -71,6 +72,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [combatLogWidgetOpen, setCombatLogWidgetOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [devModalOpen, setDevModalOpen] = useState(false);
   // DEBUG_MODE (server env) gates the dev tools; it's also the default for the combat log's plain-text lines.
   const [debugMode, setDebugMode] = useState(false);
@@ -208,6 +210,10 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [epilogue, setEpilogue] = useState({ text: '', done: false });
   const [act, setAct] = useState(1);
   const [worldTimeSecs, setWorldTimeSecs] = useState(43200);
+  const [calendar, setCalendar] = useState<CalendarStart | null>(null);
+  // The campaign's sky (shared climate.ts) — worked out here from the clock, the same as the server does.
+  const sky = useMemo(() => calendar && skyAt(character.campaignId, calendar, worldTimeSecs), [character.campaignId, calendar, worldTimeSecs]);
+  const skyVfx = useMemo(() => sky?.vfx ?? [], [sky]);
   // Reaction-sidebar display prefs — set on GameSettingsPage, fetched once here since they never
   // change mid-session (a settings change means leaving this page and coming back).
   const [houseRules, setHouseRules] = useState<HouseRules>(DEFAULT_HOUSE_RULES);
@@ -677,7 +683,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     });
     socket.on('game:epilogue', ({ token, done }) => setEpilogue(prev => ({ text: prev.text + (token ?? ''), done: prev.done || !!done })));
     socket.on('game:left', requestLeave);
-    socket.on('clock:update', ({ worldTimeSecs: t }) => { setWorldTimeSecs(t); });
+    socket.on('clock:update', ({ worldTimeSecs: t, calendar: c }) => { setWorldTimeSecs(t); if (c) setCalendar(c); });
     socket.on('groups:update', setPartyGroups);
     socket.on('map:state', setWorldMap);
     socket.on('town:state', setTownState);
@@ -926,6 +932,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       } else if (e.key === 'n' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         setNotesOpen(o => !o);
+      } else if (e.key === 't' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
+        lastSpaceRef.current = 0;
+        setCalendarOpen(o => !o);
       } else if (e.key === 'g' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         // Same gate as the HUD button — splitting and rejoining only happens in play.
@@ -970,6 +979,11 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       label: 'Notes',
       description: 'Shared party notes',
       onSelect: () => setNotesOpen(true),
+    },
+    {
+      label: 'Calendar',
+      description: 'The date and time in the world',
+      onSelect: () => setCalendarOpen(true),
     },
     {
       label: 'Quest Log',
@@ -1049,6 +1063,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           myTrack={myTrack}
           party={[...new Set([character.name, ...mapAllyNames])].filter(n => !partyGroups || trackOf(partyGroups, n) === myTrack)}
           tokenUrls={tokenUrls}
+          weather={skyVfx}
         />
       )}
       {!showBattleMap && !townState.town && worldMap && worldMapInfo && (
@@ -1062,6 +1077,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           detail={placeDetail?.slug === selectedPlace ? placeDetail : null}
           hexNotes={hexNotes}
           travelBlocked={!sessionActive ? 'Start the session to travel' : inTown ? 'You\'re in town — tell the DM where you\'re heading' : undefined}
+          weather={skyVfx}
           onSelect={setSelectedPlace}
           onPreview={emitRoutePreview}
           onTravel={hexes => socketRef.current?.emit('map:travel', { hexes, forceEvent: forceEvents })}
@@ -1086,6 +1102,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         downPlayerNames={downPlayerNames}
         deadPlayerNames={deadPlayerNames}
         dungeon={dungeon ?? undefined}
+        weather={skyVfx}
         speed={speedFt(character)}
         sessionActive={sessionActive}
         vfx={houseRules.vfx}
@@ -1129,7 +1146,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <DungeonLoadingOverlay visible={mapLoading} generating={dungeonGenerating} />
       {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => setStoryboardQueue(null)} skippable={false} />}
       <PartyMemberOverlay characterId={viewingMemberId} campaignId={character.campaignId} onClose={() => setViewingMemberId(null)} />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{formatWorldTime(worldTimeSecs, '  •  ')}</span>} />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{calendar ? `${formatCalendarDate(calendar, worldTimeSecs)}  •  ${formatClockTime(worldTimeSecs)}` : formatWorldTime(worldTimeSecs, '  •  ')}</span>} />
       <CharacterSheetOverlay
         character={liveCharacter}
         currentHp={playerHpState?.current} maxHp={playerHpState?.max} tempHp={playerHpState?.temp}
@@ -1163,6 +1180,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         showDetailsByDefault={houseRules.reactionShowDetailsByDefault}
       />
       <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={worldTimeSecs} sky={sky} unit={houseRules.temperatureUnit} />}
       <RestModal character={liveCharacter} />
       <div className="item-notifications">
         {itemNotifications.map(n => (

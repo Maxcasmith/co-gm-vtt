@@ -4,6 +4,7 @@ import type { Quest } from "./world.ts";
 import type { StoryEnding } from "./threads.ts";
 import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
 import type { TownState } from "../townMap.ts";
+import type { CalendarStart } from "../calendar.ts";
 import type { Weapon, Item } from "./items.ts";
 import type { Spell, VfxElement, VfxShape } from "./spells.ts";
 import type { Condition, ActiveCondition } from "./conditions.ts";
@@ -412,7 +413,8 @@ export interface ServerToClientEvents {
   "game:epilogue": (data: { token?: string; done?: true }) => void;
   /** This group left a dungeon crawl without winning ([[DUNGEON_EXIT]]) — the client leaves exactly as the menu's Leave does. */
   "game:left": () => void;
-  "clock:update": (data: { worldTimeSecs: number }) => void;
+  /** `calendar` rides only the join-time update — the date is derived from it and the clock. */
+  "clock:update": (data: { worldTimeSecs: number; calendar?: CalendarStart }) => void;
   "rest:open": () => void;
   "rest:result": (payload: RestResultBroadcast) => void;
   "rest:progress": (payload: { allCommitted: boolean }) => void;

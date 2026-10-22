@@ -2207,3 +2207,27 @@ setback.
 
 **Progress log:**
 - 2026-10-22 — entry created.
+- 2026-10-22 — room environment VFX has landed (rooms' `environmentVfx`, client canvas/environmentVfx.ts). Rain and
+  snow are no longer a room's own: they come only from the campaign sky (shared climate.ts `skyAt`), drawn in open
+  rooms via shared `roomVfx`. A setback that changes a room's air sets fog/embers/motes; one that changes the weather
+  would have to change the campaign's sky, which is worked out from the clock and has no override yet.
+
+### Climate: one temperate climate for the whole world, no weather overrides
+
+**What we accepted (Max, 2026-10-22):** the campaign sky and temperature (shared climate.ts) use a single temperate
+climate (a Sword Coast city's: about 2°C in Hammer, about 19°C in Flamerule) everywhere. A desert, the far north or a
+jungle get the same weather as Waterdeep. The weather is a pure function of the clock, so nothing (the DM, a spell, a
+setback, a story beat) can set it — Control Weather has nothing to write to. Temperature is always the outdoor air; an
+indoor or underground room isn't warmer or cooler. Overcast skies don't dim daylight.
+
+**To add when needed:** a `climate` per world-map region (terrain already exists per hex), picked by where the party
+is; an override layer on the manifest (`weatherOverride: { state, untilSecs }`) that skyAt checks before the chain;
+an indoor temperature rule; daylight scaled by cloud cover (daylightAt × (1 − cover)).
+
+**Why deferred:** one climate covers the current campaigns; overrides need a spell or DM tag that wants them first.
+
+**Trigger to revisit:** a campaign set somewhere clearly not temperate, a spell or setback that changes the weather,
+or Max noticing the narrator describing a cold cellar as the outdoor temperature.
+
+**Progress log:**
+- 2026-10-22 — entry created with the climate system.

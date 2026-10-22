@@ -2,7 +2,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import {
   readChatLog, listEntitySlugs, readEntity, writeEntityPart, appendEntityNotes, archiveChatLog, resolveLocationSlug, readWorldMap,
-  getCharacter, getWorldMeta, writeWorldMeta, CAMPAIGNS_DIR, readManifest, writeManifest,
+  getCharacter, getWorldMeta, writeWorldMeta, CAMPAIGNS_DIR, readManifest, writeManifest, skyOf,
   readQuests, readQuestsById, listQuestIds, upsertQuests, readEntityQuestIds, QUEST_STATUSES, VISIBLE_QUEST_STATUSES, readCampaignFile, readGoals, writeGoals,
   readPlotHooks, readPlotArcs, writePlotArcs, markPlotHookUsed, listVisitedDungeons, loadPartyAllies, readNemeses,
 } from '../storage.ts';
@@ -21,7 +21,7 @@ import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
 import { looksLines } from '../prompts.ts';
 import { buildTriagePrompt, buildResolvePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
-import { PLOT_HOOK_TAGS, formatWorldTime, regionAt, stripDmTags, trackTown } from 'shared';
+import { PLOT_HOOK_TAGS, formatWorldTime, regionAt, skyLine, stripDmTags, timeOfDay, trackTown } from 'shared';
 import type { AppConfig, ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination, Dungeon, Quest, Goal, PlotHook, ActivePlotArc, PlotHookTag, DungeonStory } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
@@ -272,6 +272,7 @@ export async function buildEntitySummaries(campaignSlug: string, audience: ChatA
   if (!manifest || !here) return lines.join('\n\n') || '(no entity notes yet)';
 
   lines.push(`### World Time\n${formatWorldTime(manifest.worldTimeSecs ?? 43200)}`);
+  lines.push(`### Weather outdoors — what anyone under the open sky sees and feels\n${skyLine(skyOf(campaignSlug, manifest), timeOfDay(manifest.worldTimeSecs ?? 43200) === 'night')}`);
 
   // Before the cold-start branch — a group out in open country has no current location but is
   // still somewhere on the map.
