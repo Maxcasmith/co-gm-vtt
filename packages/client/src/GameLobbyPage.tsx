@@ -317,9 +317,17 @@ export default function GameLobbyPage({ campaignId }: Props) {
           )}
           {finished ? null : savedMember ? (
             <div className="lobby-playing-as">
-              <span className="lobby-playing-as-label">Playing as</span>
-              <strong className="lobby-playing-as-name">{savedMember.name}</strong>
-              <Button variant="ghost" className="btn-create-player-link" onClick={switchCharacter}>Not you? Switch character</Button>
+              <div className="party-list-portrait lobby-playing-as-portrait">
+                {savedMember.portraitPath
+                  ? <img src={`${API}/api/campaigns/${savedMember.campaignId}/party/${savedMember.id}/portrait`} alt={savedMember.name} />
+                  : <span>{savedMember.name[0]?.toUpperCase()}</span>
+                }
+              </div>
+              <div className="lobby-playing-as-text">
+                <span className="lobby-playing-as-label">Playing as</span>
+                <strong className="lobby-playing-as-name">{savedMember.name}</strong>
+                <Button variant="ghost" className="btn-create-player-link" onClick={switchCharacter}>Not you? Switch character</Button>
+              </div>
             </div>
           ) : party.length > 0 && (
             <div className="modal-form">

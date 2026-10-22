@@ -63,14 +63,15 @@
 
 .lobby-playing-as {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  align-items: center;
+  gap: 14px;
   padding: 14px 16px;
   background: var(--surface-hover);
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+.lobby-playing-as-portrait { width: 56px; height: 56px; font-size: 22px; }
+.lobby-playing-as-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .lobby-playing-as-label { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
 .lobby-playing-as-name { font-family: 'Cinzel', serif; font-size: 18px; font-weight: 400; color: var(--platinum); }
 
