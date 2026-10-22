@@ -2,7 +2,7 @@ import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
 import { updateCharacter } from '@/storage.ts';
 import { getStateEngine } from '@/state.ts';
-import { resolveShake } from '@/socketHandlers/combat.ts';
+import { resolveShake, previewPlayerAttack } from '@/socketHandlers/combat.ts';
 import { runEnemyAI } from '@/combat/runtime/ai.ts';
 import { effectiveSpeedFor } from '@/combat/runtime/statusEffects.ts';
 import { tetherBlocks, endTethersAtTurnEnd } from '@/combat/runtime/tether.ts';
@@ -392,6 +392,8 @@ describe('Level 1 enchantment', () => {
     await castAt('Bless', [idOf('Aria'), idOf('Bex'), 'a1', 'a2'], 1);
     const blessed = (id: string) => getStateEngine(SLUG).getHooksOwnedBy(id, 'rollModifier').length;
     assert.deepStrictEqual([idOf('Aria'), idOf('Bex'), 'a1', 'a2'].map(blessed), [1, 1, 1, 0], 'a 1st-level slot: three');
+    const preview = await previewPlayerAttack(SLUG, idOf('Aria'), 'Aria', { kind: 'weapon', targetId: 'z1', weapon: sword });
+    assert.strictEqual(preview?.bonus! % 1, 0.5, 'the hit-chance hover counts the d4 at its average, 2.5');
     f.aria.refillResources();
     const swing = await withDice(0.5, () => plainSwing('z1'));
     assert.ok(swing.breakdown.modifiers.some(m => m.label.includes('Bless') && m.value > 0), 'her attack roll carries the die');

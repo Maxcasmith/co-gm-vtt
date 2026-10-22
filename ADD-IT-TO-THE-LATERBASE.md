@@ -2130,3 +2130,22 @@ bosses outside dungeons.
 
 **Progress log:**
 - 2026-10-20 — entry created with boss weakness and clues (boss plan phase 6).
+
+---
+
+### Finale judge: pets and summons the hero doesn't have
+
+**What we accepted:** in Finish Him, a creature the reply calls on ("I whistle for my wolf") is only caught when the
+judge lists it in `uses`. On 20b it left the wolf out 3 times in 30, so the reply passed for a hero with no wolf. Spells
+cast by name and "my <weapon>" are read off the reply by the engine (`spellsCast`, `weaponsOwned`); creatures aren't,
+because "my <noun>" can't tell a pet from a body part or a feeling without a list of animals, and heroes have no
+companion field to check it against.
+
+**Why deferred:** about 1 reply in 10 of that kind, and a pet in a finale is rare; a creature list or a companion
+field is real work for a small leak.
+
+**Trigger to revisit:** heroes get companions or familiars on the sheet (then check against that), or a playtest
+where a made-up pet carried a finale.
+
+**Progress log:**
+- 2026-10-22 — entry created; measured wolf strong 3/30 on 20b (`experiments/boss-finale/judge.ts`).

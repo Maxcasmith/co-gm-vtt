@@ -1,0 +1,14 @@
+{
+  "name": "Ruth’k’s Carved Maul",
+  "base": "Greatclub",
+  "damage": "2d6",
+  "damageType": "bludgeoning",
+  "range": 5,
+  "properties": [],
+  "description": "A massive club forged from the same weathered granite as Ruth’k, its head shaped like a jagged stone slab. It feels oddly warm to the touch, humming with dormant runic energy.",
+  "extras": [
+    "On a hit, the maul deals an extra 1d4 bludgeoning damage as it channels the sentinel’s crushing pressure",
+    "Once per long rest, the wielder can activate the maul’s embedded runes to cast Stone Shape on a target area (DC 15)"
+  ],
+  "found": "The club lies half-buried in the shattered stone of Ruth’k’s frame. As you lift it, faint runes flare along its surface and the air trembles with a low, resonant thrum."
+}

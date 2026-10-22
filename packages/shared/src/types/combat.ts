@@ -292,6 +292,8 @@ export interface BattlefieldAction {
   name: string;
   /** Read aloud when it is readied — what the party sees coming, never the mechanics. */
   telegraph: string;
+  /** Other tellings of the same tell, taken in turn so it never reads the same twice in a fight (written with the boss). */
+  telegraphs?: string[];
   shape: "cone" | "line" | "sphere" | "emanation";
   /** Cone/line length, sphere/emanation radius, in feet. */
   sizeFt: number;
@@ -446,6 +448,9 @@ export interface EnemyStatBlock {
   damageImmunities?: string[];
   /** 1-2 sentence physical description. For a catalogue-built block this is the TEMPLATE's generic appearance (what the shared portrait was drawn from), not the instance's flavour. */
   appearance?: string;
+  /** A boss's name in the heat of a fight ("the Golem", or its own name without its title) — what combat lines call it;
+   * `name` stays for introductions. Absent: combat uses `name`. */
+  shortName?: string;
   /** Deterministic path to this creature's token portrait — the catalogue template's (per genre bucket) or, for a nemesis, one keyed by its own name. Set before the file necessarily exists; the client falls back to the plain colored-token look if it 404s. */
   portraitSrc?: string;
 }
@@ -477,6 +482,8 @@ export interface AttackResult {
   targetId: string;
   /** The body part a targeted attack aimed at ("right arm") — absent = the body. */
   targetPart?: string | undefined;
+  /** The part this very hit broke — its flavour line tells the break, not a plain hit. */
+  partBroken?: string | undefined;
   weaponName: string;
   isMelee: boolean;
   d20: number;
@@ -527,6 +534,8 @@ export interface SpellAttackResult {
   targetId: string;
   /** As AttackResult.targetPart. */
   targetPart?: string | undefined;
+  /** As AttackResult.partBroken. */
+  partBroken?: string | undefined;
   spellName: string;
   d20: number;
   /** Absent for a free redirect (Witch Bolt) — no attack roll was made. */

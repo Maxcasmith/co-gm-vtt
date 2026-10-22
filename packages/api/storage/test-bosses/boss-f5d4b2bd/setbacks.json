@@ -1,0 +1,41 @@
+{
+  "setbacks": [
+    {
+      "line": "Ruth’k’s stone ribs groan as the plateau quakes; the sentinel’s eyes flare like molten magma.",
+      "effect": {
+        "kind": "hazard",
+        "save": "con",
+        "dc": 12,
+        "damage": "2d4",
+        "damageType": "bludgeoning"
+      }
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Brute"
+      ],
+      "actions": [
+        {
+          "id": "phase1-1",
+          "kind": "debuff",
+          "name": "Stoneburst",
+          "range": 5,
+          "durationRounds": 2,
+          "saveAbility": "wis",
+          "saveDC": 12,
+          "rollPenaltyDie": 6
+        },
+        {
+          "id": "phase1-2",
+          "kind": "buff",
+          "name": "Fortify Stone",
+          "range": 5,
+          "durationRounds": 3,
+          "acBonus": 1
+        }
+      ]
+    }
+  ]
+}

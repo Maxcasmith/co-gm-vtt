@@ -1,0 +1,204 @@
+{
+  "cr": 3,
+  "hp": 60,
+  "ac": 16,
+  "speed": 30,
+  "stats": {
+    "str": 18,
+    "dex": 8,
+    "con": 16,
+    "int": 1,
+    "wis": 10,
+    "cha": 4
+  },
+  "attacks": [
+    {
+      "name": "Stone Slam",
+      "bonus": 5,
+      "damage": "1d8+3",
+      "damageType": "bludgeoning"
+    },
+    {
+      "name": "Rock Throw",
+      "bonus": 5,
+      "damage": "2d6+3",
+      "damageType": "bludgeoning",
+      "range": 60
+    }
+  ],
+  "actions": [
+    {
+      "id": "phase0-0",
+      "kind": "aoe",
+      "name": "Gravitational Crush",
+      "range": 10,
+      "radius": 10,
+      "damage": "4d6",
+      "damageType": "bludgeoning",
+      "saveAbility": "dex",
+      "saveDC": 13,
+      "recharge": 5
+    },
+    {
+      "id": "phase0-1",
+      "kind": "buff",
+      "name": "Stone Skin",
+      "range": 5,
+      "durationRounds": 1,
+      "acBonus": 2
+    }
+  ],
+  "multiattack": 2,
+  "bodyPlan": "biped",
+  "damageImmunities": [
+    "poison",
+    "charmed"
+  ],
+  "id": "boss-f5d4b2bd",
+  "name": "Ruth'k the Stone Sentinel",
+  "appearance": "Ruth’k the Stone Sentinel towers ten feet tall, occupying a full 10‑foot square like a hulking granite colossus; its frame is carved from weathered stone, joints visibly creaking as it moves. The surface bears faintly glowing runes that pulse along its arms and chest, lending an eerie, ever‑watchful glow to its austere visage. Its posture is rigid and unyielding, with a broad stance that exudes a quiet menace, while the subtle, rhythmic thrum of stone beneath its feet hints at its relentless purpose.",
+  "creatureType": "Construct",
+  "size": "Large",
+  "role": "Boss",
+  "isBoss": true,
+  "templateKey": "Construct/Large/construct",
+  "portraitSrc": "/api/creatures/fantasy/standard/construct/large/construct/portrait_01.jpg",
+  "temperament": {
+    "bargaining": 0.1,
+    "bravery": 0.8,
+    "faith": 0.9,
+    "greed": 0.2,
+    "pride": 0.7,
+    "suspicion": 0.6
+  },
+  "damageResistances": [],
+  "damageVulnerabilities": [
+    "Fire"
+  ],
+  "parts": [
+    {
+      "name": "left arm",
+      "kind": "arm",
+      "holds": [
+        "Rock Throw"
+      ]
+    },
+    {
+      "name": "right arm",
+      "kind": "arm",
+      "holds": [
+        "Rift Slash"
+      ]
+    }
+  ],
+  "battlefieldActions": [
+    {
+      "name": "Gravitation Pulse",
+      "telegraph": "A low, humming vibration ripples through the stone floor as Ruth’k’s runes flare bright.",
+      "telegraphs": [
+        "The ground trembles and a faint blue glow spreads outward from its chest like a shockwave.",
+        "Ruth’k’s eyes narrow; a pulsing halo of energy arcs around him, stretching in all directions.",
+        "A deep, resonant thrum builds, then suddenly the air shimmers with an invisible sphere."
+      ],
+      "shape": "sphere",
+      "sizeFt": 30,
+      "damage": "3d12+6",
+      "damageType": "force",
+      "save": "dex",
+      "dc": 13,
+      "halfOnSave": true
+    },
+    {
+      "name": "Rift Slash",
+      "telegraph": "A jagged line of glowing rune appears along Ruth’k’s arm, stretching outward like a razor.",
+      "telegraphs": [
+        "The air crackles as the runes flare, forming a dark cone that lurches forward with lethal intent.",
+        "Ruth’k’s shoulder hunches; a streak of shimmering stone arcs from his fist into the corridor.",
+        "A cold wind rushes ahead of him, leaving a trail of trembling dust in its wake."
+      ],
+      "shape": "cone",
+      "sizeFt": 20,
+      "damage": "4d8+4",
+      "damageType": "bludgeoning",
+      "save": "str",
+      "dc": 12,
+      "halfOnSave": true
+    },
+    {
+      "name": "Stone Surge",
+      "telegraph": "Ruth’k’s feet shudder as the ground beneath him cracks open, sending a line of jagged stone hurtling forward.",
+      "telegraphs": [
+        "A sharp roar echoes from his throat as he leaps sideways, pushing a wall of rock toward the party.",
+        "The air turns heavy with dust; the path ahead is suddenly lined with rising stones that press against the walls.",
+        "Ruth’k’s silhouette blurs briefly before it erupts in a burst of stone, the impact ready to strike."
+      ],
+      "shape": "line",
+      "sizeFt": 10,
+      "damage": "5d6+5",
+      "damageType": "bludgeoning",
+      "save": "con",
+      "dc": 13,
+      "halfOnSave": true,
+      "moveFt": 20
+    }
+  ],
+  "setbacks": [
+    {
+      "line": "Ruth’k’s stone ribs groan as the plateau quakes; the sentinel’s eyes flare like molten magma.",
+      "effect": {
+        "kind": "hazard",
+        "save": "con",
+        "dc": 12,
+        "damage": "2d4",
+        "damageType": "bludgeoning"
+      }
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Brute"
+      ],
+      "actions": [
+        {
+          "id": "phase1-1",
+          "kind": "debuff",
+          "name": "Stoneburst",
+          "range": 5,
+          "durationRounds": 2,
+          "saveAbility": "wis",
+          "saveDC": 12,
+          "rollPenaltyDie": 6
+        },
+        {
+          "id": "phase1-2",
+          "kind": "buff",
+          "name": "Fortify Stone",
+          "range": 5,
+          "durationRounds": 3,
+          "acBonus": 1
+        }
+      ]
+    }
+  ],
+  "loot": {
+    "name": "Ruth’k’s Carved Maul",
+    "base": "Greatclub",
+    "damage": "2d6",
+    "damageType": "bludgeoning",
+    "range": 5,
+    "properties": [],
+    "description": "A massive club forged from the same weathered granite as Ruth’k, its head shaped like a jagged stone slab. It feels oddly warm to the touch, humming with dormant runic energy.",
+    "extras": [
+      "On a hit, the maul deals an extra 1d4 bludgeoning damage as it channels the sentinel’s crushing pressure",
+      "Once per long rest, the wielder can activate the maul’s embedded runes to cast Stone Shape on a target area (DC 15)"
+    ],
+    "found": "The club lies half-buried in the shattered stone of Ruth’k’s frame. As you lift it, faint runes flare along its surface and the air trembles with a low, resonant thrum."
+  },
+  "weakness": {
+    "kind": "vulnerability",
+    "damageType": "Fire",
+    "lore": "Granite crumbles under intense heat."
+  },
+  "shortName": "Ruth'k"
+}

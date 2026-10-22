@@ -24,7 +24,8 @@ export function registerRollHandlers(ctx: JoinContext): void {
     if (!inSession(ctx)) return;
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
-      if (!char) return;
+      // At 0 HP there are no checks to make, until a party member heals them.
+      if (!char || (char.currentHp ?? 1) <= 0) return;
       const luckSpent = await trySpendLuckForAdvantage(campaignId, characterId, char, useLuckPoint);
       const inspirationSpent = await trySpendHeroicInspiration(campaignId, characterId, char, useInspiration);
       const statKey = stat as keyof CharacterStats;

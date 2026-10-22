@@ -2,7 +2,7 @@
 // runnable check: `tsx src/partyGroups.selfcheck.ts` from packages/api.
 import assert from 'node:assert';
 import { trackOf, activeSplit } from 'shared';
-import { defaultPartyGroups, moveMember, addTrack, removeTrack } from './partyGroups.ts';
+import { defaultPartyGroups, moveMember, addTrack, removeTrack, shortenBosses } from './partyGroups.ts';
 
 const roster = ['Aria', 'Bex', 'Cal'];
 const g = defaultPartyGroups();
@@ -48,5 +48,14 @@ const full = defaultPartyGroups();
 while (addTrack(full)) { /* fill */ }
 assert.equal(full.tracks.length, 8);
 assert.equal(addTrack(full), null);
+
+// A boss's full name in a fight's lines becomes its short one: capital at a sentence's start, the article folded in.
+const hulk = [{ name: 'Rusted Hulk of the Drowned Mill', shortName: 'the Hulk' }];
+assert.equal(shortenBosses("Rusted Hulk of the Drowned Mill's left leg is broken!", hulk), "The Hulk's left leg is broken!");
+assert.equal(shortenBosses('Bex slashes the Rusted Hulk of the Drowned Mill’s arm. The Rusted Hulk of the Drowned Mill roars.', hulk), 'Bex slashes the Hulk’s arm. The Hulk roars.');
+assert.equal(shortenBosses('The Hulk swings; "Rusted Hulk of the Drowned Mill" is carved on it.', hulk), 'The Hulk swings; "The Hulk" is carved on it.');
+const named = [{ name: "Vessa the Thrice-Burned", shortName: 'Vessa' }];
+assert.equal(shortenBosses("Cal ducks under Vessa the Thrice-Burned's flail. Vessa the Thrice-Burned laughs.", named), "Cal ducks under Vessa's flail. Vessa laughs.");
+assert.equal(shortenBosses('Nothing to change here.', named), 'Nothing to change here.');
 
 console.log('partyGroups selfcheck OK');

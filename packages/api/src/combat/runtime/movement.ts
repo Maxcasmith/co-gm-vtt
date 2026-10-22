@@ -164,9 +164,11 @@ export async function walkParticipant(
  * token-position convention uses (see checkTrapAt for the same dual-path lookup).
  */
 export async function canMove(cid: string, tokenId: string): Promise<boolean> {
-  // A dead player's token stays where they fell (allies need to reach it for Revivify).
+  // A dead player's token stays where they fell (allies need to reach it for Revivify), and a player at 0 HP
+  // lies there until someone heals them — in a fight or out of one.
   const playerId = playerCharIds.get(cid)?.get(tokenId);
-  if (playerId && (await getCharacter(cid, playerId))?.deathState) return false;
+  const player = playerId ? await getCharacter(cid, playerId) : undefined;
+  if (player && (player.deathState || (player.currentHp ?? 1) <= 0)) return false;
   // Players' tokens are keyed by name, everyone else by id — resolve to whoever holds the conditions and hooks.
   let ownerId = tokenId;
   if (!(await conditionsHolder(cid, tokenId))) {

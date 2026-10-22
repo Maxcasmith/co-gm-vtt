@@ -1,4 +1,4 @@
-import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition, SpellCombatMeta, Dungeon } from 'shared';
+import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition, SpellCombatMeta, Dungeon, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
 import { COVER_BONUS, CREATURE_SIZES, SIZE_CELLS, castsOnSelf, gapFt, type CreatureSize, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, illuminationAt, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
@@ -10,7 +10,9 @@ import { io, campaignRoom, fightOf, toFight, toFightOf, positionsOf, dungeonOf, 
 import { toClientDungeon, broadcastDungeon } from '../dungeon/index.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
 import { RecurringDamageHook } from '../combat/stateEngine/hooks/RecurringDamageHook.ts';
-import { attackRollMods } from '../combat/stateEngine/hooks/RollModifierHook.ts';
+import { attackRollMods, averageAttackDice } from '../combat/stateEngine/hooks/RollModifierHook.ts';
+import type { AcModifierHook } from '../combat/stateEngine/hooks/AcModifierHook.ts';
+import type { Creature } from '../domain/creature.ts';
 import { dcBonusFor } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
 import { resolveReaction } from '../combat/stateEngine/reactionPrompt.ts';
@@ -691,6 +693,112 @@ export async function resolvePlayerAbilityUse(
   void postChat(cid, msg, [casterId]);
 }
 
+/** A weapon attack's fixed to-hit lines (stat, proficiency, magic +N, Archery) and the stat behind them — the dice (Bless, Bane, Blade Ward) are the caller's, rolled or averaged. */
+function weaponToHit(cid: string, char: Character, attackerId: string, weapon: Weapon, bonusSpell: Spell | undefined) {
+  // Shillelagh — swaps Str/Dex for the caster's spellcasting ability modifier on this attack
+  // and (if the spell's scaling die was resolved into the hook) the weapon's own damage die.
+  const weaponOverride = (getStateEngine(cid).getHooksOwnedBy(attackerId, 'weaponAttackOverride') as WeaponAttackOverrideHook[]).find(h => h.appliesTo(weapon));
+  const strMod = statMod(char.stats.str);
+  const dexMod = statMod(char.stats.dex);
+  const isMelee = weapon.range <= 10; // covers reach weapons (e.g. Whip, range 10) — next tier up is bows at 80+
+  // Martial Arts' Dexterous Attacks: Dex-if-higher on Unarmed Strikes/Monk weapons, same as
+  // Finesse — but gated on the full RAW condition (unarmored, shieldless, monk-weapons-only).
+  const monkActive = monkMartialArtsActive(char);
+  const useDex = !isMelee || ((weapon.isFinesse || (monkActive && isMonkWeapon(weapon))) && dexMod > strMod);
+  // Dueling Fighting Style's "no other weapon" gate — a weapon (not shield/empty) in the
+  // off-hand disqualifies it regardless of which hand is actually attacking.
+  const offhandItem = char.inventory?.find(i => i.id === char.equipment?.offHand);
+  const hasOffhandWeapon = !!offhandItem && isWeapon(offhandItem);
+  // A spell-imbued thrown weapon (Magic Stone's pebbles) attacks and damages with the spell's casting ability too.
+  const imbuedBy = weapon.properties?.find(p => p.startsWith(IMBUED_PREFIX))?.slice(IMBUED_PREFIX.length);
+  const castSource = weaponOverride?.source ?? imbuedBy ?? (bonusSpell?.combat?.weaponUsesCastingAbility ? bonusSpell.name : undefined);
+  // The source is the spell that set it (Shillelagh, Magic Stone) — cast with that spell's own class ability.
+  const spellAbilityKey = spellcastingAbilityFor(char, castSource ?? '');
+  // Pact of the Blade: proficient with the bonded weapon, and Charisma may stand in for Str/Dex.
+  const pact = isPactWeapon(char, weapon);
+  const usePactCha = pact && !castSource && statMod(char.stats.cha) > (useDex ? dexMod : strMod);
+  const statBonus = castSource ? statMod(char.stats[spellAbilityKey]) : usePactCha ? statMod(char.stats.cha) : (useDex ? dexMod : strMod);
+  const statName = castSource ? (STAT_FULL[spellAbilityKey.toUpperCase()] ?? spellAbilityKey) : usePactCha ? 'Charisma (Pact of the Blade)' : (useDex ? 'Dexterity' : 'Strength');
+  const charProf = char.proficiencyBonus ?? 2;
+  const classWeaponProfs = effectiveWeaponProfs(char);
+  const isProficient = pact || !!imbuedBy || weapon.properties?.some(p => classWeaponProfs.includes(p as 'simple' | 'martial'));
+  const lines: RollModifier[] = [
+    { label: castSource ? `${statName} (${castSource})` : statName, value: statBonus },
+    ...(isProficient ? [{ label: 'Proficiency', value: charProf }] : []),
+    ...(weapon.attackBonus ? [{ label: weapon.name, value: weapon.attackBonus }] : []),
+    // Archery Fighting Style: +2 to attack rolls with ranged weapons.
+    ...(char.fightingStyle === 'Archery' && !isMelee && !imbuedBy ? [{ label: 'Archery', value: 2 }] : []),
+  ];
+  return { weaponOverride, isMelee, monkActive, hasOffhandWeapon, imbuedBy, statBonus, statName, charProf, lines };
+}
+
+type GridPos = { gx: number; gy: number } | undefined;
+const feetApart = (a: GridPos, b: GridPos) => a && b ? Math.max(Math.abs(b.gx - a.gx), Math.abs(b.gy - a.gy)) * 5 : undefined;
+
+/** Every Advantage/Disadvantage on a player's weapon attack bar a spent Heroic Inspiration. rollD20 cancels the two sides itself, so these are only the raw sources. */
+function weaponModeSources(cid: string, char: Character, attackerId: string, attackerName: string, targetId: string, creature: Creature, weapon: Weapon, attackerPos: GridPos, targetPos: GridPos): RollModeSource[] {
+  const isMelee = weapon.range <= 10;
+  const inExtendedRange = !!(weapon.extendedRange && attackerPos && targetPos &&
+    Math.max(Math.abs(targetPos.gx - attackerPos.gx), Math.abs(targetPos.gy - attackerPos.gy)) > Math.floor(weapon.range / 5));
+  // Faerie Fire's outline, Guiding Bolt's guiding light — advantage on attacks against this
+  // target has to be decided before the die is rolled, too early for the hook trigger chain.
+  const obscured = !!(attackerPos && targetPos && isLineObscured(cid, attackerName, attackerPos.gx, attackerPos.gy, targetPos.gx, targetPos.gy));
+  // Ranged weapon, hostile breathing down your neck — PHB Disadvantage rule, not a melee-only concern.
+  const rangedThreatened = !isMelee && !!attackerPos && hasHostileWithinMeleeRange(cid, attackerId, attackerPos.gx, attackerPos.gy);
+  // Can't see the target clearly — dark, no light reaching them, and no sense that works in
+  // darkness reaches that far. Monster attackers aren't checked here — EnemyStatBlock carries
+  // no senses data, so there's nothing to gate on (see targetBeyondAttackerVisionInDarkness).
+  const inDarkness = !!attackerPos && !!targetPos && targetBeyondAttackerVisionInDarkness(cid, char, attackerPos.gx, attackerPos.gy, targetPos.gx, targetPos.gy);
+  return [
+    ...conditionModeSources(char, 'attack'), ...targetModeSources(creature, fightOf(cid, attackerId)?.findParticipant(targetId), feetApart(attackerPos, targetPos)),
+    ...(inExtendedRange ? [dis('Long range')] : []), ...(obscured ? [dis('Obscured')] : []), ...(rangedThreatened ? [dis('Hostile within 5 ft')] : []),
+    ...(inDarkness ? [dis("Can't see target")] : []), ...hookAttackModeSources(getStateEngine(cid), attackerId, targetId, 'weapon'),
+    ...grappleAttackSources({ ...char, id: attackerId }, { id: targetId, conditions: creature.conditions }),
+  ];
+}
+
+/** Every Advantage/Disadvantage on a player's spell attack. */
+function spellModeSources(cid: string, char: Character, casterId: string, casterName: string, targetId: string, creature: Creature, casterPos: GridPos, targetPos: GridPos): RollModeSource[] {
+  const obscured = !!(casterPos && targetPos && isLineObscured(cid, casterName, casterPos.gx, casterPos.gy, targetPos.gx, targetPos.gy));
+  return [
+    ...conditionModeSources(char, 'attack'), ...targetModeSources(creature, fightOf(cid, casterId)?.findParticipant(targetId), feetApart(casterPos, targetPos)),
+    ...(obscured ? [dis('Obscured')] : []), ...hookAttackModeSources(getStateEngine(cid), casterId, targetId, 'spell'),
+  ];
+}
+
+/**
+ * The hover's hit chance, from the same lines and sources the real roll uses (above): the to-hit bonus with every
+ * die (Bless, Bane, Blade Ward) at its average, the target's AC now (acModifier hooks and cover) and for each part,
+ * and the d20 mode. Nothing is spent, rolled or used up. Undefined when it isn't an attack roll on a creature.
+ */
+export async function previewPlayerAttack(cid: string, attackerId: string, attackerName: string, p: AttackPreviewRequest): Promise<AttackPreview | undefined> {
+  const encounter = fightOf(cid, attackerId);
+  const creature = encounter?.findCreature(p.targetId);
+  const char = await getCharacter(cid, attackerId);
+  if (!encounter || !creature || creature.isDead() || !char) return;
+  const engine = getStateEngine(cid);
+  const positions = positionsOf(cid, attackerName);
+  const from = positions[attackerName] ?? positions[attackerId];
+  const to = positions[p.targetId];
+  let fixed: RollModifier[];
+  let sources: RollModeSource[];
+  let cover = coverFrom(cid, attackerName, p.targetId);
+  if (p.kind === 'weapon') {
+    fixed = weaponToHit(cid, char, attackerId, p.weapon, p.bonusSpell).lines;
+    sources = [...weaponModeSources(cid, char, attackerId, attackerName, p.targetId, creature, p.weapon, from, to), ...(p.useInspiration ? [adv('Heroic Inspiration')] : [])];
+  } else {
+    if (p.spell.combat?.resolution !== 'attack') return;
+    const ability = spellcastingAbilityFor(char, p.spell.name);
+    fixed = [{ label: ability, value: statMod(char.stats[ability]) }, { label: 'Proficiency', value: char.proficiencyBonus ?? 2 }];
+    sources = spellModeSources(cid, char, attackerId, attackerName, p.targetId, creature, from, to);
+    if (p.spell.combat.ignoresCover && cover !== 'total') cover = 'none';
+  }
+  const bonus = sumModifiers([...fixed, ...averageAttackDice(engine, attackerId, p.targetId), ...exhaustionLine(char)]);
+  const ac = creature.ac + COVER_BONUS[cover] + (engine.getHooksOwnedBy(p.targetId, 'acModifier') as AcModifierHook[]).reduce((sum, h) => sum + h.value, 0);
+  const { mode } = rollD20(sources);
+  return { targetId: p.targetId, bonus, ac, parts: Object.fromEntries(creature.parts.map(part => [part.name, ac + part.acMod])), mode, cover };
+}
+
 export async function resolvePlayerAttack(
   campaignId: string,
   { attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode, targetPart }: {
@@ -780,43 +888,13 @@ export async function resolvePlayerAttack(
       await endHostilityCharms(cid, attackerId); // an attack roll ends Friends
       await endTethersOnCasterTargets(cid, attackerId, [targetId]); // …and a Compelled Duel, unless it's against the duelled creature
 
-      // Shillelagh — swaps Str/Dex for the caster's spellcasting ability modifier on this attack
-      // and (if the spell's scaling die was resolved into the hook) the weapon's own damage die.
-      const weaponOverride = (getStateEngine(cid).getHooksOwnedBy(attackerId, 'weaponAttackOverride') as WeaponAttackOverrideHook[]).find(h => h.appliesTo(weapon));
-      const strMod = statMod(char.stats.str);
-      const dexMod = statMod(char.stats.dex);
-      const isMelee = weapon.range <= 10; // covers reach weapons (e.g. Whip, range 10) — next tier up is bows at 80+
-      // Martial Arts' Dexterous Attacks: Dex-if-higher on Unarmed Strikes/Monk weapons, same as
-      // Finesse — but gated on the full RAW condition (unarmored, shieldless, monk-weapons-only).
-      const monkActive = monkMartialArtsActive(char);
-      const useDex = !isMelee || ((weapon.isFinesse || (monkActive && isMonkWeapon(weapon))) && dexMod > strMod);
-      // Dueling Fighting Style's "no other weapon" gate — a weapon (not shield/empty) in the
-      // off-hand disqualifies it regardless of which hand is actually attacking.
-      const offhandItem = char.inventory?.find(i => i.id === char.equipment?.offHand);
-      const hasOffhandWeapon = !!offhandItem && isWeapon(offhandItem);
-      // A spell-imbued thrown weapon (Magic Stone's pebbles) attacks and damages with the spell's casting ability too.
-      const imbuedBy = weapon.properties?.find(p => p.startsWith(IMBUED_PREFIX))?.slice(IMBUED_PREFIX.length);
       // True Strike: the swing's own damage may be Radiant instead of the weapon's type.
       const bonusWeaponDamageType = bonusSpell?.combat?.weaponDamageTypeOptions?.includes(bonusSpellDamageType ?? '') && bonusSpellDamageType !== WEAPON_TYPE_PICK ? bonusSpellDamageType : undefined;
-      const castSource = weaponOverride?.source ?? imbuedBy ?? (bonusSpell?.combat?.weaponUsesCastingAbility ? bonusSpell.name : undefined);
-      // The source is the spell that set it (Shillelagh, Magic Stone) — cast with that spell's own class ability.
-      const spellAbilityKey = spellcastingAbilityFor(char, castSource ?? '');
-      // Pact of the Blade: proficient with the bonded weapon, and Charisma may stand in for Str/Dex.
-      const pact = isPactWeapon(char, weapon);
-      const usePactCha = pact && !castSource && statMod(char.stats.cha) > (useDex ? dexMod : strMod);
-      const statBonus = castSource ? statMod(char.stats[spellAbilityKey]) : usePactCha ? statMod(char.stats.cha) : (useDex ? dexMod : strMod);
-      const statName = castSource ? (STAT_FULL[spellAbilityKey.toUpperCase()] ?? spellAbilityKey) : usePactCha ? 'Charisma (Pact of the Blade)' : (useDex ? 'Dexterity' : 'Strength');
-      const charProf = char.proficiencyBonus ?? 2;
-      const classWeaponProfs = effectiveWeaponProfs(char);
-      const isProficient = pact || !!imbuedBy || weapon.properties?.some(p => classWeaponProfs.includes(p as 'simple' | 'martial'));
+      const { weaponOverride, isMelee, monkActive, hasOffhandWeapon, imbuedBy, statBonus, statName, charProf, lines } = weaponToHit(cid, char, attackerId, weapon, bonusSpell);
       // Bless/Bane — rerolled fresh against every attack, not fixed at cast time (see RollModifierHook).
       // Bardic Inspiration's single die is unregistered the moment it's summed in (consumeOnUse).
       const toHitLines: RollModifier[] = [
-        { label: castSource ? `${statName} (${castSource})` : statName, value: statBonus },
-        ...(isProficient ? [{ label: 'Proficiency', value: charProf }] : []),
-        ...(weapon.attackBonus ? [{ label: weapon.name, value: weapon.attackBonus }] : []),
-        // Archery Fighting Style: +2 to attack rolls with ranged weapons.
-        ...(char.fightingStyle === 'Archery' && !isMelee && !imbuedBy ? [{ label: 'Archery', value: 2 }] : []),
+        ...lines,
         ...attackRollMods(getStateEngine(cid), attackerId),
         ...bladeWardPenalty(cid, targetId),
         ...exhaustionLine(char),
@@ -826,27 +904,10 @@ export async function resolvePlayerAttack(
       const positions = positionsOf(cid, attackerName);
       const attackerPos = positions[attackerName];
       const targetPos = positions[targetId];
-      const inExtendedRange = !!(weapon.extendedRange && attackerPos && targetPos &&
-        Math.max(Math.abs(targetPos.gx - attackerPos.gx), Math.abs(targetPos.gy - attackerPos.gy)) > Math.floor(weapon.range / 5));
-
       const engine = getStateEngine(cid);
-      // Faerie Fire's outline, Guiding Bolt's guiding light — advantage on attacks against this
-      // target has to be decided before the die is rolled, too early for the hook trigger chain.
-      // rollD20 itself cancels advantage/disadvantage back to a flat roll if both end up present,
-      // so this only needs to feed in the raw sources, not resolve them.
-      const obscured = !!(attackerPos && targetPos && isLineObscured(cid, attackerName, attackerPos.gx, attackerPos.gy, targetPos.gx, targetPos.gy));
-      // Ranged weapon, hostile breathing down your neck — PHB Disadvantage rule, not a melee-only concern.
-      const rangedThreatened = !isMelee && !!attackerPos && hasHostileWithinMeleeRange(cid, attackerId, attackerPos.gx, attackerPos.gy);
-      // Can't see the target clearly — dark, no light reaching them, and no sense that works in
-      // darkness reaches that far. Monster attackers aren't checked here — EnemyStatBlock carries
-      // no senses data, so there's nothing to gate on (see targetBeyondAttackerVisionInDarkness).
-      const inDarkness = !!attackerPos && !!targetPos && targetBeyondAttackerVisionInDarkness(cid, char, attackerPos.gx, attackerPos.gy, targetPos.gx, targetPos.gy);
       let breakdown = withModifiers(rollD20([
-        ...conditionModeSources(char, 'attack'), ...targetModeSources(creature, encounter.findParticipant(targetId), attackerPos && targetPos ? Math.max(Math.abs(targetPos.gx - attackerPos.gx), Math.abs(targetPos.gy - attackerPos.gy)) * 5 : undefined),
-        inExtendedRange && dis('Long range'), obscured && dis('Obscured'), rangedThreatened && dis('Hostile within 5 ft'),
-        inDarkness && dis("Can't see target"), ...hookAttackModeSources(engine, attackerId, targetId, 'weapon'),
+        ...weaponModeSources(cid, char, attackerId, attackerName, targetId, creature, weapon, attackerPos, targetPos),
         inspirationSpent && adv('Heroic Inspiration'),
-        ...grappleAttackSources({ ...char, id: attackerId }, { id: targetId, conditions: creature.conditions }),
       ], char), toHitLines);
       let roll = keptDie(breakdown);
       const atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {
@@ -883,6 +944,7 @@ export async function resolvePlayerAttack(
       }
       // An untargeted hit still lands somewhere: a random part takes the damage alongside the body, and the prose names it.
       const struck = hit ? partStruck(creature.parts, part) : part;
+      const wasBroken = struck?.broken ?? false; // so the flavour line can tell a hit that breaks it from one that doesn't
 
       let damage: number | undefined;
       let damageRoll: number | undefined;
@@ -1160,6 +1222,7 @@ export async function resolvePlayerAttack(
         targetName: creature.name,
         targetId,
         ...(struck ? { targetPart: struck.name } : {}),
+        ...(struck?.broken && !wasBroken ? { partBroken: struck.name } : {}),
         weaponName: weapon.name,
         isMelee,
         d20: roll,
@@ -1368,11 +1431,7 @@ export async function resolvePlayerSpellAttack(
           const positions = positionsOf(cid, casterName);
           const casterPos = positions[casterName] ?? positions[casterId];
           const targetPos = positions[targetId];
-          const obscured = !!(casterPos && targetPos && isLineObscured(cid, casterName, casterPos.gx, casterPos.gy, targetPos.gx, targetPos.gy));
-          breakdown = withModifiers(rollD20([
-            ...conditionModeSources(char, 'attack'), ...targetModeSources(creature, encounter.findParticipant(targetId), casterPos && targetPos ? Math.max(Math.abs(targetPos.gx - casterPos.gx), Math.abs(targetPos.gy - casterPos.gy)) * 5 : undefined), obscured && dis('Obscured'),
-            ...hookAttackModeSources(engine, casterId, targetId, 'spell'),
-          ], char), toHitLines);
+          breakdown = withModifiers(rollD20(spellModeSources(cid, char, casterId, casterName, targetId, creature, casterPos, targetPos), char), toHitLines);
           roll = keptDie(breakdown);
           atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {
             attackerId: casterId, attackerName: casterName,
@@ -1394,6 +1453,7 @@ export async function resolvePlayerSpellAttack(
 
         const isCrit = atkCtx.d20 === 20;
         const struck = hit ? partStruck(creature.parts, part) : part; // as resolvePlayerAttack: an untargeted hit lands on a random part
+        const wasBroken = struck?.broken ?? false;
         const rollSpellDamage = () => beam && free
         ? { total: rollDice(beam.damage), formula: beam.damage, damageType: beam.damageType }
         : chainable && primaryEffect
@@ -1490,6 +1550,7 @@ export async function resolvePlayerSpellAttack(
           targetName: creature.name,
           targetId,
           ...(struck ? { targetPart: struck.name } : {}),
+          ...(struck?.broken && !wasBroken ? { partBroken: struck.name } : {}),
           spellName: spell.name,
           d20: roll,
           breakdown,
@@ -1553,6 +1614,12 @@ export async function resolvePlayerSpellCast(
   { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, chosenFamiliar, originGx, originGy, aimGx, aimGy, ritual }: SpellCastPayload,
 ): Promise<void> {
       const cid = campaignId;
+      // A caster at 0 HP casts nothing until someone heals them (creature casters have no character: never blocked here).
+      if (((await getCharacter(cid, casterId))?.currentHp ?? 1) <= 0) {
+        const sid = playerSocketIds.get(casterId);
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `${casterName} is unconscious` });
+        return;
+      }
       const familiar = sanitizeFamiliar(chosenFamiliar);
       targetIds = await canonicalTargetIds(cid, casterId, targetIds);
 
@@ -2469,17 +2536,19 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     logDebug(`[dungeon] ${ctx.player} ${what} refused: ${reason}`);
     socket.emit('chat:message', { text: reason, senderName: 'System', timestamp: Date.now() });
   };
+  // At 0 HP the character lies where they fell until healed: no doors, no stairs.
+  const unconscious = async () => ((await getCharacter(campaignId, charId))?.currentHp ?? 1) <= 0 ? 'You\'re unconscious.' : null;
 
   socket.on('door:toggle', ({ doorId, characterName }) => {
     if (characterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return refuseMapUse('door', 'Doors can only be used while a session is running.');
-    void toggleDoor(campaignId, doorId, characterName).then(reason => refuseMapUse('door', reason));
+    void unconscious().then(down => down ?? toggleDoor(campaignId, doorId, characterName)).then(reason => refuseMapUse('door', reason));
   });
 
   socket.on('stairs:use', ({ stairsId, characterName }) => {
     if (characterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return refuseMapUse('stairs', 'Stairs can only be used while a session is running.');
-    void useStairs(campaignId, stairsId, characterName).then(reason => refuseMapUse('stairs', reason));
+    void unconscious().then(down => down ?? useStairs(campaignId, stairsId, characterName)).then(reason => refuseMapUse('stairs', reason));
   });
 
   // Standing up from Prone costs half the creature's Speed in movement. The client owns the movement
@@ -2661,6 +2730,11 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     if (payload.attackerId !== charId || payload.attackerName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
     void resolvePlayerAttack(campaignId, payload);
+  });
+
+  socket.on('combat:attack:preview', (payload, ack) => {
+    if (typeof ack !== 'function') return;
+    void previewPlayerAttack(campaignId, charId, ctx.player, payload).then(p => ack(p ?? null), () => ack(null));
   });
 
   // Letting go of a grapple is free (2024 PHB) — only the grappler can release their own hold.

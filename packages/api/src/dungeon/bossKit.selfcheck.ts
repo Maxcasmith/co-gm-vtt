@@ -5,7 +5,7 @@ import assert from 'node:assert';
 import type { EnemyStatBlock } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { getTextStore } from '../storage/index.ts';
-import { battlefieldAction, moveset, setback, settle, writeBossKit } from './bossKit.ts';
+import { battlefieldAction, moveset, setback, settle, theIfNoun, writeBossKit } from './bossKit.ts';
 
 const count: EnemyStatBlock = {
   id: 'count', name: 'The Pale Count', cr: 3, hp: 80, ac: 15, speed: 30, isBoss: true, role: 'Boss', creatureType: 'Undead', size: 'Medium',
@@ -94,6 +94,17 @@ assert.strictEqual(await getTextStore().get(`${FOLDER}/lore.md`), 'The Count has
 assert.ok(JSON.parse((await getTextStore().get(`${FOLDER}/stats.json`))!).attacks.length === 2);
 await getTextStore().deletePrefix(FOLDER);
 
+// Its round is checked against its CR's: two swings of 5d8+4 at CR 3 (about 53, against ~25) go back, twice, and it keeps its template attacks.
+const brutal = { hp: 60, ac: 15, speed: 30, stats: { str: 18, dex: 10, con: 16, int: 3, wis: 10, cha: 5 }, multiattack: 2,
+  attacks: [{ name: 'Pulverize', bonus: 5, damage: '5d8+4' }, { name: 'Shard', bonus: 5, damage: '2d10+4' }], actions: [{ name: 'Tremor', kind: 'aoe', range: 30, radius: 10, damage: '2d6' }] };
+const capped = adapter({ 'its OWN signature attacks': brutal });
+const tooStrong = await writeBossKit(count, '', capped);
+assert.deepStrictEqual(tooStrong.boss.attacks, count.attacks, 'too strong for its CR: its own attacks are refused');
+assert.strictEqual(capped.asked.filter(x => x === 'its OWN signature attacks').length, 2);
+// A phase that only repeats what it already has adds nothing: refused.
+const repeat = adapter({ 'in the fight as its HP falls': { setbacks: [{ line: 'It roars.', effect: { kind: 'enrage' } }], movesets: [{ roles: ['Brute'], actions: [{ name: 'Grave Chill', kind: 'aoe', range: 30, radius: 10, damage: '2d6' }] }] } });
+assert.strictEqual((await writeBossKit(count, '', repeat)).boss.setbacks, undefined, 'a phase of its own old moves is refused');
+
 // Every call failing leaves the boss as it came (settled), with no clues.
 const failed = await writeBossKit(count, '', adapter({}));
 assert.deepStrictEqual(failed, { boss: settle(count), clues: [] }, 'nothing usable: the boss as it was');
@@ -117,5 +128,8 @@ const phase = moveset({ roles: ['Artillery', 'Boss', 'Brute', 'Healer'], actions
 assert.deepStrictEqual(phase.roles, ['Artillery', 'Brute']);
 assert.deepStrictEqual(phase.actions.map(x => [x.id, x.name]), [['phase1-0', 'Blood Bolt'], ['phase1-3', 'Gaze']]);
 assert.strictEqual(moveset({ roles: ['Boss'], actions: [] }, 1), undefined, 'no real role, no moveset');
+// A short name its own prose writes in lower case is a plain noun and gets its "the"; a given name is left alone.
+assert.deepStrictEqual([theIfNoun('Wyrm', 'The wyrm coils in the reeds.'), theIfNoun('Ossa', 'Ossa hunts the marsh.'), theIfNoun('the Wyrm', 'the wyrm'), theIfNoun('Bog Wyrm', 'two wyrms')],
+  ['the Wyrm', 'Ossa', 'the Wyrm', 'the Bog Wyrm'], 'the only for a plain noun');
 console.log('bossKit selfcheck OK');
 process.exit(0);

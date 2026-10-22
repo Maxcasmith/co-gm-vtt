@@ -189,10 +189,21 @@ async function llmText(messages: { role: string; content: string }[], adapter: S
 // "improvised action" stub weapon carries no real prop, so the flavour LLM would otherwise
 // invent one out of thin air — grounding it in what was actually typed stops it hallucinating
 // gear the character doesn't own, like a bottle when their weapon is a dagger).
+/** What a broken part looks like as it goes — the same effects the engine applies (combat/bodyParts.ts PART_KIND_RULES). */
+function breakShown(part: string): string {
+  const p = part.toLowerCase();
+  if (/leg/.test(p)) return 'the leg gives way under it, dropping it to a knee for a moment, and it moves slower from now on';
+  if (/arm|hand|claw/.test(p)) return 'the limb hangs useless, its grip failing — whatever it wielded with it is lost';
+  if (/head|skull|face/.test(p)) return 'its head snaps back and it reels, its every strike less sure';
+  if (/wing/.test(p)) return 'the wing crumples, and it can no longer fly as it did';
+  if (/tail/.test(p)) return 'the tail goes limp behind it';
+  return 'that part of it is wrecked and useless';
+}
+
 export async function generateCombatFlavour(result: AttackResult | SpellAttackResult, adapter: StoryProviderAdapter, improvisedAction?: string): Promise<string | null> {
   const actionName = 'weaponName' in result ? result.weaponName : result.spellName;
   const outcome = result.hit
-    ? `HIT for ${result.damage} ${result.damageFormula ? `(${result.damageFormula})` : ''} damage.${result.targetDead ? ' Target is slain.' : ` ${result.targetName} is still standing and fighting.`}`
+    ? `HIT for ${result.damage} ${result.damageFormula ? `(${result.damageFormula})` : ''} damage.${result.targetDead ? ' Target is slain.' : result.partBroken ? ` The blow BREAKS its ${result.partBroken} — ${breakShown(result.partBroken)}. Tell the break (a CRACK, the limb giving way), not a plain hit; it keeps fighting.` : ` ${result.targetName} is still standing and fighting.`}`
     : `MISS — the blow fails to land (rolled ${result.total} vs AC ${result.ac}).`;
   const actionLine = improvisedAction
     ? `${result.attackerName} attacks ${result.targetName}, described as: "${improvisedAction}". Base the narration on exactly what's described — do not invent a different weapon or prop.`
@@ -201,7 +212,7 @@ export async function generateCombatFlavour(result: AttackResult | SpellAttackRe
   return llmText([
     {
       role: 'system',
-      content: 'You are a punchy D&D combat narrator. Write ONE short sentence (max 15 words) describing the action. Style: visceral action verbs and impact sound effects — "looses an arrow, SMACK into the goblin\'s shoulder" — not flowery metaphor. No purple prose: no similes, no "light fading from eyes", no poetic mortality language, no internal feelings. Unless the target is slain, do NOT imply they are dying, fatally wounded, or near death — a hit is a hit, not a death scene. Never mention dice, numbers, or HP. Never use a gendered pronoun (he/him/she/her) for a character — use their name instead.',
+      content: 'You are a punchy D&D combat narrator. Write ONE short sentence (max 15 words) describing the action — up to two (max 30 words) when a blow breaks part of the target. Style: visceral action verbs and impact sound effects — "looses an arrow, SMACK into the goblin\'s shoulder" — not flowery metaphor. No purple prose: no similes, no "light fading from eyes", no poetic mortality language, no internal feelings. Unless the target is slain, do NOT imply they are dying, fatally wounded, or near death — a hit is a hit, not a death scene. Never mention dice, numbers, or HP. Never use a gendered pronoun (he/him/she/her) for a character — use their name instead.',
     },
     {
       role: 'user',

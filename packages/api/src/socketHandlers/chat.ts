@@ -92,7 +92,10 @@ export function registerChatHandlers(ctx: JoinContext): void {
 
     void (async () => {
       // The dead watch but don't speak — the client disables the input too (GamePage's deathState check).
-      if ((await getCharacter(campaignId, charId))?.deathState) return;
+      const me = await getCharacter(campaignId, charId);
+      if (me?.deathState) return;
+      // Nor does anyone at 0 HP, until a party member heals them.
+      if ((me?.currentHp ?? 1) <= 0) { socket.emit('combat:attack:blocked', { reason: `${player} is unconscious` }); return; }
       // A boss finale (combat/finishHim.ts): only the PC it's asking speaks, and their line is their beat — no DM turn.
       const frozen = fightOf(campaignId, player);
       if (frozen?.cinematic) {

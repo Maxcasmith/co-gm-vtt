@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload } from 'shared';
+import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -72,6 +72,7 @@ export interface CombatAttackResultPayload extends AttackResult {}
 export interface CombatSpellAttackPayload { casterName: string; casterId: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string }
 export interface CombatSpellAttackResultPayload extends SpellAttackResult {}
 export interface CombatSpellCastPayload { casterName: string; casterId: string; spell: Spell; slotLevel: number; targetIds: string[]; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; chosenFamiliar?: StoredFamiliar | undefined; originGx?: number; originGy?: number; aimGx?: number; aimGy?: number; ritual?: boolean }
+export interface CombatPreviewResultPayload { preview: AttackPreview | null }
 export interface CombatFamiliarAttackPayload { attackerId: string; targetId: string }
 export interface FamiliarDeletePayload { characterId: string; name: string }
 export interface CombatPactBondPayload { characterId: string; weaponId?: string; itemId?: string; damageType?: string }
@@ -227,6 +228,8 @@ export interface ChatMessageReceivedPayload {
   senderName: string;
   timestamp: number;
   variant?: 'recap';
+  /** As ChatPayload.rulesNote — shown dimmed, apart from the narration. */
+  rulesNote?: true | undefined;
   checkRequests?: CheckRequest[];
   /** Set on a line announcing a d20 roll — hovering it shows the full breakdown. */
   breakdown?: RollBreakdown | undefined;
@@ -277,6 +280,8 @@ export interface VTTEventMap {
   'vtt:targeting:cancel':       TargetingCancelPayload;
   'vtt:combat:attack':          CombatAttackPayload;
   'vtt:combat:familiar:attack': CombatFamiliarAttackPayload;
+  'vtt:combat:preview':         AttackPreviewRequest;
+  'vtt:combat:preview:result':  CombatPreviewResultPayload;
   'vtt:combat:pact:bond':       CombatPactBondPayload;
   'vtt:familiar:delete':        FamiliarDeletePayload;
   'vtt:combat:attack:result':   CombatAttackResultPayload;

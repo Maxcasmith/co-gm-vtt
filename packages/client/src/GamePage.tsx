@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding } from 'shared';
+import type { ChatPayload, Character, Player, EnemyStatBlock, TokenPosition, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview } from 'shared';
 import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, stripDmTags, dragCostMultiplier, grapplerOf, formatWorldTime, speedFt, trackTown } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
@@ -89,6 +89,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [victory, setVictory] = useState<import('./VictoryScreen.tsx').VictoryData | null>(null);
   const [defeated, setDefeated] = useState(false);
   const [deadCreatureIds, setDeadCreatureIds] = useState<Set<string>>(new Set());
+  // Each creature's AC right now (breaks, a hardened hide, buffs) — the hover hit chance reads it, not the stat block's.
   // A boss finale's state (api/combat/finishHim.ts): while active the combat HUD gives way to the fatality meter.
   const [cinematic, setCinematic] = useState<CombatCinematicPayload>({ active: false, promptedName: null, meter: 0 });
   useEffect(() => on('vtt:combat:cinematic', setCinematic), []);
@@ -774,6 +775,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode, targetPart }) => {
     socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(bonusSpellDamageType ? { bonusSpellDamageType } : {}), ...(bonusSpellSlotLevel ? { bonusSpellSlotLevel } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(useInspiration ? { useInspiration } : {}), ...(unarmedMode ? { unarmedMode } : {}), ...(targetPart ? { targetPart } : {}) });
   }), []);
+  useEffect(() => on('vtt:combat:preview', payload => {
+    socketRef.current?.emit('combat:attack:preview', payload, (preview: AttackPreview | null) => dispatch('vtt:combat:preview:result', { preview }));
+  }), []);
   useEffect(() => on('vtt:familiar:delete', payload => {
     socketRef.current?.emit('character:familiar:delete', payload);
   }), []);
@@ -1132,7 +1136,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         sessionActive={sessionActive}
         goals={goals}
       />
-      <JournalOverlay open={journalOpen} variant={journalVariant} onClose={() => setJournalOpen(false)} character={character} sessionActive={sessionActive} dead={selfDead} dmThinking={dmThinking} typers={typers} liveSplitId={partyGroups ? activeSplit(partyGroups)?.id : undefined} />
+      <JournalOverlay open={journalOpen} variant={journalVariant} onClose={() => setJournalOpen(false)} character={character} sessionActive={sessionActive} dead={selfDead} down={(playerHpState?.current ?? character.currentHp ?? 1) <= 0} dmThinking={dmThinking} typers={typers} liveSplitId={partyGroups ? activeSplit(partyGroups)?.id : undefined} />
       <QuestLog open={questLogOpen} onClose={() => setQuestLogOpen(false)} quests={quests} act={act} />
       <PartyOverlay open={partyOpen} onClose={() => setPartyOpen(false)} campaignId={character.campaignId} roster={Object.keys(partyCharacterIds)} portraitUrls={portraitUrls} dead={deadPlayerNames} />
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />

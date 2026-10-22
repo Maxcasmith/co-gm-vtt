@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Player, EnemyStatBlock, Dungeon, Character, TurnOrderEntry, HouseRules } from 'shared';
+import type { Player, EnemyStatBlock, Dungeon, Character, TurnOrderEntry, HouseRules, AttackPreview } from 'shared';
 import type { CoverDegree } from 'shared';
-import { COVER_BONUS, coverOnMap, creatureInArea, isTargetableObject, partSpecsFor, spellRangeFeet, spellTargetCount, closedDoorCells, darkestIllumination } from 'shared';
+import { creatureInArea, isTargetableObject, partSpecsFor, spellRangeFeet, spellTargetCount, closedDoorCells, darkestIllumination } from 'shared';
 import { cellsTo, sizeCells, tokenCentre } from './canvas/tokenSpace.ts';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
@@ -9,7 +9,7 @@ import { CELL, TOKEN_R, DOOR_BUTTON_R } from './canvas/constants.ts';
 import { ContextMenuItem } from './components/ContextMenuItem/ContextMenuItem.tsx';
 import { bfsReachable } from './canvas/geometry.ts';
 import { inArea, resolveAoeOrigin, nearestRingCell } from './canvas/aoe.ts';
-import { attackBonusFor, hitChancePercent } from './canvas/combatMath.ts';
+import { hitChancePercent } from './canvas/combatMath.ts';
 import { useVision } from './canvas/useVision.ts';
 import { useCombatEffects } from './canvas/useCombatEffects.ts';
 import { useVfx } from './canvas/vfx/useVfx.ts';
@@ -128,6 +128,28 @@ export default function Canvas({ player, characterId, character, connected, show
   const [aoeTick, setAoeTick] = useState(0);
   // Hit-chance readout while hovering an enemy token during single-target attack targeting
   const [hoverHitChance, setHoverHitChance] = useState<{ percent: number; cover?: CoverDegree; x: number; y: number } | null>(null);
+  // The server's odds for the hovered enemy (combat:attack:preview), asked once per enemy entered; hoverAt is where the readout sits.
+  const previewRef = useRef<AttackPreview | null>(null);
+  const previewAskedRef = useRef<string | null>(null);
+  const hoverAtRef = useRef<{ targetId: string; x: number; y: number } | null>(null);
+  const chanceAt = (p: AttackPreview, x: number, y: number) =>
+    ({ percent: p.cover === 'total' ? 0 : hitChancePercent(p.bonus, p.ac, p.mode), ...(p.cover !== 'none' ? { cover: p.cover } : {}), x, y });
+  const clearHitChance = () => {
+    previewAskedRef.current = null;
+    hoverAtRef.current = null;
+    if (hoverHitChance) setHoverHitChance(null);
+  };
+  useEffect(() => on('vtt:combat:preview:result', ({ preview }) => {
+    previewRef.current = preview;
+    const at = hoverAtRef.current;
+    if (preview && at?.targetId === preview.targetId) setHoverHitChance(chanceAt(preview, at.x, at.y));
+  }), []);
+  /** A part menu row's hit chance, once the hovered enemy's preview is in. */
+  const partChance = (enemyId: string, name: string) => {
+    const p = previewRef.current;
+    const ac = p?.targetId !== enemyId ? undefined : name === 'body' ? p.ac : Object.entries(p.parts).find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1];
+    return p && ac !== undefined ? ` ${p.cover === 'total' ? 0 : hitChancePercent(p.bonus, ac, p.mode)}%` : '';
+  };
   // Discrete multi-target casts (Magic Missile's darts, Bless/Aid's "up to three creatures") —
   // accumulates one id per click until spellTargetCount's max is reached, then fires.
   const multiTargetsRef = useRef<string[]>([]);
@@ -768,7 +790,7 @@ export default function Canvas({ player, characterId, character, connected, show
         aoeMouseRef.current = { gx: mx / mmCellSz, gy: my / mmCellSz };
         setAoeTick(t => t + 1);
         e.currentTarget.style.cursor = 'crosshair';
-        if (hoverHitChance) setHoverHitChance(null);
+        clearHitChance();
         return;
       }
 
@@ -806,32 +828,31 @@ export default function Canvas({ player, characterId, character, connected, show
           const { x: ex, y: ey } = tokenCentre(epos, enemy.size, mmCellSz);
           if (Math.hypot(mx - ex, my - ey) <= TOKEN_R * sizeCells(enemy.size)) {
             e.currentTarget.style.cursor = 'crosshair';
-            if (character) {
-              const attackBonus = attackBonusFor(character, targetingNow);
-              if (attackBonus != null) {
-                const withDisadvantage = !!extendedRange &&
-                  Math.max(Math.abs(epos.gx - playerPos.gx), Math.abs(epos.gy - playerPos.gy)) > Math.floor(range / 5);
-                // Cover from here to there (2024 PHB) — the same map read the server's roll uses, so the preview matches.
-                const others = [
-                  ...(encounter ?? []).filter(o => o.id !== enemy.id && !deadCreatureIds?.has(o.id)).map(o => tokenPositions[o.id]),
-                  ...connected.filter(n => n !== player).map(n => tokenPositions[n]),
-                ].filter((p): p is { gx: number; gy: number } => !!p);
-                const cover = dungeon?.cells ? coverOnMap(dungeon, playerPos, epos, others) : 'none';
-                const percent = cover === 'total' ? 0 : hitChancePercent(attackBonus, enemy.ac + COVER_BONUS[cover], withDisadvantage);
-                setHoverHitChance({ percent, ...(cover !== 'none' ? { cover } : {}), x: e.clientX, y: e.clientY });
-              } else if (hoverHitChance) setHoverHitChance(null);
-            }
+            // The odds come from the server, worked out the way the real roll is (previewPlayerAttack): asked once on entering the token.
+            const t = targetingNow;
+            const rolls = t.kind === 'weapon' ? !t.viaFamiliar && (!t.unarmedMode || t.unarmedMode === 'damage') : t.spell.combat?.resolution === 'attack';
+            if (rolls) {
+              const key = `${enemy.id}|${t.kind === 'weapon' ? t.weapon.id : t.spell.name}`;
+              hoverAtRef.current = { targetId: enemy.id, x: e.clientX, y: e.clientY };
+              if (previewAskedRef.current !== key) {
+                previewAskedRef.current = key;
+                previewRef.current = null;
+                dispatch('vtt:combat:preview', t.kind === 'weapon'
+                  ? { kind: 'weapon', targetId: enemy.id, weapon: t.weapon, ...(t.bonusSpell ? { bonusSpell: t.bonusSpell } : {}), ...(t.useInspiration ? { useInspiration: true } : {}) }
+                  : { kind: 'spell', targetId: enemy.id, spell: t.spell });
+              } else if (previewRef.current?.targetId === enemy.id) setHoverHitChance(chanceAt(previewRef.current, e.clientX, e.clientY));
+            } else clearHitChance();
             return;
           }
         }
       }
       e.currentTarget.style.cursor = 'default';
-      if (hoverHitChance) setHoverHitChance(null);
+      clearHitChance();
       return;
     }
 
     // Normal: nameplate hover + grab cursor over own token
-    if (hoverHitChance) setHoverHitChance(null);
+    clearHitChance();
     if (!showBattleMap || !tokenPositions) {
       if (hoveredTokenKey) setHoveredTokenKey(null);
       return;
@@ -930,7 +951,7 @@ export default function Canvas({ player, characterId, character, connected, show
         ref={el => el?.style.setProperty('translate', `${partMenu.x}px ${partMenu.y}px`)}>
         <div className="part-menu-title">{partMenu.enemy.name}</div>
         {partMenu.parts.map(name => (
-          <ContextMenuItem key={name} label={name} active={partHover === name} onHover={() => setPartHover(name)}
+          <ContextMenuItem key={name} label={`${name}${partChance(partMenu.enemy.id, name)}`} active={partHover === name} onHover={() => setPartHover(name)}
             onSelect={() => { const t = targetingRef.current; setPartMenu(null); if (aimsAtParts(t)) attackEnemy(t, partMenu.enemy, name === 'body' ? undefined : name); }} />
         ))}
       </div>

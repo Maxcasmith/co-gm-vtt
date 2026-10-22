@@ -170,5 +170,6 @@
     "kind": "vulnerability",
     "damageType": "Radiant",
     "lore": "The golem weakens when exposed to bright, holy light."
-  }
+  },
+  "shortName": "the Golem"
 }

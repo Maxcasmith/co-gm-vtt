@@ -68,6 +68,16 @@ describe('Setbacks', () => {
     f.teardown();
   });
 
+  check('the fight turning breaks its focus: a readied battlefield action is stopped', async () => {
+    const piece = { name: 'Quake', telegraph: 'It lifts a foot high.', shape: 'emanation' as const, sizeFt: 10, damage: '2d6', damageType: 'Bludgeoning', save: 'str' as const, dc: 12, halfOnSave: true };
+    const f = bossFight({ cr: 3, setbacks: [rage], battlefieldActions: [piece] });
+    f.boss.battlefield.pending = { name: 'Quake', cells: [], aim: { originGx: 3, originGy: 5, aimGx: 3, aimGy: 5 } };
+    await applyDamageToCreature(SLUG, 'z1', 50);
+    assert.strictEqual(f.boss.setbacksFired, 1);
+    assert.strictEqual(f.boss.battlefield.pending, undefined, 'its readied Quake is lost to the turn');
+    f.teardown();
+  });
+
   check('no setbacks, nothing happens; a dead boss never turns', async () => {
     const plain = bossFight({ cr: 3 });
     await applyDamageToCreature(SLUG, 'z1', 60);

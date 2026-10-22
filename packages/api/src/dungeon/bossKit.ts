@@ -33,14 +33,16 @@ const clampFt = (ft: unknown, lo: number, hi: number) => Math.max(lo, Math.min(h
 /** One battlefield action as the engine can run it, or undefined if anything it needs is missing. */
 export function battlefieldAction(raw: unknown): BattlefieldAction | undefined {
   const a = raw as Partial<Record<keyof BattlefieldAction, unknown>> | null;
-  const name = text(a?.name), telegraph = text(a?.telegraph);
+  // Its tellings: a list (the first is the telegraph), or the one telegraph a model wrote.
+  const tellings = (Array.isArray(a?.telegraphs) ? a.telegraphs : []).flatMap(t => text(t) ?? []);
+  const name = text(a?.name), telegraph = text(a?.telegraph) ?? tellings[0];
   const shape = BF_SHAPES.find(s => s === a?.shape);
   const save = ability(a?.save);
   const damage = dice(a?.damage);
   if (!a || !name || !telegraph || !shape || !save || !DICE.test(damage)) return undefined;
   const condition = BF_CONDITIONS.find(c => c === a.condition);
   return {
-    name, telegraph, shape, sizeFt: clampFt(a.sizeFt, 10, 60), damage, damageType: text(a.damageType) ?? 'Force',
+    name, telegraph, ...(tellings.filter(t => t !== telegraph).length ? { telegraphs: tellings.filter(t => t !== telegraph).slice(0, 4) } : {}), shape, sizeFt: clampFt(a.sizeFt, 10, 60), damage, damageType: text(a.damageType) ?? 'Force',
     save, dc: Math.max(10, Math.min(22, Math.round(typeof a.dc === 'number' ? a.dc : 13))), halfOnSave: a.halfOnSave !== false,
     ...(condition ? { condition } : {}),
     ...(typeof a.moveFt === 'number' && a.moveFt > 0 ? { moveFt: clampFt(a.moveFt, 5, 60) } : {}),
@@ -231,6 +233,14 @@ const abilityList = (boss: EnemyStatBlock) => [...boss.attacks.map(a => `${a.nam
 /** What a size means on the table — so lore and looks fit the space it really takes on the map. */
 const sizeLine = (size: string | undefined) => `It is ${size ?? 'Medium'} (Tiny: cat-sized; Small: child-sized; Medium: human-sized; Large: a horse or ogre, filling a 10-ft square; Huge: a giant or elephant, 15 ft; Gargantuan: 20 ft or more) — everything about it fits that size.`;
 
+/** "Hydra" back for a boss with no name of its own reads "you slash Hydra's neck": a short name its own prose writes in
+ * lower case ("the hydra's heads") is a plain noun, and gets its "the". A given name never shows up lower case. */
+export function theIfNoun(short: string, prose: string): string {
+  if (/^the\s/i.test(short)) return short;
+  const last = short.split(/\s+/).at(-1)!;
+  return new RegExp(`\\b${last.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`).test(prose) ? `the ${short}` : short;
+}
+
 const lorePrompt = (boss: EnemyStatBlock, story: string) => `You are writing the lore of the climactic boss of a D&D 2024 (5.5e) dungeon, for the designers who will build its fight.
 
 Boss: ${boss.name} — ${boss.creatureType}, ${boss.size}, CR ${boss.cr}. ${sizeLine(boss.size)}
@@ -240,7 +250,8 @@ In 120-200 words of plain prose: who it is, what it wants, what it has done, how
 
 const appearancePrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}
 Your job: what it looks like, for its portrait and for the DM describing it — 2-3 sentences of the physical only: its build and size, its colouring and skin, what it wears and carries, how it holds itself, and one telling detail drawn from who it is above. Keep it non-graphic: no blood, gore, open wounds or exposed bone or organs — show menace through build, posture, colour and dress.
-Return ONLY JSON: {"appearance": "..."}`;
+Also its "shortName": what the DM calls it mid-fight, line after line, in 1-3 words — its own given name alone if it has one (no title or epithet), else "the" and the plain word for what it is, taken from its name.
+Return ONLY JSON: {"appearance": "...", "shortName": "..."}`;
 
 const statsPrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}
 Your job: its numbers and its OWN signature attacks and actions — made from who it is above, never generic ("Slam", "Strike", "Claw" alone) and never borrowed from another creature.
@@ -256,7 +267,7 @@ Return ONLY JSON: {"bodyPlan": "...", "extraParts": [...]}`;
 const battlefieldPrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}Its own attacks and actions: ${abilityList(boss)}.
 
 Your job: 2-3 telegraphed set pieces, its most dangerous moves — new ones, never its attacks or actions above again — each a different shape. It readies one at the end of its turn — the party sees it coming and the area is marked on the map — and it lands at the start of its next turn on whoever is still in it, unless they stop it. Grow them from who it is above.
-Each {"name", "telegraph": one or two vivid present-tense sentences of what the party sees it begin ("The dragon rears up thirty feet, the cracks in its throat scales glowing like a forge") — never mechanics, "shape": cone|line|sphere|emanation (cone or line from it, a sphere centred anywhere within 90 ft, an emanation around it), "sizeFt": 10-60, "damage": dice — a set piece is its big move and can be dodged, so it hits as hard as its whole round or harder: about ${crSpace(boss.cr).dpr}-${Math.round(crSpace(boss.cr).dpr * 1.5)} on average at CR ${boss.cr}, "damageType", "save": ${ABILITIES.join('|')}, "dc", "halfOnSave": true unless the save avoids it entirely, "condition": ${BF_CONDITIONS.join('|')} on a failed save — give at least one set piece a condition, "moveFt": feet it moves into position first, when it fits (it takes to the air, it vaults to higher ground)}.
+Each {"name", "telegraphs": 4 different tellings of what the party sees it begin — the same tell (the same thing coming, aimed the same way), each in its own words and images, one or two vivid present-tense sentences, never mechanics ("The dragon rears up thirty feet, the cracks in its throat scales glowing like a forge"), "shape": cone|line|sphere|emanation (cone or line from it, a sphere centred anywhere within 90 ft, an emanation around it), "sizeFt": 10-60, "damage": dice — a set piece is its big move and can be dodged, so it hits as hard as its whole round or harder: about ${crSpace(boss.cr).dpr}-${Math.round(crSpace(boss.cr).dpr * 1.5)} on average at CR ${boss.cr}, "damageType", "save": ${ABILITIES.join('|')}, "dc", "halfOnSave": true unless the save avoids it entirely, "condition": ${BF_CONDITIONS.join('|')} on a failed save — give at least one set piece a condition, "moveFt": feet it moves into position first, when it fits (it takes to the air, it vaults to higher ground)}.
 Return ONLY JSON: {"battlefieldActions": [...]}`;
 
 const setbacksPrompt = (boss: EnemyStatBlock, lore: string, count: number) => `${about(boss, lore)}Its own attacks and actions: ${abilityList(boss)}.
@@ -308,7 +319,10 @@ export async function writeBossKit(boss: EnemyStatBlock, story: string, adapter:
     // Wrapped: a bare string back from a check reads as what was wrong with the answer.
     const look = await focused('appearance', adapter, onToken, appearancePrompt(boss, lore), raw => {
       const appearance = text((raw as { appearance?: unknown })?.appearance);
-      return appearance ? { appearance } : 'it needs "appearance": 2-3 sentences.';
+      // Optional: no short name, or one as long as the name, and combat lines use the full name as before.
+      const short = text((raw as { shortName?: unknown })?.shortName)?.replace(/[."]+$/, '');
+      const shortName = short && short.split(/\s+/).length <= 3 && short.toLowerCase() !== boss.name.toLowerCase() ? theIfNoun(short, `${appearance} ${lore}`) : undefined;
+      return appearance ? { appearance, ...(shortName ? { shortName } : {}) } : 'it needs "appearance": 2-3 sentences.';
     });
     if (look) await keep('appearance.json', look);
     const seen: EnemyStatBlock = { ...boss, ...(look ?? {}) };
@@ -330,6 +344,10 @@ export async function writeBossKit(boss: EnemyStatBlock, story: string, adapter:
         if (attacks.length < 2) return 'it needs 2-3 attacks, each with a name, a numeric "bonus" and "damage" dice.';
         if (!actions.length) return 'it needs 1-2 actions of kind aoe, debuff or buff with what each kind needs.';
         const multiattack = typeof r.multiattack === 'number' && r.multiattack >= 2 ? Math.min(4, Math.floor(r.multiattack)) : 2;
+        // Its round, checked against its CR's: a CR 3 swinging 5d8+4 twice hits like a CR 7.
+        const round = Math.max(...attacks.map(a => avgDice(a.damage))) * multiattack;
+        const cap = Math.round(space.dpr * 1.25);
+        if (round > cap) return `its attacks are too strong: its best attack ${multiattack} times a round averages ${Math.round(round)} damage, and a CR ${boss.cr} deals about ${space.dpr} (at most ${cap}). Use smaller dice or fewer swings.`;
         return { hp, ac, speed: num(r.speed, 20, 60) ?? 30, stats: scores as unknown as EnemyStatBlock['stats'], damageResistances: types(r.damageResistances), damageImmunities: types(r.damageImmunities), damageVulnerabilities: types(r.damageVulnerabilities), attacks, multiattack, actions: actions.map(a => (a.kind === 'aoe' || a.kind === 'debuff') && !a.recharge ? { ...a, recharge: 5 } : a) };
       }),
       focused('parts', adapter, onToken, partsPrompt(seen, lore), raw => {
@@ -356,6 +374,10 @@ export async function writeBossKit(boss: EnemyStatBlock, story: string, adapter:
         const r = raw as { setbacks?: unknown; movesets?: unknown };
         const s = (Array.isArray(r?.setbacks) ? r.setbacks : []).map(setback).filter((x): x is Setback => !!x).slice(0, setbacks);
         const m = (Array.isArray(r?.movesets) ? r.movesets : []).map((x, i) => moveset(x, i + 1)).filter((x): x is Moveset => !!x).slice(0, s.length);
+        // A phase adds NEW tricks: one that is an attack or action it already had adds nothing.
+        const own = new Set([...armed.attacks, ...(armed.actions ?? [])].map(a => a.name.toLowerCase()));
+        const repeats = m.flatMap(x => x.actions).filter(a => own.has(a.name.toLowerCase())).map(a => a.name);
+        if (repeats.length) return `each moveset's actions must be NEW moves it gains, never ones it already has: ${repeats.join(', ')}.`;
         if (s.length === setbacks && m.length === setbacks) return { setbacks: s, movesets: m };
         return `it needs exactly ${setbacks} setbacks (each a "line" and an "effect" of a listed kind; a hazard needs "damage" dice like 2d4) and ${setbacks} movesets (each "roles" from the list and its actions); ${s.length} setbacks and ${m.length} movesets were usable.`;
       }),
@@ -369,7 +391,7 @@ export async function writeBossKit(boss: EnemyStatBlock, story: string, adapter:
         if (!['slashing', 'piercing', 'bludgeoning'].includes(String(given.damageType ?? '').toLowerCase())) missing.push('"damageType" slashing, piercing or bludgeoning');
         if (!l?.extras.length) missing.push('1-2 "extras"');
         return `the loot is missing: ${missing.join(', ')}. Return the whole loot again with every field.`;
-      }),
+      }, 3), // its killer's reward: worth a third try rather than none
     ]);
     await Promise.all([pieces && keep('battlefield_actions.json', pieces), turns && keep('setbacks.json', turns), loot && keep('loot.json', loot)]);
 

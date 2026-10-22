@@ -680,6 +680,12 @@ export async function resolveSpellCast(cid: string, playerName: string, spellNam
   const chars = await listCharacters(cid);
   const char = findCharByName(chars, playerName);
   if (!char) { console.warn(`[spell_cast] no character named "${playerName}"`); return { ok: false }; }
+  if ((char.currentHp ?? 1) <= 0) {
+    const reason = `${char.name} is unconscious.`;
+    const sid = playerSocketIds.get(char.id);
+    if (sid) io.to(sid).emit('chat:message', { text: reason, senderName: 'System', timestamp: Date.now() });
+    return { ok: false, charId: char.id, reason };
+  }
   const spell = findSpell(spellName);
   // Unknown spell name — treat as free rather than blocking a real cast over a lookup miss. A
   // leveled spell goes in the lowest free slot that fits (no upcast picker out of combat); with

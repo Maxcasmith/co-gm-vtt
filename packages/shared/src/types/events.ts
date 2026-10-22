@@ -7,6 +7,7 @@ import type { TownState } from "../townMap.ts";
 import type { Weapon, Item } from "./items.ts";
 import type { Spell, VfxElement, VfxShape } from "./spells.ts";
 import type { Condition, ActiveCondition } from "./conditions.ts";
+import type { CoverDegree } from "./cover.ts";
 import type { UnarmedMode } from "./grapple.ts";
 import type { Manoeuvre } from "./tactics.ts";
 import type { StoryboardQueuePayload } from "./storyboard.ts";
@@ -34,6 +35,9 @@ export interface ChatPayload {
   /** Posted when an item or coin actually landed on a sheet — the player's confirmation, and the DM's
    * next prompt reads it as an [Inventory] system line, so it knows not to grant it again. */
   inventoryNote?: true;
+  /** The engine stating what a moment does in the rules ("its speed is halved") beside the story's telling of it —
+   * shown dimmed, like a System line, so it reads apart from the narration. */
+  rulesNote?: true;
   /** The audio feature that reads this line aloud. Unset on a DM line means dmNarration; unset elsewhere, silent. */
   voiceAs?: AudioFeature;
 }
@@ -462,6 +466,8 @@ export interface ClientToServerEvents {
   "combat:pact:bond": (payload: { characterId: string; weaponId?: string; itemId?: string; damageType?: string }) => void;
   /** Pact of the Chain: the Warlock forgoes their attack so their familiar attacks `targetId` with its Reaction (EnemyStatBlock.reactionAttack). */
   "combat:familiar:attack": (payload: { attackerId: string; targetId: string }) => void;
+  /** The hover's hit chance on a creature for the attack being aimed (api previewPlayerAttack); null when it isn't an attack roll. */
+  "combat:attack:preview": (payload: AttackPreviewRequest, ack: (preview: AttackPreview | null) => void) => void;
   "combat:attack": (payload: {
     attackerId: string;
     attackerName: string;
@@ -619,4 +625,21 @@ export interface SpellVfxPayload {
   fromSelf: boolean;
   /** The area's size in feet (cone/line length, sphere radius, emanation reach) — absent for a single-target spell. */
   areaFt?: number | undefined;
+}
+
+/** The attack being aimed at `targetId`, for its hit chance — the weapon or spell as combat:attack / combat:spell:attack would send it. */
+export type AttackPreviewRequest = { targetId: string } & (
+  | { kind: "weapon"; weapon: Weapon; bonusSpell?: Spell | undefined; useInspiration?: boolean | undefined }
+  | { kind: "spell"; spell: Spell }
+);
+
+/** What the real roll would face right now: the to-hit bonus (dice at their average), the AC with every modifier and cover, per part too, and the d20 mode. */
+export interface AttackPreview {
+  targetId: string;
+  bonus: number;
+  ac: number;
+  /** AC when aiming at each body part, by name. */
+  parts: Record<string, number>;
+  mode: RollBreakdown["mode"];
+  cover: CoverDegree;
 }

@@ -81,3 +81,9 @@ export function attackRollMods(engine: StateEngine, ownerId: string): RollModifi
 export function initiativeRollMods(engine: StateEngine, ownerId: string): RollModifier[] {
   return rollAndConsumeRollMods(engine, engine.getHooksOwnedBy(ownerId, 'rollModifierInitiative') as RollModifierHook[]);
 }
+
+/** The hit-chance hover's stand-in for attackRollMods + bladeWardPenalty: every die at its average, nothing rolled or used up. */
+export function averageAttackDice(engine: StateEngine, attackerId: string, targetId: string): RollModifier[] {
+  const hooks = [...engine.getHooksOwnedBy(attackerId, 'rollModifier'), ...engine.getHooksOwnedBy(targetId, 'rollModifierVsAttacker')] as RollModifierHook[];
+  return hooks.map(h => ({ label: h.source, value: h.sign * (h.dieSize + 1) / 2 }));
+}

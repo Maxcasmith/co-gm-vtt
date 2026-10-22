@@ -1,0 +1,57 @@
+{
+  "hp": 135,
+  "ac": 17,
+  "speed": 30,
+  "stats": {
+    "str": 20,
+    "dex": 12,
+    "con": 18,
+    "int": 2,
+    "wis": 10,
+    "cha": 6
+  },
+  "damageResistances": [],
+  "damageImmunities": [],
+  "damageVulnerabilities": [],
+  "attacks": [
+    {
+      "name": "Sap‑Laced Bite",
+      "bonus": 7,
+      "damage": "2d8+5"
+    },
+    {
+      "name": "Vine Lash",
+      "bonus": 7,
+      "damage": "2d6+5",
+      "range": 15
+    },
+    {
+      "name": "Toxic Sap Spray",
+      "bonus": 7,
+      "damage": "3d6",
+      "range": 60
+    }
+  ],
+  "multiattack": 2,
+  "actions": [
+    {
+      "id": "phase0-0",
+      "kind": "aoe",
+      "name": "Swamp Miasma",
+      "range": 120,
+      "radius": 20,
+      "damage": "8d6",
+      "saveAbility": "con",
+      "saveDC": 15,
+      "recharge": 5
+    },
+    {
+      "id": "phase0-1",
+      "kind": "buff",
+      "name": "Vine Shield",
+      "range": 5,
+      "durationRounds": 1,
+      "acBonus": 2
+    }
+  ]
+}

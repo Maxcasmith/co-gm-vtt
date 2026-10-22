@@ -12,6 +12,7 @@ import { postChat } from '../partyGroups.ts';
 import { rollDice } from './dice.ts';
 import { bestAreaPlacement } from './tactics/areaCast.ts';
 import { posOf, sizeOf, tokenKey } from './ai/planEvaluator.ts';
+import { delay } from './runtime/shared.ts';
 import { dealDamage } from './ai/executor.ts';
 import { clearHazardsOf } from './runtime/hazards.ts';
 import { rollSavingThrow, emitCombatRoll } from './runtime/rolls.ts';
@@ -20,6 +21,9 @@ import { walkParticipant } from './runtime/movement.ts';
 import { restrictionsOf } from './conditions/restrictions.ts';
 import { RoundExpiryHook } from './stateEngine/hooks/ExpiryHook.ts';
 import { RecurringDamageHook } from './stateEngine/hooks/RecurringDamageHook.ts';
+
+/** How long the landing plays (its VFX) before the boss's turn goes on. */
+const LANDING_PAUSE_MS = 1600;
 
 /**
  * Battlefield actions — a boss's telegraphed set pieces. At the end of its turn, with nothing pending and its cooldown
@@ -41,6 +45,8 @@ export interface BattlefieldState {
   cooldown: number;
   /** Used since the cycle last restarted — every action goes once before any repeats. */
   cycled: Set<string>;
+  /** How many times each action has been told this fight — which of its tellings comes next. */
+  told?: Map<string, number>;
 }
 
 /**
@@ -151,6 +157,19 @@ function nextAction(creature: Creature): BattlefieldAction | undefined {
   return fresh[Math.floor(Math.random() * fresh.length)];
 }
 
+/**
+ * What the party is told as it's readied: its next prewritten telling, in turn — the same tell, never the same words
+ * twice running, and no model call mid-fight. A boss written before it had tellings gets the stored one reworded.
+ */
+async function tellingOf(creature: Creature, a: BattlefieldAction): Promise<string> {
+  const tellings = [a.telegraph, ...(a.telegraphs ?? [])].filter((t, i, all) => all.indexOf(t) === i);
+  if (tellings.length < 2) return reword(creature.name, a);
+  const told = creature.battlefield.told ??= new Map();
+  const n = told.get(a.name) ?? 0;
+  told.set(a.name, n + 1);
+  return tellings[n % tellings.length]!;
+}
+
 /** The telegraph in fresh words each time it's readied — the same tell, never the same sentence twice. Falls back to the stored one. */
 async function reword(boss: string, a: BattlefieldAction): Promise<string> {
   try {
@@ -177,7 +196,7 @@ export async function endBossTurn(cid: string, actor: Participant, creature: Cre
   state.pending = { name: action.name, cells: aimed.cells, aim: aimed.aim };
   paint(cid, creature, aimed.cells);
   console.log(`[battlefield] ${creature.name} readies ${action.name} over ${aimed.cells.length} cells`);
-  await postChat(cid, { text: await reword(creature.name, action), senderName: 'Virtual DM', timestamp: Date.now() }, [actor.id]);
+  await postChat(cid, { text: await tellingOf(creature, action), senderName: 'Virtual DM', timestamp: Date.now() }, [actor.id]);
 }
 
 function settle(cid: string, creature: Creature, action: BattlefieldAction | undefined): void {
@@ -195,7 +214,7 @@ export async function cancelBattlefieldAction(cid: string, creature: Creature, w
   if (!pending) return false;
   settle(cid, creature, creature.battlefieldActions.find(a => a.name === pending.name));
   console.log(`[battlefield] ${creature.name}'s ${pending.name} is stopped: ${why}`);
-  await postChat(cid, { text: `${creature.name}'s ${pending.name} is stopped — ${why}.`, senderName: 'Combat', timestamp: Date.now() }, [creature.id]);
+  await postChat(cid, { text: `${creature.name}'s ${pending.name} is stopped — ${why}.`, senderName: 'Combat', timestamp: Date.now(), rulesNote: true }, [creature.id]);
   return true;
 }
 
@@ -241,4 +260,6 @@ export async function startBossTurn(cid: string, actor: Participant, creature: C
       }
     }
   }
+  // Let it land before the turn goes on: its attacks straight after read as the set piece hitting someone who got out.
+  await delay(LANDING_PAUSE_MS);
 }

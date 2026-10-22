@@ -16,6 +16,7 @@ import { leaveFight } from './parley.ts';
 import { clearBattlefield } from './battlefield.ts';
 import { nearbyObjects, roomAt } from '../dungeon/index.ts';
 import { applyEffects } from '../effects.ts';
+import { ALL_SPELLS } from '@/routes/spells.ts';
 
 /**
  * Finish Him — a boss at 0 HP doesn't just drop. The fight freezes into its finale state (the combat HUD gives way to the
@@ -65,6 +66,8 @@ export interface Cinematic {
   lastHitterId: string;
   /** Where it's fought: the floor and the props around the boss — all the scene a beat may use (sceneOf). */
   scene: string;
+  /** What it fights with — its attacks, actions and set pieces, less any a broken part took — the dangers a beat draws from. */
+  moves?: string[];
   /** What has been said so far, for the next beat's prompt. */
   history: string[];
   /** The dangers the boss has put the heroes in, as the model named them — the last is the one the next beat carries on. */
@@ -138,6 +141,8 @@ export interface FinaleJudgement {
   /** Each category: how many of its ten checklist questions the judge answered yes (FINALE_CHECKLIST). */
   playsAlong: number;
   facesDanger: number;
+  /** facesDanger's first question — does the hero act at all? A no is a miss whatever the rest scored. */
+  acts: boolean;
   grounded: number;
   addsToStory: number;
   /** Drama, sacrifice, spectacle, a line as the blow lands — what a finale is for. */
@@ -159,6 +164,27 @@ export function overreaches(said: string): boolean {
   return KILL_WORDS.test(said);
 }
 
+export type ReplyKind = 'question' | 'move' | 'nothing';
+
+/**
+ * The first pass: is the reply a question about the moment (what they see, what is happening, who holds what), a move,
+ * or nothing — not acting on the danger at all? One word back, so it's cheap; a reply that ends on a question mark is a
+ * question whatever the call says. "Nothing" is a miss: the judge alone answered "does the hero act?" yes on a non-move
+ * a third of the time, and its no is only one question of fifty. Unreadable or failed is a move — the judge decides.
+ */
+export async function readReply(provider: { complete(p: string): Promise<string> }, said: string, moment: string): Promise<ReplyKind> {
+  if (asks(said)) return 'question';
+  try {
+    const reply = (await provider.complete(`In the finale of a D&D boss fight, the DM described this moment: "${moment}"
+The player replied: "${said}"
+Is the reply a QUESTION — asking what they see, what is happening or what something means, wanting the scene explained — a MOVE — attacking, defending, escaping, a spell, a trick, saying something in character, trying anything at all against the boss or the danger — or NOTHING — not acting on the danger at all: waiting, freezing, giving up, or busy with something unrelated to the fight? Answer with one word: question, move or nothing.`)).toLowerCase();
+    const said1 = (['question', 'move', 'nothing'] as const).filter(k => new RegExp(`\\b${k}\\b`).test(reply));
+    return said1.length === 1 ? said1[0]! : 'move';
+  } catch {
+    return 'move';
+  }
+}
+
 /** A reply that ends on a question is asking, not acting — whatever the judge made of it. */
 export function asks(said: string): boolean {
   return /\?["”']?\s*$/.test(said.trim());
@@ -169,7 +195,7 @@ export type Tier = 'strong' | 'weak' | 'miss';
 /** A judged reply's tier: strong and weak climb the meter (weak at a cost), a miss falls — as does a kill too soon or a
  * move made with something they don't have. */
 export function tierFor(j: FinaleJudgement): Tier {
-  if (j.overreach || j.missing.length || j.facesDanger < ACTS) return 'miss';
+  if (j.overreach || j.missing.length || !j.acts || j.facesDanger < ACTS) return 'miss';
   const avg = (j.playsAlong + j.facesDanger + j.grounded + j.addsToStory + j.style) / 5;
   return avg >= STRONG ? 'strong' : avg >= WEAK ? 'weak' : 'miss';
 }
@@ -249,6 +275,12 @@ export function yeses(answers: unknown): number {
   return list?.length ? Math.round(list.slice(0, 10).filter(Boolean).length * 10 / Math.min(10, list.length)) : 5;
 }
 
+/** The first answer in a category — a boolean list or a "ynn…" string; unreadable is the benefit of the doubt. */
+export function firstYes(answers: unknown): boolean {
+  const first = typeof answers === 'string' ? answers.replace(/[^yn]/gi, '')[0] : Array.isArray(answers) ? answers[0] : undefined;
+  return first === undefined || first === true || first === 'yes' || /^y$/i.test(String(first));
+}
+
 /** What the hero can do, for the judge's "grounded": their spells, what they carry and hold. */
 export interface HeroKit { name: string; spells: string[]; gear: string[] }
 
@@ -297,7 +329,9 @@ export function whatsMissing(uses: Used[], hero: HeroKit, earlier: string[]): st
   const armed = kept.some(g => WEAPON.test(g.toLowerCase()));
   // "green flame blade" is Green-Flame Blade: hyphens and case don't matter.
   const flat = (s: string) => s.toLowerCase().replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
-  const knows = (thing: string) => hero.spells.some(s => { const a = flat(s), b = flat(thing); return b.includes(a) || a.includes(b.replace(/\s*(cantrip|spell)$/, '')); });
+  // Whole words: knowing Light is not knowing Lightning Bolt.
+  const within = (part: string, whole: string) => !!part && new RegExp(`\\b${escape(part)}\\b`).test(whole);
+  const knows = (thing: string) => hero.spells.some(s => { const a = flat(s), b = flat(thing); return within(a, b) || within(b.replace(/\s*(cantrip|spell)$/, ''), a); });
   return uses.filter(u => {
     if (u.kind === 'body' || u.kind === 'scene') return false;
     if (u.kind === 'creature') return true;
@@ -309,6 +343,30 @@ export function whatsMissing(uses: Used[], hero: HeroKit, earlier: string[]): st
     // Named like their gear but lost (a thrown shield) is missing — never rescued by a spell of the same name.
     return matches(w, allWords) || !knows(u.thing);
   }).map(u => u.thing);
+}
+
+const CAST = 'cast|casts|casting|invokes?|invoking|channels?|channelling|channeling|conjures?|conjuring|unleash(?:es)?|unleashing';
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[-\s]+/g, '[-\\s]+');
+// Longest first, so "Ray of Frost" isn't read as some shorter name inside it.
+const SPELL_NAMES = ALL_SPELLS.map(sp => sp.name).sort((a, b) => b.length - a.length);
+const CAST_SPELL = new RegExp(`\\b(?:${CAST})\\s+(?:\\w+\\s+){0,2}?(${SPELL_NAMES.map(escape).join('|')})\\b`, 'gi');
+
+/**
+ * Spells the reply casts by name, read off the text itself: the judge sometimes left a spell out of `uses`, so the engine
+ * never checked it ("I cast Fireball" passed for a hero who doesn't know it). Only after a casting verb — "I jump on his
+ * back" or "my magic weapon" never read as the spells Jump or Magic Weapon.
+ */
+export function spellsCast(said: string): string[] {
+  return [...said.matchAll(CAST_SPELL)].map(m => SPELL_NAMES.find(n => n.toLowerCase().replace(/-/g, ' ') === m[1]!.toLowerCase().replace(/[-\s]+/g, ' ')) ?? m[1]!);
+}
+
+const MY_WEAPON = new RegExp(`\\bmy\\s+(?:[\\w-]+\\s+){0,2}?${WEAPON.source}`, 'gi');
+/**
+ * Weapons the reply calls its own ("I pull out my crossbow"), read off the text: the judge sometimes left one out of
+ * `uses`. Only "my …" — grabbing the boss's sword or a spear off the wall is the scene's, not theirs.
+ */
+export function weaponsOwned(said: string): string[] {
+  return [...said.matchAll(MY_WEAPON)].map(m => m[1]!.toLowerCase());
 }
 
 /** What the judge is asked: the moment, the reply, the hero's spells and gear, and the party's earlier replies. */
@@ -330,7 +388,8 @@ uses: every spell, item and creature the reply calls on, each with its kind — 
 Return ONLY JSON — each category a string of ten letters, y or n, one per question in order: {"question": false, "uses": [{"thing": "shield", "kind": "item"}], ${CATEGORIES.map(k => `"${k}": "yynnyyynny"`).join(', ')}, "reason": "two or three sentences of honest critique: what is weak or generic, and what would have scored higher"}`;
 }
 
-/** Scores a reply as story. A failed call counts as playing along — the finale never stalls on the judge. */
+/** Scores a reply as story. A failed call counts as playing along — the finale never stalls on the judge — but the
+ * engine's own checks still stand: a spell cast by name that the hero doesn't know is a miss either way. */
 export async function judgeReply(provider: { complete(p: string): Promise<string> }, c: Cinematic, hero: HeroKit, said: string, moment: string, earlier: string[] = []): Promise<FinaleJudgement> {
   const prompt = judgePrompt(c, hero, said, moment, earlier);
   try {
@@ -344,16 +403,20 @@ export async function judgeReply(provider: { complete(p: string): Promise<string
     const KINDS = ['spell', 'item', 'creature', 'body', 'scene'];
     const uses = (Array.isArray(raw.uses) ? raw.uses : []).flatMap((u: Partial<Used> | null) =>
       u && typeof u.thing === 'string' && u.thing.trim() && KINDS.includes(u.kind as string) ? [{ thing: u.thing.trim(), kind: u.kind! }] : []);
+    const flat = (t: string) => t.toLowerCase().replace(/[-\s]+/g, ' ');
+    for (const spell of spellsCast(said)) if (!uses.some(u => flat(u.thing).includes(flat(spell)))) uses.push({ thing: spell, kind: 'spell' });
+    for (const weapon of weaponsOwned(said)) if (!uses.some(u => flat(u.thing).includes(weapon))) uses.push({ thing: weapon, kind: 'item' });
     return {
       // The engine decides three things itself: a line ending in "?" is asking; kill-too-soon is its word check alone (the
       // judge's own call flagged spells and summons it simply couldn't place); and what the hero doesn't have.
       question: raw.question === true || asks(said), overreach: overreaches(said), missing: whatsMissing(uses, hero, earlier),
-      playsAlong: yeses(raw.playsAlong), facesDanger: yeses(raw.facesDanger), grounded: yeses(raw.grounded), addsToStory: yeses(raw.addsToStory), style: yeses(raw.style),
+      playsAlong: yeses(raw.playsAlong), facesDanger: yeses(raw.facesDanger), acts: firstYes(raw.facesDanger), grounded: yeses(raw.grounded), addsToStory: yeses(raw.addsToStory), style: yeses(raw.style),
       ...(typeof raw.reason === 'string' && raw.reason.trim() ? { reason: raw.reason.trim() } : {}),
     };
   } catch (err) {
     logError('combat/finishHim:judgeReply', err);
-    return { question: asks(said), overreach: overreaches(said), missing: [], playsAlong: 10, facesDanger: 10, grounded: 10, addsToStory: 10, style: 10 };
+    const cast = spellsCast(said).map(thing => ({ thing, kind: 'spell' as const }));
+    return { question: asks(said), overreach: overreaches(said), missing: whatsMissing(cast, hero, earlier), playsAlong: 10, facesDanger: 10, acts: true, grounded: 10, addsToStory: 10, style: 10 };
   }
 }
 
@@ -379,12 +442,15 @@ export function asYou(said: string): string {
 }
 
 /** The last beat's text without the game's question — the moment a reply answers. */
+/** The heroes' moves so far — never a question asked ("Gia asks: …") nor anything the DM said ("DM: …", "DM answers: …"). */
+const heroMoves = (c: Cinematic) => c.history.filter(h => !h.startsWith('DM') && !/^[^:]+ asks: /.test(h));
+
 const lastMoment = (c: Cinematic) => c.history.filter(h => h.startsWith('DM: ')).at(-1)?.slice(4).replace(/\s*\S+, (what do you do|how would you like to do this)\?$/i, '') ?? '';
 
 export async function promptFor(cid: string, c: Cinematic, beat: Beat): Promise<string> {
   // Every move the heroes made (what they've done to it — a hand cut off stays off), but of its own prose only the
   // moment now being answered: shown all its earlier beats, a model writes them out again.
-  const moves = c.history.filter(h => !h.startsWith('DM: '));
+  const moves = heroMoves(c);
   // Its own line left out: shown what it said last beat, a small model says it again.
   const answering = lastMoment(c).replace(/["“][^"”]*["”]/g, '').replace(/\s+/g, ' ').trim();
   const done = moves.length ? `\nWhat the heroes have done so far — every wound stays, but never retell any of it:\n${moves.map(m => `- ${asYou(m)}`).join('\n')}\n` : '';
@@ -398,7 +464,14 @@ export async function promptFor(cid: string, c: Cinematic, beat: Beat): Promise<
     : ` ${c.bossName} cannot speak; it is ${desperation(c)}, and it shows in how it moves and the sounds it makes.`;
   const head = `You are the DM narrating the finale of a boss fight in D&D. ${c.bossName} (${c.appearance}) has been brought down, and this is its last stand — and any moment of it could be a hero's last.${voice} Present tense, second person to the hero ("You…"), vivid and fast, 2-3 short sentences. Never ask a question — the game asks it. Never repeat the player's words back; show what their move does. Write only this one new beat, grown from what has happened so far.
 The scene: ${c.scene ?? "open ground"}. Nothing else is there — never add an object, piece of furniture or feature it doesn't list, and use one only when the move or the danger needs it; most beats need none. A prop is only what it really is: what one can lift may be thrown or swung, anything heavier only shoved, toppled or slammed into, and a prop never does anything by itself or carries a power. Never say a hero is trapped, pinned, held or hurt somewhere unless this beat shows it happening.${done}${now}${used}`;
-  const peril = (to: Participant) => `Then ${c.bossName} presses on ${to.name}: the danger in play carried on and made worse — closer, tighter, deadlier — or, only if the hero has just escaped it, a new one from where everyone stands right now — out of its own body and powers or the things in the scene, never anything new: physical, immediate and personal — something ${to.name} can feel on their body — and ends the instant before it lands. After the beat, on its own last line, write "DANGER:" and a few words naming that danger.${'\n'}`;
+  // A danger runs two beats at most: one carried on and made worse, then a different one of its own moves — one threat
+  // kept up beat after beat (its fist, its fist again) read one-note; a new one every beat lost the player.
+  const carryOn = c.dangers.length % 2 === 1;
+  const kit = c.moves?.length ? ` — one of its own: ${c.moves.join('; ')}` : '';
+  const which = carryOn
+    ? `the danger in play carried on and made worse — closer, tighter, deadlier — or, only if the hero has just escaped it, a new one`
+    : `a DIFFERENT danger from the one in play${kit} — or its body and powers some other way`;
+  const peril = (to: Participant) => `Then ${c.bossName} presses on ${to.name} with ${which}, from where everyone stands right now — out of its own body and powers or the things in the scene, never anything new: physical, immediate and personal — something ${to.name} can feel on their body — and stop with it still coming: say what it is about to do, never that it hits, cuts or burns them yet. After the beat, on its own last line, write "DANGER:" and a few words naming that danger.${'\n'}`;
   const said = 'said' in beat ? `"${asYou(beat.said)}"` : '';
   const toNote = 'to' in beat ? await conditionNote(cid, beat.to) : '';
   switch (beat.kind) {
@@ -408,7 +481,7 @@ The scene: ${c.scene ?? "open ground"}. Nothing else is there — never add an o
     case 'fail': return `${head}\n${beat.from.name} answers: ${said}. Your first sentence MUST show ${beat.from.name} doing exactly that, and the next show it falling short${beat.why ? ` — for this reason (a critic's note: show it happening in the story, never quote it or talk rules): ${beat.why}` : ''}. Never skip their move. Then the danger they were in lands, and it hurts${beat.hurt ? ` — badly` : ''}; show the wound. ${peril(beat.to)}${toNote}`;
     case 'deflect': return `${head}\n${beat.from.name} answers: ${said} — going for the kill too soon. Begin with them trying exactly that; at the last instant ${c.bossName} slips it, turns it or catches it, and punishes them for it: the danger lands and it hurts. ${peril(beat.to)}${toNote}`;
     // Not a beat: a plain answer, then the same moment handed back — no line from the boss, nothing moves.
-    case 'answer': return `You are the DM of a D&D boss fight's finale. ${beat.from.name} asks a question about it: ${said}.\nThe scene: ${c.scene ?? "open ground"}.${now}\nAnswer it plainly in one or two short sentences, second person ("You…"): only what they asked, from what has been described and the scene. No drama, nothing new happens, ${c.bossName} says nothing. If it was never described, say so plainly — never make it up. Never ask a question.`;
+    case 'answer': return `You are the DM of a D&D boss fight's finale. ${beat.from.name} asks a question about it: ${said}.\nThe scene: ${c.scene ?? "open ground"}.${now}\nYou are the DM: answer it clearly in two to four plain sentences, second person ("You…") — paint exactly where everyone is and what is happening to them right now: who holds what, what is pressing on them, what is about to hit. If the moment left it unclear, decide what is true — consistent with it and the scene — and say it plainly; never answer that it hasn't been described. Nothing new happens, ${c.bossName} says nothing. Never ask a question.`;
     case 'finale': return `${head}\n${beat.from.name} answers: ${said}. It breaks ${c.bossName}, but leaves it alive and at ${beat.to.name}'s mercy: first show what they see — where it lies and what is broken — then its line. The killing blow is ${beat.to.name}'s to choose.`;
     case 'fallen': return `${head}\n${c.bossName}'s last stand fails: it falls again, broken and alive, at ${beat.to.name}'s mercy. The killing blow is ${beat.to.name}'s to choose.`;
     case 'kill': return `${head}\n${beat.from.name} delivers the final blow: ${said}. In 3-4 sentences: open on that blow landing exactly as they made it, then the end of ${c.bossName} — it says nothing more — and the moment after.${beat.fightGoesOn ? ' Then the battle around them crashes back in — it isn\'t over yet.' : ''} No danger now: this is the hero's moment.`;
@@ -446,12 +519,19 @@ export function dropRepeats(text: string, previous: string): string {
 export function withQuestion(text: string, c: Cinematic, beat: Beat): string {
   // The history it was shown reads "DM: …" — a model that echoes the label loses it here.
   // A beat wrapped whole in quotes is narration the model mistook for the boss's line.
-  const unquoted = text.trim().replace(/^["“]([^"“”]*)["”]$/, '$1');
-  const told = dropRepeats(unquoted, lastMoment(c)).replace(/^\s*(DM|Narrator|[A-Z][\w'-]*)\s*:\s*/, '').replace(/["“]?[^.!?"“”]*\?["”]?\s*$/, '').trim() || FALLBACK[beat.kind](c);
+  const unquoted = dropBeforeItLands(text.trim().replace(/^["“]([^"“”]*)["”]$/, '$1'));
+  const told = dropRepeats(unquoted, lastMoment(c)).replace(new RegExp(`^\\s*(DM|Narrator|(?:[Tt]he\\s+)?${escape(c.bossName.replace(/^the\s+/i, ''))}|[A-Z][\\w'-]*)\\s*:\\s*`), '').replace(/["“]?[^.!?"“”]*\?["”]?\s*$/, '').trim() || FALLBACK[beat.kind](c);
   if (beat.kind === 'open' || beat.kind === 'success' || beat.kind === 'cost' || beat.kind === 'fail' || beat.kind === 'deflect') return `${told} ${beat.to.name}, what do you do?`;
-  if (beat.kind === 'answer') return `${told} ${beat.from.name}, what do you do?`;
+  if (beat.kind === 'answer') return told; // an answer hands the moment back as it was — no prompt line after it
   if (beat.kind === 'finale' || beat.kind === 'fallen') return `${told} ${beat.to.name}, how would you like to do this?`;
   return told;
+}
+
+/** "…before it can reach you": the model's echo of being told to stop before the blow, tacked onto a blow it has already
+ * landed. The engine's cut, not another line in the prompt. */
+const BEFORE_IT_LANDS = /,?\s*(?:just |a heartbeat |an instant |moments? |the instant )?before (?:it|they|he|she) (?:can |could )?(?:land|reach|strike|hit|connect|bite)s?(?: you)?(?=[.!…]|$)/gi;
+export function dropBeforeItLands(text: string): string {
+  return text.replace(BEFORE_IT_LANDS, '');
 }
 
 const dangerOf = (text: string) => text.match(/\n?\s*\**DANGER\**:\s*(.+?)\s*$/i);
@@ -473,11 +553,18 @@ async function narrate(cid: string, encounter: Encounter, beat: Beat): Promise<v
   let text = '';
   try {
     const config = await getConfig();
-    if (hasFeatureProvider(config, 'combatNarration')) text = (await getFeatureProvider(config, 'combatNarration').complete(await promptFor(cid, c, beat))).trim();
+    if (hasFeatureProvider(config, 'combatNarration')) {
+      const provider = getFeatureProvider(config, 'combatNarration');
+      const prompt = await promptFor(cid, c, beat);
+      text = (await provider.complete(prompt)).trim();
+      // A blank answer is asked again rather than given the canned line — the player asked because they're lost.
+      if (!text && beat.kind === 'answer') text = (await provider.complete(prompt)).trim();
+    }
   } catch (err) { logError('combat/finishHim:narrate', err); }
   fight.emit('dm:thinking', false);
   text = withQuestion(takeDanger(text, c), c, beat);
-  c.history.push(`DM: ${text}`);
+  // An answer is kept apart from the beats: the moment a reply answers stays the beat it was, not the answer to a question.
+  c.history.push(beat.kind === 'answer' ? `DM answers: ${text}` : `DM: ${text}`);
   c.busy = false;
   await postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now() }, encounter.players.filter(p => p.isPlayer).map(p => p.name));
   emitPrompted(encounter);
@@ -499,6 +586,15 @@ const comebackDice = (boss: Creature): string[] => {
 };
 function rollAvg(formula: string): number {
   return [...formula.replace(/\s/g, '').matchAll(/(\d*)d(\d+)|([+-]?\d+)/g)].reduce((s, m) => s + (m[2] ? Number(m[1] || 1) * (Number(m[2]) + 1) / 2 : Number(m[3] ?? 0)), 0);
+}
+
+/** Its moves as the finale may use them: every attack, action and set piece it still has. */
+function movesOf(boss: Creature): string[] {
+  return [
+    ...boss.attacks.map(a => a.name),
+    ...boss.actions.map(a => a.name),
+    ...boss.battlefieldActions.map(a => `${a.name} (${a.telegraph})`),
+  ].filter(m => !boss.hasLost(m.replace(/ \(.*$/, '')));
 }
 
 /** Props within this of the boss are the finale's scene. */
@@ -531,7 +627,7 @@ export function startFinishHim(cid: string, encounter: Encounter, boss: Creature
     bossId: boss.id, bossName: boss.name, appearance: boss.appearance ?? boss.name,
     order: beatOrder(standing.map(p => p.id), killer.id), attempts: 0, cap: Math.max(MIN_CAP, standing.length), meter: 0, speaks: canSpeak(boss),
     stage: boss.lastStand ? 'kill' : 'beats', lastHitterId: killer.id,
-    scene: sceneOf(cid, encounter, boss.id), history: [], dangers: [], advancePending: false, busy: false,
+    scene: sceneOf(cid, encounter, boss.id), moves: movesOf(boss), history: [], dangers: [], advancePending: false, busy: false,
   };
   // Whatever it had readied dies with the fight's last stand begun — it's never landing now.
   delete boss.battlefield.pending;
@@ -561,10 +657,22 @@ export async function answerFinishHim(cid: string, encounter: Encounter, partici
   // The DM is "typing" from the moment a reply lands — through the judging, not only the writing (narrate turns it off).
   toFight(encounter).emit('dm:thinking', true);
   const config = await getConfig();
-  const judge = hasFeatureProvider(config, 'combatNarration') ? await judgeReply(getFeatureProvider(config, 'combatNarration'), c, await heroKit(cid, from), said, lastMoment(c), c.history.filter(h => !h.startsWith('DM: '))) : undefined;
+  const provider = hasFeatureProvider(config, 'combatNarration') ? getFeatureProvider(config, 'combatNarration') : undefined;
+  // Two passes: a cheap first call says whether it's a question, a move or nothing; a question is answered, the rest judged.
+  const kind = provider ? await readReply(provider, said, lastMoment(c)) : 'move';
+  if (kind === 'question') {
+    c.busy = false;
+    c.history.push(`${from.name} asks: ${said}`);
+    logDebug(`[finishHim] ${c.bossName} — ${from.name} asks: "${said}" (no attempt)`);
+    await narrate(cid, encounter, { kind: 'answer', from, said });
+    return true;
+  }
+  const judge = provider ? await judgeReply(provider, c, await heroKit(cid, from), said, lastMoment(c), heroMoves(c)) : undefined;
+  if (judge && kind === 'nothing') judge.acts = false;
   c.busy = false;
   c.history.push(`${from.name}: ${said}`);
   if (judge?.question) {
+    c.history[c.history.length - 1] = `${from.name} asks: ${said}`;
     logDebug(`[finishHim] ${c.bossName} — ${from.name} asks: "${said}" (no attempt)${judge.reason ? ` — ${judge.reason}` : ''}`);
     await narrate(cid, encounter, { kind: 'answer', from, said });
     return true;

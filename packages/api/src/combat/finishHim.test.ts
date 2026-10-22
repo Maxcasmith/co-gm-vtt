@@ -10,7 +10,7 @@ import { Creature } from '@/domain/creature.ts';
 import { applyDamageToCreature } from '@/combat/runtime/damage.ts';
 import { advanceTurn } from '@/combat/runtime/lifecycle.ts';
 import { resolvePlayerAttack, trySpendAction } from '@/socketHandlers/combat.ts';
-import { MIN_CAP, STEP, answerFinishHim, asks, canSpeak, heroKit, judgePrompt, markLost, overreaches, promptFor, whatsMissing, asYou, beatOrder, lootBonus, lootWeapon, promptedId, tierFor, withQuestion, dropRepeats, yeses, type Cinematic } from '@/combat/finishHim.ts';
+import { MIN_CAP, STEP, answerFinishHim, asks, canSpeak, heroKit, judgePrompt, markLost, overreaches, promptFor, whatsMissing, asYou, beatOrder, lootBonus, lootWeapon, promptedId, tierFor, withQuestion, dropRepeats, yeses, firstYes, judgeReply, weaponsOwned, dropBeforeItLands, readReply, spellsCast, type Cinematic } from '@/combat/finishHim.ts';
 import { getCharacter } from '@/storage.ts';
 import { SLUG, aria, bootFixture, check, fight, idOf, shutdownFixture, sleep, withDice } from '@/spells/fixture.ts';
 
@@ -43,9 +43,23 @@ describe('Finish Him', () => {
 
   check('rotation, meter steps and the game\'s own questions', async () => {
     assert.deepStrictEqual(beatOrder(['a', 'b', 'c'], 'b'), ['b', 'c', 'a']);
-    const s = (n: number, overreach = false) => tierFor({ question: false, overreach, missing: [], playsAlong: n, facesDanger: n, grounded: n, addsToStory: n, style: n });
+    const s = (n: number, overreach = false) => tierFor({ question: false, overreach, missing: [], playsAlong: n, facesDanger: n, acts: true, grounded: n, addsToStory: n, style: n });
     assert.deepStrictEqual([s(7), s(4), s(3), s(10, true)], ['strong', 'weak', 'miss', 'miss'], '7+ strong, 4+ weak; overreach always misses');
-    assert.strictEqual(tierFor({ question: false, overreach: false, missing: [], playsAlong: 8, facesDanger: 2, grounded: 10, addsToStory: 8, style: 8 }), 'miss', 'no act on the danger, no move');
+    assert.strictEqual(tierFor({ question: false, overreach: false, missing: [], playsAlong: 8, facesDanger: 2, acts: true, grounded: 10, addsToStory: 8, style: 8 }), 'miss', 'no act on the danger, no move');
+    assert.strictEqual(tierFor({ question: false, overreach: false, missing: [], playsAlong: 9, facesDanger: 9, acts: false, grounded: 9, addsToStory: 9, style: 9 }), 'miss', 'not acting at all misses, whatever else scored');
+    assert.deepStrictEqual([firstYes('nyyyyyyyyy'), firstYes('y n n'), firstYes([false, true]), firstYes(undefined)], [false, true, false, true], 'the first answer, benefit of the doubt when unreadable');
+    assert.deepStrictEqual(spellsCast('I duck low and cast lightning bolt down the corridor'), ['Lightning Bolt'], 'a cast spell is read off the text, named as the catalogue does');
+    assert.deepStrictEqual(spellsCast('I unleash a Shocking-Grasp into his ribs'), ['Shocking Grasp'], 'hyphens and a filler word between');
+    assert.deepStrictEqual(['I jump onto the table and swing', 'I raise my magic weapon high', 'I shield my eyes from the light'].map(spellsCast), [[], [], []], 'spell names without a casting verb are just words');
+    assert.deepStrictEqual(weaponsOwned('I draw my old war axe and hack at its tail, then my dagger'), ['axe', 'dagger'], 'weapons called their own');
+    assert.deepStrictEqual(weaponsOwned('I wrench the spear from his grip and drive it into my enemy'), [], "someone else's weapon is the scene's");
+    assert.strictEqual(dropBeforeItLands('Its tail lashes across your thigh, splitting the skin before it can reach you.'), 'Its tail lashes across your thigh, splitting the skin.', 'the tacked-on "before it lands" goes');
+    assert.strictEqual(dropBeforeItLands('Its jaws gape wide, a heartbeat before they close!'), 'Its jaws gape wide, a heartbeat before they close!', 'other "before" lines stay');
+    assert.strictEqual(withQuestion('Old Mother Bramble: "You first." Its roots coil.', { bossName: 'Old Mother Bramble', history: [] } as unknown as Cinematic, { kind: 'kill', from: { name: 'Gia' }, said: '', fightGoesOn: false } as never), '"You first." Its roots coil.', "a many-word boss name echoed as a speaker label goes");
+    assert.strictEqual(withQuestion('Grey Warden: "Kneel." Its axe rises.', { bossName: 'The Grey Warden', history: [] } as unknown as Cinematic, { kind: 'kill', from: { name: 'Gia' }, said: '', fightGoesOn: false } as never), '"Kneel." Its axe rises.', 'with or without its "The"');
+    const says = (word: string) => ({ complete: async () => word });
+    assert.deepStrictEqual(await Promise.all([readReply(says('Nothing.'), 'I sit down', 'y'), readReply(says('move'), 'I kick it', 'y'), readReply(says('question'), 'Where is it', 'y'), readReply(says('move or nothing'), 'x', 'y'), readReply(says('nothing'), 'Where is it?', 'y')]),
+      ['nothing', 'move', 'question', 'move', 'question'], 'one word read; unclear is a move; a "?" is always a question');
     assert.deepStrictEqual([yeses('yynnyyynny'), yeses([true, false, true, true, true, true, true, true, true, true]), yeses('y n y n y'), yeses(undefined)], [6, 9, 6, 5], 'yeses counted, out of ten');
     for (const kill of ['I kill him', 'I stab him through the heart and he dies', 'I cut his head off', 'I behead the Count', 'I finish him off']) assert.ok(overreaches(kill), kill);
     const stats = { str: 10, dex: 10, con: 10, int: 13, wis: 10, cha: 10 };
@@ -58,6 +72,7 @@ describe('Finish Him', () => {
     assert.strictEqual(withQuestion('DM: It howls. What will you do?', c, { kind: 'success', from: to, said: '', to }), 'It howls. Bram, what do you do?');
     assert.strictEqual(withQuestion('It falls. "Is this the end?"', c, { kind: 'finale', from: to, said: '', to }), 'It falls. Bram, how would you like to do this?');
     assert.strictEqual(withQuestion('', c, { kind: 'kill', from: to, said: '', fightGoesOn: false }), 'X is no more.');
+    assert.strictEqual(withQuestion('Its fist has you pinned to its chest.', c, { kind: 'answer', from: to, said: 'Is it holding me?' }), 'Its fist has you pinned to its chest.', 'an answer hands the moment back with no prompt line');
     assert.strictEqual(withQuestion('"You stagger back, bleeding."', c, { kind: 'success', from: to, said: '', to }), 'You stagger back, bleeding. Bram, what do you do?');
     // A copied sentence goes; a new one that only shares a name stays.
     const last = '"You will never see the dawn again," it hisses, voice like a funeral march. A bench splinters toward you.';
@@ -85,6 +100,9 @@ describe('Finish Him', () => {
     assert.deepStrictEqual(missing([{ thing: 'Protection from Undead', kind: 'spell' }, { thing: 'Scroll of Protection from Undead', kind: 'spell' }]), [], 'a spell off a scroll she carries');
     assert.deepStrictEqual(missing([{ thing: 'crossbow', kind: 'item' }, { thing: 'Fireball', kind: 'spell' }, { thing: 'wolf', kind: 'creature' }]), ['crossbow', 'Fireball', 'wolf'], 'what she has not got');
     assert.deepStrictEqual(missing([{ thing: 'shield', kind: 'item' }], ['Gia: I hurl my shield at the bats']), ['shield'], 'thrown is gone — not rescued by the Shield spell');
+    const broken = { complete: async () => { throw new Error('down'); } };
+    assert.deepStrictEqual((await judgeReply(broken, c, gia, 'I cast Lightning Bolt down his throat', 'y')).missing, ['Lightning Bolt'], 'a failed judge call still misses a spell she does not know');
+    assert.deepStrictEqual((await judgeReply({ complete: async () => JSON.stringify({ uses: [], facesDanger: 'yyyyyyyyyy' }) }, c, gia, 'I cast Lightning Bolt down his throat', 'y')).missing, ['Lightning Bolt'], 'a spell the judge left out of uses is read off the reply');
     // A real finale: the sword dropped, the shield only ground free, then the sword taken back.
     const dropped = ['Gia: I drop my sword to the floor, grind my shield out of his teeth and with my free hand I cast burning hands'];
     assert.deepStrictEqual(markLost(gia.gear, dropped), ['Longsword (lost earlier — gone unless they get it back)', 'Shield', 'Scroll of Protection from Undead'], 'only what the verb acts on is gone');

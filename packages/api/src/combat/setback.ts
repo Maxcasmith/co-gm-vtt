@@ -3,6 +3,7 @@ import type { Creature } from '../domain/creature.ts';
 import { fightOf, getStateEngine } from '../state.ts';
 import { postChat } from '../partyGroups.ts';
 import { executeSpecialAction } from './ai/executor.ts';
+import { cancelBattlefieldAction } from './battlefield.ts';
 import { AcModifierHook } from './stateEngine/hooks/AcModifierHook.ts';
 import { SetbackHazardHook } from './stateEngine/hooks/SetbackHazardHook.ts';
 
@@ -38,6 +39,8 @@ async function fire(cid: string, boss: Creature, s: Setback): Promise<void> {
   if (!actor) return;
   console.log(`[setback] ${boss.name}: ${s.effect.kind}`);
   await postChat(cid, { text: s.line, senderName: 'Virtual DM', timestamp: Date.now() }, [boss.id]);
+  // The fight turning breaks its focus: whatever it had readied is lost (an enrage below readies a fresh one at once).
+  await cancelBattlefieldAction(cid, boss, 'the fight turns');
   const engine = getStateEngine(cid);
   switch (s.effect.kind) {
     case 'hazard':
@@ -55,7 +58,7 @@ async function fire(cid: string, boss: Creature, s: Setback): Promise<void> {
       break;
   }
   const said = explain(boss, s);
-  if (said) await postChat(cid, { text: said, senderName: 'Combat', timestamp: Date.now() }, [boss.id]);
+  if (said) await postChat(cid, { text: said, senderName: 'Combat', timestamp: Date.now(), rulesNote: true }, [boss.id]);
 }
 
 /** After a hit on a living boss: every threshold its HP has now crossed fires, once each, in order. */
@@ -69,7 +72,7 @@ export async function checkSetbacks(cid: string, boss: Creature): Promise<void> 
     const set = boss.movesets[phase - 1];
     if (set) {
       boss.switchMoveset(set, phase);
-      await postChat(cid, { text: `${boss.name} has new tricks — and hits harder.`, senderName: 'Combat', timestamp: Date.now() }, [boss.id]);
+      await postChat(cid, { text: `${boss.name} has new tricks — and hits harder.`, senderName: 'Combat', timestamp: Date.now(), rulesNote: true }, [boss.id]);
     }
   }
 }

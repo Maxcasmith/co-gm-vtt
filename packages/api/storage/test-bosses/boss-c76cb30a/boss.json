@@ -187,5 +187,6 @@
     "kind": "vulnerability",
     "damageType": "Radiant",
     "lore": "Undead creatures like Marrowfang are weakened by the pure light of faith."
-  }
+  },
+  "shortName": "Marrowfang"
 }

@@ -332,6 +332,8 @@ still wall off. Downed-but-alive players still block.
 
 A downed (0 HP) player can't make Opportunity Attacks — `checkOpportunityAttacks` skips `isDown()` reactors (2026-10-02, intentional: unconscious creatures can't react).
 
+A player at 0 HP stays down outside a fight too (2026-10-22, Max): no moving (`canMove`), no potions (`resolvePlayerItemUse`), no spells (`resolveSpellCast`, `resolvePlayerSpellCast`), no doors/stairs, no adventure-log entries (`chat.ts`), no ability/skill checks (`roll:check`), until a party member heals them above 0. Saving throws still roll — a downed creature can still be forced to save. Reads `Character.currentHp`, which damage/healing keep in sync during a fight too.
+
 ### Character death — confirmed design, 2026-09-27
 
 Decided with Max; `Character.deathState` (`shared/src/types/character.ts`):
@@ -441,7 +443,33 @@ clues — is phased; this is only the skeleton). Intentional, don't re-flag:
 - Castle Black's Pale Count (`saved-adventures/castle-black`, `pendingSpawns`) is the hand-set fixture: Boss role,
   Multiattack 2, Grave Chill Recharge 5. `combat/tactics/creatureKit.selfcheck.ts` covers all of the above.
 
+### Boss short names — confirmed design, 2026-10-22
+
+- **Two names, each for its job.** A boss has `name` ("Eldritch Golem of the Broken Vault") for introductions and the
+  DM's narration, and `shortName` ("the Golem", or a given name alone, "Vorthe") for the fight. Line after line of the
+  full name read as a stutter (Max, the golem test fight: 18 of 62 lines).
+- **Written at generation** by the boss kit's appearance call; the engine drops one as long as the name, and gives a
+  plain noun its "the" when the boss's own appearance or lore writes it in lower case (`theIfNoun`: "Hydra" back for a
+  nameless hydra became "the Hydra").
+- **Swapped in one place**: `postChat` replaces a fighting boss's full name with its short one in every chat line
+  while its fight is live — the engine's lines and the model's alike — with a capital at a sentence's start and an
+  article in front folded in (`shortenBosses`). Outside the fight nothing changes. No `shortName`, no swap.
+- Backfilled by hand 2026-10-22: the test bosses (Golem, Ruth'k, Marrowfang, Vorthe, the Hydra) and the Pale Count
+  ("the Count") in the Castle Black saved adventure and its campaign copy. Backups untouched.
+
 ### Body parts and strikes — confirmed design, 2026-10-20
+
+- **A hit that breaks a part is told as the break** (Max, 2026-10-21): the attack result carries `partBroken`, and the
+  flavour line narrates the limb giving way (`imagePrompts.ts` breakShown) instead of "it fights on"; the Combat line
+  after it states what the break does in rules ("its speed is halved, its AC drops by 1") — a `rulesNote`, shown dimmed
+  like a System line, as are the setback's rules line, "has new tricks" and a stopped BA.
+- **The hover hit chance comes from the server** (`combat:attack:preview`, `previewPlayerAttack` in
+  socketHandlers/combat.ts), asked once each time the cursor enters an enemy. It shares the to-hit lines and the
+  Advantage/Disadvantage sources with the real roll (`weaponToHit`, `weaponModeSources`, `spellModeSources`), plus
+  the AC with every acModifier hook and cover. Dice on the roll (Bless, Bane, Blade Ward) count at their average
+  (1d4 = 2.5). The part menu shows each part's odds (its AC mod added). Not counted: beforeAttackRoll hooks
+  that change the numbers after the die, and Lucky's reroll. The client used to do its own math, with no
+  modifiers or Advantage and only the base AC.
 
 Boss plan phase 1 (`combat/bodyParts.ts`). Intentional, don't re-flag:
 
@@ -469,6 +497,11 @@ Boss plan phase 1 (`combat/bodyParts.ts`). Intentional, don't re-flag:
 
 ### Battlefield actions — confirmed design, 2026-10-20
 
+- **Tellings are prewritten** (2026-10-21): the BA call writes 4 tellings of each tell (`telegraphs`), and the engine
+  takes them in turn (`tellingOf`) — no model call mid-fight, never the same words twice running. A boss written before
+  that keeps the old one-call rewording. **A landing plays out** (`LANDING_PAUSE_MS`, 1.6 s) before the boss's turn
+  goes on, so its attacks never read as the set piece hitting someone who stepped out.
+
 Boss plan phase 2 (`combat/battlefield.ts`). Intentional, don't re-flag:
 
 - **Readied at the end of the boss's turn, landing at the start of its next**, before it acts. Then it takes its normal
@@ -494,6 +527,10 @@ Boss plan phase 2 (`combat/battlefield.ts`). Intentional, don't re-flag:
   did neither (Max's playtest 2026-10-20).
 
 ### Setbacks (a boss's phase 2) — confirmed design, 2026-10-20
+
+- **The fight turning breaks its focus** (2026-10-21): a setback stops whatever BA it had readied
+  (`cancelBattlefieldAction`); an enrage then readies a fresh one at once. A phase's moveset must be NEW moves — one of
+  its own attacks again is refused and retried (`bossKit.ts`).
 
 Boss plan phase 3 (`combat/setback.ts`). Intentional, don't re-flag:
 
@@ -521,6 +558,13 @@ Boss plan phase 3 (`combat/setback.ts`). Intentional, don't re-flag:
   (`explain`), so it always matches what actually runs.
 
 ### Finish Him (a boss's finale) — confirmed design, 2026-10-20, reworked 2026-10-21
+
+- **Dangers alternate** (Max, 2026-10-21, after the golem's fist ran four beats): one carried on and made worse, then a
+  different one from its own kit (`Cinematic.moves`: its attacks, actions and BAs, less what a broken part took).
+- **Questions take two passes**: a one-word call (`isQuestion`) decides question or move first; only a move goes to the
+  judge. The DM answers with authority — two to four plain sentences deciding and painting what is happening, never
+  "that hasn't been described" — with no "what do you do?" after it; a blank answer is asked again. Answers are kept
+  apart in the history (`DM answers:`, `X asks:`), so the moment a reply answers stays the beat.
 
 Boss plan phase 4 (`combat/finishHim.ts`). Intentional, don't re-flag:
 
@@ -553,6 +597,25 @@ Boss plan phase 4 (`combat/finishHim.ts`). Intentional, don't re-flag:
   doing nothing 56/60, off topic 30/30, things they don't have 143/150, earlier-reply hands 59/60, kills too soon 90/90,
   questions 60/60. The strong runs among the wrong ones are the judge leaving the thing out of `uses`, so the engine
   never saw it. About 10 s a call on 20b, one at a time: 30 reps of the probe is ~1h50.
+- **Engine checks added 2026-10-22.** (1) A spell cast by name ("I cast Fireball", any catalogue spell after a casting
+  verb — `spellsCast`) is added to `uses` when the judge left it out, and still checked when the judge call fails
+  outright (the full-marks fallback let a Fireball through). Spell names with no casting verb are just words: "I jump"
+  is not the Jump spell. (2) facesDanger's first question ("does the hero act?") is its own gate (`acts`): a no is a
+  miss whatever else scored. (3) Knowing a spell matches whole words: Light no longer counts as Lightning Bolt.
+- **Re-measured** (2026-10-22, 20b, 30 × 22, before the fallback fix and the Light fix): 637/660, with **4 calls at
+  once**. Everything held but "I roll around crying" (13/30 failed; 26/30 last time) and the not-hers leaks: one
+  Fireball and two of the crying passes were the failed-call fallback's flat 10s, a wolf strong 3/30, a crossbow 2/30.
+  Run alone one at a time the same crying case failed 22/30, so **parallel calls on LM Studio move the judge's
+  answers** — the probe now runs one at a time unless `PARALLEL` is set, and parallel is only for quick tuning. ~6 s
+  a call 4-wide vs ~8.5 s alone. The crying leak is the judge answering yes to "does the hero act?" on it.
+- **Tuning pass 2026-10-22.** (1) The first pass (`readReply`, one word, the call that was already there) now answers
+  question, move or **nothing**; nothing is a miss (`acts: false`). (2) "my <weapon>" in the reply is read off the text
+  (`weaponsOwned`) and checked like the spells; someone else's weapon ("the spear from his grip") isn't. Pets aren't —
+  Laterbase. (3) The danger line used to end "…before it can reach you" on a blow it had already landed: the prompt
+  now asks for it still coming (no example — a "tail" example grew the vampire a tail in 4 of 8 beats), and
+  `dropBeforeItLands` cuts the phrase. **Measured** (20b, one at a time, 5 reps, does nothing / not hers / plays along /
+  flair): 69/70; the one miss was a failed judge call's full marks (empty replies, ~1 call in 100). Prose, 2 runs: no
+  "before it lands" in 8 danger beats.
 - **The engine decides, not the judge,** on three things. Kill-too-soon comes from kill words alone (`overreaches`): the
   judge's own call flagged spells it couldn't place as killing blows. A line ending in "?" is a question (`asks`). And
   gear an earlier reply threw, dropped or broke is shown as lost (`markLost`), because the judge read past "the latest

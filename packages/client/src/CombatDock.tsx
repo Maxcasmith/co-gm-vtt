@@ -458,12 +458,28 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const pactBlocked = actionsDisabled || !resources.bonusAction;
 
   if (isDown) {
+    const deathSuccesses = character.deathSaves?.successes ?? 0;
+    const deathFailures = character.deathSaves?.failures ?? 0;
     return (
       <div className="combat-dock-wrapper">
         <div className="combat-dock combat-dock--down">
           <span className="combat-dock-down-label">
             {isMyTurn ? 'Making death save…' : 'Unconscious'}
           </span>
+          <PipCounter
+            color="deathSaveSuccess"
+            shape="circle"
+            max={3}
+            current={deathSuccesses}
+            title={`${deathSuccesses}/3 death save successes`}
+          />
+          <PipCounter
+            color="deathSaveFailure"
+            shape="circle"
+            max={3}
+            current={deathFailures}
+            title={`${deathFailures}/3 death save failures`}
+          />
         </div>
       </div>
     );

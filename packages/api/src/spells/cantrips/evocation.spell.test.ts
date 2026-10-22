@@ -40,6 +40,8 @@ describe('Cantrips: evocation', () => {
 
   check('Ray of Frost: a hit slows the target by 10ft', async () => {
     const f = fight({ z1: { gx: 5, gy: 5 } });
+    // No parts: a high roll would land the hit on a random leg and break it, halving its speed on top of the frost.
+    f.z.z1!.creature!.parts = [];
     await withDice(0.999, async () => {
       aria.emit('combat:spell:attack', { casterId: idOf('Aria'), casterName: 'Aria', spell: spellOf('Ray of Frost'), slotLevel: 0, targetIds: ['z1'] });
       await sleep(1500);

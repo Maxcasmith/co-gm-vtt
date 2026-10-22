@@ -1,0 +1,29 @@
+{
+  "bodyPlan": "serpent",
+  "extraParts": [
+    {
+      "name": "head2",
+      "kind": "head"
+    },
+    {
+      "name": "head3",
+      "kind": "head"
+    },
+    {
+      "name": "head4",
+      "kind": "head"
+    },
+    {
+      "name": "head5",
+      "kind": "head"
+    },
+    {
+      "name": "head6",
+      "kind": "head"
+    },
+    {
+      "name": "head7",
+      "kind": "head"
+    }
+  ]
+}

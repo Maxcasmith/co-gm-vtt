@@ -55,6 +55,8 @@ interface Props {
   sessionActive: boolean;
   /** Your character is dead — you can read the log but not add to it. */
   dead?: boolean;
+  /** At 0 HP — unconscious, so nothing to say until healed (the server refuses it too). */
+  down?: boolean;
   dmThinking: boolean;
   /** Other players in your audience currently typing — never includes you (the server skips the typer). */
   typers: string[];
@@ -81,7 +83,7 @@ const PAGE_SIZE = 50;
 // Heartbeat interval while typing — receivers expire a typer after 4s without one (see GamePage).
 const TYPING_HEARTBEAT_MS = 2000;
 
-export default function JournalOverlay({ open, variant = 'full', onClose, character, sessionActive, dead = false, dmThinking, typers, liveSplitId }: Props) {
+export default function JournalOverlay({ open, variant = 'full', onClose, character, sessionActive, dead = false, down = false, dmThinking, typers, liveSplitId }: Props) {
   const [input, setInput] = useState('');
   // A boss finale: only the PC it's asking may write — everyone else waits, and nobody while the DM narrates.
   const [cinematic, setCinematic] = useState<{ active: boolean; promptedName: string | null }>({ active: false, promptedName: null });
@@ -194,7 +196,7 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
   function renderMessage(msg: ChatMessageReceivedPayload, i: number) {
     const myRequests = (msg.checkRequests ?? []).filter(r => r.player === character.name);
     return (
-      <div className={`journal-msg${msg.variant === 'recap' ? ' journal-msg--recap' : msg.senderName === 'System' ? ' journal-msg--system' : ''}`}>
+      <div className={`journal-msg${msg.variant === 'recap' ? ' journal-msg--recap' : msg.senderName === 'System' || msg.rulesNote ? ' journal-msg--system' : ''}`}>
         <div className="journal-msg-header">
           <span className="journal-msg-sender">{formatSender(msg.senderName)}</span>
           <span className="journal-msg-time">
@@ -338,10 +340,10 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
             value={input}
             onChange={e => changeInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder={dead ? 'The dead cannot speak' : waiting ? (cinematic.promptedName ? `${cinematic.promptedName} has the moment…` : 'The DM is narrating…') : sessionActive ? 'Say something…' : 'Session hasn\'t started yet'}
-            disabled={!sessionActive || dead || waiting}
+            placeholder={dead ? 'The dead cannot speak' : down ? `${character.name} is unconscious` : waiting ? (cinematic.promptedName ? `${cinematic.promptedName} has the moment…` : 'The DM is narrating…') : sessionActive ? 'Say something…' : 'Session hasn\'t started yet'}
+            disabled={!sessionActive || dead || down || waiting}
           />
-          <Button onClick={send} disabled={!sessionActive || dead || waiting || !input.trim()}>Send</Button>
+          <Button onClick={send} disabled={!sessionActive || dead || down || waiting || !input.trim()}>Send</Button>
         </div>
       </div>
     </div>

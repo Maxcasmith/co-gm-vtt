@@ -1,0 +1,46 @@
+{
+  "setbacks": [
+    {
+      "line": "The swamp’s waters churn as the Hydra’s emerald eyes blaze with a sickly glow, and from its gaping maw a noxious mist pours forth, seeping into every corner of the marsh.",
+      "effect": {
+        "kind": "hazard",
+        "save": "con",
+        "dc": 14,
+        "damage": "2d4",
+        "damageType": "poison"
+      }
+    },
+    {
+      "line": "The beast's massive neck convulses in fury; with a guttural roar it lashes out, and its scales harden like stone, shuddering with latent power.",
+      "effect": {
+        "kind": "enrage"
+      }
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Artillery"
+      ],
+      "actions": [
+        {
+          "id": "phase1-0",
+          "kind": "aoe",
+          "name": "Toxic Sap Barrage",
+          "range": 30,
+          "radius": 10,
+          "damage": "3d6",
+          "damageType": "poison",
+          "saveAbility": "dex",
+          "saveDC": 14
+        }
+      ]
+    },
+    {
+      "roles": [
+        "Brute"
+      ],
+      "actions": []
+    }
+  ]
+}

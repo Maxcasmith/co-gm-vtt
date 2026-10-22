@@ -90,6 +90,7 @@ export class Creature {
   /** Combat round this creature last took damage — Conjurer's summon action reads (currentRound - lastDamagedRound) to decide it's "unchallenged." Set at combat start and on every hit, see applyDamageToCreature. */
   lastDamagedRound: number;
   appearance: string | undefined;
+  shortName: string | undefined;
   portraitSrc: string | undefined;
   // Catalogue identity (see dungeon/creatureCatalogue.ts) — carried through so a block that round-trips
   // through a Creature (encounter save, nemesis creation) keeps its size and template link.
@@ -145,6 +146,7 @@ export class Creature {
     this.hasOwnTactics = data.tactics !== undefined;
     this.lastDamagedRound = 0;
     this.appearance = data.appearance;
+    this.shortName = data.shortName;
     this.portraitSrc = data.portraitSrc;
     this.size = normalizeCreatureSize(data.size);
     this.templateKey = data.templateKey;
@@ -240,6 +242,7 @@ export class Creature {
       ...(this.weakness ? { weakness: this.weakness } : {}),
       ...(this.hasOwnTactics ? { tactics: this.tactics } : {}),
       ...(this.appearance !== undefined ? { appearance: this.appearance } : {}),
+      ...(this.shortName !== undefined ? { shortName: this.shortName } : {}),
       ...(this.portraitSrc !== undefined ? { portraitSrc: this.portraitSrc } : {}),
       size: this.size,
       ...(this.templateKey !== undefined ? { templateKey: this.templateKey } : {}),

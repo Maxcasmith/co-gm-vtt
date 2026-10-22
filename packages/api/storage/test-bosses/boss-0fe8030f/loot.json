@@ -1,0 +1,17 @@
+{
+  "name": "Hydra's Sapblade",
+  "base": "Greataxe",
+  "damage": "1d12",
+  "damageType": "slashing",
+  "range": 5,
+  "properties": [
+    "martial",
+    "heavy"
+  ],
+  "description": "A massive axe carved from the hydra’s own mangled vine‑scales, its blade slick with a lingering green sap that glistens like wet moss. The handle is braided with living roots, humming faintly when it grips a target.",
+  "extras": [
+    "On a hit, you deal an additional 1d4 poison damage as the sap seeps into wounds",
+    "Once per long rest, you can command the blade to sprout vines that entangle a creature within 10 feet, restraining it for 1 round"
+  ],
+  "found": "The axe’s handle still drips with fresh green sap. As you grip it, a faint hiss of wet foliage echoes through the swamp, as if the hydra itself were whispering encouragement into your hands."
+}

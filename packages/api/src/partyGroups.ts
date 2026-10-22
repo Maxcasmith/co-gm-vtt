@@ -4,7 +4,7 @@ import { readPartyGroups, writePartyGroups, listCharacters, appendChatLog, readC
 import { getFeatureProvider, hasFeatureProvider } from './providers/index.ts';
 import { buildSplitBranchSummaryPrompt } from './session-processor/prompts.ts';
 import { logError } from './logger.ts';
-import { io, partyGroups, campaignRoom, fightOf, dungeonById, dungeonOf, playerSocketIds, toSockets, type Audience } from './state.ts';
+import { io, partyGroups, campaignRoom, fightOf, fightsIn, dungeonById, dungeonOf, playerSocketIds, toSockets, type Audience } from './state.ts';
 import { roomAt } from './dungeon/index.ts';
 
 export function defaultPartyGroups(): PartyGroups {
@@ -137,10 +137,28 @@ type SplitTags = Pick<ChatPayload, 'splitId' | 'trackIds'>;
  * line reaches players, so nothing said by one track while split leaks to another. `emit`
  * replaces the default chat:message delivery for lines that travel as another event
  * (session:recap, roll:result) — it's handed the resolved rooms and split tags to carry along. */
+/**
+ * A boss's full name becomes its short one ("Eldritch Golem of the Broken Vault's leg" → "The Golem's leg"): line after
+ * line of the full name read as a stutter. A "the" short name takes the capital at a sentence's start; an article in
+ * front of the full name ("the Eldritch Golem…") is folded into it.
+ */
+export function shortenBosses(text: string, bosses: { name: string; shortName: string }[]): string {
+  return bosses.reduce((t, { name, shortName }) => {
+    const full = name.replace(/^the\s+/i, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[’']/g, "['’]");
+    return t.replace(new RegExp(`([.!?…]["”]?\\s+|["“]\\s*)?\\b(?:the\\s+)?${full}\\b`, 'gi'), (_m, lead: string | undefined, at: number) =>
+      `${lead ?? ''}${(lead !== undefined || at === 0) && /^the\s/i.test(shortName) ? `T${shortName.slice(1)}` : shortName}`);
+  }, text);
+}
+
+/** The bosses in this campaign's live fights that have a short name. */
+const bossesFighting = (cid: string) => fightsIn(cid).flatMap(f => f.enemies.flatMap(p =>
+  p.creature?.isBoss && p.creature.shortName ? [{ name: p.creature.name, shortName: p.creature.shortName }] : []));
+
 export async function postChat(cid: string, msg: ChatPayload, audience: ChatAudience, emit?: (to: Audience, tags: SplitTags) => void): Promise<void> {
   const tracks = await audienceTracks(cid, audience);
   const tags = await tagForSplit(cid, tracks);
-  const tagged = { ...msg, ...tags };
+  const bosses = bossesFighting(cid);
+  const tagged = { ...msg, ...(bosses.length && msg.text ? { text: shortenBosses(msg.text, bosses) } : {}), ...tags };
   await appendChatLog(cid, tagged);
   const to = await toTracks(cid, tracks);
   if (emit) emit(to, tags);

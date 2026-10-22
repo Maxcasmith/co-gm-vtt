@@ -49,7 +49,8 @@ export async function resolvePlayerItemUse(
 ): Promise<void> {
   const char = await getCharacter(campaignId, characterId);
   const item = char?.inventory?.find(i => i.id === itemId);
-  if (!char || !item || !isConsumable(item) || char.deathState) return;
+  // At 0 HP nobody drinks their own potion — someone has to heal them.
+  if (!char || !item || !isConsumable(item) || char.deathState || (char.currentHp ?? 1) <= 0) return;
   if (!spendItemCost(campaignId, characterId, item)) return;
 
   const quantity = item.quantity - 1;
