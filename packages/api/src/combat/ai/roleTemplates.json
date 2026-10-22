@@ -32,7 +32,27 @@
           ]
         }
       }
-    ]
+    ],
+    "setbackArchetype": "a soldier or guardian, built to hold ground \u2014 badly hurt, it digs in, hardens or steadies itself",
+    "setbackFallback": {
+      "name": "Hold the Line",
+      "line": "{name} plants itself and will not be moved.",
+      "idea": "It hardens its guard and steadies itself every turn.",
+      "commands": [
+        {
+          "when": "now",
+          "effect": {
+            "armor": true
+          }
+        },
+        {
+          "when": "start_of_turn",
+          "effect": {
+            "tmpHp": true
+          }
+        }
+      ]
+    }
   },
   "Brute": {
     "role": "Brute",
@@ -67,7 +87,27 @@
           ]
         }
       }
-    ]
+    ],
+    "setbackArchetype": "all strength and bulk, it wins by hitting \u2014 badly hurt, it hits harder or more often and shrugs off blows",
+    "setbackFallback": {
+      "name": "Fury",
+      "line": "{name} roars and throws itself into a frenzy.",
+      "idea": "It attacks more often, and every blow it lands steels it.",
+      "commands": [
+        {
+          "when": "now",
+          "effect": {
+            "multiattack": true
+          }
+        },
+        {
+          "when": "on_hit",
+          "effect": {
+            "tmpHp": true
+          }
+        }
+      ]
+    }
   },
   "Cavalry": {
     "role": "Cavalry",
@@ -102,7 +142,23 @@
           ]
         }
       }
-    ]
+    ],
+    "setbackArchetype": "quick and mobile, it runs prey down \u2014 badly hurt, it gets faster and harder to escape",
+    "setbackFallback": {
+      "name": "Surge",
+      "line": "{name} gathers itself and comes on faster than before.",
+      "idea": "It moves faster and presses its attacks.",
+      "commands": [
+        {
+          "when": "now",
+          "effect": {
+            "faster": true,
+            "advantage": true
+          },
+          "rounds": 3
+        }
+      ]
+    }
   },
   "Ranged": {
     "role": "Ranged",
@@ -206,7 +262,22 @@
           ]
         }
       }
-    ]
+    ],
+    "setbackArchetype": "it fights from a distance, never in the open \u2014 badly hurt, it gets harder to pin down and its shots surer",
+    "setbackFallback": {
+      "name": "Out of Reach",
+      "line": "{name} breaks away, quick and wary.",
+      "idea": "It moves faster and picks its shots.",
+      "commands": [
+        {
+          "when": "now",
+          "effect": {
+            "faster": true,
+            "advantage": true
+          }
+        }
+      ]
+    }
   },
   "Artillery": {
     "role": "Artillery",
@@ -346,7 +417,24 @@
           ]
         }
       }
-    ]
+    ],
+    "setbackArchetype": "it works through power at range \u2014 magic, breath, poison, the elements \u2014 badly hurt, that power floods the fight around the heroes",
+    "setbackFallback": {
+      "name": "Ruin",
+      "line": "{name} lets loose everything it has left.",
+      "idea": "Its power lashes the heroes at the start of each of their turns.",
+      "commands": [
+        {
+          "when": "party_turn",
+          "effect": {
+            "save": {
+              "ability": "dex",
+              "damageType": "$own"
+            }
+          }
+        }
+      ]
+    }
   },
   "Conjurer": {
     "role": "Conjurer",
@@ -496,7 +584,21 @@
           ]
         }
       }
-    ]
+    ],
+    "setbackArchetype": "it never fights alone \u2014 it commands, calls or creates others \u2014 badly hurt, more of them join the fight",
+    "setbackFallback": {
+      "name": "The Call",
+      "line": "{name} calls out, and something answers.",
+      "idea": "Help arrives to fight at its side.",
+      "commands": [
+        {
+          "when": "now",
+          "effect": {
+            "spawn": "Infantry"
+          }
+        }
+      ]
+    }
   },
   "Commander": {
     "role": "Commander",
@@ -740,30 +842,66 @@
           ]
         }
       }
-    ]
+    ],
+    "setbackArchetype": "it mends, feeds or renews itself or its own \u2014 badly hurt, it regains health or draws strength from the blows it lands or takes",
+    "setbackFallback": {
+      "name": "Second Wind",
+      "line": "{name} draws a long breath, and its wounds begin to close.",
+      "idea": "It heals at once, and keeps mending each turn.",
+      "commands": [
+        {
+          "when": "now",
+          "effect": {
+            "heal": true
+          }
+        },
+        {
+          "when": "start_of_turn",
+          "effect": {
+            "tmpHp": true
+          }
+        }
+      ]
+    }
   },
   "Civilian": {
     "role": "Civilian",
-    "description": "Not a fighter — a captive, a servant, a bystander. Keeps clear of every fight and runs from anything that comes close.",
-    "generationPrompt": "No real attacks: one weak improvised strike in attacks[] (a slap, a thrown cup — +2 to hit, 1d2) and an empty actions[]. Low HP (4-10), low AC (10-11), CR 0. Its one tactic is to disengage and run from any enemy within 10ft.",
+    "description": "Not a fighter \u2014 a captive, a servant, a bystander. Keeps clear of every fight and runs from anything that comes close.",
+    "generationPrompt": "No real attacks: one weak improvised strike in attacks[] (a slap, a thrown cup \u2014 +2 to hit, 1d2) and an empty actions[]. Low HP (4-10), low AC (10-11), CR 0. Its one tactic is to disengage and run from any enemy within 10ft.",
     "exampleActions": [],
     "tactics": [
       {
         "id": "civ-flee",
         "name": "Flee danger",
-        "defaultTarget": { "strategy": "closestEnemy" },
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
         "root": {
           "id": "civ-flee-root",
           "type": "group",
-          "condition": { "kind": "always" },
+          "condition": {
+            "kind": "always"
+          },
           "children": [
             {
               "id": "civ-flee-g",
               "type": "group",
-              "condition": { "kind": "inRange", "ft": 10 },
+              "condition": {
+                "kind": "inRange",
+                "ft": 10
+              },
               "children": [
-                { "id": "civ-dis", "type": "directive", "kind": "disengage" },
-                { "id": "civ-run", "type": "directive", "kind": "move", "direction": "away" }
+                {
+                  "id": "civ-dis",
+                  "type": "directive",
+                  "kind": "disengage"
+                },
+                {
+                  "id": "civ-run",
+                  "type": "directive",
+                  "kind": "move",
+                  "direction": "away"
+                }
               ]
             }
           ]
@@ -776,36 +914,86 @@
     "description": "The dungeon's climactic threat, one at most. Fights at full strength itself: several blows a turn, a devastating ability it has to recharge, and a rally for whoever still stands with it.",
     "generationPrompt": "The final threat, built to hold a whole party. attacks[] with its signature blows at full CR strength, plus \"multiattack\": how many of those swings one Attack action makes (2 at CR 1-5, 3 at CR 6-10, 4 above). actions[]: one `aoe` or `debuff` of its full spell tier with \"recharge\": 5 (Recharge 5-6: once used it comes back only on a d6 roll of 5-6 at the start of its turn), and optionally a `buff` for its side. HP clearly above every other creature in the dungeon (the top of its CR's range), AC 1-2 above its CR's norm, speed 30-40. Spell tier by CR: cantrip-tier damage (1d10 / 2d6) at CR 0-1; max spell level = ceil(CR/2), capped at 9 (CR 3-4 \u2192 level 2, CR 5-6 \u2192 level 3, CR 7-8 \u2192 level 4, CR 9-10 \u2192 level 5). Damage dice for an action should match that spell level's real damage (a level-3 AoE is ~8d6; a level-1 attack ~3d6). Save DC = 8 + proficiency (2 at CR 0-4, 3 at CR 5-8, 4 at CR 9-12) + the caster's casting-modifier.",
     "exampleActions": [
-      { "id": "boss-aoe", "kind": "aoe", "name": "Searing Burst", "range": 60, "radius": 10, "damage": "4d6", "damageType": "Fire", "saveAbility": "dex", "saveDC": 13, "recharge": 5 }
+      {
+        "id": "boss-aoe",
+        "kind": "aoe",
+        "name": "Searing Burst",
+        "range": 60,
+        "radius": 10,
+        "damage": "4d6",
+        "damageType": "Fire",
+        "saveAbility": "dex",
+        "saveDC": 13,
+        "recharge": 5
+      }
     ],
     "tactics": [
       {
         "id": "boss-unleash",
         "name": "Unleash",
-        "defaultTarget": { "strategy": "closestEnemy" },
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
         "root": {
-          "id": "boss-unleash-root", "type": "group", "condition": { "kind": "always" },
-          "children": [{ "id": "boss-spell", "type": "directive", "kind": "castSpell" }]
+          "id": "boss-unleash-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "boss-spell",
+              "type": "directive",
+              "kind": "castSpell"
+            }
+          ]
         }
       },
       {
         "id": "boss-rally",
         "name": "Rally",
-        "defaultTarget": { "strategy": "self" },
+        "defaultTarget": {
+          "strategy": "self"
+        },
         "root": {
-          "id": "boss-rally-root", "type": "group", "condition": { "kind": "always" },
-          "children": [{ "id": "boss-buff", "type": "directive", "kind": "castSpell" }]
+          "id": "boss-rally-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
+          "children": [
+            {
+              "id": "boss-buff",
+              "type": "directive",
+              "kind": "castSpell"
+            }
+          ]
         }
       },
       {
         "id": "boss-melee",
         "name": "Close and strike",
-        "defaultTarget": { "strategy": "closestEnemy" },
+        "defaultTarget": {
+          "strategy": "closestEnemy"
+        },
         "root": {
-          "id": "boss-melee-root", "type": "group", "condition": { "kind": "always" },
+          "id": "boss-melee-root",
+          "type": "group",
+          "condition": {
+            "kind": "always"
+          },
           "children": [
-            { "id": "boss-hit", "type": "directive", "kind": "attackWithWeapon" },
-            { "id": "boss-adv", "type": "directive", "kind": "move", "direction": "toward" }
+            {
+              "id": "boss-hit",
+              "type": "directive",
+              "kind": "attackWithWeapon"
+            },
+            {
+              "id": "boss-adv",
+              "type": "directive",
+              "kind": "move",
+              "direction": "toward"
+            }
           ]
         }
       }

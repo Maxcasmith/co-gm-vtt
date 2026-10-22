@@ -1,0 +1,17 @@
+{
+  "name": "Stormlight Rapier",
+  "base": "Rapier",
+  "damage": "1d8",
+  "damageType": "slashing",
+  "range": 5,
+  "properties": [
+    "finesse",
+    "light"
+  ],
+  "description": "A slender blade forged from the fractured glass of Marin Thorne’s lantern, its surface crackling with faint blue lightning. When held it hums softly as if a storm is contained within.",
+  "extras": [
+    "When you hit with this weapon, add 1d6 lightning damage to the attack.",
+    "Once per day, as a bonus action, you can cast Gust (save DC 15) without expending a spell slot or material components."
+  ],
+  "found": "The rapier glows faintly in your hands, its blade humming like distant thunder. A whisper of wind seems to carry Marin’s last warning: “Do not let the storm fall upon you again.”"
+}

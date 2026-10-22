@@ -1,0 +1,111 @@
+{
+  "templates": [
+    "Infantry",
+    "Artillery",
+    "Ranged"
+  ],
+  "setbacks": [
+    {
+      "name": "Gale's Reckoning",
+      "line": "“Feel the storm I once kept at bay—now it pours upon you!”",
+      "idea": "Marin gains a second windblade strike each turn and all attacks against him are made with advantage; his lantern pulses brighter, making any hit on him return 2d8 thunder damage to the attacker.",
+      "commands": [
+        {
+          "when": "start_of_turn",
+          "effect": {
+            "multiattack": true
+          }
+        },
+        {
+          "when": "on_hit_taken",
+          "effect": {
+            "retaliate": "Thunder"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tempest's Resurgence",
+      "line": "“The tower’s heart beats again—let the winds claim you!”",
+      "idea": "Marin summons a swirling storm sphere that covers all remaining party members, forcing each to make a DC 15 Strength saving throw or be knocked prone; his lightning surge now deals an extra 4d6 radiant damage and he heals 10 HP for every hit he lands.",
+      "commands": [
+        {
+          "when": "now",
+          "effect": {
+            "save": {
+              "ability": "str",
+              "damageType": "Thunder",
+              "condition": "prone"
+            }
+          },
+          "rounds": 1
+        },
+        {
+          "when": "on_hit",
+          "effect": {
+            "heal": true,
+            "bonusDamage": "Radiant"
+          }
+        }
+      ]
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Conjurer",
+        "Artillery"
+      ],
+      "actions": [
+        {
+          "id": "phase1-0",
+          "kind": "aoe",
+          "name": "Gale Blast",
+          "range": 30,
+          "radius": 10,
+          "damage": "3d8",
+          "damageType": "bludgeoning",
+          "saveAbility": "dex",
+          "saveDC": 15
+        },
+        {
+          "id": "phase1-1",
+          "kind": "buff",
+          "name": "Windward Shield",
+          "range": 5,
+          "durationRounds": 4,
+          "acBonus": 2
+        }
+      ]
+    },
+    {
+      "roles": [
+        "Artillery",
+        "Ranged"
+      ],
+      "actions": [
+        {
+          "id": "phase2-0",
+          "kind": "debuff",
+          "name": "Storm's Fury",
+          "range": 5,
+          "durationRounds": 3,
+          "saveAbility": "con",
+          "saveDC": 16,
+          "rollPenaltyDie": 6
+        },
+        {
+          "id": "phase2-1",
+          "kind": "aoe",
+          "name": "Lightning Barrage",
+          "range": 30,
+          "radius": 10,
+          "damage": "4d10",
+          "damageType": "lightning",
+          "saveAbility": "dex",
+          "saveDC": 15
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 // Setbacks ("phase 2") end to end on the spell fixture's real server: thresholds by CR, each fires once in order, and
-// each effect does what the table is told.
+// each command (combat/setbackCommands.ts) does what it says — now or on its trigger, sized by CR, ended by its rounds.
 //   LLM_STUB=1 npx vitest run src/combat/setback.test.ts   (from packages/api)
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
@@ -8,11 +8,14 @@ import { getStateEngine } from '@/state.ts';
 import { Creature } from '@/domain/creature.ts';
 import { applyDamageToCreature } from '@/combat/runtime/damage.ts';
 import { setbackCount, setbackThresholds } from '@/combat/setback.ts';
+import { explainSetback } from '@/combat/setbackCommands.ts';
+import { dealDamage } from '@/combat/ai/executor.ts';
 import { SLUG, beginTurn, bootFixture, check, fight, idOf, shutdownFixture, withDice } from '@/spells/fixture.ts';
 
-const mist: Setback = { line: 'Green mist pours out.', effect: { kind: 'hazard', save: 'con', dc: 15, damage: '2d4', damageType: 'Poison' } };
-const host: Setback = { line: 'Help arrives.', effect: { kind: 'reinforcements', count: 2 } };
-const rage: Setback = { line: 'It howls.', effect: { kind: 'enrage' } };
+const turn = (name: string, commands: Setback['commands']): Setback => ({ name, line: `${name}!`, idea: name, commands });
+const mist = turn('Choking Air', [{ when: 'party_turn', effect: { save: { ability: 'con', damageType: 'Poison' } } }]);
+const host = turn('The Call', [{ when: 'now', effect: { spawn: 'Infantry' } }]);
+const rage = turn('Fury', [{ when: 'now', effect: { multiattack: true } }]);
 
 function bossFight(extra: Partial<EnemyStatBlock>) {
   const f = fight({ z1: { gx: 3, gy: 5 } });
@@ -35,7 +38,7 @@ describe('Setbacks', () => {
     const f = bossFight({ cr: 3, setbacks: [mist, rage] });
     await applyDamageToCreature(SLUG, 'z1', 49);
     assert.strictEqual(f.boss.setbacksFired, 0, 'not yet at half');
-    assert.ok(!getStateEngine(SLUG).hasHookOwnedBy('z1', 'setbackHazard'));
+    assert.ok(!getStateEngine(SLUG).hasHookOwnedBy('z1', 'setbackTrigger'));
     await applyDamageToCreature(SLUG, 'z1', 1);
     assert.strictEqual(f.boss.setbacksFired, 1);
     await withDice(0.01, () => beginTurn(idOf('Aria'), 2, true));
@@ -51,7 +54,7 @@ describe('Setbacks', () => {
     await applyDamageToCreature(SLUG, 'z1', 55); // 100 → 45: past 75% and 50%
     assert.strictEqual(f.boss.setbacksFired, 2);
     assert.strictEqual(f.boss.multiattack, 2, 'enraged');
-    assert.strictEqual(f.enc.enemies.length, 3, 'two reinforcements joined');
+    assert.strictEqual(f.enc.enemies.length, 4, 'CR 12 calls three');
     f.teardown();
   });
 
@@ -75,6 +78,48 @@ describe('Setbacks', () => {
     await applyDamageToCreature(SLUG, 'z1', 50);
     assert.strictEqual(f.boss.setbacksFired, 1);
     assert.strictEqual(f.boss.battlefield.pending, undefined, 'its readied Quake is lost to the turn');
+    f.teardown();
+  });
+
+  check('its hits steel it: temp HP on every hit it lands, used up before HP', async () => {
+    const f = bossFight({ cr: 5, setbacks: [turn('Bloodrage', [{ when: 'on_hit', effect: { tmpHp: true } }])] });
+    await applyDamageToCreature(SLUG, 'z1', 50);
+    assert.strictEqual(f.boss.tempHp, 0, 'nothing until it hits');
+    await dealDamage(SLUG, 'z1', 'Bite', f.aria, 3, 'Piercing');
+    assert.ok(f.boss.tempHp > 0, 'its hit gave it temp HP');
+    const [hp, temp] = [f.boss.currentHp, f.boss.tempHp];
+    await applyDamageToCreature(SLUG, 'z1', temp);
+    assert.deepStrictEqual([f.boss.currentHp, f.boss.tempHp], [hp, 0], 'the next hit eats the temp HP first');
+    f.teardown();
+  });
+
+  check('hit it and pay: damage back on every hit taken — a setback\'s own damage never sets off another', async () => {
+    const f = bossFight({ cr: 5, setbacks: [turn('Thorns', [{ when: 'now', effect: { retaliate: 'Piercing', bonusDamage: 'Fire' } }])] });
+    await applyDamageToCreature(SLUG, 'z1', 50);
+    const hp = f.aria.currentHp;
+    await dealDamage(SLUG, f.aria.id, 'Sword', f.z.z1!, 2, 'Slashing');
+    assert.ok(f.aria.currentHp < hp, 'Aria hit it and was hit back');
+    const after = f.aria.currentHp;
+    await dealDamage(SLUG, 'z1', 'Bite', f.aria, 1, 'Piercing');
+    assert.ok(after - f.aria.currentHp > 1, 'its bite carried extra fire, once');
+    f.teardown();
+  });
+
+  check('lasting changes: armour and resistance, ended after their rounds', async () => {
+    const f = bossFight({ cr: 5, setbacks: [turn('Stone Skin', [{ when: 'now', effect: { armor: true, resist: ['Slashing'] }, rounds: 2 }])] });
+    await applyDamageToCreature(SLUG, 'z1', 50);
+    const engine = getStateEngine(SLUG);
+    assert.ok(engine.hasHookOwnedBy('z1', 'acModifier') && engine.hasHookOwnedBy('z1', 'damageResistance'), 'armour and resistance on');
+    const round = f.enc.currentRound?.number ?? 1;
+    await engine.trigger('beforeRound', { round: round + 2 });
+    assert.ok(!engine.hasHookOwnedBy('z1', 'acModifier') && !engine.hasHookOwnedBy('z1', 'damageResistance'), 'gone after two rounds');
+    f.teardown();
+  });
+
+  check('what the table is told: only a save at the start of their own turns, with the CR\'s numbers', async () => {
+    const f = bossFight({ cr: 3 });
+    const said = explainSetback(f.boss, turn('Grasping Roots', [{ when: 'party_turn', effect: { save: { ability: 'str', condition: 'restrained' } }, rounds: 2 }, { when: 'now', effect: { armor: true } }]));
+    assert.deepStrictEqual(said, ['From now on, for 2 rounds, at the start of each of your turns: STR save DC 13 or be restrained.']);
     f.teardown();
   });
 

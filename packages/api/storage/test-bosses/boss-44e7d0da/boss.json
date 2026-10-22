@@ -1,0 +1,230 @@
+{
+  "cr": 9,
+  "hp": 150,
+  "ac": 18,
+  "speed": 35,
+  "stats": {
+    "str": 14,
+    "dex": 12,
+    "con": 16,
+    "int": 8,
+    "wis": 10,
+    "cha": 13
+  },
+  "attacks": [
+    {
+      "name": "Windblade Strike",
+      "bonus": 7,
+      "damage": "2d8+4",
+      "damageType": "thunder"
+    },
+    {
+      "name": "Lightning Surge",
+      "bonus": 7,
+      "damage": "2d10+4",
+      "damageType": "lightning",
+      "range": 30
+    }
+  ],
+  "actions": [
+    {
+      "id": "phase0-0",
+      "kind": "aoe",
+      "name": "Tempest Sphere",
+      "range": 30,
+      "radius": 15,
+      "damage": "4d8",
+      "damageType": "thunder",
+      "saveAbility": "dex",
+      "saveDC": 16,
+      "recharge": 5
+    },
+    {
+      "id": "phase0-1",
+      "kind": "buff",
+      "name": "Storm's Grasp",
+      "range": 5,
+      "durationRounds": 1,
+      "acBonus": 2,
+      "recharge": 6
+    }
+  ],
+  "multiattack": 3,
+  "bodyPlan": "biped",
+  "damageResistances": [
+    "necrotic"
+  ],
+  "damageVulnerabilities": [
+    "radiant",
+    "Thunder"
+  ],
+  "damageImmunities": [
+    "poison",
+    "charm"
+  ],
+  "id": "boss-44e7d0da",
+  "name": "Marin Thorne, Keeper of the Stormlight Tower",
+  "appearance": "A gaunt, skeletal figure of medium height, draped in tattered sea‑green robes that billow like storm clouds, its eyes glowing faintly blue as if lit from within. It carries a rusted lantern on a chain around its neck, the light pulsing with captured wind. Marin Thorne stands tall and rigid, shoulders squared against the gale, exuding an unsettling calm before the inevitable tempest.",
+  "creatureType": "Undead",
+  "size": "Medium",
+  "role": "Boss",
+  "isBoss": true,
+  "templateKey": "Undead/Medium/undead-boss",
+  "portraitSrc": "/api/creatures/fantasy/standard/undead/medium/undead-boss/portrait_01.jpg",
+  "temperament": {
+    "bargaining": 0,
+    "bravery": 1,
+    "faith": 1,
+    "greed": 0,
+    "pride": 0.8,
+    "suspicion": 0
+  },
+  "shortName": "Marin",
+  "parts": [
+    {
+      "name": "left arm",
+      "kind": "arm",
+      "holds": [
+        "Windblade Strike"
+      ]
+    },
+    {
+      "name": "right arm",
+      "kind": "arm",
+      "holds": [
+        "Storm's Grasp"
+      ]
+    }
+  ],
+  "templates": [
+    "Infantry",
+    "Artillery",
+    "Ranged"
+  ],
+  "setbacks": [
+    {
+      "name": "Gale's Reckoning",
+      "line": "“Feel the storm I once kept at bay—now it pours upon you!”",
+      "idea": "Marin gains a second windblade strike each turn and all attacks against him are made with advantage; his lantern pulses brighter, making any hit on him return 2d8 thunder damage to the attacker.",
+      "commands": [
+        {
+          "when": "start_of_turn",
+          "effect": {
+            "multiattack": true
+          }
+        },
+        {
+          "when": "on_hit_taken",
+          "effect": {
+            "retaliate": "Thunder"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tempest's Resurgence",
+      "line": "“The tower’s heart beats again—let the winds claim you!”",
+      "idea": "Marin summons a swirling storm sphere that covers all remaining party members, forcing each to make a DC 15 Strength saving throw or be knocked prone; his lightning surge now deals an extra 4d6 radiant damage and he heals 10 HP for every hit he lands.",
+      "commands": [
+        {
+          "when": "now",
+          "effect": {
+            "save": {
+              "ability": "str",
+              "damageType": "Thunder",
+              "condition": "prone"
+            }
+          },
+          "rounds": 1
+        },
+        {
+          "when": "on_hit",
+          "effect": {
+            "heal": true,
+            "bonusDamage": "Radiant"
+          }
+        }
+      ]
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Conjurer",
+        "Artillery"
+      ],
+      "actions": [
+        {
+          "id": "phase1-0",
+          "kind": "aoe",
+          "name": "Gale Blast",
+          "range": 30,
+          "radius": 10,
+          "damage": "3d8",
+          "damageType": "bludgeoning",
+          "saveAbility": "dex",
+          "saveDC": 15
+        },
+        {
+          "id": "phase1-1",
+          "kind": "buff",
+          "name": "Windward Shield",
+          "range": 5,
+          "durationRounds": 4,
+          "acBonus": 2
+        }
+      ]
+    },
+    {
+      "roles": [
+        "Artillery",
+        "Ranged"
+      ],
+      "actions": [
+        {
+          "id": "phase2-0",
+          "kind": "debuff",
+          "name": "Storm's Fury",
+          "range": 5,
+          "durationRounds": 3,
+          "saveAbility": "con",
+          "saveDC": 16,
+          "rollPenaltyDie": 6
+        },
+        {
+          "id": "phase2-1",
+          "kind": "aoe",
+          "name": "Lightning Barrage",
+          "range": 30,
+          "radius": 10,
+          "damage": "4d10",
+          "damageType": "lightning",
+          "saveAbility": "dex",
+          "saveDC": 15
+        }
+      ]
+    }
+  ],
+  "loot": {
+    "name": "Stormlight Rapier",
+    "base": "Rapier",
+    "damage": "1d8",
+    "damageType": "slashing",
+    "range": 5,
+    "properties": [
+      "finesse",
+      "light"
+    ],
+    "description": "A slender blade forged from the fractured glass of Marin Thorne’s lantern, its surface crackling with faint blue lightning. When held it hums softly as if a storm is contained within.",
+    "extras": [
+      "When you hit with this weapon, add 1d6 lightning damage to the attack.",
+      "Once per day, as a bonus action, you can cast Gust (save DC 15) without expending a spell slot or material components."
+    ],
+    "found": "The rapier glows faintly in your hands, its blade humming like distant thunder. A whisper of wind seems to carry Marin’s last warning: “Do not let the storm fall upon you again.”"
+  },
+  "weakness": {
+    "kind": "vulnerability",
+    "damageType": "Thunder",
+    "lore": "The storm‑bound wraith shudders when thunder rolls overhead."
+  }
+}

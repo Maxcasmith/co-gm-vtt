@@ -457,6 +457,33 @@ clues — is phased; this is only the skeleton). Intentional, don't re-flag:
 - Backfilled by hand 2026-10-22: the test bosses (Golem, Ruth'k, Marrowfang, Vorthe, the Hydra) and the Pale Count
   ("the Count") in the Castle Black saved adventure and its campaign copy. Backups untouched.
 
+### Boss setbacks are composed, not picked — confirmed design, 2026-10-22
+
+- **Why:** setbacks were one of four fixed kinds the model picked freely, under one example (a hag whose "green mist
+  pours out") — every boss's phase two came out the same mist (the Pale Count's blood mist, the hydra's miasma).
+- **A boss has its own templates** (`EnemyStatBlock.templates`, 2-3 role templates — its role stays Boss, and its
+  movesets are untouched). Each role in `roleTemplates.json` carries a `setbackArchetype` (who such a fighter is and how
+  its turn goes — a hint, never a menu) and a `setbackFallback` (a whole setback used when composing fails).
+- **Two calls, Planning VDM** (`composeSetbacks`, dungeon/bossKit.ts): the concept call picks its templates and writes
+  each setback's name, line and idea from its lore — told what the fight can change, shown no example setback — in
+  labelled lines; then one commands call per setback turns the idea into `SetbackCommand`s (`when` + `effect` +
+  optional `rounds`). The kinds are listed in a fresh order each call (fixed order: the first two went on nearly
+  every boss); a name built on a bare word of power or a line opening "Feel the…" is sent back with why (`genericIn`).
+- **The engine runs and sizes them** (combat/setbackCommands.ts). `readCommands` mends a small model's slips (snake
+  keys, "slowed", a bare condition → a save, durations of 999/null, a trigger "for 1 round", an unknown spawn kind,
+  duplicates, resistance capped at two types). `applySetback` runs each on existing hooks plus two small trigger hooks
+  (`SetbackOnDamageHook` on_hit / on_hit_taken, `SetbackOnTurnHook` start_of_turn / party_turn). **Every number is
+  the CR's** (`sizes`, from crSpace), never the model's. Extra damage always rides its hits, damage back always its
+  being hit; lasting changes switch on the first time their trigger fires; repeat spawns stop after two. A save goes
+  to the hero it hit / who hit it / whose turn it is, or every hero now and on its own turn. Creatures now have temp HP
+  (`Creature.tempHp`, used before HP, never saved). Only a save at the start of the heroes' own turns gets a rules line.
+- **Measured** (20b, 50 mock bosses, 95 setbacks, `experiments/boss-gen/setback-pool.ts`, scored by a word check):
+  concept usable first try 50/50, commands 88-90/95, fallbacks 1-2, names on a bare word of power 50% → 9% over four
+  rounds (twice at 9%), no trigger cut to one round, no duplicate commands. Brute still the most picked template
+  (34-37 of 50); a rule against it made names worse and was taken out.
+- Data, 2026-10-22: the Pale Count recomposed on 20b ("Candle's Collapse": temp HP, then help each turn) in the saved
+  adventure and its campaign copy (backups in the session scratchpad); the old test bosses deleted.
+
 ### Boss set pieces in the room, and loot on the body — confirmed design, 2026-10-22
 
 - **A telling is the wind-up, never the result** (`TELL_RULE`, bossKit.ts): "vines snapping up to snare the party" read

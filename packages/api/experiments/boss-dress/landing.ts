@@ -1,7 +1,7 @@
 // PROBE — a set piece landing told (combat/battlefield.ts landingPrompt) and the per-hit flavour line
 // (session-processor/imagePrompts.ts generateCombatFlavour), on the local model, in the test arena.
 // Read it: does a landing name exactly who it caught (or nobody), and does a hit line end on the blow — never "it stays
-// up / keeps fighting"?   npx tsx experiments/boss-dress/landing.ts boss-0fe8030f   (from packages/api)   REPS=2
+// up / keeps fighting"?   npx tsx experiments/boss-dress/landing.ts the-pale-count   (from packages/api)   REPS=2
 process.env.LLM_STUB = '1';
 const { readBoss } = await import('@/testBattle/bosses.ts');
 const { readTestArena } = await import('@/testBattle/arena.ts');
@@ -20,7 +20,7 @@ const SURVIVES = /\b(stays? (up|upright|standing|on (its|his|her) feet)|keeps? (
 
 const arena = await readTestArena();
 const room = roomKey(arena, arena.rooms[0]!);
-const boss = Creature.from(await readBoss(process.argv[2] ?? 'boss-0fe8030f'));
+const boss = Creature.from(await readBoss(process.argv[2] ?? 'the-pale-count'));
 const piece = boss.battlefieldActions[0]!;
 const { faredLine } = await import('@/combat/battlefield.ts');
 type F = Parameters<typeof faredLine>[0];

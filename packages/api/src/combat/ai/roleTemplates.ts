@@ -1,5 +1,5 @@
 import { readFileSync } from 'fs';
-import type { EnemyAction, EnemyRole, Manoeuvre } from 'shared';
+import type { Setback, EnemyAction, EnemyRole, Manoeuvre } from 'shared';
 import { ENEMY_ROLES } from 'shared';
 
 /**
@@ -14,6 +14,11 @@ export interface RoleTemplate {
   generationPrompt: string;
   exampleActions: EnemyAction[];
   tactics: Manoeuvre[];
+  /** What kind of turn a boss of this kind takes when badly hurt — a hint its setbacks are composed from (dungeon/bossKit.ts),
+   * never a menu. Absent on roles a boss isn't built from (Commander, Civilian, Boss). */
+  setbackArchetype?: string;
+  /** The setback it falls back to when composing one fails: "{name}" is the boss's name, a "$own" damage type its own. */
+  setbackFallback?: Setback;
 }
 
 // ponytail: read at runtime beside this file — tsc doesn't copy .json into dist, so a built deploy must copy it.

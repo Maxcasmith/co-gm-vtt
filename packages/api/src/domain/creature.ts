@@ -73,6 +73,10 @@ export class Creature {
   /** A boss's phase changes (combat/setback.ts), and how many have fired this fight. */
   setbacks: NonNullable<EnemyStatBlock['setbacks']>;
   setbacksFired: number;
+  /** Boss only: the role templates its setbacks grow from (EnemyStatBlock.templates). */
+  templates: NonNullable<EnemyStatBlock['templates']>;
+  /** Temporary hit points — a setback's (combat/setbackCommands.ts), used up before HP. Combat-scoped, never saved. */
+  tempHp = 0;
   /** A boss's phases (combat/setback.ts): each setback switches it to the next. */
   movesets: NonNullable<EnemyStatBlock['movesets']>;
   /** Which phase a boss is in — 0 until its first setback. */
@@ -139,6 +143,7 @@ export class Creature {
     this.battlefield = { cooldown: 0, cycled: new Set() };
     this.setbacks = data.setbacks ?? [];
     this.setbacksFired = 0;
+    this.templates = data.templates ?? [];
     this.movesets = data.movesets ?? [];
     this.loot = data.loot;
     this.weakness = data.weakness;
@@ -160,7 +165,9 @@ export class Creature {
   }
 
   takeDamage(amount: number): void {
-    this.currentHp = Math.max(0, this.currentHp - amount);
+    const soaked = Math.min(this.tempHp, amount);
+    this.tempHp -= soaked;
+    this.currentHp = Math.max(0, this.currentHp - (amount - soaked));
     if (this.currentHp <= 0) this.addEffect('Dead');
   }
 
@@ -237,6 +244,7 @@ export class Creature {
       ...(this.partSpecs !== undefined ? { parts: this.partSpecs } : {}),
       ...(this.battlefieldActions.length ? { battlefieldActions: this.battlefieldActions } : {}),
       ...(this.setbacks.length ? { setbacks: this.setbacks } : {}),
+      ...(this.templates.length ? { templates: this.templates } : {}),
       ...(this.movesets.length ? { movesets: this.movesets } : {}),
       ...(this.loot ? { loot: this.loot } : {}),
       ...(this.weakness ? { weakness: this.weakness } : {}),

@@ -11,7 +11,7 @@ const JOBS: [string, string][] = [
   ['designing the boss of a D&D dungeon', 'concept'], ['writing D&D 2024 (5.5e) stat blocks', 'stat block (resolve)'],
   ['For each D&D creature below, its body', 'template bodies'], ['writing the lore', 'lore'], ['Your job: what it looks like', 'appearance'],
   ['its OWN signature attacks', 'stats'], ['Your job: its body', 'parts'], ['telegraphed set pieces', 'set pieces'],
-  ['in the fight as its HP falls', 'setbacks + movesets'], ['the weapon its killer takes', 'loot'],
+  ['You design its', 'setback concepts'], ['Turn this D&D boss setback', 'setback commands'], ['in the fight as its HP falls', 'movesets'], ['the weapon its killer takes', 'loot'],
   ['the one thing that turns this fight', 'weakness'], ['BEFORE the fight', 'clues'], ['Which part carries which ability', 'holds'],
 ];
 interface Call { job: string; retry: boolean; prompt: number; completion: number; reasoning: number; ms: number }

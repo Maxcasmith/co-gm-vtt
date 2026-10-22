@@ -1,4 +1,4 @@
-import type { BattlefieldAction, Setback, Spell, VfxShape } from 'shared';
+import type { BattlefieldAction, Spell, VfxShape } from 'shared';
 import { closedDoorCells, footprint, hasLineOfSight, inArea, vfxElementOf } from 'shared';
 import type { Creature } from '../domain/creature.ts';
 import type { Participant } from '../domain/encounter.ts';
@@ -175,15 +175,6 @@ async function tellingOf(cid: string, creature: Creature, a: BattlefieldAction):
   return tellings[n % tellings.length]!;
 }
 
-/** What each kind of setback does, told as the fight turning — never its first line: shown it, a small model kept it word
- * for word, swamp and all. */
-const TURNS: Record<Setback['effect']['kind'], string> = {
-  hazard: 'the place around it turns on the heroes — something it lets loose fills the air or floor and keeps hurting them',
-  reinforcements: 'it calls for help, and help comes',
-  enrage: 'it flies into a frenzy',
-  harden: 'it hardens itself against their blows',
-};
-
 /** The weapon damage types as words a telling can use — "a line of bludgeoning" read as rules. */
 const PLAIN_DAMAGE: Record<string, string> = { bludgeoning: 'crushing force', piercing: 'stabbing points', slashing: 'cutting edges' };
 
@@ -223,7 +214,7 @@ async function dress(cid: string, creature: Creature): Promise<void> {
 export function dressPrompt(creature: Creature, room: string): string {
   // What each move is, never its first tellings: shown them, a small model reworded them, swamp and all.
   const pieces = creature.battlefieldActions.map(a => `- "${a.name}" — a ${a.shape === 'emanation' ? 'burst all around it' : a.shape} of ${PLAIN_DAMAGE[a.damageType.toLowerCase()] ?? a.damageType.toLowerCase()}${a.condition ? `, leaving them ${a.condition.toLowerCase()}` : ''}${a.moveFt ? ', moving into place first' : ''}`).join('\n');
-  const turns = creature.setbacks.map((s, i) => `${i + 1}. ${TURNS[s.effect.kind]}`).join('\n');
+  const turns = creature.setbacks.map((s, i) => `${i + 1}. ${s.idea}`).join('\n');
   return `You are the DM of a D&D boss fight, setting the boss's big moments in the room it is fought in.
 The boss: ${creature.name}${creature.appearance ? ` — ${creature.appearance}` : ''}
 The room, exactly: ${room}. It is this one room: use only what is listed there, its floor and walls, and the boss's own body — invent nothing else: no water, plants, furniture, corridors or places beyond it that are not listed.

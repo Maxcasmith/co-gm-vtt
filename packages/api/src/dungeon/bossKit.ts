@@ -4,6 +4,7 @@ import type { StoryProviderAdapter } from '../providers/index.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { logError, logDebug } from '../logger.ts';
 import { setbackCount } from '../combat/setback.ts';
+import { readCommands } from '@/combat/setbackCommands.ts';
 import { PARTS_RULE, bossParts } from './parts.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
 import { getTextStore } from '../storage/index.ts';
@@ -49,23 +50,6 @@ export function battlefieldAction(raw: unknown): BattlefieldAction | undefined {
   };
 }
 
-/** One setback as the engine can run it, or undefined. */
-export function setback(raw: unknown): Setback | undefined {
-  const s = raw as { line?: unknown; effect?: Partial<Record<string, unknown>> } | null;
-  const line = text(s?.line), e = s?.effect;
-  if (!line || !e) return undefined;
-  switch (e.kind) {
-    case 'hazard': {
-      // A hazard is small by design: a save it forgot is CON, a bare number of dice is that many d4.
-      const save = ability(e.save) ?? 'con';
-      const damage = typeof e.damage === 'number' && e.damage >= 1 ? `${Math.min(4, Math.round(e.damage))}d4` : dice(e.damage) || '2d4';
-      return { line, effect: { kind: 'hazard', save, dc: Math.max(10, Math.min(20, Math.round(typeof e.dc === 'number' ? e.dc : 12))), damage, damageType: text(e.damageType) ?? 'Necrotic' } };
-    }
-    case 'reinforcements': return { line, effect: { kind: 'reinforcements', count: Math.max(1, Math.min(4, Math.round(typeof e.count === 'number' ? e.count : 2))) } };
-    case 'enrage': case 'harden': return { line, effect: { kind: e.kind } };
-    default: return undefined;
-  }
-}
 
 const WEAPON_PROPERTIES = ['finesse', 'light', 'heavy', 'reach', 'thrown', 'two-handed', 'versatile', 'ammunition', 'loading', 'martial', 'simple'];
 const WEAPON_DAMAGE = /^[12]d(4|6|8|10|12)$/;
@@ -113,7 +97,7 @@ export function moveset(raw: unknown, phase: number): Moveset | undefined {
   return { roles, actions };
 }
 
-const DAMAGE_TYPES = ['Acid', 'Bludgeoning', 'Cold', 'Fire', 'Force', 'Lightning', 'Necrotic', 'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder'];
+export const DAMAGE_TYPES = ['Acid', 'Bludgeoning', 'Cold', 'Fire', 'Force', 'Lightning', 'Necrotic', 'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder'];
 const WEAK_CONDITIONS = ['Frightened', 'Blinded', 'Prone', 'Restrained', 'Charmed', 'Poisoned'] as const;
 
 /** Its weakness as the engine runs it (a damage type it takes double from, a condition it saves against at Disadvantage,
@@ -276,12 +260,127 @@ Your job: 2-3 telegraphed set pieces, its most dangerous moves — new ones, nev
 Each {"name", "telegraphs": 4 different tellings of what the party sees it begin — the same tell (the same thing coming, aimed the same way), each in its own words and images, one or two vivid present-tense sentences, never mechanics ("The dragon rears up thirty feet, the cracks in its throat scales glowing like a forge") — ${TELL_RULE} ${BODY_ONLY} "shape": cone|line|sphere|emanation (cone or line from it, a sphere centred anywhere within 90 ft, an emanation around it), "sizeFt": 10-60, "damage": dice — a set piece is its big move and can be dodged, so it hits as hard as its whole round or harder: about ${crSpace(boss.cr).dpr}-${Math.round(crSpace(boss.cr).dpr * 1.5)} on average at CR ${boss.cr}, "damageType", "save": ${ABILITIES.join('|')}, "dc", "halfOnSave": true unless the save avoids it entirely, "condition": ${BF_CONDITIONS.join('|')} on a failed save — give at least one set piece a condition, "moveFt": feet it moves into position first, when it fits (it takes to the air, it vaults to higher ground)}.
 Return ONLY JSON: {"battlefieldActions": [...]}`;
 
-const setbacksPrompt = (boss: EnemyStatBlock, lore: string, count: number) => `${about(boss, lore)}Its own attacks and actions: ${abilityList(boss)}.
+const movesetsPrompt = (boss: EnemyStatBlock, lore: string, count: number) => `${about(boss, lore)}Its own attacks and actions: ${abilityList(boss)}.
 
-Your job: its ${count} turn${count === 1 ? '' : 's'} in the fight as its HP falls, in order, and what each adds to how it fights.
-"setbacks": exactly ${count}. Each {"line": what it says or does as the fight turns, cinematic and in character, from who it is above ("The hag lets out a desperate cry: If you won't leave my lair, you'll become part of it! She crushes a vial in her fist and green mist pours out") — never mechanics; ${BODY_ONLY}, "effect": one of {"kind": "hazard", "save", "dc", "damage": small dice like 2d4, "damageType"} (the place turns on the party at the start of each of their turns), {"kind": "reinforcements", "count": 1-3} (help arrives), {"kind": "enrage"} (a frenzy: one more attack a turn, and its next set piece at once) or {"kind": "harden"} (AC +2)}. The line sets up its effect.
-"movesets": exactly ${count}, one for each setback, in order — what it ADDS from then on. It keeps everything it had; each phase gives it new, more dangerous tricks on top: a brute, once wounded, might start hurling bolts from its mist; a caster driven to fury might start tearing in with its claws too. Each {"roles": 1-2 of ${PICKABLE_ROLES.join('|')} whose tactics it adds (Artillery casts; Brute strikes hard; Cavalry picks off the isolated; Ranged shoots; Commander rallies its side), "actions": 1-3 new actions, each {"name", "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice, "damageType", "saveAbility", "saveDC"; for debuff "durationRounds", "saveAbility", "saveDC", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4); optional "recharge": 5}}. An aoe or debuff an Artillery phase casts needs range 30+.
-Return ONLY JSON: {"setbacks": [...], "movesets": [...]}`;
+Your job: how it fights after each of its ${count} turn${count === 1 ? '' : 's'} in the fight as its HP falls, in order.
+"movesets": exactly ${count}, one for each turn, in order — what it ADDS from then on. It keeps everything it had; each phase gives it new, more dangerous tricks on top: a brute, once wounded, might start hurling bolts from its mist; a caster driven to fury might start tearing in with its claws too. Each {"roles": 1-2 of ${PICKABLE_ROLES.join('|')} whose tactics it adds (Artillery casts; Brute strikes hard; Cavalry picks off the isolated; Ranged shoots; Commander rallies its side), "actions": 1-3 new actions, each {"name", "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice, "damageType", "saveAbility", "saveDC"; for debuff "durationRounds", "saveAbility", "saveDC", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4); optional "recharge": 5}}. An aoe or debuff an Artillery phase casts needs range 30+.
+Return ONLY JSON: {"movesets": [...]}`;
+
+/** The kinds of fighter a boss can be built from for its setbacks — every role with an archetype (not Commander,
+ * Civilian or Boss). */
+export const SETBACK_ROLES = PICKABLE_ROLES.filter(r => ROLE_TEMPLATES[r].setbackArchetype);
+export type SetbackRole = (typeof SETBACK_ROLES)[number];
+
+/** What the fight can change, in plain words — so a concept is one its commands can build. */
+const SETBACK_CAN = `Build them only from what the game can change in a fight — any mix of these, now, for a few rounds, or every time something happens (when it hits, when it is hit, at the start of its turn, at the start of each hero's turn):
+- it attacks more times a turn, gains armour, resists damage types, moves faster, or attacks with advantage
+- it heals, or gains temporary hit points
+- its hits deal extra damage of a type; whoever hits it takes damage back
+- the heroes must make a saving throw or take damage, perhaps knocked prone, restrained, blinded, poisoned, frightened or slowed
+- creatures join the fight
+It never moves the heroes, never teleports, never kills or raises anyone outright.`;
+
+/** The setback concept call (Planning VDM): which kinds of fighter it is, then each turn's name, line and idea — told
+ * what the fight can change but shown no setback, so there is nothing to copy (a lone example made every boss's phase
+ * two the same green mist). */
+export const setbackConceptPrompt = (boss: EnemyStatBlock, lore: string, count: number, kinds: readonly SetbackRole[] = SETBACK_ROLES) => `${about(boss, lore)}Its own attacks and actions: ${abilityList(boss)}.
+
+You design its ${count === 1 ? 'turning point' : `${count} turning points`} in the fight — its "setback${count === 1 ? '' : 's'}": the moment${count === 1 ? '' : 's'} it is badly hurt and the fight changes.
+First, which kinds of fighter it is — the 2 or 3 of these most true to who it is above, whatever sounds strongest:
+${kinds.map(r => `- ${r}: ${ROLE_TEMPLATES[r].setbackArchetype}`).join('\n')}
+Then invent ${count === 1 ? 'ONE setback' : `${count} setbacks, each worse than the last and each different`} that only this creature would have — grown from who it is above, and from how its kinds of fighter combine. Each changes how the rest of the fight plays: what it now does differently, and what the party must now deal with. Be specific and physical.
+${SETBACK_CAN}
+Name each after something of its own named above — a thing it carries, does, keeps or is — never a bare word of power. The line is what it would say or do, in its own voice, about its own things; what the party sees and hears: ${BODY_ONLY}
+Answer in plain lines, nothing else:
+Kinds: the 2 or 3 kinds, comma-separated
+${Array.from({ length: count }, (_, i) => `Setback ${i + 1}
+Name: a two-to-four word name
+Line: what it says or does as the fight turns, in character, one or two sentences, no game terms
+Idea: what changes in the fight from now on, in plain words, one or two sentences`).join('\n')}`;
+
+/** The concept call's answer: its kinds of fighter and each setback's name, line and idea — or undefined if short. */
+export function readSetbackConcepts(reply: string, count: number): { templates: SetbackRole[]; concepts: Pick<Setback, 'name' | 'line' | 'idea'>[] } | undefined {
+  const field = (label: string, from: string) => from.match(new RegExp(`^\\W*${label}\\W*:\\s*(.+)$`, 'im'))?.[1]?.replace(/\*+/g, '').trim();
+  const templates = [...new Set((field('Kinds', reply) ?? '').split(/[,;/]|\band\b/).map(k => SETBACK_ROLES.find(r => r.toLowerCase() === k.replace(/\(.*$/, '').trim().toLowerCase())).filter((r): r is SetbackRole => !!r))].slice(0, 3);
+  const blocks = reply.split(/^\W*Setback\s*\d+\W*$/im).slice(1);
+  const concepts = blocks.map(b => ({ name: field('Name', b)?.replace(/^["“'‘]|["”'’]$/g, ''), line: field('Line', b), idea: field('Idea', b) }))
+    .filter((c): c is Pick<Setback, 'name' | 'line' | 'idea'> => !!(c.name && c.line && c.idea)).slice(0, count);
+  return templates.length && concepts.length === count ? { templates, concepts } : undefined;
+}
+
+/** A bare word of power in a name, or the "Feel the…" opener — what 20b reached for when it had nothing of the creature's
+ * own to say (a third to a half of names, 50-boss pool, 2026-10-22). */
+const GENERIC_NAME = /\b(surge|fury|furious|resurgence|resolve|wrath|rage|rampage|reckoning|vengeance|rebirth|frenzy|frenzied|unleashed|unbound|awakening)\b/i;
+const GENERIC_LINE = /^\W*feel (the|my)\b/i;
+/** What a concept said generically, for the note that sends it back — empty when it's its own. */
+export function genericIn(concepts: Pick<Setback, 'name' | 'line'>[]): string[] {
+  return concepts.flatMap(c => [...(GENERIC_NAME.test(c.name) ? [`the name "${c.name}" is a bare word of power`] : []), ...(GENERIC_LINE.test(c.line) ? [`the line "${c.line}" opens with "Feel"`] : [])]);
+}
+
+/** The commands call: one setback's concept as the engine's commands. Numbers are the game's, so it isn't asked for any. */
+export const setbackCommandsPrompt = (boss: EnemyStatBlock, c: Pick<Setback, 'name' | 'line' | 'idea'>) => `Turn this D&D boss setback into the game's commands.
+The boss: ${boss.name}, CR ${boss.cr} ${boss.creatureType ?? ''}. Its own attacks: ${boss.attacks.map(a => `${a.name} (${a.damageType ?? 'untyped'})`).join(', ')}.
+The setback — ${c.name}: ${c.line}
+What changes: ${c.idea}
+
+Each command is {"when": ..., "effect": {...}, "duration": {"rounds": N}}. Go through the idea sentence by sentence: every change it names that the game can do below gets a command — leave none out, and add nothing it doesn't say.
+"when" — when the effect happens:
+- "now" — once, the moment the fight turns; it then lasts for its duration, or the rest of the fight without one
+- "on_hit" — every time the boss hits someone
+- "on_hit_taken" — every time someone hits the boss
+- "start_of_turn" — at the start of each of the boss's turns
+- "party_turn" — at the start of each hero's own turn
+With a trigger, the effect happens each time it fires, for the rest of the fight. Give a duration only when the idea says the change itself ends after some rounds — never to say how long each firing lasts.
+One command per change: "two allies appear" is one spawn, not two.
+"effect" — any of these, together if the idea needs them:
+- on the boss: "multiattack_count" (attacks a turn), "ac_add", "resistance_add" (a list of damage types), "speed_add" (feet), "advantage": true (on its attacks), "heal", "tmp_hp", "bonus_damage": {"type": damage type} (on its hits), "retaliate": {"type": damage type} (on whoever hits it)
+- on the heroes: "save": {"ability": "str|dex|con|int|wis|cha", "damage_type": type, "condition": one of prone, restrained, blinded, poisoned, frightened, slowed — optional}
+- creatures arrive: "spawn": {"kind": "${SETBACK_ROLES.join('|')}"}
+Damage types: ${DAMAGE_TYPES.join(', ')}. Numbers are the game's — never write any.
+Return ONLY a JSON array of commands.`;
+
+/** A kind of fighter's own setback, for when composing one fails: the boss's name in its line, its own damage type for "$own". */
+export function fallbackSetback(role: SetbackRole, boss: EnemyStatBlock): Setback {
+  const f = structuredClone(ROLE_TEMPLATES[role].setbackFallback!);
+  const own = boss.attacks.map(a => a.damageType).find(t => DAMAGE_TYPES.includes(t ?? '')) ?? 'Force';
+  for (const c of f.commands) if (c.effect.save?.damageType === '$own') c.effect.save.damageType = own;
+  return { ...f, line: f.line.replace('{name}', boss.name) };
+}
+
+/**
+ * Its setbacks, composed (Planning VDM, streamed): the concept call picks its kinds of fighter and invents each turn,
+ * then one commands call per setback turns its idea into commands (combat/setbackCommands.ts readCommands mends the
+ * slips). A concept that can't be read falls back to its first kind's own setbacks; a setback whose commands can't be
+ * built falls back to one of its kinds' — never a boss without its turns.
+ */
+export async function composeSetbacks(boss: EnemyStatBlock, lore: string, count: number, adapter: StoryProviderAdapter, onToken: (t: string) => void): Promise<{ templates: SetbackRole[]; setbacks: Setback[] }> {
+  let read: ReturnType<typeof readSetbackConcepts>, note = '';
+  for (let tries = 0; tries < 3; tries++) {
+    // The kinds in a fresh order each call: listed the same way every time, the first two were picked for nearly every boss.
+    const kinds = [...SETBACK_ROLES].sort(() => Math.random() - 0.5);
+    const got = readSetbackConcepts(await adapter.stream(setbackConceptPrompt(boss, lore, count, kinds) + note, onToken).catch(() => ''), count);
+    if (!got) { logDebug(`[bossKit] setback concepts unusable (try ${tries + 1})`); continue; }
+    read = got;
+    const generic = genericIn(got.concepts);
+    if (!generic.length) break;
+    // Generic is sent back with why; after three tries the last is kept — a plain name beats no setback.
+    logDebug(`[bossKit] setback concepts generic (try ${tries + 1}): ${generic.join('; ')}`);
+    note = `\n\nYour last answer was too generic: ${generic.join('; ')}. Answer again, naming each after something of its own and giving it its own words.`;
+  }
+  if (!read) {
+    const templates = ['Brute' as const];
+    return { templates, setbacks: Array.from({ length: count }, () => fallbackSetback('Brute', boss)) };
+  }
+  const { templates, concepts } = read;
+  const setbacks = await Promise.all(concepts.map(async (c, i) => {
+    const commands = await focused(`setback commands ${i + 1}`, adapter, onToken, setbackCommandsPrompt(boss, c), raw => {
+      const got = readCommands(raw);
+      return got.length ? got : 'it needs a JSON array of commands, each with a "when" from the list and an "effect" using the listed keys.';
+    });
+    return commands ? { ...c, commands } : fallbackSetback(templates[i % templates.length]!, boss);
+  }));
+  return { templates, setbacks };
+}
 
 const lootPrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}
 Your job: the weapon its killer takes from it — its own, made from what it is and did ("Beneath the troll king's collapsed bulk lies his cleaver, notched with every bridge-toll he ever took").
@@ -376,17 +475,16 @@ export async function writeBossKit(boss: EnemyStatBlock, story: string, adapter:
         const wrong = list.filter(p => own.has(p.name.toLowerCase()) || avgDice(p.damage) < floor);
         return wrong.length ? `each set piece must be a NEW move (not one of its attacks or actions) averaging at least ${floor} damage; fix: ${wrong.map(p => `${p.name} (${p.damage}, about ${Math.round(avgDice(p.damage))})`).join(', ')}.` : list;
       }, 3), // its signature moves: worth a third try rather than a boss without them
-      focused('setbacks', adapter, onToken, setbacksPrompt(armed, lore, setbacks), raw => {
-        const r = raw as { setbacks?: unknown; movesets?: unknown };
-        const s = (Array.isArray(r?.setbacks) ? r.setbacks : []).map(setback).filter((x): x is Setback => !!x).slice(0, setbacks);
-        const m = (Array.isArray(r?.movesets) ? r.movesets : []).map((x, i) => moveset(x, i + 1)).filter((x): x is Moveset => !!x).slice(0, s.length);
+      Promise.all([composeSetbacks(armed, lore, setbacks, adapter, onToken), focused('movesets', adapter, onToken, movesetsPrompt(armed, lore, setbacks), raw => {
+        const r = raw as { movesets?: unknown };
+        const m = (Array.isArray(r?.movesets) ? r.movesets : []).map((x, i) => moveset(x, i + 1)).filter((x): x is Moveset => !!x).slice(0, setbacks);
         // A phase adds NEW tricks: one that is an attack or action it already had adds nothing.
         const own = new Set([...armed.attacks, ...(armed.actions ?? [])].map(a => a.name.toLowerCase()));
         const repeats = m.flatMap(x => x.actions).filter(a => own.has(a.name.toLowerCase())).map(a => a.name);
         if (repeats.length) return `each moveset's actions must be NEW moves it gains, never ones it already has: ${repeats.join(', ')}.`;
-        if (s.length === setbacks && m.length === setbacks) return { setbacks: s, movesets: m };
-        return `it needs exactly ${setbacks} setbacks (each a "line" and an "effect" of a listed kind; a hazard needs "damage" dice like 2d4) and ${setbacks} movesets (each "roles" from the list and its actions); ${s.length} setbacks and ${m.length} movesets were usable.`;
-      }),
+        if (m.length === setbacks) return m;
+        return `it needs exactly ${setbacks} movesets (each "roles" from the list and its actions); ${m.length} were usable.`;
+      })]).then(([composed, movesets]) => ({ ...composed, ...(movesets ? { movesets } : {}) })),
       focused('loot', adapter, onToken, lootPrompt(armed, lore), raw => {
         const given = ((raw as { loot?: unknown })?.loot ?? {}) as Record<string, unknown>;
         const l = bossLoot(given);

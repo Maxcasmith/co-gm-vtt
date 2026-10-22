@@ -2176,3 +2176,7 @@ pieces and the every-round hazard save — keep both, price them.
 
 **Progress log:**
 - 2026-10-22 — entry created from the swamp hydra playtest.
+- 2026-10-22 — **setback sameness addressed**: setbacks are now composed from the boss's own templates into commands on
+  real hooks (CLAUDE-README "Boss setbacks are composed"). The other two points stand: the kit's damage is still not
+  priced against the CR (setback sizes are first-guess shares of the CR's round in `setbackCommands.ts sizes` — the
+  one place to tune), and light set pieces are still rejected, not fixed.

@@ -1,7 +1,7 @@
 // PROBE — a boss's set-piece tellings and setback lines re-dressed for the room it's fought in (combat/battlefield.ts
 // dressPrompt / applyDress), on the local model, in the test arena (testBattle/arena.ts, its room through roomKey).
 // Read it: is each telling only the wind-up (nobody caught yet), and does it use the room's things and nothing else?
-//   npx tsx experiments/boss-dress/dress.ts boss-0fe8030f boss-1a657b84   (from packages/api)   REPS=1
+//   npx tsx experiments/boss-dress/dress.ts the-pale-count boss-1a657b84   (from packages/api)   REPS=1
 process.env.LLM_STUB = '1';
 const { readBoss } = await import('@/testBattle/bosses.ts');
 const { readTestArena } = await import('@/testBattle/arena.ts');

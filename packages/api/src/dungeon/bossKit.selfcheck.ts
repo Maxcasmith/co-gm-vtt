@@ -5,7 +5,8 @@ import assert from 'node:assert';
 import type { EnemyStatBlock } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { getTextStore } from '../storage/index.ts';
-import { battlefieldAction, moveset, setback, settle, theIfNoun, writeBossKit } from './bossKit.ts';
+import { battlefieldAction, fallbackSetback, moveset, readSetbackConcepts, settle, theIfNoun, writeBossKit } from './bossKit.ts';
+import { readCommands } from '../combat/setbackCommands.ts';
 import { bossParts, partName } from './parts.ts';
 
 const count: EnemyStatBlock = {
@@ -58,10 +59,9 @@ const a = adapter({
     { name: 'Bats', telegraph: 'Wings.', shape: 'cone', sizeFt: 30, damage: '5d10', save: 'dex', dc: 13, condition: 'Charmed', moveFt: 22 },
     ] },
   ],
-  'turn in the fight': { setbacks: [
-    { line: 'Enough!', effect: { kind: 'hazard', save: 'con', dc: 13, damage: '2d4', damageType: 'Necrotic' } },
-    { line: 'More!', effect: { kind: 'enrage' } },
-  ], movesets: [{ roles: ['Artillery', 'Boss'], actions: [{ name: 'Veil', kind: 'buff', range: 5, durationRounds: 2 }] }] },
+  'You design its': ['**Kinds:** Brute, Healer, Wizard\nSetback 1\nName: Blood Tithe Unbound\nLine: "Enough!" He drinks deep.\nIdea: He heals, and feeds on every blow he lands.'],
+  'Turn this D&D boss setback': [[{ when: 'now', effect: { heal: 20 } }, { target: { hook: 'on_hit' }, effect: { tmp_hp: 5 }, duration: { rounds: 999 } }]],
+  'turn in the fight': { movesets: [{ roles: ['Artillery', 'Boss'], actions: [{ name: 'Veil', kind: 'buff', range: 5, durationRounds: 2 }] }] },
   'the weapon its killer takes': [{ loot: { name: 'Tithe-Drinker', base: 'Rapier', damage: '1d8', damageType: 'piercing', properties: ['finesse'], description: 'Black.', found: 'You find it.', extras: [] } }, 'still no extras {{'],
   'the one thing that turns this fight': { weakness: { kind: 'part', part: 'Shadow', lore: 'His shadow is where he keeps his life.' } },
   'BEFORE the fight': { clues: [{ room: 'chapel', text: 'Scorch marks at the altar rail.', hideDC: 30 }, { room: 'Nowhere', text: 'Not a room.' }] },
@@ -85,6 +85,7 @@ assert.deepStrictEqual([tithe!.sizeFt, tithe!.save, tithe!.dc], [15, 'con', 22],
 assert.deepStrictEqual([bats!.condition, bats!.moveFt], [undefined, 20], 'unknown condition dropped, move snapped');
 assert.strictEqual(bats!.damage, '5d10', 'a set piece too light to dodge goes back to the model, which fixes it — the engine never raises it');
 assert.strictEqual(a.asked.filter(x => x === 'telegraphed set pieces').length, 2);
+assert.deepStrictEqual([kit.templates, kit.setbacks!.map(x => [x.name, x.commands])], [['Brute', 'Healer'], [['Blood Tithe Unbound', [{ when: 'now', effect: { heal: true } }, { when: 'on_hit', effect: { tmpHp: true } }]]]], 'its kinds (an unknown one dropped) and its setback composed: concept, then commands mended');
 assert.deepStrictEqual([kit.setbacks!.length, kit.movesets![0]!.roles, kit.movesets![0]!.actions[0]!.kind === 'buff' && kit.movesets![0]!.actions[0]!.rollBonusDie], [1, ['Artillery'], 4], 'CR 3: one setback; Boss is no phase role; a buff without its effect gets a d4');
 assert.strictEqual(kit.loot, undefined, 'loot without extras, twice, is left out');
 assert.deepStrictEqual(kit.weakness, { kind: 'part', part: 'shadow', lore: 'His shadow is where he keeps his life.' }, 'a part weakness names one of its real parts, extras included');
@@ -103,19 +104,33 @@ const tooStrong = await writeBossKit(count, '', capped);
 assert.deepStrictEqual(tooStrong.boss.attacks, count.attacks, 'too strong for its CR: its own attacks are refused');
 assert.strictEqual(capped.asked.filter(x => x === 'its OWN signature attacks').length, 2);
 // A phase that only repeats what it already has adds nothing: refused.
-const repeat = adapter({ 'in the fight as its HP falls': { setbacks: [{ line: 'It roars.', effect: { kind: 'enrage' } }], movesets: [{ roles: ['Brute'], actions: [{ name: 'Grave Chill', kind: 'aoe', range: 30, radius: 10, damage: '2d6' }] }] } });
-assert.strictEqual((await writeBossKit(count, '', repeat)).boss.setbacks, undefined, 'a phase of its own old moves is refused');
+const repeat = adapter({ 'in the fight as its HP falls': { movesets: [{ roles: ['Brute'], actions: [{ name: 'Grave Chill', kind: 'aoe', range: 30, radius: 10, damage: '2d6' }] }] } });
+assert.strictEqual((await writeBossKit(count, '', repeat)).boss.movesets, undefined, 'a phase of its own old moves is refused');
 
 // Every call failing leaves the boss as it came (settled), with no clues.
 const failed = await writeBossKit(count, '', adapter({}));
-assert.deepStrictEqual(failed, { boss: settle(count), clues: [] }, 'nothing usable: the boss as it was');
+assert.deepStrictEqual(failed, { boss: { ...settle(count), templates: ['Brute'], setbacks: [fallbackSetback('Brute', count)] }, clues: [] }, 'nothing usable: the boss as it was, but never without its turn — the fallback setback');
 assert.deepStrictEqual(settle(count), count, 'settle leaves a sound boss alone');
 
 // Format a small model gets wrong is the engine's to fix, not a reason to throw the piece away.
-assert.deepStrictEqual(setback({ line: 'The floor runs red.', effect: { kind: 'hazard', damage: 2, damageType: 'necrotic' } })!.effect, { kind: 'hazard', save: 'con', dc: 12, damage: '2d4', damageType: 'necrotic' }, 'a hazard\'s missing save is CON, a bare number of dice is d4s');
+assert.deepStrictEqual(readCommands([
+  { when: 'on_hit_taken', effect: { save: { ability: 'dex', damage_type: 'fire', condition: 'slowed' }, tmp_hp: 10 }, duration: { rounds: 1 } },
+  { when: 'start_of_turn', effect: { condition: 'restrained|blinded' } },
+  { when: 'now', effect: { spawn: { kind: 'Sandstorm Veil', count: 1 }, speed_add: -10 }, duration: null },
+  { when: 'whenever', effect: { heal: 5 } },
+  { when: 'on_hit', effect: { bonus_damage: { type: 'Psychic', value: 3 }, retaliate: { type: 'gloom' } } },
+  { when: 'on_hit', effect: { bonus_damage: { type: 'psychic' } } },
+]), [
+  { when: 'on_hit_taken', effect: { tmpHp: true, save: { ability: 'dex', damageType: 'Fire', condition: 'slowed' } } },
+  { when: 'start_of_turn', effect: { save: { ability: 'str', condition: 'restrained' } } },
+  { when: 'now', effect: { spawn: 'Infantry' } },
+  { when: 'on_hit', effect: { bonusDamage: 'Psychic' } },
+], 'commands mended: a trigger "for 1 round" is the rest of the fight, a repeat is one, slowed kept, a bare condition saved against, an unknown spawn Infantry, a slowing of itself, an unknown when and a made-up damage type dropped');
+const brute = fallbackSetback('Artillery', { ...count, attacks: [{ name: 'Bite', bonus: 5, damage: '1d8', damageType: 'Necrotic' }] });
+assert.deepStrictEqual([brute.line.includes(count.name), brute.commands[0]!.effect.save!.damageType], [true, 'Necrotic'], 'a fallback names the boss and uses its own damage type');
+assert.strictEqual(readSetbackConcepts('Kinds: Brute\nSetback 1\nName: X\nLine: Y', 1), undefined, 'a concept missing its idea is unread');
 assert.strictEqual(battlefieldAction({ name: 'X', telegraph: 'Y', shape: 'cone', damage: '2d6', save: 'Dexterity' })!.save, 'dex', 'a save written out in full');
 assert.strictEqual(battlefieldAction({ name: 'X', telegraph: 'Y', shape: 'cone', damage: '4d8 + 2 necrotic', save: 'dex' })!.damage, '4d8+2', 'dice with their type written after');
-assert.deepStrictEqual(setback({ line: 'It hums.', effect: { kind: 'hazard' } })!.effect, { kind: 'hazard', save: 'con', dc: 12, damage: '2d4', damageType: 'Necrotic' }, 'a hazard with nothing said is a small one');
 const lenient = await writeBossKit(count, '', adapter({ 'the one thing that turns this fight': { weakness: { kind: 'vulnerability', damageType: 'radiant' }, lore: 'Dawn burns him.' } }));
 assert.deepStrictEqual(lenient.boss.weakness, { kind: 'vulnerability', damageType: 'Radiant', lore: 'Dawn burns him.' }, 'its lore beside the weakness is still its lore');
 

@@ -1,0 +1,59 @@
+{
+  "hp": 150,
+  "ac": 18,
+  "speed": 35,
+  "stats": {
+    "str": 14,
+    "dex": 12,
+    "con": 16,
+    "int": 8,
+    "wis": 10,
+    "cha": 13
+  },
+  "damageResistances": [
+    "Bludgeoning",
+    "Piercing",
+    "Slashing"
+  ],
+  "damageImmunities": [],
+  "damageVulnerabilities": [],
+  "attacks": [
+    {
+      "name": "Windblade Strike",
+      "bonus": 7,
+      "damage": "2d8+4",
+      "damageType": "thunder"
+    },
+    {
+      "name": "Lightning Surge",
+      "bonus": 7,
+      "damage": "2d10+4",
+      "damageType": "lightning",
+      "range": 30
+    }
+  ],
+  "multiattack": 3,
+  "actions": [
+    {
+      "id": "phase0-0",
+      "kind": "aoe",
+      "name": "Tempest Sphere",
+      "range": 30,
+      "radius": 15,
+      "damage": "4d8",
+      "damageType": "thunder",
+      "saveAbility": "dex",
+      "saveDC": 16,
+      "recharge": 5
+    },
+    {
+      "id": "phase0-1",
+      "kind": "buff",
+      "name": "Storm's Grasp",
+      "range": 5,
+      "durationRounds": 1,
+      "acBonus": 2,
+      "recharge": 6
+    }
+  ]
+}

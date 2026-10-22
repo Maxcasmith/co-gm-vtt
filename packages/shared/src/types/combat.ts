@@ -314,15 +314,49 @@ export interface BattlefieldAction {
  * fight changes for good, from a closed set of effects the engine runs: ground that hurts the party at the start of
  * each of their turns, reinforcements, more attacks with its next set piece readied now, or tougher hide.
  */
-export type SetbackEffect =
-  | { kind: "hazard"; save: AbilityKey; dc: number; damage: string; damageType: string }
-  | { kind: "reinforcements"; count: number }
-  | { kind: "enrage" }
-  | { kind: "harden" };
+/** When a setback command acts: once as the fight turns, or every time its trigger fires. */
+export const SETBACK_WHENS = ["now", "on_hit", "on_hit_taken", "start_of_turn", "party_turn"] as const;
+export type SetbackWhen = (typeof SETBACK_WHENS)[number];
+/** What a hero's save can leave them with — the set pieces' conditions, and "slowed" (half speed). */
+export const SETBACK_CONDITIONS = ["prone", "restrained", "blinded", "poisoned", "frightened", "slowed"] as const;
+export type SetbackCondition = (typeof SETBACK_CONDITIONS)[number];
+/**
+ * What a command does. Numbers are never stored: the engine sizes heal, temp HP and damage from the boss's CR when it
+ * fires (api/combat/setbackCommands.ts), so a model only says WHAT happens. Any boss effect may sit on any trigger.
+ */
+export interface SetbackEffectSpec {
+  /** One more attack a turn. */
+  multiattack?: true;
+  armor?: true;
+  resist?: string[];
+  faster?: true;
+  /** Its attacks have Advantage. */
+  advantage?: true;
+  heal?: true;
+  tmpHp?: true;
+  /** Its hits deal extra damage of this type. */
+  bonusDamage?: string;
+  /** Whoever hits it takes damage of this type. */
+  retaliate?: string;
+  /** Heroes save or take damage of `damageType` (if any) and/or are left `condition`. */
+  save?: { ability: AbilityKey; damageType?: string; condition?: SetbackCondition };
+  /** Creatures of this kind join the fight — how many is the CR's. */
+  spawn?: EnemyRole;
+}
+export interface SetbackCommand {
+  when: SetbackWhen;
+  effect: SetbackEffectSpec;
+  /** Rounds it lasts (a trigger stops firing after them); absent = the rest of the fight. */
+  rounds?: number;
+}
 export interface Setback {
+  /** Its own name ("Blood-Feast Surge"). */
+  name: string;
   /** What it says or does as the fight turns — read aloud, cinematic, no mechanics. */
   line: string;
-  effect: SetbackEffect;
+  /** What changes in the fight, in plain words — the concept its commands were built from. */
+  idea: string;
+  commands: SetbackCommand[];
 }
 
 /**
@@ -427,6 +461,8 @@ export interface EnemyStatBlock {
   battlefieldActions?: BattlefieldAction[];
   /** Boss only: its phase changes, in order — how many fire depends on its CR (api/combat/setback.ts). */
   setbacks?: Setback[];
+  /** Boss only: the kinds of fighter it is (2-3 role templates) — what its setbacks are grown from. Its own role stays Boss. */
+  templates?: EnemyRole[];
   /** Boss only: how it fights after each setback, in order — the first after the first setback, and so on. */
   movesets?: Moveset[];
   /** Boss only: the weapon its killer takes from it. */
