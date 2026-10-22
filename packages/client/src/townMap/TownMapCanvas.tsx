@@ -3,6 +3,7 @@ import type { GroupColor, PlayerTownMap, TownPoint } from 'shared';
 import { useMapCamera } from '../worldMap/useMapCamera.ts';
 import { MAX_ZOOM, MIN_ZOOM, drawTownMap, fitZoom, placeCentre } from './drawTownMap.ts';
 import { pathLength, pointAlong, streetPath } from './streetPath.ts';
+import { useScreenVfx } from '../canvas/environmentVfx.ts';
 
 interface Props {
   town: PlayerTownMap;
@@ -22,6 +23,8 @@ export default function TownMapCanvas({ town, hub, myTrack, party, tokenUrls }: 
   // `party` is a fresh array every GamePage render — key effects on its contents, not its identity.
   const partyKey = party.join('|');
   const frameRef = useRef(0);
+  const weatherRef = useRef<HTMLCanvasElement>(null);
+  useScreenVfx(weatherRef, town.weather);
   const { canvasRef, camRef, tick, size, moveTo, handlers } = useMapCamera({
     // No further out than a little past the whole town — the canvas fills the window.
     minZoom: Math.max(MIN_ZOOM, fitZoom(town, window.innerWidth, window.innerHeight) * 0.7),
@@ -107,6 +110,7 @@ export default function TownMapCanvas({ town, hub, myTrack, party, tokenUrls }: 
         {...handlers}
         onContextMenu={e => e.preventDefault()}
       />
+      <canvas ref={weatherRef} className="map-weather" />
       {/* Track colours live in CSS (party-groups.css) — read back here for the canvas. */}
       <span hidden data-color={myTrack ?? 'blue'} ref={probeRef} />
 

@@ -231,15 +231,15 @@ export type DungeonStructureType = "building" | "organic";
 export const ROOM_EXPOSURES = ["open", "windowed", "enclosed"] as const;
 export type RoomExposure = (typeof ROOM_EXPOSURES)[number];
 
-export const ENVIRONMENT_VFX_KINDS = ["rain", "fog"] as const;
+export const ENVIRONMENT_VFX_KINDS = ["rain", "snow", "fog", "embers", "motes"] as const;
 export type EnvironmentVfxKind = (typeof ENVIRONMENT_VFX_KINDS)[number];
 
-/** A purely visual weather/atmosphere effect drawn over a room, top-down — no rules weight. Drawn by client canvas/environmentVfx.ts. */
+/** A purely visual weather/atmosphere effect drawn over a room, in depth from the camera — no rules weight. Drawn by client canvas/environmentVfx.ts. */
 export interface EnvironmentVfx {
   kind: EnvironmentVfxKind;
   /** Hex `#rrggbb` tint. */
   color: string;
-  /** 0-1 — how much of it (rain streak count, fog bank count). */
+  /** 0-1 — how much of it (drops, flakes, sparks, specks, fog banks). */
   intensity: number;
   /** 0-1 — how fast it moves. */
   speed: number;
@@ -247,7 +247,7 @@ export interface EnvironmentVfx {
   opacity: number;
   /** Degrees, 0 = drifting/falling toward +x (east), 90 = toward +y (south) — the wind. */
   direction: number;
-  /** 0-1, fog only — how big each bank is. */
+  /** 0-1 — how big each particle or fog bank is. */
   scale?: number;
 }
 

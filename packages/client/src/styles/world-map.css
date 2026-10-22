@@ -183,3 +183,13 @@
 /* The dungeon's room-name banner, inked for parchment. */
 .town-map-banner { display: flex; flex-direction: column; color: #4a3a28; }
 .town-map-tier { font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
+
+/* canvas/environmentVfx.ts useScreenVfx — world/town weather over the map canvas, under the panels and banners that
+   come after it in the DOM. Never clickable. */
+.map-weather {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

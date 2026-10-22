@@ -5,6 +5,7 @@ import { Button } from '../components/Button/Button.tsx';
 import LocationPanel from './LocationPanel.tsx';
 import { HEX, MAX_ZOOM, MIN_ZOOM, drawWorldMap, hexAtScreen, pinsByHex, planRoute, type HexInfo } from './drawWorldMap.ts';
 import { useMapCamera } from './useMapCamera.ts';
+import { useScreenVfx } from '../canvas/environmentVfx.ts';
 
 interface Props {
   map: PlayerWorldMap;
@@ -48,6 +49,8 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
   const [pending, setPending] = useState<Pending | null>(null);
 
   const pins = useMemo(() => pinsByHex(map), [map]);
+  const weatherRef = useRef<HTMLCanvasElement>(null);
+  useScreenVfx(weatherRef, map.weather);
   const myHex = myTrack ? map.groupHexes[myTrack] : undefined;
   const myPreview = previews.find(p => p.track === myTrack && p.player === player && p.hexes.length);
 
@@ -148,6 +151,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
         onPointerLeave={() => setHover(null)}
         onContextMenu={e => e.preventDefault()}
       />
+      <canvas ref={weatherRef} className="map-weather" />
       {/* Track colours live in CSS (party-groups.css) — read back here for the canvas. */}
       {GROUP_COLORS.map(c => <span key={c} hidden data-color={c} ref={el => { probeRefs.current[c] = el; }} />)}
 

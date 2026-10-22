@@ -2,6 +2,7 @@ import { createNoise2D, type NoiseFunction2D } from "simplex-noise";
 import { PERMANENT_GROUP_TRACKS, type GroupColor } from "./types/partyGroups.ts";
 import type { Quest } from "./types/world.ts";
 import type { NotePayload } from "./types/events.ts";
+import type { EnvironmentVfx } from "./types/dungeon.ts";
 
 // The campaign world map: an unbounded hex grid, one hex = 1 league (3 miles). Terrain is never
 // stored — it's derived from the campaign seed plus a few anchors (placed locations' forced terrain
@@ -99,6 +100,8 @@ export interface WorldMapState {
   /** The settlement each track is inside (its town map shows, hex travel is refused). Unset = out
    * in the world — standing on a town's hex after a LEAVE is outside its walls. */
   towns?: Partial<Record<GroupColor, string>> | undefined;
+  /** Weather over the world map (rain, fog…), drawn over the whole map view. Omitted/empty = clear. */
+  weather?: EnvironmentVfx[] | undefined;
 }
 
 export type TravelEventKind = "hostile" | "peaceful";
@@ -421,6 +424,7 @@ export interface PlayerWorldMap {
   groupHexes: WorldMapState["groupHexes"];
   marchHours: NonNullable<WorldMapState["marchHours"]>;
   towns: NonNullable<WorldMapState["towns"]>;
+  weather?: EnvironmentVfx[];
 }
 
 export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
@@ -432,6 +436,7 @@ export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
     groupHexes: state.groupHexes,
     marchHours: state.marchHours ?? {},
     towns: state.towns ?? {},
+    ...(state.weather?.length ? { weather: state.weather } : {}),
   };
 }
 

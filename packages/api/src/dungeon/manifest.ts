@@ -177,8 +177,11 @@ function normalizeDressing(dressing: unknown): string[] | undefined {
 }
 
 const ENV_VFX_DEFAULTS: Record<EnvironmentVfxKind, Omit<EnvironmentVfx, 'kind'>> = {
-  rain: { color: '#9aa0a6', intensity: 0.5, speed: 0.6, opacity: 0.5, direction: 100 },
+  rain: { color: '#9aa0a6', intensity: 0.5, speed: 0.6, opacity: 0.5, direction: 100, scale: 0.5 },
+  snow: { color: '#eef1f5', intensity: 0.5, speed: 0.3, opacity: 0.8, direction: 60, scale: 0.5 },
   fog: { color: '#9aa0a6', intensity: 0.5, speed: 0.2, opacity: 0.4, direction: 0, scale: 0.5 },
+  embers: { color: '#ff8a3d', intensity: 0.4, speed: 0.5, opacity: 0.8, direction: 270, scale: 0.4 },
+  motes: { color: '#d8f0a0', intensity: 0.4, speed: 0.2, opacity: 0.7, direction: 0, scale: 0.4 },
 };
 
 /** The model's room weather, made safe to draw: unknown kinds dropped, numbers clamped 0-1, a bad colour back to grey. */
@@ -198,7 +201,7 @@ export function normalizeEnvironmentVfx(raw: unknown): EnvironmentVfx[] | undefi
       speed: unit(r.speed, d.speed),
       opacity: unit(r.opacity, d.opacity),
       direction: typeof r.direction === 'number' && Number.isFinite(r.direction) ? ((r.direction % 360) + 360) % 360 : d.direction,
-      ...(kind === 'fog' ? { scale: unit(r.scale, d.scale!) } : {}),
+      scale: unit(r.scale, d.scale ?? 0.5),
     }];
   });
   return normalized.length ? normalized : undefined;
@@ -385,7 +388,7 @@ Return ONLY valid JSON, no markdown fences, no explanation (a "fact", used in "t
       "size": "small|medium|large",
       "role": "entrance|exit — omit for a normal room. Mark exactly as many entrance/exit rooms as make sense for this location (usually one of each, sometimes more).",
       "exposure": "open|windowed|enclosed — how much sky this room gets. open: under the open sky (a courtyard, yard, roofless ruin, street, clearing). windowed: indoors with windows, skylights or arrow-slits letting daylight in. enclosed: no daylight at all (a cellar, crypt, inner corridor, cave, sealed vault). The game lights open and windowed rooms from the clock.",
-      "environmentVfx": [{ "kind": "rain|fog — weather or atmosphere visible from above, drawn over the room. rain: only in a room open to the sky, and only if it fits the location's weather. fog: mist, damp haze, steam or smoke hanging in the air. Omit the whole field for most rooms — a room only gets this when the air itself is a notable part of it.", "color": "string #rrggbb — the tint; grey (#9aa0a6) unless the place gives it a colour", "intensity": "number 0-1 — how much: a light drizzle or thin haze is low, a downpour or a bank you can barely see through is high", "speed": "number 0-1 — how fast it falls or drifts", "opacity": "number 0-1 — how visible", "direction": "number, degrees — the wind: 0 = toward east, 90 = toward south", "scale": "number 0-1 — fog only, how large the banks are" }],
+      "environmentVfx": [{ "kind": "rain|snow|fog|embers|motes — weather or atmosphere visible from above, drawn in the room's air. rain/snow: only in a room open to the sky, and only if it fits the location's weather (snow also works for ash). fog: mist, damp haze, steam or smoke hanging in the air. embers: sparks rising off fire, coals or something burning. motes: small glowing specks hanging in the air — fireflies, spores, dust in light, drifting magic. Omit the whole field for most rooms — a room only gets this when the air itself is a notable part of it.", "color": "string #rrggbb — the tint; omit for the natural colour (grey rain and fog, white snow, orange embers) unless the place gives it a different one", "intensity": "number 0-1 — how much: a light drizzle or thin haze is low, a downpour or a bank you can barely see through is high", "speed": "number 0-1 — how fast it falls, rises or drifts", "opacity": "number 0-1 — how visible", "direction": "number, degrees — the wind: 0 = toward east, 90 = toward south", "scale": "number 0-1 — how large each drop, flake, spark, speck or fog bank is" }],
       "isHallway": "boolean — true if this room's job is passage/circulation (a corridor or hallway) rather than being a destination in itself. Never use this for a stairwell — see isStairwell below.",
       "floor": "number — omit for single-floor locations. Which floor this room sits on: omit or 0 for the ground floor, negative for a basement (-1, -2...), positive for upper floors (1, 2...). Decide the total floor count yourself, from what this location actually is (a house is 1-2 floors, a school 2-3, a mansion 2-4, a police precinct might have a basement). The ${minRooms}-${maxRooms} rooms are DISTRIBUTED across however many floors you choose, never added on top — a 16-room 3-floor building has roughly 5-6 rooms per floor, not 16 per floor.",
       "isStairwell": "boolean — multi-floor locations only. true if this room IS the vertical connection between two floors. Always exactly a 2x2 footprint regardless of \"size\" — don't bother sizing it. Comes out of the same room budget as every other room.",
