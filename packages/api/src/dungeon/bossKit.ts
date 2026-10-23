@@ -1,7 +1,7 @@
 import type { BattlefieldAction, BodyPartSpec, BossLoot, BossWeakness, Character, EnemyAction, EnemyStatBlock, Moveset, PartyMeasure, Setback } from 'shared';
 import { BODY_PLANS, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_LIGHTS, anatomyOf, bodyPlanFor } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
-import { parseLlmJson } from '../utils/llmJson.ts';
+import { focused, parseLlmJson } from '../utils/llmJson.ts';
 import { logError, logDebug } from '../logger.ts';
 import { CR_XP } from '@/state.ts';
 import { budgetFor, expectFight, theirDamage, type BossNumbers } from './bossBudget.ts';
@@ -193,28 +193,6 @@ const numbersLine = (n: BossNumbers) => `Its numbers are already set: ${n.hp} HP
 
 /** What an Intelligence score means — so it's picked for what the creature is, not copied. */
 const INT_KEY = 'Intelligence: 1-2 runs on instinct (beasts, oozes); 3-5 mindless or barely thinking (a walking corpse, an animated thing); 6-9 dim but cunning in a fight (a skeleton, an ogre); 10-11 an ordinary person; 12-15 clever, a schemer; 16-19 brilliant (a court wizard); 20+ a genius (an archmage, an ancient dragon). Pick what it IS.';
-
-/**
- * One focused call: its job, parsed and checked, retried once with what was wrong when the check fails. Null when both
- * tries fail — the stage it fed is simply left out.
- */
-async function focused<T>(job: string, adapter: StoryProviderAdapter, onToken: (t: string) => void, prompt: string, check: (raw: unknown) => T | string, tries = 2): Promise<T | null> {
-  let ask = prompt;
-  for (let attempt = 0; attempt < tries; attempt++) {
-    let reply = '';
-    try {
-      reply = await adapter.stream(ask, onToken);
-      const got = check(parseLlmJson<unknown>(reply));
-      if (typeof got !== 'string') return got;
-      logDebug(`[bossKit] ${job} unusable (try ${attempt + 1}): ${got} — ${reply.slice(0, 3000).replace(/\s+/g, ' ')}`);
-      ask = `${prompt}\n\nYour last answer was unusable: ${got} Answer again, fixing that.`;
-    } catch (err) {
-      logDebug(`[bossKit] ${job} not JSON (try ${attempt + 1}): ${reply.slice(0, 300)}`);
-      ask = `${prompt}\n\nYour last answer was not valid JSON (${err instanceof Error ? err.message : String(err)}). Return ONLY the JSON.`;
-    }
-  }
-  return null;
-}
 
 /** What every focused call is told about the boss: who it is, as the lore step wrote it, and its body. */
 function about(boss: EnemyStatBlock, lore: string): string {

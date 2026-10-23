@@ -4,13 +4,14 @@ import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
 import { logError } from '../logger.ts';
-import { parseLlmJson } from '../utils/llmJson.ts';
 import { resolveCreatures } from './creatureResolve.ts';
 import { writeBossKit, type BossClue } from './bossKit.ts';
 import { CAMPAIGNS_DIR, calendarOf, listCharacters, readManifest } from '../storage.ts';
 import { bossCr } from '../combat/dice.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
 import { DEFAULT_ENEMY_SIDE, sideText } from '../session-processor/imagePrompts.ts';
+import { isTheContainer } from './placer.ts';
+import { phasesForStory, plainNames, repeatedPhrases, writeLeads, writeProse, withDoors, type RoomBrief, writeDoors, writeFacts, writeFloorPlan, writeLook, writePhases, writePlacement, writeRoom, writeSkeleton, type CastLead, type StageContext } from './manifestStages.ts';
 
 export interface ManifestHazard {
   name: string;
@@ -122,6 +123,8 @@ export interface DungeonManifest {
   threads: ManifestThread[]; // the dungeon's story strands — prompt asks for 1-3 (3-5 for a crawl); an opening quest given always lands as one revealed thread's opening
   illumination: number; // 0-1 ambient light level for the whole location — clamped on parse
   materials: DungeonMaterialSpec[]; // deduped, first-seen-order floor materials this dungeon's rooms actually reference — up to 16, feeds the tileset generator
+  /** The five-room-dungeon phases it was designed to (manifestStages.ts), as the story pass reads them. */
+  phases?: string;
 }
 
 // Dedupes by normalized key (first-seen description wins), preserves first-seen order. The 16-item
@@ -151,7 +154,7 @@ function isGeneric(name: string): boolean {
 // 'stone' is a reasonable generic default for the rare case the model returns something outside
 // the enum (should be rare — the prompt lists the exact fixed set) rather than dropping the room's
 // material categorization entirely.
-function normalizeMaterialCategory(c: unknown): MaterialCategory {
+export function normalizeMaterialCategory(c: unknown): MaterialCategory {
   return (MATERIAL_CATEGORIES as readonly string[]).includes(c as string) ? (c as MaterialCategory) : 'stone';
 }
 
@@ -164,13 +167,13 @@ function normalizeMaterialCategory(c: unknown): MaterialCategory {
 // one hallucinated category name is the difference between a furnished room and an empty one. A
 // model that returned a list clearly wanted furniture; falling back to 'decor' keeps the room in
 // the dressing call, and the cost of guessing wrong is a slightly wider noun list, not a bare room.
-function normalizePropCategories(categories: unknown): PropCategory[] | undefined {
+export function normalizePropCategories(categories: unknown): PropCategory[] | undefined {
   if (!Array.isArray(categories) || !categories.length) return undefined;
   const normalized = [...new Set(categories.filter((c): c is PropCategory => (FLOOR_PROP_CATEGORIES as readonly unknown[]).includes(c)))];
   return normalized.length ? normalized : ['decor'];
 }
 
-function normalizeDressing(dressing: unknown): string[] | undefined {
+export function normalizeDressing(dressing: unknown): string[] | undefined {
   if (!Array.isArray(dressing)) return undefined;
   const normalized = dressing.filter((d): d is string => typeof d === 'string' && d.trim().length > 0).map(d => d.trim());
   return normalized.length ? normalized : undefined;
@@ -200,7 +203,7 @@ export function normalizeEnvironmentVfx(raw: unknown): EnvironmentVfx[] | undefi
   return normalized.length ? normalized : undefined;
 }
 
-function normalizeHiddenDressing(roomIndex: number, hiddenDressing: unknown): { id: string; text: string; hideDC: number }[] | undefined {
+export function normalizeHiddenDressing(roomIndex: number, hiddenDressing: unknown): { id: string; text: string; hideDC: number }[] | undefined {
   if (!Array.isArray(hiddenDressing)) return undefined;
   const normalized = hiddenDressing
     .filter((d): d is { text: string; hideDC: number } => !!d && typeof d === 'object' && typeof (d as { text?: unknown }).text === 'string' && (d as { text: string }).text.trim().length > 0)
@@ -224,7 +227,7 @@ const GENERIC_ROOMS: ManifestRoom[] = [
 ];
 
 /** What the manifest model writes for a creature now — a concept, not a stat block. */
-type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; side?: unknown; temperament?: unknown; meets?: unknown; regard?: unknown; lairs?: unknown };
+export type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; side?: unknown; temperament?: unknown; meets?: unknown; regard?: unknown; lairs?: unknown };
 
 /** How far above the party's level an outmatched creature's CR is floored — "run", not "fight". */
 const OUTMATCHED_CR_ABOVE_LEVEL = 4;
@@ -350,6 +353,8 @@ export async function fetchManifest(
   lore?: string,
   // The campaign it's for — where the boss's kit files are kept (campaigns/<id>/creatures/<boss>/).
   campaignId?: string,
+  // Each stage, as it starts — for the loading screen and the lobby's Progress tab.
+  onProgress?: (message: string) => void,
 ): Promise<DungeonManifest> {
   if (isGeneric(name)) {
     // Test/debug dungeons never reach a real LLM call, so nothing here can name this dungeon's (fixed, generic)
@@ -357,180 +362,172 @@ export async function fetchManifest(
     return { rooms: assignKeys(GENERIC_ROOMS), structureType: 'organic', theme: 'high_fantasy', threads: parseThreads([], opening, emptyNames()), illumination: 1, materials: collectDungeonMaterials(GENERIC_ROOMS) };
   }
 
-  const contextBlock = storyContext
-    ? `\nRecent story context (what's actually happening — use this to decide what belongs in each room, not just the genre label):\n${storyContext}\n`
-    : '';
-  const questsBlock = opening.length
-    ? `\nThis dungeon's opening quest is already decided — do not invent a different one, and design rooms, creatures, and loot to actually serve it (a rescue needs a captive placed somewhere; "retrieve X" needs X seeded as loot). Make it the "opening" of your one revealed thread, id/name/description verbatim; YOU decide its "when", and everything else in every thread:\n${opening.map(q => `- ${q.id} — ${q.name}: ${q.description}`).join('\n')}\n`
-    : '';
-  const loreBlock = lore
-    ? `\nThe lore this place stands on (established — build from it):\n${lore}\nName people, relics, orders and events only from this lore; invent no other proper nouns. Rooms, dressing and leads show it the way a visitor would meet it (a portrait, an inscription, a relic, a grave), never as a history lesson.\n`
-    : '';
   // The sky is the campaign's (shared climate.ts), so the rooms are described under the weather the game will draw.
   const weather = campaignId && worldTimeSecs !== undefined ? `\nWeather outdoors right now: ${skyLine(skyAt(campaignId, calendarOf(campaignId, await readManifest(campaignId)), worldTimeSecs), timeOfDay(worldTimeSecs) === 'night')}. The game draws it in every open-air room itself — describe open rooms, and what blows or drips in through doors and windows, to fit it.` : '';
-  const timeBlock = worldTimeSecs === undefined ? '' : `\nCurrent in-world time: ${formatWorldTime(worldTimeSecs)} (${timeOfDay(worldTimeSecs)}).${weather} Anything that reaches in from outside — light through a window, grate or open door, street or yard noise — must fit this time (no daylight at night). The game lights open and windowed rooms from this clock itself (each room's "exposure"); "illumination" is the light of the enclosed spaces only.\n`;
-  const genreBlock = await buildGenreTileBlock(genre);
-  const themeFallback = genre ? `a theme fitting a ${genre.tone} ${genre.setting} world` : 'high_fantasy';
-
-  const [minRooms, maxRooms] = roomRange;
-  // Every dungeon gets at least one thread. A dungeon crawl IS the whole game and ends when every thread is
-  // resolved, so it needs enough strands to be a whole story.
-  const threadCount = dungeonType === 'dungeon-crawl'
-    ? 'between 3 and 5 threads — this dungeon IS the whole game, and it ends when every thread has been resolved one way or another'
-    : 'between 1 and 3 threads, never an empty array';
-  const prompt = `You are a location architect. Lay out "${name}" as a floor plan of connected ROOMS. A room is any distinct PLACE a party can stand in — indoors or out: a street, a parking lot, a courtyard, a cave chamber and a kitchen are all rooms.
-
-Return ONLY valid JSON, no markdown fences, no explanation (a "fact", used in "threads", is described after the shape):
-{
-  "theme": "string — a short lowercase keyword for this location's overall art style/setting, e.g. high_fantasy. Pick whatever actually fits the genre; if nothing fits, use ${themeFallback}.",
-  "illumination": "number 0-1 — the ambient light of this location's ENCLOSED spaces (rooms with no daylight), on a continuous scale, not a pick between a few fixed labels. Daylight is not yours to add: the game lights open-air and windowed rooms from the clock (each room's \"exposure\"). 1.0 = lamps/torches everywhere, 0.9 = bright interior with a few shadowed corners, 0.7 = overcast daylight or a well-lit room with some unlit spots, 0.55 = dusk or scattered torchlight, 0.4 = single flickering light source in an otherwise dark room, 0.2 = deep dusk or moonlight only, 0.05 = almost no light, a sliver under a door, 0.0 = pitch black, no ambient light source at all. Weigh the enclosed spaces' own light sources (lamps, torches, hearths, glowing things, depth underground) and land on the specific number those imply — don't default to the midpoint.",
-  "rooms": [
-    {
-      "name": "string",
-      "size": "small|medium|large",
-      "role": "entrance|exit — omit for a normal room. Mark exactly as many entrance/exit rooms as make sense for this location (usually one of each, sometimes more).",
-      "exposure": "open|windowed|enclosed — how much sky this room gets. open: under the open sky (a courtyard, yard, roofless ruin, street, clearing). windowed: indoors with windows, skylights or arrow-slits letting daylight in. enclosed: no daylight at all (a cellar, crypt, inner corridor, cave, sealed vault). The game lights open and windowed rooms from the clock.",
-      "environmentVfx": [{ "kind": "fog|embers|motes — the room's own air, drawn inside it. fog: mist, damp haze, steam or smoke hanging in the air. embers: sparks rising off fire, coals or something burning. motes: small glowing specks hanging in the air — fireflies, spores, dust in light, drifting magic. Never rain or snow: falling weather comes only from the location's \"weather\", which the game draws in every open room itself. Omit the whole field for most rooms — a room only gets this when the air itself is a notable part of it.", "color": "string #rrggbb — the tint; omit for the natural colour (grey fog, orange embers) unless the place gives it a different one", "intensity": "number 0-1 — how much: a thin haze is low, a bank you can barely see through is high", "speed": "number 0-1 — how fast it rises or drifts", "opacity": "number 0-1 — how visible", "direction": "number, degrees — the drift: 0 = toward east, 90 = toward south", "scale": "number 0-1 — how large each spark, speck or fog bank is" }],
-      "isHallway": "boolean — true if this room's job is passage/circulation (a corridor or hallway) rather than being a destination in itself. Never use this for a stairwell — see isStairwell below.",
-      "floor": "number — omit for single-floor locations. Which floor this room sits on: omit or 0 for the ground floor, negative for a basement (-1, -2...), positive for upper floors (1, 2...). Decide the total floor count yourself, from what this location actually is (a house is 1-2 floors, a school 2-3, a mansion 2-4, a police precinct might have a basement). The ${minRooms}-${maxRooms} rooms are DISTRIBUTED across however many floors you choose, never added on top — a 16-room 3-floor building has roughly 5-6 rooms per floor, not 16 per floor.",
-      "isStairwell": "boolean — multi-floor locations only. true if this room IS the vertical connection between two floors. Always exactly a 2x2 footprint regardless of \"size\" — don't bother sizing it. Comes out of the same room budget as every other room.",
-      "stairsTo": "string — isStairwell rooms ONLY. The EXACT \"name\" of the other isStairwell room (on the adjacent floor) this one connects to. Every floor transition needs exactly one such pair — one isStairwell room on each side, naming each other. Separate from \"connectsTo\": this is the vertical link, connectsTo is still how this room wires into its OWN floor's layout.",
-      "connectsTo": "string[] — REQUIRED for every room. Names of the other rooms on THIS SAME FLOOR in this list that this room directly opens onto (a door or opening exists there). Every room must be reachable from its floor's entrance/stairwell through this graph — no isolated rooms. Never list a room from a different floor here — floors connect only via isStairwell/stairsTo.",
-      "doors": [{ "toRoom": "string — one of this room's connectsTo names. Declare EVERY connection once (from either side) — each one is a decision about what stands there.", "state": "none|open|closed|locked — 'none' means NO door at all, just an open way through (a street running into a parking lot, a cave passage). 'open' is a door standing open — as common as a shut one: a hall's doors propped wide, a kitchen door left ajar, an abandoned place's doors hanging open. 'closed' is shut but unlocked — a bedroom, a store room, anywhere kept private or warm. 'locked' REQUIRES keyName. Mix them as the real place would.", "label": "string — what this door IS, 2-3 words, shown to the players: 'Cell door', 'Portcullis', 'Iron gate', 'Chapel doors', 'Trapdoor'. Omit for a plain wooden door. A gate, grille or portcullis is a door here, never furniture.", "barred": "boolean — true when it can be seen through while shut (bars, a grille, a portcullis, a gate). Omit for a solid door.", "keyName": "string — 'locked' only. Must be the EXACT \"name\" of a loot entry placed somewhere in THIS response, ideally in a different room than either side of this door. That loot entry is the key — it is always trivially found (no hard search) once discovered.", "lockpickDC": "number 10-20 — 'locked' only. The DC to bypass this specific lock with Thieves' Tools instead of the key, scaled to how sturdy/important it is. Never hinted at anywhere in room text, same discipline as a trap's hidden DC." }],
-      "material": "string — short lowercase key (1-2 words, e.g. wood, cracked-stone, wet-sand) naming this room's floor material, fitting its actual purpose (grass for an outdoor/dirt-floored space, wood for an indoor wood-floored room, stone for an indoor stone-floored room like a dungeon or crypt).",
-      "materialDescription": "string — vivid visual description of this exact floor texture's appearance (color, wear, pattern) for an image generator. Reuse the EXACT SAME material key AND description verbatim across every room that should share the same texture (e.g. two plain-stone rooms both use key 'stone' with identical wording) rather than inventing near-duplicate keys for the same material — this dungeon may use AT MOST 16 distinct material keys in total across all rooms.",
-      "materialCategory": "one of: ${MATERIAL_CATEGORIES.join('|')} — the coarse real-world material family this room's floor belongs to. Pick whichever actually matches; this is separate from \"material\" above (that's a specific short label, this is always one of this fixed list).",
-      "materialReuse": "boolean — omit this. Copying a \"material\" key verbatim from the already-available list below reuses its art automatically. Set false ONLY when you want different art under a key that is already on that list.",
-      "description": "string — 1-2 sentence read-aloud description for the moment a party first steps into this room. Evocative, sensory, scene-setting. It may place a notable door or gate this room's "doors" declare, by its side of the room (\"a rusted portcullis bars the east end\"). Never mention who is present or what they do — this text is shown verbatim regardless of which characters enter or when.",
-      "creatures": [${CREATURE_FIELDS}],
-      "traps": [{
-        "name": "string — pure sensory/flavor description of the trap. NEVER include a DC, a skill name, or how to beat it — e.g. write 'a swollen door with a rusted latch', never 'a swollen door (DC 14 Athletics to force)'.",
-        "hideDC": 14,
-        "kind": "damage|seal — 'damage' actually hurts whoever triggers it (a blade, a dart, a fall). 'seal' does NOT deal damage — it's an environmental consequence like a door slamming shut or an alarm sounding, meant to be worked around, not survived.",
-        "saveAbility": "str|dex|con|int|wis|cha — kind:'damage' only, whichever ability makes sense for dodging/resisting it",
-        "dc": "number — kind:'damage' only, the save DC",
-        "damageFormula": "string, e.g. '2d10' — kind:'damage' only, scale it to the party's level, not always the maximum",
-        "damageType": "string, e.g. Piercing — kind:'damage' only",
-        "escapeSkill": "string, e.g. Athletics — kind:'seal' only, the skill that would resolve the consequence",
-        "escapeDC": "number — kind:'seal' only, the DC for escapeSkill",
-        "disarmDC": "number 10-20 — either kind. The Thieves' Tools DC to neutralize this trap before it ever triggers (a Trap Disarm Kit rolls against this). Scale it to how well-hidden/dangerous the trap is. Never hinted at anywhere, same discipline as escapeDC."
-      }],
-      "loot": [{ "name": "string — the container or where it's found, e.g. 'Treasure Chest', 'Loose Floorboard'", "hideDC": 8, "contents": ["string — a specific item actually inside, e.g. '15 gold pieces (gp)', 'a silver locket'. 1-3 entries. Coins are always their own entry: a number, the metal, then the marker — (pp), (gp), (ep), (sp) or (cp) — e.g. '8 silver pieces (sp)'. The marker is how the game puts them in the purse, so only coins get one: 'a gold chain worth 50 gp' is an item. This is the ONLY source of truth for what's in it — nothing else gets improvised when a player opens it. Never the container itself: a coffin's contents are what lies in it, never 'a silk-lined coffin'."] }],
-      "propCategories": "string[] — one of: ${FLOOR_PROP_CATEGORIES.join('|')}. Which KINDS of furniture/decor this room needs, not the objects themselves (those are decided separately). Pick every category a real room of this type would contain and no more: a diner is [\\"seating\\",\\"surface\\",\\"appliance\\",\\"cooking\\"], a walk-in freezer is [\\"storage\\",\\"container\\",\\"machinery\\"], a barracks is [\\"bedding\\",\\"storage\\",\\"lighting\\"]. Omit entirely for a room that really is bare (a stripped corridor, a collapsed passage).",
-      "dressing": ["string — a short ambient sensory or set-dressing detail, always visible the instant a party enters (no roll needed, no sprite generated). E.g. 'Cold draft from a cracked window', 'Faint smell of tallow smoke', 'Scorch marks streak the ceiling.'"],
-      "hiddenDressing": [{
-        "text": "string — a set-dressing detail that needs a hard search to notice (nothing worth a full loot/trap entry, but not ambient either — e.g. a faded symbol scratched under a shelf, a second set of footprints in the dust).",
-        "hideDC": 14
-      }]
-    }
-  ],
-  "threads": [
-    {
-      "id": "kebab-slug, unique",
-      "name": "Short name for this strand of the story (2-6 words)",
-      "premise": "2-3 sentences: what is really going on in this strand — who wants what, what is hidden where. Never shown to players; the game's Director reads it to make the dungeon react.",
-      "stakes": "1-2 sentences: what is at risk, and what becomes of the world if the party leaves this unresolved.",
-      "revealed": "boolean — true ONLY for the one strand the party arrives knowing about (why they came). Every other strand starts hidden and surfaces in play.",
-      "milestones": [{
-        "id": "kebab-slug, unique across the WHOLE dungeon",
-        "description": "one sentence — something that CAN happen in this strand (found, freed, destroyed, learned, killed)",
-        "when": "a fact (below) that marks it met — omit only for something no game event can see (learning a secret, striking a bargain)"
-      }],
-      "opening": { "id": "kebab-slug", "name": "Short, evocative quest title (2-6 words)", "description": "2-3 short bullet points, one per line, each starting with '- ' — what the party sets out to do first", "when": "the fact that completes it" },
-      "leads": [{
-        "id": "kebab-slug, unique across the WHOLE dungeon",
-        "note": "one sentence, as the party would jot it in their journal — what they learned and where it points, never how it ends: 'A chaplain's diary in the library speaks of a sun-silvered mace hidden where the dawn is prayed to.'",
-        "when": "the fact that finds it — entity_discovered or loot_taken naming the loot or creature that carries it, or room_entered"
-      }]
-    }
-  ]
-}
-
-Produce the ${minRooms}-${maxRooms} REAL rooms a location of this exact type would actually have — plain functional names only, never evocative or archaic diction (write "Chapel", never "Weeping Narthex"; write "Storage Closet", never "Sacristy of Moth-Eaten Vestments"; write "Cave Chamber", never "Hall of Whispering Bones"). Reuse a letter/number suffix for repeated room types the way a real place would (e.g. "Classroom A".."Classroom E", "Boys Locker Room" / "Girls Locker Room"). Where a building has more than a couple rooms, include its hallway(s) as their own room(s) — do not fold circulation space silently into other rooms. Every room needs "connectsTo". Only go multi-floor (see "floor" above) when the location really would be — a small shop or single cottage stays one floor; don't force floors onto a location that wouldn't have them just because you can.
-
-A ROOM IS A PLACE, NEVER A THING. A wrecked bus, an overturned ambulance, a crashed car or a statue is an object standing IN a place — it belongs to that place's description and furnishing, not in the room list. Only make a vehicle a room when the party truly walks around inside a large one (a ship's deck, a train carriage). Every connection must make physical sense: two rooms connect only where a person could really walk straight from one into the other.
-
-Omit "creatures"/"traps"/"loot" for rooms that don't have any — not every room needs them. Match creature types (use official 5e monsters as reference) to the genre. hideDC ranges 1-22 (higher = harder to spot); scale it to how well-concealed the trap/item narratively is. If the story context implies a non-hostile purpose (e.g. sneaking in to gather information), it's fine for rooms to have no creatures at all — don't force combat that doesn't fit.
-Most traps should be "seal" kind, not "damage" — an environmental obstacle (a door that slams shut, a passage that collapses, an alarm) makes for better play than a random damage roll on discovery. Reach for "damage" only when the trap's whole concept is physically hurting whoever sets it off (a dart trap, a pressure-plate blade). Never let "name" hint at the DC or the way past it — that's the players' problem to solve, not something you hand them.
-
-Give most rooms the "propCategories" a real room of that type would need — furnishing is what makes a room feel inhabited rather than empty. Leave it off only for rooms that are truly bare (hallways, a stripped cell, a collapsed passage). Never give an isStairwell room creatures, traps, loot, or propCategories — it's a fixed 2x2 passage, not a destination, and anything placed there is dropped anyway.
-
-Give most rooms 2-5 "dressing" entries and, where it fits, 0-2 "hiddenDressing" entries — mundane, concrete sensory texture (temperature, smell, sound, wear, small clutter) that makes the room feel inhabited without needing an image or a stat block. The description and its dressing are posted together, so a dressing entry must never restate something the description already says (description "smells of ale and yeast" → no "ale and yeast hang in the air" dressing), and no two dressing entries may repeat each other. Dressing must never imply a named person, faction, event, or plot thread that isn't already established by the story context or "threads" below — an unresolvable hint left dangling in a dungeon with no way to follow up on it misleads the players, it's not atmosphere. "Scorch marks on the ceiling" is fine anywhere; "scorch marks matching the Ashcult's ritual brand" is only fine if the Ashcult is actually part of this dungeon's story context.
-
-This dungeon is built for a party of ${partySize} level ${partyLevel} player characters. Scale creature counts and targetCrs per room to that party size and level using standard 5e encounter-building guidance — a larger party can handle more/tougher creatures per room, a smaller party needs fewer/weaker ones. The final room (or wherever the boss sits) should be a genuine threat for ${partySize} characters, not a single trivial monster.
-
-${BOSS_RULE}
-
-"threads" (${threadCount}): the dungeon's story as strands of what is at stake — NEVER steps in an order. The party may do anything here in any order, or leave at any time, and the game adapts the dungeon as they do; a strand ends however their choices end it (won, lost, fled, made moot). Each strand has a premise, stakes, and milestones — things that CAN happen in it, in no order. Design the ROOMS/CREATURES/LOOT above and these THREADS together as one coherent situation: a rescue strand needs its captive placed (with "side" naming the party's side); a "destroy X" strand needs X held in a loot entry; a milestone's fact must name something you actually placed. Strands should touch each other — the ritual and its master, the captive and the ledger that names her, the weapon the master fears — so what the party does in one changes another. A creature's "appears" naming a milestone holds it off the map until that milestone is met. Never generic filler ("explore the dungeon", "find the exit").
-
-"leads" (1-3 per strand, most of all for hidden ones): how the party HEARS of a strand before reaching it — a rumour the party follows up, not a prize stumbled on. Each lead is something you placed above, in a DIFFERENT room from what it points to: a loot entry holding a book, letter, ledger page or map ("Library Shelf" holding "a chaplain's water-stained diary"); a creature who talks (a captive who has overheard things); something in a room a search turns up (a "room_entered" lead is found when someone searches that room, not on walking in — so its note should read as what a close look shows). Found, its note goes into the party's quest log and the strand surfaces there — so the weapon is read about in the library before it is lifted from the chapel. Spread a strand's leads around so different routes through the dungeon reach one. A lead never resolves anything; a milestone does.
-
-A fact is {"fact": "room_entered|entity_discovered|creature_dead|npc_left|loot_taken|item_held|item_gone|trap_sprung|party_exit", "name": "...", "item": "..."}. "name" is the EXACT "name" of a room (room_entered) or of a creature, loot or trap placed above (entity_discovered, creature_dead, npc_left — a creature the party can get out, loot_taken, trap_sprung) — never a prop, which is always visible. "item" (item_held — someone picks it up; item_gone — it is used up, destroyed or given away) is a word or two naming something a loot entry holds, e.g. "onyx pendant". party_exit names nothing.
-
-"doors" decides what stands between two connected rooms. Put a door wherever a real place would have one — between rooms of a building, at a building's street entrance — and "none" wherever it wouldn't (open ground, a passage, a hallway opening onto its rooms). Locked doors make a map worth exploring: a locked door whose key lies elsewhere turns a straight walk into a search, and stops the party skipping half the map. Use a few where they make sense; the goal rooms do NOT need to be locked away. Whenever you write a "locked" entry, its keyName's loot item must actually be reachable — place it somewhere the party can get to WITHOUT needing to go through this same locked door, and never behind a second lock whose own key sits behind this one (no circular locks). A key is always trivially found once its loot is discovered, so don't hesitate to place it plainly — the difficulty is in finding the room, not in the search roll once there.
-${questsBlock}${contextBlock}${loreBlock}${timeBlock}${genreBlock}
-Location: ${name}
-Genre: ${dungeonType}`;
+  const timeBlock = worldTimeSecs === undefined ? '' : `\nCurrent in-world time: ${formatWorldTime(worldTimeSecs)} (${timeOfDay(worldTimeSecs)}).${weather} Anything that reaches in from outside — light through a window, grate or open door, street or yard noise — must fit this time (no daylight at night). The game lights open and windowed rooms from this clock itself (each room's "exposure").\n`;
+  const ctx: StageContext = {
+    name, dungeonType, story: storyContext, ...(lore ? { lore } : {}), opening, partySize, partyLevel, roomRange, crawl: dungeonType === 'dungeon-crawl',
+    timeBlock, genreBlock: await buildGenreTileBlock(genre), themeFallback: genre ? `use a theme fitting a ${genre.tone} ${genre.setting} world` : 'use high_fantasy',
+  };
+  const progress = onProgress ?? (() => {});
+  const fallback = (): DungeonManifest => ({ rooms: assignKeys(GENERIC_ROOMS), structureType: 'organic', theme: 'high_fantasy', threads: parseThreads([], opening, emptyNames()), illumination: 1, materials: collectDungeonMaterials(GENERIC_ROOMS) });
 
   try {
-    const raw = await adapter.stream(prompt, onToken);
-    const cleaned = raw.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
-    const parsed = parseLlmJson<Partial<DungeonManifest>>(cleaned);
-    // Always building. The organic generator (generator.ts's generateGrid) chained rooms in list
-    // order with thin corridors, which read as nonsense ("subway -> ambulance -> pharmacy"), so the
-    // model is no longer told it exists. Kept dormant for the fallback manifest and arenas, and so
-    // it can be switched back on — see ADD-IT-TO-THE-LATERBASE.md.
-    // (An empty room list falls back to GENERIC_ROOMS, which have no connectsTo — organic is the
-    // only layout that can place those.)
-    const structureType: DungeonStructureType = parsed.rooms?.length ? 'building' : 'organic';
-    const rawTheme = typeof parsed.theme === 'string' ? parsed.theme.trim().toLowerCase() : '';
-    const theme: DungeonStylePack = rawTheme || 'high_fantasy';
+    // A — C: the story, the rooms that hold it, the doors between them. No story or no rooms: the generic layout.
+    const skeleton = await writeSkeleton(ctx, adapter, onToken, progress);
+    if (!skeleton) return fallback();
+    skeleton.leads = await writeLeads(ctx, skeleton, adapter, onToken, progress);
+    // A2: the five phases, then rooms drawn to serve them.
+    const phases = await writePhases(ctx, skeleton, adapter, onToken, progress);
+    const drawn = await writeFloorPlan(ctx, skeleton, phases, adapter, onToken, progress);
+    if (!drawn) return fallback();
+    const plan = await plainNames(ctx, drawn, adapter, onToken, progress);
+    const doors = await writeDoors(ctx, skeleton, plan, adapter, onToken, progress) ?? [];
+    // D: who and what goes where. Failed, its last answer stands (manifestStages.ts fallbackPlacement).
+    const placement = await writePlacement(ctx, skeleton, phases, plan, doors, adapter, onToken, progress);
+    const here = (room: string) => (id: string) => placement.place[id] === room;
+
+    // Each key is a thing of its room, put in a real container by that room's contents member (a loose key named for
+    // itself would be stripped as "the container itself" by placer.ts isTheContainer).
+    const keys = withDoors(plan, doors).flatMap(r => (r.loot ?? []).map(k => ({ id: `key:${k.name}`, item: k.contents![0]!, why: 'a key to a locked door', room: r.name, name: k.name })));
+    const sides = [...new Set(skeleton.creatures.map(x => sideName(x.side)).filter((x): x is string => !!x))];
+    const briefs: RoomBrief[] = plan.map(room => ({
+      room,
+      doors: doors.filter(d => d.between.includes(room.name)),
+      ...placement.rooms[room.name] ?? { encounter: 'none' as const, treasure: 'none' as const, trap: false },
+      ...(phases.find(p => p.id === room.phase) ? { phase: phases.find(p => p.id === room.phase)! } : {}),
+      elsewhere: plan.filter(r => r !== room && r.signature).map(r => r.signature),
+      sides,
+      creatures: skeleton.creatures.filter(x => here(room.name)(x.id)),
+      things: [...skeleton.things.filter(x => here(room.name)(x.id)), ...keys.filter(k => k.room === room.name)],
+      searches: skeleton.leads.filter(l => l.carrier === 'search' && here(room.name)(l.id)),
+    }));
+
+    // E (every room, its three members each) beside F (the whole place's look).
+    let written = 0;
+    progress(`Writing the rooms (0/${plan.length})…`);
+    const [rooms, look] = await Promise.all([
+      Promise.all(briefs.map(b => writeRoom(ctx, skeleton, b, adapter, onToken).finally(() => progress(`Writing the rooms (${++written}/${plan.length})…`)))),
+      writeLook(ctx, plan, adapter, onToken),
+    ]);
+    // E4: rooms written apart reach for the same stock phrases. The engine finds them; every room but the first to use
+    // one is written again, told to steer clear.
+    // Two passes: a rewrite can reach for a new stock phrase of its own. Each pass tells a room every phrase it was ever
+    // told to avoid.
+    const avoided = new Map<number, Set<string>>();
+    for (let pass = 0; pass < 2; pass++) {
+      const repeats = repeatedPhrases(rooms.map(r => r.prose ? [r.prose.description, ...(r.prose.dressing as string[] ?? []), ...(Array.isArray(r.prose.hiddenDressing) ? r.prose.hiddenDressing : []).map(h => String((h as { text?: unknown }).text ?? ''))] : []));
+      const again = [...new Set([...repeats.values()].flatMap(ix => ix.slice(1)))];
+      if (!again.length) break;
+      progress('Varying the rooms…');
+      await Promise.all(again.map(async i => {
+        const avoid = avoided.get(i) ?? new Set<string>();
+        for (const [k, ix] of repeats) if (ix.includes(i)) avoid.add(k);
+        avoided.set(i, avoid);
+        const prose = await writeProse(ctx, skeleton, { ...briefs[i]!, avoid: [...avoid] }, adapter, onToken);
+        if (prose) rooms[i] = { ...rooms[i]!, prose };
+      }));
+    }
+
     let bossSeen = false;
-    const draftRooms: ManifestRoom[] = (parsed.rooms?.length ? parsed.rooms : GENERIC_ROOMS).map((r, i) => {
-      const { material, materialDescription, materialCategory, materialReuse, creatures, propCategories, dressing, hiddenDressing, exposure, environmentVfx, ...unexposed } = r;
-      const exposed = ROOM_EXPOSURES.includes(exposure as RoomExposure) ? { ...unexposed, exposure: exposure as RoomExposure } : unexposed;
-      const weather = normalizeEnvironmentVfx(environmentVfx);
-      const rest = weather ? { ...exposed, environmentVfx: weather } : exposed;
-      const materialed = typeof material === 'string' && material.trim()
-        ? { ...rest, material: slugifyTheme(material), materialCategory: normalizeMaterialCategory(materialCategory), ...(materialReuse === false ? { materialReuse: false } : {}), ...(typeof materialDescription === 'string' && materialDescription.trim() ? { materialDescription: materialDescription.trim() } : {}) }
-        : rest;
-      const normalizedCategories = normalizePropCategories(propCategories);
-      const propped = normalizedCategories ? { ...materialed, propCategories: normalizedCategories } : materialed;
-      const normalizedDressing = normalizeDressing(dressing);
-      const dressed = normalizedDressing ? { ...propped, dressing: normalizedDressing } : propped;
-      const normalizedHiddenDressing = normalizeHiddenDressing(i, hiddenDressing);
-      const hiddenDressed = normalizedHiddenDressing ? { ...dressed, hiddenDressing: normalizedHiddenDressing } : dressed;
-      if (!creatures?.length) return hiddenDressed;
+    const keyHolder = new Map<string, string>();
+    const built: ManifestRoom[] = withDoors(plan, doors).map((base, i) => {
+      const p = plan[i]!, { prose, contents, furnishing } = rooms[i]!;
+      const floor = obj(look?.rooms[p.name]);
+      const material = typeof floor.material === 'string' && floor.material.trim() ? floor.material : undefined;
+      // A line that is only the container itself is stripped (as placer.ts would, later), and a container with nothing
+      // named inside is nothing to find — dropped.
+      const loot = [...(contents?.loot ?? []).map(l => { const name = String(l.name).trim(); return { name, hideDC: typeof l.hideDC === 'number' ? l.hideDC : 8, contents: (Array.isArray(l.contents) ? l.contents : []).filter((x): x is string => typeof x === 'string' && !!x.trim() && !isTheContainer(name, x)) }; }).filter(l => l.contents.length)];
+      // A story thing or key its contents member never put in a container still has to exist — left loose.
+      const all = loot.flatMap(l => l.contents ?? []).join('\n').toLowerCase();
+      for (const t of briefs[i]!.things.filter(x => !all.includes(x.item.toLowerCase()))) loot.push({ name: `${t.item.replace(/^(a|an|the)\s+/i, '').replace(/^./, ch => ch.toUpperCase())}, lying loose`, hideDC: 10, contents: [t.item] });
+      // Each lock now points at whatever holds its key.
+      for (const k of keys.filter(x => x.room === p.name)) keyHolder.set(k.name, loot.find(l => (l.contents ?? []).some(x => x.toLowerCase().includes(k.item.toLowerCase())))?.name ?? k.name);
+      const creatures = [
+        ...skeleton.creatures.filter(x => here(p.name)(x.id)).map(({ thread: _t, ...x }) => x),
+        // Six to a room at most, the story's own counted first.
+        ...(contents?.creatures ?? []).slice(0, Math.max(0, 6 - briefs[i]!.creatures.length)).map((x, j) => ({ ...x, id: `${slugifyTheme(p.name)}-${typeof x.id === 'string' && x.id ? x.id : j}` })),
+      ].map(c => ({ ...c, side: sideOf(c, sides) })).map(c => {
+        // Trust the model for at most one boss dungeon-wide — any past the first is downgraded, never dropped.
+        const isBoss = !!c.isBoss && !bossSeen;
+        if (isBoss) bossSeen = true;
+        const { isBoss: _rawIsBoss, ...normalized } = { ...c, creatureType: normalizeCreatureType(c.creatureType), size: capSize(normalizeCreatureSize(c.size), DUNGEON_MAX_SIZE) };
+        return isBoss ? { ...normalized, isBoss: true } : normalized;
+      });
+      const weather = normalizeEnvironmentVfx(furnishing?.environmentVfx);
+      const props = normalizePropCategories(furnishing?.propCategories);
+      const dressing = normalizeDressing(prose?.dressing);
+      const hidden = normalizeHiddenDressing(i, prose?.hiddenDressing);
       return {
-        ...hiddenDressed,
-        creatures: creatures.map(c => {
-          // Trust the model for at most one boss dungeon-wide — anything past the first is downgraded
-          // rather than dropped, so a model that over-marks doesn't lose the creature entirely.
-          const isBoss = !!c.isBoss && !bossSeen;
-          if (isBoss) bossSeen = true;
-          const { isBoss: _rawIsBoss, ...normalized } = { ...c, creatureType: normalizeCreatureType(c.creatureType), size: capSize(normalizeCreatureSize(c.size), DUNGEON_MAX_SIZE) };
-          return isBoss ? { ...normalized, isBoss: true } : normalized;
-        }),
+        ...base,
+        ...(p.floor !== undefined ? { floor: p.floor } : {}),
+        ...(p.isHallway ? { isHallway: true } : {}),
+        ...(ROOM_EXPOSURES.includes(p.exposure as RoomExposure) && p.exposure !== 'enclosed' ? { exposure: p.exposure as RoomExposure } : {}),
+        ...(prose?.description ? { description: prose.description } : {}),
+        ...(dressing ? { dressing } : {}),
+        ...(hidden ? { hiddenDressing: hidden } : {}),
+        ...(props ? { propCategories: props } : {}),
+        ...(weather ? { environmentVfx: weather } : {}),
+        ...(material ? { material: slugifyTheme(material), materialCategory: normalizeMaterialCategory(floor.materialCategory), ...(floor.materialReuse === false ? { materialReuse: false } : {}), ...(typeof floor.materialDescription === 'string' && floor.materialDescription.trim() ? { materialDescription: floor.materialDescription.trim() } : {}) } : {}),
+        ...(creatures.length ? { creatures: creatures as ManifestCreature[] } : {}),
+        ...(contents?.traps?.length ? { traps: contents.traps as ManifestTrap[] } : {}),
+        ...(loot.length ? { loot } : {}),
       };
     });
-    // The model only conceived the creatures; the numbers come from the catalogue resolve step (see
-    // creatureResolve.ts). GENERIC_ROOMS already carry complete hand-authored blocks.
-    const rooms = parsed.rooms?.length ? await resolveRoomCreatures(draftRooms, genre, partyLevel, partySize, `a party of ${partySize} level ${partyLevel} player characters`, adapter, storyContext, onToken, campaignId) : draftRooms;
-    const lockedRooms = dropUnreachableLocks(resolveStairLinks(resolveDoorLocks(rooms)));
-    const threads = parseThreads(parsed.threads, opening, namesIn(lockedRooms));
+
+    const draftRooms = built.map(r => r.doors?.some(d => d.keyName) ? { ...r, doors: r.doors.map(d => d.keyName ? { ...d, keyName: keyHolder.get(d.keyName) ?? d.keyName } : d) } : r);
+    // The model only conceived the creatures; the numbers come from the catalogue resolve step (creatureResolve.ts).
+    const resolved = await resolveRoomCreatures(draftRooms, genre, partyLevel, partySize, `a party of ${partySize} level ${partyLevel} player characters`, adapter, storyContext, onToken, campaignId);
+    const lockedRooms = dropUnreachableLocks(resolveStairLinks(resolveDoorLocks(resolved)));
+    const placed = namesIn(lockedRooms);
+
+    // G: what marks each milestone met, named from what is really there. Leads are the engine's: whatever carries one
+    // is found, and the lead with it.
+    const facts = await writeFacts(ctx, skeleton, lockedRooms, placed, adapter, onToken, progress);
+    const creatureName = new Map(skeleton.creatures.map(x => [x.id, x.name]));
+    const roomOfItem = (item: string) => lockedRooms.flatMap(r => r.loot ?? []).find(l => (l.contents ?? []).some(x => x.toLowerCase().includes(item.toLowerCase())));
+    const leadFact = (l: CastLead): ManifestFact | undefined => {
+      if (l.carrier === 'search') { const room = placement.place[l.id]; return room ? { fact: 'room_entered', name: room } : undefined; }
+      const creature = creatureName.get(l.carrier);
+      if (creature) return { fact: 'entity_discovered', name: creature };
+      const thing = skeleton.things.find(x => x.id === l.carrier);
+      const loot = thing && roomOfItem(thing.item);
+      return loot ? { fact: 'loot_taken', name: loot.name } : undefined;
+    };
+    const threads = parseThreads(skeleton.threads.map(t => ({
+      ...t,
+      milestones: t.milestones.map(m => ({ ...m, when: facts.milestones[m.id] })),
+      // An opening with no fact still opens the thread: it completes on leaving, the one fact sure to come.
+      ...(t.opening ? { opening: { ...t.opening, when: facts.openings[t.id] ?? { fact: 'party_exit' } } } : {}),
+      leads: skeleton.leads.filter(l => l.thread === t.id).map(l => ({ id: l.id, note: l.note, when: leadFact(l) })),
+    })), opening, placed);
     const spawnedRooms = resolveHolds(lockedRooms, threads);
-    const illumination = typeof parsed.illumination === 'number' && Number.isFinite(parsed.illumination) ? Math.max(0, Math.min(1, parsed.illumination)) : 1;
-    return { rooms: assignKeys(spawnedRooms), structureType, theme, threads, illumination, materials: collectDungeonMaterials(spawnedRooms) };
+    const theme = typeof look?.theme === 'string' && look.theme.trim() ? look.theme.trim().toLowerCase() : 'high_fantasy';
+    const illumination = typeof look?.illumination === 'number' && Number.isFinite(look.illumination) ? Math.max(0, Math.min(1, look.illumination)) : 1;
+    return { rooms: assignKeys(spawnedRooms), structureType: 'building', theme, threads, illumination, materials: collectDungeonMaterials(spawnedRooms), ...(phases.length ? { phases: phasesForStory(phases) } : {}) };
   } catch (err) {
     logError('dungeon/manifest:fetchManifest', err);
-    return { rooms: assignKeys(GENERIC_ROOMS), structureType: 'organic', theme: 'high_fantasy', threads: parseThreads([], opening, emptyNames()), illumination: 1, materials: collectDungeonMaterials(GENERIC_ROOMS) };
+    return fallback();
   }
 }
 
+const obj = (v: unknown) => (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+/** A side's name, spelled one way: Unicode dashes and quotes folded, spacing collapsed. */
+const sideName = (v: unknown) => typeof v === 'string' && v.trim() ? v.normalize('NFKC').replace(/[\u2010-\u2015]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim() : undefined;
+/** A creature's side, as one of the cast's when it is one in another spelling; a creature naming only itself fights for
+ * the cast's first side (a guard who writes his own name has no side of his own). */
+function sideOf(c: { name?: unknown; side?: unknown }, sides: string[]): string | undefined {
+  const own = sideName(c.side);
+  if (!own) return undefined;
+  const same = sides.find(x => x.toLowerCase().replace(/^the /, '') === own.toLowerCase().replace(/^the /, ''));
+  if (same) return same;
+  return own === sideName(c.name) && sides[0] && !/party/i.test(own) ? sides[0] : own;
+}
+
 /** What a fact may name: placed rooms, creatures, loot and traps, by exact name. */
-interface PlacedNames { room: Set<string>; creature: Set<string>; loot: Set<string>; trap: Set<string> }
+export interface PlacedNames { room: Set<string>; creature: Set<string>; loot: Set<string>; trap: Set<string> }
 const emptyNames = (): PlacedNames => ({ room: new Set(), creature: new Set(), loot: new Set(), trap: new Set() });
-function namesIn(rooms: ManifestRoom[]): PlacedNames {
+export function namesIn(rooms: ManifestRoom[]): PlacedNames {
   return {
     room: new Set(rooms.map(r => r.name)),
     creature: new Set(rooms.flatMap(r => (r.creatures ?? []).map(c => c.name))),
@@ -543,7 +540,7 @@ const FACTS: readonly ManifestFact['fact'][] = ['room_entered', 'entity_discover
 const str = (v: unknown) => typeof v === 'string' ? v.trim() : '';
 
 /** A fact that names something actually placed, or undefined. */
-function cleanFact(raw: unknown, placed: PlacedNames): ManifestFact | undefined {
+export function cleanFact(raw: unknown, placed: PlacedNames): ManifestFact | undefined {
   const r = (raw ?? {}) as Record<string, unknown>;
   const fact = FACTS.find(f => f === r.fact);
   const name = str(r.name), item = str(r.item);

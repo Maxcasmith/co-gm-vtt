@@ -1733,3 +1733,36 @@ Intentional, don't re-flag:
   The menu's Leave is leaving the game room, not the dungeon, and isn't checked.
 - Saved adventure Castle Black got its setback by hand on 2026-10-20: `gate-drops` — when the Cell gate opens, the
   Portcullis over the castle gate is sealed.
+
+## Dungeon manifest is a team of focused calls (2026-10-23)
+
+Max's call, after the boss kit split worked: "start with the most calls and focus then we'll progressively dial it in".
+`fetchManifest` (dungeon/manifest.ts) runs the stages in `dungeon/manifestStages.ts`, each a `focused()` call
+(utils/llmJson.ts) checked by the engine and retried once naming every gap. Intentional, don't re-flag:
+- **Story first, rooms after.** The skeleton writes threads, milestones, the named cast and things, and leads (who
+  carries each, what it points to) before any room exists; the floor plan is drawn to hold them.
+- **The five-room-dungeon phases come next** (Max, 2026-10-23, roleplayingtips.com/5-room-dungeons): entrance and
+  guardian, challenge, setback, climax, reward — one call each, in order, each seeing the ones before. They are phases
+  of the adventure, never literal rooms, met in any order (the Director and the open layout keep order free — see the
+  2026-10-22 Castle Black review). Every room is tagged with its phase and its own signature image; the room's prose is
+  built around that image and told every other room's, so motifs don't repeat. The phases are handed to the story pass
+  (`manifest.phases`), whose setback trigger and hidden truth are written to the setback and reward phases.
+- **Placement decides treasure and traps too** (none/minor/major, trap or not, per room), and keeps a seated boss out
+  of the entrance and the rooms beside it. Contents calls must meet their slot.
+- **The engine owns the wiring.** Keys are loot entries the engine makes (named after the key, hideDC -99) in the room
+  the doors stage chose; leads' facts come from their carrier (a creature found, its container taken, a room searched),
+  never from a model; a story thing no container got is placed loose under its own name.
+- **Fights are decided in one place.** Placement gives every room an encounter (none/light/standard/hard); each room's
+  contents call writes creatures only to that slot and may not make a boss or a held creature — only the skeleton can.
+- **Failures:** skeleton or floor plan fails → GENERIC_ROOMS as before; doors fails → no doors; placement fails → the
+  engine spreads the cast (boss in the last room, no fights); one room's call fails → that part of that room is left out;
+  facts fails → milestones judged by the Director.
+- **The boss needn't have a room.** A held boss (`appears`) is spawned by the Director anywhere, and its lair is the
+  room it stands in when fought (`bossBuild.ts` lairOf).
+- Every stage prompt opens with the same `stageContext` block (prefix cache); the old manifest examples that echoed a
+  probe case (a chaplain's diary pointing to a sun-silvered mace) were dropped in the rewrite.
+- Probe: `experiments/manifest-split/compare.ts` (local model) — the crawl's whole text chain and generateDungeon with
+  no config, timed per stage, scored on `checklist.ts`: 50 true/false questions, general to any dungeon, the engine
+  answering what it can count and a local judge (3-vote majority, each question shown only the slice it needs) the rest.
+  The saved Castle Black scores 48/50; the two it misses are its own real flaws (a read-aloud hinting at someone present,
+  a lead describing an object) — the bar is Castle Black and then some.

@@ -93,13 +93,22 @@
       },
       "tile": {
         "mosaic": {
-          "path": "tilesets/sunken-temple-3a03ccc96f/mosaic"
+          "path": "tilesets/sunken-temple-3a03ccc96f/mosaic",
+          "description": "Small ivory, charcoal, and muted ochre tesserae form repeating interlocked squares within narrow dark borders. Uneven handmade tiles have chipped corners and softly worn faces; scattered missing pieces expose black mortar, and old candle-wax traces settle into the fine joints."
         }
       },
       "wood": {
         "rotted-wood": {
           "path": "tilesets/sunken-temple-3a03ccc96f/rotted-wood",
           "description": "warped planks of grey-black wood, swollen and soft with rot, gaps between boards revealing dark roots shifting underneath"
+        },
+        "worn-oak": {
+          "path": "tilesets/gothic-horror-fc230c2aa8/worn-oak",
+          "description": "Closely fitted umber oak boards with long, dark grain and flattened iron nailheads; generations of footsteps have smoothed the raised knots to pale brown islands, while the seams retain almost-black dust. Fine scratches cross the boards without breaking their solid, level surface."
+        },
+        "wet-timbers": {
+          "path": "tilesets/gothic-horror-fc230c2aa8/wet-timbers",
+          "description": "Thick, rough-sawn bridge planks laid crosswise, their grey-brown grain darkened by rain. Broad iron spikeheads sit in shallow depressions, silvery water gathers in saw grooves, and narrow black gaps separate the sturdy timbers; the exposed edges are splintered but the walking surface remains intact."
         }
       },
       "mud": {
@@ -133,6 +142,12 @@
         "soft-moss": {
           "path": "tilesets/dark-fey-2c111b7341/soft-moss",
           "description": "a deep spongy bed of dark green moss swallowing each footstep, dotted with pale night-blooming fungi"
+        }
+      },
+      "brick": {
+        "sooted-brick": {
+          "path": "tilesets/gothic-horror-fc230c2aa8/sooted-brick",
+          "description": "Heavy rectangular brick pavers laid in staggered rows, their muted iron-red clay almost buried beneath cold charcoal dust. Rounded edges expose dull orange beneath the soot; old black scorch patches and shallow metal-drag grooves interrupt the broad, boot-smoothed surface."
         }
       }
     },

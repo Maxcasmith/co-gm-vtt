@@ -1,0 +1,96 @@
+// Check for the manifest's stage checks — `LLM_STUB=1 tsx src/dungeon/manifestStages.selfcheck.ts` from packages/api: a
+// stage whose answer has gaps is asked again naming them, and the engine's own fallbacks hold. Canned answers, no model.
+import assert from 'node:assert';
+import type { StoryProviderAdapter } from '../providers/index.ts';
+import { fallbackPlacement, reachable, repeatedPhrases, wire, writeDoors, writeFloorPlan, writeLeads, writePlacement, writeSkeleton, type PlanRoom, type Skeleton, type StageContext } from './manifestStages.ts';
+
+const ctx: StageContext = { name: 'Saltmarsh Lighthouse', dungeonType: 'coastal ruin', story: 'Smugglers use the old light to wreck ships.', opening: [], partySize: 4, partyLevel: 3, roomRange: [3, 5], crawl: false, timeBlock: '', genreBlock: '', themeFallback: 'use high_fantasy' };
+/** Answers in turn; every prompt it was sent kept. */
+function canned(...replies: unknown[]) {
+  const asked: string[] = [];
+  const adapter = { stream: async (p: string) => { asked.push(p); return JSON.stringify(replies.shift() ?? {}); } } as unknown as StoryProviderAdapter;
+  return { adapter, asked };
+}
+const quiet = () => {};
+
+// Skeleton: too few threads is a gap; a repeated id, a second boss and a bad "appears" are fixed, not retried.
+const thread = (id: string, revealed: boolean) => ({ id, name: id, premise: 'p', stakes: 's', revealed, milestones: [{ id: `${id}-m`, description: 'd' }], ...(revealed ? { opening: { id: `${id}-o`, name: 'n', description: '- d' } } : {}) });
+const good = { threads: [thread('wreckers', true), thread('keeper', false)], creatures: [{ id: 'boss', name: 'Mara Kell', isBoss: true }, { id: 'boss', name: 'Second Mate', isBoss: true, appears: 'nowhere' }], things: [{ id: 'log', item: 'a salt-stained logbook' }] };
+let run = canned({ ...good, threads: [] }, good);
+const skeleton = (await writeSkeleton(ctx, run.adapter, quiet, quiet))!;
+assert.strictEqual(run.asked.length, 2);
+assert.match(run.asked[1]!, /Write 1-3 threads/);
+assert.deepStrictEqual(skeleton.creatures.map(x => [x.id, !!x.isBoss, x.appears]), [['boss', true, undefined], ['boss-2', false, undefined]]);
+
+// Leads: a hidden thread with none, or a note that never names its target, is a gap; the good ones survive every try.
+const lead = { id: 'l1', thread: 'keeper', note: 'The log says Mara Kell lights the false beacon herself.', carrier: 'log', pointsTo: 'boss' };
+run = canned({ leads: [{ ...lead, note: 'A salt-stained logbook with a torn cover.' }] }, { leads: [lead] });
+skeleton.leads = await writeLeads(ctx, skeleton, run.adapter, quiet, quiet);
+assert.match(run.asked[1]!, /never says what it points to/);
+assert.match(run.asked[1]!, /Hidden thread "keeper" has no lead/);
+assert.strictEqual(skeleton.leads.length, 1);
+run = canned({ leads: [lead, { ...lead, id: 'l2', pointsTo: 'keeper-m' }] }, { leads: [lead] });
+assert.strictEqual((await writeLeads(ctx, skeleton, run.adapter, quiet, quiet)).length, 1);
+assert.match(run.asked[1]!, /points to "keeper-m", which is no id/);
+
+// Floor plan: a missing signature is a gap (a room nothing reaches is joined by the engine — see the wiring below).
+const rooms = [
+  { name: 'Shore', purpose: 'p', signature: 'a beached rowboat full of lamp oil', phase: 'entrance', size: 'medium', role: 'entrance', connectsTo: ['Lamp Room'] },
+  { name: 'Lamp Room', purpose: 'p', signature: 'the great lens, cracked down the middle', phase: 'challenge', size: 'small', connectsTo: ['Shore'] },
+  { name: 'Cellar', purpose: 'p', signature: 'barrels stamped with a dead merchant house', phase: 'climax', size: 'small', connectsTo: ['Lamp Room'] },
+];
+run = canned({ rooms: rooms.map(r => r.name === 'Cellar' ? { ...r, signature: '' } : r) }, { rooms });
+const plan = (await writeFloorPlan(ctx, skeleton, [], run.adapter, quiet, quiet))!;
+assert.match(run.asked[1]!, /needs its "signature"/);
+assert.strictEqual(plan.length, 3);
+
+// Wiring: a stairwell naming nothing pairs with the loose one on the other floor; a floor nothing reaches gets stairs.
+const floors = wire([
+  { name: 'Hall', purpose: 'p', signature: 'a', phase: 'entrance', size: 'medium', role: 'entrance', connectsTo: ['Stair Up'] },
+  { name: 'Stair Up', purpose: 'p', signature: 'b', phase: 'between', size: 'small', isStairwell: true, stairsTo: 'Nowhere', connectsTo: ['Hall'] },
+  { name: 'Stair Down', purpose: 'p', signature: 'c', phase: 'between', size: 'small', isStairwell: true, floor: 1, connectsTo: ['Loft'] },
+  { name: 'Loft', purpose: 'p', signature: 'd', phase: 'climax', size: 'small', floor: 1, connectsTo: ['Stair Down'] },
+  { name: 'Vault', purpose: 'p', signature: 'e', phase: 'reward', size: 'small', floor: -1, connectsTo: [] },
+]);
+assert.strictEqual(floors.find(r => r.name === 'Stair Up')!.stairsTo, 'Stair Down');
+assert.ok(floors.some(r => r.name === 'Stairs to Vault' && r.isStairwell));
+assert.strictEqual(reachable(floors).size, floors.length);
+
+// Doors: a key behind its own lock is a gap; a missing connection is too.
+const locked = { between: ['Lamp Room', 'Cellar'], state: 'locked', key: { item: 'a brass key', room: 'Cellar' } };
+run = canned({ doors: [locked] }, { doors: [{ between: ['Shore', 'Lamp Room'], state: 'none' }, { ...locked, key: { item: 'a brass key', room: 'Shore' } }] });
+const doors = (await writeDoors(ctx, skeleton, plan, run.adapter, quiet, quiet))!;
+assert.match(run.asked[1]!, /can't be reached without passing that lock/);
+assert.match(run.asked[1]!, /No decision for/);
+assert.strictEqual(doors.find(d => d.state === 'locked')?.key?.room, 'Shore');
+
+// Placement: a lead in the same room as what it points to is a gap.
+run = canned({ place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Cellar' }, rooms: {} }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { trap: true }, Cellar: { encounter: 'hard' } } });
+const placement = (await writePlacement(ctx, skeleton, [], plan, doors, run.adapter, quiet, quiet))!;
+assert.match(run.asked[1]!, /Lead "l1" sits in "Cellar"/);
+assert.strictEqual(placement.rooms.Cellar?.encounter, 'hard');
+assert.strictEqual(placement.rooms.Shore?.encounter, 'none');
+
+// The boss beside the entrance is a gap.
+run = canned({ place: { boss: 'Lamp Room', 'boss-2': 'Cellar', log: 'Cellar' }, rooms: { Shore: { trap: true } } }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { trap: true } } });
+await writePlacement(ctx, skeleton, [], plan, doors, run.adapter, quiet, quiet);
+assert.match(run.asked[1]!, /at or beside the entrance/);
+
+// Placement: an unguarded way in is a gap.
+run = canned({ place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: {} }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { encounter: 'light' } } });
+await writePlacement(ctx, skeleton, [], plan, doors, run.adapter, quiet, quiet);
+assert.match(run.asked[1]!, /way in \(Shore\) is unguarded/);
+
+// Repetition: a four-word run in three rooms is a motif; one of small words only is not.
+const reps = repeatedPhrases([['Wet ropes coil on the slick stone floor.'], ['Old nets lie on the slick stone floor.'], ['Gulls cry over the slick stone floor.'], ['It is in the dark.']]);
+assert.deepStrictEqual([...reps.keys()], ['the slick stone floor']);
+
+// Placement fallback: everyone somewhere, never the entrance or a stairwell, the boss last.
+const fb = fallbackPlacement(skeleton as Skeleton, plan as PlanRoom[]);
+assert.strictEqual(fb.place.boss, 'Cellar');
+assert.ok(Object.values(fb.place).every(r => r !== 'Shore'));
+// Failed with an answer: its fights kept, the boss still placed, nobody spread.
+const kept = fallbackPlacement(skeleton as Skeleton, plan as PlanRoom[], { place: { log: 'Lamp Room' }, rooms: { Shore: { encounter: 'light', treasure: 'none', trap: false } } });
+assert.strictEqual(kept.rooms.Shore!.encounter, 'light');
+assert.deepStrictEqual(kept.place, { boss: 'Cellar', log: 'Lamp Room' });
+console.log('manifestStages selfcheck: OK — gaps named in the retry, locks walked, leads kept apart, fallback placement holds.');

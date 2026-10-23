@@ -66,6 +66,15 @@ header, fewer stages, prompt caching of the shared prefix) holds the same score 
   generation path (concept → build → clues, so clues come from its real moves), about 25-35 s more per dungeon on 20b;
   milestones add calls only when a stronger party buys pieces it never had written (`fillBoss`). Max: revisit what dungeon
   generation can background once this works — the boss build is the first candidate.
+- 2026-10-23 — the dungeon manifest went the same way: one call became a team of focused ones
+  (`dungeon/manifestStages.ts`) — skeleton, floor plan, doors, placement, look, facts, and three per room (prose,
+  contents, furnishing), each retried once naming its gaps. Every prompt opens with the same shared block for prefix
+  caching.
+- 2026-10-23 (later) — grew again with the five-room-dungeon phases (5 calls), leads (1 + one per bare hidden thread),
+  plain room names (1), facts per thread, up to two repetition rewrites and a story-pass setback call: 85-110 calls per
+  crawl measured on local 20b, 4.2-5.7 min of text against the old single call's 441.6 s manifest alone (Castle Black,
+  2026-10-05). Checklist score (experiments/manifest-split/checklist.ts) 41-45/50 against the saved Castle Black's 47-49. Started at the most calls on purpose (Max: "start with
+  the most calls and focus, then dial it in") — the per-room three are the first to merge if cost bites.
 
 ---
 

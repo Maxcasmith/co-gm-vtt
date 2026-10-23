@@ -6,7 +6,7 @@
 // threads, the Director and facts all work without one; only adaptation needs it.
 import type { DirectorCommand, Dungeon, DungeonStory, FactCondition, StoryAsset, StoryForce, StoryTruth } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
-import { parseLlmJson } from '../utils/llmJson.ts';
+import { focused } from '../utils/llmJson.ts';
 import { toSlug } from '../combat/dice.ts';
 import { toToolkit } from '../session-processor/adaptation.ts';
 import { logDebug, logError } from '../logger.ts';
@@ -19,6 +19,46 @@ type Raw = {
   threads?: { id?: string; truths?: string[]; ask?: string }[];
   triggers?: { id?: string; note?: string; setback?: boolean; when?: { fact?: string; name?: string; item?: string }; then?: { cmd: string; who?: string; where?: string; to?: string; state?: string; text?: string }[] }[];
 };
+
+/** The commands a trigger may give — the story pass's and the setback call's. */
+const TRIGGER_COMMANDS = `Trigger commands — exactly these shapes, nothing else:
+  {"cmd": "SPAWN", "who": "a creature held back above", "where": "room"}
+  {"cmd": "MOVE", "who": "creature", "to": "room"}
+  {"cmd": "DOOR", "where": "room the door opens onto", "state": "open|closed|locked|sealed"}
+  {"cmd": "DETAIL", "where": "room", "text": "what is now different there, one sentence"}
+  {"cmd": "STANCE", "who": "creature", "state": "hostile|surrendered"}
+A state not listed, or a DETAIL with no room, is thrown away.`;
+const TRIGGER_SHAPE = `{"id": "kebab", "note": "when X happens, Y acts", "setback": false, "when": {"fact": "item_held|item_gone|creature_dead|npc_left|entity_discovered|room_entered|door_opened|door_closed", "name": "EXACT creature/loot/room/door name", "item": "item_held/item_gone: a word or two naming the item"}, "then": [ONE OF THE COMMANDS BELOW]}`;
+
+/** What is in the dungeon, as the story calls are shown it. */
+function inventory(d: Dungeon): string {
+  const creatures = d.entities.filter(e => e.type === 'creature').map(e => `${e.name}${e.statBlock?.side ? ` (side: ${e.statBlock.side})` : ''}${e.statBlock?.isBoss ? ' [boss]' : ''}`);
+  const held = (d.pendingSpawns ?? []).map(p => `${p.statBlock.name} (held back until the story calls them)`);
+  return `Rooms: ${d.rooms.map(r => r.name).join(' | ')}
+Creatures: ${[...new Set([...creatures, ...held])].join('; ')}
+Loot: ${d.entities.filter(e => e.type === 'loot').map(e => `${e.name}: ${(e.contents ?? []).join('; ')}`).join(' | ')}
+Doors: ${d.entities.filter(e => e.type === 'door').map(e => e.name).join('; ')}`;
+}
+
+/** One setback, when the story pass wrote none: a member with that one job. */
+function setbackPrompt(d: Dungeon, scenario: string, story: DungeonStory): string {
+  return `You are the story architect of a tabletop dungeon that has already been laid out. Its story is written; it lacks one thing — a SETBACK.
+
+The scenario:
+${scenario}
+
+The story beneath it: ${story.core}
+Truths: ${story.truths.map(t => t.statement).join(' | ')}
+
+The dungeon "${d.name}":
+${inventory(d)}
+
+YOUR JOB: one SETBACK trigger — a reversal right after the party wins something: the way out seals behind a freed captive, hunters are sent when a relic is taken, a captive is moved before she is reached, a servant turns. Its commands are only DOOR sealed, SPAWN, MOVE or STANCE. Write no way around it: its note says what is now blocked and why, in this story's terms, and the players find their own way through.
+
+Return ONLY JSON: {"trigger": ${TRIGGER_SHAPE.replace('"setback": false', '"setback": true')}}
+
+${TRIGGER_COMMANDS}`;
+}
 
 export function storyPrompt(d: Dungeon, scenario: string, lore?: string): string {
   const creatures = d.entities.filter(e => e.type === 'creature').map(e => `${e.name}${e.statBlock?.side ? ` (side: ${e.statBlock.side})` : ''}${e.statBlock?.isBoss ? ' [boss]' : ''}`);
@@ -48,16 +88,10 @@ Return ONLY one JSON object:
   "forces": [{"id": "kebab", "name": "...", "wants": "...", "acts": "how they act on it — and WHEN they act (what makes them move)", "where": "a room", "truths": ["truth ids"], "entity": "EXACT creature name above, or empty"}],
   "assets": [{"id": "kebab", "name": "...", "nature": "what it IS — its substance and meaning, never what it unlocks", "truths": ["truth ids"], "entity": "EXACT loot or trap name above, or empty", "where": "a room"}],
   "threads": [{"id": "thread id above", "truths": ["the truth ids it rests on"]}],
-  "triggers": [{"id": "kebab", "note": "when X happens, Y acts", "setback": false, "when": {"fact": "item_held|item_gone|creature_dead|npc_left|entity_discovered|room_entered|door_opened|door_closed", "name": "EXACT creature/loot/room/door name", "item": "item_held/item_gone: a word or two naming the item"}, "then": [ONE OF THE COMMANDS BELOW]}]
+  "triggers": [${TRIGGER_SHAPE}]
 }
 
-Trigger commands — exactly these shapes, nothing else:
-  {"cmd": "SPAWN", "who": "a creature held back above", "where": "room"}
-  {"cmd": "MOVE", "who": "creature", "to": "room"}
-  {"cmd": "DOOR", "where": "room the door opens onto", "state": "open|closed|locked|sealed"}
-  {"cmd": "DETAIL", "where": "room", "text": "what is now different there, one sentence"}
-  {"cmd": "STANCE", "who": "creature", "state": "hostile|surrendered"}
-A state not listed, or a DETAIL with no room, is thrown away.
+${TRIGGER_COMMANDS}
 
 Rules:
 - 4-8 truths, each linked to at least two things. Truths should CHAIN: the threads must touch the same truths, so what players do in one strand changes another.
@@ -107,11 +141,38 @@ function triggerCondition(d: Dungeon, w?: { fact?: string; name?: string; item?:
   }
 }
 
-/** Writes `dungeon.story` (streamed). Returns whether it did. */
+/** Writes `dungeon.story` (streamed). Returns whether it did. A story with no setback trigger, no trigger that brings or
+ * moves a creature, or whose threads share no truth, is asked for once more naming that (20b left both out of a probe run, 2026-10-23); still short, it is kept. */
 export async function writeDungeonStory(d: Dungeon, scenario: string, provider: StoryProviderAdapter, onToken: (t: string) => void = () => {}, lore?: string): Promise<boolean> {
   try {
-    const story = parseStory(d, parseLlmJson<Raw>(await provider.stream(storyPrompt(d, scenario, lore), onToken)));
+    let best: DungeonStory | null = null;
+    const story = await focused('story', provider, onToken, storyPrompt(d, scenario, lore), raw => {
+      const got = parseStory(d, raw as Raw);
+      if (!got) return 'Write the "core" and the rest of the story.';
+      best = got;
+      const sets = (d.threads ?? []).map(t => new Set(t.truths ?? []));
+      const gaps = [
+        !got.triggers.some(t => t.setback) && 'No trigger is a SETBACK ("setback": true) — add one that names real things above, using only DOOR sealed, SPAWN, MOVE or STANCE.',
+        sets.length > 1 && !sets.some((a, i) => sets.some((b, j) => j > i && [...a].some(x => b.has(x)))) && 'No two threads rest on the same truth — the threads must touch the same truths, so what the party does in one changes another.',
+        !got.triggers.some(t => t.then.some(c => c.cmd === 'SPAWN' || c.cmd === 'MOVE')) && 'No trigger brings in or moves a creature — the forces here act: add one where a force\'s own description says it comes or goes (SPAWN a creature held back, or MOVE one above).',
+      ].filter(Boolean);
+      return gaps.length ? gaps.join(' ') : got;
+    }) ?? best;
     if (!story) return false;
+    if (!story.triggers.some(t => t.setback)) {
+      const one = await focused('story setback', provider, onToken, setbackPrompt(d, scenario, story), raw => {
+        const t = (raw as { trigger?: NonNullable<Raw['triggers']>[number] }).trigger ?? {};
+        // Say which half names nothing, so the retry can fix that half.
+        const when = triggerCondition(d, t.when);
+        const then = toToolkit(d, story, [], (t.then ?? []).map(c => ({ ...c })));
+        const gaps = [
+          !when && `Its "when" (${JSON.stringify(t.when ?? {})}) names nothing here — use a fact from the list and an EXACT room, creature, loot or door name above.`,
+          !then.length && `Its commands (${JSON.stringify(t.then ?? [])}) do nothing here — DOOR "where" is a room a door above opens onto; SPAWN "who" is a creature held back; MOVE and STANCE "who" is a creature above.`,
+        ].filter(Boolean);
+        return gaps.length ? gaps.join(' ') : { id: toSlug(t.id ?? '') || 'setback', note: t.note ?? '', when: when!, then, setback: true as const };
+      });
+      if (one) story.triggers.push({ ...one, id: story.triggers.some(t => t.id === one.id) ? `${one.id}-setback` : one.id });
+    }
     d.story = story;
     logDebug(`[story] ${d.name}: ${story.truths.length} truths, ${story.forces.length} forces, ${story.assets.length} assets, ${story.triggers.length} triggers`);
     return true;

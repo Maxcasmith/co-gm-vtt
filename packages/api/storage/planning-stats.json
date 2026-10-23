@@ -44,19 +44,23 @@
     "secs": 54
   },
   "dungeonPremise": {
-    "chars": 1068,
-    "secs": 10
+    "chars": 962,
+    "secs": 16
   },
   "dungeonScenarioSynopsis": {
-    "chars": 1933,
-    "secs": 14
+    "chars": 1587,
+    "secs": 19
   },
   "dungeonGeneration": {
-    "chars": 33127,
-    "secs": 201
+    "chars": 567,
+    "secs": 25
   },
   "npcDigest": {
-    "chars": 476,
-    "secs": 4
+    "chars": 566,
+    "secs": 3
+  },
+  "dungeonLore": {
+    "chars": 3447,
+    "secs": 57
   }
 }

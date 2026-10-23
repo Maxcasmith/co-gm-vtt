@@ -64,8 +64,7 @@ export async function generateDungeon(
   };
   const progress = (message: string): void => opts?.onProgress?.(message);
 
-  progress('Designing the floor plan…');
-  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.opening, opts?.genre, opts?.worldTimeSecs, opts?.lore, opts?.campaignId);
+  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.opening, opts?.genre, opts?.worldTimeSecs, opts?.lore, opts?.campaignId, progress);
   logDebug(`dungeon "${name}": manifest (${manifest.rooms.length} rooms) ${since()}`);
   // Man-made structures get a deterministic floor-plan layout driven by the manifest's adjacency
   // graph; natural/carved spaces (cave, crypt, tomb) go straight to the procedural row-packer —
@@ -160,9 +159,10 @@ export async function generateDungeon(
   };
 
   // The story beneath the threads (Planning VDM) — what lets the dungeon bend to whatever the party does.
-  if (config && dungeon.threads?.length) {
+  // Text only, so it runs without a config too (the local probes); every real caller passes one.
+  if (dungeon.threads?.length) {
     progress('Writing the story beneath it…');
-    await writeDungeonStory(dungeon, storyContext || name, getFeatureProviderOr(config, 'dungeonStory', adapter), onToken, opts?.lore);
+    await writeDungeonStory(dungeon, `${storyContext || name}${manifest.phases ?? ''}`, config ? getFeatureProviderOr(config, 'dungeonStory', adapter) : adapter, onToken, opts?.lore);
     logDebug(`dungeon "${name}": story ${since()}`);
   }
 
