@@ -475,6 +475,11 @@ scales the more of it that gets added i'm confident we can balance it out." Inte
   written in the background (`fillBoss`), once per purchase (`build.filled`). A fight that starts before that's done
   waits, the group shown the DM thinking. No characters at generation (or a dungeon from before): `kitStage: 'concept'`,
   built whole at its first milestone. A boss built before point-buy has no `build` and runs as it always did.
+- **Lair or not is decided per fight** (Max, 2026-10-23). The manifest says whether the dungeon is the boss's home
+  (`"lairs"`, stored as `lairsHere: false` when it isn't — a raider, a visitor). Fought in its room at home, lair
+  actions are bought; anywhere else, they aren't, and their purse spills into its features and stats (`buy(…, lair)`)
+  with its round damage no longer traded down for them — replaced, not filtered. Lair actions it already had are kept
+  spare for home. A campaign boss met outside any dungeon will reuse the same refit with the lair off.
 - **The pool** is each hero's XP for their next level, compressed (^0.35) and summed: four level 1s get 1200.
 - **Bricks** (bossBudget.ts `BRICKS`): the nth unit costs base × n^k, so stacking one thing gets dear. Stats (HP, AC,
   to-hit/DC, damage, resistance) are in the party's own units — an HP unit is 12% of their round, AC starts where they

@@ -224,7 +224,7 @@ const GENERIC_ROOMS: ManifestRoom[] = [
 ];
 
 /** What the manifest model writes for a creature now — a concept, not a stat block. */
-type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; side?: unknown; temperament?: unknown; meets?: unknown; regard?: unknown };
+type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; side?: unknown; temperament?: unknown; meets?: unknown; regard?: unknown; lairs?: unknown };
 
 /** How far above the party's level an outmatched creature's CR is floored — "run", not "fight". */
 const OUTMATCHED_CR_ABOVE_LEVEL = 4;
@@ -245,6 +245,7 @@ export const CREATURE_FIELDS = `{
         "regard": "number 0-100 — how it feels about the party when they first meet: 50 neutral, 0 wants them dead, 100 overjoyed (a captive praying for rescue). Matters for those who talk.",
         "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a thread milestone below: the creature is NOT on the map until that milestone is met, then appears in this room. Use it for threats the story brings in — a master who rises when his anchor breaks, guards who come when the alarm sounds.",
         "isBoss": "boolean — omit for all but at most one creature: the boss (see the boss rule below)",
+        "lairs": "boolean — the boss only: true when this place is its own home, where it lives and rules; false when it is only here — raiding it, visiting, holding it for someone else",
         "outmatched": "boolean — omit unless this creature \"appears\" and the scenario means the party to RUN from it, not fight it (the chase in a survival-horror beat). true puts it far beyond the party (CR at least party level + ${OUTMATCHED_CR_ABOVE_LEVEL}), ignoring the party-scaling rule below. Its milestone's thread must make fleeing the clear call."
       }`;
 
@@ -287,10 +288,12 @@ async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre 
   const bossRoom = rooms.find(r => (r.creatures as RawCreatureConcept[] | undefined)?.some(c => c.isBoss))?.name;
   const clues: BossClue[] = [];
   const party = campaignId && resolved.some(b => b.isBoss) ? await listCharacters(campaignId).catch(() => []) : [];
-  const blocks = await Promise.all(resolved.map(async b => {
+  const blocks = await Promise.all(resolved.map(async (b, i) => {
     if (!b.isBoss) return b;
+    // Its home or only where it is now: away from home, its lair's points buy more of its own threat instead.
+    const lairsHere = raws[i]!.lairs !== false;
     const folder = campaignId ? `${CAMPAIGNS_DIR}/${campaignId}/creatures/${slugifyTheme(b.name)}` : undefined;
-    const kit = await writeBossKit(b, story, party, adapter, onToken, rooms.map(r => r.name).filter(r => r !== bossRoom), folder, undefined, true);
+    const kit = await writeBossKit({ ...b, ...(lairsHere ? {} : { lairsHere: false }) }, story, party, adapter, onToken, rooms.map(r => r.name).filter(r => r !== bossRoom), folder, undefined, lairsHere);
     clues.push(...kit.clues);
     return kit.boss;
   }));

@@ -157,7 +157,7 @@ export default function Canvas({ player, characterId, character, connected, show
   const partChance = (enemyId: string, name: string) => {
     const p = previewRef.current;
     const ac = p?.targetId !== enemyId ? undefined : name === 'body' ? p.ac : Object.entries(p.parts).find(([n]) => n.toLowerCase() === name.toLowerCase())?.[1];
-    return p && ac !== undefined ? ` ${p.cover === 'total' ? 0 : hitChancePercent(p.bonus, ac, p.mode)}%` : '';
+    return p && ac !== undefined ? `${p.cover === 'total' ? 0 : hitChancePercent(p.bonus, ac, p.mode)}%` : undefined;
   };
   // Discrete multi-target casts (Magic Missile's darts, Bless/Aid's "up to three creatures") —
   // accumulates one id per click until spellTargetCount's max is reached, then fires.
@@ -961,7 +961,7 @@ export default function Canvas({ player, characterId, character, connected, show
         ref={el => el?.style.setProperty('translate', `${partMenu.x}px ${partMenu.y}px`)}>
         <div className="part-menu-title">{partMenu.enemy.name}</div>
         {partMenu.parts.map(name => (
-          <ContextMenuItem key={name} label={`${name}${partChance(partMenu.enemy.id, name)}`} active={partHover === name} onHover={() => setPartHover(name)}
+          <ContextMenuItem key={name} label={name} description={partChance(partMenu.enemy.id, name)} active={partHover === name} onHover={() => setPartHover(name)}
             onSelect={() => { const t = targetingRef.current; setPartMenu(null); if (aimsAtParts(t)) attackEnemy(t, partMenu.enemy, name === 'body' ? undefined : name); }} />
         ))}
       </div>

@@ -30,8 +30,10 @@ export const needsBuild = (e: DungeonEntity): boolean => !!e.statBlock?.isBoss &
 /** A boss bought by point-buy — one a milestone can refit. */
 const bought = (e: DungeonEntity): boolean => !!e.statBlock?.isBoss && !!e.statBlock.build && e.statBlock.kitStage !== 'concept';
 
-/** Its room as a lair prompt reads it — written from what's discovered there by then. */
+/** Its room as a lair prompt reads it — written from what's discovered there by then — when the room it's fought in is
+ * its lair; undefined when it isn't (lairsHere false: away from home, its lair's points go to its own threat). */
 function lairOf(dungeon: Dungeon, boss: DungeonEntity): string | undefined {
+  if (boss.statBlock?.lairsHere === false) return undefined;
   const lair = roomAt(dungeon, boss.x, boss.y);
   return lair ? roomKey(dungeon, lair) : undefined;
 }

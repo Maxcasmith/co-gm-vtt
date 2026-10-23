@@ -2265,6 +2265,10 @@ and is fought again) — decide whether it loses its lair actions there, and ref
 
 **Progress log:**
 - 2026-10-23 — entry created while planning legendary and lair actions.
+- 2026-10-23 — half answered: the manifest marks whether the dungeon is the boss's home (`lairsHere`); away from home
+  its lair purse buys its own threat instead (refitBoss with the lair off), lair actions kept spare for home. Still open:
+  bosses met outside any dungeon (a village raid) — no milestone runs there yet; when they land, refit with the lair
+  off at the fight.
 
 ---
 

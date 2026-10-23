@@ -217,6 +217,18 @@ const filled = await fillBoss(kit, tenth, more);
 const tenN = budgetFor(tenth, kit.weakness, false).numbers;
 assert.deepStrictEqual([filled.battlefieldActions?.length, filled.actions?.length, filled.setbacks?.length, filled.hp], [tenN.setPieces, tenN.actions, tenN.setbacks, tenN.hp], 'filled to what they bought, at their numbers');
 assert.ok(filled.battlefieldActions!.slice(kit.battlefieldActions!.length).every(x => x.name.startsWith('Red Rite') && x.dc === tenN.dc), 'new set pieces beside its own, fitted');
+// Away from its lair (lairsHere false, or met outside its room): no lair actions, their points buy its own threat — the
+// lair actions it had kept spare for its home.
+const home = (await writeBossKit(count, '', tenth, lairs, () => {}, [], undefined, ROOM)).boss;
+const homeN = budgetFor(tenth, home.weakness, true).numbers;
+const away = refitBoss(home, tenth, false);
+const awayN = budgetFor(tenth, home.weakness, false).numbers;
+assert.ok(homeN.lairActions > 0 && home.lairActions?.length === homeN.lairActions, 'four level 10s in its lair: lair actions bought and written');
+assert.deepStrictEqual([away.boss.lairActions, away.boss.build?.spare?.lairActions?.length], [undefined, homeN.lairActions], 'away: none used, kept for home');
+assert.ok(awayN.round > homeN.round || awayN.setPieces + awayN.actions + awayN.legendary > homeN.setPieces + homeN.actions + homeN.legendary, 'away: the lair\'s points buy more of its own threat');
+assert.strictEqual(away.missing.lairActions, 0, 'away: no lair to write');
+assert.deepStrictEqual(refitBoss(away.boss, tenth, true).boss.lairActions?.map(x => x.name), home.lairActions!.map(x => x.name), 'home again: the same lair actions');
+
 const calls = more.asked.length;
 await fillBoss(filled, tenth, more);
 assert.strictEqual(more.asked.length, calls, 'the same purchase is never written twice');

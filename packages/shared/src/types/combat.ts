@@ -527,6 +527,9 @@ export interface EnemyStatBlock {
   build?: BossBuild;
   /** Boss only: who it is, as its concept stage wrote it — what its build stage's calls are told. */
   lore?: string;
+  /** Boss only: false when the dungeon it's met in isn't its home (a raider, a visitor) — fought there, it has no lair
+   * actions and their points buy more of its own threat (api/dungeon/bossBuild.ts). Absent: it lairs where it's met. */
+  lairsHere?: boolean;
   /** Boss only: how it fights, thinks and acts, in prose written with its concept — what its moves are made from. */
   behaviour?: string;
   /** Boss only: legendary action points a round (api/combat/legendary.ts) — spent after other creatures' turns on what it

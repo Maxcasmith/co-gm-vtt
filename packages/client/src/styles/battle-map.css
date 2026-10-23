@@ -35,6 +35,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.part-menu .context-menu-item { padding: 7px 12px; }
+.part-menu .context-menu-item { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 16px; padding: 7px 12px; }
+.part-menu .context-menu-item-desc { font-variant-numeric: tabular-nums; }
 .part-menu .context-menu-item-label { font-size: 13px; text-transform: capitalize; }
 .part-menu .context-menu-item--active { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--gold); }
