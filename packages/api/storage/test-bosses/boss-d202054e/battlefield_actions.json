@@ -1,0 +1,18 @@
+[
+  {
+    "name": "Ravenous Maw",
+    "telegraph": "A dark shadow curls from her staff’s tip, spiraling outward like a clawed tongue.",
+    "telegraphs": [
+      "The feathered staff trembles, and a jagged ribbon of black mist unfurls toward the nearest foe.",
+      "Her cloak ripples as if breathing; a long, sinuous line of ink-black wind shoots straight ahead.",
+      "A cold hiss escapes her cracked skull, drawing a razor‑thin streak of darkness from her hand to the ground."
+    ],
+    "shape": "line",
+    "sizeFt": 30,
+    "damage": "1d8+3",
+    "damageType": "necrotic",
+    "save": "dex",
+    "dc": 13,
+    "halfOnSave": true
+  }
+]

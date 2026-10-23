@@ -215,6 +215,8 @@ export interface HookSpec {
   onTarget?: boolean;
   /** grantAdvantage + self + disadvantage only — the Disadvantage doesn't apply to attacks against the caster (Compelled Duel: "against creatures other than you"). */
   exceptCaster?: boolean;
+  /** grantAdvantage + self only — the Advantage holds only against SpellHookContext.markedTargetId, and isn't spent on anyone else (Vex: "your next attack roll against that creature"). */
+  markedTargetOnly?: boolean;
   /** grantAdvantage + self only — the Advantage is for the owner's next attack roll, ability check OR saving throw, whichever comes first (Silvery Barbs). */
   anyD20Test?: boolean;
   /** grantAdvantage + self only — the owner's attacks have Advantage only against a creature within this many feet of the CASTER, and only while the owner and the caster can see each other (Beast Bond's linked beast). */

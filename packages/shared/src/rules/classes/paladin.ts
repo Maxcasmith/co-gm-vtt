@@ -1,4 +1,5 @@
 import type { ClassProgression, Subclass } from "./common.ts";
+import { weaponMasteryChoice } from "../weaponMastery.ts";
 import { ASI_LEVEL, EPIC_BOON_LEVEL, HALF_CASTER_PREPARED, subclassLevel } from "./common.ts";
 
 export const paladin: ClassProgression = {
@@ -10,6 +11,8 @@ export const paladin: ClassProgression = {
         { name: "Spellcasting", description: "You draw divine power to cast Paladin spells. Charisma is your spellcasting ability. You prepare spells from the Paladin list each long rest." },
         { name: "Weapon Mastery", description: "You can use the Mastery property of two kinds of weapons. You may change your choices whenever you finish a Long Rest." },
       ],
+      // Only ever reached by multiclassing in — creation asks for these itself.
+      choices: [weaponMasteryChoice("Paladin", 2)],
     },
     2: {
       features: [

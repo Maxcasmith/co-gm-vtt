@@ -32,6 +32,7 @@ interface CharacterDraft {
   fightingStyle: string;
   classOrder: string;
   invocations: string[];
+  weaponMasteries: string[]; // kinds of weapons ("Longsword") — saved as featureChoices["Weapon Mastery"]
   activeTab: 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'skills' | 'spells' | 'shop' | 'info' | 'finished';
   gold: number;
   inventory: InventoryItem[];
@@ -87,6 +88,7 @@ const BLANK: Omit<CharacterDraft, 'id'> = {
   fightingStyle: '',
   classOrder: '',
   invocations: [],
+  weaponMasteries: [],
   activeTab: 'profile',
   gold: 200,
   inventory: [],

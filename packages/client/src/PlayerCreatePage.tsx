@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { gamePasswordFor, saveCreatedLogin } from './login.ts';
 import type { WorldMeta } from 'shared';
-import { DEFAULT_HOUSE_RULES, CLASS_FEATURES, TEST_BATTLE_GOLD, fixedTools } from 'shared';
+import { DEFAULT_HOUSE_RULES, CLASS_FEATURES, TEST_BATTLE_GOLD, WEAPON_MASTERY_KEY, fixedTools } from 'shared';
 import { CharacterProvider, useCharacter, type AttributeMethod } from './character-creation/CharacterContext.tsx';
 import { Button } from './components/Button/Button.tsx';
 import { Journey } from './components/Journey/Journey.tsx';
@@ -119,6 +119,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           fightingStyle: c.fightingStyle,
           classOrder: c.classOrder,
           invocations: c.invocations,
+          ...(c.weaponMasteries.length ? { featureChoices: { [WEAPON_MASTERY_KEY]: c.weaponMasteries } } : {}),
           portraitPath: c.portraitPath,
           tokenPath: c.tokenPath,
           inventory: c.inventory,

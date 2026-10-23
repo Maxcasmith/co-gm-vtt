@@ -134,8 +134,12 @@ function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, 
         .map(([name, ability]) => ({ name, description: `Proficiency in ${name} (${ability.toUpperCase()}).` }));
       return [{ id: `skill:${level}:${index}`, title: "Skill Proficiency", count: choice.count, options }];
     }
-    case "option":
-      return [{ id: `option:${choice.key}`, title: choice.label, count: choice.count, options: choice.options }, ...followUps(ctx, picks, `option:${choice.key}`, choice.options)];
+    case "option": {
+      // A pick already made under this key (an earlier level's Weapon Mastery or Metamagic) isn't offered again.
+      const known = ctx.character.featureChoices?.[choice.key] ?? [];
+      const options = choice.options.filter(o => !known.includes(o.name));
+      return [{ id: `option:${choice.key}`, title: choice.label, count: choice.count, options }, ...followUps(ctx, picks, `option:${choice.key}`, options)];
+    }
     case "spell":
       return [spellChoiceSection(ctx, picks, choice)];
   }

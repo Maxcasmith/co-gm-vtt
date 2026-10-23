@@ -57,7 +57,7 @@ export class OnHitBonusDamageHook extends Hook<'beforeDamage'> {
   }
 
   matches(ctx: DamageContext): boolean {
-    if (ctx.sourceId !== this.ownerId) return false;
+    if (ctx.sourceId !== this.ownerId || ctx.missed) return false;
     if (this.markedTargetId !== undefined && ctx.targetId !== this.markedTargetId) return false;
     if (this.weaponOnly && ctx.isMelee === undefined) return false;
     if (this.requiresOneHandedMeleeNoOffhand && !(ctx.isMelee && !ctx.weaponTwoHanded && !ctx.hasOffhandWeapon)) return false;

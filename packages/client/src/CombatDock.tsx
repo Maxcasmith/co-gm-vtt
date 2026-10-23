@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { BreathShape, Character, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
-import { actionCostFromCastingTime, castableSlotLevels, hasFreeHand, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, ownsAbility, speedFt } from 'shared';
+import { actionCostFromCastingTime, castableSlotLevels, hasFreeHand, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, activeMastery, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, ownsAbility, speedFt } from 'shared';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
@@ -229,6 +229,9 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const offhandAttack = offhandAttackFor(character);
   const offhandIsTwf = !!offhandAttack?.isOffhand;
   const monkBonusStrike = offhandAttack && !offhandAttack.isOffhand ? offhandAttack.weapon : undefined;
+  // Nick (Weapon Mastery): once the action's attack is made, the off-hand swing needs no Bonus Action. The server
+  // holds the once-a-turn and Attack-action rules; this only keeps the button live for it.
+  const nickReady = offhandIsTwf && !resources.action && [mainWeapon, offWeapon].some(w => w && activeMastery(character, w) === 'Nick');
 
   const availableAbilities = Object.entries(ABILITY_DEFS).filter(([, a]) => ownsAbility(character, a));
   // Every RESOURCE_DEFS pool the character owns (Second Wind, Rage, Favored Enemy, ...) — not
@@ -275,7 +278,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   }
 
   function handleOffhandClick(weapon: Weapon) {
-    if (actionsDisabled || !resources.bonusAction) return;
+    if (actionsDisabled || !(resources.bonusAction || nickReady)) return;
     dispatch('vtt:sheet:closed', {});
     dispatch('vtt:targeting:start', { kind: 'weapon', weapon, actionType: 'bonusAction', isOffhand: true, ...(inspirationArmed ? { useInspiration: true } : {}) });
   }
@@ -598,7 +601,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
             <Button
               variant="ghost"
               data-action-cost="bonusAction"
-              className={btnClass(!bonusUsable, !!targetingWeapon?.isOffhand)}
+              className={btnClass(!(bonusUsable || (!actionsDisabled && nickReady)), !!targetingWeapon?.isOffhand)}
               title={`${offWeapon.name} (off-hand)`}
               onClick={() => handleOffhandClick(offWeapon)}
             >

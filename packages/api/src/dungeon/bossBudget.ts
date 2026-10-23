@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, XP_THRESHOLDS, averageDpr, calcAC, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, statMod } from 'shared';
+import { CLASS_SAVING_THROWS, XP_THRESHOLDS, activeMastery, averageDpr, calcAC, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, statMod } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
@@ -22,6 +22,8 @@ const rageDamage = (lvl: number) => (lvl >= 16 ? 4 : lvl >= 9 ? 3 : 2);
 const REAL_DPR_TURNS = 20;
 /** About how often a hero's attacks land — turns a real average (hits only) back into "if every attack hit". */
 const TYPICAL_HIT = 0.6;
+/** How often a Cleave finds a second creature beside the first. ponytail: a guess — boss rooms with adds run higher; measure from Scores if bosses feel off. */
+const CLEAVE_CHANCE = 0.5;
 
 /** The best a damage cantrip they know does in one cast, at their level, and its type. */
 function bestCantrip(c: Character): { avg: number; type: string; ability: number } | undefined {
@@ -42,8 +44,8 @@ function bestCantrip(c: Character): { avg: number; type: string; ability: number
 
 /**
  * One hero as the boss budget reads them — only what combat runs today: their best weapon (its listed die, Strength or
- * Dexterity, its magic, Dueling, Rage), or their best damage cantrip at their level, plus Sneak Attack and a monk's
- * bonus strike. Not Extra Attack or anything else combat doesn't do yet — a boss priced for damage the party can't deal
+ * Dexterity, its magic, Dueling, Rage, a mastered Graze or Cleave), or their best damage cantrip at their level, plus
+ * Sneak Attack and a monk's bonus strike. Not Extra Attack or anything else combat doesn't do yet — a boss priced for damage the party can't deal
  * isn't fair. (CLAUDE.md: when combat gains a feature, count it here.)
  */
 export function measureHero(c: Character) {
@@ -58,8 +60,13 @@ export function measureHero(c: Character) {
     const mod = !melee || w.isFinesse ? Math.max(str, dex) : str;
     const dueling = c.fightingStyle === 'Dueling' && melee && !(offHand && isWeapon(offHand));
     const rage = levelIn('Barbarian') && melee && mod === str ? rageDamage(levelIn('Barbarian')) : 0;
+    const mastery = activeMastery(c, w);
+    // Graze lands on the misses, Cleave's extra swing (no ability modifier) when a second creature stands close — both
+    // put in "if every attack hit" terms, like the rest of this.
+    const graze = mastery === 'Graze' ? Math.max(0, mod) * (1 - TYPICAL_HIT) / TYPICAL_HIT : 0;
+    const cleave = mastery === 'Cleave' && melee ? (averageDamage(w.damage) + (w.attackBonus ?? 0)) * TYPICAL_HIT * CLEAVE_CHANCE : 0;
     return {
-      avg: averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + (dueling ? 2 : 0) + rage,
+      avg: averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + (dueling ? 2 : 0) + rage + graze + cleave,
       hit: mod + prof + (w.attackBonus ?? 0) + (c.fightingStyle === 'Archery' && !melee ? 2 : 0),
       type: w.damageType ?? 'Bludgeoning', sneaky: !melee || !!w.isFinesse,
     };

@@ -1,0 +1,53 @@
+{
+  "templates": [
+    "Conjurer",
+    "Artillery",
+    "Ranged"
+  ],
+  "setbacks": [
+    {
+      "name": "Crows’ Chorus",
+      "line": "“The sky is full of my kin—listen to their mournful song!”",
+      "idea": "From this moment on, Mother Rookwen summons three extra carrion crows at the start of each of her turns. The new crows immediately fly into melee with a nearby foe and attack that target each round, adding relentless pressure for the party while she continues her own ranged and artillery attacks.",
+      "commands": [
+        {
+          "when": "start_of_turn",
+          "effect": {
+            "spawn": "Infantry"
+          }
+        }
+      ]
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Artillery"
+      ],
+      "actions": [
+        {
+          "id": "phase1-0",
+          "kind": "aoe",
+          "name": "Carrion Mist",
+          "range": 30,
+          "radius": 10,
+          "damage": "1d8+3",
+          "damageType": "necrotic",
+          "saveAbility": "dex",
+          "recharge": 5,
+          "saveDC": 13
+        },
+        {
+          "id": "phase1-1",
+          "kind": "debuff",
+          "name": "Ravenous Whisper",
+          "range": 5,
+          "durationRounds": 3,
+          "saveAbility": "wis",
+          "rollPenaltyDie": 6,
+          "saveDC": 13
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,5 @@
-import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition, SpellCombatMeta, Dungeon, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, SIZE_CELLS, castsOnSelf, gapFt, type CreatureSize, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, illuminationAt, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK } from 'shared';
+import type { DamageContext, StoredFamiliar, Weapon, WeaponMastery, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition, SpellCombatMeta, Dungeon, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, SIZE_CELLS, castsOnSelf, gapFt, type CreatureSize, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, illuminationAt, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -62,6 +62,7 @@ import { applyEffects } from '../effects.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 import { postChat } from '../partyGroups.ts';
+import { withinFt } from '../combat/runtime/proximity.ts';
 
 /** Staggers multi-target spell resolution (Magic Missile's darts, Bless's allies, ...) so results land one at a time rather than all at once. */
 function sleep(ms: number): Promise<void> {
@@ -772,6 +773,89 @@ function spellModeSources(cid: string, char: Character, casterId: string, caster
  * die (Bless, Bane, Blade Ward) at its average, the target's AC now (acModifier hooks and cover) and for each part,
  * and the d20 mode. Nothing is spent, rolled or used up. Undefined when it isn't an attack roll on a creature.
  */
+/** Shoves `targetId` `ft` feet straight away from the attacker, stopping at walls, shut doors and creatures (Tavern Brawler, Push). */
+function pushAway(cid: string, attackerName: string, targetId: string, ft: number): void {
+  const positions = positionsOf(cid, attackerName);
+  const from = positions[attackerName], at = positions[targetId];
+  if (!from || !at) return;
+  const dungeon = dungeonOf(cid, attackerName);
+  const moved = resolveForcedMovement(
+    dungeon?.cells, takenCells(fightOf(cid, targetId), positions, targetId), at.gx, at.gy, from.gx, from.gy, ft, 'push',
+    dungeon ? closedDoorCells(dungeon, { forMovement: true }) : undefined, cellsOfId(cid, targetId),
+  );
+  if (moved.gx === at.gx && moved.gy === at.gy) return;
+  positions[targetId] = moved;
+  toDungeonOf(cid, targetId).emit('token:moved', { tokenId: targetId, gx: moved.gx, gy: moved.gy });
+}
+
+/** Nick (Weapon Mastery): the off-hand swing is part of the Attack action when either hand's weapon is a mastered Nick weapon. */
+function nickWielded(char: Character, offhand: Weapon): boolean {
+  const main = char.inventory?.find(i => i.id === char.equipment?.mainHand);
+  return activeMastery(char, offhand) === 'Nick' || (!!main && isWeapon(main) && activeMastery(char, main) === 'Nick');
+}
+
+const masteryLine = (cid: string, attackerId: string, text: string) => postChat(cid, { text, senderName: 'System', timestamp: Date.now() }, [attackerId]);
+
+/**
+ * Weapon Mastery on a hit (shared/rules/weaponMastery.ts): what the weapon's property does to the target. Returns the
+ * creature a Cleave carries on to, for the caller to swing at once this attack is done. Graze is the miss's (graze);
+ * Nick is the action cost's (nickWielded).
+ */
+async function masteryOnHit(cid: string, a: {
+  char: Character; attackerId: string; attackerName: string; targetId: string; creature: Creature; weapon: Weapon;
+  mastery: WeaponMastery; statBonus: number; charProf: number; damage: number; isMelee: boolean; cleave: boolean;
+}): Promise<string | undefined> {
+  const { char, attackerId, attackerName, targetId, creature, weapon, mastery, statBonus, charProf, damage } = a;
+  const encounter = fightOf(cid, attackerId);
+  const engine = getStateEngine(cid);
+  const hookCtx = { ownerId: targetId, casterId: attackerId, casterLevel: char.level ?? 1, slotLevel: 0, currentRound: encounter?.currentRound?.number ?? 1 };
+  if (mastery === 'Cleave') {
+    // A second creature within 5 ft of the first and within the attacker's reach — the nearest-standing one, as no picker exists.
+    const attacker = encounter?.findParticipant(attackerId);
+    if (a.cleave || !a.isMelee || !encounter || !attacker || attacker.cleaveUsed) return undefined;
+    const next = encounter.enemies.find(e => !e.isDead() && e.id !== targetId && withinFt(cid, e.id, targetId, 5) && withinFt(cid, attackerId, e.id, weapon.range));
+    if (!next) return undefined;
+    attacker.cleaveUsed = true;
+    await masteryLine(cid, attackerId, `Cleave: ${attackerName}'s ${weapon.name} carries on into ${next.name}.`);
+    return next.id;
+  }
+  if (creature.isDead()) return undefined;
+  if (mastery === 'Push' && CREATURE_SIZES.indexOf(creature.size ?? 'Medium') <= CREATURE_SIZES.indexOf('Large')) {
+    pushAway(cid, attackerName, targetId, 10);
+    await masteryLine(cid, attackerId, `Push: ${creature.name} is driven back 10 feet.`);
+  } else if (mastery === 'Sap') {
+    await registerSpellHooks(engine, [{ type: 'grantAdvantage', self: true, disadvantage: true, consumeOnUse: true, duration: { until: 'startOfCasterNextTurn' } }], 'Sap', hookCtx);
+    await masteryLine(cid, attackerId, `Sap: ${creature.name} has Disadvantage on its next attack roll.`);
+  } else if (mastery === 'Slow' && damage > 0) {
+    // One source name, so a second Slow hit replaces the first rather than stacking.
+    await registerSpellHooks(engine, [{ type: 'speedModifier', bonusFt: -10, duration: { until: 'startOfCasterNextTurn' } }], 'Slow', hookCtx);
+    await masteryLine(cid, attackerId, `Slow: ${creature.name}'s Speed drops by 10 feet.`);
+  } else if (mastery === 'Topple') {
+    const dc = 8 + statBonus + charProf;
+    const { saved, breakdown } = await rollSavingThrow(cid, targetId, 'con', dc);
+    emitCombatRoll(cid, targetId, { actorName: creature.name, label: 'CON save vs Topple', dc, success: saved, breakdown });
+    if (!saved) {
+      await applyCondition(cid, targetId, 'Prone');
+      await masteryLine(cid, attackerId, `Topple: ${creature.name} is knocked Prone.`);
+    }
+  } else if (mastery === 'Vex' && damage > 0) {
+    await registerSpellHooks(engine, [{ type: 'grantAdvantage', self: true, markedTargetOnly: true, consumeOnUse: true, duration: { until: 'endOfOwnerNextTurn' } }],
+      `Vex (${creature.name})`, { ...hookCtx, ownerId: attackerId, markedTargetId: targetId });
+    await masteryLine(cid, attackerId, `Vex: ${attackerName} has Advantage on their next attack against ${creature.name}.`);
+  }
+  return undefined;
+}
+
+/** Graze (Weapon Mastery): a miss still deals the attack's ability modifier in the weapon's damage type — resistances apply, on-hit riders don't. */
+async function graze(cid: string, char: Character, attackerId: string, targetId: string, targetName: string, weapon: Weapon, amount: number): Promise<void> {
+  const engine = getStateEngine(cid);
+  const ctx = await engine.trigger('beforeDamage', { sourceId: attackerId, targetId, targetName, amount, damageType: weaponDamageType(char, weapon), sourceName: `${weapon.name} (Graze)`, missed: true });
+  const dealt = Math.max(0, ctx.amount);
+  await applyDamageToCreature(cid, targetId, dealt, { sourceId: attackerId, damageType: ctx.damageType });
+  await engine.trigger('afterDamage', ctx);
+  await masteryLine(cid, attackerId, `Graze: the miss still catches ${targetName} for ${dealt}${ctx.damageType ? ` ${ctx.damageType}` : ''} damage.`);
+}
+
 export async function previewPlayerAttack(cid: string, attackerId: string, attackerName: string, p: AttackPreviewRequest): Promise<AttackPreview | undefined> {
   const encounter = fightOf(cid, attackerId);
   const creature = encounter?.findCreature(p.targetId);
@@ -807,6 +891,8 @@ export async function resolvePlayerAttack(
     /** A targeted attack's body part (combat/bodyParts.ts): harder to hit by the part's AC modifier, and the damage runs it down too. */
     targetPart?: string | undefined;
   },
+  /** Server-only, never from the socket: the free swing Cleave makes off a hit — no action spent, no positive ability modifier to its damage. */
+  { cleave = false }: { cleave?: boolean } = {},
 ): Promise<{ hit: boolean } | undefined> {
       const cid = campaignId;
       const encounter = fightOf(cid, attackerId);
@@ -850,7 +936,15 @@ export async function resolvePlayerAttack(
       // punch needed a bonus-action cost WITHOUT the offhand ability-mod suppression below.
       // actionType (already on the client's targeting payload) is the real cost signal now;
       // isOffhand stays for offhandStatBonus only.
-      if (!trySpendAction(cid, attackerId, actionType === 'bonusAction' ? 'bonusAction' : 'action')) return;
+      // Weapon Mastery: a Cleave swing rides on the hit that made it, and a Nick off-hand swing is part of the Attack
+      // action rather than a Bonus Action (once a turn, after that Attack action).
+      const attacker = encounter.findParticipant(attackerId);
+      if (cleave && encounter.cinematic) return;
+      const nick = !cleave && !encounter.cinematic && isOffhand && actionType === 'bonusAction' && !!attacker?.attackActionTaken && !attacker.nickUsed && nickWielded(char, weapon);
+      if (nick && attacker) attacker.nickUsed = true;
+      else if (!cleave && !trySpendAction(cid, attackerId, actionType === 'bonusAction' ? 'bonusAction' : 'action')) return;
+      const castsWithAction = !!bonusSpell && actionCostFromCastingTime(bonusSpell.castingTime) === 'action'; // Booming Blade is the Magic action, not Attack
+      if (!cleave && actionType !== 'bonusAction' && !castsWithAction && attacker) attacker.attackActionTaken = true;
       // Booming Blade / Green-Flame Blade are cast with an Action and the attack IS that action; a
       // smite is a Bonus Action spell, so it adds one on top.
       if (bonusSpell && actionCostFromCastingTime(bonusSpell.castingTime) === 'bonusAction' && !trySpendAction(cid, attackerId, 'bonusAction')) return;
@@ -892,6 +986,8 @@ export async function resolvePlayerAttack(
       // True Strike: the swing's own damage may be Radiant instead of the weapon's type.
       const bonusWeaponDamageType = bonusSpell?.combat?.weaponDamageTypeOptions?.includes(bonusSpellDamageType ?? '') && bonusSpellDamageType !== WEAPON_TYPE_PICK ? bonusSpellDamageType : undefined;
       const { weaponOverride, isMelee, monkActive, hasOffhandWeapon, imbuedBy, statBonus, statName, charProf, lines } = weaponToHit(cid, char, attackerId, weapon, bonusSpell);
+      const mastery = activeMastery(char, weapon);
+      let cleaveTo: string | undefined;
       // Bless/Bane — rerolled fresh against every attack, not fixed at cast time (see RollModifierHook).
       // Bardic Inspiration's single die is unregistered the moment it's summed in (consumeOnUse).
       const toHitLines: RollModifier[] = [
@@ -984,7 +1080,9 @@ export async function resolvePlayerAttack(
         const offhandStatBonus = !isOffhand || char.fightingStyle === 'Two-Weapon Fighting';
         // A spell-imbued weapon adds the casting modifier to damage only if the spell says so (Magic Stone yes, Produce Flame no).
         // A magic weapon's +N (2024 PHB) adds to its damage as well as the attack roll — folded into the flat bonus.
-        damageStatBonus = (offhandStatBonus && (!imbuedBy || weapon.properties.includes(IMBUED_PLUS_MOD)) ? statBonus : 0) + (weapon.attackBonus || 0);
+        // Cleave's extra swing adds the ability modifier only when it's negative.
+        const cleaveDropsMod = cleave && statBonus > 0;
+        damageStatBonus = (offhandStatBonus && !cleaveDropsMod && (!imbuedBy || weapon.properties.includes(IMBUED_PLUS_MOD)) ? statBonus : 0) + (weapon.attackBonus || 0);
         damage = damageRoll + damageStatBonus;
 
         // Divine-Smite-style bonus damage, evaluated against this actual target so appliesIf
@@ -1199,21 +1297,15 @@ export async function resolvePlayerAttack(
         await engine.trigger('afterDamage', dmgCtx);
 
         // Tavern Brawler: once per turn, push the target 5 feet on an Unarmed Strike hit.
-        if (weapon.id === 'unarmed-strike' && hasOriginFeat(char, 'Tavern Brawler') && attackerPos && targetPos && !attackerParticipant?.tavernBrawlerPushUsed) {
-          const dungeon = dungeonOf(cid, attackerName);
-          const occupied = takenCells(fightOf(cid, targetId), positions, targetId);
-          const moved = resolveForcedMovement(
-            dungeon?.cells, occupied, targetPos.gx, targetPos.gy, attackerPos.gx, attackerPos.gy, 5, 'push',
-            dungeon ? closedDoorCells(dungeon, { forMovement: true }) : undefined, cellsOfId(cid, targetId),
-          );
-          if (moved.gx !== targetPos.gx || moved.gy !== targetPos.gy) {
-            positions[targetId] = moved;
-            toDungeonOf(cid, targetId).emit('token:moved', { tokenId: targetId, gx: moved.gx, gy: moved.gy });
-          }
+        if (weapon.id === 'unarmed-strike' && hasOriginFeat(char, 'Tavern Brawler') && !attackerParticipant?.tavernBrawlerPushUsed) {
+          pushAway(cid, attackerName, targetId, 5);
           if (attackerParticipant) attackerParticipant.tavernBrawlerPushUsed = true;
         }
         // Grappler's Punch and Grab: an Unarmed Strike hit with the Attack action can also Grapple.
         if (weapon.id === 'unarmed-strike' && actionType !== 'bonusAction') await tryPunchAndGrab(cid, char, attackerParticipant, targetId);
+        if (mastery) cleaveTo = await masteryOnHit(cid, { char, attackerId, attackerName, targetId, creature, weapon, mastery, statBonus, charProf, damage, isMelee, cleave });
+      } else if (mastery === 'Graze' && statBonus > 0) {
+        await graze(cid, char, attackerId, targetId, creature.name, weapon, statBonus);
       }
 
       engine.spendAttackBound(attackerId);
@@ -1259,6 +1351,7 @@ export async function resolvePlayerAttack(
           await postChat(cid, msg, [attackerId]);
         } catch (err) { logError('index:combatFlavour', err); }
       })();
+      if (cleaveTo && !encounter.ended) await resolvePlayerAttack(cid, { attackerId, attackerName, targetId: cleaveTo, weapon, actionType: 'action' }, { cleave: true });
       return { hit };
 }
 

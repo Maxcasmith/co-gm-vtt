@@ -32,7 +32,8 @@ export default function ShopTab() {
   // Origin feat Crafter: 20% discount on nonmagical items — everything in this shop qualifies
   // (starting gear only, no magic items sold here).
   const hasCrafterDiscount = hasOriginFeat(c, 'Crafter');
-  const priceFor = (cost: number) => hasCrafterDiscount ? Math.ceil(cost * 0.8) : cost;
+  // Creation gold is whole gp, so a sub-gp item (a Club's 1 sp) costs 1 gp here.
+  const priceFor = (cost: number) => Math.ceil(hasCrafterDiscount ? cost * 0.8 : cost);
 
   function buy(itemId: string) {
     const item = CHARACTER_CREATION_SHOP.items.find(i => i.id === itemId);
@@ -110,7 +111,7 @@ export default function ShopTab() {
                   </div>
                   <div className="shop-item-right">
                     <span className="shop-item-cost">
-                      {hasCrafterDiscount && priceFor(item.cost ?? 0) !== (item.cost ?? 0) && (
+                      {hasCrafterDiscount && priceFor(item.cost ?? 0) !== Math.ceil(item.cost ?? 0) && (
                         <span className="shop-item-cost-original">{item.cost} gp</span>
                       )}
                       {priceFor(item.cost ?? 0)} gp

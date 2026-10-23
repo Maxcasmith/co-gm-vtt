@@ -1,4 +1,5 @@
 import type { ClassProgression, Subclass } from "./common.ts";
+import { weaponMasteryChoice } from "../weaponMastery.ts";
 import { CLASS_SKILLS } from "../srd.ts";
 import { ASI_LEVEL, EPIC_BOON_LEVEL, subclassLevel } from "./common.ts";
 
@@ -15,7 +16,7 @@ export const rogue: ClassProgression = {
         { name: "Weapon Mastery", description: "You can use the Mastery property of two kinds of weapons. You may change your choices whenever you finish a Long Rest." },
       ],
       // Only ever reached by multiclassing in — creation asks for these itself (2024 PHB Multiclassing).
-      choices: [{ kind: "skill", count: 1, skills: CLASS_SKILLS["Rogue"]!.skills }, { kind: "expertise", count: 2 }],
+      choices: [{ kind: "skill", count: 1, skills: CLASS_SKILLS["Rogue"]!.skills }, { kind: "expertise", count: 2 }, weaponMasteryChoice("Rogue", 2)],
     },
     2: { features: [{ name: "Cunning Action", description: "You can take the Dash, Disengage, or Hide action as a Bonus Action." }] },
     3: {

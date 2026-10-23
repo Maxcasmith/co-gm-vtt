@@ -97,6 +97,8 @@ export interface DamageContext {
   isFinesseOrRangedWeapon?: boolean | undefined;
   /** A living, non-Incapacitated ally of the attacker is within 5ft of the target. */
   allyAdjacentToTargetNotIncapacitated?: boolean | undefined;
+  /** Damage from an attack that missed (Graze) — resistances still apply, nothing that rides on a hit does. */
+  missed?: boolean | undefined;
   /**
    * Bonus damage folded into `amount` by a hook this stage (OnHitBonusDamageHook — Hunter's
    * Mark, Divine Favor, ...), kept itemized here too so a caller building a combat-log breakdown

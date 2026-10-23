@@ -2311,3 +2311,28 @@ or Max noticing the narrator describing a cold cellar as the outdoor temperature
 
 **Progress log:**
 - 2026-10-22 — entry created with the climate system.
+
+### Weapon Mastery: what's deliberately simple
+
+**What we accepted (Max, 2026-10-23):** Weapon Mastery (shared/rules/weaponMastery.ts, the attack path's `masteryOnHit`/`graze`
+in socketHandlers/combat.ts) runs for player characters only, with these cuts:
+- Picks are fixed once made (creation, level-up). RAW lets you swap them on a Long Rest; nothing does that here.
+- Fighter 9's Tactical Master (swap a weapon's mastery for Push, Sap or Slow) isn't built.
+- Cleave's second creature is picked automatically, as the first live foe within 5 ft of the target and in reach. There's
+  no picker, the same cut Green-Flame Blade takes.
+- Nick's client button opens once the action is spent, and the server enforces "after the Attack action, once a turn". A
+  swing it refuses costs the Bonus Action as usual.
+- Monsters and NPCs don't use masteries; a stat block's weapons carry no kind.
+- Each Vex is its own hook per target. A second Sap or Slow replaces the first one (one source name), which matches
+  "doesn't stack" for Slow and is close enough for Sap.
+- `measureHero` counts Graze and Cleave (with a flat 50% chance that a second creature is next to the target), not Nick.
+  It doesn't count Nick because the two-weapon off-hand swing isn't counted at all yet.
+
+**Why deferred:** the swap needs a rest flow that edits `featureChoices`. Tactical Master and the Cleave picker need UI
+for a choice made in the middle of an attack. None of this is needed to play a level 1–8 martial character.
+
+**Trigger to revisit:** a player asking to change their masteries after a rest, a Fighter reaching level 9, Cleave
+landing on the wrong creature in play, or bosses feeling off for parties of martial characters (tune `CLEAVE_CHANCE` from Scores).
+
+**Progress log:**
+- 2026-10-23 — entry created with Weapon Mastery.

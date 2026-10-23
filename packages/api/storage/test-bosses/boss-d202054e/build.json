@@ -1,0 +1,52 @@
+{
+  "build": {
+    "pool": 1763,
+    "refund": 0,
+    "bought": {
+      "hp": 10,
+      "ac": 2,
+      "hit": 2,
+      "dmg": 3,
+      "resist": 1,
+      "action": 1,
+      "setpiece": 1,
+      "setback": 1,
+      "legendary": 0,
+      "lres": 1,
+      "lair": 0
+    },
+    "party": {
+      "size": 4,
+      "hp": 66,
+      "heroHp": 16.5,
+      "ac": 15.5,
+      "hit": 4.75,
+      "save": 2.3333333333333335,
+      "dpr": 31.5,
+      "damageTypes": {
+        "Slashing": 0.30158730158730157,
+        "Piercing": 0.3492063492063492,
+        "Bludgeoning": 0.1746031746031746,
+        "Fire": 0.1746031746031746
+      }
+    }
+  },
+  "numbers": {
+    "hp": 76,
+    "ac": 14,
+    "hit": 7,
+    "dc": 13,
+    "round": 11.55,
+    "attacks": 2,
+    "actionDamage": 7.425,
+    "setPieceDamage": 7.425,
+    "resistances": 1,
+    "actions": 1,
+    "setPieces": 1,
+    "setbacks": 1,
+    "legendary": 0,
+    "legendaryResistance": 1,
+    "lairActions": 0,
+    "lairDamage": 1.6500000000000001
+  }
+}

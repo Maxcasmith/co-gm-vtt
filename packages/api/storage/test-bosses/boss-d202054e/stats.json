@@ -1,0 +1,47 @@
+{
+  "hp": 76,
+  "ac": 14,
+  "speed": 30,
+  "stats": {
+    "str": 10,
+    "dex": 14,
+    "con": 12,
+    "int": 12,
+    "wis": 14,
+    "cha": 16
+  },
+  "damageResistances": [
+    "Necrotic"
+  ],
+  "damageImmunities": [],
+  "damageVulnerabilities": [],
+  "attacks": [
+    {
+      "name": "Feathered Lash",
+      "bonus": 7,
+      "damage": "1d10",
+      "damageType": "necrotic"
+    },
+    {
+      "name": "Ravenous Bite",
+      "bonus": 7,
+      "damage": "1d8+1",
+      "damageType": "necrotic"
+    }
+  ],
+  "multiattack": 2,
+  "actions": [
+    {
+      "id": "phase0-0",
+      "kind": "aoe",
+      "name": "Echo of the Last Word",
+      "range": 10,
+      "radius": 10,
+      "damage": "1d8+3",
+      "damageType": "necrotic",
+      "saveAbility": "wis",
+      "saveDC": 13,
+      "recharge": 5
+    }
+  ]
+}

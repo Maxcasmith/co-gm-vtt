@@ -14,12 +14,83 @@ type AmmunitionProps = ConstructorParameters<typeof Ammunition>[0];
 type ItemProps = ConstructorParameters<typeof Item>[0];
 type ContainerProps = ConstructorParameters<typeof Container>[0];
 
+// ── SRD weapons (2024 PHB / SRD 5.2.1) ───────────────────────────────────────
+// Every Simple and Martial weapon, with its Mastery property. `baseWeapon` is the kind a Weapon Mastery pick names
+// (shared/rules/weaponMastery.ts); a found or magic weapon keeps its kind there while its name changes.
+// Thrown melee weapons follow the catalog's convention: range is reach (5), extendedRange the long throw.
+
+const WEAPON_TABLE: [name: string, damage: string, damageType: string, properties: string[], cost: number, weight: number, mastery: string, extra?: Partial<WeaponProps>][] = [
+  // Simple melee
+  ["Club", "1d4", "bludgeoning", ["light", "simple"], 0.1, 2, "Slow"],
+  ["Dagger", "1d4", "piercing", ["finesse", "light", "thrown", "simple"], 2, 1, "Nick", { extendedRange: 60 }],
+  ["Greatclub", "1d8", "bludgeoning", ["two-handed", "simple"], 0.2, 10, "Push"],
+  ["Handaxe", "1d6", "slashing", ["light", "thrown", "simple"], 5, 2, "Vex", { extendedRange: 60 }],
+  ["Javelin", "1d6", "piercing", ["thrown", "simple"], 0.5, 2, "Slow", { extendedRange: 120 }],
+  ["Light Hammer", "1d4", "bludgeoning", ["light", "thrown", "simple"], 2, 2, "Nick", { extendedRange: 60 }],
+  ["Mace", "1d6", "bludgeoning", ["simple"], 5, 4, "Sap"],
+  ["Quarterstaff", "1d6", "bludgeoning", ["versatile", "simple"], 0.2, 4, "Topple"],
+  ["Sickle", "1d4", "slashing", ["light", "simple"], 1, 2, "Nick"],
+  ["Spear", "1d6", "piercing", ["thrown", "versatile", "simple"], 1, 3, "Sap", { extendedRange: 60 }],
+  // Simple ranged
+  ["Dart", "1d4", "piercing", ["finesse", "thrown", "simple"], 0.05, 0.25, "Vex", { range: 20, extendedRange: 60 }],
+  ["Light Crossbow", "1d8", "piercing", ["ammunition", "loading", "two-handed", "simple"], 25, 5, "Slow", { range: 80, extendedRange: 320, ammoSlug: "bolt" }],
+  ["Shortbow", "1d6", "piercing", ["ammunition", "two-handed", "simple"], 25, 2, "Vex", { range: 80, extendedRange: 320, ammoSlug: "arrow" }],
+  ["Sling", "1d4", "bludgeoning", ["ammunition", "simple"], 0.1, 0, "Slow", { range: 30, extendedRange: 120, ammoSlug: "sling-bullet" }],
+  // Martial melee
+  ["Battleaxe", "1d8", "slashing", ["versatile", "martial"], 10, 4, "Topple"],
+  ["Flail", "1d8", "bludgeoning", ["martial"], 10, 2, "Sap"],
+  ["Glaive", "1d10", "slashing", ["heavy", "reach", "two-handed", "martial"], 20, 6, "Graze", { range: 10 }],
+  ["Greataxe", "1d12", "slashing", ["heavy", "two-handed", "martial"], 30, 7, "Cleave"],
+  ["Greatsword", "2d6", "slashing", ["heavy", "two-handed", "martial"], 50, 6, "Graze"],
+  ["Halberd", "1d10", "slashing", ["heavy", "reach", "two-handed", "martial"], 20, 6, "Cleave", { range: 10 }],
+  ["Lance", "1d10", "piercing", ["heavy", "reach", "two-handed", "martial"], 10, 6, "Topple", { range: 10 }],
+  ["Longsword", "1d8", "slashing", ["versatile", "martial"], 15, 3, "Sap"],
+  ["Maul", "2d6", "bludgeoning", ["heavy", "two-handed", "martial"], 10, 10, "Topple"],
+  ["Morningstar", "1d8", "piercing", ["martial"], 15, 4, "Sap"],
+  ["Pike", "1d10", "piercing", ["heavy", "reach", "two-handed", "martial"], 5, 18, "Push", { range: 10 }],
+  ["Rapier", "1d8", "piercing", ["finesse", "martial"], 25, 2, "Vex"],
+  ["Scimitar", "1d6", "slashing", ["finesse", "light", "martial"], 25, 3, "Nick"],
+  ["Shortsword", "1d6", "piercing", ["finesse", "light", "martial"], 10, 2, "Vex"],
+  ["Trident", "1d8", "piercing", ["thrown", "versatile", "martial"], 5, 4, "Topple", { extendedRange: 60 }],
+  ["Warhammer", "1d8", "bludgeoning", ["versatile", "martial"], 15, 5, "Push"],
+  ["War Pick", "1d8", "piercing", ["versatile", "martial"], 5, 2, "Sap"],
+  ["Whip", "1d4", "slashing", ["finesse", "reach", "martial"], 2, 3, "Slow", { range: 10 }],
+  // Martial ranged
+  ["Blowgun", "1d1", "piercing", ["ammunition", "loading", "martial"], 10, 1, "Vex", { range: 25, extendedRange: 100, ammoSlug: "needle" }],
+  ["Hand Crossbow", "1d6", "piercing", ["ammunition", "light", "loading", "martial"], 75, 3, "Vex", { range: 30, extendedRange: 120, ammoSlug: "bolt" }],
+  ["Heavy Crossbow", "1d10", "piercing", ["ammunition", "heavy", "loading", "two-handed", "martial"], 50, 18, "Push", { range: 100, extendedRange: 400, ammoSlug: "bolt" }],
+  ["Longbow", "1d8", "piercing", ["ammunition", "heavy", "two-handed", "martial"], 50, 2, "Slow", { range: 150, extendedRange: 600, ammoSlug: "arrow" }],
+  ["Musket", "1d12", "piercing", ["ammunition", "loading", "two-handed", "martial"], 500, 10, "Slow", { range: 40, extendedRange: 120, ammoSlug: "firearm-bullet" }],
+  ["Pistol", "1d10", "piercing", ["ammunition", "loading", "martial"], 250, 3, "Vex", { range: 30, extendedRange: 90, ammoSlug: "firearm-bullet" }],
+];
+
+const VERSATILE_DIE: Record<string, string> = { "1d6": "1d8", "1d8": "1d10" };
+/** A thrown melee weapon's normal range — 20 ft but for the Javelin. */
+const throwFt = (name: string) => (name === "Javelin" ? 30 : 20);
+
+/** "1d8 slashing. Versatile (1d10). Mastery: Sap." — what the shop and inventory show. */
+function weaponDescription(name: string, damage: string, damageType: string, properties: string[], mastery: string, extra: Partial<WeaponProps>): string {
+  const shown = properties.filter(p => p !== "simple" && p !== "martial").map(p =>
+    p === "versatile" ? `versatile (${VERSATILE_DIE[damage] ?? damage})`
+    : p === "thrown" || p === "ammunition" ? `${p} (${extra.range ?? throwFt(name)}/${extra.extendedRange} ft)`
+    : p === "reach" ? "reach (10 ft)" : p);
+  const props = shown.length ? ` ${shown.join(", ").replace(/^./, c => c.toUpperCase())}.` : "";
+  return `${damage === "1d1" ? "1" : damage} ${damageType}.${props} Mastery: ${mastery}.`;
+}
+
+/** Every SRD weapon's stats, keyed by kind ("Longsword"). */
+export const SRD_WEAPONS: Record<string, WeaponProps> = Object.fromEntries(WEAPON_TABLE.map(([name, damage, damageType, properties, cost, weight, mastery, extra = {}]) => [name, {
+  id: name.toLowerCase().replace(/ /g, "-"), name, baseWeapon: name,
+  description: weaponDescription(name, damage, damageType, properties, mastery, extra),
+  quantity: 1, cost, weight, damage, damageType, attackBonus: 0, range: 5, properties, mastery,
+  isFinesse: properties.includes("finesse"), ...(properties.includes("two-handed") ? { twoHanded: true } : {}), ...extra,
+}]));
+
+/** An SRD weapon by kind — the shop's stock, a Weapon Mastery pick's subject. */
+export const srdWeapon = (kind: string): WeaponProps => SRD_WEAPONS[kind]!; // callers name a kind from WEAPON_TABLE
+
 export class Longsword extends Weapon {
-  static readonly DEFAULTS: WeaponProps = {
-    id: "longsword", name: "Longsword", description: "1d8 slashing. Versatile (1d10).",
-    quantity: 1, cost: 15, weight: 3, damage: "1d8", damageType: "slashing", attackBonus: 0, range: 5,
-    properties: ["versatile", "martial"],
-  };
+  static readonly DEFAULTS: WeaponProps = srdWeapon("Longsword");
   constructor(overrides: Partial<WeaponProps> = {}) { super({ ...Longsword.DEFAULTS, ...overrides }); }
 }
 
@@ -32,11 +103,7 @@ export class Shield extends Armor {
 }
 
 export class Handaxe extends Weapon {
-  static readonly DEFAULTS: WeaponProps = {
-    id: "handaxe", name: "Handaxe", description: "1d6 slashing. Light, thrown (20/60 ft).",
-    quantity: 1, cost: 5, weight: 2, damage: "1d6", damageType: "slashing", attackBonus: 0, range: 5,
-    properties: ["light", "thrown", "simple"],
-  };
+  static readonly DEFAULTS: WeaponProps = srdWeapon("Handaxe");
   constructor(overrides: Partial<WeaponProps> = {}) { super({ ...Handaxe.DEFAULTS, ...overrides }); }
 }
 
@@ -68,11 +135,7 @@ export const HEALING_POTION_TIERS = {
 export type HealingPotionTier = keyof typeof HEALING_POTION_TIERS;
 
 export class Shortbow extends Weapon {
-  static readonly DEFAULTS: WeaponProps = {
-    id: "shortbow", name: "Shortbow", description: "1d6 piercing. Ammunition (arrow), two-handed. Range 80/320 ft.",
-    quantity: 1, cost: 25, weight: 2, damage: "1d6", damageType: "piercing", attackBonus: 0, range: 80, extendedRange: 320,
-    properties: ["ammunition", "two-handed", "simple"], mastery: "Vex", twoHanded: true, ammoSlug: "arrow",
-  };
+  static readonly DEFAULTS: WeaponProps = srdWeapon("Shortbow");
   constructor(overrides: Partial<WeaponProps> = {}) { super({ ...Shortbow.DEFAULTS, ...overrides }); }
 }
 
@@ -84,12 +147,40 @@ export class Arrow extends Ammunition {
   constructor(overrides: Partial<AmmunitionProps> = {}) { super({ ...Arrow.DEFAULTS, ...overrides }); }
 }
 
-export class Whip extends Weapon {
-  static readonly DEFAULTS: WeaponProps = {
-    id: "whip", name: "Whip", description: "1d4 slashing. Finesse, Reach (10 ft).",
-    quantity: 1, cost: 2, weight: 3, damage: "1d4", damageType: "slashing", attackBonus: 0, range: 10,
-    properties: ["finesse", "reach", "martial"], isFinesse: true, mastery: "Slow",
+export class Bolt extends Ammunition {
+  static readonly DEFAULTS: AmmunitionProps = {
+    id: "bolts", name: "Bolt", description: "Ammunition for crossbows (batch of 20).",
+    quantity: 20, cost: 1, weight: 0.075, usableBySlug: "bolt",
   };
+  constructor(overrides: Partial<AmmunitionProps> = {}) { super({ ...Bolt.DEFAULTS, ...overrides }); }
+}
+
+export class SlingBullet extends Ammunition {
+  static readonly DEFAULTS: AmmunitionProps = {
+    id: "sling-bullets", name: "Sling Bullet", description: "Ammunition for slings (batch of 20).",
+    quantity: 20, cost: 0.04, weight: 0.075, usableBySlug: "sling-bullet",
+  };
+  constructor(overrides: Partial<AmmunitionProps> = {}) { super({ ...SlingBullet.DEFAULTS, ...overrides }); }
+}
+
+export class Needle extends Ammunition {
+  static readonly DEFAULTS: AmmunitionProps = {
+    id: "needles", name: "Needle", description: "Ammunition for blowguns (batch of 50).",
+    quantity: 50, cost: 1, weight: 0.02, usableBySlug: "needle",
+  };
+  constructor(overrides: Partial<AmmunitionProps> = {}) { super({ ...Needle.DEFAULTS, ...overrides }); }
+}
+
+export class FirearmBullet extends Ammunition {
+  static readonly DEFAULTS: AmmunitionProps = {
+    id: "firearm-bullets", name: "Firearm Bullet", description: "Ammunition for muskets and pistols (batch of 10).",
+    quantity: 10, cost: 3, weight: 0.2, usableBySlug: "firearm-bullet",
+  };
+  constructor(overrides: Partial<AmmunitionProps> = {}) { super({ ...FirearmBullet.DEFAULTS, ...overrides }); }
+}
+
+export class Whip extends Weapon {
+  static readonly DEFAULTS: WeaponProps = srdWeapon("Whip");
   constructor(overrides: Partial<WeaponProps> = {}) { super({ ...Whip.DEFAULTS, ...overrides }); }
 }
 
@@ -110,20 +201,12 @@ export class ChainMail extends Armor {
 }
 
 export class Dagger extends Weapon {
-  static readonly DEFAULTS: WeaponProps = {
-    id: "dagger", name: "Dagger", description: "1d4 piercing. Finesse, light, thrown (20/60 ft).",
-    quantity: 1, cost: 2, weight: 1, damage: "1d4", damageType: "piercing", attackBonus: 0, range: 5, extendedRange: 60,
-    properties: ["finesse", "light", "thrown", "simple"], isFinesse: true,
-  };
+  static readonly DEFAULTS: WeaponProps = srdWeapon("Dagger");
   constructor(overrides: Partial<WeaponProps> = {}) { super({ ...Dagger.DEFAULTS, ...overrides }); }
 }
 
 export class Warhammer extends Weapon {
-  static readonly DEFAULTS: WeaponProps = {
-    id: "warhammer", name: "Warhammer", description: "1d8 bludgeoning. Versatile (1d10).",
-    quantity: 1, cost: 15, weight: 5, damage: "1d8", damageType: "bludgeoning", attackBonus: 0, range: 5,
-    properties: ["versatile", "martial"],
-  };
+  static readonly DEFAULTS: WeaponProps = srdWeapon("Warhammer");
   constructor(overrides: Partial<WeaponProps> = {}) { super({ ...Warhammer.DEFAULTS, ...overrides }); }
 }
 
@@ -174,11 +257,7 @@ export class Diamond extends Item {
 }
 
 export class Greataxe extends Weapon {
-  static readonly DEFAULTS: WeaponProps = {
-    id: "greataxe", name: "Greataxe", description: "1d12 slashing. Heavy, two-handed.",
-    quantity: 1, cost: 30, weight: 7, damage: "1d12", damageType: "slashing", attackBonus: 0, range: 5,
-    properties: ["heavy", "two-handed", "martial"], twoHanded: true,
-  };
+  static readonly DEFAULTS: WeaponProps = srdWeapon("Greataxe");
   constructor(overrides: Partial<WeaponProps> = {}) { super({ ...Greataxe.DEFAULTS, ...overrides }); }
 }
 
@@ -257,5 +336,5 @@ export class ComponentPouch extends Container {
   constructor(overrides: Partial<ContainerProps> = {}) { super({ ...ComponentPouch.DEFAULTS, ...overrides }); }
 }
 
-/** Pact of the Blade's conjurable Simple/Martial Melee weapons — every melee weapon this catalog has (the Torch is a light source first). */
-export const PACT_WEAPON_CHOICES: WeaponProps[] = [Dagger, Handaxe, Whip, Longsword, Warhammer, Greataxe].map(w => w.DEFAULTS);
+/** Pact of the Blade's conjurable Simple/Martial Melee weapons — every SRD melee weapon (the Torch is a light source first). */
+export const PACT_WEAPON_CHOICES: WeaponProps[] = Object.values(SRD_WEAPONS).filter(w => w.range <= 10);

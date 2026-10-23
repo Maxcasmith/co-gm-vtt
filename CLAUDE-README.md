@@ -35,7 +35,9 @@ everyone in it, and they're sent back to the lobby. See "Character death" below.
 - A spell is cast with its **source class's** ability (`spellcastingAbilityFor`, via `spellSources`).
   Feat/species spells fall back to the first class (the chosen ability isn't recorded).
 - Hit Dice: one pool, one die per class level, spent biggest first (`hitDicePool`).
-- Not built: Weapon Mastery (any class), tool/instrument proficiencies, languages (Thieves' Cant,
+- Weapon Mastery: built 2026-10-23, one pick pool in `featureChoices["Weapon Mastery"]` across classes; cuts in the
+  Laterbase.
+- Not built: tool/instrument proficiencies, languages (Thieves' Cant,
   Druidic are description-only — no language system).
 
 ### Combat system — reviewed, no open issues

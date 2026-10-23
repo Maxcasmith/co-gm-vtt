@@ -1,4 +1,5 @@
 import type { ClassProgression, Subclass } from "./common.ts";
+import { weaponMasteryChoice } from "../weaponMastery.ts";
 import { ASI_LEVEL, EPIC_BOON_LEVEL, steps, subclassLevel } from "./common.ts";
 
 const PRIMAL_KNOWLEDGE_SKILLS = ["Animal Handling", "Athletics", "Intimidation", "Nature", "Perception", "Survival"];
@@ -15,6 +16,8 @@ export const barbarian: ClassProgression = {
         { name: "Unarmored Defense", description: "While you aren't wearing armor, your Armor Class equals 10 + your Dexterity modifier + your Constitution modifier. You can use a Shield and still gain this benefit." },
         { name: "Weapon Mastery", description: "Your training with weapons allows you to use the Mastery property of two kinds of Simple or Martial Melee weapons. You can change your chosen weapons whenever you finish a Long Rest." },
       ],
+      // Only ever reached by multiclassing in — creation asks for these itself.
+      choices: [weaponMasteryChoice("Barbarian", 2)],
     },
     2: {
       features: [
@@ -29,7 +32,7 @@ export const barbarian: ClassProgression = {
       ],
       choices: [{ kind: "subclass" }, { kind: "skill", count: 1, skills: PRIMAL_KNOWLEDGE_SKILLS }],
     },
-    4: ASI_LEVEL,
+    4: { ...ASI_LEVEL, choices: [...ASI_LEVEL.choices!, weaponMasteryChoice("Barbarian", 1)] },
     5: {
       features: [
         { name: "Extra Attack", description: "You can attack twice instead of once whenever you take the Attack action on your turn." },
@@ -45,7 +48,7 @@ export const barbarian: ClassProgression = {
     },
     8: ASI_LEVEL,
     9: { features: [{ name: "Brutal Strike", description: "When you use Reckless Attack, you can forgo Advantage on one Strength-based attack; if it hits, it deals an extra 1d10 damage and applies Forceful Blow (push 15 feet) or Hamstring Blow (Speed −15 feet)." }] },
-    10: { features: [] },
+    10: { features: [], choices: [weaponMasteryChoice("Barbarian", 1)] },
     11: { features: [{ name: "Relentless Rage", description: "If you drop to 0 Hit Points while raging, you can make a DC 10 Constitution save to drop to Hit Points equal to twice your Barbarian level instead. The DC rises by 5 each time, resetting on a Short or Long Rest." }] },
     12: ASI_LEVEL,
     13: { features: [{ name: "Improved Brutal Strike", description: "Your Brutal Strike gains two more options: Staggering Blow (Disadvantage on the next save, no Opportunity Attacks) and Sundering Blow (+5 to the next ally's attack against the target)." }] },

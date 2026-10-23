@@ -1,0 +1,16 @@
+{
+  "name": "Rookwen’s Raven‑Claw",
+  "base": "Rapier",
+  "damage": "1d8",
+  "damageType": "piercing",
+  "range": 5,
+  "properties": [
+    "finesse",
+    "light"
+  ],
+  "description": "A slender rapier whose blade is forged from the blackened bone of a raven, its hilt wrapped in tattered feathers that whisper when swung.",
+  "extras": [
+    "When you hit with this weapon, the target must succeed on a DC 13 Wisdom saving throw or be compelled to utter a single truth before the next round; if it fails, the creature takes an additional 1d4 psychic damage."
+  ],
+  "found": "The blade hums faintly as you grip it, and the feathered hilt feels oddly warm, as though still holding a dying bird’s breath."
+}

@@ -124,6 +124,12 @@ export class Participant {
   /** Grappler feat's Punch and Grab, once per turn — cleared on refillResources like every other per-turn flag. */
   punchAndGrabUsed = false;
 
+  /** Took the Attack action with a weapon this turn — what Nick's off-hand swing rides on. Per-turn, like the rest. */
+  attackActionTaken = false;
+  /** Weapon Mastery's once-per-turn Cleave and Nick (shared/rules/weaponMastery.ts) — per-turn, like the rest. */
+  cleaveUsed = false;
+  nickUsed = false;
+
   /** Origin feat Alert's initiative-swap clause — once per combat, not per-turn, so this is never cleared by refillResources. */
   alertSwapUsed = false;
 
@@ -211,6 +217,9 @@ export class Participant {
     this.savageAttackerUsed = false;
     this.tavernBrawlerPushUsed = false;
     this.punchAndGrabUsed = false;
+    this.attackActionTaken = false;
+    this.cleaveUsed = false;
+    this.nickUsed = false;
   }
 
   hasResource(kind: ActionResource): boolean {

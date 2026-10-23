@@ -1,5 +1,5 @@
 import type { AppConfig, Character, CurrencyDenomination, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
-import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, removeCurrency, trackOf, trackTown } from 'shared';
+import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, removeCurrency, stampWeaponKind, trackOf, trackTown } from 'shared';
 import { randomUUID } from 'crypto';
 import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, readQuestsById, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readCampaignFile, writeCampaignFile, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
@@ -286,6 +286,8 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         console.log(`[inventory] ${effect.player} (NPC) now carries ${effect.items.map(i => i.name).join(', ')}`);
         return;
       }
+      // A weapon is set to the SRD kind it is (and so its Mastery property) by the engine, not the model.
+      const items = effect.items.map(stampWeaponKind);
       // DM-made ids come from the name (potion-of-healing), so a second one collides with the first:
       // add to that stack's count rather than append a second entry under the same id.
       let merged = false;
@@ -294,11 +296,11 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       // Or, with no location on record (a fight's arena once the fight is over), the loaded map their token stands on.
       const here = dungeonOf(cid, char.name) ?? dungeonsIn(cid).find(d => d.positions?.[char.name]);
       const at = here?.positions?.[char.name];
-      if (here && at) stampKeys(here, effect.items, undefined, roomAt(here, at.gx, at.gy));
-      if (here && at && takePrepared(here, effect.items, roomAt(here, at.gx, at.gy))) await saveDungeon(cid, here);
+      if (here && at) stampKeys(here, items, undefined, roomAt(here, at.gx, at.gy));
+      if (here && at && takePrepared(here, items, roomAt(here, at.gx, at.gy))) await saveDungeon(cid, here);
       await updateCharacter(cid, char.id, c => {
         next = [...(c.inventory ?? [])];
-        for (const item of effect.items) {
+        for (const item of items) {
           const at = next.findIndex(i => i.id === item.id);
           if (at < 0) { next.push(item); continue; }
           next[at] = { ...next[at]!, quantity: next[at]!.quantity + item.quantity };
@@ -309,11 +311,11 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       const sid = playerSocketIds.get(char.id);
       // The client appends what inventory:add sends, so a merge resends the whole inventory instead.
       if (sid) {
-        if (merged) io.to(sid).emit('character:inventory:set', { characterId: char.id, inventory: next, received: effect.items.map(i => i.name) });
-        else io.to(sid).emit('character:inventory:add', effect.items);
+        if (merged) io.to(sid).emit('character:inventory:set', { characterId: char.id, inventory: next, received: items.map(i => i.name) });
+        else io.to(sid).emit('character:inventory:add', items);
       }
-      await postInventoryNote(cid, char.name, `${char.name} takes ${effect.items.map(i => i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name).join(', ')}.`);
-      await noteItemsHeld(cid, char.name, effect.items.map(i => i.name));
+      await postInventoryNote(cid, char.name, `${char.name} takes ${items.map(i => i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name).join(', ')}.`);
+      await noteItemsHeld(cid, char.name, items.map(i => i.name));
     } else if (effect.type === 'item_remove') {
       await removeItem(cid, effect.holder, effect.itemName, effect.quantity);
     } else if (effect.type === 'currency_add' || effect.type === 'currency_remove') {

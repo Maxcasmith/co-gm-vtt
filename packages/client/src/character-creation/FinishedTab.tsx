@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CLASS_FEATURES, PACT_OF_THE_TOME, fixedTools } from "shared";
+import { CLASS_FEATURES, PACT_OF_THE_TOME, WEAPON_MASTERY_CLASSES, fixedTools } from "shared";
 import type { Spell } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
 import { STAT_NAMES, BACKGROUND_ASI, BACKGROUND_SKILLS, CLASS_SPELL_ALLOWANCE, SPECIES_SUBSPECIES } from './srd.ts';
@@ -67,6 +67,8 @@ export default function FinishedTab({ error }: Props) {
     if (features.some(f => f.name === 'Fighting Style') && !c.fightingStyle) missing.push({ text: 'Fighting style', tab: 'classFeatures' });
     if (features.some(f => f.name === 'Divine Order' || f.name === 'Primal Order') && !c.classOrder) missing.push({ text: 'Class order', tab: 'classFeatures' });
     if (features.some(f => f.name === 'Eldritch Invocations') && c.invocations.length === 0) missing.push({ text: 'Eldritch invocation', tab: 'classFeatures' });
+    const masteries = WEAPON_MASTERY_CLASSES[c.characterClass] ?? 0;
+    if (c.weaponMasteries.length < masteries) missing.push({ text: `${masteries - c.weaponMasteries.length} weapon master${masteries - c.weaponMasteries.length === 1 ? 'y' : 'ies'} not picked`, tab: 'classFeatures' });
     const allowance = CLASS_SPELL_ALLOWANCE[c.characterClass];
     if (allowance && spellDetails.length === learnedNames.length) {
       const own = spellDetails.filter(sp => c.learnedSpells[sp.name] === c.characterClass);

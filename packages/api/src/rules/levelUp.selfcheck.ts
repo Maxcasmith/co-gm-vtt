@@ -27,20 +27,23 @@ function char(classes: CharacterClassLevel[], extra: Partial<Character> = {}): C
 const ctx = (character: Character, className: string): LevelUpContext => ({ character, classes: character.classes!, className, allSpells: SPELLS, srdOnly: false });
 const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).map(s => s.id);
 
-// Fighter 3 → 4: Ability Score Improvement. ASI is +2 total, the same score twice allowed.
+// Fighter 3 → 4: Ability Score Improvement, and a fourth Weapon Mastery. ASI is +2 total, the same score twice allowed.
 {
-  const c = ctx(char([{ class: "Fighter", level: 3, subclass: "Champion" }], { fightingStyle: "Defense" }), "Fighter");
-  assert.deepStrictEqual(ids(c), ["feat"]);
+  const c = ctx(char([{ class: "Fighter", level: 3, subclass: "Champion" }], { fightingStyle: "Defense", featureChoices: { "Weapon Mastery": ["Longsword", "Dagger", "Shortbow"] } }), "Fighter");
+  assert.deepStrictEqual(ids(c), ["feat", "option:Weapon Mastery"]);
+  const masteryOptions = levelUpSections(c, {})[1]!.options.map(o => o.name);
+  assert.ok(masteryOptions.includes("Greatsword") && !masteryOptions.includes("Longsword"), "a kind you've mastered isn't offered again");
   const featOptions = levelUpSections(c, {})[0]!.options.map(o => o.name);
   assert.ok(featOptions.includes("Grappler") && featOptions.includes("Archery"), "general feats + unowned Fighting Style feats");
   assert.ok(!featOptions.includes("Defense"), "a style you have isn't offered again");
   assert.ok(!featOptions.includes("Boon of Fate"), "Epic Boons wait for 19");
   const picks: Picks = { feat: ["Ability Score Improvement"] };
-  assert.deepStrictEqual(ids(c, picks), ["feat", ABILITIES_ID]);
+  assert.deepStrictEqual(ids(c, picks), ["feat", ABILITIES_ID, "option:Weapon Mastery"]);
   assert.ok(!levelUpComplete(levelUpSections(c, picks), picks));
-  const done = { ...picks, [ABILITIES_ID]: ["str", "str"] };
+  const done = { ...picks, [ABILITIES_ID]: ["str", "str"], "option:Weapon Mastery": ["Greatsword"] };
   assert.ok(levelUpComplete(levelUpSections(c, done), done));
   const out = applyLevelUp(c, done);
+  assert.deepStrictEqual(out.featureChoices?.["Weapon Mastery"], ["Longsword", "Dagger", "Shortbow", "Greatsword"]);
   assert.strictEqual(out.stats.str, 18);
   assert.deepStrictEqual(out.feats, ["Ability Score Improvement"]);
   assert.deepStrictEqual(out.classes, [{ class: "Fighter", level: 4, subclass: "Champion" }]);
@@ -148,7 +151,7 @@ const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).
   const c = ctx(char([{ class: "Fighter", level: 3 }], { fightingStyle: "Defense" }), "Fighter");
   const err = (p: Picks) => levelUpPicksError(levelUpSections(c, p), p);
   assert.strictEqual(err({}), "Some choices are still missing");
-  assert.strictEqual(err({ feat: ["Grappler"], [ABILITIES_ID]: ["str"] }), null);
+  assert.strictEqual(err({ feat: ["Grappler"], [ABILITIES_ID]: ["str"], "option:Weapon Mastery": ["Rapier"] }), null);
   assert.match(err({ feat: ["Grappler"], [ABILITIES_ID]: ["str"], spells: ["Shield"] })!, /Nothing to choose/);
   assert.match(err({ feat: ["Not A Feat"] })!, /isn't an option/);
   assert.match(err({ feat: ["Grappler"], [ABILITIES_ID]: ["int"] })!, /isn't an option/, "Grappler only raises Str or Dex");
@@ -171,12 +174,13 @@ const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).
   assert.deepStrictEqual([1, 4, 5, 8, 9, 13, 17, 20].map(proficiencyBonusForLevel), [2, 2, 3, 3, 4, 5, 6, 6]);
 }
 
-// Multiclassing into Fighter: the Fighting Style pick creation would have asked for, and Second Wind.
+// Multiclassing into Fighter: the Fighting Style and Weapon Mastery picks creation would have asked for, and Second Wind.
 {
-  const c = ctx(char([{ class: "Barbarian", level: 3 }]), "Fighter");
-  assert.deepStrictEqual(ids(c), ["fs:Fighting Style"]);
-  const out = applyLevelUp(c, { "fs:Fighting Style": ["Defense"] });
+  const c = ctx(char([{ class: "Barbarian", level: 3 }], { featureChoices: { "Weapon Mastery": ["Greataxe", "Handaxe"] } }), "Fighter");
+  assert.deepStrictEqual(ids(c), ["fs:Fighting Style", "option:Weapon Mastery"]);
+  const out = applyLevelUp(c, { "fs:Fighting Style": ["Defense"], "option:Weapon Mastery": ["Longbow", "Rapier", "Shortsword"] });
   assert.strictEqual(out.fightingStyle, "Defense");
+  assert.deepStrictEqual(out.featureChoices?.["Weapon Mastery"], ["Greataxe", "Handaxe", "Longbow", "Rapier", "Shortsword"], "one pool across classes");
   assert.ok(ownsAbility({ ...c.character, ...out }, ABILITY_DEFS["secondWind"]!), "Second Wind from a second class");
   const after = { ...c.character, ...out };
   assert.ok(effectiveArmorTraining(after).includes("medium") && !effectiveArmorTraining(after).includes("heavy"), "Fighter multiclass: medium armor, not heavy");
@@ -187,7 +191,8 @@ const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).
 // Multiclassing into Rogue: a Rogue skill, then Expertise that can include it.
 {
   const c = ctx(char([{ class: "Fighter", level: 2 }]), "Rogue");
-  assert.deepStrictEqual(ids(c), ["skill:1:0", "expertise:1:1"]);
+  assert.deepStrictEqual(ids(c), ["skill:1:0", "expertise:1:1", "option:Weapon Mastery"]);
+  assert.ok(!levelUpSections(c, {})[2]!.options.some(o => o.name === "Greatsword"), "a Rogue masters only weapons it's trained in");
   const expertise = (picks: Picks) => levelUpSections(c, picks)[1]!.options.map(o => o.name);
   assert.ok(!expertise({}).includes("Stealth"));
   assert.ok(expertise({ "skill:1:0": ["Stealth"] }).includes("Stealth"), "the skill just picked is Expertise-eligible");

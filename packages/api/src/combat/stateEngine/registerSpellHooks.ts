@@ -135,7 +135,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
           ? (spec.disadvantage ? (spec.weaponAttacksOnly ? 'grantDisadvantageSelfWeapon' : 'grantDisadvantageSelf') : spec.selfSpellAttacksOnly ? 'grantAdvantageSelfSpellOnly' : spec.weaponAttacksOnly ? 'grantAdvantageSelfWeapon' : 'grantAdvantageSelf')
           : base.kind,
         consumeOnUse: spec.consumeOnUse, self: spec.self, speedBonusOnUseFt: spec.speedBonusOnUseFt, weaponOnly: spec.weaponAttacksOnly,
-        exceptTargetId: spec.exceptCaster ? ctx.casterId : undefined, anyD20Test: spec.anyD20Test,
+        exceptTargetId: spec.exceptCaster ? ctx.casterId : undefined, onlyTargetId: spec.markedTargetOnly ? ctx.markedTargetId : undefined, anyD20Test: spec.anyD20Test,
         nearCasterFt: spec.nearCasterFt, casterId: ctx.casterId, outlines: spec.outlines,
       });
     case 'damageResistance': {

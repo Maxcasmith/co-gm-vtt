@@ -1,4 +1,5 @@
 import type { ClassProgression, Subclass } from "./common.ts";
+import { weaponMasteryChoice } from "../weaponMastery.ts";
 import { ASI_LEVEL, EPIC_BOON_LEVEL, steps, subclassLevel } from "./common.ts";
 
 export const fighter: ClassProgression = {
@@ -13,8 +14,8 @@ export const fighter: ClassProgression = {
         { name: "Second Wind", description: "As a Bonus Action you can regain Hit Points equal to 1d10 + your Fighter level. Regain one use on a Short Rest, all on a Long Rest." },
         { name: "Weapon Mastery", description: "You can use the Mastery property of three kinds of weapons. You may change your choices whenever you finish a Long Rest." },
       ],
-      // Only ever reached by multiclassing in — a Fighter made at creation picks its style there.
-      choices: [{ kind: "fightingStyle", key: "Fighting Style" }],
+      // Only ever reached by multiclassing in — a Fighter made at creation picks its style and masteries there.
+      choices: [{ kind: "fightingStyle", key: "Fighting Style" }, weaponMasteryChoice("Fighter", 3)],
     },
     2: {
       features: [
@@ -23,7 +24,7 @@ export const fighter: ClassProgression = {
       ],
     },
     3: subclassLevel("Fighter"),
-    4: ASI_LEVEL,
+    4: { ...ASI_LEVEL, choices: [...ASI_LEVEL.choices!, weaponMasteryChoice("Fighter", 1)] },
     5: {
       features: [
         { name: "Extra Attack", description: "You can attack twice instead of once whenever you take the Attack action on your turn." },
@@ -39,13 +40,13 @@ export const fighter: ClassProgression = {
         { name: "Tactical Master", description: "When you attack with a weapon whose mastery you can use, you can replace its Mastery property with Push, Sap, or Slow for that attack." },
       ],
     },
-    10: { features: [] },
+    10: { features: [], choices: [weaponMasteryChoice("Fighter", 1)] },
     11: { features: [{ name: "Two Extra Attacks", description: "You can attack three times instead of once whenever you take the Attack action on your turn." }] },
     12: ASI_LEVEL,
     13: { features: [{ name: "Studied Attacks", description: "If you miss a creature with an attack roll, you have Advantage on your next attack roll against it before the end of your next turn." }] },
     14: ASI_LEVEL,
     15: { features: [] },
-    16: ASI_LEVEL,
+    16: { ...ASI_LEVEL, choices: [...ASI_LEVEL.choices!, weaponMasteryChoice("Fighter", 1)] },
     17: { features: [{ name: "Action Surge (two uses)", description: "You can use Action Surge twice before a rest, but only once on a turn." }] },
     18: { features: [] },
     19: EPIC_BOON_LEVEL,

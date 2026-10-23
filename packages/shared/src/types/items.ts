@@ -67,7 +67,10 @@ export class Weapon extends Item {
   extendedRange?: number;
   properties: string[];
   isFinesse: boolean;
+  /** Its Mastery property (2024 PHB) — usable only by a wielder who picked its kind (shared/rules/weaponMastery.ts). */
   mastery?: string;
+  /** What kind of weapon it is ("Longsword") — the SRD_WEAPONS entry its stats are, and what a Weapon Mastery pick names. Unset on an improvised weapon. */
+  baseWeapon?: string;
   twoHanded?: boolean;
   ammoSlug?: string;
 
@@ -80,6 +83,7 @@ export class Weapon extends Item {
     properties: string[];
     isFinesse?: boolean;
     mastery?: string;
+    baseWeapon?: string;
     twoHanded?: boolean;
     ammoSlug?: string;
   }) {
@@ -92,6 +96,7 @@ export class Weapon extends Item {
     this.properties = props.properties;
     this.isFinesse = props.isFinesse ?? false;
     this.mastery = props.mastery;
+    this.baseWeapon = props.baseWeapon;
     this.twoHanded = props.twoHanded;
     this.ammoSlug = props.ammoSlug;
   }

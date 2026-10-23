@@ -1,7 +1,7 @@
 import { useCharacter } from './CharacterContext.tsx';
 import ChoicePicker from './ChoicePicker.tsx';
 import { useAppMeta } from '../AppMetaContext.tsx';
-import { DIVINE_ORDERS, PRIMAL_ORDERS, INVOCATION_SPELLS, CLASS_FEATURES, ELDRITCH_INVOCATIONS, invocationPrerequisiteMet, invocationPrerequisiteText, playable } from 'shared';
+import { DIVINE_ORDERS, PRIMAL_ORDERS, INVOCATION_SPELLS, CLASS_FEATURES, ELDRITCH_INVOCATIONS, WEAPON_MASTERY_CLASSES, invocationPrerequisiteMet, invocationPrerequisiteText, playable, weaponMasteryOptions } from 'shared';
 
 const CREATION_LEVEL = 1;
 const INVOCATION_NAMES = new Set(ELDRITCH_INVOCATIONS.map(i => i.name));
@@ -16,7 +16,7 @@ export function withInvocationSpells(learned: Record<string, string>, invocation
 
 export function hasClassFeaturesStep(characterClass: string): boolean {
   const features = CLASS_FEATURES[characterClass] ?? [];
-  return features.some(f => f.name === 'Fighting Style' || f.name === 'Divine Order' || f.name === 'Primal Order' || f.name === 'Eldritch Invocations');
+  return characterClass in WEAPON_MASTERY_CLASSES || features.some(f => f.name === 'Fighting Style' || f.name === 'Divine Order' || f.name === 'Primal Order' || f.name === 'Eldritch Invocations');
 }
 
 export default function ClassFeaturesTab() {
@@ -26,6 +26,7 @@ export default function ClassFeaturesTab() {
   const hasFightingStyle = features.some(f => f.name === 'Fighting Style');
   const hasClassOrder = features.some(f => f.name === 'Divine Order' || f.name === 'Primal Order');
   const hasInvocations = features.some(f => f.name === 'Eldritch Invocations');
+  const masteries = WEAPON_MASTERY_CLASSES[c.characterClass];
 
   return (
     <>
@@ -35,6 +36,18 @@ export default function ClassFeaturesTab() {
           options={fightingStyles}
           selected={c.fightingStyle ? [c.fightingStyle] : []}
           onToggle={name => c.set('fightingStyle', name)}
+        />
+      )}
+      {masteries && (
+        <ChoicePicker
+          title="Weapon Mastery"
+          options={weaponMasteryOptions(c.characterClass)}
+          selected={c.weaponMasteries}
+          max={masteries}
+          onToggle={name => {
+            if (c.weaponMasteries.includes(name)) c.set('weaponMasteries', c.weaponMasteries.filter(n => n !== name));
+            else if (c.weaponMasteries.length < masteries) c.set('weaponMasteries', [...c.weaponMasteries, name]);
+          }}
         />
       )}
       {hasClassOrder && (

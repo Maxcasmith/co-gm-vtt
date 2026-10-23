@@ -31,6 +31,7 @@ export default function ClassTab() {
           const invocations = id === 'Warlock' ? c.invocations : [];
           c.set('invocations', invocations);
           c.set('learnedSpells', pruneSpells({ ...c, characterClass: id, invocations }));
+          c.set('weaponMasteries', []); // each class masters from its own list
         }}
       />
       {c.characterClass && (

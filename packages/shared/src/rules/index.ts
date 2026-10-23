@@ -17,3 +17,5 @@ export {
   fixedTools, toolProficient,
 } from "./srd.ts";
 export { EXHAUSTION_MAX, exhaustionPenalty, speedFt } from "./exhaustion.ts";
+export type { WeaponMastery } from "./weaponMastery.ts";
+export { WEAPON_MASTERIES, WEAPON_MASTERY_CLASSES, WEAPON_MASTERY_KEY, activeMastery, stampWeaponKind, weaponMasteryChoice, weaponMasteryOptions } from "./weaponMastery.ts";

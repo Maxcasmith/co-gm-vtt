@@ -1,5 +1,5 @@
 import type { Item, Weapon, Consumable, Ammunition, EnemyStatBlock, CheckRequest, CurrencyDenomination, Quest, HealingPotionTier } from 'shared';
-import { HEALING_POTION_TIERS } from 'shared';
+import { HEALING_POTION_TIERS, SRD_WEAPONS } from 'shared';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import { logError, logTagDebug } from './logger.ts';
 import { toSlug } from './combat/dice.ts';
@@ -61,6 +61,7 @@ const TEMPLATES: Record<string, string> = {
   "id": "string — kebab-case unique id",
   "type": "weapon",
   "name": "string",
+  "baseWeapon": "string — the standard weapon it is, one of: ${Object.keys(SRD_WEAPONS).join(', ')} — or none for an improvised weapon",
   "description": "string",
   "quantity": 1,
   "damage": "string — e.g. 1d6",

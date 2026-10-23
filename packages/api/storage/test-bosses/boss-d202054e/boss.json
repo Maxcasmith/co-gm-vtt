@@ -1,0 +1,198 @@
+{
+  "id": "boss-d202054e",
+  "name": "Mother Rookwen",
+  "cr": 4,
+  "hp": 76,
+  "ac": 14,
+  "speed": 30,
+  "stats": {
+    "str": 10,
+    "dex": 14,
+    "con": 12,
+    "int": 12,
+    "wis": 14,
+    "cha": 16
+  },
+  "isBoss": true,
+  "role": "Boss",
+  "creatureType": "Fey",
+  "size": "Medium",
+  "attacks": [
+    {
+      "name": "Feathered Lash",
+      "bonus": 7,
+      "damage": "1d10",
+      "damageType": "necrotic"
+    },
+    {
+      "name": "Ravenous Bite",
+      "bonus": 7,
+      "damage": "1d8+1",
+      "damageType": "necrotic"
+    }
+  ],
+  "appearance": "A gaunt, crow‑feathered crone standing at five feet tall, her skeletal frame hunched in a perpetual, ominous silence; she wears a tattered cloak of black feathers that billows like midnight mist and bears a carved skull face that glints with cold, amber eyes. Her hands are wrapped in ragged, charcoal‑tied bandages, and she carries an ornately etched staff topped with a single raven feather, its tip quivering as if whispering the last words of those she has claimed.",
+  "shortName": "Rookwen",
+  "bodyPlan": "biped",
+  "lore": "Mother Rookwen is a carrion‑witch who dwells in the ruined gallows tree that towers over the moor. She wears a cloak of black feathers and bears a crow’s skull for a face, her eyes glowing with hunger. Her goal is to collect the last words of every man she hangs, trading them for blood‑poured payment. She has already turned countless desperate travelers into husks, binding their final utterances to her ravenous soul. When confronted, Rookwen summons swarms of carrion crows that circle and peck at foes, while she curses with a voice like wind through dead leaves, forcing enemies to speak their dying words aloud or suffer the weight of their own confession. She fears the silence of unspoken truth; if no one offers her speech, her power wanes. Her lair is the hollowed trunk of the gallows tree, where the air smells of rot and a faint echo of last‑minute pleas lingers in the wind.",
+  "kitStage": "built",
+  "weakness": {
+    "kind": "condition",
+    "condition": "Frightened",
+    "lore": "The Rookwen trembles at the absence of words."
+  },
+  "damageResistances": [
+    "Necrotic"
+  ],
+  "damageImmunities": [],
+  "damageVulnerabilities": [],
+  "multiattack": 2,
+  "actions": [
+    {
+      "id": "phase0-0",
+      "kind": "aoe",
+      "name": "Echo of the Last Word",
+      "range": 10,
+      "radius": 10,
+      "damage": "1d8+3",
+      "damageType": "necrotic",
+      "saveAbility": "wis",
+      "saveDC": 13,
+      "recharge": 5
+    }
+  ],
+  "parts": [
+    {
+      "name": "head",
+      "kind": "head",
+      "holds": [
+        "Ravenous Bite"
+      ]
+    },
+    {
+      "name": "left arm",
+      "kind": "arm",
+      "holds": [
+        "Feathered Lash"
+      ]
+    }
+  ],
+  "battlefieldActions": [
+    {
+      "name": "Ravenous Maw",
+      "telegraph": "A dark shadow curls from her staff’s tip, spiraling outward like a clawed tongue.",
+      "telegraphs": [
+        "The feathered staff trembles, and a jagged ribbon of black mist unfurls toward the nearest foe.",
+        "Her cloak ripples as if breathing; a long, sinuous line of ink-black wind shoots straight ahead.",
+        "A cold hiss escapes her cracked skull, drawing a razor‑thin streak of darkness from her hand to the ground."
+      ],
+      "shape": "line",
+      "sizeFt": 30,
+      "damage": "1d8+3",
+      "damageType": "necrotic",
+      "save": "dex",
+      "dc": 13,
+      "halfOnSave": true
+    }
+  ],
+  "templates": [
+    "Conjurer",
+    "Artillery",
+    "Ranged"
+  ],
+  "setbacks": [
+    {
+      "name": "Crows’ Chorus",
+      "line": "“The sky is full of my kin—listen to their mournful song!”",
+      "idea": "From this moment on, Mother Rookwen summons three extra carrion crows at the start of each of her turns. The new crows immediately fly into melee with a nearby foe and attack that target each round, adding relentless pressure for the party while she continues her own ranged and artillery attacks.",
+      "commands": [
+        {
+          "when": "start_of_turn",
+          "effect": {
+            "spawn": "Infantry"
+          }
+        }
+      ]
+    }
+  ],
+  "movesets": [
+    {
+      "roles": [
+        "Artillery"
+      ],
+      "actions": [
+        {
+          "id": "phase1-0",
+          "kind": "aoe",
+          "name": "Carrion Mist",
+          "range": 30,
+          "radius": 10,
+          "damage": "1d8+3",
+          "damageType": "necrotic",
+          "saveAbility": "dex",
+          "recharge": 5,
+          "saveDC": 13
+        },
+        {
+          "id": "phase1-1",
+          "kind": "debuff",
+          "name": "Ravenous Whisper",
+          "range": 5,
+          "durationRounds": 3,
+          "saveAbility": "wis",
+          "rollPenaltyDie": 6,
+          "saveDC": 13
+        }
+      ]
+    }
+  ],
+  "loot": {
+    "name": "Rookwen’s Raven‑Claw",
+    "base": "Rapier",
+    "damage": "1d8",
+    "damageType": "piercing",
+    "range": 5,
+    "properties": [
+      "finesse",
+      "light"
+    ],
+    "description": "A slender rapier whose blade is forged from the blackened bone of a raven, its hilt wrapped in tattered feathers that whisper when swung.",
+    "extras": [
+      "When you hit with this weapon, the target must succeed on a DC 13 Wisdom saving throw or be compelled to utter a single truth before the next round; if it fails, the creature takes an additional 1d4 psychic damage."
+    ],
+    "found": "The blade hums faintly as you grip it, and the feathered hilt feels oddly warm, as though still holding a dying bird’s breath."
+  },
+  "legendaryResistance": 1,
+  "build": {
+    "pool": 1763,
+    "refund": 0,
+    "bought": {
+      "hp": 10,
+      "ac": 2,
+      "hit": 2,
+      "dmg": 3,
+      "resist": 1,
+      "action": 1,
+      "setpiece": 1,
+      "setback": 1,
+      "legendary": 0,
+      "lres": 1,
+      "lair": 0
+    },
+    "party": {
+      "size": 4,
+      "hp": 66,
+      "heroHp": 16.5,
+      "ac": 15.5,
+      "hit": 4.75,
+      "save": 2.3333333333333335,
+      "dpr": 31.5,
+      "damageTypes": {
+        "Slashing": 0.30158730158730157,
+        "Piercing": 0.3492063492063492,
+        "Bludgeoning": 0.1746031746031746,
+        "Fire": 0.1746031746031746
+      }
+    }
+  }
+}

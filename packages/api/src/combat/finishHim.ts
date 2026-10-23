@@ -1,5 +1,5 @@
 import type { BossLoot } from 'shared';
-import { Weapon } from 'shared';
+import { Weapon, stampWeaponKind } from 'shared';
 import type { Creature } from '../domain/creature.ts';
 import type { Encounter, Participant } from '../domain/encounter.ts';
 import { getCharacter, getConfig } from '../storage.ts';
@@ -757,11 +757,13 @@ export function lootBonus(cr: number): number {
 /** 2024 DMG price by rarity: uncommon, rare, very rare. */
 const LOOT_PRICE = [0, 400, 4000, 40000];
 
-/** The boss's weapon as an inventory item: its stats, the engine's +N, and its extras written into the description. */
+/** The boss's weapon as an inventory item: its stats, the engine's +N, its extras written into the description, and the
+ * SRD kind its base is (so its Mastery property). */
 export function lootWeapon(loot: BossLoot, cr: number, salt: string): Weapon {
   const bonus = lootBonus(cr);
   const extras = loot.extras.length ? ` ${loot.extras.join(' ')}` : '';
-  return new Weapon({
+  return stampWeaponKind(new Weapon({
+    baseWeapon: loot.base,
     id: `${loot.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${salt.slice(-8)}`,
     name: loot.name,
     description: `+${bonus} ${loot.base.toLowerCase()}. ${loot.description}${extras}`,
@@ -769,7 +771,7 @@ export function lootWeapon(loot: BossLoot, cr: number, salt: string): Weapon {
     damage: loot.damage, damageType: loot.damageType, attackBonus: bonus, range: loot.range,
     ...(loot.properties.includes('ammunition') || loot.properties.includes('thrown') ? { extendedRange: loot.range * 4 } : {}),
     properties: loot.properties, isFinesse: loot.properties.includes('finesse'), twoHanded: loot.properties.includes('two-handed'),
-  });
+  }));
 }
 
 /** The fight is won: every fallen boss's weapon goes to whoever brought it down, with the line that finds it. */
