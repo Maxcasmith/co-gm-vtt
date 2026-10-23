@@ -392,6 +392,21 @@ export interface BossBuild {
   refund: number;
   bought: Record<string, number>;
   party: PartyMeasure;
+  /** What it has written but doesn't use for this party (api/dungeon/bossKit.ts refitBoss): a later party worth more
+   * gets them back without a new call. Each list continues the boss's own, in order. */
+  spare?: BossSpare;
+  /** The purchase (`bought`) its pieces were last written for — a milestone writes each purchase's once, so a piece the
+   * model can't write isn't asked for again on every step. */
+  filled?: Record<string, number>;
+}
+
+export interface BossSpare {
+  actions?: EnemyAction[];
+  battlefieldActions?: BattlefieldAction[];
+  lairActions?: BattlefieldAction[];
+  setbacks?: Setback[];
+  movesets?: Moveset[];
+  damageResistances?: string[];
 }
 
 /**
@@ -504,14 +519,16 @@ export interface EnemyStatBlock {
   loot?: BossLoot;
   /** Boss only: what the party can learn to exploit. */
   weakness?: BossWeakness;
-  /** Boss only: "concept" once its lore, body, weakness and clues are written at dungeon generation; "built" once its
-   * numbers and moves are bought for the party that reached it (api/dungeon/bossBudget.ts). Absent: built the old way, in
-   * one go — treated as built. */
+  /** Boss only: "concept" while only its lore, body, weakness and behaviour are written (no party yet to buy for);
+   * "built" once its numbers and moves are bought (api/dungeon/bossBudget.ts) — refitted at each milestone after
+   * (api/dungeon/bossBuild.ts). Absent: built the old way, in one go — treated as built. */
   kitStage?: "concept" | "built";
   /** Boss only: what it was bought with and for whom. Absent on a boss built before point-buy. */
   build?: BossBuild;
   /** Boss only: who it is, as its concept stage wrote it — what its build stage's calls are told. */
   lore?: string;
+  /** Boss only: how it fights, thinks and acts, in prose written with its concept — what its moves are made from. */
+  behaviour?: string;
   /** Boss only: legendary action points a round (api/combat/legendary.ts) — spent after other creatures' turns on what it
    * already has: a move without Opportunity Attacks, one of its attacks, one of its actions. Each once between its turns. */
   legendaryActions?: number;

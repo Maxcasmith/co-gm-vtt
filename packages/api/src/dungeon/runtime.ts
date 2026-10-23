@@ -25,7 +25,7 @@ import { clampHostility, holdingTalker, hostilityOf, household, judgeHostility, 
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import type { GroupColor } from 'shared';
 import { broadcastDungeon } from '../dungeon/index.ts';
-import { bossesReady, buildBossesNear } from './bossBuild.ts';
+import { bossClueFound, bossesReady, buildBossesNear } from './bossBuild.ts';
 
 // Live cell positions of every participant currently in the fight — players keyed by name,
 // everyone else (creatures, allies) keyed by id, matching Dungeon.positions' own convention.
@@ -341,6 +341,8 @@ export async function checkDungeonHiddenReveal(cid: string, characterName: strin
     changed = true;
     found.push(hd);
     console.log(`[dungeon] ${characterName} notices: ${hd.text}`);
+    // A clue to its boss is a milestone: the boss refitted to the group closing in on it (dungeon/bossBuild.ts).
+    if (hd.id.includes('-boss-clue-')) void bossClueFound(cid, dungeon, characterName);
   }
 
   // A lead the room itself shows (the names scratched into the hall's table) is read on any search of it, whatever

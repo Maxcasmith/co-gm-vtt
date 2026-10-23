@@ -5,7 +5,7 @@ import assert from 'node:assert';
 import type { Character, EnemyStatBlock } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { getTextStore } from '../storage/index.ts';
-import { battlefieldAction, effectiveCr, fallbackSetback, fitDice, moveset, readSetbackConcepts, settle, theIfNoun, writeBossKit } from './bossKit.ts';
+import { battlefieldAction, effectiveCr, fallbackSetback, fillBoss, fitDice, moveset, readSetbackConcepts, refitBoss, settle, theIfNoun, writeBossKit } from './bossKit.ts';
 import { budgetFor } from './bossBudget.ts';
 import { readCommands } from '../combat/setbackCommands.ts';
 import { bossParts, partName } from './parts.ts';
@@ -61,6 +61,7 @@ const a = adapter({
       actions: [aoe('Blood Bolt'), aoe('Blood Rain'), aoe('Blood Tide')] },
   ],
   'Your job: what it looks like': { appearance: 'Tall, bone-white, in old black velvet.' },
+  'designers who will write its moves': 'It opens from the dark and drinks from the weakest first.',
   'Your job: its body': { bodyPlan: 'biped', extraParts: [{ name: 'shadow', kind: 'appendage' }, { name: 'heart', kind: 'core' }] },
   'telegraphed set piece': [
     { battlefieldActions: [
@@ -90,7 +91,7 @@ assert.deepStrictEqual(kit.attacks.map(x => x.name), ['Withering Grasp', 'Claw']
 assert.deepStrictEqual(kit.actions!.map(x => [x.name, 'recharge' in x ? x.recharge : undefined]), ['Blood Bolt', 'Blood Rain', 'Blood Tide'].slice(0, n.actions).map(x => [x, 5]), 'exactly the actions it bought, each its big one');
 assert.deepStrictEqual([kit.hp, kit.ac, kit.multiattack, kit.attacks.map(x => x.bonus), kit.cr], [n.hp, n.ac, n.attacks, [n.hit, n.hit], effectiveCr(n, build.party)], 'its numbers are what it bought — a model\'s to-hit ignored — and its CR the one they match');
 assert.deepStrictEqual([kit.stats.int, kit.damageResistances], [13, ['Necrotic'].slice(0, n.resistances)], 'the full INT on the retry; only what it bought, never the party\'s own Slashing, only real types');
-assert.deepStrictEqual(kit.build, build, 'its build is kept: the pool, the part weakness\'s refund and what it bought');
+assert.deepStrictEqual(kit.build, { ...build, filled: build.bought }, 'its build is kept: the pool, the part weakness\'s refund and what it bought — every piece written for it (no lair to wait on)');
 assert.ok(build.refund > 0 && kit.kitStage === 'built');
 assert.strictEqual(kit.appearance, 'Tall, bone-white, in old black velvet.', 'the appearance call writes its look');
 assert.strictEqual(kit.bodyPlan, 'biped');
@@ -112,6 +113,9 @@ assert.deepStrictEqual(kit.weakness, { kind: 'part', part: 'shadow', lore: 'His 
 assert.deepStrictEqual(clues, [{ room: 'Chapel', text: 'Scorch marks at the altar rail.', hideDC: 15 }], 'only real rooms, DC capped');
 assert.strictEqual(a.asked.filter(x => x === 'its OWN signature attacks').length, 2, 'the stats call was retried once');
 assert.strictEqual(a.asked.indexOf('Your job: what it looks like'), 1, 'its look is written right after its lore');
+assert.strictEqual(kit.behaviour, 'It opens from the dark and drinks from the weakest first.', 'how it fights, in prose, written with its concept');
+assert.ok(a.asked.indexOf('designers who will write its moves') < a.asked.indexOf('its OWN signature attacks'), 'its behaviour before any move: every move is made from it');
+assert.strictEqual(a.asked.at(-1), 'BEFORE the fight', 'its clues last, written from its real moves');
 assert.strictEqual(await getTextStore().get(`${FOLDER}/lore.md`), 'The Count has fed on the valley for three hundred years.', 'each call leaves its file');
 assert.ok(JSON.parse((await getTextStore().get(`${FOLDER}/stats.json`))!).attacks.length === 2);
 await getTextStore().deletePrefix(FOLDER);
@@ -134,7 +138,7 @@ const failed = await writeBossKit(count, '', party, adapter({}));
 const plain = budgetFor(party, undefined, false);
 const bought = { hp: plain.numbers.hp, ac: plain.numbers.ac, multiattack: plain.numbers.attacks,
   ...(plain.numbers.legendary ? { legendaryActions: plain.numbers.legendary } : {}), ...(plain.numbers.legendaryResistance ? { legendaryResistance: plain.numbers.legendaryResistance } : {}), attacks: count.attacks.map(x => ({ ...x, bonus: plain.numbers.hit, damage: fitDice(x.damage, plain.numbers.round / plain.numbers.attacks) })) };
-assert.deepStrictEqual(failed, { boss: { ...settle(count), ...bought, cr: effectiveCr(plain.numbers, plain.build.party), lore: 'no idea', kitStage: 'built', build: plain.build, templates: ['Brute'], setbacks: [fallbackSetback('Brute', count)] }, clues: [] }, 'nothing usable: the boss as it was, at what it bought — HP, AC, its own attacks fitted — and never without its turn, the fallback setback');
+assert.deepStrictEqual(failed, { boss: { ...settle(count), ...bought, cr: effectiveCr(plain.numbers, plain.build.party), lore: 'no idea', behaviour: 'no idea', kitStage: 'built', build: { ...plain.build, filled: plain.build.bought }, templates: ['Brute'], setbacks: [fallbackSetback('Brute', count)] }, clues: [] }, 'nothing usable: the boss as it was, at what it bought — HP, AC, its own attacks fitted — and never without its turn, the fallback setback');
 assert.deepStrictEqual(settle(count), count, 'settle leaves a sound boss alone');
 
 // Format a small model gets wrong is the engine's to fix, not a reason to throw the piece away.
@@ -195,5 +199,27 @@ assert.deepStrictEqual([theIfNoun('Wyrm', 'The wyrm coils in the reeds.'), theIf
 assert.deepStrictEqual(['head5', 'Head 2', 'tail', 'eye_3', 'head 12'].map(partName), ['fifth head', 'second Head', 'tail', 'third eye', 'head 12'], 'numbered part names read as words');
 assert.deepStrictEqual(bossParts([{ name: 'tendril', kind: 'arm' }, { name: 'Tendril', kind: 'arm' }, { name: 'crown', kind: 'head' }, { name: 'tendril', kind: 'arm' }], []).map(p => p.name), ['tendril', 'second Tendril', 'crown', 'third tendril'], 'parts of one name are told apart');
 assert.deepStrictEqual(bossParts([{ name: 'head', kind: 'head' }], [], ['head', 'tail']).map(p => p.name), ['second head'], "an extra beside its plan's own");
+
+// Milestones: a refit buys again for the party as it stands — no model. Fewer heroes: fewer pieces used, the rest kept
+// spare; back to four, the same ones again. A stronger party: what it bought that was never written is filled, once.
+const pair = refitBoss(kit, party.slice(0, 2), false);
+const pairN = budgetFor(party.slice(0, 2), kit.weakness, false).numbers;
+assert.deepStrictEqual([pair.boss.hp, pair.boss.battlefieldActions?.length ?? 0, pair.boss.setbacks?.length ?? 0], [pairN.hp, Math.min(pairN.setPieces, kit.battlefieldActions!.length), Math.min(pairN.setbacks, kit.setbacks!.length)], 'two heroes: its numbers theirs, only the pieces they pay for');
+const back = refitBoss(pair.boss, party, false).boss;
+assert.deepStrictEqual([back.hp, back.battlefieldActions?.map(x => x.name), back.setbacks?.map(x => x.name), back.build?.spare], [kit.hp, kit.battlefieldActions?.map(x => x.name), kit.setbacks?.map(x => x.name), undefined], 'four again: the same boss, nothing spare');
+const strong = refitBoss(kit, tenth, false);
+assert.ok(strong.missing.setPieces + strong.missing.setbacks + strong.missing.actions > 0, 'four level 10s buy pieces it never had written');
+const more = adapter({
+  'telegraphed set piece': { battlefieldActions: [1, 2, 3].map(i => ({ name: `Red Rite ${i}`, telegraphs: ['Red.'], shape: 'sphere', sizeFt: 20, damage: '1d6', save: 'con' })) },
+  'more action': { actions: [1, 2, 3].map(i => aoe(`Night Rite ${i}`)) },
+});
+const filled = await fillBoss(kit, tenth, more);
+const tenN = budgetFor(tenth, kit.weakness, false).numbers;
+assert.deepStrictEqual([filled.battlefieldActions?.length, filled.actions?.length, filled.setbacks?.length, filled.hp], [tenN.setPieces, tenN.actions, tenN.setbacks, tenN.hp], 'filled to what they bought, at their numbers');
+assert.ok(filled.battlefieldActions!.slice(kit.battlefieldActions!.length).every(x => x.name.startsWith('Red Rite') && x.dc === tenN.dc), 'new set pieces beside its own, fitted');
+const calls = more.asked.length;
+await fillBoss(filled, tenth, more);
+assert.strictEqual(more.asked.length, calls, 'the same purchase is never written twice');
+
 console.log('bossKit selfcheck OK');
 process.exit(0);

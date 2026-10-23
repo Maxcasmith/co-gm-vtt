@@ -69,7 +69,7 @@ if (process.env.LLM) {
     return ((await r.json()) as { choices: { message?: { content?: string } }[] }).choices[0]?.message?.content ?? '';
   };
   const provider = { stream: async (p: string, on: (t: string) => void) => { const x = await post(p); on(x); return x; }, complete: post } as unknown as StoryProviderAdapter;
-  const { writeBossKit } = await import('@/dungeon/bossKit.ts');
+  const { fillBoss, writeBossKit } = await import('@/dungeon/bossKit.ts');
   const stats = { str: 16, dex: 14, con: 16, int: 12, wis: 12, cha: 14 };
   // Each fought in a room of its own, as the background build gives it (roomKey's shape).
   const ROOMS = ['Flooded Nave: stone, enclosed; in it: pew ×4, broken font, bell rope; also: knee-deep black water',
@@ -93,7 +93,18 @@ if (process.env.LLM) {
     const L = LEVELS[i % LEVELS.length]!;
     const party = roster.slice(0, 4).map(c => at(c, L));
     const t0 = Date.now();
-    const { boss: k } = await writeBossKit(boss, story, party, provider, () => {}, [], undefined, ROOMS[i % ROOMS.length]);
+    // MILESTONE=1: built at generation for the party two levels down (lair bought, its room not laid out yet), clues
+    // from that build, then the fight's milestone fills it for the party as they arrive, in its room.
+    const milestone = !!process.env.MILESTONE;
+    const gen = milestone ? await writeBossKit(boss, story, roster.slice(0, 4).map(c => at(c, Math.max(1, L - 2))), provider, () => {}, ['Chapter House', 'Cellar'], undefined, undefined, true) : undefined;
+    if (gen) {
+      console.log(`\n[${gen.boss.name} | generated for L${Math.max(1, L - 2)} | ${Math.round((Date.now() - t0) / 1000)}s] behaviour: ${gen.boss.behaviour?.replace(/\s+/g, ' ')}`);
+      console.log(`  set pieces ${(gen.boss.battlefieldActions ?? []).map(a => a.name).join(', ') || 'none'} | setbacks ${(gen.boss.setbacks ?? []).map(x => x.name).join(', ') || 'none'}`);
+      for (const c of gen.clues) console.log(`  clue (${c.room}): ${c.text}`);
+    }
+    const t1 = Date.now();
+    const k = gen ? await fillBoss(gen.boss, party, provider, () => {}, ROOMS[i % ROOMS.length]) : (await writeBossKit(boss, story, party, provider, () => {}, [], undefined, ROOMS[i % ROOMS.length])).boss;
+    if (gen) console.log(`  milestone fill ${Math.round((Date.now() - t1) / 1000)}s`);
     n++;
     const want = toNumbers(k.build!.bought as never, k.build!.party); // what it bought, its weakness's refund included
     const own = k.attacks.some(a => a.name !== 'Slam');

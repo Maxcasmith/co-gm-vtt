@@ -4,15 +4,17 @@ import { CAMPAIGNS_DIR, getConfig, listCharacters, saveDungeon } from '@/storage
 import { getFeatureProvider } from '@/providers/index.ts';
 import { getPartyGroups, toTracks } from '@/partyGroups.ts';
 import { logError } from '@/logger.ts';
-import { writeBossBuild } from './bossKit.ts';
+import { anyMissing, fillBoss, filledFor, refitBoss, writeBossBuild } from './bossKit.ts';
 import { roomAt, roomKey } from './index.ts';
 
 /**
- * A dungeon boss's build stage (Max, 2026-10-23): its concept is written with the dungeon, its numbers and moves wait
- * for the party that actually reaches it — built in the background once a group comes within NEAR_ROOMS of its room
- * (or the moment a milestone brings it on), priced for that group's sheets as they stand. A fight that starts before
- * the build is done waits on it. One build per boss at a time; one lost to a restart starts again at the next trigger,
- * since the boss is still a concept.
+ * A dungeon boss's milestones (Max, 2026-10-23): it's built whole with the dungeon (dungeon/bossKit.ts writeBossKit), for
+ * the campaign's party as it stood. Each milestone refits it to the group that's coming — a group within NEAR_ROOMS of
+ * its room, one finding a clue to it, and last the fight itself: its numbers bought again for their sheets as they stand
+ * now (refitBoss, no model), and anything that buys that it never had written — a new set piece or setback, its lair
+ * actions once its room is known — written in the background (fillBoss). A fight that starts before that's done waits
+ * on it. A boss still only a concept (no party at generation, or a dungeon from before) is built at its first milestone.
+ * One job per boss at a time; one lost to a restart runs again at the next milestone.
  */
 
 /** How many rooms away a group sets its boss building — time enough on a local model (about 25-30 s) before they're in. */
@@ -25,18 +27,39 @@ const keyOf = (cid: string, e: DungeonEntity) => `${cid}:${e.id}`;
 
 /** A boss whose concept is written and whose build isn't. */
 export const needsBuild = (e: DungeonEntity): boolean => !!e.statBlock?.isBoss && e.statBlock.kitStage === 'concept';
+/** A boss bought by point-buy — one a milestone can refit. */
+const bought = (e: DungeonEntity): boolean => !!e.statBlock?.isBoss && !!e.statBlock.build && e.statBlock.kitStage !== 'concept';
 
-/** Builds it for `party`, once: a second call while it runs gets the same job. Saves the dungeon when done. */
-export function buildBoss(cid: string, dungeon: Dungeon, boss: DungeonEntity, party: Character[]): Promise<void> {
+/** Its room as a lair prompt reads it — written from what's discovered there by then. */
+function lairOf(dungeon: Dungeon, boss: DungeonEntity): string | undefined {
+  const lair = roomAt(dungeon, boss.x, boss.y);
+  return lair ? roomKey(dungeon, lair) : undefined;
+}
+
+/**
+ * One milestone for `party`: a concept built, a built boss refitted — at once when nothing new needs writing, else in
+ * the background, a second call while that runs getting the same job. Saves the dungeon when anything changed.
+ */
+export function milestoneBoss(cid: string, dungeon: Dungeon, boss: DungeonEntity, party: Character[]): Promise<void> {
   const running = building.get(keyOf(cid, boss));
   if (running) return running;
-  if (!needsBuild(boss) || !party.length) return Promise.resolve();
-  const concept = boss.statBlock!;
+  if (!party.length || !(needsBuild(boss) || bought(boss))) return Promise.resolve();
+  const was = boss.statBlock!;
+  const room = lairOf(dungeon, boss);
+  if (bought(boss)) {
+    const fit = refitBoss(was, party, !!room);
+    if (!anyMissing(fit.missing) || filledFor(fit.boss)) {
+      if (JSON.stringify(fit.boss) === JSON.stringify(was)) return Promise.resolve();
+      boss.statBlock = { ...fit.boss, id: was.id };
+      return saveDungeon(cid, dungeon).catch(err => logError('dungeon/bossBuild', err));
+    }
+  }
   const job = (async () => {
     const adapter = getFeatureProvider(await getConfig(), 'dungeonGeneration');
-    const lair = roomAt(dungeon, boss.x, boss.y);
-    const built = await writeBossBuild(concept, party, adapter, () => {}, `${CAMPAIGNS_DIR}/${cid}/creatures/${slugifyTheme(concept.name)}`, lair ? roomKey(dungeon, lair) : undefined);
-    boss.statBlock = { ...built, id: concept.id };
+    const next = needsBuild(boss)
+      ? await writeBossBuild(was, party, adapter, () => {}, `${CAMPAIGNS_DIR}/${cid}/creatures/${slugifyTheme(was.name)}`, room)
+      : await fillBoss(was, party, adapter, () => {}, room);
+    boss.statBlock = { ...next, id: was.id };
     await saveDungeon(cid, dungeon);
   })().catch(err => logError('dungeon/bossBuild', err)).finally(() => building.delete(keyOf(cid, boss)));
   building.set(keyOf(cid, boss), job);
@@ -62,9 +85,9 @@ async function groupOf(cid: string, name: string): Promise<{ party: Character[];
   return { party: (await listCharacters(cid)).filter(c => trackOf(groups, c.name) === track), track };
 }
 
-/** A step by `name` to (gx, gy): any unbuilt boss within NEAR_ROOMS starts building for their group. */
+/** A step by `name` to (gx, gy): a milestone for any boss within NEAR_ROOMS, for their group. */
 export async function buildBossesNear(cid: string, dungeon: Dungeon, name: string, gx: number, gy: number): Promise<void> {
-  const bosses = dungeon.entities.filter(e => needsBuild(e) && !building.has(keyOf(cid, e)));
+  const bosses = dungeon.entities.filter(e => (needsBuild(e) || bought(e)) && !building.has(keyOf(cid, e)));
   if (!bosses.length) return;
   const here = roomAt(dungeon, gx, gy);
   const near = bosses.filter(b => {
@@ -74,7 +97,15 @@ export async function buildBossesNear(cid: string, dungeon: Dungeon, name: strin
   });
   if (!near.length) return;
   const { party } = await groupOf(cid, name);
-  for (const b of near) void buildBoss(cid, dungeon, b, party);
+  for (const b of near) void milestoneBoss(cid, dungeon, b, party);
+}
+
+/** `name` found a clue to the boss (a "-boss-clue-" hidden dressing): a milestone for every boss here, for their group. */
+export async function bossClueFound(cid: string, dungeon: Dungeon, name: string): Promise<void> {
+  const bosses = dungeon.entities.filter(e => (needsBuild(e) || bought(e)));
+  if (!bosses.length) return;
+  const { party } = await groupOf(cid, name);
+  for (const b of bosses) void milestoneBoss(cid, dungeon, b, party);
 }
 
 /** A milestone brought these on: any boss among them builds now, for everyone standing in the dungeon. */
@@ -83,18 +114,21 @@ export async function buildSpawnedBosses(cid: string, dungeon: Dungeon, spawned:
   if (!bosses.length) return;
   const here = new Set(Object.keys(dungeon.positions ?? {}));
   const party = (await listCharacters(cid)).filter(c => here.has(c.name));
-  for (const b of bosses) void buildBoss(cid, dungeon, b, party);
+  for (const b of bosses) void milestoneBoss(cid, dungeon, b, party);
 }
 
-/** Before a fight with these: any boss among them still building (or never started) is finished first, the group shown
- * the DM thinking meanwhile. True when it waited — the caller re-checks the fight it was about to start. */
+/** Before a fight with these, its last milestone: every boss among them refitted to the group fighting it — and any
+ * still building or with something new to write finished first, the group shown the DM thinking meanwhile. True when
+ * it waited — the caller re-checks the fight it was about to start. */
 export async function bossesReady(cid: string, dungeon: Dungeon, entities: DungeonEntity[], triggeredBy: string): Promise<boolean> {
-  const bosses = entities.filter(needsBuild);
+  const bosses = entities.filter(e => needsBuild(e) || bought(e));
   if (!bosses.length) return false;
   const { party, track } = await groupOf(cid, triggeredBy);
+  const jobs = bosses.map(b => milestoneBoss(cid, dungeon, b, party));
+  if (!bosses.some(b => building.has(keyOf(cid, b)))) { await Promise.all(jobs); return false; }
   const to = await toTracks(cid, [track]);
   to.emit('dm:thinking', true);
-  try { await Promise.all(bosses.map(b => buildBoss(cid, dungeon, b, party))); }
+  try { await Promise.all(jobs); }
   finally { to.emit('dm:thinking', false); }
   return true;
 }

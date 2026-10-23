@@ -463,13 +463,18 @@ clues — is phased; this is only the skeleton). Intentional, don't re-flag:
 
 Max's design: "we create our own system for creating encounters… if we control the cost of things and how that cost
 scales the more of it that gets added i'm confident we can balance it out." Intentional, don't re-flag:
-- **Two stages.** Dungeon generation writes the boss's concept only (bossKit.ts `writeBossConcept`: lore, look, short
-  name, body, weakness, clues — `kitStage: 'concept'`), since clues must exist before the party explores. Its numbers
-  and moves are built when a party group comes within 2 rooms of its lair (`connectsTo`, else 25 cells), or when a
-  milestone brings it on (dungeon/bossBuild.ts `buildBossesNear`, `buildSpawnedBosses`), priced for that group's sheets
-  as they stand. A fight that starts first waits on it, the group shown the DM thinking (`bossesReady`). Built:
-  `kitStage: 'built'` plus `build` (pool, refund, what it bought, the party it was priced for). A boss built before
-  this has neither and runs as it always did.
+- **Built whole at generation, refitted at milestones** (Max, 2026-10-23). Dungeon generation writes the whole boss
+  (bossKit.ts `writeBossKit`): concept (lore, look, short name, body, weakness, then `behaviour` — how it fights, in
+  prose, which every later call is told), its build bought for the campaign's characters as they stand, then its clues,
+  written from its real moves and setbacks. Its lair actions are bought but wait for its room to be laid out. Each
+  milestone refits it to the group coming (dungeon/bossBuild.ts `milestoneBoss`): a group within 2 rooms of its lair
+  (`connectsTo`, else 25 cells), a group finding a `-boss-clue-` hidden dressing (`bossClueFound`), and last the fight
+  itself (`bossesReady`). A refit (`refitBoss`) is the engine alone: numbers bought again, every piece's dice refitted,
+  the first n of each written piece used and the rest kept in `build.spare` for a stronger party later. What a purchase
+  pays for that was never written — a new set piece, setback, action, its lair actions once its room is known — is
+  written in the background (`fillBoss`), once per purchase (`build.filled`). A fight that starts before that's done
+  waits, the group shown the DM thinking. No characters at generation (or a dungeon from before): `kitStage: 'concept'`,
+  built whole at its first milestone. A boss built before point-buy has no `build` and runs as it always did.
 - **The pool** is each hero's XP for their next level, compressed (^0.35) and summed: four level 1s get 1200.
 - **Bricks** (bossBudget.ts `BRICKS`): the nth unit costs base × n^k, so stacking one thing gets dear. Stats (HP, AC,
   to-hit/DC, damage, resistance) are in the party's own units — an HP unit is 12% of their round, AC starts where they

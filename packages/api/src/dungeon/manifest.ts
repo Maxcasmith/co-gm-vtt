@@ -6,8 +6,8 @@ import { buildGenreTileBlock } from './genreTiles.ts';
 import { logError } from '../logger.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { resolveCreatures } from './creatureResolve.ts';
-import { writeBossConcept, type BossClue } from './bossKit.ts';
-import { CAMPAIGNS_DIR, calendarOf, readManifest } from '../storage.ts';
+import { writeBossKit, type BossClue } from './bossKit.ts';
+import { CAMPAIGNS_DIR, calendarOf, listCharacters, readManifest } from '../storage.ts';
 import { bossCr } from '../combat/dice.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
 import { DEFAULT_ENEMY_SIDE, sideText } from '../session-processor/imagePrompts.ts';
@@ -280,15 +280,17 @@ export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: numbe
 async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partySize: number, partyContext: string, adapter: StoryProviderAdapter, story: string, onToken: (t: string) => void, campaignId?: string): Promise<ManifestRoom[]> {
   const raws = rooms.flatMap(r => (r.creatures ?? []) as RawCreatureConcept[]);
   const resolved = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`, partyLevel, partySize)), genre, partyContext, adapter);
-  // The boss's concept — lore, look, body, weakness — is written now (dungeon/bossKit.ts), with clues to it for the other
-  // rooms; its numbers and moves wait for the party that reaches it (dungeon/bossBuild.ts).
+  // The whole boss is written now (dungeon/bossKit.ts), bought for the campaign's party as it stands, its clues for the
+  // other rooms written from its real moves; milestones refit it to whoever reaches it (dungeon/bossBuild.ts). Its lair
+  // is bought, but written once its room is laid out. No party yet: its concept only, built at its first milestone.
   let n = 0;
   const bossRoom = rooms.find(r => (r.creatures as RawCreatureConcept[] | undefined)?.some(c => c.isBoss))?.name;
   const clues: BossClue[] = [];
+  const party = campaignId && resolved.some(b => b.isBoss) ? await listCharacters(campaignId).catch(() => []) : [];
   const blocks = await Promise.all(resolved.map(async b => {
     if (!b.isBoss) return b;
     const folder = campaignId ? `${CAMPAIGNS_DIR}/${campaignId}/creatures/${slugifyTheme(b.name)}` : undefined;
-    const kit = await writeBossConcept(b, story, adapter, onToken, rooms.map(r => r.name).filter(r => r !== bossRoom), folder);
+    const kit = await writeBossKit(b, story, party, adapter, onToken, rooms.map(r => r.name).filter(r => r !== bossRoom), folder, undefined, true);
     clues.push(...kit.clues);
     return kit.boss;
   }));

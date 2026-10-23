@@ -43,6 +43,10 @@ header, fewer stages, prompt caching of the shared prefix) holds the same score 
   weakness, clues; `writeBossBuild` when a party nears it: stats, set pieces, setbacks + movesets, loot, holds). The same
   calls, now sequential in the concept stage (parts → weakness → clues), and about 25 s a build on 20b, off the
   generation path. Calls per boss unchanged; a boss that buys no set piece or setback skips that call.
+- 2026-10-23 — grew by one: a `behaviour` prose call (how it fights) in the concept. The whole kit is back on the
+  generation path (concept → build → clues, so clues come from its real moves), about 25-35 s more per dungeon on 20b;
+  milestones add calls only when a stronger party buys pieces it never had written (`fillBoss`). Max: revisit what dungeon
+  generation can background once this works — the boss build is the first candidate.
 
 ---
 
@@ -2240,6 +2244,13 @@ that plays far stronger or weaker than its siblings.
 - 2026-10-23 — a bought boss's CR is now its whole threat's (bossKit.ts `effectiveCr`), not its basic swing's: a level
   10 party's boss reads CR 13 (was 4), so its XP, setback sizes, reinforcements and loot rise to match. That makes its
   setbacks stronger at higher levels — and setbacks are still unpriced (above): the first thing to watch in a playtest.
+- 2026-10-23 — bosses built whole at dungeon generation (for the campaign's characters then) and refitted at
+  milestones (near, a clue found, the fight). Simplified on purpose: a piece the model fails to write is tried once per
+  purchase (`build.filled`) — after that the boss fights without it until the party's purchase changes; pieces a fill
+  adds are held by no body part (the holds call runs only with the build); clues are written once, at generation, from
+  the build then — a milestone that buys a new setback doesn't plant a clue to it (Max: "potentially allows for more
+  clues"); lair actions are written from what's discovered in its room by the first milestone that knows the room,
+  which may be before the party has seen it.
 
 ---
 
