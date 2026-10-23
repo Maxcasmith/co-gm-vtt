@@ -1,4 +1,5 @@
 import { logError } from '../logger.ts';
+import { providerError } from './queue.ts';
 import { openaiUsage, reportUsage } from '../usage.ts';
 
 // Alibaba DashScope's OpenAI-compatible mode, international endpoint (the Beijing/mainland
@@ -18,10 +19,7 @@ export async function qwenChat(system: string, messages: ChatMessage[], apiKey: 
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
   const data = await res.json() as { choices: { message: { content: string } }[]; usage?: unknown };
   reportUsage(openaiUsage(data.usage));
   return data.choices[0]?.message.content ?? '';
@@ -38,10 +36,7 @@ export async function qwenComplete(prompt: string, apiKey: string, model: string
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
   const data = await res.json() as { choices: { message: { content: string } }[]; usage?: unknown };
   reportUsage(openaiUsage(data.usage));
   return data.choices[0]?.message.content ?? '';
@@ -67,10 +62,7 @@ export async function qwenStream(
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
 
   let full = '';
   const reader = res.body!.getReader();

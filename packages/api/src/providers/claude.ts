@@ -1,4 +1,5 @@
 import { logError } from '../logger.ts';
+import { providerError } from './queue.ts';
 import { reportUsage, type Usage } from '../usage.ts';
 
 const API_BASE = 'https://api.anthropic.com/v1';
@@ -25,10 +26,7 @@ export async function claudeChat(system: string, messages: ChatMessage[], apiKey
     body: JSON.stringify({ model, max_tokens: 8000, system, messages }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
   const data = await res.json() as { content: { text: string }[]; stop_reason?: string; usage?: ClaudeUsage };
   reportUsage(claudeUsage(data.usage));
   if (data.stop_reason === 'max_tokens') logError('providers/claude:claudeChat', new Error('response truncated at max_tokens'));
@@ -50,10 +48,7 @@ export async function claudeComplete(prompt: string, apiKey: string, model: stri
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
   const data = await res.json() as { content: { text: string }[]; usage?: ClaudeUsage };
   reportUsage(claudeUsage(data.usage));
   return data.content[0]?.text ?? '';
@@ -81,10 +76,7 @@ export async function claudeStream(
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
 
   let full = '';
   let usage: ClaudeUsage = {};

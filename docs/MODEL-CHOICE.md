@@ -86,6 +86,14 @@ our config still uses) is retired: DeepSeek serves it with V4.1 Flash at the Fla
 Desktop reads keys from `storage/config.json` (Settings). Set there today: OpenAI, DeepSeek, Kimi (suspended — low
 balance). Anthropic and Qwen have no key in Settings, so their models can't be picked until one is added.
 
+## Rate limits (researched 2026-10-23, built into `providers/queue.ts`)
+
+- **DeepSeek** — concurrency only, per account per model: deepseek-flash 2500, deepseek-v4-pro 500; past it, 429. No
+  RPM/TPM. Raisable free via their capacity form.
+- **OpenAI** — RPM/TPM per organization per model group, by tier (auto-upgrades at $5 / $100 / $500 spent): Sol at
+  Build 5,000 RPM / 1M TPM, Launch 10,000 / 4M, Grow 15,000 / 40M; Luna double-ish. A 429 carries `Retry-After`;
+  `insufficient_quota` is billing, never retried. Our tier isn't in the repo — check Settings → Organization → Limits.
+
 ## Not verified
 
 - The GPT-6 / GPT-5.6 IDs and prices come from third-party trackers (no official OpenAI page reached); that they work

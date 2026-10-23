@@ -8,6 +8,7 @@ import { customComplete, customStream, customValidateKey, customChat, paramsBody
 import { logError } from '../logger.ts';
 import { LLM_STUB, stubAdapter } from './stub.ts';
 import { metered, withUsageTags } from '../usage.ts';
+import { ProviderHttpError, queued } from './queue.ts';
 
 export type { ChatMessage } from './claude.ts';
 export type { JsonFormat } from './jsonFormat.ts';
@@ -59,15 +60,15 @@ export function buildAdapter(tier: ModelTier, apiKey: string, extra: Record<stri
       validateKey: () => claudeValidateKey(apiKey),
     },
     openai: {
-      complete: p => openaiComplete(p, apiKey, model, effort, timeoutSeconds),
-      stream: (p, cb) => openaiStream(p, apiKey, model, cb, effort, timeoutSeconds),
-      chat: (sys, msgs, json) => openaiChat(sys, msgs, apiKey, model, effort, timeoutSeconds, json),
+      complete: p => queued(provider, model, () => openaiComplete(p, apiKey, model, effort, timeoutSeconds)),
+      stream: (p, cb) => queued(provider, model, () => openaiStream(p, apiKey, model, cb, effort, timeoutSeconds)),
+      chat: (sys, msgs, json) => queued(provider, model, () => openaiChat(sys, msgs, apiKey, model, effort, timeoutSeconds, json)),
       validateKey: () => openaiValidateKey(apiKey),
     },
     deepseek: {
-      complete: p => deepseekComplete(p, apiKey, model, effort, timeoutSeconds),
-      stream: (p, cb) => deepseekStream(p, apiKey, model, cb, effort, timeoutSeconds),
-      chat: (sys, msgs, json) => deepseekChat(sys, msgs, apiKey, model, effort, timeoutSeconds, json),
+      complete: p => queued(provider, model, () => deepseekComplete(p, apiKey, model, effort, timeoutSeconds)),
+      stream: (p, cb) => queued(provider, model, () => deepseekStream(p, apiKey, model, cb, effort, timeoutSeconds)),
+      chat: (sys, msgs, json) => queued(provider, model, () => deepseekChat(sys, msgs, apiKey, model, effort, timeoutSeconds, json)),
       validateKey: () => deepseekValidateKey(apiKey),
     },
     kimi: {
@@ -117,6 +118,8 @@ export async function retry<T>(fn: () => Promise<T>, context: string): Promise<T
     } catch (err) {
       lastErr = err;
       logError(`${context}:attempt${attempt}`, err);
+      // A 429 the model's queue already waited out, or a spent quota: no quick retry clears it — next model.
+      if (err instanceof ProviderHttpError && err.status === 429) break;
       if (attempt < MAX_ATTEMPTS) await new Promise(r => setTimeout(r, 500 * attempt));
     }
   }

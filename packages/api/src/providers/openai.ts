@@ -1,5 +1,6 @@
 import type { ReasoningEffort } from 'shared';
 import { logError } from '../logger.ts';
+import { providerError } from './queue.ts';
 import { metered, openaiUsage, reportUsage } from '../usage.ts';
 import { responseFormat, type JsonFormat } from './jsonFormat.ts';
 
@@ -35,10 +36,7 @@ export async function openaiChat(system: string, messages: ChatMessage[], apiKey
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
   const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[]; usage?: unknown };
   reportUsage(openaiUsage(data.usage));
   if (data.choices[0]?.finish_reason === 'length') logError('providers/openai:openaiChat', new Error('response truncated at max_completion_tokens'));
@@ -61,10 +59,7 @@ export async function openaiComplete(prompt: string, apiKey: string, model: stri
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
   const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[]; usage?: unknown };
   reportUsage(openaiUsage(data.usage));
   if (data.choices[0]?.finish_reason === 'length') logError('providers/openai:openaiComplete', new Error('response truncated at max_completion_tokens'));
@@ -94,10 +89,7 @@ export async function openaiStream(
     }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
 
   let full = '';
   const reader = res.body!.getReader();
@@ -159,10 +151,7 @@ export async function describeImage(base64image: string, apiKey: string, instruc
       }],
     }),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
   const data = await res.json() as { choices: { message: { content: string } }[]; usage?: unknown };
   reportUsage(openaiUsage(data.usage));
   return data.choices[0]?.message.content ?? '';
@@ -174,10 +163,7 @@ export async function describeImage(base64image: string, apiKey: string, instruc
 const IMAGE_MODEL = 'gpt-image-2';
 
 async function readImageResponse(res: Response): Promise<Buffer> {
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
   const data = await res.json() as { data: { url?: string; b64_json?: string; b64?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
   reportUsage({ images: data.data.length, ...(data.usage ? { input: data.usage.input_tokens ?? 0, output: data.usage.output_tokens ?? 0 } : {}) });
   const item = data.data[0];

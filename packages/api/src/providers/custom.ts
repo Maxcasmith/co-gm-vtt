@@ -1,5 +1,6 @@
 import type { CustomParam } from 'shared';
 import { logError } from '../logger.ts';
+import { providerError } from './queue.ts';
 import { openaiUsage, reportUsage } from '../usage.ts';
 import { responseFormat, type JsonFormat } from './jsonFormat.ts';
 
@@ -24,10 +25,7 @@ export async function customChat(system: string, messages: ChatMessage[], baseUr
     body: JSON.stringify({ max_tokens: 8000, ...extra, model, messages: [{ role: 'system', content: system }, ...messages], ...responseFormat(json) }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
   const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[]; usage?: unknown };
   reportUsage(openaiUsage(data.usage));
   if (data.choices[0]?.finish_reason === 'length') logError('providers/custom:customChat', new Error('response truncated at max_tokens'));
@@ -41,10 +39,7 @@ export async function customComplete(prompt: string, baseUrl: string, apiKey: st
     body: JSON.stringify({ max_tokens: 16000, ...extra, model, messages: [{ role: 'user', content: prompt }] }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
   const data = await res.json() as { choices: { message: { content: string }; finish_reason?: string }[]; usage?: unknown };
   reportUsage(openaiUsage(data.usage));
   if (data.choices[0]?.finish_reason === 'length') logError('providers/custom:customComplete', new Error('response truncated at max_tokens'));
@@ -66,10 +61,7 @@ export async function customStream(
     body: JSON.stringify({ max_tokens: 16000, ...extra, model, stream: true, messages: [{ role: 'user', content: prompt }] }),
     ...(timeoutSeconds ? { signal: AbortSignal.timeout(timeoutSeconds * 1000) } : {}),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
-    throw new Error(err.error?.message ?? res.statusText);
-  }
+  if (!res.ok) throw await providerError(res);
 
   let full = '';
   const reader = res.body!.getReader();

@@ -26,6 +26,25 @@ wants a giant or a dragon.
 
 ---
 
+### Provider queue: OpenAI TPM not paced ahead, concurrency cap guessed
+
+**What we accepted:** `providers/queue.ts` caps calls per model (OpenAI 16 at once, DeepSeek at its published
+concurrency) and waits out a 429 (Retry-After, else backoff, five minutes at most) before the chain moves on. It does
+not read `x-ratelimit-remaining-tokens` to pace OpenAI ahead of time — and OpenAI counts `max_completion_tokens`
+(16k) as reserved TPM, so a burst of planning calls at Build tier (Sol 1M TPM) can trip it. The 16 is a guess, not
+our real tier.
+
+**Why deferred:** Max (2026-10-23) asked for limits built into the models so the split dungeon manifest can fan out;
+reactive 429 handling covers the case without a token estimator, and we don't know the account tier from the repo.
+
+**Trigger to revisit:** `providers/queue:openai/...:429` lines in the logs during generation, or generation slower than
+it was before the split.
+
+**Progress log:**
+- 2026-10-23 — entry created with the queue.
+
+---
+
 ### Boss kit: seven-plus focused calls per boss instead of one
 
 **What we accepted:** a boss's kit (dungeon/bossKit.ts) is now ~8 small calls (lore, stats, parts, set pieces,
