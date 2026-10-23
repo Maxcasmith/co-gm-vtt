@@ -457,6 +457,66 @@ clues — is phased; this is only the skeleton). Intentional, don't re-flag:
 - Backfilled by hand 2026-10-22: the test bosses (Golem, Ruth'k, Marrowfang, Vorthe, the Hydra) and the Pale Count
   ("the Count") in the Castle Black saved adventure and its campaign copy. Backups untouched.
 
+### Bosses are bought for the party that reaches them — confirmed design, 2026-10-23
+
+Max's design: "we create our own system for creating encounters… if we control the cost of things and how that cost
+scales the more of it that gets added i'm confident we can balance it out." Intentional, don't re-flag:
+- **Two stages.** Dungeon generation writes the boss's concept only (bossKit.ts `writeBossConcept`: lore, look, short
+  name, body, weakness, clues — `kitStage: 'concept'`), since clues must exist before the party explores. Its numbers
+  and moves are built when a party group comes within 2 rooms of its lair (`connectsTo`, else 25 cells), or when a
+  milestone brings it on (dungeon/bossBuild.ts `buildBossesNear`, `buildSpawnedBosses`), priced for that group's sheets
+  as they stand. A fight that starts first waits on it, the group shown the DM thinking (`bossesReady`). Built:
+  `kitStage: 'built'` plus `build` (pool, refund, what it bought, the party it was priced for). A boss built before
+  this has neither and runs as it always did.
+- **The pool** is each hero's XP for their next level, compressed (^0.35) and summed: four level 1s get 1200.
+- **Bricks** (bossBudget.ts `BRICKS`): the nth unit costs base × n^k, so stacking one thing gets dear. Stats (HP, AC,
+  to-hit/DC, damage, resistance) are in the party's own units — an HP unit is 12% of their round, AC starts where they
+  hit it on 11+ — and priced with the pool, so a level 20 boss has a level 1 boss's shape, scaled; features (action,
+  set piece, setback with its moveset) have fixed prices, so the pool's growth buys more of them. Two purses: 40% stats,
+  60% features, so a feature coming into reach never takes HP or damage away.
+- **Fairness rules in the numbers:** its round split into attacks of at most 40% of a hero's HP; an action or set piece
+  hits one hero for at most 45% of theirs; a whole round at most 0.9 of one hero's HP (`ROUND_CAP`); it never resists
+  a damage type that's 40%+ of the party's damage (`theirDamage`). Its weakness refunds points priced against the party
+  (`refundFor`: worth nothing if they can't exploit it).
+- **The party is measured on what combat runs** (`measureHero`): their best weapon or damage cantrip, Sneak Attack,
+  monk strike, Dueling, Archery, Rage — not Extra Attack or anything combat doesn't do yet (CLAUDE.md: count new ones).
+  Their real Average Damage per Round (Scores: `turnsTaken` / `turnDamage`, counted from 2026-10-23 — older damage has no
+  turns to divide by) blends in after 20 turns.
+- **The engine owns the numbers.** HP, AC, to-hit, DC, multiattack are set outright; the model writes the boss's own
+  attacks, actions, set pieces and phases, and `fitDice` refits each to what was bought, keeping its own die. Its CR
+  becomes the one its **whole threat** matches (`effectiveCr`: HP with setback and legendary toughness, and every damage
+  it deals a round — attacks, actions, set pieces, legendary, lair — from the fight model), so the XP it gives, setback
+  sizes, DCs and reinforcements, loot, parley and a nemesis's return read what it really is. Its basic attacks alone read
+  a level 10 boss as CR 4; whole threat reads CR 13, the 2024 DMG's High budget for four level 10s. A bought
+  boss fires every setback it paid for (combat/setback.ts).
+- **Measured** (experiments/boss-build/calibrate.ts): the 10-question checklist (bossBudget.ts `checklist`: 4-6
+  rounds, 80-130% of party HP, no expected one-shot, 45-75% hit both ways, 35-65% saves failed, no brick over 40% of
+  the spend, never weaker or fewer features than a level down, 95%+ of the pool spent) — 199/200 on the modelled party,
+  195/200 on the real one at four heroes. On 20b, 8 bosses at levels 1-10: own attacks 7/8, set pieces and setbacks with
+  movesets as bought 8/8, no fallback setbacks, ~25 s a build. Gaps: Laterbase "Boss point-buy".
+
+### Legendary actions, legendary resistance and lair actions — confirmed design, 2026-10-23
+
+Bought like every other brick (dungeon/bossBudget.ts), run by combat/legendary.ts. Intentional, don't re-flag:
+- **Legendary actions are points, not moves** (Max: "buy legendary action points which can be used on actions it
+  already has"). After any other creature's turn the boss may spend one on Move (half its Speed, no Opportunity
+  Attacks), Strike (one of its attacks) or Cast (one of its actions, off recharge) — each once between its own turns
+  (2024 rule), points back at its turn's start (`refreshLegendary`, runEnemyAI). The engine picks, no model call: Strike
+  the weakest hero in reach, else Cast, else Move out of a press of 3+ or to the nearest hero — and keeps the point when
+  it's already where it wants to be. At most heroes − 1 points; cheaper the bigger the party (× 4 / size).
+- **Legendary resistance** turns a failed save into a success, spent only on a save that would lay a condition — never
+  plain damage — on both save paths (rollSavingThrow, and spell saves in socketHandlers/combat.ts).
+- **Lair actions** are its room acting at the top of each round (`LairActionHook`, beforeRound), cycled, landing at once
+  through the set pieces' own landing (battlefield.ts `landArea`). Written in the build stage from the room exactly as
+  listed (roomKey), a nudge (a tenth of a hero's HP), not a second set piece. A boss with no room (a test arena) buys none.
+- **How they're paid for** (Max: "knock 5% off each and add a final 10% for lair and legendary actions"): the pool has
+  three purses — stats 35%, legendary and lair 10%, other features 55% — and each lair action also takes 25% off its
+  regular damage, each legendary point 10% (`TRADE`): 10% of the points alone barely moved its threat, since the last
+  points bought are the dearest. Calibrated on the 15-question checklist (five new questions for what these are for:
+  enough turns against a big party, an answer to control from level 5, variety, its room in play, the points ceiling):
+  2019/2100 across party sizes 1-6 and the modelled four; six heroes now land in the band (81-124% of their HP).
+- A setback can grant one (`legendary: true`, setbackCommands.ts).
+
 ### Boss setbacks are composed, not picked — confirmed design, 2026-10-22
 
 - **Why:** setbacks were one of four fixed kinds the model picked freely, under one example (a hag whose "green mist

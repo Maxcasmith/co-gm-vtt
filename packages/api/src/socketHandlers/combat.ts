@@ -56,6 +56,7 @@ import { tokenKey } from '../combat/ai/planEvaluator.ts';
 import { resolveUnarmedSpecial, tryPunchAndGrab, releaseGrapple, dragGrappled, endBrokenGrapples } from '../combat/runtime/grapple.ts';
 import { getWorldTimeSecs, litAt, DARKVISION_THRESHOLD } from '../combat/runtime/environment.ts';
 import { stabilizeParticipant, stabilizeBlocker, revivifyBlocker, reviveCharacter } from '../combat/runtime/deathSaves.ts';
+import { legendaryResists } from '../combat/legendary.ts';
 import { checkDungeonProximity, toggleDoor, updateFollowers, useStairs } from '../dungeon/runtime.ts';
 import { applyEffects } from '../effects.ts';
 import type { JoinContext } from './context.ts';
@@ -2252,7 +2253,8 @@ export async function resolvePlayerSpellCast(
         const roll = saveCtx.d20;
         const total = saveCtx.total;
         if (autoSaveReason) console.log(`[spell-save] ${participant.name} automatically succeeds against ${spell.name} — ${autoSaveReason}`);
-        const saved = saveCtx.saved || !!autoSaveReason;
+        // A boss may turn a failed save that would lay a condition into a success (combat/legendary.ts).
+        const saved = saveCtx.saved || !!autoSaveReason || await legendaryResists(cid, participant.creature, effectConditions(effectiveOnHit, effectiveHooks).length > 0);
         console.log(`[spell-save] ${participant.name} vs ${spell.name} DC${saveCtx.dc}: d20=${roll}${fmtMod(saveCtx.saveBonus)}=${total} — ${saved ? 'SAVE' : 'FAIL'}`);
 
         // What was commanded, and whether it took.

@@ -58,6 +58,14 @@ describe('Setbacks', () => {
     f.teardown();
   });
 
+  check('a bought boss turns as many times as it paid for — three at CR 3, where its CR alone gives one', async () => {
+    const build = { pool: 3000, refund: 0, bought: { setback: 3 }, party: { size: 4, hp: 100, heroHp: 25, ac: 15, hit: 5, save: 2, dpr: 30, damageTypes: {} } };
+    const f = bossFight({ cr: 3, setbacks: [rage, host, mist], build });
+    await applyDamageToCreature(SLUG, 'z1', 80); // 100 -> 20: past 75%, 50% and 25%
+    assert.strictEqual(f.boss.setbacksFired, 3);
+    f.teardown();
+  });
+
   check('every setback moves it to its next moveset: blended tactics, new actions, and it hits harder', async () => {
     const blood = { id: 'p1', kind: 'aoe' as const, name: 'Blood Bolt', range: 60, radius: 5, damage: '3d8' };
     const f = bossFight({ cr: 3, setbacks: [rage], movesets: [{ roles: ['Artillery', 'Brute'], actions: [blood] }] });
@@ -147,6 +155,16 @@ describe('Setbacks', () => {
   check('a model\'s room words are read: darkness, a hex tint, smoke as fog; a colour that isn\'t hex is dropped', async () => {
     assert.deepStrictEqual(readCommands([{ when: 'now', effect: { light: 'darkness', tint: '#AA2200', air: 'smoke' } }, { when: 'now', effect: { tint: 'crimson' } }]),
       [{ when: 'now', effect: { light: 'dark', tint: '#aa2200', air: { kind: 'fog' } } }]);
+  });
+
+  check('a setback can make it act between turns: one more legendary point, spent after the next hero\'s turn', async () => {
+    const f = bossFight({ cr: 5, setbacks: [turn('Unbound', [{ when: 'now', effect: { legendary: true } }])] });
+    await applyDamageToCreature(SLUG, 'z1', 50);
+    assert.deepStrictEqual([f.boss.legendaryActions, f.boss.legendary.left], [1, 1]);
+    const hp = f.aria.currentHp;
+    await withDice(0.999, () => getStateEngine(SLUG).trigger('afterTurn', { participantId: f.aria.id, participantName: 'Aria', isPlayer: true, round: 1 }));
+    assert.ok(f.aria.currentHp < hp, 'it struck Aria between turns');
+    f.teardown();
   });
 
   check('what the table is told: only a save at the start of their own turns, with the CR\'s numbers', async () => {

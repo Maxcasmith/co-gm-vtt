@@ -1,4 +1,4 @@
-import { SCORE_FIELDS, type Character, type ScoreField } from 'shared';
+import { SCORE_FIELDS, averageDpr, dprLabel, type Character, type ScoreField } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 
 interface Props {
@@ -11,6 +11,7 @@ interface Props {
 // so their lifetime counters ARE this game's scores.
 export default function ScoresScreen({ roster, onBackToLobby }: Props) {
   const best = Object.fromEntries(SCORE_FIELDS.map(({ field }) => [field, Math.max(0, ...roster.map(c => c[field] ?? 0))])) as Record<ScoreField, number>;
+  const bestDpr = Math.max(0, ...roster.map(c => averageDpr(c) ?? 0));
   const ranked = [...roster].sort((a, b) => (b.enemiesKilled ?? 0) - (a.enemiesKilled ?? 0) || (b.damageDealt ?? 0) - (a.damageDealt ?? 0));
 
   return (
@@ -24,6 +25,7 @@ export default function ScoresScreen({ roster, onBackToLobby }: Props) {
               <tr>
                 <th>Player</th>
                 {SCORE_FIELDS.map(({ field, label }) => <th key={field}>{label}</th>)}
+                <th>Avg Damage / Round</th>
               </tr>
             </thead>
             <tbody>
@@ -34,6 +36,7 @@ export default function ScoresScreen({ roster, onBackToLobby }: Props) {
                     const value = c[field] ?? 0;
                     return <td key={field} className={`scores-value${value > 0 && value === best[field] ? ' scores-value--best' : ''}`}>{value}</td>;
                   })}
+                  <td className={`scores-value${bestDpr > 0 && averageDpr(c) === bestDpr ? ' scores-value--best' : ''}`}>{dprLabel(c)}</td>
                 </tr>
               ))}
             </tbody>

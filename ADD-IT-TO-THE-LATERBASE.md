@@ -39,6 +39,10 @@ header, fewer stages, prompt caching of the shared prefix) holds the same score 
 
 **Progress log:**
 - 2026-10-21 — entry created when the kit was split.
+- 2026-10-23 — split into two stages (bossKit.ts `writeBossConcept` at dungeon generation: lore, appearance, parts,
+  weakness, clues; `writeBossBuild` when a party nears it: stats, set pieces, setbacks + movesets, loot, holds). The same
+  calls, now sequential in the concept stage (parts → weakness → clues), and about 25 s a build on 20b, off the
+  generation path. Calls per boss unchanged; a boss that buys no set piece or setback skips that call.
 
 ---
 
@@ -2180,6 +2184,76 @@ pieces and the every-round hazard save — keep both, price them.
   real hooks (CLAUDE-README "Boss setbacks are composed"). The other two points stand: the kit's damage is still not
   priced against the CR (setback sizes are first-guess shares of the CR's round in `setbackCommands.ts sizes` — the
   one place to tune), and light set pieces are still rejected, not fixed.
+- 2026-10-23 — **the kit is priced**: bosses are bought for the party that reaches them (dungeon/bossBudget.ts,
+  CLAUDE-README "Bosses are bought"). Every brick — HP, AC, to-hit, damage, resistance, action, set piece, setback with
+  its moveset — is paid for from the party's pool, and the engine fits every damage roll to what was bought
+  (`fitDice`): **light set pieces are fitted now, never rejected**. Still standing: a setback's own numbers
+  (`setbackCommands.ts sizes`) come from the boss's derived CR, not from its purchase — and the party-size and
+  real-character gaps in "Boss point-buy: what's deliberately simple" below.
+
+---
+
+### Boss point-buy: what's deliberately simple
+
+**What we accepted (2026-10-23, built from Max's design — "we create our own system… if we control the cost of things
+and how that cost scales"):** dungeon/bossBudget.ts prices every brick at base × n^k from a party pool; calibrated on a
+10-question checklist (199/200 on the modelled four-hero party, levels 1-20). Simplified on purpose:
+- **Only what combat runs counts** (`measureHero`): the best weapon or damage cantrip, Sneak Attack, a monk's strike,
+  Dueling, Archery, Rage. No Extra Attack (not in combat yet), no versatile two-handed die, no spells above cantrips.
+  On the real party (Robin, Red, Gia + a made wizard) their damage grows 36 → 83 a round from level 1 to 20 while their
+  HP grows 17x, so high-level bosses come out glass cannons (level 20: 209 HP, 120 a round). Fair to today's engine;
+  every feature that lands raises it.
+- **The real average is blended 50/50 once a hero has 20 counted turns**, with no reset when they level up or change
+  weapon (the blueprint said reset; it would wipe the Scores stat players watch go up). A level-up shows half at once.
+- **Every brick weighs the same.** The boss's kinds of fighter (Brute, Conjurer…) don't tilt what it buys yet — they're
+  picked inside the setback call, after the purchase. Lean the weights by them once the kinds are picked earlier.
+- **A part weakness refunds a flat 6%** — its worth turns on what the part holds, which is built after the purchase.
+- **Party size outside four is rougher:** checklist on the real party — size 4: 195/200, 3: 190, 5: 193, 6: 187,
+  2: 184, 1: 182. One hero runs gentle (45-77% of their HP), two run hot at mid levels (up to 154%), six are capped
+  (`ROUND_CAP`, a round of attacks at most 0.9 of one hero's HP) and come out a little gentle. Legendary actions
+  (phase 2) are the answer for big parties.
+- **Level 1 is a touch gentle** (72%): its feature purse buys an action and a setback, not a set piece.
+- **A second group joining a fight isn't priced in** — the boss was bought for the group that walked up.
+- **Test-battle bosses are bought for the roster when they're generated** (a test fight starts at once) — regenerate
+  after levelling the roster.
+- **A stats call that fails twice keeps the boss's template attack** at its bought to-hit, dice and multiattack, but
+  without the actions it bought (1 of 8 on 20b).
+- **Calibration sheets are scaled, not levelled** (experiments/boss-build/calibrate.ts): real level 1-3 characters
+  scaled on what combat reads; the level-up flow's picks aren't automated.
+
+- **A setback costs the same whatever it does** (Max, 2026-10-23: "it seems too varied to measure reliably, for now
+  leave as is"). One brick, one price: "+2 AC for 2 rounds" and "temp HP every hit, damage back, two creatures arrive"
+  cost alike, and both are sized by the boss's derived CR (`setbackCommands.ts sizes`), not its purchase. The idea on
+  the table: value each command against the party (its HP or damage, times how often its trigger fires), and scale
+  that setback's sizes until its worth matches its price.
+
+**Trigger to revisit:** Extra Attack (or any damage feature) lands in combat — count it in `measureHero` and re-run
+the calibration; a playtest boss that feels off for its party size; legendary actions (phase 2) going in; a setback
+that plays far stronger or weaker than its siblings.
+
+**Progress log:**
+- 2026-10-23 — entry created with the point-buy build.
+- 2026-10-23 — legendary actions, legendary resistance and lair actions added as bricks (their own 10% purse, paid for
+  again out of its regular damage — `TRADE`); the checklist grew to 15 questions. Big parties fixed (six heroes in the
+  band); solo heroes still the weakest size (271/300). Still simple: the engine's legendary choice is a fixed order
+  (strike, cast, move), not scored; legendary uses aren't shown in the client beyond the combat log lines.
+- 2026-10-23 — a bought boss's CR is now its whole threat's (bossKit.ts `effectiveCr`), not its basic swing's: a level
+  10 party's boss reads CR 13 (was 4), so its XP, setback sizes, reinforcements and loot rise to match. That makes its
+  setbacks stronger at higher levels — and setbacks are still unpriced (above): the first thing to watch in a playtest.
+
+---
+
+### Bosses away from their lair: lair actions
+
+**What we accepted (Max, 2026-10-23):** a dungeon boss always fights in its own room, so that room is its lair and
+lair actions (phase 2 of boss construction) come with it whenever its budget buys them. Max: "We will eventually ensure
+we're putting bosses in campaigns so they may not be in their lair but we'll cross that bridge when we come to it."
+
+**Trigger to revisit:** a boss can be met outside its dungeon room (a campaign villain on the road, a boss that flees
+and is fought again) — decide whether it loses its lair actions there, and refund or re-spend those points.
+
+**Progress log:**
+- 2026-10-23 — entry created while planning legendary and lair actions.
 
 ---
 

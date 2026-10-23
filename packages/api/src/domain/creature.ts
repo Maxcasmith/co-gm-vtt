@@ -75,6 +75,14 @@ export class Creature {
   setbacksFired: number;
   /** Boss only: the role templates its setbacks grow from (EnemyStatBlock.templates). */
   templates: NonNullable<EnemyStatBlock['templates']>;
+  /** Boss only: its point-buy (EnemyStatBlock.build) — a bought boss has exactly the setbacks it paid for. */
+  build: EnemyStatBlock['build'];
+  /** Boss only: legendary action points a round, resistances a fight, its room's lair actions (combat/legendary.ts). */
+  legendaryActions: number;
+  legendaryResistance: number;
+  lairActions: NonNullable<EnemyStatBlock['lairActions']>;
+  /** Live, combat-scoped: points left this round and the options spent since its turn; resistances left; the next lair action. */
+  legendary = { left: 0, used: new Set<string>(), resists: 0, lair: 0 };
   /** Temporary hit points — a setback's (combat/setbackCommands.ts), used up before HP. Combat-scoped, never saved. */
   tempHp = 0;
   /** A boss's phases (combat/setback.ts): each setback switches it to the next. */
@@ -144,6 +152,12 @@ export class Creature {
     this.setbacks = data.setbacks ?? [];
     this.setbacksFired = 0;
     this.templates = data.templates ?? [];
+    this.build = data.build;
+    this.legendaryActions = data.legendaryActions ?? 0;
+    this.legendaryResistance = data.legendaryResistance ?? 0;
+    this.lairActions = data.lairActions ?? [];
+    this.legendary.left = this.legendaryActions;
+    this.legendary.resists = this.legendaryResistance;
     this.movesets = data.movesets ?? [];
     this.loot = data.loot;
     this.weakness = data.weakness;
@@ -245,6 +259,10 @@ export class Creature {
       ...(this.battlefieldActions.length ? { battlefieldActions: this.battlefieldActions } : {}),
       ...(this.setbacks.length ? { setbacks: this.setbacks } : {}),
       ...(this.templates.length ? { templates: this.templates } : {}),
+      ...(this.build ? { build: this.build } : {}),
+      ...(this.legendaryActions ? { legendaryActions: this.legendaryActions } : {}),
+      ...(this.legendaryResistance ? { legendaryResistance: this.legendaryResistance } : {}),
+      ...(this.lairActions.length ? { lairActions: this.lairActions } : {}),
       ...(this.movesets.length ? { movesets: this.movesets } : {}),
       ...(this.loot ? { loot: this.loot } : {}),
       ...(this.weakness ? { weakness: this.weakness } : {}),

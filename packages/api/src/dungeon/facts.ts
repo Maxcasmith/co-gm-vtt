@@ -8,6 +8,7 @@ import { io, campaignRoom, dungeonOf } from '../state.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { broadcastDungeon, roomAt } from './index.ts';
 import { spawnPending } from './placer.ts';
+import { buildSpawnedBosses } from './bossBuild.ts';
 import { dungeonEvents } from './events.ts';
 import { logDebug } from '../logger.ts';
 
@@ -91,6 +92,8 @@ export async function recordFact(cid: string, dungeon: Dungeon, fact: DungeonFac
     }
   }
   const spawned = milestones.flatMap(m => spawnPending(dungeon, m.milestoneId));
+  // A boss the story just brought on is built now, for whoever is here (dungeon/bossBuild.ts).
+  if (spawned.length) void buildSpawnedBosses(cid, dungeon, spawned);
   // Authored "when this happens, that acts" (DungeonStory.triggers) — the engine fires them, never a model. They run
   // through the Director's toolkit, which imports this file, so they go out as an event (session.ts runs them).
   const triggered = (dungeon.story?.triggers ?? []).filter(t => !t.fired && conditionMet(t.when, facts));

@@ -7,8 +7,8 @@ import { applySetback, explainSetback } from './setbackCommands.ts';
 
 /**
  * Setbacks — a boss's "phase 2". As its HP crosses each threshold it says its line and the fight changes: the commands
- * its Planning VDM composed (combat/setbackCommands.ts) run on the engine's hooks. How many it gets is its CR's
- * call, not the stat block's, so tougher bosses turn more often; the thresholds split its HP evenly (one at half, two at
+ * its Planning VDM composed (combat/setbackCommands.ts) run on the engine's hooks. A bought boss (dungeon/bossBudget.ts)
+ * turns as many times as it paid for; one built before point-buy, as many as its CR gives (setbackCount); the thresholds split its HP evenly (one at half, two at
  * two-thirds and a third, three at the quarters).
  */
 
@@ -36,7 +36,7 @@ async function fire(cid: string, boss: Creature, s: Setback): Promise<void> {
 /** After a hit on a living boss: every threshold its HP has now crossed fires, once each, in order. */
 export async function checkSetbacks(cid: string, boss: Creature): Promise<void> {
   if (boss.setbacksFired < boss.setbacks.length) await dressForRoom(cid, boss); // its lines in this room's terms
-  const setbacks = boss.setbacks.slice(0, setbackCount(boss.cr));
+  const setbacks = boss.build ? boss.setbacks : boss.setbacks.slice(0, setbackCount(boss.cr));
   const thresholds = setbackThresholds(setbacks.length);
   while (boss.setbacksFired < setbacks.length && !boss.isDead() && boss.currentHp <= thresholds[boss.setbacksFired]! * boss.hp) {
     const phase = ++boss.setbacksFired;

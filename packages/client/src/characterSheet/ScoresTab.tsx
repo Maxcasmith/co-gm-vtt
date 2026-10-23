@@ -1,9 +1,10 @@
-import type { Character } from "shared";
+import { dprLabel, type Character } from "shared";
 
 export function ScoresTab({ character }: { character: Character }) {
-  const scores: { label: string; value: number }[] = [
+  const scores: { label: string; value: number | string }[] = [
     { label: "Enemies Killed", value: character.enemiesKilled ?? 0 },
     { label: "Total Damage Dealt", value: character.damageDealt ?? 0 },
+    { label: "Average Damage per Round", value: dprLabel(character) },
     { label: "Total Damage Received", value: character.damageReceived ?? 0 },
   ];
   return (

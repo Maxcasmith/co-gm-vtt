@@ -19,6 +19,7 @@ import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty } from './
 import { attackRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { advanceTurn } from './lifecycle.ts';
 import { walkParticipant } from './movement.ts';
+import { refreshLegendary } from '../legendary.ts';
 import { delay, emitResources } from './shared.ts';
 import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { coverFrom } from './cover.ts';
@@ -114,6 +115,7 @@ export async function runEnemyAI(cid: string, actor: Participant): Promise<void>
   // Manoeuvre trees — its role template's unless the stat block carries its own — gate and the
   // creature kit scores/executes. See combat/ai/roleTemplates.json. Recharge rolls come first: start of its turn.
   creature.rechargeActions();
+  refreshLegendary(creature); // its legendary action points back for the round (combat/legendary.ts)
   // A boss's readied battlefield action lands first, then it takes its turn, then readies the next (combat/battlefield.ts).
   await startBossTurn(cid, actor, creature);
   if (encounter.ended) return;

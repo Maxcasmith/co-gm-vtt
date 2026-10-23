@@ -159,6 +159,10 @@ export interface Character {
   enemiesKilled?: number;
   damageDealt?: number;
   damageReceived?: number;
+  /** Their own turns in combat (not ones spent down) and the damage dealt since those began being counted — the
+   * Average Damage per Round (averageDpr). */
+  turnsTaken?: number;
+  turnDamage?: number;
   /** Offline-party-member mode: this session, the server plays their turns via `tactics` instead of waiting on the client. */
   aiControlled?: boolean;
   /** Competing manoeuvre chains, scored step-by-step each turn when `aiControlled` — see combat/tactics/. */
@@ -173,6 +177,17 @@ export const SCORE_FIELDS: { field: ScoreField; label: string }[] = [
   { field: "damageDealt", label: "Damage Dealt" },
   { field: "damageReceived", label: "Damage Taken" },
 ];
+
+/** Average Damage per Round: damage dealt over their counted turns, or undefined before their first. */
+export function averageDpr(c: Pick<Character, "turnsTaken" | "turnDamage">): number | undefined {
+  return c.turnsTaken ? (c.turnDamage ?? 0) / c.turnsTaken : undefined;
+}
+
+/** averageDpr as shown: one decimal, or a dash before their first counted turn. */
+export function dprLabel(c: Pick<Character, "turnsTaken" | "turnDamage">): string {
+  const dpr = averageDpr(c);
+  return dpr === undefined ? "—" : dpr.toFixed(1);
+}
 
 /**
  * Grants temp HP per 5e/5.5e rules: a grant replaces the current pool, it never stacks

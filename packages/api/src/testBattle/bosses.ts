@@ -8,6 +8,8 @@ import { parseLlmJson } from '../utils/llmJson.ts';
 import { BOSS_RULE, CREATURE_FIELDS, toConcept } from '../dungeon/manifest.ts';
 import { resolveCreatures } from '../dungeon/creatureResolve.ts';
 import { writeBossKit } from '../dungeon/bossKit.ts';
+import { listCharacters } from '../storage.ts';
+import { ROSTER_ID } from './session.ts';
 
 /**
  * Test Battle's bosses: Castle Black's Count as the saved adventure holds him, and every boss generated here — made by
@@ -76,7 +78,8 @@ function theBoss(parsed: unknown): Record<string, unknown> {
 
 export type GenStage = 'concept' | 'stats' | 'kit';
 
-/** Conceives, stats and kits a boss exactly as a dungeon does, then saves it to the list. */
+/** Conceives, stats and kits a boss as a dungeon does — its concept, then its build priced for the test roster as it
+ * stands (a test fight starts at once, with no time to build when it's chosen: regenerate after levelling the roster). */
 export async function generateBoss(idea: string, partySize: number, partyLevel: number, onStage: (s: GenStage) => void, onToken: (t: string) => void, adapter: StoryProviderAdapter): Promise<BossEntry> {
   onStage('concept');
   const raw = theBoss(parseLlmJson<unknown>(await adapter.stream(conceptPrompt(idea.trim(), partySize, partyLevel), onToken)));
@@ -86,7 +89,9 @@ export async function generateBoss(idea: string, partySize: number, partyLevel: 
   onStage('kit');
   // How it can be talked down (and how it holds its nerve) rides on the concept, as the dungeon lays it on (manifest.ts).
   const temperament = cleanTemperament(raw.temperament);
-  const { boss } = await writeBossKit({ ...block!, ...(temperament ? { temperament } : {}) }, idea.trim(), adapter, onToken, [], folderOf(concept.id));
+  const roster = await listCharacters(ROSTER_ID);
+  if (!roster.length) throw new Error('Add a character first — the boss is priced for the roster');
+  const { boss } = await writeBossKit({ ...block!, ...(temperament ? { temperament } : {}) }, idea.trim(), roster, adapter, onToken, [], folderOf(concept.id));
   await getTextStore().put(keyOf(concept.id), JSON.stringify(boss, null, 2));
   return { id: concept.id, name: boss.name, cr: boss.cr, generated: true };
 }

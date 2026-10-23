@@ -17,13 +17,14 @@ import { SpeedModifierHook } from './stateEngine/hooks/SpeedModifierHook.ts';
 import { GrantAdvantageHook } from './stateEngine/hooks/GrantAdvantageHook.ts';
 import { RoundExpiryHook } from './stateEngine/hooks/ExpiryHook.ts';
 import { SetbackOnDamageHook, SetbackOnDeathHook, SetbackOnTurnHook } from './stateEngine/hooks/SetbackTriggerHooks.ts';
+import { registerLegendary } from './legendary.ts';
 import type { Hook } from './stateEngine/Hook.ts';
 
 /**
  * A boss setback's commands (Max, 2026-10-22): the Planning VDM composes what happens — when (now, on its hits, on
  * hits it takes, its turns, the heroes' turns) and what (more attacks, armour, resistances, speed, Advantage, healing,
- * temp HP, extra damage, damage back, a save with damage or a condition, creatures arriving, its room's light, tint and
- * air) — and this runs it on the engine's own hooks. Every number is the CR's (crSpace), never the model's, so the difficulty pass has one place to tune.
+ * temp HP, extra damage, damage back, a save with damage or a condition, creatures arriving, a legendary action point,
+ * its room's light, tint and air) — and this runs it on the engine's own hooks. Every number is the CR's (crSpace), never the model's, so the difficulty pass has one place to tune.
  *
  * Keep it growing with combat: when a new hook, condition or effect lands (level 2+ spells will bring more), add it here
  * (readCommands + applySetback), to the commands prompt (dungeon/bossKit.ts setbackCommandsPrompt, SETBACK_CAN), and
@@ -66,6 +67,7 @@ export function readCommands(raw: unknown): SetbackCommand[] {
     if (resist.length) effect.resist = [...new Set(resist)].slice(0, 2);
     if ((typeof e.speed_add === 'number' && e.speed_add > 0) || e.faster) effect.faster = true;
     if (e.advantage) effect.advantage = true;
+    if (e.legendary || e.legendary_action || e.legendary_actions) effect.legendary = true;
     if (e.heal !== undefined && e.heal !== false) effect.heal = true;
     if ((e.tmp_hp ?? e.tmpHp) !== undefined) effect.tmpHp = true;
     const bonus = damageType(e.bonus_damage ?? e.bonusDamage);
@@ -218,6 +220,8 @@ export async function applySetback(cid: string, boss: Creature, actor: Participa
         if (!switchedOn) {
           switchedOn = true;
           if (e.multiattack) boss.multiattack++;
+          // One more legendary point from now on — usable at once, and the hook that spends them if it had none.
+          if (e.legendary) { boss.legendaryActions++; boss.legendary.left++; registerLegendary(cid, actor); }
           const hooks = statHooks(boss, e, source);
           for (const h of hooks) engine.register(h);
           // A room change ends after its rounds or when the boss dies, whichever comes first. ponytail: always on death —

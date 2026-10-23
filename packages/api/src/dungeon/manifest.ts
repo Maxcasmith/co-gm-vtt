@@ -6,7 +6,7 @@ import { buildGenreTileBlock } from './genreTiles.ts';
 import { logError } from '../logger.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { resolveCreatures } from './creatureResolve.ts';
-import { writeBossKit, type BossClue } from './bossKit.ts';
+import { writeBossConcept, type BossClue } from './bossKit.ts';
 import { CAMPAIGNS_DIR, calendarOf, readManifest } from '../storage.ts';
 import { bossCr } from '../combat/dice.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
@@ -264,7 +264,8 @@ export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: numbe
     name,
     creatureType: normalizeCreatureType(raw.creatureType),
     size: capSize(normalizeCreatureSize(raw.size), DUNGEON_MAX_SIZE),
-    // A boss's CR is the engine's (dice.ts bossCr, the DMG's encounter budget); the model's pick only for the rest.
+    // A boss's CR here is provisional (dice.ts bossCr): its concept is written against it, and its build replaces it
+    // with the one its whole threat matches (dungeon/bossKit.ts effectiveCr). The model's pick only for the rest.
     targetCr: raw.isBoss ? bossCr(partySize, partyLevel) : outmatched ? Math.max(targetCr, partyLevel + OUTMATCHED_CR_ABOVE_LEVEL) : targetCr,
     appearance: typeof raw.appearance === 'string' && raw.appearance.trim() ? raw.appearance.trim() : name,
     ...(role ? { role } : {}),
@@ -279,14 +280,15 @@ export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: numbe
 async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partySize: number, partyContext: string, adapter: StoryProviderAdapter, story: string, onToken: (t: string) => void, campaignId?: string): Promise<ManifestRoom[]> {
   const raws = rooms.flatMap(r => (r.creatures ?? []) as RawCreatureConcept[]);
   const resolved = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`, partyLevel, partySize)), genre, partyContext, adapter);
-  // The boss's kit is written once its numbers are settled (dungeon/bossKit.ts), with clues to it for the other rooms.
+  // The boss's concept — lore, look, body, weakness — is written now (dungeon/bossKit.ts), with clues to it for the other
+  // rooms; its numbers and moves wait for the party that reaches it (dungeon/bossBuild.ts).
   let n = 0;
   const bossRoom = rooms.find(r => (r.creatures as RawCreatureConcept[] | undefined)?.some(c => c.isBoss))?.name;
   const clues: BossClue[] = [];
   const blocks = await Promise.all(resolved.map(async b => {
     if (!b.isBoss) return b;
     const folder = campaignId ? `${CAMPAIGNS_DIR}/${campaignId}/creatures/${slugifyTheme(b.name)}` : undefined;
-    const kit = await writeBossKit(b, story, adapter, onToken, rooms.map(r => r.name).filter(r => r !== bossRoom), folder);
+    const kit = await writeBossConcept(b, story, adapter, onToken, rooms.map(r => r.name).filter(r => r !== bossRoom), folder);
     clues.push(...kit.clues);
     return kit.boss;
   }));

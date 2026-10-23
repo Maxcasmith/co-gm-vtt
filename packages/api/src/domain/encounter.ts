@@ -304,8 +304,8 @@ export class Encounter {
   enemiesReady = false;
   /** When combat started, for nemesis transcript slicing. */
   startedAt = Date.now();
-  /** charId → running kill/damage tally, flushed onto the character sheet once in endCombat. */
-  scores = new Map<string, { enemiesKilled: number; damageDealt: number; damageReceived: number }>();
+  /** charId → running kill/damage/turn tally, flushed onto the character sheet once in endCombat. */
+  scores = new Map<string, { enemiesKilled: number; damageDealt: number; damageReceived: number; turnsTaken: number }>();
   /** casterId → the creature a concentration curse (Hunter's Mark, Hex) is locked on — see resolvePlayerCast. */
   marks = new Map<string, { targetId: string; targetName: string; spellName: string }>();
   /** One advanceTurn in flight at a time — see advanceTurn. */

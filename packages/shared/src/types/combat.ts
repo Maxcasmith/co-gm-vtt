@@ -346,6 +346,8 @@ export interface SetbackEffectSpec {
   save?: { ability: AbilityKey; damageType?: string; condition?: SetbackCondition };
   /** Creatures of this kind join the fight — how many is the CR's. */
   spawn?: EnemyRole;
+  /** One more legendary action point a round (api/combat/legendary.ts), for the rest of the fight. */
+  legendary?: true;
   /** The boss's room: its light ("dark" also puts out what burns or glows in it), a `#rrggbb` tint, its air. */
   light?: SetbackLight;
   tint?: string;
@@ -365,6 +367,31 @@ export interface Setback {
   /** What changes in the fight, in plain words — the concept its commands were built from. */
   idea: string;
   commands: SetbackCommand[];
+}
+
+/** A party as the boss budget reads it (api/dungeon/bossBudget.ts measureParty): from their sheets, counting only what
+ * combat runs today. */
+export interface PartyMeasure {
+  size: number;
+  /** Their HP together, and the average hero's. */
+  hp: number;
+  heroHp: number;
+  /** Averages across the party. */
+  ac: number;
+  hit: number;
+  save: number;
+  /** Damage a round together if every attack hit. */
+  dpr: number;
+  /** Share of that damage by type (Slashing 0.6, Fire 0.4) — what a resistance or vulnerability is worth against them. */
+  damageTypes: Record<string, number>;
+}
+
+/** A boss's point-buy: its pool, what its weakness gave back, and how many of each brick it bought. */
+export interface BossBuild {
+  pool: number;
+  refund: number;
+  bought: Record<string, number>;
+  party: PartyMeasure;
 }
 
 /**
@@ -477,6 +504,22 @@ export interface EnemyStatBlock {
   loot?: BossLoot;
   /** Boss only: what the party can learn to exploit. */
   weakness?: BossWeakness;
+  /** Boss only: "concept" once its lore, body, weakness and clues are written at dungeon generation; "built" once its
+   * numbers and moves are bought for the party that reached it (api/dungeon/bossBudget.ts). Absent: built the old way, in
+   * one go — treated as built. */
+  kitStage?: "concept" | "built";
+  /** Boss only: what it was bought with and for whom. Absent on a boss built before point-buy. */
+  build?: BossBuild;
+  /** Boss only: who it is, as its concept stage wrote it — what its build stage's calls are told. */
+  lore?: string;
+  /** Boss only: legendary action points a round (api/combat/legendary.ts) — spent after other creatures' turns on what it
+   * already has: a move without Opportunity Attacks, one of its attacks, one of its actions. Each once between its turns. */
+  legendaryActions?: number;
+  /** Boss only: times a fight it can turn a failed save into a success — spent only on a save that would lay a condition. */
+  legendaryResistance?: number;
+  /** Boss only: what its room does at the top of each round, cycled (api/combat/legendary.ts) — set pieces of the room's
+   * own things, landing at once. */
+  lairActions?: BattlefieldAction[];
   /** Combat behaviour — the same Manoeuvre trees party allies use, copied from the role's template (combat/ai/roleTemplates.json) at creation and freely editable per creature. Absent on old saved blocks; Creature fills it from the role. */
   tactics?: Manoeuvre[];
   /** The player who controls this ally on the map (Find Familiar/Unseen Servant's summoner) — omitted for GM-recruited party allies, which stay GM-controlled. Same idea as "the telepathic link," simplified to full token control instead of a separate see/hear/command mechanic. */

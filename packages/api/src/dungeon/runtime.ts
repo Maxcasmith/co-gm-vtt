@@ -25,6 +25,7 @@ import { clampHostility, holdingTalker, hostilityOf, household, judgeHostility, 
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import type { GroupColor } from 'shared';
 import { broadcastDungeon } from '../dungeon/index.ts';
+import { bossesReady, buildBossesNear } from './bossBuild.ts';
 
 // Live cell positions of every participant currently in the fight — players keyed by name,
 // everyone else (creatures, allies) keyed by id, matching Dungeon.positions' own convention.
@@ -45,6 +46,8 @@ function combatantPositions(cid: string, encounter: Encounter): { gx: number; gy
 export async function checkDungeonProximity(cid: string, gx: number, gy: number, characterName: string): Promise<void> {
   const dungeon = dungeonOf(cid, characterName);
   if (!dungeon) return;
+  // Near enough its room, a boss starts being built for this group, in the background (dungeon/bossBuild.ts).
+  void buildBossesNear(cid, dungeon, characterName, gx, gy);
   // Chain first: stepping within range of a fight joins it, rather than starting a second one beside it.
   await resolveFightChains(cid);
   const encounter = fightOf(cid, characterName);
@@ -761,7 +764,11 @@ export async function generateAndBroadcastEnemies(campaignId: string, encounter:
 // Starts combat straight from dungeon-placed creatures (their stat blocks were already generated
 // at dungeon-gen time) — same shape as combat_init/generateAndBroadcastEnemies, minus the LLM calls
 // and map regeneration, since the dungeon map stays as-is.
-export function startDungeonCombat(cid: string, triggerEntities: DungeonEntity[], triggeredBy: string): Promise<void> {
+export async function startDungeonCombat(cid: string, triggerEntities: DungeonEntity[], triggeredBy: string): Promise<void> {
+  // A boss in it still being built for them is finished first (dungeon/bossBuild.ts); whoever set the same fight off
+  // meanwhile stands down once it has begun without them needing to.
+  const dungeon = dungeonOf(cid, triggeredBy);
+  if (dungeon && await bossesReady(cid, dungeon, triggerEntities, triggeredBy) && triggerEntities.every(e => fightOf(cid, e.id))) return;
   // Started from a Director run or a turn's tags, the fight's own facts (a boss down) still wake the Director.
   return reacting.exit(() => beginDungeonCombat(cid, triggerEntities, triggeredBy));
 }

@@ -20,7 +20,10 @@ When a new combat capability is added or changed (a new hook, condition, damage 
 spell brings in), check whether boss setbacks should be able to use it too: their vocabulary is
 `packages/api/src/combat/setbackCommands.ts` (`readCommands` + `applySetback`) and the commands prompt in
 `packages/api/src/dungeon/bossKit.ts` (`setbackCommandsPrompt`, `SETBACK_CAN`). Add it there in the same pass and
-re-run `experiments/boss-gen/setback-pool.ts` on the local model.
+re-run `experiments/boss-gen/setback-pool.ts` on the local model. If it changes how much damage a hero deals (Extra Attack,
+a feature's bonus dice, a spell above cantrips), count it in `measureHero` (`packages/api/src/dungeon/bossBudget.ts`)
+too and re-run `experiments/boss-build/calibrate.ts` — bosses are bought against that, and fall behind the party
+otherwise.
 
 # DON'T OVERTRAIN THE PROMPTS (hard rule)
 

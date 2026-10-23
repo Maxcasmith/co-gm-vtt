@@ -82,10 +82,10 @@ export async function endHostilityCharms(cid: string, actorId: string): Promise<
  * encounter's own participant.isPlayer (campaignPlayers is keyed by player *name*, not charId,
  * so it can't be used here) — skips allies, enemies, and self-inflicted hazards with no attacker.
  */
-function bumpScore(cid: string, charId: string | undefined, field: 'enemiesKilled' | 'damageDealt' | 'damageReceived', amount: number): void {
+export function bumpScore(cid: string, charId: string | undefined, field: 'enemiesKilled' | 'damageDealt' | 'damageReceived' | 'turnsTaken', amount: number): void {
   const fight = charId ? fightOf(cid, charId) : undefined;
   if (!charId || !fight?.findParticipant(charId)?.isPlayer) return;
-  const entry = fight.scores.get(charId) ?? { enemiesKilled: 0, damageDealt: 0, damageReceived: 0 };
+  const entry = fight.scores.get(charId) ?? { enemiesKilled: 0, damageDealt: 0, damageReceived: 0, turnsTaken: 0 };
   entry[field] += amount;
   fight.scores.set(charId, entry);
 }

@@ -28,7 +28,8 @@ import { runEnemyAI, runPlayerTactics } from './ai.ts';
 import { enforceActionLocks, restrictionsFor, effectiveSpeedFor } from './statusEffects.ts';
 import { endTethersAtTurnEnd } from './tether.ts';
 import { breakConcentration, isConcentratingOn } from './concentration.ts';
-import { applyDamageToCreature } from './damage.ts';
+import { applyDamageToCreature, bumpScore } from './damage.ts';
+import { registerLegendary } from '../legendary.ts';
 import { markPlayerDead, runDeathSave } from './deathSaves.ts';
 import { recomputeLightSources } from './environment.ts';
 import { tickBurningObjects } from './objects.ts';
@@ -59,6 +60,8 @@ async function runTurnStart(cid: string, encounter: Encounter): Promise<void> {
   // A grappler knocked out, Incapacitated or separated since the last turn has let go.
   await endBrokenGrapples(cid, encounter);
   if (actor.isPlayer) {
+    // A turn for their Average Damage per Round — not one spent down on death saves.
+    if (!actor.isDown()) bumpScore(cid, actor.id, 'turnsTaken', 1);
     const char = await getCharacter(cid, actor.id);
     // An AI-run party member stands up by itself (a human chooses, with the Stand up button).
     if (char?.aiControlled && !connected.has(actor.name)) { await autoStandUp(cid, actor, speedFt(char)); await autoEscape(cid, actor); }
@@ -235,6 +238,9 @@ export async function endCombat(cid: string, encounter: Encounter): Promise<void
       enemiesKilled: (c.enemiesKilled ?? 0) + s.enemiesKilled,
       damageDealt: (c.damageDealt ?? 0) + s.damageDealt,
       damageReceived: (c.damageReceived ?? 0) + s.damageReceived,
+      // Average Damage per Round counts only fights since turns were counted — older damage has no turns to divide by.
+      turnsTaken: (c.turnsTaken ?? 0) + s.turnsTaken,
+      turnDamage: (c.turnDamage ?? 0) + s.damageDealt,
     }))
   )).then(() => {
     for (const [charId] of encounter.scores) {
@@ -679,6 +685,7 @@ export function rollEnemyInitiatives(cid: string, encounter: Encounter): void {
     p.initiativeRoll = rollInitiative(p.creature ?? {}, p.creature ? [dexLine(p.creature.stats)] : []);
     p.initiative = p.initiativeRoll.total;
     if (p.creature) registerStaticDamageModifiers(cid, p.id, p.creature);
+    if (p.creature?.isBoss) registerLegendary(cid, p);
     return p;
   });
   addToTurnOrder(cid, encounter, entries, existing * 500);

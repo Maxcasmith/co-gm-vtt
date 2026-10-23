@@ -82,7 +82,7 @@ const worth = (actor: Participant) => (p: Participant) => p.id === actor.id ? 0 
 interface Aim { originGx: number; originGy: number; aimGx: number; aimGy: number }
 
 /** The fixed cells the action covers from where the boss stands now, aimed to catch the most of the other side. */
-function aimCells(cid: string, actor: Participant, a: BattlefieldAction, ctx: TacticalContext): { cells: { gx: number; gy: number }[]; aim: Aim } | undefined {
+export function aimCells(cid: string, actor: Participant, a: BattlefieldAction, ctx: TacticalContext): { cells: { gx: number; gy: number }[]; aim: Aim } | undefined {
   const spell = asAreaSpell(a);
   const placed = bestAreaPlacement(spell, ctx, worth(actor));
   const dungeon = dungeonOf(cid, actor.id);
@@ -309,14 +309,27 @@ export async function startBossTurn(cid: string, actor: Participant, creature: C
   settle(cid, creature, action);
   const encounter = fightOf(cid, actor.id);
   if (!action || !encounter) return;
+  await landArea(cid, actor, creature, action, pending.cells, pending.aim, pending.telling);
+  // Let it land before the turn goes on: its attacks straight after read as the set piece hitting someone who got out.
+  await delay(LANDING_PAUSE_MS);
+}
+
+/**
+ * An area the boss puts down landing now, on whoever stands in `cells`: each saves, takes its damage (half on a save if
+ * it says so) and, failing, its condition — then the table is told who was caught and how they fared. A readied set
+ * piece lands through this at the start of its turn; its room's lair action (combat/legendary.ts) at the top of a round.
+ */
+export async function landArea(cid: string, actor: Participant, creature: Creature, action: BattlefieldAction, cells: { gx: number; gy: number }[], aim: Aim, telling: string | undefined): Promise<void> {
+  const encounter = fightOf(cid, actor.id);
+  if (!encounter) return;
   const positions = dungeonOf(cid, actor.id)?.positions ?? {};
-  const covered = new Set(pending.cells.map(c => `${c.gx},${c.gy}`));
+  const covered = new Set(cells.map(c => `${c.gx},${c.gy}`));
   const caught = encounter.turnOrder.filter(p => {
     const at = positions[tokenKey(p)];
     return p.id !== actor.id && !p.isDown() && !!at && footprint(at, sizeOf(p)).some(c => covered.has(`${c.gx},${c.gy}`));
   });
   console.log(`[battlefield] ${creature.name}'s ${action.name} lands on ${caught.map(p => p.name).join(', ') || 'nobody'}`);
-  emitLanding(cid, actor, action, pending.aim, caught);
+  emitLanding(cid, actor, action, aim, caught);
   const round = encounter.currentRound?.number ?? 1;
   const fared: Fared[] = [];
   for (const p of caught) {
@@ -338,9 +351,7 @@ export async function startBossTurn(cid: string, actor: Participant, creature: C
       }
     }
   }
-  await postChat(cid, { text: await landingOf(cid, creature, action, pending.telling, fared), senderName: 'Virtual DM', timestamp: Date.now() }, [actor.id]);
-  // Let it land before the turn goes on: its attacks straight after read as the set piece hitting someone who got out.
-  await delay(LANDING_PAUSE_MS);
+  await postChat(cid, { text: await landingOf(cid, creature, action, telling, fared), senderName: 'Virtual DM', timestamp: Date.now() }, [actor.id]);
 }
 
 /** One hero the set piece caught, and how they fared — the engine's own outcome. */

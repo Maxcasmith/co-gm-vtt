@@ -8,6 +8,7 @@ import { hookSaveModeSources, hookCheckModeSources } from '../stateEngine/attack
 import { rollAndConsumeRollMods, type RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
 import type { StateEngine } from '../stateEngine/StateEngine.ts';
 import type { IllusionTagHook } from '../stateEngine/hooks/IllusionTagHook.ts';
+import { legendaryResists } from '../legendary.ts';
 
 function abilityLine(stats: CharacterStats, ability: AbilityKey): RollModifier {
   return { label: STAT_FULL[ability.toUpperCase()] ?? ability.toUpperCase(), value: statMod(stats[ability]) };
@@ -99,7 +100,9 @@ export async function rollSavingThrow(
   const weak = weakness?.kind === 'condition' && againstConditions.includes(weakness.condition) ? [dis(`Weak to ${weakness.condition}`)] : [];
   const breakdown = rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, [...extraSources, ...weak], againstConditions);
   const roll = keptDie(breakdown);
-  return { saved: breakdown.total >= dc, roll, bonus: breakdown.total - roll, total: breakdown.total, breakdown };
+  // A boss may turn a failed save that would lay a condition into a success (combat/legendary.ts).
+  const saved = breakdown.total >= dc || await legendaryResists(cid, creature, againstConditions.length > 0);
+  return { saved, roll, bonus: breakdown.total - roll, total: breakdown.total, breakdown };
 }
 
 /**
