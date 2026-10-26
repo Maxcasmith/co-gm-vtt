@@ -488,6 +488,7 @@ export function claimVictory(cid: string, encounter: Encounter): void {
           // The bodies went into the room's details as already seen — this is the line that tells them.
           told: (held.room.dressing ?? []).filter(d => !held.items.includes(d) && !kills.some(k => d === `the body of ${k}`)),
           details: held.items,
+          spotlight: held.room.spotlight ?? [],
           creatures: held.creatures,
           things: held.things,
           firstEntry: held.firstEntry,

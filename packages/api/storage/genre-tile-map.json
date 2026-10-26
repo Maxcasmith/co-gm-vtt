@@ -308,6 +308,12 @@
           "path": "tilesets/urban-horror-428de388cb/storm-floodwater",
           "description": "waist-deep black floodwater under a concrete span, surface skinned with oily rainbow sheen, bobbing with bottles, branches, and pale unidentifiable debris"
         }
+      },
+      "mud": {
+        "forest-mud": {
+          "path": "tilesets/modern-folk-horror-62e8f16463/forest-mud",
+          "description": "Dark brown woodland earth softened into shallow, glossy mud, densely threaded with flattened pine needles and reddish root fibers; overlapping boot impressions hold little pools of tea-colored water, while sodden leaves cling to embedded grey pebbles."
+        }
       }
     },
     "grim": {

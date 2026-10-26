@@ -4,7 +4,7 @@ import type { ChatPayload, CreatureConcept, Character, EnemyStatBlock, EnemyRole
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from '../dungeon/genreTiles.ts';
 import { looksLines } from '../prompts.ts';
-import { THINGS_LINE } from '../dungeon/narrateEvents.ts';
+import { spotlightOf } from '@/dungeon/narrateEvents.ts';
 import { logError } from '../logger.ts';
 import { writeGoals } from '../storage.ts';
 import { renderRoleTemplatesForPrompt } from '../combat/ai/roleTemplates.ts';
@@ -227,15 +227,15 @@ export async function generateCombatFlavour(result: AttackResult | SpellAttackRe
 // of just landing this one short beat.
 /** A room the party fought their way into, never told: the aftermath takes in the room too (dungeon/runtime.ts
  * `takeFightRoom`) — one message, not the aftermath and then "You step into…" for a room they came in fighting. */
-export type AftermathRoom = { name: string; brief?: string; told: string[]; details: string[]; creatures: string[]; things: string[]; firstEntry: boolean };
+export type AftermathRoom = { name: string; brief?: string; told: string[]; details: string[]; spotlight: string[]; creatures: string[]; things: string[]; firstEntry: boolean };
 
 export async function generateCombatAftermath(defeatedNames: string[], adapter: StoryProviderAdapter, room?: AftermathRoom, where?: string): Promise<string | null> {
-  const roomPart = room ? `
+  const lit = room && spotlightOf(room.spotlight, room.details, room.creatures);
+  const roomPart = room && lit ? `
 
-The party fought their way into this room and only now, with the fight over, take it in. After the fall, turn to the room in ${room.firstEntry ? '2-3' : '1-2'} more sentences. They came in fighting: never write that they step, walk or enter in.
+The party fought their way into this room and only now, with the fight over, take it in. After the fall, turn to the room in ${room.firstEntry ? '2-3' : '1-2'} more short sentences, rendered the way a scene is lit: the spotlight gets the detail, everything else only enough to place it. Clear beats clever. They came in fighting: never write that they step, walk or enter in.
 Room: ${room.name}
-${room.brief ? `Background brief (context only — never quote it, and use nothing from it the details below don't cover${room.firstEntry ? ', except to set the scene in one clause' : ''}; the defeated are dead, whatever it says they were doing): ${room.brief}\n` : ''}${room.told.length ? `Already told — do not mention again: ${room.told.join('; ')}\n` : ''}Details to get across: ${room.details.join('; ') || '(none — set the scene from the brief alone)'}
-${room.creatures.length ? `Who else is here — name each one where they are, plainly, showing (never stating) their stance: ${room.creatures.join('; ')}\n` : ''}${room.things.length ? `${THINGS_LINE}${room.things.join('; ')}\n` : ''}Cover every detail and everyone above and nothing beyond them and the brief. Never invent a person, creature, event, sound or clue.` : '';
+${room.brief ? `Fill — where they are (background only — ${room.firstEntry ? 'one short clause in your own words that says what kind of place this is; never its wording, never a list of what it holds' : 'never quote it'}; the defeated are dead, whatever it says they were doing): ${room.brief}\n` : ''}${room.told.length ? `Already told — do not mention again: ${room.told.join('; ')}\n` : ''}${lit.spot.length ? `Spotlight — where their eyes go now; give it the most detail${lit.hasWho ? ', showing (never stating) the stance of each, plainly where they are' : ''}: ${lit.spot.join('; ')}\n` : ''}${lit.others.length ? `Also here — name each plainly where they are, showing (never stating) their stance: ${lit.others.join('; ')}\n` : ''}${lit.rest.length ? room.firstEntry ? `Edge — atmosphere: pick the one detail that best gives the room its mood and leave the rest out: ${lit.rest.join('; ')}\n` : `Details to get across — every one: ${lit.rest.join('; ')}\n` : ''}${room.things.length ? `Practicals — things here a player could use or search. Name each plainly where it stands, a few words, never spotlit — never what is or could be in it: ${room.things.join('; ')}\n` : ''}Use nothing beyond what is listed above. Never invent a person, creature, event, sound or clue.` : '';
   const text = await llmText([
     {
       role: 'system',

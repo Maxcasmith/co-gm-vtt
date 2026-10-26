@@ -292,6 +292,8 @@ export interface DungeonRoom {
   connectsTo?: string[];
   description?: string;
   visited?: boolean;
+  /** 0-2 of `dressing` the story wants the party's eyes on — the room-entry text spotlights them. */
+  spotlight?: string[];
   /** Ambient set-dressing — always visible the moment the room is described, no image, no discovery gate. */
   dressing?: string[];
   /** Set-dressing that needs a hard search to notice — same discovered/hideDC gate as DungeonEntity, but text-only (no sprite, no combat-grid presence). */

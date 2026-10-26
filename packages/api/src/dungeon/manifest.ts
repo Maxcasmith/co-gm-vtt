@@ -112,6 +112,7 @@ export interface ManifestRoom {
    */
   doors?: { toRoom: string; state?: DoorState; keyName?: string; lockpickDC?: number; label?: string; barred?: boolean }[];
   description?: string; // 1-2 sentence read-aloud description, shown verbatim the moment a party first enters
+  spotlight?: string[]; // 0-2 details the story wants noticed — also at the front of dressing, so they're told like any other
   dressing?: string[]; // ambient set-dressing, always visible, no image/discovery gate
   hiddenDressing?: { id: string; text: string; hideDC: number }[]; // set-dressing that needs a hard search — id assigned on parse, `discovered` added when converted to DungeonRoom
 }
@@ -477,7 +478,8 @@ export async function fetchManifest(
       });
       const weather = normalizeEnvironmentVfx(furnishing?.environmentVfx);
       const props = normalizePropCategories(furnishing?.propCategories);
-      const dressing = normalizeDressing(prose?.dressing);
+      const spotlight = normalizeDressing(prose?.spotlight)?.slice(0, 2);
+      const dressing = normalizeDressing([...spotlight ?? [], ...(Array.isArray(prose?.dressing) ? prose.dressing : [])]);
       const hidden = normalizeHiddenDressing(i, prose?.hiddenDressing);
       return {
         ...base,
@@ -485,6 +487,7 @@ export async function fetchManifest(
         ...(p.isHallway ? { isHallway: true } : {}),
         ...(ROOM_EXPOSURES.includes(p.exposure as RoomExposure) && p.exposure !== 'enclosed' ? { exposure: p.exposure as RoomExposure } : {}),
         ...(prose?.description ? { description: prose.description } : {}),
+        ...(spotlight ? { spotlight } : {}),
         ...(dressing ? { dressing } : {}),
         ...(hidden ? { hiddenDressing: hidden } : {}),
         ...(props ? { propCategories: props } : {}),

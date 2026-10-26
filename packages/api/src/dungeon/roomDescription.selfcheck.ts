@@ -31,6 +31,9 @@ if (fallbackRoomText(fresh, pendingOf(fresh), false) !== null) throw new Error('
 addRoomDetail(fresh, 'a smashed barrel', false);
 if (fallbackRoomText(fresh, pendingOf(fresh), false) !== 'a smashed barrel') throw new Error('return visit should tell only the new detail, no description');
 
+const lit = { ...fresh, description: 'brief', spotlight: ['a sealed door'] };
+if (fallbackRoomText(lit, ['dust', 'a sealed door'], true) !== 'a sealed door\nbrief\ndust') throw new Error('fallback should lead with the spotlight');
+
 // Stub adapter: the tag path never calls the model.
 const { effects } = await processVdmResponse('x [[ROOM_DETAIL:Bjorn|a smashed barrel]]', { complete: async () => '' } as unknown as StoryProviderAdapter);
 const tag = effects.find(e => e.type === 'room_detail');

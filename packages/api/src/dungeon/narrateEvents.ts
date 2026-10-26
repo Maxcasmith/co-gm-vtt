@@ -40,14 +40,20 @@ export const onPartySide = (entity: DungeonEntity) => !!entity.surrendered || en
 export const creatureStance = (entity: DungeonEntity) =>
   entity.surrendered ? 'has surrendered' : onPartySide(entity) ? 'not hostile' : "hostile, but hasn't noticed the party yet";
 
-/** Things in a room a player could search or use: named plainly on the way in (also the fight aftermath's room). */
-export const THINGS_LINE = 'Things here a player could search or use — name the ones that could hold or hide something (a desk, a chest, a wardrobe), plainly and where they stand, never what is in them: ';
+/** Rendering a room: at most two spotlights — whoever's here (one on the party's side first), then the details the
+ * story flagged (`DungeonRoom.spotlight`); `rest` is everything else to light, `others` the creatures past two. */
+export function spotlightOf(flagged: string[] | undefined, items: string[], creatures: string[]) {
+  const who = [...creatures].sort((x, y) => +x.includes("hasn't noticed") - +y.includes("hasn't noticed"));
+  const what = items.filter(i => flagged?.includes(i)).slice(0, Math.max(0, 2 - who.length));
+  return { spot: [...who.slice(0, 2), ...what], hasWho: who.length > 0, rest: items.filter(i => !what.includes(i)), others: who.slice(2) };
+}
 
-// The no-model room text: the stored description (first entry only) and the details, one per line —
-// the caller adds who's in the room the same way. Null = nothing to say, so the caller stays silent.
 
+// The no-model room text, one per line: the spotlit details, the stored description (first entry only), then the
+// rest — the caller adds who's in the room the same way. Null = nothing to say, so the caller stays silent.
 export function fallbackRoomText(room: DungeonRoom, items: string[], firstEntry: boolean): string | null {
-  const lines = [...(firstEntry && room.description ? [room.description] : []), ...items];
+  const spot = items.filter(i => room.spotlight?.includes(i));
+  const lines = [...spot, ...(firstEntry && room.description ? [room.description] : []), ...items.filter(i => !spot.includes(i))];
   return lines.length ? lines.join('\n') : null;
 }
 

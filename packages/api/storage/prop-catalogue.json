@@ -43,7 +43,8 @@
           "sizeXY": [
             1,
             1
-          ]
+          ],
+          "cover": "half"
         },
         "metal-shelving": {
           "path": "props/modern/horror/metal-shelving",
@@ -302,6 +303,15 @@
             1
           ],
           "cover": "half"
+        },
+        "stone-sitting-ledge": {
+          "path": "props/modern/horror/stone-sitting-ledge",
+          "description": "A narrow flat stone ledge, chalk-dusted and slick with a pale mineral crust; its rounded outer lip looks treacherous above the dark water.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "container": {
@@ -398,6 +408,24 @@
             1
           ],
           "cover": "half"
+        },
+        "leather-tool-roll": {
+          "path": "props/modern/horror/leather-tool-roll",
+          "description": "An open, mud-spattered leather tool roll with a small hammer and ten ordinary iron spikes fitted into stained loops.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "gravy-boat": {
+          "path": "props/modern/horror/gravy-boat",
+          "description": "A small ceramic gravy boat glazed a sickly cream color, its spout crusted with darkened drips and its inside still slick.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
         }
       },
       "appliance": {
@@ -443,7 +471,8 @@
           "sizeXY": [
             1,
             1
-          ]
+          ],
+          "cover": "none"
         },
         "food-scraps": {
           "path": "props/modern/horror/food-scraps",
@@ -520,7 +549,8 @@
           "sizeXY": [
             1,
             1
-          ]
+          ],
+          "cover": "half"
         },
         "tavern-bench": {
           "path": "props/modern/horror/tavern-bench",
@@ -528,7 +558,8 @@
           "sizeXY": [
             1,
             2
-          ]
+          ],
+          "cover": "half"
         },
         "chair": {
           "path": "props/modern/horror/chair",
@@ -601,6 +632,15 @@
             1,
             1
           ]
+        },
+        "pitted-waxy-scraps": {
+          "path": "props/modern/horror/pitted-waxy-scraps",
+          "description": "A scattered heap of pale, deeply pitted scraps resembling half-dissolved wax, their softened surfaces freckled with grit and dark water stains.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
         }
       },
       "structure": {
@@ -758,6 +798,105 @@
             1
           ],
           "cover": "half"
+        },
+        "stone-spring-pool": {
+          "path": "props/modern/horror/stone-spring-pool",
+          "description": "A shallow, nearly black pool of spring water in a rough stone basin, its surface stippled by rain and ringed with pale mineral scum.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "charcoal-grit": {
+          "path": "props/modern/horror/charcoal-grit",
+          "description": "A thin drift of fine black charcoal grit packed into uneven seams, damp enough to cling in grimy clumps.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "fallen-branch": {
+          "path": "props/modern/horror/fallen-branch",
+          "description": "A snapped, rain-dark branch with a stark pale break and splintered ends, mud ground into its bark.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "muddy-puddle": {
+          "path": "props/modern/horror/muddy-puddle",
+          "description": "A shallow brown puddle with a dull, rain-shivered surface and brittle red roofing shards visible through the murk.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "scorched-masonry": {
+          "path": "props/modern/horror/scorched-masonry",
+          "description": "A jagged strip of fire-blackened masonry with cracked mortar, soot lodged in every crevice, and a few unnaturally clean pale stones at its edge.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "roofing-fragments": {
+          "path": "props/modern/horror/roofing-fragments",
+          "description": "A scatter of brittle roof fragments, their edges singed and their dull red surfaces blistered by old heat.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "porch-step": {
+          "path": "props/modern/horror/porch-step",
+          "description": "A rain-dark wooden porch step with a sagging split edge, a boot-width shadow beneath it, and one conspicuously clean patch.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "porch-board-section": {
+          "path": "props/modern/horror/porch-board-section",
+          "description": "A section of pale honey-colored porch boards, smooth from use and slick with rain, with a sharp-edged roof leak darkening one end.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "foundation-rubble": {
+          "path": "props/modern/horror/foundation-rubble",
+          "description": "A low heap of broken foundation stones dusted with cold soot, their jagged gaps packed with wet earth and scraps of dry grass.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "fused-window-glass": {
+          "path": "props/modern/horror/fused-window-glass",
+          "description": "A fused lump of old window glass, thick and bubbled around pale splinters, its warped surface catching a sickly green tint.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "stone-outlet-basin": {
+          "path": "props/modern/horror/stone-outlet-basin",
+          "description": "A low, dark stone spring outlet worn smooth along its submerged lip, with slick mineral streaks and almost no dry handholds.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "lighting": {
@@ -787,7 +926,8 @@
             1,
             1
           ],
-          "emission": 5
+          "emission": 5,
+          "cover": "half"
         }
       },
       "vegetation": {
@@ -807,6 +947,33 @@
             2
           ],
           "cover": "none"
+        },
+        "bramble-patch": {
+          "path": "props/modern/horror/bramble-patch",
+          "description": "A low, tangled patch of thorny brambles, their inward-curving points snagged with fresh bark and dark wet soil.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "fern": {
+          "path": "props/modern/horror/fern",
+          "description": "A small fern rooted in damp grit, its dark green fronds splayed over glass and streaked with wet soil.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "nettles": {
+          "path": "props/modern/horror/nettles",
+          "description": "A ragged clump of nettles with rain-beaded leaves and fine hairs that catch the dim light like tiny warnings.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "ritual": {
@@ -851,6 +1018,24 @@
           "sizeXY": [
             1,
             2
+          ],
+          "cover": "half"
+        },
+        "canvas-bedroll": {
+          "path": "props/modern/horror/canvas-bedroll",
+          "description": "A loosely bundled canvas bedroll on a bunk, its folds gathered around a small, unsettling raised bulge.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "folded-wet-blanket": {
+          "path": "props/modern/horror/folded-wet-blanket",
+          "description": "A folded wool blanket with one sodden, nearly black corner and rainwater darkening its tightly woven fibers.",
+          "sizeXY": [
+            1,
+            1
           ],
           "cover": "half"
         }

@@ -8,7 +8,7 @@ import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateEncounterEnemies, assignCombatTeams, sideNamed, DEFAULT_ENEMY_SIDE, type CombatSide } from '../session-processor/imagePrompts.ts';
 import { generateEncounterDungeon, placeArenaEnemies, applyArenaTerrain, furnishArena, roomAt, chainClosure } from './index.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
-import { pendingOf, fallbackRoomText, addRoomDetail, onPartySide, creatureStance, THINGS_LINE, type SearchFind } from './narrateEvents.ts';
+import { pendingOf, fallbackRoomText, addRoomDetail, onPartySide, creatureStance, spotlightOf, type SearchFind } from './narrateEvents.ts';
 import { dungeonEvents, reacting } from './events.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from '../domain/encounter.ts';
 import { Creature } from '../domain/creature.ts';
@@ -898,10 +898,14 @@ function takeRoom(cid: string, dungeon: Dungeon, characterName: string, room: Du
     // Its size when it isn't human-sized, so the DM tells it at its scale.
     .map(e => `${e.name} (${e.statBlock?.size && e.statBlock.size !== 'Medium' ? `${e.statBlock.size}, ` : ''}${creatureStance(e)})`);
   // What a player could search or use here, named on the way in — Castle Black test 4's library text never mentioned
-  // the study desk the ledger lay on (the brief had it, but only the details are told).
-  const things = firstEntry ? [...new Set(dungeon.entities
-    .filter(e => (e.type === 'loot' || e.type === 'object') && e.discovered && roomAt(dungeon, e.x, e.y)?.id === room.id)
-    .map(e => e.name.replace(/-/g, ' ')))] : [];
+  // the study desk the ledger lay on (the brief had it, but only the details are told). Only what can be used: found
+  // loot, or a prop with loot on or beside it — the rest of the furniture is scenery, and listing it all buried the room.
+  const here = dungeon.entities.filter(e => roomAt(dungeon, e.x, e.y)?.id === room.id);
+  const loot = here.filter(e => e.type === 'loot');
+  const holds = (o: DungeonEntity) => loot.some(l => l.x >= o.x - 1 && l.x <= o.x + (o.width ?? 1) && l.y >= o.y - 1 && l.y <= o.y + (o.height ?? 1));
+  const things = firstEntry ? [...new Set(here
+    .filter(e => e.discovered && (e.type === 'loot' || (e.type === 'object' && holds(e))))
+    .map(e => e.name.replace(/-/g, ' ')))].slice(0, 3) : [];
   // The first room is where the party is placed on arrival — the DM's own opening already sets
   // that scene, and posting it too landed in the Adventure Log before play had begun.
   const arriving = !dungeon.rooms.some(r => r.visited);
@@ -961,21 +965,23 @@ export async function describeRoom(room: DungeonRoom, items: string[], firstEntr
   const config = await getConfig();
   if (!fallback || !hasFeatureProvider(config, 'roomDescription')) return fallback;
   const told = (room.dressing ?? []).filter(d => !items.includes(d));
+  const { spot, hasWho, rest, others } = spotlightOf(room.spotlight, items, creatures);
   try {
-    const out = await getFeatureProvider(config, 'roomDescription').complete(`You narrate the moment a tabletop RPG party ${firstEntry ? 'first steps into' : 'walks back into'} a room. Write what they notice.
+    const out = await getFeatureProvider(config, 'roomDescription').complete(`You render the moment a tabletop RPG party ${firstEntry ? 'first steps into' : 'walks back into'} a room, the way a scene is lit: the spotlight gets the detail, everything else only enough to place it. Clear beats clever.
 
 Room: ${room.name}${genre ? `\nSetting: ${genre}` : ''}
-${room.description ? `Background brief (context only — never quote it, and use nothing from it the details below don't cover${firstEntry ? ', except to set the scene in one clause' : ''}): ${room.description}\n` : ''}${told.length ? `Already told to the party — do not mention again: ${told.join('; ')}\n` : ''}
-Details to get across:
-${items.map(i => `- ${i}`).join('\n') || '- (none — set the scene from the brief alone)'}
-${creatures.length ? `Who's here — name each one where they are, plainly; one that isn't hostile stands out most (a captive, someone on the party's side, someone who gave up):\n${creatures.map(c => `- ${c}`).join('\n')}\n` : ''}${things.length ? `${THINGS_LINE}${things.join('; ')}\n` : ''}
+${firstEntry && room.description ? `Fill — where they are (background only — one short clause in your own words that says what kind of place this is; never its wording, never a list of what it holds): ${room.description}\n` : ''}${told.length ? `Already told to the party — do not mention again: ${told.join('; ')}\n` : ''}${spot.length ? `Spotlight — where their eyes should go. Give these the most detail, about 40% of the words${hasWho ? '; name each one here plainly, where they are' : ''}:
+${spot.map(x => `- ${x}`).join('\n')}
+` : firstEntry ? 'No spotlight here — let the fill, the atmosphere and the things to use carry it.\n' : ''}${others.length ? `Also here — name each plainly where they are, a few words: ${others.join('; ')}\n` : ''}${rest.length ? firstEntry ? `Edge — atmosphere for depth. Pick the one that best gives the room its mood (two at most) and leave the rest out:
+${rest.map(i => `- ${i}`).join('\n')}
+` : `Details to get across — every one:\n${rest.map(i => `- ${i}`).join('\n')}\n` : ''}${things.length ? `Practicals — things here a player could use or search. Name each plainly where it stands, a few words, never spotlit — never what is or could be in it: ${things.join('; ')}\n` : ''}
 How to write it:
-- ${firstEntry ? '2-4 sentences, at most 80 words' : '1-2 sentences, at most 40 words'}, second person, present tense ("You step into...", "The air here...").
-- Many details: keep to what someone walking in now would notice; a later detail about the same thing replaces an earlier one.
+- ${firstEntry ? 'One paragraph, 60-80 words' : '1-2 sentences, at most 40 words'}, second person, present tense.
+- ${spot.length ? 'The spotlight leads, straight after one clause of where they are; atmosphere and practicals follow, briefly.' : 'Open on where they are, then the atmosphere; practicals follow, briefly.'}
+- A later detail about the same thing replaces an earlier one.
 - The party is "you". Never name a party member or call one he or she.
-- Lead with the strongest sense, then weave the rest in — sight, sound, smell, temperature, texture. Group details naturally; never list them.
-- Concrete and plain. At most one comparison; no stacked metaphors, no "as if" chains, no telling the players how to feel.
-- Cover every detail and everyone above and nothing beyond them and the brief. Never invent a person, creature, event, sound, or clue.
+- Plain, concrete words. At most one comparison; no stacked metaphors, no "as if" chains, no telling the players how to feel.
+- Use nothing beyond what is listed above. Never invent a person, creature, event, sound, or clue.
 - Never write the stance in brackets out as words of game state ("not hostile", "has surrendered", "hasn't noticed the party") — show it (she sits waiting by the gate, it has thrown down its blade, it's turned away).
 - A body, corpse, or remains in the details means that creature is dead — nothing in the brief about it moving, humming, or watching still holds.
 - No questions, no prompts to act, no game terms or numbers.

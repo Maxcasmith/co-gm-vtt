@@ -96,6 +96,7 @@ export function generateGrid(manifest: DungeonManifest, opts?: { width?: number;
       ...(manifestRoom.exposure && manifestRoom.exposure !== 'enclosed' ? { exposure: manifestRoom.exposure } : {}),
       ...(manifestRoom.environmentVfx?.length ? { environmentVfx: manifestRoom.environmentVfx } : {}),
       ...(manifestRoom.description && manifestRoom.role !== 'entrance' ? { description: manifestRoom.description } : {}),
+      ...(manifestRoom.spotlight?.length ? { spotlight: manifestRoom.spotlight } : {}),
       ...(manifestRoom.dressing?.length ? { dressing: manifestRoom.dressing } : {}),
       ...(manifestRoom.hiddenDressing?.length ? { hiddenDressing: manifestRoom.hiddenDressing.map(d => ({ ...d, discovered: false })) } : {}),
     });

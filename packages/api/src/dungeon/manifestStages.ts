@@ -77,7 +77,7 @@ export const TREASURES = ['none', 'minor', 'major'] as const;
 export type Treasure = (typeof TREASURES)[number];
 export interface Placement { place: Record<string, string>; rooms: Record<string, { encounter: Encounter; treasure: Treasure; trap: boolean; note?: string }> }
 
-export interface RoomProse { description: string; dressing?: unknown; hiddenDressing?: unknown }
+export interface RoomProse { description: string; spotlight?: string[]; dressing?: unknown; hiddenDressing?: unknown }
 export interface RoomContents { creatures?: RawCreatureConcept[]; traps?: unknown[]; loot?: { name?: unknown; hideDC?: unknown; contents?: unknown }[] }
 export interface RoomFurnishing { propCategories?: unknown; environmentVfx?: unknown }
 export interface Look { theme?: unknown; illumination?: unknown; rooms: Record<string, { material?: unknown; materialDescription?: unknown; materialCategory?: unknown; materialReuse?: unknown }> }
@@ -686,6 +686,7 @@ YOUR JOB: how this one room reads to the party — what they see, hear and smell
 Return ONLY JSON:
 {
   "description": "1-2 sentences, read aloud the moment a party first steps in. Evocative, sensory, scene-setting, specific to THIS room. It may place a notable door or gate by what it leads to. Never mention who is present or what they do — it is shown the same whoever enters, whenever. Nothing in it moves, acts, watches or breathes: creatures are placed separately and may already be gone.",
+  "spotlight": ["0-2 short details where the party's eyes should go — what pushes the story forward or holds this room's secret (a way onward to what the story builds to, a mark of what happened here). As few as possible; none when nothing here earns it. Never a story thing found by searching, never ordinary furniture. A plain sentence each; no dressing entry restates one."],
   "dressing": ["2-5 short details, always visible the instant they enter — what the senses meet and what use and time have left, each one a plain sentence about THIS room, nowhere else"],
   "hiddenDressing": [{ "text": "0-2 details only a hard search notices — something this room's own past left behind. Not loot, not a trap.", "hideDC": 14 }]
 }
@@ -705,9 +706,11 @@ function checkProse(b: RoomBrief) {
     if (dressing.length < (passage ? 1 : 2)) found.push(`Write ${passage ? '1-2' : '2-5'} "dressing" entries.`);
     if (new Set(dressing.map(d => d.toLowerCase())).size !== dressing.length) found.push('Two dressing entries repeat each other.');
     if (dressing.some(d => /^[a-z ]{2,20}:\s/i.test(d))) found.push('Write each dressing entry as a plain sentence, never "label: detail".');
-    const shown = [description, ...dressing].join(' ').toLowerCase();
+    const spotlight = list<unknown>(r.spotlight).map(str).filter(Boolean);
+    if (spotlight.length > 2) found.push('At most 2 "spotlight" entries — keep only what matters most.');
+    const shown = [description, ...spotlight, ...dressing].join(' ').toLowerCase();
     for (const t of b.things) if (shown.includes(t.item.replace(/^(a|an|the)\s+/i, '').toLowerCase())) found.push(`"${t.item}" is found by searching — take it out of the description and dressing.`);
-    return gaps(found) ?? { description, dressing, hiddenDressing: r.hiddenDressing };
+    return gaps(found) ?? { description, ...(spotlight.length ? { spotlight } : {}), dressing, hiddenDressing: r.hiddenDressing };
   };
 }
 
