@@ -232,6 +232,70 @@
               "appearance": "A heavyset middle-aged human with a broad frame, bare thick forearms, and a weathered, scar-marked face set in a scowl. Wears a plain canvas work shirt with rolled sleeves, dusty trousers, and a worn leather apron."
             },
             "path": "creatures/modern/horror/humanoid/medium/brawny-laborer"
+          },
+          "young-civilian": {
+            "statBlock": {
+              "id": "young-civilian",
+              "name": "Young Civilian",
+              "cr": 0,
+              "hp": 5,
+              "ac": 10,
+              "speed": 30,
+              "stats": {
+                "str": 7,
+                "dex": 10,
+                "con": 10,
+                "int": 11,
+                "wis": 12,
+                "cha": 10
+              },
+              "attacks": [
+                {
+                  "name": "Desperate Slap",
+                  "bonus": 2,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "A slight human youngster with dark, uneven braids, a faded plain shirt, and simple trousers. A woven bracelet circles one wrist, and the youngster has a quiet, watchful expression.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/humanoid/medium/young-civilian"
+          }
+        },
+        "Small": {
+          "child-civilian": {
+            "statBlock": {
+              "id": "child-civilian",
+              "name": "Child Civilian",
+              "cr": 0,
+              "hp": 4,
+              "ac": 10,
+              "speed": 25,
+              "stats": {
+                "str": 6,
+                "dex": 10,
+                "con": 10,
+                "int": 10,
+                "wis": 11,
+                "cha": 10
+              },
+              "attacks": [
+                {
+                  "name": "Desperate Slap",
+                  "bonus": 2,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Small",
+              "appearance": "A slight human boy with short brown hair, wide watchful eyes, and a plain shirt and trousers. His clothes are rumpled and damp, and his posture is tense.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/humanoid/small/child-civilian"
           }
         }
       },
@@ -272,6 +336,557 @@
               ]
             },
             "path": "creatures/modern/horror/plant/large/root-mass"
+          }
+        }
+      },
+      "Beast": {
+        "Medium": {
+          "rat-swarm": {
+            "statBlock": {
+              "id": "rat-swarm",
+              "name": "Rat Swarm",
+              "cr": 0.25,
+              "hp": 14,
+              "ac": 10,
+              "speed": 30,
+              "stats": {
+                "str": 9,
+                "dex": 11,
+                "con": 10,
+                "int": 2,
+                "wis": 10,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Swarming Bites",
+                  "bonus": 3,
+                  "damage": "2d4",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A dense cluster of small brown and gray rats with dusty whiskers, rounded ears, glossy eyes, and long pink tails. Their overlapping bodies form a low, restless carpet.",
+              "damageResistances": [
+                "Bludgeoning",
+                "Piercing",
+                "Slashing"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/beast/medium/rat-swarm"
+          },
+          "biting-insect-swarm": {
+            "statBlock": {
+              "id": "biting-insect-swarm",
+              "name": "Biting Insect Swarm",
+              "cr": 0.5,
+              "hp": 18,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 3,
+                "dex": 13,
+                "con": 10,
+                "int": 1,
+                "wis": 7,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Swarming Bites",
+                  "bonus": 3,
+                  "damage": "3d4",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A dense cloud of black midges and copper-brown biting flies. Tiny translucent wings shimmer around a dark central knot of closely packed insects.",
+              "damageResistances": [
+                "Bludgeoning",
+                "Piercing",
+                "Slashing"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/beast/medium/biting-insect-swarm"
+          },
+          "biting-fly-swarm": {
+            "statBlock": {
+              "id": "biting-fly-swarm",
+              "name": "Biting Fly Swarm",
+              "cr": 0.5,
+              "hp": 18,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 3,
+                "dex": 13,
+                "con": 10,
+                "int": 1,
+                "wis": 7,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Swarming Bites",
+                  "bonus": 3,
+                  "damage": "3d4",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A seething cloud of dark biting flies with pale-banded bodies, slender mouthparts, and translucent wings. Scattered insects hover around the swarm's ragged outline.",
+              "damageResistances": [
+                "Bludgeoning",
+                "Piercing",
+                "Slashing"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/beast/medium/biting-fly-swarm"
+          },
+          "fly-swarm": {
+            "statBlock": {
+              "id": "fly-swarm",
+              "name": "Fly Swarm",
+              "cr": 0.5,
+              "hp": 18,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 3,
+                "dex": 13,
+                "con": 10,
+                "int": 1,
+                "wis": 7,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Swarming Bites",
+                  "bonus": 3,
+                  "damage": "3d4",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A dense, irregular cloud of blue-black flies with metallic green bodies and translucent wings. Closely clustered insects form a dark center edged with glinting wings.",
+              "damageResistances": [
+                "Bludgeoning",
+                "Piercing",
+                "Slashing"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/beast/medium/fly-swarm"
+          },
+          "ant-swarm": {
+            "statBlock": {
+              "id": "ant-swarm",
+              "name": "Ant Swarm",
+              "cr": 0.5,
+              "hp": 18,
+              "ac": 11,
+              "speed": 20,
+              "stats": {
+                "str": 3,
+                "dex": 13,
+                "con": 10,
+                "int": 1,
+                "wis": 7,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Swarming Mandibles",
+                  "bonus": 3,
+                  "damage": "3d4",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "Thousands of reddish-brown ants form a rippling carpet. Glossy segmented bodies, angular antennae, and curved mandibles overlap in tightly packed ranks.",
+              "damageResistances": [
+                "Bludgeoning",
+                "Piercing",
+                "Slashing"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/beast/medium/ant-swarm"
+          },
+          "wasp-swarm": {
+            "statBlock": {
+              "id": "wasp-swarm",
+              "name": "Wasp Swarm",
+              "cr": 0.5,
+              "hp": 18,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 3,
+                "dex": 13,
+                "con": 10,
+                "int": 1,
+                "wis": 7,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Swarming Stings",
+                  "bonus": 3,
+                  "damage": "3d4",
+                  "damageType": "Poison"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A compact swarm of narrow-bodied yellow-and-black wasps. Hooked legs and tapered abdomens cluster beneath a trembling veil of translucent amber wings.",
+              "damageResistances": [
+                "Bludgeoning",
+                "Piercing",
+                "Slashing"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/beast/medium/wasp-swarm"
+          },
+          "beetle-swarm": {
+            "statBlock": {
+              "id": "beetle-swarm",
+              "name": "Beetle Swarm",
+              "cr": 0.5,
+              "hp": 18,
+              "ac": 11,
+              "speed": 20,
+              "stats": {
+                "str": 3,
+                "dex": 13,
+                "con": 10,
+                "int": 1,
+                "wis": 7,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Swarming Mandibles",
+                  "bonus": 3,
+                  "damage": "3d4",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A heaving mass of small black beetles with rounded shells bearing a dull bronze sheen. Jointed legs and short antennae protrude between overlapping wing cases.",
+              "damageResistances": [
+                "Bludgeoning",
+                "Piercing",
+                "Slashing"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/beast/medium/beetle-swarm"
+          },
+          "midge-swarm": {
+            "statBlock": {
+              "id": "midge-swarm",
+              "name": "Midge Swarm",
+              "cr": 0.5,
+              "hp": 18,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 3,
+                "dex": 13,
+                "con": 10,
+                "int": 1,
+                "wis": 7,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Swarming Bites",
+                  "bonus": 3,
+                  "damage": "3d4",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A dense cloud of tiny soot-brown midges with translucent wings and threadlike legs. The insects form a restless, pepper-dark mass with a hazy outline.",
+              "damageResistances": [
+                "Bludgeoning",
+                "Piercing",
+                "Slashing"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/beast/medium/midge-swarm"
+          },
+          "mixed-insect-swarm": {
+            "statBlock": {
+              "id": "mixed-insect-swarm",
+              "name": "Mixed Insect Swarm",
+              "cr": 0.5,
+              "hp": 18,
+              "ac": 11,
+              "speed": 20,
+              "stats": {
+                "str": 3,
+                "dex": 13,
+                "con": 10,
+                "int": 1,
+                "wis": 7,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Swarming Bites",
+                  "bonus": 3,
+                  "damage": "3d4",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A crawling mass of dark, pinhead-sized beetles mixed with hovering midges. Glossy shells resemble scattered ink droplets beneath a thin veil of translucent wings.",
+              "damageResistances": [
+                "Bludgeoning",
+                "Piercing",
+                "Slashing"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/beast/medium/mixed-insect-swarm"
+          },
+          "mosquito-swarm": {
+            "statBlock": {
+              "id": "mosquito-swarm",
+              "name": "Mosquito Swarm",
+              "cr": 0.5,
+              "hp": 18,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 3,
+                "dex": 13,
+                "con": 10,
+                "int": 1,
+                "wis": 7,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Swarming Proboscises",
+                  "bonus": 3,
+                  "damage": "3d4",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A thick cloud of brown mosquitoes with long legs, slender mouthparts, and narrow translucent wings. Their delicate silhouettes overlap into a dark, drifting mass.",
+              "damageResistances": [
+                "Bludgeoning",
+                "Piercing",
+                "Slashing"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/beast/medium/mosquito-swarm"
+          }
+        }
+      },
+      "Construct": {
+        "Small": {
+          "animated-craft-blade": {
+            "statBlock": {
+              "id": "animated-craft-blade",
+              "name": "Animated Craft Blade",
+              "cr": 0.25,
+              "hp": 12,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 10,
+                "int": 1,
+                "wis": 5,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Blade Slash",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Small",
+              "appearance": "A sharpened steel craft blade floats unsupported, its plain wooden handle wrapped in worn twine. Faint scratches and pale adhesive marks cloud its broad metal faces.",
+              "damageImmunities": [
+                "Poison",
+                "Psychic"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/construct/small/animated-craft-blade"
+          },
+          "animated-surgical-sword": {
+            "statBlock": {
+              "id": "animated-surgical-sword",
+              "name": "Animated Surgical Sword",
+              "cr": 0.25,
+              "hp": 12,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 10,
+                "int": 1,
+                "wis": 5,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Surgical Blade Slash",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Small",
+              "appearance": "Silver-gray surgical blades cluster into a floating, sword-shaped assembly around a tarnished instrument handle. Narrow cutting edges point outward, with small gaps between the hovering components.",
+              "damageImmunities": [
+                "Poison",
+                "Psychic"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/construct/small/animated-surgical-sword"
+          },
+          "animated-repair-blade": {
+            "statBlock": {
+              "id": "animated-repair-blade",
+              "name": "Animated Repair Blade",
+              "cr": 0.25,
+              "hp": 12,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 10,
+                "int": 1,
+                "wis": 5,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Blade Slash",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Small",
+              "appearance": "A loose iron repair blade hangs unsupported, its narrow tip bent into a hook. Orange rust freckles its edges, and remnants of a wooden handle cling to its tang.",
+              "damageImmunities": [
+                "Poison",
+                "Psychic"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/construct/small/animated-repair-blade"
+          },
+          "animated-carving-blade": {
+            "statBlock": {
+              "id": "animated-carving-blade",
+              "name": "Animated Carving Blade",
+              "cr": 0.25,
+              "hp": 12,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 10,
+                "int": 1,
+                "wis": 5,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Carving Slash",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Small",
+              "appearance": "An oversized steel carving blade with a riveted wooden grip and broad squared tip floats horizontally without a wielder. Short tarnished chains trail from its handle, ending in small pieces of cutlery.",
+              "damageImmunities": [
+                "Poison",
+                "Psychic"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/modern/horror/construct/small/animated-carving-blade"
+          }
+        },
+        "Medium": {
+          "animated-kitchenware-armor": {
+            "statBlock": {
+              "id": "animated-kitchenware-armor",
+              "name": "Animated Kitchenware Armor",
+              "cr": 1,
+              "hp": 32,
+              "ac": 13,
+              "speed": 25,
+              "stats": {
+                "str": 14,
+                "dex": 10,
+                "con": 12,
+                "int": 1,
+                "wis": 5,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Platter Fist",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Bludgeoning"
+                },
+                {
+                  "name": "Kettle Kick",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Medium",
+              "appearance": "A broad humanoid assembly of dented serving platters, tarnished tureens, and overlapping baking trays, with ladles for fingers and a colander face. A plate rack forms its chest, with a hinged cover hanging outward.",
+              "damageImmunities": [
+                "Poison",
+                "Psychic"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/construct/medium/animated-kitchenware-armor"
           }
         }
       }
@@ -1397,6 +2012,145 @@
               "appearance": "A broad-shouldered human soldier in weathered chain mail and leather under a heavy cloak, holding a longsword in a guarded grip. Wears mud-streaked greaves and a plain iron helm, with a stern, watchful expression."
             },
             "path": "creatures/fantasy/grim/humanoid/medium/soldier"
+          },
+          "commoner": {
+            "statBlock": {
+              "id": "commoner",
+              "name": "Commoner",
+              "cr": 0,
+              "hp": 6,
+              "ac": 10,
+              "speed": 30,
+              "stats": {
+                "str": 11,
+                "dex": 10,
+                "con": 11,
+                "int": 10,
+                "wis": 12,
+                "cha": 10
+              },
+              "attacks": [
+                {
+                  "name": "Improvised Strike",
+                  "bonus": 2,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "A stooped, broad-handed human with a weathered face and a grey-streaked beard, wearing patched wool clothing beneath a plain oilskin cape. Heavy boots, work gloves, and a coil of rope complete the practical outfit.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/grim/humanoid/medium/commoner"
+          }
+        }
+      },
+      "Undead": {
+        "Small": {
+          "child-spirit": {
+            "statBlock": {
+              "id": "child-spirit",
+              "name": "Child Spirit",
+              "cr": 0,
+              "hp": 4,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 3,
+                "dex": 12,
+                "con": 10,
+                "int": 10,
+                "wis": 11,
+                "cha": 12
+              },
+              "attacks": [
+                {
+                  "name": "Spectral Slap",
+                  "bonus": 2,
+                  "damage": "1d2",
+                  "damageType": "Cold"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Small",
+              "appearance": "A translucent child with drifting dark hair and an anxious expression, wearing a simple, loose smock. Bare feet fade into trailing mist, and small hands clasp a bundle of spectral reeds.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/grim/undead/small/child-spirit"
+          }
+        }
+      },
+      "Beast": {
+        "Medium": {
+          "insect-swarm": {
+            "statBlock": {
+              "id": "insect-swarm",
+              "name": "Insect Swarm",
+              "cr": 0.5,
+              "hp": 18,
+              "ac": 11,
+              "speed": 20,
+              "stats": {
+                "str": 3,
+                "dex": 13,
+                "con": 10,
+                "int": 1,
+                "wis": 7,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Swarming Bites",
+                  "bonus": 3,
+                  "damage": "2d4",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A dense, shifting mass of soot-black insects with rust-colored legs and translucent wings. The insects crawl over one another in a low, rippling mound, with a few hovering just above the swarm.",
+              "damageResistances": [
+                "Bludgeoning",
+                "Piercing",
+                "Slashing"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/grim/beast/medium/insect-swarm"
+          }
+        },
+        "Small": {
+          "giant-rat": {
+            "statBlock": {
+              "id": "giant-rat",
+              "name": "Giant Rat",
+              "cr": 0.125,
+              "hp": 7,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 7,
+                "dex": 15,
+                "con": 11,
+                "int": 2,
+                "wis": 10,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 4,
+                  "damage": "1d4+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Small",
+              "appearance": "A large, hunched rat with coarse gray-brown fur, oversized pink ears, pale whiskers, and a long dark tail. Prominent yellow incisors project beneath its wrinkled muzzle.",
+              "bodyPlan": "quadruped"
+            },
+            "path": "creatures/fantasy/grim/beast/small/giant-rat"
           }
         }
       }

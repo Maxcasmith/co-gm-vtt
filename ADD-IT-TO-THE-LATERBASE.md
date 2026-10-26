@@ -2379,3 +2379,52 @@ landing on the wrong creature in play, or bosses feeling off for parties of mart
 
 **Progress log:**
 - 2026-10-23 — entry created with Weapon Mastery.
+
+### Dungeon encounters are guessed by the model, not bought for the party
+
+**What we accepted (Max, 2026-10-23):** a dungeon's ordinary fights come from the model. Placement
+(dungeon/manifestStages.ts `writePlacement`) marks each room light, standard or hard. The room's contents call writes
+creatures with a target CR "for a party of N level L". The creature catalogue (dungeon/creatureResolve.ts) then fills in
+stats from its templates. A crawl's party size is a field set at creation (create-campaign/PromptsStep.tsx), not the
+real party. Bosses are already bought for the party (dungeon/bossBudget.ts); ordinary encounters aren't.
+
+**The concept, for when it's built:**
+- **Pool:** each room's encounter gets a points pool from the real party, using `measureHero` and `poolFor`. Placement's
+  light/standard/hard scales it, with some random variation so two standard rooms differ. The opening guess was 0.4,
+  0.7 and 1.0 of a boss's pool, ±15%.
+- **Engine buys:** the engine spends the pool on roles (Infantry, Brute, Artillery, Healer, Commander…) and on extra
+  moves for them, priced like the boss's bricks. The model only names and describes what was bought.
+- **Catalogue:** templates stay for their portraits; their numbers are replaced by the bought ones.
+- **Party size:** the crawl's party-size field goes.
+- **Calibration:** its own checklist, like the boss's.
+- **No milestones:** nothing refits mid-dungeon.
+- Open questions from scoping:
+  - Characters can be made in the lobby while a crawl generates, and saved adventures are replayed by other parties.
+    The recommendation was to save the purchase (roles, moves, flavour) at generation and work out the numbers once,
+    engine-only, when the party enters.
+  - Should story creatures that fight be bought out of their room's pool? The recommendation was yes, with
+    non-fighters keeping a minimal stat block.
+  - Should mid-campaign dungeons (effects.ts `dungeon_gen`) use the same buy? The recommendation was yes.
+
+**Why deferred:** Max wanted smaller things first. It needs a scoping pass, a blueprint and calibration, and it touches
+generation, the catalogue and crawl creation.
+
+**Trigger to revisit:** fights feeling too easy or too hard for the actual party, a crawl generated for a party size
+nobody played, or a saved adventure replayed by a different-sized party.
+
+**Progress log:**
+- 2026-10-23 — entry created from scoping, nothing built.
+
+---
+
+### Files: "Read" doesn't open the file on screen
+
+**What we accepted:** clicking "Read" on a file doesn't show it. The feature: "Read" opens the file on screen so the
+player can read it themselves.
+
+**Why deferred:** Max (2026-10-23) logged it as a feature for later. Nothing scoped or built yet.
+
+**Trigger to revisit:** Max picks it up, or players need to read a file's text in play.
+
+**Progress log:**
+- 2026-10-23 — entry created, nothing built.

@@ -1,4 +1,4 @@
-import type { CreatureConcept, EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure, EnvironmentVfx, EnvironmentVfxKind } from 'shared';
+import type { CrawlCombat, CreatureConcept, EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure, EnvironmentVfx, EnvironmentVfxKind } from 'shared';
 import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, ENVIRONMENT_VFX_KINDS, ENV_VFX_DEFAULTS, FALLING_VFX_KINDS, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, skyAt, skyLine, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
@@ -281,9 +281,10 @@ export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: numbe
 // One batched resolve call for the whole dungeon. Concepts get positional ids for the call (the
 // model's own ids aren't trusted to be unique); each result is put back under its original id, with
 // its `appears` milestone, in the same room it came from.
-async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partySize: number, partyContext: string, adapter: StoryProviderAdapter, story: string, onToken: (t: string) => void, campaignId?: string): Promise<ManifestRoom[]> {
+async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partySize: number, partyContext: string, adapter: StoryProviderAdapter, story: string, onToken: (t: string) => void, campaignId?: string, onResolved?: (blocks: EnemyStatBlock[]) => void): Promise<ManifestRoom[]> {
   const raws = rooms.flatMap(r => (r.creatures ?? []) as RawCreatureConcept[]);
   const resolved = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`, partyLevel, partySize)), genre, partyContext, adapter);
+  if (resolved.length) onResolved?.(resolved);
   // The whole boss is written now (dungeon/bossKit.ts), bought for the campaign's party as it stands, its clues for the
   // other rooms written from its real moves; milestones refit it to whoever reaches it (dungeon/bossBuild.ts). Its lair
   // is bought, but written once its room is laid out. No party yet: its concept only, built at its first milestone.
@@ -326,6 +327,23 @@ function assignKeys(rooms: ManifestRoom[]): ManifestRoom[] {
   return rooms.map((room, i) => ({ ...room, key: String.fromCharCode(65 + (i % 26)) }));
 }
 
+/** Work that can start before the manifest is done — its images (dungeon/index.ts). */
+export interface ManifestEarly {
+  /** The look is settled: the theme, and the floor material of every room. */
+  look?: (theme: string, materials: DungeonMaterialSpec[]) => void;
+  /** Every creature resolved, before the boss's kit is written. */
+  creatures?: (blocks: EnemyStatBlock[]) => void;
+}
+
+type Look = Awaited<ReturnType<typeof writeLook>>;
+const themeOf = (look: Look) => typeof look?.theme === 'string' && look.theme.trim() ? look.theme.trim().toLowerCase() : 'high_fantasy';
+/** A room's floor, as the look stage gave it. */
+function floorOf(look: Look, room: string): Pick<ManifestRoom, 'material' | 'materialCategory' | 'materialReuse' | 'materialDescription'> {
+  const floor = obj(look?.rooms[room]);
+  const material = typeof floor.material === 'string' && floor.material.trim() ? floor.material : undefined;
+  return material ? { material: slugifyTheme(material), materialCategory: normalizeMaterialCategory(floor.materialCategory), ...(floor.materialReuse === false ? { materialReuse: false } : {}), ...(typeof floor.materialDescription === 'string' && floor.materialDescription.trim() ? { materialDescription: floor.materialDescription.trim() } : {}) } : {};
+}
+
 export async function fetchManifest(
   name: string,
   dungeonType: string,
@@ -355,6 +373,9 @@ export async function fetchManifest(
   campaignId?: string,
   // Each stage, as it starts — for the loading screen and the lobby's Progress tab.
   onProgress?: (message: string) => void,
+  early?: ManifestEarly,
+  // A crawl's combat setting: the share of its rooms holding a fight (manifestStages.ts fitCombat).
+  combat?: CrawlCombat,
 ): Promise<DungeonManifest> {
   if (isGeneric(name)) {
     // Test/debug dungeons never reach a real LLM call, so nothing here can name this dungeon's (fixed, generic)
@@ -366,7 +387,7 @@ export async function fetchManifest(
   const weather = campaignId && worldTimeSecs !== undefined ? `\nWeather outdoors right now: ${skyLine(skyAt(campaignId, calendarOf(campaignId, await readManifest(campaignId)), worldTimeSecs), timeOfDay(worldTimeSecs) === 'night')}. The game draws it in every open-air room itself — describe open rooms, and what blows or drips in through doors and windows, to fit it.` : '';
   const timeBlock = worldTimeSecs === undefined ? '' : `\nCurrent in-world time: ${formatWorldTime(worldTimeSecs)} (${timeOfDay(worldTimeSecs)}).${weather} Anything that reaches in from outside — light through a window, grate or open door, street or yard noise — must fit this time (no daylight at night). The game lights open and windowed rooms from this clock itself (each room's "exposure").\n`;
   const ctx: StageContext = {
-    name, dungeonType, story: storyContext, ...(lore ? { lore } : {}), opening, partySize, partyLevel, roomRange, crawl: dungeonType === 'dungeon-crawl',
+    name, dungeonType, story: storyContext, ...(lore ? { lore } : {}), opening, partySize, partyLevel, roomRange, crawl: dungeonType === 'dungeon-crawl', ...(combat ? { combat } : {}),
     timeBlock, genreBlock: await buildGenreTileBlock(genre), themeFallback: genre ? `use a theme fitting a ${genre.tone} ${genre.setting} world` : 'use high_fantasy',
   };
   const progress = onProgress ?? (() => {});
@@ -410,6 +431,8 @@ export async function fetchManifest(
       Promise.all(briefs.map(b => writeRoom(ctx, skeleton, b, adapter, onToken).finally(() => progress(`Writing the rooms (${++written}/${plan.length})…`)))),
       writeLook(ctx, plan, adapter, onToken),
     ]);
+    // The floors are settled: their art can start drawing while the rest is written.
+    early?.look?.(themeOf(look), collectDungeonMaterials(plan.map(p => ({ name: p.name, size: p.size, ...floorOf(look, p.name) }))));
     // E4: rooms written apart reach for the same stock phrases. The engine finds them; every room but the first to use
     // one is written again, told to steer clear.
     // Two passes: a rewrite can reach for a new stock phrase of its own. Each pass tells a room every phrase it was ever
@@ -433,8 +456,6 @@ export async function fetchManifest(
     const keyHolder = new Map<string, string>();
     const built: ManifestRoom[] = withDoors(plan, doors).map((base, i) => {
       const p = plan[i]!, { prose, contents, furnishing } = rooms[i]!;
-      const floor = obj(look?.rooms[p.name]);
-      const material = typeof floor.material === 'string' && floor.material.trim() ? floor.material : undefined;
       // A line that is only the container itself is stripped (as placer.ts would, later), and a container with nothing
       // named inside is nothing to find — dropped.
       const loot = [...(contents?.loot ?? []).map(l => { const name = String(l.name).trim(); return { name, hideDC: typeof l.hideDC === 'number' ? l.hideDC : 8, contents: (Array.isArray(l.contents) ? l.contents : []).filter((x): x is string => typeof x === 'string' && !!x.trim() && !isTheContainer(name, x)) }; }).filter(l => l.contents.length)];
@@ -468,7 +489,7 @@ export async function fetchManifest(
         ...(hidden ? { hiddenDressing: hidden } : {}),
         ...(props ? { propCategories: props } : {}),
         ...(weather ? { environmentVfx: weather } : {}),
-        ...(material ? { material: slugifyTheme(material), materialCategory: normalizeMaterialCategory(floor.materialCategory), ...(floor.materialReuse === false ? { materialReuse: false } : {}), ...(typeof floor.materialDescription === 'string' && floor.materialDescription.trim() ? { materialDescription: floor.materialDescription.trim() } : {}) } : {}),
+        ...floorOf(look, p.name),
         ...(creatures.length ? { creatures: creatures as ManifestCreature[] } : {}),
         ...(contents?.traps?.length ? { traps: contents.traps as ManifestTrap[] } : {}),
         ...(loot.length ? { loot } : {}),
@@ -477,7 +498,7 @@ export async function fetchManifest(
 
     const draftRooms = built.map(r => r.doors?.some(d => d.keyName) ? { ...r, doors: r.doors.map(d => d.keyName ? { ...d, keyName: keyHolder.get(d.keyName) ?? d.keyName } : d) } : r);
     // The model only conceived the creatures; the numbers come from the catalogue resolve step (creatureResolve.ts).
-    const resolved = await resolveRoomCreatures(draftRooms, genre, partyLevel, partySize, `a party of ${partySize} level ${partyLevel} player characters`, adapter, storyContext, onToken, campaignId);
+    const resolved = await resolveRoomCreatures(draftRooms, genre, partyLevel, partySize, `a party of ${partySize} level ${partyLevel} player characters`, adapter, storyContext, onToken, campaignId, early?.creatures);
     const lockedRooms = dropUnreachableLocks(resolveStairLinks(resolveDoorLocks(resolved)));
     const placed = namesIn(lockedRooms);
 
@@ -502,7 +523,7 @@ export async function fetchManifest(
       leads: skeleton.leads.filter(l => l.thread === t.id).map(l => ({ id: l.id, note: l.note, when: leadFact(l) })),
     })), opening, placed);
     const spawnedRooms = resolveHolds(lockedRooms, threads);
-    const theme = typeof look?.theme === 'string' && look.theme.trim() ? look.theme.trim().toLowerCase() : 'high_fantasy';
+    const theme = themeOf(look);
     const illumination = typeof look?.illumination === 'number' && Number.isFinite(look.illumination) ? Math.max(0, Math.min(1, look.illumination)) : 1;
     return { rooms: assignKeys(spawnedRooms), structureType: 'building', theme, threads, illumination, materials: collectDungeonMaterials(spawnedRooms), ...(phases.length ? { phases: phasesForStory(phases) } : {}) };
   } catch (err) {

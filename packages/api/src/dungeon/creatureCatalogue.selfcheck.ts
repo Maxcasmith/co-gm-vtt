@@ -149,13 +149,13 @@ async function main() {
     { key: eye.key, bodyPlan: 'amorphous', extraParts: [{ name: 'eye stalk', kind: 'appendage' }, { name: 'soul', kind: 'spirit' }] },
     { key: 'Not/A/template', bodyPlan: 'winged', extraParts: [] },
   ] };
-  const bodies = await bodiesFor([goblin, eye], { complete: async () => JSON.stringify(answer) } as never);
+  const bodies = await bodiesFor([goblin, eye], { stream: async () => JSON.stringify(answer) } as never);
   assert.deepStrictEqual(bodies.get(goblin.key), { bodyPlan: 'biped' }, 'a goblin is its plan alone');
   assert.deepStrictEqual(bodies.get(eye.key), { bodyPlan: 'amorphous', parts: [{ name: 'eye stalk', kind: 'appendage' }] }, 'its own parts beyond the plan, unknown kinds dropped');
   assert.strictEqual(bodies.size, 2, 'only the templates asked about');
   assert.deepStrictEqual(partsFor({ ...goblin.statBlock, ...bodies.get(goblin.key) }).map(p => p.name), ['head', 'left arm', 'right arm', 'left leg', 'right leg']);
   assert.deepStrictEqual(partsFor({ ...eye.statBlock, ...bodies.get(eye.key) }).map(p => p.name), ['eye stalk'], 'a body with nothing but its own part');
-  assert.strictEqual((await bodiesFor([goblin], { complete: async () => 'nope' } as never)).size, 0, 'a failed call leaves them their plan');
+  assert.strictEqual((await bodiesFor([goblin], { stream: async () => 'nope' } as never)).size, 0, 'a failed call leaves them their plan');
 
   console.log('creatureCatalogue selfcheck: ok');
 }

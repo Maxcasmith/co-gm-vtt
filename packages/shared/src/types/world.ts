@@ -56,6 +56,10 @@ export interface Campaign {
   finished?: boolean;
 }
 
+/** A dungeon crawl's combat setting, chosen at creation: the share of its rooms that hold a fight. */
+export const CRAWL_COMBAT_SHARE = { none: 0, light: 0.25, medium: 0.5, heavy: 0.75, maximum: 1 } as const;
+export type CrawlCombat = keyof typeof CRAWL_COMBAT_SHARE;
+
 export interface WorldMeta {
   id: string;
   name: string;
@@ -71,6 +75,8 @@ export interface WorldMeta {
   scenarioSynopsis?: string;
   /** Dungeon-crawl worlds only — the party size the dungeon's rooms/encounters were scaled for. */
   partySize?: number;
+  /** Dungeon-crawl worlds only — the share of rooms (bar the entrance) holding a fight (CRAWL_COMBAT_SHARE). */
+  combat?: CrawlCombat;
   /** Present while the game isn't playable yet — a campaign's pass 1 or a dungeon crawl, generated in
    * the background (worldGen.ts, dungeon/crawlGen.ts). `error` once that stopped on a failure; a
    * retry, or the next server start, carries on from the step that failed. */

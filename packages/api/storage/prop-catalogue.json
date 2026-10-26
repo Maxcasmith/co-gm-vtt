@@ -24,7 +24,8 @@
           "sizeXY": [
             1,
             1
-          ]
+          ],
+          "cover": "half"
         },
         "old-hand-pump": {
           "path": "props/modern/horror/old-hand-pump",
@@ -50,7 +51,8 @@
           "sizeXY": [
             2,
             1
-          ]
+          ],
+          "cover": "threeQuarters"
         },
         "wooden-crate": {
           "path": "props/modern/horror/wooden-crate",
@@ -58,7 +60,8 @@
           "sizeXY": [
             1,
             1
-          ]
+          ],
+          "cover": "half"
         },
         "barrel-rack": {
           "path": "props/modern/horror/barrel-rack",
@@ -83,6 +86,42 @@
             1,
             1
           ]
+        },
+        "filing-rack": {
+          "path": "props/modern/horror/filing-rack",
+          "description": "A low freestanding wooden filing rack seen from above, its fanned slots full of yellowing cards beneath a heavy retaining bar; faded handwritten labels sit beside ink-blotted edges.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "clothing-cubby": {
+          "path": "props/modern/horror/clothing-cubby",
+          "description": "A low freestanding wooden cubby unit seen from above, its open compartments crammed with folded clothes and small belongings beneath faded name labels and dusty cobwebs.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "records-cabinet": {
+          "path": "props/modern/horror/records-cabinet",
+          "description": "A squat wooden records cabinet seen from above, its shallow labeled drawers unevenly shut except for one empty drawer left open; soot smudges blacken the worn pulls.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "medicine-cupboard": {
+          "path": "props/modern/horror/medicine-cupboard",
+          "description": "A short-legged medicine cupboard seen from above, its scratched wooden top blotched with old disinfectant rings and its partly open doors revealing dusty bottles.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
         }
       },
       "signage": {
@@ -192,6 +231,15 @@
             2,
             6
           ]
+        },
+        "rowboat": {
+          "path": "props/modern/horror/rowboat",
+          "description": "A serviceable wooden rowboat seen from above, turned slightly in its chocks, its wet interior scattered with pine shavings and a dull film of lakewater.",
+          "sizeXY": [
+            2,
+            4
+          ],
+          "cover": "threeQuarters"
         }
       },
       "surface": {
@@ -201,7 +249,8 @@
           "sizeXY": [
             1,
             3
-          ]
+          ],
+          "cover": "half"
         },
         "office-desk": {
           "path": "props/modern/horror/office-desk",
@@ -225,7 +274,8 @@
           "sizeXY": [
             2,
             4
-          ]
+          ],
+          "cover": "half"
         },
         "tavern-table": {
           "path": "props/modern/horror/tavern-table",
@@ -234,6 +284,24 @@
             1,
             2
           ]
+        },
+        "sorting-table": {
+          "path": "props/modern/horror/sorting-table",
+          "description": "A broad wooden sorting table seen from above, its surface divided by closely spaced scratches into card-sized rectangles, with soot fingerprints and damp paper stains.",
+          "sizeXY": [
+            2,
+            2
+          ],
+          "cover": "half"
+        },
+        "bedside-table": {
+          "path": "props/modern/horror/bedside-table",
+          "description": "A broad bedside table seen from above, its scrubbed wood scarred by ink stains and shallow pencil grooves, with one dark ring that will not wash away.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "container": {
@@ -276,6 +344,60 @@
             1,
             1
           ]
+        },
+        "grain-sack": {
+          "path": "props/modern/horror/grain-sack",
+          "description": "A split burlap grain sack seen from above, its mouth gaping over spilled kernels and shredded fibers, the cloth dampened to a sickly brown at the seams.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "picnic-basket": {
+          "path": "props/modern/horror/picnic-basket",
+          "description": "An abandoned wicker picnic basket seen from above with its lid askew, split fruit and damp bread visible inside among blackened crumbs and a few pale, moldy patches.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "canvas-bag": {
+          "path": "props/modern/horror/canvas-bag",
+          "description": "A half-packed canvas bag seen from above, its buckled mouth gaping over a shirt sleeve, spare socks, and folded wrapping cloth; the olive fabric is damp and frayed.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "cedar-box": {
+          "path": "props/modern/horror/cedar-box",
+          "description": "A small cedar presentation box seen from above with its lid partly open, revealing faded felt and tarnished silver camp badges; the wood is scratched and water-stained.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "instrument-tray": {
+          "path": "props/modern/horror/instrument-tray",
+          "description": "An overturned metal instrument tray seen from above, its dull surface scratched and dotted with dried brown smears, one corner bent upward.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "wastepaper-basket": {
+          "path": "props/modern/horror/wastepaper-basket",
+          "description": "A damp wicker wastepaper basket seen from above, its warped rim surrounding a dark interior of pulpy paper scraps and soggy ash.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "appliance": {
@@ -312,7 +434,8 @@
           "sizeXY": [
             1,
             1
-          ]
+          ],
+          "cover": "half"
         },
         "ale-spill": {
           "path": "props/modern/horror/ale-spill",
@@ -321,6 +444,15 @@
             1,
             1
           ]
+        },
+        "food-scraps": {
+          "path": "props/modern/horror/food-scraps",
+          "description": "A scattered mess of cold supper scraps seen from above: crusted gravy, pale vegetable pieces, and crumbs clinging to a dark, tacky smear.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
         }
       },
       "seating": {
@@ -338,7 +470,8 @@
           "sizeXY": [
             2,
             2
-          ]
+          ],
+          "cover": "half"
         },
         "counter-stool": {
           "path": "props/modern/horror/counter-stool",
@@ -378,7 +511,8 @@
           "sizeXY": [
             1,
             2
-          ]
+          ],
+          "cover": "half"
         },
         "oak-chair": {
           "path": "props/modern/horror/oak-chair",
@@ -403,6 +537,24 @@
             1,
             1
           ]
+        },
+        "reclining-chair": {
+          "path": "props/modern/horror/reclining-chair",
+          "description": "A reclining chair seen from above, its canvas seat repaired with a checkerboard of mismatched patches, several of them stained brown and stretched thin.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        },
+        "stool": {
+          "path": "props/modern/horror/stool",
+          "description": "A small wooden stool seen from above, its round seat worn smooth at the center and marked by dark, damp rings.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "cooking": {
@@ -422,6 +574,15 @@
             1
           ],
           "emission": 10
+        },
+        "iron-stove": {
+          "path": "props/modern/horror/iron-stove",
+          "description": "A cold iron stove seen from above, its clean grate holding pale ash and the blue corner of a charred paper binding; soot fingerprints darken the handle.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
         }
       },
       "remains": {
@@ -570,6 +731,33 @@
             1,
             1
           ]
+        },
+        "stepping-stone": {
+          "path": "props/modern/horror/stepping-stone",
+          "description": "A flat, irregular stepping stone seen from above, its rough gray surface slick with dark lakewater and furred at the edges with mud and crushed lakeweed.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "hopscotch-grid": {
+          "path": "props/modern/horror/hopscotch-grid",
+          "description": "A crude hopscotch grid seen from above, its chalk lines smeared into a pale, uneven scrawl with the final square rubbed almost completely away.",
+          "sizeXY": [
+            2,
+            3
+          ],
+          "cover": "none"
+        },
+        "rescue-ring": {
+          "path": "props/modern/horror/rescue-ring",
+          "description": "A faded canvas rescue ring seen from above, its water-dark fabric sagging around a puddle, with mildew spots and a frayed rope end.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "lighting": {
@@ -589,7 +777,8 @@
             1,
             1
           ],
-          "emission": 15
+          "emission": 15,
+          "cover": "half"
         },
         "tallow-candle": {
           "path": "props/modern/horror/tallow-candle",
@@ -609,6 +798,15 @@
             2,
             2
           ]
+        },
+        "exposed-roots": {
+          "path": "props/modern/horror/exposed-roots",
+          "description": "A tangled mat of bare roots seen from above, their wet brown lengths twisted through dark soil and pale silt, with broken ends jutting like splinters.",
+          "sizeXY": [
+            2,
+            2
+          ],
+          "cover": "none"
         }
       },
       "ritual": {
@@ -635,6 +833,26 @@
             1,
             1
           ]
+        }
+      },
+      "bedding": {
+        "bunk-bed": {
+          "path": "props/modern/horror/bunk-bed",
+          "description": "A heavy wooden bunk bed seen from above, its thin mattresses dented beneath tangled blankets and rumpled sheets, with dark dampness spreading through the fabric.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        },
+        "treatment-cot": {
+          "path": "props/modern/horror/treatment-cot",
+          "description": "A narrow treatment cot seen from above, its plain sheet untouched and uncreased beneath a taut, stained privacy curtain edge.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
         }
       }
     }
@@ -1063,6 +1281,322 @@
             3
           ],
           "cover": "half"
+        }
+      }
+    },
+    "grim": {
+      "structure": {
+        "oak-foundation-pile": {
+          "path": "props/fantasy/grim/oak-foundation-pile",
+          "description": "A close-packed mass of blackened oak foundation timbers, their sodden grain ridged into parallel dark bands and their ends softened by age.",
+          "sizeXY": [
+            2,
+            4
+          ],
+          "cover": "threeQuarters"
+        },
+        "stone-foundation-rib": {
+          "path": "props/fantasy/grim/stone-foundation-rib",
+          "description": "A long, squat rib of cold gray foundation stone, its damp upper face scored with pale mineral lines and chipped along the edges.",
+          "sizeXY": [
+            1,
+            4
+          ],
+          "cover": "threeQuarters"
+        },
+        "burial-facing": {
+          "path": "props/fantasy/grim/burial-facing",
+          "description": "A broad blackened stone burial facing split by a pale widening seam, its lower corners scored with fresh scrape marks.",
+          "sizeXY": [
+            1,
+            3
+          ],
+          "cover": "threeQuarters"
+        },
+        "loose-paving": {
+          "path": "props/fantasy/grim/loose-paving",
+          "description": "Uneven gray paving stones, their wet faces mottled with peat-black stains and chalky mineral crust.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "rustwater-pool": {
+          "path": "props/fantasy/grim/rustwater-pool",
+          "description": "A shallow sheet of opaque rust-red water, its still surface reflecting no light and flecked with black peat scum.",
+          "sizeXY": [
+            2,
+            3
+          ],
+          "cover": "none"
+        },
+        "broken-rafters": {
+          "path": "props/fantasy/grim/broken-rafters",
+          "description": "A heap of snapped, rain-blackened roof timbers, splintered ends exposed and slick with damp.",
+          "sizeXY": [
+            2,
+            2
+          ],
+          "cover": "half"
+        },
+        "fallen-lintel": {
+          "path": "props/fantasy/grim/fallen-lintel",
+          "description": "A fallen stone doorpost lying lengthwise, its carved face chipped and smeared with wet lime and rotten timber stains.",
+          "sizeXY": [
+            1,
+            3
+          ],
+          "cover": "half"
+        },
+        "bell-well": {
+          "path": "props/fantasy/grim/bell-well",
+          "description": "A square stone well rim enclosing opaque black water, its chipped upper stones slick and marked by rusty runoff.",
+          "sizeXY": [
+            2,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "burial-niche": {
+          "path": "props/fantasy/grim/burial-niche",
+          "description": "A damaged stone burial niche with a dark, hollow opening, crumbling mortar, and pale scrape marks along its lower lip.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
+        }
+      },
+      "storage": {
+        "wall-cupboard": {
+          "path": "props/fantasy/grim/wall-cupboard",
+          "description": "A small dry wooden cupboard with a closed, dark plank front, iron hinges, and a clean surface stark against the surrounding damp-stained stone.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        }
+      },
+      "vegetation": {
+        "flattened-reeds": {
+          "path": "props/fantasy/grim/flattened-reeds",
+          "description": "A matted fan of dead brown reeds, flattened into a slick, dark weave with broken stalks jutting crosswise.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "none"
+        }
+      },
+      "decor": {
+        "lashing-rope": {
+          "path": "props/fantasy/grim/lashing-rope",
+          "description": "A heavy, frayed length of tar-dark rope, its wet hemp strands swollen and splayed at the worn end.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "none"
+        },
+        "floor-plaque": {
+          "path": "props/fantasy/grim/floor-plaque",
+          "description": "A tarnished bronze plaque lying face-up on the gritty floor, its solemn engraved letters dulled by wet lime and dark corrosion.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "wax-crust": {
+          "path": "props/fantasy/grim/wax-crust",
+          "description": "A hardened smear of gray-brown candle wax, layered with thumbprints and tiny flecks of soot.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "detached-name-panel": {
+          "path": "props/fantasy/grim/detached-name-panel",
+          "description": "A detached pale stone name panel, its carved lettering worn almost smooth and its broken edges dark with old mortar.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        }
+      },
+      "vehicle": {
+        "sledge": {
+          "path": "props/fantasy/grim/sledge",
+          "description": "A battered low wooden sledge, its black runners scraped pale in places and its bed caked with dried peat and rust-colored mud.",
+          "sizeXY": [
+            2,
+            3
+          ],
+          "cover": "half"
+        }
+      },
+      "remains": {
+        "fly-husks": {
+          "path": "props/fantasy/grim/fly-husks",
+          "description": "A scattered crust of tiny black fly husks, dry and brittle against the dark, damp-stained mortar.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "burial-shroud": {
+          "path": "props/fantasy/grim/burial-shroud",
+          "description": "A neatly folded burial shroud of yellowed linen, its empty folds carefully arranged and its edges stained by damp and age.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        },
+        "displaced-bones": {
+          "path": "props/fantasy/grim/displaced-bones",
+          "description": "A small, carefully separated heap of pale human bones, dry at the tips and stained brown where they touched the peat.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        }
+      },
+      "seating": {
+        "chapel-bench": {
+          "path": "props/fantasy/grim/chapel-bench",
+          "description": "A battered oak chapel bench with a broad, water-darkened seat, split ends, and pale scuffs where it has been dragged above the flood.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        },
+        "gallery-bench": {
+          "path": "props/fantasy/grim/gallery-bench",
+          "description": "A long, broad stone bench worn smooth at the center, with damp iron-colored streaks and crumbly mortar grit along its edges.",
+          "sizeXY": [
+            1,
+            3
+          ],
+          "cover": "half"
+        }
+      },
+      "surface": {
+        "prayer-desk": {
+          "path": "props/fantasy/grim/prayer-desk",
+          "description": "An overturned prayer desk standing awkwardly on one end, its warped boards swollen black with water and its carved edge battered smooth.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        },
+        "burial-record": {
+          "path": "props/fantasy/grim/burial-record",
+          "description": "A thick, water-warped burial record opened to columns of cramped names and dwindling provisions, its ink blurred at the edges.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        }
+      },
+      "lighting": {
+        "candle-socket": {
+          "path": "props/fantasy/grim/candle-socket",
+          "description": "A squat, empty iron candle socket with a crust of old tallow around its rim and a soot-blackened interior.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        }
+      },
+      "ritual": {
+        "altar-stone": {
+          "path": "props/fantasy/grim/altar-stone",
+          "description": "A low, severe altar stone with a worn central groove, its cold gray surface darkened by damp and stained with old brown wax.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        }
+      },
+      "machinery": {
+        "hauling-frame": {
+          "path": "props/fantasy/grim/hauling-frame",
+          "description": "A stout square timber hauling frame, its crossbeams dark with wet hemp rub and its joints bound in rusted iron straps.",
+          "sizeXY": [
+            3,
+            3
+          ],
+          "cover": "threeQuarters"
+        },
+        "hauling-rope": {
+          "path": "props/fantasy/grim/hauling-rope",
+          "description": "A thick, damp hemp hauling rope, tightly stranded and darkened by years of use, looped in a heavy coil.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "none"
+        },
+        "iron-cleat": {
+          "path": "props/fantasy/grim/iron-cleat",
+          "description": "A heavy iron cleat fixed to a squat stone foot, its pitted horns polished in narrow arcs by wet rope.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "retrieval-pole": {
+          "path": "props/fantasy/grim/retrieval-pole",
+          "description": "A long, scarred wooden retrieval pole with a dark iron tip, its shaft slick and stained by old grease.",
+          "sizeXY": [
+            1,
+            3
+          ],
+          "cover": "none"
+        }
+      },
+      "container": {
+        "maintenance-basket": {
+          "path": "props/fantasy/grim/maintenance-basket",
+          "description": "A small woven basket bulging with sodden rushes, its wicker dark, swollen, and beginning to unravel around the rim.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        }
+      },
+      "plumbing": {
+        "iron-grille": {
+          "path": "props/fantasy/grim/iron-grille",
+          "description": "A heavy iron floor grille clogged with bent brown rushes, its bars furred with orange rust and black sediment.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        },
+        "maintenance-channel": {
+          "path": "props/fantasy/grim/maintenance-channel",
+          "description": "A narrow stone drainage channel cut into the floor, its scraped edges dark with stagnant water and greasy sediment.",
+          "sizeXY": [
+            1,
+            3
+          ],
+          "cover": "none"
         }
       }
     }

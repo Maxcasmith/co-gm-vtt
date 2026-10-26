@@ -195,7 +195,7 @@ Every creature id above must appear exactly once. statBlock must always be compl
 
 async function ask(prompt: string, adapter: StoryProviderAdapter): Promise<ResolvedCreature[]> {
   try {
-    const parsed = parseLlmJson<{ creatures?: ResolvedCreature[] }>(await adapter.complete(prompt));
+    const parsed = parseLlmJson<{ creatures?: ResolvedCreature[] }>(await adapter.stream(prompt, () => {}));
     return Array.isArray(parsed.creatures) ? parsed.creatures : [];
   } catch (err) {
     logError('dungeon/creatureResolve:ask', err);
@@ -212,11 +212,11 @@ export async function bodiesFor(templates: { key: string; statBlock: EnemyStatBl
   if (!templates.length) return new Map();
   const list = templates.map(t => `- "${t.key}": ${t.statBlock.name} (${t.statBlock.creatureType}, ${t.statBlock.size}) — ${t.statBlock.appearance}`).join('\n');
   try {
-    const raw = parseLlmJson<{ creatures?: { key?: unknown; bodyPlan?: unknown; extraParts?: unknown }[] }>(await adapter.complete(`For each D&D creature below, its body: ${PARTS_RULE}
+    const raw = parseLlmJson<{ creatures?: { key?: unknown; bodyPlan?: unknown; extraParts?: unknown }[] }>(await adapter.stream(`For each D&D creature below, its body: ${PARTS_RULE}
 
 ${list}
 
-Return ONLY JSON: {"creatures": [{"key": "the key above", "bodyPlan": "...", "extraParts": [...]}]}`));
+Return ONLY JSON: {"creatures": [{"key": "the key above", "bodyPlan": "...", "extraParts": [...]}]}`, () => {}));
     return new Map((raw.creatures ?? []).flatMap(c => {
       const t = templates.find(x => x.key === c.key);
       const bodyPlan = BODY_PLANS.find(p => p === c.bodyPlan) ?? t?.statBlock.bodyPlan;

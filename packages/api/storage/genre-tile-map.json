@@ -157,6 +157,30 @@
           "path": "tilesets/bog-shrine-c7ff09fe99/wet-turf",
           "description": "Dark waterlogged turf and reed-mat ground, olive-brown and spongy, pocked with shallow pools of faintly rust-red water and slick patches of trampled mud."
         }
+      },
+      "stone": {
+        "name-cut-stone": {
+          "path": "tilesets/marsh-gothic-95c53c51fb/name-cut-stone",
+          "description": "Broad charcoal-grey threshold slabs with softened corners and shallow, hand-chiselled names along their exposed edges. Rust-red water gathers in the lettering; black peat stains the joints, and pale chips interrupt the stone's dark, rain-polished surface."
+        },
+        "worn-flagstone": {
+          "path": "tilesets/marsh-gothic-95c53c51fb/worn-flagstone",
+          "description": "Uneven rectangular flags of smoky grey stone, their centres worn smooth and their edges rough with small pale chips. Narrow black joints hold peat dust, muted rust-coloured tide marks stain the lower patches, and scattered beads of moisture give the otherwise exposed stone a subdued sheen."
+        },
+        "worn-steps": {
+          "path": "tilesets/marsh-gothic-95c53c51fb/worn-steps",
+          "description": "Narrow grey stone stair treads with shallow hollows worn into their centres and rounded, faintly scalloped leading edges. Damp darkens the risers, chalk-white mineral threads follow tiny cracks, and the exposed footholds remain free of standing water and debris."
+        },
+        "settled-paving": {
+          "path": "tilesets/marsh-gothic-95c53c51fb/settled-paving",
+          "description": "Heavy soot-grey paving slabs sit slightly askew in black, damp grit, their fractured corners exposing lighter granular stone. Broad continuous bands of sound foundation masonry interrupt the loosened paving, their flatter surfaces marked by rusty seepage lines and thin ivory mineral deposits."
+        }
+      },
+      "water": {
+        "flooded-flagstone": {
+          "path": "tilesets/marsh-gothic-95c53c51fb/flooded-flagstone",
+          "description": "Shallow translucent rust-red water veils broad grey flagstones, softening their outlines beneath fine brown silt. Black seams remain visible between the slabs, with little fans of drowned reed fibre and pale mineral crust tracing the margins of the water."
+        }
       }
     }
   },
@@ -203,11 +227,20 @@
       },
       "wood": {
         "wet-wood": {
-          "path": "tilesets/cosmic-horror-89f12707c2/wet-wood"
+          "path": "tilesets/cosmic-horror-89f12707c2/wet-wood",
+          "description": "Water-darkened timber planks with swollen grain, blackened seams, and rust halos around recessed fastenings; thin beads of moisture catch faint reflections, while green-black algae stains the edges nearest the lake."
         },
         "wood": {
           "path": "tilesets/cosmic-horror-2d20b8bc08/wood",
           "description": "Worn pine plank flooring, pale and splintered at the seams, darkened by boot traffic and a rime of tracked-in ice."
+        },
+        "camp-pine": {
+          "path": "tilesets/modern-lakeside-horror-d68c6fa796/camp-pine",
+          "description": "Honey-brown pine floorboards with cloudy, worn varnish, dark nail heads, and narrow black seams; pale scratches and ground-in grit mark the walking lanes, while sheltered edges retain an amber sheen."
+        },
+        "weathered-decking": {
+          "path": "tilesets/modern-lakeside-horror-d68c6fa796/weathered-decking",
+          "description": "Dry, silver-grey timber decking with raised grain, shallow splinters, and rusty nail heads; narrow gaps divide the boards, and sheltered strips preserve traces of faded brown wood beneath the weathered surface."
         }
       },
       "metal": {
@@ -232,13 +265,18 @@
       },
       "sand": {
         "sand": {
-          "path": "tilesets/cosmic-horror-2d20b8bc08/sand"
+          "path": "tilesets/cosmic-horror-2d20b8bc08/sand",
+          "description": "Uneven grey-beige lakeshore sand mixed with fine gravel and brown pine needles, pale and loose above the bank but dark and compacted toward the water; exposed roots thread through crumbling edges."
         }
       },
       "dirt": {
         "dirt": {
           "path": "tilesets/victorian-horror-032b06694b/dirt",
           "description": "packed bare earth stained black with old oil spills, scattered with straw, rusted washers and a drift of leaves by the door"
+        },
+        "packed-earth": {
+          "path": "tilesets/modern-lakeside-horror-d68c6fa796/packed-earth",
+          "description": "Hard-packed grey-brown earth mottled with pale dust, embedded pebbles, flattened pine needles, and overlapping shoe impressions; thin roots interrupt the worn surface along its ragged edges."
         }
       },
       "concrete": {
@@ -255,7 +293,8 @@
       },
       "grass": {
         "grass": {
-          "path": "tilesets/gothic-horror-f0fc6ae428/grass"
+          "path": "tilesets/gothic-horror-f0fc6ae428/grass",
+          "description": "Coarse summer grass in uneven olive-green clumps, flattened into broad gathering patches and interrupted by dusty brown footworn tracks; scattered pine needles and small bare spots give the turf a neglected, threadbare appearance."
         }
       },
       "asphalt": {

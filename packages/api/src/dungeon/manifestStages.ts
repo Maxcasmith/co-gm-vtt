@@ -10,7 +10,7 @@
 //   F look      — theme, light and every room's floor material, seen whole so textures are reused
 //   G facts     — what marks each milestone and opening met, against the names actually placed
 // Every prompt opens with the same block (stageContext) so a provider's prefix cache can reuse it.
-import { MATERIAL_CATEGORIES, ROOM_EXPOSURES } from 'shared';
+import { CRAWL_COMBAT_SHARE, MATERIAL_CATEGORIES, ROOM_EXPOSURES, type CrawlCombat } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { focused } from '../utils/llmJson.ts';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
@@ -30,6 +30,8 @@ export interface StageContext {
   roomRange: [number, number];
   /** A dungeon crawl is the whole game: more threads. */
   crawl: boolean;
+  /** A crawl's combat setting — how many rooms hold a fight (fitCombat). Unset: the model's own mix. */
+  combat?: CrawlCombat;
   /** The clock and weather (manifest.ts) — '' without one. */
   timeBlock: string;
   /** The floor materials this genre already has art for (genreTiles.ts) — '' without a genre. */
@@ -569,7 +571,7 @@ Return ONLY JSON:
 }
 
 Where things go: each in its phase's rooms, where the story would keep it — a captive somewhere guarded, a relic where it is worshipped or hidden, a creature that arrives later where it would come from. A lead (a written thing, someone who talks, a room's search) never sits in the same room as what it points to; spread a thread's leads so different routes through the place reach one. Never put anyone or anything in a stairwell.
-Encounters (every room): the fights the place holds besides the story's cast, for a party of ${c.partySize} level ${c.partyLevel} characters by 2024 DMG encounter difficulty — light (a skirmish), standard (a real fight), hard (dangerous). Many rooms are "none": quiet rooms are what make the fights matter. Mix them the way the place would be guarded; never in a stairwell. The boss, unless it arrives later, waits in a climax room, never at or beside the entrance.
+Encounters (every room): the fights the place holds besides the story's cast, for a party of ${c.partySize} level ${c.partyLevel} characters by 2024 DMG encounter difficulty — light (a skirmish), standard (a real fight), hard (dangerous). ${c.combat ? `Exactly ${fightCount(rooms, c.combat)} rooms hold a fight; every other room is "none", and the entrance always is.` : 'Many rooms are "none": quiet rooms are what make the fights matter.'} Mix them the way the place would be guarded; never in a stairwell. The boss, unless it arrives later, waits in a climax room, never at or beside the entrance.
 Treasure (every room): what is worth taking besides the story's things — minor (a purse, a trinket, a useful tool), major (a real prize, most of all where the climax or reward is). About a third of the rooms hold some.
 Traps (every room): true where the place would set one — guarding a way in, a treasure, a lair. A few, not many.`;
 }
@@ -614,7 +616,24 @@ function checkPlacement(s: Skeleton, rooms: PlanRoom[], keep: (p: Placement) => 
 export async function writePlacement(c: StageContext, s: Skeleton, phases: PhaseDesign[], rooms: PlanRoom[], doors: DoorPlan[], a: StoryProviderAdapter, onToken: (t: string) => void, progress: Progress): Promise<Placement> {
   progress('Placing the cast…');
   let last: Placement | undefined;
-  return await focused('manifest placement', a, onToken, placementPrompt(c, s, phases, rooms, doors), checkPlacement(s, rooms, p => { last = p; })) ?? fallbackPlacement(s, rooms, last);
+  const placement = await focused('manifest placement', a, onToken, placementPrompt(c, s, phases, rooms, doors), checkPlacement(s, rooms, p => { last = p; })) ?? fallbackPlacement(s, rooms, last);
+  if (c.combat) fitCombat(rooms, placement.rooms, c.combat);
+  return placement;
+}
+
+/** The rooms that can hold a fight: not the entrance (the party's starting room), not a stairwell. */
+const fightable = (rooms: PlanRoom[]) => rooms.filter(r => r.role !== 'entrance' && !r.isStairwell);
+export const fightCount = (rooms: PlanRoom[], combat: CrawlCombat) => Math.round(fightable(rooms).length * CRAWL_COMBAT_SHARE[combat]);
+
+/** A crawl's combat setting, held by the engine whatever the model chose: exactly fightCount rooms hold a fight. Too
+ * many — the lightest go quiet first; too few — quiet rooms get a standard one, in plan order. The entrance never has one. */
+export function fitCombat(rooms: PlanRoom[], slots: Placement['rooms'], combat: CrawlCombat): void {
+  const slot = (r: PlanRoom) => (slots[r.name] ??= { encounter: 'none', treasure: 'none', trap: false });
+  for (const r of rooms.filter(r => !fightable(rooms).includes(r))) slot(r).encounter = 'none';
+  const open = fightable(rooms), want = fightCount(rooms, combat);
+  const fights = open.filter(r => slot(r).encounter !== 'none').sort((a, b) => ENCOUNTERS.indexOf(slot(a).encounter) - ENCOUNTERS.indexOf(slot(b).encounter));
+  for (const r of fights.slice(0, Math.max(0, fights.length - want))) slot(r).encounter = 'none';
+  for (const r of open.filter(r => slot(r).encounter === 'none').slice(0, Math.max(0, want - fights.length))) slot(r).encounter = 'standard';
 }
 
 /** When placement fails: its last answer as it stands — every room's fights, treasure and traps kept, a lead beside what

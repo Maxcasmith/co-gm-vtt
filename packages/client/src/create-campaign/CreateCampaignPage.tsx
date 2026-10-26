@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { CompendiumMeta, SavedAdventureMeta, WorldConcept } from 'shared';
+import type { CompendiumMeta, CrawlCombat, SavedAdventureMeta, WorldConcept } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { Journey } from '../components/Journey/Journey.tsx';
 import ChooseSourceStep, { type Choice } from './ChooseSourceStep.tsx';
@@ -47,6 +47,7 @@ export default function CreateCampaignPage() {
   const [source, setSource] = useState<Source>('new');
   const [campaignType, setCampaignType] = useState<'campaign' | 'dungeon-crawl'>('campaign');
   const [partySize, setPartySize] = useState(4);
+  const [combat, setCombat] = useState<CrawlCombat>('medium');
   const [tags, setTags] = useState<string[]>(initialTags);
   const [loadingConcepts, setLoadingConcepts] = useState(false);
   const [concepts, setConcepts] = useState<WorldConcept[]>([]);
@@ -124,7 +125,7 @@ export default function CreateCampaignPage() {
       const res = await fetch(`${API}/api/campaigns/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tags, concept, name: campaignName, type: campaignType, partySize }),
+        body: JSON.stringify({ tags, concept, name: campaignName, type: campaignType, partySize, combat }),
       });
 
       // Created at once and generated in the background — the dot on its tile shows how far it's got.
@@ -327,6 +328,8 @@ export default function CreateCampaignPage() {
           onTagsChange={setTags}
           partySize={partySize}
           onPartySizeChange={setPartySize}
+          combat={combat}
+          onCombatChange={setCombat}
           error={error}
         />
       )}

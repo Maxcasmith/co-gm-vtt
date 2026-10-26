@@ -2,7 +2,7 @@
 // stage whose answer has gaps is asked again naming them, and the engine's own fallbacks hold. Canned answers, no model.
 import assert from 'node:assert';
 import type { StoryProviderAdapter } from '../providers/index.ts';
-import { fallbackPlacement, reachable, repeatedPhrases, wire, writeDoors, writeFloorPlan, writeLeads, writePlacement, writeSkeleton, type PlanRoom, type Skeleton, type StageContext } from './manifestStages.ts';
+import { fallbackPlacement, fitCombat, reachable, repeatedPhrases, wire, writeDoors, writeFloorPlan, writeLeads, writePlacement, writeSkeleton, type PlanRoom, type Skeleton, type StageContext } from './manifestStages.ts';
 
 const ctx: StageContext = { name: 'Saltmarsh Lighthouse', dungeonType: 'coastal ruin', story: 'Smugglers use the old light to wreck ships.', opening: [], partySize: 4, partyLevel: 3, roomRange: [3, 5], crawl: false, timeBlock: '', genreBlock: '', themeFallback: 'use high_fantasy' };
 /** Answers in turn; every prompt it was sent kept. */
@@ -93,4 +93,16 @@ assert.ok(Object.values(fb.place).every(r => r !== 'Shore'));
 const kept = fallbackPlacement(skeleton as Skeleton, plan as PlanRoom[], { place: { log: 'Lamp Room' }, rooms: { Shore: { encounter: 'light', treasure: 'none', trap: false } } });
 assert.strictEqual(kept.rooms.Shore!.encounter, 'light');
 assert.deepStrictEqual(kept.place, { boss: 'Cellar', log: 'Lamp Room' });
-console.log('manifestStages selfcheck: OK — gaps named in the retry, locks walked, leads kept apart, fallback placement holds.');
+
+// Combat setting: exactly that share of the rooms bar the entrance fight — the lightest dropped first, quiet ones filled.
+const five = ['Gate', 'A', 'B', 'C', 'D'].map((name, i) => ({ name, role: i ? undefined : 'entrance' }) as PlanRoom);
+const slotsOf = (e: Record<string, 'light' | 'standard' | 'hard'>) => Object.fromEntries(five.map(r => [r.name, { encounter: e[r.name] ?? 'none' as const, treasure: 'none' as const, trap: false }]));
+let slots = slotsOf({ Gate: 'hard', A: 'light', B: 'hard', C: 'standard' });
+fitCombat(five, slots, 'light');
+assert.deepStrictEqual(five.map(r => slots[r.name]!.encounter), ['none', 'none', 'hard', 'none', 'none']);
+slots = slotsOf({});
+fitCombat(five, slots, 'maximum');
+assert.deepStrictEqual(five.map(r => slots[r.name]!.encounter), ['none', 'standard', 'standard', 'standard', 'standard']);
+fitCombat(five, slots, 'none');
+assert.ok(Object.values(slots).every(x => x.encounter === 'none'));
+console.log('manifestStages selfcheck: OK — gaps named in the retry, locks walked, leads kept apart, fallback placement holds, combat share fitted.');

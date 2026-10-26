@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { randomUUID } from 'crypto';
-import type { WorldConcept, Character, Quest, HouseRules, WorldGenFailure } from 'shared';
-import { CALENDARS, DEFAULT_HOUSE_RULES, WORLD_GEN_STEPS, convertCalendar, grantComponentPouch, type CalendarSystem } from 'shared';
+import type { WorldConcept, Character, Quest, HouseRules, WorldGenFailure, CrawlCombat } from 'shared';
+import { CALENDARS, CRAWL_COMBAT_SHARE, DEFAULT_HOUSE_RULES, WORLD_GEN_STEPS, convertCalendar, grantComponentPouch, type CalendarSystem } from 'shared';
 import {
   CAMPAIGNS_DIR,
   getConfig, writeCampaignFile, listCampaigns,
@@ -239,7 +239,7 @@ campaignsRouter.post('/concepts', licenseOrJwtMiddleware, async (req, res) => {
 // ── world generation (SSE) ────────────────────────────────────────────────────
 
 campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
-  const { tags, concept, name, type = 'campaign', partySize = 4 } = req.body as { tags: string[]; concept: WorldConcept; name: string; type?: 'campaign' | 'one-shot' | 'dungeon-crawl'; partySize?: number };
+  const { tags, concept, name, type = 'campaign', partySize = 4, combat } = req.body as { tags: string[]; concept: WorldConcept; name: string; type?: 'campaign' | 'one-shot' | 'dungeon-crawl'; partySize?: number; combat?: CrawlCombat };
   if (!concept || !tags?.length) { res.status(400).json({ error: 'tags and concept required' }); return; }
 
   // Campaigns and dungeon crawls: created now, generated in the background — red on their tile until
@@ -259,7 +259,7 @@ campaignsRouter.post('/generate', licenseOrJwtMiddleware, async (req, res) => {
         writeWorldMeta(slug, {
           id: randomUUID(), name: title, campaignDir: slug, type,
           concept: { name: concept.name, description: concept.description },
-          ...(type === 'dungeon-crawl' ? { partySize } : {}),
+          ...(type === 'dungeon-crawl' ? { partySize, combat: combat && combat in CRAWL_COMBAT_SHARE ? combat : 'medium' } : {}),
           generating: {},
           savedAdventure: adventure,
           ...(testWorld ? { testWorld: true } : {}),

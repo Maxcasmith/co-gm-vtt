@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CRAWL_COMBAT_SHARE, type CrawlCombat } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import InfoTooltip from './InfoTooltip.tsx';
 
@@ -9,11 +10,13 @@ interface Props {
   onTagsChange: (tags: string[]) => void;
   partySize: number;
   onPartySizeChange: (size: number) => void;
+  combat: CrawlCombat;
+  onCombatChange: (combat: CrawlCombat) => void;
   error?: string;
 }
 
 export default function PromptsStep({
-  title, campaignType, tags, onTagsChange, partySize, onPartySizeChange, error,
+  title, campaignType, tags, onTagsChange, partySize, onPartySizeChange, combat, onCombatChange, error,
 }: Props) {
   const [tagInput, setTagInput] = useState('');
 
@@ -58,6 +61,18 @@ export default function PromptsStep({
             value={partySize}
             onChange={e => onPartySizeChange(Math.max(1, Math.min(8, Number(e.target.value) || 1)))}
           />
+        </label>
+      )}
+
+      {campaignType === 'dungeon-crawl' && (
+        <label className="modal-label">
+          <span className="create-label-row">
+            Combat
+            <InfoTooltip text="How many rooms hold a fight, the starting room aside — None 0%, Light 25%, Medium 50%, Heavy 75%, Maximum 100%." />
+          </span>
+          <select className="modal-select" value={combat} onChange={e => onCombatChange(e.target.value as CrawlCombat)}>
+            {Object.keys(CRAWL_COMBAT_SHARE).map(c => <option key={c} value={c}>{c[0]!.toUpperCase() + c.slice(1)}</option>)}
+          </select>
         </label>
       )}
 

@@ -1,11 +1,11 @@
 import { randomUUID } from 'crypto';
-import type { AppConfig, Dungeon, DungeonEntity, DungeonRoom, DungeonThread, EnemyStatBlock, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents } from 'shared';
+import type { AppConfig, Dungeon, DungeonEntity, DungeonMaterialSpec, DungeonRoom, DungeonThread, EnemyStatBlock, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents, CrawlCombat } from 'shared';
 import type { Socket } from 'socket.io';
 import { toDungeon, occupantsOf, PLAYER_SIGHT_RADIUS, type Audience } from '../state.ts';
 import { slugifyTheme, hasLineOfSight, closedDoorCells, daylightAt } from 'shared';
 import { getFeatureProviderOr, type StoryProviderAdapter } from '../providers/index.ts';
 import type { ArenaTerrain } from '../session-processor/imagePrompts.ts';
-import { fetchManifest, type ManifestFact, type ManifestRoom, type ManifestThread, type OpeningQuest } from './manifest.ts';
+import { fetchManifest, type ManifestEarly, type ManifestFact, type ManifestRoom, type ManifestThread, type OpeningQuest } from './manifest.ts';
 import { generateGrid, type DoorRect } from './generator.ts';
 import { generateBuildingLayout } from './buildingLayout.ts';
 import { collectPendingSpawns, pendingSpawnEntity, placeEntities, placeEncounterEntities } from './placer.ts';
@@ -13,7 +13,7 @@ import { ensureTilesetSupport, type TilesetResolution } from './tilesets.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
 import { assignPropSpriteSrcs, generatePropSprites } from './props.ts';
 import { readPropBucket } from './propCatalogue.ts';
-import { logDebug, timed } from '../logger.ts';
+import { logDebug, logError, timed } from '../logger.ts';
 import { EMPTY_PROP_PLAN, generatePropDressing } from './propDressing.ts';
 import { furnishRooms } from './roomLayout.ts';
 import { compassHeading } from '../worldMap.ts';
@@ -27,6 +27,8 @@ export async function generateDungeon(
   storyContext = '',
   opts?: {
     width?: number; height?: number; roomRange?: [number, number]; partySize?: number; partyLevel?: number;
+    /** Dungeon crawls: the share of rooms holding a fight (manifestStages.ts fitCombat). Unset: the model's own mix. */
+    combat?: CrawlCombat;
     /** Use this id instead of generating a fresh one — lets a caller (dungeon_gen) generate quests
      * tagged with the dungeon's id before the dungeon itself exists. */
     id?: string;
@@ -49,6 +51,10 @@ export async function generateDungeon(
      * sequential model and image calls, and a single "Generating dungeon…" for all of them leaves
      * both the player and us unable to tell a slow stage from a hung one. */
     onProgress?: (message: string) => void;
+    /** Wraps each provider the generation calls, so its calls show where `onProgress` does (crawlGen: the lobby's
+     * Progress tab). `kind` is the call's kind for its learned timings; `label` what it is shown as. The main adapter
+     * the caller wraps itself. */
+    show?: (kind: string, label: string, provider: StoryProviderAdapter) => StoryProviderAdapter;
   },
   onToken: (t: string) => void = () => {},
   config?: AppConfig,
@@ -63,8 +69,26 @@ export async function generateDungeon(
     return `${seconds.toFixed(1)}s`;
   };
   const progress = (message: string): void => opts?.onProgress?.(message);
+  const provider = (feature: Parameters<typeof getFeatureProviderOr>[1], label: string): StoryProviderAdapter => {
+    const p = config ? getFeatureProviderOr(config, feature, adapter) : adapter;
+    return opts?.show ? opts.show(feature, label, p) : p;
+  };
 
-  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.opening, opts?.genre, opts?.worldTimeSecs, opts?.lore, opts?.campaignId, progress);
+  // The images start as soon as what they're drawn from is settled, beside the text still being written: the floors
+  // once the look is, the portraits once the creatures are resolved (never awaited — creatures never gate the dungeon).
+  let floors: { key: string; art: Promise<TilesetResolution> } | undefined;
+  let portraits = false;
+  const floorKey = (theme: string, materials: DungeonMaterialSpec[]) => `${theme}|${materials.map(m => m.key).join(',')}`;
+  const drawFloors = (theme: string, materials: DungeonMaterialSpec[]): Promise<TilesetResolution> => config
+    // Caught here: started early, it may fail before anything awaits it. A failed draw leaves the plain theme.
+    ? ensureTilesetSupport(theme, materials, config, opts?.genre).catch(err => { logError('dungeon:tilesets', err); return { tilesetSlug: slugifyTheme(theme) }; })
+    : Promise.resolve({ tilesetSlug: slugifyTheme(theme) });
+  const early: ManifestEarly | undefined = config ? {
+    look: (theme, materials) => { floors = { key: floorKey(theme, materials), art: drawFloors(theme, materials) }; },
+    creatures: blocks => { portraits = true; void generateCreaturePortraits(blocks.map(statBlock => ({ id: statBlock.id, type: 'creature', x: 0, y: 0, name: statBlock.name, discovered: false, statBlock })), config, opts?.genre); },
+  } : undefined;
+
+  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.opening, opts?.genre, opts?.worldTimeSecs, opts?.lore, opts?.campaignId, progress, early, opts?.combat);
   logDebug(`dungeon "${name}": manifest (${manifest.rooms.length} rooms) ${since()}`);
   // Man-made structures get a deterministic floor-plan layout driven by the manifest's adjacency
   // graph; natural/carved spaces (cave, crypt, tomb) go straight to the procedural row-packer —
@@ -72,19 +96,7 @@ export async function generateDungeon(
   const { cells, rooms, doors, stairs } = manifest.structureType === 'building'
     ? generateBuildingLayout(manifest, opts)
     : generateGrid(manifest, opts);
-  // Pass 2: what furnishes each room, and how much of it. Serial rather than overlapped with the
-  // manifest call because it needs both that call's per-room categories AND the carved layout above
-  // (density is derived from each room's real floor area, not its 'small|medium|large' label).
-  // Awaited, not backgrounded: the client draws props synchronously, so they must exist before the
-  // dungeon ships — same contract tilesets and prop sprites already have below.
   logDebug(`dungeon "${name}": layout (${rooms.length} rooms, ${manifest.structureType}) ${since()}`);
-
-  progress('Furnishing the rooms…');
-  const propCatalogue = await readPropBucket(opts?.genre);
-  const propPlan = config
-    ? await generatePropDressing(rooms, manifest.rooms, cells, manifest.theme, getFeatureProviderOr(config, 'propSelection', adapter), propCatalogue, opts?.genre, onToken)
-    : EMPTY_PROP_PLAN;
-  logDebug(`dungeon "${name}": prop dressing (${propPlan.props.length} types) ${since()}`);
 
   // Everything except props. Props go last (pass 3, below), because the layout call has to be shown
   // which cells creatures, loot, traps, stairs and doors already hold.
@@ -112,29 +124,10 @@ export async function generateDungeon(
       ...(lockpickDC ? { lockpickDC } : {}),
     });
   }
-  // Creatures never gate dungeon return — fired first, resolves in the background regardless of
-  // how long tilesets/props take (errors caught/logged inside generateCreaturePortraits itself).
-  if (config) void generateCreaturePortraits(withHeld, config, opts?.genre);
-
-  // Tilesets, prop sprites and pass 3 (room layout) must all exist before the dungeon ships — the
-  // client draws them synchronously, no background fill like creature portraits get. None of the
-  // three depends on another (layout needs only the prop plan, which already exists), so they run
-  // together and the dungeon waits for the slowest rather than the sum.
-  progress('Arranging furniture, drawing floor textures and props…');
-  const descriptions = new Map(manifest.rooms.map(r => [r.name, r.description ?? '']));
-  const [tileset, props] = await Promise.all([
-    config ? ensureTilesetSupport(manifest.theme, manifest.materials, config, opts?.genre) : Promise.resolve<TilesetResolution>({ tilesetSlug: slugifyTheme(manifest.theme) }),
-    config && propPlan.props.length ? furnishRooms(rooms, propPlan, cells, entities, getFeatureProviderOr(config, 'roomLayout', adapter), descriptions, opts?.genre) : Promise.resolve([]),
-    config ? generatePropSprites(propPlan.props, config, opts?.genre) : Promise.resolve(),
-  ]);
-  entities.push(...props);
-  // Same contract as creature portraits: spriteSrc set synchronously whether or not the file
-  // exists yet. Genre-scoped, because a sprite lives under its setting/tone bucket — without a genre
-  // there is no bucket to point at, so props render as plain markers rather than at a dead URL.
-  assignPropSpriteSrcs(entities, opts?.genre);
-  // Last place props can silently vanish (after the manifest's categories and the dressing plan):
-  // a layout that couldn't fit them. Logged so a propless dungeon names the stage that dropped them.
-  logDebug(`dungeon "${name}": tilesets + prop sprites + room layout — ${props.length} props from ${propPlan.props.length} types across ${rooms.length} rooms ${since()}`);
+  // Fired earlier, once they were resolved — unless the manifest never got that far (its fallback).
+  if (config && !portraits) void generateCreaturePortraits(withHeld, config, opts?.genre);
+  // The floors drawing since the look was settled — unless the manifest ended on another (its fallback).
+  const tiles = floors?.key === floorKey(manifest.theme, manifest.materials) ? floors.art : drawFloors(manifest.theme, manifest.materials);
 
   const dungeon: Dungeon = {
     id: opts?.id ?? randomUUID(),
@@ -150,22 +143,57 @@ export async function generateDungeon(
     facts: [],
     ...(pendingSpawns.length ? { pendingSpawns } : {}),
     theme: manifest.theme,
-    tilesetSlug: tileset.tilesetSlug,
-    ...(tileset.materialSources ? { materialSources: tileset.materialSources } : {}),
+    tilesetSlug: slugifyTheme(manifest.theme),
     structureType: manifest.structureType,
     illumination: manifest.illumination,
     baseIllumination: manifest.illumination,
     ...(opts?.worldTimeSecs !== undefined ? { daylight: daylightAt(opts.worldTimeSecs) } : {}),
   };
 
-  // The story beneath the threads (Planning VDM) — what lets the dungeon bend to whatever the party does.
-  // Text only, so it runs without a config too (the local probes); every real caller passes one.
-  if (dungeon.threads?.length) {
-    progress('Writing the story beneath it…');
-    await writeDungeonStory(dungeon, `${storyContext || name}${manifest.phases ?? ''}`, config ? getFeatureProviderOr(config, 'dungeonStory', adapter) : adapter, onToken, opts?.lore);
-    logDebug(`dungeon "${name}": story ${since()}`);
-  }
+  // The story beneath the threads (Planning VDM) — what lets the dungeon bend to whatever the party does. It needs
+  // only what is placed (doors included), not the props, so it is written while the rooms are furnished. Text only,
+  // so it runs without a config too (the local probes); every real caller passes one.
+  const storyStart = Date.now();
+  const story = dungeon.threads?.length
+    ? writeDungeonStory(dungeon, `${storyContext || name}${manifest.phases ?? ''}`, provider('dungeonStory', 'Writing the story beneath it'), onToken, opts?.lore)
+      .then(() => logDebug(`dungeon "${name}": story ${((Date.now() - storyStart) / 1000).toFixed(1)}s`))
+    : Promise.resolve();
 
+  // Pass 2: what furnishes each room, and how much of it. It needs the manifest's per-room categories AND the carved
+  // layout (density is derived from each room's real floor area, not its 'small|medium|large' label).
+  // Awaited, not backgrounded: the client draws props synchronously, so they must exist before the
+  // dungeon ships — same contract tilesets and prop sprites have below.
+  progress('Furnishing the rooms…');
+  const propCatalogue = await readPropBucket(opts?.genre);
+  const propPlan = config
+    ? await generatePropDressing(rooms, manifest.rooms, cells, manifest.theme, provider('propSelection', 'Choosing the furniture'), propCatalogue, opts?.genre, onToken)
+    : EMPTY_PROP_PLAN;
+  logDebug(`dungeon "${name}": prop dressing (${propPlan.props.length} types) ${since()}`);
+
+  // Tilesets, prop sprites and pass 3 (room layout) must all exist before the dungeon ships — the
+  // client draws them synchronously, no background fill like creature portraits get. None of the
+  // three depends on another (layout needs only the prop plan, which already exists), so they run
+  // together and the dungeon waits for the slowest rather than the sum.
+  progress('Arranging furniture, drawing floor textures and props…');
+  const descriptions = new Map(manifest.rooms.map(r => [r.name, r.description ?? '']));
+  const [tileset, props] = await Promise.all([
+    tiles,
+    config && propPlan.props.length ? furnishRooms(rooms, propPlan, cells, entities, provider('roomLayout', 'Arranging the furniture'), descriptions, opts?.genre) : Promise.resolve([]),
+    config ? generatePropSprites(propPlan.props, config, opts?.genre) : Promise.resolve(),
+  ]);
+  entities.push(...props);
+  // Same contract as creature portraits: spriteSrc set synchronously whether or not the file
+  // exists yet. Genre-scoped, because a sprite lives under its setting/tone bucket — without a genre
+  // there is no bucket to point at, so props render as plain markers rather than at a dead URL.
+  assignPropSpriteSrcs(entities, opts?.genre);
+  dungeon.tilesetSlug = tileset.tilesetSlug;
+  if (tileset.materialSources) dungeon.materialSources = tileset.materialSources;
+  // Last place props can silently vanish (after the manifest's categories and the dressing plan):
+  // a layout that couldn't fit them. Logged so a propless dungeon names the stage that dropped them.
+  logDebug(`dungeon "${name}": tilesets + prop sprites + room layout — ${props.length} props from ${propPlan.props.length} types across ${rooms.length} rooms ${since()}`);
+
+  progress('Writing the story beneath it…');
+  await story;
   return dungeon;
 }
 
