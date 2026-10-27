@@ -204,6 +204,9 @@ export interface ServerToClientEvents {
   "combat:turn:order": (entries: TurnOrderEntry[]) => void;
   "combat:attack:result": (result: AttackResult) => void;
   "combat:attack:blocked": (data: { reason: string }) => void;
+  /** Combat chat named a spell that needs more than a line can say (an area to place, a choice, several targets): open the
+   * caster's own cast flow for it, as if clicked in the dock (socketHandlers/chat.ts runCombatCommands). */
+  "combat:cast:prompt": (data: { spellName: string }) => void;
   "combat:spell:attack:result": (result: SpellAttackResult) => void;
   "combat:spell:save:result": (result: SpellSaveResult) => void;
   /** Full replacement list, broadcast to everyone (matches chat's own broad emit here) whenever applyCondition/clearCondition touches targetId — lets any client keep a live view of who has what without polling. */
@@ -276,6 +279,10 @@ export interface ServerToClientEvents {
     bonusActionsRemaining: number;
     reactionsRemaining: number;
     activeEffects?: string[];
+    /** A Cleave swing on offer: the creature the hit landed on. */
+    cleaveFrom?: string | undefined;
+    /** Nick's free off-hand swing already taken this turn. */
+    nickUsed?: boolean;
   }) => void;
   "combat:player:slots": (data: {
     characterId: string;
@@ -488,6 +495,8 @@ export interface ClientToServerEvents {
     useInspiration?: boolean;
     /** Unarmed Strike only — Grapple/Shove instead of damage (2024 PHB). */
     unarmedMode?: UnarmedMode;
+    /** Weapon Mastery's free Cleave swing at this second creature (resolveCleave). */
+    cleave?: boolean;
   }) => void;
   /** The grappler lets go of a creature they're holding (free, no action). */
   "combat:grapple:release": (payload: { grapplerId: string; targetId: string }) => void;
@@ -541,7 +550,8 @@ export interface ClientToServerEvents {
     slot: "head" | "body" | "gloves" | "boots" | "mainHand" | "offHand";
     itemId: string | null;
   }) => void;
-  "consumable:used": (payload: { characterId: string; itemId: string }) => void;
+  /** targetName: a healing item given to a party member within 5 ft instead of drunk (resolvePlayerItemUse). */
+  "consumable:used": (payload: { characterId: string; itemId: string; targetName?: string }) => void;
   /** Drag an item into a container (`toContainerId`) or back out to the top-level inventory (null). */
   "character:inventory:move": (payload: { characterId: string; itemId: string; toContainerId: string | null }) => void;
   "character:tactics:update": (payload: { characterId: string; tactics: Manoeuvre[]; aiControlled: boolean }) => void;

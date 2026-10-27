@@ -308,8 +308,9 @@ export function monkMartialArtsActive(
 
 /**
  * The bonus-action attack a character's off hand offers, if any — the same hand-slot rules
- * CombatDock renders: a Two-Weapon Fighting off-hand weapon (both hands hold a weapon, neither
- * two-handed; `isOffhand` so it loses the ability-mod damage bonus without the fighting style),
+ * CombatDock renders: a Two-Weapon Fighting off-hand weapon (2024 PHB Light property: both hands
+ * hold a Light weapon; Dual Wielder lifts that for the off hand to any Melee weapon without
+ * Two-Handed; `isOffhand` so it loses the ability-mod damage bonus without the fighting style),
  * or a Monk's Martial Arts Bonus Unarmed Strike when the off hand is empty (keeps its mod).
  */
 export function offhandAttackFor(
@@ -320,10 +321,25 @@ export function offhandAttackFor(
   const offItem = inv.find((i) => i.id === character.equipment?.offHand);
   const main = mainItem && isWeapon(mainItem) ? mainItem : undefined;
   const off =
-    offItem && isWeapon(offItem) && offItem.id !== main?.id
+    // A stack of two or more (a pair of Daggers) can sit in both hands as one item.
+    offItem &&
+    isWeapon(offItem) &&
+    (offItem.id !== main?.id || (offItem.quantity >= 2 && !offItem.twoHanded))
       ? offItem
       : undefined;
-  if (main && off && !main.twoHanded && !off.twoHanded)
+  const light = (w: Weapon) => w.properties.includes("light");
+  // Melee = no ammunition, same as combat.ts isRangedWeapon. hasFeat lives in grapple.ts, which imports this file.
+  const dualWielder =
+    !!character.feats?.includes("Dual Wielder") &&
+    !off?.properties.includes("ammunition");
+  if (
+    main &&
+    off &&
+    !main.twoHanded &&
+    !off.twoHanded &&
+    light(main) &&
+    (light(off) || dualWielder)
+  )
     return { weapon: off, isOffhand: true };
   if (!offItem && monkMartialArtsActive(character))
     return { weapon: unarmedStrikeFor(character), isOffhand: false };

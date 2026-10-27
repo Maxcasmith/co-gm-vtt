@@ -201,6 +201,19 @@ export function isArmor(item: Item): item is Armor {
 export function isConsumable(item: Item): item is Consumable {
   return item.type === "consumable";
 }
+// Saves from before healDice: read the dice out of the effect text ("Restores 2d4+4 HP.", Goodberry's "Restores 1 HP").
+const EFFECT_HEAL_DICE = /\b(?:heal|restore|regain)\w*\s+(\d+d\d+(?:\s*[+-]\s*\d+)?|\d+)\s*(?:hp|hit points?)\b/i;
+
+/** What a consumable heals when used — its healDice, else dice in its effect text. Never its name: a
+ * DM-named "Stoppered Vial" heals as well as a "Potion of Healing". resolvePlayerItemUse (api) applies it,
+ * the tactics scorer values it, the inventory's Use button aims it at an ally. */
+export function consumableHealDice(item: Item): string | null {
+  if (!isConsumable(item)) return null;
+  if (item.healDice) return item.healDice;
+  const dice = item.effect?.match(EFFECT_HEAL_DICE)?.[1]?.replace(/\s+/g, '');
+  if (!dice) return null;
+  return dice.includes('d') ? dice : `${dice}d1`;
+}
 export function isAmmunition(item: Item): item is Ammunition {
   return item.type === "ammunition";
 }

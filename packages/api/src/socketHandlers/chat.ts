@@ -1,7 +1,11 @@
 import type { AttackResult, Character, CharacterStats } from 'shared';
-import { Weapon as WeaponClass, aiCastRoute, castableSlotLevels, statMod, castsOnSelf } from 'shared';
+import { Weapon as WeaponClass, aiCastRoute, castableSlotLevels, statMod, castsOnSelf, spellRangeFeet, spellTargetCount, FAVORED_ENEMY_FEATURE } from 'shared';
 import { listCharacters, getConfig, getCharacter } from '../storage.ts';
-import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
+import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from '../providers/index.ts';
+import { buildCombatScene, classifyCombatAction, type CombatCommand } from '@/session-processor/combatClassifier.ts';
+import { executeDirective } from '@/combat/tactics/executionLoop.ts';
+import type { TacticalContext } from '@/combat/ai/types.ts';
+import type { Encounter } from '@/domain/encounter.ts';
 import { resolveImprovisedAction, generateCombatFlavour, type ImprovisedActionResult } from '../session-processor/imagePrompts.ts';
 import { weaponFor } from '../combat/runtime/ai.ts';
 import { cancelBattlefieldAction } from '../combat/battlefield.ts';
@@ -47,6 +51,59 @@ export async function resolveStrike(cid: string, char: Character, name: string, 
     return refuse(`That's out of reach of your ${weapon.name}`);
   }
   await resolvePlayerAttack(cid, { attackerId: char.id, attackerName: name, targetId, weapon, targetPart: part });
+}
+
+/** Ally features are aimed within 60 ft — the same ring the dock's ability targeting draws (Canvas reachCells). */
+const FEATURE_REACH_FT = 60;
+
+/**
+ * Combat chat's own-thing route (session-processor/combatClassifier.ts): each command, in order, through the pipeline its
+ * dock button or the AI party uses, paying that thing's own cost — a slot, an item, a feature's use, its Action or Bonus
+ * Action. A spell that needs more than a line can say (an area to place, a choice, several targets) opens the player's own
+ * cast flow instead (`promptCast`), and nothing after it runs. The first refusal stops the rest.
+ */
+export async function runCombatCommands(
+  cid: string, encounter: Encounter, charId: string, commands: CombatCommand[],
+  refuse: (reason: string) => void, promptCast: (spellName: string) => void,
+): Promise<void> {
+  let refused = false;
+  const stop = (reason: string) => { refused = true; refuse(reason); };
+  for (const c of commands) {
+    const char = await getCharacter(cid, charId); // re-read: the last command spent a slot or an item
+    const actor = encounter.findParticipant(charId);
+    if (!char || !actor || refused) return;
+    const positions = positionsOf(cid, char.name);
+    const target = c.on && c.on !== 'self' && c.on !== 'area' ? encounter.findParticipant(c.on) : undefined;
+    const reachFt = (id: string) => {
+      const from = positions[char.name], to = positions[encounter.findParticipant(id)?.name ?? ''] ?? positions[id];
+      return from && to ? Math.max(Math.abs(to.gx - from.gx), Math.abs(to.gy - from.gy)) * 5 : 0;
+    };
+    const ctx: TacticalContext = { cid, actor, positions, allParticipants: encounter.turnOrder, round: encounter.currentRound?.number ?? 1 };
+    if (c.cmd === 'strike') {
+      await resolveStrike(cid, char, char.name, { type: 'strike', answer: '', targetId: c.target!, part: c.part!, with: 'weapon' }, stop);
+    } else if (c.cmd === 'cast') {
+      const spell = findSpell(c.spell!);
+      if (!spell) return stop(`You don't know ${c.spell}`);
+      const route = aiCastRoute(spell);
+      const slotLevel = spell.level === 0 ? 0 : castableSlotLevels(char, spell.level)[0] ?? spell.level;
+      const on = target ?? (c.on === 'self' ? actor : undefined);
+      if (route === 'attack' && target && !target.isPlayer) {
+        await resolveStrike(cid, char, char.name, { type: 'strike', answer: '', targetId: target.id, part: c.part!, with: 'spell', spellName: spell.name }, stop);
+      } else if (on && (route === 'self' || (route === 'target' && spellTargetCount(spell, slotLevel, char.level ?? 1).max === 1))) {
+        if (route === 'target' && on !== actor && reachFt(on.id) > spellRangeFeet(spell, char.level)) return stop(`${on.name} is out of range of ${spell.name}`);
+        await executeDirective(cid, actor, char, { id: 'chat', type: 'directive', kind: 'castSpell', spellName: spell.name }, on, ctx);
+      } else {
+        promptCast(spell.name);
+        return;
+      }
+    } else if (c.cmd === 'use') {
+      const why = await resolvePlayerItemUse(cid, { characterId: char.id, characterName: char.name, itemId: c.item!, targetName: target?.name });
+      if (why) stop(why);
+    } else if (c.cmd === 'feature') {
+      if (target && c.key !== FAVORED_ENEMY_FEATURE && reachFt(target.id) > FEATURE_REACH_FT) return stop(`${target.name} is out of reach`);
+      await executeDirective(cid, actor, char, { id: 'chat', type: 'directive', kind: 'useFeature', featureKey: c.key! }, target ?? actor, ctx);
+    }
+  }
 }
 
 export function registerChatHandlers(ctx: JoinContext): void {
@@ -119,6 +176,18 @@ export function registerChatHandlers(ctx: JoinContext): void {
               if (!hasFeatureProvider(config, 'improvisedResolution')) return;
               const recent = (await readChatContext(campaignId, [player])).slice(-10).map(m => `[${m.senderName}]: ${m.text}`).join('\n');
               const char = await listCharacters(campaignId).then(cs => cs.find(c => c.name === senderName));
+              // Classified first: something the player has (weapon, spell, item, feature) runs through its own pipeline and
+              // pays its own cost; only "other" — a stunt, the room, talk — reaches the improvised resolver below.
+              if (char) {
+                const improv = getFeatureProvider(config, 'improvisedResolution');
+                const commands = await classifyCombatAction(getFeatureProviderOr(config, 'actionClassifier', improv), buildCombatScene(encounter, char), recent, text);
+                if (commands[0]?.cmd !== 'other') {
+                  await runCombatCommands(campaignId, encounter, char.id, commands,
+                    reason => socket.emit('combat:attack:blocked', { reason }),
+                    spellName => socket.emit('combat:cast:prompt', { spellName }));
+                  return;
+                }
+              }
               const enemies = encounter.enemies
                 .filter(p => p.creature && !p.creature.isDead())
                 .map(p => p.creature!.toStatBlock());
@@ -176,12 +245,11 @@ export function registerChatHandlers(ctx: JoinContext): void {
                 const formula = result.damageFormula;
                 const dmgRoll = hit && formula ? (isCrit ? rollDice(formula) + rollDice(formula) : rollDice(formula)) : undefined;
 
-                const rollMsg = { text: `${senderName} rolls ${result.stat?.toUpperCase() ?? 'STR'}: ${roll}${fmtMod(mod)} = ${total} vs DC ${result.dc} — ${!hit ? 'MISS' : dmgRoll === undefined ? 'HIT!' : `HIT! ${dmgRoll} ${result.damageType ?? ''} damage`}.`, senderName: 'System', timestamp: Date.now(), breakdown };
+                // Applied before the line is written so a headshot's extra die shows in it.
+                const headshot = hit && dmgRoll ? await applyDamageToCreature(campaignId, result.targetId, dmgRoll, { isCrit, damageType: result.damageType, part: result.part }) : 0;
+                const dealt = dmgRoll === undefined ? undefined : `${dmgRoll + headshot}${headshot ? ` (${dmgRoll} + ${headshot} headshot)` : ''}`;
+                const rollMsg = { text: `${senderName} rolls ${result.stat?.toUpperCase() ?? 'STR'}: ${roll}${fmtMod(mod)} = ${total} vs DC ${result.dc} — ${!hit ? 'MISS' : dealt === undefined ? 'HIT!' : `HIT! ${dealt} ${result.damageType ?? ''} damage`}.`, senderName: 'System', timestamp: Date.now(), breakdown };
                 await postChat(campaignId, rollMsg, [player]);
-
-                if (hit && dmgRoll) {
-                  void applyDamageToCreature(campaignId, result.targetId, dmgRoll, { isCrit, damageType: result.damageType, part: result.part });
-                }
                 const interrupted = hit && result.interrupts ? encounter.findCreature(result.targetId) : undefined;
                 if (interrupted) await cancelBattlefieldAction(campaignId, interrupted, `${senderName} stopped it`);
 
@@ -210,7 +278,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
                   ac: result.dc,
                   hit,
                   isCrit,
-                  damage: dmgRoll,
+                  damage: dmgRoll === undefined ? undefined : dmgRoll + headshot,
                   damageFormula: result.damageFormula,
                   remainingHp: encounter.findCreature(result.targetId)?.currentHp,
                   targetDead: encounter.findCreature(result.targetId)?.isDead() ?? false,
@@ -221,14 +289,6 @@ export function registerChatHandlers(ctx: JoinContext): void {
                     const flavourMsg = { text: flavour, senderName: 'Combat', timestamp: Date.now() }; // per-hit flavour stays unvoiced — only the aftermath is narrated
                     await postChat(campaignId, flavourMsg, [player]);
                   }
-                }
-              } else if (result.type === 'use_item' && char) {
-                const item = char.inventory?.find(i => i.id === result.itemId);
-                if (item) {
-                  await resolvePlayerItemUse(campaignId, { characterId: char.id, characterName: senderName, itemId: item.id });
-                } else {
-                  const rejectMsg = { text: `${senderName} has no such item to use.`, senderName: 'System', timestamp: Date.now() };
-                  await postChat(campaignId, rejectMsg, [player]);
                 }
               } else if (result.type === 'aoe_damage' && char && result.damageFormula && result.radiusFt) {
                 const matchedObject = result.originObjectId ? objects.find(o => o.id === result.originObjectId) : undefined;

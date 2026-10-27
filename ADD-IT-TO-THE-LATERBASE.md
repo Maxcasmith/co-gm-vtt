@@ -10,6 +10,23 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Recast guard: spells with no hook and no concentration aren't seen as active
+
+**What we accepted:** `resolveSpellCast` (effects.ts) refuses to re-cast — and spend a slot on — a spell that is still running,
+but "running" means its hooks are live on the target or the caster still concentrates on it. A narrative-only spell (Distort
+Value, Illusory Script and the like: `narrative: true`, no hooks) leaves no trace, so a later line that mentions it can still
+cast it again from a DM `[[CAST_SPELL]]`.
+
+**Why deferred:** the bug seen (Get Famous 2026-10-26, Marty's Disguise Self cast twice) has a hook; tracking every cast's
+duration for spells the engine otherwise ignores is a new store for no observed case yet.
+
+**Trigger to revisit:** a second slot spent on a narrative spell the player was only talking about.
+
+**Progress log:**
+- 2026-10-27 — entry created with the hook/concentration guard.
+
+---
+
 ### Creature size: no squeezing, no size-changing spells, Huge/Gargantuan held back
 
 **What we accepted:** a creature can't enter a gap narrower than its square at all (2024 PHB lets it squeeze into one

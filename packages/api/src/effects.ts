@@ -17,13 +17,13 @@ import { buildSiteLorePrompt } from './prompts.ts';
 import { factionsDigest } from './worldGen.ts';
 import { siteLoreFile, stripFence } from './dungeon/lore.ts';
 import {
-  io, campaignRoom, dungeonById, dungeonOf, registerDungeon, unregisterDungeon, occupantsOf, locationOf, playerSocketIds, campaignPlayers, connected, fightOf, fightsIn, registerFight, positionsOf, dungeonsIn,
+  io, campaignRoom, dungeonById, dungeonOf, getStateEngine, registerDungeon, unregisterDungeon, occupantsOf, locationOf, playerSocketIds, campaignPlayers, connected, fightOf, fightsIn, registerFight, positionsOf, dungeonsIn,
   NEMESIS_COOLDOWN_SESSIONS, NEMESIS_CAP_PER_TARGET, NEMESIS_MAX_DEATHS, ALLY_XP_PER_LEVEL, markDungeonGenerating,
 } from './state.ts';
 import { rollInitiative, dexLine, toSlug, escalateCr } from './combat/dice.ts';
 import { rollPlayerInitiatives, addToTurnOrder, syncFight } from './combat/runtime/lifecycle.ts';
 import { sweepGameTimeExpiries } from './combat/runtime/environment.ts';
-import { expireConcentration } from './combat/runtime/concentration.ts';
+import { expireConcentration, isConcentratingOn } from './combat/runtime/concentration.ts';
 import { expireSpellCreations, summonOf } from './combat/runtime/summons.ts';
 import { spellCastBlocker, trySpendSpellCast } from './combat/runtime/resources.ts';
 import { resolvePlayerSpellCast } from './socketHandlers/combat.ts';
@@ -680,7 +680,7 @@ async function rewardPayouts(cid: string, tracks: GroupColor[] | null, coin: { d
  * Anything else only pays: cantrips are free, a leveled spell goes through trySpendSpellCast (components, then a
  * slot). A refusal goes to the caster privately and comes back as `reason`, for the narrator.
  */
-export async function resolveSpellCast(cid: string, playerName: string, spellName: string, targetName?: string): Promise<{ ok: boolean; charId?: string; reason?: string }> {
+export async function resolveSpellCast(cid: string, playerName: string, spellName: string, targetName?: string): Promise<{ ok: boolean; charId?: string; reason?: string; alreadyActive?: true }> {
   const chars = await listCharacters(cid);
   const char = findCharByName(chars, playerName);
   if (!char) { console.warn(`[spell_cast] no character named "${playerName}"`); return { ok: false }; }
@@ -691,6 +691,14 @@ export async function resolveSpellCast(cid: string, playerName: string, spellNam
     return { ok: false, charId: char.id, reason };
   }
   const spell = findSpell(spellName);
+  // Still running on whoever it was cast on (its hooks are live, or the caster still holds its concentration): talking
+  // about it again isn't a new cast and spends nothing. Get Famous 2026-10-26: "Marty under the effects of disguise
+  // self sneaks in" came back as a second CAST_SPELL and took a second slot.
+  const onId = (targetName ? findCharByName(chars, targetName) : undefined)?.id ?? char.id;
+  if (spell && spell.level > 0 && (getStateEngine(cid).hasHookFromSource(onId, spell.name) || await isConcentratingOn(cid, char.id, spell.name))) {
+    console.log(`[spell_cast] ${char.name}'s ${spell.name} is already active — not cast again`);
+    return { ok: true, charId: char.id, alreadyActive: true };
+  }
   // Unknown spell name — treat as free rather than blocking a real cast over a lookup miss. A
   // leveled spell goes in the lowest free slot that fits (no upcast picker out of combat); with
   // none free it asks at its own level so trySpendSpellCast refuses or spends Magic Initiate.

@@ -82,6 +82,9 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const [targeting, setTargeting] = useState<TargetingStartPayload | null>(null);
   const targetingRef = useRef<TargetingStartPayload | null>(null);
   const [activeEffects, setActiveEffects] = useState<string[]>([]);
+  // Weapon Mastery follow-ups the server reports with the action economy: a Cleave on offer (the creature hit), Nick spent.
+  const [cleaveFrom, setCleaveFrom] = useState<string | undefined>();
+  const [nickUsed, setNickUsed] = useState(false);
   const [isMyTurn, setIsMyTurn] = useState(false);
   // Selected item name for a "pick a name" ability (Tinker's Magic) — keyed by ability key.
   const [chosenItems, setChosenItems] = useState<Record<string, string>>({});
@@ -182,6 +185,8 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   }), [character.id]);
 
   useEffect(() => on('vtt:consumable:used', ({ item }) => {
+    targetingRef.current = null;
+    setTargeting(null);
     setResources(prev => {
       const next = { ...prev, [item.actionCost]: false };
       saveResources(character.id, next);
@@ -204,9 +209,18 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     setResources(next);
     saveResources(character.id, next);
     if (payload.activeEffects) setActiveEffects(payload.activeEffects);
+    setCleaveFrom(payload.cleaveFrom);
+    setNickUsed(!!payload.nickUsed);
   }), [character.id]);
 
   useEffect(() => on('vtt:targeting:start', payload => { targetingRef.current = payload; setTargeting(payload); }), []);
+
+  // Combat chat named a spell it can't cast from words alone (an area, a choice): the same flow as clicking it here.
+  const spellClickRef = useRef<((spell: Spell) => void) | null>(null);
+  useEffect(() => on('vtt:combat:cast:prompt', ({ spellName }) => {
+    const spell = hotbarSpells.find(s => s.name === spellName);
+    if (spell) spellClickRef.current?.(spell);
+  }), [hotbarSpells]);
   useEffect(() => on('vtt:targeting:cancel', () => { targetingRef.current = null; setTargeting(null); }), []);
 
   if (!combatActive || hidden) return null;
@@ -223,7 +237,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const mainHandItem = character.inventory?.find(item => item.id === character.equipment?.mainHand);
   const offHandItem = character.inventory?.find(item => item.id === character.equipment?.offHand);
   const mainWeapon = mainHandItem && isWeapon(mainHandItem) ? mainHandItem : undefined;
-  const offWeapon = offHandItem && isWeapon(offHandItem) && offHandItem.id !== mainWeapon?.id ? offHandItem : undefined;
+  const offWeapon = offHandItem && isWeapon(offHandItem) && (offHandItem.id !== mainWeapon?.id || (offHandItem.quantity >= 2 && !offHandItem.twoHanded)) ? offHandItem : undefined;
   const mainSlotWeapon = mainWeapon ?? unarmedStrikeFor(character);
   // Two-Weapon Fighting off-hand weapon or Monk bonus strike — see offhandAttackFor. The
   // Two-Weapon Fighting style (added to damage) is checked server-side; every dual-wielder gets
@@ -233,7 +247,11 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const monkBonusStrike = offhandAttack && !offhandAttack.isOffhand ? offhandAttack.weapon : undefined;
   // Nick (Weapon Mastery): once the action's attack is made, the off-hand swing needs no Bonus Action. The server
   // holds the once-a-turn and Attack-action rules; this only keeps the button live for it.
-  const nickReady = offhandIsTwf && !resources.action && [mainWeapon, offWeapon].some(w => w && activeMastery(character, w) === 'Nick');
+  // Light property: the off-hand swing follows the Attack action — a spent action stands in for it here, the server checks the real flag.
+  const offhandReady = offhandIsTwf && !actionsDisabled && !resources.action;
+  const nickReady = offhandReady && !nickUsed && [mainWeapon, offWeapon].some(w => w && activeMastery(character, w) === 'Nick');
+  // Cleave (Weapon Mastery): after a hit, the spent main-hand slot offers the free swing at a second creature.
+  const cleaveReady = !!cleaveFrom && !actionsDisabled && !!mainWeapon;
 
   const availableAbilities = Object.entries(ABILITY_DEFS).filter(([, a]) => ownsAbility(character, a));
   // Every RESOURCE_DEFS pool the character owns (Second Wind, Rage, Favored Enemy, ...) — not
@@ -243,6 +261,8 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const slotTable = spellSlotTable(character);
   const slotsLeft = spellSlotsLeft(character);
   const castCtx: CastContext = { character, combatActive, isMyTurn, resources };
+  // Set below the early return: handleSpellClick reads castCtx, which only exists once the dock renders.
+  spellClickRef.current = handleSpellClick;
   const huntersMarkCost = huntersMark ? (actionCostFromCastingTime(huntersMark.castingTime) ?? 'action') : undefined;
   // Which resource pool the current targeting flow is about to spend — pulses that resource's
   // pips the same way the actionType pip already pulses (see the PIPS.map data-active check).
@@ -263,6 +283,12 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     if (actionsDisabled || !resources.action) return;
     dispatch('vtt:sheet:closed', {});
     dispatch('vtt:targeting:start', { kind: 'weapon', weapon, actionType: 'action', ...(inspirationArmed ? { useInspiration: true } : {}) });
+  }
+
+  function handleCleaveClick(weapon: Weapon) {
+    if (!cleaveReady) return;
+    dispatch('vtt:sheet:closed', {});
+    dispatch('vtt:targeting:start', { kind: 'weapon', weapon, actionType: 'action', cleave: true });
   }
 
   // Unarmed Strike's Grapple/Shove options (2024 PHB) — targets like an attack, the target saves instead.
@@ -465,6 +491,16 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   if (isDown) {
     const deathSuccesses = character.deathSaves?.successes ?? 0;
     const deathFailures = character.deathSaves?.failures ?? 0;
+    // Three successes, a natural 20 that didn't wake them, or Spare the Dying — no more saves to track.
+    if (character.deathSaves?.stable) {
+      return (
+        <div className="combat-dock-wrapper">
+          <div className="combat-dock combat-dock--down">
+            <span className="combat-dock-down-label combat-dock-down-label--stable">Stable</span>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="combat-dock-wrapper">
         <div className="combat-dock combat-dock--down">
@@ -492,6 +528,18 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
   const actionUsable = !actionsDisabled && resources.action;
   const bonusUsable = !actionsDisabled && resources.bonusAction;
+  // Something on the dock could still spend the bonus action — each bonus-cost button's own enabled check.
+  const bonusLeft = bonusUsable && [
+    offhandReady,
+    !!monkBonusStrike,
+    activeBuffs.filter((kind): kind is keyof typeof ACTION_UNLOCKS => kind in ACTION_UNLOCKS).some(kind => ACTION_UNLOCKS[kind].cost === 'bonusAction' && !unlockUsed(kind)),
+    availableAbilities.some(([, a]) => a.actionCost === 'bonusAction' && resourceCurrent(character, a.resourceKey) > 0),
+    huntersMarkCost === 'bonusAction' && !huntersMarkUnusable,
+    hasPactOfTheBlade && !pactBlocked,
+    hotbarSpells.some(spell => spellActionCost(spell) === 'bonusAction' && !castBlocked(castCtx, spell)),
+  ].some(Boolean);
+  // Nothing left worth doing this turn: action spent, no usable bonus action, no free Cleave/Nick swing waiting — End Turn glows.
+  const turnDone = isMyTurn && !isDown && !resources.action && !bonusLeft && !cleaveReady && !nickReady;
 
   const amountModalAbility = amountModal ? ABILITY_DEFS[amountModal.key] : undefined;
   const amountModalPool = amountModalAbility ? resourceCurrent(character, amountModalAbility.resourceKey) : 0;
@@ -590,21 +638,33 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
       <div className="combat-hotbar">
         <div className="combat-hotbar-section combat-hotbar-grid">
-          <Button
-            variant="ghost"
-            data-action-cost="action"
-            className={btnClass(!actionUsable, targetingWeapon?.actionType === 'action' && targetingWeapon.weapon.id === mainSlotWeapon.id)}
-            title={mainSlotWeapon.name}
-            onClick={() => handleWeaponClick(mainSlotWeapon)}
-          >
-            <ItemIcon className="combat-dock-weapon-icon" name={mainSlotWeapon.name} iconPath={mainSlotWeapon.iconPath} alt={mainSlotWeapon.name} />
-          </Button>
+          {cleaveReady ? (
+            <Button
+              variant="ghost"
+              data-action-cost="free"
+              className={btnClass(false, !!targetingWeapon?.cleave)}
+              title={`Cleave (free) — ${mainSlotWeapon.name}`}
+              onClick={() => handleCleaveClick(mainSlotWeapon)}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name={mainSlotWeapon.name} iconPath={mainSlotWeapon.iconPath} alt={mainSlotWeapon.name} />
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              data-action-cost="action"
+              className={btnClass(!actionUsable, targetingWeapon?.actionType === 'action' && !targetingWeapon.cleave && targetingWeapon.weapon.id === mainSlotWeapon.id)}
+              title={mainSlotWeapon.name}
+              onClick={() => handleWeaponClick(mainSlotWeapon)}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name={mainSlotWeapon.name} iconPath={mainSlotWeapon.iconPath} alt={mainSlotWeapon.name} />
+            </Button>
+          )}
           {offWeapon && (offhandIsTwf ? (
             <Button
               variant="ghost"
-              data-action-cost="bonusAction"
-              className={btnClass(!(bonusUsable || (!actionsDisabled && nickReady)), !!targetingWeapon?.isOffhand)}
-              title={`${offWeapon.name} (off-hand)`}
+              data-action-cost={nickReady ? 'free' : 'bonusAction'}
+              className={btnClass(!(offhandReady && (bonusUsable || nickReady)), !!targetingWeapon?.isOffhand)}
+              title={`${offWeapon.name} (off-hand${nickReady ? ', Nick: free' : ''})`}
               onClick={() => handleOffhandClick(offWeapon)}
             >
               <ItemIcon className="combat-dock-weapon-icon" name={offWeapon.name} iconPath={offWeapon.iconPath} alt={offWeapon.name} />
@@ -843,7 +903,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
         <Button
           variant="ghost"
-          className={`combat-end-turn-btn${!isMyTurn ? ' combat-end-turn-btn--waiting' : ''}`}
+          className={`combat-end-turn-btn${!isMyTurn ? ' combat-end-turn-btn--waiting' : ''}${turnDone ? ' combat-end-turn-btn--done' : ''}`}
           onKeyDown={e => e.code === 'Space' && e.preventDefault()}
           onClick={() => isMyTurn && dispatch('vtt:combat:turn:end', {})}
         >

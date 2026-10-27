@@ -62,11 +62,13 @@ export interface CombatStatePayload { active: boolean }
 export type TargetingStartPayload =
   // viaFamiliar: Pact of the Chain — the click sends combat:familiar:attack instead; `weapon` is only a stand-in for the range ring.
   // unarmedMode: Unarmed Strike's Grapple/Shove option instead of damage (2024 PHB).
-  | { kind: 'weapon'; weapon: Weapon; actionType: 'action' | 'bonusAction' | 'reaction'; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; useInspiration?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode }
+  | { kind: 'weapon'; weapon: Weapon; actionType: 'action' | 'bonusAction' | 'reaction'; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; useInspiration?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode; /** Weapon Mastery's free Cleave swing (resolveCleave). */ cleave?: true }
   | { kind: 'spell'; spell: Spell; casterId: string; actionType: 'action' | 'bonusAction' | 'reaction'; slotLevel?: number; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; casterLevel?: number; ritual?: true }
-  | { kind: 'ability'; abilityKey: string; label: string; casterId: string; actionCost: 'action' | 'bonusAction' | 'reaction'; chosenAmount?: number; cureCondition?: boolean; includeSelf?: boolean };
+  | { kind: 'ability'; abilityKey: string; label: string; casterId: string; actionCost: 'action' | 'bonusAction' | 'reaction'; chosenAmount?: number; cureCondition?: boolean; includeSelf?: boolean }
+  // A healing item drunk or given to a party member within 5 ft (InventoryTab, on the battle map) — the click sends vtt:consumable:used.
+  | { kind: 'item'; item: Consumable; casterId: string; actionType: 'action' | 'bonusAction'; includeSelf: true };
 export type TargetingCancelPayload = Record<string, never>;
-export interface CombatAttackPayload { attackerName: string; attackerId: string; targetId: string; targetName: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode; targetPart?: string }
+export interface CombatAttackPayload { attackerName: string; attackerId: string; targetId: string; targetName: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode; targetPart?: string; cleave?: true }
 export interface CombatAbilityUsePayload { casterId: string; casterName: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: boolean }
 export interface CombatAttackResultPayload extends AttackResult {}
 export interface CombatSpellAttackPayload { casterName: string; casterId: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string }
@@ -96,7 +98,7 @@ export interface RestResultPayload { resting: boolean; restType: 'short' | 'long
 export interface DeathSavePayload { characterName: string; roll: number; isNatural20: boolean; isNatural1: boolean; success: boolean; successes: number; failures: number; stable: boolean; dead: boolean }
 export type CombatDefeatPayload = Record<string, never>;
 export interface PlayerDeadPayload { characterId: string; characterName: string }
-export interface ConsumableUsedPayload { item: Consumable; characterId: string }
+export interface ConsumableUsedPayload { item: Consumable; characterId: string; targetName?: string }
 export interface ConsumableHealResultPayload { characterId: string; characterName: string; healAmount: number; currentHp: number; maxHp: number }
 export interface EquipmentUpdatePayload { characterId: string; slot: 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand'; itemId: string | null }
 export interface InventoryMovePayload { characterId: string; itemId: string; toContainerId: string | null }
@@ -137,6 +139,10 @@ export interface PlayerResourcesPayload {
   bonusActionsRemaining: number;
   reactionsRemaining: number;
   activeEffects?: string[];
+  /** A Cleave swing on offer: the creature the hit landed on. */
+  cleaveFrom?: string | undefined;
+  /** Nick's free off-hand swing already taken this turn. */
+  nickUsed?: boolean;
 }
 export interface MovementGainedPayload { ft: number }
 export interface ViewportChangedPayload { x: number; y: number; zoom: number }
@@ -277,6 +283,7 @@ export interface VTTEventMap {
   'vtt:door:toggle':            { doorId: string };
   'vtt:stairs:use':             { stairsId: string };
   'vtt:targeting:start':        TargetingStartPayload;
+  'vtt:combat:cast:prompt':     { spellName: string };
   'vtt:targeting:cancel':       TargetingCancelPayload;
   'vtt:combat:attack':          CombatAttackPayload;
   'vtt:combat:familiar:attack': CombatFamiliarAttackPayload;

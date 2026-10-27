@@ -82,7 +82,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [storyboardQueue, setStoryboardQueue] = useState<StoryboardQueuePayload | null>(null);
   const [combatActive, setCombatActive] = useState(false);
   const [encounter, setEncounter] = useState<EnemyStatBlock[] | null>(null);
-  const [tokenPositions, setTokenPositions] = useState<Record<string, { gx: number; gy: number }>>({});
+  const [tokenPositions, setTokenPositions] = useState<Record<string, { gx: number; gy: number; teleport?: boolean }>>({});
   const [movementRemaining, setMovementRemaining] = useState(0);
   const movementRef = useRef(0);
   const [dmThinking, setDmThinking] = useState(false);
@@ -425,6 +425,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         : { ...prev, [targetId]: elevationFt }));
     });
     socket.on('movement:granted', ({ ft }) => applyMovement(n => n + ft));
+    socket.on('combat:cast:prompt', data => dispatch('vtt:combat:cast:prompt', data));
     socket.on('combat:attack:blocked', ({ reason }) => {
       const id = genId();
       setErrorNotifications(prev => [...prev, { id, reason }]);
@@ -564,8 +565,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       setDeadPlayerNames(prev => new Set([...prev, data.characterName]));
       setDownPlayerNames(prev => { const s = new Set(prev); s.delete(data.characterName); return s; });
     });
-    const unsubConsumableUsed = on('vtt:consumable:used', ({ item, characterId }) => {
-      socket.emit('consumable:used', { characterId, itemId: item.id });
+    const unsubConsumableUsed = on('vtt:consumable:used', ({ item, characterId, targetName }) => {
+      socket.emit('consumable:used', { characterId, itemId: item.id, ...(targetName ? { targetName } : {}) });
     });
     socket.on('consumable:heal:result', data => {
       dispatch('vtt:consumable:heal:result', data);
@@ -613,7 +614,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         .catch(() => {});
     });
     socket.on('token:moved', (pos: TokenPosition) => {
-      setTokenPositions(prev => ({ ...prev, [pos.tokenId]: { gx: pos.gx, gy: pos.gy } }));
+      setTokenPositions(prev => ({ ...prev, [pos.tokenId]: { gx: pos.gx, gy: pos.gy, ...(pos.teleport && { teleport: true }) } }));
     });
     socket.on('encounter:generating', () => dispatch('vtt:encounter:generating', {}));
     socket.on('encounter:ready', enemies => { setEncounter(enemies); dispatch('vtt:encounter:ready', { enemies }); });
@@ -778,8 +779,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     setCompanions(entries.filter(e => e.teamId === 'players' && (!e.isPlayer || !connected.includes(e.name))));
   }), [connected]);
   useEffect(() => on('vtt:combat:turn', ({ actorName }) => setIsMyTurn(actorName === character.name)), [character.name]);
-  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode, targetPart }) => {
-    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(bonusSpellDamageType ? { bonusSpellDamageType } : {}), ...(bonusSpellSlotLevel ? { bonusSpellSlotLevel } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(useInspiration ? { useInspiration } : {}), ...(unarmedMode ? { unarmedMode } : {}), ...(targetPart ? { targetPart } : {}) });
+  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode, targetPart, cleave }) => {
+    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(bonusSpellDamageType ? { bonusSpellDamageType } : {}), ...(bonusSpellSlotLevel ? { bonusSpellSlotLevel } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(useInspiration ? { useInspiration } : {}), ...(unarmedMode ? { unarmedMode } : {}), ...(targetPart ? { targetPart } : {}), ...(cleave ? { cleave } : {}) });
   }), []);
   useEffect(() => on('vtt:combat:preview', payload => {
     socketRef.current?.emit('combat:attack:preview', payload, (preview: AttackPreview | null) => dispatch('vtt:combat:preview:result', { preview }));
@@ -1151,6 +1152,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         character={liveCharacter}
         currentHp={playerHpState?.current} maxHp={playerHpState?.max} tempHp={playerHpState?.temp}
         sessionActive={sessionActive}
+        onBattleMap={showBattleMap}
         goals={goals}
       />
       <JournalOverlay open={journalOpen} variant={journalVariant} onClose={() => setJournalOpen(false)} character={character} sessionActive={sessionActive} dead={selfDead} down={(playerHpState?.current ?? character.currentHp ?? 1) <= 0} dmThinking={dmThinking} typers={typers} liveSplitId={partyGroups ? activeSplit(partyGroups)?.id : undefined} />

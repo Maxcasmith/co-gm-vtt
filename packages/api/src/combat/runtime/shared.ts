@@ -30,5 +30,7 @@ export function emitResources(cid: string, participant: Participant): void {
     bonusActionsRemaining: participant.bonusActionsRemaining,
     reactionsRemaining: participant.reactionsRemaining,
     activeEffects: participant.activeEffects,
+    cleaveFrom: participant.cleaveFrom,
+    nickUsed: participant.nickUsed,
   });
 }

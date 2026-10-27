@@ -129,6 +129,8 @@ export class Participant {
   /** Weapon Mastery's once-per-turn Cleave and Nick (shared/rules/weaponMastery.ts) — per-turn, like the rest. */
   cleaveUsed = false;
   nickUsed = false;
+  /** The creature a Cleave weapon's hit just landed on — a player's free Cleave swing waits on this (resolveCleave). Per-turn. */
+  cleaveFrom: string | undefined = undefined;
 
   /** Origin feat Alert's initiative-swap clause — once per combat, not per-turn, so this is never cleared by refillResources. */
   alertSwapUsed = false;
@@ -220,6 +222,7 @@ export class Participant {
     this.attackActionTaken = false;
     this.cleaveUsed = false;
     this.nickUsed = false;
+    this.cleaveFrom = undefined;
   }
 
   hasResource(kind: ActionResource): boolean {

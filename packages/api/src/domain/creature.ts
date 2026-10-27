@@ -1,4 +1,4 @@
-import { normalizeCreatureSize, statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction, type Group, type Manoeuvre } from 'shared';
+import { bodyPlanFor, normalizeCreatureSize, statMod, type EnemyStatBlock, type CharacterStats, type CreatureType, type CreatureSize, type ActiveCondition, type EnemyRole, type EnemyAction, type Group, type Manoeuvre } from 'shared';
 import { tacticsForRole } from '../combat/ai/roleTemplates.ts';
 import { partsFor, type BodyPart } from '../combat/bodyParts.ts';
 import type { BattlefieldState } from '../combat/battlefield.ts';
@@ -200,6 +200,11 @@ export class Creature {
   /** Whether a broken part took this attack or action away. */
   hasLost(abilityName: string): boolean {
     return this.lostAbilities.has(abilityName.toLowerCase());
+  }
+
+  /** Two arms, two legs, a head — a headshot's extra die and its reeling break are a biped's (combat/runtime/damage.ts). */
+  isBiped(): boolean {
+    return (this.bodyPlan ?? bodyPlanFor({ creatureType: this.creatureType })) === 'biped';
   }
 
   /** A hit on one part: its HP runs down (the body's is the caller's takeDamage). Returns the part if this hit broke it. */

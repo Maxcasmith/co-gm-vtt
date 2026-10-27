@@ -141,13 +141,21 @@ export const attackAt = async (spell: string, targetIds: string[], slotLevel: nu
   aria.emit('combat:spell:attack', { casterId: idOf('Aria'), casterName: 'Aria', spell: spellOf(spell), slotLevel, targetIds, ...extra });
   await sleep(1500 + 600 * targetIds.length);
 };
+/** Puts `weapon` in Aria's main hand (replacing her copy of the same id) — the server only swings a held weapon, with its own stats. */
+export const hold = (weapon: { id: string }) => updateCharacter(SLUG, idOf('Aria'), c => ({
+  ...c,
+  inventory: [...(c.inventory ?? []).filter(i => i.id !== weapon.id), weapon as never],
+  equipment: { ...c.equipment, mainHand: weapon.id },
+}));
 /** A weapon swing that carries a bundled smite, cast at `slot`. */
 export const smiteSwing = async (spell: string, targetId: string, slot: number, weapon: typeof sword = sword) => {
+  await hold(weapon);
   aria.emit('combat:attack', { attackerId: idOf('Aria'), attackerName: 'Aria', targetId, weapon, bonusSpell: spellOf(spell), bonusSpellSlotLevel: slot, actionType: 'action' });
   await sleep(1500);
   return swings[swings.length - 1]!;
 };
 export const plainSwing = async (targetId: string, weapon: typeof sword = sword) => {
+  await hold(weapon);
   aria.emit('combat:attack', { attackerId: idOf('Aria'), attackerName: 'Aria', targetId, weapon, actionType: 'action' });
   await sleep(1500);
   return swings[swings.length - 1]!;
@@ -212,6 +220,7 @@ export const rolls: { label: string; breakdown: { mode: string } }[] = [];
 export const bow = { ...sword, id: 'bow', name: 'Shortbow', damage: '1d6', damageType: 'Piercing', range: 80, properties: ['ammunition', 'two-handed'] };
 /** A weapon swing from Aria — what the client sends for a plain attack. */
 export const swingAt = async (targetId: string, weapon: typeof sword | typeof bow = sword) => {
+  await hold(weapon);
   aria.emit('combat:attack', { attackerId: idOf('Aria'), attackerName: 'Aria', targetId, weapon, actionType: 'action' });
   await sleep(1500);
 };

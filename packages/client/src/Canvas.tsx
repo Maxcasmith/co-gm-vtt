@@ -15,6 +15,7 @@ import { useCombatEffects } from './canvas/useCombatEffects.ts';
 import { useVfx } from './canvas/vfx/useVfx.ts';
 import { useEnvironmentVfx } from './canvas/environmentVfx.ts';
 import { useCanvasPointerControls } from './canvas/useCanvasPointerControls.ts';
+import { useTokenLerp } from './canvas/useTokenLerp.ts';
 import { drawFloats, drawScene, type DrawSceneParams } from './canvas/drawScene.ts';
 import { useSceneReady } from './canvas/useSceneReady.ts';
 import type { GroundCache } from './canvas/groundCache.ts';
@@ -38,7 +39,8 @@ interface Props {
   /** Height off the ground per token id (Feather Fall, falling damage) — badged above any token with a nonzero entry. */
   elevations?: Record<string, number>;
   tokenUrls?: Record<string, string>;
-  tokenPositions?: Record<string, { gx: number; gy: number }>;
+  /** `teleport`: the last move arrived without crossing the cells between — drawn snapped, not walked (useTokenLerp). */
+  tokenPositions?: Record<string, { gx: number; gy: number; teleport?: boolean }>;
   movementRemaining?: number;
   /** Feet each foot of movement costs right now — 2 while dragging a grappled creature (dragCostMultiplier). */
   moveCostMultiplier?: number;
@@ -101,6 +103,8 @@ export default function Canvas({ player, characterId, character, connected, show
   const {
     dungeonPanRef, dungeonZoomRef, isPanningRef, panStartRef, dragRef, dragOffset, reachableRef, dragTick, sizeTick, armStairsRecenter,
   } = useCanvasPointerControls(ref, player, tokenPositions, dungeon, playerRef, tokenPositionsRef, movementRef, dungeonRef, showBattleMapRef, visibleCellsRef, moveCostRef);
+  // Before the draw effect below: a drop's commit reads the drag point that effect noted on the last move.
+  const { drawPos, noteDrag } = useTokenLerp(tokenPositions, dungeon, () => scheduleDraw());
 
   // Wall-aware combat move-reach highlight — computed once when the player's own token drag
   // starts (movementRemaining doesn't change mid-drag), not re-walked by drawScene every redraw.
@@ -303,7 +307,13 @@ export default function Canvas({ player, characterId, character, connected, show
       setTargeting(null);
       setHoverHitChance(null);
     });
-    return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
+    // A healing item given or drunk (the item targeting below) — same clear.
+    const u7 = on('vtt:consumable:used', () => {
+      targetingRef.current = null;
+      setTargeting(null);
+      setHoveredTokenKey(null);
+    });
+    return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); };
   }, []);
 
   // DevModal (lighting + perf overlay toggles) forces a redraw after flipping a module-level flag
@@ -365,8 +375,12 @@ export default function Canvas({ player, characterId, character, connected, show
     if (canvas.width !== canvas.offsetWidth)  canvas.width  = canvas.offsetWidth;
     if (canvas.height !== canvas.offsetHeight) canvas.height = canvas.offsetHeight;
 
+    const drag = dragRef.current;
+    const dragCellSz = CELL * dungeonZoomRef.current;
+    noteDrag(drag && { id: drag.id, gx: (drag.x - dungeonPanRef.current.x) / dragCellSz - 0.5, gy: (drag.y - dungeonPanRef.current.y) / dragCellSz - 0.5 });
+
     latestDrawParamsRef.current = {
-      showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, player, characterId, movementRemaining,
+      showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, drawPos, player, characterId, movementRemaining,
       targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, invisible, deadCreatureIds,
       companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
       hoverHitChance, multiTargetCursor, multiTargetsPicked,
@@ -398,9 +412,9 @@ export default function Canvas({ player, characterId, character, connected, show
     });
   }
 
-  /** Cells this targeting reaches — a weapon's long range, an ability's 60 ft, else the spell's range. */
+  /** Cells this targeting reaches — a weapon's long range, an ability's 60 ft, an item handed over at 5 ft, else the spell's range. */
   function reachCells(t: TargetingStartPayload): number {
-    const range = t.kind === 'weapon' ? t.weapon.range : t.kind === 'ability' ? 60 : spellRangeFeet(t.spell, t.casterLevel);
+    const range = t.kind === 'weapon' ? t.weapon.range : t.kind === 'ability' ? 60 : t.kind === 'item' ? 5 : spellRangeFeet(t.spell, t.casterLevel);
     const extendedRange = t.kind === 'weapon' ? t.weapon.extendedRange : undefined;
     return Math.floor((extendedRange || range) / 5);
   }
@@ -419,6 +433,19 @@ export default function Canvas({ player, characterId, character, connected, show
     });
   }
 
+  /** The party token under board point (mx, my) within `maxRangeCells` of the player — your own only with `includeSelf`. */
+  function allyAt(mx: number, my: number, maxRangeCells: number, includeSelf: boolean): string | undefined {
+    const playerPos = tokenPositions?.[player];
+    const cellSz = CELL * dungeonZoomRef.current;
+    if (!playerPos) return undefined;
+    return connected.find(name => {
+      if (name === player ? !includeSelf : invisible[name]) return false;
+      const at = tokenPositions?.[name];
+      if (!at || Math.max(Math.abs(at.gx - playerPos.gx), Math.abs(at.gy - playerPos.gy)) > maxRangeCells) return false;
+      return Math.hypot(mx - (at.gx * cellSz + cellSz / 2), my - (at.gy * cellSz + cellSz / 2)) <= TOKEN_R;
+    });
+  }
+
   /** A weapon attack, or a single-target attack-roll spell — the targetings that can aim at a part. */
   function aimsAtParts(t: TargetingStartPayload | null): t is Extract<TargetingStartPayload, { kind: 'weapon' | 'spell' }> {
     if (t?.kind === 'weapon') return !t.viaFamiliar && (!t.unarmedMode || t.unarmedMode === 'damage');
@@ -433,7 +460,7 @@ export default function Canvas({ player, characterId, character, connected, show
       dispatch('vtt:combat:spell:attack', { casterName: player, casterId: t.casterId, targetIds: [enemy.id], spell: t.spell, slotLevel: t.slotLevel ?? t.spell.level, chosenDamageType: t.chosenDamageType, ...part });
       return;
     }
-    dispatch('vtt:combat:attack', { attackerName: player, attackerId: characterId, targetId: enemy.id, targetName: enemy.name, weapon: t.weapon, actionType: t.actionType === 'bonusAction' ? 'bonusAction' : 'action', ...(t.bonusSpell ? { bonusSpell: t.bonusSpell } : {}), ...(t.bonusSpellDamageType ? { bonusSpellDamageType: t.bonusSpellDamageType } : {}), ...(t.bonusSpellSlotLevel ? { bonusSpellSlotLevel: t.bonusSpellSlotLevel } : {}), ...(t.isOffhand ? { isOffhand: true } : {}), ...(t.useInspiration ? { useInspiration: true } : {}), ...(t.unarmedMode ? { unarmedMode: t.unarmedMode } : {}), ...part });
+    dispatch('vtt:combat:attack', { attackerName: player, attackerId: characterId, targetId: enemy.id, targetName: enemy.name, weapon: t.weapon, actionType: t.actionType === 'bonusAction' ? 'bonusAction' : 'action', ...(t.bonusSpell ? { bonusSpell: t.bonusSpell } : {}), ...(t.bonusSpellDamageType ? { bonusSpellDamageType: t.bonusSpellDamageType } : {}), ...(t.bonusSpellSlotLevel ? { bonusSpellSlotLevel: t.bonusSpellSlotLevel } : {}), ...(t.isOffhand ? { isOffhand: true } : {}), ...(t.useInspiration ? { useInspiration: true } : {}), ...(t.unarmedMode ? { unarmedMode: t.unarmedMode } : {}), ...(t.cleave ? { cleave: true } : {}), ...part });
   }
 
   function handleMouseDown(e: React.MouseEvent<HTMLCanvasElement>) {
@@ -482,6 +509,16 @@ export default function Canvas({ player, characterId, character, connected, show
     const hdCellSz = CELL * dungeonZoomRef.current;
     const mx = rawMx - panX;
     const my = rawMy - panY;
+
+    // A healing item (InventoryTab): yourself or a party member within 5 ft — exploring a dungeon, or on your turn in a fight.
+    if (targetingRef.current?.kind === 'item' && (exploring || isMyTurnRef.current)) {
+      const t = targetingRef.current;
+      const target = allyAt(mx, my, reachCells(t), true);
+      if (target) dispatch('vtt:consumable:used', { item: t.item, characterId: t.casterId, ...(target !== player ? { targetName: target } : {}) });
+      else dispatch('vtt:targeting:cancel', {});
+      e.preventDefault();
+      return;
+    }
 
     // Trap placement (Snare) works in exploration mode too — explorationCastable spells skip
     // the turn-gated targeting flow below entirely, since there's no turn to gate against. Cast
@@ -812,22 +849,12 @@ export default function Canvas({ player, characterId, character, connected, show
         return;
       }
 
-      if (targetingNow.kind === 'ability') {
-        if (playerPos) {
-          const maxRangeCells = Math.floor(60 / 5);
-          for (const name of connected) {
-            if (name === player && !targetingNow.includeSelf) continue;
-            if (name !== player && invisible[name]) continue;
-            const apos = tokenPositions[name];
-            if (!apos || Math.max(Math.abs(apos.gx - playerPos.gx), Math.abs(apos.gy - playerPos.gy)) > maxRangeCells) continue;
-            const ax = apos.gx * mmCellSz + mmCellSz / 2;
-            const ay = apos.gy * mmCellSz + mmCellSz / 2;
-            if (Math.hypot(mx - ax, my - ay) <= TOKEN_R) {
-              e.currentTarget.style.cursor = 'crosshair';
-              if (hoveredTokenKey !== name) setHoveredTokenKey(name);
-              return;
-            }
-          }
+      if (targetingNow.kind === 'ability' || targetingNow.kind === 'item') {
+        const name = allyAt(mx, my, reachCells(targetingNow), !!targetingNow.includeSelf);
+        if (name) {
+          e.currentTarget.style.cursor = 'crosshair';
+          if (hoveredTokenKey !== name) setHoveredTokenKey(name);
+          return;
         }
         e.currentTarget.style.cursor = 'default';
         if (hoveredTokenKey) setHoveredTokenKey(null);

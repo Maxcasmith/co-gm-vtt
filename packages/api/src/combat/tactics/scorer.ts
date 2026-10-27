@@ -1,10 +1,9 @@
-import { ABILITY_DEFS, aiCastRoute, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
+import { ABILITY_DEFS, aiCastRoute, consumableHealDice, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
 import type { AbilityKey, Character, Directive, RollModeSource, Spell, Weapon } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { weaponFor } from '../runtime/ai.ts';
 import { findSpell } from '../../routes/spells.ts';
-import { consumableHealDice } from '../../socketHandlers/inventory.ts';
 import { getStateEngine } from '../../state.ts';
 import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';

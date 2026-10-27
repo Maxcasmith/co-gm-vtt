@@ -1,4 +1,4 @@
-import type { RollModifier } from 'shared';
+import type { Condition, RollModifier } from 'shared';
 import { resourceMax, trySpendResource } from 'shared';
 import { getCharacter, updateCharacter, saveEncounter, clearDungeon, saveDungeon, listCharacters, getConfig, removePartyAlly } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
@@ -11,10 +11,11 @@ import { dungeonEvents } from '../../dungeon/events.ts';
 import { Participant, PLAYERS_TEAM_ID, type Encounter } from '../../domain/encounter.ts';
 import { checkMorale } from '../parley.ts';
 import { io, campaignRoom, positionsOf, dungeonOf, fightDungeon, unregisterDungeon, playerSocketIds, getStateEngine, fightOf, toFight, toFightOf, isRegisteredFight } from '../../state.ts';
-import { crToXp } from '../dice.ts';
+import { crToXp, rollDice } from '../dice.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
 import { AcModifierHook } from '../stateEngine/hooks/AcModifierHook.ts';
 import { SpeedModifierHook } from '../stateEngine/hooks/SpeedModifierHook.ts';
+import { RoundExpiryHook } from '../stateEngine/hooks/ExpiryHook.ts';
 import { GrantAdvantageHook } from '../stateEngine/hooks/GrantAdvantageHook.ts';
 import { findPart, PART_KIND_RULES, type BodyPart } from '../bodyParts.ts';
 import { cancelBattlefieldAction, clearBattlefield } from '../battlefield.ts';
@@ -24,6 +25,7 @@ import type { Creature } from '../../domain/creature.ts';
 import { rollModLine, type RollModifierHook } from '../stateEngine/hooks/RollModifierHook.ts';
 import { dispatchDMResponse } from '../../session.ts';
 import { breakConcentration, checkConcentration } from './concentration.ts';
+import { applyCondition } from './statusEffects.ts';
 import { endSpellEarly, sameTeam } from './spellEnd.ts';
 import { endTethersOnAllyDamage } from './tether.ts';
 import { markPlayerDead, runDeathSave, combatantName } from './deathSaves.ts';
@@ -261,6 +263,13 @@ export function grantTempHpToPlayer(cid: string, participant: Participant, amoun
   });
 }
 
+const HEAD_BREAK_EFFECTS: { condition?: Condition; rounds: number }[] = [
+  { rounds: 0 },
+  { condition: 'Blinded', rounds: 3 },
+  { condition: 'Deafened', rounds: 3 },
+  { condition: 'Stunned', rounds: 1 },
+];
+
 /**
  * A part just broke: its kind's effects land on the whole creature for the rest of the fight (the fight's end drops its
  * hooks with everything else it owns), and the table hears about it. What it held is already gone (Creature.damagePart).
@@ -276,6 +285,15 @@ async function breakPart(cid: string, creature: Creature, part: BodyPart): Promi
     kind: rules.disadvantageOnBreak === 'weapon' ? 'grantDisadvantageSelfWeapon' : 'grantDisadvantageSelf',
     ...(rules.disadvantageOnBreak === 'weapon' ? { weaponOnly: true } : {}),
   }));
+  // A biped's broken head reels it: nothing, or a condition for its rounds (Max, 2026-10-27).
+  if (part.kind === 'head' && creature.isBiped()) {
+    const roll = HEAD_BREAK_EFFECTS[Math.floor(Math.random() * HEAD_BREAK_EFFECTS.length)]!;
+    if (roll.condition) {
+      const round = fightOf(cid, creature.id)?.currentRound?.number ?? 1;
+      await applyCondition(cid, creature.id, roll.condition);
+      engine.register(new RoundExpiryHook({ ownerId: creature.id, source, targetHookIds: [], expiresOnRound: round + roll.rounds, clearCondition: { ownerId: creature.id, name: roll.condition } }));
+    }
+  }
   // Told only in the hit's own narration (partBroken) — no rules line beside it: the table sees what a break does (Max,
   // 2026-10-22).
   console.log(`[parts] ${creature.name}'s ${part.name} breaks${part.holds.length ? `, losing ${part.holds.join(', ')}` : ''}`);
@@ -283,16 +301,22 @@ async function breakPart(cid: string, creature: Creature, part: BodyPart): Promi
   if (readied && creature.hasLost(readied)) await cancelBattlefieldAction(cid, creature, `its ${part.name} is broken`);
 }
 
-/** `part`: a targeted attack's part name (combat/bodyParts.ts) — the same damage runs down that part too; absent = the body. */
-export async function applyDamageToCreature(cid: string, targetId: string, damage: number, opts?: { sourceId?: string; isCrit?: boolean; damageType?: string | undefined; part?: string | undefined }): Promise<void> {
+/**
+ * `part`: a targeted attack's part name (combat/bodyParts.ts) — the same damage runs down that part too; absent = the body.
+ * Returns the headshot's extra die (0 when none) so the caller's result line can itemize it.
+ */
+export async function applyDamageToCreature(cid: string, targetId: string, damage: number, opts?: { sourceId?: string; isCrit?: boolean; damageType?: string | undefined; part?: string | undefined }): Promise<number> {
   const encounter = fightOf(cid, targetId);
-  if (!encounter) return;
+  if (!encounter) return 0;
 
   const creature = encounter.findCreature(targetId);
-  if (!creature || creature.isDead()) return;
+  if (!creature || creature.isDead()) return 0;
 
-  creature.takeDamage(damage);
   const part = opts?.part ? findPart(creature.parts, opts.part) : undefined;
+  // A hit to a biped's head bites deeper.
+  const headshot = damage > 0 && part?.kind === 'head' && creature.isBiped() ? rollDice('1d4') : 0;
+  damage += headshot;
+  creature.takeDamage(damage);
   const broke = part && !creature.isDead() ? creature.damagePart(part, damage) : undefined;
   if (broke) await breakPart(cid, creature, broke);
   if (damage > 0 && creature.setbacks.length && !creature.isDead()) await checkSetbacks(cid, creature);
@@ -313,13 +337,14 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
 
   if (creature.isDead()) {
     // A boss's death waits on its finale (combat/finishHim.ts): it may yet flee or rise for a last stand.
-    if (creature.isBoss && startFinishHim(cid, encounter, creature, opts?.sourceId)) return;
+    if (creature.isBoss && startFinishHim(cid, encounter, creature, opts?.sourceId)) return headshot;
     if (creature.isBoss) skull(creature.effects);
     await creatureDied(cid, encounter, targetId, opts?.sourceId);
   } else if (damage > 0) {
     await checkConcentration(cid, targetId, damage);
     if (sideId) await checkMorale(cid, encounter, sideId);
   }
+  return headshot;
 }
 
 /**

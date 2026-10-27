@@ -71,6 +71,16 @@ describe('Body parts', () => {
     f.teardown();
   });
 
+  check("a biped's head: a hit there adds 1d4, and breaking it rolls nothing / Blinded / Deafened / Stunned", async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    part(f, 'z1', 'head').hp = 1;
+    await withDice(0.6, () => applyDamageToCreature(SLUG, 'z1', 1, { part: 'head' }));
+    assert.strictEqual(100 - f.z.z1!.creature!.currentHp, 4, '1 + a 1d4 of 3');
+    assert.ok(part(f, 'z1', 'head').broken);
+    assert.ok(f.z.z1!.creature!.conditions?.some(c => c.name === 'Deafened'), 'Math.random 0.6 over the four effects');
+    f.teardown();
+  });
+
   check('breaking the arm: whole-creature AC -1 and Disadvantage on its weapon attacks; breaking a leg halves its speed', async () => {
     const f = fight({ z1: { gx: 3, gy: 5 } });
     part(f, 'z1', 'right arm').hp = 1;

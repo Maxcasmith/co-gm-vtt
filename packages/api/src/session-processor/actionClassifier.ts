@@ -68,7 +68,7 @@ export const CLASSIFY_RULES = `You read one player message in a tabletop game an
   grab    pick up a loose thing the scene or chat mentions that no listed container holds (a jar off a shelf, a bone, a candle) — anything small enough to carry, worthless or not
   break   smash, shatter, burn or otherwise destroy a small thing here or one they carry (a pendant, a jar, a candle, an idol) — never a door, gate, wall or barred way (forcing those is an Athletics roll)
   give    hand one of their own items to someone here
-  use     drink, eat or apply one of their own usable items (marked "usable" below) — using anything else (a key in a lock, a torch on something) is "other"
+  use     drink, eat or apply one of their own usable items (marked "usable" below), on themselves or on a party member here (pouring it down their throat, rubbing it into their wound) — using anything else (a key in a lock, a torch on something) is "other"
   cast    cast one of their own spells (listed below) right now, on themselves or a party member here — reading a scroll they carry is "use", asking what a spell does is "ask"
   travel  go through a way out or to a named place
   leave   in a dungeon: walk out of it for good, back out the way they came — not a retreat to another room
@@ -112,6 +112,7 @@ Examples (other wording than you'll see):
 - "I rip the wanted poster off the wall and yell for the sheriff" → act, accept that notice — the yelling is talk
 - "I'll do it for ten gold instead" → other (the NPC decides the price)
 - "I cast Mage Armor on myself" / "casting Bless on Cress" (their own spells) → act, cast it on self / on her
+- "I tip my healing draught down her throat" (a party member) → act, use it on her; "I hand her my draught" → act, give it to her
 - "Wait here for me, I'll be back" / "Stay by the gate" / "I leave her here" (to one travelling with the party) → act, dismiss them
 - "We're done here, let's get out of this place" / "I head back to the surface" (in a dungeon) → act, leave
 - "Fall back to the hall!" (in a dungeon) → other — another room, not leaving
@@ -126,7 +127,7 @@ Commands, with ids in [brackets] from the scene below ("area" for a roll at noth
 {"cmd": "break", "thing": "<what, in a few words, as the chat describes it>"}
 {"cmd": "read", "target": "<board or object id>"}
 {"cmd": "give", "item": "<their item id>", "to": "<person id>"}
-{"cmd": "use", "item": "<their item id>"}
+{"cmd": "use", "item": "<their item id>", "on": "self" | "<party member's person id>"}
 {"cmd": "cast", "spell": "<one of their spells>", "on": "self" | "<party member's person id>"}
 {"cmd": "travel", "to": "<way out or place id>"}
 {"cmd": "accept", "offer": "<offer id>"}
@@ -224,7 +225,7 @@ export function classifierSchema(scene: ClassifierScene) {
         { type: 'object', properties: { cmd: { const: 'break' }, thing: { type: 'string' } }, required: ['cmd', 'thing'], additionalProperties: false },
         ...variant('read', { target: ids('board', 'object') }),
         ...variant('give', { item: items, to: ids('person') }),
-        ...variant('use', { item: scene.usable }),
+        ...variant('use', { item: scene.usable, on: ['self', ...scene.here.filter(t => t.kind === 'person' && t.party).map(t => t.id)] }),
         ...variant('cast', { spell: scene.spells ?? [], on: ['self', ...scene.here.filter(t => t.kind === 'person' && t.party).map(t => t.id)] }),
         // Travel is exploring's (Max, 2026-10-18): mid-talk "run to the Rusty Flagon and tell them we're coming" to Tam
         // moved the party 5/5 whatever the rules said. Leaving a talk goes to the DM, who has TRAVEL.
@@ -299,7 +300,7 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
     && (c.cmd !== 'dismiss' || scene.here.some(t => t.id === c.ally && t.kind === 'ally'))
     && (c.cmd !== 'leave' || !!scene.dungeon || (!!scene.town && !talking(scene) && (said === undefined || leavesTown(said))))
     && (c.cmd !== 'explore' && !c.into || (!!scene.town && !talking(scene)))
-    && (c.cmd !== 'cast' || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party)));
+    && (c.cmd !== 'cast' && c.cmd !== 'use' || !c.on || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party)));
   // Mid-talk a question is the NPC's to answer, not "nothing new found": gpt-oss-20b kept calling "do you know where the
   // key is?" to Nell an "ask" whatever the talk rules said (experiments/recruit-intent).
   if (answer.intent === 'ask' && talking(scene)) return { act: false, commands: [] };

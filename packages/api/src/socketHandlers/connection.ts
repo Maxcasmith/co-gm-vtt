@@ -85,7 +85,7 @@ export function registerJoin(ctx: JoinContext): void {
       // would sit at its enclosed light until the clock next moved (Castle Black 2026-10-19).
       dungeon.daylight = daylightAt((await readManifest(campaignId))?.worldTimeSecs ?? 43200);
       broadcastDungeon(campaignId, dungeon, socket);
-      Object.entries(dungeon.positions ?? {}).forEach(([tokenId, pos]) => socket.emit('token:moved', { tokenId, ...pos }));
+      Object.entries(dungeon.positions ?? {}).forEach(([tokenId, pos]) => socket.emit('token:moved', { tokenId, ...pos, teleport: true }));
     }
 
     // Reloading mid-generation would otherwise drop this player onto a live, fully interactive map

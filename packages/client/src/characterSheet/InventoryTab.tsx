@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Character, Item, Weapon, Armor, Consumable } from "shared";
-import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight } from "shared";
+import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import ItemIcon from "../ItemIcon.tsx";
@@ -140,9 +140,12 @@ function dragItemFor(item: Item, fromContainerId?: string): DragItem {
 export function InventoryTab({
   character,
   sessionActive,
+  onBattleMap,
 }: {
   character: Character;
   sessionActive: boolean;
+  /** In a dungeon or a fight: a healing item is aimed at yourself or an ally within 5 ft instead of drunk on the spot. */
+  onBattleMap: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [dragItem, setDragItem] = useState<DragItem | null>(null);
@@ -163,6 +166,10 @@ export function InventoryTab({
   function handleConsumableClick(item: Consumable) {
     if (!sessionActive) return;
     dispatch("vtt:sheet:closed", {});
+    if (onBattleMap && consumableHealDice(item)) {
+      dispatch("vtt:targeting:start", { kind: "item", item, casterId: character.id, actionType: item.actionCost, includeSelf: true });
+      return;
+    }
     dispatch("vtt:consumable:used", { item, characterId: character.id });
     // Server resolves the rest — action cost, heal/lockpick/trap effect (resolvePlayerItemUse).
   }

@@ -5,6 +5,7 @@ import { getStateEngine } from '@/state.ts';
 import { applyCondition } from '@/combat/runtime/statusEffects.ts';
 import { spellRangeFeet, IMBUED_PREFIX } from 'shared';
 import { SLUG, aria, bootFixture, cast, castAttack, character, check, dungeon, equip, fight, idOf, inventoryOf, prop, setLevel, shutdownFixture, sleep, spellOf, spent, staff, swings, withDice } from '@/spells/fixture.ts';
+import { getCharacter } from '@/storage.ts';
 
 describe('Cantrips: transmutation', () => {
   beforeAll(async () => {
@@ -68,6 +69,7 @@ describe('Cantrips: transmutation', () => {
     assert.strictEqual(pebbles[0]!.quantity, 3);
     assert.ok((pebbles[0] as never as { properties: string[] }).properties.includes(`${IMBUED_PREFIX}Magic Stone`));
     f.aria.refillResources();
+    assert.strictEqual((await getCharacter(SLUG, idOf('Aria')))!.equipment?.mainHand, pebbles[0]!.id, 'held in the main hand, ready to throw');
     await withDice(0.5, () => { aria.emit('combat:attack', { attackerId: idOf('Aria'), attackerName: 'Aria', targetId: 'z1', weapon: pebbles[0], actionType: 'action' }); return sleep(1500); });
     const throwResult = swings.at(-1)!;
     assert.strictEqual(throwResult.damageType, 'Bludgeoning');

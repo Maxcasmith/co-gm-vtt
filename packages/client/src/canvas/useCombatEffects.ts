@@ -188,7 +188,7 @@ export function useCombatEffects(
   useEffect(() => on('vtt:combat:log', e => {
     if (e.kind === 'roll' && !isEnemyRef.current(e.actorName)) diceRef.current.roll(d20Throws(e.breakdown));
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => on('vtt:combat:death:save', e => diceRef.current.roll([{ sides: 20, value: e.roll }])), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => on('vtt:combat:death:save', e => { if (e.roll > 0) diceRef.current.roll([{ sides: 20, value: e.roll }]); }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => on('vtt:combat:effect:aura:start', data => {
     const resolved = resolveTokenPos(data.casterId, data.casterName);

@@ -6,6 +6,7 @@ import { applyCondition } from '@/combat/runtime/statusEffects.ts';
 import { triggerHazardsAtTurnEnd } from '@/combat/runtime/hazards.ts';
 import { breakConcentration } from '@/combat/runtime/concentration.ts';
 import { SLUG, aria, bootFixture, cast, check, dungeon, fight, idOf, inventoryOf, setLevel, shutdownFixture, sleep, swings, vfxCasts, withDice } from '@/spells/fixture.ts';
+import { getCharacter } from '@/storage.ts';
 
 describe('Cantrips: conjuration', () => {
   beforeAll(async () => {
@@ -74,6 +75,7 @@ describe('Cantrips: conjuration', () => {
     assert.strictEqual(dungeon.lightSources?.Aria, 20, 'it sheds light');
     const flame = (await inventoryOf()).find(i => i.name === 'Conjured Flame');
     assert.ok(flame, 'a flame in the hand');
+    assert.strictEqual((await getCharacter(SLUG, idOf('Aria')))!.equipment?.mainHand, flame.id, 'held in the main hand, ready to hurl');
     await withDice(0.5, () => { aria.emit('combat:attack', { attackerId: idOf('Aria'), attackerName: 'Aria', targetId: 'z1', weapon: flame, actionType: 'action' }); return sleep(1500); });
     const throwResult = swings.at(-1)!;
     assert.strictEqual(throwResult.damageType, 'Fire');

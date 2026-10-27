@@ -528,7 +528,7 @@ export async function useStairs(cid: string, stairsId: string, characterName: st
 
   const positions = dungeon.positions ??= {};
   positions[characterName] = { gx: target.x, gy: target.y };
-  toDungeonOf(cid, characterName).emit('token:moved', { tokenId: characterName, gx: target.x, gy: target.y });
+  toDungeonOf(cid, characterName).emit('token:moved', { tokenId: characterName, gx: target.x, gy: target.y, teleport: true });
   console.log(`[dungeon] ${characterName} takes the stairs`);
   // Handles room-visited/quest-trigger/trap-check/aggro on landing — same post-move checks a
   // normal token:move gets (see socketHandlers/combat.ts), just triggered by a teleport instead.

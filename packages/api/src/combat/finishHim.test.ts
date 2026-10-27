@@ -11,7 +11,7 @@ import { applyDamageToCreature } from '@/combat/runtime/damage.ts';
 import { advanceTurn } from '@/combat/runtime/lifecycle.ts';
 import { resolvePlayerAttack, trySpendAction } from '@/socketHandlers/combat.ts';
 import { MIN_CAP, STEP, answerFinishHim, asks, canSpeak, heroKit, judgePrompt, markLost, overreaches, promptFor, whatsMissing, asYou, beatOrder, lootBonus, lootWeapon, promptedId, tierFor, withQuestion, dropRepeats, yeses, firstYes, judgeReply, weaponsOwned, dropBeforeItLands, readReply, spellsCast, type Cinematic } from '@/combat/finishHim.ts';
-import { getCharacter } from '@/storage.ts';
+import { getCharacter, updateCharacter } from '@/storage.ts';
 import { SLUG, aria, bootFixture, check, dungeon, fight, idOf, shutdownFixture, sleep, withDice } from '@/spells/fixture.ts';
 import { applyEffects } from '@/effects.ts';
 
@@ -254,7 +254,10 @@ describe('Finish Him', () => {
     const g = fight({ z1: { gx: 3, gy: 5 } });
     const swings: { damageStatBonus?: number }[] = [];
     aria.on('combat:attack:result', (r: { damageStatBonus?: number }) => swings.push(r));
-    await withDice(0.6, () => resolvePlayerAttack(SLUG, { attackerId: idOf('Aria'), attackerName: 'Aria', targetId: 'z1', weapon: lootWeapon(rapier, 3, 'x') }));
+    const loot = lootWeapon(rapier, 3, 'x');
+    // The server only swings a held weapon.
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: [...(c.inventory ?? []), loot], equipment: { ...c.equipment, mainHand: loot.id } }));
+    await withDice(0.6, () => resolvePlayerAttack(SLUG, { attackerId: idOf('Aria'), attackerName: 'Aria', targetId: 'z1', weapon: loot }));
     await sleep(300);
     assert.strictEqual(swings.at(-1)?.damageStatBonus, 1, 'Aria has DEX/STR +0 in the fixture, so the flat bonus is the +1');
     g.teardown();

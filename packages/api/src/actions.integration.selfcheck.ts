@@ -9,6 +9,7 @@ import { deleteCampaign, getCharacter, loadPartyAllies, readQuests, savePartyAll
 import { buildClassifierScene, classifierPrompt, classifierSchema, fromClassifier, MAX_COMMANDS, TALK_RULES, type ClassifierScene } from './session-processor/actionClassifier.ts';
 import { dropRepeats, playerTurn, runActions, type TwoPassTurn } from './actions.ts';
 import { stubAdapter } from './providers/stub.ts';
+import { registerDungeon, unregisterDungeon } from './state.ts';
 
 const SLUG = '__selfcheck-actions__';
 
@@ -73,6 +74,8 @@ function pure() {
   // Only consumables are the game's to use up — a torch put to roots or a key in a lock goes to the DM (Castle Black).
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'use', item: 'torch' }] }).act, false, 'using a non-consumable is "other"');
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'use', item: 'potion-of-healing' }] }).act, true);
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'use', item: 'potion-of-healing', on: 'fixture-vega' }] }).act, true, 'used on a party member here');
+  assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'use', item: 'potion-of-healing', on: 'locker' }] }).act, false, 'never on a thing');
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'grab', thing: 'wax-sealed jar' }] }).act, true, 'a loose thing needs no id');
   // Asking someone to join is only a thing while talking with them; the approach must be a real one.
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'recruit', approach: 'Persuasion' }] }).act, false, 'no recruit outside a conversation');
@@ -115,7 +118,7 @@ async function engine() {
   };
   const potion = { id: 'potion-of-healing', type: 'consumable', name: 'Potion of Healing', description: '', quantity: 2, effect: 'Restores 2d4+4 HP.', actionCost: 'bonusAction', healDice: '2d4+4' };
   await writeCharacter(SLUG, 'fixture-vance', { ...base, id: 'fixture-vance', name: 'Fixture Vance', inventory: [potion, { id: 'torch', type: 'item', name: 'Torch', description: '', quantity: 1 }] } as never);
-  await writeCharacter(SLUG, 'fixture-vega', { ...base, id: 'fixture-vega', name: 'Fixture Vega' } as never);
+  await writeCharacter(SLUG, 'fixture-vega', { ...base, id: 'fixture-vega', name: 'Fixture Vega', currentHp: 1 } as never);
   await upsertQuests(SLUG, [{ id: 'find-tam', name: 'The Missing Brother', description: 'Find Tam.', status: 'undiscovered', log: [], addedAt: new Date().toISOString() }]);
   const dungeon = { id: 'd1', name: 'Castle Black', rooms: [], entities: [{ id: 'locker', type: 'loot', x: 0, y: 0, name: 'the Tack Locker', discovered: true, contents: ['a pair of silver horseshoes', '12 gold pieces'] }] } as unknown as Dungeon;
 
@@ -154,8 +157,18 @@ async function engine() {
   assert.strictEqual((vega?.inventory?.find(i => i.id === 'potion-of-healing') as { healDice?: string } | undefined)?.healDice, '2d4+4', "it's the giver's own object, not a rebuilt one");
   assert.strictEqual((await getCharacter(SLUG, 'fixture-vance'))?.inventory?.find(i => i.id === 'potion-of-healing')?.quantity, 1, 'the giver keeps the rest');
 
-  await runActions(SLUG, 'all', scene, [{ cmd: 'use', item: 'potion-of-healing' }], stubAdapter, dungeon);
+  // Used on a party member: on a grid they must be within 5 ft, else nothing is spent.
+  const hall = { id: 'd-hall', name: 'Hall', cells: [[1, 1, 1, 1]], rooms: [], entities: [], positions: { 'Fixture Vance': { gx: 0, gy: 0 }, 'Fixture Vega': { gx: 3, gy: 0 } } } as unknown as Dungeon;
+  registerDungeon(SLUG, hall);
+  const far = await runActions(SLUG, 'all', scene, [{ cmd: 'use', item: 'potion-of-healing', on: 'fixture-vega' }], stubAdapter, dungeon);
+  assert.match(far.results[0]!, /out of reach/, far.results[0]);
+  assert.strictEqual((await getCharacter(SLUG, 'fixture-vance'))?.inventory?.find(i => i.id === 'potion-of-healing')?.quantity, 1, 'out of reach, nothing spent');
+  hall.positions!['Fixture Vega'] = { gx: 1, gy: 0 };
+  const near5 = await runActions(SLUG, 'all', scene, [{ cmd: 'use', item: 'potion-of-healing', on: 'fixture-vega' }], stubAdapter, dungeon);
+  assert.match(near5.results[0]!, /on Fixture Vega/, near5.results[0]);
+  assert((await getCharacter(SLUG, 'fixture-vega'))!.currentHp! > 1, 'the ally is healed, not the user');
   assert(!(await getCharacter(SLUG, 'fixture-vance'))?.inventory?.some(i => i.id === 'potion-of-healing'), 'using the last one spends it');
+  unregisterDungeon(SLUG, hall.id);
 
   await runActions(SLUG, 'all', scene, [{ cmd: 'accept', offer: 'find-tam' }], stubAdapter, dungeon);
   assert.strictEqual((await readQuests(SLUG, ['open'])).find(q => q.id === 'find-tam')?.status, 'open', 'an accepted job opens its quest');

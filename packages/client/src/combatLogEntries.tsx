@@ -114,15 +114,24 @@ function DamageDiceRow({ name, formula, damageRoll, critRolls }: { name: string;
   );
 }
 
-/** Every resistance/vulnerability/immunity that changed the hit, then what actually landed. */
+/** Every resistance/vulnerability that changed the hit, then any damage type an immunity zeroed, then what actually landed. */
 function ResistanceRows({ resistances, damage, damageType }: { resistances: { label: string; before: number; after: number }[] | undefined; damage: number; damageType: string | undefined }) {
   if (!resistances?.length) return null;
+  const immune = resistances.filter(r => r.before > 0 && r.after === 0);
+  const rest = resistances.filter(r => !immune.includes(r));
   return (
     <div className="combat-log-attack-breakdown combat-log-attack-breakdown--damage">
-      <div className="combat-log-resistances-title">Resistances</div>
-      {resistances.map((r, i) => (
+      {rest.length > 0 && <div className="combat-log-resistances-title">Resistances</div>}
+      {rest.map((r, i) => (
         <div key={i} className="combat-log-breakdown-row">
           <span>{r.label}</span>
+          <span>{r.before} → {r.after}</span>
+        </div>
+      ))}
+      {immune.length > 0 && <div className="combat-log-resistances-title">Damage immunities</div>}
+      {immune.map((r, i) => (
+        <div key={i} className="combat-log-breakdown-row">
+          <span>{damageType ?? r.label}</span>
           <span>{r.before} → {r.after}</span>
         </div>
       ))}
@@ -261,7 +270,8 @@ export function CombatLogEntries({ entries }: { entries: CombatLogPayload[] }) {
                     </div>
                     {o.damage != null && (
                       <div className="combat-log-damage-section">
-                        <div className="combat-log-damage-total">{o.damage} damage</div>
+                        <div className="combat-log-damage-total">{o.damage} {o.damageType ?? 'damage'}</div>
+                        <ResistanceRows resistances={o.resistances} damage={o.damage} damageType={o.damageType} />
                       </div>
                     )}
                   </div>

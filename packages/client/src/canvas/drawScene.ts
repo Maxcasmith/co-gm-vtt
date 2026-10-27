@@ -94,6 +94,8 @@ export interface DrawSceneParams {
   encounter?: EnemyStatBlock[] | null;
   hoveredTokenKey: string | null;
   tokenPositions?: Record<string, { gx: number; gy: number }>;
+  /** Where a token is painted this frame — its real cell, or part-way through a glide to it (useTokenLerp). Sprite placement only; everything else reads tokenPositions. */
+  drawPos: (id: string, pos: { gx: number; gy: number }) => { gx: number; gy: number };
   player: Player;
   /** The viewer's character id — what an illusion's `seenBy` lists. */
   characterId: string;
@@ -166,7 +168,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
   }
   const __meta: Record<string, number | string> = {};
   const {
-    showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, player, characterId, movementRemaining,
+    showBattleMap, dungeon, encounter, hoveredTokenKey, tokenPositions, drawPos, player, characterId, movementRemaining,
     targeting, connected, deadPlayerNames, downPlayerNames, concentrating, marks, raging, invisible, deadCreatureIds,
     companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
     hoverHitChance, multiTargetCursor, multiTargetsPicked,
@@ -410,6 +412,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         if (targeting && playerPos && !spellArea) {
           const range = targeting.kind === 'weapon' ? targeting.weapon.range
             : targeting.kind === 'ability' ? 60
+            : targeting.kind === 'item' ? 5
             : spellRangeFeet(targeting.spell, targeting.casterLevel);
           const extendedRange = targeting.kind === 'weapon' ? targeting.weapon.extendedRange : undefined;
           const rangeCells = Math.floor(range / 5);
@@ -435,8 +438,8 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
 
           // Normal range cells (brighter) — the origin cell (dx=0,dy=0) is skipped by default
           // since you can't target your own floor tile with a weapon/spell, but an ability that
-          // opts into self-targeting (Lay on Hands' includeSelf) needs it highlighted too.
-          const includesOriginCell = targeting.kind === 'ability' && targeting.includeSelf;
+          // opts into self-targeting (Lay on Hands' includeSelf, a healing item) needs it highlighted too.
+          const includesOriginCell = (targeting.kind === 'ability' || targeting.kind === 'item') && targeting.includeSelf;
           for (let dx = -rangeCells; dx <= rangeCells; dx++) {
             for (let dy = -rangeCells; dy <= rangeCells; dy++) {
               if (dx === 0 && dy === 0 && !includesOriginCell) continue;
@@ -483,8 +486,9 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           const pos = tokenPositions[name];
           if (!pos) return;
           const isDragged = drag?.id === name;
-          const x = isDragged ? drag!.x : pos.gx * cellSz + cellSz / 2 + panX;
-          const y = isDragged ? drag!.y : pos.gy * cellSz + cellSz / 2 + panY;
+          const at = drawPos(name, pos);
+          const x = isDragged ? drag!.x : at.gx * cellSz + cellSz / 2 + panX;
+          const y = isDragged ? drag!.y : at.gy * cellSz + cellSz / 2 + panY;
           const img = tokenImgCache.current[name];
           const isDead = deadPlayerNames?.has(name) ?? false;
           const isDown = !isDead && (downPlayerNames?.has(name) ?? false);
@@ -509,7 +513,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
               const dist = Math.max(Math.abs(pos.gx - playerPos.gx), Math.abs(pos.gy - playerPos.gy));
               if (dist <= Math.floor(range / 5)) drawTargetRing(ctx, x, y, tokenR);
             }
-            if (!spellArea && targeting?.kind === 'ability' && hoveredTokenKey === name) {
+            if (!spellArea && (targeting?.kind === 'ability' || targeting?.kind === 'item') && hoveredTokenKey === name) {
               drawTargetRing(ctx, x, y, tokenR);
             }
             drawHitFlash(ctx, x, y, tokenR, flashEffectsRef.current.find(f => f.tokenKey === name));
@@ -531,7 +535,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           if (!pos) return;
           const isDragged = drag?.id === enemy.id;
           // A big creature fills its whole square: drawn at its centre, its token as wide as the square.
-          const centre = tokenCentre(pos, enemy.size, cellSz);
+          const centre = tokenCentre(drawPos(enemy.id, pos), enemy.size, cellSz);
           const x = isDragged ? drag!.x : centre.x + panX;
           const y = isDragged ? drag!.y : centre.y + panY;
           const enemyR = tokenR * sizeCells(enemy.size);
@@ -550,7 +554,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           effectDraws.push(() => {
             // Red targeting ring for enemies in weapon/single-target-spell range, or inside an AoE
             // template — abilities (Bardic Inspiration) target allies only, so enemies never ring for them.
-            if (targeting && targeting.kind !== 'ability' && playerPos && !isDead) {
+            if (targeting && targeting.kind !== 'ability' && targeting.kind !== 'item' && playerPos && !isDead) {
               if (spellArea && aoeOrigin) {
                 if (creatureInArea(spellArea, aoeOrigin.originGx, aoeOrigin.originGy, aoeOrigin.dirGx, aoeOrigin.dirGy, pos, enemy.size, aoeOrigin.isSelf)) {
                   drawTargetRing(ctx, x, y, enemyR);
@@ -592,8 +596,9 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           const pos = tokenPositions[companion.id];
           if (!pos) return;
           const isDragged = drag?.id === companion.id;
-          const x = isDragged ? drag!.x : pos.gx * cellSz + cellSz / 2 + panX;
-          const y = isDragged ? drag!.y : pos.gy * cellSz + cellSz / 2 + panY;
+          const at = drawPos(companion.id, pos);
+          const x = isDragged ? drag!.x : at.gx * cellSz + cellSz / 2 + panX;
+          const y = isDragged ? drag!.y : at.gy * cellSz + cellSz / 2 + panY;
 
           const dim = tokenLightFilter(pos.gx, pos.gy, litCells, senses, lighting);
           if (turnActor?.id === companion.id) drawTurnGlow(ctx, x, y, tokenR);
@@ -666,8 +671,9 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         // cell, and always full brightness/color: the only token exempt from lighting/darkvision.
         if (playerPos) {
           const isDragged = drag?.id === player;
-          const x = isDragged ? drag!.x : playerPos.gx * cellSz + cellSz / 2 + panX;
-          const y = isDragged ? drag!.y : playerPos.gy * cellSz + cellSz / 2 + panY;
+          const at = drawPos(player, playerPos);
+          const x = isDragged ? drag!.x : at.gx * cellSz + cellSz / 2 + panX;
+          const y = isDragged ? drag!.y : at.gy * cellSz + cellSz / 2 + panY;
           const img = tokenImgCache.current[player];
           const isDead = deadPlayerNames?.has(player) ?? false;
           const isDown = !isDead && (downPlayerNames?.has(player) ?? false);
@@ -693,7 +699,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             // always in range of yourself, no distance check needed. An ability that opts into
             // self-targeting (Lay on Hands) only rings while the cursor is actually over your own
             // token, same one-token-at-a-time treatment the ally loop above gives other targets.
-            if (!spellArea && ((targeting?.kind === 'spell' && targeting.spell.combat?.resolution !== 'attack') || (targeting?.kind === 'ability' && targeting.includeSelf && hoveredTokenKey === player))) {
+            if (!spellArea && ((targeting?.kind === 'spell' && targeting.spell.combat?.resolution !== 'attack') || ((targeting?.kind === 'ability' || targeting?.kind === 'item') && targeting.includeSelf && hoveredTokenKey === player))) {
               drawTargetRing(ctx, x, y, tokenR);
             }
             drawHitFlash(ctx, x, y, tokenR, flashEffectsRef.current.find(f => f.tokenKey === player));
@@ -718,10 +724,11 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           const toPos = tokenPositions[swing.toKey];
           if (!fromPos || !toPos) continue;
           if (dungeon && visibleCells && !visibleCells.has(`${fromPos.gx},${fromPos.gy}`)) continue;
+          const fromAt = drawPos(swing.fromKey, fromPos), toAt = drawPos(swing.toKey, toPos);
           drawSwing(
             ctx,
-            fromPos.gx * cellSz + cellSz / 2 + panX, fromPos.gy * cellSz + cellSz / 2 + panY,
-            toPos.gx * cellSz + cellSz / 2 + panX, toPos.gy * cellSz + cellSz / 2 + panY,
+            fromAt.gx * cellSz + cellSz / 2 + panX, fromAt.gy * cellSz + cellSz / 2 + panY,
+            toAt.gx * cellSz + cellSz / 2 + panX, toAt.gy * cellSz + cellSz / 2 + panY,
             swing.kind, swing.startTime,
           );
         }
@@ -738,8 +745,9 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           if (!ft) continue;
           const epos = tokenPositions[tokenId];
           if (!epos) continue;
-          const ex = epos.gx * cellSz + cellSz / 2 + panX;
-          const ey = epos.gy * cellSz + panY - tokenR - 6;
+          const eat = drawPos(tokenId, epos);
+          const ex = eat.gx * cellSz + cellSz / 2 + panX;
+          const ey = eat.gy * cellSz + panY - tokenR - 6;
           ctx.font = `${Math.max(10, 11 * zoom)}px 'Crimson Pro', Georgia, serif`;
           ctx.textAlign = 'center';
           ctx.fillStyle = '#a78bfa';

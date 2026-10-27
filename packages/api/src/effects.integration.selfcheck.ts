@@ -7,10 +7,12 @@
 // throwaway campaign directory whether the checks pass or throw.
 import { deleteCampaign, writeCharacter, getCharacter, readEntity, readEntityMeta, appendChatLog, readChatLog, readManifest, loadPartyAllies, savePartyAllies } from './storage.ts';
 import { processVdmResponse, healingItem } from './tag-processor.ts';
-import { consumableHealDice } from './socketHandlers/inventory.ts';
+import { consumableHealDice } from 'shared';
 import { digestNpc } from './session-processor/npcMemory.ts';
 import { stubAdapter } from './providers/stub.ts';
 import { resolveSpellCast, applyEffects } from './effects.ts';
+import { getStateEngine } from './state.ts';
+import { IllusionTagHook } from './combat/stateEngine/hooks/IllusionTagHook.ts';
 
 const SLUG = '__selfcheck-effects__';
 const CHAR_ID = 'fixture-hades';
@@ -45,6 +47,13 @@ async function main() {
   // Second cast with no slots left — must be blocked, not silently allowed.
   const second = await resolveSpellCast(SLUG, 'Fixture Hades', 'Thunderwave');
   if (second.ok) throw new Error('second Thunderwave cast should be blocked — no slots remain');
+
+  // Already running (its hook is live): spoken of again, it's no new cast — nothing spent, nothing refused.
+  getStateEngine(SLUG).register(new IllusionTagHook({ ownerId: CHAR_ID, source: 'Disguise Self', tagName: 'Disguised', dc: 13 }));
+  const again = await resolveSpellCast(SLUG, 'Fixture Hades', 'Disguise Self');
+  if (!again.ok || !again.alreadyActive) throw new Error(`an active Disguise Self should come back already active, got ${JSON.stringify(again)}`);
+  if ((await getCharacter(SLUG, CHAR_ID))?.spellSlotsUsed?.[0] !== 2) throw new Error('an already-active spell must not spend a slot');
+  getStateEngine(SLUG).unregisterByOwner(CHAR_ID);
 
   // A cantrip never touches the slot count at all.
   const cantrip = await resolveSpellCast(SLUG, 'Fixture Hades', 'Fire Bolt');

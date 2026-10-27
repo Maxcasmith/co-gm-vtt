@@ -62,7 +62,9 @@ describe('Cantrips: enchantment', () => {
 
   check('Vicious Mockery: Disadvantage on the target\'s next attack roll of any kind (spell attacks too)', async () => {
     const f = fight({ z1: { gx: 3, gy: 5 } });
+    const before = f.z.z1!.creature!.currentHp;
     await withDice(0, () => cast('Vicious Mockery', ['z1']));
+    assert.ok(f.z.z1!.creature!.currentHp < before, 'a failed Wisdom save takes the psychic damage');
     const engine = getStateEngine(SLUG);
     assert.ok(engine.getHooksOwnedBy('z1', 'grantDisadvantageSelf').length > 0, 'registered as an any-attack hook');
     const z = f.z.z1!;

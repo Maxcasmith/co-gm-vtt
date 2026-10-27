@@ -577,6 +577,8 @@ export interface TokenPosition {
   tokenId: string;
   gx: number;
   gy: number;
+  /** Arrived without crossing the cells between (stairs, a teleport): clients snap the token instead of walking it there. */
+  teleport?: boolean;
 }
 
 export interface AttackResult {
@@ -681,6 +683,9 @@ export interface SpellSaveOutcome {
   dc: number;
   saved: boolean;
   damage?: number | undefined;
+  damageType?: string | undefined;
+  /** See DamageContext.resistances — `damage` is already the amount after them. */
+  resistances?: { label: string; before: number; after: number }[] | undefined;
   conditionsApplied?: string[] | undefined;
   remainingHp?: number | undefined;
   targetDead: boolean;

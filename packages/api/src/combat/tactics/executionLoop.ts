@@ -131,9 +131,10 @@ export async function executeDirective(
 ): Promise<void> {
   if (directive.kind === 'attackWithWeapon') {
     if (!target) return;
+    // No one to pick a Cleave's second creature from the HUD — it swings at once.
     await resolvePlayerAttack(cid, {
       attackerId: actor.id, attackerName: actor.name, targetId: target.id, weapon: weaponFor(character),
-    });
+    }, { autoCleave: true });
     return;
   }
   if (directive.kind === 'attackWithOffhand') {
@@ -251,7 +252,10 @@ function characterKit(cid: string, actor: Participant, initial: Character): Acto
     refresh: async () => { character = (await getCharacter(cid, actor.id)) ?? character; },
     resource: d => directiveResource(d, character),
     reach: d => reachFt(d, character),
-    usable: d => d.kind === 'castSpell' ? castableByAi(d.spellName) : d.kind !== 'useFeature' || featureUsable(cid, actor, character, d),
+    // A Two-Weapon Fighting off-hand swing follows the Attack action (combat.ts refuses it before).
+    usable: d => d.kind === 'castSpell' ? castableByAi(d.spellName)
+      : d.kind === 'attackWithOffhand' ? !offhandAttackFor(character)?.isOffhand || actor.attackActionTaken
+      : d.kind !== 'useFeature' || featureUsable(cid, actor, character, d),
     score: (directive, target, ctx) => scoreDirective({ directive, target }, character, ctx),
     execute: (d, target, ctx) => executeDirective(cid, actor, character, d, target, ctx),
     approachStopFt: () => weaponFor(character).range,

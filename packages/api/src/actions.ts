@@ -201,9 +201,15 @@ export async function runActions(
       say(`${speaker} hands ${item.name} to ${receiver}.`);
     } else if (c.cmd === 'use') {
       if (!me || !me.inventory?.some(i => i.id === c.item)) { out.results.push(`found no ${name(c.item)} on ${speaker}`); continue; }
-      await resolvePlayerItemUse(cid, { characterId: me.id, characterName: me.name, itemId: c.item! });
-      out.results.push(`used ${name(c.item)} for ${speaker}`);
-      say(`${speaker} uses ${name(c.item)}.`);
+      const on = c.on && c.on !== 'self' ? name(c.on) : undefined;
+      const refused = await resolvePlayerItemUse(cid, { characterId: me.id, characterName: me.name, itemId: c.item!, targetName: on });
+      if (refused) {
+        out.results.push(`${speaker} could not use ${name(c.item)}: ${refused} Write ${speaker} reaching for it and it not happening for that reason — nothing used`);
+        say(`${speaker} can't use ${name(c.item)}.`);
+        continue;
+      }
+      out.results.push(`used ${name(c.item)} ${on ? `on ${on}` : `for ${speaker}`}`);
+      say(`${speaker} uses ${name(c.item)}${on ? ` on ${on}` : ''}.`);
     } else if (c.cmd === 'cast') {
       // The DM's CAST_SPELL path (effects.ts resolveSpellCast), run before the narration: a cast the game refuses is never
       // written as done (Castle Black 2026-10-19: "needs a free hand" came after the DM had narrated False Life).
@@ -212,6 +218,11 @@ export async function runActions(
       if (!r.ok) {
         out.results.push(`${speaker} could not cast ${c.spell}: ${r.reason ?? 'the game refused it'} Write ${speaker} reaching for the spell and it not happening for that reason — no effect, nothing spent`);
         say(`${speaker} can't cast ${c.spell}.`);
+        continue;
+      }
+      if (r.alreadyActive) {
+        out.results.push(`${c.spell} is still active on ${on ?? speaker} from the earlier casting — not cast again, nothing spent. Narrate it as already in effect`);
+        say(`${c.spell} is still active.`);
         continue;
       }
       const applied = !!findSpell(c.spell!)?.combat?.explorationCastable;

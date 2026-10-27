@@ -1,5 +1,5 @@
 import type { DamageContext, StoredFamiliar, Weapon, WeaponMastery, Spell, SpellAttackResult, RollBreakdown, RollModifier, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, ActionResource, AttackContext, DungeonEntity, EffectSpec, AbilityKey, HookSpec, UnarmedMode, Condition, SpellCombatMeta, Dungeon, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, SIZE_CELLS, castsOnSelf, gapFt, type CreatureSize, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, illuminationAt, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, SIZE_CELLS, castsOnSelf, gapFt, type CreatureSize, inArea, type SpellArea, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, effectiveWeaponProfs, hitDiceLeft, spellcastingAbilityFor, CLASS_SAVING_THROWS, isAmmunition, isWeapon, isMonkWeapon, statMod, spellRangeFeet, resolveForcedMovement, findPath, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasOriginFeat, hasClassLevel, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, getSenses, illuminationAt, hasLineOfSight, closedDoorCells, randomForcedStep, monkMartialArtsActive, monkLevel, martialArtsDie, breathWeaponSpell, ownsAbility, invocationSpell, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, isPactWeapon, weaponDamageType, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grappleAttackSources, grapplerOf, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig, saveDungeon, getHouseRules, loadPartyAllies, savePartyAllies } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -28,6 +28,7 @@ import { advanceTurn, updateAlertSelection, resolveAlertPause } from '../combat/
 import { tryRitualCast } from '../combat/runtime/ritual.ts';
 import { trySpendSpellCast, spellCastBlocker, offerLuckAttackReroll, trySpendHeroicInspiration } from '../combat/runtime/resources.ts';
 import { emitResources, emitSpellVfx } from '../combat/runtime/shared.ts';
+import { commitEquipment } from './inventory.ts';
 import { compelledWalk } from '../combat/runtime/forcedMove.ts';
 import { resolveCreatureAttack } from '../combat/runtime/ai.ts';
 import { applyCondition, clearCondition, breakSanctuaryOn, effectiveSpeedFor, charmerIds } from '../combat/runtime/statusEffects.ts';
@@ -168,6 +169,7 @@ async function resolveSplashAoE(
     const rolledDamage = rollApplicableDamage(effects, targetType, casterLevel, slotLevel);
 
     let damage: number | undefined;
+    let resistances: DamageContext['resistances'];
     if (rolledDamage && (!saved || halfOnSave)) {
       const dmgCtx = await engine.trigger('beforeDamage', {
         sourceId: casterId, targetId, targetName: participant.name,
@@ -175,6 +177,7 @@ async function resolveSplashAoE(
         damageType: rolledDamage.damageType, sourceName: spellName,
       });
       damage = Math.max(0, dmgCtx.amount);
+      resistances = dmgCtx.resistances;
       if (participant.isPlayer) await applyDamageToPlayer(cid, participant, damage, { sourceId: casterId, damageType: rolledDamage.damageType });
       else await applyDamageToCreature(cid, targetId, damage, { damageType: rolledDamage.damageType });
       await engine.trigger('afterDamage', dmgCtx);
@@ -182,7 +185,7 @@ async function resolveSplashAoE(
 
     outcomes.push({
       targetId, targetName: participant.name, isPC: participant.isPlayer,
-      roll, breakdown, total, dc, saved, damage,
+      roll, breakdown, total, dc, saved, damage, damageType: rolledDamage?.damageType, resistances,
       remainingHp: participant.isPlayer ? participant.currentHp : participant.creature?.currentHp,
       targetDead: participant.isDead(),
     });
@@ -218,6 +221,7 @@ async function grantItem(cid: string, casterId: string, spec: NonNullable<Spell[
  * Magic Stone: imbues pebbles — thrown weapons in the caster's inventory that use the spell's casting
  * ability (see IMBUED_PREFIX). Casting again ends the spell on any pebbles still affected, so the
  * previous stack is replaced rather than added to. They fade at the next Long Rest, standing in for the minute.
+ * The granted weapon (pebbles, Produce Flame's flame) lands in the main hand, ready to throw.
  */
 async function grantWeapon(cid: string, casterId: string, spec: NonNullable<Spell['combat']>['grantsWeapon'], spellName: string): Promise<void> {
   if (!spec) return;
@@ -236,6 +240,12 @@ async function grantWeapon(cid: string, casterId: string, spec: NonNullable<Spel
     for (const old of stale) io.to(sid).emit('character:inventory:remove', { itemId: old.id, quantity: 0 });
     io.to(sid).emit('character:inventory:add', [pebble]);
   }
+  if (!char) return;
+  // A two-hander being put down frees the off hand too, as does a stale stack that was in it.
+  const prevMain = char.inventory?.find(i => i.id === char.equipment?.mainHand);
+  const offHand = char.equipment?.offHand;
+  const freesOff = !!offHand && ((!!prevMain && isWeapon(prevMain) && prevMain.twoHanded && offHand === prevMain.id) || stale.some(o => o.id === offHand));
+  await commitEquipment(cid, char, { mainHand: pebble.id, ...(freesOff ? { offHand: undefined } : {}) });
 }
 
 const FAMILIAR_NAMES = new Set(['Familiar', ...Object.keys(PACT_FAMILIAR_FORMS)]);
@@ -795,27 +805,62 @@ function nickWielded(char: Character, offhand: Weapon): boolean {
   return activeMastery(char, offhand) === 'Nick' || (!!main && isWeapon(main) && activeMastery(char, main) === 'Nick');
 }
 
+/** Cleave's second creature: standing, not the first, within 5 ft of it, and within the attacker's reach. */
+const cleavable = (cid: string, attackerId: string, firstId: string, e: { id: string; isDead(): boolean }, weapon: Weapon) =>
+  !e.isDead() && e.id !== firstId && withinFt(cid, e.id, firstId, 5) && withinFt(cid, attackerId, e.id, weapon.range);
+
+/** A player's Cleave swing (Weapon Mastery), picked from the HUD after a Cleave weapon's hit: free, once a turn, no ability modifier to damage. */
+export async function resolveCleave(cid: string, { attackerId, attackerName, targetId }: { attackerId: string; attackerName: string; targetId: string }): Promise<void> {
+  const encounter = fightOf(cid, attackerId);
+  const attacker = encounter?.findParticipant(attackerId);
+  const target = encounter?.findCreature(targetId);
+  const from = attacker?.cleaveFrom;
+  // The swing is the main-hand Cleave weapon's, read from the server's copy — never the payload's.
+  const char = await getCharacter(cid, attackerId);
+  const main = char?.inventory?.find(i => i.id === char.equipment?.mainHand);
+  const weapon = char && main && isWeapon(main) && activeMastery(char, main) === 'Cleave' ? main : undefined;
+  const refuse = (reason: string) => {
+    const sid = playerSocketIds.get(attackerId);
+    if (sid) io.to(sid).emit('combat:attack:blocked', { reason });
+  };
+  // cleaveFrom only clears at the attacker's next turn start, so it's only good on their own turn.
+  if (!attacker || !from || attacker.cleaveUsed || !weapon || encounter?.currentActor?.id !== attackerId) return refuse('No Cleave to make');
+  if (!target || !cleavable(cid, attackerId, from, target, weapon)) return refuse('Cleave needs a second creature within 5 feet of the first and within your reach');
+  attacker.cleaveUsed = true;
+  attacker.cleaveFrom = undefined;
+  emitResources(cid, attacker);
+  await masteryLine(cid, attackerId, `Cleave: ${attackerName}'s ${weapon.name} carries on into ${target.name}.`);
+  await resolvePlayerAttack(cid, { attackerId, attackerName, targetId, weapon, actionType: 'action' }, { cleave: true });
+}
+
 const masteryLine = (cid: string, attackerId: string, text: string) => postChat(cid, { text, senderName: 'System', timestamp: Date.now() }, [attackerId]);
 
 /**
- * Weapon Mastery on a hit (shared/rules/weaponMastery.ts): what the weapon's property does to the target. Returns the
- * creature a Cleave carries on to, for the caller to swing at once this attack is done. Graze is the miss's (graze);
- * Nick is the action cost's (nickWielded).
+ * Weapon Mastery on a hit (shared/rules/weaponMastery.ts): what the weapon's property does to the target. A Cleave is
+ * offered to the player (cleaveFrom, swung by resolveCleave); with autoCleave (an AI-run hero, no one to pick) it returns
+ * the creature the Cleave carries on to, for the caller to swing at once this attack is done. Graze is the miss's
+ * (graze); Nick is the action cost's (nickWielded).
  */
 async function masteryOnHit(cid: string, a: {
   char: Character; attackerId: string; attackerName: string; targetId: string; creature: Creature; weapon: Weapon;
-  mastery: WeaponMastery; statBonus: number; charProf: number; damage: number; isMelee: boolean; cleave: boolean;
+  mastery: WeaponMastery; statBonus: number; charProf: number; damage: number; isMelee: boolean; cleave: boolean; autoCleave: boolean;
 }): Promise<string | undefined> {
   const { char, attackerId, attackerName, targetId, creature, weapon, mastery, statBonus, charProf, damage } = a;
   const encounter = fightOf(cid, attackerId);
   const engine = getStateEngine(cid);
   const hookCtx = { ownerId: targetId, casterId: attackerId, casterLevel: char.level ?? 1, slotLevel: 0, currentRound: encounter?.currentRound?.number ?? 1 };
   if (mastery === 'Cleave') {
-    // A second creature within 5 ft of the first and within the attacker's reach — the nearest-standing one, as no picker exists.
+    // A second creature within 5 ft of the first and within the attacker's reach. A player picks it from the HUD; an AI-run
+    // hero takes the first standing one.
     const attacker = encounter?.findParticipant(attackerId);
     if (a.cleave || !a.isMelee || !encounter || !attacker || attacker.cleaveUsed) return undefined;
-    const next = encounter.enemies.find(e => !e.isDead() && e.id !== targetId && withinFt(cid, e.id, targetId, 5) && withinFt(cid, attackerId, e.id, weapon.range));
+    const next = encounter.enemies.find(e => cleavable(cid, attackerId, targetId, e, weapon));
     if (!next) return undefined;
+    if (!a.autoCleave) {
+      attacker.cleaveFrom = targetId;
+      emitResources(cid, attacker);
+      return undefined;
+    }
     attacker.cleaveUsed = true;
     await masteryLine(cid, attackerId, `Cleave: ${attackerName}'s ${weapon.name} carries on into ${next.name}.`);
     return next.id;
@@ -893,8 +938,11 @@ export async function resolvePlayerAttack(
     /** A targeted attack's body part (combat/bodyParts.ts): harder to hit by the part's AC modifier, and the damage runs it down too. */
     targetPart?: string | undefined;
   },
-  /** Server-only, never from the socket: the free swing Cleave makes off a hit — no action spent, no positive ability modifier to its damage. */
-  { cleave = false }: { cleave?: boolean } = {},
+  /**
+   * Server-only, never from the socket. cleave: the free swing Cleave makes off a hit — no action spent, no positive
+   * ability modifier to its damage. autoCleave: an AI-run hero's Cleave swings at once rather than waiting on the HUD.
+   */
+  { cleave = false, autoCleave = false }: { cleave?: boolean; autoCleave?: boolean } = {},
 ): Promise<{ hit: boolean } | undefined> {
       const cid = campaignId;
       const encounter = fightOf(cid, attackerId);
@@ -903,6 +951,15 @@ export async function resolvePlayerAttack(
       const char = await getCharacter(cid, attackerId);
       const creature = encounter.findCreature(targetId);
       if (!char || !creature || creature.isDead()) return;
+      // Only a weapon in hand (or an Unarmed Strike) attacks, and with the server's copy of it — never the payload's stats.
+      const held = weapon.id === 'unarmed-strike' ? unarmedStrikeFor(char)
+        : [char.equipment?.mainHand, char.equipment?.offHand].includes(weapon.id) ? char.inventory?.find(i => i.id === weapon.id) : undefined;
+      if (!held || !isWeapon(held)) {
+        const sid = playerSocketIds.get(attackerId);
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `You aren't holding ${weapon.name}` });
+        return;
+      }
+      weapon = held;
       // Unarmed Strike's Grapple/Shove options replace the attack roll with the target's save.
       if (weapon.id === 'unarmed-strike' && unarmedMode && unarmedMode !== 'damage') {
         await resolveUnarmedSpecial(cid, char, targetId, unarmedMode);
@@ -942,8 +999,19 @@ export async function resolvePlayerAttack(
       // action rather than a Bonus Action (once a turn, after that Attack action).
       const attacker = encounter.findParticipant(attackerId);
       if (cleave && encounter.cinematic) return;
+      // Light property (2024 PHB): the off-hand swing needs a Light weapon in each hand (offhandAttackFor) and comes
+      // after taking the Attack action this turn. Refused before anything is spent.
+      if (!cleave && isOffhand && actionType === 'bonusAction') {
+        const reason = offhandAttackFor(char)?.weapon.id !== weapon.id ? 'Two-weapon fighting needs a Light weapon in each hand'
+          : !attacker?.attackActionTaken ? 'Take the Attack action first — the off-hand attack follows it' : undefined;
+        if (reason) {
+          const sid = playerSocketIds.get(attackerId);
+          if (sid) io.to(sid).emit('combat:attack:blocked', { reason });
+          return;
+        }
+      }
       const nick = !cleave && !encounter.cinematic && isOffhand && actionType === 'bonusAction' && !!attacker?.attackActionTaken && !attacker.nickUsed && nickWielded(char, weapon);
-      if (nick && attacker) attacker.nickUsed = true;
+      if (nick && attacker) { attacker.nickUsed = true; emitResources(cid, attacker); }
       else if (!cleave && !trySpendAction(cid, attackerId, actionType === 'bonusAction' ? 'bonusAction' : 'action')) return;
       const castsWithAction = !!bonusSpell && actionCostFromCastingTime(bonusSpell.castingTime) === 'action'; // Booming Blade is the Magic action, not Attack
       if (!cleave && actionType !== 'bonusAction' && !castsWithAction && attacker) attacker.attackActionTaken = true;
@@ -1295,7 +1363,13 @@ export async function resolvePlayerAttack(
             ? { spellName: `${bonus.spellName} + ${hookNames}`, damageType: bonus.damageType, total: bonus.total + hookTotal }
             : { spellName: hookNames, damageType: dmgCtx.bonusSources[0]?.damageType, total: hookTotal };
         }
-        await applyDamageToCreature(cid, targetId, damage, { sourceId: attackerId, isCrit, damageType: dmgCtx.damageType, part: struck?.name });
+        const headshot = await applyDamageToCreature(cid, targetId, damage, { sourceId: attackerId, isCrit, damageType: dmgCtx.damageType, part: struck?.name });
+        if (headshot) {
+          damage += headshot;
+          bonus = bonus
+            ? { spellName: `${bonus.spellName} + Headshot`, damageType: bonus.damageType, total: bonus.total + headshot }
+            : { spellName: 'Headshot', damageType: dmgCtx.damageType, total: headshot };
+        }
         await engine.trigger('afterDamage', dmgCtx);
 
         // Tavern Brawler: once per turn, push the target 5 feet on an Unarmed Strike hit.
@@ -1305,7 +1379,7 @@ export async function resolvePlayerAttack(
         }
         // Grappler's Punch and Grab: an Unarmed Strike hit with the Attack action can also Grapple.
         if (weapon.id === 'unarmed-strike' && actionType !== 'bonusAction') await tryPunchAndGrab(cid, char, attackerParticipant, targetId);
-        if (mastery) cleaveTo = await masteryOnHit(cid, { char, attackerId, attackerName, targetId, creature, weapon, mastery, statBonus, charProf, damage, isMelee, cleave });
+        if (mastery) cleaveTo = await masteryOnHit(cid, { char, attackerId, attackerName, targetId, creature, weapon, mastery, statBonus, charProf, damage, isMelee, cleave, autoCleave });
       } else if (mastery === 'Graze' && statBonus > 0) {
         await graze(cid, char, attackerId, targetId, creature.name, weapon, statBonus);
       }
@@ -1590,7 +1664,13 @@ export async function resolvePlayerSpellAttack(
             const hookNames = dmgCtx.bonusSources.map(s => s.sourceName).join(' + ');
             bonus = { spellName: hookNames, damageType: dmgCtx.bonusSources[0]?.damageType, total: hookTotal };
           }
-          await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, isCrit, damageType: rolledDamage.damageType, part: struck?.name });
+          const headshot = await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, isCrit, damageType: rolledDamage.damageType, part: struck?.name });
+          if (headshot) {
+            damage += headshot;
+            bonus = bonus
+              ? { spellName: `${bonus.spellName} + Headshot`, damageType: bonus.damageType, total: bonus.total + headshot }
+              : { spellName: 'Headshot', damageType: rolledDamage.damageType, total: headshot };
+          }
           await engine.trigger('afterDamage', dmgCtx);
 
           if (chainable && chainJumps < chainCap && 'matchedDie' in rolledDamage && rolledDamage.matchedDie) {
@@ -2389,6 +2469,7 @@ export async function resolvePlayerSpellCast(
         }
 
         let damage: number | undefined;
+        let resistances: DamageContext['resistances'];
         // Toll the Dead's bigger die against a target already missing HP — a target-condition
         // swap of the whole onHit set rather than a stacking bonus, so it needs its own field
         // instead of reusing appliesIf (which sums every matching effect together).
@@ -2402,6 +2483,7 @@ export async function resolvePlayerSpellCast(
             damageType: rolledDamage.damageType, sourceName: spell.name,
           });
           damage = Math.max(0, dmgCtx.amount);
+          resistances = dmgCtx.resistances;
 
           // Both branches go through the shared appliers so a kill here clears turn order,
           // triggers the victory check, and fires onDown/onKill — the player branch used to
@@ -2498,6 +2580,8 @@ export async function resolvePlayerSpellCast(
           dc,
           saved,
           damage,
+          damageType: rolledDamage?.damageType,
+          resistances,
           conditionsApplied,
           remainingHp: participant.isPlayer ? participant.currentHp : participant.creature?.currentHp,
           targetDead: participant.isDead(),
@@ -2823,10 +2907,10 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     })();
   });
 
-  socket.on('combat:attack', (payload: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode; targetPart?: string }) => {
+  socket.on('combat:attack', ({ cleave, ...payload }: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode; targetPart?: string; cleave?: boolean }) => {
     if (payload.attackerId !== charId || payload.attackerName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
-    void resolvePlayerAttack(campaignId, payload);
+    void (cleave ? resolveCleave(campaignId, payload) : resolvePlayerAttack(campaignId, payload));
   });
 
   socket.on('combat:attack:preview', (payload, ack) => {

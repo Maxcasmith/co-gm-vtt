@@ -415,6 +415,13 @@
   gap: 6px;
 }
 
+.sheet-death-saves--stable {
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 15px;
+  color: #7fbf7f;
+  letter-spacing: 0.03em;
+}
+
 button.sheet-save-row {
   background: none;
   border: none;

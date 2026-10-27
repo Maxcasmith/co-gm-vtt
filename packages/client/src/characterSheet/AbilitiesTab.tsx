@@ -99,22 +99,26 @@ export function AbilitiesTab({ character }: { character: Character }) {
           <p className="sheet-section-title sheet-section-title--spaced">
             Death Saves
           </p>
-          <div className="sheet-death-saves">
-            <PipCounter
-              color="deathSaveSuccess"
-              shape="circle"
-              max={3}
-              current={deathSuccesses}
-              title={`${deathSuccesses}/3 death save successes`}
-            />
-            <PipCounter
-              color="deathSaveFailure"
-              shape="circle"
-              max={3}
-              current={deathFailures}
-              title={`${deathFailures}/3 death save failures`}
-            />
-          </div>
+          {character.deathSaves?.stable ? (
+            <div className="sheet-death-saves sheet-death-saves--stable">Stable</div>
+          ) : (
+            <div className="sheet-death-saves">
+              <PipCounter
+                color="deathSaveSuccess"
+                shape="circle"
+                max={3}
+                current={deathSuccesses}
+                title={`${deathSuccesses}/3 death save successes`}
+              />
+              <PipCounter
+                color="deathSaveFailure"
+                shape="circle"
+                max={3}
+                current={deathFailures}
+                title={`${deathFailures}/3 death save failures`}
+              />
+            </div>
+          )}
 
           <p className="sheet-section-title sheet-section-title--spaced">
             Proficiencies &amp; Training

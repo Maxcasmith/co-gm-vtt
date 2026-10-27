@@ -351,6 +351,9 @@
 .combat-dock-ability-btn[data-action-cost="bonusAction"] { border-color: #f97316; }
 .combat-dock-weapon-btn[data-action-cost="reaction"],
 .combat-dock-ability-btn[data-action-cost="reaction"]    { border-color: #ec4899; }
+/* No action-economy cost (Weapon Mastery's Cleave and Nick swings) — neutral, so it reads as neither. */
+.combat-dock-weapon-btn[data-action-cost="free"],
+.combat-dock-ability-btn[data-action-cost="free"]        { border-color: #94a3b8; }
 
 .combat-dock-ability-btn {
   width: 40px;
@@ -475,6 +478,11 @@
   letter-spacing: 0.03em;
   animation: pulse-dim 1.6s ease-in-out infinite;
 }
+
+.combat-dock-down-label--stable {
+  color: #7fbf7f;
+  animation: none;
+}
 @keyframes pulse-dim {
   0%, 100% { opacity: 1; }
   50%       { opacity: 0.45; }
@@ -498,6 +506,20 @@
 .combat-end-turn-btn:hover {
   background: var(--surface-hover);
   border-color: var(--text-muted);
+}
+
+/* Turn's done (action spent, no usable bonus action or free swing left): the same gold breath as the acting token's glow (drawTurnGlow, TURN_PULSE_PERIOD). */
+.combat-end-turn-btn--done,
+.combat-end-turn-btn--done:hover {
+  border-color: rgba(255, 220, 80, 0.9);
+  animation: end-turn-breathe 1.6s ease-in-out infinite;
+}
+@keyframes end-turn-breathe {
+  0%, 100% { box-shadow: 0 0 6px 1px rgba(255, 215, 60, 0.45); }
+  50%      { box-shadow: 0 0 16px 4px rgba(255, 215, 60, 0.8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .combat-end-turn-btn--done { animation: none; box-shadow: 0 0 10px 2px rgba(255, 215, 60, 0.6); }
 }
 
 .combat-end-turn-btn--waiting {

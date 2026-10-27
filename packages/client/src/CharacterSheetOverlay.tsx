@@ -23,6 +23,7 @@ interface Props {
   maxHp?: number;
   tempHp?: number;
   sessionActive: boolean;
+  onBattleMap: boolean;
   goals: Goal[];
 }
 
@@ -44,6 +45,7 @@ export default function CharacterSheetOverlay({
   maxHp,
   tempHp,
   sessionActive,
+  onBattleMap,
   goals,
 }: Props) {
   const [visible, setVisible] = useState(false);
@@ -396,7 +398,7 @@ export default function CharacterSheetOverlay({
             />
           )}
           {tab === "inventory" && (
-            <InventoryTab character={character} sessionActive={sessionActive} />
+            <InventoryTab character={character} sessionActive={sessionActive} onBattleMap={onBattleMap} />
           )}
           {tab === "goals" && <GoalsTab character={character} goals={goals} />}
           {tab === "ai" && <AITab character={character} />}

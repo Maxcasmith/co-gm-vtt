@@ -41,7 +41,7 @@ export const FEATS: Feat[] = [
   general("Crossbow Expert", "You ignore the Loading property of crossbows, don't have Disadvantage firing them in melee, and add your ability modifier to the extra attack of a Light crossbow.", ["dex"], { abilities: ["dex"] }),
   general("Crusher", "Once per turn when you hit with Bludgeoning damage you can move the target 5 feet, and your Critical Hits with it give attacks against the target Advantage until your next turn.", ["str", "con"], { abilities: ["str", "con"] }),
   general("Defensive Duelist", "While holding a Finesse weapon, when a melee attack hits you, you can take a Reaction to add your Proficiency Bonus to your AC for that attack and until your next turn.", ["dex"], { abilities: ["dex"] }),
-  general("Dual Wielder", "When you attack with a Light weapon you can make an extra attack as part of the same Bonus Action, and you can draw or stow two weapons at once.", PHYSICAL, { abilities: PHYSICAL }),
+  general("Dual Wielder", "When you take the Attack action and attack with a Light weapon, your Bonus Action extra attack can use any Melee weapon without the Two-Handed property, and you can draw or stow two weapons at once.", PHYSICAL, { abilities: PHYSICAL }),
   general("Durable", "You have Advantage on Death Saving Throws, and as a Bonus Action you can expend a Hit Point Die to heal.", ["con"]),
   { ...general("Elemental Adept", "Choose Acid, Cold, Fire, Lightning, or Thunder. Your spells ignore Resistance to it, and you treat 1s on its damage dice as 2s.", MENTAL, { spellcasting: true }), repeatable: true },
   general("Fey Touched", "You learn Misty Step and one level 1 Divination or Enchantment spell, each castable once per Long Rest without a slot.", MENTAL),

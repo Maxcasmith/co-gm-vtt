@@ -1,7 +1,7 @@
-import { isConsumable, isWeapon, isArmor, moveInventoryItem } from 'shared';
-import type { Character, Consumable, Item, Manoeuvre } from 'shared';
-import { getCharacter, updateCharacter } from '../storage.ts';
-import { io, campaignRoom, playerSocketIds, fightOf, dungeonOf, getStateEngine } from '../state.ts';
+import { consumableHealDice, isConsumable, isWeapon, isArmor, moveInventoryItem } from 'shared';
+import type { Character, Consumable, Manoeuvre } from 'shared';
+import { getCharacter, listCharacters, updateCharacter } from '../storage.ts';
+import { io, campaignRoom, playerSocketIds, fightOf, dungeonOf, getStateEngine, positionsOf } from '../state.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
 import { rollDice, calcMaxHp } from '../combat/dice.ts';
 import { recomputeLightSources } from '../combat/runtime/environment.ts';
@@ -21,36 +21,40 @@ function spendItemCost(campaignId: string, characterId: string, item: Consumable
   return trySpendAction(campaignId, characterId, item.actionCost ?? 'action');
 }
 
-// Saves from before healDice: read the dice out of the effect text ("Restores 2d4+4 HP.", Goodberry's "Restores 1 HP").
-const EFFECT_HEAL_DICE = /\b(?:heal|restore|regain)\w*\s+(\d+d\d+(?:\s*[+-]\s*\d+)?|\d+)\s*(?:hp|hit points?)\b/i;
-
-/** What a consumable heals when used — its healDice, else dice in its effect text. Never its name: a
- * DM-named "Stoppered Vial" heals as well as a "Potion of Healing". resolvePlayerItemUse applies it,
- * the tactics scorer (combat/tactics/scorer.ts) values it. */
-export function consumableHealDice(item: Item): string | null {
-  if (!isConsumable(item)) return null;
-  if (item.healDice) return item.healDice;
-  const dice = item.effect?.match(EFFECT_HEAL_DICE)?.[1]?.replace(/\s+/g, '');
-  if (!dice) return null;
-  return dice.includes('d') ? dice : `${dice}d1`;
-}
-
 /**
- * The one path every consumable use goes through — InventoryTab's click (consumable:used), chat
- * [[use_item]], narrated [[ITEM_USED]] (effects.ts) and AI tactics' "Use Consumable". Spends the
+ * The one path every consumable use goes through — InventoryTab's click (consumable:used), the two-pass and combat
+ * chat classifiers' `use`, narrated [[ITEM_USED]] (effects.ts) and AI tactics' "Use Consumable". Spends the
  * item's own action cost, burns one unit, then applies its effect: heal (Potion of Healing,
  * Goodberry) or a Lockpick / Trap Disarm Kit DEX check. No general effect system exists yet, so
  * any other consumable is just consumed. Anything that isn't a consumable is never used up here — a
  * key turned in a lock or a torch put to roots is the DM's to narrate (Castle Black: two-pass `use`
  * deleted both).
+ *
+ * `targetName`: a healing item given to another party member (2024: drinking or administering a potion is the
+ * same Bonus Action) — they must be within 5 ft when both stand on a grid; off the grid (a town) anyone in the
+ * party will do. A downed ally can be fed one; a dead one can't. Returns why it didn't happen when the target
+ * refused it, so the caller can say so.
  */
 export async function resolvePlayerItemUse(
-  campaignId: string, { characterId, characterName, itemId }: { characterId: string; characterName: string; itemId: string },
-): Promise<void> {
+  campaignId: string, { characterId, characterName, itemId, targetName }: { characterId: string; characterName: string; itemId: string; targetName?: string | undefined },
+): Promise<string | undefined> {
   const char = await getCharacter(campaignId, characterId);
   const item = char?.inventory?.find(i => i.id === itemId);
   // At 0 HP nobody drinks their own potion — someone has to heal them.
   if (!char || !item || !isConsumable(item) || char.deathState || (char.currentHp ?? 1) <= 0) return;
+  const healDice = consumableHealDice(item);
+  const norm = (n: string) => n.trim().toLowerCase();
+  const target = healDice && targetName && norm(targetName) !== norm(char.name)
+    ? (await listCharacters(campaignId)).find(c => norm(c.name) === norm(targetName))
+    : char;
+  if (!target || target.deathState) return `${targetName} can't be given ${item.name}.`;
+  if (target !== char) {
+    const positions = positionsOf(campaignId, char.name);
+    const from = positions[char.name], to = positions[target.name];
+    if ((from || to) && (!from || !to || Math.max(Math.abs(from.gx - to.gx), Math.abs(from.gy - to.gy)) > 1)) {
+      return `${target.name} is out of reach — ${char.name} must be within 5 ft to give them ${item.name}.`;
+    }
+  }
   if (!spendItemCost(campaignId, characterId, item)) return;
 
   const quantity = item.quantity - 1;
@@ -64,23 +68,22 @@ export async function resolvePlayerItemUse(
   if (sid) io.to(sid).emit('character:inventory:remove', { itemId, quantity: Math.max(0, quantity) });
   await noteItemGone(campaignId, characterName, item.name);
 
-  const healDice = consumableHealDice(item);
   if (healDice) {
-    const maxHp = calcMaxHp(char);
+    const maxHp = calcMaxHp(target);
     // Chill Touch: a blocked drinker swallows the potion and gains nothing.
-    const healAmount = healingBlocked(campaignId, characterId) ? 0 : rollDice(healDice);
-    const currentHp = Math.min(maxHp, (char.currentHp ?? maxHp) + healAmount);
-    await updateCharacter(campaignId, characterId, c => ({ ...c, currentHp, maxHp }));
-    const participant = fightOf(campaignId, characterId)?.findParticipant(characterId);
+    const healAmount = healingBlocked(campaignId, target.id) ? 0 : rollDice(healDice);
+    const currentHp = Math.min(maxHp, (target.currentHp ?? maxHp) + healAmount);
+    await updateCharacter(campaignId, target.id, c => ({ ...c, currentHp, maxHp }));
+    const participant = fightOf(campaignId, target.id)?.findParticipant(target.id);
     if (participant) {
       participant.maxHp = maxHp;
       if (participant.heal(healAmount)) {
-        await updateCharacter(campaignId, characterId, c => ({ ...c, deathSaves: participant.deathSaves }));
-        const sid = playerSocketIds.get(characterId);
-        if (sid) io.to(sid).emit('character:reward:update', { characterId });
+        await updateCharacter(campaignId, target.id, c => ({ ...c, deathSaves: participant.deathSaves }));
+        const sid = playerSocketIds.get(target.id);
+        if (sid) io.to(sid).emit('character:reward:update', { characterId: target.id });
       }
     }
-    io.to(campaignRoom(campaignId)).emit('consumable:heal:result', { characterId, characterName, healAmount, currentHp, maxHp });
+    io.to(campaignRoom(campaignId)).emit('consumable:heal:result', { characterId: target.id, characterName: target.name, healAmount, currentHp, maxHp });
   }
   if (LOCKPICK_NAME.test(item.name)) await resolveLockpickAttempt(campaignId, characterId, characterName);
   else if (TRAP_DISARM_KIT_NAME.test(item.name)) await resolveTrapDisarmAttempt(campaignId, characterId, characterName);
@@ -92,7 +95,7 @@ type EquipSlot = 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand';
  * Writes a set of slot changes (undefined = emptied) to the stored character and everything that hangs off what is
  * held: the table is told, a weapon-bound spell (Shillelagh) ends when its weapon is put down, and light follows the torch.
  */
-async function commitEquipment(campaignId: string, char: Character, updates: Partial<Record<EquipSlot, string | undefined>>): Promise<void> {
+export async function commitEquipment(campaignId: string, char: Character, updates: Partial<Record<EquipSlot, string | undefined>>): Promise<void> {
   const finalEquipment = Object.fromEntries(Object.entries({ ...char.equipment, ...updates }).filter(([, v]) => v !== undefined));
   await updateCharacter(campaignId, char.id, c => ({ ...c, equipment: finalEquipment }));
   for (const [s, id] of Object.entries(updates)) {
@@ -164,12 +167,13 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
   });
 
   // Any consumable click, in and out of combat.
-  socket.on('consumable:used', ({ characterId, itemId }: { characterId: string; itemId: string }) => {
+  socket.on('consumable:used', ({ characterId, itemId, targetName }: { characterId: string; itemId: string; targetName?: string }) => {
     if (characterId !== ctx.charId) return; // only your own character (the socket's bound identity)
     if (!inSession(ctx)) return;
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
-      if (char) await resolvePlayerItemUse(campaignId, { characterId, characterName: char.name, itemId });
+      const refused = char && await resolvePlayerItemUse(campaignId, { characterId, characterName: char.name, itemId, targetName });
+      if (refused) socket.emit('chat:message', { text: refused, senderName: 'System', timestamp: Date.now() });
     })();
   });
 
