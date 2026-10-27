@@ -32,6 +32,8 @@ interface Props {
   allyCharacterIds?: Record<string, string>;
   /** Creatures this character holds in a grapple — one free Release button each. */
   grappling?: EnemyStatBlock[];
+  /** A boss finale holds the HUD: hidden, not unmounted — the turn the fight resumes on arrives as it closes, and only a mounted dock hears it. */
+  hidden?: boolean;
 }
 
 // Generic table for actionUnlock's `action` strings (server, ActionUnlockHook) — a future feat
@@ -73,7 +75,7 @@ function saveResources(id: string, r: Resources) {
   sessionStorage.setItem(storageKey(id), JSON.stringify(r));
 }
 
-export default function CombatDock({ character, combatActive, movementRemaining, playerCurrentHp, grappling = [], activeBuffs = [], elevationFt = 0, connectedAllies = [], allyCharacterIds = {} }: Props) {
+export default function CombatDock({ character, combatActive, movementRemaining, playerCurrentHp, grappling = [], activeBuffs = [], elevationFt = 0, connectedAllies = [], allyCharacterIds = {}, hidden = false }: Props) {
   const [resources, setResources] = useState<Resources>(() =>
     combatActive ? loadResources(character.id) : ALL_AVAILABLE
   );
@@ -207,7 +209,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   useEffect(() => on('vtt:targeting:start', payload => { targetingRef.current = payload; setTargeting(payload); }), []);
   useEffect(() => on('vtt:targeting:cancel', () => { targetingRef.current = null; setTargeting(null); }), []);
 
-  if (!combatActive) return null;
+  if (!combatActive || hidden) return null;
 
   const isDown = (playerCurrentHp ?? Infinity) <= 0;
   const isFlying = character.conditions?.some(c => c.name === 'Flying') ?? false;

@@ -68,6 +68,1172 @@
               "bodyPlan": "biped"
             },
             "path": "creatures/modern/horror/undead/medium/elderly-apparition"
+          },
+          "shrouded-skeleton": {
+            "statBlock": {
+              "id": "shrouded-skeleton",
+              "name": "Shrouded Skeleton",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "An unnaturally thin, stiff-limbed humanoid entirely concealed in ragged dark clothing, a high collar, long gloves, and worn boots. An opaque pale mask and close-fitting hood completely conceal its head.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/shrouded-skeleton"
+          },
+          "stagehand-skeleton-with-a-cue-card": {
+            "statBlock": {
+              "id": "stagehand-skeleton-with-a-cue-card",
+              "name": "Stagehand Skeleton with a Cue Card",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A narrow, hunched figure wrapped in faded black sleeves, patched trousers, heavy gloves, and a moth-eaten stagehand apron, with a full cloth hood beneath a blank porcelain mask. A card reading 'SILENCE BEHIND THE SCENES' hangs around its neck, and a tarnished stage sword rests in its gloved hand.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/stagehand-skeleton-with-a-cue-card"
+          },
+          "stagehand-skeleton-with-a-scorched-apron": {
+            "statBlock": {
+              "id": "stagehand-skeleton-with-a-scorched-apron",
+              "name": "Stagehand Skeleton with a Scorched Apron",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A rigid figure in a high-collared coat, wrapped cuffs, thick gloves, and a rotted stagehand apron with a scalloped, fire-blackened hem; a smoke-stained full-face mask conceals its features. Its contestant ribbon is pinned upside down, and its short stage sword bears flaking silver paint.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/stagehand-skeleton-with-a-scorched-apron"
+          },
+          "souvenir-rack-skeleton": {
+            "statBlock": {
+              "id": "souvenir-rack-skeleton",
+              "name": "Souvenir Rack Skeleton",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A lanky figure in a faded usher's uniform, with ivory gloves and a fixed, smiling papier-mâché mask. Tarnished souvenir clips decorate its cuffs, and a short stage sword hangs at its waist.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/souvenir-rack-skeleton"
+          },
+          "portrait-straightener-skeleton": {
+            "statBlock": {
+              "id": "portrait-straightener-skeleton",
+              "name": "Portrait Straightener Skeleton",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Measuring Rule Strike",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A narrow figure wears a moth-eaten formal coat, high collar, opaque porcelain mask, and long black gloves. A wooden measuring rule protrudes from its breast pocket, beside a ribbon marked with tiny portrait frames.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/portrait-straightener-skeleton"
+          },
+          "approval-slip-skeleton": {
+            "statBlock": {
+              "id": "approval-slip-skeleton",
+              "name": "Approval Slip Skeleton",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Stage Dagger",
+                  "bonus": 4,
+                  "damage": "1d4+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A stooped figure in a buttoned mourning dress wears a veiled theatrical mask and ink-stained gloves. Brass paper clips line its belt, alongside a blunt-looking stage dagger.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/approval-slip-skeleton"
+          },
+          "display-shelf-skeleton": {
+            "statBlock": {
+              "id": "display-shelf-skeleton",
+              "name": "Display Shelf Skeleton",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A rigid figure wears a patched usher's jacket, striped trousers, white gloves, and a grinning cloth carnival mask. A feather duster and a chipped stage sword hang from opposite sides of its belt.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/display-shelf-skeleton"
+          },
+          "tin-crowned-skeleton-contestant": {
+            "statBlock": {
+              "id": "tin-crowned-skeleton-contestant",
+              "name": "Tin-Crowned Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A narrow figure wears an oversized velvet robe, opaque stockings, long gloves, and a cracked porcelain face mask beneath a crooked tin crown. A chipped stage sword protrudes from a sash crowded with faded contestant ribbons.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/tin-crowned-skeleton-contestant"
+          },
+          "harlequin-skeleton-contestant": {
+            "statBlock": {
+              "id": "harlequin-skeleton-contestant",
+              "name": "Harlequin Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A lanky figure is entirely covered by a faded diamond-patterned costume, tightly buttoned cuffs, and a grinning cloth hood. Tarnished bells hang motionless from its collar, and a short sword has a striped wooden grip.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/harlequin-skeleton-contestant"
+          },
+          "cardboard-knight-skeleton-contestant": {
+            "statBlock": {
+              "id": "cardboard-knight-skeleton-contestant",
+              "name": "Cardboard Knight Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "Silver-painted cardboard armor covers a thin figure wrapped in a soot-darkened padded costume, with thick gloves and a closed bucket-shaped helmet. A real short sword contrasts with its sagging cardboard shield and peeling decorative rivets.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/cardboard-knight-skeleton-contestant"
+          },
+          "moth-masked-skeleton-contestant": {
+            "statBlock": {
+              "id": "moth-masked-skeleton-contestant",
+              "name": "Moth-Masked Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Gloved Fist",
+                  "bonus": 1,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A slight figure wears a full gray velvet costume with overlapping gloves, a hooded moth mask, and folded fabric wings stained with old soot. A shortbow and a narrow quiver are strapped across the wings.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/moth-masked-skeleton-contestant"
+          },
+          "tin-soldier-skeleton-contestant": {
+            "statBlock": {
+              "id": "tin-soldier-skeleton-contestant",
+              "name": "Tin-Soldier Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A narrow, stiff-limbed figure wears a faded toy soldier costume, oversized boots, and thick white gloves. A painted porcelain faceplate conceals its face beneath a dented stovepipe hat, and it carries a chipped stage sword.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/tin-soldier-skeleton-contestant"
+          },
+          "patchwork-knight-skeleton-contestant": {
+            "statBlock": {
+              "id": "patchwork-knight-skeleton-contestant",
+              "name": "Patchwork-Knight Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A crooked figure is completely enclosed in quilted black clothing and mismatched costume armor painted silver. Its bucket-shaped helmet has a crooked red plume, and its gloved hands clutch a rusty shortsword.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/patchwork-knight-skeleton-contestant"
+          },
+          "velvet-archer-skeleton-contestant": {
+            "statBlock": {
+              "id": "velvet-archer-skeleton-contestant",
+              "name": "Velvet-Archer Skeleton Contestant",
+              "cr": 0.5,
+              "hp": 22,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 16,
+                "con": 12,
+                "int": 6,
+                "wis": 10,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Heavy Shortbow",
+                  "bonus": 5,
+                  "damage": "1d8+3",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Hunting Knife",
+                  "bonus": 5,
+                  "damage": "1d4+3",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A tall, angular figure wears a soot-darkened green velvet hunting costume with close-fitting gloves and a full leather festival mask. A substantial shortbow, a crowded arrow case, and a tarnished contestant ribbon complete the outfit.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/velvet-archer-skeleton-contestant"
+          },
+          "pumpkin-masked-skeleton-contestant": {
+            "statBlock": {
+              "id": "pumpkin-masked-skeleton-contestant",
+              "name": "Pumpkin-Masked Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Gloved Fist",
+                  "bonus": 1,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A hunched figure wears a patched orange coat, black stockings, heavy gloves, and a grinning papier-mâché pumpkin mask. A battered shortbow and arrows with faded orange fletching hang across its tightly wrapped torso.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/pumpkin-masked-skeleton-contestant"
+          },
+          "pumpkin-masked-skeleton-usher": {
+            "statBlock": {
+              "id": "pumpkin-masked-skeleton-usher",
+              "name": "Pumpkin-Masked Skeleton Usher",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A narrow figure wears a cracked pumpkin mask, a buttoned orange costume, and oversized black gloves that completely conceal its hands. A faded usher's sash crosses its chest, and it carries a short, straight theatrical sword.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/pumpkin-masked-skeleton-usher"
+          },
+          "moth-costumed-skeleton-usher": {
+            "statBlock": {
+              "id": "moth-costumed-skeleton-usher",
+              "name": "Moth-Costumed Skeleton Usher",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A stooped figure is enclosed in a gray velvet moth costume with drooping felt antennae and folded, singed cloth wings. A mesh-faced hood, long sleeves, and padded gloves conceal every feature; a short sword hangs beneath its usher's sash.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/moth-costumed-skeleton-usher"
+          },
+          "harlequin-skeleton-usher": {
+            "statBlock": {
+              "id": "harlequin-skeleton-usher",
+              "name": "Harlequin Skeleton Usher",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A rigid, slender figure wears a fully enclosing black-and-white harlequin costume with tarnished bells and a porcelain mask fixed in a delighted expression. White gloves grip a short sword, and a scorched usher's sash interrupts the costume's diamond pattern.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/harlequin-skeleton-usher"
+          },
+          "raven-masked-skeleton-usher": {
+            "statBlock": {
+              "id": "raven-masked-skeleton-usher",
+              "name": "Raven-Masked Skeleton Usher",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A tall, angular figure wears a long-beaked black mask, a high-collared coat, and tight gloves beneath ragged imitation-feather cuffs. Its usher's sash is pinned with a faded contestant number, and a short sword protrudes from beneath its coat.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/raven-masked-skeleton-usher"
+          },
+          "clockwork-costumed-skeleton-usher": {
+            "statBlock": {
+              "id": "clockwork-costumed-skeleton-usher",
+              "name": "Clockwork-Costumed Skeleton Usher",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A thin figure wears a brass-painted wooden automaton costume over concealing brown coveralls, with square gloves and a round, expressionless mask. A crooked winding key projects from its back, while an usher's sash and a short sword complete the outfit.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/clockwork-costumed-skeleton-usher"
+          },
+          "masquerade-archer-skeleton-contestant": {
+            "statBlock": {
+              "id": "masquerade-archer-skeleton-contestant",
+              "name": "Masquerade Archer Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Gloved Fist",
+                  "bonus": 1,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A narrow, angular figure wrapped in a faded green masquerade costume, with high boots, close-fitting gloves, and a full wooden owl mask. A battered feathered hat tilts above its fixed stare, and a shortbow and patched quiver hang over its threadbare cloak.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/masquerade-archer-skeleton-contestant"
+          },
+          "skeleton-contestant-in-a-harlequin-costume": {
+            "statBlock": {
+              "id": "skeleton-contestant-in-a-harlequin-costume",
+              "name": "Skeleton Contestant in a Harlequin Costume",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A narrow figure wears a soot-dulled diamond-patterned costume, oversized gloves, and stockings tucked into curled shoes. A full porcelain mask with a fixed smile conceals its face, and a battered shortsword protrudes through one ruffled cuff.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/skeleton-contestant-in-a-harlequin-costume"
+          },
+          "skeleton-contestant-in-a-knight-costume": {
+            "statBlock": {
+              "id": "skeleton-contestant-in-a-knight-costume",
+              "name": "Skeleton Contestant in a Knight Costume",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "An angular figure is enclosed in dented theatrical armor over a black padded costume, with thick gloves and a closed tin visor. Its tarnished shortsword has a glitter-painted guard, and a faded contestant ribbon hangs from one shoulder.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/skeleton-contestant-in-a-knight-costume"
+          },
+          "skeleton-contestant-in-a-moth-costume": {
+            "statBlock": {
+              "id": "skeleton-contestant-in-a-moth-costume",
+              "name": "Skeleton Contestant in a Moth Costume",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Gloved Fist",
+                  "bonus": 1,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A slight figure wears a charcoal velvet costume with drooping felt wings, long gloves, and a hood fitted with enormous cloudy glass eyes. A functional shortbow and a quiver of mismatched arrows contrast with its crumpled wire antennae.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/skeleton-contestant-in-a-moth-costume"
+          },
+          "skeleton-contestant-in-a-scarecrow-costume": {
+            "statBlock": {
+              "id": "skeleton-contestant-in-a-scarecrow-costume",
+              "name": "Skeleton Contestant in a Scarecrow Costume",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Gloved Fist",
+                  "bonus": 1,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A stiff, lean figure wears patched sackcloth trousers, heavy gloves, and an oversized coat with straw sewn around its cuffs. A stitched canvas hood and floppy hat conceal its head; its shortbow is wrapped in faded orange ribbon.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/skeleton-contestant-in-a-scarecrow-costume"
+          },
+          "jester-costumed-skeleton-contestant": {
+            "statBlock": {
+              "id": "jester-costumed-skeleton-contestant",
+              "name": "Jester-Costumed Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A narrow figure completely covered in a faded harlequin suit, long gloves, and pointed slippers. A porcelain laughing mask and a drooping cap with tarnished bells conceal its head; it carries a chipped shortsword hung with curling prize ribbons.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/jester-costumed-skeleton-contestant"
+          },
+          "pirate-costumed-skeleton-contestant": {
+            "statBlock": {
+              "id": "pirate-costumed-skeleton-contestant",
+              "name": "Pirate-Costumed Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A stooped figure in an oversized brocade coat, buckled boots, and thick gloves, with a grinning cloth mask beneath a battered tricorn. Tarnished imitation coins cover its sash, and its shortsword has a cheap brass basket hilt.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/pirate-costumed-skeleton-contestant"
+          },
+          "scarecrow-costumed-skeleton-contestant": {
+            "statBlock": {
+              "id": "scarecrow-costumed-skeleton-contestant",
+              "name": "Scarecrow-Costumed Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 13,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortsword",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A lanky figure enclosed in patched overalls, muddy boots, and sackcloth mittens, with straw poking from its cuffs. Its stitched sack mask has an uneven charcoal smile, and a rusty shortsword protrudes from one mitten.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/scarecrow-costumed-skeleton-contestant"
+          },
+          "moth-costumed-skeleton-contestant": {
+            "statBlock": {
+              "id": "moth-costumed-skeleton-contestant",
+              "name": "Moth-Costumed Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Gloved Fist",
+                  "bonus": 1,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A slight figure entirely wrapped in dusty gray velvet, with full gloves and a hood bearing enormous black glass eyes. Frayed cloth wings sag from its shoulders, and it carries a shortbow with a quiver stitched from striped costume fabric.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/moth-costumed-skeleton-contestant"
+          },
+          "pumpkin-costumed-skeleton-contestant": {
+            "statBlock": {
+              "id": "pumpkin-costumed-skeleton-contestant",
+              "name": "Pumpkin-Costumed Skeleton Contestant",
+              "cr": 0.25,
+              "hp": 11,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 12,
+                "int": 6,
+                "wis": 8,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Gloved Fist",
+                  "bonus": 1,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A rigid figure in a padded orange tunic over a full black bodysuit, gloves, and high boots. A dented papier-mache pumpkin helmet displays a jagged painted grin; a shortbow and mismatched arrows complete the costume.",
+              "damageVulnerabilities": [
+                "Bludgeoning"
+              ],
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/undead/medium/pumpkin-costumed-skeleton-contestant"
           }
         },
         "Large": {
@@ -328,6 +1494,37 @@
               "bodyPlan": "biped"
             },
             "path": "creatures/modern/horror/humanoid/medium/elderly-craftswoman"
+          },
+          "formal-civilian": {
+            "statBlock": {
+              "id": "formal-civilian",
+              "name": "Formal Civilian",
+              "cr": 0,
+              "hp": 6,
+              "ac": 10,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 10,
+                "con": 10,
+                "int": 12,
+                "wis": 12,
+                "cha": 14
+              },
+              "attacks": [
+                {
+                  "name": "Desperate Slap",
+                  "bonus": 2,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "A composed adult woman wearing a tailored dark coat with polished buttons, immaculate gloves, and practical shoes. Her hair is neatly arranged, and she carries a closed ledger.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/modern/horror/humanoid/medium/formal-civilian"
           }
         },
         "Small": {

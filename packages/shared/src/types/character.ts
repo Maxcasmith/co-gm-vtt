@@ -932,6 +932,48 @@ export function effectiveArmorTraining(
   return [...training];
 }
 
+/**
+ * 5.5e proficiency with a weapon (simple/martial, read off the free-text properties tag) or armor
+ * (its light/medium/heavy/shield training bucket). Pact of the Blade counts. Non-weapon, non-armor
+ * items need no proficiency, so they're always true.
+ */
+export function isProficientWithItem(
+  character: TrainingSource & Pick<Character, "invocations" | "pactWeapon">,
+  item: Item,
+): boolean {
+  if (isWeapon(item))
+    return isPactWeapon(character, item) ||
+      effectiveWeaponProfs(character).includes(item.properties.includes("martial") ? "martial" : "simple");
+  if (isArmor(item))
+    return item.isShield
+      ? effectiveArmorTraining(character).includes("shield")
+      : item.armorType === "none" || effectiveArmorTraining(character).includes(item.armorType);
+  return true;
+}
+
+/**
+ * Body armor worn without its training (2024 PHB Armor Training): Disadvantage on every D20 Test that involves
+ * Strength or Dexterity, and no spellcasting. An untrained Shield is the other half of the rule — it just gives
+ * no AC (calcACBreakdown). Undefined for anyone without a class (creatures) or wearing armor they're trained in.
+ */
+export function untrainedArmorWorn(
+  character: Partial<TrainingSource> & Pick<Partial<Character>, "equipment" | "inventory">,
+): Armor | undefined {
+  const id = character.equipment?.body;
+  if (!id || !character.class) return undefined;
+  const armor = character.inventory?.find(i => i.id === id);
+  return armor && isArmor(armor) && !armor.isShield && armor.armorType !== "none" &&
+    !effectiveArmorTraining(character as TrainingSource).includes(armor.armorType) ? armor : undefined;
+}
+
+/** Why the character can't cast any spell right now because of untrained armor, or null. */
+export function untrainedArmorCastBlocker(
+  character: Partial<TrainingSource> & Pick<Partial<Character>, "equipment" | "inventory">,
+): string | null {
+  const armor = untrainedArmorWorn(character);
+  return armor ? `You can't cast spells while wearing ${armor.name} without ${armor.armorType} armor training.` : null;
+}
+
 /** The 5 currency denominations tracked on a Character sheet — see InventoryTab's currency block. */
 export type CurrencyDenomination =
   | "platinum"
@@ -995,10 +1037,12 @@ export function calcACBreakdown(character: Character): ACBreakdown {
     (i): i is Armor =>
       i.id === offHandId && i.type === "armor" && (i as Armor).isShield,
   ) as Armor | undefined;
-  const shieldAc = shield ? (shield as Armor).acBonus : 0;
+  // 2024 PHB: a Shield you lack training with gives no AC — still listed, at 0, so the sheet shows why.
+  const shieldTrained = effectiveArmorTraining(character).includes("shield");
+  const shieldAc = shield && shieldTrained ? (shield as Armor).acBonus : 0;
 
   const parts: ACBreakdownPart[] = [];
-  if (shield) parts.push({ label: `Shield (${shield.name})`, value: shieldAc });
+  if (shield) parts.push({ label: shieldTrained ? `Shield (${shield.name})` : `Shield (${shield.name}, untrained)`, value: shieldAc });
 
   if (!bodyArmor) {
     // Unarmored — class special cases. Checked against every class the character has levels

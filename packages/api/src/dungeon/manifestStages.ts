@@ -129,7 +129,7 @@ Threads (${threads}): the story as strands of what is at stake — NEVER steps i
 
 Creatures: ONLY the ones the story needs by name — its villain, a captive, someone who talks, a guardian the story turns on. Ordinary monsters and guards are added room by room later; don't list them. A captive or anyone on the party's side gets "side" naming the party's side. ${BOSS_RULE}
 
-Things: what the threads turn on — a relic to destroy, a record that names someone, a weapon the villain fears, an object to bring back — and the written things (a letter, a journal, a map) through which the party will hear of the hidden strands. Each one concrete and specific enough to recognise when found. No keys: doors are another member's job.`;
+Things: what the threads turn on — a relic to destroy, a record that names someone, a weapon the villain fears, an object to bring back — and the written things (a letter, a journal, a map) through which the party will hear of the hidden strands. Each one concrete and specific enough to recognise when found, and small enough to pick up and carry off — something fixed in place is part of a room, never a thing. No keys: doors are another member's job.`;
 }
 
 function checkSkeleton(c: StageContext) {
@@ -666,6 +666,10 @@ export interface RoomBrief {
   sides: string[];
   /** Phrases other rooms already used — set on a rewrite (rewriteRepeats). */
   avoid?: string[];
+  /** What a search of this room finds (its loot, written before its prose) — never shown in the prose. */
+  hidden?: string[];
+  /** The story's things placed in other rooms — remembered here, never lying here. */
+  thingsElsewhere?: string[];
 }
 
 function briefLines(b: RoomBrief, s: Skeleton): string {
@@ -678,6 +682,12 @@ ${r.signature ? `What it is remembered by: ${r.signature}\n` : ''}${b.phase ? `T
 ${b.creatures.length ? `The story's own here (already written — never write them again): ${b.creatures.map(x => `${x.name}${x.appears ? ' (arrives later)' : ''}`).join(', ')}.\n` : ''}${b.things.length ? `The story's things here: ${b.things.map(x => x.item).join('; ')}.\n` : ''}${b.searches.length ? `A close search here shows: ${b.searches.map(x => x.note).join(' ')}\n` : ''}${b.note ? `Also here: ${b.note}\n` : ''}${story.length ? `The threads it touches: ${story.map(t => `${t.name} — ${t.premise}`).join(' ')}\n` : ''}`;
 }
 
+// Every room's writer reads the whole scenario, so each posted its rules on a sign of its own — the same notice in four
+// rooms in a row (get-famous-or-die-trying 2026-10-26). The party already knows the scenario.
+const NO_PREMISE = 'The party already knows the scenario above: never restate it, its rules or its terms on a sign, notice, plaque, inscription or document here unless this room\'s brief puts that thing here.';
+// A repeat other rooms already show: dropped, not reworded — a reworded notice is still the same notice.
+const avoidLine = (avoid?: string[]) => avoid?.length ? `Other rooms already show these — leave out whatever says them here (the sign, notice, inscription or document itself), never reword it: ${avoid.map(x => `"${x}"`).join('; ')}.\n` : '';
+
 function prosePrompt(c: StageContext, s: Skeleton, b: RoomBrief): string {
   return `${stageContext(c)}
 ${briefLines(b, s)}
@@ -686,14 +696,17 @@ YOUR JOB: how this one room reads to the party — what they see, hear and smell
 Return ONLY JSON:
 {
   "description": "1-2 sentences, read aloud the moment a party first steps in. Evocative, sensory, scene-setting, specific to THIS room. It may place a notable door or gate by what it leads to. Never mention who is present or what they do — it is shown the same whoever enters, whenever. Nothing in it moves, acts, watches or breathes: creatures are placed separately and may already be gone.",
-  "spotlight": ["0-2 short details where the party's eyes should go — what pushes the story forward or holds this room's secret (a way onward to what the story builds to, a mark of what happened here). As few as possible; none when nothing here earns it. Never a story thing found by searching, never ordinary furniture. A plain sentence each; no dressing entry restates one."],
   "dressing": ["2-5 short details, always visible the instant they enter — what the senses meet and what use and time have left, each one a plain sentence about THIS room, nowhere else"],
+  "spotlight": ["0-2 of your dressing entries, copied word for word, where the party's eyes should go — what pushes the story forward or holds this room's secret (a way onward to what the story builds to, a mark of what happened here). As few as possible; none when nothing here earns it. Never ordinary furniture."],
   "hiddenDressing": [{ "text": "0-2 details only a hard search notices — something this room's own past left behind. Not loot, not a trap.", "hideDC": 14 }]
 }
 
 Build the description around what the room is remembered by, and open on that — never on the party's arrival ("As you step into…", "You enter…"), which every other room would share. Other rooms of this place already carry these images — never reuse them or their motifs here: ${b.elsewhere.join('; ') || 'none'}.
-${b.things.length ? `The story's things here (${b.things.map(x => x.item).join('; ')}) are found by searching — never name or show them in the description or dressing. ` : ''}${b.avoid?.length ? `Other rooms already use these phrases — never use them or their wording here: ${b.avoid.map(x => `"${x}"`).join('; ')}.\n` : ''}The description and dressing are shown together: no dressing entry restates the description, and no two repeat each other. Dressing never implies a person, faction, event or plot thread that isn't in the story or lore above — a dangling hint misleads the players. ${b.room.isHallway || b.room.isStairwell ? 'A passage needs less: 1-2 dressing entries.' : ''}`;
+${b.things.length || b.hidden?.length ? `A search here finds ${[...new Set([...b.things.map(x => x.item), ...b.hidden ?? []])].join('; ')} — never name or show any of it, or what holds it, in the description or dressing. ` : ''}${avoidLine(b.avoid)}${b.thingsElsewhere?.length ? `Kept in other rooms: ${b.thingsElsewhere.join('; ')} — this room may remember them or bear their marks, but none of them is here, hidden or not. ` : ''}${NO_PREMISE} The description and dressing are shown together: no dressing entry restates the description, and no two repeat each other. Dressing never implies a person, faction, event or plot thread that isn't in the story or lore above — a dangling hint misleads the players. ${b.room.isHallway || b.room.isStairwell ? 'A passage needs less: 1-2 dressing entries.' : ''}`;
 }
+
+/** A story thing as text names it: "the Applause Axe (silver-painted stage weapon)" → "applause axe". */
+export const thingKey = (item: string) => item.replace(/^(a|an|the)\s+/i, '').split(/[(,–—]/)[0]!.trim().toLowerCase();
 
 function checkProse(b: RoomBrief) {
   return (raw: unknown): RoomProse | string => {
@@ -706,11 +719,20 @@ function checkProse(b: RoomBrief) {
     if (dressing.length < (passage ? 1 : 2)) found.push(`Write ${passage ? '1-2' : '2-5'} "dressing" entries.`);
     if (new Set(dressing.map(d => d.toLowerCase())).size !== dressing.length) found.push('Two dressing entries repeat each other.');
     if (dressing.some(d => /^[a-z ]{2,20}:\s/i.test(d))) found.push('Write each dressing entry as a plain sentence, never "label: detail".');
-    const spotlight = list<unknown>(r.spotlight).map(str).filter(Boolean);
-    if (spotlight.length > 2) found.push('At most 2 "spotlight" entries — keep only what matters most.');
-    const shown = [description, ...spotlight, ...dressing].join(' ').toLowerCase();
-    for (const t of b.things) if (shown.includes(t.item.replace(/^(a|an|the)\s+/i, '').toLowerCase())) found.push(`"${t.item}" is found by searching — take it out of the description and dressing.`);
-    return gaps(found) ?? { description, ...(spotlight.length ? { spotlight } : {}), dressing, hiddenDressing: r.hiddenDressing };
+    // What a search finds never shows: a dressing entry naming it is dropped, a description naming it is written again.
+    const finds = [...b.things.map(x => x.item), ...b.hidden ?? []].map(t => t.replace(/^(a|an|the)\s+/i, '').toLowerCase());
+    const names = (t: string) => finds.find(f => t.toLowerCase().includes(f));
+    const named = names(description);
+    if (named) found.push(`"${named}" is found by searching — take it out of the description.`);
+    const kept = dressing.filter(d => !names(d));
+    // Copied, never written apart: two sentences about the same thing read as two things (a spotlit detail, then the same
+    // detail again in the dressing). One that isn't a kept dressing entry is dropped.
+    const spotlight = list<unknown>(r.spotlight).map(str).filter(x => kept.includes(x)).slice(0, 2);
+    // A hard search here never turns up a story thing another room holds (the Foyer "found" the axe the Ballroom holds —
+    // get-famous-or-die-trying generation, 2026-10-27): such a hidden detail is dropped.
+    const away = (b.thingsElsewhere ?? []).map(thingKey).filter(Boolean);
+    const hiddenDressing = list<unknown>(r.hiddenDressing).filter(h => !away.some(k => str(obj(h).text).toLowerCase().includes(k)));
+    return gaps(found) ?? { description, ...(spotlight.length ? { spotlight } : {}), dressing: kept, hiddenDressing };
   };
 }
 
@@ -734,13 +756,13 @@ Return ONLY JSON:
     "escapeSkill": "e.g. Athletics — seal only", "escapeDC": "number — seal only",
     "disarmDC": "number 10-20 — the Thieves' Tools DC to neutralise it first"
   }],
-  "loot": [{ "name": "the container or where it's found ('Iron-bound Chest', 'Loose Floorboard', 'Writing Desk')", "hideDC": 8, "contents": ["1-3 specific items actually inside. Coins are their own entry: a number, the metal, then the marker — '8 silver pieces (sp)'; only coins get a marker ('a gold chain worth 50 gp' is an item). Never the container itself."] }]
+  "loot": [{ "name": "the container or where it's found ('Iron-bound Chest', 'Loose Floorboard', 'Writing Desk')", "hideDC": 8, "contents": ["1-3 specific items actually inside, a few words each — name a letter or notice, never copy out its text. Coins are their own entry: a number, the metal, then the marker — '8 silver pieces (sp)'; only coins get a marker ('a gold chain worth 50 gp' is an item). Never the container itself."] }]
 }
 
-${b.things.length ? `The story's things here (${b.things.map(x => `"${x.item}"`).join(', ')}) each go in a loot entry's "contents", word for word, in a container that fits where it would be kept. ` : ''}${b.creatures.length ? 'The story\'s own creatures here are already written — never write them again. ' : ''}${b.sides.length ? `Each creature's "side" is one of these, spelled exactly, unless it truly fights for none of them: ${b.sides.join('; ')}. ` : ''}No creature here is the boss or "appears" later: leave out "isBoss", "lairs", "appears" and "outmatched". Omit "traps" and "loot" when the room has none — not every room needs them. Most traps are "seal": an obstacle makes better play than a damage roll. hideDC runs 1-22 (higher = harder to spot), scaled to how well it is hidden.${b.room.isStairwell ? ' This is a stairwell: it holds nothing — answer {}.' : ''}`;
+${avoidLine(b.avoid)}${NO_PREMISE} ${b.things.length ? `The story's things here (${b.things.map(x => `"${x.item}"`).join(', ')}) each go in a loot entry's "contents", word for word, in a container that fits where it would be kept. ` : ''}${b.creatures.length ? 'The story\'s own creatures here are already written — never write them again. ' : ''}${b.sides.length ? `Each creature's "side" is one of these, spelled exactly, unless it truly fights for none of them: ${b.sides.join('; ')}. ` : ''}No creature here is the boss or "appears" later: leave out "isBoss", "lairs", "appears" and "outmatched". Omit "traps" and "loot" when the room has none — not every room needs them. Loot is only what a hand can pick up and carry off, never something fixed in place. Most traps are "seal": an obstacle makes better play than a damage roll. hideDC runs 1-22 (higher = harder to spot), scaled to how well it is hidden.${b.room.isStairwell ? ' This is a stairwell: it holds nothing — answer {}.' : ''}`;
 }
 
-const mentions = (contents: string[], item: string) => contents.some(x => x.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(x.toLowerCase()));
+export const mentions = (contents: string[], item: string) => contents.some(x => x.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(x.toLowerCase()));
 
 function checkContents(b: RoomBrief) {
   return (raw: unknown): RoomContents | string => {
@@ -752,10 +774,17 @@ function checkContents(b: RoomBrief) {
     if (missing.length) found.push(`Put ${missing.map(t => `"${t.item}"`).join(', ')} word for word in a loot entry's "contents".`);
     if (b.treasure !== 'none' && loot.filter(l => !b.things.some(t => mentions(list<unknown>(l.contents).map(str), t.item))).length === 0) found.push(`This room holds ${b.treasure} treasure — write at least one loot entry for it besides the story's things.`);
     if (b.trap && !list(r.traps).length) found.push('A trap belongs here — write it in "traps".');
-    if (found.length) return gaps(found)!;
-    const creatures = b.encounter === 'none' ? [] : list<RawCreatureConcept>(r.creatures).map(({ isBoss: _b, lairs: _l, appears: _a, outmatched: _o, ...x }) => x);
-    return { creatures, traps: list(r.traps), loot };
+    return found.length ? gaps(found)! : contentsAsWritten(b, raw);
   };
+}
+
+/** A room's contents as the model wrote them, gaps and all — what a failed contents member still leaves: its fight and
+ * traps, and the loot it did write (a story thing it left out is placed loose by manifest.ts). A room lost them all when
+ * the member failed twice (the Ballroom, get-famous-or-die-trying generation 2026-10-27). */
+function contentsAsWritten(b: RoomBrief, raw: unknown): RoomContents {
+  const r = obj(raw);
+  const creatures = b.encounter === 'none' ? [] : list<RawCreatureConcept>(r.creatures).map(({ isBoss: _b, lairs: _l, appears: _a, outmatched: _o, ...x }) => x);
+  return { creatures, traps: list(r.traps), loot: list<Record<string, unknown>>(r.loot).filter(l => str(l.name)) };
 }
 
 function furnishingPrompt(c: StageContext, s: Skeleton, b: RoomBrief): string {
@@ -774,6 +803,8 @@ Return ONLY JSON:
 
 export const writeProse = (c: StageContext, s: Skeleton, b: RoomBrief, a: StoryProviderAdapter, onToken: (t: string) => void) =>
   focused(`manifest prose (${b.room.name})`, a, onToken, prosePrompt(c, s, b), checkProse(b));
+export const writeContents = (c: StageContext, s: Skeleton, b: RoomBrief, a: StoryProviderAdapter, onToken: (t: string) => void) =>
+  focused(`manifest contents (${b.room.name})`, a, onToken, contentsPrompt(c, s, b), checkContents(b), 2, raw => contentsAsWritten(b, raw));
 
 const STOCK = /^(the|a|an|of|and|in|on|to|with|from|is|it|its|as|you|your|into|at|by)$/;
 /** Four-word runs found in the text of three or more rooms — a motif the rooms repeat — mapped to those rooms' indexes.
@@ -784,12 +815,17 @@ export function repeatedPhrases(texts: string[][]): Map<string, number[]> {
   return new Map([...seenIn].filter(([k, set]) => set.size >= 3 && k.split(' ').filter(x => !STOCK.test(x)).length >= 2).map(([k, set]) => [k, [...set]]));
 }
 
+/** Every item a room's loot holds. */
+export const lootItems = (contents: RoomContents | null) => (contents?.loot ?? []).flatMap(l => list<unknown>(l.contents).map(str)).filter(Boolean);
+
 /** The room's three members, side by side. A member that fails leaves its part of the room out. */
 export async function writeRoom(c: StageContext, s: Skeleton, b: RoomBrief, a: StoryProviderAdapter, onToken: (t: string) => void) {
   const job = (what: string) => `manifest ${what} (${b.room.name})`;
-  const [prose, contents, furnishing] = await Promise.all([
-    writeProse(c, s, b, a, onToken),
-    b.room.isStairwell ? Promise.resolve(null) : focused(job('contents'), a, onToken, contentsPrompt(c, s, b), checkContents(b)),
+  // Contents before prose: written side by side, the prose showed the loot it couldn't see ("a tool roll holds a crowbar,
+  // a hammer and rope" in the dressing, and in the tool roll — get-famous-or-die-trying 2026-10-26).
+  const [[prose, contents], furnishing] = await Promise.all([
+    (b.room.isStairwell ? Promise.resolve(null) : writeContents(c, s, b, a, onToken))
+      .then(async contents => [await writeProse(c, s, { ...b, hidden: lootItems(contents) }, a, onToken), contents] as const),
     b.room.isStairwell ? Promise.resolve(null) : focused(job('furnishing'), a, onToken, furnishingPrompt(c, s, b), (raw): RoomFurnishing => obj(raw)),
   ]);
   return { prose, contents, furnishing };

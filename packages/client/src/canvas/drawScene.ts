@@ -6,7 +6,7 @@ import type { TargetingStartPayload } from '../events.ts';
 import { getTextureLoadVersion } from '../dungeonThemes.ts';
 import { CELL, TOKEN_R, DUNGEON_ENTITY_R, FLOAT_DUR, DUNGEON_BG, FOG_OF_WAR_COLOR, DOOR_AWARENESS_RADIUS, DOOR_BUTTON_R } from './constants.ts';
 import { inArea, resolveAoeOrigin, drawAoeShape, nearestRingCell } from './aoe.ts';
-import { drawToken, drawHitFlash, drawTargetRing, drawDeadMarker, drawDeadSkull, drawTokenEffect, drawConcentrationLabel } from './drawToken.ts';
+import { drawToken, drawTurnGlow, drawHitFlash, drawTargetRing, drawDeadMarker, drawDeadSkull, drawTokenEffect, drawConcentrationLabel } from './drawToken.ts';
 import { drawTokenIconStack, markIconFor, type TokenIconKey } from './tokenIcons.ts';
 import { drawDoorMarker } from './drawDoor.ts';
 import { drawStairsMarker } from './drawStairs.ts';
@@ -138,6 +138,8 @@ export interface DrawSceneParams {
   tokenEffectsRef: RefObject<TokenSpecialEffect[]>;
   floatEffectsRef: RefObject<FloatEffect[]>;
   swingEffectsRef: RefObject<SwingEffect[]>;
+  /** Whose turn it is in combat — players match by name (their token key), creatures/companions by id. */
+  turnActor: { id: string; name: string } | null;
 }
 
 /**
@@ -169,7 +171,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
     companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
     hoverHitChance, multiTargetCursor, multiTargetsPicked,
     floorVariantRef, dungeonZoomRef, dungeonPanRef, dragRef, reachableRef, combatReachableRef, groundCacheRef, aoeMouseRef,
-    tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, swingEffectsRef,
+    tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, swingEffectsRef, turnActor,
   } = p;
 
   if (showBattleMap) {
@@ -488,6 +490,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           const isDown = !isDead && (downPlayerNames?.has(name) ?? false);
 
           const dim: TokenDim = isDead ? { grayscale: true, opacity: 0.25 } : isDown ? { grayscale: true, opacity: 0.55 } : tokenLightFilter(pos.gx, pos.gy, litCells, senses, lighting);
+          if (!isDead && turnActor?.name === name) drawTurnGlow(ctx, x, y, tokenR);
           drawToken(ctx, x, y, (name[0] ?? '?').toUpperCase(), name, '#5a9ff5', tokenR, hoveredTokenKey === name, zoom, img, undefined, dim);
 
           if (!inSight(pos.gx, pos.gy)) return;
@@ -539,6 +542,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           // or never ran) -> img is undefined -> drawToken's existing img-less branch (colored
           // circle + initial) covers it, same fallback it's always had.
           const portraitImg = enemy.portraitSrc ? enemyImgCache.current?.[enemy.portraitSrc] : undefined;
+          if (!isDead && turnActor?.id === enemy.id) drawTurnGlow(ctx, x, y, enemyR);
           drawToken(ctx, x, y, (enemy.name[0] ?? '?').toUpperCase(), enemy.name, isDead ? '#555' : '#c0392b', enemyR, hoveredTokenKey === enemy.id, zoom, portraitImg, undefined, dim);
           if (isDead) drawDeadSkull(ctx, x, y, enemyR);
 
@@ -592,6 +596,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           const y = isDragged ? drag!.y : pos.gy * cellSz + cellSz / 2 + panY;
 
           const dim = tokenLightFilter(pos.gx, pos.gy, litCells, senses, lighting);
+          if (turnActor?.id === companion.id) drawTurnGlow(ctx, x, y, tokenR);
           drawToken(ctx, x, y, (companion.name[0] ?? '?').toUpperCase(), companion.name, '#2ecc71', tokenR, hoveredTokenKey === companion.id, zoom, undefined, undefined, dim);
 
           if (!inSight(pos.gx, pos.gy)) return;
@@ -676,6 +681,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           }
 
           const dim: TokenDim | undefined = isDead ? { grayscale: true, opacity: 0.25 } : isDown ? { grayscale: true, opacity: 0.55 } : invisible[player] ? { opacity: 0.5 } : undefined;
+          if (!isDead && turnActor?.name === player) drawTurnGlow(ctx, x, y, tokenR);
           drawToken(ctx, x, y, (player[0] ?? '?').toUpperCase(), player, '#3a7bd5', tokenR, hoveredTokenKey === player, zoom, img, undefined, dim);
 
           effectDraws.push(() => {

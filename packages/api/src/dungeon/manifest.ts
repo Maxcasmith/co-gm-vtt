@@ -11,7 +11,7 @@ import { bossCr } from '../combat/dice.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
 import { DEFAULT_ENEMY_SIDE, sideText } from '../session-processor/imagePrompts.ts';
 import { isTheContainer } from './placer.ts';
-import { phasesForStory, plainNames, repeatedPhrases, writeLeads, writeProse, withDoors, type RoomBrief, writeDoors, writeFacts, writeFloorPlan, writeLook, writePhases, writePlacement, writeRoom, writeSkeleton, type CastLead, type StageContext } from './manifestStages.ts';
+import { phasesForStory, plainNames, lootItems, mentions, repeatedPhrases, writeContents, writeLeads, writeProse, withDoors, type RoomBrief, writeDoors, writeFacts, writeFloorPlan, writeLook, writePhases, writePlacement, writeRoom, writeSkeleton, type CastLead, type StageContext } from './manifestStages.ts';
 
 export interface ManifestHazard {
   name: string;
@@ -419,6 +419,7 @@ export async function fetchManifest(
       ...placement.rooms[room.name] ?? { encounter: 'none' as const, treasure: 'none' as const, trap: false },
       ...(phases.find(p => p.id === room.phase) ? { phase: phases.find(p => p.id === room.phase)! } : {}),
       elsewhere: plan.filter(r => r !== room && r.signature).map(r => r.signature),
+      thingsElsewhere: skeleton.things.filter(x => placement.place[x.id] && !here(room.name)(x.id)).map(x => x.item),
       sides,
       creatures: skeleton.creatures.filter(x => here(room.name)(x.id)),
       things: [...skeleton.things.filter(x => here(room.name)(x.id)), ...keys.filter(k => k.room === room.name)],
@@ -438,18 +439,27 @@ export async function fetchManifest(
     // one is written again, told to steer clear.
     // Two passes: a rewrite can reach for a new stock phrase of its own. Each pass tells a room every phrase it was ever
     // told to avoid.
+    // Loot counts too: the same notice was found in a container in three rooms (get-famous-or-die-trying 2026-10-26); a
+    // room whose loot repeats one gets its loot written again as well.
     const avoided = new Map<number, Set<string>>();
+    const proseText = (r: typeof rooms[number]) => r.prose ? [r.prose.description, ...(r.prose.dressing as string[] ?? []), ...(Array.isArray(r.prose.hiddenDressing) ? r.prose.hiddenDressing : []).map(h => String((h as { text?: unknown }).text ?? ''))] : [];
+    const lootText = (r: typeof rooms[number]) => (r.contents?.loot ?? []).flatMap(l => [String(l.name ?? ''), ...(Array.isArray(l.contents) ? l.contents.map(String) : [])]);
     for (let pass = 0; pass < 2; pass++) {
-      const repeats = repeatedPhrases(rooms.map(r => r.prose ? [r.prose.description, ...(r.prose.dressing as string[] ?? []), ...(Array.isArray(r.prose.hiddenDressing) ? r.prose.hiddenDressing : []).map(h => String((h as { text?: unknown }).text ?? ''))] : []));
+      const repeats = repeatedPhrases(rooms.map(r => [...proseText(r), ...lootText(r)]));
       const again = [...new Set([...repeats.values()].flatMap(ix => ix.slice(1)))];
       if (!again.length) break;
       progress('Varying the rooms…');
       await Promise.all(again.map(async i => {
         const avoid = avoided.get(i) ?? new Set<string>();
-        for (const [k, ix] of repeats) if (ix.includes(i)) avoid.add(k);
+        const now = [...repeats].filter(([, ix]) => ix.includes(i)).map(([k]) => k);
+        for (const k of now) avoid.add(k);
         avoided.set(i, avoid);
-        const prose = await writeProse(ctx, skeleton, { ...briefs[i]!, avoid: [...avoid] }, adapter, onToken);
-        if (prose) rooms[i] = { ...rooms[i]!, prose };
+        const brief = { ...briefs[i]!, avoid: [...avoid] }, has = (t: string[]) => now.some(k => t.join(' ').toLowerCase().replace(/[^a-z']+/g, ' ').includes(k));
+        // The loot first, as writeRoom does: the prose is told what a search finds, so it never shows it.
+        const contents = has(lootText(rooms[i]!)) ? await writeContents(ctx, skeleton, brief, adapter, onToken) : null;
+        const prose = has(proseText(rooms[i]!)) ? await writeProse(ctx, skeleton, { ...brief, hidden: lootItems(contents ?? rooms[i]!.contents) }, adapter, onToken) : null;
+        // Only the loot is taken from a new contents answer — the room's fight stays the one already written.
+        rooms[i] = { ...rooms[i]!, ...prose ? { prose } : {}, ...contents && rooms[i]!.contents ? { contents: { ...rooms[i]!.contents!, loot: contents.loot ?? [] } } : {} };
       }));
     }
 
@@ -461,8 +471,10 @@ export async function fetchManifest(
       // named inside is nothing to find — dropped.
       const loot = [...(contents?.loot ?? []).map(l => { const name = String(l.name).trim(); return { name, hideDC: typeof l.hideDC === 'number' ? l.hideDC : 8, contents: (Array.isArray(l.contents) ? l.contents : []).filter((x): x is string => typeof x === 'string' && !!x.trim() && !isTheContainer(name, x)) }; }).filter(l => l.contents.length)];
       // A story thing or key its contents member never put in a container still has to exist — left loose.
-      const all = loot.flatMap(l => l.contents ?? []).join('\n').toLowerCase();
-      for (const t of briefs[i]!.things.filter(x => !all.includes(x.item.toLowerCase()))) loot.push({ name: `${t.item.replace(/^(a|an|the)\s+/i, '').replace(/^./, ch => ch.toUpperCase())}, lying loose`, hideDC: 10, contents: [t.item] });
+      // mentions, not an exact match: "Hidden lever…" in a container was missed for the brief's "A hidden lever…" and left
+      // loose a second time (get-famous-or-die-trying generation, 2026-10-27).
+      const all = loot.flatMap(l => l.contents ?? []);
+      for (const t of briefs[i]!.things.filter(x => !mentions(all, x.item.replace(/^(a|an|the)\s+/i, '')))) loot.push({ name: `${t.item.replace(/^(a|an|the)\s+/i, '').replace(/^./, ch => ch.toUpperCase())}, lying loose`, hideDC: 10, contents: [t.item] });
       // Each lock now points at whatever holds its key.
       for (const k of keys.filter(x => x.room === p.name)) keyHolder.set(k.name, loot.find(l => (l.contents ?? []).some(x => x.toLowerCase().includes(k.item.toLowerCase())))?.name ?? k.name);
       const creatures = [
@@ -479,7 +491,8 @@ export async function fetchManifest(
       const weather = normalizeEnvironmentVfx(furnishing?.environmentVfx);
       const props = normalizePropCategories(furnishing?.propCategories);
       const spotlight = normalizeDressing(prose?.spotlight)?.slice(0, 2);
-      const dressing = normalizeDressing([...spotlight ?? [], ...(Array.isArray(prose?.dressing) ? prose.dressing : [])]);
+      // The spotlight is copied from the dressing (manifestStages.ts checkProse): led with, told once.
+      const dressing = normalizeDressing([...spotlight ?? [], ...(Array.isArray(prose?.dressing) ? prose.dressing.filter(d => !spotlight?.includes(d)) : [])]);
       const hidden = normalizeHiddenDressing(i, prose?.hiddenDressing);
       return {
         ...base,

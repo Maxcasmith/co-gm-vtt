@@ -1,5 +1,5 @@
 import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { canCastRituals, heldWeaponBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft } from "shared";
+import { canCastRituals, heldWeaponBlocker, untrainedArmorCastBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -131,11 +131,12 @@ function noSlotFor(ctx: CastContext, spell: Spell): boolean {
   return spell.level >= 1 && castableSlotLevels(ctx.character, spell.level).length === 0 && !miCharge && !isFreeRecast(ctx.character, spell) && !invocationSpell(ctx.character, spell.name);
 }
 
-/** Why V/S/M stops this cast (Silenced, no free hand, missing material/focus), or null — the same
- * shared check the server's trySpendSpellCast runs, gated the same way: level-1, slot-spending
- * casts only (a free recast never reaches it). */
+/** Why this cast is refused before it starts: untrained armor (any spell, cantrips too), else V/S/M (Silenced, no
+ * free hand, missing material/focus) — the same shared checks the server's trySpendSpellCast runs, V/S/M gated the
+ * same way: level-1, slot-spending casts only (a free recast never reaches it). */
 export function componentBlockReason(ctx: CastContext, spell: Spell): string | null {
-  return spell.level === 1 && !isFreeRecast(ctx.character, spell) ? spellComponentBlocker(ctx.character, spell) : null;
+  return untrainedArmorCastBlocker(ctx.character)
+    ?? (spell.level === 1 && !isFreeRecast(ctx.character, spell) ? spellComponentBlocker(ctx.character, spell) : null);
 }
 
 export function castBlocked(ctx: CastContext, spell: Spell): boolean {
@@ -160,7 +161,7 @@ export function castBlocked(ctx: CastContext, spell: Spell): boolean {
  */
 export function ritualBlock(ctx: CastContext, spell: Spell): { blocked: boolean; reason: string | null } | undefined {
   if (!spell.isRitual || ctx.combatActive || !canCastRituals(ctx.character) || !(ctx.character.spells ?? []).includes(spell.name)) return undefined;
-  const reason = spellComponentBlocker(ctx.character, spell);
+  const reason = untrainedArmorCastBlocker(ctx.character) ?? spellComponentBlocker(ctx.character, spell);
   return { blocked: !!reason || !!spell.combat?.reactionTrigger, reason };
 }
 

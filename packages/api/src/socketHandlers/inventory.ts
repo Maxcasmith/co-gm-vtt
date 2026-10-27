@@ -1,4 +1,4 @@
-import { isConsumable, isWeapon, isArmor, moveInventoryItem, effectiveWeaponProfs, effectiveArmorTraining, isPactWeapon } from 'shared';
+import { isConsumable, isWeapon, isArmor, moveInventoryItem } from 'shared';
 import type { Character, Consumable, Item, Manoeuvre } from 'shared';
 import { getCharacter, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, playerSocketIds, fightOf, dungeonOf, getStateEngine } from '../state.ts';
@@ -136,16 +136,9 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
           isArmor(item) && item.slot === slot;
         if (!validForSlot) return;
 
-        // 5.5e proficiency gate: class must be trained in the weapon's category
-        // (simple/martial, read off the free-text properties tag) or the armor's
-        // training bucket (light/medium/heavy/shield).
-        const weaponProfs = effectiveWeaponProfs(char);
-        const armorTraining = effectiveArmorTraining(char);
-        const proficient =
-          isWeapon(item) ? weaponProfs.includes(item.properties.includes('martial') ? 'martial' : 'simple') :
-          isArmor(item) ? (item.isShield ? armorTraining.includes('shield') : item.armorType === 'none' || armorTraining.includes(item.armorType)) :
-          true;
-        if (!proficient && !(isWeapon(item) && isPactWeapon(char, item))) return;
+        // No proficiency gate (2024 PHB): anyone can wield a weapon or wear armor. Untrained, a weapon drops the
+        // Proficiency Bonus (combat.ts), armor brings Disadvantage on Str/Dex D20 Tests and no spellcasting
+        // (untrainedArmorWorn), and a Shield gives no AC (calcACBreakdown).
 
         if (isHandSlot && isWeapon(item) && item.twoHanded) {
           updates.mainHand = itemId;

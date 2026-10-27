@@ -176,6 +176,15 @@ export default function Canvas({ player, characterId, character, connected, show
   const isMyTurnRef = useRef(true);
   useEffect(() => on('vtt:combat:state', ({ active }) => { if (!active) isMyTurnRef.current = true; }), []);
   useEffect(() => on('vtt:combat:turn', ({ actorName }) => { isMyTurnRef.current = actorName === playerRef.current; }), []);
+  // Whose turn it is — drives the yellow glow under that token (drawTurnGlow), redrawn ~25/s while combat runs so it pulses.
+  const [turnActor, setTurnActor] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => on('vtt:combat:turn', ({ actorId, actorName }) => setTurnActor({ id: actorId, name: actorName })), []);
+  useEffect(() => on('vtt:combat:state', ({ active }) => { if (!active) setTurnActor(null); }), []);
+  useEffect(() => {
+    if (!turnActor) return;
+    const id = setInterval(scheduleDraw, 40);
+    return () => clearInterval(id);
+  }, [turnActor]);
 
   // One redraw when the last in-flight image lands, not one per image — a burst of portraits
   // arriving together would otherwise each force their own full drawScene.
@@ -362,11 +371,11 @@ export default function Canvas({ player, characterId, character, connected, show
       companions, visiblePolygon, litCells, lightSources, senses, elevations, visibleCells,
       hoverHitChance, multiTargetCursor, multiTargetsPicked,
       floorVariantRef, dungeonZoomRef, dungeonPanRef, dragRef, reachableRef, combatReachableRef, groundCacheRef, aoeMouseRef,
-      tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, floatEffectsRef, swingEffectsRef,
+      tokenImgCache, enemyImgCache, propImgCache, flashEffectsRef, tokenEffectsRef, floatEffectsRef, swingEffectsRef, turnActor,
     };
 
     scheduleDraw();
-  }, [player, connected, showBattleMap, encounter, tokenCacheVer, tokenPositions, dragTick, targeting, movementRemaining, downPlayerNames, deadPlayerNames, animTick, dungeon, sizeTick, aoeTick, visibleCells, visiblePolygon, senses, hoverHitChance, hoveredTokenKey, multiTargetsPicked, multiTargetCursor, concentrating, marks, raging, invisible]);
+  }, [player, connected, showBattleMap, encounter, tokenCacheVer, tokenPositions, dragTick, targeting, movementRemaining, downPlayerNames, deadPlayerNames, animTick, dungeon, sizeTick, aoeTick, visibleCells, visiblePolygon, senses, hoverHitChance, hoveredTokenKey, multiTargetsPicked, multiTargetCursor, concentrating, marks, raging, invisible, turnActor]);
 
   function scheduleDraw() {
     if (drawRafPendingRef.current) return;

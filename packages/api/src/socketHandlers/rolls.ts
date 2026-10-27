@@ -8,7 +8,7 @@ import { STAT_FULL, getStateEngine, fightOf, dungeonOf } from '../state.ts';
 import { adv, dis, keptDie } from '../combat/dice.ts';
 import { rollCheck, rollSave } from '../combat/runtime/rolls.ts';
 import { checkDungeonHiddenReveal } from '../dungeon/runtime.ts';
-import { templateSearchResult } from '../dungeon/narrateEvents.ts';
+import { templateSearchResults } from '../dungeon/narrateEvents.ts';
 import { lightFor, resolveObstacleRoll } from '../dungeon/obstacle.ts';
 import { takeHelp } from '../help.ts';
 import { dispatchDMResponse } from '../session.ts';
@@ -75,7 +75,7 @@ export function registerRollHandlers(ctx: JoinContext): void {
         // entirely. null means this roll had nothing dungeon-side to resolve against, so it falls
         // through to the narrator as before — better an LLM turn than a wrong templated one.
         if (finds) {
-          const text = (finds.length ? finds.map(f => templateSearchResult(char.name, f)) : [templateSearchResult(char.name, null)]).join('\n');
+          const text = templateSearchResults(char.name, finds);
           const senderName = 'Virtual DM';
           await postChat(campaignId, { text, senderName, timestamp: Date.now() }, [char.name],
             (to, tags) => to.emit('session:recap', { text, senderName, checkRequests: [], ...tags }));

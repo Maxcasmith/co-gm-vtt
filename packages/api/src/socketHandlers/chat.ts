@@ -168,7 +168,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
                 const statKey = (result.stat ?? 'str') as keyof CharacterStats;
                 const lines = [{ label: STAT_FULL[statKey.toUpperCase()] ?? statKey.toUpperCase(), value: statMod(char.stats[statKey]) }, ...exhaustionLine(char)];
                 const mod = sumModifiers(lines);
-                const breakdown = withModifiers(rollD20(conditionModeSources(char, 'attack'), char), lines);
+                const breakdown = withModifiers(rollD20(conditionModeSources(char, 'attack', statKey), char), lines);
                 const roll = keptDie(breakdown);
                 const { total } = breakdown;
                 const hit = resolveHit(roll, mod, result.dc);

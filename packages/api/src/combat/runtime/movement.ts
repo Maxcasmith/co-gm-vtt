@@ -1,4 +1,4 @@
-import type { Character, ActiveCondition, CreatureSize, DamageContext, RollModifier } from 'shared';
+import type { AbilityKey, Character, ActiveCondition, CreatureSize, DamageContext, RollModifier } from 'shared';
 import { COVER_BONUS, SIZE_CELLS, attackDamageType, covers, footprint, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
@@ -311,6 +311,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   // A magic weapon's +N (2024 PHB): to the attack roll and to its damage.
   let magicBonus = 0;
   let statName = 'Strength';
+  let attackAbility: AbilityKey | undefined; // a player reactor's Str/Dex/Cha — untrained armor penalises only Str/Dex
   let reactorChar: Character | undefined;
 
   if (reactor.isPlayer) {
@@ -330,6 +331,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     const pact = isPactWeapon(char, effectiveWeapon);
     const usePactCha = pact && statMod(char.stats.cha) > (useDex ? dexMod : strMod);
     statBonus = usePactCha ? statMod(char.stats.cha) : useDex ? dexMod : strMod;
+    attackAbility = usePactCha ? 'cha' : useDex ? 'dex' : 'str';
     statName = usePactCha ? 'Charisma (Pact of the Blade)' : useDex ? 'Dexterity' : 'Strength';
     const charProf = char.proficiencyBonus ?? 2;
     const classWeaponProfs = effectiveWeaponProfs(char);
@@ -381,7 +383,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   toHitLines.push(...attackRollMods(getStateEngine(cid), reactor.id), ...bladeWardPenalty(cid, targetKeyId));
   const attackBonus = sumModifiers(toHitLines);
   let breakdown = withModifiers(rollD20([
-    ...conditionModeSources(reactorChar ?? reactor.creature ?? {}, 'attack'),
+    ...conditionModeSources(reactorChar ?? reactor.creature ?? {}, 'attack', attackAbility),
     ...targetModeSources(targetChar ?? target.creature ?? {}, target, reactorTargetDistanceFt),
     luckDisadvantage && dis('Luck Point'),
     ...hookAttackModeSources(engine, reactor.id, targetKeyId, 'weapon'),

@@ -1141,7 +1141,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         />
       )}
       {cinematic.active && <FatalityMeter {...cinematic} />}
-      {!cinematic.active && <CombatDock grappling={grappling} character={liveCharacter} combatActive={combatActive} movementRemaining={movementRemaining} playerCurrentHp={playerHpState?.current} activeBuffs={activeBuffs} elevationFt={elevations[character.id] ?? 0} connectedAllies={connected} allyCharacterIds={partyCharacterIds} />}
+      <CombatDock hidden={cinematic.active} grappling={grappling} character={liveCharacter} combatActive={combatActive} movementRemaining={movementRemaining} playerCurrentHp={playerHpState?.current} activeBuffs={activeBuffs} elevationFt={elevations[character.id] ?? 0} connectedAllies={connected} allyCharacterIds={partyCharacterIds} />
       <EncounterLoadingOverlay onActiveChange={setCombatLoading} />
       <DungeonLoadingOverlay visible={mapLoading} generating={dungeonGenerating} />
       {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => setStoryboardQueue(null)} skippable={false} />}

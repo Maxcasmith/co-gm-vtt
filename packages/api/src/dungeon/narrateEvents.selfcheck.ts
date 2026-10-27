@@ -4,7 +4,7 @@
 // room falls back to null, each entity type produces a
 // distinct found-line, loot lists its contents, a hiddenDressing hit reports its text, and a miss
 // produces a plain line.
-import { fallbackRoomText, pendingOf, templateSearchResult } from './narrateEvents.ts';
+import { capWords, fallbackRoomText, pendingOf, templateSearchResult, templateSearchResults } from './narrateEvents.ts';
 import type { Dungeon } from 'shared';
 
 const dungeon: Dungeon = {
@@ -54,6 +54,18 @@ if (!lines[2]!.includes('trap')) throw new Error(`trap line should say it is a t
 // Loot with contents says what's inside, so nobody has to ask.
 const withContents = templateSearchResult('Aria', { id: 'l2', type: 'loot', x: 0, y: 0, name: 'Tack Locker', discovered: true, contents: ['silver horseshoes', '12 gold pieces'] });
 if (withContents !== 'Aria finds Tack Locker: silver horseshoes; 12 gold pieces.') throw new Error(`loot contents not listed: ${withContents}`);
+
+// A whole search names the searcher once: loot under one "finds", the rest as "Also …".
+const merged = templateSearchResults('Aria', [
+  { id: 'hd', text: 'a scratched tally on the wall', hideDC: 12, discovered: true },
+  { id: 'l3', type: 'loot', x: 0, y: 0, name: 'Satchel', discovered: true, contents: ['12 gold pieces (gp)', 'a lantern.'] },
+  { id: 'l4', type: 'loot', x: 0, y: 0, name: 'Bell Frame', discovered: true, contents: ['Dawn Bell'] },
+]);
+if (merged !== 'Aria finds Satchel: 12 gold pieces (gp); a lantern.\nBell Frame: Dawn Bell.\nAlso notices a scratched tally on the wall') throw new Error(`search not merged:\n${merged}`);
+
+// Room text keeps whole sentences under the cap, and never drops the first.
+if (capWords('One two three. Four five. Six seven eight.', 5) !== 'One two three. Four five.') throw new Error('capWords should stop at a sentence end');
+if (capWords('One two three four five six.', 3) !== 'One two three four five six.') throw new Error('capWords should keep the first sentence');
 
 // Miss — rotates over a small fixed set, so assert shape rather than one exact string.
 for (let i = 0; i < 30; i++) {

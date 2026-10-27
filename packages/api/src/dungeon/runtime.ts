@@ -8,7 +8,7 @@ import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateEncounterEnemies, assignCombatTeams, sideNamed, DEFAULT_ENEMY_SIDE, type CombatSide } from '../session-processor/imagePrompts.ts';
 import { generateEncounterDungeon, placeArenaEnemies, applyArenaTerrain, furnishArena, roomAt, chainClosure } from './index.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
-import { pendingOf, fallbackRoomText, addRoomDetail, onPartySide, creatureStance, spotlightOf, type SearchFind } from './narrateEvents.ts';
+import { pendingOf, fallbackRoomText, addRoomDetail, onPartySide, creatureStance, spotlightOf, capWords, VDM_WORDS, type SearchFind } from './narrateEvents.ts';
 import { dungeonEvents, reacting } from './events.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from '../domain/encounter.ts';
 import { Creature } from '../domain/creature.ts';
@@ -313,6 +313,11 @@ export async function checkDungeonHiddenReveal(cid: string, characterName: strin
   let changed = false;
   const found: SearchFind[] = [];
   let nearbyUncleared = false;
+  // One search tells at most ~70 words (the VDM cap); what's past that stays hidden for the next search, so a room's
+  // finds come out over a few looks instead of one wall (get-famous-or-die-trying 2026-10-26: 160-word search replies).
+  let told = 0;
+  const fits = (words: number) => { if (found.length && told + words > VDM_WORDS) return false; told += words; return true; };
+  const wordsOf = (t: string) => t.split(/\s+/).filter(Boolean).length;
   // Scoped to the room the searcher is standing in — not sight radius/LOS across the whole map,
   // which let a search in one room turn up loot sitting in a room two doors down whenever the
   // corridor between them happened to have clear line of sight.
@@ -324,7 +329,7 @@ export async function checkDungeonHiddenReveal(cid: string, characterName: strin
       ? roomAt(dungeon, entity.x, entity.y)?.id === playerRoom.id
       : Math.max(Math.abs(pos.gx - entity.x), Math.abs(pos.gy - entity.y)) <= 2 && hasLineOfSight(dungeon.cells, pos.gx, pos.gy, entity.x, entity.y, blocked);
     if (!inRange) continue;
-    if (total < entity.hideDC) { nearbyUncleared = true; continue; }
+    if (total < entity.hideDC || !fits(wordsOf([entity.name, ...(entity.contents ?? [])].join(' ')))) { nearbyUncleared = true; continue; }
     entity.discovered = true;
     changed = true;
     found.push(entity);
@@ -336,7 +341,7 @@ export async function checkDungeonHiddenReveal(cid: string, characterName: strin
   // searcher occupies rather than sight radius/line of sight the way placed entities do.
   for (const hd of playerRoom?.hiddenDressing ?? []) {
     if (hd.discovered) continue;
-    if (total < hd.hideDC) { nearbyUncleared = true; continue; }
+    if (total < hd.hideDC || !fits(wordsOf(hd.text))) { nearbyUncleared = true; continue; }
     hd.discovered = true;
     changed = true;
     found.push(hd);
@@ -356,7 +361,7 @@ export async function checkDungeonHiddenReveal(cid: string, characterName: strin
     for (const thread of dungeon.threads ?? []) {
       if (thread.status !== 'open') continue;
       for (const l of thread.leads ?? []) {
-        if (l.hitAt === undefined && 'fact' in l.condition && l.condition.fact === 'room_searched' && l.condition.roomId === playerRoom.id && !alreadyTold(l.note)) found.push({ id: l.id, text: l.note.charAt(0).toLowerCase() + l.note.slice(1), hideDC: 0, discovered: true });
+        if (l.hitAt === undefined && 'fact' in l.condition && l.condition.fact === 'room_searched' && l.condition.roomId === playerRoom.id && !alreadyTold(l.note) && fits(wordsOf(l.note))) found.push({ id: l.id, text: l.note.charAt(0).toLowerCase() + l.note.slice(1), hideDC: 0, discovered: true });
       }
     }
     void recordFact(cid, dungeon, { kind: 'room_searched', roomId: playerRoom.id, by: characterName });
@@ -976,7 +981,7 @@ ${spot.map(x => `- ${x}`).join('\n')}
 ${rest.map(i => `- ${i}`).join('\n')}
 ` : `Details to get across — every one:\n${rest.map(i => `- ${i}`).join('\n')}\n` : ''}${things.length ? `Practicals — things here a player could use or search. Name each plainly where it stands, a few words, never spotlit — never what is or could be in it: ${things.join('; ')}\n` : ''}
 How to write it:
-- ${firstEntry ? 'One paragraph, 60-80 words' : '1-2 sentences, at most 40 words'}, second person, present tense.
+- ${firstEntry ? `One short paragraph, at most ${VDM_WORDS} words — fewer is better` : '1-2 sentences, at most 40 words'}, second person, present tense.
 - ${spot.length ? 'The spotlight leads, straight after one clause of where they are; atmosphere and practicals follow, briefly.' : 'Open on where they are, then the atmosphere; practicals follow, briefly.'}
 - A later detail about the same thing replaces an earlier one.
 - The party is "you". Never name a party member or call one he or she.
@@ -987,7 +992,7 @@ How to write it:
 - No questions, no prompts to act, no game terms or numbers.
 
 Return only the prose.`);
-    return out.trim() || fallback;
+    return capWords(out.trim(), VDM_WORDS) || fallback;
   } catch (err) {
     logError('dungeon/runtime:describeRoom', err);
     return fallback;

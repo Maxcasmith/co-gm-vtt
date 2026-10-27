@@ -68,12 +68,33 @@ const VERSATILE_DIE: Record<string, string> = { "1d6": "1d8", "1d8": "1d10" };
 /** A thrown melee weapon's normal range — 20 ft but for the Javelin. */
 const throwFt = (name: string) => (name === "Javelin" ? 30 : 20);
 
-/** "1d8 slashing. Versatile (1d10). Mastery: Sap." — what the shop and inventory show. */
+const RANGE_RULE = " Range is normal/long: Disadvantage beyond normal range, no attack beyond long.";
+/** Each weapon property's rule (2024 PHB), as the shop's tag tooltips show it. */
+export const WEAPON_PROPERTIES: Record<string, string> = {
+  ammunition: "Needs ammunition to attack; each attack spends one, and you can recover half after the fight." + RANGE_RULE,
+  finesse: "Use Strength or Dexterity, your choice, for the attack and damage rolls.",
+  heavy: "Disadvantage on attacks with it if your Strength (melee) or Dexterity (ranged) is below 13.",
+  light: "After attacking with it, you can make one extra attack as a Bonus Action with a different Light weapon, without adding your ability modifier to its damage.",
+  loading: "You fire only one piece of ammunition per action, Bonus Action or Reaction, however many attacks you have.",
+  reach: "Adds 5 feet to your reach when you attack with it, including Opportunity Attacks.",
+  thrown: "Throw it to make a ranged attack, using the same ability as a melee attack with it." + RANGE_RULE,
+  "two-handed": "Takes both hands to attack with.",
+  versatile: "Use it in one hand or two; the bracketed die is its damage two-handed.",
+};
+
+/** A weapon's properties with their numbers filled in ("versatile (1d10)", "thrown (20/60 ft)") — simple/martial left out. */
+export function weaponPropertyLabels(w: Pick<WeaponProps, "name" | "damage" | "properties" | "range" | "extendedRange">): { property: string; label: string }[] {
+  return w.properties.filter(p => p !== "simple" && p !== "martial").map(p => ({
+    property: p,
+    label: p === "versatile" ? `versatile (${VERSATILE_DIE[w.damage] ?? w.damage})`
+      : p === "thrown" || p === "ammunition" ? `${p} (${w.range > 10 ? w.range : throwFt(w.name)}/${w.extendedRange} ft)`
+      : p === "reach" ? "reach (10 ft)" : p,
+  }));
+}
+
+/** "1d8 slashing. Versatile (1d10). Mastery: Sap." — what the inventory shows. */
 function weaponDescription(name: string, damage: string, damageType: string, properties: string[], mastery: string, extra: Partial<WeaponProps>): string {
-  const shown = properties.filter(p => p !== "simple" && p !== "martial").map(p =>
-    p === "versatile" ? `versatile (${VERSATILE_DIE[damage] ?? damage})`
-    : p === "thrown" || p === "ammunition" ? `${p} (${extra.range ?? throwFt(name)}/${extra.extendedRange} ft)`
-    : p === "reach" ? "reach (10 ft)" : p);
+  const shown = weaponPropertyLabels({ name, damage, properties, range: extra.range ?? 5, extendedRange: extra.extendedRange }).map(p => p.label);
   const props = shown.length ? ` ${shown.join(", ").replace(/^./, c => c.toUpperCase())}.` : "";
   return `${damage === "1d1" ? "1" : damage} ${damageType}.${props} Mastery: ${mastery}.`;
 }

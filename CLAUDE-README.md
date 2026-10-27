@@ -32,6 +32,11 @@ everyone in it, and they're sent back to the lobby. See "Character death" below.
   first class's is `classOrder`. Read through `classOrderOf` (same split as `fightingStyle`).
 - Weapon/armor training: first class's full table + later classes' `MULTICLASS_*` grants (2024 PHB).
   Saving throws stay first-class only — that's RAW, not a bug.
+- Equipping has no proficiency gate (2024 PHB — anyone can wield/wear anything). Untrained: a weapon drops the
+  Proficiency Bonus; body armor gives Disadvantage on Str/Dex D20 Tests + attacks (`conditionModeSources`) and blocks
+  every cast, cantrips too (`untrainedArmorCastBlocker` in `trySpendSpellCast`/`spellCastBlocker`/ritual/exploration);
+  a Shield gives no AC (`calcACBreakdown`). Attacks pass the ability they roll with (`weaponToHit().ability`, the
+  opportunity-attack reactor, the AI scorer, chat stunts), so a Pact of the Blade Cha or Shillelagh swing isn't penalised.
 - A spell is cast with its **source class's** ability (`spellcastingAbilityFor`, via `spellSources`).
   Feat/species spells fall back to the first class (the chosen ability isn't recorded).
 - Hit Dice: one pool, one die per class level, spent biggest first (`hitDicePool`).

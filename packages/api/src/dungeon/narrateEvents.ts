@@ -33,7 +33,9 @@ export function addRoomDetail(room: DungeonRoom, text: string, witnessed: boolea
 }
 
 /** A creature on the party's side (a captive to rescue) or one that surrendered never starts a fight with them. */
-export const onPartySide = (entity: DungeonEntity) => !!entity.surrendered || entity.statBlock?.side?.trim().toLowerCase() === 'party';
+/** A side naming the party — 'party', or the builder's own spelling of it ("The party", "the Party"). */
+export const isPartySide = (side?: string) => !!side && /^(the )?party$/i.test(side.trim());
+export const onPartySide = (entity: DungeonEntity) => !!entity.surrendered || isPartySide(entity.statBlock?.side);
 
 /** How a creature stands toward the party, for the narrators: room text only runs outside a fight, so a
  * hostile one in the room is one whose aggro hasn't reached the party yet. */
@@ -57,6 +59,16 @@ export function fallbackRoomText(room: DungeonRoom, items: string[], firstEntry:
   return lines.length ? lines.join('\n') : null;
 }
 
+// Longest a VDM reply runs. Players tuned out longer room texts as a constant stream of narration (get-famous-or-die-trying
+// 2026-10-26); the local model overshoots a prompt cap with a full room, so capWords holds it.
+export const VDM_WORDS = 70;
+
+// Whole sentences up to `max` words — the first always stays, so a reply is never emptied.
+export function capWords(text: string, max: number): string {
+  let words = 0;
+  return text.split(/(?<=[.!?…]["”’]?)\s+/).filter((s, i) => (words += s.split(/\s+/).length) <= max || i === 0).join(' ');
+}
+
 // ponytail: fixed phrasings, one per outcome — a miss rotates over three so repeated failed
 // searches don't read as a stuck record. Never states WHY something is there; that's lore, and
 // lore is the LLM pathway's job (and only from seeded facts).
@@ -76,9 +88,7 @@ export function templateSearchResult(characterName: string, found: SearchFind): 
   switch (found.type) {
     case 'creature': return `${characterName} spots ${found.name} — it has not been noticed before now.`;
     // Contents ride along so the player knows what's there without asking "what's inside?" first.
-    case 'loot': return found.contents?.length
-      ? `${characterName} finds ${found.name}: ${found.contents.join('; ')}.`
-      : `${characterName} finds ${found.name}.`;
+    case 'loot': return `${characterName} finds ${lootLine(found)}`;
     // Explicitly "before it triggers" — this is a Perception/Investigation spot, not a trigger.
     // Read on its own ("spots a trap: the door slams shut") it sounded like the trap had already
     // gone off, which then read as a second, unexplained trigger once the real one fired later.
@@ -90,4 +100,18 @@ export function templateSearchResult(characterName: string, found: SearchFind): 
     // Stairs are also always discovered: true, no hideDC — see useStairs' doc. Never fires either.
     case 'stairs': return `${characterName} makes out a stairwell.`;
   }
+}
+
+// "Tack Locker: silver horseshoes; 12 gold pieces." — one trailing stop, even when the last item brings its own.
+const lootLine = (loot: DungeonEntity) =>
+  `${loot.contents?.length ? `${loot.name}: ${loot.contents.join('; ')}` : loot.name}`.replace(/[.\s]*$/, '.');
+
+// A whole search's finds as one reply that names the searcher once: the loot under one "finds", then anything else
+// as "Also notices…" (get-famous-or-die-trying 2026-10-26: "Rei Sato finds… Rei Sato finds… Rei Sato notices…").
+export function templateSearchResults(characterName: string, finds: SearchFind[]): string {
+  if (!finds.length) return templateSearchResult(characterName, null);
+  const loot = finds.filter((f): f is DungeonEntity => !!f && isEntity(f) && f.type === 'loot');
+  const rest = finds.filter(f => !loot.includes(f as DungeonEntity)).map(f => templateSearchResult(characterName, f));
+  const lines = [...loot.map((l, i) => i ? lootLine(l) : templateSearchResult(characterName, l)), ...rest];
+  return lines.map((l, i) => i && l.startsWith(`${characterName} `) ? `Also ${l.slice(characterName.length + 1)}` : l).join('\n');
 }

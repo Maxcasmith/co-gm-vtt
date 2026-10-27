@@ -477,12 +477,17 @@ function mergeAudience(a: ChatAudience, b: ChatAudience): ChatAudience {
   return a === 'all' || b === 'all' ? 'all' : [...new Set([...a, ...b])];
 }
 
-/** Each queue's last reply: when it was posted, and the newest line in the chat its narration read. */
-const lastReply = new Map<string, { postedAt: number; readUpTo: number }>();
+/** Each queue's last reply: when it was posted, the newest line in the chat its narration read, and when its own
+ * effects started posting. */
+type LastReply = { postedAt: number; readUpTo: number; effectsAt: number };
+const lastReply = new Map<string, LastReply>();
 
-/** Nothing since the last reply, and every line before it was in the chat its narration read. */
-export function alreadyAnswered(log: ChatPayload[], prev?: { postedAt: number; readUpTo: number }): boolean {
-  const newestLine = Math.max(0, ...log.filter(m => !isDmSender(m.senderName)).map(m => m.timestamp));
+/** Nothing since the last reply, and every line before it was in the chat its narration read — or was the reply's own
+ * effect line ("Rei Sato gains 12 gold."). Counting that one as unread re-ran the turn, tags and all: the gold twice
+ * (get-famous-or-die-trying 2026-10-26). */
+export function alreadyAnswered(log: ChatPayload[], prev?: LastReply): boolean {
+  const own = (m: ChatPayload) => !!prev && m.senderName === 'System' && m.timestamp >= prev.effectsAt && m.timestamp <= prev.postedAt;
+  const newestLine = Math.max(0, ...log.filter(m => !isDmSender(m.senderName) && !own(m)).map(m => m.timestamp));
   return !!prev && log.at(-1)?.timestamp === prev.postedAt && newestLine <= prev.readUpTo;
 }
 
@@ -646,6 +651,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       const taggedResponse = dungeon ? dropPastedBlock(deduped) : deduped;
       const cleanResponse = stripDmTags(taggedResponse);
 
+      const effectsAt = Date.now();
       await reacting.run(world ? 'world' : 'turn', () => applyEffects(cid, effects, audience));
       if (dungeon) {
         const told = stripDmTags(taggedResponse).replace(/\s+/g, ' ').slice(0, 320);
@@ -678,7 +684,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       const tags = await tagForSplit(cid, tracks);
       const postedAt = Date.now();
       await appendChatLog(cid, { text: taggedResponse, senderName, timestamp: postedAt, ...tags });
-      lastReply.set(key, { postedAt, readUpTo });
+      lastReply.set(key, { postedAt, readUpTo, effectsAt });
       to.emit('session:recap', { text: taggedResponse, senderName, checkRequests: finalCheckRequests, ...tags });
     } catch (err) {
       logError('index:dmResponse', err);

@@ -5,6 +5,7 @@ export const DOOR_BUTTON_R = 15; // half-width of the door's square icon button,
 export const FLOAT_DUR = 950;   // ms for floating text
 export const FLASH_DUR = 220;   // ms for token flash
 export const BUFF_PULSE_PERIOD = 1400; // ms per ring cycle for an armed self-buff (Searing/Thunderous Smite)
+export const TURN_PULSE_PERIOD = 1600; // ms per glow breath + outward ring for whoever's turn it is
 export const IMPACT_DUR = 450; // ms for the one-shot burst when an armed buff's hit lands
 export const SWING_DUR = 250;  // ms for a weapon attack's slash/streak effect
 export const SIGHT_RADIUS = 20; // square (Chebyshev) fog-of-war radius, in cells — mirrors PLAYER_SIGHT_RADIUS server-side

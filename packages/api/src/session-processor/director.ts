@@ -10,7 +10,7 @@ import { loadPartyAllies, readQuests, VISIBLE_QUEST_STATUSES } from '../storage.
 import { roomAt } from '../dungeon/index.ts';
 import { runDirectorCommands } from '../dungeon/toolkit.ts';
 import { gate, locks, pacingContext, pacingLine, type GateContext } from '../dungeon/pacing.ts';
-import { onPartySide } from '../dungeon/narrateEvents.ts';
+import { isPartySide, onPartySide } from '../dungeon/narrateEvents.ts';
 import { holdingTalker, hostilityOf, HOSTILITY_MAX } from '../dungeon/hostility.ts';
 import { feelingsOf } from './npcMemory.ts';
 import { toSlug } from '../combat/dice.ts';
@@ -87,7 +87,7 @@ export function buildDirectorScene(dungeon: Dungeon, players: string[], beats: Q
     const here = things.filter(e => roomAt(dungeon, e.x, e.y)?.id === room.id).map(e => {
       const bits = [e.type, e.discovered ? 'seen' : 'not yet found'];
       if (e.type === 'door') bits.push(e.doorState ?? 'closed');
-      if (e.type === 'creature') bits.push(e.surrendered ? 'surrendered' : e.statBlock?.side === 'party' ? "on the party's side" : 'hostile');
+      if (e.type === 'creature') bits.push(e.surrendered ? 'surrendered' : isPartySide(e.statBlock?.side) ? "on the party's side" : 'hostile');
       if (e.type === 'loot') bits.push(e.contents?.length ? `holds: ${e.contents.join('; ')}` : 'empty');
       return `${e.name} [${refOf.get(e.id)}] — ${bits.join(', ')}`;
     });

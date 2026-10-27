@@ -1,4 +1,4 @@
-import { TOKEN_R, FLASH_DUR, BUFF_PULSE_PERIOD, IMPACT_DUR } from './constants.ts';
+import { TOKEN_R, FLASH_DUR, BUFF_PULSE_PERIOD, IMPACT_DUR, TURN_PULSE_PERIOD } from './constants.ts';
 import type { FlashEffect, TokenSpecialEffect, TokenDim } from './types.ts';
 
 /** Jagged-tooth ring with a crossed trigger plate — reads as a snare/trap at a glance. White outline only. */
@@ -126,6 +126,24 @@ export function drawHitFlash(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.globalAlpha = Math.sin(ft * Math.PI) * 0.6;
   ctx.fillStyle = '#ff2222';
   ctx.beginPath(); ctx.arc(x, y, tokenR, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+/** Yellow glow under the current turn's token — a breathing halo plus a ring that swells outward and fades each cycle. */
+export function drawTurnGlow(ctx: CanvasRenderingContext2D, x: number, y: number, tokenR: number) {
+  const t = (Date.now() % TURN_PULSE_PERIOD) / TURN_PULSE_PERIOD;
+  const breath = 0.5 + 0.5 * Math.sin(t * Math.PI * 2);
+  ctx.save();
+  const glow = ctx.createRadialGradient(x, y, tokenR * 0.9, x, y, tokenR * 1.6);
+  glow.addColorStop(0, `rgba(255, 215, 60, ${0.45 + breath * 0.35})`);
+  glow.addColorStop(1, 'rgba(255, 215, 60, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, y, tokenR * 1.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x, y, tokenR + 3 + t * tokenR * 0.8, 0, Math.PI * 2);
+  ctx.strokeStyle = `rgba(255, 220, 80, ${(1 - t) * 0.8})`;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
   ctx.restore();
 }
 

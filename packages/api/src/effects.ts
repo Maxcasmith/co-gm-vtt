@@ -1,5 +1,5 @@
 import type { AppConfig, Character, CurrencyDenomination, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
-import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, removeCurrency, stampWeaponKind, trackOf, trackTown } from 'shared';
+import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, untrainedArmorCastBlocker, removeCurrency, stampWeaponKind, trackOf, trackTown } from 'shared';
 import { randomUUID } from 'crypto';
 import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, readQuestsById, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readCampaignFile, writeCampaignFile, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
@@ -698,7 +698,7 @@ export async function resolveSpellCast(cid: string, playerName: string, spellNam
   const applies = !!spell?.combat?.explorationCastable && !fightOf(cid, char.id);
   // Checked without paying when the sheet's path pays below.
   const castRefusal = applies ? spellCastBlocker(char, slotLevel, spell!.name) ?? heldWeaponBlocker(char, spell!)
-    : slotLevel === 0 ? null : await trySpendSpellCast(cid, char.id, char, slotLevel, spell?.name ?? spellName);
+    : slotLevel === 0 ? untrainedArmorCastBlocker(char) : await trySpendSpellCast(cid, char.id, char, slotLevel, spell?.name ?? spellName);
   if (castRefusal) {
     const sid = playerSocketIds.get(char.id);
     // Private to the caster, not persisted — matches checkTrapAt's alert-only message, the

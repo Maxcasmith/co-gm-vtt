@@ -241,6 +241,14 @@
         "weathered-decking": {
           "path": "tilesets/modern-lakeside-horror-d68c6fa796/weathered-decking",
           "description": "Dry, silver-grey timber decking with raised grain, shallow splinters, and rusty nail heads; narrow gaps divide the boards, and sheltered strips preserve traces of faded brown wood beneath the weathered surface."
+        },
+        "scorched-parquet": {
+          "path": "tilesets/modern-gothic-horror-477cfadda1/scorched-parquet",
+          "description": "Dark chestnut parquet laid in an elaborate herringbone pattern, its once-glossy finish blistered into islands of dull amber and soot-black grain. Broad scorch stains interrupt the geometry; chipped block edges and pale furniture scratches remain visible beneath a thin veil of grey dust."
+        },
+        "scorched-boards": {
+          "path": "tilesets/modern-gothic-horror-477cfadda1/scorched-boards",
+          "description": "Broad theatrical floorboards painted matte black, worn through to brown timber along crossing paths and scarred by old burns. Parallel seams, countersunk screw heads, ghostly white tape marks, and scraped arcs interrupt the flaking paint; charcoal-dark splinters fringe the deepest gouges."
         }
       },
       "metal": {

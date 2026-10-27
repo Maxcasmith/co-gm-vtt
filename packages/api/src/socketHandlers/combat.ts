@@ -721,6 +721,7 @@ function weaponToHit(cid: string, char: Character, attackerId: string, weapon: W
   const usePactCha = pact && !castSource && statMod(char.stats.cha) > (useDex ? dexMod : strMod);
   const statBonus = castSource ? statMod(char.stats[spellAbilityKey]) : usePactCha ? statMod(char.stats.cha) : (useDex ? dexMod : strMod);
   const statName = castSource ? (STAT_FULL[spellAbilityKey.toUpperCase()] ?? spellAbilityKey) : usePactCha ? 'Charisma (Pact of the Blade)' : (useDex ? 'Dexterity' : 'Strength');
+  const ability: AbilityKey = castSource ? spellAbilityKey : usePactCha ? 'cha' : useDex ? 'dex' : 'str';
   const charProf = char.proficiencyBonus ?? 2;
   const classWeaponProfs = effectiveWeaponProfs(char);
   const isProficient = pact || !!imbuedBy || weapon.properties?.some(p => classWeaponProfs.includes(p as 'simple' | 'martial'));
@@ -731,14 +732,14 @@ function weaponToHit(cid: string, char: Character, attackerId: string, weapon: W
     // Archery Fighting Style: +2 to attack rolls with ranged weapons.
     ...(char.fightingStyle === 'Archery' && !isMelee && !imbuedBy ? [{ label: 'Archery', value: 2 }] : []),
   ];
-  return { weaponOverride, isMelee, monkActive, hasOffhandWeapon, imbuedBy, statBonus, statName, charProf, lines };
+  return { weaponOverride, isMelee, monkActive, hasOffhandWeapon, imbuedBy, statBonus, statName, ability, charProf, lines };
 }
 
 type GridPos = { gx: number; gy: number } | undefined;
 const feetApart = (a: GridPos, b: GridPos) => a && b ? Math.max(Math.abs(b.gx - a.gx), Math.abs(b.gy - a.gy)) * 5 : undefined;
 
 /** Every Advantage/Disadvantage on a player's weapon attack bar a spent Heroic Inspiration. rollD20 cancels the two sides itself, so these are only the raw sources. */
-function weaponModeSources(cid: string, char: Character, attackerId: string, attackerName: string, targetId: string, creature: Creature, weapon: Weapon, attackerPos: GridPos, targetPos: GridPos): RollModeSource[] {
+function weaponModeSources(cid: string, char: Character, attackerId: string, attackerName: string, targetId: string, creature: Creature, weapon: Weapon, ability: AbilityKey, attackerPos: GridPos, targetPos: GridPos): RollModeSource[] {
   const isMelee = weapon.range <= 10;
   const inExtendedRange = !!(weapon.extendedRange && attackerPos && targetPos &&
     Math.max(Math.abs(targetPos.gx - attackerPos.gx), Math.abs(targetPos.gy - attackerPos.gy)) > Math.floor(weapon.range / 5));
@@ -752,7 +753,7 @@ function weaponModeSources(cid: string, char: Character, attackerId: string, att
   // no senses data, so there's nothing to gate on (see targetBeyondAttackerVisionInDarkness).
   const inDarkness = !!attackerPos && !!targetPos && targetBeyondAttackerVisionInDarkness(cid, char, attackerPos.gx, attackerPos.gy, targetPos.gx, targetPos.gy);
   return [
-    ...conditionModeSources(char, 'attack'), ...targetModeSources(creature, fightOf(cid, attackerId)?.findParticipant(targetId), feetApart(attackerPos, targetPos)),
+    ...conditionModeSources(char, 'attack', ability), ...targetModeSources(creature, fightOf(cid, attackerId)?.findParticipant(targetId), feetApart(attackerPos, targetPos)),
     ...(inExtendedRange ? [dis('Long range')] : []), ...(obscured ? [dis('Obscured')] : []), ...(rangedThreatened ? [dis('Hostile within 5 ft')] : []),
     ...(inDarkness ? [dis("Can't see target")] : []), ...hookAttackModeSources(getStateEngine(cid), attackerId, targetId, 'weapon'),
     ...grappleAttackSources({ ...char, id: attackerId }, { id: targetId, conditions: creature.conditions }),
@@ -869,8 +870,9 @@ export async function previewPlayerAttack(cid: string, attackerId: string, attac
   let sources: RollModeSource[];
   let cover = coverFrom(cid, attackerName, p.targetId);
   if (p.kind === 'weapon') {
-    fixed = weaponToHit(cid, char, attackerId, p.weapon, p.bonusSpell).lines;
-    sources = [...weaponModeSources(cid, char, attackerId, attackerName, p.targetId, creature, p.weapon, from, to), ...(p.useInspiration ? [adv('Heroic Inspiration')] : [])];
+    const hit = weaponToHit(cid, char, attackerId, p.weapon, p.bonusSpell);
+    fixed = hit.lines;
+    sources = [...weaponModeSources(cid, char, attackerId, attackerName, p.targetId, creature, p.weapon, hit.ability, from, to), ...(p.useInspiration ? [adv('Heroic Inspiration')] : [])];
   } else {
     if (p.spell.combat?.resolution !== 'attack') return;
     const ability = spellcastingAbilityFor(char, p.spell.name);
@@ -985,7 +987,7 @@ export async function resolvePlayerAttack(
 
       // True Strike: the swing's own damage may be Radiant instead of the weapon's type.
       const bonusWeaponDamageType = bonusSpell?.combat?.weaponDamageTypeOptions?.includes(bonusSpellDamageType ?? '') && bonusSpellDamageType !== WEAPON_TYPE_PICK ? bonusSpellDamageType : undefined;
-      const { weaponOverride, isMelee, monkActive, hasOffhandWeapon, imbuedBy, statBonus, statName, charProf, lines } = weaponToHit(cid, char, attackerId, weapon, bonusSpell);
+      const { weaponOverride, isMelee, monkActive, hasOffhandWeapon, imbuedBy, statBonus, statName, ability, charProf, lines } = weaponToHit(cid, char, attackerId, weapon, bonusSpell);
       const mastery = activeMastery(char, weapon);
       let cleaveTo: string | undefined;
       // Bless/Bane — rerolled fresh against every attack, not fixed at cast time (see RollModifierHook).
@@ -1003,7 +1005,7 @@ export async function resolvePlayerAttack(
       const targetPos = positions[targetId];
       const engine = getStateEngine(cid);
       let breakdown = withModifiers(rollD20([
-        ...weaponModeSources(cid, char, attackerId, attackerName, targetId, creature, weapon, attackerPos, targetPos),
+        ...weaponModeSources(cid, char, attackerId, attackerName, targetId, creature, weapon, ability, attackerPos, targetPos),
         inspirationSpent && adv('Heroic Inspiration'),
       ], char), toHitLines);
       let roll = keptDie(breakdown);

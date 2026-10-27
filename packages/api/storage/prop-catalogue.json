@@ -34,6 +34,15 @@
             1,
             1
           ]
+        },
+        "washbasin": {
+          "path": "props/modern/horror/washbasin",
+          "description": "A shallow porcelain washbasin stained with overlapping rings of greasepaint and a brown tide mark around its dry drain.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "storage": {
@@ -123,6 +132,33 @@
             2
           ],
           "cover": "threeQuarters"
+        },
+        "drying-rack": {
+          "path": "props/modern/horror/drying-rack",
+          "description": "A narrow tiered metal drying rack crowded with tarnished brass clips, its rails crusted with overlapping rectangles of black printer's ink.",
+          "sizeXY": [
+            1,
+            3
+          ],
+          "cover": "threeQuarters"
+        },
+        "costume-drawer": {
+          "path": "props/modern/horror/costume-drawer",
+          "description": "A squat costume drawer unit with swollen mismatched fronts, tarnished pulls, and stray sequins caught in its dark runners.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "costume-net": {
+          "path": "props/modern/horror/costume-net",
+          "description": "A bundled, scorched costume net weighted with wooden toggles, its dark mesh tangled and stretched into a heavy, uneven coil.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
         }
       },
       "signage": {
@@ -190,6 +226,33 @@
             2,
             3
           ]
+        },
+        "reflector-handle": {
+          "path": "props/modern/horror/reflector-handle",
+          "description": "A waist-high iron reflector control with a polished grip, a curved adjustment slot, and overlapping sightline marks worn into its base.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "scenery-rope": {
+          "path": "props/modern/horror/scenery-rope",
+          "description": "A thick, fraying scenery rope looped beside a rusted pulley block, its greasy fibers worn pale where hands repeatedly hauled it.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        },
+        "stage-brake": {
+          "path": "props/modern/horror/stage-brake",
+          "description": "A broad iron platform brake with a toothed locking rack, exposed linkage, and a foot lever polished bright along its working edge.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
         }
       },
       "vehicle": {
@@ -312,6 +375,33 @@
             1
           ],
           "cover": "half"
+        },
+        "velvet-key-shelf": {
+          "path": "props/modern/horror/velvet-key-shelf",
+          "description": "A narrow, dust-choked wooden shelf lined with faded velvet, its empty key-shaped hollow pressed into the threadbare pile.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "music-stand": {
+          "path": "props/modern/horror/music-stand",
+          "description": "A solitary black music stand with a battered sheet-rest, its empty surface marked by pale dust where pages once trembled.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "stage-cue-desk": {
+          "path": "props/modern/horror/stage-cue-desk",
+          "description": "A low wooden cue desk blackened by a thumb-shaped scorch, with a deep underline carved into its ink-stained top.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "container": {
@@ -426,6 +516,33 @@
             1
           ],
           "cover": "none"
+        },
+        "correspondence-bundle": {
+          "path": "props/modern/horror/correspondence-bundle",
+          "description": "An unopened bundle of yellowing family letters tied with brittle string, each envelope addressed to Nessa Vale in fading ink.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "metal-tray": {
+          "path": "props/modern/horror/metal-tray",
+          "description": "A shallow metal tray filmed with waxy residue and chemical streaks, its corners dented and its dull surface scored by scraping.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "toolbox": {
+          "path": "props/modern/horror/toolbox",
+          "description": "An open, battered toolbox holding blunt screwdrivers, grease-stiff rags, and two stoppered potion bottles with cloudy red contents.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
         }
       },
       "appliance": {
@@ -482,6 +599,51 @@
             1
           ],
           "cover": "none"
+        },
+        "charter-packet": {
+          "path": "props/modern/horror/charter-packet",
+          "description": "A grimy packet of official papers, its damp edges curled beneath a cloudy transparent cover and severe lines of red underlining.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "ticket-litter": {
+          "path": "props/modern/horror/ticket-litter",
+          "description": "A scatter of damp admission tickets, their purple printing dissolved into bruised-looking stains across the curled paper.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "scorched-wallpaper": {
+          "path": "props/modern/horror/scorched-wallpaper",
+          "description": "A loose strip of scorched wallpaper curled into a brittle flap, its faded pattern blackened and gritty with plaster dust.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "none"
+        },
+        "promotional-card": {
+          "path": "props/modern/horror/promotional-card",
+          "description": "A face-up promotional card, its cheerful chorus lettering faded around a handwritten warning about red vellum and a vampire clerk.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "dressing-mirror": {
+          "path": "props/modern/horror/dressing-mirror",
+          "description": "A dressing mirror with blotched, bare glass around a face-sized oval of surviving silver, its remaining reflection dim and distorted.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
         }
       },
       "seating": {
@@ -897,6 +1059,114 @@
             1
           ],
           "cover": "half"
+        },
+        "admission-rope": {
+          "path": "props/modern/horror/admission-rope",
+          "description": "A frayed, rain-dark hemp admission rope with swollen knots and greasy black candle wax hardened around the fibers.",
+          "sizeXY": [
+            1,
+            3
+          ],
+          "cover": "none"
+        },
+        "admission-board": {
+          "path": "props/modern/horror/admission-board",
+          "description": "A low, scarred wooden price board with peeling black paint, chalky lettering, and separate grimy lines for entry, souvenirs, and reenactments.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "crowd-barrier": {
+          "path": "props/modern/horror/crowd-barrier",
+          "description": "A waist-high rusted iron crowd barrier with torn, sodden canvas panels and orange corrosion spreading from its flat feet.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        },
+        "boot-scraper": {
+          "path": "props/modern/horror/boot-scraper",
+          "description": "A heavy iron boot scraper packed solid with rotted gauze, tarnished braid, and sequined costume scraps caught between blunt teeth.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "steel-brace": {
+          "path": "props/modern/horror/steel-brace",
+          "description": "A short, thick steel repair brace with bright bolt heads, soot-darkened edges, and scratches from hurried installation.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
+        },
+        "notice-case": {
+          "path": "props/modern/horror/notice-case",
+          "description": "A spotless glass notice case with polished metal edges, its clean pane stark against the dust and soot caught in its seams.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
+        },
+        "window-frame": {
+          "path": "props/modern/horror/window-frame",
+          "description": "A squat section of swollen, smoke-blackened wooden window frame with opaque cold glass and a crust of damp at its edges.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
+        },
+        "broken-balustrade": {
+          "path": "props/modern/horror/broken-balustrade",
+          "description": "A broken charred stair balustrade lying crosswise, its splintered rails bristling with bent nails and flakes of burned varnish.",
+          "sizeXY": [
+            1,
+            3
+          ],
+          "cover": "half"
+        },
+        "stair-brace": {
+          "path": "props/modern/horror/stair-brace",
+          "description": "A rough timber stair brace with fresh bright bolts driven into blistered black wood, its grain split by old heat.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "speaking-tube": {
+          "path": "props/modern/horror/speaking-tube",
+          "description": "A short brass speaking-tube mouthpiece with a warped, soot-stained rim and a dark throat that swallows the overhead light.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "low-platform": {
+          "path": "props/modern/horror/low-platform",
+          "description": "A low wooden performance platform with split, soot-dark boards, embedded sequins, and a dense tangle of scuffed heel marks at its edge.",
+          "sizeXY": [
+            2,
+            3
+          ],
+          "cover": "half"
+        },
+        "carved-stone-balustrade": {
+          "path": "props/modern/horror/carved-stone-balustrade",
+          "description": "A thick carved stone balustrade with a slick, rain-dark top and black grit lodged in its weather-cracked joints.",
+          "sizeXY": [
+            1,
+            3
+          ],
+          "cover": "half"
         }
       },
       "lighting": {
@@ -928,6 +1198,24 @@
           ],
           "emission": 5,
           "cover": "half"
+        },
+        "fallen-chandelier": {
+          "path": "props/modern/horror/fallen-chandelier",
+          "description": "A toppled iron chandelier resting on its side, its crooked black branches and dead glass cups tangled in brittle wire.",
+          "sizeXY": [
+            2,
+            2
+          ],
+          "cover": "threeQuarters"
+        },
+        "stage-spotlight": {
+          "path": "props/modern/horror/stage-spotlight",
+          "description": "A heavy hooded stage spotlight with a polished inner reflector and a blistered black casing, its dead lens clouded with dust.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
         }
       },
       "vegetation": {

@@ -1,4 +1,5 @@
-import type { AbilityKey, Condition as ConditionName, ActiveCondition, RollModeSource } from 'shared';
+import type { AbilityKey, Character, Condition as ConditionName, ActiveCondition, RollModeSource } from 'shared';
+import { untrainedArmorWorn } from 'shared';
 import { Condition, type RollType } from './Condition.ts';
 import { Poisoned } from './Poisoned.ts';
 import { Concentrating } from './Concentrating.ts';
@@ -26,10 +27,15 @@ interface HasConditions {
  * feed straight into rollD20 alongside any situational sources (Luck Point, long range, ...).
  */
 export function conditionModeSources(actor: HasConditions, rollType: RollType, ability?: AbilityKey): RollModeSource[] {
-  return (actor.conditions ?? []).flatMap(c => {
+  const fromConditions = (actor.conditions ?? []).flatMap(c => {
     const effect = CONDITION_CLASSES[c.name]?.effect(rollType, ability) ?? 0;
     return effect ? [{ label: c.name, sign: effect }] : [];
   });
+  // Armor worn without training: Disadvantage on Str/Dex D20 Tests (2024 PHB). Here, not at each roll site, since
+  // every player d20 already asks this function — attacks pass the ability they roll with, so a Pact of the Blade
+  // (Cha) or Shillelagh swing isn't penalised. No ability given = not a Str/Dex test.
+  const armor = untrainedArmorWorn(actor as Partial<Character>);
+  return armor && (ability === 'str' || ability === 'dex') ? [...fromConditions, { label: `Untrained armor (${armor.name})`, sign: -1 }] : fromConditions;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { ABILITY_DEFS, aiCastRoute, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
-import type { Character, Directive, RollModeSource, Spell, Weapon } from 'shared';
+import type { AbilityKey, Character, Directive, RollModeSource, Spell, Weapon } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { weaponFor } from '../runtime/ai.ts';
@@ -77,14 +77,14 @@ function adjacentThreat(character: Character, ctx: TacticalContext): number {
  * Fire-style hooks, long range, ranged-with-a-hostile-adjacent. ponytail: skips obscurement and
  * darkness (need the async vision/LOS checks); add if the AI keeps shooting into fog.
  */
-function attackMode(character: Character, target: Participant, ctx: TacticalContext, isRanged: boolean, normalRangeFt: number, attackKind: 'weapon' | 'spell'): RollMode {
+function attackMode(character: Character, target: Participant, ctx: TacticalContext, isRanged: boolean, normalRangeFt: number, attackKind: 'weapon' | 'spell', ability?: AbilityKey): RollMode {
   const engine = getStateEngine(ctx.cid);
   const self = posOf(ctx, ctx.actor);
   const there = posOf(ctx, target);
   const dist = self && there ? gapBetween(ctx, ctx.actor, target) : 0;
   const hostileAdjacent = !!self && livingOpposing(ctx).some(p => gapBetween(ctx, ctx.actor, p) <= MELEE_REACH_FT);
   return modeOf([
-    ...conditionModeSources(character, 'attack'), ...targetModeSources(target.creature ?? {}, target, self && there ? dist : undefined),
+    ...conditionModeSources(character, 'attack', ability), ...targetModeSources(target.creature ?? {}, target, self && there ? dist : undefined),
     dist > normalRangeFt && { label: 'Long range', sign: -1 },
     isRanged && hostileAdjacent && { label: 'Hostile within 5 ft', sign: -1 },
     ...hookAttackModeSources(engine, ctx.actor.id, target.id, attackKind),
@@ -109,11 +109,12 @@ function weaponValue(character: Character, weapon: Weapon, addStat: boolean, tar
   const dexMod = statMod(character.stats.dex);
   const useDex = !isMelee || (weapon.isFinesse && dexMod > strMod);
   const pact = isPactWeapon(character, weapon);
-  const statBonus = Math.max(useDex ? dexMod : strMod, pact ? statMod(character.stats.cha) : -Infinity);
+  const useCha = pact && statMod(character.stats.cha) > (useDex ? dexMod : strMod);
+  const statBonus = useCha ? statMod(character.stats.cha) : useDex ? dexMod : strMod;
   const proficient = pact || weapon.properties?.some(p => effectiveWeaponProfs(character).includes(p as 'simple' | 'martial'));
   const toHit = statBonus + (proficient ? (character.proficiencyBonus ?? 2) : 0) + (weapon.attackBonus ?? 0)
     + (character.fightingStyle === 'Archery' && !isMelee ? 2 : 0);
-  const mode = attackMode(character, target, ctx, !isMelee, weapon.range, 'weapon');
+  const mode = attackMode(character, target, ctx, !isMelee, weapon.range, 'weapon', useCha ? 'cha' : useDex ? 'dex' : 'str');
   const avg = averageDamage(weapon.damage) + (addStat ? statBonus : 0);
   return damageValue(avg, hitChance(toHit, target.creature?.ac ?? FALLBACK_AC, mode), target, calcAC(character));
 }

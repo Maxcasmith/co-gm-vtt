@@ -14,7 +14,7 @@ import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { household, HOSTILITY_MAX } from './hostility.ts';
 import { broadcastDungeon, resolveRoom, roomAt } from './index.ts';
 import { findFreeCell, occupiedCells, pendingSpawnEntity, trapEffectFor } from './placer.ts';
-import { addRoomDetail } from './narrateEvents.ts';
+import { addRoomDetail, isPartySide } from './narrateEvents.ts';
 import { conditionMet, recordFact, sameItem } from './facts.ts';
 import { dungeonEvents, reacting } from './events.ts';
 import { resolveCreatures } from './creatureResolve.ts';
@@ -223,7 +223,7 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
         const { side, ...rest } = e.statBlock;
         // Hostile is hostility 20 (dungeon/hostility.ts): it attacks on sight, and a talker's household with it.
         if (c.stance === 'hostile') e.hostility = HOSTILITY_MAX;
-        e.statBlock = c.stance === 'party' ? { ...rest, side: 'party' } : side && side !== 'party' ? { ...rest, side } : rest;
+        e.statBlock = c.stance === 'party' ? { ...rest, side: 'party' } : side && !isPartySide(side) ? { ...rest, side } : rest;
         // Turning hostile in sight of the party is a fight — the same aggro check a new arrival gets — and a talker's
         // household, held while it talked, comes with it.
         if (c.stance === 'hostile') dungeonEvents.emit('creatures_spawned', { cid, dungeon: d, spawned: [e, ...household(d, e)] });

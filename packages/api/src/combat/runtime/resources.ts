@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, spellComponentBlocker, consumeSpellMaterial } from 'shared';
+import { spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, spellComponentBlocker, consumeSpellMaterial, untrainedArmorCastBlocker } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { io, campaignRoom, fightOf, playerSocketIds } from '../../state.ts';
 import { rollD20, keptDie } from '../dice.ts';
@@ -67,11 +67,13 @@ export async function trySpendHeroicInspiration(cid: string, characterId: string
 /**
  * The one gate every slot-spending cast goes through: V/S/M components (spellComponentBlocker),
  * then a slot of exactly `slotLevel` (at or above the spell's own level — upcasting), then burning
- * a consumed material. Returns why the cast was refused, or null if it went ahead. Cantrips
- * (slotLevel 0) pass free. Components are only checked for level-1 spells — SPELL_MATERIALS has
+ * a consumed material. Returns why the cast was refused, or null if it went ahead. Untrained armor refuses
+ * everything, cantrips included; otherwise cantrips (slotLevel 0) pass free. Components are only checked for level-1 spells — SPELL_MATERIALS has
  * no entries above that yet (see the Laterbase).
  */
 export async function trySpendSpellCast(cid: string, charId: string, char: Character, slotLevel: number, spellName: string): Promise<string | null> {
+  const armorBlock = untrainedArmorCastBlocker(char); // every spell, cantrips too — before the free-cantrip return
+  if (armorBlock) return armorBlock;
   if (slotLevel <= 0) return null;
   const spell = findSpell(spellName);
   if (spell && slotLevel < spell.level) return `${spellName} needs at least a level ${spell.level} slot`;
@@ -97,6 +99,8 @@ export async function burnSpellMaterial(cid: string, charId: string, char: Chara
  * charge). For a spell whose slot is spent later, on the hit (armsOnNextHit).
  */
 export function spellCastBlocker(char: Character, slotLevel: number, spellName: string): string | null {
+  const armorBlock = untrainedArmorCastBlocker(char);
+  if (armorBlock) return armorBlock;
   if (slotLevel <= 0) return null;
   const spell = findSpell(spellName);
   if (spell && slotLevel < spell.level) return `${spellName} needs at least a level ${spell.level} slot`;

@@ -2,7 +2,7 @@
 // stage whose answer has gaps is asked again naming them, and the engine's own fallbacks hold. Canned answers, no model.
 import assert from 'node:assert';
 import type { StoryProviderAdapter } from '../providers/index.ts';
-import { fallbackPlacement, fitCombat, reachable, repeatedPhrases, wire, writeDoors, writeFloorPlan, writeLeads, writePlacement, writeSkeleton, type PlanRoom, type Skeleton, type StageContext } from './manifestStages.ts';
+import { fallbackPlacement, fitCombat, reachable, repeatedPhrases, thingKey, wire, writeContents, writeDoors, writeFloorPlan, writeLeads, writePlacement, writeProse, writeSkeleton, type PlanRoom, type RoomBrief, type Skeleton, type StageContext } from './manifestStages.ts';
 
 const ctx: StageContext = { name: 'Saltmarsh Lighthouse', dungeonType: 'coastal ruin', story: 'Smugglers use the old light to wreck ships.', opening: [], partySize: 4, partyLevel: 3, roomRange: [3, 5], crawl: false, timeBlock: '', genreBlock: '', themeFallback: 'use high_fantasy' };
 /** Answers in turn; every prompt it was sent kept. */
@@ -105,4 +105,22 @@ fitCombat(five, slots, 'maximum');
 assert.deepStrictEqual(five.map(r => slots[r.name]!.encounter), ['none', 'standard', 'standard', 'standard', 'standard']);
 fitCombat(five, slots, 'none');
 assert.ok(Object.values(slots).every(x => x.encounter === 'none'));
+// Rooms: a contents member that fails both tries keeps its last answer; prose drops what it may not show instead of failing.
+const room = { name: 'Lamp Room', size: 'small', purpose: 'p', connectsTo: [], phase: 'between', signature: 's' } as PlanRoom;
+const brief: RoomBrief = { room, doors: [], encounter: 'light', treasure: 'minor', trap: false, creatures: [], things: [{ id: 'log', item: 'a salt-stained logbook' }], searches: [], elsewhere: [], sides: [] };
+const noLog = { creatures: [{ id: 'crab', name: 'Giant Crab' }], loot: [{ name: 'Crate', contents: ['3 silver pieces (sp)'] }] };
+run = canned(noLog, noLog);
+const salvaged = await writeContents(ctx, skeleton, brief, run.adapter, quiet);
+assert.strictEqual(salvaged?.creatures?.[0]?.name, 'Giant Crab', 'a failed contents member keeps its fight');
+assert.strictEqual(run.asked.length, 2);
+
+assert.strictEqual(thingKey('the Brass Sextant (a ship-finder), polished'), 'brass sextant');
+run = canned({ description: 'A round room under the lamp.', dressing: ['Gulls cry outside.', 'A crate holds 3 silver pieces (sp) among straw.', 'Salt crusts the glass.'],
+  spotlight: ['Salt crusts the glass.', 'A gull feather is stuck to the glass.'], hiddenDressing: [{ text: 'The brass sextant lies under a loose board.', hideDC: 14 }, { text: 'Scratches on the sill.', hideDC: 12 }] });
+const prose = (await writeProse(ctx, skeleton, { ...brief, things: [], hidden: ['3 silver pieces (sp)'], thingsElsewhere: ['the Brass Sextant (a ship-finder)'] }, run.adapter, quiet))!;
+assert.deepStrictEqual(prose.dressing, ['Gulls cry outside.', 'Salt crusts the glass.'], 'a detail naming a find is dropped');
+assert.deepStrictEqual(prose.spotlight, ['Salt crusts the glass.'], 'a spotlight not copied from the dressing is dropped');
+assert.deepStrictEqual((prose.hiddenDressing as { text: string }[]).map(h => h.text), ['Scratches on the sill.'], "another room's thing is never found here");
+assert.strictEqual(run.asked.length, 1, 'all of it fixed without a retry');
+
 console.log('manifestStages selfcheck: OK — gaps named in the retry, locks walked, leads kept apart, fallback placement holds, combat share fitted.');
