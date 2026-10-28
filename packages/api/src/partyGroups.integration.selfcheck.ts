@@ -392,7 +392,7 @@ async function main(): Promise<void> {
     await waitFor('Aria told she needs a Diamond', () => texts('Aria', 'chat:message').some(t => t.includes('Diamond')));
     assert.equal((await getCharacter(SLUG, idOf('Bex')))?.deathState, 'dead', 'Bex was raised without a Diamond');
 
-    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: [new Diamond()] }));
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, class: 'Cleric', level: 5, classes: [{ class: 'Cleric', level: 5 }], inventory: [new Diamond()] })); // a 3rd-level slot to cast Revivify with
     await applyEffects(SLUG, [{ type: 'revivify', caster: 'Aria', target: 'Bex' }], ['Aria']);
     await waitFor('everyone told Bex is back', () => got('Cal', 'party:revived', a => (a[0] as { characterName: string }).characterName === 'Bex'));
     const bex = await getCharacter(SLUG, idOf('Bex'));

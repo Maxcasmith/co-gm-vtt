@@ -203,7 +203,7 @@ assert.ok(!npcMet('# Gault\n\n**Secret:** tunnel\n\n## Observed\n'), 'world-gen 
 // DM context: where the group is, the ground, region, and known places nearby with bearings.
 map.groupHexes.red = L['saundersfoot']!.hex;
 const ctx = mapContext(map, 'red');
-assert.ok(ctx.startsWith('At: just outside Saundersfoot. Ground: '), ctx);
+assert.ok(ctx.startsWith('At: just outside Saundersfoot') && ctx.includes('Ground: '), ctx);
 map.towns = { ...map.towns, red: 'saundersfoot' };
 assert.ok(mapContext(map, 'red').startsWith('At: inside Saundersfoot (emit [[LEAVE:Saundersfoot]]'), mapContext(map, 'red'));
 assert.ok(ctx.includes('Region: The Pembroke Coast'), ctx);

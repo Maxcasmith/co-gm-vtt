@@ -46,7 +46,7 @@ function pure() {
   const parsed = parseStory(fresh, {
     core: 'A count who feeds on the valley.',
     truths: [{ id: 'anchor', statement: 'His heart is the pendant.', links: ['count', 'pendant'] }],
-    forces: [{ id: 'daughter', name: "The Miller's Daughter", wants: 'home', acts: 'runs', where: 'Oubliette', truths: [], entity: "Miller's Daughter" }],
+    forces: [{ id: 'daughter', name: "Elsbeth Hale", wants: 'home', acts: 'runs', where: 'Oubliette', truths: [], entity: "Elsbeth Hale" }],
     assets: [{ id: 'pendant', name: 'Black Onyx Pendant', nature: 'his heart', truths: ['anchor'], entity: '', where: 'Crypt' }],
     threads: [{ id: 'count', truths: ['anchor', 'not-a-truth'] }],
     triggers: [{ id: 'rises', note: 'he rises', when: { fact: 'item_gone', item: 'onyx pendant' }, then: [{ cmd: 'SPAWN', who: 'The Pale Count', where: 'Great Hall' }] },
@@ -105,14 +105,14 @@ async function adaptation() {
   const answers: Record<string, object> = {
     trace: { trace: [
       { subject: 'Sun‑Silvered Mace', now: 'melted and drunk', natureLivesIn: "Gunthor's veins", takenIntoBody: 'Gunthor' },
-      { subject: "the Miller's Daughter", now: 'running barefoot for the Castle Gate', natureLivesIn: '' },
+      { subject: "Elsbeth Hale", now: 'running barefoot for the Castle Gate', natureLivesIn: '' },
       { subject: 'Tithe Ledger', now: 'ash', natureLivesIn: "Cress's hands → the grate", takenIntoBody: '' },
     ], change: 'The dawn now burns in Gunthor.' },
     ripple: { ripples: [] },
     bend: {
       forces: [{ id: 'attendants', intent: 'serve the light', act: { cmd: 'STANCE', who: 'Pale Attendant', state: 'party' } }],
       threads: [{ id: 'priest', change: 'reframed', text: "Can the light in Gunthor's blood end the Count?" }],
-      world: [{ cmd: 'LEAVE', who: "Miller's Daughter" }, { cmd: 'DETAIL', where: 'Kitchen', text: 'A copper pot gleams with a skin of silver.' },
+      world: [{ cmd: 'LEAVE', who: "Elsbeth Hale" }, { cmd: 'DETAIL', where: 'Kitchen', text: 'A copper pot gleams with a skin of silver.' },
         { cmd: 'MARK', who: 'Cress', name: 'Bellows-hand', effect: 'advantage on Athletics' }],
       summary: 'The dawn moved into Gunthor.',
     },

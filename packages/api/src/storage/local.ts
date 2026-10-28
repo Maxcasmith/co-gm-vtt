@@ -34,7 +34,8 @@ function sharedOps() {
       await cp(srcPath, dstPath, { recursive: true });
     },
     async deletePrefix(prefix: string): Promise<void> {
-      await rm(path.join(STORAGE_ROOT, prefix), { recursive: true, force: true });
+      // maxRetries: a fire-and-forget write (chat post) can land mid-delete and leave the folder ENOTEMPTY.
+      await rm(path.join(STORAGE_ROOT, prefix), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     },
   };
 }
@@ -55,9 +56,10 @@ export const localTextStore: TextStore = {
       await writeFile(tmp, content, 'utf-8');
       await rename(tmp, full);
     } catch (err) {
-      // The folder was deleted mid-write (a campaign deleted while a fire-and-forget chat post was
-      // in flight) — there's nothing left to write into. Anything else is a real failure.
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT' && !existsSync(path.dirname(full))) return;
+      // The folder (or our tmp file in it) was deleted mid-write — a campaign deleted while a fire-and-forget
+      // chat post was in flight, so there's nothing left to write into. The mkdir above means ENOENT can
+      // only be that race. Anything else is a real failure.
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
       throw err;
     }
   },

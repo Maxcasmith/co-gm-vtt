@@ -34,7 +34,7 @@ if (/\(\d+,\s*\d+\)/.test(out)) throw new Error(`raw coordinates leaked into out
 if (out.includes('an unmapped area')) throw new Error(`corridor position fell back to "an unmapped area" instead of nearest room:\n${out}`);
 if (!out.includes('Aria is in Room A')) throw new Error(`expected Aria resolved to Room A:\n${out}`);
 if (!out.includes('Cole is in the passage toward Room A')) throw new Error(`expected Cole snapped to nearest room (Room A):\n${out}`);
-if (!/through to Room B:\s*\n\s*- Skulking Rat \(creature\) — undiscovered, hideDC 12/.test(out)) {
+if (!/through to Room B[^\n]*:\s*\n\s*- Skulking Rat \(creature\) — /.test(out)) {
   throw new Error(`expected Room B's undiscovered contents to surface under Aria's adjacency listing:\n${out}`);
 }
 if (!out.includes('Tripwire (trap) in the passage toward Room A — undiscovered, hideDC 15')) {

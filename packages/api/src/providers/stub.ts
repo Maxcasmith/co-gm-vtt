@@ -63,6 +63,9 @@ function stubComplete(prompt: string): string {
 export const stubAdapter: StoryProviderAdapter = {
   complete: async prompt => stubComplete(prompt),
   stream: async (prompt, onToken) => { const out = stubComplete(prompt); onToken(out); return out; },
-  chat: async (system, messages) => stubChat(system, messages),
+  // Structured one-shots (side assignment) arrive as chat with a schema; answered by shape like complete().
+  chat: async (system, messages) => system.includes('"assignments"')
+    ? stubComplete(`${system}\n${messages.map(m => m.content).join('\n')}`)
+    : stubChat(system, messages),
   validateKey: async () => true,
 };

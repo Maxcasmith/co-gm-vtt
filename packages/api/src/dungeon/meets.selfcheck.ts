@@ -38,7 +38,7 @@ try {
   const hound = d.entities.find(e => e.name === 'Grave Hound')!;
   assert.strictEqual(hostilityOf(d, hound), 20, 'a creature with none set is 20, as before');
   assert(startsFights(hound, d), 'and attacks on sight');
-  assert(!startsFights(d.entities.find(e => e.name === "Miller's Daughter")!, d), 'one on the party\'s side never does');
+  assert(!startsFights(d.entities.find(e => e.name === 'Elsbeth Hale')!, d), 'one on the party\'s side never does');
 
   // He speaks to a PC who comes into his hall and can see him — once; not to one elsewhere.
   const none = new Set<string>();
@@ -50,7 +50,7 @@ try {
   count.hailedBy = 'Gunthor';
   assert.strictEqual(hailing(d, inHall, none), undefined, 'only once');
   delete count.hailedBy;
-  const daughter = d.entities.find(e => e.name === "Miller's Daughter")!;
+  const daughter = d.entities.find(e => e.name === 'Elsbeth Hale')!;
   const cell = d.rooms.find(r => r.name === 'Oubliette')!;
   assert.strictEqual(hailing({ ...d, entities: [{ ...daughter, statBlock: { ...daughter.statBlock!, meets: 'talks' } }] }, { gx: cell.x + 1, gy: cell.y + 1 }, none), undefined, 'one on the party\'s side never hails');
 

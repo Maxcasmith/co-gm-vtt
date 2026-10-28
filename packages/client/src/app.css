@@ -5,6 +5,7 @@
 @import './styles/quest-log.css';
 @import './styles/character-creation.css';
 @import './styles/character-sheet-panel.css';
+@import './styles/character-sheet-spells.css';
 @import './styles/command-palette.css';
 @import './styles/character-sheet-overlay.css';
 @import './styles/journal.css';

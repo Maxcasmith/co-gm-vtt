@@ -14,7 +14,7 @@ import { ComponentPouch, Dagger, Longsword, PotionOfHealing } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
 import { deleteCampaign, writeCharacter, getCharacter, writeWorldMeta, saveDungeon } from './storage.ts';
 import { setTrackLocations } from './partyGroups.ts';
-import { app, httpServer, activeSessions, registerDungeon, fightOf } from './state.ts';
+import { app, httpServer, activeSessions, registerDungeon, fightOf, unregisterFight } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { campaignsRouter } from './routes/campaigns.ts';
 import { compendiumRouter } from './routes/compendium.ts';
@@ -46,6 +46,7 @@ const AVA = character('fixture-ava', 'Ava', 'Wizard', 'ava-pw', {
 const BO = character('fixture-bo', 'Bo', 'Fighter', 'bo-pw', {
   stats: { ...stats, str: 30 }, currentHp: 3, maxHp: 12,
   inventory: [new Longsword({ id: 'bo-sword' }), new PotionOfHealing({ id: 'bo-potion' })],
+  equipment: { mainHand: 'bo-sword' },
 });
 
 function goblin(): EnemyStatBlock {
@@ -504,6 +505,8 @@ async function main(): Promise<void> {
   });
 
   await check('level-up refuses bad picks and too little XP', async () => {
+    const fight = fightOf(SLUG, AVA.id); // level-up is refused mid-fight; end the one the combat section left running
+    if (fight) unregisterFight(SLUG, fight);
     const tooSoon = await levelUp(sa, ava, 'Wizard', {});
     assert.ok(!tooSoon.ok && /XP/.test(tooSoon.error ?? ''), `expected an XP refusal, got ${JSON.stringify(tooSoon)}`);
     await writeCharacter(SLUG, AVA.id, { ...(await fresh(AVA.id)), xp: 900 });

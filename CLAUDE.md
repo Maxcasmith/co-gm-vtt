@@ -76,3 +76,9 @@ memorized 2014 mechanics. Known deltas that have bitten this codebase before:
 If unsure whether a rule differs between 2014 and 2024, check `packages/client/src/character-creation/srd.ts`
 (class feature tables) for the version already encoded there before assuming 2014 behavior, and
 flag the assumption if it can't be confirmed from the codebase.
+
+# File size (hard rule)
+
+Source files must stay under 1000 lines. When a file crosses it, split by responsibility into sibling modules
+(keep the original path as a thin re-export/barrel if many importers depend on it). Applies to .ts/.tsx/.css;
+pure data tables are split by section.

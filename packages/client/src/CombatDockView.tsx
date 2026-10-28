@@ -1,0 +1,577 @@
+import { createPortal } from 'react-dom';
+import type { BreathShape, Character, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
+import { hasFreeHand, ABILITY_DEFS, resourceCurrent, resourceMax } from 'shared';
+import { dispatch} from './events.ts';
+import type { TargetingStartPayload } from './events.ts';
+import { Button } from './components/Button/Button.tsx';
+import { PipCounter } from './components/PipCounter/PipCounter.tsx';
+import ItemIcon from './ItemIcon.tsx';
+import InfoTooltip from './create-campaign/InfoTooltip.tsx';
+import TileGrid from './character-creation/TileGrid.tsx';
+import { PactWeaponModal, startFamiliarAttack } from './characterSheet/PactActions.tsx';
+import { FindFamiliarModal } from './characterSheet/FindFamiliarModal.tsx';
+import { castBlocked, castSpell, componentBlockReason, spellActionCost } from './characterSheet/spellCasting.ts';
+import type { CastContext, SpellChoices } from './characterSheet/spellCasting.ts';
+import { SpellOptions } from './characterSheet/SpellOptions.tsx';
+import type { Dispatch, SetStateAction } from 'react';
+import { PIPS, STANDARD_ACTIONS, ACTION_UNLOCKS } from './CombatDock.tsx';
+import type { Item, Armor, Consumable, Ammunition, AbilityDef, ActionResource, ResourceDef, SpellSlotTable } from 'shared';
+import type { Resources } from './CombatDock.tsx';
+
+export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, handleHealerKit, character, setHealerPicker, movementRemaining, elevationFt, isFlying, handleElevationChange, resources, targeting, ownedResources, activeResourceKey, slotTable, slotsLeft, castSpendsSlot, activeEffects, cleaveReady, btnClass, targetingWeapon, mainSlotWeapon, handleCleaveClick, actionUsable, handleWeaponClick, offWeapon, offhandIsTwf, nickReady, offhandReady, bonusUsable, handleOffhandClick, monkBonusStrike, handleMonkBonusClick, handleStandardAction, handleStudy, handleUnarmedMode, grappling, isProne, actionsDisabled, standCostFt, handleStandUp, isBurning, handleExtinguish, isRestrained, handleEscapeAttempt, activeBuffs, unlockUsed, handleActionUnlock, healersKit, inspirationArmed, setInspirationArmed, hasClassSection, availableAbilities, chosenItems, setChosenItems, handleAbilityClick, huntersMark, huntersMarkCost, huntersMarkUnusable, targetingHuntersMark, huntersMarkActive, favoredEnemyLeft, handleCastHuntersMark, hasBreathWeapon, breathBlocked, setBreathModal, hasPactOfTheBlade, pactBlocked, setPactModal, hasPactOfTheChain, familiarBlocked, familiarTargeting, hotbarSpells, castCtx, handleSpellClick, isMyTurn, turnDone, spellModal, setSpellModal, confirmSpellModal, breathModal, handleBreathShape, familiarSpell, setFamiliarSpell, pactModal, amountModal, amountModalAbility, setAmountModal, amountModalPool, amountModalCureCost, amountModalCanCure, confirmAmountModal, amountModalCanAccept }: {
+  canUseHealerKit: boolean;
+  healerPicker: boolean;
+  healerTargets: { name: string; id: string; }[];
+  handleHealerKit: (targetId: string) => void;
+  character: Character;
+  setHealerPicker: Dispatch<SetStateAction<boolean>>;
+  movementRemaining: number;
+  elevationFt: number;
+  isFlying: boolean;
+  handleElevationChange: (deltaFt: number) => void;
+  resources: Resources;
+  targeting: TargetingStartPayload | null;
+  ownedResources: ResourceDef[];
+  activeResourceKey: string | undefined;
+  slotTable: SpellSlotTable;
+  slotsLeft: { slots: number[]; pact: number; };
+  castSpendsSlot: boolean;
+  activeEffects: string[];
+  cleaveReady: boolean;
+  btnClass: (spent: boolean, active?: boolean) => string;
+  targetingWeapon: { kind: "weapon"; weapon: Weapon; actionType: "action" | "bonusAction" | "reaction"; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; useInspiration?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode; cleave?: true; } | undefined;
+  mainSlotWeapon: Weapon;
+  handleCleaveClick: (weapon: Weapon) => void;
+  actionUsable: boolean;
+  handleWeaponClick: (weapon: Weapon) => void;
+  offWeapon: Weapon | undefined;
+  offhandIsTwf: boolean;
+  nickReady: boolean;
+  offhandReady: boolean;
+  bonusUsable: boolean;
+  handleOffhandClick: (weapon: Weapon) => void;
+  monkBonusStrike: Weapon | undefined;
+  handleMonkBonusClick: (weapon: Weapon) => void;
+  handleStandardAction: (action: (typeof STANDARD_ACTIONS)[number]) => void;
+  handleStudy: () => void;
+  handleUnarmedMode: (unarmedMode: UnarmedMode) => void;
+  grappling: EnemyStatBlock[];
+  isProne: boolean;
+  actionsDisabled: boolean;
+  standCostFt: number;
+  handleStandUp: () => void;
+  isBurning: boolean;
+  handleExtinguish: () => void;
+  isRestrained: boolean;
+  handleEscapeAttempt: () => void;
+  activeBuffs: string[];
+  unlockUsed: (kind: keyof typeof ACTION_UNLOCKS) => boolean;
+  handleActionUnlock: (kind: keyof typeof ACTION_UNLOCKS) => void;
+  healersKit: Item | Weapon | Armor | Consumable | Ammunition | undefined;
+  inspirationArmed: boolean;
+  setInspirationArmed: Dispatch<SetStateAction<boolean>>;
+  hasClassSection: boolean;
+  availableAbilities: [string, AbilityDef][];
+  chosenItems: Record<string, string>;
+  setChosenItems: Dispatch<SetStateAction<Record<string, string>>>;
+  handleAbilityClick: (key: string, ability: (typeof ABILITY_DEFS)[string]) => void;
+  huntersMark: Spell | null;
+  huntersMarkCost: ActionResource | undefined;
+  huntersMarkUnusable: boolean;
+  targetingHuntersMark: boolean;
+  huntersMarkActive: boolean;
+  favoredEnemyLeft: boolean;
+  handleCastHuntersMark: () => void;
+  hasBreathWeapon: boolean;
+  breathBlocked: boolean;
+  setBreathModal: Dispatch<SetStateAction<boolean>>;
+  hasPactOfTheBlade: boolean;
+  pactBlocked: boolean;
+  setPactModal: Dispatch<SetStateAction<boolean>>;
+  hasPactOfTheChain: boolean;
+  familiarBlocked: boolean;
+  familiarTargeting: boolean;
+  hotbarSpells: Spell[];
+  castCtx: CastContext;
+  handleSpellClick: (spell: Spell) => void;
+  isMyTurn: boolean;
+  turnDone: boolean;
+  spellModal: { spell: Spell; choices: SpellChoices; } | null;
+  setSpellModal: Dispatch<SetStateAction<{ spell: Spell; choices: SpellChoices; } | null>>;
+  confirmSpellModal: () => void;
+  breathModal: boolean;
+  handleBreathShape: (shape: BreathShape) => void;
+  familiarSpell: Spell | null;
+  setFamiliarSpell: Dispatch<SetStateAction<Spell | null>>;
+  pactModal: boolean;
+  amountModal: { key: string; amount: number; cure: boolean; } | null;
+  amountModalAbility: AbilityDef | undefined;
+  setAmountModal: Dispatch<SetStateAction<{ key: string; amount: number; cure: boolean; } | null>>;
+  amountModalPool: number;
+  amountModalCureCost: number | undefined;
+  amountModalCanCure: boolean;
+  confirmAmountModal: () => void;
+  amountModalCanAccept: boolean;
+}) {
+return (
+  <>
+  <div className="combat-dock-wrapper">
+    <div className="combat-dock">
+      {canUseHealerKit && healerPicker && (
+        <div className="combat-dock-alert-picker">
+          {healerTargets.map(t => (
+            <Button key={t.id} variant="ghost" className="combat-dock-luck-toggle" onClick={() => handleHealerKit(t.id)}>
+              Tend {t.name === character.name ? 'self' : t.name}
+            </Button>
+          ))}
+          <Button variant="ghost" className="combat-dock-luck-toggle" onClick={() => setHealerPicker(false)}>Cancel</Button>
+        </div>
+      )}
+
+      <div className="combat-dock-pips">
+        <span className="combat-dock-speed" title="Movement remaining">{movementRemaining}ft</span>
+        {elevationFt > 0 && (
+          <span className="combat-dock-elevation" title="Height off the ground">
+            {isFlying && <Button variant="ghost" onClick={() => handleElevationChange(-10)} disabled={elevationFt <= 0}>-</Button>}
+            {elevationFt}ft ↑
+            {isFlying && <Button variant="ghost" onClick={() => handleElevationChange(10)}>+</Button>}
+          </span>
+        )}
+        {PIPS.map(pip => (
+          <PipCounter
+            key={pip.key}
+            color={pip.key}
+            shape="circle"
+            max={1}
+            current={resources[pip.key] ? 1 : 0}
+            active={targeting !== null && pip.key === (targeting.kind === 'ability' ? targeting.actionCost : targeting.actionType)}
+            title={pip.title}
+          />
+        ))}
+        {ownedResources.map(def => (
+          <PipCounter
+            key={def.key}
+            color={def.key}
+            shape="square"
+            max={resourceMax(character, def.key)}
+            current={resourceCurrent(character, def.key)}
+            active={def.key === activeResourceKey}
+            title={def.label}
+          />
+        ))}
+        {slotTable.slots.map((max, i) => max > 0 && (
+          <PipCounter
+            key={`slot${i + 1}`}
+            color="spellSlot1"
+            shape="square"
+            max={max}
+            current={slotsLeft.slots[i] ?? 0}
+            active={castSpendsSlot && targeting?.kind === 'spell' && (targeting.slotLevel ?? targeting.spell.level) === i + 1}
+            title={`Level ${i + 1} Spell Slots`}
+          />
+        ))}
+        {slotTable.pact && (
+          <PipCounter
+            color="spellSlot1"
+            shape="square"
+            max={slotTable.pact.count}
+            current={slotsLeft.pact}
+            active={castSpendsSlot && targeting?.kind === 'spell' && (targeting.slotLevel ?? targeting.spell.level) === slotTable.pact.level}
+            title={`Pact Magic Slots (level ${slotTable.pact.level})`}
+          />
+        )}
+      </div>
+
+      {activeEffects.length > 0 && (
+        <div className="combat-effects-row">
+          {activeEffects.map(effect => (
+            <span key={effect} className="combat-effect-badge">{effect}</span>
+          ))}
+        </div>
+      )}
+
+      <div className="combat-hotbar">
+        <div className="combat-hotbar-section combat-hotbar-grid">
+          {cleaveReady ? (
+            <Button
+              variant="ghost"
+              data-action-cost="free"
+              className={btnClass(false, !!targetingWeapon?.cleave)}
+              title={`Cleave (free) — ${mainSlotWeapon.name}`}
+              onClick={() => handleCleaveClick(mainSlotWeapon)}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name={mainSlotWeapon.name} iconPath={mainSlotWeapon.iconPath} alt={mainSlotWeapon.name} />
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              data-action-cost="action"
+              className={btnClass(!actionUsable, targetingWeapon?.actionType === 'action' && !targetingWeapon.cleave && targetingWeapon.weapon.id === mainSlotWeapon.id)}
+              title={mainSlotWeapon.name}
+              onClick={() => handleWeaponClick(mainSlotWeapon)}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name={mainSlotWeapon.name} iconPath={mainSlotWeapon.iconPath} alt={mainSlotWeapon.name} />
+            </Button>
+          )}
+          {offWeapon && (offhandIsTwf ? (
+            <Button
+              variant="ghost"
+              data-action-cost={nickReady ? 'free' : 'bonusAction'}
+              className={btnClass(!(offhandReady && (bonusUsable || nickReady)), !!targetingWeapon?.isOffhand)}
+              title={`${offWeapon.name} (off-hand${nickReady ? ', Nick: free' : ''})`}
+              onClick={() => handleOffhandClick(offWeapon)}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name={offWeapon.name} iconPath={offWeapon.iconPath} alt={offWeapon.name} />
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              data-action-cost="action"
+              className={btnClass(!actionUsable, targetingWeapon?.actionType === 'action' && targetingWeapon.weapon.id === offWeapon.id)}
+              title={offWeapon.name}
+              onClick={() => handleWeaponClick(offWeapon)}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name={offWeapon.name} iconPath={offWeapon.iconPath} alt={offWeapon.name} />
+            </Button>
+          ))}
+          {monkBonusStrike && (
+            <Button
+              variant="ghost"
+              data-action-cost="bonusAction"
+              className={btnClass(!bonusUsable, targetingWeapon?.actionType === 'bonusAction' && !targetingWeapon.isOffhand && targetingWeapon.weapon.id === monkBonusStrike.id)}
+              title={`${monkBonusStrike.name} (bonus action)`}
+              onClick={() => handleMonkBonusClick(monkBonusStrike)}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name={monkBonusStrike.name} iconPath={monkBonusStrike.iconPath} alt={monkBonusStrike.name} />
+            </Button>
+          )}
+        </div>
+
+        <div className="combat-hotbar-section combat-hotbar-grid">
+          {STANDARD_ACTIONS.map(action => (
+            <Button
+              key={action.key}
+              variant="ghost"
+              data-action-cost="action"
+              className={btnClass(!actionUsable)}
+              title={action.label}
+              onClick={() => handleStandardAction(action)}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name={action.label} alt={action.label} />
+            </Button>
+          ))}
+          <Button
+            variant="ghost"
+            data-action-cost="action"
+            className={btnClass(!actionUsable, targeting?.kind === 'ability' && targeting.abilityKey === 'study')}
+            title="Study — an Investigation check on a creature within 60 ft, to see through an illusion on it"
+            onClick={handleStudy}
+          >
+            <ItemIcon className="combat-dock-weapon-icon" name="Study" alt="Study" />
+          </Button>
+          <Button
+            variant="ghost"
+            data-action-cost="action"
+            className={btnClass(!actionUsable, targetingWeapon?.unarmedMode === 'grapple')}
+            title={'Grapple — an Unarmed Strike; the target makes a Strength or Dexterity save or is Grappled' + (hasFreeHand(character) ? '' : ' (needs a free hand)')}
+            onClick={() => handleUnarmedMode('grapple')}
+          >
+            <ItemIcon className="combat-dock-weapon-icon" name="Grapple" alt="Grapple" />
+          </Button>
+          <Button
+            variant="ghost"
+            data-action-cost="action"
+            className={btnClass(!actionUsable, targetingWeapon?.unarmedMode === 'shovePush')}
+            title="Shove — an Unarmed Strike; the target makes a Strength or Dexterity save or is pushed 5 feet"
+            onClick={() => handleUnarmedMode('shovePush')}
+          >
+            <ItemIcon className="combat-dock-weapon-icon" name="Shove" alt="Shove" />
+          </Button>
+          {grappling.map(held => (
+            <Button
+              key={held.id}
+              variant="ghost"
+              className={btnClass(false)}
+              title={`Release ${held.name} (free)`}
+              onClick={() => dispatch('vtt:combat:grapple:release', { grapplerId: character.id, targetId: held.id })}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name="Release" alt={`Release ${held.name}`} />
+            </Button>
+          ))}
+          {isProne && (
+            <Button variant="ghost" className={btnClass(actionsDisabled || movementRemaining < standCostFt)} title={`Stand up — costs ${standCostFt} ft of movement`} onClick={handleStandUp}>
+              <ItemIcon className="combat-dock-weapon-icon" name="Stand Up" alt="Stand up" />
+            </Button>
+          )}
+          {isBurning && (
+            <Button variant="ghost" data-action-cost="action" className={btnClass(!actionUsable)} title="Extinguish — drop Prone and roll on the ground" onClick={handleExtinguish}>
+              <ItemIcon className="combat-dock-weapon-icon" name="Extinguish" alt="Extinguish" />
+            </Button>
+          )}
+          {isRestrained && (
+            <Button variant="ghost" data-action-cost="action" className={btnClass(!actionUsable)} title="Escape" onClick={handleEscapeAttempt}>
+              <ItemIcon className="combat-dock-weapon-icon" name="Escape" alt="Escape" />
+            </Button>
+          )}
+          {activeBuffs.filter((kind): kind is keyof typeof ACTION_UNLOCKS => kind in ACTION_UNLOCKS).map(kind => {
+            const unlock = ACTION_UNLOCKS[kind];
+            const disabled = actionsDisabled || unlockUsed(kind) || (unlock.cost === 'bonusAction' ? !resources.bonusAction : movementRemaining < 10);
+            return (
+              <Button
+                key={kind}
+                variant="ghost"
+                data-action-cost={unlock.cost === 'bonusAction' ? 'bonusAction' : undefined}
+                className={btnClass(disabled)}
+                title={unlock.label}
+                onClick={() => handleActionUnlock(kind)}
+              >
+                <ItemIcon className="combat-dock-weapon-icon" name={unlock.label} alt={unlock.label} />
+              </Button>
+            );
+          })}
+          {canUseHealerKit && (
+            <Button
+              variant="ghost"
+              data-action-cost="action"
+              className={btnClass(false, healerPicker)}
+              title={`Healer's Kit (${healersKit?.quantity}) — expend a use to tend a creature within 5ft`}
+              onClick={() => setHealerPicker(prev => !prev)}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name="Healer's Kit" alt="Healer's Kit" />
+            </Button>
+          )}
+          {character.heroicInspiration && (
+            <Button
+              variant="ghost"
+              className={btnClass(false, inspirationArmed)}
+              title={`Heroic Inspiration${inspirationArmed ? ' (armed)' : ''} — spend on your next attack roll for Advantage`}
+              onClick={() => setInspirationArmed(prev => !prev)}
+            >
+              <ItemIcon className="combat-dock-weapon-icon" name="Heroic Inspiration" alt="Heroic Inspiration" />
+            </Button>
+          )}
+        </div>
+
+        {hasClassSection && (
+          <div className="combat-hotbar-section">
+            {availableAbilities.map(([key, ability]) => (
+              <div className="combat-dock-ability-group" key={key}>
+                {!!ability.itemChoices?.length && (
+                  <select
+                    className="combat-dock-ability-select"
+                    value={chosenItems[key] ?? ability.itemChoices[0]}
+                    onChange={e => setChosenItems(prev => ({ ...prev, [key]: e.target.value }))}
+                  >
+                    {ability.itemChoices.map(name => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                )}
+                <Button
+                  variant="ghost"
+                  data-action-cost={ability.actionCost}
+                  className={`combat-dock-ability-btn${(actionsDisabled || !resources[ability.actionCost] || resourceCurrent(character, ability.resourceKey) <= 0) ? ' combat-dock-ability-btn--spent' : ''}${targeting?.kind === 'ability' && targeting.abilityKey === key ? ' combat-dock-ability-btn--active' : ''}`}
+                  title={ability.label}
+                  onClick={() => handleAbilityClick(key, ability)}
+                >
+                  <ItemIcon className="combat-dock-weapon-icon" name={ability.label} alt={ability.label} />
+                </Button>
+                <span className="combat-dock-ability-uses">{resourceCurrent(character, ability.resourceKey)}/{resourceMax(character, ability.resourceKey)}</span>
+              </div>
+            ))}
+            {huntersMark && (
+              <div className="combat-dock-ability-group">
+                <Button
+                  variant="ghost"
+                  data-action-cost={huntersMarkCost}
+                  className={`combat-dock-ability-btn${(actionsDisabled || !resources[huntersMarkCost!] || huntersMarkUnusable) ? ' combat-dock-ability-btn--spent' : ''}${targetingHuntersMark ? ' combat-dock-ability-btn--active' : ''}`}
+                  title={huntersMarkActive ? "Move Hunter's Mark (free)"
+                    : favoredEnemyLeft ? "Hunter's Mark (Favored Enemy — no spell slot)"
+                    : huntersMarkUnusable ? "Hunter's Mark — no Favored Enemy uses or spell slots left"
+                    : "Hunter's Mark (no Favored Enemy uses left — spends a spell slot)"}
+                  disabled={huntersMarkUnusable}
+                  onClick={handleCastHuntersMark}
+                >
+                  <ItemIcon className="combat-dock-weapon-icon" name="Hunter's Mark" alt="Hunter's Mark" />
+                </Button>
+                <span className="combat-dock-ability-uses">{resourceCurrent(character, 'favoredEnemy')}/{resourceMax(character, 'favoredEnemy')}</span>
+              </div>
+            )}
+            {hasBreathWeapon && (
+              <div className="combat-dock-ability-group">
+                <Button
+                  variant="ghost"
+                  data-action-cost="action"
+                  className={`combat-dock-ability-btn${breathBlocked ? ' combat-dock-ability-btn--spent' : ''}${targeting?.kind === 'spell' && targeting.spell.name === 'Breath Weapon' ? ' combat-dock-ability-btn--active' : ''}`}
+                  title="Breath Weapon"
+                  onClick={() => !breathBlocked && setBreathModal(true)}
+                >
+                  <ItemIcon className="combat-dock-weapon-icon" name="Breath Weapon" alt="Breath Weapon" />
+                </Button>
+                <span className="combat-dock-ability-uses">{resourceCurrent(character, 'breathWeapon')}/{resourceMax(character, 'breathWeapon')}</span>
+              </div>
+            )}
+            {hasPactOfTheBlade && (
+              <div className="combat-dock-ability-group">
+                <Button
+                  variant="ghost"
+                  data-action-cost="bonusAction"
+                  className={`combat-dock-ability-btn${pactBlocked ? ' combat-dock-ability-btn--spent' : ''}`}
+                  title="Pact Weapon (Pact of the Blade)"
+                  onClick={() => !pactBlocked && setPactModal(true)}
+                >
+                  <ItemIcon className="combat-dock-weapon-icon" name="Pact Weapon" alt="Pact Weapon" />
+                </Button>
+              </div>
+            )}
+            {hasPactOfTheChain && (
+              <div className="combat-dock-ability-group">
+                <Button
+                  variant="ghost"
+                  data-action-cost="action"
+                  className={`combat-dock-ability-btn${familiarBlocked ? ' combat-dock-ability-btn--spent' : ''}${familiarTargeting ? ' combat-dock-ability-btn--active' : ''}`}
+                  title="Familiar Attack (Pact of the Chain)"
+                  onClick={() => !familiarBlocked && startFamiliarAttack(character)}
+                >
+                  <ItemIcon className="combat-dock-weapon-icon" name="Familiar Attack" alt="Familiar Attack" />
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {hotbarSpells.length > 0 && (
+          <div className="combat-hotbar-section combat-hotbar-grid combat-hotbar-spells">
+            {hotbarSpells.map(spell => (
+              <Button
+                key={spell.name}
+                variant="ghost"
+                data-action-cost={spellActionCost(spell)}
+                className={btnClass(castBlocked(castCtx, spell), targeting?.kind === 'spell' && targeting.spell.name === spell.name)}
+                title={[`${spell.name} (${spell.levelLabel})`, componentBlockReason(castCtx, spell)].filter(Boolean).join(' — ')}
+                onClick={() => handleSpellClick(spell)}
+              >
+                <ItemIcon className="combat-dock-weapon-icon" name={spell.name} alt={spell.name} />
+              </Button>
+            ))}
+          </div>
+        )}
+
+        <Button
+          variant="ghost"
+          className={`combat-end-turn-btn${!isMyTurn ? ' combat-end-turn-btn--waiting' : ''}${turnDone ? ' combat-end-turn-btn--done' : ''}`}
+          onKeyDown={e => e.code === 'Space' && e.preventDefault()}
+          onClick={() => isMyTurn && dispatch('vtt:combat:turn:end', {})}
+        >
+          {isMyTurn ? 'End Turn' : 'Waiting…'}
+        </Button>
+      </div>
+    </div>
+  </div>
+
+  {spellModal && createPortal(
+    <div className="modal-overlay" onClick={() => setSpellModal(null)}>
+      <dialog className="modal campaign-modal" open onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2 className="modal-title">{spellModal.spell.name}</h2>
+        </div>
+        <div className="modal-form">
+          <SpellOptions
+            character={character}
+            spell={spellModal.spell}
+            choices={spellModal.choices}
+            onChange={choices => setSpellModal(prev => prev && { ...prev, choices })}
+          />
+        </div>
+        <div className="modal-actions">
+          <Button variant="outline" color="secondary" onClick={() => setSpellModal(null)}>Cancel</Button>
+          <Button onClick={confirmSpellModal}>Cast</Button>
+        </div>
+      </dialog>
+    </div>,
+    document.body
+  )}
+
+  {breathModal && createPortal(
+    <div className="modal-overlay" onClick={() => setBreathModal(false)}>
+      <dialog className="modal campaign-modal" open onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2 className="modal-title">Breath Weapon</h2>
+        </div>
+        <div className="modal-form">
+          <TileGrid
+            items={[{ id: 'cone', name: 'Cone (15ft)' }, { id: 'line', name: 'Line (30ft)' }]}
+            selectedId=""
+            onSelect={id => handleBreathShape(id === 'line' ? 'line' : 'cone')}
+          />
+        </div>
+        <div className="modal-actions">
+          <Button variant="outline" color="secondary" onClick={() => setBreathModal(false)}>Cancel</Button>
+        </div>
+      </dialog>
+    </div>,
+    document.body
+  )}
+
+  {familiarSpell && (
+    <FindFamiliarModal
+      character={character}
+      onClose={() => setFamiliarSpell(null)}
+      onSummon={familiar => {
+        setFamiliarSpell(null);
+        castSpell(castCtx, familiarSpell, { familiar });
+      }}
+    />
+  )}
+
+  {pactModal && <PactWeaponModal character={character} onClose={() => setPactModal(false)} />}
+
+  {amountModal && amountModalAbility && createPortal(
+    <div className="modal-overlay" onClick={() => setAmountModal(null)}>
+      <dialog className="modal campaign-modal" open onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2 className="modal-title">{amountModalAbility.label}</h2>
+        </div>
+        <div className="modal-form">
+          <label className="modal-label">
+            <span className="create-label-row">
+              Heal Amount (HP)
+              <InfoTooltip text={`Restore this many hit points to the target from your ${amountModalAbility.label} pool (${amountModalPool} remaining).`} />
+            </span>
+            <input
+              className="modal-input"
+              type="number"
+              min={1}
+              max={Math.max(1, amountModalPool)}
+              disabled={amountModal.cure}
+              value={amountModal.amount}
+              onChange={e => {
+                const amount = Math.max(1, Math.min(Number(e.target.value) || 1, amountModalPool));
+                setAmountModal(prev => prev && { ...prev, amount });
+              }}
+            />
+          </label>
+          {amountModalCureCost !== undefined && (
+            <label className="feature-checkbox">
+              <input
+                type="checkbox"
+                checked={amountModal.cure}
+                disabled={!amountModalCanCure}
+                onChange={() => setAmountModal(prev => prev && { ...prev, cure: !prev.cure })}
+              />
+              <span className="create-label-row">
+                Cure Poisoned ({amountModalCureCost} points)
+                <InfoTooltip text={`Instead of healing, spend ${amountModalCureCost} points from your ${amountModalAbility.label} pool to remove the Poisoned condition from the target. Requires at least ${amountModalCureCost} points remaining.`} />
+              </span>
+            </label>
+          )}
+        </div>
+        <div className="modal-actions">
+          <Button variant="outline" color="secondary" onClick={() => setAmountModal(null)}>Cancel</Button>
+          <Button onClick={confirmAmountModal} disabled={!amountModalCanAccept}>Accept</Button>
+        </div>
+      </dialog>
+    </div>,
+    document.body
+  )}
+  </>
+  );
+}
