@@ -2,8 +2,8 @@
 // from packages/api. Castle Black's Great Hall with the Count risen in it and his two Husk Footmen beside him:
 //   1. walking in: the footmen hold (their master talks), the Count hails — no fight;
 //   2. a line judged +20 (an attack in words): his hostility hits 20 and the ordinary aggro starts the fight — him and his footmen;
-//   3. walking out at hostility 4: the talk just ends — no fight;
-//   4. walking out at hostility 12: it goes to 20 and the ordinary aggro starts the fight.
+//   3. walking out at hostility 10 (wary, the usual start): the talk just ends — no fight;
+//   4. walking out at hostility 16: it goes to 20 and the ordinary aggro starts the fight.
 // The judge is scripted here (no model — the local-model harness is experiments/talks-first/meter.ts). Throwaway
 // campaigns, deleted either way.
 import assert from 'node:assert';
@@ -73,9 +73,9 @@ try {
     await step('Gunthor', inHall);
     events.splice(0);
     await updateScene(slugs[2]!, null, s => { s.conversation = { npc: 'The Pale Count' }; });
-    count.hostility = 4;
+    count.hostility = 10;
     await step('Gunthor', doorway);
-    assert(!fightOf(slugs[2]!, count.id) && footmen.every(f => !fightOf(slugs[2]!, f.id)), 'hostility 4: they let him go');
+    assert(!fightOf(slugs[2]!, count.id) && footmen.every(f => !fightOf(slugs[2]!, f.id)), 'hostility 10: they let him go');
     assert.deepStrictEqual(events.splice(0), ['left Gunthor peace']);
   }
   // 4: walking out angry — any PC of the group, not only the one hailed.
@@ -85,13 +85,13 @@ try {
     await step('li', { gx: inHall.gx + 1, gy: inHall.gy });
     events.splice(0);
     await updateScene(slugs[3]!, null, s => { s.conversation = { npc: 'The Pale Count' }; });
-    count.hostility = 12;
+    count.hostility = 16;
     await step('li', doorway);
-    assert(fightOf(slugs[3]!, count.id), 'hostility 12: li walks out and the Count attacks');
+    assert(fightOf(slugs[3]!, count.id), 'hostility 16: li walks out and the Count attacks');
     assert(footmen.every(f => fightOf(slugs[3]!, f.id)), 'his footmen with him');
     assert.deepStrictEqual(events.splice(0), ['left li fight']);
   }
-  console.log('meets.integration selfcheck: OK — the household holds while its master talks; only a line in a talk with him is scored, lines move his hostility, 20 starts the fight with the household; walking out at 4 ends the talk, at 12 sets 20 and starts the fight.');
+  console.log('meets.integration selfcheck: OK — the household holds while its master talks; only a line in a talk with him is scored, lines move his hostility, 20 starts the fight with the household; walking out at 10 ends the talk, at 16 sets 20 and starts the fight.');
 } finally {
   for (const s of slugs) await deleteCampaign(s);
 }

@@ -2,7 +2,7 @@ import type { CampaignGenre, DungeonRoom, PropCategory, PropCatalogueEntry, Prop
 import { PROP_CATEGORIES, PROP_COVERS, PROP_ZONES, WALL_MOUNTED_CATEGORIES, propSizeXY, recordedCover, slugifyTheme } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import type { ManifestRoom } from './manifest.ts';
-import { buildPropNounBlock } from './propCatalogue.ts';
+import { buildPropNounBlock, isWallProp } from './propCatalogue.ts';
 import { logDebug, logError } from '../logger.ts';
 
 /** The prop sprite atlas's real-content limit (see props.ts's REAL_CAP) — a dungeon may introduce
@@ -100,7 +100,7 @@ export function parsePropPlan(raw: RawPropPlan, catalogue: PropCategoryMap): Pro
 
   for (const p of raw.props ?? []) {
     const noun = typeof p.prop === 'string' ? slugifyTheme(p.prop) : '';
-    if (!noun || seen.has(noun) || props.length >= MAX_PROP_TYPES || isDoorwayProp(noun)) continue;
+    if (!noun || seen.has(noun) || props.length >= MAX_PROP_TYPES || isDoorwayProp(noun) || isWallProp(noun)) continue;
     const category = normalizeCategory(p.category);
     const existing: PropCatalogueEntry | undefined = catalogue[category]?.[noun];
     seen.add(noun);
@@ -213,8 +213,8 @@ export async function generatePropDressing(
 }
 ${toneLine}
 Fill each room to roughly its stated target count. That target comes from the room's real floor area, and a room well under it reads as abandoned rather than lived-in. Use "count" to get there; repeating one type is normal and costs nothing.
-Where a room lists categories, stay within them — they say what KINDS of object belong there, not which ones; the room's description and its established details say which. Anything those name as physically present must appear as a prop (a room described with cars in the lot gets cars; one with a buzzing neon sign gets that sign), then fill the rest of the target with what else really stands in a place like that. Where a room lists no categories, furnish it with whatever a real room of that name and description would hold. Stay inside the room's stated size — the props must physically fit in the floor area given.
-FLOOR-STANDING OBJECTS ONLY. Nothing mounted on a wall or hanging from a ceiling — no signs, posters, pictures, clocks, mirrors, wall brackets or hooks. Seen from directly overhead a wall-mounted object is edge-on or hidden entirely, so it reads as a sign lying flat on the floor.
+Where a room lists categories, stay within them — they say what KINDS of object belong there, not which ones; the room's description and its established details say which. Anything those name as standing in the room must appear as a prop (a room described with cars in the lot gets cars; one with a cold iron stove gets that stove) — never what is on a wall, a window or the ceiling — then fill the rest of the target with what else really stands in a place like that. Where a room lists no categories, furnish it with whatever a real room of that name and description would hold. Stay inside the room's stated size — the props must physically fit in the floor area given.
+FLOOR-STANDING OBJECTS ONLY. Nothing mounted on a wall or hanging from a ceiling — no windows or window frames, signs, notices, posters, pictures, portraits, wallpaper, clocks, mirrors, curtains, tubes, wall brackets or hooks, chandeliers. Seen from directly overhead a wall-mounted object is edge-on or hidden entirely, so it reads as a sign lying flat on the floor.
 NEVER DOORS, GATES OR DOORWAYS — no doors, gates, portcullises, archways or drawbridges. The map draws every way between rooms itself; one as a prop is a fake second door.
 OBJECTS ONLY, NEVER BEINGS. Nothing alive, undead or able to act — no people, animals, monsters, zombies or statues-that-move. Those are creatures, placed and run separately; as props they would stand frozen as scenery. Corpses, bones and remains are fine — they are objects.
 At most ${MAX_PROP_TYPES} distinct props across the entire location. Reuse the same prop across rooms wherever the object would really be the same.

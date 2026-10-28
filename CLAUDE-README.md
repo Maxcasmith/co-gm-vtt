@@ -1508,8 +1508,8 @@ check (`runtime.ts` `startsFights`), radius untouched. Absent = 20, so every cre
   worse (`experiments/talks-first/cost.ts`). At 20 the ordinary
   aggro reach starts the fight, from the speaker, with the talker and household. The narrator sees the number to play
   their patience; players never do. The Director never turns a talker mid-talk; its `STANCE hostile` elsewhere = 20.
-- **Walking out**: any PC of the group stepping out of the talker's room (a doorway counts) — above 5 its hostility goes
-  to 20 and the ordinary aggro takes it; at 5 or below the talk just ends (`talk_left`).
+- **Walking out**: any PC of the group stepping out of the talker's room (a doorway counts) — above 14 (`HOSTILITY_LEAVE_MAX`) its hostility goes
+  to 20 and the ordinary aggro takes it; at 14 or below the talk just ends (`talk_left`).
 - The narrator also gets the talker's feelings, `NPC_REL`, and a brief (`conversationBrief`): wants, intent, what the
   party has done here. Selfchecks `dungeon/meets.selfcheck.ts`, `dungeon/meets.integration.selfcheck.ts`; harness
   `experiments/talks-first/meter.ts` (local model).

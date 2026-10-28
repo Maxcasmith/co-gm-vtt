@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest } from 'shared';
+import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -258,6 +258,14 @@ export interface VTTEventMap {
   'vtt:chat:message-received':  ChatMessageReceivedPayload;
   /** Local player's Adventure Log input activity — bridged to the chat:typing socket event. */
   'vtt:chat:typing':            { typing: boolean };
+  /** Local pointer on the battle, world or town map — bridged to the cursor:move socket event. */
+  'vtt:cursor:send':            { cursor: CursorPos | null };
+  /** Another player's pointer, relayed from cursor:move. */
+  'vtt:cursor:received':        { name: string; cursor: CursorPos | null };
+  /** Local long-press ping — bridged to the cursor:ping socket event. */
+  'vtt:ping:send':              { ping: CursorPos };
+  /** Another player's ping, relayed from cursor:ping. */
+  'vtt:ping:received':          { name: string; ping: CursorPos };
   /** Full replacement of the Adventure Log — on join, and re-sent when a split closes or you switch tracks mid-split. */
   'vtt:chat:history':           ChatMessageReceivedPayload[];
   'vtt:note:add':                NoteAddPayload;

@@ -44,6 +44,20 @@ describe('Cantrips: conjuration', () => {
   });
 
 
+  check('Create Bonfire cast again: the first fire goes out, the second keeps burning', async () => {
+    let f = fight({ z1: { gx: 5, gy: 5 } });
+    await withDice(0, () => cast('Create Bonfire', ['z1'], { originGx: 5, originGy: 5 }));
+    f.teardown();
+    f = fight({ z1: { gx: 5, gy: 5 } });
+    await withDice(0, () => cast('Create Bonfire', [], { originGx: 9, originGy: 5 }));
+    const fires = dungeon.hazardCells?.filter(h => h.saveEffect) ?? [];
+    assert.ok(fires.length && fires.every(h => h.gx >= 8), 'only the second bonfire burns');
+    await breakConcentration(SLUG, idOf('Aria'));
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, conditions: [] }));
+    f.teardown();
+  });
+
+
   check('Infestation: damage scales, and a failed Con save moves the target 5 ft in a d4 direction (not if it cannot move)', async () => {
     const f = fight({ z1: { gx: 5, gy: 5 }, z2: { gx: 8, gy: 5 } });
     await withDice(0, () => cast('Infestation', ['z1']));

@@ -4,6 +4,11 @@ import { WALL_MOUNTED_CATEGORIES, propSizeXY, recordedCover } from 'shared';
 import { PROPS_DIR, readPropCatalogue, writePropCatalogue } from '../storage.ts';
 import { logError } from '../logger.ts';
 
+/** On a wall, a window or the ceiling, not standing in the room: drawn from overhead it lies flat on the floor (the prompt
+ * already says so; the model still sent window frames, wallpaper and speaking tubes — Fame, 2026-10-28). One that fell is fine. */
+export const isWallProp = (noun: string) => !/(^|-)(fallen|toppled)(-|$)/.test(noun)
+  && /(^|-)(wall|windows?|window-frames?|mirrors?|wallpaper|posters?|paintings?|portraits?|pictures?|picture-frames?|plaques?|signs?|signboards?|notices?|notice-cases?|sconces?|brackets?|hooks?|speaking-tubes?|tapestr(y|ies)|banners?|curtains?|drapes?|chandeliers?)(-|$)/.test(noun);
+
 /**
  * Where a bucket's sprites live: props/<setting>/<tone>/<noun>/sprite_01.png.
  *
@@ -69,7 +74,7 @@ export function buildPropNounBlock(catalogue: PropCategoryMap, categories: PropC
   // whole bucket — the catalogue still holds signage drawn before it was excluded.
   const lines = [...new Set(wanted)].filter(c => !WALL_MOUNTED_CATEGORIES.includes(c))
     .map(category => {
-      const nouns = Object.keys(catalogue[category] ?? {}).sort();
+      const nouns = Object.keys(catalogue[category] ?? {}).filter(n => !isWallProp(n)).sort();
       return nouns.length ? `- ${category}: ${nouns.join(', ')}` : '';
     })
     .filter(Boolean);

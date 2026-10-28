@@ -14,8 +14,9 @@ import { feelingsOf } from '../session-processor/npcMemory.ts';
 import { toSlug } from '../combat/dice.ts';
 
 export const HOSTILITY_MAX = 20;
-/** Walking out at or below this ends the talk peacefully; above it, they attack. */
-export const HOSTILITY_LEAVE_MAX = 5;
+/** Walking out at or below this ends the talk peacefully; above it, they attack. 14: only one past wary and "barely
+ * holding back" (15+, the narrator's scale) lunges — at 5 a talker left at its usual start (~10) attacked on any exit. */
+export const HOSTILITY_LEAVE_MAX = 14;
 
 export const clampHostility = (n: number) => Math.max(0, Math.min(HOSTILITY_MAX, Math.round(n)));
 

@@ -696,8 +696,8 @@ YOUR JOB: how this one room reads to the party — what they see, hear and smell
 Return ONLY JSON:
 {
   "description": "1-2 sentences, read aloud the moment a party first steps in. Evocative, sensory, scene-setting, specific to THIS room. It may place a notable door or gate by what it leads to. Never mention who is present or what they do — it is shown the same whoever enters, whenever. Nothing in it moves, acts, watches or breathes: creatures are placed separately and may already be gone.",
-  "dressing": ["2-5 short details, always visible the instant they enter — what the senses meet and what use and time have left, each one a plain sentence about THIS room, nowhere else"],
-  "spotlight": ["0-2 of your dressing entries, copied word for word, where the party's eyes should go — what pushes the story forward or holds this room's secret (a way onward to what the story builds to, a mark of what happened here). As few as possible; none when nothing here earns it. Never ordinary furniture."],
+  "dressing": ["2-5 short details, always visible the instant they enter — what the senses meet and what use and time have left, each one a plain sentence about THIS room, nowhere else. Only what a glance shows: never what moving, lifting or opening something would reveal, and never where a hidden or covered way leads — the party finds that themselves"],
+  "spotlight": ["0-2 of your dressing entries, copied word for word, where the party's eyes should go — what pushes the story forward or hints at this room's secret (the sign of a way onward, a mark of what happened here) — the hint, never what it hides. As few as possible; none when nothing here earns it. Never ordinary furniture."],
   "hiddenDressing": [{ "text": "0-2 details only a hard search notices — something this room's own past left behind. Not loot, not a trap.", "hideDC": 14 }]
 }
 
@@ -774,6 +774,10 @@ function checkContents(b: RoomBrief) {
     if (missing.length) found.push(`Put ${missing.map(t => `"${t.item}"`).join(', ')} word for word in a loot entry's "contents".`);
     if (b.treasure !== 'none' && loot.filter(l => !b.things.some(t => mentions(list<unknown>(l.contents).map(str), t.item))).length === 0) found.push(`This room holds ${b.treasure} treasure — write at least one loot entry for it besides the story's things.`);
     if (b.trap && !list(r.traps).length) found.push('A trap belongs here — write it in "traps".');
+    // The find line reads "<name>: <contents>" — a sentence of a name told where the thing sat and what it was all over again
+    // ("Brass Bell Frame Directly Above the Iron Gates…: Dawn Bell above the front gates", Fame 2026-10-28).
+    const wordy = loot.filter(l => str(l.name).split(/\s+/).length > 5).map(l => `"${str(l.name)}"`);
+    if (wordy.length) found.push(`Name each loot entry by what holds it in 1-4 words ('Writing Desk', 'Loose Floorboard'), never a sentence about where it sits: ${wordy.join(', ')}.`);
     return found.length ? gaps(found)! : contentsAsWritten(b, raw);
   };
 }

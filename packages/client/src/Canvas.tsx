@@ -10,6 +10,7 @@ import { ContextMenuItem } from './components/ContextMenuItem/ContextMenuItem.ts
 import { bfsReachable } from './canvas/geometry.ts';
 import { inArea, resolveAoeOrigin, nearestRingCell } from './canvas/aoe.ts';
 import { hitChancePercent } from './canvas/combatMath.ts';
+import { useMapPresence } from './canvas/remoteCursors.ts';
 import { useVision } from './canvas/useVision.ts';
 import { useCombatEffects } from './canvas/useCombatEffects.ts';
 import { useVfx } from './canvas/vfx/useVfx.ts';
@@ -116,6 +117,22 @@ export default function Canvas({ player, characterId, character, connected, show
 
   // Hit/miss/save/damage floats: their own canvas above the WebGL overlay, so no effect covers them.
   const floatRef = useRef<HTMLCanvasElement>(null);
+
+  // Other players' pointers and pings on this battle map (the world and town maps have their own ids).
+  const presence = useMapPresence({
+    player,
+    mapId: showBattleMap ? `battle:${dungeon?.id ?? ''}` : null,
+    toMap: (clientX, clientY) => {
+      const rect = ref.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+      const cellSz = CELL * dungeonZoomRef.current;
+      return { x: (clientX - rect.left - dungeonPanRef.current.x) / cellSz, y: (clientY - rect.top - dungeonPanRef.current.y) / cellSz };
+    },
+    toScreen: p => {
+      const rect = ref.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+      const cellSz = CELL * dungeonZoomRef.current;
+      return { x: p.x * cellSz + dungeonPanRef.current.x + rect.left, y: p.y * cellSz + dungeonPanRef.current.y + rect.top };
+    },
+  });
 
   // The WebGL overlay pins effects to the map: the canvas's own page offset + its pan, at its zoom.
   const { vfxRef, diceRef } = useVfx(vfx, dice3d, () => {
@@ -465,6 +482,19 @@ export default function Canvas({ player, characterId, character, connected, show
 
   function handleMouseDown(e: React.MouseEvent<HTMLCanvasElement>) {
     if (!showBattleMap) return;
+    presence.press(e);
+    const act = pressAction(e);
+    if (!act) return;
+    if (e.button !== 0) { act(); return; }
+    // A left click acts on release, so a hold that turns into a ping never also attacks, casts or opens a door.
+    window.addEventListener('pointerup', () => { if (!presence.pingedRef.current) act(); }, { once: true });
+  }
+
+  /**
+   * What a press on the board does. Panning, the part menu and token drags start straight away; anything else
+   * (attack, cast, door, stairs, cancel targeting...) comes back as the action to run once the click completes.
+   */
+  function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | undefined {
 
     // The part menu is open: a left click on the board only closes it (the window listener does that).
     if (partMenu && e.button === 0) { e.preventDefault(); return; }
@@ -514,10 +544,11 @@ export default function Canvas({ player, characterId, character, connected, show
     if (targetingRef.current?.kind === 'item' && (exploring || isMyTurnRef.current)) {
       const t = targetingRef.current;
       const target = allyAt(mx, my, reachCells(t), true);
-      if (target) dispatch('vtt:consumable:used', { item: t.item, characterId: t.casterId, ...(target !== player ? { targetName: target } : {}) });
-      else dispatch('vtt:targeting:cancel', {});
       e.preventDefault();
-      return;
+      return () => {
+        if (target) dispatch('vtt:consumable:used', { item: t.item, characterId: t.casterId, ...(target !== player ? { targetName: target } : {}) });
+        else dispatch('vtt:targeting:cancel', {});
+      };
     }
 
     // Trap placement (Snare) works in exploration mode too — explorationCastable spells skip
@@ -528,7 +559,9 @@ export default function Canvas({ player, characterId, character, connected, show
       const targetingNow = targetingRef.current;
       const spell = targetingNow.spell;
       const playerPos = tokenPositions[player];
-      if (playerPos) {
+      e.preventDefault();
+      return () => {
+        if (!playerPos) return;
         const ring = nearestRingCell(playerPos, aoeMouseRef.current);
         dispatch('vtt:combat:spell:cast', {
           casterName: player, casterId: targetingNow.casterId, spell,
@@ -537,9 +570,7 @@ export default function Canvas({ player, characterId, character, connected, show
           originGx: ring.gx, originGy: ring.gy,
           ...(targetingNow.ritual ? { ritual: true } : {}),
         });
-      }
-      e.preventDefault();
-      return;
+      };
     }
 
     // Door click — toggle open/closed. Works regardless of turn/combat state (not gated by
@@ -558,33 +589,32 @@ export default function Canvas({ player, characterId, character, connected, show
         return Math.hypot(mx - cx, my - cy) <= doorButtonR;
       });
       if (doorHit) {
-        dispatch('vtt:door:toggle', { doorId: doorHit.id });
         e.preventDefault();
-        return;
+        return () => dispatch('vtt:door:toggle', { doorId: doorHit.id });
       }
 
       // Your own movable image (Silent Image): click it, then click where it should go.
-      if (movingIllusionRef.current) {
-        dispatch('vtt:combat:illusion:move', { illusionId: movingIllusionRef.current, gx: Math.floor(mx / hdCellSz), gy: Math.floor(my / hdCellSz) });
-        movingIllusionRef.current = null;
+      const movingIllusion = movingIllusionRef.current;
+      if (movingIllusion) {
         e.preventDefault();
-        return;
+        return () => {
+          dispatch('vtt:combat:illusion:move', { illusionId: movingIllusion, gx: Math.floor(mx / hdCellSz), gy: Math.floor(my / hdCellSz) });
+          movingIllusionRef.current = null;
+        };
       }
       const ownImage = dungeon.entities.find(en => en.placedBy === player && en.illusion?.moveRangeFt
         && mx >= en.x * hdCellSz && mx <= (en.x + (en.width ?? 1)) * hdCellSz && my >= en.y * hdCellSz && my <= (en.y + (en.height ?? 1)) * hdCellSz);
       if (ownImage) {
-        movingIllusionRef.current = ownImage.id;
         e.preventDefault();
-        return;
+        return () => { movingIllusionRef.current = ownImage.id; };
       }
 
       // Study a placed illusion (Minor Illusion): clicking it spends the Study action on an Investigation check against the caster's DC.
       const illusionHit = dungeon.entities.find(en => en.illusion && !en.illusion.seenBy.includes(characterId) && en.placedBy !== player
         && mx >= en.x * hdCellSz && mx <= (en.x + (en.width ?? 1)) * hdCellSz && my >= en.y * hdCellSz && my <= (en.y + (en.height ?? 1)) * hdCellSz);
       if (illusionHit) {
-        dispatch('vtt:combat:illusion:investigate', { targetId: illusionHit.id, investigatorId: characterId });
         e.preventDefault();
-        return;
+        return () => dispatch('vtt:combat:illusion:investigate', { targetId: illusionHit.id, investigatorId: characterId });
       }
 
       // Stairs click — warp to the paired stairs entity. Same reach validation deferred to the
@@ -597,10 +627,11 @@ export default function Canvas({ player, characterId, character, connected, show
       });
       if (stairsHit) {
         const myPos = tokenPositions[player];
-        if (myPos) armStairsRecenter(myPos);
-        dispatch('vtt:stairs:use', { stairsId: stairsHit.id });
         e.preventDefault();
-        return;
+        return () => {
+          if (myPos) armStairsRecenter(myPos);
+          dispatch('vtt:stairs:use', { stairsId: stairsHit.id });
+        };
       }
     }
 
@@ -638,9 +669,8 @@ export default function Canvas({ player, characterId, character, connected, show
             const ring = nearestRingCell(playerPos, aoeMouseRef.current);
             trapCell = { originGx: ring.gx, originGy: ring.gy };
           }
-          dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel: targetingNow.slotLevel ?? targetingNow.spell.level, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenAbility: targetingNow.chosenAbility, chosenMode: targetingNow.chosenMode, ...trapCell, aimGx: origin.dirGx, aimGy: origin.dirGy });
           e.preventDefault();
-          return;
+          return () => dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel: targetingNow.slotLevel ?? targetingNow.spell.level, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenAbility: targetingNow.chosenAbility, chosenMode: targetingNow.chosenMode, ...trapCell, aimGx: origin.dirGx, aimGy: origin.dirGy });
         }
 
         // Discrete multi-target casts (Magic Missile darts, Bless/Aid allies, Spellfire
@@ -682,10 +712,11 @@ export default function Canvas({ player, characterId, character, connected, show
             return !!at && Math.max(Math.abs(at.gx - playerPos.gx), Math.abs(at.gy - playerPos.gy)) <= 12
               && Math.hypot(mx - (at.gx * hdCellSz + hdCellSz / 2), my - (at.gy * hdCellSz + hdCellSz / 2)) <= TOKEN_R;
           });
-          if (picked) dispatch('vtt:combat:illusion:investigate', { targetId: picked.id, investigatorId: targetingNow.casterId });
-          dispatch('vtt:targeting:cancel', {});
           e.preventDefault();
-          return;
+          return () => {
+            if (picked) dispatch('vtt:combat:illusion:investigate', { targetId: picked.id, investigatorId: targetingNow.casterId });
+            dispatch('vtt:targeting:cancel', {});
+          };
         }
 
         if (playerPos) {
@@ -696,15 +727,16 @@ export default function Canvas({ player, characterId, character, connected, show
           // An invisible creature isn't drawn, so it can't be clicked as a single target (an area spell still catches it, see the area branch).
           const enemy = targetingNow.kind !== 'ability' ? enemyAt(mx, my, maxRangeCells) : undefined;
           if (enemy && targetingNow.kind !== 'ability') {
-            if (targetingNow.kind === 'weapon' && targetingNow.viaFamiliar) {
-              dispatch('vtt:combat:familiar:attack', { attackerId: characterId, targetId: enemy.id });
-            } else if (targetingNow.kind === 'weapon') {
-              attackEnemy(targetingNow, enemy);
-            } else {
-              tryCastOnTarget(enemy.id);
-            }
             e.preventDefault();
-            return;
+            return () => {
+              if (targetingNow.kind === 'weapon' && targetingNow.viaFamiliar) {
+                dispatch('vtt:combat:familiar:attack', { attackerId: characterId, targetId: enemy.id });
+              } else if (targetingNow.kind === 'weapon') {
+                attackEnemy(targetingNow, enemy);
+              } else {
+                tryCastOnTarget(enemy.id);
+              }
+            };
           }
 
           // "A creature or an object" (Fire Bolt, Eldritch Blast, ...): a prop is a legal attack-roll
@@ -717,9 +749,8 @@ export default function Canvas({ player, characterId, character, connected, show
               const nearestGx = Math.min(Math.max(playerPos.gx, entity.x), entity.x + w - 1);
               const nearestGy = Math.min(Math.max(playerPos.gy, entity.y), entity.y + h - 1);
               if (Math.max(Math.abs(nearestGx - playerPos.gx), Math.abs(nearestGy - playerPos.gy)) > maxRangeCells) continue;
-              tryCastOnTarget(entity.id);
               e.preventDefault();
-              return;
+              return () => { tryCastOnTarget(entity.id); };
             }
           }
 
@@ -739,21 +770,21 @@ export default function Canvas({ player, characterId, character, connected, show
               const px = ppos.gx * hdCellSz + hdCellSz / 2;
               const py = ppos.gy * hdCellSz + hdCellSz / 2;
               if (Math.hypot(mx - px, my - py) <= TOKEN_R) {
-                if (targetingNow.kind === 'ability') {
-                  dispatch('vtt:combat:ability:use', { casterId: targetingNow.casterId, casterName: player, abilityKey: targetingNow.abilityKey, targetId: name, ...(targetingNow.chosenAmount !== undefined ? { chosenAmount: targetingNow.chosenAmount } : {}), ...(targetingNow.cureCondition ? { cureCondition: true } : {}) });
-                } else {
-                  tryCastOnTarget(name);
-                }
                 e.preventDefault();
-                return;
+                return () => {
+                  if (targetingNow.kind === 'ability') {
+                    dispatch('vtt:combat:ability:use', { casterId: targetingNow.casterId, casterName: player, abilityKey: targetingNow.abilityKey, targetId: name, ...(targetingNow.chosenAmount !== undefined ? { chosenAmount: targetingNow.chosenAmount } : {}), ...(targetingNow.cureCondition ? { cureCondition: true } : {}) });
+                  } else {
+                    tryCastOnTarget(name);
+                  }
+                };
               }
             }
           }
         }
         // Clicked empty — cancel targeting
-        dispatch('vtt:targeting:cancel', {});
         e.preventDefault();
-        return;
+        return () => dispatch('vtt:targeting:cancel', {});
       }
     }
 
@@ -820,6 +851,7 @@ export default function Canvas({ player, characterId, character, connected, show
   }
 
   function handleMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
+    presence.move(e.clientX, e.clientY);
     if (dragRef.current) return;
 
     // Targeting mode cursor — encounter is required for normal combat targeting, but trap
@@ -985,12 +1017,14 @@ export default function Canvas({ player, characterId, character, connected, show
       data-map-id={dungeon?.id ?? 'world'}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
+      onMouseLeave={presence.leave}
       onDoubleClick={handleDoubleClick}
       onAuxClick={e => e.preventDefault()}
       onContextMenu={e => { if (showBattleMap) e.preventDefault(); }}
     />
     <canvas ref={envRef} className="env-vfx-overlay" />
     <canvas ref={floatRef} className="float-overlay" />
+    <canvas ref={presence.layerRef} className="float-overlay" />
     {partMenu && (
       // Positioned through the DOM, not a style prop: it sits at the cursor that opened it.
       <div className="part-menu" role="menu" aria-label={`${partMenu.enemy.name}'s body parts`}

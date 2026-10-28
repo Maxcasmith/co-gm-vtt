@@ -19,7 +19,7 @@ import { dropRepeats, playerTurn, twoPassAction } from './actions.ts';
 import { accountForTurn } from './dungeon/facts.ts';
 import { adaptDungeon, isPivotal } from './session-processor/adaptation.ts';
 import { runDirectorCommands } from './dungeon/toolkit.ts';
-import { conversationTurn, lockedDoorNear, scoreTalkLine } from './dungeon/runtime.ts';
+import { conversationTurn, lockedDoorNear, roomTold, scoreTalkLine } from './dungeon/runtime.ts';
 import { dungeonEvents, reacting } from './dungeon/events.ts';
 import { pendingOf } from './dungeon/narrateEvents.ts';
 import { dropObstacleCheck, forcesWith, holdObstacleCheck, obstaclesNear } from './dungeon/obstacle.ts';
@@ -227,6 +227,8 @@ dungeonEvents.on('talker_hails', ({ cid, dungeon, entity, by }) => {
     // Already talking with someone: not now — the next step in its sight tries again.
     if (await talkingWith(cid, tracks)) { delete entity.hailedBy; return; }
     await applyEffects(cid, [{ type: 'conversation_enter', npcName: entity.name }], players);
+    // The room is told first, and the narrator sees it in the history — the hail never contradicts it.
+    await roomTold(cid, by);
     dispatchToTracks(cid, players, tracks, await toTracks(cid, tracks), undefined, [hailWorldLine(entity.name, by)]);
   })().catch(err => logError('session:talker_hails', err));
 });

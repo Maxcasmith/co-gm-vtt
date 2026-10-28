@@ -1515,6 +1515,10 @@ export async function resolvePlayerSpellAttack(
       // A chaining spell draws each bolt as it resolves instead (its type can come off the damage roll).
       if (!chainable) emitSpellVfx(cid, { casterId, casterName, spell, targetIds, chosenDamageType });
 
+      // A fresh concentration casting ends the old one now, before this cast's hooks land — breaking it after
+      // (startConcentrating) tears this cast's own same-named hooks down with the old.
+      if (requiresConcentration(spell) && !(beam && free)) await breakConcentration(cid, casterId);
+
       // Casting and attacking end a Sanctuary on you; an attack roll also ends Friends.
       await breakSanctuaryOn(cid, casterId);
       await endHostilityCharms(cid, casterId);
@@ -2058,6 +2062,9 @@ export async function resolvePlayerSpellCast(
       }
 
       emitSpellVfx(cid, { casterId, casterName, spell, targetIds, chosenDamageType, originGx, originGy, aimGx, aimGy });
+      // A concentration casting ends the old one here, before anything this cast lays down: breaking it after (startConcentrating)
+      // takes this cast's own hooks and ground with it, since both share caster + spell name (a second Create Bonfire cleared both fires).
+      if (requiresConcentration(spell)) await breakConcentration(cid, casterId);
       await breakSanctuaryOn(cid, casterId);
       await revealHidden(cid, casterId); // attacking or casting ends a Hide
 
@@ -2100,12 +2107,6 @@ export async function resolvePlayerSpellCast(
       // Mark) need target-lock + duration tracking, a different shape — not handled here yet.
       // Summons (Find Familiar) resolve here too, whatever their range — there's no target to pick.
       if (castsOnSelf(spell) && targetIds.length === 1 && targetIds[0] === casterId) {
-        // Tear down whatever this caster was concentrating on BEFORE the hooks below register —
-        // same reasoning as the autoHit/curse branch above: these hooks are also caster-owned, so
-        // registering them first and breaking after would unregister the ones just added right
-        // along with the old cast.
-        if (requiresConcentration(spell)) await breakConcentration(cid, casterId);
-
         // tempHp effects (Armor of Agathys) apply immediately on cast rather than arming on the
         // next weapon hit like a smite's onHit damage does — there's no "hit" involved in
         // granting your own buff, and any hooks riding along (its retaliation damage) are the
@@ -2195,8 +2196,6 @@ export async function resolvePlayerSpellCast(
       }
 
       if (combat?.placesIllusion && originGx !== undefined && originGy !== undefined) {
-        // Tear the old spell down first: its concentration ends its own image, and this cast's image must not go with it.
-        if (requiresConcentration(spell)) await breakConcentration(cid, casterId);
         placeIllusion(cid, casterName, casterId, 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[spellcastingAbilityFor(char, spell.name)]) + dcBonusFor(engine, casterId), spell.name, combat.area?.size ?? 5, originGx, originGy, combat.movesIllusion?.rangeFt);
         const msg = { text: `${casterName} casts ${spell.name}.`, senderName: 'System', timestamp: Date.now() };
         void postChat(cid, msg, [casterId]);
@@ -2213,15 +2212,6 @@ export async function resolvePlayerSpellCast(
         // same as recurringDamage's saveToEnd), frozen at the caster's stats now same as any DC.
         const dc = 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[healAbility]) + dcBonusFor(engine, casterId);
         const currentWorldTimeSecs = combat?.hooks?.length ? await getWorldTimeSecs(cid) : undefined;
-        // Tear down whatever this caster was concentrating on BEFORE registering this cast's
-        // hooks below — startConcentrating does this too, but only after the loop, by which point
-        // a caster-owned hook (Hunter's Mark, Hex) just registered for a NEW target would already
-        // be unregistered right along with the old one: unregisterBySource can't tell "the hook
-        // this redirect just created" apart from "the hook this redirect is replacing" since both
-        // share the same ownerId+spellName. Breaking first makes the loop's registerSpellHooks
-        // calls below the only ones left standing.
-        if (requiresConcentration(spell)) await breakConcentration(cid, casterId);
-
         // Curses that target-lock via a caster-owned hook (Hunter's Mark, Hex) — captured here so
         // the "marked" token icon can be raised once concentration is confirmed below.
         let markedTarget: { targetId: string; targetName: string } | undefined;
@@ -2294,8 +2284,7 @@ export async function resolvePlayerSpellCast(
         }
 
         if (requiresConcentration(spell)) {
-          // The old concentration (if any) already came down before the loop above — this just
-          // records the new one. startConcentrating's own breakConcentration call is a no-op here.
+          // The old concentration already came down when the cast was paid for — this just records the new one.
           await startConcentrating(cid, casterId, spell.name, hookOwnerIsCaster ? [casterId, ...cursedIds] : targetIds, [], undefined, concentrationSecsAt(spell, slotLevel));
           if (markedTarget) {
             encounter.marks.set(casterId, { ...markedTarget, spellName: spell.name });

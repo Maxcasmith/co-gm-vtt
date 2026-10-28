@@ -157,6 +157,9 @@ export interface CombatRollEvent {
   breakdown: RollBreakdown;
 }
 
+/** A pointer on a map, in that map's own world units (battle map: grid cells, fractional). `mapId` says which map. */
+export interface CursorPos { x: number; y: number; mapId: string }
+
 export interface ServerToClientEvents {
   "players:update": (players: Player[]) => void;
   "roll:result": (result: RollResult) => void;
@@ -164,6 +167,10 @@ export interface ServerToClientEvents {
   "chat:history": (messages: ChatPayload[]) => void;
   /** Relayed chat:typing, scoped to the typer's group audience and never echoed to the typer. */
   "chat:typing": (payload: { name: string; typing: boolean }) => void;
+  /** Relayed cursor:move, same audience as chat:typing; null = that player's cursor left the map. */
+  "cursor:move": (payload: { name: string; cursor: CursorPos | null }) => void;
+  /** Relayed cursor:ping, same audience as cursor:move (the pinger draws their own). */
+  "cursor:ping": (payload: { name: string; ping: CursorPos }) => void;
   "note:added": (payload: NotePayload) => void;
   "note:history": (notes: NotePayload[]) => void;
   /** The world hex map as this campaign's players may see it — on join and after every change. */
@@ -460,6 +467,10 @@ export interface ClientToServerEvents {
   "chat:message": (payload: { text: string; senderName: string }) => void;
   /** Adventure Log input activity — re-sent as a heartbeat while typing, false on send/clear. */
   "chat:typing": (typing: boolean) => void;
+  /** This player's pointer on the map they're viewing; null when it leaves the map. */
+  "cursor:move": (cursor: CursorPos | null) => void;
+  /** A long-press ping at a spot on the map this player is viewing. */
+  "cursor:ping": (ping: CursorPos) => void;
   "note:add": (payload: { text: string; authorName: string; pinnedBy?: string; locationSlug?: string; hex?: Hex }) => void;
   "session:start": (payload: { campaignId: string }) => void;
   "session:end": (payload: { campaignId: string }) => void;

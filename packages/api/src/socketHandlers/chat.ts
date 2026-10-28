@@ -16,6 +16,7 @@ import { logError } from '../logger.ts';
 import { fightOf, dungeonOf, positionsOf, STAT_FULL } from '../state.ts';
 import { findSpell } from '../routes/spells.ts';
 import { inSession } from './context.ts';
+import { breakConcentration, isConcentrating } from '@/combat/runtime/concentration.ts';
 import { rollD20, keptDie, withModifiers, rollDice, fmtMod, resolveHit, sumModifiers, exhaustionLine } from '../combat/dice.ts';
 import { conditionModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from '../combat/runtime/damage.ts';
@@ -106,6 +107,9 @@ export async function runCombatCommands(
   }
 }
 
+const DROPS_CONCENTRATION = /\b(drop|end|stop|release|break|let go of|cancel|dismiss)s?\b.*\bconcentrat/i;
+const KEEPS_CONCENTRATION = /\b(not|never|don'?t|won'?t|keep|maintain|hold)\b/i;
+
 export function registerChatHandlers(ctx: JoinContext): void {
   const { socket, player, charId, campaignId } = ctx;
 
@@ -113,6 +117,20 @@ export function registerChatHandlers(ctx: JoinContext): void {
     void (async () => {
       const to = await toTracks(campaignId, await audienceTracks(campaignId, [player]));
       to.except(socket.id).emit('chat:typing', { name: player, typing: !!typing });
+    })();
+  });
+
+  socket.on('cursor:move', cursor => {
+    void (async () => {
+      const to = await toTracks(campaignId, await audienceTracks(campaignId, [player]));
+      to.except(socket.id).emit('cursor:move', { name: player, cursor });
+    })();
+  });
+
+  socket.on('cursor:ping', ping => {
+    void (async () => {
+      const to = await toTracks(campaignId, await audienceTracks(campaignId, [player]));
+      to.except(socket.id).emit('cursor:ping', { name: player, ping });
     })();
   });
 
@@ -163,6 +181,13 @@ export function registerChatHandlers(ctx: JoinContext): void {
         return;
       }
       await postChat(campaignId, { text, senderName, timestamp: Date.now() }, [player]);
+
+      // "I drop concentration on Create Bonfire": ending it is free and the player's call (PHB), so the engine does it, not the DM.
+      // ponytail: the whole line is taken as the drop — "drop it and attack" loses the attack; classifier command if that shows up.
+      if (DROPS_CONCENTRATION.test(text) && !KEEPS_CONCENTRATION.test(text) && await isConcentrating(campaignId, charId)) {
+        await breakConcentration(campaignId, charId);
+        return;
+      }
 
       const encounter = fightOf(campaignId, player);
       if (encounter) {

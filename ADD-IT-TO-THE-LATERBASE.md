@@ -1771,6 +1771,7 @@ who should have warmed and didn't; a secret spilled in play; a generated boss th
 
 **Progress log:**
 - 2026-10-10 — entry created with talk-first creatures; the Director's turn replaced by the hostility meter the same day, then hostility moved onto every creature (absent = 20 = attacks on sight).
+- 2026-10-28 — walk-out threshold (`HOSTILITY_LEAVE_MAX`) raised 5 → 14: talkers start ~10, so leaving any calm talk started a fight (Fame). Now only 15+ ("barely holding back") lunges. A talker's hail now waits for the room text to post (`roomTold`), so it never lands before the room.
 
 ---
 

@@ -761,31 +761,47 @@ export function findPath(
   } else if (opts.goal(startX, startY)) return [];
 
   const startKey = key(startX, startY);
-  const parent = new Map<string, string>();
-  const visited = new Set<string>([startKey]);
+  const dist = new Map<string, number>([[startKey, 0]]);
   const queue: { x: number; y: number }[] = [{ x: startX, y: startY }];
-  let reached: string | undefined;
+  let reached: { x: number; y: number } | undefined;
   for (let i = 0; i < queue.length; i++) {
     const { x, y } = queue[i]!;
-    if (opts.goal ? i > 0 && opts.goal(x, y) : key(x, y) === targetKey) { reached = key(x, y); break; }
+    if (opts.goal ? i > 0 && opts.goal(x, y) : key(x, y) === targetKey) { reached = { x, y }; break; }
+    const d = dist.get(key(x, y))!;
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
         if (dx === 0 && dy === 0) continue;
         const nx = x + dx, ny = y + dy;
         const k = key(nx, ny);
-        if (visited.has(k) || !fits(nx, ny)) continue;
-        visited.add(k);
-        parent.set(k, key(x, y));
+        if (dist.has(k) || !fits(nx, ny)) continue;
+        dist.set(k, d + 1);
         queue.push({ x: nx, y: ny });
       }
     }
   }
   if (!reached) return null;
 
+  // Every shortest route costs the same steps; walk back along the one that hugs the straight start→end line, keeping
+  // the last direction on a tie. Scan order alone picked a zig-zag (a diagonal, a straight, a diagonal…).
+  const ex = reached.x - startX, ey = reached.y - startY;
+  const offLine = (x: number, y: number) => Math.abs((x - startX) * ey - (y - startY) * ex);
   const path: { gx: number; gy: number }[] = [];
-  for (let cur = reached; cur !== startKey; cur = parent.get(cur)!) {
-    const [x, y] = cur.split(',').map(Number) as [number, number];
+  let { x, y } = reached;
+  let dir = { dx: 0, dy: 0 };
+  for (let d = dist.get(key(x, y))!; d > 0; d--) {
     path.push({ gx: x, gy: y });
+    let best: { x: number; y: number; score: number } | undefined;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (dx === 0 && dy === 0) continue;
+        const px = x + dx, py = y + dy;
+        if (dist.get(key(px, py)) !== d - 1) continue;
+        const score = offLine(px, py) * 2 + (dx === dir.dx && dy === dir.dy ? 0 : 1);
+        if (!best || score < best.score) best = { x: px, y: py, score };
+      }
+    }
+    dir = { dx: best!.x - x, dy: best!.y - y };
+    ({ x, y } = best!);
   }
   return path.reverse();
 }

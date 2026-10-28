@@ -949,8 +949,13 @@ dungeonEvents.on('fight_over', ({ cid, players }) => {
 // lands as an assistant turn in the LLM's chat history rather than being replayed back to it as if
 // a player had said it.
 // The DM "..." shows while the model writes it, to the walker's own track only.
+// The room text being written for each mover: a talker's hail waits on it (session.ts talker_hails), so its words
+// never land before the room they're spoken in.
+const roomTelling = new Map<string, Promise<void>>();
+export const roomTold = (cid: string, characterName: string): Promise<void> => roomTelling.get(`${cid}:${characterName}`) ?? Promise.resolve();
 dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry, creatures, things, layout }) => {
-  void (async () => {
+  const key = `${cid}:${characterName}`;
+  const telling: Promise<void> = (async () => {
     const to = await toTracks(cid, await audienceTracks(cid, [characterName]));
     to.emit('dm:thinking', true);
     try {
@@ -960,7 +965,9 @@ dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry,
     } finally {
       to.emit('dm:thinking', false);
     }
-  })().catch(err => logError('dungeon/runtime:room_entered', err));
+  })().catch(err => logError('dungeon/runtime:room_entered', err))
+    .finally(() => { if (roomTelling.get(key) === telling) roomTelling.delete(key); });
+  roomTelling.set(key, telling);
 });
 
 // Stances are shown, never stated: "Elsbeth Hale, a captive and not hostile, is inside" read as the game talking
@@ -979,10 +986,10 @@ ${layout ? `Layout — the room's plan, part of the fill, never the spotlight. I
 ${spot.map(x => `- ${x}`).join('\n')}
 ` : firstEntry ? 'No spotlight here — let the fill, the atmosphere and the things to use carry it.\n' : ''}${others.length ? `Also here — name each plainly where they are, a few words: ${others.join('; ')}\n` : ''}${rest.length ? firstEntry ? `Edge — atmosphere for depth. Pick the one that best gives the room its mood (two at most) and leave the rest out:
 ${rest.map(i => `- ${i}`).join('\n')}
-` : `Details to get across — every one:\n${rest.map(i => `- ${i}`).join('\n')}\n` : ''}${things.length ? `Practicals — things here a player could use or search. Name each plainly where it stands, a few words, never spotlit — never what is or could be in it: ${things.join('; ')}\n` : ''}
+` : `Details to get across — every one:\n${rest.map(i => `- ${i}`).join('\n')}\n` : ''}${things.length ? `Practicals — things here a player could use or search. Work each into a sentence of the paragraph, where it stands — never spotlit, never what is or could be in it, never a closing list of names:\n${things.map(t => `- ${t}`).join('\n')}\n` : ''}
 How to write it:
 - ${firstEntry ? `One short paragraph, at most ${VDM_WORDS} words — fewer is better` : '1-2 sentences, at most 40 words'}, second person, present tense.
-- ${spot.length ? 'The spotlight leads, straight after one clause of where they are; atmosphere and practicals follow, briefly.' : 'Open on where they are, then the atmosphere; practicals follow, briefly.'}
+- ${spot.length ? 'The spotlight leads, straight after one clause of where they are; atmosphere follows, with the practicals woven into those same sentences.' : 'Open on where they are, then the atmosphere, with the practicals woven into those same sentences.'}
 - A later detail about the same thing replaces an earlier one.
 - The party is "you". Never name a party member or call one he or she.
 - Plain, concrete words. At most one comparison; no stacked metaphors, no "as if" chains, no telling the players how to feel.

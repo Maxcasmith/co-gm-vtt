@@ -41,4 +41,10 @@ if (doorDetour.some(step => `${step.gx},${step.gy}` === '1,1')) {
   throw new Error(`detour should never step onto a door-blocked cell, got ${JSON.stringify(doorDetour)}`);
 }
 
+// Of the equal-length routes, the one along the straight line: 9 across, 3 down spreads its three diagonals out, never
+// three diagonals first and then a straight run (or a zig-zag).
+const open = Array.from({ length: 8 }, () => Array(12).fill(1));
+const slant = findPath(open, 0, 0, 9, 3)!.map(s => `${s.gx},${s.gy}`).join(' ');
+if (slant !== '1,0 2,1 3,1 4,1 5,2 6,2 7,2 8,3 9,3') throw new Error(`expected a path along the line, got ${slant}`);
+
 console.log('dungeon.findPath.selfcheck: all assertions passed');

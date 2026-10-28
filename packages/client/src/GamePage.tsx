@@ -473,6 +473,10 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       setTypers(prev => prev.filter(n => n !== name));
     }
     const unsubTyping = on('vtt:chat:typing', ({ typing }) => socket.emit('chat:typing', typing));
+    const unsubCursor = on('vtt:cursor:send', ({ cursor }) => socket.emit('cursor:move', cursor));
+    socket.on('cursor:move', payload => dispatch('vtt:cursor:received', payload));
+    const unsubPing = on('vtt:ping:send', ({ ping }) => socket.emit('cursor:ping', ping));
+    socket.on('cursor:ping', payload => dispatch('vtt:ping:received', payload));
     socket.on('chat:typing', ({ name, typing }) => {
       if (!typing) { stopTyping(name); return; }
       clearTimeout(typingTimers.get(name));
@@ -731,6 +735,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       unsubCastExploration();
       unsubChat();
       unsubTyping();
+      unsubCursor();
+      unsubPing();
       typingTimers.forEach(clearTimeout);
       unsubNoteAdd();
       unsubTokenMove();
@@ -1059,6 +1065,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       {isTestBattleRun(character.campaignId) && !combatActive && <TestBattleOverlay campaignId={character.campaignId} />}
       {!showBattleMap && townState.town && (
         <TownMapCanvas
+          player={character.name}
           town={townState.town}
           hub={townState.hub}
           myTrack={myTrack}

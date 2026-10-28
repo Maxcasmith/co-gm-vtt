@@ -53,6 +53,11 @@ export async function breakConcentration(cid: string, targetId: string): Promise
   toFightOf(cid, targetId).emit('combat:concentration', { targetId, targetName: holder.label, spellName: null });
 }
 
+/** True when targetId is concentrating on anything. */
+export async function isConcentrating(cid: string, targetId: string): Promise<boolean> {
+  return !!(await conditionsHolder(cid, targetId))?.conditions?.some(c => c.name === 'Concentrating');
+}
+
 /** True when casterId is currently concentrating on exactly spellName — gates free recasts (Hunter's Mark, Witch Bolt). */
 export async function isConcentratingOn(cid: string, casterId: string, spellName: string): Promise<boolean> {
   const holder = await conditionsHolder(cid, casterId);

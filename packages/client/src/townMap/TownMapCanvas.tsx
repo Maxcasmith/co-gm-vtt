@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { EnvironmentVfx, GroupColor, PlayerTownMap, TownPoint } from 'shared';
-import { useMapCamera } from '../worldMap/useMapCamera.ts';
+import { toScreen, toWorld, useMapCamera } from '../worldMap/useMapCamera.ts';
+import { useMapPresence } from '../canvas/remoteCursors.ts';
 import { MAX_ZOOM, MIN_ZOOM, drawTownMap, fitZoom, placeCentre } from './drawTownMap.ts';
 import { pathLength, pointAlong, streetPath } from './streetPath.ts';
 import { useScreenVfx } from '../canvas/environmentVfx.ts';
 
 interface Props {
+  /** My character's name — colours my own pings. */
+  player: string;
   town: PlayerTownMap;
   /** The place my group is at, if it's one of the town's. */
   hub: string | null;
@@ -20,17 +23,35 @@ interface Props {
 
 /** The town map — shown instead of the world map while my group is in a town. View only: the
  * Adventure Log moves the party around town. Drag to pan, wheel or +/− to zoom. */
-export default function TownMapCanvas({ town, hub, myTrack, party, tokenUrls, weather }: Props) {
+export default function TownMapCanvas({ player, town, hub, myTrack, party, tokenUrls, weather }: Props) {
   const probeRef = useRef<HTMLSpanElement>(null);
   // `party` is a fresh array every GamePage render — key effects on its contents, not its identity.
   const partyKey = party.join('|');
   const frameRef = useRef(0);
   const weatherRef = useRef<HTMLCanvasElement>(null);
   useScreenVfx(weatherRef, weather);
+  const [step, setStep] = useState(0);
   const { canvasRef, camRef, tick, size, moveTo, handlers } = useMapCamera({
     // No further out than a little past the whole town — the canvas fills the window.
     minZoom: Math.max(MIN_ZOOM, fitZoom(town, window.innerWidth, window.innerHeight) * 0.7),
     maxZoom: MAX_ZOOM,
+    onHover: e => presence.move(e.clientX, e.clientY),
+  });
+  // Other players' pointers and pings; the camera maps between screen and town coordinates.
+  const presence = useMapPresence({
+    player,
+    mapId: `town:${town.slug}`,
+    toMap: (clientX, clientY) => {
+      const rect = canvasRef.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+      const { w, h } = size();
+      return toWorld(camRef.current, w, h, clientX - rect.left, clientY - rect.top);
+    },
+    toScreen: p => {
+      const rect = canvasRef.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+      const { w, h } = size();
+      const at = toScreen(camRef.current, w, h, p);
+      return { x: at.x + rect.left, y: at.y + rect.top };
+    },
   });
 
   /** Frame the whole town, centred on the party's building (or the town centre). */
@@ -45,7 +66,6 @@ export default function TownMapCanvas({ town, hub, myTrack, party, tokenUrls, we
 
   // Portraits, keyed by character name; a redraw once each lands.
   const imgsRef = useRef<Record<string, HTMLImageElement>>({});
-  const [step, setStep] = useState(0);
   useEffect(() => {
     for (const name of party) {
       const url = tokenUrls[name];
@@ -110,9 +130,12 @@ export default function TownMapCanvas({ town, hub, myTrack, party, tokenUrls, we
         role="img"
         aria-label={`Map of ${town.name}. Arrow keys pan, plus and minus zoom.`}
         {...handlers}
+        onPointerDown={e => { handlers.onPointerDown(e); presence.press(e); }}
+        onPointerLeave={presence.leave}
         onContextMenu={e => e.preventDefault()}
       />
       <canvas ref={weatherRef} className="map-weather" />
+      <canvas ref={presence.layerRef} className="float-overlay" />
       {/* Track colours live in CSS (party-groups.css) — read back here for the canvas. */}
       <span hidden data-color={myTrack ?? 'blue'} ref={probeRef} />
 

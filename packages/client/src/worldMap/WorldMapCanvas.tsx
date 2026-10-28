@@ -4,7 +4,8 @@ import { GROUP_COLORS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, TRAVEL_HOURS, hexDista
 import { Button } from '../components/Button/Button.tsx';
 import LocationPanel from './LocationPanel.tsx';
 import { HEX, MAX_ZOOM, MIN_ZOOM, drawWorldMap, hexAtScreen, pinsByHex, planRoute, type HexInfo } from './drawWorldMap.ts';
-import { useMapCamera } from './useMapCamera.ts';
+import { toScreen, toWorld, useMapCamera } from './useMapCamera.ts';
+import { useMapPresence } from '../canvas/remoteCursors.ts';
 import { useScreenVfx } from '../canvas/environmentVfx.ts';
 
 interface Props {
@@ -56,12 +57,31 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
   const myHex = myTrack ? map.groupHexes[myTrack] : undefined;
   const myPreview = previews.find(p => p.track === myTrack && p.player === player && p.hexes.length);
 
+  // Other players' pointers and pings; the camera's own canvas maps between screen and world.
+  const presence = useMapPresence({
+    player,
+    mapId: 'world',
+    toMap: (clientX, clientY) => {
+      const rect = canvasRef.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+      const { w, h } = size();
+      return toWorld(camRef.current, w, h, clientX - rect.left, clientY - rect.top);
+    },
+    toScreen: p => {
+      const rect = canvasRef.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+      const { w, h } = size();
+      const at = toScreen(camRef.current, w, h, p);
+      return { x: at.x + rect.left, y: at.y + rect.top };
+    },
+  });
   const { canvasRef, camRef, tick, size, moveTo, zoomBy, handlers } = useMapCamera({
     minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM,
-    onHover: e => { const h = hexAt(e); setHover(prev => (prev && prev.q === h.q && prev.r === h.r ? prev : h)); },
+    onHover: e => {
+      presence.move(e.clientX, e.clientY);
+      const h = hexAt(e); setHover(prev => (prev && prev.q === h.q && prev.r === h.r ? prev : h)); },
     // Every click plans a route there (your own hex: none) and opens the hex's panel, with the
     // place on it if there is one.
     onTap: e => {
+      if (presence.pingedRef.current) return; // that press was a ping, not a click
       const h = hexAt(e);
       onSelect(pins.get(hexKey(h))?.[0] ?? null);
       setPicked(h);
@@ -150,10 +170,12 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
         role="application"
         aria-label="World map. Arrow keys pan, plus and minus zoom. Click a hex to see it and plan a route there."
         {...handlers}
-        onPointerLeave={() => setHover(null)}
+        onPointerDown={e => { handlers.onPointerDown(e); presence.press(e); }}
+        onPointerLeave={() => { setHover(null); presence.leave(); }}
         onContextMenu={e => e.preventDefault()}
       />
       <canvas ref={weatherRef} className="map-weather" />
+      <canvas ref={presence.layerRef} className="float-overlay" />
       {/* Track colours live in CSS (party-groups.css) — read back here for the canvas. */}
       {GROUP_COLORS.map(c => <span key={c} hidden data-color={c} ref={el => { probeRefs.current[c] = el; }} />)}
 

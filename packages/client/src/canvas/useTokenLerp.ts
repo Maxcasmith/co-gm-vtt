@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import type { Dungeon } from 'shared';
-import { findPath, closedDoorCells } from 'shared';
+import { findPath, closedDoorCells, hasLineOfSight } from 'shared';
 
 type Pos = { gx: number; gy: number };
-type Anim = { pts: Pos[]; start: number; dur: number };
+type Anim = { pts: Pos[]; at: number[]; start: number; dur: number };
 
 // Per cell walked — under the server's 220ms combat step (movement.ts), so each step settles before the next lands.
 const STEP_MS = 150;
@@ -14,7 +14,7 @@ const MAX_MS = 700;
  * Tokens glide between cells instead of jumping — every token, yours and everyone else's, in
  * exploration and combat. Draw-only: `drawPos` is where a token is painted this frame (fractional
  * cells); fog, lighting, hit-tests and range checks keep using the real cell in tokenPositions.
- * A multi-cell move walks the findPath route so it never slides through a wall; one with no
+ * A multi-cell move glides in straight lines, bending only where findPath's route turns a wall corner; one with no
  * walkable route snaps, and so does one the server flags `teleport` (stairs, the join-time position sync). A token
  * you drop glides from where you let go of it.
  */
@@ -30,9 +30,12 @@ export function useTokenLerp(tokenPositions: Record<string, Pos & { teleport?: b
   function drawPos(id: string, pos: Pos, now = performance.now()): Pos {
     const a = anims.current.get(id);
     if (!a) return pos;
-    const t = Math.min(1, (now - a.start) / a.dur) * (a.pts.length - 1);
-    const i = Math.min(Math.floor(t), a.pts.length - 2);
-    const p = a.pts[i]!, q = a.pts[i + 1]!, f = t - i;
+    // Constant speed along the line: `at` is each corner's share of the whole length.
+    const t = Math.min(1, (now - a.start) / a.dur);
+    let i = 0;
+    while (i < a.pts.length - 2 && a.at[i + 1]! < t) i++;
+    const p = a.pts[i]!, q = a.pts[i + 1]!, span = a.at[i + 1]! - a.at[i]!;
+    const f = span > 0 ? (t - a.at[i]!) / span : 1;
     return { gx: p.gx + (q.gx - p.gx) * f, gy: p.gy + (q.gy - p.gy) * f };
   }
 
@@ -61,12 +64,17 @@ export function useTokenLerp(tokenPositions: Record<string, Pos & { teleport?: b
       const sx = Math.round(from.gx), sy = Math.round(from.gy);
       let route: Pos[] = [to];
       if (dungeon?.cells && Math.max(Math.abs(to.gx - sx), Math.abs(to.gy - sy)) > 1) {
-        const path = findPath(dungeon.cells, sx, sy, to.gx, to.gy, undefined, closedDoorCells(dungeon, { forMovement: true }));
+        const doors = closedDoorCells(dungeon, { forMovement: true });
+        const path = findPath(dungeon.cells, sx, sy, to.gx, to.gy, undefined, doors);
         if (!path) { anims.current.delete(id); continue; }
-        if (path.length) route = path;
+        if (path.length) route = straighten({ gx: sx, gy: sy }, path, dungeon.cells, doors);
       }
       const pts = [{ gx: from.gx, gy: from.gy }, ...route];
-      anims.current.set(id, { pts, start: now, dur: Math.min(MAX_MS, STEP_MS * route.length) });
+      const lens = pts.slice(1).map((q, k) => Math.hypot(q.gx - pts[k]!.gx, q.gy - pts[k]!.gy));
+      const total = lens.reduce((a, b) => a + b, 0) || 1;
+      let run = 0;
+      const at = [0, ...lens.map(l => (run += l) / total)];
+      anims.current.set(id, { pts, at, start: now, dur: Math.min(MAX_MS, STEP_MS * total) });
     }
     if (anims.current.size && !raf.current) raf.current = requestAnimationFrame(tick);
   }, [tokenPositions, dungeon?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,4 +85,17 @@ export function useTokenLerp(tokenPositions: Record<string, Pos & { teleport?: b
   function noteDrag(at: (Pos & { id: string }) | null) { dropFrom.current = at; }
 
   return { drawPos, noteDrag };
+}
+
+/** Drops every route cell a straight line can skip — the glide cuts across open floor instead of tracing findPath's 8-way staircase. */
+function straighten(start: Pos, path: Pos[], cells: number[][], blocked: Set<string>): Pos[] {
+  const out: Pos[] = [];
+  let from = start;
+  for (let i = 0; i < path.length; i++) {
+    const next = path[i + 1];
+    if (next && hasLineOfSight(cells, from.gx, from.gy, next.gx, next.gy, blocked)) continue;
+    out.push(path[i]!);
+    from = path[i]!;
+  }
+  return out;
 }
