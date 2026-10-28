@@ -10,7 +10,7 @@ import { breakConcentration } from './concentration.ts';
 import { canMove } from './movement.ts';
 import { conditionSourcesOf } from './fear.ts';
 import { trackSightCondition } from './invisibility.ts';
-import { rollSavingThrow, emitCombatRoll } from './rolls.ts';
+import { rollSavingThrow, rollSkillCheck, emitCombatRoll } from './rolls.ts';
 import { postChat } from '../../partyGroups.ts';
 import { restrictionsOf, effectiveSpeedFt, type TurnRestrictions } from '../conditions/restrictions.ts';
 import { emitResources } from './shared.ts';
@@ -163,6 +163,33 @@ export async function checkSanctuary(cid: string, attackerId: string, targetId: 
   emitCombatRoll(cid, attackerId, { actorName: attackerName, label: `WIS save to attack ${targetName} through Sanctuary`, dc: ward.dc, success: saved, breakdown });
   logDebug(`[sanctuary] attack on ${targetName} — attacker save vs DC${ward.dc}: d20=${roll}+${bonus}=${total} — ${saved ? 'SAVE, attack proceeds' : 'FAIL, attack blocked'}`);
   return saved;
+}
+
+/** Who is Invisible from the Hide action (not a spell), as `cid:id`: only these are revealed by acting or by the fight's end. */
+const hiding = new Set<string>();
+
+/**
+ * 2024 PHB Hide: a DC 15 Dexterity (Stealth) check. Success makes the hider Invisible (unseen even from an adjacent token,
+ * no Opportunity Attacks against it) until it attacks, casts, or the fight ends — see revealHidden.
+ * ponytail: no "found by a Perception check" or noise rule; upgrade if a monster should be able to spot a hider.
+ */
+export async function hideSelf(cid: string, actorId: string): Promise<void> {
+  const participant = fightOf(cid, actorId)?.findParticipant(actorId);
+  const name = participant?.name ?? actorId;
+  const { succeeded, breakdown } = await rollSkillCheck(cid, actorId, 'Stealth', 15);
+  emitCombatRoll(cid, actorId, { actorName: name, label: 'Stealth (Hide)', dc: 15, success: succeeded, breakdown });
+  if (!succeeded) {
+    void postChat(cid, { text: `${name} tries to hide but is still seen.`, senderName: 'System', timestamp: Date.now() }, [actorId]);
+    return;
+  }
+  hiding.add(`${cid}:${actorId}`);
+  await applyCondition(cid, actorId, 'Invisible');
+}
+
+/** Ends a Hide (not a spell's Invisible) on actorId — it attacked or cast, or the fight is over. */
+export async function revealHidden(cid: string, actorId: string): Promise<void> {
+  if (!hiding.delete(`${cid}:${actorId}`)) return;
+  await clearCondition(cid, actorId, 'Invisible');
 }
 
 /**

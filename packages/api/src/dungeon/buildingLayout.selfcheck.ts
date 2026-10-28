@@ -2,7 +2,7 @@
 // is the one runnable check: `tsx src/dungeon/buildingLayout.selfcheck.ts` from packages/api.
 // Asserts, over many randomized manifests: no room dropped, no overlaps, every room in bounds,
 // every room reachable from the entrance.
-import { generateBuildingLayout } from './buildingLayout.ts';
+import { ROOM_SHAPES, generateBuildingLayout, shapeCuts, type RoomShape } from './buildingLayout.ts';
 import type { DungeonManifest, ManifestRoom } from './manifest.ts';
 
 function schoolManifest(): DungeonManifest {
@@ -47,6 +47,7 @@ const ITERATIONS = 50;
 const manifest = schoolManifest();
 const expectedNames = new Set(manifest.rooms.map(r => r.name)); // every room, including the dangling-ref one, must be placed via fallback
 
+let shapedSeen = 0;
 for (let i = 0; i < ITERATIONS; i++) {
   const { cells, rooms, doors } = generateBuildingLayout(manifest, { width: 50, height: 50 });
 
@@ -61,11 +62,20 @@ for (let i = 0; i < ITERATIONS; i++) {
         if (x < 0 || y < 0 || x >= 50 || y >= 50 || cells[y]?.[x] !== 1) {
           throw new Error(`iteration ${i}: door at (${x},${y}) isn't carved floor`);
         }
+        // A door opens floor to floor — a shaped room's notch must never leave one facing wall.
+        const [ax, ay, bx, by] = door.width === 1 ? [x - 1, y, x + 1, y] : [x, y - 1, x, y + 1];
+        if (cells[ay]?.[ax] !== 1 || cells[by]?.[bx] !== 1) throw new Error(`iteration ${i}: door at (${x},${y}) opens onto wall`);
         const key = `${x},${y}`;
         if (doorCells.has(key)) throw new Error(`iteration ${i}: two doors both claim (${x},${y})`);
         doorCells.add(key);
       }
     }
+  }
+
+  for (const room of rooms) {
+    let floor = 0;
+    for (let y = room.y; y < room.y + room.height; y++) for (let x = room.x; x < room.x + room.width; x++) if (cells[y]![x] === 1) floor++;
+    if (floor < room.width * room.height) shapedSeen++;
   }
 
   const gotNames = new Set(rooms.map(r => r.name));
@@ -95,6 +105,26 @@ for (let i = 0; i < ITERATIONS; i++) {
     if (!ok) throw new Error(`iteration ${i}: room "${room.name}" not reachable from entrance`);
   }
 }
+
+if (!shapedSeen) throw new Error('no room ever came out L, T or Z shaped');
+
+// Every shape in all eight orientations stays one connected piece, keeps a 2-cell way through, and
+// the 24 variants give at least 12 distinct masks: 4 L, 4 T, 4 Z/S (odd sizes round a few apart).
+const masks = new Set<string>();
+for (const [w, h] of [[5, 5], [6, 9], [13, 10]] as const) {
+  for (const shape of Object.keys(ROOM_SHAPES) as RoomShape[]) {
+    for (let turn = 0; turn < 8; turn++) {
+      const cells = Array.from({ length: h }, () => new Array<number>(w).fill(1));
+      for (const c of shapeCuts(shape, w, h, turn)) for (let y = c.y; y < c.y + c.h; y++) for (let x = c.x; x < c.x + c.w; x++) cells[y]![x] = 0;
+      const floor = cells.flat().filter(Boolean).length;
+      const start = cells.flatMap((row, y) => row.map((v, x) => [v, x, y] as const)).find(([v]) => v)!;
+      if (reachableFrom(cells, start[1], start[2], w, h).size !== floor) throw new Error(`${shape} turn ${turn} at ${w}x${h} falls apart`);
+      if (floor === w * h || floor < w * h / 2) throw new Error(`${shape} turn ${turn} at ${w}x${h} cut ${w * h - floor} of ${w * h} cells`);
+      if (w === 13) masks.add(cells.map(r => r.join('')).join('/'));
+    }
+  }
+}
+if (masks.size < 12) throw new Error(`expected 12+ distinct shaped rooms, got ${masks.size}`);
 
 console.log(`buildingLayout selfcheck: ${ITERATIONS} iterations OK — no drops, no overlaps, all in bounds, all reachable.`);
 

@@ -10,7 +10,7 @@ export interface DungeonEventMap {
    * a fight. `items` is what was pending — already emptied from room.pending by the time this fires;
    * `creatures` is "Name (stance)" for each creature seen standing there; `things`, on a first entry, what's in it to
    * search or use. */
-  room_entered: { cid: string; room: DungeonRoom; characterName: string; items: string[]; firstEntry: boolean; creatures: string[]; things: string[] };
+  room_entered: { cid: string; room: DungeonRoom; characterName: string; items: string[]; firstEntry: boolean; creatures: string[]; things: string[]; layout?: string };
   /** A won fight is over and its aftermath told (combat/runtime/damage.ts) — room text held back during it can go out now. */
   fight_over: { cid: string; players: string[] };
   /** Held creatures just arrived on the map (facts.ts, a milestone met; the Director's SPAWN). */

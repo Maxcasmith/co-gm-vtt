@@ -59,6 +59,29 @@ export function fallbackRoomText(room: DungeonRoom, items: string[], firstEntry:
   return lines.length ? lines.join('\n') : null;
 }
 
+// The room's floor plan in words, read from the carved cells — a shaped room is a notched bounding box
+// (buildingLayout.ts's shapeRooms), so its wall corners say which: one gone is an L, two on one side a T,
+// two opposite a Z. Then how big it feels and its sky. Words only, never feet — a number handed to the
+// room-entry model got read out — and no exits: it copied them in as a list (local model, 2026-10-27).
+export function roomLayout(room: DungeonRoom, cells: number[][]): string {
+  const floor = (x: number, y: number) => cells[y]?.[x] === 1;
+  const { x, y, width: w, height: h } = room;
+  const [nw, ne, sw, se] = [floor(x, y), floor(x + w - 1, y), floor(x, y + h - 1), floor(x + w - 1, y + h - 1)].map(f => !f);
+  const cut = [nw, ne, sw, se].filter(Boolean).length;
+  let area = 0;
+  for (let cy = y; cy < y + h; cy++) for (let cx = x; cx < x + w; cx++) if (floor(cx, cy)) area++;
+  const size = area <= 16 ? 'cramped' : area <= 49 ? 'modest' : area <= 100 ? 'large' : 'vast';
+  const shape = room.isHallway ? 'a long, narrow passage'
+    : cut === 1 ? `${size}, L-shaped`
+    : cut === 2 && ((nw && se) || (ne && sw)) ? `${size}, Z-shaped`
+    : cut === 2 ? `${size}, T-shaped`
+    : `${size}, ${Math.max(w, h) >= 2 * Math.min(w, h) ? 'long and rectangular' : 'roughly square'}`;
+  return [
+    shape,
+    ...(room.exposure === 'open' ? ['open to the sky'] : room.exposure === 'windowed' ? ['windowed'] : []),
+  ].join('; ');
+}
+
 // Longest a VDM reply runs. Players tuned out longer room texts as a constant stream of narration (get-famous-or-die-trying
 // 2026-10-26); the local model overshoots a prompt cap with a full room, so capWords holds it.
 export const VDM_WORDS = 70;

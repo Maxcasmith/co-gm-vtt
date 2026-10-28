@@ -50,6 +50,17 @@ everyone in it, and they're sent back to the lobby. See "Character death" below.
 Full pass done on turn order, damage application, death saves, nemesis binding. Confirmed
 solid. Don't re-review from scratch; only look here if a specific new symptom shows up.
 
+### L, T and Z rooms are notches in the cells, not a room field — confirmed design, 2026-10-27
+
+`buildingLayout.ts`'s `shapeRooms` cuts about half the destination rooms (not hallways or stairwells, 5+ cells
+each way) into an L, T or Z/S, any orientation, by setting corner notches of the bounding box back to wall.
+`DungeonRoom` x/y/width/height stays the bounding box, so a notch's wall cells sit inside it: a bbox-only
+check (`roomAt` in shared `lights.ts`, a setback's `tint` fill) covering a notch is expected, not a bug —
+nobody stands on wall. Anything that places on or draws floor must check `cells`, as placer / roomLayout /
+groundCache already do. A notch is only kept if the room's centre stays floor and every wall it shares with a
+room it opens onto keeps the floor behind its doorway (`wallRun`). The room-entry model hears the shape on a first
+entry through `roomLayout` (`narrateEvents.ts`), read back off the corners, as fill — never spotlit.
+
 ### Missing textures / token art on a campaign is usually config, not a missing feature
 
 `storage.ts:43` — default config ships with `generateTilesets: false` and
@@ -1771,3 +1782,5 @@ Max's call, after the boss kit split worked: "start with the most calls and focu
   answering what it can count and a local judge (3-vote majority, each question shown only the slice it needs) the rest.
   The saved Castle Black scores 48/50; the two it misses are its own real flaws (a read-aloud hinting at someone present,
   a lead describing an object) — the bar is Castle Black and then some.
+
+- **Hide action = self-Invisible** (2026-10-27, Max): the Hide pip rolls Stealth DC 15 (`hideSelf`, `statusEffects.ts`); a success applies the Invisible condition, so the hider is unseen even beside a token and provokes no Opportunity Attacks. Attacking or casting (`revealHidden`, next to `breakSanctuaryOn`) or the fight ending drops it. A weapon or spell attack reveals right after its d20 is rolled, so that first strike keeps the Invisible Advantage; a save spell reveals as it is cast. No Perception-finds-you or noise rule yet.

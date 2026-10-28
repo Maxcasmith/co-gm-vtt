@@ -114,37 +114,93 @@ function placeAnywhere(size: { w: number; h: number }, placed: (Rect | undefined
   return best;
 }
 
+// Where a and b sit either side of a single wall line, the longest run of that wall with floor on
+// both sides — where a door can go. Null if they don't share a wall, or a shaped room's notch
+// leaves no floor behind any of it.
+function wallRun(cells: number[][], a: Rect, b: Rect): { vertical: boolean; line: number; from: number; len: number } | null {
+  const vline = b.x === a.x + a.w + 1 ? a.x + a.w : a.x === b.x + b.w + 1 ? b.x + b.w : null;
+  const hline = b.y === a.y + a.h + 1 ? a.y + a.h : a.y === b.y + b.h + 1 ? b.y + b.h : null;
+  const vertical = vline !== null;
+  const line = vline ?? hline;
+  if (line === null) return null;
+  const from = vertical ? Math.max(a.y, b.y) : Math.max(a.x, b.x);
+  const to = vertical ? Math.min(a.y + a.h, b.y + b.h) : Math.min(a.x + a.w, b.x + b.w);
+  const open = (s: number) => vertical
+    ? cells[s]?.[line - 1] === 1 && cells[s]?.[line + 1] === 1
+    : cells[line - 1]?.[s] === 1 && cells[line + 1]?.[s] === 1;
+  let best: { from: number; len: number } | null = null;
+  let start = -1;
+  for (let s = from; s <= to; s++) {
+    if (s < to && open(s)) { if (start < 0) start = s; continue; }
+    if (start >= 0 && (!best || s - start > best.len)) best = { from: start, len: s - start };
+    start = -1;
+  }
+  return best && { vertical, line, ...best };
+}
+
 // If a and b sit either side of a single wall line, punch a door-sized gap (up to maxLen cells)
 // through it — returning the carved rect (for the caller to turn into a Door entity), or null if
 // they don't actually share a wall.
 function carveDoorway(cells: number[][], a: Rect, b: Rect, maxLen = 2): { x: number; y: number; width: number; height: number } | null {
-  const span = (aStart: number, aLen: number, bStart: number, bLen: number) => {
-    const from = Math.max(aStart, bStart);
-    const to = Math.min(aStart + aLen, bStart + bLen);
-    return to - from >= 1 ? { from, len: to - from } : null;
-  };
-
-  const vertical = b.x === a.x + a.w + 1 ? a.x + a.w : a.x === b.x + b.w + 1 ? b.x + b.w : null;
-  if (vertical !== null) {
-    const s = span(a.y, a.h, b.y, b.h);
-    if (!s) return null;
-    const doorLen = Math.min(maxLen, s.len);
-    const y0 = s.from + Math.floor((s.len - doorLen) / 2);
-    for (let y = y0; y < y0 + doorLen; y++) cells[y]![vertical] = 1;
-    return { x: vertical, y: y0, width: 1, height: doorLen };
+  const run = wallRun(cells, a, b);
+  if (!run) return null;
+  const len = Math.min(maxLen, run.len);
+  const s0 = run.from + Math.floor((run.len - len) / 2);
+  for (let s = s0; s < s0 + len; s++) {
+    if (run.vertical) cells[s]![run.line] = 1;
+    else cells[run.line]![s] = 1;
   }
+  return run.vertical ? { x: run.line, y: s0, width: 1, height: len } : { x: s0, y: run.line, width: len, height: 1 };
+}
 
-  const horizontal = b.y === a.y + a.h + 1 ? a.y + a.h : a.y === b.y + b.h + 1 ? b.y + b.h : null;
-  if (horizontal !== null) {
-    const s = span(a.x, a.w, b.x, b.w);
-    if (!s) return null;
-    const doorLen = Math.min(maxLen, s.len);
-    const x0 = s.from + Math.floor((s.len - doorLen) / 2);
-    for (let x = x0; x < x0 + doorLen; x++) cells[horizontal]![x] = 1;
-    return { x: x0, y: horizontal, width: doorLen, height: 1 };
-  }
+// Room shapes: the box with corner notches cut back to wall, in the cells only — DungeonRoom stays the
+// bounding box, and everything that furnishes or fills a room already checks cells for floor. Each is
+// drawn one way here, notches relative to the room's corner; shapeCuts' eight flips and turns give
+// every L, T and Z/S, horizontal and vertical.
+export const ROOM_SHAPES = {
+  // a quadrant gone from the top-right
+  L: (w: number, h: number): Rect[] => [{ x: w - Math.floor(w / 2), y: 0, w: Math.floor(w / 2), h: Math.floor(h / 2) }],
+  // a bar across the top, a stem down the middle
+  T: (w: number, h: number): Rect[] => {
+    const side = Math.floor((w - Math.max(2, Math.ceil(w / 3))) / 2), bar = Math.floor(h / 2);
+    return [{ x: 0, y: bar, w: side, h: h - bar }, { x: w - side, y: bar, w: side, h: h - bar }];
+  },
+  // the top band runs left, the bottom band right, overlapping in the middle third
+  Z: (w: number, h: number): Rect[] => {
+    const side = Math.floor(w / 3), top = Math.floor(h / 2);
+    return [{ x: w - side, y: 0, w: side, h: top }, { x: 0, y: top, w: side, h: h - top }];
+  },
+};
+export type RoomShape = keyof typeof ROOM_SHAPES;
 
-  return null;
+/** `turn` 0-7: bit 1 flips left-right, bit 2 top-bottom, bit 4 swaps the axes (a horizontal shape stood upright). */
+export function shapeCuts(shape: RoomShape, w: number, h: number, turn: number): Rect[] {
+  const base = turn & 4 ? ROOM_SHAPES[shape](h, w).map(c => ({ x: c.y, y: c.x, w: c.h, h: c.w })) : ROOM_SHAPES[shape](w, h);
+  return base.map(c => ({ ...c, x: turn & 1 ? w - c.x - c.w : c.x, y: turn & 2 ? h - c.y - c.h : c.y }));
+}
+
+const SHAPED_SHARE = 0.5; // of the rooms big enough to take a shape
+const MIN_SHAPED = 5; // a notch out of anything narrower leaves a 2-cell sliver
+
+// Cuts a shape into some destination rooms after they're carved, before any door: a notch is kept only
+// if the room's centre stays floor (corridors, repair and the entrance's flood fill all start there) and
+// every wall it shares with a room it opens onto still has the floor behind it for its doorway.
+function shapeRooms(cells: number[][], manifestRooms: ManifestRoom[], rects: (Rect | undefined)[], graph: Map<string, Set<string>>, indexOf: Map<string, number>): void {
+  manifestRooms.forEach((room, i) => {
+    const r = rects[i];
+    if (!r || room.isHallway || room.isStairwell || Math.min(r.w, r.h) < MIN_SHAPED || Math.random() >= SHAPED_SHARE) return;
+    const neighbours = [...graph.get(room.name)!].map(n => rects[indexOf.get(n)!]).filter((n): n is Rect => !!n);
+    const before = neighbours.map(n => wallRun(cells, r, n)?.len ?? 0);
+    const c = center(r);
+    const tries = (Object.keys(ROOM_SHAPES) as RoomShape[]).flatMap(shape => [0, 1, 2, 3, 4, 5, 6, 7].map(turn => shapeCuts(shape, r.w, r.h, turn)))
+      .map(cuts => ({ cuts, order: Math.random() })).sort((a, b) => a.order - b.order);
+    const fill = (cuts: Rect[], v: number) => { for (const k of cuts) for (let y = k.y; y < k.y + k.h; y++) for (let x = k.x; x < k.x + k.w; x++) cells[r.y + y]![r.x + x] = v; };
+    for (const { cuts } of tries) {
+      fill(cuts, 0);
+      if (cells[c.y]![c.x] === 1 && neighbours.every((n, k) => (wallRun(cells, r, n)?.len ?? 0) >= Math.min(before[k]!, OPEN_WAY_CELLS))) return;
+      fill(cuts, 1);
+    }
+  });
 }
 
 /** Width of a 'none' connection — an open way through, not a door. */
@@ -288,6 +344,8 @@ function layoutOneFloor(manifestRooms: ManifestRoom[], opts?: { width?: number; 
       ...(manifestRoom.hiddenDressing?.length ? { hiddenDressing: manifestRoom.hiddenDressing.map(d => ({ ...d, discovered: false })) } : {}),
     });
   });
+
+  shapeRooms(cells, manifestRooms, rects, graph, indexOf);
 
   // Every graph edge whose rooms ended up wall-to-wall becomes a door — including edges the BFS
   // tree didn't use, which is what gives a floor plan its loops. `graph` is undirected but stores

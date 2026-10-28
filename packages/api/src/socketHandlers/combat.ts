@@ -31,7 +31,7 @@ import { emitResources, emitSpellVfx } from '../combat/runtime/shared.ts';
 import { commitEquipment } from './inventory.ts';
 import { compelledWalk } from '../combat/runtime/forcedMove.ts';
 import { resolveCreatureAttack } from '../combat/runtime/ai.ts';
-import { applyCondition, clearCondition, breakSanctuaryOn, effectiveSpeedFor, charmerIds } from '../combat/runtime/statusEffects.ts';
+import { applyCondition, clearCondition, breakSanctuaryOn, hideSelf, revealHidden, effectiveSpeedFor, charmerIds } from '../combat/runtime/statusEffects.ts';
 import { startConcentrating, isConcentratingOn, concentrationLinkOf, breakConcentration, linkConcentrationCondition, linkConcentrationTarget } from '../combat/runtime/concentration.ts';
 import { revealToCaster } from '../combat/runtime/senses.ts';
 import { placeIllusion, moveIllusion } from '../combat/runtime/illusions.ts';
@@ -1077,6 +1077,7 @@ export async function resolvePlayerAttack(
         inspirationSpent && adv('Heroic Inspiration'),
       ], char), toHitLines);
       let roll = keptDie(breakdown);
+      await revealHidden(cid, attackerId); // the swing keeps the Hide's Invisible Advantage; the Hide ends once it is rolled
       const atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {
         attackerId, attackerName,
         targetId, targetName: creature.name,
@@ -1603,6 +1604,7 @@ export async function resolvePlayerSpellAttack(
           const targetPos = positions[targetId];
           breakdown = withModifiers(rollD20(spellModeSources(cid, char, casterId, casterName, targetId, creature, casterPos, targetPos), char), toHitLines);
           roll = keptDie(breakdown);
+          await revealHidden(cid, casterId); // as for a weapon swing: Advantage on this roll, then the Hide ends
           atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {
             attackerId: casterId, attackerName: casterName,
             targetId, targetName: creature.name,
@@ -2057,6 +2059,7 @@ export async function resolvePlayerSpellCast(
 
       emitSpellVfx(cid, { casterId, casterName, spell, targetIds, chosenDamageType, originGx, originGy, aimGx, aimGy });
       await breakSanctuaryOn(cid, casterId);
+      await revealHidden(cid, casterId); // attacking or casting ends a Hide
 
       const combat = spell.combat;
 
@@ -2822,6 +2825,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     if (actorId !== charId) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
     if (!trySpendAction(campaignId, actorId, 'action')) return;
+    if (key === 'hide') void hideSelf(campaignId, actorId);
     if (key === 'dash') {
       void getCharacter(campaignId, actorId).then(async char => socket.emit('movement:granted', { ft: char ? await dashFtFor(campaignId, char) : 30 }));
       return;

@@ -7,6 +7,19 @@ import TypeBadge from './TypeBadge.tsx';
 import { truncate } from './textUtils.ts';
 
 const API = `http://${window.location.hostname}:3001`;
+const PAGE_SIZE = 5;
+
+function Pager({ page, count, onPage }: { page: number; count: number; onPage: (p: number) => void }) {
+  const pageCount = Math.ceil(count / PAGE_SIZE);
+  if (pageCount <= 1) return null;
+  return (
+    <div className="notes-pagination">
+      <Button variant="ghost" onClick={() => onPage(page - 1)} disabled={page === 0}>Prev</Button>
+      <span className="notes-page-label">Page {page + 1} of {pageCount}</span>
+      <Button variant="ghost" onClick={() => onPage(page + 1)} disabled={page >= pageCount - 1}>Next</Button>
+    </div>
+  );
+}
 
 export type Choice =
   | { kind: 'type'; type: 'campaign' | 'dungeon-crawl' }
@@ -22,6 +35,8 @@ interface Props {
 export default function ChooseSourceStep({ title, selected, onChoose }: Props) {
   const [modules, setModules] = useState<CompendiumMeta[] | null>(null);
   const [adventures, setAdventures] = useState<SavedAdventureMeta[] | null>(null);
+  const [modulePage, setModulePage] = useState(0);
+  const [adventurePage, setAdventurePage] = useState(0);
 
   useEffect(() => {
     fetch(`${API}/api/compendium`)
@@ -71,7 +86,7 @@ export default function ChooseSourceStep({ title, selected, onChoose }: Props) {
         {modules !== null && modules.length === 0 && <p className="create-source-empty">No modules uploaded yet.</p>}
         {modules !== null && modules.length > 0 && (
           <ul className="create-source-list">
-            {modules.map(m => (
+            {modules.slice(modulePage * PAGE_SIZE, (modulePage + 1) * PAGE_SIZE).map(m => (
               <li
                 key={m.slug}
                 className={`create-source-list-item ${selected?.kind === 'module' && selected.module.slug === m.slug ? 'create-source-list-item--selected' : ''}`}
@@ -83,6 +98,7 @@ export default function ChooseSourceStep({ title, selected, onChoose }: Props) {
             ))}
           </ul>
         )}
+        {modules !== null && <Pager page={modulePage} count={modules.length} onPage={setModulePage} />}
       </section>
 
       <section className="create-source-section">
@@ -94,7 +110,7 @@ export default function ChooseSourceStep({ title, selected, onChoose }: Props) {
         {adventures !== null && adventures.length === 0 && <p className="create-source-empty">No saved adventures yet.</p>}
         {adventures !== null && adventures.length > 0 && (
           <ul className="create-source-list">
-            {adventures.map(a => (
+            {adventures.slice(adventurePage * PAGE_SIZE, (adventurePage + 1) * PAGE_SIZE).map(a => (
               <li
                 key={a.slug}
                 className={`create-source-list-item ${a.building ? 'create-source-list-item--building' : ''} ${selected?.kind === 'adventure' && selected.adventure.slug === a.slug ? 'create-source-list-item--selected' : ''}`}
@@ -119,6 +135,7 @@ export default function ChooseSourceStep({ title, selected, onChoose }: Props) {
             ))}
           </ul>
         )}
+        {adventures !== null && <Pager page={adventurePage} count={adventures.length} onPage={setAdventurePage} />}
       </section>
     </div>
   );

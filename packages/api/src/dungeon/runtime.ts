@@ -8,7 +8,7 @@ import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateEncounterEnemies, assignCombatTeams, sideNamed, DEFAULT_ENEMY_SIDE, type CombatSide } from '../session-processor/imagePrompts.ts';
 import { generateEncounterDungeon, placeArenaEnemies, applyArenaTerrain, furnishArena, roomAt, chainClosure } from './index.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
-import { pendingOf, fallbackRoomText, addRoomDetail, onPartySide, creatureStance, spotlightOf, capWords, VDM_WORDS, type SearchFind } from './narrateEvents.ts';
+import { pendingOf, fallbackRoomText, addRoomDetail, onPartySide, creatureStance, spotlightOf, capWords, roomLayout, VDM_WORDS, type SearchFind } from './narrateEvents.ts';
 import { dungeonEvents, reacting } from './events.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from '../domain/encounter.ts';
 import { Creature } from '../domain/creature.ts';
@@ -920,7 +920,7 @@ function takeRoom(cid: string, dungeon: Dungeon, characterName: string, room: Du
     // Emptied before the model call, not after, so two quick steps can't tell the same thing twice.
     room.pending = [];
   }
-  const tell = !arriving && (items.length || creatures.length || (firstEntry && room.description)) ? { items, firstEntry, creatures, things } : undefined;
+  const tell = !arriving && (items.length || creatures.length || (firstEntry && room.description)) ? { items, firstEntry, creatures, things, ...(firstEntry ? { layout: roomLayout(room, dungeon.cells) } : {}) } : undefined;
   return { changed, ...(tell ? { tell } : {}) };
 }
 
@@ -949,13 +949,13 @@ dungeonEvents.on('fight_over', ({ cid, players }) => {
 // lands as an assistant turn in the LLM's chat history rather than being replayed back to it as if
 // a player had said it.
 // The DM "..." shows while the model writes it, to the walker's own track only.
-dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry, creatures, things }) => {
+dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry, creatures, things, layout }) => {
   void (async () => {
     const to = await toTracks(cid, await audienceTracks(cid, [characterName]));
     to.emit('dm:thinking', true);
     try {
       const genre = (await getWorldMeta(cid))?.genre;
-      const text = await describeRoom(room, items, firstEntry, genre && `${genre.setting}, ${genre.tone} tone`, creatures, things);
+      const text = await describeRoom(room, items, firstEntry, genre && `${genre.setting}, ${genre.tone} tone`, creatures, things, layout);
       if (text) await postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now(), voiceAs: 'dungeonRoomVoice' }, [characterName]);
     } finally {
       to.emit('dm:thinking', false);
@@ -965,7 +965,7 @@ dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry,
 
 // Stances are shown, never stated: "Elsbeth Hale, a captive and not hostile, is inside" read as the game talking
 // (Castle Black, 2026-10-19).
-export async function describeRoom(room: DungeonRoom, items: string[], firstEntry: boolean, genre?: string, creatures: string[] = [], things: string[] = []): Promise<string | null> {
+export async function describeRoom(room: DungeonRoom, items: string[], firstEntry: boolean, genre?: string, creatures: string[] = [], things: string[] = [], layout?: string): Promise<string | null> {
   const fallback = fallbackRoomText(room, [...items, ...creatures], firstEntry);
   const config = await getConfig();
   if (!fallback || !hasFeatureProvider(config, 'roomDescription')) return fallback;
@@ -975,7 +975,7 @@ export async function describeRoom(room: DungeonRoom, items: string[], firstEntr
     const out = await getFeatureProvider(config, 'roomDescription').complete(`You render the moment a tabletop RPG party ${firstEntry ? 'first steps into' : 'walks back into'} a room, the way a scene is lit: the spotlight gets the detail, everything else only enough to place it. Clear beats clever.
 
 Room: ${room.name}${genre ? `\nSetting: ${genre}` : ''}
-${firstEntry && room.description ? `Fill — where they are (background only — one short clause in your own words that says what kind of place this is; never its wording, never a list of what it holds): ${room.description}\n` : ''}${told.length ? `Already told to the party — do not mention again: ${told.join('; ')}\n` : ''}${spot.length ? `Spotlight — where their eyes should go. Give these the most detail, about 40% of the words${hasWho ? '; name each one here plainly, where they are' : ''}:
+${layout ? `Layout — the room's plan, part of the fill, never the spotlight. It adds no words of its own: fold its shape and size into that one clause of where they are, the shape word exactly as given: ${layout}\n` : ''}${firstEntry && room.description ? `Fill — where they are (background only — one short clause in your own words that says what kind of place this is; never its wording, never a list of what it holds): ${room.description}\n` : ''}${told.length ? `Already told to the party — do not mention again: ${told.join('; ')}\n` : ''}${spot.length ? `Spotlight — where their eyes should go. Give these the most detail, about 40% of the words${hasWho ? '; name each one here plainly, where they are' : ''}:
 ${spot.map(x => `- ${x}`).join('\n')}
 ` : firstEntry ? 'No spotlight here — let the fill, the atmosphere and the things to use carry it.\n' : ''}${others.length ? `Also here — name each plainly where they are, a few words: ${others.join('; ')}\n` : ''}${rest.length ? firstEntry ? `Edge — atmosphere for depth. Pick the one that best gives the room its mood (two at most) and leave the rest out:
 ${rest.map(i => `- ${i}`).join('\n')}
