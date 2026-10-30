@@ -102,6 +102,11 @@ export interface DungeonThread {
   truths?: string[];
 }
 
+/** The five-room-dungeon phases a dungeon is designed to and played through (api dungeon/manifestStages.ts PHASES,
+ * dungeon/phase.ts): the way in past its guardian, the challenge, the setback, the climax, the reward and resolution. */
+export const DUNGEON_PHASES = ["entrance", "challenge", "setback", "climax", "reward"] as const;
+export type DungeonPhase = (typeof DUNGEON_PHASES)[number];
+
 // ── The story beneath the threads (docs/ADAPTIVE-DUNGEON.md) ─────────────────────────────────────────────────────
 // Written by the Planning VDM (story pass) with the dungeon; bent in play by the adaptation pass
 // (session-processor/adaptation.ts). The core never changes; everything else may.
@@ -121,6 +126,40 @@ export interface StoryAsset { id: string; name: string; nature: string; truths: 
 /** `setback`: a reversal on a win (the exit sealed, hunters sent). Never pre-solved — the narrator and the Director let
  * players through by whatever fits the fiction ("yes, and" / "no, but"), so no setback is a dead end. */
 export interface StoryTrigger { id: string; when: FactCondition; then: DirectorCommand[]; note: string; fired?: boolean; setback?: true }
+
+/** The climax and resolution as the story stood at one moment (api dungeon/climax.ts) — rewritten as play goes on. */
+export interface ClimaxDraft {
+  at: number;
+  phase: DungeonPhase;
+  /** What the climax is, from everything the party has done so far. */
+  concept: string;
+  /** Told the moment it begins: the stall that builds to it while the climax is written to run. */
+  leadUp: string;
+  /** How the story is left after it — where it moves from and to. */
+  resolution: string;
+  /** The fact that means the story has reached its peak. Omitted: the Director's CLIMAX decides. */
+  begins?: FactCondition;
+}
+
+/** The climax as the engine runs it, written from the last draft while its lead-up plays. */
+export interface CompiledClimax {
+  /** Run the moment it is ready. */
+  opening: DirectorCommand[];
+  /** The fact that ends it — the story moves on to its resolution. */
+  ends?: FactCondition;
+  /** The resolution the Director settles the threads by. */
+  resolution: string;
+}
+
+export interface DungeonClimax {
+  /** Newest last; only the last few are kept. */
+  drafts: ClimaxDraft[];
+  /** How many facts there were at the last draft — a burst of new ones writes the next. */
+  draftedAtFact: number;
+  compiled?: CompiledClimax;
+  /** The compile failed: the climax plays from the last draft and the story as it was. */
+  failed?: true;
+}
 
 /** One adaptation, as it happened — what caused it and how the dungeon now differs. The epilogue and the next pass read these. */
 export interface StoryChange { at: number; cause: string; summary: string }
@@ -166,7 +205,20 @@ export type DirectorCommand =
   | { cmd: "MARK"; who: string; name: string; effect: string }
   | { cmd: "DAMAGE"; who: string; amount: number; type: string; lethal?: boolean }
   | { cmd: "CONDITION"; who: string; condition: Condition; remove?: boolean }
-  | { cmd: "PUZZLE_BYPASS"; layerId: string; how: string; by: string; skipped?: boolean; pieces?: boolean; effort?: boolean; wonOver?: boolean };
+  | { cmd: "PUZZLE_BYPASS"; layerId: string; how: string; by: string; skipped?: boolean; pieces?: boolean; effort?: boolean; wonOver?: boolean }
+  // Phase toolkits (api session-processor/director.ts PHASE_TOOLS) — each offered only in its phase of the story.
+  /** Entrance: whoever guards the way in lets the party by — they stop barring it. */
+  | { cmd: "PASSAGE"; entityId: string; why: string }
+  /** Entrance and challenge: the puzzle's next hint reaches a player — someone who knows, something noticed. */
+  | { cmd: "HINT"; who: string; how: string }
+  /** Setback: a room's light, tint or air changes. */
+  | { cmd: "ROOM"; roomId: string; light?: "dark" | "dim" | "bright"; tint?: string; air?: "fog" | "embers" | "motes" | "clear" }
+  /** Setback: a new way out of the dungeon opens from this room. */
+  | { cmd: "EXIT"; roomId: string; how: string }
+  /** Challenge and setback: the story has built to its peak — the climax begins. */
+  | { cmd: "CLIMAX"; why: string }
+  /** Reward: a thread is answered, and its answer opens a new question that carries on past the dungeon. */
+  | { cmd: "THREAD_CHANGE"; threadId: string; outcome: string; evidence: string; next: { name: string; description: string } };
 
 /** The epilogue (session.ts, the Congrats screen) comes back in marked sections: the ending first, then one per
  * thread by name. Anything before the first marker — a model thinking aloud — is never shown. */

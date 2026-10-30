@@ -197,6 +197,10 @@ export interface ServerToClientEvents {
   "combat:state": (active: boolean) => void;
   "combat:downed:sync": (data: { downNames: string[]; deadNames: string[]; deadCreatureIds: string[]; players: { id: string; name: string; currentHp: number; maxHp: number; tempHp: number }[] }) => void;
   "encounter:generating": () => void;
+  /** A player's turn is waiting on the dungeon's climax to be written (api dungeon/climax.ts) — the loading screen goes up. */
+  "climax:pending": () => void;
+  /** The climax is written (or its writing failed) — the loading screen comes down. */
+  "climax:ready": () => void;
   "encounter:ready": (enemies: EnemyStatBlock[]) => void;
   /** Enemy generation threw — the counterpart to encounter:generating that releases a client
    * waiting on encounter:ready. Without it a failed generation leaves the loading overlay (and the

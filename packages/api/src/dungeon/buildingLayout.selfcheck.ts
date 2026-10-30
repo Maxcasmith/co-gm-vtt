@@ -2,7 +2,7 @@
 // is the one runnable check: `tsx src/dungeon/buildingLayout.selfcheck.ts` from packages/api.
 // Asserts, over many randomized manifests: no room dropped, no overlaps, every room in bounds,
 // every room reachable from the entrance.
-import { ROOM_SHAPES, generateBuildingLayout, shapeCuts, type RoomShape } from './buildingLayout.ts';
+import { ROOM_SHAPES, generateBuildingLayout, shapeCuts, shapeRooms, type RoomShape } from './buildingLayout.ts';
 import type { DungeonManifest, ManifestRoom } from './manifest.ts';
 
 function schoolManifest(): DungeonManifest {
@@ -125,6 +125,26 @@ for (const [w, h] of [[5, 5], [6, 9], [13, 10]] as const) {
   }
 }
 if (masks.size < 12) throw new Error(`expected 12+ distinct shaped rooms, got ${masks.size}`);
+
+// Rooms that open onto each other never share an outline, and two plain ones only meet at different sizes.
+// A ring of six same-size rooms side by side, wide enough to take any shape: every pair is a would-be twin.
+{
+  const sizes: ManifestRoom['size'][] = ['medium', 'medium', 'medium', 'medium', 'medium', 'medium'];
+  const ring: ManifestRoom[] = sizes.map((size, i) => ({ name: `R${i}`, size, connectsTo: [`R${(i + 1) % sizes.length}`] }));
+  const rects = ring.map((_, i) => ({ x: 1 + i * 10, y: 1, w: 9, h: 9 }));
+  const graph = new Map(ring.map(r => [r.name, new Set<string>()]));
+  ring.forEach(r => r.connectsTo!.forEach(o => { graph.get(r.name)!.add(o); graph.get(o)!.add(r.name); }));
+  const indexOf = new Map(ring.map((r, i) => [r.name, i]));
+  for (let i = 0; i < ITERATIONS; i++) {
+    const cells = Array.from({ length: 12 }, () => new Array<number>(62).fill(0));
+    for (const r of rects) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) cells[y]![x] = 1;
+    const outlines = shapeRooms(cells, ring, rects, graph, indexOf);
+    for (const [n, ns] of graph) for (const m of ns) {
+      const a = indexOf.get(n)!, b = indexOf.get(m)!;
+      if (outlines[a] === outlines[b]) throw new Error(`outline iteration ${i}: ${n} and ${m} open onto each other and are both ${outlines[a]}`);
+    }
+  }
+}
 
 console.log(`buildingLayout selfcheck: ${ITERATIONS} iterations OK — no drops, no overlaps, all in bounds, all reachable.`);
 

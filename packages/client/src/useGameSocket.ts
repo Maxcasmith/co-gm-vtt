@@ -397,6 +397,8 @@ useEffect(() => {
       setTokenPositions(prev => ({ ...prev, [pos.tokenId]: { gx: pos.gx, gy: pos.gy, ...(pos.teleport && { teleport: true }) } }));
     });
     socket.on('encounter:generating', () => dispatch('vtt:encounter:generating', {}));
+    socket.on('climax:pending', () => dispatch('vtt:climax', { pending: true }));
+    socket.on('climax:ready', () => dispatch('vtt:climax', { pending: false }));
     socket.on('encounter:ready', enemies => { setEncounter(enemies); dispatch('vtt:encounter:ready', { enemies }); });
     socket.on('encounter:failed', () => dispatch('vtt:encounter:failed', {}));
     socket.on('session:recap', ({ text, senderName, checkRequests, splitId, trackIds, voiceAs }) => {

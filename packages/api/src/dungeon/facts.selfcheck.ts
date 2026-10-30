@@ -6,6 +6,7 @@ import assert from 'node:assert';
 import type { Dungeon, DungeonRoom } from 'shared';
 import { deleteCampaign, readQuests, upsertQuests } from '../storage.ts';
 import { conditionMet, factMatches, recordFact, sameItem, takeFromLoot } from './facts.ts';
+import { spawnPending } from './placer.ts';
 
 const SLUG = '__selfcheck-facts__';
 
@@ -87,6 +88,24 @@ async function engine() {
   await recordFact(SLUG, dungeon, { kind: 'milestone', threadId: 'priest', milestoneId: 'dawn', evidence: 'the Count burned' });
   assert.deepStrictEqual(await priest().then(qs => qs.map(q => [q.status, q.log.map(e => e.text)])),
     [['open', ['A portrait shows a priest with a silvered mace.', 'The mace is taken up.', 'The dawn strikes the Count.']]], 'milestones are notes in the one open entry — never a close and a second entry');
+
+  // With phases, a boss held for a milestone is the climax's: the milestone begins it, and the boss waits for it to open
+  // (climax.ts); anyone else held for that milestone still comes at once.
+  const phased = {
+    id: 'ph', name: 'Keep', rooms: [{ id: 'gate', x: 0, y: 0, width: 2, height: 5, phase: 'entrance' }, { id: 'hall', x: 2, y: 0, width: 3, height: 5 }], entities: [], cells: dungeon.cells,
+    threads: [{ id: 'oath', name: 'Oath', premise: '', stakes: '', revealed: true, status: 'open', milestones: [{ id: 'seal-broken', description: 'seal broken', condition: { fact: 'item_gone', item: 'wax seal' } }] }],
+    pendingSpawns: [
+      { milestoneId: 'seal-broken', roomId: 'hall', statBlock: { id: 'lord', name: 'The Lord', isBoss: true } },
+      { milestoneId: 'seal-broken', roomId: 'hall', statBlock: { id: 'herald', name: 'The Herald' } },
+    ],
+  } as unknown as Dungeon;
+  await recordFact(SLUG, phased, { kind: 'item_gone', item: 'wax seal', from: 'Ann' });
+  assert.strictEqual(phased.phase, 'climax', 'the boss\'s milestone begins the climax');
+  assert.ok(phased.entities.some(e => e.id === 'herald'), 'anyone else held for it comes at once');
+  // The milestone itself never brings the boss — only the climax opening does.
+  const again = { ...phased, entities: [], pendingSpawns: [{ milestoneId: 'm', roomId: 'hall', statBlock: { id: 'lord', name: 'The Lord', isBoss: true } }] } as unknown as Dungeon;
+  assert.deepStrictEqual(spawnPending(again, 'm', p => !!p.statBlock.isBoss), []);
+  assert.strictEqual(again.pendingSpawns?.length, 1);
 }
 
 pure();

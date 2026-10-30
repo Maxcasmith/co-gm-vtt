@@ -1,5 +1,5 @@
 import type { CreatureSize, CreatureType, EnemyAction, EnemyRole, EnemyStatBlock, Temperament } from "./combat.ts";
-import type { DungeonStory, DungeonThread, RecordedFact } from "./threads.ts";
+import type { DungeonClimax, DungeonPhase, DungeonStory, DungeonThread, RecordedFact } from "./threads.ts";
 import type { EffectSpec, HookSpec } from "./spells.ts";
 import type { AbilityKey } from "./character.ts";
 import type { Condition } from "./conditions.ts";
@@ -275,6 +275,12 @@ export interface DungeonRoom {
   width: number;
   height: number;
   role?: "entrance" | "exit";
+  /** A way out of the dungeon opened here in play (the Director's EXIT) — leaving walks to the nearest of these or the
+   * entrance (api dungeon/exitRoute.ts). A plan's "exit" room is not one until it is opened. */
+  wayOut?: true;
+  /** The phase of the dungeon's story this room serves (DungeonPhase) — server-only, stripped by toClientDungeon.
+   * Omitted: a room that only joins others, or a dungeon from before phases. */
+  phase?: DungeonPhase;
   material?: string;
   /** How much sky the room gets: `open` air takes the clock's daylight, `windowed` part of it, enclosed (omitted) none — see shared lights.ts illuminationAt. */
   exposure?: RoomExposure;
@@ -609,6 +615,11 @@ export interface Dungeon {
   facts?: RecordedFact[];
   /** The story beneath the threads — server-only, stripped by toClientDungeon. See DungeonStory. */
   story?: DungeonStory;
+  /** Where the party is in the dungeon's story (api dungeon/phase.ts) — server-only, stripped by toClientDungeon.
+   * Omitted: not past the entrance yet, or a dungeon from before phases (no room has a phase). */
+  phase?: DungeonPhase;
+  /** The climax and resolution, written as play goes on (api dungeon/climax.ts) — server-only, stripped by toClientDungeon. */
+  climax?: DungeonClimax;
   /** Readable items placed here, by item name — stamped onto the item when it's picked up (dungeon/runtime.ts
    * stampDocuments). Server-only (a clue's text is read only once it's held), stripped by toClientDungeon. */
   documents?: Record<string, ItemDocument>;

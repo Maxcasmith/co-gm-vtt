@@ -136,7 +136,7 @@ export function walk(d: Dungeon, story: DungeonStory, touched: string[], newTrut
   return [...out.values()];
 }
 
-type Cmd = { cmd: string; who?: string; where?: string; to?: string; state?: string; text?: string; name?: string; effect?: string; amount?: number; type?: string };
+type Cmd = { cmd: string; who?: string; where?: string; to?: string; state?: string; text?: string; name?: string; effect?: string; amount?: number; type?: string; light?: string; air?: string };
 
 /** The bend's commands → the Director's toolkit, every name resolved to a real id here (never trusted to a model). */
 export function toToolkit(d: Dungeon, story: DungeonStory, party: Character[], cmds: Cmd[]): DirectorCommand[] {
@@ -177,6 +177,12 @@ export function toToolkit(d: Dungeon, story: DungeonStory, party: Character[], c
       case 'DAMAGE': { const who = player(c.who); if (who && c.amount) out.push({ cmd: 'DAMAGE', who, amount: c.amount, type: c.type ?? '' }); break; }
       case 'MARK': { const who = player(c.who); if (who && c.name && c.effect) out.push({ cmd: 'MARK', who, name: c.name, effect: c.effect }); break; }
       case 'RECORD': if (c.text) out.push({ cmd: 'RECORD', text: c.text, involves: [c.who ?? ''].filter(Boolean) }); break;
+      // A setback's own (dungeon/story.ts): the same rooms, played another way.
+      case 'ROOM': {
+        const light = (['dark', 'dim', 'bright'] as const).find(s => s === c.light), air = (['fog', 'embers', 'motes', 'clear'] as const).find(s => s === c.air);
+        if (r && (light || air)) out.push({ cmd: 'ROOM', roomId: r.id, ...(light ? { light } : {}), ...(air ? { air } : {}) }); break;
+      }
+      case 'EXIT': if (r) out.push({ cmd: 'EXIT', roomId: r.id, how: c.text ?? '' }); break;
     }
   }
   return out;

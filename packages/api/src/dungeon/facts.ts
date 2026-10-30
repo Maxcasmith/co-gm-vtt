@@ -10,6 +10,7 @@ import { broadcastDungeon, roomAt } from './index.ts';
 import { spawnPending } from './placer.ts';
 import { buildSpawnedBosses } from './bossBuild.ts';
 import { dungeonEvents } from './events.ts';
+import { advancePhase, phaseAfter, phaseOf } from './phase.ts';
 import { logDebug } from '../logger.ts';
 
 // An item matches by name, loosely: "onyx pendant" finds "Black Onyx Pendant" and "a black onyx pendant
@@ -91,13 +92,19 @@ export async function recordFact(cid: string, dungeon: Dungeon, fact: DungeonFac
       lost.push({ threadId: thread.id, milestoneId: m.id });
     }
   }
-  const spawned = milestones.flatMap(m => spawnPending(dungeon, m.milestoneId));
+  // In a dungeon with phases, a boss held back for a milestone is the climax's (Max, 2026-10-30): the milestone begins
+  // it, and the boss arrives as it opens, after its lead-up (climax.ts) — never on the milestone itself.
+  const phased = !!phaseOf(dungeon);
+  const bossDue = phased && (dungeon.pendingSpawns ?? []).some(p => p.statBlock.isBoss && milestones.some(m => m.milestoneId === p.milestoneId));
+  const spawned = milestones.flatMap(m => spawnPending(dungeon, m.milestoneId, p => phased && !!p.statBlock.isBoss));
   // A boss the story just brought on is built now, for whoever is here (dungeon/bossBuild.ts).
   if (spawned.length) void buildSpawnedBosses(cid, dungeon, spawned);
   // Authored "when this happens, that acts" (DungeonStory.triggers) — the engine fires them, never a model. They run
   // through the Director's toolkit, which imports this file, so they go out as an event (session.ts runs them).
   const triggered = (dungeon.story?.triggers ?? []).filter(t => !t.fired && conditionMet(t.when, facts));
   for (const t of triggered) t.fired = true;
+  const phase = bossDue ? 'climax' : phaseAfter(dungeon, recorded, triggered, c => conditionMet(c, facts));
+  if (phase) advancePhase(cid, dungeon, phase);
 
   const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
   const surfaced = noteInQuestLog(dungeon, quests, [...leadsFound(dungeon, recorded.at), ...milestones.map(m => {

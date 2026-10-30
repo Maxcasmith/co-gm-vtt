@@ -39,6 +39,14 @@ async function main() {
   assert.deepStrictEqual(parseDirectorAnswer('{"commands":[{"cmd":"DETAIL","roomId":"Oubliette [r1]","text":"x"}]}', scene), [{ cmd: 'DETAIL', roomId: 'room-oubliette', text: 'x' }], 'a ref written the way the scene prints it still maps');
   assert(!directorRules('conversation').includes('"PARTY_JOIN"') && directorRules('conversation').includes('"PARTY_LEAVE"'));
   assert(!directorRules('conversation').includes('"SPAWN"'), 'a conversation spawns nothing');
+  // Each phase brings its own tools and nowhere else; a dungeon from before phases keeps PUZZLE_BYPASS.
+  const phased = '{"commands":[{"cmd":"PASSAGE","entityId":"c1","why":"x"},{"cmd":"ROOM","roomId":"r1","light":"dark"},{"cmd":"PUZZLE_BYPASS","layerId":"l","how":"x","by":"Guy"},{"cmd":"THREAD_CHANGE","threadId":"rescue","outcome":"o","evidence":"e","next":{"name":"n","description":"d"}}]}';
+  assert.deepStrictEqual(parseDirectorAnswer(phased, scene, 'explore', 'entrance').map(c => c.cmd), ['PASSAGE', 'PUZZLE_BYPASS']);
+  assert.deepStrictEqual(parseDirectorAnswer(phased, scene, 'explore', 'setback').map(c => c.cmd), ['ROOM']);
+  assert.deepStrictEqual(parseDirectorAnswer(phased, scene, 'conversation', 'entrance').map(c => c.cmd), ['PASSAGE'], 'a conversation never changes the room or works the puzzle');
+  assert.deepStrictEqual(parseDirectorAnswer(phased, scene, 'explore', 'reward').map(c => c.cmd), ['THREAD_CHANGE']);
+  assert.deepStrictEqual(parseDirectorAnswer(phased, scene, 'explore').map(c => c.cmd), ['PUZZLE_BYPASS']);
+  assert(directorRules('explore', undefined, 'setback').includes('THE SETBACK') && !directorRules('explore', undefined, 'entrance').includes('"ROOM"'));
 
   let calls = 0;
   const answer = '{"commands":[{"cmd":"STANCE","entityId":"c1","stance":"party"},{"cmd":"BEAT","threadId":"rescue","name":"Get Her Out","description":"- Walk her to the gate.","condition":{"fact":"npc_left","entityId":"c1"}}]}';

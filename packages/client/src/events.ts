@@ -285,6 +285,8 @@ export interface VTTEventMap {
   'vtt:poll:retract':           PollRetractPayload;
   'vtt:combat:state':           CombatStatePayload;
   'vtt:encounter:generating':   EncounterGeneratingPayload;
+  /** The dungeon's climax is being written while a turn waits on it (the server's climax:pending / climax:ready). */
+  'vtt:climax':                 { pending: boolean };
   'vtt:encounter:ready':        EncounterReadyPayload;
   'vtt:encounter:failed':       EncounterFailedPayload;
   'vtt:token:move':             TokenPosition;

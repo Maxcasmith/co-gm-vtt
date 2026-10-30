@@ -46,6 +46,13 @@ assert.strictEqual(site.nodeRooms.length, 1);
 const room0 = site.nodeRooms[0]!;
 assert.notStrictEqual(room0, 'Cellar', 'the earlier puzzle stands in another room');
 assert.deepStrictEqual(site.holders.map(h => h.id), ['warden']);
+// The thread the party came for outranks the kind: its thing before a hidden thread's door key.
+const twoThreads = { ...skeleton, threads: [{ ...skeleton.threads[0]!, revealed: false }, { id: 'proof', name: 'The Proof', premise: 'p', stakes: '', revealed: true, milestones: [] }], things: [{ id: 'ledger', item: 'a ledger', thread: 'proof' }] } as Skeleton;
+assert.strictEqual(pickAnchor(twoThreads, plan, doors, placement)!.thread.id, 'proof', 'the main thread\'s thing beats a hidden thread\'s key');
+// The challenge phase's cast holds the key first.
+const twoHolders = { ...skeleton, creatures: [...skeleton.creatures, { id: 'clerk', name: 'the clerk' }] } as Skeleton;
+const withClerk = { ...placement, place: { ...placement.place, clerk: 'Library' } };
+assert.deepStrictEqual(puzzleSite(anchor, twoHolders, plan, doors, withClerk, 2, ['clerk']).holders.map(h => h.id), ['clerk', 'warden']);
 assert.strictEqual(layerCount('hard', 0), 1);
 assert.strictEqual(layerCount('hard', 0.99), 3);
 

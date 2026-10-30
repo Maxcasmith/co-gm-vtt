@@ -21,7 +21,9 @@ import { resolveCreatures } from './creatureResolve.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
 import { logDebug, logError } from '../logger.ts';
 import { killOutsideFight } from '../combat/runtime/deathSaves.ts';
-import { bypassPuzzle } from './puzzle.ts';
+import { bypassPuzzle, hintPuzzle } from './puzzle.ts';
+import { setRoomLook } from './roomLook.ts';
+import { advancePhase } from './phase.ts';
 import { readChecks } from './puzzleBypass.ts';
 import { applyCondition, clearCondition } from '../combat/runtime/statusEffects.ts';
 
@@ -381,6 +383,46 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
     }
     case 'PUZZLE_BYPASS':
       return bypassPuzzle(cid, d, c.layerId, readChecks(c), c.how || 'another way', c.by, 'all');
+    case 'PASSAGE': {
+      // Whoever guards the way in lets the party by: they and their household stop barring it (hostility 0 — never
+      // the party's side), and the story remembers why.
+      const e = entityOf(d, c.entityId, 'creature');
+      if (!e) return null;
+      for (const x of [e, ...household(d, e)]) x.hostility = 0;
+      await recordFact(cid, d, { kind: 'happened', text: `${e.name} let the party pass: ${c.why}`, involves: [e.id] });
+      return `${e.name} lets the party pass (${c.why})`;
+    }
+    case 'HINT': return hintPuzzle(cid, d, c.who, c.how);
+    case 'ROOM': {
+      const room = roomOf(d, c.roomId);
+      const air = c.air === 'clear' ? 'clear' as const : c.air ? { kind: c.air } : undefined;
+      if (!room || !(c.light || c.tint || air)) return null;
+      setRoomLook(cid, d, room, { ...(c.light ? { light: c.light } : {}), ...(/^#[0-9a-f]{6}$/i.test(c.tint ?? '') ? { tint: c.tint!.toLowerCase() } : {}), ...(air ? { air } : {}) });
+      return `the ${room.name} changes: ${[c.light && `the light goes ${c.light}`, c.tint && 'its light takes a new colour', air && (air === 'clear' ? 'the air clears' : `${c.air} fills the air`)].filter(Boolean).join(', ')}`;
+    }
+    case 'EXIT': {
+      const room = roomOf(d, c.roomId);
+      if (!room) return null;
+      room.wayOut = true;
+      await recordFact(cid, d, { kind: 'happened', text: `A way out opened from the ${room.name}: ${c.how}`, involves: [] });
+      return `a new way out opens from the ${room.name}: ${c.how}`;
+    }
+    case 'CLIMAX':
+      return advancePhase(cid, d, 'climax') ? `the story reaches its peak: ${c.why}` : null;
+    case 'THREAD_CHANGE': {
+      // The answer opens a new question that outlives the dungeon: a campaign quest of its own, posted before the
+      // thread resolves (its last one ends the dungeon's story).
+      const thread = threadOf(d, c.threadId);
+      if (thread?.status !== 'open' || !c.next?.name) return null;
+      const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
+      const base = toSlug(c.next.name) || 'thread';
+      const id = quests.some(q => q.id === base) ? `${base}-${quests.length + 1}` : base;
+      quests.push({ id, name: c.next.name, description: c.next.description, status: 'open', log: [{ date: new Date().toISOString().slice(0, 10), text: c.outcome }], addedAt: new Date().toISOString().slice(0, 10) });
+      await upsertQuests(cid, quests);
+      io.to(campaignRoom(cid)).emit('quest:update', { quests, act: (await readManifest(cid))?.act ?? 1, newQuests: [{ id, name: c.next.name }] });
+      await resolveThread(cid, d, { cmd: 'THREAD_RESOLVE', threadId: c.threadId, outcome: c.outcome, evidence: c.evidence });
+      return null;
+    }
     case 'CONDITION': {
       // A lasting condition from the story (a fume that blinds, a curse that frightens) — or one lifted. Concentrating
       // and Flying are a spell's, never the story's.

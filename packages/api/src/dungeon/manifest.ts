@@ -1,4 +1,4 @@
-import type { CrawlCombat, PuzzleDifficulty, CreatureConcept, EnemyStatBlock, RoomEncounter, RosterVariant, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure, EnvironmentVfx, EnvironmentVfxKind } from 'shared';
+import type { CrawlCombat, PuzzleDifficulty, CreatureConcept, EnemyStatBlock, RoomEncounter, RosterVariant, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure, EnvironmentVfx, EnvironmentVfxKind, DungeonPhase } from 'shared';
 import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, ENVIRONMENT_VFX_KINDS, ENV_VFX_DEFAULTS, FALLING_VFX_KINDS, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, skyAt, skyLine, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
@@ -12,7 +12,8 @@ import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
 import { DEFAULT_ENEMY_SIDE, sideText } from '../session-processor/imagePrompts.ts';
 import { isTheContainer } from './placer.ts';
 import { writeRoster } from './rosterStage.ts';
-import { phasesForStory, plainNames, lootItems, mentions, repeatedPhrases, writeContents, writeLeads, writeProse, withDoors, type RoomBrief, writeDoors, writeFacts, writeFloorPlan, writeLook, writePhases, writePlacement, writeRoom, writeSkeleton, type CastLead, type StageContext } from './manifestStages.ts';
+import { writeFloorPlan } from './floorPlanStage.ts';
+import { phasesForStory, plainNames, lootItems, mentions, repeatedPhrases, writeContents, writeLeads, writeProse, withDoors, type RoomBrief, writeDoors, writeFacts, writeLook, writePhases, writePlacement, writeRoom, writeSkeleton, type CastLead, type StageContext } from './manifestStages.ts';
 import { writePuzzle } from './puzzleStage.ts';
 import { placePuzzle, type PuzzlePlan } from './puzzlePlace.ts';
 
@@ -81,6 +82,8 @@ export interface ManifestRoom {
   name: string;
   size: 'small' | 'medium' | 'large';
   role?: 'entrance' | 'exit';
+  /** The phase of the story it serves (the floor plan's) — omitted for a room that only joins others. */
+  phase?: DungeonPhase;
   creatures?: ManifestCreature[];
   /** Its fight, planned — bought for the party at session start (encounterBuild.ts). */
   encounter?: RoomEncounter;
@@ -228,12 +231,12 @@ export function normalizeHiddenDressing(roomIndex: number, hiddenDressing: unkno
 const GENERIC_WOOD_DESC = 'Worn wooden floor planks, warm honey-brown tone, faint grain, scattered scuffs.';
 
 const GENERIC_ROOMS: ManifestRoom[] = [
-  { name: 'Entrance', size: 'medium', role: 'entrance', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood' },
-  { name: 'Guard Room', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'guard-1', name: 'Guard', cr: 0.25, hp: 11, ac: 12, speed: 30, stats: { str: 13, dex: 12, con: 12, int: 10, wis: 10, cha: 10 }, attacks: [{ name: 'Spear', bonus: 3, damage: '1d6+1' }], creatureType: 'Humanoid', size: 'Medium', side: 'Enemies', appearance: 'A weary human guard in scuffed leather armor, iron spear in hand, a plain steel cap pulled low.' }] },
-  { name: 'Storage Room', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', loot: [{ name: 'Supplies', hideDC: 8, contents: ['a coil of rope', 'a half-empty waterskin'] }] },
-  { name: 'Junction', size: 'small', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood' },
-  { name: 'Vault', size: 'medium', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', traps: [{ name: 'Trapped Chest', hideDC: 15, kind: 'damage', saveAbility: 'dex', dc: 13, damageFormula: '1d4', damageType: 'Piercing' }], loot: [{ name: 'Treasure Chest', hideDC: 12, contents: ['10 gold pieces (gp)'] }] },
-  { name: 'Inner Chamber', size: 'large', material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'boss-1', name: 'Boss', cr: 1, hp: 27, ac: 14, speed: 30, stats: { str: 15, dex: 13, con: 14, int: 10, wis: 11, cha: 12 }, attacks: [{ name: 'Greatsword', bonus: 5, damage: '2d6+3' }], multiattack: 2, creatureType: 'Humanoid', size: 'Medium', role: 'Boss', isBoss: true, side: 'Enemies', appearance: 'A towering armored warlord, a notched greatsword resting on one shoulder, a battle-scarred face set in a cold glare.' }], role: 'exit' },
+  { name: 'Entrance', size: 'medium', role: 'entrance', connectsTo: ['Guard Room'], material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood' },
+  { name: 'Guard Room', size: 'small', connectsTo: ['Entrance', 'Junction'], material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'guard-1', name: 'Guard', cr: 0.25, hp: 11, ac: 12, speed: 30, stats: { str: 13, dex: 12, con: 12, int: 10, wis: 10, cha: 10 }, attacks: [{ name: 'Spear', bonus: 3, damage: '1d6+1' }], creatureType: 'Humanoid', size: 'Medium', side: 'Enemies', appearance: 'A weary human guard in scuffed leather armor, iron spear in hand, a plain steel cap pulled low.' }] },
+  { name: 'Storage Room', size: 'small', connectsTo: ['Junction', 'Vault'], material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', loot: [{ name: 'Supplies', hideDC: 8, contents: ['a coil of rope', 'a half-empty waterskin'] }] },
+  { name: 'Junction', size: 'small', isHallway: true, connectsTo: ['Guard Room', 'Storage Room', 'Vault', 'Inner Chamber'], material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood' },
+  { name: 'Vault', size: 'medium', connectsTo: ['Junction', 'Storage Room'], material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', traps: [{ name: 'Trapped Chest', hideDC: 15, kind: 'damage', saveAbility: 'dex', dc: 13, damageFormula: '1d4', damageType: 'Piercing' }], loot: [{ name: 'Treasure Chest', hideDC: 12, contents: ['10 gold pieces (gp)'] }] },
+  { name: 'Inner Chamber', size: 'large', connectsTo: ['Junction'], material: 'wood', materialDescription: GENERIC_WOOD_DESC, materialCategory: 'wood', creatures: [{ id: 'boss-1', name: 'Boss', cr: 1, hp: 27, ac: 14, speed: 30, stats: { str: 15, dex: 13, con: 14, int: 10, wis: 11, cha: 12 }, attacks: [{ name: 'Greatsword', bonus: 5, damage: '2d6+3' }], multiattack: 2, creatureType: 'Humanoid', size: 'Medium', role: 'Boss', isBoss: true, side: 'Enemies', appearance: 'A towering armored warlord, a notched greatsword resting on one shoulder, a battle-scarred face set in a cold glare.' }], role: 'exit' },
 ];
 
 /** What the manifest model writes for a creature now — a concept, not a stat block. */
@@ -394,7 +397,7 @@ export async function fetchManifest(
   if (isGeneric(name)) {
     // Test/debug dungeons never reach a real LLM call, so nothing here can name this dungeon's (fixed, generic)
     // content — the opening completes on leaving, the one fact guaranteed to eventually come.
-    return { rooms: assignKeys(GENERIC_ROOMS), structureType: 'organic', theme: 'high_fantasy', threads: parseThreads([], opening, emptyNames()), illumination: 1, materials: collectDungeonMaterials(GENERIC_ROOMS) };
+    return { rooms: assignKeys(GENERIC_ROOMS), structureType: 'building', theme: 'high_fantasy', threads: parseThreads([], opening, emptyNames()), illumination: 1, materials: collectDungeonMaterials(GENERIC_ROOMS) };
   }
 
   // The sky is the campaign's (shared climate.ts), so the rooms are described under the weather the game will draw.
@@ -405,7 +408,7 @@ export async function fetchManifest(
     timeBlock, genreBlock: await buildGenreTileBlock(genre), themeFallback: genre ? `use a theme fitting a ${genre.tone} ${genre.setting} world` : 'use high_fantasy',
   };
   const progress = onProgress ?? (() => {});
-  const fallback = (): DungeonManifest => ({ rooms: assignKeys(GENERIC_ROOMS), structureType: 'organic', theme: 'high_fantasy', threads: parseThreads([], opening, emptyNames()), illumination: 1, materials: collectDungeonMaterials(GENERIC_ROOMS) });
+  const fallback = (): DungeonManifest => ({ rooms: assignKeys(GENERIC_ROOMS), structureType: 'building', theme: 'high_fantasy', threads: parseThreads([], opening, emptyNames()), illumination: 1, materials: collectDungeonMaterials(GENERIC_ROOMS) });
 
   try {
     // A — C: the story, the rooms that hold it, the doors between them. No story or no rooms: the generic layout.
@@ -513,6 +516,7 @@ export async function fetchManifest(
         ...base,
         ...(p.floor !== undefined ? { floor: p.floor } : {}),
         ...(p.isHallway ? { isHallway: true } : {}),
+        ...(p.phase !== 'between' ? { phase: p.phase } : {}),
         ...(ROOM_EXPOSURES.includes(p.exposure as RoomExposure) && p.exposure !== 'enclosed' ? { exposure: p.exposure as RoomExposure } : {}),
         ...(prose?.description ? { description: prose.description } : {}),
         ...(spotlight ? { spotlight } : {}),

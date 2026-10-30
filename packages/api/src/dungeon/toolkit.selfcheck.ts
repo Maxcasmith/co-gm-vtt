@@ -72,6 +72,22 @@ async function main() {
   assert(/at hand/.test(beatProblem(dungeon, { fact: 'item_held', item: 'candle' }, here, ['Soul Candle']) ?? ''), 'already carried');
   assert.strictEqual(beatProblem(dungeon, { fact: 'room_entered', roomId: 'hall' }, here, []), undefined, 'a room elsewhere is a real aim');
 
+  // Phase tools: a guardian lets them by, a way out opens, the climax begins, a thread's answer opens a new quest.
+  const keep = {
+    id: 'keep', name: 'Keep', cells: floor, positions: {},
+    rooms: [{ id: 'gatehouse', name: 'Gatehouse', x: 0, y: 0, width: 5, height: 5, phase: 'entrance' }, { id: 'yard', name: 'Yard', x: 5, y: 0, width: 5, height: 5 }],
+    entities: [{ id: 'warden', type: 'creature', x: 1, y: 1, name: 'Warden', discovered: true, statBlock: { id: 'warden', name: 'Warden', side: 'enemies' } }],
+    threads: [{ id: 'oath', name: 'Oath', premise: '', stakes: '', revealed: true, status: 'open', milestones: [] }],
+  } as unknown as Dungeon;
+  await runDirectorCommands(SLUG, keep, [{ cmd: 'PASSAGE', entityId: 'warden', why: 'paid off' }, { cmd: 'EXIT', roomId: 'yard', how: 'a breach in the wall' }, { cmd: 'CLIMAX', why: 'x' }], stubAdapter);
+  assert.strictEqual(keep.entities[0]!.hostility, 0, 'the guardian stops barring the way');
+  assert(keep.rooms[1]!.wayOut, 'a way out opened');
+  assert.strictEqual(keep.phase, 'climax');
+  await runDirectorCommands(SLUG, keep, [{ cmd: 'THREAD_CHANGE', threadId: 'oath', outcome: 'kept', evidence: 'e', next: { name: 'The Price', description: '- Pay it.' } }], stubAdapter);
+  assert.strictEqual(keep.threads![0]!.status, 'resolved');
+  assert((await readQuests(SLUG, ['open'])).some(q => q.id === 'the-price' && !q.sourceDungeonId), 'the new question outlives the dungeon');
+  over = false;
+
   // The last group out: the Director judges first, then a strand with every milestone reached is won, the rest abandoned.
   let judged = false;
   await leaveDungeon(SLUG, dungeon, ['Guy'], true, async () => { judged = true; });

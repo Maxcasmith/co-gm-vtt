@@ -80,8 +80,9 @@ export const CHECKS: Check[] = [
   // Fights and the people in it
   { q: 'At least 40% of rooms hold no creature — the place has quiet stretches.', engine: d => rooms(d).filter(x => !x.creatures.length).length >= d.rooms.length * 0.4 },
   { q: 'No room holds more than six creatures.', engine: d => rooms(d).every(x => x.creatures.length <= 6) },
-  { q: 'The dungeon has exactly one boss.', engine: d => rooms(d).flatMap(x => x.creatures).filter(c => c.statBlock?.isBoss).length === 1 },
-  { q: 'The boss is not waiting in the entrance or a room beside it (unless it arrives later).', engine: d => { const e = entrance(d); const x = rooms(d).find(r => r.creatures.some(c => c.statBlock?.isBoss)); if (!x || !e) return false; if (x.creatures.find(c => c.statBlock?.isBoss)?.held) return true; const nearIds = new Set([e.name, ...(e.connectsTo ?? []), ...d.rooms.filter(r => r.connectsTo?.includes(e.name)).map(r => r.name)]); return [!nearIds.has(x.room.name), x.room.name]; } },
+  // A climax needs no boss (Max, 2026-10-30) — a confrontation or a reckoning will do — but never two.
+  { q: 'The dungeon has at most one boss.', engine: d => rooms(d).flatMap(x => x.creatures).filter(c => c.statBlock?.isBoss).length <= 1 },
+  { q: 'The boss, if there is one, is not waiting in the entrance or a room beside it (unless it arrives later).', engine: d => { const e = entrance(d); const x = rooms(d).find(r => r.creatures.some(c => c.statBlock?.isBoss)); if (!e) return false; if (!x) return true; if (x.creatures.find(c => c.statBlock?.isBoss)?.held) return true; const nearIds = new Set([e.name, ...(e.connectsTo ?? []), ...d.rooms.filter(r => r.connectsTo?.includes(e.name)).map(r => r.name)]); return [!nearIds.has(x.room.name), x.room.name]; } },
   { q: 'At least one creature can be talked to first or is on the party\'s side.', engine: d => rooms(d).flatMap(x => x.creatures).some(c => c.statBlock?.meets === 'talks' || c.statBlock?.side === 'party') },
   { q: 'The creatures fight for at most four distinct sides.', engine: d => new Set(rooms(d).flatMap(x => x.creatures).map(c => c.statBlock?.side)).size <= 4 },
   { q: 'Every creature has a physical appearance written.', engine: d => rooms(d).flatMap(x => x.creatures).every(c => !!c.statBlock?.appearance?.trim()) },

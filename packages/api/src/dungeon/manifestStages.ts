@@ -2,8 +2,10 @@
 // the engine, and gets one retry naming every gap. fetchManifest (manifest.ts) runs them in order:
 //   A skeleton  — the threads, and the cast and things they need (no rooms yet)
 //   A2 phases   — the five-room-dungeon shape (roleplayingtips.com/5-room-dungeons): entrance and guardian,
-//                 challenge, setback, climax, reward — phases of the adventure, never literal rooms, met in any order
-//   B floor plan — the rooms and how they connect, drawn to hold the skeleton, each in a phase with its own image
+//                 challenge, setback, climax, reward — phases of the adventure, never literal rooms. The entrance is met
+//                 first, through one guardian (wayInGaps); the rooms past it are a sandbox, explored in any order
+//   B floor plan — the rooms and how they connect, drawn to hold the skeleton, each in a phase with its own image,
+//                 one way in through the entrance's guardian (floorPlanStage.ts)
 //   C doors     — one decision per connection; a lock's key goes in a room the party can reach without it
 //   D0 roster   — the kinds of ordinary enemy the place fields, and how each fights (rosterStage.ts)
 //   D placement — every cast member, thing and searched lead into a room, and each room's fight: its tier and which
@@ -12,7 +14,7 @@
 //   F look      — theme, light and every room's floor material, seen whole so textures are reused
 //   G facts     — what marks each milestone and opening met, against the names actually placed
 // Every prompt opens with the same block (stageContext) so a provider's prefix cache can reuse it.
-import { CRAWL_COMBAT_SHARE, ENCOUNTER_TIERS, MATERIAL_CATEGORIES, ROOM_EXPOSURES, type CrawlCombat, type EncounterTier, type PuzzleDifficulty, type RosterVariant } from 'shared';
+import { CRAWL_COMBAT_SHARE, ENCOUNTER_TIERS, MATERIAL_CATEGORIES, type CrawlCombat, type EncounterTier, type PuzzleDifficulty, type RosterVariant } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { focused } from '../utils/llmJson.ts';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
@@ -57,11 +59,15 @@ export interface Skeleton { threads: SkeletonThread[]; creatures: CastCreature[]
 export const PHASES = [
   { id: 'entrance', name: 'Entrance and guardian', job: 'How the party gets in, and what stands in the way. It explains why this place is still intact — why no one has looted, cleared or fixed it — and starts the action early: a guardian set there on purpose, a creature that has made its lair in the way, a hidden, trapped or hazardous way in, an entrance that needs a key, a word or a rite. It may be a fight, but need not be. It sets the mood the rest of the place keeps.' },
   { id: 'challenge', name: 'Puzzle or roleplaying challenge', job: 'The stretch steel can\'t solve: someone to talk round, bluff or befriend, a mechanism or riddle to work out, a trail of clues to piece together. A change of pace from the entrance — if that was a fight, this is not. Several ways through, so play never stalls, and its answer is hinted at earlier.' },
-  { id: 'setback', name: 'Trick or setback', job: 'A reversal that raises the tension, coming right after a win: a false victory, a rescued prisoner who is not what they seem, a way out that closes behind them, the thing they came for found broken or cursed, a companion who turns, a resource stripped away before the climax. Never a dead end: the party finds its own way through, by any approach that fits the fiction — write no set answer.' },
+  { id: 'setback', name: 'Trick or setback', job: 'A reversal that raises the tension, coming right after a win: a false victory, a rescued prisoner who is not what they seem, a way out that closes behind them, the thing they came for found broken or cursed, a companion who turns, a resource stripped away before the climax. It changes how the rooms already explored play from then on — it needs no place of its own. Never a dead end: the party finds its own way through, by any approach that fits the fiction — write no set answer.' },
   { id: 'climax', name: 'Climax', job: 'The memorable conflict the place builds to — usually the boss. Terrain that changes the fight; something said before or after (the villain stalls, rages, bargains, gives last words); warnings earlier that let it prepare; a weakness the party can find and use. It may end some other way than a fight — a wager, a duel, a bargain.' },
   { id: 'reward', name: 'Reward and revelation', job: 'What winning gives, and the turn that makes it memorable: the reward is not what it seemed, a clue to something larger hidden in the treasure, a rival arriving while they are weakened, the truth of why it all happened. It need not be a place of its own — it can be a turn inside the climax. It never contradicts the lore.' },
 ] as const;
 export type PhaseId = (typeof PHASES)[number]['id'];
+/** How the phases are met (Max, 2026-10-30): the way in first, the rest of the place a sandbox. */
+export const PHASE_ORDER = 'The party meets the entrance first: it is the one way in. Past it, the rest of the place is open to explore in any order, and the phases follow the story, not the floor plan.';
+/** The floor plan's way in, as wayInGaps checks it. */
+export const WAY_IN = 'The entrance phase is 2-3 rooms: the entrance, where the party arrives from outside, then the guardian\'s room past it. Only the guardian\'s room opens onto rooms of other phases: the party gets past the guardian or does not get in.';
 export interface PhaseDesign { id: PhaseId; concept: string; plays: string; spaces: string; images: string[]; cast: string[] }
 
 export interface PlanRoom {
@@ -87,11 +93,27 @@ export interface RoomFurnishing { propCategories?: unknown; environmentVfx?: unk
 export interface Look { theme?: unknown; illumination?: unknown; rooms: Record<string, { material?: unknown; materialDescription?: unknown; materialCategory?: unknown; materialReuse?: unknown }> }
 export interface Facts { milestones: Record<string, unknown>; openings: Record<string, unknown> }
 
-type Progress = (stage: string) => void;
-const str = (v: unknown) => typeof v === 'string' ? v.trim() : '';
-const list = <T>(v: unknown): T[] => Array.isArray(v) ? v as T[] : [];
-const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
-const gaps = (found: string[]) => found.length ? found.slice(0, 12).join(' ') : null;
+export type Progress = (stage: string) => void;
+export const str = (v: unknown) => typeof v === 'string' ? v.trim() : '';
+export const list = <T>(v: unknown): T[] => Array.isArray(v) ? v as T[] : [];
+export const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
+export const gaps = (found: string[]) => found.length ? found.slice(0, 12).join(' ') : null;
+
+/** Each room's neighbours through connectsTo and stair pairs, both ways (the model often lists a link from one side). */
+export function linksOf(rooms: { name: string; connectsTo?: string[]; stairsTo?: string }[]): Map<string, Set<string>> {
+  const near = new Map(rooms.map(r => [r.name, new Set<string>()]));
+  for (const r of rooms) for (const n of [...r.connectsTo ?? [], ...r.stairsTo ? [r.stairsTo] : []]) if (near.has(n) && n !== r.name) { near.get(r.name)!.add(n); near.get(n)!.add(r.name); }
+  return near;
+}
+
+/** The entrance-phase rooms that open onto the rest of the place — exactly one (the guardian's) in a good plan. */
+export const waysIn = (rooms: PlanRoom[], near = linksOf(rooms)) => {
+  const zone = new Set(rooms.filter(r => r.phase === 'entrance').map(r => r.name));
+  return rooms.filter(r => zone.has(r.name) && [...near.get(r.name)!].some(n => !zone.has(n)));
+};
+
+/** The guardian's room: the one entrance-phase room that opens onward (floorPlanStage.ts keeps it to one). */
+export const guardianRoom = (rooms: PlanRoom[]): PlanRoom | undefined => waysIn(rooms)[0];
 const STOP = new Set(['the', 'and', 'with', 'from', 'that', 'this', 'their', 'into', 'some', 'what', 'where', 'have']);
 const words = (s: string) => s.toLowerCase().match(/[a-z]{4,}/g)?.filter(w => !STOP.has(w)) ?? [];
 /** Two texts name a common thing — a shared word of four letters or more. */
@@ -253,11 +275,11 @@ export function castLines(s: Skeleton): string {
   ].join('\n');
 }
 
-const threadLines = (s: Skeleton) => s.threads.map(t => `- ${t.name}${t.revealed ? ' (why the party came)' : ''}: ${t.premise}`).join('\n');
+export const threadLines = (s: Skeleton) => s.threads.map(t => `- ${t.name}${t.revealed ? ' (why the party came)' : ''}: ${t.premise}`).join('\n');
 
 // --------------------------------------------------------------------------------------------------------------- A2
 
-const phaseLines = (phases: PhaseDesign[]) => phases.map(p => `- ${PHASES.find(x => x.id === p.id)!.name}: ${p.concept} How it plays: ${p.plays} Where: ${p.spaces}`).join('\n');
+export const phaseLines = (phases: PhaseDesign[]) => phases.map(p => `- ${PHASES.find(x => x.id === p.id)!.name}: ${p.concept} How it plays: ${p.plays} Where: ${p.spaces}`).join('\n');
 
 function phasePrompt(c: StageContext, s: Skeleton, phase: (typeof PHASES)[number], before: PhaseDesign[]): string {
   return `${stageContext(c)}
@@ -266,7 +288,7 @@ ${threadLines(s)}
 Who and what it needs:
 ${castLines(s)}
 ${before.length ? `The phases already designed — build on them, and don't repeat their kind of challenge or their images:\n${phaseLines(before)}\n` : ''}
-The adventure has five phases, after the five-room dungeon: entrance and guardian, a puzzle or roleplaying challenge, a trick or setback, the climax, and the reward and revelation. They are phases of the adventure, NOT single rooms: one may span several rooms, and the party may meet them in any order.
+The adventure has five phases, after the five-room dungeon: entrance and guardian, a puzzle or roleplaying challenge, a trick or setback, the climax, and the reward and revelation. They are phases of the adventure, NOT single rooms: one may span several rooms. ${PHASE_ORDER}
 
 YOUR JOB: design ONE phase of this place — ${phase.name.toUpperCase()}. ${phase.job}
 
@@ -302,138 +324,7 @@ export async function writePhases(c: StageContext, s: Skeleton, a: StoryProvider
 }
 
 /** The phases as the story pass is handed them: its setback trigger and hidden twist are written to this design. */
-export const phasesForStory = (phases: PhaseDesign[]) => phases.length ? `\nThe shape this place was designed to (five-room-dungeon phases, met in any order) — build its setback trigger on the setback phase, and its revelation as a hidden truth:\n${phaseLines(phases)}\n` : '';
-
-// ---------------------------------------------------------------------------------------------------------------- B
-
-function floorPlanPrompt(c: StageContext, s: Skeleton, phases: PhaseDesign[]): string {
-  const [min, max] = c.roomRange;
-  const searched = s.leads.filter(l => l.carrier === 'search');
-  return `${stageContext(c)}
-The story, as the team has written it:
-${threadLines(s)}
-Who and what it needs somewhere to be:
-${castLines(s)}${searched.length ? `\nThings a close search of some room should turn up:\n${searched.map(l => `- ${l.note}`).join('\n')}` : ''}
-${phases.length ? `The phases of the adventure (each spans one or more rooms; the party meets them in any order):\n${phaseLines(phases)}\n` : ''}
-YOUR JOB: the floor plan — the ${min}-${max} ROOMS of this place and how they connect. A room is any distinct PLACE a party can stand in, indoors or out: a street, a courtyard, a cave chamber and a kitchen are all rooms. Give the story's cast and things fitting places to be (where a captive is kept, where a relic is guarded, where the villain rules) — but someone else decides exactly who goes where.
-
-Return ONLY JSON:
-{ "rooms": [{
-  "name": "string — plain functional name",
-  "purpose": "one or two sentences — what this room is for, what it holds and what goes on in it. The members after you write its description, contents and furniture from this, so be specific.",
-  "phase": "${PHASES.map(p => p.id).join('|')}|between — the phase of the adventure this room serves, or between for a room that only joins others (a hallway, a landing)",
-  "signature": "one striking, concrete image only THIS room has — what it is remembered by. Every room's is different: no two rooms share a motif.",
-  "size": "small|medium|large",
-  "role": "entrance|exit — omit for a normal room. Usually one of each, sometimes more.",
-  "exposure": "open|windowed|enclosed — how much sky it gets. open: under the open sky (a courtyard, yard, roofless ruin, street, clearing). windowed: indoors with windows, skylights or arrow-slits. enclosed: no daylight at all (a cellar, crypt, inner corridor, cave, sealed vault).",
-  "isHallway": "boolean — true if its job is passage (a corridor or hallway) rather than a destination. Never for a stairwell.",
-  "floor": "number — omit for a single-floor place. 0 or omitted = ground floor, negative = basement, positive = upper floors. The ${min}-${max} rooms are spread across the floors, never added per floor.",
-  "isStairwell": "boolean — multi-floor only: this room IS the vertical link between two floors. Always a fixed 2x2 passage, never a destination.",
-  "stairsTo": "string — isStairwell rooms only: the EXACT name of the isStairwell room on the adjacent floor it links to. Every floor change needs exactly one such pair, naming each other.",
-  "connectsTo": "string[] — REQUIRED. The rooms on THIS SAME FLOOR this one opens straight onto. Every room must be reachable from the entrance through these (and stair pairs)."
-}] }
-
-Give the entrance, challenge and climax phases at least one room each (the setback and reward may happen inside other phases' rooms). Rooms are the REAL rooms a place of this exact type would have — plain functional names even where the phase they serve is strange, never evocative diction (write "Chapel", never "Weeping Narthex"; "Cave Chamber", never "Hall of Whispering Bones"). Repeated room types take a letter or number the way a real place would ("Cell A", "Cell B"). A building with more than a couple of rooms has its hallways as rooms of their own. Only go multi-floor when the place really would be.
-A ROOM IS A PLACE, NEVER A THING: a wrecked cart, a statue or an overturned wagon stands IN a room. A vehicle is a room only when the party walks around inside a large one (a ship's deck). Two rooms connect only where a person could really walk straight from one into the other.`;
-}
-
-/** Room names reachable from the entrance through connectsTo and stair pairs, both ways. */
-export function reachable(rooms: { name: string; role?: string; connectsTo?: string[]; stairsTo?: string }[]): Set<string> {
-  const near = new Map(rooms.map(r => [r.name, new Set<string>()]));
-  for (const r of rooms) for (const n of [...r.connectsTo ?? [], ...r.stairsTo ? [r.stairsTo] : []]) if (near.has(n)) { near.get(r.name)!.add(n); near.get(n)!.add(r.name); }
-  const start = rooms.find(r => r.role === 'entrance') ?? rooms[0];
-  const seen = new Set(start ? [start.name] : []);
-  for (const name of seen) for (const n of near.get(name) ?? []) seen.add(n);
-  return seen;
-}
-
-function checkFloorPlan(c: StageContext) {
-  return (raw: unknown): PlanRoom[] | string => {
-    const found: string[] = [];
-    const rooms: PlanRoom[] = list<Record<string, unknown>>(obj(raw).rooms).map(r => ({
-      name: str(r.name), purpose: str(r.purpose), signature: str(r.signature),
-      phase: [...PHASES.map(p => p.id), 'between' as const].find(p => p === r.phase) ?? 'between',
-      size: (['small', 'medium', 'large'] as const).find(s => s === r.size) ?? 'medium',
-      connectsTo: list<unknown>(r.connectsTo).map(str).filter(Boolean),
-      ...(r.role === 'entrance' || r.role === 'exit' ? { role: r.role } : {}),
-      ...(typeof r.floor === 'number' && Number.isInteger(r.floor) && r.floor !== 0 ? { floor: r.floor } : {}),
-      ...(r.isHallway === true ? { isHallway: true } : {}),
-      ...(r.isStairwell === true ? { isStairwell: true } : {}),
-      ...(str(r.stairsTo) ? { stairsTo: str(r.stairsTo) } : {}),
-      ...(ROOM_EXPOSURES.includes(r.exposure as never) ? { exposure: r.exposure as string } : {}),
-    }));
-    // The range is a target, not a wall: two either side is still the place the plan describes.
-    const [min, max] = c.roomRange;
-    if (rooms.length < min - 2 || rooms.length > max + 2) found.push(`Write ${min}-${max} rooms (you wrote ${rooms.length}).`);
-    const byName = new Map(rooms.map(r => [r.name, r]));
-    if (byName.size !== rooms.length || rooms.some(r => !r.name)) found.push('Every room needs its own unique name.');
-    if (!rooms.some(r => r.role === 'entrance') && rooms[0]) rooms[0].role = 'entrance';
-    for (const p of ['entrance', 'challenge', 'climax'] as const) if (!rooms.some(r => r.phase === p)) found.push(`No room serves the ${p} phase.`);
-    const sigs = rooms.filter(r => !r.isStairwell).map(r => r.signature.toLowerCase());
-    if (sigs.some(x => !x)) found.push('Every room but a stairwell needs its "signature".');
-    else if (new Set(sigs).size !== sigs.length) found.push('Two rooms share a signature — each room needs its own.');
-    for (const r of rooms) {
-      if (!r.purpose) found.push(`"${r.name}" has no purpose.`);
-      // Format, not content: a link to no room, or across floors (20b wrote these into both Castle Black tries), is
-      // dropped — floors join only by stair pairs. A room that leaves cut off is the gap the walk below names.
-      r.connectsTo = r.connectsTo.filter(n => byName.has(n) && n !== r.name && (byName.get(n)!.floor ?? 0) === (r.floor ?? 0));
-    }
-    if (gaps(found)) return gaps(found)!;
-    // How rooms join is geometry, and the engine's to finish: 20b wired floors wrong in four Castle Black and keep tries
-    // in five (2026-10-23), each a whole dungeon lost to the generic one.
-    return wire(rooms);
-  };
-}
-
-const floorOf = (r: PlanRoom) => r.floor ?? 0;
-
-/**
- * The plan made walkable: stairwells paired across floors (a loose one with another loose one, else made a plain room),
- * every cut-off room joined to the nearest reachable room on its floor, and a floor nothing reaches given a stair pair
- * of its own down to the nearest floor that is reached. Rooms keep the model's names; added stairs are named for where
- * they lead.
- */
-export function wire(rooms: PlanRoom[]): PlanRoom[] {
-  const byName = new Map(rooms.map(r => [r.name, r]));
-  // A room whose stairsTo names a room on another floor is a stairwell, whether or not it said so (20b left the flag
-  // off both of a Castle Black pair, and the layout then cut the crypt floor away); stairsTo anywhere else is dropped.
-  for (const r of rooms) {
-    const other = r.stairsTo ? byName.get(r.stairsTo) : undefined;
-    if (other && floorOf(other) !== floorOf(r)) r.isStairwell = true;
-    else if (!r.isStairwell) delete r.stairsTo;
-  }
-  const paired = (r: PlanRoom) => { const p = r.stairsTo ? byName.get(r.stairsTo) : undefined; return !!p?.isStairwell && p.stairsTo === r.name && floorOf(p) !== floorOf(r); };
-  for (const r of rooms.filter(x => x.isStairwell && !paired(x))) {
-    const p = r.stairsTo ? byName.get(r.stairsTo) : undefined;
-    if (p?.isStairwell && floorOf(p) !== floorOf(r) && !paired(p)) { p.stairsTo = r.name; continue; }
-    const other = rooms.filter(x => x !== r && x.isStairwell && !paired(x) && floorOf(x) !== floorOf(r)).sort((a, b) => Math.abs(floorOf(a) - floorOf(r)) - Math.abs(floorOf(b) - floorOf(r)))[0];
-    if (other) { r.stairsTo = other.name; other.stairsTo = r.name; }
-  }
-  for (const r of rooms.filter(x => x.isStairwell && !paired(x))) { delete r.isStairwell; delete r.stairsTo; }
-  const join = (a: PlanRoom, b: PlanRoom) => { a.connectsTo.push(b.name); b.connectsTo.push(a.name); };
-  for (let guard = 0; guard < rooms.length; guard++) {
-    const reached = reachable(rooms);
-    const cut = rooms.filter(r => !reached.has(r.name));
-    if (!cut.length) break;
-    const lost = cut[0]!;
-    const sameFloor = rooms.filter(r => reached.has(r.name) && floorOf(r) === floorOf(lost) && !r.isStairwell);
-    if (sameFloor.length) { join(lost, sameFloor.find(r => r.isHallway) ?? sameFloor[0]!); continue; }
-    const target = rooms.filter(r => reached.has(r.name) && !r.isStairwell).sort((a, b) => Math.abs(floorOf(a) - floorOf(lost)) - Math.abs(floorOf(b) - floorOf(lost)))[0];
-    if (!target) break;
-    const unique = (n: string) => { let x = n; for (let k = 2; byName.has(x); k++) x = `${n} ${k}`; return x; };
-    const up: PlanRoom = { name: unique(`Stairs to ${target.name}`), size: 'small', purpose: `A stair joining this floor to ${target.name}.`, signature: `steps worn into a hollow, leading toward ${target.name}`, phase: 'between', connectsTo: [], isStairwell: true, ...(lost.floor ? { floor: lost.floor } : {}) };
-    const down: PlanRoom = { name: unique(`Stairs to ${lost.name}`), size: 'small', purpose: `A stair joining this floor to ${lost.name}.`, signature: `a stairhead opening toward ${lost.name}`, phase: 'between', connectsTo: [], isStairwell: true, ...(target.floor ? { floor: target.floor } : {}) };
-    up.stairsTo = down.name; down.stairsTo = up.name;
-    join(up, lost); join(down, target);
-    rooms.push(up, down); byName.set(up.name, up); byName.set(down.name, down);
-  }
-  return rooms;
-}
-
-export const writeFloorPlan = (c: StageContext, s: Skeleton, phases: PhaseDesign[], a: StoryProviderAdapter, onToken: (t: string) => void, progress: Progress) => {
-  progress('Drawing the floor plan…');
-  return focused('manifest floor plan', a, onToken, floorPlanPrompt(c, s, phases), checkFloorPlan(c), 3);
-};
+export const phasesForStory = (phases: PhaseDesign[]) => phases.length ? `\nThe shape this place was designed to (five-room-dungeon phases) — build its setback trigger on the setback phase, and its revelation as a hidden truth:\n${phaseLines(phases)}\n` : '';
 
 // --------------------------------------------------------------------------------------------------------------- B2
 
@@ -584,8 +475,9 @@ Traps (every room): true where the place would set one — guarding a way in, a 
 }
 
 /** `keep` gets every parsed answer, failed or not — its rooms' fights and treasure, and whoever it put somewhere real. */
-function checkPlacement(s: Skeleton, rooms: PlanRoom[], roster: RosterVariant[], keep: (p: Placement) => void) {
+function checkPlacement(s: Skeleton, rooms: PlanRoom[], doors: DoorPlan[], roster: RosterVariant[], keep: (p: Placement) => void) {
   const entrance = rooms.find(r => r.role === 'entrance');
+  const guardian = guardianRoom(rooms);
   const nearEntrance = new Set(entrance ? [entrance.name, ...entrance.connectsTo, ...rooms.filter(r => r.connectsTo.includes(entrance.name)).map(r => r.name)] : []);
   return (raw: unknown): Placement | string => {
     const r = obj(raw);
@@ -605,9 +497,9 @@ function checkPlacement(s: Skeleton, rooms: PlanRoom[], roster: RosterVariant[],
     const boss = s.creatures.find(x => x.isBoss && !x.appears);
     if (boss && nearEntrance.has(place[boss.id] ?? '')) found.push(`The boss "${boss.id}" waits at or beside the entrance (${place[boss.id]}) — put it deeper in, where the climax is.`);
     const slots = obj(r.rooms);
-    const way = rooms.filter(x => x.phase === 'entrance' || x.role === 'entrance');
-    const guarded = way.some(x => { const slot = obj(slots[x.name]); return (slot.encounter && slot.encounter !== 'none') || slot.trap === true || s.creatures.some(c => place[c.id] === x.name && !c.appears); });
-    if (way.length && !guarded) found.push(`The way in (${way.map(x => x.name).join(', ')}) is unguarded — give it a fight, a trap, or one of the story's creatures, as its entrance phase says.`);
+    if (guardian && !guarded(guardian, doors, obj(slots[guardian.name]), s.creatures.some(c => place[c.id] === guardian.name && !c.appears))) {
+      found.push(`The guardian's room "${guardian.name}" — the one way in — holds nothing that guards it: give it a fight, a trap, or one of the story's creatures, as its entrance phase says.`);
+    }
     if (rooms.length >= 6 && !rooms.some(x => obj(slots[x.name]).trap === true && !x.isStairwell)) found.push('No room has a trap — set at least one where the place would guard something (a way in, a treasure, a lair).');
     const out: Placement['rooms'] = {};
     for (const room of rooms) {
@@ -626,9 +518,28 @@ function checkPlacement(s: Skeleton, rooms: PlanRoom[], roster: RosterVariant[],
 export async function writePlacement(c: StageContext, s: Skeleton, phases: PhaseDesign[], rooms: PlanRoom[], doors: DoorPlan[], roster: RosterVariant[], a: StoryProviderAdapter, onToken: (t: string) => void, progress: Progress): Promise<Placement> {
   progress('Placing the cast…');
   let last: Placement | undefined;
-  const placement = await focused('manifest placement', a, onToken, placementPrompt(c, s, phases, rooms, doors, roster), checkPlacement(s, rooms, roster, p => { last = p; })) ?? fallbackPlacement(s, rooms, last);
+  const placement = await focused('manifest placement', a, onToken, placementPrompt(c, s, phases, rooms, doors, roster), checkPlacement(s, rooms, doors, roster, p => { last = p; })) ?? fallbackPlacement(s, rooms, last);
   if (c.combat && roster.length) fitCombat(rooms, placement.rooms, c.combat, roster);
+  guardTheWayIn(s, rooms, doors, placement, roster);
   return placement;
+}
+
+/** Whether the guardian's room stands in the way: a fight (never in the room the party arrives in — fitCombat clears
+ * it), a trap, one of the story's creatures, or a locked door onward. */
+function guarded(room: PlanRoom, doors: DoorPlan[], slot: { encounter?: unknown; trap?: unknown }, storyCreature: boolean): boolean {
+  const onward = doors.some(d => d.state === 'locked' && d.between.includes(room.name));
+  return storyCreature || onward || slot.trap === true || (room.role !== 'entrance' && !!slot.encounter && slot.encounter !== 'none');
+}
+
+/** The engine's last word on the way in (Max, 2026-10-30: you get past the guardian or you don't get in): a guardian's
+ * room still holding nothing gets a light fight from the roster — or, with no roster or in the arrival room, a trap. */
+export function guardTheWayIn(s: Skeleton, rooms: PlanRoom[], doors: DoorPlan[], placement: Placement, roster: RosterVariant[]): void {
+  const room = guardianRoom(rooms);
+  if (!room) return;
+  const slot = (placement.rooms[room.name] ??= { encounter: 'none', treasure: 'none', trap: false });
+  if (guarded(room, doors, slot, s.creatures.some(c => placement.place[c.id] === room.name && !c.appears))) return;
+  if (roster.length && room.role !== 'entrance') placement.rooms[room.name] = { ...slot, encounter: 'low', variants: roster.map(v => v.id) };
+  else slot.trap = true;
 }
 
 /** The rooms that can hold a fight: not the entrance (the party's starting room), not a stairwell. */
@@ -639,11 +550,13 @@ export const fightCount = (rooms: PlanRoom[], combat: CrawlCombat) => Math.round
  * many — the lightest go quiet first; too few — quiet rooms get a moderate one from the whole roster, in plan order. The
  * entrance never has one. */
 export function fitCombat(rooms: PlanRoom[], slots: Placement['rooms'], combat: CrawlCombat, roster: RosterVariant[]): void {
+  const guardian = guardianRoom(rooms);
   const slot = (r: PlanRoom) => (slots[r.name] ??= { encounter: 'none', treasure: 'none', trap: false });
   const quiet = (r: PlanRoom) => { const { variants: _v, reason: _r, ...rest } = slot(r); slots[r.name] = { ...rest, encounter: 'none' }; };
   for (const r of rooms.filter(r => !fightable(rooms).includes(r))) quiet(r);
   const open = fightable(rooms), want = fightCount(rooms, combat);
-  const fights = open.filter(r => slot(r).encounter !== 'none').sort((a, b) => ENCOUNTER_TIERS.indexOf(slot(a).encounter) - ENCOUNTER_TIERS.indexOf(slot(b).encounter));
+  // The lightest go quiet first — the guardian's last: it is the way in.
+  const fights = open.filter(r => slot(r).encounter !== 'none').sort((a, b) => Number(a === guardian) - Number(b === guardian) || ENCOUNTER_TIERS.indexOf(slot(a).encounter) - ENCOUNTER_TIERS.indexOf(slot(b).encounter));
   for (const r of fights.slice(0, Math.max(0, fights.length - want))) quiet(r);
   for (const r of open.filter(r => slot(r).encounter === 'none').slice(0, Math.max(0, want - fights.length))) slots[r.name] = { ...slot(r), encounter: 'moderate', variants: roster.map(v => v.id) };
 }

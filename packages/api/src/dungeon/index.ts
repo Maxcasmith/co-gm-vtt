@@ -329,10 +329,10 @@ export function broadcastDungeon(cid: string, dungeon: Dungeon, audience: Audien
 
 export function toClientDungeon(dungeon: Dungeon): Dungeon {
   // Party-placed traps skip the discovered gate — you always know where your own trap is.
-  // pendingSpawns, threads, facts, the story, the pacing, the roster, the documents' text, the puzzle and each room's fight are spoiler data (who's
-  // coming, what the story is) — never sent.
-  const { pendingSpawns: _pendingSpawns, threads: _threads, facts: _facts, story: _story, pacing: _pacing, roster: _roster, documents: _documents, puzzle: _puzzle, ...visible } = dungeon;
-  const rooms = dungeon.rooms.map(({ encounter: _encounter, ...room }) => room);
+  // pendingSpawns, threads, facts, the story, the phase and climax, the pacing, the roster, the documents' text, the puzzle and each room's fight and
+  // phase are spoiler data (who's coming, what the story is) — never sent.
+  const { pendingSpawns: _pendingSpawns, threads: _threads, facts: _facts, story: _story, phase: _phase, climax: _climax, pacing: _pacing, roster: _roster, documents: _documents, puzzle: _puzzle, ...visible } = dungeon;
+  const rooms = dungeon.rooms.map(({ encounter: _encounter, phase: _roomPhase, ...room }) => room);
   // An illusion's DC is the caster's secret — only who has seen through it (and whether it can be moved) goes out.
   const entities = dungeon.entities.filter(e => e.discovered || e.placedBy).map(e => e.illusion ? { ...e, illusion: { seenBy: e.illusion.seenBy, moveRangeFt: e.illusion.moveRangeFt } } : e);
   return { ...visible, rooms, entities };

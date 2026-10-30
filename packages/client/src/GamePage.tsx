@@ -198,10 +198,12 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   // Mirrors EncounterLoadingOverlay's own visibility (it owns the encounter:generating →
   // scene-ready sequence) rather than re-deriving it here.
   const [combatLoading, setCombatLoading] = useState(false);
+  // A turn waiting on the dungeon's climax to be written (server dungeon/climax.ts).
+  const [climaxPending, setClimaxPending] = useState(false);
   // Either loading screen blocks this player's input entirely. The overlay itself covers every
   // pointer surface (z-index), but a focused text input still takes keystrokes through it, so chat
   // is disabled explicitly rather than merely covered.
-  const generationLocked = mapLoading || combatLoading;
+  const generationLocked = mapLoading || combatLoading || climaxPending;
   const generationLockedRef = useRef(generationLocked);
   generationLockedRef.current = generationLocked;
   const [questLogOpen, setQuestLogOpen] = useState(false);
@@ -279,6 +281,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   // The single exit from the map loading screen: Canvas has drawn the scene with every texture,
   // token, portrait and prop sprite in place.
   useEffect(() => on('vtt:scene:ready', ({ ready }) => { if (ready) setMapLoading(false); }), []);
+  useEffect(() => on('vtt:climax', ({ pending }) => setClimaxPending(pending)), []);
 
   useEffect(() => {
     const derivedMax = (HIT_DICE[character.class] ?? 8) + Math.floor((character.stats.con - 10) / 2);
@@ -698,6 +701,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <CombatDock hidden={cinematic.active} grappling={grappling} character={liveCharacter} combatActive={combatActive} movementRemaining={movementRemaining} playerCurrentHp={playerHpState?.current} activeBuffs={activeBuffs} elevationFt={elevations[character.id] ?? 0} connectedAllies={connected} allyCharacterIds={partyCharacterIds} />
       <EncounterLoadingOverlay onActiveChange={setCombatLoading} />
       <DungeonLoadingOverlay visible={mapLoading} generating={dungeonGenerating} />
+      <DungeonLoadingOverlay visible={climaxPending} message="The story builds to its peak…" />
       {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => setStoryboardQueue(null)} skippable={false} />}
       <PartyMemberOverlay characterId={viewingMemberId} campaignId={character.campaignId} onClose={() => setViewingMemberId(null)} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{calendar ? `${formatCalendarDate(calendar, worldTimeSecs)}  •  ${formatClockTime(worldTimeSecs)}` : formatWorldTime(worldTimeSecs, '  •  ')}</span>} />

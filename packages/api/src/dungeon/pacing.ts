@@ -15,7 +15,7 @@ import { roomAt } from './index.ts';
  */
 
 /** In-world minutes before a tool can be used again (STANCE: a hostile turn only). */
-export const COOLDOWN_MINS: Partial<Record<DirectorCommand['cmd'], number>> = { SPAWN: 25, MOVE: 10, STANCE: 10, TRAP: 25, BLOCK: 15 };
+export const COOLDOWN_MINS: Partial<Record<DirectorCommand['cmd'], number>> = { SPAWN: 25, MOVE: 10, STANCE: 10, TRAP: 25, BLOCK: 15, ROOM: 10, HINT: 10 };
 const RELAX_MINS = 10;
 /** Intensity at or above this is the peak: the party is already at its limit. */
 export const PEAK_INTENSITY = 60;

@@ -62,15 +62,15 @@ export function nearRooms(rooms: PlanRoom[], doors: DoorPlan[], cut?: [string, s
   return seen;
 }
 
-/** The anchor, by preference: a story door's key, a story thing, a story room — the main thread (the one the party
- * came for) first. Undefined: nothing in this story to guard, so no puzzle. */
+/** The anchor: the main thread's (the one the party came for) before any other — the puzzle stands between the party
+ * and what they came here to do (Max, 2026-10-30) — then by kind: a story door's key, a story thing, a story room.
+ * Undefined: nothing in this story to guard, so no puzzle. */
 export function pickAnchor(s: Skeleton, rooms: PlanRoom[], doors: DoorPlan[], placement: Placement): Anchor | undefined {
   const d = depths(rooms);
   const threadOf = (id: string) => s.threads.find(t => t.id === id);
   // What a room holds of the story: the threads of the creatures and things placed in it.
   const storyIn = (room: string) => [...s.creatures, ...s.things].filter(x => x.thread && placement.place[x.id] === room).map(x => threadOf(x.thread!)).filter((t): t is SkeletonThread => !!t);
   const main = (ts: SkeletonThread[]) => ts.find(t => t.revealed) ?? ts[0];
-  const byMain = <T extends { thread: SkeletonThread }>(xs: T[]) => [...xs].sort((a, b) => Number(b.thread.revealed) - Number(a.thread.revealed));
 
   const keys = doors.flatMap(door => {
     if (door.state !== 'locked' || !door.key) return [];
@@ -79,25 +79,24 @@ export function pickAnchor(s: Skeleton, rooms: PlanRoom[], doors: DoorPlan[], pl
     const thread = main(storyIn(behind));
     return thread ? [{ kind: 'key' as const, item: door.key.item, keyRoom: door.key.room, door: door.between, behind, thread }] : [];
   });
-  if (keys.length) return byMain(keys)[0];
 
   const things = s.things.flatMap(t => {
     const room = placement.place[t.id], thread = t.thread ? threadOf(t.thread) : undefined;
     return room && thread && rooms.some(r => r.name === room && r.role !== 'entrance') ? [{ kind: 'thing' as const, item: t.item, room, thread }] : [];
   });
-  if (things.length) return byMain(things)[0];
 
   const sealed = rooms.flatMap(r => {
     const thread = r.role !== 'entrance' ? main(storyIn(r.name)) : undefined;
     const before = neighbours(rooms, r).filter(n => (d.get(n.name) ?? 0) < (d.get(r.name) ?? 0) && doorBetween(doors, n.name, r.name)?.state !== 'locked')[0];
     return thread && before ? [{ kind: 'room' as const, room: r.name, near: before.name, thread }] : [];
   });
-  return sealed.length ? byMain(sealed)[0] : undefined;
+  const all: Anchor[] = [...keys, ...things, ...sealed];
+  return all.find(x => x.thread.revealed) ?? all[0];
 }
 
 /** Where each of `n` puzzles goes for this anchor. The ones before the last are spread over near rooms, farthest from
  * the last first — so the party walks the place to put it together. */
-export function puzzleSite(anchor: Anchor, s: Skeleton, rooms: PlanRoom[], doors: DoorPlan[], placement: Placement, n: number): PuzzleSite {
+export function puzzleSite(anchor: Anchor, s: Skeleton, rooms: PlanRoom[], doors: DoorPlan[], placement: Placement, n: number, challengeCast: string[] = []): PuzzleSite {
   const finalRoom = anchor.kind === 'key' ? anchor.keyRoom : anchor.kind === 'thing' ? anchor.room : anchor.near;
   const near = nearRooms(rooms, doors, anchor.kind === 'room' ? [anchor.near, anchor.room] : undefined);
   const d = depths(rooms);
@@ -105,7 +104,9 @@ export function puzzleSite(anchor: Anchor, s: Skeleton, rooms: PlanRoom[], doors
   const pool = usable.length ? usable : rooms.filter(r => near.has(r.name) && r.name !== finalRoom);
   const far = [...pool].sort((a, b) => Math.abs((d.get(b.name) ?? 0) - (d.get(finalRoom) ?? 0)) - Math.abs((d.get(a.name) ?? 0) - (d.get(finalRoom) ?? 0)));
   const nodeRooms = Array.from({ length: n - 1 }, (_, i) => (far[i % Math.max(1, far.length)] ?? rooms.find(r => r.name === finalRoom)!).name);
-  const holders = s.creatures.filter(x => { const r = placement.place[x.id]; return !!r && near.has(r) && r !== finalRoom; });
+  // The challenge phase's own cast first: the one to talk round is the one who can help with the puzzle.
+  const holders = s.creatures.filter(x => { const r = placement.place[x.id]; return !!r && near.has(r) && r !== finalRoom; })
+    .sort((a, b) => Number(challengeCast.includes(b.id)) - Number(challengeCast.includes(a.id)));
   const guarded = anchor.kind === 'key' ? anchor.behind : anchor.kind === 'room' ? anchor.room : undefined;
   const kept = s.creatures.filter(x => guarded && placement.place[x.id] === guarded).map(x => x.name ?? '').filter(Boolean);
   return { anchor, finalRoom, nodeRooms, near: [...near], holders, holderRooms: Object.fromEntries(holders.map(h => [h.id, placement.place[h.id]!])), kept };

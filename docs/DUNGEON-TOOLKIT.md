@@ -110,6 +110,23 @@ Allies who joined in a dungeon walk out with their owner: `leaveDungeon` records
 "escorted out" milestone is met, and they stay in the party. A civilian (the `Civilian` role — `roleTemplates.json`)
 fights as one directive: an enemy within 10ft → disengage and run.
 
+### Phase toolkits (2026-10-30)
+
+A dungeon with phases (`dungeon/phase.ts`) offers the Director its state's toolkit plus the current phase's own
+(`director.ts` `PHASE_TOOLS`, `toolkitOf`), with a short general brief per phase. A conversation never gets the room's
+tools (`ROOM`, `EXIT`, `PUZZLE_BYPASS`). A dungeon from before phases keeps `PUZZLE_BYPASS` in its explore set.
+
+| Phase | Its own commands |
+|---|---|
+| entrance | `PASSAGE {entityId, why}` — the guardian lets them by (hostility 0, a `happened` fact); `HINT {who, how}`; `PUZZLE_BYPASS` |
+| challenge | `HINT`, `PUZZLE_BYPASS`, `CLIMAX {why}` |
+| setback | `ROOM {roomId, light?, tint?, air?}` (`dungeon/roomLook.ts`, shared with boss setbacks); `EXIT {roomId, how}` (`room.wayOut` — leaving routes to it, `exitRoute.ts`); `CLIMAX` |
+| climax | none — the compiled climax runs (`dungeon/climax.ts`) |
+| reward | `THREAD_CHANGE {threadId, outcome, evidence, next}` — resolves the thread and posts `next` as a campaign quest |
+
+`ROOM` and `HINT` have a 10-minute cooldown (`pacing.ts`). The setback trigger may use `ROOM` and `EXIT` too
+(`story.ts`); no other trigger may.
+
 ### Open world (later)
 NPC attitude, quest offer, rumour — reuse the handler map shape, not the dungeon handlers.
 

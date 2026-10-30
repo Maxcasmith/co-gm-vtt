@@ -92,6 +92,10 @@ header, fewer stages, prompt caching of the shared prefix) holds the same score 
   crawl measured on local 20b, 4.2-5.7 min of text against the old single call's 441.6 s manifest alone (Castle Black,
   2026-10-05). Checklist score (experiments/manifest-split/checklist.ts) 41-45/50 against the saved Castle Black's 47-49. Started at the most calls on purpose (Max: "start with
   the most calls and focus, then dial it in") — the per-room three are the first to merge if cost bites.
+- 2026-10-30 — grew in play, not at generation: the climax is drafted again from the facts at each phase change and
+  after every 6 new facts (dungeon/climax.ts, one call each on the Planning model, one at a time per dungeon), plus one
+  compile when the climax begins — roughly 3-8 calls per dungeon played through. Each draft resends the dungeon's last
+  40 facts and its story.
 
 ---
 
@@ -2601,3 +2605,33 @@ parties, or solo level 1 fights feeling like a grind.
 **Progress log:**
 - 2026-10-28 — entry created.
 
+---
+
+### Dungeon phases: what's deliberately simple
+
+**What we accepted (2026-10-30, the five-room-dungeon pass — `dungeon/phase.ts`, `dungeon/climax.ts`):**
+- **Old dungeons get no phases.** A dungeon whose rooms carry no phase plays as before: no phase toolkits, no climax
+  drafts. The fallback dungeon (a failed manifest) has no phases either.
+- **The climax wait is a loading screen.** If a player's turn comes in the climax before its compile is written, the
+  turn waits behind it (`waitForClimax`). One turn of lead-up is all the cover the compile gets.
+- **A guardian who lets the party by** (`PASSAGE`) drops to hostility 0 — never the party's side, and nothing marks
+  them as the guardian afterwards.
+- **No "solved it with the NPC" fact.** The climax drafts read every fact and turn account, so working the puzzle
+  alongside the challenge's cast is seen only as what happened, not as a flag.
+- **A room narrower than 5 cells takes no shape**, so two such plain rooms of one size can still meet
+  (`buildingLayout.ts` shapeRooms).
+- **The compiled climax is commands that open it, one fact that ends it, and the resolution text.** No reactions
+  inside it beyond what the Director and the story's own triggers do.
+
+**Why deferred:** each is coverage or polish on a working loop; play will show which matter.
+
+**Trigger to revisit:** a climax that waits long behind the screen; a guardian who should have turned back hostile; a
+draft that misses the party's work with the challenge's cast; two plain small rooms side by side in play; the
+probe dropping below Castle Black's score.
+
+**Progress log:**
+- 2026-10-30 — entry created.
+- 2026-10-30 — probe on local 20b (manifest-split/compare.ts): Castle Black 41/50, Sunken Shrine 42, Gallowmere Keep 46
+  (the 10-23 range was 41-45); one way in held in all three, no shape clashes, every setback reused the rooms with no
+  spawn. The Shrine's way in was a single arrival room with nothing in it: the entrance is now 2-3 rooms, the guardian's
+  room is checked and filled by the engine, and a one-command setback is sent back.

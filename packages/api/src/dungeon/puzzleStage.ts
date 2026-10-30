@@ -246,11 +246,12 @@ export async function writePuzzle(c: StageContext, s: Skeleton, phases: PhaseDes
   const pool = (await readPuzzleTemplates()).filter(t => !campaignId || !t.usedIn.some(u => u.campaignId === campaignId));
   // ponytail: a pool template that fits is taken over inventing one — no scored contest as plot hooks run. Add the
   // invented candidate and a judge once the pool is big enough that a poor fit is likely.
-  const holders = puzzleSite(anchor, s, plan, doors, placement, 1).holders.length > 0;
+  const cast = phases.find(p => p.id === 'challenge')?.cast ?? [];
+  const holders = puzzleSite(anchor, s, plan, doors, placement, 1, cast).holders.length > 0;
   const fits = pool.filter(t => t.layers.length === n && (holders || t.layers[0]?.shape !== 'use-key'));
   const template = fits[Math.floor(Math.random() * fits.length)];
   if (template) n = template.layers.length;
-  const k: PuzzleAsk = { c, s, site: puzzleSite(anchor, s, plan, doors, placement, n), n, difficulty, threats: [], silver: [], ...(template ? { template } : { plan: planLayers(n, holders) }) };
+  const k: PuzzleAsk = { c, s, site: puzzleSite(anchor, s, plan, doors, placement, n, cast), n, difficulty, threats: [], silver: [], ...(template ? { template } : { plan: planLayers(n, holders) }) };
   const phase = phases.find(p => p.id === 'challenge');
   if (phase) k.phase = phase;
   // The solver and the one-fact clues each have their own slot (a cheaper model does them as well — Max, 2026-10-29); a

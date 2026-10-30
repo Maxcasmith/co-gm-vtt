@@ -3,7 +3,7 @@
 // thread's end. It never narrates; its world changes reach the narrator as "The world reacted" (prompts.ts), so the
 // table hears one reply. It runs on a dungeon player turn that recorded facts or wasn't a plain roll or question, and
 // on its own after an engine event (session.ts). Things are named by short refs (r3, c4) that map back to real ids.
-import type { ChatPayload, DirectorCommand, Dungeon, DungeonEntity, EnemyStatBlock, FactCondition, Quest, RecordedFact } from 'shared';
+import type { ChatPayload, DirectorCommand, Dungeon, DungeonEntity, DungeonPhase, EnemyStatBlock, FactCondition, Quest, RecordedFact } from 'shared';
 import { PICKABLE_ROLES, CREATURE_SIZES, CREATURE_TYPES, CONDITIONS, bypassQuestions } from 'shared';
 import { SILVER_BULLETS_ON } from '../dungeon/puzzleBypass.ts';
 import type { ChatMessage, StoryProviderAdapter } from '../providers/index.ts';
@@ -20,6 +20,7 @@ import { withUsageTags } from '../usage.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { logDebug, logError } from '../logger.ts';
 import { CLEAR_PROSE } from '../clearProse.ts';
+import { phaseOf } from '@/dungeon/phase.ts';
 
 // What a ref'd thing is, by its prefix — the schema offers each command only the kinds it acts on.
 const PREFIX: Partial<Record<DungeonEntity['type'], string>> = { creature: 'c', loot: 'l', trap: 't', door: 'd', object: 'o' };
@@ -66,6 +67,14 @@ function describeCondition(c: FactCondition, name: (id: string) => string): stri
 
 /** The scene the Director reads: where everyone is, what is where, what is held back, every thread (hidden ones
  * too), the open beats, what happened since its last run, and the last few chat lines. */
+/** The climax or resolution as written (dungeon/climax.ts), while its phase lasts. */
+function climaxLine(d: Dungeon): string {
+  const phase = phaseOf(d), draft = d.climax?.drafts.at(-1);
+  if (phase === 'climax' && draft) return `THE CLIMAX, as written for this story: ${draft.concept}`;
+  if (phase === 'reward') { const r = d.climax?.compiled?.resolution ?? draft?.resolution; return r ? `THE RESOLUTION, as written for this story — settle the threads by it: ${r}` : ''; }
+  return '';
+}
+
 export function buildDirectorScene(dungeon: Dungeon, players: string[], beats: Quest[], newFacts: RecordedFact[], chat: ChatPayload[], allies: EnemyStatBlock[] = [], talkingWith?: string, feelings: Record<string, number> = {}): DirectorScene {
   const ids = new Map<string, string>();
   const refOf = new Map<string, string>();
@@ -113,6 +122,7 @@ export function buildDirectorScene(dungeon: Dungeon, players: string[], beats: Q
   const text = [
     `Dungeon: ${dungeon.name}`,
     story ? `The story beneath it (the Adaptation pass bends it; keep your reactions true to it):\nCORE: ${story.core}\nFORCES NOW: ${story.forces.map(f => `${f.name} — ${f.intent ?? f.acts}`).join(' | ')}\nTHINGS THAT MATTER: ${story.assets.map(a => `${a.name}${a.holder ? ` (now ${a.form ? `${a.form}, ` : ''}in ${a.holder})` : ''}`).join(' | ')}${story.changes.length ? `\nHOW IT HAS BENT: ${story.changes.slice(-3).map(c => c.summary).join(' | ')}` : ''}` : '',
+    climaxLine(dungeon),
     `Party: ${party.join('; ') || 'nobody inside'}`,
     allies.length ? `Allies travelling with the party (off the map, in its fights): ${allies.map(a => `${a.name} [${refOf.get(a.id)}]`).join(', ')}` : '',
     talkingWith ? conversationLine(dungeon, talkingWith, feelings, refOf) : '',
@@ -148,7 +158,7 @@ export type DirectorState = 'explore' | 'conversation';
 const STORY = ['MILESTONE', 'MILESTONE_LOST', 'MILESTONE_ADD', 'BEAT', 'THREAD_RESOLVE', 'RECORD'] as const;
 /** Which commands each state may use. A conversation is about people: who joins, who leaves, what is handed over. */
 export const TOOLKITS: Record<DirectorState, ReadonlySet<DirectorCommand['cmd']>> = {
-  explore: new Set(['DOOR', 'SPAWN', 'MOVE', 'STANCE', 'LEAVE', 'REVEAL', 'LOOT', 'TRAP', 'DISARM', 'BLOCK', 'CLEAR', 'DETAIL', 'PARTY_LEAVE', 'DAMAGE', 'CONDITION', 'MARK', 'PUZZLE_BYPASS', ...STORY]),
+  explore: new Set(['DOOR', 'SPAWN', 'MOVE', 'STANCE', 'LEAVE', 'REVEAL', 'LOOT', 'TRAP', 'DISARM', 'BLOCK', 'CLEAR', 'DETAIL', 'PARTY_LEAVE', 'DAMAGE', 'CONDITION', 'MARK', ...STORY]),
   // Nobody joins by the Director's say — every join is the recruiting rules' (recruit.ts), from the player's ask.
   conversation: new Set(['PARTY_LEAVE', 'STANCE', 'LEAVE', 'LOOT', 'DETAIL', 'MARK', ...STORY]),
 };
@@ -162,6 +172,35 @@ export const DETAIL_TEXT = 'a lasting physical change anyone standing in that ro
 export const BEAT_TEXT = "- one or two lines, each starting '- ', each under 20 words: what to do next and why, from only what the party has seen or been told — never a way through they haven't found, or where something is they haven't learned";
 /** Party members' genders are unknown to the game. */
 export const NO_PRONOUNS = 'Never call a party member he, she, him or her: use their name.';
+
+/**
+ * Each phase's own tools (Max, 2026-10-30), on top of the state's: a tool is offered only in the phase it is any use in.
+ * The puzzle's belong to the way in (a guardian may be a puzzle) and the open place; a conversation gets the ones
+ * about people and the story, never the room's. A dungeon from before phases keeps PUZZLE_BYPASS in its explore set.
+ */
+export const PHASE_TOOLS: Record<DungeonPhase, readonly DirectorCommand['cmd'][]> = {
+  entrance: ['PASSAGE', 'HINT', 'PUZZLE_BYPASS'],
+  challenge: ['HINT', 'PUZZLE_BYPASS', 'CLIMAX'],
+  setback: ['ROOM', 'EXIT', 'CLIMAX'],
+  climax: [],
+  reward: ['THREAD_CHANGE'],
+};
+const ROOM_TOOLS = new Set<DirectorCommand['cmd']>(['ROOM', 'EXIT', 'PUZZLE_BYPASS']);
+
+/** What the Director may use: its state's toolkit and the phase's own. */
+export function toolkitOf(state: DirectorState, phase?: DungeonPhase): ReadonlySet<DirectorCommand['cmd']> {
+  if (!phase) return state === 'explore' ? new Set([...TOOLKITS.explore, 'PUZZLE_BYPASS']) : TOOLKITS[state];
+  return new Set([...TOOLKITS[state], ...PHASE_TOOLS[phase].filter(c => state === 'explore' || !ROOM_TOOLS.has(c))]);
+}
+
+/** What each phase is for, told to the Director while it lasts — general to any dungeon. */
+const PHASE_BRIEFS: Record<DungeonPhase, string> = {
+  entrance: 'THIS PHASE — THE WAY IN: the party has not yet got past what guards the way into this place, and that is all this phase is about — by force, words, stealth or wit. PASSAGE when whoever guards it lets them by of their own will (persuaded, paid, fooled, cowed); a fight settles itself.',
+  challenge: 'THIS PHASE — THE PLACE IS OPEN: the party is past the way in, and what they came for lies behind the puzzle. HINT when the story hands a player its next clue — someone who knows tells them, something catches their eye — never the answer, and only after they have tried. CLIMAX only when the story has built to its peak.',
+  setback: 'THIS PHASE — THE SETBACK: something went wrong right after a win, and the same rooms now play another way. Show it by changing them: ROOM (a room\'s light, tint or air), doors, who is where. EXIT when a new way out opens in the fiction. CLIMAX when the story has built to its peak.',
+  climax: 'THIS PHASE — THE CLIMAX: everything the party has done comes to a head. Keep it short and hard; add nothing that delays it.',
+  reward: 'THIS PHASE — THE RESOLUTION: the climax is over. Settle each thread. THREAD_CHANGE when a thread\'s answer opens a new question that carries on past this place — the story moves on from where it was, never just ends.',
+};
 
 const SHAPES: Record<DirectorCommand['cmd'], string> = {
   DOOR: '{"cmd": "DOOR", "doorId": "<d ref>", "state": "open|closed|locked|sealed"} — also when the chat shows a door opened with no roll (a spell, the wall around it gone) and the floor plan still has it shut; never for one forced or picked, which the game rolls',
@@ -190,12 +229,18 @@ const SHAPES: Record<DirectorCommand['cmd'], string> = {
   PUZZLE_BYPASS: SILVER_BULLETS_ON
     ? `{"cmd": "PUZZLE_BYPASS", "layerId": "<an unsolved layer of THE PUZZLE>", "how": "what they did, one sentence", "by": "<player name>", "skipped": true|false, "pieces": true|false, "effort": true|false, "wonOver": true|false} — only when the chat shows a player got past an unsolved puzzle layer in a way the game did not settle (never an answer given, a hint, a vote or a key turned — those are the game's). Any way past works — let it. Answer each of the four about what they did, strictly; the game decides from them whether it was an alternative or a silver bullet, and notes it so later puzzles are set against the silver bullets:\n${bypassQuestions()}`
     : `{"cmd": "PUZZLE_BYPASS", "layerId": "<an unsolved layer of THE PUZZLE>", "how": "what they did, one sentence", "by": "<player name>"} — only when the chat shows a player got past an unsolved puzzle layer in a way the game did not settle (never an answer given, a hint, a vote or a key turned — those are the game's). Any reasonable way past works — let it.`,
+  PASSAGE: '{"cmd": "PASSAGE", "entityId": "<c ref — who guards the way in>", "why": "what won them over, one sentence"}',
+  HINT: '{"cmd": "HINT", "who": "<player name, beside the puzzle>", "how": "how it reaches them, one sentence"}',
+  ROOM: '{"cmd": "ROOM", "roomId": "<r ref>", "light": "dark|dim|bright", "tint": "#rrggbb", "air": "fog|embers|motes|clear"} — any of light, tint, air',
+  EXIT: '{"cmd": "EXIT", "roomId": "<r ref>", "how": "the new way out, one sentence"}',
+  CLIMAX: '{"cmd": "CLIMAX", "why": "what has brought the story to its peak, one sentence"}',
+  THREAD_CHANGE: '{"cmd": "THREAD_CHANGE", "threadId": "<thread>", "outcome": "one sentence", "evidence": "...", "next": {"name": "2-6 word quest title", "description": "the new question, one or two lines"}}',
   CONDITION: `{"cmd": "CONDITION", "who": "<player name>", "condition": "${CONDITIONS.filter(x => x !== 'Concentrating' && x !== 'Flying').join('|')}", "remove": false} — a condition the story puts on a player (fumes that blind, a dread that frightens), or "remove": true to lift one`,
 };
 
 /** The Director's rules for one state: the shared story rules, that state's own, and only its commands — none the
  * pacing (dungeon/pacing.ts) has locked right now, and a line saying why. */
-export function directorRules(state: DirectorState, pacing?: { dungeon: Dungeon; ctx: GateContext }): string {
+export function directorRules(state: DirectorState, pacing?: { dungeon: Dungeon; ctx: GateContext }, phase?: DungeonPhase): string {
   const locked = pacing ? locks(pacing.dungeon, pacing.ctx) : new Map();
   const people = state === 'conversation'
     ? `6. This is a conversation — your tools are about people. Joining the party is never yours: the game decides it from the player's ask, by its rules. PARTY_LEAVE when an ally parts ways of their own accord (home reached, betrayed — or one cowed into joining who sees a chance); a player telling them to wait or go is the game's, already done. LEAVE takes someone off the map who goes on their own (runs for the exit, flees).`
@@ -211,13 +256,13 @@ The story is a set of THREADS — what is at stake here, never an order to do th
 4. MILESTONE only for a judged milestone (no engine condition), and only when the chat or facts plainly show it — quote the evidence. MILESTONE_LOST for one that can no longer happen in this story (the one it needs is dead, the thing is destroyed).
 5. THREAD_RESOLVE when a thread's story is over in any reasonable way: won, lost, abandoned, made moot. Quote the evidence. A thread whose every milestone is met is over. A thread with NOTHING LEFT TO REACH must be settled now: THREAD_RESOLVE with the outcome its stakes give — or, only if its question can still be answered another way, MILESTONE_ADD that way. Do not resolve a thread just to end the game.
 ${people}
-
+${phase ? `\n${PHASE_BRIEFS[phase]}\n` : ''}
 ${NO_PRONOUNS} ${CLEAR_PROSE}
 
 Answer with one JSON object and nothing else — no prose, no markdown:
 {"commands": [ zero or more commands ]}
 Commands (refs in [brackets] from the scene) — these and no others:
-${[...TOOLKITS[state]].filter(c => !locked.has(c)).map(c => SHAPES[c]).join('\n')}
+${[...toolkitOf(state, phase)].filter(c => !locked.has(c)).map(c => SHAPES[c]).join('\n')}
 A condition is one fact, or {"any": [facts]} / {"all": [facts]}. Facts:
 {"fact": "room_entered", "roomId": "<r>"} · {"fact": "entity_discovered", "entityId": "<ref>"} · {"fact": "loot_taken", "lootId": "<l>"} · {"fact": "item_held", "item": "item name"} · {"fact": "item_gone", "item": "item name"} · {"fact": "creature_dead", "entityId": "<c or h>"} · {"fact": "creature_stance", "entityId": "<c>", "stance": "..."} · {"fact": "npc_joined", "entityId": "<c>"} · {"fact": "npc_left", "entityId": "<c or a>"} · {"fact": "door_state", "doorId": "<d>", "state": "open"} · {"fact": "trap_sprung", "trapId": "<t>"} · {"fact": "party_exit"} · {"fact": "milestone", "threadId": "...", "milestoneId": "..."}`;
 }
@@ -234,11 +279,12 @@ function unref<T>(value: T, ids: Map<string, string>): T {
 
 /** The model's answer → commands with real ids. Anything not in this state's toolkit is dropped here; the toolkit
  * drops anything naming what isn't there. */
-export function parseDirectorAnswer(raw: string, scene: Pick<DirectorScene, 'ids'>, state: DirectorState = 'explore'): DirectorCommand[] {
+export function parseDirectorAnswer(raw: string, scene: Pick<DirectorScene, 'ids'>, state: DirectorState = 'explore', phase?: DungeonPhase): DirectorCommand[] {
+  const tools = toolkitOf(state, phase);
   const json = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
   const parsed = JSON.parse(json) as { commands?: unknown };
   const list = Array.isArray(parsed.commands) ? parsed.commands : [];
-  return list.filter((c): c is DirectorCommand => !!c && typeof c === 'object' && TOOLKITS[state].has((c as { cmd?: string }).cmd as DirectorCommand['cmd']))
+  return list.filter((c): c is DirectorCommand => !!c && typeof c === 'object' && tools.has((c as { cmd?: string }).cmd as DirectorCommand['cmd']))
     .map(c => unref(c, scene.ids));
 }
 
@@ -270,10 +316,11 @@ export async function directDungeon(cid: string, dungeon: Dungeon, players: stri
     const messages: ChatMessage[] = [{ role: 'user', content: scene.text }];
     try {
       const pacing = { dungeon, ctx: await pacingContext(cid, dungeon, !newFacts.length) };
-      const raw = await withUsageTags({ campaign: cid, kind: `director-${state}` }, () => provider.chat(directorRules(state, pacing), messages));
+      const phase = phaseOf(dungeon);
+      const raw = await withUsageTags({ campaign: cid, kind: `director-${state}` }, () => provider.chat(directorRules(state, pacing, phase), messages));
       // One who talks first turns only by the talk's hostility meter (dungeon/hostility.ts) — never by the Director.
       const talks = talkingWith ? holdingTalker(dungeon, talkingWith) : undefined;
-      const answered = parseDirectorAnswer(raw, scene, state).filter(c => !(talks && c.cmd === 'STANCE' && c.entityId === talks.id && c.stance === 'hostile'));
+      const answered = parseDirectorAnswer(raw, scene, state, phase).filter(c => !(talks && c.cmd === 'STANCE' && c.entityId === talks.id && c.stance === 'hostile'));
       // The pacing has the last word on what the dungeon may do now — the prompt only tells it.
       const { kept: commands, refused } = gate(dungeon, answered, { ...pacing.ctx, now: await getWorldTimeSecs(cid) });
       for (const r of refused) logDebug(`[pacing] ${dungeon.name}: refused ${r.cmd.cmd} — ${r.why}`);

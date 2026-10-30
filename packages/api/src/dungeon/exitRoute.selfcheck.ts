@@ -56,4 +56,9 @@ assert.equal(exitBlocker(fixture([hound({ x: 13, y: 7 })]), { gx: 8, gy: 1 }), n
 const noEntrance = fixture([hound()]); delete noEntrance.rooms[0]!.role;
 assert.equal(exitBlocker(noEntrance, { gx: 8, gy: 1 }), null);
 
+// A way out opened in play (EXIT): the entrance sealed off behind a hound, the cell's own way out is clear.
+const opened = fixture([hound()]); opened.rooms[2]!.wayOut = true;
+assert.equal(exitBlocker(opened, { gx: 8, gy: 1 }), null, 'out through the opened way');
+assert.match(exitBlocker(fixture([hound()]), { gx: 8, gy: 1 }) ?? '', /Grave Hound/, 'without it the hound still holds the way');
+
 console.log('exitRoute selfcheck ok');

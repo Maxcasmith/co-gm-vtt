@@ -1,11 +1,11 @@
-import type { AbilityKey, DungeonRoom, EnemyRole, Setback, SetbackCommand, SetbackCondition, SetbackEffectSpec, SetbackLight, SetbackWhen } from 'shared';
-import { ENV_VFX_DEFAULTS, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_CONDITIONS, SETBACK_LIGHTS, SETBACK_WHENS } from 'shared';
+import type { AbilityKey, EnemyRole, Setback, SetbackCommand, SetbackCondition, SetbackEffectSpec, SetbackLight, SetbackWhen } from 'shared';
+import { PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_CONDITIONS, SETBACK_LIGHTS, SETBACK_WHENS } from 'shared';
 import type { Creature } from '@/domain/creature.ts';
 import type { Participant } from '@/domain/encounter.ts';
 import { dungeonOf, fightOf, getStateEngine } from '@/state.ts';
 import { crSpace, DAMAGE_TYPES } from '@/dungeon/bossKit.ts';
-import { broadcastDungeon, roomAt } from '@/dungeon/index.ts';
-import { saveDungeon } from '@/storage.ts';
+import { roomAt } from '@/dungeon/index.ts';
+import { setRoomLook } from '@/dungeon/roomLook.ts';
 import { rollDice } from './dice.ts';
 import { dealDamage, executeSpecialAction } from './ai/executor.ts';
 import { applyHealingToCreature } from './runtime/damage.ts';
@@ -118,38 +118,13 @@ function sizes(boss: Creature, triggered: boolean) {
   };
 }
 
-/** How bright each setback light leaves its room: dark is at or below the darkvision threshold (combat/runtime/environment.ts
- * DARKVISION_THRESHOLD — Disadvantage on attacks without darkvision or a light), dim is above it. */
-const LIGHT_LEVEL: Record<SetbackLight, number> = { dark: 0.1, dim: 0.6, bright: 1 };
-
-/**
- * Changes the boss's room — its light, tint and air — and returns how to put it back. "dark" also puts out whatever in
- * the room glows (a lit brazier, a lamp), so its own light isn't left lighting the dark; a hero's torch or a spell
- * still lights it, which is how the party answers it. Nothing to change without a map or a room.
- */
+/** Changes the boss's room — its light, tint and air (dungeon/roomLook.ts) — and returns how to put it back. Nothing to
+ * change without a map or a room. */
 function changeRoom(cid: string, boss: Creature, e: SetbackEffectSpec): (() => void) | undefined {
   const dungeon = dungeonOf(cid, boss.id);
   const at = dungeon?.positions?.[boss.id] ?? dungeon?.entities.find(x => x.id === boss.id);
   const room = dungeon && at && roomAt(dungeon, 'gx' in at ? at.gx : at.x, 'gy' in at ? at.gy : at.y);
-  if (!dungeon || !room) return undefined;
-  const was = { light: room.light, tint: room.tint, air: room.environmentVfx };
-  const doused = e.light === 'dark'
-    ? dungeon.entities.filter(x => !x.statBlock && (x.emission ?? 0) > 0 && roomAt(dungeon, x.x, x.y)?.id === room.id).map(x => [x, x.emission] as const)
-    : [];
-  const send = () => { broadcastDungeon(cid, dungeon); void saveDungeon(cid, dungeon); };
-  if (e.light) room.light = LIGHT_LEVEL[e.light];
-  for (const [x] of doused) x.emission = 0;
-  if (e.tint) room.tint = e.tint;
-  if (e.air) room.environmentVfx = [...(room.environmentVfx ?? []).filter(v => v.kind !== e.air!.kind), { kind: e.air.kind, ...ENV_VFX_DEFAULTS[e.air.kind], ...(e.air.color ? { color: e.air.color } : {}) }];
-  send();
-  const put = <K extends 'light' | 'tint' | 'environmentVfx'>(k: K, v: DungeonRoom[K]) => { if (v === undefined) delete room[k]; else room[k] = v; };
-  return () => {
-    if (e.light) put('light', was.light);
-    for (const [x, emission] of doused) x.emission = emission!;
-    if (e.tint) put('tint', was.tint);
-    if (e.air) put('environmentVfx', was.air);
-    send();
-  };
+  return dungeon && room ? setRoomLook(cid, dungeon, room, e) : undefined;
 }
 
 /** How often a trigger may bring in more creatures before it stops — a spawn on every hit would flood the fight. */

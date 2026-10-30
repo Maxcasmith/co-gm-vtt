@@ -225,13 +225,13 @@ export function occupiedCells(dungeon: Dungeon, except?: DungeonEntity): Set<str
   return occupied;
 }
 
-export function spawnPending(dungeon: Dungeon, milestoneId: string): DungeonEntity[] {
+export function spawnPending(dungeon: Dungeon, milestoneId: string, holdBack: (spawn: PendingSpawn) => boolean = () => false): DungeonEntity[] {
   const occupied = occupiedCells(dungeon);
 
   const spawned: DungeonEntity[] = [];
   const kept: PendingSpawn[] = [];
   for (const spawn of dungeon.pendingSpawns ?? []) {
-    const room = spawn.milestoneId === milestoneId ? dungeon.rooms.find(r => r.id === spawn.roomId) : undefined;
+    const room = spawn.milestoneId === milestoneId && !holdBack(spawn) ? dungeon.rooms.find(r => r.id === spawn.roomId) : undefined;
     const cell = room && findFreeCell(room, room.x + Math.floor(room.width / 2), room.y + Math.floor(room.height / 2), occupied, dungeon.cells, spawn.statBlock.size);
     if (!cell) { kept.push(spawn); continue; }
     for (const c of footprint({ gx: cell.x, gy: cell.y }, spawn.statBlock.size)) occupied.add(key(c.gx, c.gy));

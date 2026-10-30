@@ -108,13 +108,15 @@ export async function answerPuzzle(cid: string, d: Dungeon, speaker: string, giv
 }
 
 /** The classifier's `hint`: the next hint, each more direct than the last. */
-export async function hintPuzzle(cid: string, d: Dungeon, speaker: string): Promise<string> {
+/** The next rung of the hint ladder for the puzzle beside `speaker` — asked for, or (`how`) handed to them by the story
+ * (the Director's HINT). */
+export async function hintPuzzle(cid: string, d: Dungeon, speaker: string, how?: string): Promise<string> {
   const at = puzzleBy(d, speaker);
   if (!at) return `${speaker} asks for a hint, but no puzzle is here`;
   const { layer } = at;
   layer.hintsGiven = Math.min(layer.hints.length, layer.hintsGiven + 1);
   await saveDungeon(cid, d);
-  return `${speaker} asked for a hint. Give this one, in the game master's voice, and no more: "${layer.hints[layer.hintsGiven - 1] ?? layer.hints.at(-1)}"`;
+  return `${how ? `${speaker} gets a hint: ${how}` : `${speaker} asked for a hint.`} Give this one, in the game master's voice, and no more: "${layer.hints[layer.hintsGiven - 1] ?? layer.hints.at(-1)}"`;
 }
 
 /** The classifier's `reveal`: the party votes (a majority of who's online). Yes: the answer is told — nothing solved,

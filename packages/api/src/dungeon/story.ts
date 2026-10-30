@@ -17,21 +17,30 @@ type Raw = {
   forces?: { id?: string; name?: string; wants?: string; acts?: string; where?: string; truths?: string[]; entity?: string }[];
   assets?: { id?: string; name?: string; nature?: string; truths?: string[]; entity?: string; where?: string }[];
   threads?: { id?: string; truths?: string[]; ask?: string }[];
-  triggers?: { id?: string; note?: string; setback?: boolean; when?: { fact?: string; name?: string; item?: string }; then?: { cmd: string; who?: string; where?: string; to?: string; state?: string; text?: string }[] }[];
+  triggers?: { id?: string; note?: string; setback?: boolean; when?: { fact?: string; name?: string; item?: string }; then?: { cmd: string; who?: string; where?: string; to?: string; state?: string; text?: string; light?: string; air?: string }[] }[];
 };
 
 /** The commands a trigger may give — the story pass's and the setback call's. */
-const TRIGGER_COMMANDS = `Trigger commands — exactly these shapes, nothing else:
+export const TRIGGER_COMMANDS = `Trigger commands — exactly these shapes, nothing else:
   {"cmd": "SPAWN", "who": "a creature held back above", "where": "room"}
   {"cmd": "MOVE", "who": "creature", "to": "room"}
   {"cmd": "DOOR", "where": "room the door opens onto", "state": "open|closed|locked|sealed"}
   {"cmd": "DETAIL", "where": "room", "text": "what is now different there, one sentence"}
   {"cmd": "STANCE", "who": "creature", "state": "hostile|surrendered"}
+  {"cmd": "ROOM", "where": "room", "light": "dark|dim|bright", "air": "fog|embers|motes|clear"} — the SETBACK only: how the room now looks
+  {"cmd": "EXIT", "where": "room", "text": "the new way out, one sentence"} — the SETBACK only: a way out of the dungeon opens there
 A state not listed, or a DETAIL with no room, is thrown away.`;
+/** What a setback is, for the story pass and the setback call alike — general to any dungeon (Max, 2026-10-30: never
+ * assume it is an attack). */
+const SETBACK_RULE = 'a reversal right after the party gets what they came for (or a real step toward it), that changes how the place plays from then on: the same rooms, played another way. It may change which ways are open or shut, who is where and whose side they are on, how rooms look, or where the way out is — it need not bring anyone to fight. Its commands are only DOOR, SPAWN, MOVE, STANCE, ROOM and EXIT, and it uses two or more of them. Write no way around it: its note says what has changed and why, in this story\'s terms, and the players find their own way through.';
+/** A setback is a change in how the place plays — never one thing. */
+const SETBACK_THIN = 'The SETBACK changes only one thing — give it two or more commands that name real things above, so the place plays another way from then on.';
+/** Only a setback changes how rooms look or opens a way out. */
+const SETBACK_ONLY = new Set(['ROOM', 'EXIT']);
 const TRIGGER_SHAPE = `{"id": "kebab", "note": "when X happens, Y acts", "setback": false, "when": {"fact": "item_held|item_gone|creature_dead|npc_left|entity_discovered|room_entered|door_opened|door_closed", "name": "EXACT creature/loot/room/door name", "item": "item_held/item_gone: a word or two naming the item"}, "then": [ONE OF THE COMMANDS BELOW]}`;
 
 /** What is in the dungeon, as the story calls are shown it. */
-function inventory(d: Dungeon): string {
+export function inventory(d: Dungeon): string {
   const creatures = d.entities.filter(e => e.type === 'creature').map(e => `${e.name}${e.statBlock?.side ? ` (side: ${e.statBlock.side})` : ''}${e.statBlock?.isBoss ? ' [boss]' : ''}`);
   const held = (d.pendingSpawns ?? []).map(p => `${p.statBlock.name} (held back until the story calls them)`);
   return `Rooms: ${d.rooms.map(r => r.name).join(' | ')}
@@ -53,7 +62,7 @@ Truths: ${story.truths.map(t => t.statement).join(' | ')}
 The dungeon "${d.name}":
 ${inventory(d)}
 
-YOUR JOB: one SETBACK trigger — a reversal right after the party wins something: the way out seals behind a freed captive, hunters are sent when a relic is taken, a captive is moved before she is reached, a servant turns. Its commands are only DOOR sealed, SPAWN, MOVE or STANCE. Write no way around it: its note says what is now blocked and why, in this story's terms, and the players find their own way through.
+YOUR JOB: one SETBACK trigger — ${SETBACK_RULE}
 
 Return ONLY JSON: {"trigger": ${TRIGGER_SHAPE.replace('"setback": false', '"setback": true')}}
 
@@ -97,7 +106,7 @@ Rules:
 - 4-8 truths, each linked to at least two things. Truths should CHAIN: the threads must touch the same truths, so what players do in one strand changes another.
 - Every creature that matters is a force; every key item, relic or record is an asset. Natures are physical and meaningful ("silver blessed by the dawn's priests; it holds their light"), so a transformed thing keeps its nature.
 - Triggers are for what a force's own description says it does when something specific happens (a master rises when his anchor breaks; guards are sent when a relic is taken). 2-5 of them, each naming real things above. A trigger never kills or ends the game.
-- At least one trigger is a SETBACK ("setback": true): a reversal right after the party wins something — the way out seals behind a freed captive, hunters are sent when a relic is taken, a captive is moved before she is reached, a servant turns. Its commands are only DOOR sealed, SPAWN, MOVE or STANCE. Write no way around it: its note says what is now blocked and why, in this story's terms, and the players find their own way through.`;
+- Exactly one trigger is the SETBACK ("setback": true): ${SETBACK_RULE}`;
 }
 
 /** The model's answer → a story with real ids: forces and assets bound to their entities, triggers' conditions and
@@ -117,13 +126,13 @@ export function parseStory(d: Dungeon, raw: Raw): DungeonStory | null {
   }
   for (const t of raw.triggers ?? []) {
     const when = triggerCondition(d, t.when);
-    const then: DirectorCommand[] = toToolkit(d, story, [], (t.then ?? []).map(c => ({ ...c })));
+    const then: DirectorCommand[] = toToolkit(d, story, [], (t.then ?? []).filter(c => t.setback === true || !SETBACK_ONLY.has(c.cmd)).map(c => ({ ...c })));
     if (when && then.length) story.triggers.push({ id: id(t.id) || `trigger-${story.triggers.length + 1}`, note: t.note ?? '', when, then, ...(t.setback === true ? { setback: true as const } : {}) });
   }
   return story;
 }
 
-function triggerCondition(d: Dungeon, w?: { fact?: string; name?: string; item?: string }): FactCondition | undefined {
+export function triggerCondition(d: Dungeon, w?: { fact?: string; name?: string; item?: string }): FactCondition | undefined {
   const name = w?.name?.trim().toLowerCase();
   switch (w?.fact) {
     case 'item_held': case 'item_gone': { const item = w.item?.trim() || w.name?.trim(); return item ? { fact: w.fact, item } : undefined; }
@@ -152,7 +161,8 @@ export async function writeDungeonStory(d: Dungeon, scenario: string, provider: 
       best = got;
       const sets = (d.threads ?? []).map(t => new Set(t.truths ?? []));
       const gaps = [
-        !got.triggers.some(t => t.setback) && 'No trigger is a SETBACK ("setback": true) — add one that names real things above, using only DOOR sealed, SPAWN, MOVE or STANCE.',
+        got.triggers.some(t => t.setback && t.then.length < 2) && SETBACK_THIN,
+        !got.triggers.some(t => t.setback) && 'No trigger is the SETBACK ("setback": true) — add one that names real things above, using only DOOR, SPAWN, MOVE, STANCE, ROOM and EXIT.',
         sets.length > 1 && !sets.some((a, i) => sets.some((b, j) => j > i && [...a].some(x => b.has(x)))) && 'No two threads rest on the same truth — the threads must touch the same truths, so what the party does in one changes another.',
         !got.triggers.some(t => t.then.some(c => c.cmd === 'SPAWN' || c.cmd === 'MOVE')) && 'No trigger brings in or moves a creature — the forces here act: add one where a force\'s own description says it comes or goes (SPAWN a creature held back, or MOVE one above).',
       ].filter(Boolean);
@@ -167,9 +177,15 @@ export async function writeDungeonStory(d: Dungeon, scenario: string, provider: 
         const then = toToolkit(d, story, [], (t.then ?? []).map(c => ({ ...c })));
         const gaps = [
           !when && `Its "when" (${JSON.stringify(t.when ?? {})}) names nothing here — use a fact from the list and an EXACT room, creature, loot or door name above.`,
-          !then.length && `Its commands (${JSON.stringify(t.then ?? [])}) do nothing here — DOOR "where" is a room a door above opens onto; SPAWN "who" is a creature held back; MOVE and STANCE "who" is a creature above.`,
+          then.length === 1 && SETBACK_THIN,
+          !then.length && `Its commands (${JSON.stringify(t.then ?? [])}) do nothing here — DOOR "where" is a room a door above opens onto; SPAWN "who" is a creature held back; MOVE and STANCE "who" is a creature above; ROOM and EXIT "where" is a room above.`,
         ].filter(Boolean);
         return gaps.length ? gaps.join(' ') : { id: toSlug(t.id ?? '') || 'setback', note: t.note ?? '', when: when!, then, setback: true as const };
+      }, 2, raw => {
+        // A setback that still changes only one thing beats none at all.
+        const t = (raw as { trigger?: NonNullable<Raw['triggers']>[number] }).trigger ?? {};
+        const when = triggerCondition(d, t.when), then = toToolkit(d, story, [], (t.then ?? []).map(c => ({ ...c })));
+        return when && then.length ? { id: toSlug(t.id ?? '') || 'setback', note: t.note ?? '', when, then, setback: true as const } : null;
       });
       if (one) story.triggers.push({ ...one, id: story.triggers.some(t => t.id === one.id) ? `${one.id}-setback` : one.id });
     }

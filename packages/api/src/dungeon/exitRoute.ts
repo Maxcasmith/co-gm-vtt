@@ -9,7 +9,8 @@ import { HOSTILITY_MAX, hostilityOf } from './hostility.ts';
 
 const key = (x: number, y: number) => `${x},${y}`;
 
-/** What stands in the way of walking from `from` back out through the entrance — null when the way is clear. */
+/** What stands in the way of walking from `from` out of the dungeon — through the entrance, or a way out opened in play
+ * (DungeonRoom.wayOut, the Director's EXIT) — null when the way is clear. */
 export function exitBlocker(dungeon: Dungeon, from: { gx: number; gy: number }): string | null {
   const entrance = dungeon.rooms.find(r => r.role === 'entrance');
   // No entrance on record (an arena, a dungeon from before roles were kept): nothing to check against.
@@ -35,9 +36,10 @@ export function exitBlocker(dungeon: Dungeon, from: { gx: number; gy: number }):
     const to = s.type === 'stairs' && s.linkTo ? dungeon.entities.find(t => t.id === s.linkTo) : undefined;
     if (to) for (const c of cellsOf(s)) stairsTo.set(c, to);
   }
-  const inEntrance = (x: number, y: number) => x >= entrance.x && x < entrance.x + entrance.width && y >= entrance.y && y < entrance.y + entrance.height;
+  const ways = [entrance, ...dungeon.rooms.filter(r => r.wayOut && r !== entrance)];
+  const inEntrance = (x: number, y: number) => ways.some(w => x >= w.x && x < w.x + w.width && y >= w.y && y < w.y + w.height);
 
-  // Breadth-first to the entrance; `honour` false walks through every block, to find which ones stand on the way.
+  // Breadth-first to the nearest way out; `honour` false walks through every block, to find which ones stand on the way.
   const search = (honour: boolean): string[] | null => {
     const parent = new Map<string, string | null>([[key(from.gx, from.gy), null]]);
     const queue: [number, number][] = [[from.gx, from.gy]];

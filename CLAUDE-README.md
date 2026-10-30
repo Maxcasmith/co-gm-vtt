@@ -1870,8 +1870,9 @@ Max's call, after the boss kit split worked: "start with the most calls and focu
   carries each, what it points to) before any room exists; the floor plan is drawn to hold them.
 - **The five-room-dungeon phases come next** (Max, 2026-10-23, roleplayingtips.com/5-room-dungeons): entrance and
   guardian, challenge, setback, climax, reward — one call each, in order, each seeing the ones before. They are phases
-  of the adventure, never literal rooms, met in any order (the Director and the open layout keep order free — see the
-  2026-10-22 Castle Black review). Every room is tagged with its phase and its own signature image; the room's prose is
+  of the adventure, never literal rooms. Since 2026-10-30 the entrance is met first, through its guardian; the rest of
+  the place is still open in any order (the Director and the open layout keep it free — see the 2026-10-22 Castle
+  Black review). Every room is tagged with its phase and its own signature image; the room's prose is
   built around that image and told every other room's, so motifs don't repeat. The phases are handed to the story pass
   (`manifest.phases`), whose setback trigger and hidden truth are written to the setback and reward phases.
 - **Placement decides treasure and traps too** (none/minor/major, trap or not, per room), and keeps a seated boss out
@@ -1886,6 +1887,33 @@ Max's call, after the boss kit split worked: "start with the most calls and focu
   facts fails → milestones judged by the Director.
 - **The boss needn't have a room.** A held boss (`appears`) is spawned by the Director anywhere, and its lair is the
   room it stands in when fought (`bossBuild.ts` lairOf).
+- **Five-room-dungeon pass, 2026-10-30 (Max, after The Heist):** the phases are no longer all "met in any order".
+  - **One way in.** The entrance phase is 2-3 rooms — the room the party arrives in, then the guardian's — and only the
+    guardian's opens onward (`floorPlanStage.ts` `wayInGaps`; the last answer is `funnel`ed through the room with the
+    most links onward). The guardian's room always holds something in the way — a fight, a trap, a story creature or a
+    locked door onward (`manifestStages.ts` `checkPlacement`; the engine adds a light fight, else a trap, when placement
+    never does — `guardTheWayIn`; `fitCombat` quiets its fight last). Past it, the place is a sandbox explored in any order.
+  - **Shapes.** Rooms that open onto each other never share an L, T or Z; two plain ones meet only at different sizes
+    (`buildingLayout.ts` `shapeRooms`). Every dungeon, the fallback included, uses the building layout;
+    `generateGrid` is left for the one-room arena.
+  - **The puzzle guards what the party came for**: the revealed thread's anchor beats any other kind
+    (`puzzleAnchor.ts`), and the challenge phase's cast holds its key first.
+  - **Phase state** (`dungeon/phase.ts`, `Dungeon.phase`, `DungeonRoom.phase` — server-only), from facts, only forward:
+    entrance → challenge (a room past the entrance entered) → setback (the setback trigger fired) → climax (the
+    latest draft's `begins`, or the Director's `CLIMAX`) → reward (the compiled end, the boss's death, or the revealed
+    thread answered). Each change emits `phase_changed`.
+  - **The setback is a phase change, not an attack**: same rooms played another way, `ROOM`/`EXIT` allowed, two or more
+    commands (`story.ts` `SETBACK_RULE`, `SETBACK_THIN` — a one-command setback is sent back, and kept if never fixed).
+  - **Climax and resolution are written late** (`dungeon/climax.ts`, Planning model, streamed, background): drafts at
+    each phase change and every 6 facts; when the climax begins, the latest lead-up is told at once and the climax is
+    compiled; a turn that comes first waits behind a loading screen (`climax:pending`/`climax:ready`). The Director is
+    shown the climax, then the resolution, while each phase lasts.
+  - **A held boss is the climax's** (Max, 2026-10-30): in a dungeon with phases, the milestone a boss is held for
+    begins the climax instead of spawning it (`facts.ts`, `spawnPending` holdBack); the boss arrives as the climax
+    opens, built for the party behind the loading screen (`climax.ts` compileClimax), and both climax prompts are told
+    so. Others held for the same milestone still come at once.
+  - **Phase toolkits**: docs/DUNGEON-TOOLKIT.md "Phase toolkits". Granular commands only — never a scripted scene.
+  - Deliberate simplifications: Laterbase "Dungeon phases: what's deliberately simple".
 - Every stage prompt opens with the same `stageContext` block (prefix cache); the old manifest examples that echoed a
   probe case (a chaplain's diary pointing to a sun-silvered mace) were dropped in the rewrite.
 - Probe: `experiments/manifest-split/compare.ts` (local model) — the crawl's whole text chain and generateDungeon with

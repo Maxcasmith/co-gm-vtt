@@ -30,4 +30,29 @@ assert.doesNotMatch(storyPrompt(d, 's'), /boss's weakness/);
 const held = { ...d, pendingSpawns: [{ roomId: 'r', statBlock: { id: 'c', name: 'The Count', isBoss: true, weakness: { kind: 'vulnerability', damageType: 'Radiant', lore: 'Dawn-light burns him.' } } }] } as unknown as Dungeon;
 assert.match(storyPrompt(held, 's'), /The boss's weakness — a hidden truth: The Count: Dawn-light burns him\./);
 
+// A setback may change how rooms look and open a way out; no other trigger may.
+const shifted = parseStory(d, {
+  core: 'c',
+  triggers: [
+    { id: 'turn', note: 'n', setback: true, when: { fact: 'room_entered', name: 'Cell' }, then: [{ cmd: 'ROOM', where: 'Gate', light: 'dark', air: 'fog' }, { cmd: 'EXIT', where: 'Cell', text: 'a drain' }] },
+    { id: 'quiet', note: 'n', when: { fact: 'room_entered', name: 'Gate' }, then: [{ cmd: 'ROOM', where: 'Gate', light: 'dim' }, { cmd: 'DETAIL', where: 'Gate', text: 'x' }] },
+  ],
+})!;
+assert.deepEqual(shifted.triggers[0]!.then, [{ cmd: 'ROOM', roomId: 'r-gate', light: 'dark', air: 'fog' }, { cmd: 'EXIT', roomId: 'r-cell', how: 'a drain' }]);
+assert.deepEqual(shifted.triggers[1]!.then.map(c => c.cmd), ['DETAIL'], 'only the setback changes the rooms');
+assert.doesNotMatch(storyPrompt(d, 's'), /hunters are sent|freed captive/, 'the setback is never framed as an attack');
+
+// A setback that changes only one thing is sent back; given up on, it is still kept.
+{
+  const { writeDungeonStory } = await import('./story.ts');
+  const one = { id: 'drop', note: 'n', setback: true, when: { fact: 'door_opened', name: 'Cell gate' }, then: [{ cmd: 'DETAIL', where: 'Gate', text: 'x' }] };
+  const asked: string[] = [];
+  const replies = [{ core: 'c', triggers: [one] }, { core: 'c', triggers: [one] }, { trigger: one }, { trigger: one }];
+  const provider = { stream: async (p: string) => { asked.push(p); return JSON.stringify(replies.shift() ?? {}); } } as never;
+  const kept = structuredClone(d);
+  assert.ok(await writeDungeonStory(kept, 's', provider));
+  assert.match(asked[1]!, /changes only one thing/);
+  assert.strictEqual(kept.story!.triggers.filter(t => t.setback).length, 1, 'kept, not lost');
+}
+
 console.log('story selfcheck ok');

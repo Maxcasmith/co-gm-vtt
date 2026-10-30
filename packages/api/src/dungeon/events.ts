@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Dungeon, DungeonEntity, DungeonRoom, DungeonThread, Quest, RecordedFact, StoryTrigger } from 'shared';
+import type { Dungeon, DungeonEntity, DungeonPhase, DungeonRoom, DungeonThread, Quest, RecordedFact, StoryTrigger } from 'shared';
 
 // Dungeon-scoped event map. Add new event types here as dungeon features need them
 // (e.g. enemy_discovered, trap_triggered) — each gets a payload shape and an emit call
@@ -27,6 +27,10 @@ export interface DungeonEventMap {
   threads_resolved: { cid: string; dungeon: Dungeon };
   /** A fact was recorded against a dungeon with threads, with what it met (facts.ts recordFact) — wakes the Director. */
   story_fact: { cid: string; dungeon: Dungeon; fact: RecordedFact; milestones: { threadId: string; milestoneId: string }[]; beats: Quest[]; lost: { threadId: string; milestoneId: string }[] };
+  /** The dungeon moved on to the next phase of its story (phase.ts). */
+  phase_changed: { cid: string; dungeon: Dungeon; from: DungeonPhase; to: DungeonPhase };
+  /** The climax is written and its opening commands ran (climax.ts) — `lines` tell what they changed. */
+  climax_ready: { cid: string; dungeon: Dungeon; lines: string[] };
 }
 
 /** Who is moving the dungeon right now, carried through the async calls: 'world' — the dungeon on its own (session.ts

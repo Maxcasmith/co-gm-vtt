@@ -3,7 +3,8 @@
 import assert from 'node:assert';
 import type { RosterVariant } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
-import { fallbackPlacement, fitCombat, reachable, repeatedPhrases, thingKey, wire, writeContents, writeDoors, writeFloorPlan, writeLeads, writePlacement, writeProse, writeSkeleton, type PlanRoom, type RoomBrief, type RoomSlot, type Skeleton, type StageContext } from './manifestStages.ts';
+import { fallbackPlacement, fitCombat, repeatedPhrases, thingKey, writeContents, writeDoors, writeLeads, writePlacement, writeProse, writeSkeleton, type PlanRoom, type RoomBrief, type RoomSlot, type Skeleton, type StageContext } from './manifestStages.ts';
+import { funnel, reachable, wayInGaps, wire, writeFloorPlan } from './floorPlanStage.ts';
 
 /** A one-kind roster: placement names kinds from it. */
 const roster = [{ id: 'crab', name: 'Giant Crab', roles: ['Brute'], rank: 'regular' }] as unknown as RosterVariant[];
@@ -38,14 +39,15 @@ assert.match(run.asked[1]!, /points to "keeper-m", which is no id/);
 
 // Floor plan: a missing signature is a gap (a room nothing reaches is joined by the engine — see the wiring below).
 const rooms = [
-  { name: 'Shore', purpose: 'p', signature: 'a beached rowboat full of lamp oil', phase: 'entrance', size: 'medium', role: 'entrance', connectsTo: ['Lamp Room'] },
-  { name: 'Lamp Room', purpose: 'p', signature: 'the great lens, cracked down the middle', phase: 'challenge', size: 'small', connectsTo: ['Shore'] },
+  { name: 'Shore', purpose: 'p', signature: 'a beached rowboat full of lamp oil', phase: 'entrance', size: 'medium', role: 'entrance', connectsTo: ['Jetty'] },
+  { name: 'Jetty', purpose: 'p', signature: 'a rope bridge strung with bells', phase: 'entrance', size: 'small', connectsTo: ['Shore', 'Lamp Room'] },
+  { name: 'Lamp Room', purpose: 'p', signature: 'the great lens, cracked down the middle', phase: 'challenge', size: 'small', connectsTo: ['Jetty'] },
   { name: 'Cellar', purpose: 'p', signature: 'barrels stamped with a dead merchant house', phase: 'climax', size: 'small', connectsTo: ['Lamp Room'] },
 ];
 run = canned({ rooms: rooms.map(r => r.name === 'Cellar' ? { ...r, signature: '' } : r) }, { rooms });
 const plan = (await writeFloorPlan(ctx, skeleton, [], run.adapter, quiet, quiet))!;
 assert.match(run.asked[1]!, /needs its "signature"/);
-assert.strictEqual(plan.length, 3);
+assert.strictEqual(plan.length, 4);
 
 // Wiring: a stairwell naming nothing pairs with the loose one on the other floor; a floor nothing reaches gets stairs.
 const floors = wire([
@@ -59,16 +61,34 @@ assert.strictEqual(floors.find(r => r.name === 'Stair Up')!.stairsTo, 'Stair Dow
 assert.ok(floors.some(r => r.name === 'Stairs to Vault' && r.isStairwell));
 assert.strictEqual(reachable(floors).size, floors.length);
 
+// One way in: two entrance rooms opening onward is a gap; kept on the last answer, the engine funnels it through
+// the guardian (the one with the most links onward) and the other keeps only its links inside the entrance.
+const leaky = [
+  { name: 'Gate', purpose: 'p', signature: 'g', phase: 'entrance', size: 'medium', role: 'entrance', connectsTo: ['Yard', 'Hall'] },
+  { name: 'Yard', purpose: 'p', signature: 'y', phase: 'entrance', size: 'large', connectsTo: ['Gate', 'Hall', 'Shrine', 'Well'] },
+  { name: 'Hall', purpose: 'p', signature: 'h', phase: 'challenge', size: 'medium', connectsTo: ['Yard', 'Gate'] },
+  { name: 'Shrine', purpose: 'p', signature: 's', phase: 'climax', size: 'small', connectsTo: ['Yard'] },
+  { name: 'Well', purpose: 'p', signature: 'w', phase: 'between', size: 'small', connectsTo: ['Yard'] },
+];
+assert.ok(wayInGaps(structuredClone(leaky) as PlanRoom[]).some(g => /Only one entrance-phase room/.test(g)));
+run = canned({ rooms: leaky }, { rooms: leaky }, { rooms: leaky });
+const funnelled = (await writeFloorPlan(ctx, skeleton, [], run.adapter, quiet, quiet))!;
+assert.match(run.asked[1]!, /"Gate", "Yard" all do/);
+assert.deepStrictEqual(wayInGaps(funnelled), []);
+assert.deepStrictEqual(funnelled.find(r => r.name === 'Gate')!.connectsTo, ['Yard']);
+assert.strictEqual(reachable(funnelled).size, funnelled.length);
+assert.match(wayInGaps(structuredClone([{ ...leaky[0]!, connectsTo: ['Hall'] }, { ...leaky[2]!, connectsTo: ['Gate'] }]) as PlanRoom[]).join(' '), /Only "Gate" serves the entrance phase/, 'the arrival room is never its own guardian');
+
 // Doors: a key behind its own lock is a gap; a missing connection is too.
 const locked = { between: ['Lamp Room', 'Cellar'], state: 'locked', key: { item: 'a brass key', room: 'Cellar' } };
-run = canned({ doors: [locked] }, { doors: [{ between: ['Shore', 'Lamp Room'], state: 'none' }, { ...locked, key: { item: 'a brass key', room: 'Shore' } }] });
+run = canned({ doors: [locked] }, { doors: [{ between: ['Shore', 'Jetty'], state: 'none' }, { between: ['Jetty', 'Lamp Room'], state: 'none' }, { ...locked, key: { item: 'a brass key', room: 'Shore' } }] });
 const doors = (await writeDoors(ctx, skeleton, plan, run.adapter, quiet, quiet))!;
 assert.match(run.asked[1]!, /can't be reached without passing that lock/);
 assert.match(run.asked[1]!, /No decision for/);
 assert.strictEqual(doors.find(d => d.state === 'locked')?.key?.room, 'Shore');
 
 // Placement: a lead in the same room as what it points to is a gap.
-run = canned({ place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Cellar' }, rooms: {} }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { trap: true }, Cellar: { encounter: 'high', variants: ['crab', 'not-on-the-roster'] } } });
+run = canned({ place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Cellar' }, rooms: {} }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Jetty: { trap: true }, Cellar: { encounter: 'high', variants: ['crab', 'not-on-the-roster'] } } });
 const placement = (await writePlacement(ctx, skeleton, [], plan, doors, roster, run.adapter, quiet, quiet))!;
 assert.match(run.asked[1]!, /Lead "l1" sits in "Cellar"/);
 assert.strictEqual(placement.rooms.Cellar?.encounter, 'high');
@@ -76,14 +96,17 @@ assert.deepStrictEqual(placement.rooms.Cellar?.variants, ['crab'], 'only kinds t
 assert.strictEqual(placement.rooms.Shore?.encounter, 'none');
 
 // The boss beside the entrance is a gap.
-run = canned({ place: { boss: 'Lamp Room', 'boss-2': 'Cellar', log: 'Cellar' }, rooms: { Shore: { trap: true } } }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { trap: true } } });
+run = canned({ place: { boss: 'Jetty', 'boss-2': 'Cellar', log: 'Cellar' }, rooms: { Jetty: { trap: true } } }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Jetty: { trap: true } } });
 await writePlacement(ctx, skeleton, [], plan, doors, roster, run.adapter, quiet, quiet);
 assert.match(run.asked[1]!, /at or beside the entrance/);
 
-// Placement: an unguarded way in is a gap.
-run = canned({ place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: {} }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { encounter: 'low' } } });
+// Placement: an unguarded guardian's room is a gap — a fight in the room the party arrives in never counts.
+run = canned({ place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { encounter: 'low' } } }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Jetty: { encounter: 'low' } } });
 await writePlacement(ctx, skeleton, [], plan, doors, roster, run.adapter, quiet, quiet);
-assert.match(run.asked[1]!, /way in \(Shore\) is unguarded/);
+assert.match(run.asked[1]!, /guardian's room "Jetty"/);
+// Never managed: the engine guards it — a light fight from the roster.
+run = canned({ place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: {} }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: {} });
+assert.strictEqual((await writePlacement(ctx, skeleton, [], plan, doors, roster, run.adapter, quiet, quiet)).rooms.Jetty?.encounter, 'low');
 
 // Repetition: a four-word run in three rooms is a motif; one of small words only is not.
 const reps = repeatedPhrases([['Wet ropes coil on the slick stone floor.'], ['Old nets lie on the slick stone floor.'], ['Gulls cry over the slick stone floor.'], ['It is in the dark.']]);
@@ -104,6 +127,11 @@ const slotsOf = (e: Record<string, 'low' | 'moderate' | 'high'>): Record<string,
 let slots = slotsOf({ Gate: 'high', A: 'low', B: 'high', C: 'moderate' });
 fitCombat(five, slots, 'light', roster);
 assert.deepStrictEqual(five.map(r => slots[r.name]!.encounter), ['none', 'none', 'high', 'none', 'none']);
+// The guardian's fight is the way in: it goes quiet last.
+const walled = five.map((r, i) => ({ ...r, phase: i < 2 ? 'entrance' : 'between', connectsTo: i === 0 ? ['A'] : i === 1 ? ['Gate', 'B', 'C', 'D'] : ['A'] }) as PlanRoom);
+slots = slotsOf({ A: 'low', B: 'high', C: 'moderate' });
+fitCombat(walled, slots, 'light', roster);
+assert.deepStrictEqual(walled.map(r => slots[r.name]!.encounter), ['none', 'low', 'none', 'none', 'none']);
 slots = slotsOf({});
 fitCombat(five, slots, 'maximum', roster);
 assert.deepStrictEqual(five.map(r => slots[r.name]!.encounter), ['none', 'moderate', 'moderate', 'moderate', 'moderate']);

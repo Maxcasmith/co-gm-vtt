@@ -25,6 +25,8 @@ import { pendingOf } from './dungeon/narrateEvents.ts';
 import { dropObstacleCheck, forcesWith, holdObstacleCheck, obstaclesNear } from './dungeon/obstacle.ts';
 import { clearHelp } from './help.ts';
 import { awaitingRecruitRoll, dropRecruitRoll } from './recruit.ts';
+import { beginClimax, draftClimax, draftIsStale, waitForClimax } from '@/dungeon/climax.ts';
+import { advancePhase, phaseOf } from '@/dungeon/phase.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, sceneFor, type ChatAudience } from './partyGroups.ts';
 
 // Keyed per campaign + audience tracks, not per campaign alone — two split groups' DM turns are
@@ -189,6 +191,7 @@ function queueAdaptation(cid: string, dungeonId: string, cause: string, fact?: R
 // Director's DETAIL — never wake the Director again: that turn's reply already told them, and test 4's second run,
 // a minute later, told the open coffin again.
 dungeonEvents.on('story_fact', ({ cid, dungeon, fact, milestones, beats, lost }) => {
+  if (draftIsStale(dungeon)) void draftClimax(cid, dungeon);
   const by = reacting.getStore();
   if (by === 'world') return;
   if (milestones.length || isPivotal(dungeon.story, fact)) queueAdaptation(cid, dungeon.id, milestones.length ? `milestone ${milestones.map(m => `${m.threadId}/${m.milestoneId}`).join(', ')}` : fact.kind, fact);
@@ -196,6 +199,8 @@ dungeonEvents.on('story_fact', ({ cid, dungeon, fact, milestones, beats, lost })
   if (milestones.length || beats.length || lost.length || WAKES.has(fact.kind) || (fact.kind === 'creature_dead' && fact.boss) || pendingAdapt.has(`${cid}:${dungeon.id}`)) wakeDirector(cid, dungeon.id);
 });
 dungeonEvents.on('thread_resolved', ({ cid, dungeon, thread }) => {
+  // The thread the party came for answered inside the climax: it is over, whatever its own end was.
+  if (thread.revealed && phaseOf(dungeon) === 'climax') advancePhase(cid, dungeon, 'reward');
   // Walking out ends every thread at once — the story is over, nothing left to bend.
   if (thread.outcome === 'Party abandoned mission') return;
   queueAdaptation(cid, dungeon.id, `thread "${thread.ask ?? thread.name}" answered: ${thread.outcome}`);
@@ -214,6 +219,15 @@ dungeonEvents.on('story_triggers', ({ cid, dungeon, triggers }) => {
     wakeDirector(cid, dungeon.id, lines);
   })().catch(err => logError('session:story_triggers', err));
 });
+// The dungeon's phases (dungeon/phase.ts): the climax is drafted again as the story moves; when it begins, its lead-up is
+// told at once while the climax is written (dungeon/climax.ts), and told again when it opens. The resolution wakes the
+// Director to settle the threads.
+dungeonEvents.on('phase_changed', ({ cid, dungeon, to }) => {
+  if (to === 'climax') { const leadUp = beginClimax(cid, dungeon); if (leadUp) wakeDirector(cid, dungeon.id, [leadUp]); return; }
+  if (to === 'reward') { wakeDirector(cid, dungeon.id); return; }
+  void draftClimax(cid, dungeon);
+});
+dungeonEvents.on('climax_ready', ({ cid, dungeon, lines }) => { if (lines.length) wakeDirector(cid, dungeon.id, lines); });
 // One who talks first saw a PC walk into its room: the conversation opens on it — the same as the narrator's
 // [[CONVERSATION:ENTER]], first impressions and all — and the narrator gives its opening words as the world's reaction.
 // From there it's an ordinary conversation: the players answer, and the Director turns it when the talk gives cause.
@@ -568,6 +582,8 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       // engine recorded something; anything the classifier left to the DM (talking to the captive, smashing the
       // coffin) may, so it runs anyway. A reaction it made on its own (world) is narrated as it stands. Not while a
       // recruiting roll waits — its facts stay unseen until the roll's turn.
+      // The climax still being written: the turn waits for it, behind the loading screen (dungeon/climax.ts).
+      if (dungeon && !world) await waitForClimax(cid, dungeon);
       const directed = world ?? (dungeon && !combatActive && !combatEndedNear && !awaitingRecruitRoll(cid, ourPlayers)
         ? await reacting.run('turn', async () => directDungeon(cid, dungeon, ourPlayers, await readChatContext(cid, audience), getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse')), !verdict || ('note' in verdict && !('question' in verdict)), await talkingWith(cid, tracks)))
         : []);

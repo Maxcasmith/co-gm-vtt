@@ -179,28 +179,43 @@ export function shapeCuts(shape: RoomShape, w: number, h: number, turn: number):
   return base.map(c => ({ ...c, x: turn & 1 ? w - c.x - c.w : c.x, y: turn & 2 ? h - c.y - c.h : c.y }));
 }
 
-const SHAPED_SHARE = 0.5; // of the rooms big enough to take a shape
+const SHAPED_SHARE = 0.6; // of the rooms big enough to take a shape
 const MIN_SHAPED = 5; // a notch out of anything narrower leaves a 2-cell sliver
+
+/** A room's outline after shapeRooms: one of ROOM_SHAPES, or 'rect' left whole. */
+export type RoomOutline = RoomShape | 'rect';
 
 // Cuts a shape into some destination rooms after they're carved, before any door: a notch is kept only
 // if the room's centre stays floor (corridors, repair and the entrance's flood fill all start there) and
 // every wall it shares with a room it opens onto still has the floor behind it for its doorway.
-function shapeRooms(cells: number[][], manifestRooms: ManifestRoom[], rects: (Rect | undefined)[], graph: Map<string, Set<string>>, indexOf: Map<string, number>): void {
+// Rooms that open onto each other never share an outline (Max, 2026-10-30: no two Ls, Ts or Zs side by side),
+// and a plain room beside a plain room of its own size must take a shape — two plain rooms only meet when their
+// sizes differ. Hallways and stairwells are passages, outside the rule.
+// ponytail: a room too narrow for any shape (under MIN_SHAPED) can still sit beside a plain twin; widen its footprint if that shows in play.
+export function shapeRooms(cells: number[][], manifestRooms: ManifestRoom[], rects: (Rect | undefined)[], graph: Map<string, Set<string>>, indexOf: Map<string, number>): RoomOutline[] {
+  const outlines: RoomOutline[] = manifestRooms.map(() => 'rect');
+  const passage = (j: number) => !!(manifestRooms[j]!.isHallway || manifestRooms[j]!.isStairwell);
   manifestRooms.forEach((room, i) => {
     const r = rects[i];
-    if (!r || room.isHallway || room.isStairwell || Math.min(r.w, r.h) < MIN_SHAPED || Math.random() >= SHAPED_SHARE) return;
+    if (!r || passage(i) || Math.min(r.w, r.h) < MIN_SHAPED) return;
+    const near = [...graph.get(room.name)!].map(n => indexOf.get(n)!).filter(j => rects[j] && !passage(j));
+    const twin = near.some(j => outlines[j] === 'rect' && manifestRooms[j]!.size === room.size);
+    if (!twin && Math.random() >= SHAPED_SHARE) return;
+    const taken = new Set(near.map(j => outlines[j]));
     const neighbours = [...graph.get(room.name)!].map(n => rects[indexOf.get(n)!]).filter((n): n is Rect => !!n);
     const before = neighbours.map(n => wallRun(cells, r, n)?.len ?? 0);
     const c = center(r);
-    const tries = (Object.keys(ROOM_SHAPES) as RoomShape[]).flatMap(shape => [0, 1, 2, 3, 4, 5, 6, 7].map(turn => shapeCuts(shape, r.w, r.h, turn)))
-      .map(cuts => ({ cuts, order: Math.random() })).sort((a, b) => a.order - b.order);
+    const tries = (Object.keys(ROOM_SHAPES) as RoomShape[]).filter(shape => !taken.has(shape))
+      .flatMap(shape => [0, 1, 2, 3, 4, 5, 6, 7].map(turn => ({ shape, cuts: shapeCuts(shape, r.w, r.h, turn), order: Math.random() })))
+      .sort((a, b) => a.order - b.order);
     const fill = (cuts: Rect[], v: number) => { for (const k of cuts) for (let y = k.y; y < k.y + k.h; y++) for (let x = k.x; x < k.x + k.w; x++) cells[r.y + y]![r.x + x] = v; };
-    for (const { cuts } of tries) {
+    for (const { shape, cuts } of tries) {
       fill(cuts, 0);
-      if (cells[c.y]![c.x] === 1 && neighbours.every((n, k) => (wallRun(cells, r, n)?.len ?? 0) >= Math.min(before[k]!, OPEN_WAY_CELLS))) return;
+      if (cells[c.y]![c.x] === 1 && neighbours.every((n, k) => (wallRun(cells, r, n)?.len ?? 0) >= Math.min(before[k]!, OPEN_WAY_CELLS))) { outlines[i] = shape; return; }
       fill(cuts, 1);
     }
   });
+  return outlines;
 }
 
 /** Width of a 'none' connection — an open way through, not a door. */
@@ -331,6 +346,7 @@ function layoutOneFloor(manifestRooms: ManifestRoom[], opts?: { width?: number; 
       width: rect.w,
       height: rect.h,
       ...(manifestRoom.role ? { role: manifestRoom.role } : {}),
+      ...(manifestRoom.phase ? { phase: manifestRoom.phase } : {}),
       ...(manifestRoom.material ? { material: manifestRoom.material } : {}),
       ...(manifestRoom.exposure && manifestRoom.exposure !== 'enclosed' ? { exposure: manifestRoom.exposure } : {}),
       ...(manifestRoom.environmentVfx?.length ? { environmentVfx: manifestRoom.environmentVfx } : {}),
