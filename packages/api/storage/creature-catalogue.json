@@ -3065,6 +3065,144 @@
               "appearance": "A small, frightened village child in plain clothes, cheeks tear-streaked."
             },
             "path": "creatures/fantasy/horror/humanoid/small/frightened-child"
+          },
+          "goblin-spear-guard": {
+            "statBlock": {
+              "id": "goblin-spear-guard",
+              "name": "Goblin Spear Guard",
+              "cr": 0.25,
+              "hp": 9,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 12,
+                "dex": 12,
+                "con": 10,
+                "int": 10,
+                "wis": 10,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Spear",
+                  "bonus": 3,
+                  "damage": "1d6+1",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Small",
+              "appearance": "A wiry olive-skinned goblin with broad pointed ears and a jutting lower jaw wears patched leather armor. It carries a short spear and a battered wooden shield reinforced with leather straps.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/humanoid/small/goblin-spear-guard"
+          },
+          "goblin-archer": {
+            "statBlock": {
+              "id": "goblin-archer",
+              "name": "Goblin Archer",
+              "cr": 0.25,
+              "hp": 8,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 10,
+                "int": 10,
+                "wis": 12,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Scimitar",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Small",
+              "appearance": "A wiry olive-skinned goblin with broad pointed ears and narrowed eyes wears patched leather armor and a rumpled scarf. It carries a shortbow, a quiver of mismatched arrows, and a nicked scimitar.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/humanoid/small/goblin-archer"
+          },
+          "goblin-commoner": {
+            "statBlock": {
+              "id": "goblin-commoner",
+              "name": "Goblin Commoner",
+              "cr": 0,
+              "hp": 5,
+              "ac": 10,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 10,
+                "con": 10,
+                "int": 12,
+                "wis": 12,
+                "cha": 10
+              },
+              "attacks": [
+                {
+                  "name": "Scoop Swat",
+                  "bonus": 2,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Small",
+              "appearance": "A wiry olive-skinned goblin with broad ears and narrow amber eyes wears a patched cloth apron over plain work clothes. A wooden scoop and small pouches hang from a simple belt.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/humanoid/small/goblin-commoner"
+          },
+          "goblin-bow-guard": {
+            "statBlock": {
+              "id": "goblin-bow-guard",
+              "name": "Goblin Bow Guard",
+              "cr": 0.25,
+              "hp": 8,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 10,
+                "int": 10,
+                "wis": 12,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Scimitar",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Small",
+              "appearance": "A wiry olive-skinned goblin with broad ears and a suspicious squint wears patched leather over a dark tunic. It carries a shortbow and mismatched arrows, with a scimitar at its belt and a battered shield strapped across its back.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/humanoid/small/goblin-bow-guard"
           }
         }
       },
@@ -3157,6 +3295,132 @@
               "appearance": "a lean black hound with patchy fur, a grey muzzle and milky clouded eyes, wearing a tattered leather collar, lips pulled back from yellowed teeth in a silent snarl"
             },
             "path": "creatures/fantasy/horror/beast/medium/grave-hound"
+          }
+        },
+        "Small": {
+          "giant-rat": {
+            "statBlock": {
+              "id": "giant-rat",
+              "name": "Giant Rat",
+              "cr": 0.5,
+              "hp": 22,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 16,
+                "dex": 14,
+                "con": 12,
+                "int": 2,
+                "wis": 10,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 5,
+                  "damage": "1d8+3",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Small",
+              "appearance": "A heavy-bodied giant rat with coarse dark fur, long whiskers, and prominent yellow incisors crouches on splayed feet. Its long scaly tail trails behind its hunched body.",
+              "bodyPlan": "quadruped"
+            },
+            "path": "creatures/fantasy/horror/beast/small/giant-rat"
+          },
+          "brown-giant-rat": {
+            "statBlock": {
+              "id": "brown-giant-rat",
+              "name": "Brown Giant Rat",
+              "cr": 0.5,
+              "hp": 22,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 16,
+                "dex": 14,
+                "con": 12,
+                "int": 2,
+                "wis": 10,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 5,
+                  "damage": "1d8+3",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Small",
+              "appearance": "A squat giant rat with coarse brown fur, a pale muzzle, and stiff whiskers crouches close to the ground. Its broad incisors, rounded ears, and long scaly tail give it an unmistakably rodent silhouette.",
+              "bodyPlan": "quadruped"
+            },
+            "path": "creatures/fantasy/horror/beast/small/brown-giant-rat"
+          },
+          "coarse-furred-giant-rat": {
+            "statBlock": {
+              "id": "coarse-furred-giant-rat",
+              "name": "Coarse-Furred Giant Rat",
+              "cr": 0.125,
+              "hp": 7,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 10,
+                "int": 2,
+                "wis": 10,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 4,
+                  "damage": "1d4+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Small",
+              "appearance": "A bulky brown giant rat has coarse fur standing in small tufts, a narrow muzzle, and long pale whiskers. Its powerful hindquarters lead into a long pink tail.",
+              "bodyPlan": "quadruped"
+            },
+            "path": "creatures/fantasy/horror/beast/small/coarse-furred-giant-rat"
+          },
+          "shaggy-giant-rat": {
+            "statBlock": {
+              "id": "shaggy-giant-rat",
+              "name": "Shaggy Giant Rat",
+              "cr": 0.125,
+              "hp": 7,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 10,
+                "int": 2,
+                "wis": 10,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 4,
+                  "damage": "1d4+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Small",
+              "appearance": "A stout charcoal-gray giant rat has a shaggy coat, oversized incisors, and a folded ear. Long whiskers frame its narrow muzzle, and a scaly tail curls behind it.",
+              "bodyPlan": "quadruped"
+            },
+            "path": "creatures/fantasy/horror/beast/small/shaggy-giant-rat"
           }
         }
       },
@@ -3288,6 +3552,77 @@
             },
             "path": "creatures/fantasy/horror/fey/large/woods-hag"
           }
+        },
+        "Small": {
+          "fey-goblin-guard": {
+            "statBlock": {
+              "id": "fey-goblin-guard",
+              "name": "Fey Goblin Guard",
+              "cr": 0.25,
+              "hp": 9,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 10,
+                "int": 10,
+                "wis": 10,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Scimitar",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Fey",
+              "size": "Small",
+              "appearance": "A wiry olive-skinned goblin with broad pointed ears and a clenched expression wears a patched leather jerkin. It carries a short curved sword and a battered wooden shield.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/fey/small/fey-goblin-guard"
+          },
+          "fey-goblin-archer": {
+            "statBlock": {
+              "id": "fey-goblin-archer",
+              "name": "Fey Goblin Archer",
+              "cr": 0.25,
+              "hp": 8,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 10,
+                "int": 10,
+                "wis": 12,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Scimitar",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Slashing"
+                }
+              ],
+              "creatureType": "Fey",
+              "size": "Small",
+              "appearance": "A wiry yellow-green goblin with broad pointed ears wears patched leather armor over a rumpled tunic. A shortbow and quiver hang across its back, and a battered scimitar rests at its hip.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/fey/small/fey-goblin-archer"
+          }
         }
       }
     },
@@ -3380,6 +3715,68 @@
               "appearance": "A dog-sized rat with matted brown fur and yellow incisors."
             },
             "path": "creatures/fantasy/standard/beast/small/giant-rat"
+          },
+          "beast": {
+            "statBlock": {
+              "id": "beast",
+              "name": "Beast",
+              "cr": 0.25,
+              "hp": 7,
+              "ac": 13,
+              "speed": 40,
+              "stats": {
+                "str": 10,
+                "dex": 15,
+                "con": 11,
+                "int": 2,
+                "wis": 12,
+                "cha": 6
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 5,
+                  "damage": "1d4+2",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Small",
+              "appearance": "A sleek, silver‑furred fox with a long tuft of dark hair at its tail, eyes that gleam like wet glass.",
+              "bodyPlan": "quadruped"
+            },
+            "path": "creatures/fantasy/standard/beast/small/beast"
+          },
+          "beast-small-ranged": {
+            "statBlock": {
+              "id": "beast-small-ranged",
+              "name": "beast-small-ranged",
+              "cr": 0.25,
+              "hp": 7,
+              "ac": 13,
+              "speed": 40,
+              "stats": {
+                "str": 10,
+                "dex": 15,
+                "con": 11,
+                "int": 2,
+                "wis": 12,
+                "cha": 6
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 5,
+                  "damage": "1d4+2",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Small",
+              "appearance": "A large raven with midnight black feathers that shimmer like wet glass, eyes glowing a pale silver. Its beak is tipped with a faint phosphorescent rune.",
+              "bodyPlan": "winged"
+            },
+            "path": "creatures/fantasy/standard/beast/small/beast-small-ranged"
           }
         },
         "Medium": {
@@ -3411,6 +3808,68 @@
               "appearance": "A long green-banded viper as thick as a person's arm, fangs bared."
             },
             "path": "creatures/fantasy/standard/beast/medium/giant-poisonous-snake"
+          },
+          "beast-infantry": {
+            "statBlock": {
+              "id": "beast-infantry",
+              "name": "beast-infantry",
+              "cr": 1,
+              "hp": 18,
+              "ac": 13,
+              "speed": 40,
+              "stats": {
+                "str": 10,
+                "dex": 14,
+                "con": 12,
+                "int": 2,
+                "wis": 10,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 5,
+                  "damage": "1d6+4",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A lean, gray wolf-like beast with a wet mane of water and eyes that flicker like reflected moonlight on the lake’s surface.",
+              "bodyPlan": "quadruped"
+            },
+            "path": "creatures/fantasy/standard/beast/medium/beast-infantry"
+          },
+          "wolf-guard": {
+            "statBlock": {
+              "id": "wolf-guard",
+              "name": "Wolf Guard",
+              "cr": 1,
+              "hp": 45,
+              "ac": 13,
+              "speed": 40,
+              "stats": {
+                "str": 16,
+                "dex": 12,
+                "con": 14,
+                "int": 6,
+                "wis": 10,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "bite",
+                  "bonus": 7,
+                  "damage": "1d8+4",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Medium",
+              "appearance": "A sleek gray wolf with a white patch over one eye, its fur matted by the damp stone corridors. It moves silently, ears perked, and its jaws are lined with sharp canines ready to rend.",
+              "bodyPlan": "quadruped"
+            },
+            "path": "creatures/fantasy/standard/beast/medium/wolf-guard"
           }
         },
         "Large": {
@@ -3442,6 +3901,1126 @@
               "appearance": "a wolf-sized spider with a bulbous grey-black abdomen and bristly legs, its many eyes reflecting a dull sheen, crouched among thick webs"
             },
             "path": "creatures/fantasy/standard/beast/large/giant-spider"
+          },
+          "wolfhound": {
+            "statBlock": {
+              "id": "wolfhound",
+              "name": "wolfhound",
+              "cr": 1,
+              "hp": 45,
+              "ac": 13,
+              "speed": 40,
+              "stats": {
+                "str": 16,
+                "dex": 12,
+                "con": 14,
+                "int": 6,
+                "wis": 10,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Bite",
+                  "bonus": 7,
+                  "damage": "1d8+4",
+                  "damageType": "piercing"
+                },
+                {
+                  "name": "shortbow",
+                  "bonus": 5,
+                  "damage": "1d6+3",
+                  "damageType": "piercing",
+                  "range": 80
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Large",
+              "appearance": "A large, gray wolf with a lean muscular build and keen amber eyes, its fur matted from the damp stone corridors.",
+              "bodyPlan": "quadruped"
+            },
+            "path": "creatures/fantasy/standard/beast/large/wolfhound"
+          },
+          "beast-brute": {
+            "statBlock": {
+              "id": "beast-brute",
+              "name": "Beast Brute",
+              "cr": 4,
+              "hp": 90,
+              "ac": 15,
+              "speed": 30,
+              "stats": {
+                "str": 20,
+                "dex": 10,
+                "con": 18,
+                "int": 2,
+                "wis": 12,
+                "cha": 6
+              },
+              "attacks": [
+                {
+                  "name": "gnarled club",
+                  "bonus": 9,
+                  "damage": "2d8+5",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Beast",
+              "size": "Large",
+              "appearance": "A hulking beast with mossy, bristling hide and a twisted wooden club in its massive paws.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/beast/large/beast-brute"
+          }
+        }
+      },
+      "Aberration": {
+        "Small": {
+          "aberration": {
+            "statBlock": {
+              "id": "aberration",
+              "name": "Aberration",
+              "cr": 0.25,
+              "hp": 7,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 5,
+                "dex": 14,
+                "con": 10,
+                "int": 3,
+                "wis": 8,
+                "cha": 6
+              },
+              "attacks": [
+                {
+                  "name": "Mist Touch",
+                  "bonus": 3,
+                  "damage": "1d4+2",
+                  "damageType": "necrotic"
+                }
+              ],
+              "creatureType": "Aberration",
+              "size": "Small",
+              "appearance": "A translucent, shifting figure that drifts through the lake mist, its form flickering like a broken lantern with pale blue eyes peering from within.",
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/standard/aberration/small/aberration"
+          }
+        }
+      },
+      "Undead": {
+        "Medium": {
+          "undead": {
+            "statBlock": {
+              "id": "undead",
+              "name": "Undead",
+              "cr": 1,
+              "hp": 18,
+              "ac": 13,
+              "speed": 25,
+              "stats": {
+                "str": 12,
+                "dex": 10,
+                "con": 11,
+                "int": 2,
+                "wis": 8,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Claw",
+                  "bonus": 5,
+                  "damage": "1d6+2",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A gaunt, skeletal child draped in tattered camp clothes, with pale skin and glazed eyes that seem to stare through the mist.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/undead/medium/undead"
+          },
+          "undead-medium-brute": {
+            "statBlock": {
+              "id": "undead-medium-brute",
+              "name": "undead-medium-brute",
+              "cr": 1,
+              "hp": 24,
+              "ac": 14,
+              "speed": 25,
+              "stats": {
+                "str": 16,
+                "dex": 10,
+                "con": 13,
+                "int": 2,
+                "wis": 8,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Broken Whip",
+                  "bonus": 6,
+                  "damage": "1d8+4",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A skeletal clown with a tattered red cape, its eyes glowing amber. It wields a broken whip that crackles with static as it moves.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/undead/medium/undead-medium-brute"
+          },
+          "undead-artillery": {
+            "statBlock": {
+              "id": "undead-artillery",
+              "name": "Undead Artillery",
+              "cr": 0.5,
+              "hp": 12,
+              "ac": 13,
+              "speed": 25,
+              "stats": {
+                "str": 8,
+                "dex": 14,
+                "con": 10,
+                "int": 3,
+                "wis": 10,
+                "cha": 6
+              },
+              "attacks": [
+                {
+                  "name": "Dagger",
+                  "bonus": 5,
+                  "damage": "1d4+2",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A translucent skeleton in a sequined costume that shimmers with ghostly light.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/undead/medium/undead-artillery"
+          },
+          "civilian": {
+            "statBlock": {
+              "id": "civilian",
+              "name": "Civilian",
+              "cr": 0,
+              "hp": 6,
+              "ac": 11,
+              "speed": 20,
+              "stats": {
+                "str": 8,
+                "dex": 12,
+                "con": 10,
+                "int": 3,
+                "wis": 10,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Slap",
+                  "bonus": 2,
+                  "damage": "1d2",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A gaunt figure in tattered clothing, eyes hollow and distant.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/undead/medium/civilian"
+          },
+          "spectral-usher": {
+            "statBlock": {
+              "id": "spectral-usher",
+              "name": "Spectral Usher",
+              "cr": 4,
+              "hp": 45,
+              "ac": 15,
+              "speed": 30,
+              "stats": {
+                "str": 12,
+                "dex": 10,
+                "con": 13,
+                "int": 2,
+                "wis": 8,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Claw",
+                  "bonus": 5,
+                  "damage": "1d6+2",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A translucent figure in a cracked ushers’ jacket, its hands holding an invisible program that glows with eerie script.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/undead/medium/spectral-usher"
+          }
+        },
+        "Small": {
+          "civilian-undead": {
+            "statBlock": {
+              "id": "civilian-undead",
+              "name": "civilian-undead",
+              "cr": 0.25,
+              "hp": 6,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 10,
+                "con": 9,
+                "int": 10,
+                "wis": 11,
+                "cha": 7
+              },
+              "attacks": [
+                {
+                  "name": "slap",
+                  "bonus": 2,
+                  "damage": "1d2",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Small",
+              "appearance": "A lanky boy with pale skin, eyes glazed over. He wears a faded blue jacket and carries a small wooden toy boat.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/undead/small/civilian-undead"
+          }
+        }
+      },
+      "Construct": {
+        "Large": {
+          "construct": {
+            "statBlock": {
+              "id": "construct",
+              "name": "Construct",
+              "cr": 4,
+              "hp": 85,
+              "ac": 17,
+              "speed": 30,
+              "stats": {
+                "str": 18,
+                "dex": 10,
+                "con": 16,
+                "int": 3,
+                "wis": 12,
+                "cha": 7
+              },
+              "attacks": [
+                {
+                  "name": "Staff Strike",
+                  "bonus": 8,
+                  "damage": "1d10+4",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Large",
+              "appearance": "A hulking, moss‑covered stone guardian that rises from the lakebed, its body a mosaic of carved stone and dripping water.",
+              "bodyPlan": "quadruped"
+            },
+            "path": "creatures/fantasy/standard/construct/large/construct"
+          }
+        },
+        "Medium": {
+          "construct-medium-infantry": {
+            "statBlock": {
+              "id": "construct-medium-infantry",
+              "name": "construct-medium-infantry",
+              "cr": 0.25,
+              "hp": 12,
+              "ac": 13,
+              "speed": 20,
+              "stats": {
+                "str": 14,
+                "dex": 10,
+                "con": 13,
+                "int": 2,
+                "wis": 8,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Polished Silver Mallet",
+                  "bonus": 4,
+                  "damage": "1d6+3",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Medium",
+              "appearance": "A brass‑clad, slightly rusted automaton with a cracked stage curtain for a hood. Its joints creak and it carries a polished silver mallet that glows faintly when it strikes.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/construct/medium/construct-medium-infantry"
+          },
+          "construct-commander": {
+            "statBlock": {
+              "id": "construct-commander",
+              "name": "construct-commander",
+              "cr": 4,
+              "hp": 90,
+              "ac": 15,
+              "speed": 20,
+              "stats": {
+                "str": 18,
+                "dex": 10,
+                "con": 16,
+                "int": 2,
+                "wis": 8,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Wooden Maul",
+                  "bonus": 7,
+                  "damage": "2d6+5",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Medium",
+              "appearance": "A robust wooden-and-stone automaton with a carved visage, built to lead and inspire other constructs.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/construct/medium/construct-commander"
+          }
+        },
+        "Small": {
+          "construct-infantry": {
+            "statBlock": {
+              "id": "construct-infantry",
+              "name": "construct-infantry",
+              "cr": 0.25,
+              "hp": 9,
+              "ac": 13,
+              "speed": 20,
+              "stats": {
+                "str": 4,
+                "dex": 12,
+                "con": 12,
+                "int": 3,
+                "wis": 6,
+                "cha": 2
+              },
+              "attacks": [
+                {
+                  "name": "Ghostly Touch",
+                  "bonus": 3,
+                  "damage": "1d4+1",
+                  "damageType": "necrotic"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Small",
+              "appearance": "A lantern that hangs from a twisted branch, its light flickering with ghostly flames and casting long shadows over the camp’s paths.",
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/standard/construct/small/construct-infantry"
+          }
+        }
+      },
+      "Elemental": {
+        "Tiny": {
+          "elemental": {
+            "statBlock": {
+              "id": "elemental",
+              "name": "Elemental",
+              "cr": 1,
+              "hp": 12,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 4,
+                "dex": 16,
+                "con": 10,
+                "int": 3,
+                "wis": 14,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Water Spray",
+                  "bonus": 6,
+                  "damage": "1d6+2",
+                  "damageType": "cold",
+                  "range": 20
+                }
+              ],
+              "creatureType": "Elemental",
+              "size": "Tiny",
+              "appearance": "A swirling, semi‑solid entity formed of fog and water droplets that glows with a faint blue light.",
+              "emission": 20,
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/standard/elemental/tiny/elemental"
+          },
+          "elemental-wisp": {
+            "statBlock": {
+              "id": "elemental-wisp",
+              "name": "elemental-wisp",
+              "cr": 0.25,
+              "hp": 8,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 4,
+                "dex": 16,
+                "con": 10,
+                "int": 3,
+                "wis": 14,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Water Spray",
+                  "bonus": 6,
+                  "damage": "1d6+2",
+                  "damageType": "cold",
+                  "range": 20
+                }
+              ],
+              "creatureType": "Elemental",
+              "size": "Tiny",
+              "appearance": "A tiny vaporous entity that drifts silently through fog, emitting soft, echoing tones.",
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/standard/elemental/tiny/elemental-wisp"
+          }
+        },
+        "Large": {
+          "elemental-large-artillery": {
+            "statBlock": {
+              "id": "elemental-large-artillery",
+              "name": "elemental-large-artillery",
+              "cr": 4,
+              "hp": 85,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 12,
+                "dex": 10,
+                "con": 15,
+                "int": 6,
+                "wis": 14,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Slam",
+                  "bonus": 5,
+                  "damage": "1d8+3",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Elemental",
+              "size": "Large",
+              "appearance": "A towering, swirling mass of orange and red flames that flicker like a living forge. Its body is surrounded by embers that drift lazily in the air.",
+              "emission": 30,
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/standard/elemental/large/elemental-large-artillery"
+          },
+          "elemental-brute": {
+            "statBlock": {
+              "id": "elemental-brute",
+              "name": "elemental-brute",
+              "cr": 4,
+              "hp": 85,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 12,
+                "dex": 10,
+                "con": 15,
+                "int": 6,
+                "wis": 14,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Slam",
+                  "bonus": 5,
+                  "damage": "1d8+3",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Elemental",
+              "size": "Large",
+              "appearance": "A towering humanoid made of living flame, its body flickering with orange and red hues.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/elemental/large/elemental-brute"
+          }
+        },
+        "Small": {
+          "elemental-wraith": {
+            "statBlock": {
+              "id": "elemental-wraith",
+              "name": "Elemental Wraith",
+              "cr": 1,
+              "hp": 18,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 6,
+                "dex": 16,
+                "con": 5,
+                "int": 1,
+                "wis": 7,
+                "cha": 4
+              },
+              "attacks": [
+                {
+                  "name": "Dagger",
+                  "bonus": 4,
+                  "damage": "1d4+2",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Elemental",
+              "size": "Small",
+              "appearance": "A translucent, ember‑shrouded figure that hovers silently, its body crackling with faint sparks.",
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/standard/elemental/small/elemental-wraith"
+          }
+        }
+      },
+      "Humanoid": {
+        "Medium": {
+          "civilian": {
+            "statBlock": {
+              "id": "civilian",
+              "name": "civilian",
+              "cr": 0.25,
+              "hp": 4,
+              "ac": 10,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 12,
+                "con": 9,
+                "int": 10,
+                "wis": 11,
+                "cha": 10
+              },
+              "attacks": [
+                {
+                  "name": "slap",
+                  "bonus": 2,
+                  "damage": "1d2",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "A woman in a faded counselor uniform, hair tied back. Her eyes are weary but determined.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/humanoid/medium/civilian"
+          },
+          "goblin": {
+            "statBlock": {
+              "id": "goblin",
+              "name": "goblin",
+              "cr": 4,
+              "hp": 85,
+              "ac": 14,
+              "speed": 30,
+              "stats": {
+                "str": 18,
+                "dex": 10,
+                "con": 16,
+                "int": 7,
+                "wis": 12,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "spiked club",
+                  "bonus": 9,
+                  "damage": "1d10+5",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "A hulking goblin, scarred and heavily muscled, wearing a crude metal breastplate and wielding a spiked club that rattles when he moves.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/humanoid/medium/goblin"
+          }
+        },
+        "Small": {
+          "goblin": {
+            "statBlock": {
+              "id": "goblin",
+              "name": "goblin",
+              "cr": 1,
+              "hp": 30,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 14,
+                "dex": 12,
+                "con": 10,
+                "int": 8,
+                "wis": 10,
+                "cha": 7
+              },
+              "attacks": [
+                {
+                  "name": "crude dagger",
+                  "bonus": 5,
+                  "damage": "1d4+2",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Small",
+              "appearance": "A wiry goblin with slick green skin, patched leather armor, a crude bronze shield and a broken dagger. His eyes dart constantly as he keeps watch over the ruined halls.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/humanoid/small/goblin"
+          },
+          "goblin-archer": {
+            "statBlock": {
+              "id": "goblin-archer",
+              "name": "goblin-archer",
+              "cr": 0.25,
+              "hp": 10,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 12,
+                "dex": 14,
+                "con": 10,
+                "int": 8,
+                "wis": 10,
+                "cha": 7
+              },
+              "attacks": [
+                {
+                  "name": "double‑blade knife",
+                  "bonus": 5,
+                  "damage": "1d4+2",
+                  "damageType": "piercing",
+                  "range": 30
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Small",
+              "appearance": "A wiry goblin in dark leather, wielding a double‑blade knife and standing ready to strike from a distance.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/humanoid/small/goblin-archer"
+          },
+          "goblin-brute": {
+            "statBlock": {
+              "id": "goblin-brute",
+              "name": "goblin-brute",
+              "cr": 4,
+              "hp": 70,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 18,
+                "dex": 10,
+                "con": 14,
+                "int": 8,
+                "wis": 10,
+                "cha": 7
+              },
+              "attacks": [
+                {
+                  "name": "heavy axe",
+                  "bonus": 7,
+                  "damage": "1d12+6",
+                  "damageType": "slashing"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Small",
+              "appearance": "A stout goblin bearing a massive axe, his body scarred from countless battles.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/humanoid/small/goblin-brute"
+          },
+          "goblin-commander": {
+            "statBlock": {
+              "id": "goblin-commander",
+              "name": "goblin-commander",
+              "cr": 4,
+              "hp": 60,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 18,
+                "dex": 12,
+                "con": 14,
+                "int": 8,
+                "wis": 10,
+                "cha": 9
+              },
+              "attacks": [
+                {
+                  "name": "axe",
+                  "bonus": 7,
+                  "damage": "1d10+6",
+                  "damageType": "slashing"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Small",
+              "appearance": "A tall goblin with a battered shield and a large axe, his eyes burning with command.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/humanoid/small/goblin-commander"
+          },
+          "goblin-shaman": {
+            "statBlock": {
+              "id": "goblin-shaman",
+              "name": "goblin-shaman",
+              "cr": 1,
+              "hp": 25,
+              "ac": 12,
+              "speed": 30,
+              "stats": {
+                "str": 14,
+                "dex": 12,
+                "con": 10,
+                "int": 8,
+                "wis": 10,
+                "cha": 7
+              },
+              "attacks": [
+                {
+                  "name": "crude dagger",
+                  "bonus": 5,
+                  "damage": "1d4+2",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Small",
+              "appearance": "A slender goblin with pale, almost translucent skin, adorned in bone and feather trinkets. He carries a carved staff topped with a cracked crystal that glows faintly.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/humanoid/small/goblin-shaman"
+          }
+        },
+        "Large": {
+          "large-humanoid-brute": {
+            "statBlock": {
+              "id": "large-humanoid-brute",
+              "name": "Large Humanoid Brute",
+              "cr": 4,
+              "hp": 110,
+              "ac": 15,
+              "speed": 30,
+              "stats": {
+                "str": 20,
+                "dex": 12,
+                "con": 14,
+                "int": 8,
+                "wis": 10,
+                "cha": 6
+              },
+              "attacks": [
+                {
+                  "name": "bone‑tipped spear",
+                  "bonus": 9,
+                  "damage": "1d12+5",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Large",
+              "appearance": "A hulking humanoid standing over 8 feet tall, covered in tattered armor and wielding a massive weapon that glints with dried blood.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/humanoid/large/large-humanoid-brute"
+          }
+        }
+      },
+      "Fey": {
+        "Tiny": {
+          "fey-conjurer": {
+            "statBlock": {
+              "id": "fey-conjurer",
+              "name": "fey-conjurer",
+              "cr": 1,
+              "hp": 15,
+              "ac": 12,
+              "speed": 25,
+              "stats": {
+                "str": 8,
+                "dex": 16,
+                "con": 10,
+                "int": 14,
+                "wis": 12,
+                "cha": 13
+              },
+              "attacks": [
+                {
+                  "name": "Wooden Dagger",
+                  "bonus": 5,
+                  "damage": "1d4+2",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Fey",
+              "size": "Tiny",
+              "appearance": "A diminutive gnome with moss‑green hair and a cloak of lily pads, carrying a small wooden staff that crackles with watery energy.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/fey/tiny/fey-conjurer"
+          },
+          "fey-ranged": {
+            "statBlock": {
+              "id": "fey-ranged",
+              "name": "Fey Ranged",
+              "cr": 0.25,
+              "hp": 8,
+              "ac": 12,
+              "speed": 20,
+              "stats": {
+                "str": 6,
+                "dex": 14,
+                "con": 10,
+                "int": 10,
+                "wis": 12,
+                "cha": 13
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+0",
+                  "damageType": "piercing",
+                  "range": 80
+                }
+              ],
+              "creatureType": "Fey",
+              "size": "Tiny",
+              "appearance": "A translucent, flickering orb of pale blue light hovering a few inches above the ground, its edges shimmering with faint gray dust.",
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/standard/fey/tiny/fey-ranged"
+          },
+          "fey-artillery": {
+            "statBlock": {
+              "id": "fey-artillery",
+              "name": "fey-artillery",
+              "cr": 0.25,
+              "hp": 8,
+              "ac": 12,
+              "speed": 20,
+              "stats": {
+                "str": 6,
+                "dex": 14,
+                "con": 10,
+                "int": 10,
+                "wis": 12,
+                "cha": 13
+              },
+              "attacks": [
+                {
+                  "name": "Shortbow",
+                  "bonus": 4,
+                  "damage": "1d6+0",
+                  "damageType": "piercing",
+                  "range": 80
+                }
+              ],
+              "creatureType": "Fey",
+              "size": "Tiny",
+              "appearance": "A tiny, silver‑tinted bell that floats a few inches above the ground, its surface rippling like liquid metal.",
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/standard/fey/tiny/fey-artillery"
+          }
+        },
+        "Small": {
+          "fey-artillery": {
+            "statBlock": {
+              "id": "fey-artillery",
+              "name": "Fey Artillery",
+              "cr": 1,
+              "hp": 18,
+              "ac": 15,
+              "speed": 40,
+              "stats": {
+                "str": 6,
+                "dex": 14,
+                "con": 10,
+                "int": 12,
+                "wis": 13,
+                "cha": 16
+              },
+              "attacks": [
+                {
+                  "name": "Dagger",
+                  "bonus": 5,
+                  "damage": "1d4+2",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Fey",
+              "size": "Small",
+              "appearance": "A delicate, otherworldly creature with shimmering wings and a faint glow, exuding an aura of magical energy.",
+              "bodyPlan": "winged"
+            },
+            "path": "creatures/fantasy/standard/fey/small/fey-artillery"
+          }
+        }
+      },
+      "Ooze": {
+        "Medium": {
+          "ooze": {
+            "statBlock": {
+              "id": "ooze",
+              "name": "Ooze",
+              "cr": 0.25,
+              "hp": 9,
+              "ac": 10,
+              "speed": 20,
+              "stats": {
+                "str": 6,
+                "dex": 4,
+                "con": 12,
+                "int": 1,
+                "wis": 7,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Slam",
+                  "bonus": 5,
+                  "damage": "1d4+2",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Ooze",
+              "size": "Medium",
+              "appearance": "A translucent, pulsing mass of viscous liquid that shifts and oozes across the ground.",
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/standard/ooze/medium/ooze"
+          }
+        },
+        "Tiny": {
+          "ooze": {
+            "statBlock": {
+              "id": "ooze",
+              "name": "Ooze",
+              "cr": 0.25,
+              "hp": 8,
+              "ac": 10,
+              "speed": 5,
+              "stats": {
+                "str": 2,
+                "dex": 6,
+                "con": 4,
+                "int": 1,
+                "wis": 3,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Slime Spray",
+                  "bonus": 0,
+                  "damage": "1d4+0",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Ooze",
+              "size": "Tiny",
+              "appearance": "A small, amorphous mass of translucent slime that drips and oozes, leaving a faint misty trail in its wake.",
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/standard/ooze/tiny/ooze"
+          }
+        }
+      },
+      "Fiend": {
+        "Medium": {
+          "commanding-undead": {
+            "statBlock": {
+              "id": "commanding-undead",
+              "name": "Commanding Undead",
+              "cr": 4,
+              "hp": 55,
+              "ac": 15,
+              "speed": 30,
+              "stats": {
+                "str": 16,
+                "dex": 12,
+                "con": 14,
+                "int": 10,
+                "wis": 12,
+                "cha": 14
+              },
+              "attacks": [
+                {
+                  "name": "Shadow Strike",
+                  "bonus": 7,
+                  "damage": "1d8+5",
+                  "damageType": "bludgeoning"
+                }
+              ],
+              "creatureType": "Fiend",
+              "size": "Medium",
+              "appearance": "A rotting corpse in tattered robes, exuding an ominous presence.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/fiend/medium/commanding-undead"
+          }
+        },
+        "Small": {
+          "echo": {
+            "statBlock": {
+              "id": "echo",
+              "name": "Echo",
+              "cr": 1,
+              "hp": 15,
+              "ac": 12,
+              "speed": 20,
+              "stats": {
+                "str": 6,
+                "dex": 14,
+                "con": 10,
+                "int": 10,
+                "wis": 12,
+                "cha": 13
+              },
+              "attacks": [
+                {
+                  "name": "Dagger",
+                  "bonus": 5,
+                  "damage": "1d4+2",
+                  "damageType": "piercing"
+                }
+              ],
+              "creatureType": "Fiend",
+              "size": "Small",
+              "appearance": "A shimmering silhouette of a former performer, its outline flickering like an old stage spotlight.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/standard/fiend/small/echo"
           }
         }
       }

@@ -104,6 +104,22 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
     id: 'plotHookNormalize', label: 'Plot Hook Normalization', group: 'Narrative',
     description: 'Abstracts an admin-authored plot arc into a reusable, genre-agnostic skeleton for the Plot Hook Pool. Runs once per hook, on save — quality over speed, since a weak abstraction here degrades every later use of that hook.',
   },
+  {
+    id: 'puzzleDesign', label: 'Puzzle Design', group: 'Narrative',
+    description: 'Designs each dungeon puzzle — who set it and why, then what each layer is and what is in front of the party. Once per dungeon. The engine picks every answer, so this is the fiction, not the logic. Unassigned, it uses the dungeon generation model.',
+  },
+  {
+    id: 'puzzleClues', label: 'Puzzle Clues', group: 'Narrative',
+    description: 'Writes each puzzle clue — one fact, in its writer\'s voice — after the puzzle itself is designed. Short, tightly checked calls, several per puzzle: a cheap model is the fit. Unassigned, it uses the dungeon generation model.',
+  },
+  {
+    id: 'puzzleSolver', label: 'Puzzle Solver', group: 'Narrative',
+    description: 'Checks each generated puzzle layer can be solved from its clues alone (it never sees the answer) and that its warning warns of what really happens. Once per layer at dungeon generation — cheap and reasoning-on is the fit.',
+  },
+  {
+    id: 'puzzleNormalize', label: 'Puzzle Normalization', group: 'Narrative',
+    description: 'Abstracts an admin-authored puzzle into a reusable template for the Puzzle Pool — its layers, what each tests and what a wrong answer costs, with every prop and name stripped. Runs once per puzzle, on save — quality over speed.',
+  },
   // ── World ──
   {
     id: 'worldGeneration', label: 'World Generation', group: 'World',

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { io } from 'socket.io-client';
 import type { ChatPayload, Character, EnemyStatBlock, TokenPosition, Dungeon, Quest, StoryboardQueuePayload, Goal, PartyGroups, CurrencyDenomination, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, CalendarStart } from 'shared';
-import type { Manoeuvre, Item, Weapon, Armor, Consumable, Ammunition, StoredFamiliar, ActiveCondition, CombatVictory } from 'shared';
+import type { Manoeuvre, Item, Weapon, Armor, Consumable, Ammunition, StoredFamiliar, ActiveCondition, CombatVictory, SpellAcEffect } from 'shared';
 import { HIT_DICE, stripDmTags } from 'shared';
 import type { Login } from './login.ts';
 import { dispatch, on } from './events.ts';
@@ -10,7 +10,7 @@ import { genId } from './genId.ts';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 import { API, signOutToLobby } from './GamePage.tsx';
 
-export function useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }: {
+export function useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }: {
   login: Login;
   socketRef: RefObject<ReturnType<typeof io> | null>;
   character: Character;
@@ -34,6 +34,7 @@ export function useGameSocket({ login, socketRef, character, onCharacterUpdateRe
   setFamiliars: Dispatch<SetStateAction<StoredFamiliar[] | undefined>>;
   setPactWeapon: Dispatch<SetStateAction<{ itemId: string; conjured: boolean; damageType?: string; } | undefined>>;
   setInspirationOverride: Dispatch<SetStateAction<boolean | null>>;
+  setAcEffects: Dispatch<SetStateAction<SpellAcEffect[]>>;
   setCurrencyNotifications: Dispatch<SetStateAction<{ id: string; denom: CurrencyDenomination; amount: number; }[]>>;
   setEncounter: Dispatch<SetStateAction<EnemyStatBlock[] | null>>;
   setLiveConditions: Dispatch<SetStateAction<ActiveCondition[] | undefined>>;
@@ -173,6 +174,10 @@ useEffect(() => {
     });
     socket.on('character:inspiration:update', ({ heroicInspiration }) => {
       setInspirationOverride(heroicInspiration);
+    });
+    // Spells holding their AC up (Mage Armor, Shield) — the sheet's AC adds them (calcACBreakdown).
+    socket.on('character:acEffects', ({ characterId, effects }) => {
+      if (characterId === character.id) setAcEffects(effects);
     });
     socket.on('character:currency:update', ({ characterId, denom, amount }) => {
       if (characterId !== character.id) return;
@@ -398,8 +403,9 @@ useEffect(() => {
       dispatch('vtt:chat:message-received', { text: stripDmTags(text), senderName, timestamp: Date.now(), variant: 'recap', checkRequests, splitId, trackIds, voiceAs });
     });
     socket.on('combat:player:resources', data => dispatch('vtt:combat:player:resources', data));
-    socket.on('rest:open', () => dispatch('vtt:rest:open', {}));
-    socket.on('rest:progress', data => dispatch('vtt:rest:progress', data));
+    socket.on('poll:open', poll => dispatch('vtt:poll:update', poll));
+    socket.on('poll:update', poll => dispatch('vtt:poll:update', poll));
+    socket.on('poll:closed', closed => dispatch('vtt:poll:closed', closed));
     socket.on('combat:reaction:offer', data => dispatch('vtt:combat:reaction:offer', data));
     socket.on('combat:reaction:close', data => dispatch('vtt:combat:reaction:close', data));
     socket.on('combat:alert:pause', data => dispatch('vtt:combat:alert:pause', data));
@@ -478,8 +484,8 @@ useEffect(() => {
       setTokenPositions(prev => ({ ...prev, [pos.tokenId]: { gx: pos.gx, gy: pos.gy } }));
     });
     const unsubTurnEnd      = on('vtt:combat:turn:end', () => socket.emit('combat:turn:end'));
-    const unsubRestChoice   = on('vtt:rest:choice', payload => socket.emit('rest:choice', { ...payload, campaignId: character.campaignId, characterId: character.id }));
-    const unsubRestCancel   = on('vtt:rest:cancel', () => socket.emit('rest:cancel', { campaignId: character.campaignId, characterId: character.id }));
+    const unsubPollVote     = on('vtt:poll:vote', payload => socket.emit('poll:vote', payload));
+    const unsubPollRetract  = on('vtt:poll:retract', payload => socket.emit('poll:retract', payload));
     const unsubRestRequest  = on('vtt:rest:request', () => socket.emit('rest:open'));
     const unsubEscape       = on('vtt:condition:escape:attempt', payload => socket.emit('combat:condition:escape', payload));
     const unsubStand        = on('vtt:combat:stand', payload => socket.emit('combat:stand', payload));
@@ -512,8 +518,8 @@ useEffect(() => {
       unsubNoteAdd();
       unsubTokenMove();
       unsubTurnEnd();
-      unsubRestChoice();
-      unsubRestCancel();
+      unsubPollVote();
+      unsubPollRetract();
       unsubRestRequest();
       unsubEscape();
       unsubStand();

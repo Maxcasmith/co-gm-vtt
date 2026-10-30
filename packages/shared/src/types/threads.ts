@@ -1,4 +1,5 @@
 // Adaptive dungeon threads (docs/DUNGEON-TOOLKIT.md). The Planning VDM writes a dungeon's threads — what is at
+import type { Condition } from "./conditions.ts";
 // stake, never an order to do things in. The engine records facts as play happens; a milestone or a beat (a
 // quest-log entry) is met when a fact matching its condition exists, whenever that fact arrived. The Director (an
 // isolated Playing-VDM pass) answers with DirectorCommands: how the dungeon reacts, the next beat, a thread's end.
@@ -163,7 +164,9 @@ export type DirectorCommand =
   | { cmd: "THREAD_RESOLVE"; threadId: string; outcome: string; evidence: string }
   | { cmd: "RECORD"; text: string; involves: string[] }
   | { cmd: "MARK"; who: string; name: string; effect: string }
-  | { cmd: "DAMAGE"; who: string; amount: number; type: string };
+  | { cmd: "DAMAGE"; who: string; amount: number; type: string; lethal?: boolean }
+  | { cmd: "CONDITION"; who: string; condition: Condition; remove?: boolean }
+  | { cmd: "PUZZLE_BYPASS"; layerId: string; how: string; by: string; skipped?: boolean; pieces?: boolean; effort?: boolean; wonOver?: boolean };
 
 /** The epilogue (session.ts, the Congrats screen) comes back in marked sections: the ending first, then one per
  * thread by name. Anything before the first marker — a model thinking aloud — is never shown. */

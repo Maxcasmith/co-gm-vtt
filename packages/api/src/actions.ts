@@ -12,7 +12,8 @@ import { findSpell } from './routes/spells.ts';
 import { getConfig, listCharacters, readQuestsById, readWorldMap, removePartyAlly, saveDungeon } from './storage.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { recordFact, sameItem, takeFromLoot } from './dungeon/facts.ts';
-import { stampKeys } from './dungeon/runtime.ts';
+import { stampKeys, stampDocuments, openWithCarriedKey } from './dungeon/runtime.ts';
+import { answerPuzzle, hintPuzzle, revealVote } from './dungeon/puzzle.ts';
 import { roomAt } from './dungeon/index.ts';
 import { dropObstacleCheck, forcesWith, holdObstacleCheck } from './dungeon/obstacle.ts';
 import { offerHelp } from './help.ts';
@@ -145,13 +146,23 @@ export async function runActions(
       offerHelp(cid, speaker, helped);
       out.results.push(`${speaker} is helping ${helped}: ${helped}'s next check has Advantage if ${speaker} is trained in its skill. Write only ${speaker} lending a hand — no roll for ${speaker}`);
       say(`${speaker} lends ${helped} a hand.`);
+    } else if (c.cmd === 'answer' || c.cmd === 'hint' || c.cmd === 'reveal') {
+      // The dungeon's puzzle: the game settles it (dungeon/puzzle.ts), the narrator tells what it posted.
+      if (!dungeon) continue;
+      out.results.push(c.cmd === 'answer' ? await answerPuzzle(cid, dungeon, speaker, [c.answer ?? ''], audience)
+        : c.cmd === 'hint' ? await hintPuzzle(cid, dungeon, speaker)
+        : revealVote(cid, dungeon, speaker, audience));
     } else if (c.cmd === 'open') {
+      const lock = dungeon?.entities.find(e => e.id === c.target && e.type === 'loot' && e.locked);
+      if (lock && !await openWithCarriedKey(cid, dungeon!, lock, speaker)) { out.results.push(lock.puzzleLock && !lock.requiresKeyId ? `${name(c.target)} is held shut by the puzzle here — it opens when that part is solved` : `${name(c.target)} is locked and stays shut — its key, a lockpick or force would open it`); continue; }
+      if (lock) await saveDungeon(cid, dungeon!);
       out.results.push(`opened ${name(c.target)}`);
       say(`${speaker} opens ${name(c.target)}.`);
     } else if (c.cmd === 'take') {
       // A dungeon loot's contents: coins to the purse, the rest built into items as a pickup is; then it's empty.
       const loot = dungeon?.entities.find(e => e.id === c.from && e.type === 'loot');
       const contents = loot?.contents ?? [];
+      if (loot?.locked && !await openWithCarriedKey(cid, dungeon!, loot, speaker)) { out.results.push(loot.puzzleLock && !loot.requiresKeyId ? `${name(c.from)} is held shut by the puzzle here — nothing comes out until that part is solved` : `${name(c.from)} is locked — nothing comes out of it until its key, a lockpick or force opens it`); continue; }
       if (!loot || !contents.length) { out.results.push(`found nothing to take in ${name(c.from)}`); continue; }
       const effects: TagEffect[] = [];
       const itemNames: string[] = [];
@@ -162,7 +173,7 @@ export async function runActions(
       }
       effects.push(...await pickupEffects(speaker, itemNames, structurer));
       // A key's loot: what comes out of it is that door's key.
-      for (const e of effects) if (e.type === 'inventory_add') stampKeys(dungeon!, e.items, loot);
+      for (const e of effects) if (e.type === 'inventory_add') stampDocuments(dungeon!, stampKeys(dungeon!, e.items, loot));
       // Emptied first: the pickup's own loot match (facts.ts noteItemsHeld) must not take from a neighbouring container.
       loot.contents = [];
       await applyEffects(cid, effects, audience);

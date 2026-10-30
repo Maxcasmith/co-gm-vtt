@@ -15,6 +15,7 @@ is in `storage/backups/config-2026-10-19-before-model-routing.json`.
 | **Dungeon judgment** | deepseek-flash (high) → gpt-6.1-sol (medium) | `dungeonDirector`, `dungeonAdaptation` |
 | **DM narration** | deepseek-flash (medium) → gpt-6.1-sol (low) | `dmChatResponse` |
 | **Session wrap-up** | deepseek-flash (medium) → gpt-6-luna (medium) | `sessionRecap`, `dungeonEpilogue`, `improvisedResolution` |
+| **Puzzles** | gpt-6-luna (medium) → deepseek-flash (medium) | `puzzleDesign`, `puzzleClues`, `puzzleSolver`, `puzzleNormalize` |
 | **Flavour & small JSON** | gpt-6-luna (low) → deepseek-flash (thinking off) | `actionClassifier`, `combatNarration`, `roomDescription`, `combatSides`, `tagEffectProcessing`, `sessionTriage`, `genreClassification`, `propSelection`, `plotHookNormalize` |
 
 deepseek-flash is a reasoning model: an effort set is how hard it thinks; **no effort set turns its thinking off**
@@ -37,6 +38,15 @@ $3/$15), and deepseek-flash about the same (39–45) for a tenth.
   description; Luna at low effort doesn't, and the deepseek-flash fallback runs with thinking off.
 - **Planning VDM** — once per campaign, quality matters, streams (cost is small either way). The one place a full
   reasoning model earns it.
+
+## Puzzles on Luna (2026-10-29)
+
+One paid run each on the same sample (`experiments/puzzle-gen/compare.ts`), costs from the usage log: deepseek-flash
+(medium) $0.035, gpt-6-luna (medium) $0.008, gpt-6.1-sol (low) $0.050, and a Sol-design/Luna-clues hybrid $0.039. All
+were logically correct with zero revisions (the engine picks every answer). Sol wrote richer mechanisms and voice; Luna's
+were plainer but playable. Max chose Luna at ~6× less; the one practical gap (saying how the core resists picking,
+forcing and magic) is now a rule every model follows (`Mechanism.ward`). Config backup:
+`storage/backups/config-2026-10-29-before-puzzles-on-luna.json`.
 
 ## What it would have cost (Oct 18–19 traffic)
 

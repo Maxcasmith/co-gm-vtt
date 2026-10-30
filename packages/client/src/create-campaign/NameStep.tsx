@@ -14,7 +14,6 @@ interface Props {
   title: string;
   sourceType?: string;
   scenarioSynopsis?: string;
-  partySize?: number;
   theme?: string;
   entityCount: EntityCount;
   campaignName: string;
@@ -28,7 +27,7 @@ interface Props {
 }
 
 export default function NameStep({
-  title, sourceType, scenarioSynopsis, partySize, theme, entityCount, campaignName, onCampaignNameChange, placeholder,
+  title, sourceType, scenarioSynopsis, theme, entityCount, campaignName, onCampaignNameChange, placeholder,
   password, onPasswordChange, confirmPassword, onConfirmPasswordChange, onSubmit,
 }: Props) {
   const entityLine = [
@@ -46,7 +45,6 @@ export default function NameStep({
       </div>
       <div className="create-badge-row">
         <TypeBadge sourceType={sourceType} />
-        {partySize !== undefined && <Badge>Party of {partySize}</Badge>}
         {theme && <Badge>{theme}</Badge>}
       </div>
       {scenarioSynopsis && <p className="lobby-synopsis">{scenarioSynopsis}</p>}

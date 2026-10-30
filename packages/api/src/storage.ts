@@ -116,7 +116,6 @@ export async function listCampaigns(): Promise<Campaign[]> {
       if (meta.concept !== undefined) campaign.concept = meta.concept;
       if (meta.tags !== undefined) campaign.tags = meta.tags;
       if (meta.scenarioSynopsis !== undefined) campaign.scenarioSynopsis = meta.scenarioSynopsis;
-      if (meta.partySize !== undefined) campaign.partySize = meta.partySize;
       if (meta.testWorld) campaign.testWorld = true;
       const worldStatus = await readWorldStatus(name, meta);
       if (worldStatus) campaign.worldStatus = worldStatus;
@@ -310,7 +309,7 @@ export async function deleteCampaign(slug: string): Promise<void> {
   await Promise.all([getTextStore().deletePrefix(dir), getMediaStore().deletePrefix(dir)]);
 }
 
-export { migrateNarration, keysFromEnv, getConfig, saveConfig, readCustomProviders, writeCustomProviders, readPlotHooks, writePlotHooks, migrateLegacyGenre, migrateLegacyTileMap, readGenreTileMap, writeGenreTileMap, readPropCatalogue, writePropCatalogue, readCreatureCatalogue, writeCreatureCatalogue } from './storageConfig.ts';
+export { migrateNarration, keysFromEnv, getConfig, saveConfig, readCustomProviders, writeCustomProviders, readPlotHooks, writePlotHooks, readPuzzleTemplates, writePuzzleTemplates, migrateLegacyGenre, migrateLegacyTileMap, readGenreTileMap, writeGenreTileMap, readPropCatalogue, writePropCatalogue, readCreatureCatalogue, writeCreatureCatalogue } from './storageConfig.ts';
 export { ENTITY_PARTS, listEntitySlugs, readEntity, writeEntityPart, appendEntityNotes, updateEntityPart, readNpcTemperament, writeNpcTemperament, readEntityMeta, updateEntityMeta, readEntityQuestIds, addEntityQuestId } from './storageEntities.ts';
 export type { EntityPart, EntityMeta } from './storageEntities.ts';
 export { listPremadeMaps, saveMap, appendMapIndex, listMaps, saveEncounter, loadEncounters, clearEncounter, readWorldState, writeWorldState, readGoals, writeGoals, readCampaignFile, readEnding, writeEnding, listSurvivors, loadPartyAllies, savePartyAllies, removePartyAlly, saveDungeon, saveDungeonAscii, loadDungeons, listVisitedDungeons, findVisitedDungeonByName, readLocationArena, saveLocationArena, loadLocationArenas, clearDungeon, readManifest, writeManifest, calendarOf, skyOf, emptyManifest, readNemeses, writeNemeses, readPartyGroups, writePartyGroups, QUEST_STATUSES, VISIBLE_QUEST_STATUSES, listQuestIds, readQuest, readQuestsById, readQuests, upsertQuests, readWorldMap, writeWorldMap, campaignWriteQueue, updateWorldMap, updateTownMap, placeNameKey, resolveLocationSlug, readPlotArcs, writePlotArcs, markPlotHookUsed } from './storageWorld.ts';

@@ -306,8 +306,11 @@ async function main(): Promise<void> {
 
   await check('a long rest restores slots', async () => {
     clear();
-    sa.emit('rest:choice', { campaignId: SLUG, characterId: AVA.id, resting: true, restType: 'long', hitDiceSpent: 0 });
-    sb.emit('rest:choice', { campaignId: SLUG, characterId: BO.id, resting: true, restType: 'long', hitDiceSpent: 0 });
+    sa.emit('rest:open');
+    await waitFor('rest poll opens', () => got('Ava', 'poll:open'));
+    const pollId = ((inbox['Ava'] ?? []).find(r => r.ev === 'poll:open')!.args[0] as { id: string }).id;
+    sa.emit('poll:vote', { pollId, option: 'answer', payload: { resting: true, restType: 'long', hitDiceSpent: 0 } });
+    sb.emit('poll:vote', { pollId, option: 'answer', payload: { resting: true, restType: 'long', hitDiceSpent: 0 } });
     await waitFor('rest result for Ava', () => got('Ava', 'rest:result', a => (a[0] as { characterId: string; resting: boolean }).characterId === AVA.id), 15000);
     assert.equal((await fresh(AVA.id)).spellSlotsUsed?.[0] ?? 0, 0);
   });
@@ -442,7 +445,6 @@ async function main(): Promise<void> {
     sa.emit('roll:check', { campaignId: SLUG, characterId: BO.id, stat: 'str', skill: 'Athletics' });
     sa.emit('goal:save', { characterId: BO.id, tier: 'short', description: 'Hijacked' });
     sa.emit('character:equipment:update', { characterId: BO.id, slot: 'mainHand', itemId: null });
-    sa.emit('rest:choice', { campaignId: SLUG, characterId: BO.id, resting: true, restType: 'short', hitDiceSpent: 0 });
     await sleep(800);
     assert.ok(!got('Ava', 'combat:attack:result') && !got('Bo', 'combat:attack:result'), 'attacked as Bo');
     assert.ok(!got('Ava', 'roll:result') && !got('Bo', 'roll:result'), 'rolled as Bo');

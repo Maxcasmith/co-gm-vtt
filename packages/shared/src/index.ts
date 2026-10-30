@@ -16,6 +16,8 @@ export * from "./types/dungeon.ts";
 export * from "./types/threads.ts";
 export * from "./types/config.ts";
 export * from "./types/world.ts";
+export * from "./types/polls.ts";
+export * from "./types/puzzles.ts";
 export * from "./types/planning.ts";
 export * from "./types/goals.ts";
 export * from "./types/partyGroups.ts";

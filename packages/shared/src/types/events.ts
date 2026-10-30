@@ -1,6 +1,7 @@
 import type { CheckRequest, RollResult, RollBreakdown, EnemyStatBlock, TokenPosition, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, CombatVictory } from "./combat.ts";
 import type { Dungeon, DungeonEntity } from "./dungeon.ts";
 import type { Quest } from "./world.ts";
+import type { Poll, PollClosed } from "./polls.ts";
 import type { StoryEnding } from "./threads.ts";
 import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
 import type { TownState } from "../townMap.ts";
@@ -15,7 +16,7 @@ import type { StoryboardQueuePayload } from "./storyboard.ts";
 import type { Goal, GoalTier } from "./goals.ts";
 import type { GroupColor, PartyGroups } from "./partyGroups.ts";
 import type { AudioFeature } from "./config.ts";
-import type { AbilityKey, Character, CurrencyDenomination, StoredFamiliar } from "./character.ts";
+import type { AbilityKey, Character, CurrencyDenomination, SpellAcEffect, StoredFamiliar } from "./character.ts";
 
 export type Player = string;
 
@@ -303,6 +304,8 @@ export interface ServerToClientEvents {
   }) => void;
   /** Origin feat Musician granted (or Lucky/roll spend consumed) this player's Heroic Inspiration — sent to their own socket only. */
   "character:inspiration:update": (data: { heroicInspiration: boolean }) => void;
+  /** The spells holding a character's AC right now (api combat/acEffects.ts) — for the sheet's AC (calcACBreakdown). */
+  "character:acEffects": (data: { characterId: string; effects: SpellAcEffect[] }) => void;
   "consumable:heal:result": (data: {
     characterId: string;
     characterName: string;
@@ -429,9 +432,12 @@ export interface ServerToClientEvents {
   "game:left": () => void;
   /** `calendar` rides only the join-time update — the date is derived from it and the clock. */
   "clock:update": (data: { worldTimeSecs: number; calendar?: CalendarStart }) => void;
-  "rest:open": () => void;
   "rest:result": (payload: RestResultBroadcast) => void;
-  "rest:progress": (payload: { allCommitted: boolean }) => void;
+  /** A party poll opened (api/src/polls.ts) — the rest vote is one (`kind: "rest"`). */
+  "poll:open": (poll: Poll) => void;
+  /** Someone answered or retracted, or who's online changed. */
+  "poll:update": (poll: Poll) => void;
+  "poll:closed": (closed: PollClosed) => void;
   "goals:update": (data: { characterId: string; goals: Goal[] }) => void;
   /** Answer to character:levelUp — refused with why, or applied with the HP the server rolled. */
   "character:levelUp:result": (data: { ok: true; hpGain: number; hpDie: number } | { ok: false; error: string }) => void;
@@ -597,19 +603,12 @@ export interface ClientToServerEvents {
   "combat:standardAction:used": (payload: { actorId: string; key: string; effect?: string }) => void;
   /** Use a HUD action a spell unlocked (Jump): the server checks the hook is active and, for a once-per-turn one, that it has not been used this turn, then grants its movement. */
   "combat:unlock:use": (payload: { actorId: string; action: string }) => void;
+  /** Asks the party to rest: opens the rest poll, unless one is already open. */
   "rest:open": () => void;
-  "rest:choice": (payload: {
-    campaignId: string;
-    characterId: string;
-    resting: boolean;
-    restType: "short" | "long";
-    hitDiceSpent: number;
-    /** Origin feat Crafter — one FAST_CRAFTING_TABLE name, only honored on a Long Rest. */
-    craftedItem?: string;
-    /** Origin feat Musician — play an instrument to grant Heroic Inspiration to nearby allies. */
-    grantInspiration?: boolean;
-  }) => void;
-  "rest:cancel": (payload: { campaignId: string; characterId: string }) => void;
+  /** Answer a poll as the socket's own character. `payload` is the kind's form (a rest vote's RestChoice). */
+  "poll:vote": (payload: { pollId: string; option: string; payload?: unknown }) => void;
+  /** Take your answer back while the poll is still open. */
+  "poll:retract": (payload: { pollId: string }) => void;
   /** Explicit save, not live-as-you-type — nothing reaches goals.json until this fires. Omit `id` (or pass one this character doesn't already own) to create a new goal; a matching id updates it in place. */
   "goal:save": (payload: { characterId: string; id?: string; tier: GoalTier; description: string }) => void;
   "goal:delete": (payload: { characterId: string; id: string }) => void;

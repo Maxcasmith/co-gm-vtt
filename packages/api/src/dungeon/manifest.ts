@@ -1,4 +1,4 @@
-import type { CrawlCombat, CreatureConcept, EnemyStatBlock, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure, EnvironmentVfx, EnvironmentVfxKind } from 'shared';
+import type { CrawlCombat, PuzzleDifficulty, CreatureConcept, EnemyStatBlock, RoomEncounter, RosterVariant, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure, EnvironmentVfx, EnvironmentVfxKind } from 'shared';
 import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, ENVIRONMENT_VFX_KINDS, ENV_VFX_DEFAULTS, FALLING_VFX_KINDS, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, skyAt, skyLine, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
@@ -11,7 +11,10 @@ import { bossCr } from '../combat/dice.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
 import { DEFAULT_ENEMY_SIDE, sideText } from '../session-processor/imagePrompts.ts';
 import { isTheContainer } from './placer.ts';
+import { writeRoster } from './rosterStage.ts';
 import { phasesForStory, plainNames, lootItems, mentions, repeatedPhrases, writeContents, writeLeads, writeProse, withDoors, type RoomBrief, writeDoors, writeFacts, writeFloorPlan, writeLook, writePhases, writePlacement, writeRoom, writeSkeleton, type CastLead, type StageContext } from './manifestStages.ts';
+import { writePuzzle } from './puzzleStage.ts';
+import { placePuzzle, type PuzzlePlan } from './puzzlePlace.ts';
 
 export interface ManifestHazard {
   name: string;
@@ -79,6 +82,8 @@ export interface ManifestRoom {
   size: 'small' | 'medium' | 'large';
   role?: 'entrance' | 'exit';
   creatures?: ManifestCreature[];
+  /** Its fight, planned — bought for the party at session start (encounterBuild.ts). */
+  encounter?: RoomEncounter;
   traps?: ManifestTrap[];
   loot?: ManifestHazard[];
   /**
@@ -126,6 +131,10 @@ export interface DungeonManifest {
   materials: DungeonMaterialSpec[]; // deduped, first-seen-order floor materials this dungeon's rooms actually reference — up to 16, feeds the tileset generator
   /** The five-room-dungeon phases it was designed to (manifestStages.ts), as the story pass reads them. */
   phases?: string;
+  /** The kinds of ordinary enemy its fights are bought from (rosterStage.ts). */
+  roster?: RosterVariant[];
+  /** Its puzzle, by name (puzzlePlace.ts) — dungeon/index.ts turns it into Dungeon.puzzle. */
+  puzzle?: PuzzlePlan;
 }
 
 // Dedupes by normalized key (first-seen description wins), preserves first-seen order. The 16-item
@@ -233,6 +242,9 @@ export type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; 
 /** How far above the party's level an outmatched creature's CR is floored — "run", not "fight". */
 const OUTMATCHED_CR_ABOVE_LEVEL = 4;
 
+/** How a creature can be talked out of a fight — shared by every call that conceives one (CREATURE_FIELDS, the roster). */
+export const TEMPERAMENT_FIELD = `{ "bargaining": 0-1, "bravery": 0-1, "faith": 0-1, "greed": 0-1, "pride": 0-1, "suspicion": 0-1 } — how it can be talked out of a fight. bargaining: will it deal at all (0 = mindless, a beast in a frenzy, or a thrall bound to its master — it can never be talked down). bravery: holds against threats and losses (low = breaks and runs). faith: devotion to its master or cause (a thrall is 1). greed: swayed by payment. pride: takes threats and insults badly. suspicion: sees through lies.,`;
+
 /** One creature as the dungeon call conceives it — shared with Test Battle's boss generation (testBattle/bosses.ts), so a
  * test boss is conceived in exactly the dungeon's words. */
 export const CREATURE_FIELDS = `{
@@ -244,7 +256,7 @@ export const CREATURE_FIELDS = `{
         "targetCr": "number — the CR this creature should be for this party (e.g. 0.25)",
         "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
         "side": "string — who this creature fights for, a short name (e.g. The Ashcult). Use the EXACT same name for every creature in the dungeon that would fight together, and a different one for rivals that would also attack each other (two factions, a beast the cultists keep away from). Most dungeons are one side.",
-        "temperament": { "bargaining": 0-1, "bravery": 0-1, "faith": 0-1, "greed": 0-1, "pride": 0-1, "suspicion": 0-1 } — how it can be talked out of a fight. bargaining: will it deal at all (0 = mindless, a beast in a frenzy, or a thrall bound to its master — it can never be talked down). bravery: holds against threats and losses (low = breaks and runs). faith: devotion to its master or cause (a thrall is 1). greed: swayed by payment. pride: takes threats and insults badly. suspicion: sees through lies.,
+        "temperament": ${TEMPERAMENT_FIELD}
         "meets": "attacks|talks — how it meets the party. attacks: on sight (beasts, the mindless, guards, most monsters — and a boss that is only a horror). talks: it holds and speaks first, and turns on them when the talk gives it cause — a master, a schemer, a captor with terms, a boss with something to say; captives and the frightened talk too.",
         "regard": "number 0-100 — how it feels about the party when they first meet: 50 neutral, 0 wants them dead, 100 overjoyed (a captive praying for rescue). Matters for those who talk.",
         "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a thread milestone below: the creature is NOT on the map until that milestone is met, then appears in this room. Use it for threats the story brings in — a master who rises when his anchor breaks, guards who come when the alarm sounds.",
@@ -282,9 +294,9 @@ export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: numbe
 // One batched resolve call for the whole dungeon. Concepts get positional ids for the call (the
 // model's own ids aren't trusted to be unique); each result is put back under its original id, with
 // its `appears` milestone, in the same room it came from.
-async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partySize: number, partyContext: string, adapter: StoryProviderAdapter, story: string, onToken: (t: string) => void, campaignId?: string, onResolved?: (blocks: EnemyStatBlock[]) => void): Promise<ManifestRoom[]> {
+async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre | undefined, partyLevel: number, partyContext: string, adapter: StoryProviderAdapter, story: string, onToken: (t: string) => void, campaignId?: string, onResolved?: (blocks: EnemyStatBlock[]) => void): Promise<ManifestRoom[]> {
   const raws = rooms.flatMap(r => (r.creatures ?? []) as RawCreatureConcept[]);
-  const resolved = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`, partyLevel, partySize)), genre, partyContext, adapter);
+  const resolved = await resolveCreatures(raws.map((raw, i) => toConcept(raw, `concept-${i}`, partyLevel)), genre, partyContext, adapter);
   if (resolved.length) onResolved?.(resolved);
   // The whole boss is written now (dungeon/bossKit.ts), bought for the campaign's party as it stands, its clues for the
   // other rooms written from its real moves; milestones refit it to whoever reaches it (dungeon/bossBuild.ts). Its lair
@@ -351,7 +363,6 @@ export async function fetchManifest(
   adapter: StoryProviderAdapter,
   storyContext = '',
   roomRange: [number, number] = [6, 10],
-  partySize = 4,
   partyLevel = 1,
   onToken: (t: string) => void = () => {},
   // Decided before this call (a campaign quest for this place — generateDungeonQuests — or a crawl's goal): its
@@ -377,6 +388,8 @@ export async function fetchManifest(
   early?: ManifestEarly,
   // A crawl's combat setting: the share of its rooms holding a fight (manifestStages.ts fitCombat).
   combat?: CrawlCombat,
+  // How hard the place's puzzle is (puzzleStage.ts) — a crawl's choice; medium otherwise.
+  puzzleDifficulty: PuzzleDifficulty = 'medium',
 ): Promise<DungeonManifest> {
   if (isGeneric(name)) {
     // Test/debug dungeons never reach a real LLM call, so nothing here can name this dungeon's (fixed, generic)
@@ -388,7 +401,7 @@ export async function fetchManifest(
   const weather = campaignId && worldTimeSecs !== undefined ? `\nWeather outdoors right now: ${skyLine(skyAt(campaignId, calendarOf(campaignId, await readManifest(campaignId)), worldTimeSecs), timeOfDay(worldTimeSecs) === 'night')}. The game draws it in every open-air room itself — describe open rooms, and what blows or drips in through doors and windows, to fit it.` : '';
   const timeBlock = worldTimeSecs === undefined ? '' : `\nCurrent in-world time: ${formatWorldTime(worldTimeSecs)} (${timeOfDay(worldTimeSecs)}).${weather} Anything that reaches in from outside — light through a window, grate or open door, street or yard noise — must fit this time (no daylight at night). The game lights open and windowed rooms from this clock itself (each room's "exposure").\n`;
   const ctx: StageContext = {
-    name, dungeonType, story: storyContext, ...(lore ? { lore } : {}), opening, partySize, partyLevel, roomRange, crawl: dungeonType === 'dungeon-crawl', ...(combat ? { combat } : {}),
+    name, dungeonType, story: storyContext, ...(lore ? { lore } : {}), opening, partyLevel, roomRange, crawl: dungeonType === 'dungeon-crawl', ...(combat ? { combat } : {}), puzzleDifficulty,
     timeBlock, genreBlock: await buildGenreTileBlock(genre), themeFallback: genre ? `use a theme fitting a ${genre.tone} ${genre.setting} world` : 'use high_fantasy',
   };
   const progress = onProgress ?? (() => {});
@@ -399,6 +412,9 @@ export async function fetchManifest(
     const skeleton = await writeSkeleton(ctx, adapter, onToken, progress);
     if (!skeleton) return fallback();
     skeleton.leads = await writeLeads(ctx, skeleton, adapter, onToken, progress);
+    // D0, beside the floor plan: the kinds of enemy the place fields — placement names them room by room. Their portraits
+    // start as soon as their templates are known.
+    const rosterJob = writeRoster(ctx, skeleton, genre, adapter, onToken, progress).then(r => { if (r?.length) early?.creatures?.(r.map(v => v.block)); return r ?? []; });
     // A2: the five phases, then rooms drawn to serve them.
     const phases = await writePhases(ctx, skeleton, adapter, onToken, progress);
     const drawn = await writeFloorPlan(ctx, skeleton, phases, adapter, onToken, progress);
@@ -406,8 +422,11 @@ export async function fetchManifest(
     const plan = await plainNames(ctx, drawn, adapter, onToken, progress);
     const doors = await writeDoors(ctx, skeleton, plan, adapter, onToken, progress) ?? [];
     // D: who and what goes where. Failed, its last answer stands (manifestStages.ts fallbackPlacement).
-    const placement = await writePlacement(ctx, skeleton, phases, plan, doors, adapter, onToken, progress);
+    const roster = await rosterJob;
+    const placement = await writePlacement(ctx, skeleton, phases, plan, doors, roster, adapter, onToken, progress);
     const here = (room: string) => (id: string) => placement.place[id] === room;
+    // The puzzle, written beside the rooms (puzzleStage.ts) — placed into them once they're built.
+    const puzzleJob = writePuzzle(ctx, skeleton, phases, plan, doors, placement, adapter, onToken, progress, campaignId).catch(err => { logError('dungeon/manifest:writePuzzle', err); return null; });
 
     // Each key is a thing of its room, put in a real container by that room's contents member (a loose key named for
     // itself would be stripped as "the container itself" by placer.ts isTheContainer).
@@ -420,7 +439,6 @@ export async function fetchManifest(
       ...(phases.find(p => p.id === room.phase) ? { phase: phases.find(p => p.id === room.phase)! } : {}),
       elsewhere: plan.filter(r => r !== room && r.signature).map(r => r.signature),
       thingsElsewhere: skeleton.things.filter(x => placement.place[x.id] && !here(room.name)(x.id)).map(x => x.item),
-      sides,
       creatures: skeleton.creatures.filter(x => here(room.name)(x.id)),
       things: [...skeleton.things.filter(x => here(room.name)(x.id)), ...keys.filter(k => k.room === room.name)],
       searches: skeleton.leads.filter(l => l.carrier === 'search' && here(room.name)(l.id)),
@@ -458,7 +476,7 @@ export async function fetchManifest(
         // The loot first, as writeRoom does: the prose is told what a search finds, so it never shows it.
         const contents = has(lootText(rooms[i]!)) ? await writeContents(ctx, skeleton, brief, adapter, onToken) : null;
         const prose = has(proseText(rooms[i]!)) ? await writeProse(ctx, skeleton, { ...brief, hidden: lootItems(contents ?? rooms[i]!.contents) }, adapter, onToken) : null;
-        // Only the loot is taken from a new contents answer — the room's fight stays the one already written.
+        // Only the loot is taken from a new contents answer.
         rooms[i] = { ...rooms[i]!, ...prose ? { prose } : {}, ...contents && rooms[i]!.contents ? { contents: { ...rooms[i]!.contents!, loot: contents.loot ?? [] } } : {} };
       }));
     }
@@ -466,7 +484,7 @@ export async function fetchManifest(
     let bossSeen = false;
     const keyHolder = new Map<string, string>();
     const built: ManifestRoom[] = withDoors(plan, doors).map((base, i) => {
-      const p = plan[i]!, { prose, contents, furnishing } = rooms[i]!;
+      const p = plan[i]!, { prose, contents, furnishing } = rooms[i]!, slot = briefs[i]!;
       // A line that is only the container itself is stripped (as placer.ts would, later), and a container with nothing
       // named inside is nothing to find — dropped.
       const loot = [...(contents?.loot ?? []).map(l => { const name = String(l.name).trim(); return { name, hideDC: typeof l.hideDC === 'number' ? l.hideDC : 8, contents: (Array.isArray(l.contents) ? l.contents : []).filter((x): x is string => typeof x === 'string' && !!x.trim() && !isTheContainer(name, x)) }; }).filter(l => l.contents.length)];
@@ -477,11 +495,8 @@ export async function fetchManifest(
       for (const t of briefs[i]!.things.filter(x => !mentions(all, x.item.replace(/^(a|an|the)\s+/i, '')))) loot.push({ name: `${t.item.replace(/^(a|an|the)\s+/i, '').replace(/^./, ch => ch.toUpperCase())}, lying loose`, hideDC: 10, contents: [t.item] });
       // Each lock now points at whatever holds its key.
       for (const k of keys.filter(x => x.room === p.name)) keyHolder.set(k.name, loot.find(l => (l.contents ?? []).some(x => x.toLowerCase().includes(k.item.toLowerCase())))?.name ?? k.name);
-      const creatures = [
-        ...skeleton.creatures.filter(x => here(p.name)(x.id)).map(({ thread: _t, ...x }) => x),
-        // Six to a room at most, the story's own counted first.
-        ...(contents?.creatures ?? []).slice(0, Math.max(0, 6 - briefs[i]!.creatures.length)).map((x, j) => ({ ...x, id: `${slugifyTheme(p.name)}-${typeof x.id === 'string' && x.id ? x.id : j}` })),
-      ].map(c => ({ ...c, side: sideOf(c, sides) })).map(c => {
+      // Only the story's own: a room's fight is bought for the party at session start (encounterBuild.ts).
+      const creatures = skeleton.creatures.filter(x => here(p.name)(x.id)).map(({ thread: _t, ...x }) => x).map(c => ({ ...c, side: sideOf(c, sides) })).map(c => {
         // Trust the model for at most one boss dungeon-wide — any past the first is downgraded, never dropped.
         const isBoss = !!c.isBoss && !bossSeen;
         if (isBoss) bossSeen = true;
@@ -507,14 +522,18 @@ export async function fetchManifest(
         ...(weather ? { environmentVfx: weather } : {}),
         ...floorOf(look, p.name),
         ...(creatures.length ? { creatures: creatures as ManifestCreature[] } : {}),
+        ...(slot.encounter !== 'none' ? { encounter: { tier: slot.encounter, variants: slot.variants ?? roster.map(v => v.id), ...(slot.reason ? { reason: slot.reason } : {}), state: 'planned' as const } } : {}),
         ...(contents?.traps?.length ? { traps: contents.traps as ManifestTrap[] } : {}),
         ...(loot.length ? { loot } : {}),
       };
     });
 
     const draftRooms = built.map(r => r.doors?.some(d => d.keyName) ? { ...r, doors: r.doors.map(d => d.keyName ? { ...d, keyName: keyHolder.get(d.keyName) ?? d.keyName } : d) } : r);
+    // After the keys found their holders: a story door's key the puzzle guards moves into its container (puzzlePlace.ts).
+    const puzzleDraft = await puzzleJob;
+    const puzzle = puzzleDraft ? placePuzzle(puzzleDraft, skeleton, draftRooms) : undefined;
     // The model only conceived the creatures; the numbers come from the catalogue resolve step (creatureResolve.ts).
-    const resolved = await resolveRoomCreatures(draftRooms, genre, partyLevel, partySize, `a party of ${partySize} level ${partyLevel} player characters`, adapter, storyContext, onToken, campaignId, early?.creatures);
+    const resolved = await resolveRoomCreatures(draftRooms, genre, partyLevel, `a party of level ${partyLevel} player characters`, adapter, storyContext, onToken, campaignId, early?.creatures);
     const lockedRooms = dropUnreachableLocks(resolveStairLinks(resolveDoorLocks(resolved)));
     const placed = namesIn(lockedRooms);
 
@@ -541,7 +560,7 @@ export async function fetchManifest(
     const spawnedRooms = resolveHolds(lockedRooms, threads);
     const theme = themeOf(look);
     const illumination = typeof look?.illumination === 'number' && Number.isFinite(look.illumination) ? Math.max(0, Math.min(1, look.illumination)) : 1;
-    return { rooms: assignKeys(spawnedRooms), structureType: 'building', theme, threads, illumination, materials: collectDungeonMaterials(spawnedRooms), ...(phases.length ? { phases: phasesForStory(phases) } : {}) };
+    return { rooms: assignKeys(spawnedRooms), structureType: 'building', theme, threads, illumination, materials: collectDungeonMaterials(spawnedRooms), ...(phases.length ? { phases: phasesForStory(phases) } : {}), ...(roster.length ? { roster } : {}), ...(puzzle ? { puzzle } : {}) };
   } catch (err) {
     logError('dungeon/manifest:fetchManifest', err);
     return fallback();

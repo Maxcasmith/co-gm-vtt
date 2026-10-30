@@ -11,6 +11,7 @@ import AdminIconsPage from './AdminIconsPage.tsx';
 import AdminItemsPage from './AdminItemsPage.tsx';
 import AdminBestiaryPage from './AdminBestiaryPage.tsx';
 import AdminPlotHooksPage from './AdminPlotHooksPage.tsx';
+import AdminPuzzlesPage from './AdminPuzzlesPage.tsx';
 import CustomProvidersPage from './CustomProvidersPage.tsx';
 import AiWorkflowsPage from './AiWorkflowsPage.tsx';
 import AdminTestBattlePage from './AdminTestBattlePage.tsx';
@@ -19,7 +20,7 @@ import './app.css';
 const API = `http://${window.location.hostname}:3001`;
 
 export type AdminTab =
-  | 'home' | 'campaigns' | 'saved-adventures' | 'modules' | 'tiles' | 'props' | 'icons' | 'items' | 'bestiary' | 'plot-hooks' | 'workflows' | 'custom-providers' | 'test-battle';
+  | 'home' | 'campaigns' | 'saved-adventures' | 'modules' | 'tiles' | 'props' | 'icons' | 'items' | 'bestiary' | 'plot-hooks' | 'puzzles' | 'workflows' | 'custom-providers' | 'test-battle';
 
 export default function AdminLayout({ initialTab }: { initialTab: AdminTab }) {
   const [password, setPassword] = useState('');
@@ -88,6 +89,7 @@ export default function AdminLayout({ initialTab }: { initialTab: AdminTab }) {
       {tab === 'items' && <AdminItemsPage password={password} onHome={onHome} />}
       {tab === 'bestiary' && <AdminBestiaryPage password={password} onHome={onHome} />}
       {tab === 'plot-hooks' && <AdminPlotHooksPage password={password} onHome={onHome} />}
+      {tab === 'puzzles' && <AdminPuzzlesPage password={password} onHome={onHome} />}
       {tab === 'workflows' && <AiWorkflowsPage password={password} onHome={onHome} onOpenCustomProviders={() => goTo('custom-providers')} />}
       {tab === 'test-battle' && <AdminTestBattlePage onHome={onHome} />}
       {tab === 'custom-providers' && <CustomProvidersPage password={password} onBack={() => goTo('workflows')} />}

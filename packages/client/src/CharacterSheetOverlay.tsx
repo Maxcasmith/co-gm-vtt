@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRules, StoryboardQueuePayload, WorldMeta, Picks } from "shared";
+import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRules, StoryboardQueuePayload, WorldMeta, Picks, SpellAcEffect } from "shared";
 import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel, exhaustionPenalty, EXHAUSTION_MAX } from "shared";
 import { on, dispatch } from "./events.ts";
 import { Button } from "./components/Button/Button.tsx";
@@ -19,6 +19,8 @@ type SheetTab = "abilities" | "features" | "inventory" | "spells" | "ai" | "scor
 
 interface Props {
   character: Character;
+  /** Spells holding their AC up right now (character:acEffects). */
+  acEffects: SpellAcEffect[];
   currentHp?: number;
   maxHp?: number;
   tempHp?: number;
@@ -41,6 +43,7 @@ const TAB_ORDER: { id: SheetTab; label: string }[] = [
 
 export default function CharacterSheetOverlay({
   character,
+  acEffects,
   currentHp,
   maxHp,
   tempHp,
@@ -218,7 +221,7 @@ export default function CharacterSheetOverlay({
   const displayCurrent = currentHp ?? character.currentHp ?? displayMax;
   const displayTempHp = tempHp ?? character.tempHp ?? 0;
 
-  const acBreakdown = calcACBreakdown(character);
+  const acBreakdown = calcACBreakdown(character, acEffects);
   const ac = acBreakdown.total;
   const acTooltip =
     acBreakdown.parts

@@ -1,4 +1,4 @@
-import type { Character, Dungeon, DungeonEntity, DungeonRoom, EnemyStatBlock, RollModifier } from 'shared';
+import type { Character, Dungeon, DungeonEntity, DungeonRoom, EnemyStatBlock, ItemDocument, RollModifier } from 'shared';
 import { hasLineOfSight, closedDoorCells, toolProficient } from 'shared';
 import { randomUUID } from 'crypto';
 import { saveDungeon, saveEncounter, getConfig, listCharacters, updateCharacter, getCharacter, readManifest, getWorldMeta } from '../storage.ts';
@@ -25,6 +25,7 @@ import type { GroupColor } from 'shared';
 import { broadcastDungeon } from '../dungeon/index.ts';
 import { bossClueFound, buildBossesNear } from './bossBuild.ts';
 import { appendChatLogAndBroadcast, startDungeonCombat, joinReinforcements } from './combatStart.ts';
+import { CLEAR_PROSE, placeAsObject } from '../clearProse.ts';
 
 // Live cell positions of every participant currently in the fight — players keyed by name,
 // everyone else (creatures, allies) keyed by id, matching Dungeon.positions' own convention.
@@ -388,12 +389,25 @@ export function feetToEntity(pos: { gx: number; gy: number }, door: { x: number;
  * (a loot some door's `requiresKeyId` names) are marked with it — matched by the loot's own name or a line of its
  * contents, or `from` when the caller knows the loot. Mutates and returns the items. */
 export function stampKeys<T extends { name: string; keyFor?: string }>(dungeon: Dungeon, items: T[], from?: DungeonEntity, room?: DungeonRoom): T[] {
-  const keyIds = new Set(dungeon.entities.flatMap(e => e.type === 'door' && e.requiresKeyId ? [e.requiresKeyId] : []));
+  // A puzzle's lock that takes a key (Dungeon.puzzle) is still opened by its key.
+  const keyIds = new Set(dungeon.entities.flatMap(e => (isLock(e) || e.puzzleLock) && e.requiresKeyId ? [e.requiresKeyId] : []));
   const inRoom = (e: DungeonEntity) => !room || (e.x >= room.x && e.x < room.x + room.width && e.y >= room.y && e.y < room.y + room.height);
   const keys = dungeon.entities.filter(e => e.type === 'loot' && keyIds.has(e.id) && e.discovered && inRoom(e));
   for (const item of items) {
     const loot = from && keyIds.has(from.id) ? from : keys.find(k => sameItem(item.name, k.name) || (k.contents ?? []).some(line => sameItem(item.name, line)));
     if (loot) item.keyFor = loot.id;
+  }
+  return items;
+}
+
+/** Readable items (a note, a letter): an item picked up whose name matches one of the dungeon's documents gets its
+ * text, to read from the inventory's Files section. Mutates and returns the items. */
+export function stampDocuments<T extends { name: string; document?: ItemDocument }>(dungeon: Dungeon, items: T[]): T[] {
+  const docs = Object.entries(dungeon.documents ?? {});
+  for (const item of items) {
+    // Exact name first: loose matching alone would hand "a note" the first document whose name holds "note".
+    const doc = (docs.find(([name]) => name.toLowerCase() === item.name.toLowerCase()) ?? docs.find(([name]) => sameItem(item.name, name)))?.[1];
+    if (doc) item.document = doc;
   }
   return items;
 }
@@ -419,6 +433,17 @@ export function takePrepared<T extends { name: string }>(dungeon: Dungeon, items
   return changed;
 }
 
+/** Something with a lock: a locked door, or a locked container. */
+const isLock = (e: DungeonEntity) => !e.puzzleLock && ((e.type === 'door' && e.doorState === 'locked') || (e.type === 'loot' && !!e.locked));
+const lockName = (e: DungeonEntity) => e.type === 'door' ? 'the door' : e.name;
+
+/** Opens a lock — a door swings open, a container's lid comes up. */
+function openLock(cid: string, dungeon: Dungeon, e: DungeonEntity): void {
+  if (e.type === 'loot') { e.locked = false; return; }
+  e.doorState = 'open';
+  void recordFact(cid, dungeon, { kind: 'door_state', doorId: e.id, state: 'open' });
+}
+
 /** The key to `door` that `characterName` carries, if any: marked for it, or (a pickup from before keys were marked)
  * named like its loot. */
 async function carriedKey(cid: string, dungeon: Dungeon, door: DungeonEntity, characterName: string) {
@@ -430,12 +455,21 @@ async function carriedKey(cid: string, dungeon: Dungeon, door: DungeonEntity, ch
 }
 
 /** A key turned in its lock stays there: out of the carrier's inventory. */
-async function useUpKey(cid: string, dungeon: Dungeon, key: NonNullable<Awaited<ReturnType<typeof carriedKey>>>): Promise<void> {
+async function useUpKey(cid: string, dungeon: Dungeon, key: NonNullable<Awaited<ReturnType<typeof carriedKey>>>, lock: DungeonEntity): Promise<void> {
   await updateCharacter(cid, key.char.id, c => ({ ...c, inventory: (c.inventory ?? []).filter(i => i.id !== key.item.id) }));
   const sid = playerSocketIds.get(key.char.id);
   if (sid) io.to(sid).emit('character:inventory:remove', { itemId: key.item.id, quantity: 0 });
-  void postChat(cid, { text: `${key.char.name} unlocks the door with ${key.item.name} and leaves it in the lock.`, senderName: 'System', timestamp: Date.now() }, [key.char.name]);
+  void postChat(cid, { text: `${key.char.name} unlocks ${lockName(lock)} with ${key.item.name} and leaves it in the lock.`, senderName: 'System', timestamp: Date.now() }, [key.char.name]);
   await recordFact(cid, dungeon, { kind: 'item_gone', item: key.item.name, from: key.char.name });
+}
+
+/** A locked container reached for: whoever carries its key opens it (the key stays in the lock). False: still locked. */
+export async function openWithCarriedKey(cid: string, dungeon: Dungeon, lock: DungeonEntity, characterName: string): Promise<boolean> {
+  const key = await carriedKey(cid, dungeon, lock, characterName);
+  if (!key) return false;
+  await useUpKey(cid, dungeon, key, lock);
+  openLock(cid, dungeon, lock);
+  return true;
 }
 
 // Player-clicked open/closed toggle. A no-op (not an error) if the door doesn't exist or the
@@ -453,6 +487,7 @@ export async function toggleDoor(cid: string, doorId: string, characterName: str
   const pos = dungeon.positions?.[characterName];
   if (!pos || feetToEntity(pos, door) > 5) return 'You need to be next to the door to open it.';
 
+  if (door.puzzleLock && door.doorState !== 'open' && !door.requiresKeyId) return 'It won\'t budge — whatever holds it answers to the puzzle here, not to force.';
   if (door.doorState === 'sealed') return 'It won\'t budge — something holds it shut from the other side. It would take real force.';
   if (door.doorState === 'locked') {
     // Only whoever carries its key — anyone else picks the lock (a Lockpick).
@@ -460,7 +495,7 @@ export async function toggleDoor(cid: string, doorId: string, characterName: str
     if (!key) return 'It\'s locked, and you don\'t carry its key. A lockpick might do it.';
     door.doorState = 'open';
     console.log(`[dungeon] ${characterName} unlocks and opens a door with ${key.item.name}`);
-    await useUpKey(cid, dungeon, key);
+    await useUpKey(cid, dungeon, key, door);
   } else {
     door.doorState = door.doorState === 'open' ? 'closed' : 'open';
     console.log(`[dungeon] ${characterName} ${door.doorState === 'open' ? 'opens' : 'closes'} a door`);
@@ -525,14 +560,19 @@ export async function useStairs(cid: string, stairsId: string, characterName: st
   const pos = dungeon.positions?.[characterName];
   if (!pos || feetToEntity(pos, stairs) > 5) return 'You need to be next to the stairs to take them.';
 
-  const positions = dungeon.positions ??= {};
-  positions[characterName] = { gx: target.x, gy: target.y };
-  toDungeonOf(cid, characterName).emit('token:moved', { tokenId: characterName, gx: target.x, gy: target.y, teleport: true });
   console.log(`[dungeon] ${characterName} takes the stairs`);
+  await teleportPlayer(cid, dungeon, characterName, { gx: target.x, gy: target.y });
+  return null;
+}
+
+/** Puts a player straight onto a cell — stairs, a puzzle that carries its solver through (dungeon/puzzle.ts). Only
+ * moves the dungeon's positions, like a token:move, then runs the same landing checks. */
+export async function teleportPlayer(cid: string, dungeon: Dungeon, characterName: string, to: { gx: number; gy: number }): Promise<void> {
+  (dungeon.positions ??= {})[characterName] = { gx: to.gx, gy: to.gy };
+  toDungeonOf(cid, characterName).emit('token:moved', { tokenId: characterName, gx: to.gx, gy: to.gy, teleport: true });
   // Handles room-visited/quest-trigger/trap-check/aggro on landing — same post-move checks a
   // normal token:move gets (see socketHandlers/combat.ts), just triggered by a teleport instead.
-  await checkDungeonProximity(cid, target.x, target.y, characterName);
-  return null;
+  await checkDungeonProximity(cid, to.gx, to.gy, characterName);
 }
 
 // Narrated unlock ("I use the key", "I pick the lock") — the DM tags [[DOOR_UNLOCK:PlayerName]]
@@ -545,7 +585,7 @@ export async function useStairs(cid: string, stairsId: string, characterName: st
 export function lockedDoorNear(cid: string, characterName: string): boolean {
   const dungeon = dungeonOf(cid, characterName);
   const pos = dungeon?.positions?.[characterName];
-  return !!dungeon && !!pos && dungeon.entities.some(e => e.type === 'door' && e.doorState === 'locked' && feetToEntity(pos, e) <= 5);
+  return !!dungeon && !!pos && dungeon.entities.some(e => isLock(e) && feetToEntity(pos, e) <= 5);
 }
 
 /** [[ROOM_DETAIL]]: a lasting change the DM narrated in the room this character stands in. No-op outside a room. */
@@ -564,20 +604,20 @@ export async function unlockDoorNear(cid: string, characterName: string, doorNam
   const pos = dungeon?.positions?.[characterName];
   if (!dungeon || !pos) return;
 
-  // Named: that door, anywhere, sealed too — a setback's way through is the fiction's, not a 5ft key turn.
+  // Named: that door, anywhere, sealed too — a setback's way through is the fiction's, not a 5ft key turn. Containers
+  // with a lock count as well (a locked chest).
   const name = doorName?.trim().toLowerCase();
   const door = name
-    ? dungeon.entities.find(e => e.type === 'door' && (e.doorState === 'locked' || e.doorState === 'sealed') && e.name.toLowerCase() === name)
-    : dungeon.entities.find(e => e.type === 'door' && e.doorState === 'locked' && feetToEntity(pos, e) <= 5);
+    ? dungeon.entities.find(e => (isLock(e) || (e.type === 'door' && e.doorState === 'sealed' && !e.puzzleLock)) && e.name.toLowerCase() === name)
+    : dungeon.entities.find(e => isLock(e) && feetToEntity(pos, e) <= 5);
   if (!door) return;
   // The key, if they carry it, is used up; without it it opened by a means that needs no roll (a spell) — forcing is
   // the game's roll (dungeon/obstacle.ts).
   const key = await carriedKey(cid, dungeon, door, characterName);
-  if (key) await useUpKey(cid, dungeon, key);
+  if (key) await useUpKey(cid, dungeon, key, door);
 
-  door.doorState = 'open';
-  console.log(`[dungeon] ${characterName} narrates a door unlocked`);
-  void recordFact(cid, dungeon, { kind: 'door_state', doorId: door.id, state: 'open' });
+  openLock(cid, dungeon, door);
+  console.log(`[dungeon] ${characterName} narrates ${door.type === 'loot' ? 'a container' : 'a door'} unlocked`);
   await saveDungeon(cid, dungeon);
   broadcastDungeon(cid, dungeon);
   await checkDungeonProximity(cid, pos.gx, pos.gy, characterName);
@@ -608,23 +648,22 @@ export async function resolveLockpickAttempt(cid: string, characterId: string, c
   const { total } = breakdown;
   await appendChatLogAndBroadcast(cid, characterName, `${characterName} rolls Thieves' Tools (DEX) to pick a lock: ${total}.`, breakdown);
 
-  const door = dungeon.entities.find(e => e.type === 'door' && e.doorState === 'locked' && feetToEntity(pos, e) <= 5);
+  const door = dungeon.entities.find(e => isLock(e) && feetToEntity(pos, e) <= 5);
   if (!door) {
     // A sealed door has no lock to work — it's forced (dungeon/obstacle.ts), and the line says so.
     const sealed = dungeon.entities.find(e => e.type === 'door' && e.doorState === 'sealed' && feetToEntity(pos, e) <= 5);
-    await appendChatLogAndBroadcast(cid, characterName, sealed ? `${characterName} finds no lock to pick — ${sealed.name === 'Door' ? 'the door' : sealed.name} is held from the other side.` : `${characterName} has no locked door within reach.`);
+    await appendChatLogAndBroadcast(cid, characterName, sealed ? `${characterName} finds no lock to pick — ${sealed.name === 'Door' ? 'the door' : sealed.name} is held from the other side.` : `${characterName} has nothing locked within reach.`);
     return;
   }
   if (total < (door.lockpickDC ?? 15)) {
     await appendChatLogAndBroadcast(cid, characterName, `${characterName} fails to pick the lock.`);
     return;
   }
-  door.doorState = 'open';
-  void recordFact(cid, dungeon, { kind: 'door_state', doorId: door.id, state: 'open' });
+  openLock(cid, dungeon, door);
   await saveDungeon(cid, dungeon);
   broadcastDungeon(cid, dungeon);
   await checkDungeonProximity(cid, pos.gx, pos.gy, characterName);
-  await appendChatLogAndBroadcast(cid, characterName, `${characterName} picks the lock — the door swings open.`);
+  await appendChatLogAndBroadcast(cid, characterName, door.type === 'loot' ? `${characterName} picks the lock — ${door.name} comes open.` : `${characterName} picks the lock — the door swings open.`);
 }
 
 // A consumable Trap Disarm Kit's whole job — same DEX-check convention as resolveLockpickAttempt,
@@ -774,7 +813,7 @@ export async function describeRoom(room: DungeonRoom, items: string[], firstEntr
   const told = (room.dressing ?? []).filter(d => !items.includes(d));
   const { spot, hasWho, rest, others } = spotlightOf(room.spotlight, items, creatures);
   try {
-    const out = await getFeatureProvider(config, 'roomDescription').complete(`You render the moment a tabletop RPG party ${firstEntry ? 'first steps into' : 'walks back into'} a room, the way a scene is lit: the spotlight gets the detail, everything else only enough to place it. Clear beats clever.
+    const ask = `You render the moment a tabletop RPG party ${firstEntry ? 'first steps into' : 'walks back into'} a room, the way a scene is lit: the spotlight gets the detail, everything else only enough to place it. ${CLEAR_PROSE}
 
 Room: ${room.name}${genre ? `\nSetting: ${genre}` : ''}
 ${layout ? `Layout — the room's plan, part of the fill, never the spotlight. It adds no words of its own: fold its shape and size into that one clause of where they are, the shape word exactly as given: ${layout}\n` : ''}${firstEntry && room.description ? `Fill — where they are (background only — one short clause in your own words that says what kind of place this is; never its wording, never a list of what it holds): ${room.description}\n` : ''}${told.length ? `Already told to the party — do not mention again: ${told.join('; ')}\n` : ''}${spot.length ? `Spotlight — where their eyes should go. Give these the most detail, about 40% of the words${hasWho ? '; name each one here plainly, where they are' : ''}:
@@ -793,7 +832,12 @@ How to write it:
 - A body, corpse, or remains in the details means that creature is dead — nothing in the brief about it moving, humming, or watching still holds.
 - No questions, no prompts to act, no game terms or numbers.
 
-Return only the prose.`);
+Return only the prose.`;
+    const provider = getFeatureProvider(config, 'roomDescription');
+    let out = await provider.complete(ask);
+    // A place made the target of a verb ("hunts the cloister") is asked again once, named.
+    const vague = placeAsObject(out);
+    if (vague.length) out = await provider.complete(`${ask}\n\nYour last answer said "${vague.join('", "')}" — a place is never hunted, stalked or lurked. Say plainly what does what, and where.`);
     return capWords(out.trim(), VDM_WORDS) || fallback;
   } catch (err) {
     logError('dungeon/runtime:describeRoom', err);

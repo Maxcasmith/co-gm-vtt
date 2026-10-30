@@ -4,6 +4,7 @@ import type { CurrencyDenomination } from "./character.ts";
 import type { FactCondition } from "./threads.ts";
 import type { CalendarStart } from "../calendar.ts";
 import type { TempUnit } from "../climate.ts";
+import type { PuzzleDifficulty } from "./puzzles.ts";
 
 export interface WorldConcept {
   name: string;
@@ -44,7 +45,6 @@ export interface Campaign {
   concept?: { name: string; description: string };
   tags?: string[];
   scenarioSynopsis?: string;
-  partySize?: number;
   /** Generated campaigns and dungeon crawls only. 'pending' (red) until it's playable — pass 1, or
    * the whole crawl; 'failed' (red) when that stopped on an error and waits for a retry; 'building'
    * (yellow, campaigns only) while the background world passes run; 'ready' (green) once it's all
@@ -73,10 +73,10 @@ export interface WorldMeta {
   /** Dungeon-crawl worlds only — the rich scenario synopsis generated before the dungeon itself,
    * shown in full in the game lobby and fed into manifest generation as story context. */
   scenarioSynopsis?: string;
-  /** Dungeon-crawl worlds only — the party size the dungeon's rooms/encounters were scaled for. */
-  partySize?: number;
   /** Dungeon-crawl worlds only — the share of rooms (bar the entrance) holding a fight (CRAWL_COMBAT_SHARE). */
   combat?: CrawlCombat;
+  /** How hard its dungeons' puzzles are (PUZZLE_DIFFICULTY), chosen at creation. Unset reads as medium. */
+  puzzleDifficulty?: PuzzleDifficulty;
   /** Present while the game isn't playable yet — a campaign's pass 1 or a dungeon crawl, generated in
    * the background (worldGen.ts, dungeon/crawlGen.ts). `error` once that stopped on a failure; a
    * retry, or the next server start, carries on from the step that failed. */
@@ -138,6 +138,8 @@ export interface HouseRules {
   dice3d: boolean;
   /** Celsius or Fahrenheit, wherever a temperature is shown (the calendar). */
   temperatureUnit: TempUnit;
+  /** How long (seconds) a party poll stays open before it cancels (api/src/polls.ts). The rest vote never times out. */
+  pollTimeoutSecs: number;
 }
 
 export const DEFAULT_HOUSE_RULES: HouseRules = {
@@ -153,6 +155,7 @@ export const DEFAULT_HOUSE_RULES: HouseRules = {
   vfx: "cinematic",
   dice3d: true,
   temperatureUnit: "C",
+  pollTimeoutSecs: 120,
 };
 
 export interface Quest {
@@ -216,8 +219,6 @@ export interface SavedAdventureMeta {
   /** Dungeon-crawl templates only — carried over from the source campaign's WorldMeta so a
    * "Play a Copy of X" screen can show what the dungeon is about instead of just "a dungeon". */
   scenarioSynopsis?: string;
-  /** Dungeon-crawl templates only — carried over from the source campaign's WorldMeta. */
-  partySize?: number;
   /** Carried over from the source campaign's WorldMeta.concept.name — the generated world's theme/premise. */
   theme?: string;
   entityCount: {

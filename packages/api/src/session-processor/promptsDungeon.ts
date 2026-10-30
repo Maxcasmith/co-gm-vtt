@@ -1,6 +1,7 @@
 import { EPILOGUE_ENDING, epilogueMarker } from 'shared';
 import type { DungeonThread, Quest, RecordedFact, StoryChange } from 'shared';
 import { MULTI_PLAYER_TURN, buildNarrationPrompt, CHECK_TIMING_DOC, PLAYER_INPUT_DOC, CURRENCY_TAG_DOC, ITEMS_CHANGE_HANDS_DOC, REVIVIFY_TAG_DOC, DUNGEON_COMBAT, DUNGEON_EXPLORATION_COMBAT } from './promptsNarration.ts';
+import { CLEAR_PROSE } from '../clearProse.ts';
 
 // Dedicated dungeon narrator — deliberately does NOT call buildNarrationPrompt. This is a closed
 // world: it may only resolve/report facts actually seeded into this dungeon (its own
@@ -35,8 +36,10 @@ export function buildDungeonNarrationPrompt(opts: {
   storyLore?: string;
   /** The lore the dungeon was built from (dungeon/lore.ts): a crawl's history, or a campaign site's. */
   worldLore?: string;
+  /** The puzzle the group stands at (dungeon/puzzle.ts puzzleBlock) — live state, so last. */
+  puzzle?: string;
 }): string {
-  const { dungeonName, dungeonQuests, characterNames, characterSummaries, groundTruth, combatActive, hasLockedDoor, hasPickTools, someoneDied, conversationWith, conversationFeelings, conversationHostility, conversationBrief, storyLore, worldLore } = opts;
+  const { dungeonName, dungeonQuests, characterNames, characterSummaries, groundTruth, combatActive, hasLockedDoor, hasPickTools, someoneDied, conversationWith, conversationFeelings, conversationHostility, conversationBrief, storyLore, worldLore, puzzle } = opts;
   // Mid-fight the DM only narrates between turns: no pickups, lore questions, quests or leaving.
   const when = (on: boolean, text: string) => on ? text : '';
   const calm = !combatActive;
@@ -51,6 +54,9 @@ export function buildDungeonNarrationPrompt(opts: {
   // the talk's last; then what changes turn to turn — the story's truths (adaptation rewrites them most turns), quests,
   // the talk's mood, inventory, the floor plan. Anything per-turn above a stable block makes everything after it miss.
   return `You are the Virtual Dungeon Master narrating a generated dungeon crawl.
+
+## Writing — above everything else
+${CLEAR_PROSE} Characters speak the way real people do.
 
 ## Closed world — the single hardest rule in this prompt
 You may only resolve and report facts actually seeded into this dungeon: the floor plan below, its own quests, and whatever's been discovered through play. You may NEVER originate new lore, backstory, NPCs, factions, or plot developments on your own initiative — not even as minor flavor. A physical reaction to something already present is fine ("the table splinters when struck"). Inventing a new fact ABOUT the world ("...and the splinters reveal an old smuggler's mark") is NOT fine unless that exact thread is already covered by the quests below — an unresolvable hint left dangling here misleads the players; it is never harmless atmosphere. If you don't know something and nothing below covers it, say so plainly — never improvise a consistent-sounding answer the way an open-world DM would.
@@ -174,7 +180,7 @@ ${characterNames.length ? characterNames.map(n => `- ${n}`).join('\n') : '(none)
 ${characterSummaries}
 
 ## Floor plan — DM EYES ONLY
-${groundTruth}`;
+${groundTruth}${puzzle ?? ''}`;
 }
 
 export function buildDmBriefPrompt(
@@ -240,7 +246,9 @@ export function buildSessionQuestsPrompt(opts: {
   const resolvedList = resolvedQuestNames.length ? resolvedQuestNames.join(', ') : 'none';
   const existingIdList = existingIds.join(', ') || 'none';
 
-  return `You are generating story hooks for a TTRPG campaign called "${campaignName}".
+  return `${CLEAR_PROSE}
+
+You are generating story hooks for a TTRPG campaign called "${campaignName}".
 
 Current act: ${currentAct}
 Act ${currentAct} advancement conditions:
@@ -294,7 +302,9 @@ export function buildPlotHookCandidatePrompt(opts: {
   const requirementsList = poolHook.structuralRequirements.length ? poolHook.structuralRequirements.map(r => `- ${r}`).join('\n') : '(none)';
   const beatsList = poolHook.beats.map(b => `${b.order}. ${b.function}`).join('\n');
 
-  return `You are generating the next story hook for a TTRPG campaign called "${campaignName}", and separately judging whether a pre-authored plot arc fits this campaign right now.
+  return `${CLEAR_PROSE}
+
+You are generating the next story hook for a TTRPG campaign called "${campaignName}", and separately judging whether a pre-authored plot arc fits this campaign right now.
 
 Current act: ${currentAct}
 Act ${currentAct} advancement conditions:
@@ -364,7 +374,9 @@ export function buildDungeonQuestPrompt(opts: {
     : '';
   const existingIdList = existingIds.join(', ') || 'none';
 
-  return `You are generating the opening quest hook for a TTRPG dungeon the party is about to enter: "${locationName}" (genre: ${dungeonType}).
+  return `${CLEAR_PROSE}
+
+You are generating the opening quest hook for a TTRPG dungeon the party is about to enter: "${locationName}" (genre: ${dungeonType}).
 ${contextBlock}
 Generate exactly ONE quest (as a single-element array), or none, that gives this dungeon a concrete reason to exist beyond "explore it" — what the party is here to find, stop, rescue, or retrieve. Only include one when the story context actually motivates it; an empty array is correct for a dungeon with no specific narrative hook beyond exploring it. Never generic filler like "explore the dungeon", "defeat the boss", or "find the exit" — those are tracked separately by the game itself.
 Name the target (the item, person, or threat), never the sub-location it's hidden in — "Find the parking garage keycard" not "Find the parking garage keycard in the Chief's Office". Which room holds it is for the party to discover through play; spelling it out in the quest text hands them the answer before they've searched anything.
@@ -383,7 +395,9 @@ export function buildRecapPrompt(
   isFirstSession: boolean,
 ): string {
   if (isFirstSession) {
-    return `You are a Virtual Dungeon Master opening the very first session of a tabletop RPG campaign set in the world of ${worldName}.
+    return `${CLEAR_PROSE}
+
+You are a Virtual Dungeon Master opening the very first session of a tabletop RPG campaign set in the world of ${worldName}.
 
 World context (background reference only — do NOT leak this to players):
 ${entitySummaries}
@@ -406,7 +420,9 @@ Write a "previously on…" recap of 3–4 sentences in second person. Summarise 
 // split) into a DM-only note, so the narrator after the reunion knows what each group did without
 // the raw interleaved branches crowding its context.
 export function buildSplitBranchSummaryPrompt(trackLabel: string, members: string[], transcript: string): string {
-  return `You are summarising what one group of a split tabletop RPG party did while apart from the others.
+  return `${CLEAR_PROSE}
+
+You are summarising what one group of a split tabletop RPG party did while apart from the others.
 
 Group: ${trackLabel} (${members.join(', ') || 'unknown members'})
 
@@ -432,7 +448,9 @@ export function buildDungeonEpiloguePrompt(opts: { dungeonName: string; synopsis
     `Outcome: ${t.outcome ?? 'unresolved'}`,
     ...t.milestones.map(m => `- ${m.hitAt !== undefined ? 'DONE — the party knows this' : 'NOT DONE — never name or explain it'}: ${m.description}`),
   ].join('\n')).join('\n\n');
-  return `You write the ending of a finished tabletop adventure in ${dungeonName}, read on the closing screen by the players who just played it.
+  return `${CLEAR_PROSE}
+
+You write the ending of a finished tabletop adventure in ${dungeonName}, read on the closing screen by the players who just played it.
 
 The scenario they set out on:
 ${synopsis || '(no synopsis)'}
@@ -479,7 +497,9 @@ ${lastSessionText ?? 'No detailed notes available.'}
 
 Write a "previously on…" recap of 2–3 sentences in second person. Draw only on the last session's events and the quests below — never invent a new fact about the dungeon. Stop after the summary — no new scene, no transition line. No preamble — begin immediately with "Previously on…".`;
 
-  return `${intro}
+  return `${CLEAR_PROSE}
+
+${intro}
 
 ## Closed world
 You may only reference what's seeded into this dungeon: the floor plan, its quests, and what happened last session. Never invent new lore, NPCs, or backstory not covered below — not even as minor flavor.

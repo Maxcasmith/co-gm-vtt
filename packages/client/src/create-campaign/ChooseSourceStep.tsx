@@ -123,7 +123,6 @@ export default function ChooseSourceStep({ title, selected, onChoose }: Props) {
                   <div className="create-badge-row">
                     <TypeBadge sourceType={a.sourceType} />
                     {a.building && <Badge>Building…</Badge>}
-                    {a.partySize !== undefined && <Badge>Party of {a.partySize}</Badge>}
                     {a.theme && <Badge>{a.theme}</Badge>}
                   </div>
                   {a.scenarioSynopsis && (

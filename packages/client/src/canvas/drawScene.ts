@@ -318,8 +318,9 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           // An illusion you've seen through is faint to you (Minor Illusion).
           ctx.fillStyle = entity.illusion?.seenBy.includes(characterId) ? 'rgba(212,172,13,0.25)' : 'rgba(212,172,13,0.8)';
           ctx.fill();
-          ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-          ctx.lineWidth = 1;
+          // A locked container wears a heavy dark-iron ring until it's opened.
+          ctx.strokeStyle = entity.locked ? 'rgba(60,60,70,0.95)' : 'rgba(255,255,255,0.5)';
+          ctx.lineWidth = entity.locked ? 3 : 1;
           ctx.stroke();
         }
         for (const entity of dungeon.entities) {

@@ -295,6 +295,22 @@ export default function GameSettingsPage({ campaignId }: Props) {
             </div>
             <div className="settings-toggle-row">
               <div className="settings-toggle-text">
+                <span className="settings-toggle-label">Poll Window</span>
+                <span className="settings-toggle-desc">
+                  How long (seconds) a party poll stays open before it cancels. The rest vote waits for everyone.
+                </span>
+              </div>
+              <input
+                className="modal-input settings-number-input"
+                type="number"
+                min={10}
+                max={600}
+                value={rules.pollTimeoutSecs}
+                onChange={e => setRules(r => ({ ...r, pollTimeoutSecs: Math.max(10, Number(e.target.value) || 10) }))}
+              />
+            </div>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
                 <span className="settings-toggle-label">Show Condition Details</span>
                 <span className="settings-toggle-desc">
                   Shows each reaction's roll/AC math (e.g. what an enemy rolled) by default, instead of just the prompt.

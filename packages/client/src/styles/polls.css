@@ -1,0 +1,7 @@
+/* Party polls (polls/PollModal.tsx) — the panel itself is the rest modal's (.rest-modal); placed below it when both show. */
+.poll-modal { top: auto; bottom: 16px; }
+.poll-timer { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.poll-options { display: flex; flex-direction: column; gap: 6px; padding: 14px 20px; }
+.poll-option { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+.poll-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.poll-status { margin-right: auto; align-self: center; font-size: 12px; color: var(--text-muted); }

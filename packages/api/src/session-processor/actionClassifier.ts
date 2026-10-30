@@ -11,6 +11,7 @@ import { listCharacters, loadPartyAllies, readEntity, readEntityQuestIds, readMa
 import { roomAt } from '../dungeon/index.ts';
 import { obstacleBase } from '../dungeon/obstacle.ts';
 import { feetToEntity } from '../dungeon/runtime.ts';
+import { puzzleBy } from '../dungeon/puzzle.ts';
 import { onPartySide } from '../dungeon/narrateEvents.ts';
 import { PLAYER_SIGHT_RADIUS } from '../state.ts';
 import { ensureBoard, parseBoard } from '../missives.ts';
@@ -47,6 +48,8 @@ export interface ClassifierScene {
   dungeon?: true;
   /** In a town: `explore` and travel `into` a building that isn't listed (rolled on the spot — establishments/place.ts) are offered. */
   town?: true;
+  /** The dungeon's puzzle, when the speaker stands at it unsolved (dungeon/puzzle.ts): `answer`, `hint`, `reveal` are offered. */
+  puzzle?: { sees: string; options: string[] };
 }
 
 export type ActionCommand = Record<string, string> & { cmd: string };
@@ -174,9 +177,25 @@ Examples (other wording than you'll see):
 - "we're off to the old quarry north of town" / "out the gate and onto the coast road" → act, leave — never travel to a listed place they didn't name
 - "I leave the inn" / "I step outside" (from a building) → not leave: travel to the listed place they go to, or other`;
 
+/** Added only while the speaker stands at the dungeon's unsolved puzzle (`puzzle`). The game checks the answer
+ * (dungeon/puzzle.ts); the classifier only hears that one was given, and what. */
+export const PUZZLE_RULES = `A puzzle is here (said below). Also:
+  answer  give the puzzle an answer, right now — choose, pull, press, set, say, place, drink or use one of its options, put them in an order, pair them, or speak or set a code. Thinking aloud, guessing what it might be or asking about it is not an answer
+  hint    ask the game master for a hint, a clue or a nudge about the puzzle
+  reveal  ask to be told the puzzle's answer outright, or to skip it
+{"cmd": "answer", "answer": "<the option as they name it; several in their order, comma-separated; pairs as a=b, comma-separated; or the code>"}
+{"cmd": "hint"}
+{"cmd": "reveal"}
+Examples (other wording than you'll see):
+- "I press the third tile" → act, answer "third tile" as the options name it
+- "Moon, then sun, then star" (setting them in order) → act, answer "moon, sun, star"
+- "Could it be the one on the left?" → other (a guess aloud, not an answer)
+- "We're stuck — any clue?" → act, hint
+- "Can we just have the answer?" → act, reveal`;
+
 /** The classifier's whole system prompt for a scene. */
 export const classifierPrompt = (scene: ClassifierScene) =>
-  [CLASSIFY_RULES, scene.town && !talking(scene) ? TOWN_RULES : '', scene.talkingWith ? TALK_RULES : '', sceneText(scene)].filter(Boolean).join('\n\n');
+  [CLASSIFY_RULES, scene.town && !talking(scene) ? TOWN_RULES : '', scene.talkingWith ? TALK_RULES : '', scene.puzzle ? PUZZLE_RULES : '', sceneText(scene)].filter(Boolean).join('\n\n');
 
 const listing = (t: SceneThing) => `${t.name} [${t.id}]${t.kind === 'container' && t.contents ? `, holding ${t.contents.join('; ') || 'nothing'}` : ''}`;
 
@@ -190,6 +209,7 @@ export function sceneText(scene: ClassifierScene): string {
     has('offer') ? `Jobs and notices on offer:\n${list('offer')}` : '',
     `Ways out and nearby places:\n${list('exit', 'place')}`,
     has('obstacle') ? `Barred ways here (locked or blocked):\n${list('obstacle')}` : '',
+    scene.puzzle ? `The puzzle here: ${scene.puzzle.sees}${scene.puzzle.options.length ? `\nIts options: ${scene.puzzle.options.join('; ')}` : ''}` : '',
     `People here:\n${list('person')}`,
     has('ally') ? `Travelling with the party:\n${list('ally')}` : '',
     has('quest') ? `The party's quests:\n${list('quest')}` : '',
@@ -240,6 +260,11 @@ export function classifierSchema(scene: ClassifierScene) {
           { type: 'object', properties: { cmd: { const: 'explore' } }, required: ['cmd'], additionalProperties: false },
           { type: 'object', properties: { cmd: { const: 'travel' }, into: { type: 'string' } }, required: ['cmd', 'into'], additionalProperties: false },
         ] : []),
+        ...(scene.puzzle ? [
+          { type: 'object', properties: { cmd: { const: 'answer' }, answer: { type: 'string' } }, required: ['cmd', 'answer'], additionalProperties: false },
+          { type: 'object', properties: { cmd: { const: 'hint' } }, required: ['cmd'], additionalProperties: false },
+          { type: 'object', properties: { cmd: { const: 'reveal' } }, required: ['cmd'], additionalProperties: false },
+        ] : []),
       ] } },
     },
     required: ['intent', 'commands'], additionalProperties: false,
@@ -289,7 +314,7 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
   const commands = (answer.commands ?? []).slice(0, MAX_COMMANDS).map((c): ActionCommand =>
     c.cmd === 'roll' ? { ...c, cmd: 'check' }
     : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c);
-  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'thing' || k === 'into' ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
+  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'thing' || k === 'into' || k === 'answer' ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
     && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')) && (c.cmd !== 'use' || scene.usable.includes(c.item ?? ''))
     && (c.cmd !== 'recruit' || (!!scene.talkingWith && APPROACHES.includes(c.approach as Approach)))
     && (c.cmd !== 'travel' || !talking(scene))
@@ -300,6 +325,7 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
     && (c.cmd !== 'dismiss' || scene.here.some(t => t.id === c.ally && t.kind === 'ally'))
     && (c.cmd !== 'leave' || !!scene.dungeon || (!!scene.town && !talking(scene) && (said === undefined || leavesTown(said))))
     && (c.cmd !== 'explore' && !c.into || (!!scene.town && !talking(scene)))
+    && (!['answer', 'hint', 'reveal'].includes(c.cmd) || !!scene.puzzle)
     && (c.cmd !== 'cast' && c.cmd !== 'use' || !c.on || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party)));
   // Mid-talk a question is the NPC's to answer, not "nothing new found": gpt-oss-20b kept calling "do you know where the
   // key is?" to Nell an "ask" whatever the talk rules said (experiments/recruit-intent).
@@ -355,7 +381,8 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
     const inRoom = (x: number, y: number) => !!room && x >= room.x && x < room.x + room.width && y >= room.y && y < room.y + room.height;
     for (const e of dungeon.entities) {
       if (!e.discovered || !inRoom(e.x, e.y)) continue;
-      if (e.type === 'loot') here.push({ kind: 'container', id: e.id, name: e.name, contents: e.contents ?? [] });
+      // Locked: what's inside stays unknown until it's opened (it's an obstacle too, below).
+      if (e.type === 'loot') here.push({ kind: 'container', id: e.id, name: e.locked ? `${e.name} (locked)` : e.name, contents: e.locked ? [] : e.contents ?? [] });
       else if (e.type === 'object') here.push({ kind: 'object', id: e.id, name: e.name });
     }
     // Locked doors and blocking seals in the room or beside the speaker: forcing one is a roll at it (dungeon/obstacle.ts).
@@ -363,7 +390,7 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
       if (!e.discovered || obstacleBase(e) === undefined || !pos || !(inRoom(e.x, e.y) || feetToEntity(pos, e) <= 10)) continue;
       // What dropped over it is what the players call it ("the portcullis", "the gate").
       const blocker = dungeon.entities.find(t => t.trap?.locksDoorId === e.id && t.trap.sprung)?.name;
-      here.push({ kind: 'obstacle', id: e.id, name: `${e.name} (${e.type !== 'door' ? 'blocking the way' : e.doorState === 'sealed' ? 'barred from the far side' : 'locked'}${blocker ? ` — ${blocker} has dropped over it` : ''})` });
+      here.push({ kind: 'obstacle', id: e.id, name: `${e.name} (${e.type === 'loot' ? 'locked' : e.type !== 'door' ? 'blocking the way' : e.doorState === 'sealed' ? 'barred from the far side' : 'locked'}${blocker ? ` — ${blocker} has dropped over it` : ''})` });
     }
     for (const c of chars) if (c.name !== me?.name && dungeon.positions?.[c.name]) here.push({ kind: 'person', id: c.id, name: c.name, party: true });
     // A conversation inside a dungeon is the group's scene state, as in the open world — it's what makes `recruit` possible.
@@ -379,7 +406,9 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
     // The one talked with is someone here to hand things to: "take this torch and wait" to Nell had no one to give to, so it came back a grab.
     if (ask.talkingWith) here.push({ kind: 'person', id: toSlug(ask.talkingWith), name: ask.talkingWith });
     here.push(...await alliesWith(cid, [me?.id, ...here.filter(t => t.kind === 'person' && t.party).map(t => t.id)]));
-    return { speaker, place: room ? `${room.name} (${dungeon.name})` : dungeon.name, ...ask, here, carries, usable, spells, dungeon: true };
+    const atPuzzle = puzzleBy(dungeon, speaker);
+    const puzzle = atPuzzle ? { sees: atPuzzle.layer.spotlight, options: atPuzzle.layer.options } : undefined;
+    return { speaker, place: room ? `${room.name} (${dungeon.name})` : dungeon.name, ...ask, here, carries, usable, spells, dungeon: true, ...(puzzle ? { puzzle } : {}) };
   }
 
   const [manifest, map, groups] = await Promise.all([readManifest(cid), readWorldMap(cid), getPartyGroups(cid)]);

@@ -1,6 +1,6 @@
 import path from 'path';
 import { LLM_STUB } from './providers/stub.ts';
-import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, PlotHook, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PropCatalogue, CreatureCatalogue } from 'shared';
+import type { AppConfig, AiWorkflow, ApiKeys, CustomProvider, ModelTier, TextFeature, PlotHook, PuzzleTemplate, GenreTileMap, GenreCategoryMap, CampaignGenre, MaterialCategory, PropCatalogue, CreatureCatalogue } from 'shared';
 import { logError } from './logger.ts';
 import { getTextStore } from './storage/index.ts';
 import { localTextStore } from './storage/local.ts';
@@ -11,6 +11,7 @@ const CONFIG_KEY = 'config.json';
 // LAN servers and are a desktop-only feature.
 const CUSTOM_PROVIDERS_KEY = 'custom-providers.json';
 const PLOT_HOOKS_KEY = 'plot-hooks.json';
+const PUZZLE_TEMPLATES_KEY = 'puzzle-templates.json';
 const GENRE_TILE_MAP_KEY = 'genre-tile-map.json';
 const PROP_CATALOGUE_KEY = 'prop-catalogue.json';
 const CREATURE_CATALOGUE_KEY = 'creature-catalogue.json';
@@ -18,7 +19,7 @@ const CREATURE_CATALOGUE_KEY = 'creature-catalogue.json';
 
 const NARRATIVE_FEATURES: TextFeature[] = [
   'campaignConcepts', 'dungeonPremise', 'dungeonScenarioSynopsis', 'backstoryGeneration', 'backstoryCheck', 'worldLoreSync', 'storyboardCaptions',
-  'nemesisGeneration', 'dmBrief', 'questGeneration', 'dmChatResponse', 'sessionTriage', 'sessionRecap', 'tagEffectProcessing', 'plotHookNormalize',
+  'nemesisGeneration', 'dmBrief', 'questGeneration', 'dmChatResponse', 'sessionTriage', 'sessionRecap', 'tagEffectProcessing', 'plotHookNormalize', 'puzzleNormalize', 'puzzleSolver', 'puzzleClues', 'puzzleDesign',
   'actionClassifier', 'dungeonDirector', 'dungeonEpilogue', 'dungeonAdaptation', 'dungeonStory',
 ];
 const WORLD_AND_COMBAT_FEATURES: TextFeature[] = [
@@ -138,6 +139,21 @@ export async function readPlotHooks(): Promise<PlotHook[]> {
 
 export async function writePlotHooks(hooks: PlotHook[]): Promise<void> {
   await getTextStore().put(PLOT_HOOKS_KEY, JSON.stringify(hooks, null, 2));
+}
+
+// The puzzle pool — global like the plot hooks (dungeon/puzzlePool.ts).
+export async function readPuzzleTemplates(): Promise<PuzzleTemplate[]> {
+  try {
+    const raw = await getTextStore().get(PUZZLE_TEMPLATES_KEY);
+    return raw === null ? [] : (JSON.parse(raw) as PuzzleTemplate[]);
+  } catch (err) {
+    logError('storage:readPuzzleTemplates', err);
+    return [];
+  }
+}
+
+export async function writePuzzleTemplates(templates: PuzzleTemplate[]): Promise<void> {
+  await getTextStore().put(PUZZLE_TEMPLATES_KEY, JSON.stringify(templates, null, 2));
 }
 
 // Pre-setting/tone genres were a flat string. Old 'horror' campaigns were overwhelmingly modern-era

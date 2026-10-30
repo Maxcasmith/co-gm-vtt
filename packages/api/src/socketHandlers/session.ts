@@ -2,7 +2,8 @@ import { readQuests, readManifest, getConfig, VISIBLE_QUEST_STATUSES, getWorldMe
 import { postChat } from '../partyGroups.ts';
 import { ensureSessionQuests } from '../session-processor/index.ts';
 import { randomUUID } from 'node:crypto';
-import { io, campaignRoom, activeSessions } from '../state.ts';
+import { io, campaignRoom, activeSessions, dungeonsIn } from '../state.ts';
+import { prepareEncounters } from '@/dungeon/encounterBuild.ts';
 import { runRecap, endSession, isFirstSession, announceGatesOpen } from '../session.ts';
 import { getStoryboardQueue } from '../dungeon/storyboard.ts';
 import { confirmSealNote } from '../worldGen.ts';
@@ -43,6 +44,8 @@ export function registerSessionHandlers(ctx: JoinContext): void {
       }
     })();
     void (async () => {
+      // Before the DM's first word: every fight left in the place bought for the party as it now stands.
+      await prepareEncounters(cid, dungeonsIn(cid)).catch(err => logError('socketHandlers/session:encounters', err));
       try {
         await ensureSessionQuests(cid);
         // Before the DM's first word: the starting town's seal note is there and current.

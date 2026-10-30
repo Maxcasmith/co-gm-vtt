@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, XP_THRESHOLDS, activeMastery, averageDpr, calcAC, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, statMod } from 'shared';
+import { CLASS_SAVING_THROWS, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, statMod } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
@@ -24,6 +24,15 @@ const REAL_DPR_TURNS = 20;
 const TYPICAL_HIT = 0.6;
 /** How often a Cleave finds a second creature beside the first. ponytail: a guess — boss rooms with adds run higher; measure from Scores if bosses feel off. */
 const CLEAVE_CHANCE = 0.5;
+
+/** A spell holding their AC up all adventuring day (Mage Armor's 8 hours): cast before the first door, so they meet
+ * every fight in it — the budget reads the AC they really have (a wizard at 16, not 13). */
+const DAY_LONG_SECS = 8 * 3600;
+function dayLongAc(c: Character) {
+  return (c.spells ?? []).map(n => findSpell(n)).flatMap(s => (s?.combat?.hooks ?? [])
+    .filter(h => h.type === 'acOverride' && h.baseValue !== undefined && h.duration?.until === 'gameTime' && (h.duration.gameSecs ?? 0) >= DAY_LONG_SECS)
+    .map(h => ({ source: s!.name, set: h.baseValue!, ...(h.requiresUnarmored ? { unarmored: true } : {}) })));
+}
 
 /** The best a damage cantrip they know does in one cast, at their level, and its type. */
 function bestCantrip(c: Character): { avg: number; type: string; ability: number } | undefined {
@@ -85,7 +94,7 @@ export function measureHero(c: Character) {
   if (real !== undefined && (c.turnsTaken ?? 0) >= REAL_DPR_TURNS) dpr = (dpr + real / TYPICAL_HIT) / 2;
   const saves: readonly string[] = CLASS_SAVING_THROWS[classes[0]?.class ?? c.class] ?? [];
   const save = (['dex', 'con', 'wis'] as const).reduce((t, k) => t + statMod(c.stats[k]) + (saves.includes(k) ? prof : 0), 0) / 3;
-  return { hp: c.maxHp ?? calcMaxHp(c), ac: calcAC(c), hit: best.hit, save, dpr, type: best.type };
+  return { hp: c.maxHp ?? calcMaxHp(c), ac: calcACBreakdown(c, dayLongAc(c)).total, hit: best.hit, save, dpr, type: best.type };
 }
 
 /** The party that reached the boss, measured: totals for HP and damage, averages for the rest. */
@@ -105,6 +114,7 @@ export function measureParty(chars: Character[]): PartyMeasure {
 const PAST_TWENTY = 405000;
 /** How hard the pool compresses the party's XP: thresholds roughly triple a level, the party's strength doesn't. */
 const POOL_CURVE = 0.35;
+
 
 /** Each hero's XP for their next level, compressed, summed: a level 1 hero brings 300, four of them 1200. Compressed per
  * hero, so the pool grows with the party's size in step — compressing the sum gave two heroes three-quarters of four's. */
@@ -168,6 +178,8 @@ export function buy(pool: number, size = 4, lair = true): Record<Brick, number> 
  * boss can't put a big party's worth of damage into one hero a turn. ponytail: a big party is under-threatened as a
  * result (six heroes: 55-80% of their HP over the fight, 2026-10-23) — legendary actions are the answer, phase 2. */
 const ROUND_CAP = 0.9;
+/** How much more of a lone hero's HP their boss deals a round. Tuning knob. */
+export const SOLO = 1.5;
 /** What each lair action and legendary point takes off its regular damage — they're extra turns of damage, so a boss
  * that buys them hits a little softer the rest of the time. 10% of the pool alone barely moved its threat (the rising
  * cost curve: the last points bought are the dearest), so they pay out of its strength too. Calibrated 2026-10-23:
@@ -179,7 +191,10 @@ export const TRADE = { lair: 0.25, legendary: 0.1 };
 export function toNumbers(got: Record<Brick, number>, p: PartyMeasure) {
   // Its lair and legendary points come out of its regular damage: each lair action 10% of it, each point 5%.
   const traded = 1 - TRADE.lair * got.lair - TRADE.legendary * got.legendary;
-  const round = Math.min(p.hp * (0.10 + 0.025 * got.dmg), ROUND_CAP * p.heroHp) * traded;
+  // Against a lone hero its round counts for more of their HP: its areas catch one, not two, and its legendary points
+  // come four times dear (perHero) — solo bosses dealt 45-79% against the 80-130% asked; two and three heroes were in
+  // band already (calibrate, 2026-10-29).
+  const round = Math.min(p.hp * (0.10 + 0.025 * got.dmg) * (p.size <= 1 ? SOLO : 1), ROUND_CAP * p.heroHp) * traded;
   return {
     hp: Math.round(p.dpr * (1.2 + 0.12 * got.hp)),
     ac: Math.round(p.hit + 7 + got.ac),
@@ -245,7 +260,7 @@ export function refundFor(weakness: BossWeakness | undefined, chars: Character[]
 
 // ── The fight it should make (the checklist's model) ───────────────────────────────────────────────────────────────
 
-const hitOn = (bonus: number, ac: number) => Math.max(0.05, Math.min(0.95, (21 - (ac - bonus)) / 20));
+export const hitOn = (bonus: number, ac: number) => Math.max(0.05, Math.min(0.95, (21 - (ac - bonus)) / 20));
 
 /** How the fight should go on average: rounds it lasts, the share of the party's HP it deals, its average turn on one
  * hero. Averages only — the calibration's model, not a simulation. */

@@ -33,6 +33,8 @@ function describeContext(ctx: object): string {
 export class StateEngine {
   readonly campaignId: string;
   private hooks = new Map<HookStage, Hook[]>();
+  /** Told whose hooks just changed — a character's sheet shows what they hold up (combat/acEffects.ts). */
+  onChange?: (ownerId: string) => void;
 
   constructor(campaignId: string) {
     this.campaignId = campaignId;
@@ -48,6 +50,7 @@ export class StateEngine {
     list.sort((a, b) => b.priority - a.priority);
     this.hooks.set(hook.stage, list);
     console.log(`[hook] register ${hook.source} (${hook.stage}) for ${hook.ownerId}`);
+    this.onChange?.(hook.ownerId);
   }
 
   unregister(id: string): void {
@@ -55,7 +58,8 @@ export class StateEngine {
       const idx = list.findIndex(h => h.id === id);
       if (idx === -1) continue;
       console.log(`[hook] unregister ${list[idx]!.source} (${stage})`);
-      list.splice(idx, 1);
+      const [gone] = list.splice(idx, 1);
+      this.onChange?.(gone!.ownerId);
       return;
     }
   }
@@ -67,6 +71,7 @@ export class StateEngine {
         if (list[i]!.ownerId === ownerId) list.splice(i, 1);
       }
     }
+    this.onChange?.(ownerId);
   }
 
   /** Drops a participant's hooks from one source, so recasting a spell replaces rather than stacks it. */
@@ -77,6 +82,7 @@ export class StateEngine {
         if (h.ownerId === ownerId && h.source === source) list.splice(i, 1);
       }
     }
+    this.onChange?.(ownerId);
   }
 
   /** A weapon attack by `ownerId` is over, hit or miss: drops their hooks flagged spentWithAttack (Zephyr Strike's extra damage rides one attack, even one that misses). */

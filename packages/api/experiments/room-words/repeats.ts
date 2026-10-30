@@ -12,7 +12,7 @@ const slug = process.argv[2] ?? 'get-famous-or-die-trying';
 const gen = JSON.parse(readFileSync(`storage/campaigns/${slug}/crawlgen.json`, 'utf8')) as { synopsis: string; opening?: unknown[] };
 const lore = readFileSync(`storage/campaigns/${slug}/lore.md`, 'utf8');
 const started = Date.now();
-const m = await fetchManifest(slug, 'dungeon-crawl', localAdapter, gen.synopsis, [5, 7], 4, 1, () => {}, (gen.opening ?? []) as never, undefined, undefined, lore, undefined, s => console.log(`[${Math.round((Date.now() - started) / 1000)}s] ${s}`));
+const m = await fetchManifest(slug, 'dungeon-crawl', localAdapter, gen.synopsis, [5, 7], 1, () => {}, (gen.opening ?? []) as never, undefined, undefined, lore, undefined, s => console.log(`[${Math.round((Date.now() - started) / 1000)}s] ${s}`));
 
 const texts = m.rooms.map(r => [r.description ?? '', ...(r.dressing ?? []), ...(r.hiddenDressing ?? []).map(h => h.text), ...(r.loot ?? []).flatMap(l => [l.name, ...(l.contents ?? [])])]);
 m.rooms.forEach(r => console.log(`\n## ${r.name}\n${r.description}\n${(r.dressing ?? []).map(t => `- ${(r.spotlight ?? []).includes(t) ? '[spot] ' : ''}${t}`).join('\n')}\n${(r.hiddenDressing ?? []).map(h => `- [hidden] ${h.text}`).join('\n')}\n${(r.loot ?? []).map(l => `- [loot] ${l.name}: ${(l.contents ?? []).join('; ')}`).join('\n')}`));

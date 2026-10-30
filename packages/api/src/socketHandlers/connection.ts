@@ -2,8 +2,9 @@ import { daylightAt, trackOf } from 'shared';
 import { computeLightSources } from '../combat/runtime/environment.ts';
 import { readNotes, readQuests, VISIBLE_QUEST_STATUSES, readManifest, calendarOf, listCharacters, loadDungeons, loadEncounters, getCharacter } from '../storage.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
-import { io, campaignRoom, DEBUG_LOG_ROOM, connected, playerSocketIds, playerCharIds, campaignPlayers, activeSessions, dungeonsIn, dungeonOf, registerDungeon, fightOf, fightsIn, registerFight, isDungeonGeneratingFor, isFightGenerating } from '../state.ts';
-import { maybeResolveRest, broadcastRestProgress } from './rest.ts';
+import { io, campaignRoom, DEBUG_LOG_ROOM, connected, playerSocketIds, playerCharIds, campaignPlayers, activeSessions, dungeonsIn, dungeonOf, registerDungeon, fightOf, fightsIn, registerFight, isDungeonGeneratingFor, isFightGenerating, getStateEngine } from '../state.ts';
+import { acEffectsOf } from '@/combat/acEffects.ts';
+import { recountPolls } from '../polls.ts';
 import { turnPayload } from '../combat/runtime/lifecycle.ts';
 import { cinematicState } from '../combat/finishHim.ts';
 import { broadcastRoster } from '../session.ts';
@@ -34,7 +35,11 @@ export function registerJoin(ctx: JoinContext): void {
   void chatHistoryFor(campaignId, player).then(history => socket.emit('chat:history', history));
   void readNotes(campaignId).then(notes => socket.emit('note:history', notes));
   socket.emit('session:state', activeSessions.has(campaignId));
+  // An open poll now counts them, and they see it (the client treats poll:update as open-or-refresh).
+  void recountPolls(campaignId);
   socket.emit('combat:state', !!fightOf(campaignId, player));
+  // Spells holding their AC up from before they (re)joined — a Mage Armor cast an hour ago.
+  socket.emit('character:acEffects', { characterId: charId, effects: acEffectsOf(getStateEngine(campaignId), charId) });
   void Promise.all([readQuests(campaignId, VISIBLE_QUEST_STATUSES), readManifest(campaignId)]).then(([quests, manifest]) => {
     socket.emit('quest:update', { quests, act: manifest?.act ?? 1 });
     socket.emit('clock:update', { worldTimeSecs: manifest?.worldTimeSecs ?? 43200, calendar: calendarOf(campaignId, manifest) });
@@ -185,8 +190,7 @@ export function registerDisconnectHandler(ctx: JoinContext): void {
     connected.delete(player);
     playerSocketIds.delete(charId);
     io.to(campaignRoom(campaignId)).emit('players:update', [...connected]);
-    // Removing this player may have been the last thing blocking a pending group rest.
-    void broadcastRestProgress(campaignId);
-    void maybeResolveRest(campaignId);
+    // Removing this player may have been the last thing an open poll (the rest vote among them) was waiting on.
+    void recountPolls(campaignId);
   });
 }

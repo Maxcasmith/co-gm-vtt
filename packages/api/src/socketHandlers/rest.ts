@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { hasOriginFeat, trySpendResource, FAST_CRAFTING_TABLE } from 'shared';
-import type { WorldActor, Goal } from 'shared';
-import { io, campaignRoom, playerSocketIds, pendingRests, type RestChoice } from '../state.ts';
+import type { WorldActor, Goal, RestChoice } from 'shared';
+import { io, campaignRoom, playerSocketIds } from '../state.ts';
+import { openPoll, openPollOf, type PollResult } from '../polls.ts';
 import { listCharacters, updateCharacter, getConfig, readWorldState, writeWorldState, readCampaignFile, readGoals, writeGoals, updateWorldMap } from '../storage.ts';
 import { broadcastWorldMap } from './worldMap.ts';
 import { getFeatureProvider } from '../providers/index.ts';
@@ -14,49 +15,31 @@ import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 
 export function registerRestHandlers(ctx: JoinContext): void {
-  const { socket } = ctx;
-
-  socket.on('rest:open', () => { io.to(campaignRoom(ctx.campaignId)).emit('rest:open'); });
-
-  socket.on('rest:choice', ({ campaignId, characterId, resting, restType, hitDiceSpent, craftedItem, grantInspiration }) => {
-    if (!inSession(ctx)) return;
-    // Only for yourself, in your own campaign — the socket's bound identity (socketHandlers/index.ts).
-    if (campaignId !== ctx.campaignId || characterId !== ctx.charId) return;
-    let votes = pendingRests.get(campaignId);
-    if (!votes) { votes = new Map<string, RestChoice>(); pendingRests.set(campaignId, votes); }
-    votes.set(characterId, { resting, restType, hitDiceSpent, ...(craftedItem ? { craftedItem } : {}), ...(grantInspiration ? { grantInspiration } : {}) });
-    void broadcastRestProgress(campaignId);
-    void maybeResolveRest(campaignId);
-  });
-
-  // Lets a player retract a vote they haven't been resolved on yet (changed their mind while waiting).
-  socket.on('rest:cancel', ({ campaignId, characterId }) => {
-    if (campaignId !== ctx.campaignId || characterId !== ctx.charId) return;
-    const votes = pendingRests.get(campaignId);
-    if (!votes?.delete(characterId)) return;
-    void broadcastRestProgress(campaignId);
+  // A rest is a party poll (polls.ts): everyone online answers with their own choices, and it waits for all of them.
+  ctx.socket.on('rest:open', () => {
+    if (!inSession(ctx) || openPollOf(ctx.campaignId, 'rest')) return;
+    void openPoll(ctx.campaignId, { kind: 'rest', question: 'Rest', options: ['answer'], rule: 'all', timeoutSecs: null })
+      .then(r => r.outcome === 'decided' ? resolveRest(ctx.campaignId, restChoices(r.answers)) : undefined);
   });
 }
 
-/** Tells clients whether every online party member has currently committed to a vote — used to lock the cancel button once retracting would just get raced by resolution. */
-export async function broadcastRestProgress(campaignId: string): Promise<void> {
-  const votes = pendingRests.get(campaignId);
-  const party = await listCharacters(campaignId);
-  const onlineIds = party.filter(c => playerSocketIds.has(c.id)).map(c => c.id);
-  const allCommitted = onlineIds.length > 0 && !!votes && onlineIds.every(id => votes.has(id));
-  io.to(campaignRoom(campaignId)).emit('rest:progress', { allCommitted });
+/** Each answer's form, kept to the fields a rest reads — it arrived from a socket. */
+function restChoices(answers: PollResult['answers']): Map<string, RestChoice> {
+  const out = new Map<string, RestChoice>();
+  for (const [id, { payload }] of answers) {
+    const p = (payload ?? {}) as Partial<RestChoice>;
+    out.set(id, {
+      resting: !!p.resting, restType: p.restType === 'long' ? 'long' : 'short', hitDiceSpent: Math.max(0, Math.floor(Number(p.hitDiceSpent) || 0)),
+      ...(typeof p.craftedItem === 'string' && p.craftedItem ? { craftedItem: p.craftedItem } : {}),
+      ...(p.grantInspiration ? { grantInspiration: true } : {}),
+    });
+  }
+  return out;
 }
 
-/** Resolves a campaign's pending rest once every currently-online party member has voted. */
-export async function maybeResolveRest(campaignId: string): Promise<void> {
-  const votes = pendingRests.get(campaignId);
-  if (!votes) return;
-
+/** Applies a rest every online party member answered. */
+async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): Promise<void> {
   const party = await listCharacters(campaignId);
-  const onlineIds = party.filter(c => playerSocketIds.has(c.id)).map(c => c.id);
-  if (onlineIds.length === 0 || !onlineIds.every(id => votes.has(id))) return;
-
-  pendingRests.delete(campaignId);
 
   const restingEntries = [...votes.entries()].filter(([, v]) => v.resting);
   const hours = restingEntries.length === 0 ? 0 : Math.max(...restingEntries.map(([id, v]) => {

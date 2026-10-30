@@ -89,6 +89,10 @@
         "marble": {
           "path": "tilesets/sunken-temple-3a03ccc96f/marble",
           "description": "cold black-veined white marble slabs, polished to a dull sheen, hairline cracks webbing across the worn traffic paths"
+        },
+        "dry-flagstone": {
+          "path": "tilesets/gothic-dark-fantasy-49af3fe879/dry-flagstone",
+          "description": "Broad smoke-grey sandstone flags form uneven rectangular courses, their matte faces worn into shallow hollows by generations of boots. Buff mineral streaks cross the stone; small chips expose lighter edges, and tightly packed black dust outlines the narrow joints."
         }
       },
       "tile": {
@@ -148,6 +152,12 @@
         "sooted-brick": {
           "path": "tilesets/gothic-horror-fc230c2aa8/sooted-brick",
           "description": "Heavy rectangular brick pavers laid in staggered rows, their muted iron-red clay almost buried beneath cold charcoal dust. Rounded edges expose dull orange beneath the soot; old black scorch patches and shallow metal-drag grooves interrupt the broad, boot-smoothed surface."
+        }
+      },
+      "cobblestone": {
+        "worn-cobblestone": {
+          "path": "tilesets/gothic-dark-fantasy-49af3fe879/worn-cobblestone",
+          "description": "Uneven charcoal-grey cobbles lie in close, irregular courses, their rounded crowns rubbed pale by wagon wheels. Compacted brown grit fills the joints; chipped edges and shallow wheel ruts break the surface, with sparse straw-coloured weeds along the margins."
         }
       }
     },

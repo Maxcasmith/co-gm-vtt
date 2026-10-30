@@ -16,6 +16,15 @@ export interface ItemProps {
   weight?: number;
   spellcastingFocus?: boolean;
   keyFor?: string;
+  document?: ItemDocument;
+}
+
+/** A readable item — a note, letter, handout. `style` picks how the reader page looks (client documents/documentStyles.ts);
+ * unset reads as parchment. */
+export interface ItemDocument {
+  title: string;
+  text: string;
+  style?: string;
 }
 
 export class Item {
@@ -40,6 +49,8 @@ export class Item {
   /** A dungeon key: the loot id a locked door's `requiresKeyId` names. Set when it's picked up (dungeon/runtime.ts
    * stampKeys); only whoever carries it can unlock that door, and it's used up when they do. */
   keyFor?: string;
+  /** Text a player can read from the inventory's Files section. Set when picked up (dungeon/runtime.ts stampDocuments). */
+  document?: ItemDocument;
 
   constructor(props: ItemProps) {
     this.id = props.id;
@@ -55,6 +66,7 @@ export class Item {
     this.weight = props.weight;
     this.spellcastingFocus = props.spellcastingFocus;
     this.keyFor = props.keyFor;
+    this.document = props.document;
   }
 }
 

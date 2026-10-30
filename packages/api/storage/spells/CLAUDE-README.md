@@ -264,6 +264,10 @@ one offer per reactor too. A new reaction at an existing moment joins that momen
   for `damageTypeOptions`, `commandOptions`, `skillOptions`), `FindFamiliarModal.tsx`.
 - `Canvas.tsx` — targeting (multi-target accumulation, AoE origin click, trap placement cell),
   `canvas/tokenIcons.ts` (marked-target icon for Hex/Hunter's Mark).
+- Sheet AC — a spell's `acOverride` / `acModifier` hook on a PC is pushed as `character:acEffects` whenever their hooks
+  change and on join (`api/src/combat/acEffects.ts`, via `StateEngine.onChange`), and summed by shared
+  `calcACBreakdown(character, effects)` — the same sum `AcOverrideHook` uses at the attack, so sheet and roll agree. A
+  new AC spell shows on the sheet for free if it uses those two hook types.
 
 ### 4.10 Enemy spellcasting
 

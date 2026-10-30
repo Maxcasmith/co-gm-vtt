@@ -1,8 +1,8 @@
 import type { AttackContext } from 'shared';
-import { statMod } from 'shared';
+import { calcACBreakdown } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
-import { getCharacter } from '../../../storage.ts';
+import { getCharacter } from '@/storage.ts';
 
 /**
  * Replaces its owner's AC with baseValue + Dex mod instead of adding to it — Mage Armor's
@@ -18,8 +18,8 @@ import { getCharacter } from '../../../storage.ts';
  */
 export class AcOverrideHook extends Hook<'afterAttackRoll'> {
   readonly stage = 'afterAttackRoll' as const;
-  private readonly baseValue: number;
-  private readonly requiresUnarmored: boolean;
+  readonly baseValue: number;
+  readonly requiresUnarmored: boolean;
 
   constructor(props: HookProps & { baseValue: number; requiresUnarmored?: boolean | undefined }) {
     super({ priority: 150, ...props });
@@ -34,7 +34,7 @@ export class AcOverrideHook extends Hook<'afterAttackRoll'> {
   async apply(ctx: AttackContext, engine: StateEngine): Promise<void> {
     const char = await getCharacter(engine.campaignId, this.ownerId);
     if (!char) return;
-    if (this.requiresUnarmored && char.equipment?.body) return;
-    ctx.ac = this.baseValue + statMod(char.stats.dex);
+    // The sheet's own sum (calcACBreakdown): their shield kept, a better base of their own (Unarmored Defense) kept.
+    ctx.ac = calcACBreakdown(char, [{ source: this.source, set: this.baseValue, unarmored: this.requiresUnarmored }]).total;
   }
 }

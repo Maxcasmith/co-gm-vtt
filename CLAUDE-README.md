@@ -502,11 +502,16 @@ scales the more of it that gets added i'm confident we can balance it out." Inte
   hit it on 11+ — and priced with the pool, so a level 20 boss has a level 1 boss's shape, scaled; features (action,
   set piece, setback with its moveset) have fixed prices, so the pool's growth buys more of them. Two purses: 40% stats,
   60% features, so a feature coming into reach never takes HP or damage away.
+- **A lone hero's boss deals ×1.5 a round** (`SOLO`, toNumbers): its areas catch one hero, not two, and its legendary
+  points come four times dear — solo bosses dealt 45-79% of their HP against the 80-130% asked; two and three heroes
+  were in band already (calibrate, 2026-10-29: solo 267→282/300, every other size unchanged).
 - **Fairness rules in the numbers:** its round split into attacks of at most 40% of a hero's HP; an action or set piece
   hits one hero for at most 45% of theirs; a whole round at most 0.9 of one hero's HP (`ROUND_CAP`); it never resists
   a damage type that's 40%+ of the party's damage (`theirDamage`). Its weakness refunds points priced against the party
   (`refundFor`: worth nothing if they can't exploit it).
-- **The party is measured on what combat runs** (`measureHero`): their best weapon or damage cantrip, Sneak Attack,
+- **The party is measured on what combat runs** (`measureHero`): their AC with any self AC spell that lasts the
+  adventuring day (Mage Armor's 8 hours, `dayLongAc` — cast before the first door, so a wizard reads 16, not 13; to-hit
+  is bought against it, so it no longer makes bought fights easier), their best weapon or damage cantrip, Sneak Attack,
   monk strike, Dueling, Archery, Rage — not Extra Attack or anything combat doesn't do yet (CLAUDE.md: count new ones).
   Their real Average Damage per Round (Scores: `turnsTaken` / `turnDamage`, counted from 2026-10-23 — older damage has no
   turns to divide by) blends in after 20 turns.
@@ -522,6 +527,41 @@ scales the more of it that gets added i'm confident we can balance it out." Inte
   the spend, never weaker or fewer features than a level down, 95%+ of the pool spent) — 199/200 on the modelled party,
   195/200 on the real one at four heroes. On 20b, 8 bosses at levels 1-10: own attacks 7/8, set pieces and setbacks with
   movesets as bought 8/8, no fallback setbacks, ~25 s a build. Gaps: Laterbase "Boss point-buy".
+
+### Dungeon fights are bought for the party at session start — confirmed design, 2026-10-28
+
+Max's design: generation decides *who* lives in a place and *where* they fight; the engine buys *how strong* for
+whoever actually turns up. Intentional, don't re-flag:
+- **The roster** (dungeon/rosterStage.ts, stage D0): 3-5 kinds of ordinary enemy per dungeon, each one catalogue
+  template (`RosterVariant.block`), the roles it may be bought as (a soldier may be Infantry or Ranged, never Artillery
+  — a caster is its own kind), a rank (minion / regular / heavy), its side and temperament. Each kind × role gets a kit
+  from its own call: attacks, the actions the role is nothing without (a Healer's heal — free with the body), and an
+  ordered ladder of up to 3 upgrade pieces. `weights` (template stats against `crSpace`, each on its own, 0.5-1.5)
+  steer what its upgrades buy: a low-AC, high-HP kind buys HP, not armour.
+- **Placement** gives each fighting room a tier — low / moderate / high / deadly — the kinds found there, and an
+  optional story reason (`RoomEncounter`). Room contents no longer write creatures. No party size anywhere: the crawl's
+  Party Size field is gone.
+- **The buy** (dungeon/encounterBudget.ts): the tier is a share of the party's HP the fight should take (`TIER_BAND`:
+  low 20-35%, moderate 35-55%, high 55-80%, deadly 80-105%, a seeded point inside it per room — doubled 2026-10-29 after
+  play read easy; the 2024 DMG's own budgets come out at 35-80% low/moderate for four heroes on the same model). The shop buys by value per point — bodies on a cost curve per role and per kind
+  (base × n^k, counted per four heroes), stat bricks and ladder pieces per group, heavies upgraded first — **until the
+  expected fight (`expectEncounter`) reaches its target**, skipping anything that would pass the band or make it run past 5 rounds (a fight the story's fighters already make
+  long can still be made harder, never longer). Not a
+  fixed pool: a fight's threat grows with the square of its bodies, so a pool can't land every party size (measured:
+  ≤90% best case, 2026-10-28). Stats are per hero (a body's HP is a share of one hero's round, its turn a share of one
+  hero's HP, capped at 45%), so a bigger party meets more bodies, not bigger ones. Above low, two roles first when they
+  fit. Selfcheck: 98% of 11,520 checks over 3 rosters × 4 tiers × parties 1-8 × levels 1-20 (most misses: a low fight
+  over in under 2 rounds).
+- **When** (dungeon/encounterBuild.ts): every session start (socketHandlers/session.ts, before the recap) buys each
+  room not yet fought for the whole party; again each later session start until any of its bodies is discovered —
+  then only its numbers are refitted, the count the party saw stays. A dungeon made mid-play is bought on the spot
+  (effects.ts). A fight starting refits its room for the group in it (`groupOf`) and marks it `fought`: never touched
+  again. One stat block per group, placed per body; a fighter that bought an action gets the Boss role's cast-only
+  manoeuvres before its own. Dungeons from before have no `encounter` and keep their creatures.
+- **The story's own fighters** in a room are bought first, as written (`EncounterGroup.base` keeps their block, so
+  re-buys don't drift); a talker keeps `meets`/`regard`. The boss, bystanders (Civilian) and the party's side are left
+  alone; the boss room's adds are their own pool, separate from the boss's.
+- **Every bought body attacks on sight.** Talking one down is parley/recruit, gated by its kind's temperament.
 
 ### Legendary actions, legendary resistance and lair actions — confirmed design, 2026-10-23
 
@@ -1749,6 +1789,77 @@ Intentional, don't re-flag:
   The menu's Leave is leaving the game room, not the dungeon, and isn't checked.
 - Saved adventure Castle Black got its setback by hand on 2026-10-20: `gate-drops` — when the Cell gate opens, the
   Portcullis over the castle gate is sealed.
+
+## Puzzles, party polls, readable files, locked containers (2026-10-29)
+
+Max's puzzle framework (who put this here; clues found before it's met; it bars something with no silver bullet;
+layered; stakes, a deadly one telegraphed; clear before clever; uses the dungeon; hints on request). Intentional,
+don't re-flag:
+- **Templates, like plot hooks.** An admin writes a puzzle they ran (Admin → Puzzles); `dungeon/puzzlePool.ts` strips
+  it to layers (role core/gate, shape, job, clue roles, stakes) with no props or names. Generation dresses one for the
+  place (`dungeon/puzzleStage.ts`, after placement, beside the rooms) or invents one; the admin's text never reaches a
+  generation prompt.
+- **A puzzle guards something a story thread needs** (Max: it must be an obstacle to the goal; ask why it's here as
+  well as who put it here). The engine picks the anchor first (`dungeon/puzzleAnchor.ts`): the key to a locked door
+  with a thread's creature or thing behind it, else a thread's thing, else a thread's room (its door becomes the seal).
+  No anchor, no puzzle. The anchor moves into the last puzzle's container where it already lay; a story door's key
+  lock then points at that container, so taking the key and opening the door ticks the thread as before.
+- **Layering is Silent Hill style**: 1-3 puzzles (by Puzzle Difficulty — `PUZZLE_DIFFICULTY`: easy 60/35/5, medium
+  30/50/20, hard 10/45/45; up-front hints 2/1/0), each in its own room, all there at once. Each but the last is a locked
+  container whose contents the next needs: its key, the object it wants set in place, or the page it's worked out by
+  (with the next one's item options). Earlier puzzles and hidden clues are only in rooms reached without passing a
+  locked door, so nothing deadlocks. A first key can be held by a story creature (in their room).
+- **Written in split calls** (`puzzleStage.ts`): a frame (who, why — the engine sets each layer's role and shape for an
+  invented puzzle, `planLayers`), then one call per layer, each checked alone; a failed gate restarts the chain after
+  it, a failed core means no puzzle.
+- **Answer first, one fact per clue** (`puzzleLayer.ts`, Max 2026-10-29): a mechanism call writes what a layer is and its
+  options (no answer); the ENGINE picks the answer and the facts that together give it (`deriveAnswer`: an order's
+  links, a choice's ruled-out options, a match's pairs, a code's digits); then one small call per fact writes that
+  clue, knowing only its fact, so none can leak or skip another. The engine writes the note beside the puzzle and the
+  hint ladder (a fact at a time, the answer last). Checks are general (options are things not actions, named in words,
+  never the guarded thing; a ruling-out clue says "not"; an order link says before/after and never first/last; a code
+  digit comes through what it counts, never stated; a warning never says which choice is safe). Tuned on 20b at low
+  reasoning against three samples in different settings (`experiments/puzzle-gen/sample.ts`), never in a prompt.
+- **No silver bullet, by rule:** every core layer writes a `ward` — how it resists picking, forcing and opening
+  magic, in the fiction — told with what the party sees (Max, 2026-10-29). Before it's written, one call reads the
+  party's kit (class, species, Strength, tools, feats, prepared spells — `puzzleBypass.ts` `partySilverBullets`) for
+  their own silver bullets; the ward is told to hold against those and the campaign's logged ones, and a judge call
+  (`wardHoles`) sends it back once if any still gets through.
+- **Silver bullets are switched off for a trial (Max, 2026-10-30).** Players may get past a puzzle any reasonable way,
+  alongside the real answer; the Director's PUZZLE_BYPASS just works and records it as "alternative". The checklist
+  (`BYPASS_CHECKS`), labels, `puzzle-bypasses.json` log, party kit scan and ward are all kept but orphaned behind
+  `SILVER_BULLETS_ON = false` in `dungeon/puzzleBypass.ts` — intentional, don't re-flag as dead code; don't turn back on
+  without Max. Laterbase: "Puzzles: what's deliberately simple" (3). When on: four yes/no questions (skipped with a
+  prepared spell, check or lockpick / worked its pieces / a long job by nature / won over a creature), 86% vs Max's
+  labels on 20b-low (`experiments/puzzle-gen/bypass.ts`).
+- **Models:** the "Puzzles" workflow (gpt-6-luna medium) holds the Puzzle Design, Puzzle Clues, Puzzle Solver and
+  Puzzle Normalization slots; an unticked slot falls back to the dungeon generation model (`getFeatureProviderOr`).
+- **Every layer is solved before it's kept** (`solveLayer`, its own model slot `puzzleSolver` — meant for deepseek-flash
+  or Luna): a call that sees only what a player would (spotlight, options, clues, the page handed on — never the
+  answer) must reach the answer, and its warning must warn of what really happens. Word checks alone passed nonsense
+  ("the middle digit of 73" → 739). What the solver got wrong goes back to the writer. A solver that can't answer at
+  all is no evidence against the puzzle. Scored by `experiments/puzzle-gen/rubric.ts` (10 checks per clue, 10 per
+  puzzle; engine + 3-vote local judge). Placement is the engine's
+  (`puzzlePlace.ts`), after the manifest's keys have found their holders.
+- **The engine settles it** (`dungeon/puzzle.ts`): the classifier gets `answer`/`hint`/`reveal` only while the speaker
+  stands in a room with an unsolved puzzle (several can be open at once). A wrong answer costs its stakes — `lethal` kills outright (`killOutsideFight`, no death
+  saves), its danger having been told in the room. `reveal` opens a majority poll; yes posts the answer, solves
+  nothing and costs nothing (Max).
+- **A puzzle lock is never forced, picked or opened by a narrated unlock** (`puzzleLock`). A gate with a key may be
+  picked or forced (an alternative). Any other way past is the Director's `PUZZLE_BYPASS`: it answers the three questions, the
+  engine names the kind, and both are logged to the campaign's `puzzle-bypasses.json` (the silver ones are what the
+  next puzzle is set against).
+- **The Director's DAMAGE kills only while a deadly puzzle is unsolved** (`lethal: true`); otherwise its 1 HP floor
+  holds. `CONDITION` puts or lifts a condition (never Concentrating or Flying).
+- **Party polls** (`api/src/polls.ts`): only the server opens one; online players count, re-counted on every answer,
+  join and leave. `majority` closes once an option has more than half (a tie with everyone answered cancels); `all`
+  waits for everyone online. Timeout from `HouseRules.pollTimeoutSecs` (120, Game Settings → Poll Window). **The rest
+  vote is a poll** (`kind: "rest"`, `all`, no timeout — a rest waits for everyone, as it always did); its form is the vote.
+- **Readable files**: `Item.document`, the inventory's Files section, Read → `client/src/documents/DocumentReader.tsx`.
+  Styles live in `documentStyles.ts`; only parchment exists.
+- **Locked containers**: loot with `locked` and a key (`requiresKeyId`) — taking or opening from it is refused unless
+  the taker carries its key; a lockpick, force (its lockpickDC) or a narrated unlock opens it too. Shown with a dark ring.
+- Deferred simplifications: Laterbase "Puzzles: what's deliberately simple".
 
 ## Dungeon manifest is a team of focused calls (2026-10-23)
 

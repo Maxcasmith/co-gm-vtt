@@ -1,8 +1,8 @@
-import { getCharacter, updateCharacter } from '../../storage.ts';
+import { getCharacter, listCharacters, updateCharacter } from '../../storage.ts';
 import { Participant } from '../../domain/encounter.ts';
 import { io, campaignRoom, fightOf, playerSocketIds, getStateEngine, dungeonOf } from '../../state.ts';
 import { rollD20, keptDie, withModifiers, exhaustionLine } from '../dice.ts';
-import { advanceTurn } from './lifecycle.ts';
+import { advanceTurn, endCombatDefeated } from './lifecycle.ts';
 import { delay } from './shared.ts';
 import { postChat } from '../../partyGroups.ts';
 import { recordFact } from '../../dungeon/facts.ts';
@@ -194,4 +194,17 @@ export async function reviveCharacter(cid: string, casterId: string, targetId: s
   const sid = playerSocketIds.get(targetId);
   if (sid) io.to(sid).emit('character:reward:update', { characterId: targetId });
   void postChat(cid, { text: `${caster?.name ?? 'Someone'} casts Revivify — ${name} gasps back to life!`, senderName: 'Combat', timestamp: Date.now() }, [targetId]);
+}
+
+/** Dies outright, outside a fight — a deadly puzzle answered wrong (dungeon/puzzle.ts, the Director's lethal DAMAGE).
+ * No death saves: the 2024 rules' instant death. Runs the same wipe check a trap death does (damage.ts). */
+export async function killOutsideFight(cid: string, charId: string, killedBy: string): Promise<void> {
+  const updated = await updateCharacter(cid, charId, c => ({ ...c, currentHp: 0, deathState: 'dead', death: { ...c.death, killedBy } }));
+  if (!updated) return;
+  io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: charId, characterName: updated.name });
+  void postChat(cid, { text: `${updated.name} has perished.`, senderName: 'System', timestamp: Date.now() }, [charId]);
+  const map = dungeonOf(cid, updated.name);
+  if (map) await recordFact(cid, map, { kind: 'player_dead', name: updated.name });
+  const chars = await listCharacters(cid);
+  if (chars.length && chars.every(c => (c.currentHp ?? 0) <= 0)) endCombatDefeated(cid);
 }

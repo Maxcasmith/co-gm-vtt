@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import path from 'path';
 import type { SavedAdventureMeta, WorldMeta, Dungeon, Quest, ScenarioStoryboard } from 'shared';
+import { PUZZLE_DIFFICULTY } from 'shared';
 import { campaignDir, emptyManifest, QUEST_STATUSES } from '../storage.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { scenarioSlideUrl } from '../dungeon/storyboard.ts';
@@ -31,7 +32,7 @@ export async function uniqueAdventureSlug(base: string): Promise<string> {
 }
 
 // Files that hold live-play state, never part of a reusable template.
-const PLAY_STATE_FILES = ['chat.json', 'encounter.json', 'world-state.json', 'nemeses.json', 'party-allies.json'];
+const PLAY_STATE_FILES = ['chat.json', 'encounter.json', 'world-state.json', 'nemeses.json', 'party-allies.json', 'puzzle-bypasses.json'];
 const PLAY_STATE_DIRS = ['party', 'sessions'];
 
 async function countEntities(entitiesDir: string): Promise<SavedAdventureMeta['entityCount']> {
@@ -127,6 +128,17 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
           assets: s.assets.map(({ form: _form, holder, ...a }) => ({ ...a, ...(a.home ?? holder ? { holder: a.home ?? holder! } : {}) })),
         };
       }
+      // The puzzle as set: nothing solved, no hints past the up-front ones, every lock shut again.
+      if (dungeon.puzzle) {
+        const p = dungeon.puzzle;
+        p.revealed = [];
+        p.layers = p.layers.map(({ solved: _solved, ...l }) => ({ ...l, hintsGiven: Math.min(PUZZLE_DIFFICULTY[p.difficulty].upfrontHints, Math.max(0, l.hints.length - 1)) }));
+        for (const l of p.layers) {
+          const lock = dungeon.entities.find(e => e.id === l.lockId);
+          if (lock?.type === 'door' && (lock.puzzleLock || lock.requiresKeyId)) lock.doorState = lock.requiresKeyId ? 'locked' : 'sealed';
+          else if (lock?.type === 'loot' && l.effect.kind !== 'reveal') lock.locked = true;
+        }
+      }
       await textStore.put(key, JSON.stringify(dungeon, null, 2));
       hasDungeon = true;
     }
@@ -162,7 +174,6 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
     savedAt: new Date().toISOString(),
     hasDungeon,
     ...(worldMeta?.scenarioSynopsis ? { scenarioSynopsis: worldMeta.scenarioSynopsis } : {}),
-    ...(worldMeta?.partySize !== undefined ? { partySize: worldMeta.partySize } : {}),
     ...(worldMeta?.concept?.name ? { theme: worldMeta.concept.name } : {}),
     entityCount: await countEntities(path.join(dstDir, 'entities')),
   };
@@ -199,7 +210,6 @@ export async function finishSavedAdventure(slug: string): Promise<void> {
     savedAt: new Date().toISOString(),
     hasDungeon,
     ...(worldMeta?.scenarioSynopsis ? { scenarioSynopsis: worldMeta.scenarioSynopsis } : {}),
-    ...(worldMeta?.partySize !== undefined ? { partySize: worldMeta.partySize } : {}),
     ...(worldMeta?.concept?.name ? { theme: worldMeta.concept.name } : {}),
     entityCount: await countEntities(path.join(dir, 'entities')),
   };

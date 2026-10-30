@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CRAWL_COMBAT_SHARE, type CrawlCombat } from 'shared';
+import { CRAWL_COMBAT_SHARE, PUZZLE_DIFFICULTY, type CrawlCombat, type PuzzleDifficulty } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import InfoTooltip from './InfoTooltip.tsx';
 
@@ -8,15 +8,15 @@ interface Props {
   campaignType: 'campaign' | 'dungeon-crawl';
   tags: string[];
   onTagsChange: (tags: string[]) => void;
-  partySize: number;
-  onPartySizeChange: (size: number) => void;
   combat: CrawlCombat;
   onCombatChange: (combat: CrawlCombat) => void;
+  puzzleDifficulty: PuzzleDifficulty;
+  onPuzzleDifficultyChange: (difficulty: PuzzleDifficulty) => void;
   error?: string;
 }
 
 export default function PromptsStep({
-  title, campaignType, tags, onTagsChange, partySize, onPartySizeChange, combat, onCombatChange, error,
+  title, campaignType, tags, onTagsChange, combat, onCombatChange, puzzleDifficulty, onPuzzleDifficultyChange, error,
 }: Props) {
   const [tagInput, setTagInput] = useState('');
 
@@ -50,23 +50,6 @@ export default function PromptsStep({
       {campaignType === 'dungeon-crawl' && (
         <label className="modal-label">
           <span className="create-label-row">
-            Party Size
-            <InfoTooltip text="How many players will be in this dungeon crawl — shapes encounter difficulty and loot." />
-          </span>
-          <input
-            type="number"
-            className="modal-select"
-            min={1}
-            max={8}
-            value={partySize}
-            onChange={e => onPartySizeChange(Math.max(1, Math.min(8, Number(e.target.value) || 1)))}
-          />
-        </label>
-      )}
-
-      {campaignType === 'dungeon-crawl' && (
-        <label className="modal-label">
-          <span className="create-label-row">
             Combat
             <InfoTooltip text="How many rooms hold a fight, the starting room aside — None 0%, Light 25%, Medium 50%, Heavy 75%, Maximum 100%." />
           </span>
@@ -75,6 +58,16 @@ export default function PromptsStep({
           </select>
         </label>
       )}
+
+      <label className="modal-label">
+        <span className="create-label-row">
+          Puzzle Difficulty
+          <InfoTooltip text="How hard each dungeon's puzzle is. Easy: fewer layers, simpler answers, more hints up front. Hard: more layers, harder answers, no hints until asked." />
+        </span>
+        <select className="modal-select" value={puzzleDifficulty} onChange={e => onPuzzleDifficultyChange(e.target.value as PuzzleDifficulty)}>
+          {Object.keys(PUZZLE_DIFFICULTY).map(d => <option key={d} value={d}>{d[0]!.toUpperCase() + d.slice(1)}</option>)}
+        </select>
+      </label>
 
       <div className="tag-input-area">
         <span className="create-field-title create-label-row" id="world-tags-label">

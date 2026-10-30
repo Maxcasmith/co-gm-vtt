@@ -13,7 +13,8 @@ import { dungeonOf, fightDungeon, COMBAT_CHAIN_RADIUS, campaignPlayers, connecte
 import { addToTurnOrder, rollPlayerInitiatives, rollEnemyInitiatives, syncFight } from '../combat/runtime/lifecycle.ts';
 import { postChat, readChatContext } from '../partyGroups.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
-import { bossesReady } from './bossBuild.ts';
+import { bossesReady, groupOf } from './bossBuild.ts';
+import { fightEncounters } from './encounterBuild.ts';
 import { openArena, assignSides } from './runtime.ts';
 
 export async function appendChatLogAndBroadcast(cid: string, characterName: string, text: string, breakdown?: RollBreakdown): Promise<void> {
@@ -127,14 +128,16 @@ export async function generateAndBroadcastEnemies(campaignId: string, encounter:
   }
 }
 
-// Starts combat straight from dungeon-placed creatures (their stat blocks were already generated
-// at dungeon-gen time) — same shape as combat_init/generateAndBroadcastEnemies, minus the LLM calls
+// Starts combat straight from dungeon-placed creatures (their stat blocks generated at dungeon-gen time, or bought for
+// the party at session start) — same shape as combat_init/generateAndBroadcastEnemies, minus the LLM calls
 // and map regeneration, since the dungeon map stays as-is.
 export async function startDungeonCombat(cid: string, triggerEntities: DungeonEntity[], triggeredBy: string): Promise<void> {
   // A boss in it still being built for them is finished first (dungeon/bossBuild.ts); whoever set the same fight off
   // meanwhile stands down once it has begun without them needing to.
   const dungeon = dungeonOf(cid, triggeredBy);
   if (dungeon && await bossesReady(cid, dungeon, triggerEntities, triggeredBy) && triggerEntities.every(e => fightOf(cid, e.id))) return;
+  // Its room's fight refitted for the group that walked into it, then marked fought for good (dungeon/encounterBuild.ts).
+  if (dungeon && fightEncounters(dungeon, triggerEntities, (await groupOf(cid, triggeredBy)).party)) await saveDungeon(cid, dungeon);
   // Started from a Director run or a turn's tags, the fight's own facts (a boss down) still wake the Director.
   return reacting.exit(() => beginDungeonCombat(cid, triggerEntities, triggeredBy));
 }

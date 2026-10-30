@@ -10,6 +10,7 @@ import { logError } from './logger.ts';
 import type { PendingBatch } from './utils/batchWindow.ts';
 import type { ChatAudience } from './partyGroups.ts';
 import type { SocketIdentity } from './socketHandlers/context.ts';
+import type { OpenPoll } from './polls.ts';
 
 export const app = express();
 app.use(cors());
@@ -152,8 +153,11 @@ export function isFightGenerating(encounterId: string): boolean {
 export function getStateEngine(cid: string): StateEngine {
   let engine = stateEngines.get(cid);
   if (!engine) {
-    engine = new StateEngine(cid);
-    stateEngines.set(cid, engine);
+    const made = new StateEngine(cid);
+    // A character's spell AC to their sheet as it changes — loaded on first use, it reads this module's socket server.
+    made.onChange = owner => void import('./combat/acEffects.ts').then(m => m.pushAcEffects(made, owner));
+    stateEngines.set(cid, made);
+    engine = made;
   }
   return engine;
 }
@@ -201,17 +205,10 @@ export interface PendingWeaponBonus {
 }
 export const pendingWeaponBonuses = new Map<string, Record<string, PendingWeaponBonus>>();
 
-export interface RestChoice {
-  resting: boolean; restType: 'short' | 'long'; hitDiceSpent: number;
-  /** Origin feat Crafter — one FAST_CRAFTING_TABLE name, only honored on a Long Rest. */
-  craftedItem?: string;
-  /** Origin feat Musician — play an instrument to grant Heroic Inspiration, see grantMusicianInspiration. */
-  grantInspiration?: boolean;
-}
 // In-memory mirror of groups.json — read on every chat message to route it, so kept hot rather than
 // re-read from storage each time. See partyGroups.ts getPartyGroups.
 export const partyGroups = new Map<string, PartyGroups>();
-export const pendingRests = new Map<string, Map<string, RestChoice>>(); // campaignId → charId → choice, cleared once every online charId has voted
+export const pendingPolls = new Map<string, Map<string, OpenPoll>>(); // campaignId → pollId → open party poll (polls.ts)
 
 // A campaign delete only wipes the persisted store — call this alongside it so a slug reused
 // right after (same adventure recreated under the same name) doesn't resume from the erased
@@ -228,7 +225,8 @@ export function clearCampaignRuntimeState(cid: string): void {
   dungeonRegistry.delete(cid);
   playerCharIds.delete(cid);
   pendingWeaponBonuses.delete(cid);
-  pendingRests.delete(cid);
+  for (const p of pendingPolls.get(cid)?.values() ?? []) clearTimeout(p.timer);
+  pendingPolls.delete(cid);
   partyGroups.delete(cid);
 }
 

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import type { Character } from 'shared';
+import { useEffect, useRef, useState } from 'react';
+import type { Character, Poll, RestChoice } from 'shared';
 import { HIT_DICE, hitDiceLeft, hasOriginFeat, hasSpellSlots, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
 import { slotSummary } from './characterSheet/spellCasting.ts';
 import { on, dispatch } from './events.ts';
@@ -26,10 +26,23 @@ export default function RestModal({ character }: Props) {
   const [grantInspiration, setGrantInspiration] = useState(false);
   const [brokenTokens, setBrokenTokens] = useState<Set<string>>(new Set());
   const [waiting, setWaiting]           = useState(false);
-  const [allCommitted, setAllCommitted] = useState(false);
+  const [poll, setPoll]                 = useState<Poll | null>(null);
   const [result, setResult]             = useState<RestResultPayload | null>(null);
+  // Everyone online has answered — retracting now would only race the server resolving it.
+  const allCommitted = !!poll && poll.eligible.every(id => poll.voters.includes(id));
 
-  useEffect(() => on('vtt:rest:open', () => { setOpen(true); setResult(null); setWaiting(false); setAllCommitted(false); }), []);
+  useEffect(() => on('vtt:rest:open', () => { setOpen(true); setResult(null); setWaiting(false); }), []);
+
+  // The rest is a party poll (api polls.ts). A new one opens the modal (and tells GamePage via vtt:rest:open).
+  const seenPoll = useRef<string | null>(null);
+  useEffect(() => on('vtt:poll:update', p => {
+    if (p.kind !== 'rest') return;
+    if (seenPoll.current !== p.id) { seenPoll.current = p.id; dispatch('vtt:rest:open', {}); }
+    setPoll(p);
+  }), []);
+  useEffect(() => on('vtt:poll:closed', c => { if (c.kind === 'rest') setPoll(null); }), []);
+  // Asking again while one is open (the modal was closed): show it — the server won't open a second.
+  useEffect(() => on('vtt:rest:request', () => { if (poll) setOpen(true); }), [poll]);
 
   useEffect(() => on('vtt:rest:result', data => {
     if (!data.resting) { setOpen(false); return; }
@@ -38,8 +51,6 @@ export default function RestModal({ character }: Props) {
     // Read aloud with the DM's voice, if one is set up (narrate is a no-op otherwise).
     if (data.worldEvents) void narrate(`While you slept… ${data.worldEvents}`, 'dmNarration');
   }), []);
-
-  useEffect(() => on('vtt:rest:progress', ({ allCommitted }) => setAllCommitted(allCommitted)), []);
 
   useEffect(() => {
     if (!open) return;
@@ -50,7 +61,6 @@ export default function RestModal({ character }: Props) {
     setGrantInspiration(false);
     setResult(null);
     setWaiting(false);
-    setAllCommitted(false);
     fetch(`${API}/api/campaigns/${character.campaignId}/party`)
       .then(r => r.json() as Promise<PartyMember[]>)
       .then(setParty)
@@ -61,17 +71,19 @@ export default function RestModal({ character }: Props) {
     if (!resting) {
       dispatch('vtt:chat:message-sent', { text: `(Out of character: ${character.name} skips the rest and stays on watch.)`, senderName: character.name, timestamp: Date.now() });
     }
+    if (!poll) return;
     setWaiting(true);
-    dispatch('vtt:rest:choice', {
+    const choice: RestChoice = {
       resting, restType, hitDiceSpent,
       ...(resting && restType === 'long' && craftedItem ? { craftedItem } : {}),
       ...(resting && grantInspiration ? { grantInspiration: true } : {}),
-    });
+    };
+    dispatch('vtt:poll:vote', { pollId: poll.id, option: 'answer', payload: choice });
   }
 
   function handleCancel() {
     setWaiting(false);
-    dispatch('vtt:rest:cancel', {});
+    if (poll) dispatch('vtt:poll:retract', { pollId: poll.id });
   }
 
   if (!open) return null;

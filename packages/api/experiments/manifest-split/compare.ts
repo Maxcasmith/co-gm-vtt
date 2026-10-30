@@ -49,7 +49,7 @@ for (const s of SCENARIOS) {
   // The dungeon: every stage generateDungeon reports, timed from one to the next.
   let stage = 'start', mark = Date.now();
   const d = await generateDungeon(s.name, 'dungeon-crawl', localAdapter, use.synopsis, {
-    roomRange: [14, 20], partySize: 4, opening: use.opening, lore: use.lore,
+    roomRange: [14, 20], opening: use.opening, lore: use.lore,
     onProgress: m => { const base = m.replace(/\s*\(\d+\/\d+\)…?$/, '').replace(/…$/, ''); if (base !== stage) { if (stage !== 'start') times.push(`${stage}: ${secs(mark)}s`); stage = base; mark = Date.now(); } },
   });
   times.push(`${stage}: ${secs(mark)}s`);

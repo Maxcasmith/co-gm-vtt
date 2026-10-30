@@ -1,10 +1,13 @@
 // Check for the manifest's stage checks — `LLM_STUB=1 tsx src/dungeon/manifestStages.selfcheck.ts` from packages/api: a
 // stage whose answer has gaps is asked again naming them, and the engine's own fallbacks hold. Canned answers, no model.
 import assert from 'node:assert';
+import type { RosterVariant } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
-import { fallbackPlacement, fitCombat, reachable, repeatedPhrases, thingKey, wire, writeContents, writeDoors, writeFloorPlan, writeLeads, writePlacement, writeProse, writeSkeleton, type PlanRoom, type RoomBrief, type Skeleton, type StageContext } from './manifestStages.ts';
+import { fallbackPlacement, fitCombat, reachable, repeatedPhrases, thingKey, wire, writeContents, writeDoors, writeFloorPlan, writeLeads, writePlacement, writeProse, writeSkeleton, type PlanRoom, type RoomBrief, type RoomSlot, type Skeleton, type StageContext } from './manifestStages.ts';
 
-const ctx: StageContext = { name: 'Saltmarsh Lighthouse', dungeonType: 'coastal ruin', story: 'Smugglers use the old light to wreck ships.', opening: [], partySize: 4, partyLevel: 3, roomRange: [3, 5], crawl: false, timeBlock: '', genreBlock: '', themeFallback: 'use high_fantasy' };
+/** A one-kind roster: placement names kinds from it. */
+const roster = [{ id: 'crab', name: 'Giant Crab', roles: ['Brute'], rank: 'regular' }] as unknown as RosterVariant[];
+const ctx: StageContext = { name: 'Saltmarsh Lighthouse', dungeonType: 'coastal ruin', story: 'Smugglers use the old light to wreck ships.', opening: [], partyLevel: 3, roomRange: [3, 5], crawl: false, timeBlock: '', genreBlock: '', themeFallback: 'use high_fantasy' };
 /** Answers in turn; every prompt it was sent kept. */
 function canned(...replies: unknown[]) {
   const asked: string[] = [];
@@ -65,20 +68,21 @@ assert.match(run.asked[1]!, /No decision for/);
 assert.strictEqual(doors.find(d => d.state === 'locked')?.key?.room, 'Shore');
 
 // Placement: a lead in the same room as what it points to is a gap.
-run = canned({ place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Cellar' }, rooms: {} }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { trap: true }, Cellar: { encounter: 'hard' } } });
-const placement = (await writePlacement(ctx, skeleton, [], plan, doors, run.adapter, quiet, quiet))!;
+run = canned({ place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Cellar' }, rooms: {} }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { trap: true }, Cellar: { encounter: 'high', variants: ['crab', 'not-on-the-roster'] } } });
+const placement = (await writePlacement(ctx, skeleton, [], plan, doors, roster, run.adapter, quiet, quiet))!;
 assert.match(run.asked[1]!, /Lead "l1" sits in "Cellar"/);
-assert.strictEqual(placement.rooms.Cellar?.encounter, 'hard');
+assert.strictEqual(placement.rooms.Cellar?.encounter, 'high');
+assert.deepStrictEqual(placement.rooms.Cellar?.variants, ['crab'], 'only kinds the roster has');
 assert.strictEqual(placement.rooms.Shore?.encounter, 'none');
 
 // The boss beside the entrance is a gap.
 run = canned({ place: { boss: 'Lamp Room', 'boss-2': 'Cellar', log: 'Cellar' }, rooms: { Shore: { trap: true } } }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { trap: true } } });
-await writePlacement(ctx, skeleton, [], plan, doors, run.adapter, quiet, quiet);
+await writePlacement(ctx, skeleton, [], plan, doors, roster, run.adapter, quiet, quiet);
 assert.match(run.asked[1]!, /at or beside the entrance/);
 
 // Placement: an unguarded way in is a gap.
-run = canned({ place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: {} }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { encounter: 'light' } } });
-await writePlacement(ctx, skeleton, [], plan, doors, run.adapter, quiet, quiet);
+run = canned({ place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: {} }, { place: { boss: 'Cellar', 'boss-2': 'Cellar', log: 'Lamp Room' }, rooms: { Shore: { encounter: 'low' } } });
+await writePlacement(ctx, skeleton, [], plan, doors, roster, run.adapter, quiet, quiet);
 assert.match(run.asked[1]!, /way in \(Shore\) is unguarded/);
 
 // Repetition: a four-word run in three rooms is a motif; one of small words only is not.
@@ -90,28 +94,30 @@ const fb = fallbackPlacement(skeleton as Skeleton, plan as PlanRoom[]);
 assert.strictEqual(fb.place.boss, 'Cellar');
 assert.ok(Object.values(fb.place).every(r => r !== 'Shore'));
 // Failed with an answer: its fights kept, the boss still placed, nobody spread.
-const kept = fallbackPlacement(skeleton as Skeleton, plan as PlanRoom[], { place: { log: 'Lamp Room' }, rooms: { Shore: { encounter: 'light', treasure: 'none', trap: false } } });
-assert.strictEqual(kept.rooms.Shore!.encounter, 'light');
+const kept = fallbackPlacement(skeleton as Skeleton, plan as PlanRoom[], { place: { log: 'Lamp Room' }, rooms: { Shore: { encounter: 'low', treasure: 'none', trap: false } } });
+assert.strictEqual(kept.rooms.Shore!.encounter, 'low');
 assert.deepStrictEqual(kept.place, { boss: 'Cellar', log: 'Lamp Room' });
 
 // Combat setting: exactly that share of the rooms bar the entrance fight — the lightest dropped first, quiet ones filled.
 const five = ['Gate', 'A', 'B', 'C', 'D'].map((name, i) => ({ name, role: i ? undefined : 'entrance' }) as PlanRoom);
-const slotsOf = (e: Record<string, 'light' | 'standard' | 'hard'>) => Object.fromEntries(five.map(r => [r.name, { encounter: e[r.name] ?? 'none' as const, treasure: 'none' as const, trap: false }]));
-let slots = slotsOf({ Gate: 'hard', A: 'light', B: 'hard', C: 'standard' });
-fitCombat(five, slots, 'light');
-assert.deepStrictEqual(five.map(r => slots[r.name]!.encounter), ['none', 'none', 'hard', 'none', 'none']);
+const slotsOf = (e: Record<string, 'low' | 'moderate' | 'high'>): Record<string, RoomSlot> => Object.fromEntries(five.map(r => [r.name, { encounter: e[r.name] ?? 'none' as const, treasure: 'none' as const, trap: false }]));
+let slots = slotsOf({ Gate: 'high', A: 'low', B: 'high', C: 'moderate' });
+fitCombat(five, slots, 'light', roster);
+assert.deepStrictEqual(five.map(r => slots[r.name]!.encounter), ['none', 'none', 'high', 'none', 'none']);
 slots = slotsOf({});
-fitCombat(five, slots, 'maximum');
-assert.deepStrictEqual(five.map(r => slots[r.name]!.encounter), ['none', 'standard', 'standard', 'standard', 'standard']);
-fitCombat(five, slots, 'none');
+fitCombat(five, slots, 'maximum', roster);
+assert.deepStrictEqual(five.map(r => slots[r.name]!.encounter), ['none', 'moderate', 'moderate', 'moderate', 'moderate']);
+assert.deepStrictEqual(slots.A!.variants, ['crab'], 'a filled room fights from the whole roster');
+fitCombat(five, slots, 'none', roster);
+assert.ok(!slots.A!.variants, 'a quiet room names no kinds');
 assert.ok(Object.values(slots).every(x => x.encounter === 'none'));
 // Rooms: a contents member that fails both tries keeps its last answer; prose drops what it may not show instead of failing.
 const room = { name: 'Lamp Room', size: 'small', purpose: 'p', connectsTo: [], phase: 'between', signature: 's' } as PlanRoom;
-const brief: RoomBrief = { room, doors: [], encounter: 'light', treasure: 'minor', trap: false, creatures: [], things: [{ id: 'log', item: 'a salt-stained logbook' }], searches: [], elsewhere: [], sides: [] };
-const noLog = { creatures: [{ id: 'crab', name: 'Giant Crab' }], loot: [{ name: 'Crate', contents: ['3 silver pieces (sp)'] }] };
+const brief: RoomBrief = { room, doors: [], encounter: 'low', treasure: 'minor', trap: false, creatures: [], things: [{ id: 'log', item: 'a salt-stained logbook' }], searches: [], elsewhere: [] };
+const noLog = { loot: [{ name: 'Crate', contents: ['3 silver pieces (sp)'] }] };
 run = canned(noLog, noLog);
 const salvaged = await writeContents(ctx, skeleton, brief, run.adapter, quiet);
-assert.strictEqual(salvaged?.creatures?.[0]?.name, 'Giant Crab', 'a failed contents member keeps its fight');
+assert.strictEqual(salvaged?.loot?.[0]?.name, 'Crate', 'a failed contents member keeps its loot');
 assert.strictEqual(run.asked.length, 2);
 
 assert.strictEqual(thingKey('the Brass Sextant (a ship-finder), polished'), 'brass sextant');

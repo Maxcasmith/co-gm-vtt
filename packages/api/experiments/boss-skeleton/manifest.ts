@@ -22,7 +22,7 @@ const SCENARIOS: [string, string, string][] = [
   ['Gallowmere Keep', 'bandit hillfort', 'The bandit warlord Red Vasska and her archers raid the trade road; the party is hired to break the gang.'],
 ];
 for (let rep = 0; rep < Number(process.env.REPS ?? 1); rep++) for (const [name, type, story] of SCENARIOS) {
-  const m = await fetchManifest(name, type, provider, story, [6, 9], 3, 3);
+  const m = await fetchManifest(name, type, provider, story, [6, 9], 3);
   console.log(`== ${name}: ${m.rooms.length} rooms`);
   for (const r of m.rooms) for (const c of (r.creatures ?? []) as { name: string; role?: string; isBoss?: boolean; multiattack?: number; actions?: { kind: string; recharge?: number }[]; attacks?: { name: string; range?: number }[] }[])
     console.log(`  ${r.name} / ${c.name}: role=${c.role ?? '(none)'}${c.isBoss ? ' BOSS' : ''} multi=${c.multiattack ?? '-'} attacks=${(c.attacks ?? []).map(a => `${a.name}${a.range ? '@' + a.range : ''}`).join(',')} actions=${(c.actions ?? []).map(a => `${a.kind}${a.recharge ? '/R' + a.recharge : ''}`).join(',')}`);

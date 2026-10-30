@@ -50,10 +50,10 @@ async function main() {
   assert.deepStrictEqual(live[1]!.leads, [{ id: 'cold-bed', note: 'His bed is unslept.', condition: { fact: 'room_searched', roomId: 'r-cell' } }], 'a room-borne lead waits on a search, not a step inside');
 
   // The no-model path ("cave"): the opening still lands, completing when the party leaves.
-  const generic = await fetchManifest('cave', 'dungeon-crawl', {} as StoryProviderAdapter, '', [6, 10], 4, 1, undefined, opening);
+  const generic = await fetchManifest('cave', 'dungeon-crawl', {} as StoryProviderAdapter, '', [6, 10], 1, undefined, opening);
   assert.strictEqual(generic.threads.length, 1);
   assert.deepStrictEqual(generic.threads[0]!.opening, { ...opening[0], when: { fact: 'party_exit' } });
-  assert.strictEqual((await fetchManifest('cave', 'dungeon-crawl', {} as StoryProviderAdapter, '', [6, 10], 4, 1, undefined, [])).threads.length, 0);
+  assert.strictEqual((await fetchManifest('cave', 'dungeon-crawl', {} as StoryProviderAdapter, '', [6, 10], 1, undefined, [])).threads.length, 0);
 }
 
 void main().then(() => console.log('manifest.threads selfcheck: OK — real names kept, openings verbatim, names resolved to placed ids, leads kept only when they name something placed.'));

@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import type { AppConfig, Dungeon, DungeonEntity, DungeonMaterialSpec, DungeonRoom, DungeonThread, EnemyStatBlock, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents, CrawlCombat } from 'shared';
+import type { AppConfig, Dungeon, DungeonEntity, DungeonMaterialSpec, DungeonRoom, DungeonThread, EnemyStatBlock, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents, CrawlCombat, PuzzleDifficulty } from 'shared';
 import type { Socket } from 'socket.io';
 import { toDungeon, occupantsOf, PLAYER_SIGHT_RADIUS, type Audience } from '../state.ts';
 import { slugifyTheme, hasLineOfSight, closedDoorCells, daylightAt } from 'shared';
@@ -19,6 +19,7 @@ import { furnishRooms } from './roomLayout.ts';
 import { compassHeading } from '../worldMap.ts';
 import { creatureStance } from './narrateEvents.ts';
 import { writeDungeonStory } from './story.ts';
+import { resolvePuzzle } from './puzzlePlace.ts';
 
 export async function generateDungeon(
   name: string,
@@ -26,9 +27,11 @@ export async function generateDungeon(
   adapter: StoryProviderAdapter,
   storyContext = '',
   opts?: {
-    width?: number; height?: number; roomRange?: [number, number]; partySize?: number; partyLevel?: number;
+    width?: number; height?: number; roomRange?: [number, number]; partyLevel?: number;
     /** Dungeon crawls: the share of rooms holding a fight (manifestStages.ts fitCombat). Unset: the model's own mix. */
     combat?: CrawlCombat;
+    /** How hard its puzzle is (PUZZLE_DIFFICULTY) — a crawl's choice. Unset: medium. */
+    puzzleDifficulty?: PuzzleDifficulty;
     /** Use this id instead of generating a fresh one — lets a caller (dungeon_gen) generate quests
      * tagged with the dungeon's id before the dungeon itself exists. */
     id?: string;
@@ -88,7 +91,7 @@ export async function generateDungeon(
     creatures: blocks => { portraits = true; void generateCreaturePortraits(blocks.map(statBlock => ({ id: statBlock.id, type: 'creature', x: 0, y: 0, name: statBlock.name, discovered: false, statBlock })), config, opts?.genre); },
   } : undefined;
 
-  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partySize, opts?.partyLevel, onToken, opts?.opening, opts?.genre, opts?.worldTimeSecs, opts?.lore, opts?.campaignId, progress, early, opts?.combat);
+  const manifest = await fetchManifest(name, dungeonType, adapter, storyContext, opts?.roomRange, opts?.partyLevel, onToken, opts?.opening, opts?.genre, opts?.worldTimeSecs, opts?.lore, opts?.campaignId, progress, early, opts?.combat, opts?.puzzleDifficulty);
   logDebug(`dungeon "${name}": manifest (${manifest.rooms.length} rooms) ${since()}`);
   // Man-made structures get a deterministic floor-plan layout driven by the manifest's adjacency
   // graph; natural/carved spaces (cave, crypt, tomb) go straight to the procedural row-packer —
@@ -124,8 +127,14 @@ export async function generateDungeon(
       ...(lockpickDC ? { lockpickDC } : {}),
     });
   }
+  // The puzzle, once its containers and seal have ids (puzzleStage.ts). One that lost its footing is left out, whole.
+  const puzzle = manifest.puzzle ? resolvePuzzle(manifest.puzzle, entities, rooms) : undefined;
+  if (manifest.puzzle && !puzzle) logDebug(`dungeon "${name}": puzzle "${manifest.puzzle.title}" dropped — what it stands on wasn't placed`);
   // Fired earlier, once they were resolved — unless the manifest never got that far (its fallback).
-  if (config && !portraits) void generateCreaturePortraits(withHeld, config, opts?.genre);
+  if (config && !portraits) void generateCreaturePortraits([...withHeld, ...(manifest.roster ?? []).map(v => pendingSpawnEntity({ roomId: '', statBlock: v.block }))], config, opts?.genre);
+  // Each room's fight as placement planned it, bought for the party at session start (encounterBuild.ts).
+  const plans = new Map(manifest.rooms.map(r => [r.name, r.encounter]));
+  for (const room of rooms) { const plan = plans.get(room.name); if (plan) room.encounter = structuredClone(plan); }
   // The floors drawing since the look was settled — unless the manifest ended on another (its fallback).
   const tiles = floors?.key === floorKey(manifest.theme, manifest.materials) ? floors.art : drawFloors(manifest.theme, manifest.materials);
 
@@ -142,6 +151,8 @@ export async function generateDungeon(
     threads: resolveThreads(manifest.threads, withHeld, rooms),
     facts: [],
     ...(pendingSpawns.length ? { pendingSpawns } : {}),
+    ...(manifest.roster?.length ? { roster: manifest.roster } : {}),
+    ...(puzzle ? { puzzle, documents: manifest.puzzle!.documents } : {}),
     theme: manifest.theme,
     tilesetSlug: slugifyTheme(manifest.theme),
     structureType: manifest.structureType,
@@ -318,11 +329,13 @@ export function broadcastDungeon(cid: string, dungeon: Dungeon, audience: Audien
 
 export function toClientDungeon(dungeon: Dungeon): Dungeon {
   // Party-placed traps skip the discovered gate — you always know where your own trap is.
-  // pendingSpawns, threads, facts, the story and the pacing are spoiler data (who's coming, what the story is) — never sent.
-  const { pendingSpawns: _pendingSpawns, threads: _threads, facts: _facts, story: _story, pacing: _pacing, ...visible } = dungeon;
+  // pendingSpawns, threads, facts, the story, the pacing, the roster, the documents' text, the puzzle and each room's fight are spoiler data (who's
+  // coming, what the story is) — never sent.
+  const { pendingSpawns: _pendingSpawns, threads: _threads, facts: _facts, story: _story, pacing: _pacing, roster: _roster, documents: _documents, puzzle: _puzzle, ...visible } = dungeon;
+  const rooms = dungeon.rooms.map(({ encounter: _encounter, ...room }) => room);
   // An illusion's DC is the caster's secret — only who has seen through it (and whether it can be moved) goes out.
   const entities = dungeon.entities.filter(e => e.discovered || e.placedBy).map(e => e.illusion ? { ...e, illusion: { seenBy: e.illusion.seenBy, moveRangeFt: e.illusion.moveRangeFt } } : e);
-  return { ...visible, entities };
+  return { ...visible, rooms, entities };
 }
 
 /**

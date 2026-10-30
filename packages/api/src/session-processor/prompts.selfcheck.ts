@@ -36,6 +36,10 @@ for (const mode of ['explore', 'conversation', 'combat'] as const) {
   has(world(mode, { activeNemesis: true }), '[[NEMESIS_RETIRE:');
 }
 
+// The puzzle block is live state: it ends the prompt, and nothing before it changes when it comes or goes.
+const plain = dungeon({ groundTruth: 'GT' }), puzzled = dungeon({ groundTruth: 'GT', puzzle: '\nPUZZLE BLOCK' });
+assert(puzzled.endsWith('PUZZLE BLOCK') && puzzled.startsWith(plain), 'the puzzle block is appended last');
+
 // Dungeon: a fight drops the exploring-only rules; doors and tools only when they exist.
 has(dungeon(), '[[ITEM_REMOVE:', 'PICKED_UP_WEAPON', '[[QUEST_UPDATE:', '[[DUNGEON_EXIT]]', '## Unknown-lore questions');
 lacks(dungeon(), '[[DOOR_UNLOCK:', '[[ITEM_USED:', '[[REVIVIFY:');

@@ -16,7 +16,7 @@ const status = async () => readWorldStatus(SLUG, (await getWorldMeta(SLUG))!);
 try {
   // What /generate writes — then the premise step was cut off by a crash after writing world.md.
   await mirrorGeneration(SLUG, adventure, () => Promise.all([
-    writeWorldMeta(SLUG, { id: 'c', name: 'Crawl Test', campaignDir: SLUG, type: 'dungeon-crawl', partySize: 4, generating: {}, savedAdventure: adventure, testWorld: true }),
+    writeWorldMeta(SLUG, { id: 'c', name: 'Crawl Test', campaignDir: SLUG, type: 'dungeon-crawl', generating: {}, savedAdventure: adventure, testWorld: true }),
     writeCampaignFile(SLUG, 'meta.json', JSON.stringify({ tags: ['fantasy'], concept: { name: 'Crawl', description: 'A crawl.' } })),
     writeCampaignFile(SLUG, 'crawlgen.json', '{}'),
   ]));

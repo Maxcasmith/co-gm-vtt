@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos } from 'shared';
+import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -45,9 +45,8 @@ export interface SheetOpenedPayload {
 export type SheetClosedPayload       = Record<string, never>;
 export type RestOpenPayload          = Record<string, never>;
 export type RestRequestPayload       = Record<string, never>;
-export interface RestChoicePayload { resting: boolean; restType: 'short' | 'long'; hitDiceSpent: number; craftedItem?: string; grantInspiration?: boolean }
-export type RestCancelPayload         = Record<string, never>;
-export interface RestProgressPayload { allCommitted: boolean }
+export interface PollVotePayload { pollId: string; option: string; payload?: unknown }
+export interface PollRetractPayload { pollId: string }
 export type EncounterGeneratingPayload = Record<string, never>;
 export interface EncounterReadyPayload { enemies: EnemyStatBlock[] }
 /** Enemy generation failed server-side — releases anything waiting on encounter:ready. */
@@ -279,9 +278,11 @@ export interface VTTEventMap {
   'vtt:roll:result':            RollResultPayload;
   'vtt:rest:open':              RestOpenPayload;
   'vtt:rest:request':           RestRequestPayload;
-  'vtt:rest:choice':            RestChoicePayload;
-  'vtt:rest:cancel':            RestCancelPayload;
-  'vtt:rest:progress':          RestProgressPayload;
+  /** A party poll opened or changed (the server's poll:open / poll:update). */
+  'vtt:poll:update':            Poll;
+  'vtt:poll:closed':            PollClosed;
+  'vtt:poll:vote':              PollVotePayload;
+  'vtt:poll:retract':           PollRetractPayload;
   'vtt:combat:state':           CombatStatePayload;
   'vtt:encounter:generating':   EncounterGeneratingPayload;
   'vtt:encounter:ready':        EncounterReadyPayload;

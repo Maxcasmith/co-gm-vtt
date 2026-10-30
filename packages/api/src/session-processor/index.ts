@@ -7,6 +7,7 @@ import { toSlug } from '../combat/dice.ts';
 import { feelingsOf } from './npcMemory.ts';
 import { holdingTalker, hostilityOf } from '../dungeon/hostility.ts';
 import { readDungeonLore } from '../dungeon/lore.ts';
+import { puzzleBlock } from '../dungeon/puzzle.ts';
 import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
 import { PLOT_HOOK_TAGS, stripDmTags } from 'shared';
@@ -229,6 +230,8 @@ export async function getDungeonNarrationResponse(
     ...(conversation ? { conversationWith: conversation.npc, conversationFeelings: await feelingsOf(campaignSlug, toSlug(conversation.npc)), conversationBrief: conversationBrief(dungeon, conversation.npc), ...talkerHostility(dungeon, conversation.npc) } : {}),
     ...(dungeon.story ? { storyLore: storyLore(dungeon.story) } : {}),
     ...await readDungeonLore(campaignSlug, dungeon.id).then(worldLore => worldLore ? { worldLore } : {}),
+    // The puzzle, told while someone in this conversation stands at it.
+    ...(() => { const puzzle = combatActive ? '' : characterNames.filter(n => audience === 'all' || audience.includes(n)).map(n => puzzleBlock(dungeon, n)).find(Boolean); return puzzle ? { puzzle } : {}; })(),
   });
 
   const kind = `${combatActive ? 'dm-dungeon-combat' : conversation ? 'dm-dungeon-conversation' : 'dm-dungeon'}${game?.results ? '-results' : ''}${game?.world?.length ? '-world' : ''}`;

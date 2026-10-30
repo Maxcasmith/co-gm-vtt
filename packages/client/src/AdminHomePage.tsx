@@ -16,6 +16,7 @@ const TILES: Tile[] = [
   { tab: 'items', label: 'Items', sigil: '🎒', description: 'Shop items and combat abilities — audit and generate icons.' },
   { tab: 'bestiary', label: 'Bestiary', sigil: '🐉', description: 'Generated creature portraits and stat blocks.' },
   { tab: 'plot-hooks', label: 'Plot Hooks', sigil: '📖', description: 'The pool of reusable plot hooks.' },
+  { tab: 'puzzles', label: 'Puzzles', sigil: '🧩', description: 'The pool of reusable dungeon puzzles.' },
   { tab: 'test-battle', label: 'Test Battle', sigil: '🗡️', description: 'Throwaway fights against generic enemies — development only.' },
   { tab: 'workflows', label: 'AI Workflows', sigil: '🔮', description: 'Model chains and voices per AI feature, plus provider API keys.' },
 ];

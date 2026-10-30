@@ -160,6 +160,14 @@ function handleMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
       }
     }
     if (!hovered && dungeon) {
+      // A creature met while exploring nameplates exactly as it does in a fight (drawScene draws it the same way).
+      for (const entity of dungeon.entities) {
+        if (entity.type !== 'creature' || encounter?.some(e => e.id === entity.id) || !isCellVisible(entity.x, entity.y) || invisible[entity.id]) continue;
+        const { x: tx, y: ty } = tokenCentre({ gx: entity.x, gy: entity.y }, entity.statBlock?.size, grabCellSz);
+        if (Math.hypot(mx - tx, my - ty) <= TOKEN_R * sizeCells(entity.statBlock?.size)) { hovered = entity.id; break; }
+      }
+    }
+    if (!hovered && dungeon) {
       for (const entity of dungeon.entities) {
         if (entity.type !== 'trap' || !entity.placedBy) continue;
         const tx = entity.x * grabCellSz + grabCellSz / 2;

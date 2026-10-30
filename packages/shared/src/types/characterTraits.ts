@@ -372,8 +372,44 @@ export interface ACBreakdown {
   parts: ACBreakdownPart[];
 }
 
-/** Compute a character's AC breakdown from their equipped armor, applying D&D 5e dex-mod rules per armor type. */
-export function calcACBreakdown(character: Character): ACBreakdown {
+/**
+ * A spell holding up a character's AC right now (api combat/acEffects.ts reads it off their live hooks): Mage Armor's
+ * base AC replaced (`set` + Dex, `unarmored`: only without body armor), or a flat `add` (Shield, Shield of Faith).
+ * Live only — pushed to the sheet, never saved on the character.
+ */
+export interface SpellAcEffect {
+  source: string;
+  set?: number;
+  unarmored?: boolean;
+  add?: number;
+}
+
+/**
+ * A character's AC and how it adds up: their gear and class (armorAC), then any spell holding it up. A replaced base
+ * counts only when it beats theirs (an Unarmored Defense higher than Mage Armor's stays), and keeps their shield.
+ * The same sum the server's AC hooks use when they're attacked (AcOverrideHook), so the sheet shows what they face.
+ */
+export function calcACBreakdown(character: Character, effects: SpellAcEffect[] = []): ACBreakdown {
+  let { total, parts } = armorAC(character);
+  const dex = statMod(character.stats.dex);
+  const shield = parts.find(p => p.label.startsWith("Shield ("));
+  for (const e of effects) {
+    if (e.set === undefined || (e.unarmored && character.equipment?.body)) continue;
+    const replaced = e.set + dex + (shield?.value ?? 0);
+    if (replaced <= total) continue;
+    total = replaced;
+    parts = [{ label: `${e.source} (base)`, value: e.set }, { label: "Dex modifier", value: dex }, ...(shield ? [shield] : [])];
+  }
+  for (const e of effects) {
+    if (!e.add) continue;
+    total += e.add;
+    parts = [...parts, { label: e.source, value: e.add }];
+  }
+  return { total, parts };
+}
+
+/** A character's AC breakdown from their equipped armor, applying D&D 5e dex-mod rules per armor type. */
+function armorAC(character: Character): ACBreakdown {
   const dex = statMod(character.stats.dex);
   const inv = character.inventory ?? [];
 

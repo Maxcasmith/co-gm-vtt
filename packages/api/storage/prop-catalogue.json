@@ -1404,6 +1404,51 @@
             2
           ],
           "cover": "threeQuarters"
+        },
+        "timber-barred-pen": {
+          "path": "props/fantasy/horror/timber-barred-pen",
+          "description": "A cramped rectangular pen of blackened timber bars, their lower edges pale and abraded where restraints have worried the wood; the removable crossbar is polished to a greasy, almost glossy sheen.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
+        },
+        "wagon-board-barricade": {
+          "path": "props/fantasy/horror/wagon-board-barricade",
+          "description": "A rough barricade of splintered, grime-dark wagon boards, their broken ends bristling inward around a narrow shoulder-wide gap.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
+        },
+        "wooden-hatch-screen": {
+          "path": "props/fantasy/horror/wooden-hatch-screen",
+          "description": "A squat, warped wooden screen with one corner hanging loose, its boards stained black around the edges and scored by hurried, desperate scratches.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "rubble-pile": {
+          "path": "props/fantasy/horror/rubble-pile",
+          "description": "A heap of broken stone slabs and mortar, their sharp pale fractures mottled with damp grime and the dust of a recent collapse.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
+        },
+        "waterlogged-timber": {
+          "path": "props/fantasy/horror/waterlogged-timber",
+          "description": "A wedged mass of swollen, waterlogged beams lies tangled with broken masonry, its wood dark as peat and split into ragged fibers.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
         }
       },
       "vehicle": {
@@ -1415,6 +1460,15 @@
             1
           ],
           "cover": "half"
+        },
+        "canvas-covered-wagon": {
+          "path": "props/fantasy/horror/canvas-covered-wagon",
+          "description": "A hulking wagon body under dusty, patched canvas, its swollen wooden sides dark with axle grease and its ropes taut around a concealed, lumpy load.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
         }
       },
       "remains": {
@@ -1462,6 +1516,15 @@
             2
           ],
           "cover": "half"
+        },
+        "bone-splinters": {
+          "path": "props/fantasy/horror/bone-splinters",
+          "description": "A scatter of split bones and tooth-scored scraps, their dry edges stained brown and their hollows packed with wet grit.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
         }
       },
       "vegetation": {
@@ -1500,6 +1563,15 @@
             2
           ],
           "cover": "threeQuarters"
+        },
+        "rooted-weed": {
+          "path": "props/fantasy/horror/rooted-weed",
+          "description": "A wiry, sickly weed claws from a crack in the stone, its few curled leaves the color of old bruises and its roots exposed in the broken drain.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
         }
       },
       "surface": {
@@ -1518,6 +1590,15 @@
           "sizeXY": [
             1,
             2
+          ],
+          "cover": "half"
+        },
+        "serving-counter": {
+          "path": "props/fantasy/horror/serving-counter",
+          "description": "A waist-high wooden serving ledge with two deep, elbow-shaped hollows polished silky smooth, its surrounding boards splintered and dark with old grease.",
+          "sizeXY": [
+            1,
+            1
           ],
           "cover": "half"
         }
@@ -1614,6 +1695,42 @@
             2
           ],
           "cover": "threeQuarters"
+        },
+        "provision-crate": {
+          "path": "props/fantasy/horror/provision-crate",
+          "description": "A battered wooden crate with split boards and a dusting of pale flour caught in its corners, its interior stained by spoiled stores.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "empty-wooden-bin": {
+          "path": "props/fantasy/horror/empty-wooden-bin",
+          "description": "An empty, deep wooden bin with dividing boards rubbed pale along their upper edges, its dusty bottom marked by old grain husks.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "bound-bundle": {
+          "path": "props/fantasy/horror/bound-bundle",
+          "description": "A bulky load wrapped in coarse, stained blankets and cinched tight with cord, its misshapen contents leaving a disturbing suggestion of bundled limbs.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "leather-carrying-straps": {
+          "path": "props/fantasy/horror/leather-carrying-straps",
+          "description": "A coiled set of empty leather carrying straps, dark with ingrained sweat, their buckle holes stretched into ragged ovals.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
         }
       },
       "decor": {
@@ -1705,6 +1822,26 @@
           ],
           "cover": "half",
           "emission": 10
+        },
+        "tallow-stub-in-saucer": {
+          "path": "props/fantasy/horror/tallow-stub-in-saucer",
+          "description": "A stub of smoky yellow tallow slumps in a chipped, soot-ringed saucer, its short black wick surrounded by greasy drips and a crust of old ash.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none",
+          "emission": 5
+        },
+        "hooded-lamp": {
+          "path": "props/fantasy/horror/hooded-lamp",
+          "description": "A squat hooded oil lamp with a greasy amber glass and a blackened metal cap, its base ringed with old drips.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half",
+          "emission": 20
         }
       },
       "container": {
@@ -1743,6 +1880,15 @@
             1
           ],
           "cover": "none"
+        },
+        "ash-bucket": {
+          "path": "props/fantasy/horror/ash-bucket",
+          "description": "A dented iron bucket filled with fine gray ash, its rim blackened and its sides marked by long, dirty finger streaks.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "bedding": {
@@ -1752,6 +1898,94 @@
           "sizeXY": [
             2,
             3
+          ],
+          "cover": "half"
+        },
+        "straw-pile": {
+          "path": "props/fantasy/horror/straw-pile",
+          "description": "A flattened pallet of yellow-brown straw, its center compressed into a shallow body-shaped hollow and its loose stalks ground into the floor.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        }
+      },
+      "plumbing": {
+        "stone-trough": {
+          "path": "props/fantasy/horror/stone-trough",
+          "description": "A heavy stone trough lies on its side, its broken drain jagged and dark with old grime; the interior is scored by a network of hairline cracks.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "standing-water": {
+          "path": "props/fantasy/horror/standing-water",
+          "description": "A shallow, nearly black pool spreads over the flagstones, its opaque surface reflecting no detail and edged by a scum of grit.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        }
+      },
+      "machinery": {
+        "trip-cord": {
+          "path": "props/fantasy/horror/trip-cord",
+          "description": "A taut, grime-dark cord runs in a hard line across the floor, ending in a knotted handgrip; its fibers are polished where countless fingers have pulled it.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "none"
+        },
+        "ration-screen": {
+          "path": "props/fantasy/horror/ration-screen",
+          "description": "A crooked wooden hatch screen with a bright scrape beside one loose corner, its runners packed with dust and greasy fingerprints.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        }
+      },
+      "cooking": {
+        "cold-iron-stove": {
+          "path": "props/fantasy/horror/cold-iron-stove",
+          "description": "A squat iron stove with a soot-choked top and dull, cold burner rings; rust blooms along its seams like dried blood.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
+        },
+        "hearth": {
+          "path": "props/fantasy/horror/hearth",
+          "description": "A broad stone hearth blackened by countless fires, its rim greasy with old fat and its bed strewn with glowing coals and charred fragments.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half",
+          "emission": 30
+        },
+        "wagon-board-fuel": {
+          "path": "props/fantasy/horror/wagon-board-fuel",
+          "description": "A short stack of splintered wagon boards, their ends charred and their grain streaked with soot and greasy fingerprints.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "cooking-pot": {
+          "path": "props/fantasy/horror/cooking-pot",
+          "description": "A heavy, soot-black pot with a thick rim, its interior coated in a dried, dark film that clings in greasy rings.",
+          "sizeXY": [
+            1,
+            1
           ],
           "cover": "half"
         }

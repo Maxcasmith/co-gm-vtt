@@ -70,7 +70,7 @@ export function bossLoot(raw: unknown): BossLoot | undefined {
 }
 
 /** One action as the engine can run it (combat/ai/executor.ts) — aoe, debuff or buff with what each needs — or undefined. */
-function enemyAction(raw: unknown, i: number, phase: number): EnemyAction | undefined {
+export function enemyAction(raw: unknown, i: number, phase: number): EnemyAction | undefined {
   const a = raw as Partial<Record<string, unknown>> | null;
   const name = text(a?.name);
   if (!a || !name) return undefined;

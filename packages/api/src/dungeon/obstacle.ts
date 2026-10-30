@@ -31,8 +31,10 @@ export const SEALED_DC = 20;
 
 /** The DC this obstacle starts from, if it's one: a locked door's lock, a sealed door's bar, a doorless seal trap's escape. */
 export function obstacleBase(e: DungeonEntity): number | undefined {
+  if (e.puzzleLock) return undefined;
   if (e.type === 'door' && e.doorState === 'locked') return e.lockpickDC ?? 15;
   if (e.type === 'door' && e.doorState === 'sealed') return SEALED_DC;
+  if (e.type === 'loot' && e.locked) return e.lockpickDC ?? 15;
   if (e.type === 'trap' && e.trap?.kind === 'seal' && e.trap.sprung && !e.trap.locksDoorId) return e.trap.escapeDC ?? 15;
   return undefined;
 }
@@ -167,11 +169,13 @@ export async function resolveObstacleRoll(cid: string, roller: string, skill: st
   if (e.type === 'door') {
     e.doorState = 'open';
     await recordFact(cid, dungeon, { kind: 'door_state', doorId: e.id, state: 'open' });
+  } else if (e.type === 'loot') {
+    e.locked = false;
   } else {
     dungeon.entities = dungeon.entities.filter(x => x !== e);
   }
   for (const [k, x] of pending) if (x.entityId === e.id) pending.delete(k);
   await saveDungeon(cid, dungeon);
   broadcastDungeon(cid, dungeon);
-  return e.type === 'door' ? `${roller} forces ${name} open.` : `${roller} gets past ${name}.`;
+  return e.type === 'door' || e.type === 'loot' ? `${roller} forces ${name} open.` : `${roller} gets past ${name}.`;
 }

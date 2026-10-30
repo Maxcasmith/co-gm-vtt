@@ -81,7 +81,7 @@ export function roomsApart(dungeon: Dungeon, from: DungeonRoom, to: DungeonRoom)
 }
 
 /** `name`'s group — the characters who'll walk in together — and its track. */
-async function groupOf(cid: string, name: string): Promise<{ party: Character[]; track: GroupColor }> {
+export async function groupOf(cid: string, name: string): Promise<{ party: Character[]; track: GroupColor }> {
   const groups = await getPartyGroups(cid);
   const track = trackOf(groups, name);
   return { party: (await listCharacters(cid)).filter(c => trackOf(groups, c.name) === track), track };

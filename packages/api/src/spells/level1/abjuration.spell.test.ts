@@ -1,7 +1,7 @@
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
-import type { Spell } from 'shared';
-import { LeatherArmour, aiCastRoute } from 'shared';
+import type { Spell, SpellAcEffect } from 'shared';
+import { LeatherArmour, Shield, aiCastRoute, calcACBreakdown } from 'shared';
 import { updateCharacter } from '@/storage.ts';
 import { getStateEngine, pendingWeaponBonuses } from '@/state.ts';
 import { Participant, Round } from '@/domain/encounter.ts';
@@ -169,6 +169,25 @@ describe('Level 1 abjuration', () => {
     await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 0, damage: '1d1' }));
     assert.strictEqual((swings.at(-1) as { ac: number }).ac, 19);
     await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, stats: { ...c.stats, dex: 10 } }));
+    await resetSlots(); f.teardown();
+  });
+
+
+  check('Mage Armor: cast outside a fight reaches the sheet (character:acEffects), whose AC sum is the attack\'s — shield and all', async () => {
+    const pushes: { characterId: string; effects: SpellAcEffect[] }[] = [];
+    aria.on('character:acEffects', p => pushes.push(p));
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, stats: { ...c.stats, dex: 16 } }));
+    aria.emit('combat:spell:cast', { casterId: idOf('Aria'), casterName: 'Aria', spell: spellOf('Mage Armor'), slotLevel: 1, targetIds: [] });
+    await sleep(1200);
+    const mine = pushes.filter(p => p.characterId === idOf('Aria')).at(-1);
+    assert.deepStrictEqual(mine?.effects, [{ source: 'Mage Armor', set: 13, unarmored: true }], 'the sheet hears of it');
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    const swingAc = async () => { await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 0, damage: '1d1' })); return (swings.at(-1) as { ac: number }).ac; };
+    assert.strictEqual(calcACBreakdown((await getCharacter(SLUG, idOf('Aria')))!, mine!.effects).total, await swingAc(), 'the sheet shows what an attacker faces');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: [...(c.inventory ?? []), { ...new Shield(), id: 'shield' }], equipment: { ...c.equipment, offHand: 'shield' } }));
+    assert.strictEqual(calcACBreakdown((await getCharacter(SLUG, idOf('Aria')))!, mine!.effects).total, await swingAc(), 'and with a shield on, the shield still counts');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, stats: { ...c.stats, dex: 10 }, equipment: { mainHand: 'longsword' }, inventory: (c.inventory ?? []).filter(i => i.id !== 'shield') }));
+    aria.off('character:acEffects');
     await resetSlots(); f.teardown();
   });
 

@@ -4,7 +4,7 @@
 // change no world, so they answer nothing. A command naming something that isn't there is dropped and logged.
 import { randomUUID } from 'crypto';
 import type { CampaignGenre, DirectorCommand, Dungeon, DungeonEntity, DungeonRoom, DungeonThread, FactCondition, Quest } from 'shared';
-import { hasLineOfSight, closedDoorCells } from 'shared';
+import { hasLineOfSight, closedDoorCells, CONDITIONS } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { getConfig, getWorldMeta, listCharacters, loadPartyAllies, readManifest, readQuests, removePartyAlly, saveDungeon, savePartyAllies, updateCharacter, upsertQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
 import { allyWaits } from '../recruit.ts';
@@ -20,6 +20,13 @@ import { dungeonEvents, reacting } from './events.ts';
 import { resolveCreatures } from './creatureResolve.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
 import { logDebug, logError } from '../logger.ts';
+import { killOutsideFight } from '../combat/runtime/deathSaves.ts';
+import { bypassPuzzle } from './puzzle.ts';
+import { readChecks } from './puzzleBypass.ts';
+import { applyCondition, clearCondition } from '../combat/runtime/statusEffects.ts';
+
+/** A deadly puzzle layer the party hasn't got past yet — the only time the Director's DAMAGE may kill. */
+const deadlyPuzzleOpen = (d: Dungeon) => !!d.puzzle?.layers.some(l => l.stakes === 'lethal' && !l.solved);
 
 type Cmd<K extends DirectorCommand['cmd']> = Extract<DirectorCommand, { cmd: K }>;
 
@@ -357,8 +364,13 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
       return `${char.name} now bears ${c.name}: ${c.effect}`;
     }
     case 'DAMAGE': {
-      // Out of a fight only (the Director never runs in one): never below 1 HP — the story wounds, it doesn't kill outright.
+      // Out of a fight only (the Director never runs in one): never below 1 HP — the story wounds, it doesn't kill
+      // outright. Except a deadly puzzle still unsolved (Max, 2026-10-29): `lethal` there kills, its danger told first.
       const char = (await listCharacters(cid)).find(ch => ch.name.toLowerCase() === c.who.toLowerCase());
+      if (char && c.lethal && deadlyPuzzleOpen(d)) {
+        await killOutsideFight(cid, char.id, c.type || 'a deadly mistake');
+        return `${char.name} died`;
+      }
       const amount = Math.max(0, Math.round(Number(c.amount) || 0));
       if (!char || !amount) return null;
       const hp = Math.max(1, (char.currentHp ?? char.maxHp ?? 1) - amount);
@@ -366,6 +378,17 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
       const sid = playerSocketIds.get(char.id);
       if (sid) io.to(sid).emit('character:reward:update', { characterId: char.id });
       return `${char.name} took ${amount} ${c.type || ''} damage (now ${hp} HP)`.replace('  ', ' ');
+    }
+    case 'PUZZLE_BYPASS':
+      return bypassPuzzle(cid, d, c.layerId, readChecks(c), c.how || 'another way', c.by, 'all');
+    case 'CONDITION': {
+      // A lasting condition from the story (a fume that blinds, a curse that frightens) — or one lifted. Concentrating
+      // and Flying are a spell's, never the story's.
+      const char = (await listCharacters(cid)).find(ch => ch.name.toLowerCase() === c.who.toLowerCase());
+      if (!char || !(CONDITIONS as readonly string[]).includes(c.condition) || c.condition === 'Concentrating' || c.condition === 'Flying') return null;
+      if (c.remove) { await clearCondition(cid, char.id, c.condition); return `${char.name} is no longer ${c.condition}`; }
+      await applyCondition(cid, char.id, c.condition);
+      return `${char.name} is ${c.condition}`;
     }
   }
 }

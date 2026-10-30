@@ -1599,6 +1599,7 @@ So a rule is only as strong as the path it lives on. A modified client, or a pla
 
 **Progress log:**
 - 2026-10-03 — entry created with the illusion audit. Found and fixed: Blinded was a label with no effect (Color Spray did nothing to attack rolls) and ran two rounds rather than until the end of the caster's next turn; Silent Image was a 1x1 marker that never ended with concentration, could not be moved, and could be Studied by its own caster; Disguise Self cast in a fight registered no tag at all (the self-cast branch never passed the save DC); studying a creature cost no Action.
+- 2026-10-29 — a readable-text object now exists (`Item.document`, `ItemDocument` in shared/types/items.ts; read from the inventory's Files section, `client/src/documents/`). Illusory Script still hides nothing: wiring it means letting the cast pick a held document and gating its text by reader. Item value is still missing for Distort Value.
 
 ---
 
@@ -2432,6 +2433,13 @@ nobody played, or a saved adventure replayed by a different-sized party.
 
 **Progress log:**
 - 2026-10-23 — entry created from scoping, nothing built.
+- 2026-10-28 — **built** (CLAUDE-README "Dungeon fights are bought for the party at session start"): roster at
+  generation, tiers low/moderate/high/deadly, bought at session start and refitted at fight start; Party Size gone. The
+  design changed from the concept above in one place — the shop stops on the expected fight reaching its tier's share
+  of party HP, not on a spent pool (a pool can't land every party size). What's left is tracked in the entries below.
+- 2026-10-29 — first play (solo level 1, The Tribe Must Die) read easy: tier bands doubled, Mage Armor counted in the
+  party's AC, a lone hero's boss ×1.5 a round. Still unmodelled, so play reads easier than the numbers: morale (bodies
+  break and flee) and the party's area spells.
 
 ---
 
@@ -2446,3 +2454,150 @@ player can read it themselves.
 
 **Progress log:**
 - 2026-10-23 — entry created, nothing built.
+- 2026-10-29 — built: readable items (`Item.document`, shared/types/items.ts) show in the inventory's **Files** section;
+  Read opens `client/src/documents/DocumentReader.tsx` as a parchment page. A dungeon's clue notes get their text on
+  pickup (`Dungeon.documents`, runtime.ts `stampDocuments`). Still deferred: only the parchment style exists
+  (`documentStyles.ts` — a new style is one map entry and one CSS block; a sci-fi datapad, a typed page), nothing picks
+  a style per genre, and a player can't show a file to the party (each reads their own).
+
+---
+
+### Puzzles: what's deliberately simple
+
+**What we accepted (2026-10-29, the puzzle system — dungeon/puzzleStage.ts, puzzle.ts):**
+1. **Pool or invented, no contest.** A pool template with the right layer count, unused in this campaign, is taken;
+   with none, one is invented. Plot hooks score both candidates and keep the better — not done here.
+2. **A guarded key lies in its holder's room**, not on their body: a creature has no carried-item model, so the key is
+   loot beside them ("<holder>'s keeping"), findable once the room is safe.
+3. **Silver-bullet guarding is orphaned for a trial (2026-10-30)** — off behind `SILVER_BULLETS_ON = false`
+   (`dungeon/puzzleBypass.ts`); any reasonable way past works and nothing is labelled, logged or warded. When on:
+   **Silver-bullet guarding is judged, not enforced.** The party's own silver bullets (read from their kit) and the
+   campaign's logged ones are shown to the puzzle call, and a judge sends a leaky ward back once; a second leak is kept.
+   The ward is fiction the Director honours — the engine itself stops only forcing, picking or a narrated unlock of a
+   puzzle lock (`puzzleLock`). A story door whose key the puzzle holds can still be picked or forced, and that isn't
+   logged as a bypass (it never reaches PUZZLE_BYPASS).
+4. **A use-key layer opened by a pick or force counts as answered**, not as an "alternative" — the engine can't tell
+   how the lock came open.
+5. **Room prose is written without the puzzle.** The puzzle is written beside the rooms; its spotlight and telegraph
+   are put at the front of the room's spotlight/dressing afterwards, so a description may not mention it — nor the
+   anchor's move (a room's prose can still say a key hangs on a nail that is now locked in a cabinet).
+6. **Games from a module or saved adventure get medium** — difficulty is chosen only when generating a new game.
+7. **One puzzle chain per dungeon** (Max), guarding one anchor. The clues aren't thread leads yet, the story pass
+   doesn't know the puzzle, and no NPC knows a clue or the answer.
+
+**Why deferred:** first cut of a new system; each needs either a model the game doesn't have (held items), a judge
+call per generation, or play data to show it matters.
+
+**Trigger to revisit:** a pool large enough that a poor-fit template is likely (1); a party that kills a guard and
+can't find its key (2); a logged silver bullet repeated in the next puzzle, or the trial ending (3); playtests where the room text
+contradicts the puzzle (5).
+
+**Progress log:**
+- 2026-10-29 — entry created with the puzzle system.
+- 2026-10-29 — (3) silver bullet vs alternative became three yes/no questions the engine decides on; both logged to
+  `puzzle-bypasses.json` (was silver only). Party kit checked before the ward is written; ward judged once after.
+- 2026-10-29 — first local run (`experiments/puzzle-gen/gen.ts`, gpt-oss-20b, medium): 1 of 3 crawls got a puzzle
+  (Camp Haven, passing all 8 mechanical checks); the other two failed the one-call draft three times — 2-3 layers in
+  one JSON, each try fixing some gaps and breaking others (clues not naming what sets the answer apart, missing hints,
+  answer not one of the options). A failed draft means no puzzle, never a broken one. Next step if it holds on the
+  real chain: one focused call per layer (the manifest's own pattern), the engine stitching layers together.
+- 2026-10-29 — split into a frame call plus one call per layer (`puzzleStage.ts` writePuzzle); a failed gate is dropped,
+  a failed core means no puzzle. Same three crawls on 20b: 2 of 3 got a puzzle (one with 3 layers, every check passed).
+  Still failing: a core whose answer is a phrase or riddle — the model leaves "answer" empty or never puts the answer's
+  words in a clue. A core of shape use-key (Camp Haven's, after its gate dropped) is now refused by the frame check.
+- 2026-10-29 — riddle fixes: answers the model wraps in objects or shape labels are unwrapped (`listOf`), numbers match
+  their words ("3"/"thrice"), a worked-out code passes when its clues carry the numbers and the last hint lands on it,
+  and a frame with too many layers is trimmed to the core and the gates before it. Same three crawls on 20b: 3 of 3 got
+  a puzzle, 27/27 checks (1, 2 and 2 layers; every layer passed by its second try).
+- 2026-10-29 — redesign (Max): a puzzle guards a story anchor (a story door's key, a thread's thing, a thread's room) —
+  why it's here — and its layers are separate puzzles in different rooms, each giving what the next needs. The
+  old "seal the challenge room's deeper door" site and invented rewards are gone.
+  First local run (20b, medium, four crawls): 3 of 4 got a puzzle, all guarding a story key or thing — Castle Black's
+  "Key of the Pale Count" across Courtyard → Chapel, Harrowgate's Tollbeam Key, Grinmore House's Scarlet Deed. Camp
+  Haven's 3-layer chain lost its core (an answer its clues never named). Gates that fail still restart the chain, so a
+  rolled 2-3 sometimes plays as 1.
+- 2026-10-29 — answer-first rebuild (engine picks the answer and facts; one call per clue; engine hints and notes), tuned on
+  gpt-oss-20b at LOW reasoning across three sample dungeons (abbey, foundry, starship). Last three rounds of nine: 14
+  of 27 runs produced a puzzle (about half; a failed one is "no puzzle", never a broken one), and checked by hand 12
+  of the 14 had sound logic — the 2 that didn't each got a general check. High reasoning was better but took ~40 min a
+  round; production writes with gpt-6.1-sol, so expect better yield there. Still open: yield on 20b-low, and fiction
+  that's thin or slightly off ("Entry Alpha/Beta/Gamma", a spotlight that mentions the prize lying in view).
+- 2026-10-29 — Puzzle Difficulty is now chosen for campaigns too (campaign dungeons read `WorldMeta.puzzleDifficulty`).
+
+- 2026-10-30 — (3) the checklist got a fourth question (`skipped`) and a "long job by nature" effort question, then
+  Max switched all silver-bullet handling off for a trial: orphaned, not deleted. See "Puzzles: orphaned silver-bullet
+  code".
+---
+
+### Puzzles: orphaned silver-bullet code
+
+**What we accepted (2026-10-30, Max):** puzzles run without any silver-bullet handling — players may get past a puzzle
+any reasonable way, alongside the real answer. The code is kept but unreachable behind `SILVER_BULLETS_ON = false` in
+`packages/api/src/dungeon/puzzleBypass.ts`: the four `BYPASS_CHECKS` (shared `types/puzzles.ts`), `bypassKind`,
+`readChecks`, the `puzzle-bypasses.json` log (still listed in `adventures/storage.ts` PLAY_STATE_FILES), the party kit
+scan (`partySilverBullets`), the ward field and its judge (`wardHoles`, puzzleLayer.ts), the frame prompt's "No silver
+bullet" line (puzzleStage.ts), the Director's four-question PUZZLE_BYPASS text, and `experiments/puzzle-gen/bypass.ts`.
+
+**Why deferred:** Max isn't sure the checks earn their place; trialling without them before deciding.
+
+**Trigger to revisit:** the trial settles it. Kept off → delete all of the above and the constant in one pass (grep
+`SILVER_BULLETS_ON`, `BYPASS_CHECKS`, `puzzle-bypasses`). Wanted back → flip the constant and re-run
+`experiments/puzzle-gen/bypass.ts` on the local model.
+
+**Progress log:**
+- 2026-10-30 — entry created; code orphaned, all call sites gated.
+
+---
+
+### Spells cast outside a fight are lost on a server restart
+
+**What we accepted:** a spell's lasting effect (Mage Armor's 8 hours, Longstrider, Shield of Faith) lives only as hooks in
+the campaign's in-memory state engine (state.ts `stateEngines`). The engine is never saved — by design for a fight's
+state (StateEngine.ts header) — but an out-of-combat spell can run for hours of play, so a restart quietly ends it: the
+attack rolls stop counting it and the sheet (character:acEffects, combat/acEffects.ts) drops it on rejoin.
+
+**Why deferred:** found 2026-10-28 while fixing the sheet not showing Mage Armor. Persisting hooks means serialising every
+hook class; nothing else in the engine survives a restart either.
+
+**Trigger to revisit:** players losing a buff to a restart or deploy in real play, or encounter state getting persisted.
+
+**Progress log:**
+- 2026-10-28 — entry created; the sheet now shows live spell AC, restart loss unchanged.
+
+---
+
+### Bought fights: the Director's SPAWN and campaign encounters still guess
+
+**What we accepted:** only a dungeon's planned room fights are bought for the party (dungeon/encounterBuild.ts). The
+Playing VDM's SPAWN (dungeon/toolkit.ts) and fights outside dungeons (session-processor/encounterEnemies.ts) still have
+the model pick creatures and a CR for "a party of N level L".
+
+**Why deferred:** Max (2026-10-28) scoped them out of the first pass — separate features with their own callers.
+
+**Trigger to revisit:** a SPAWN or an open-world fight landing far too hard or too easy for the party in play.
+
+**Progress log:**
+- 2026-10-28 — entry created, nothing built.
+
+---
+
+### Bought fights: known ceilings
+
+**What we accepted (2026-10-28, building the encounter buy):**
+- A Conjurer's summon adds bodies mid-fight that the buy never priced (`expectEncounter` counts none). Only Conjurers keep
+  one (rosterStage.ts `actionsOf`); a local model had put a summon on nearly every kind's ladder.
+- A story creature brought in later (`appears`) and still unfought when a session starts is bought like the room's own
+  cast — fine for most, wrong for one meant to be fled (no flag marks it once spawned).
+- A room's body limit is party size × 2 + 2, or one body per six floor cells — an 8-hero deadly room hits it.
+- Rooms a fight pulls in by chain (chainClosure) stay "bought" until their own fight starts.
+- At level 1 solo, bodies deal fractions of a hit a turn (dice floor around 1d4-2): fights read as many small pecks.
+- A failed roster call (both tries) leaves the dungeon with no ordinary fights.
+
+**Why deferred:** each is a rare case or wants play data first.
+
+**Trigger to revisit:** a summoner room running long, a fled-from creature turning up weak, cramped rooms in big
+parties, or solo level 1 fights feeling like a grind.
+
+**Progress log:**
+- 2026-10-28 — entry created.
+

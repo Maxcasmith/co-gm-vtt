@@ -35,7 +35,7 @@ export async function createSession(): Promise<TestLogin> {
   const roster = (await listCharacters(ROSTER_ID)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   if (!roster.length) throw new Error('Add a character first');
   const campaignId = `${SESSION_PREFIX}${randomUUID().slice(0, 8)}`;
-  await writeWorldMeta(campaignId, { id: randomUUID(), name: 'Test Battle', campaignDir: campaignId, type: 'dungeon-crawl', partySize: roster.length, testBattle: true });
+  await writeWorldMeta(campaignId, { id: randomUUID(), name: 'Test Battle', campaignDir: campaignId, type: 'dungeon-crawl', testBattle: true });
   await writeManifest(campaignId, emptyManifest());
 
   let login: TestLogin | undefined;

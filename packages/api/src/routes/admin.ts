@@ -3,8 +3,8 @@ import type { Request, Response } from 'express';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { slugifyTheme, iconSlug } from 'shared';
-import type { Dungeon, DungeonMaterialSpec, PlotHook } from 'shared';
-import { CAMPAIGNS_DIR, PROPS_DIR, TILESETS_DIR, ICONS_DIR, getConfig, getWorldMeta, listCampaigns, loadDungeons, readPlotHooks, writePlotHooks, deleteCampaign, campaignDeleteBlocker } from '../storage.ts';
+import type { Dungeon, DungeonMaterialSpec, PlotHook, PuzzleTemplate } from 'shared';
+import { CAMPAIGNS_DIR, PROPS_DIR, TILESETS_DIR, ICONS_DIR, getConfig, getWorldMeta, listCampaigns, loadDungeons, readPlotHooks, writePlotHooks, readPuzzleTemplates, writePuzzleTemplates, deleteCampaign, campaignDeleteBlocker } from '../storage.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { saveCampaignAsAdventure, slugifyAdventureName, uniqueAdventureSlug, SAVED_ADVENTURES_DIR } from '../adventures/storage.ts';
 import { findCreatureUsage, deleteUnusedResources, type ResourceCleanupRequest } from '../resourceUsage.ts';
@@ -16,6 +16,7 @@ import type { PendingIcon } from '../dungeon/icons.ts';
 import { deleteCreatureResource, parseStorageKey } from '../dungeon/creatureCatalogue.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { buildPlotHookNormalizePrompt } from '../prompts.ts';
+import { normalizePuzzle } from '../dungeon/puzzlePool.ts';
 import { parseLlmJson } from '../utils/llmJson.ts';
 import { parsePageParams } from '../utils/pagination.ts';
 import { logError } from '../logger.ts';
@@ -414,5 +415,54 @@ adminRouter.delete('/plot-hooks/:id', async (req, res) => {
   if (!(await requireAdmin(req, res))) return;
   const hooks = await readPlotHooks();
   await writePlotHooks(hooks.filter(h => h.id !== req.params['id']));
+  res.json({ ok: true });
+});
+
+// ── Puzzle pool ───────────────────────────────────────────────────────────────
+// Same shape as the plot hook pool above: global, admin-authored, normalized at write time (dungeon/puzzlePool.ts).
+
+adminRouter.get('/puzzle-templates', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return;
+  const { page, pageSize } = parsePageParams(req, 10);
+  const all = (await readPuzzleTemplates()).slice().reverse();
+  const start = (page - 1) * pageSize;
+  res.json({ items: all.slice(start, start + pageSize), total: all.length });
+});
+
+adminRouter.post('/puzzle-templates', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return;
+  const { rawText } = req.body as { rawText?: string };
+  if (!rawText?.trim()) { res.status(400).json({ error: 'rawText is required' }); return; }
+  try {
+    const template: PuzzleTemplate = { id: randomUUID(), rawText, ...await normalizePuzzle(rawText), createdAt: new Date().toISOString(), usedIn: [] };
+    await writePuzzleTemplates([...await readPuzzleTemplates(), template]);
+    res.json(template);
+  } catch (err) {
+    logError('routes/admin:createPuzzleTemplate', err);
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Normalization failed' });
+  }
+});
+
+// Re-normalizes against a (possibly edited) rawText — id/createdAt/usedIn survive untouched.
+adminRouter.put('/puzzle-templates/:id', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return;
+  const { rawText } = req.body as { rawText?: string };
+  if (!rawText?.trim()) { res.status(400).json({ error: 'rawText is required' }); return; }
+  try {
+    const all = await readPuzzleTemplates();
+    const existing = all.find(t => t.id === req.params['id']);
+    if (!existing) { res.status(404).json({ error: 'Puzzle not found' }); return; }
+    const updated: PuzzleTemplate = { ...existing, rawText, ...await normalizePuzzle(rawText) };
+    await writePuzzleTemplates(all.map(t => t.id === updated.id ? updated : t));
+    res.json(updated);
+  } catch (err) {
+    logError('routes/admin:updatePuzzleTemplate', err);
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Normalization failed' });
+  }
+});
+
+adminRouter.delete('/puzzle-templates/:id', async (req, res) => {
+  if (!(await requireAdmin(req, res))) return;
+  await writePuzzleTemplates((await readPuzzleTemplates()).filter(t => t.id !== req.params['id']));
   res.json({ ok: true });
 });

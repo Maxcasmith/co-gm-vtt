@@ -88,7 +88,9 @@ hears of the mace before they lift it.
 | `MILESTONE_ADD {threadId, description}` | A new judged milestone — a different way a still-open question can be answered. Dropped when saved as an adventure. |
 | `RECORD {text, involves[]}` | Records a `happened` fact — something the engine can't see ("Gunthor drank the molten mace and lived"). Pivotal: it triggers the adaptation pass (`docs/ADAPTIVE-DUNGEON.md`). |
 | `MARK {who, name, effect}` | A lasting change on a player character (`Character.marks`, shown in every prompt's character summary). Not enforced mechanically. Explore and conversation toolkits. |
-| `DAMAGE {who, amount, type}` | Hurts a player out of a fight (the molten silver going down). Floors at 1 HP — never kills. Explore toolkit. |
+| `DAMAGE {who, amount, type, lethal?}` | Hurts a player out of a fight (the molten silver going down). Floors at 1 HP — never kills, except `lethal: true` while a deadly puzzle is unsolved (2026-10-29): dead outright. Explore toolkit. |
+| `CONDITION {who, condition, remove?}` | A condition the story puts on (or lifts from) a player — fumes that blind, a dread that frightens. Never Concentrating or Flying. Explore toolkit. |
+| `PUZZLE_BYPASS {layerId, how, by}` | A reasonable way past an unsolved puzzle layer the game didn't settle. Always works, recorded as solved "alternative". The silver-bullet checklist, its log and the ward are orphaned for a trial (`SILVER_BULLETS_ON = false`, `puzzleBypass.ts`). Applies the layer's effect (`dungeon/puzzle.ts`). Explore toolkit. |
 
 ### In a fight (later — not v1)
 `SPAWN` (reinforcements), `STANCE fled`, `DOOR` (doors slam mid-fight). The same handlers;

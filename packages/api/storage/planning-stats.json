@@ -44,35 +44,35 @@
     "secs": 54
   },
   "dungeonPremise": {
-    "chars": 748,
-    "secs": 9
+    "chars": 704,
+    "secs": 8
   },
   "dungeonScenarioSynopsis": {
-    "chars": 1069,
-    "secs": 10
+    "chars": 987,
+    "secs": 8
   },
   "dungeonGeneration": {
-    "chars": 616,
-    "secs": 10
+    "chars": 580,
+    "secs": 12
   },
   "npcDigest": {
-    "chars": 336,
+    "chars": 389,
     "secs": 3
   },
   "dungeonLore": {
-    "chars": 3449,
-    "secs": 43
-  },
-  "propSelection": {
-    "chars": 19612,
+    "chars": 3426,
     "secs": 40
   },
+  "propSelection": {
+    "chars": 19306,
+    "secs": 42
+  },
   "roomLayout": {
-    "chars": 386,
-    "secs": 17
+    "chars": 412,
+    "secs": 15
   },
   "dungeonStory": {
-    "chars": 23059,
-    "secs": 99
+    "chars": 23964,
+    "secs": 102
   }
 }

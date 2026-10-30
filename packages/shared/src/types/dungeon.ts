@@ -1,9 +1,11 @@
-import type { CreatureSize, CreatureType, EnemyStatBlock } from "./combat.ts";
+import type { CreatureSize, CreatureType, EnemyAction, EnemyRole, EnemyStatBlock, Temperament } from "./combat.ts";
 import type { DungeonStory, DungeonThread, RecordedFact } from "./threads.ts";
 import type { EffectSpec, HookSpec } from "./spells.ts";
 import type { AbilityKey } from "./character.ts";
 import type { Condition } from "./conditions.ts";
 import type { GenreSetting, GenreTone } from "./world.ts";
+import type { ItemDocument } from "./items.ts";
+import type { DungeonPuzzle } from "./puzzles.ts";
 import { isTargetableObject, propBlocksMovement, propBlocksSight } from "./objects.ts";
 
 // A coarse, fixed bucket sitting above the freeform `key` below — every room's material must be
@@ -302,6 +304,9 @@ export interface DungeonRoom {
    * next time someone walks in, then emptied. Absent on rooms saved before this field: read through
    * narrateEvents.pendingOf (unvisited = all dressing, visited = none). */
   pending?: string[];
+  /** Its fight, bought for the party — server-only, stripped by toClientDungeon. Absent on dungeons from before (their
+   * creatures were placed at generation and run as they are). */
+  encounter?: RoomEncounter;
 }
 
 /**
@@ -369,6 +374,9 @@ export interface DungeonEntity {
    * search, it's found on any Investigation/Perception attempt at all, even a nat 1 with a
    * negative modifier. (0 would already pass any realistic roll; -99 leaves zero doubt.) */
   hideDC?: number;
+  /** type === 'loot' only — a locked container (Max, 2026-10-29): nothing is taken from it until it's opened by its key
+   * (requiresKeyId, carried), a lockpick (lockpickDC), forcing (dungeon/obstacle.ts) or the story. */
+  locked?: boolean;
   /** type === 'loot' only — the actual items inside, seeded at generation so opening it reveals something concrete and consistent instead of the narrator improvising contents on the spot. */
   contents?: string[];
   /** type === 'loot' only — items the engine already built (a boss's weapon, with its magic bonus), each named in
@@ -438,7 +446,7 @@ export interface DungeonEntity {
    */
   doorState?: "open" | "closed" | "locked" | "sealed";
   /**
-   * type === 'door', doorState === 'locked' only — the id of the loot entity that unlocks it.
+   * A locked door (doorState === 'locked') or a locked container (loot, `locked`) — the id of the loot entity that unlocks it.
    * Every locked door is guaranteed to have one: authored by name in the manifest (same
    * cross-reference discipline as a thread milestone's condition), resolved to a real placed entity id once
    * placement assigns one, and downgraded to 'closed' rather than left locked if that resolution
@@ -446,7 +454,7 @@ export interface DungeonEntity {
    */
   requiresKeyId?: string;
   /**
-   * type === 'door', doorState === 'locked' only — the DC to bypass this lock with Thieves' Tools
+   * A locked door or container — the DC to bypass this lock with Thieves' Tools
    * (or an equivalent improvised approach) instead of the key. Every locked door is guaranteed to
    * have one (default-filled server-side if the manifest omitted it — see dungeon/index.ts).
    * DM-eyes-only, same discipline as a seal trap's escapeDC: never stated to players, and never
@@ -467,6 +475,9 @@ export interface DungeonEntity {
    * lowers the DC of every later attempt by anyone, capped together (dungeon/obstacle.ts). DM-eyes-only.
    */
   obstacleEffects?: ObstacleEffect[];
+  /** Held shut by the dungeon's puzzle (Dungeon.puzzle): never forced or picked — its answer opens it, or a way past
+   * the Director judges (an alternative, or a silver bullet it logs). */
+  puzzleLock?: boolean;
 }
 
 /** A lasting change to an obstacle. The model names it and picks the factor; the game sets what it's worth. */
@@ -486,6 +497,71 @@ export interface PendingSpawn {
   milestoneId?: string;
   roomId: string;
   statBlock: EnemyStatBlock;
+}
+
+/** How hard a room's fight is — set at generation, a modifier on the pool it's bought from (api dungeon/encounterBudget.ts). */
+export const ENCOUNTER_TIERS = ["none", "low", "moderate", "high", "deadly"] as const;
+export type EncounterTier = (typeof ENCOUNTER_TIERS)[number];
+
+/** What a variant fights with in one of its roles: its own attacks, the actions the role is nothing without (a healer's
+ * heal — free with the body), and the pieces upgrades take in order (first bought, first used). */
+export interface RosterKit {
+  attacks: EnemyStatBlock["attacks"];
+  actions: EnemyAction[];
+  ladder: EnemyAction[];
+}
+
+/**
+ * One kind of enemy a dungeon fields (api dungeon/rosterStage.ts) — one catalogue template, the roles it may be bought
+ * as, and its rank. Its numbers are never its own: each fight buys them for the party (dungeon/encounterBuild.ts).
+ */
+export interface RosterVariant {
+  id: string;
+  name: string;
+  appearance: string;
+  creatureType: CreatureType;
+  size: CreatureSize;
+  /** Its catalogue block as resolved at generation — portrait, body plan, speed and ability scores every body starts
+   * from; its HP, AC, to-hit and damage are the fight's (encounterBuild.ts). */
+  block: EnemyStatBlock;
+  /** Who it fights for — the story's own names, so a body fights beside the cast it serves. */
+  side: string;
+  /** How it can be talked out of a fight (combat/parley.ts, recruit.ts). Every body attacks on sight. */
+  temperament?: Temperament;
+  roles: Exclude<EnemyRole, "Boss" | "Civilian">[];
+  /** Who gets the points first, and how dear a body is: a heavy one costs more and is upgraded before the rest. */
+  rank: "minion" | "regular" | "heavy";
+  /** Its template's stats against what its CR expects, each on its own (0.5-1.5): what upgrades lean on. */
+  weights: Record<"hp" | "ac" | "hit" | "dmg", number>;
+  kits: Partial<Record<EnemyRole, RosterKit>>;
+}
+
+/** One group a fight bought: bodies of one variant in one role, sharing a stat block. */
+export interface EncounterGroup {
+  variant: string;
+  role: EnemyRole;
+  count: number;
+  /** Stat bricks and ladder pieces bought for the whole group. */
+  upgrades: Record<"hp" | "ac" | "hit" | "dmg" | "actions", number>;
+  /** The entities placed for it — replaced on a re-buy. */
+  entities: string[];
+  /** A story fighter's own block as generation wrote it (its variant is its entity id) — what each re-buy starts from,
+   * so its numbers never drift off its last purchase. */
+  base?: EnemyStatBlock;
+}
+
+/** A room's fight as generation planned it and the engine bought it — server-only, stripped by toClientDungeon. The
+ * story's own fighters standing in the room are bought first, as they are (encounterBuild.ts). */
+export interface RoomEncounter {
+  tier: Exclude<EncounterTier, "none">;
+  /** The roster variants expected here, by id. */
+  variants: string[];
+  /** Why they're here, when the story gives a reason. */
+  reason?: string;
+  /** planned: nothing bought yet. bought: bodies placed; re-bought each session start until discovered, refitted after.
+   * fought: never touched again. */
+  state: "planned" | "bought" | "fought";
+  groups?: EncounterGroup[];
 }
 
 /**
@@ -525,12 +601,19 @@ export interface Dungeon {
   arenaLocation?: string;
   /** Creatures held back until a quest stage opens — server-only, stripped by toClientDungeon. See PendingSpawn. */
   pendingSpawns?: PendingSpawn[];
+  /** The kinds of enemy this place fields — server-only, stripped by toClientDungeon. See RosterVariant. */
+  roster?: RosterVariant[];
   /** The dungeon's story strands — server-only (players see their beats as quests), stripped by toClientDungeon. See DungeonThread. */
   threads?: DungeonThread[];
   /** What has happened here, in order — server-only. Milestones and beats are met against these (dungeon/facts.ts). */
   facts?: RecordedFact[];
   /** The story beneath the threads — server-only, stripped by toClientDungeon. See DungeonStory. */
   story?: DungeonStory;
+  /** Readable items placed here, by item name — stamped onto the item when it's picked up (dungeon/runtime.ts
+   * stampDocuments). Server-only (a clue's text is read only once it's held), stripped by toClientDungeon. */
+  documents?: Record<string, ItemDocument>;
+  /** This dungeon's puzzle, if it has one — server-only (its answers), stripped by toClientDungeon. See DungeonPuzzle. */
+  puzzle?: DungeonPuzzle;
   /** The Director's pacing — server-only, stripped by toClientDungeon. See DungeonPacing. */
   pacing?: DungeonPacing;
   theme?: DungeonStylePack;

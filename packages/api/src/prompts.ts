@@ -1,4 +1,5 @@
 import { PLOT_HOOK_TAGS, GENRE_SETTINGS, GENRE_TONES, GENRE_SETTING_DESCRIPTIONS, GENRE_TONE_DESCRIPTIONS, PASSING_PLACES, SEARCH_PLACES } from 'shared';
+import { CLEAR_PROSE } from './clearProse.ts';
 
 type CampaignType = 'campaign' | 'one-shot' | 'dungeon-crawl';
 
@@ -248,7 +249,9 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 
 export function buildConceptsPrompt(tags: string[], type: CampaignType): string {
   if (type === 'one-shot') {
-    return `You are a tabletop RPG designer. Generate exactly 3 distinct one-shot adventure concepts inspired by these tags: ${tags.join(', ')}.
+    return `${CLEAR_PROSE}
+
+You are a tabletop RPG designer. Generate exactly 3 distinct one-shot adventure concepts inspired by these tags: ${tags.join(', ')}.
 
 Each concept must be self-contained — playable and resolvable in a single 3–4 hour session. Name the setting and its central conflict or tension — what's wrong, who's driving it. Avoid vague atmosphere — be concrete about the conflict. Do NOT reveal the inciting event, plot twists, or how the session resolves — that's for players to discover at the table, not a spoiler on a concept card.
 
@@ -278,7 +281,9 @@ Return ONLY a JSON array — no markdown, no explanation:
 
 /** One-shots only — a campaign world is built in passes (buildWorldSeedPrompt and friends). */
 export function buildWorldGenPrompt(tags: string[], conceptName: string, conceptDescription: string): string {
-  return `You are a tabletop RPG designer. Build a tight, self-contained one-shot adventure setting based on this concept.
+  return `${CLEAR_PROSE}
+
+You are a tabletop RPG designer. Build a tight, self-contained one-shot adventure setting based on this concept.
 
 Concept: "${conceptName}" — ${conceptDescription}
 Tags: ${tags.join(', ')}
@@ -389,7 +394,9 @@ const GRID_RULE = `"grid" places the region on a map grid 5 columns wide (col 0 
 /** Pass 1, first call: the world, the one region play begins in, and the town the party starts in —
  * sealed for now, so nobody leaves until pass 1.5 has laid out the rest of the world. */
 export function buildWorldSeedPrompt(tags: string[], conceptName: string, conceptDescription: string): string {
-  return `You are a master world-builder for tabletop RPGs, founding a sandbox world. Right now you set the world, the one region play begins in, and the town the party starts in; later passes lay out every other region around them, so names, conflicts and geography must be specific and consistent.
+  return `${CLEAR_PROSE}
+
+You are a master world-builder for tabletop RPGs, founding a sandbox world. Right now you set the world, the one region play begins in, and the town the party starts in; later passes lay out every other region around them, so names, conflicts and geography must be specific and consistent.
 
 Concept: "${conceptName}" — ${conceptDescription}
 Tags: ${tags.join(', ')}
@@ -434,7 +441,9 @@ Requirements:
 
 /** Pass 1.5, first call: every other region, laid out around the starting region. */
 export function buildRegionsFramePrompt(worldSummary: string, start: { name: string; description: string; grid?: unknown; tension: string }, regionCount: number): string {
-  return `You are a master world-builder for tabletop RPGs, laying out the skeleton of a sandbox world. Play has already begun in one region; now set every other region around it. Later passes flesh out every place — here you set the frame they all hang on.
+  return `${CLEAR_PROSE}
+
+You are a master world-builder for tabletop RPGs, laying out the skeleton of a sandbox world. Play has already begun in one region; now set every other region around it. Later passes flesh out every place — here you set the frame they all hang on.
 
 WORLD:
 ${worldSummary}
@@ -483,7 +492,9 @@ export function buildRegionSettlementsPrompt(
   existing: string[] = [],
   siteCount: readonly [number, number] = [3, 6],
 ): string {
-  return `You are a tabletop RPG world-builder filling in one region of a sandbox world. Everything here is a short planning brief — later passes will flesh each place out, so give them specific, usable material, not prose.
+  return `${CLEAR_PROSE}
+
+You are a tabletop RPG world-builder filling in one region of a sandbox world. Everything here is a short planning brief — later passes will flesh each place out, so give them specific, usable material, not prose.
 
 WORLD:
 ${worldSummary}
@@ -553,7 +564,9 @@ export interface SettlementSeedContext {
 /** Passes 1 and 3: one settlement's places of note, each with the NPCs found there — every NPC
  * carries a quest. Pass 1 also picks the spot session one opens on. */
 export function buildSettlementSeedPrompt(ctx: SettlementSeedContext): string {
-  return `You are a tabletop RPG world-builder stocking one settlement with its places of note and people, as reference notes the live game master will improvise from. Enough to run a scene at each place — not narration.
+  return `${CLEAR_PROSE}
+
+You are a tabletop RPG world-builder stocking one settlement with its places of note and people, as reference notes the live game master will improvise from. Enough to run a scene at each place — not narration.
 
 WORLD:
 ${ctx.worldSummary}
@@ -607,7 +620,9 @@ export function buildRegionLorePrompt(
   settlements: Array<{ name: string; tier: string; terrain?: string; water?: string; brief: string }>,
   sites: Array<{ name: string; brief: string }>,
 ): string {
-  return `You are a tabletop RPG world designer working out one region of a sandbox world — why it matters to the story, and how it really works. The live game master will use this to improvise consistent answers to "why", "how" and "who benefits", and to steer the tone of play.
+  return `${CLEAR_PROSE}
+
+You are a tabletop RPG world designer working out one region of a sandbox world — why it matters to the story, and how it really works. The live game master will use this to improvise consistent answers to "why", "how" and "who benefits", and to steer the tone of play.
 
 WORLD:
 ${worldSummary}
@@ -648,7 +663,9 @@ export function buildSettlementLorePrompt(
   seal?: string,
   sizes: { secrets: readonly [number, number]; holders: readonly [number, number]; additions: readonly [number, number] } = { secrets: [1, 3], holders: [3, 6], additions: [0, 2] },
 ): string {
-  return `You are a tabletop RPG world designer working out one settlement of a sandbox world: why it is in this world, what is really going on there, who knows it, and how the place runs. The live game master improvises from this; later passes create the settlement's people from it.
+  return `${CLEAR_PROSE}
+
+You are a tabletop RPG world designer working out one settlement of a sandbox world: why it is in this world, what is really going on there, who knows it, and how the place runs. The live game master improvises from this; later passes create the settlement's people from it.
 
 WORLD:
 ${worldSummary}
@@ -699,7 +716,9 @@ ${seal ? sealRule(seal) : ''}- Stay consistent with the brief and the region; de
 
 /** Pass 2, last call: the world's history, its countdown, how the regions trade, and story acts. */
 export function buildWorldLorePrompt(worldSummary: string, regions: Array<{ name: string; faction: string; lore: string }>): string {
-  return `You are a tabletop RPG world designer tying a sandbox world's regions together into one history and one economy.
+  return `${CLEAR_PROSE}
+
+You are a tabletop RPG world designer tying a sandbox world's regions together into one history and one economy.
 
 WORLD:
 ${worldSummary}
@@ -725,7 +744,9 @@ Requirements: 6–12 trade routes covering every region. Acts describe world pre
 
 /** Pass 3, one call per region: what each wilderness site actually holds. */
 export function buildSiteSeedPrompt(worldSummary: string, region: string, regionLore: string, sites: Array<{ name: string; type?: string; brief: string }>): string {
-  return `You are a tabletop RPG world-builder writing reference notes for the wilderness sites of one region, for the live game master to improvise from.
+  return `${CLEAR_PROSE}
+
+You are a tabletop RPG world-builder writing reference notes for the wilderness sites of one region, for the live game master to improvise from.
 
 WORLD:
 ${worldSummary}
@@ -759,7 +780,9 @@ Requirements: every site listed, each with a quest someone nearby would give or 
 // route overwrote whatever it returned with the user's name immediately (see routes/campaigns.ts),
 // and the premise was composed to fit a title that then got swapped out from under it.
 export function buildDungeonCrawlPremisePrompt(tags: string[], title: string): string {
-  return `You are a tabletop RPG designer. Based on these tags: ${tags.join(', ')} — write the premise for why a party of adventurers is about to enter this dungeon crawl.
+  return `${CLEAR_PROSE}
+
+You are a tabletop RPG designer. Based on these tags: ${tags.join(', ')} — write the premise for why a party of adventurers is about to enter this dungeon crawl.
 
 The adventure is already titled "${title}" — do not rename it or suggest another title. Write the premise so it fits that title.
 
@@ -777,7 +800,9 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 // ever click in, AND handed to the dungeon manifest as story context so the rooms/threats/loot the
 // generator invents actually serve this specific scenario instead of just the bare genre tags.
 export function buildDungeonScenarioSynopsisPrompt(tags: string[], title: string, shortPremise: string): string {
-  return `You are a tabletop RPG scenario writer opening a dungeon-crawl session. Write the scenario synopsis a player reads before the game begins — the "why are we here, what's actually going on" text.
+  return `${CLEAR_PROSE}
+
+You are a tabletop RPG scenario writer opening a dungeon-crawl session. Write the scenario synopsis a player reads before the game begins — the "why are we here, what's actually going on" text.
 
 Adventure title: "${title}"
 Short premise (already established, do not contradict it — expand on it): ${shortPremise}
@@ -812,7 +837,9 @@ Concrete and plain: names, places, dates or eras, deeds. Nothing about the party
 Every person has a personal name, never only a role: whoever the scenario puts here now (a captive, a missing child, a rival) is an entry too — "**Elsa Varn** — the miller's daughter, …", never "**The Miller's Daughter**".`;
 
 export function buildDungeonLorePrompt(tags: string[], title: string, premise: string, synopsis: string): string {
-  return `You are a tabletop RPG world-builder. Before a dungeon crawl is built, write the lore it stands on: the history its rooms, clues and inhabitants will be drawn from.
+  return `${CLEAR_PROSE}
+
+You are a tabletop RPG world-builder. Before a dungeon crawl is built, write the lore it stands on: the history its rooms, clues and inhabitants will be drawn from.
 
 Adventure title: "${title}"
 Premise: ${premise}
@@ -829,7 +856,9 @@ ${LORE_SHAPE}`;
 /** A dungeon inside a campaign: lore that justifies the site from the campaign's own (effects.ts). It never invents
  * the wider world — only what this place is and why it's here. */
 export function buildSiteLorePrompt(name: string, dungeonType: string, worldDigest: string, recentChat: string): string {
-  return `You are a tabletop RPG world-builder. The party is about to enter "${name}" (${dungeonType}). Write the lore of this one site, from the campaign's world below.
+  return `${CLEAR_PROSE}
+
+You are a tabletop RPG world-builder. The party is about to enter "${name}" (${dungeonType}). Write the lore of this one site, from the campaign's world below.
 
 ## The campaign's world (established — never contradict it)
 ${worldDigest || '(nothing written yet)'}
@@ -848,7 +877,9 @@ ${LORE_SHAPE}`;
 // strong thread pulled straight from the scenario instead of several disconnected hooks.
 export function buildDungeonScenarioGoalPrompt(synopsis: string, dungeonType: string, existingIds: string[]): string {
   const existingIdList = existingIds.join(', ') || 'none';
-  return `You are generating the single goal that gives this tabletop RPG dungeon crawl (genre: ${dungeonType}) a reason to exist beyond "explore it."
+  return `${CLEAR_PROSE}
+
+You are generating the single goal that gives this tabletop RPG dungeon crawl (genre: ${dungeonType}) a reason to exist beyond "explore it."
 
 Scenario synopsis (the party's situation right now — the goal must follow directly from this, not invent a new thread):
 ${synopsis}

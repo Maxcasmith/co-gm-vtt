@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { Character, Player, EnemyStatBlock, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart } from 'shared';
+import type { Character, Player, EnemyStatBlock, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart, SpellAcEffect } from 'shared';
 import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, skyAt, speedFt, trackTown } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
@@ -23,6 +23,7 @@ import ShortcutsOverlay from './ShortcutsOverlay.tsx';
 import CalendarOverlay from './CalendarOverlay.tsx';
 import DevModal from './DevModal.tsx';
 import RestModal from './RestModal.tsx';
+import PollModal from './polls/PollModal.tsx';
 import CombatDock from './CombatDock.tsx';
 import FatalityMeter from './FatalityMeter.tsx';
 import type { CombatCinematicPayload } from './events.ts';
@@ -155,6 +156,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   }, [character]);
   const [resourceOverrides, setResourceOverrides] = useState<Record<string, number> | null>(null);
   const [inspirationOverride, setInspirationOverride] = useState<boolean | null>(null);
+  const [acEffects, setAcEffects] = useState<SpellAcEffect[]>([]);
   const [pactWeapon, setPactWeapon] = useState<Character['pactWeapon']>(character.pactWeapon);
   const [familiars, setFamiliars] = useState<Character['familiars']>(character.familiars);
   const [equipment, setEquipment] = useState<Character['equipment']>(character.equipment);
@@ -306,7 +308,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     if (feature) narrate(text, feature);
   }), []);
 
-  useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }); // eslint-disable-line react-hooks/exhaustive-deps
+  useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => on('vtt:rest:open', () => {
     setJournalOpen(o => o && journalVariant === 'side' ? false : o);
@@ -701,6 +703,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{calendar ? `${formatCalendarDate(calendar, worldTimeSecs)}  •  ${formatClockTime(worldTimeSecs)}` : formatWorldTime(worldTimeSecs, '  •  ')}</span>} />
       <CharacterSheetOverlay
         character={liveCharacter}
+        acEffects={acEffects}
         currentHp={playerHpState?.current} maxHp={playerHpState?.max} tempHp={playerHpState?.temp}
         sessionActive={sessionActive}
         onBattleMap={showBattleMap}
@@ -735,6 +738,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={worldTimeSecs} sky={sky} unit={houseRules.temperatureUnit} />}
       <RestModal character={liveCharacter} />
+      <PollModal characterId={liveCharacter.id} />
       <div className="item-notifications">
         {itemNotifications.map(n => (
           <div key={n.id} className="item-notification">

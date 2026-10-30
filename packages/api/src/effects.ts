@@ -6,6 +6,7 @@ import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './
 import { directDungeon } from './session-processor/director.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon, roomAt } from './dungeon/index.ts';
 import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
+import { buildEncounters } from '@/dungeon/encounterBuild.ts';
 import { generateDungeonQuests } from './session-processor/index.ts';
 import { applyNpcRel, ensureNpc, feelingsOf, itemNamed, npcGains, npcLoses, queueNpcDigest, seedRegard } from './session-processor/npcMemory.ts';
 import { holdingTalker, startingHostility } from './dungeon/hostility.ts';
@@ -28,7 +29,7 @@ import { expireSpellCreations, summonOf } from './combat/runtime/summons.ts';
 import { spellCastBlocker, trySpendSpellCast } from './combat/runtime/resources.ts';
 import { resolvePlayerSpellCast } from './socketHandlers/combat.ts';
 import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts';
-import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding, stampKeys, takePrepared } from './dungeon/runtime.ts';
+import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding, stampKeys, stampDocuments, takePrepared } from './dungeon/runtime.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { leaveDungeon } from './dungeon/toolkit.ts';
 import { exitBlockedFor } from './dungeon/exitRoute.ts';
@@ -147,7 +148,6 @@ async function generateDungeonForTracks(
   try {
     const [recentChat, characters] = await Promise.all([readChatContext(cid, audience), listCharacters(cid)]);
     const storyContext = recentChat.slice(-10).map(m => `[${m.senderName}]: ${m.text}`).join('\n');
-    const partySize = characters.length || 4;
     const partyLevel = characters.length
       ? Math.round(characters.reduce((sum, c) => sum + (c.level ?? 1), 0) / characters.length)
       : 1;
@@ -179,7 +179,7 @@ async function generateDungeonForTracks(
       if (siteLore) await writeCampaignFile(cid, siteLoreFile(dungeonId), siteLore);
     } catch (err) { logError('effects:dungeon_gen:siteLore', err); }
     const lore = [siteLore, digest && `## The wider world\n${digest}`].filter(Boolean).join('\n\n');
-    const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partySize, partyLevel, id: dungeonId, campaignId: cid, opening, ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}), ...(lore ? { lore } : {}), worldTimeSecs: (await readManifest(cid))?.worldTimeSecs ?? 43200 }, undefined, config);
+    const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partyLevel, id: dungeonId, campaignId: cid, opening, ...(worldMeta?.puzzleDifficulty ? { puzzleDifficulty: worldMeta.puzzleDifficulty } : {}), ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}), ...(lore ? { lore } : {}), worldTimeSecs: (await readManifest(cid))?.worldTimeSecs ?? 43200 }, undefined, config);
     // The campaign quest is the main thread's opening beat now, and the thread reports back to it when the dungeon ends.
     const main = dungeon.threads?.find(t => t.opening && predefinedQuests.some(q => q.id === t.opening!.id));
     if (main?.opening) {
@@ -188,6 +188,8 @@ async function generateDungeonForTracks(
       const q = quests.find(x => x.id === main.opening!.id);
       if (q) { q.threadId = main.id; q.condition = main.opening.condition; await upsertQuests(cid, quests); }
     }
+    // Its fights bought for the party now walking in, before anyone sees the place (their kinds' portraits are drawing).
+    buildEncounters(dungeon, characters);
     registerDungeon(cid, dungeon);
     // The groups this narration was for are the ones who walked in; everyone else stays put.
     await setTrackLocations(cid, tracks, dungeon.id);
@@ -296,7 +298,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       // Or, with no location on record (a fight's arena once the fight is over), the loaded map their token stands on.
       const here = dungeonOf(cid, char.name) ?? dungeonsIn(cid).find(d => d.positions?.[char.name]);
       const at = here?.positions?.[char.name];
-      if (here && at) stampKeys(here, items, undefined, roomAt(here, at.gx, at.gy));
+      if (here && at) stampDocuments(here, stampKeys(here, items, undefined, roomAt(here, at.gx, at.gy)));
       if (here && at && takePrepared(here, items, roomAt(here, at.gx, at.gy))) await saveDungeon(cid, here);
       await updateCharacter(cid, char.id, c => {
         next = [...(c.inventory ?? [])];

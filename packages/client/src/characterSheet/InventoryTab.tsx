@@ -5,6 +5,7 @@ import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import ItemIcon from "../ItemIcon.tsx";
 import { ActionCostDot } from "./helpers.tsx";
+import { DocumentReader } from "../documents/DocumentReader.tsx";
 
 const WEAPON_NAMES =
   /sword|dagger|axe|mace|staff|bow|spear|lance|rapier|club|flail|hammer|trident|whip|blade/i;
@@ -12,6 +13,10 @@ const ARMOUR_NAMES = /armou?r|shield|helmet|gauntlet|boot|plate|chain|mail/i;
 const CONSUMABLE_NAMES = /potion|scroll|ration|herb|tincture|elixir|berry/i;
 
 const SECTIONS = [
+  {
+    label: "Files",
+    test: (i: Item | Weapon | Armor | Consumable) => !!i.document,
+  },
   {
     label: "Weapons",
     test: (i: Item | Weapon | Armor | Consumable) =>
@@ -152,6 +157,7 @@ export function InventoryTab({
   const [selected, setSelected] = useState<
     Item | Weapon | Armor | Consumable | null
   >(null);
+  const [reading, setReading] = useState<Item | null>(null);
   const items = useMemo(() => {
     const all = character.inventory ?? [];
     if (!search.trim()) return all;
@@ -276,6 +282,7 @@ export function InventoryTab({
 
   return (
     <>
+      {reading?.document && <DocumentReader document={reading.document} onClose={() => setReading(null)} />}
       {character.gold != null && (
         <div className="sheet-inv-currency-block">
           <div className="sheet-inv-block sheet-inv-plat">
@@ -436,6 +443,15 @@ export function InventoryTab({
                   onClick={() => handleToggleEquip(weapon ?? armor ?? selected)}
                 >
                   {equipped ? "Unequip" : "Equip"}
+                </Button>
+              )}
+              {selected.document && (
+                <Button
+                  variant="ghost"
+                  className="sheet-spell-cast-btn"
+                  onClick={() => setReading(selected)}
+                >
+                  Read
                 </Button>
               )}
               {consumable && !stowed && (

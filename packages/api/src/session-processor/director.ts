@@ -4,11 +4,13 @@
 // table hears one reply. It runs on a dungeon player turn that recorded facts or wasn't a plain roll or question, and
 // on its own after an engine event (session.ts). Things are named by short refs (r3, c4) that map back to real ids.
 import type { ChatPayload, DirectorCommand, Dungeon, DungeonEntity, EnemyStatBlock, FactCondition, Quest, RecordedFact } from 'shared';
-import { PICKABLE_ROLES, CREATURE_SIZES, CREATURE_TYPES } from 'shared';
+import { PICKABLE_ROLES, CREATURE_SIZES, CREATURE_TYPES, CONDITIONS, bypassQuestions } from 'shared';
+import { SILVER_BULLETS_ON } from '../dungeon/puzzleBypass.ts';
 import type { ChatMessage, StoryProviderAdapter } from '../providers/index.ts';
 import { loadPartyAllies, readQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
 import { roomAt } from '../dungeon/index.ts';
 import { runDirectorCommands } from '../dungeon/toolkit.ts';
+import { puzzleLines } from '../dungeon/puzzle.ts';
 import { gate, locks, pacingContext, pacingLine, type GateContext } from '../dungeon/pacing.ts';
 import { isPartySide, onPartySide } from '../dungeon/narrateEvents.ts';
 import { holdingTalker, hostilityOf, HOSTILITY_MAX } from '../dungeon/hostility.ts';
@@ -17,6 +19,7 @@ import { toSlug } from '../combat/dice.ts';
 import { withUsageTags } from '../usage.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { logDebug, logError } from '../logger.ts';
+import { CLEAR_PROSE } from '../clearProse.ts';
 
 // What a ref'd thing is, by its prefix — the schema offers each command only the kinds it acts on.
 const PREFIX: Partial<Record<DungeonEntity['type'], string>> = { creature: 'c', loot: 'l', trap: 't', door: 'd', object: 'o' };
@@ -116,6 +119,7 @@ export function buildDirectorScene(dungeon: Dungeon, players: string[], beats: Q
     `Rooms and what is in them:\n${byRoom.map(l => `- ${l}`).join('\n')}`,
     held.length ? `Held back, not on the map yet:\n${held.map(l => `- ${l}`).join('\n')}` : '',
     `Threads:\n${threads.join('\n')}`,
+    puzzleLines(dungeon),
     `What just happened:\n${newFacts.map(f => `- ${describeFact(f, name)}`).join('\n') || '- (nothing the engine saw — read the chat)'}`,
     `Recent chat:\n${chat.slice(-8).map(m => `${m.senderName}: ${m.text.replace(/\[\[[^\]]*\]\]/g, '').replace(/\s+/g, ' ').slice(0, 300)}`).join('\n')}`,
   ].filter(Boolean).join('\n\n');
@@ -144,7 +148,7 @@ export type DirectorState = 'explore' | 'conversation';
 const STORY = ['MILESTONE', 'MILESTONE_LOST', 'MILESTONE_ADD', 'BEAT', 'THREAD_RESOLVE', 'RECORD'] as const;
 /** Which commands each state may use. A conversation is about people: who joins, who leaves, what is handed over. */
 export const TOOLKITS: Record<DirectorState, ReadonlySet<DirectorCommand['cmd']>> = {
-  explore: new Set(['DOOR', 'SPAWN', 'MOVE', 'STANCE', 'LEAVE', 'REVEAL', 'LOOT', 'TRAP', 'DISARM', 'BLOCK', 'CLEAR', 'DETAIL', 'PARTY_LEAVE', 'DAMAGE', 'MARK', ...STORY]),
+  explore: new Set(['DOOR', 'SPAWN', 'MOVE', 'STANCE', 'LEAVE', 'REVEAL', 'LOOT', 'TRAP', 'DISARM', 'BLOCK', 'CLEAR', 'DETAIL', 'PARTY_LEAVE', 'DAMAGE', 'CONDITION', 'MARK', 'PUZZLE_BYPASS', ...STORY]),
   // Nobody joins by the Director's say — every join is the recruiting rules' (recruit.ts), from the player's ask.
   conversation: new Set(['PARTY_LEAVE', 'STANCE', 'LEAVE', 'LOOT', 'DETAIL', 'MARK', ...STORY]),
 };
@@ -181,7 +185,12 @@ const SHAPES: Record<DirectorCommand['cmd'], string> = {
   THREAD_RESOLVE: '{"cmd": "THREAD_RESOLVE", "threadId": "<thread>", "outcome": "one sentence", "evidence": "..."}',
   RECORD: '{"cmd": "RECORD", "text": "one sentence the story must remember that no game event shows", "involves": ["<refs or player names>"]}',
   MARK: '{"cmd": "MARK", "who": "<player name>", "name": "short name", "effect": "exactly what it does in play — who, when, a die or (dis)advantage or damage type"}',
-  DAMAGE: '{"cmd": "DAMAGE", "who": "<player name>", "amount": 6, "type": "fire"}',
+  DAMAGE: '{"cmd": "DAMAGE", "who": "<player name>", "amount": 6, "type": "fire", "lethal": false} — "lethal": true kills outright, and only while a deadly puzzle is unsolved and its danger was shown',
+  // The four checks are orphaned for the trial (SILVER_BULLETS_ON, dungeon/puzzleBypass.ts) — only asked when it's on.
+  PUZZLE_BYPASS: SILVER_BULLETS_ON
+    ? `{"cmd": "PUZZLE_BYPASS", "layerId": "<an unsolved layer of THE PUZZLE>", "how": "what they did, one sentence", "by": "<player name>", "skipped": true|false, "pieces": true|false, "effort": true|false, "wonOver": true|false} — only when the chat shows a player got past an unsolved puzzle layer in a way the game did not settle (never an answer given, a hint, a vote or a key turned — those are the game's). Any way past works — let it. Answer each of the four about what they did, strictly; the game decides from them whether it was an alternative or a silver bullet, and notes it so later puzzles are set against the silver bullets:\n${bypassQuestions()}`
+    : `{"cmd": "PUZZLE_BYPASS", "layerId": "<an unsolved layer of THE PUZZLE>", "how": "what they did, one sentence", "by": "<player name>"} — only when the chat shows a player got past an unsolved puzzle layer in a way the game did not settle (never an answer given, a hint, a vote or a key turned — those are the game's). Any reasonable way past works — let it.`,
+  CONDITION: `{"cmd": "CONDITION", "who": "<player name>", "condition": "${CONDITIONS.filter(x => x !== 'Concentrating' && x !== 'Flying').join('|')}", "remove": false} — a condition the story puts on a player (fumes that blind, a dread that frightens), or "remove": true to lift one`,
 };
 
 /** The Director's rules for one state: the shared story rules, that state's own, and only its commands — none the
@@ -203,7 +212,7 @@ The story is a set of THREADS — what is at stake here, never an order to do th
 5. THREAD_RESOLVE when a thread's story is over in any reasonable way: won, lost, abandoned, made moot. Quote the evidence. A thread whose every milestone is met is over. A thread with NOTHING LEFT TO REACH must be settled now: THREAD_RESOLVE with the outcome its stakes give — or, only if its question can still be answered another way, MILESTONE_ADD that way. Do not resolve a thread just to end the game.
 ${people}
 
-${NO_PRONOUNS}
+${NO_PRONOUNS} ${CLEAR_PROSE}
 
 Answer with one JSON object and nothing else — no prose, no markdown:
 {"commands": [ zero or more commands ]}

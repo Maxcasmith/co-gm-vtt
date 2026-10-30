@@ -5,15 +5,18 @@
 //                 challenge, setback, climax, reward — phases of the adventure, never literal rooms, met in any order
 //   B floor plan — the rooms and how they connect, drawn to hold the skeleton, each in a phase with its own image
 //   C doors     — one decision per connection; a lock's key goes in a room the party can reach without it
-//   D placement — every cast member, thing and searched lead into a room, and each room's encounter
+//   D0 roster   — the kinds of ordinary enemy the place fields, and how each fights (rosterStage.ts)
+//   D placement — every cast member, thing and searched lead into a room, and each room's fight: its tier and which
+//                 roster kinds are there (the bodies are bought for the party at session start, encounterBuild.ts)
 //   E per room  — prose (description, dressing), contents (creatures, traps, loot), furnishing (props, air) — in parallel
 //   F look      — theme, light and every room's floor material, seen whole so textures are reused
 //   G facts     — what marks each milestone and opening met, against the names actually placed
 // Every prompt opens with the same block (stageContext) so a provider's prefix cache can reuse it.
-import { CRAWL_COMBAT_SHARE, MATERIAL_CATEGORIES, ROOM_EXPOSURES, type CrawlCombat } from 'shared';
+import { CRAWL_COMBAT_SHARE, ENCOUNTER_TIERS, MATERIAL_CATEGORIES, ROOM_EXPOSURES, type CrawlCombat, type EncounterTier, type PuzzleDifficulty, type RosterVariant } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { focused } from '../utils/llmJson.ts';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
+import { CLEAR_PROSE, placeAsObject } from '../clearProse.ts';
 import {
   BOSS_RULE, CREATURE_FIELDS, cleanFact, dropUnreachableLocks,
   type DoorState, type ManifestRoom, type OpeningQuest, type PlacedNames, type RawCreatureConcept,
@@ -25,13 +28,14 @@ export interface StageContext {
   story: string;
   lore?: string;
   opening: OpeningQuest[];
-  partySize: number;
   partyLevel: number;
   roomRange: [number, number];
   /** A dungeon crawl is the whole game: more threads. */
   crawl: boolean;
   /** A crawl's combat setting — how many rooms hold a fight (fitCombat). Unset: the model's own mix. */
   combat?: CrawlCombat;
+  /** How hard the place's puzzle is (puzzleStage.ts). Unset: medium. */
+  puzzleDifficulty?: PuzzleDifficulty;
   /** The clock and weather (manifest.ts) — '' without one. */
   timeBlock: string;
   /** The floor materials this genre already has art for (genreTiles.ts) — '' without a genre. */
@@ -71,14 +75,14 @@ export interface PlanRoom {
 
 export interface DoorPlan { between: [string, string]; state: DoorState; label?: string; barred?: boolean; lockpickDC?: number; key?: { item: string; room: string } }
 
-export const ENCOUNTERS = ['none', 'light', 'standard', 'hard'] as const;
-export type Encounter = (typeof ENCOUNTERS)[number];
 export const TREASURES = ['none', 'minor', 'major'] as const;
 export type Treasure = (typeof TREASURES)[number];
-export interface Placement { place: Record<string, string>; rooms: Record<string, { encounter: Encounter; treasure: Treasure; trap: boolean; note?: string }> }
+/** A room's slot: its fight's tier and the roster kinds expected in it (variants, reason), its treasure and trap. */
+export interface RoomSlot { encounter: EncounterTier; variants?: string[]; reason?: string; treasure: Treasure; trap: boolean; note?: string }
+export interface Placement { place: Record<string, string>; rooms: Record<string, RoomSlot> }
 
 export interface RoomProse { description: string; spotlight?: string[]; dressing?: unknown; hiddenDressing?: unknown }
-export interface RoomContents { creatures?: RawCreatureConcept[]; traps?: unknown[]; loot?: { name?: unknown; hideDC?: unknown; contents?: unknown }[] }
+export interface RoomContents { traps?: unknown[]; loot?: { name?: unknown; hideDC?: unknown; contents?: unknown }[] }
 export interface RoomFurnishing { propCategories?: unknown; environmentVfx?: unknown }
 export interface Look { theme?: unknown; illumination?: unknown; rooms: Record<string, { material?: unknown; materialDescription?: unknown; materialCategory?: unknown; materialReuse?: unknown }> }
 export interface Facts { milestones: Record<string, unknown>; openings: Record<string, unknown> }
@@ -98,7 +102,8 @@ export function stageContext(c: StageContext): string {
   const story = c.story ? `\nWhat is happening (the scenario this place serves):\n${c.story}\n` : '';
   const lore = c.lore ? `\nThe lore this place stands on (established — build from it):\n${c.lore}\nName people, relics, orders and events only from this lore; invent no other proper nouns. The place shows it the way a visitor would meet it (a portrait, an inscription, a relic, a grave), never as a history lesson.\n` : '';
   const opening = c.opening.length ? `\nThe party's opening quest is already decided:\n${c.opening.map(q => `- ${q.id} — ${q.name}: ${q.description}`).join('\n')}\n` : '';
-  return `You are one of a team designing "${c.name}" (${c.dungeonType}), a place a party of ${c.partySize} level ${c.partyLevel} D&D 2024 characters will explore. Each member of the team does ONE job and hands it on; yours is at the end. Do only that job, and do it richly — the next members build on exactly what you write.
+  return `You are one of a team designing "${c.name}" (${c.dungeonType}), a place a party of level ${c.partyLevel} D&D 2024 characters will explore. Each member of the team does ONE job and hands it on; yours is at the end. Do only that job, and do it richly — the next members build on exactly what you write.
+${CLEAR_PROSE}
 ${story}${lore}${opening}${c.timeBlock}`;
 }
 
@@ -127,7 +132,7 @@ Return ONLY JSON:
 
 Threads (${threads}): the story as strands of what is at stake — NEVER steps in an order. The party may do anything in any order, or leave at any time; a strand ends however their choices end it (won, lost, fled, made moot). Strands touch each other — the ritual and its master, the captive and the record that names them, the weapon the master fears — so what the party does in one changes another. Never generic filler ("explore the place", "find the exit"). Exactly one strand is revealed and has an "opening".${opening}
 
-Creatures: ONLY the ones the story needs by name — its villain, a captive, someone who talks, a guardian the story turns on. Ordinary monsters and guards are added room by room later; don't list them. A captive or anyone on the party's side gets "side" naming the party's side. ${BOSS_RULE}
+Creatures: ONLY the ones the story needs by name — its villain, a captive, someone who talks, a guardian the story turns on. Ordinary monsters and guards come from the place's roster, written after you; don't list them. A captive or anyone on the party's side gets "side" naming the party's side. ${BOSS_RULE}
 
 Things: what the threads turn on — a relic to destroy, a record that names someone, a weapon the villain fears, an object to bring back — and the written things (a letter, a journal, a map) through which the party will hear of the hidden strands. Each one concrete and specific enough to recognise when found, and small enough to pick up and carry off — something fixed in place is part of a room, never a thing. No keys: doors are another member's job.`;
 }
@@ -551,7 +556,7 @@ export const writeDoors = (c: StageContext, s: Skeleton, rooms: PlanRoom[], a: S
 
 // ---------------------------------------------------------------------------------------------------------------- D
 
-function placementPrompt(c: StageContext, s: Skeleton, phases: PhaseDesign[], rooms: PlanRoom[], doors: DoorPlan[]): string {
+function placementPrompt(c: StageContext, s: Skeleton, phases: PhaseDesign[], rooms: PlanRoom[], doors: DoorPlan[], roster: RosterVariant[]): string {
   const locked = doors.filter(d => d.state === 'locked').map(d => `- ${d.between.join(' — ')} is locked; its key lies in ${d.key!.room}`);
   const searched = s.leads.filter(l => l.carrier === 'search');
   return `${stageContext(c)}
@@ -567,17 +572,19 @@ ${castLines(s)}${searched.map(l => `\n- ${l.id}: a search turns up "${l.note}"`)
 Return ONLY JSON:
 {
   "place": { "<id>": "EXACT room name" },
-  "rooms": { "<EXACT room name>": { "encounter": "none|light|standard|hard", "treasure": "none|minor|major", "trap": "boolean", "note": "one sentence — who or what besides the story's cast is in this room, or why it is empty" } }
+  "rooms": { "<EXACT room name>": { "encounter": "none|low|moderate|high|deadly", "variants": ["the ids of the kinds below found here — none for a room without a fight"], "reason": "optional, one sentence — why they are here, when the story gives one", "treasure": "none|minor|major", "trap": "boolean", "note": "one sentence — who or what besides the story's cast is in this room, or why it is empty" } }
 }
 
 Where things go: each in its phase's rooms, where the story would keep it — a captive somewhere guarded, a relic where it is worshipped or hidden, a creature that arrives later where it would come from. A lead (a written thing, someone who talks, a room's search) never sits in the same room as what it points to; spread a thread's leads so different routes through the place reach one. Never put anyone or anything in a stairwell.
-Encounters (every room): the fights the place holds besides the story's cast, for a party of ${c.partySize} level ${c.partyLevel} characters by 2024 DMG encounter difficulty — light (a skirmish), standard (a real fight), hard (dangerous). ${c.combat ? `Exactly ${fightCount(rooms, c.combat)} rooms hold a fight; every other room is "none", and the entrance always is.` : 'Many rooms are "none": quiet rooms are what make the fights matter.'} Mix them the way the place would be guarded; never in a stairwell. The boss, unless it arrives later, waits in a climax room, never at or beside the entrance.
+Encounters (every room): the fights the place holds besides the story's cast — low (a skirmish), moderate (a real fight), high (dangerous), deadly (it could kill them). The game puts each fight together for whoever comes, from these kinds only — name which are found in each fighting room, 1-3 of them, as the place would mix them:
+${roster.map(v => `- ${v.id}: ${v.name} (${v.roles.join(' or ')}, ${v.rank})`).join('\n') || '- none'}
+${!roster.length ? 'No room holds a fight: every room is "none".' : c.combat ? `Exactly ${fightCount(rooms, c.combat)} rooms hold a fight; every other room is "none", and the entrance always is.` : 'Many rooms are "none": quiet rooms are what make the fights matter.'} Mix them the way the place would be guarded; never in a stairwell. The boss, unless it arrives later, waits in a climax room, never at or beside the entrance.
 Treasure (every room): what is worth taking besides the story's things — minor (a purse, a trinket, a useful tool), major (a real prize, most of all where the climax or reward is). About a third of the rooms hold some.
 Traps (every room): true where the place would set one — guarding a way in, a treasure, a lair. A few, not many.`;
 }
 
 /** `keep` gets every parsed answer, failed or not — its rooms' fights and treasure, and whoever it put somewhere real. */
-function checkPlacement(s: Skeleton, rooms: PlanRoom[], keep: (p: Placement) => void) {
+function checkPlacement(s: Skeleton, rooms: PlanRoom[], roster: RosterVariant[], keep: (p: Placement) => void) {
   const entrance = rooms.find(r => r.role === 'entrance');
   const nearEntrance = new Set(entrance ? [entrance.name, ...entrance.connectsTo, ...rooms.filter(r => r.connectsTo.includes(entrance.name)).map(r => r.name)] : []);
   return (raw: unknown): Placement | string => {
@@ -606,18 +613,21 @@ function checkPlacement(s: Skeleton, rooms: PlanRoom[], keep: (p: Placement) => 
     for (const room of rooms) {
       const slot = obj(slots[room.name]);
       const bare = room.isStairwell;
-      out[room.name] = { encounter: bare ? 'none' : ENCOUNTERS.find(e => e === slot.encounter) ?? 'none', treasure: bare ? 'none' : TREASURES.find(t => t === slot.treasure) ?? 'none', trap: !bare && slot.trap === true, ...(str(slot.note) ? { note: str(slot.note) } : {}) };
+      const encounter = bare || !roster.length ? 'none' : ENCOUNTER_TIERS.find(e => e === slot.encounter) ?? 'none';
+      // The kinds it names that the roster has; a fight naming none gets the whole roster to choose from.
+      const named = list<unknown>(slot.variants).flatMap(v => roster.filter(r => r.id === v).map(r => r.id));
+      out[room.name] = { encounter, ...(encounter !== 'none' ? { variants: named.length ? [...new Set(named)] : roster.map(r => r.id) } : {}), ...(encounter !== 'none' && str(slot.reason) ? { reason: str(slot.reason) } : {}), treasure: bare ? 'none' : TREASURES.find(t => t === slot.treasure) ?? 'none', trap: !bare && slot.trap === true, ...(str(slot.note) ? { note: str(slot.note) } : {}) };
     }
     keep({ place: Object.fromEntries(Object.entries(place).filter(([, v]) => byName.has(v) && !byName.get(v)!.isStairwell)), rooms: out });
     return gaps(found) ?? { place, rooms: out };
   };
 }
 
-export async function writePlacement(c: StageContext, s: Skeleton, phases: PhaseDesign[], rooms: PlanRoom[], doors: DoorPlan[], a: StoryProviderAdapter, onToken: (t: string) => void, progress: Progress): Promise<Placement> {
+export async function writePlacement(c: StageContext, s: Skeleton, phases: PhaseDesign[], rooms: PlanRoom[], doors: DoorPlan[], roster: RosterVariant[], a: StoryProviderAdapter, onToken: (t: string) => void, progress: Progress): Promise<Placement> {
   progress('Placing the cast…');
   let last: Placement | undefined;
-  const placement = await focused('manifest placement', a, onToken, placementPrompt(c, s, phases, rooms, doors), checkPlacement(s, rooms, p => { last = p; })) ?? fallbackPlacement(s, rooms, last);
-  if (c.combat) fitCombat(rooms, placement.rooms, c.combat);
+  const placement = await focused('manifest placement', a, onToken, placementPrompt(c, s, phases, rooms, doors, roster), checkPlacement(s, rooms, roster, p => { last = p; })) ?? fallbackPlacement(s, rooms, last);
+  if (c.combat && roster.length) fitCombat(rooms, placement.rooms, c.combat, roster);
   return placement;
 }
 
@@ -626,14 +636,16 @@ const fightable = (rooms: PlanRoom[]) => rooms.filter(r => r.role !== 'entrance'
 export const fightCount = (rooms: PlanRoom[], combat: CrawlCombat) => Math.round(fightable(rooms).length * CRAWL_COMBAT_SHARE[combat]);
 
 /** A crawl's combat setting, held by the engine whatever the model chose: exactly fightCount rooms hold a fight. Too
- * many — the lightest go quiet first; too few — quiet rooms get a standard one, in plan order. The entrance never has one. */
-export function fitCombat(rooms: PlanRoom[], slots: Placement['rooms'], combat: CrawlCombat): void {
+ * many — the lightest go quiet first; too few — quiet rooms get a moderate one from the whole roster, in plan order. The
+ * entrance never has one. */
+export function fitCombat(rooms: PlanRoom[], slots: Placement['rooms'], combat: CrawlCombat, roster: RosterVariant[]): void {
   const slot = (r: PlanRoom) => (slots[r.name] ??= { encounter: 'none', treasure: 'none', trap: false });
-  for (const r of rooms.filter(r => !fightable(rooms).includes(r))) slot(r).encounter = 'none';
+  const quiet = (r: PlanRoom) => { const { variants: _v, reason: _r, ...rest } = slot(r); slots[r.name] = { ...rest, encounter: 'none' }; };
+  for (const r of rooms.filter(r => !fightable(rooms).includes(r))) quiet(r);
   const open = fightable(rooms), want = fightCount(rooms, combat);
-  const fights = open.filter(r => slot(r).encounter !== 'none').sort((a, b) => ENCOUNTERS.indexOf(slot(a).encounter) - ENCOUNTERS.indexOf(slot(b).encounter));
-  for (const r of fights.slice(0, Math.max(0, fights.length - want))) slot(r).encounter = 'none';
-  for (const r of open.filter(r => slot(r).encounter === 'none').slice(0, Math.max(0, want - fights.length))) slot(r).encounter = 'standard';
+  const fights = open.filter(r => slot(r).encounter !== 'none').sort((a, b) => ENCOUNTER_TIERS.indexOf(slot(a).encounter) - ENCOUNTER_TIERS.indexOf(slot(b).encounter));
+  for (const r of fights.slice(0, Math.max(0, fights.length - want))) quiet(r);
+  for (const r of open.filter(r => slot(r).encounter === 'none').slice(0, Math.max(0, want - fights.length))) slots[r.name] = { ...slot(r), encounter: 'moderate', variants: roster.map(v => v.id) };
 }
 
 /** When placement fails: its last answer as it stands — every room's fights, treasure and traps kept, a lead beside what
@@ -655,15 +667,13 @@ export function fallbackPlacement(s: Skeleton, rooms: PlanRoom[], last?: Placeme
 // ---------------------------------------------------------------------------------------------------------------- E
 
 /** One room as its own three members see it: what it is, what's around it, what the story has put in it. */
-export interface RoomBrief {
-  room: PlanRoom; doors: DoorPlan[]; encounter: Encounter; treasure: Treasure; trap: boolean; note?: string;
+export interface RoomBrief extends RoomSlot {
+  room: PlanRoom; doors: DoorPlan[];
   creatures: CastCreature[]; things: CastThing[]; searches: CastLead[];
   /** The phase this room serves, as designed. */
   phase?: PhaseDesign;
   /** Every other room's signature — images this room must not reuse. */
   elsewhere: string[];
-  /** The sides the story's cast already fights for — a room's own creatures join one of these. */
-  sides: string[];
   /** Phrases other rooms already used — set on a rewrite (rewriteRepeats). */
   avoid?: string[];
   /** What a search of this room finds (its loot, written before its prose) — never shown in the prose. */
@@ -719,6 +729,9 @@ function checkProse(b: RoomBrief) {
     if (dressing.length < (passage ? 1 : 2)) found.push(`Write ${passage ? '1-2' : '2-5'} "dressing" entries.`);
     if (new Set(dressing.map(d => d.toLowerCase())).size !== dressing.length) found.push('Two dressing entries repeat each other.');
     if (dressing.some(d => /^[a-z ]{2,20}:\s/i.test(d))) found.push('Write each dressing entry as a plain sentence, never "label: detail".');
+    // Clear before clever: a place is never hunted, stalked or lurked (clearProse.ts).
+    const vague = placeAsObject([description, ...dressing, ...list<unknown>(r.hiddenDressing).map(h => str(obj(h).text))].join(' '));
+    if (vague.length) found.push(`"${vague.join('", "')}" makes a place the target — say plainly what does what, and where.`);
     // What a search finds never shows: a dressing entry naming it is dropped, a description naming it is written again.
     const finds = [...b.things.map(x => x.item), ...b.hidden ?? []].map(t => t.replace(/^(a|an|the)\s+/i, '').toLowerCase());
     const names = (t: string) => finds.find(f => t.toLowerCase().includes(f));
@@ -737,17 +750,14 @@ function checkProse(b: RoomBrief) {
 }
 
 function contentsPrompt(c: StageContext, s: Skeleton, b: RoomBrief): string {
-  const fight = b.encounter === 'none' ? 'No fight here: write no creatures.' : `A ${b.encounter} encounter for ${c.partySize} level ${c.partyLevel} characters by 2024 DMG encounter difficulty, besides the story's own: write the creatures that make it (official 5e monsters as reference, fitted to the genre), and scale their count and targetCr to that.`;
   return `${stageContext(c)}
 ${briefLines(b, s)}
-YOUR JOB: what this one room holds — its creatures, traps and loot.
-${fight}
+YOUR JOB: what this one room holds — its traps and loot. Never creatures: the game places them.
 ${b.treasure === 'none' ? 'No treasure here beyond the story\'s things.' : b.treasure === 'minor' ? 'Minor treasure: one or two loot entries — a purse, a trinket, a useful tool.' : 'Major treasure: a real prize — coin in quantity, a fine item, something worth the danger.'}
 ${b.trap ? 'A trap guards something here — write one.' : 'No trap here.'}
 
 Return ONLY JSON:
 {
-  "creatures": [${CREATURE_FIELDS}],
   "traps": [{
     "name": "pure sensory description of the trap — NEVER a DC, a skill or how to beat it ('a swollen door with a rusted latch', never 'a swollen door (DC 14 Athletics)')",
     "hideDC": 14,
@@ -759,7 +769,7 @@ Return ONLY JSON:
   "loot": [{ "name": "the container or where it's found ('Iron-bound Chest', 'Loose Floorboard', 'Writing Desk')", "hideDC": 8, "contents": ["1-3 specific items actually inside, a few words each — name a letter or notice, never copy out its text. Coins are their own entry: a number, the metal, then the marker — '8 silver pieces (sp)'; only coins get a marker ('a gold chain worth 50 gp' is an item). Never the container itself."] }]
 }
 
-${avoidLine(b.avoid)}${NO_PREMISE} ${b.things.length ? `The story's things here (${b.things.map(x => `"${x.item}"`).join(', ')}) each go in a loot entry's "contents", word for word, in a container that fits where it would be kept. ` : ''}${b.creatures.length ? 'The story\'s own creatures here are already written — never write them again. ' : ''}${b.sides.length ? `Each creature's "side" is one of these, spelled exactly, unless it truly fights for none of them: ${b.sides.join('; ')}. ` : ''}No creature here is the boss or "appears" later: leave out "isBoss", "lairs", "appears" and "outmatched". Omit "traps" and "loot" when the room has none — not every room needs them. Loot is only what a hand can pick up and carry off, never something fixed in place. Most traps are "seal": an obstacle makes better play than a damage roll. hideDC runs 1-22 (higher = harder to spot), scaled to how well it is hidden.${b.room.isStairwell ? ' This is a stairwell: it holds nothing — answer {}.' : ''}`;
+${avoidLine(b.avoid)}${NO_PREMISE} ${b.things.length ? `The story's things here (${b.things.map(x => `"${x.item}"`).join(', ')}) each go in a loot entry's "contents", word for word, in a container that fits where it would be kept. ` : ''}Omit "traps" and "loot" when the room has none — not every room needs them. Loot is only what a hand can pick up and carry off, never something fixed in place. Most traps are "seal": an obstacle makes better play than a damage roll. hideDC runs 1-22 (higher = harder to spot), scaled to how well it is hidden.${b.room.isStairwell ? ' This is a stairwell: it holds nothing — answer {}.' : ''}`;
 }
 
 export const mentions = (contents: string[], item: string) => contents.some(x => x.toLowerCase().includes(item.toLowerCase()) || item.toLowerCase().includes(x.toLowerCase()));
@@ -782,13 +792,12 @@ function checkContents(b: RoomBrief) {
   };
 }
 
-/** A room's contents as the model wrote them, gaps and all — what a failed contents member still leaves: its fight and
- * traps, and the loot it did write (a story thing it left out is placed loose by manifest.ts). A room lost them all when
+/** A room's contents as the model wrote them, gaps and all — what a failed contents member still leaves: its traps,
+ * and the loot it did write (a story thing it left out is placed loose by manifest.ts). A room lost them all when
  * the member failed twice (the Ballroom, get-famous-or-die-trying generation 2026-10-27). */
 function contentsAsWritten(b: RoomBrief, raw: unknown): RoomContents {
   const r = obj(raw);
-  const creatures = b.encounter === 'none' ? [] : list<RawCreatureConcept>(r.creatures).map(({ isBoss: _b, lairs: _l, appears: _a, outmatched: _o, ...x }) => x);
-  return { creatures, traps: list(r.traps), loot: list<Record<string, unknown>>(r.loot).filter(l => str(l.name)) };
+  return { traps: list(r.traps), loot: list<Record<string, unknown>>(r.loot).filter(l => str(l.name)) };
 }
 
 function furnishingPrompt(c: StageContext, s: Skeleton, b: RoomBrief): string {

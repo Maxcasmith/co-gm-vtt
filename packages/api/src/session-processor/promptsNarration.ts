@@ -1,5 +1,6 @@
 import type { Quest } from 'shared';
 import { buildDungeonNarrationPrompt } from './promptsDungeon.ts';
+import { CLEAR_PROSE } from '../clearProse.ts';
 
 // dispatchDMResponse batches near-simultaneous player lines into one turn (session.ts).
 export const MULTI_PLAYER_TURN = `- Several players acting in the same turn (their lines arrive together, before your reply): resolve every one of them in this single response, addressing each by name ("Gabriel, the lock clicks open. Bjorn, the stairs creak under you.") — the sentence limit applies per player. Never answer only the last speaker.`;
@@ -33,6 +34,7 @@ export function buildNarrationPrompt(opts: {
   return `You are the Virtual Dungeon Master for a D&D 5e ${worldType === 'one-shot' ? 'one-shot adventure' : worldType === 'dungeon-crawl' ? 'dungeon crawl' : 'ongoing campaign'} set in ${worldName}.
 
 ## Your role
+- ${CLEAR_PROSE} NPCs speak the way real people do.
 - Narrate the world, portray NPCs, and push the story forward
 - React to player actions with consequences that feel earned
 - Never speak for the player characters — only react to what they say and do
