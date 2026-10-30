@@ -4,7 +4,6 @@ import type { DoorState, DungeonManifest, ManifestRoom } from './manifest.ts';
 import {
   SIZE_RANGE,
   carveCorridor,
-  carveRect,
   randInt,
   repairConnectivity,
   separateAdjacentRooms,
@@ -18,22 +17,10 @@ const DEFAULT_HEIGHT = 50;
 const MARGIN = 1; // keep a border wall around the whole building
 const MIN_OVERLAP = 2; // shared wall must be at least this long to fit a door
 const FLOOR_GAP = 4; // solid-wall buffer between two floors' blocks on the combined canvas
+const MAX_HALL = 14; // a hallway's longest run, however many rooms it joins — past it the plan is a spine with rooms hung off it
 
 interface Rect { x: number; y: number; w: number; h: number }
-
-// Two rooms may never be closer than one cell — that cell IS the shared wall, and the doorway
-// gets punched through it. pad 1 therefore permits exact-adjacency-with-a-wall, nothing tighter.
-function collides(a: Rect, b: Rect, pad = 1): boolean {
-  return a.x - pad < b.x + b.w && b.x - pad < a.x + a.w && a.y - pad < b.y + b.h && b.y - pad < a.y + a.h;
-}
-
-function fits(r: Rect, width: number, height: number): boolean {
-  return r.x >= MARGIN && r.y >= MARGIN && r.x + r.w <= width - MARGIN && r.y + r.h <= height - MARGIN;
-}
-
-function free(r: Rect, placed: (Rect | undefined)[], width: number, height: number): boolean {
-  return fits(r, width, height) && !placed.some(p => p && collides(r, p));
-}
+interface Cell { x: number; y: number }
 
 // Undirected adjacency, name -> set of names. The LLM often lists an edge from only one side.
 function buildGraph(rooms: ManifestRoom[]): Map<string, Set<string>> {
@@ -49,114 +36,21 @@ function buildGraph(rooms: ManifestRoom[]): Map<string, Set<string>> {
   return graph;
 }
 
-// Destination rooms are boxy; hallways are strips whose length scales with how much hangs off them.
-function footprint(room: ManifestRoom, degree: number, horizontal: boolean, width: number, height: number): { w: number; h: number } {
+// Destination rooms are boxy; hallways are strips whose length grows with how much hangs off them, up to MAX_HALL.
+function footprint(room: ManifestRoom, degree: number, horizontal: boolean): { w: number; h: number } {
   if (room.isStairwell) return { w: 2, h: 2 }; // a flight of stairs is a fixed 2x2, whatever "size" claims
   if (!room.isHallway) {
     const [lo, hi] = SIZE_RANGE[room.size];
     return { w: randInt(lo, hi), h: randInt(lo, hi) };
   }
   const thickness = randInt(2, 3);
-  const maxLen = Math.min(width, height) - 2 * MARGIN - 4;
-  const length = Math.max(8, Math.min(maxLen, degree * 6));
+  const length = Math.max(6, Math.min(MAX_HALL, degree * 4));
   return horizontal ? { w: length, h: thickness } : { w: thickness, h: length };
 }
 
-// Start positions along the parent's edge, best-aligned first, then sliding outward — every
-// candidate keeps at least MIN_OVERLAP cells of shared wall so a door always fits.
-function offsets(parentStart: number, parentLen: number, childLen: number): number[] {
-  const centered = parentStart + Math.floor(parentLen / 2) - Math.floor(childLen / 2);
-  const min = parentStart - childLen + MIN_OVERLAP;
-  const max = parentStart + parentLen - MIN_OVERLAP;
-  const out: number[] = [];
-  for (let d = 0; d <= parentLen + childLen; d++) {
-    for (const s of d === 0 ? [centered] : [centered - d, centered + d]) {
-      if (s >= min && s <= max) out.push(s);
-    }
-  }
-  return out;
-}
-
-// Wall-sharing placement: child goes flush against one of the parent's four sides with exactly one
-// cell of wall between them. Sides are tried starting from `startSide` so a hallway's rooms fan out
-// around it instead of all piling onto its east face.
-function placeAdjacent(parent: Rect, size: { w: number; h: number }, placed: (Rect | undefined)[], startSide: number, width: number, height: number): Rect | null {
-  for (let i = 0; i < 4; i++) {
-    const side = (startSide + i) % 4;
-    const along = side === 0 || side === 2 ? offsets(parent.y, parent.h, size.h) : offsets(parent.x, parent.w, size.w);
-    for (const s of along) {
-      const rect: Rect =
-        side === 0 ? { x: parent.x + parent.w + 1, y: s, ...size } // east
-        : side === 1 ? { x: s, y: parent.y + parent.h + 1, ...size } // south
-        : side === 2 ? { x: parent.x - size.w - 1, y: s, ...size } // west
-        : { x: s, y: parent.y - size.h - 1, ...size }; // north
-      if (free(rect, placed, width, height)) return rect;
-    }
-  }
-  return null;
-}
-
-// Last resort for a room whose parent is boxed in (or that the manifest never connected to
-// anything): nearest free slot to the parent, wired up with a corridor afterwards.
-function placeAnywhere(size: { w: number; h: number }, placed: (Rect | undefined)[], near: Rect, width: number, height: number): Rect | null {
-  const nx = near.x + near.w / 2, ny = near.y + near.h / 2;
-  let best: Rect | null = null;
-  let bestDist = Infinity;
-  for (let y = MARGIN; y + size.h <= height - MARGIN; y++) {
-    for (let x = MARGIN; x + size.w <= width - MARGIN; x++) {
-      const rect = { x, y, ...size };
-      const dist = Math.abs(x + size.w / 2 - nx) + Math.abs(y + size.h / 2 - ny);
-      if (dist >= bestDist || !free(rect, placed, width, height)) continue;
-      best = rect;
-      bestDist = dist;
-    }
-  }
-  return best;
-}
-
-// Where a and b sit either side of a single wall line, the longest run of that wall with floor on
-// both sides — where a door can go. Null if they don't share a wall, or a shaped room's notch
-// leaves no floor behind any of it.
-function wallRun(cells: number[][], a: Rect, b: Rect): { vertical: boolean; line: number; from: number; len: number } | null {
-  const vline = b.x === a.x + a.w + 1 ? a.x + a.w : a.x === b.x + b.w + 1 ? b.x + b.w : null;
-  const hline = b.y === a.y + a.h + 1 ? a.y + a.h : a.y === b.y + b.h + 1 ? b.y + b.h : null;
-  const vertical = vline !== null;
-  const line = vline ?? hline;
-  if (line === null) return null;
-  const from = vertical ? Math.max(a.y, b.y) : Math.max(a.x, b.x);
-  const to = vertical ? Math.min(a.y + a.h, b.y + b.h) : Math.min(a.x + a.w, b.x + b.w);
-  const open = (s: number) => vertical
-    ? cells[s]?.[line - 1] === 1 && cells[s]?.[line + 1] === 1
-    : cells[line - 1]?.[s] === 1 && cells[line + 1]?.[s] === 1;
-  let best: { from: number; len: number } | null = null;
-  let start = -1;
-  for (let s = from; s <= to; s++) {
-    if (s < to && open(s)) { if (start < 0) start = s; continue; }
-    if (start >= 0 && (!best || s - start > best.len)) best = { from: start, len: s - start };
-    start = -1;
-  }
-  return best && { vertical, line, ...best };
-}
-
-// If a and b sit either side of a single wall line, punch a door-sized gap (up to maxLen cells)
-// through it — returning the carved rect (for the caller to turn into a Door entity), or null if
-// they don't actually share a wall.
-function carveDoorway(cells: number[][], a: Rect, b: Rect, maxLen = 2): { x: number; y: number; width: number; height: number } | null {
-  const run = wallRun(cells, a, b);
-  if (!run) return null;
-  const len = Math.min(maxLen, run.len);
-  const s0 = run.from + Math.floor((run.len - len) / 2);
-  for (let s = s0; s < s0 + len; s++) {
-    if (run.vertical) cells[s]![run.line] = 1;
-    else cells[run.line]![s] = 1;
-  }
-  return run.vertical ? { x: run.line, y: s0, width: 1, height: len } : { x: s0, y: run.line, width: len, height: 1 };
-}
-
-// Room shapes: the box with corner notches cut back to wall, in the cells only — DungeonRoom stays the
-// bounding box, and everything that furnishes or fills a room already checks cells for floor. Each is
-// drawn one way here, notches relative to the room's corner; shapeCuts' eight flips and turns give
-// every L, T and Z/S, horizontal and vertical.
+// Room shapes: the box with notches cut back to wall, each drawn one way here relative to the room's corner; shapeCuts'
+// eight flips and turns give every orientation. DungeonRoom stays the bounding box and keeps the cuts as `notches` —
+// another room may sit in one, so "is this cell in that room" is always shared rooms.ts's inRoom.
 export const ROOM_SHAPES = {
   // a quadrant gone from the top-right
   L: (w: number, h: number): Rect[] => [{ x: w - Math.floor(w / 2), y: 0, w: Math.floor(w / 2), h: Math.floor(h / 2) }],
@@ -170,6 +64,21 @@ export const ROOM_SHAPES = {
     const side = Math.floor(w / 3), top = Math.floor(h / 2);
     return [{ x: w - side, y: 0, w: side, h: top }, { x: 0, y: top, w: side, h: h - top }];
   },
+  // a bite from the middle of the right side, both arms left standing
+  C: (w: number, h: number): Rect[] => {
+    const arm = Math.max(2, Math.floor(h / 3)), depth = Math.floor((w - 1) / 2);
+    return [{ x: w - depth, y: arm, w: depth, h: h - 2 * arm }];
+  },
+  // a full bowl over a narrow stem
+  P: (w: number, h: number): Rect[] => {
+    const stem = Math.max(2, Math.floor(w / 3)), bowl = Math.floor(h / 2) + 1;
+    return [{ x: stem, y: bowl, w: w - stem, h: h - bowl }];
+  },
+  // a corner gone from every side
+  '+': (w: number, h: number): Rect[] => {
+    const cw = Math.floor(w / 3), ch = Math.floor(h / 3);
+    return [{ x: 0, y: 0, w: cw, h: ch }, { x: w - cw, y: 0, w: cw, h: ch }, { x: 0, y: h - ch, w: cw, h: ch }, { x: w - cw, y: h - ch, w: cw, h: ch }];
+  },
 };
 export type RoomShape = keyof typeof ROOM_SHAPES;
 
@@ -182,46 +91,54 @@ export function shapeCuts(shape: RoomShape, w: number, h: number, turn: number):
 const SHAPED_SHARE = 0.6; // of the rooms big enough to take a shape
 const MIN_SHAPED = 5; // a notch out of anything narrower leaves a 2-cell sliver
 
-/** A room's outline after shapeRooms: one of ROOM_SHAPES, or 'rect' left whole. */
+/** A room's outline: one of ROOM_SHAPES, or 'rect' left whole. */
 export type RoomOutline = RoomShape | 'rect';
 
-// Cuts a shape into some destination rooms after they're carved, before any door: a notch is kept only
-// if the room's centre stays floor (corridors, repair and the entrance's flood fill all start there) and
-// every wall it shares with a room it opens onto still has the floor behind it for its doorway.
-// Rooms that open onto each other never share an outline (Max, 2026-10-30: no two Ls, Ts or Zs side by side),
-// and a plain room beside a plain room of its own size must take a shape — two plain rooms only meet when their
-// sizes differ. Hallways and stairwells are passages, outside the rule.
-// ponytail: a room too narrow for any shape (under MIN_SHAPED) can still sit beside a plain twin; widen its footprint if that shows in play.
-export function shapeRooms(cells: number[][], manifestRooms: ManifestRoom[], rects: (Rect | undefined)[], graph: Map<string, Set<string>>, indexOf: Map<string, number>): RoomOutline[] {
-  const outlines: RoomOutline[] = manifestRooms.map(() => 'rect');
-  const passage = (j: number) => !!(manifestRooms[j]!.isHallway || manifestRooms[j]!.isStairwell);
-  manifestRooms.forEach((room, i) => {
-    const r = rects[i];
-    if (!r || passage(i) || Math.min(r.w, r.h) < MIN_SHAPED) return;
-    const near = [...graph.get(room.name)!].map(n => indexOf.get(n)!).filter(j => rects[j] && !passage(j));
-    const twin = near.some(j => outlines[j] === 'rect' && manifestRooms[j]!.size === room.size);
-    if (!twin && Math.random() >= SHAPED_SHARE) return;
-    const taken = new Set(near.map(j => outlines[j]));
-    const neighbours = [...graph.get(room.name)!].map(n => rects[indexOf.get(n)!]).filter((n): n is Rect => !!n);
-    const before = neighbours.map(n => wallRun(cells, r, n)?.len ?? 0);
-    const c = center(r);
-    const tries = (Object.keys(ROOM_SHAPES) as RoomShape[]).filter(shape => !taken.has(shape))
-      .flatMap(shape => [0, 1, 2, 3, 4, 5, 6, 7].map(turn => ({ shape, cuts: shapeCuts(shape, r.w, r.h, turn), order: Math.random() })))
-      .sort((a, b) => a.order - b.order);
-    const fill = (cuts: Rect[], v: number) => { for (const k of cuts) for (let y = k.y; y < k.y + k.h; y++) for (let x = k.x; x < k.x + k.w; x++) cells[r.y + y]![r.x + x] = v; };
-    for (const { shape, cuts } of tries) {
-      fill(cuts, 0);
-      if (cells[c.y]![c.x] === 1 && neighbours.every((n, k) => (wallRun(cells, r, n)?.len ?? 0) >= Math.min(before[k]!, OPEN_WAY_CELLS))) { outlines[i] = shape; return; }
-      fill(cuts, 1);
-    }
-  });
-  return outlines;
+interface Outline { shape: RoomOutline; w: number; h: number; notches: Rect[]; floor: Cell[] }
+
+/**
+ * A shape cut from a w×h box, or null where it doesn't hold: every notch at least 2×2 (a pocket another room can sit in,
+ * never a 1-cell sliver), the floor one piece, never a run of floor 1 cell wide, and the centre still floor —
+ * corridors, repair and the entrance's flood fill all start there.
+ */
+export function outlineOf(shape: RoomOutline, w: number, h: number, turn = 0): Outline | null {
+  const notches = shape === 'rect' ? [] : shapeCuts(shape, w, h, turn);
+  if (notches.some(n => n.w < 2 || n.h < 2)) return null;
+  const solid = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => !notches.some(n => x >= n.x && x < n.x + n.w && y >= n.y && y < n.y + n.h)));
+  const floor: Cell[] = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (solid[y]![x]) floor.push({ x, y });
+  if (!solid[Math.floor(h / 2)]![Math.floor(w / 2)]) return null;
+  const at = (x: number, y: number) => !!solid[y]?.[x];
+  if (notches.length && floor.some(c => (!at(c.x - 1, c.y) && !at(c.x + 1, c.y)) || (!at(c.x, c.y - 1) && !at(c.x, c.y + 1)))) return null;
+  const seen = new Set([`${floor[0]!.x},${floor[0]!.y}`]);
+  for (const k of seen) {
+    const [x, y] = k.split(',').map(Number) as [number, number];
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (at(x + dx, y + dy)) seen.add(`${x + dx},${y + dy}`);
+  }
+  return seen.size === floor.length ? { shape, w, h, notches, floor } : null;
 }
 
 /** Width of a 'none' connection — an open way through, not a door. */
 const OPEN_WAY_CELLS = 4;
 
 const center = (r: Rect) => ({ x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor(r.h / 2) });
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+
+/** A wall cell with one room's floor on one side and another's on the other: where a door between them can go. */
+interface Seam { vertical: boolean; line: number; at: number }
+
+// The longest straight run of seams — a door needs MIN_OVERLAP of them in a row.
+function longestRun(seams: Seam[]): { vertical: boolean; line: number; from: number; len: number } | null {
+  const sorted = [...seams].sort((a, b) => Number(a.vertical) - Number(b.vertical) || a.line - b.line || a.at - b.at);
+  let best: { vertical: boolean; line: number; from: number; len: number } | null = null;
+  let run: { vertical: boolean; line: number; from: number; len: number } | null = null;
+  for (const s of sorted) {
+    if (run && run.vertical === s.vertical && run.line === s.line && run.from + run.len === s.at) run.len++;
+    else run = { vertical: s.vertical, line: s.line, from: s.at, len: 1 };
+    if (!best || run.len > best.len) best = { ...run };
+  }
+  return best;
+}
 
 // A room-pair's door state/key, if either side of the edge declared one via ManifestRoom.doors
 // (see manifest.ts's per-room "doors" schema, validated against real loot names there already —
@@ -248,13 +165,48 @@ function lockFor(roomA: ManifestRoom, roomB: ManifestRoom): { doorState: DoorSta
   };
 }
 
+/** The most rooms any one room opens onto: past it the place reads as a hub with spokes (floorPlanStage.ts hubGaps). */
+export const MAX_LINKS = 5;
+const LOOP_WALL = 4; // shared wall a loop's door needs: a long wall two rooms plainly share, not a corner's brush
+const LOOP_DISTANCE = 3; // rooms already this close by the plan need no second way between them
+
 /**
- * Floor-plan layout for ONE floor of a man-made structure. Walks that floor's room adjacency graph
- * breadth-first from the entrance and packs each room flush against the parent that discovered it,
- * so rooms that are supposed to open onto each other actually share a wall — a school reads as a
- * school, not a cave. Multi-floor stitching is generateBuildingLayout's job, below.
+ * Which rooms a loop may join, by region: rooms in one region reach each other without passing a locked or barred door
+ * or the puzzle's seal, over every floor (stair pairs included), so a door between two of them opens no way round any
+ * of those. The entrance phase is in none (the way in stays one), nor is a stairwell or the room behind the seal.
  */
-function layoutOneFloor(manifestRooms: ManifestRoom[], opts?: { width?: number; height?: number }): GeneratorResult {
+export function loopRegions(manifest: DungeonManifest): Map<string, number> {
+  const rooms = manifest.rooms;
+  const byName = new Map(rooms.map(r => [r.name, r]));
+  const sealed = manifest.puzzle?.seal?.beyond;
+  const out = (r: ManifestRoom) => r.phase === 'entrance' || r.role === 'entrance' || r.name === sealed;
+  const graph = buildGraph(rooms);
+  for (const r of rooms) if (r.stairsTo && graph.has(r.stairsTo)) { graph.get(r.name)!.add(r.stairsTo); graph.get(r.stairsTo)!.add(r.name); }
+  const region = new Map<string, number>();
+  for (const start of rooms) {
+    if (region.has(start.name) || out(start)) continue;
+    const id = region.size;
+    const queue = [start.name];
+    region.set(start.name, id);
+    for (const name of queue) for (const n of graph.get(name)!) {
+      const lock = lockFor(byName.get(name)!, byName.get(n)!);
+      if (region.has(n) || out(byName.get(n)!) || lock?.doorState === 'locked' || lock?.barred) continue;
+      region.set(n, id);
+      queue.push(n);
+    }
+  }
+  for (const r of rooms) if (r.isStairwell) region.delete(r.name);
+  return region;
+}
+
+/**
+ * Floor-plan layout for ONE floor of a man-made structure. Each room's outline is chosen before it is placed, and it is
+ * placed against the room that discovered it (breadth-first from the entrance) wherever the plan reads best: tucked into
+ * a shaped room's notch, against more than one room it opens onto (the loops), turning rather than running on in a line,
+ * and keeping the whole plan compact (Max, 2026-10-30: interlocking rooms, never a hub with spokes or a row of boxes).
+ * Multi-floor stitching is generateBuildingLayout's job, below.
+ */
+function layoutOneFloor(manifestRooms: ManifestRoom[], opts?: { width?: number; height?: number }, regions = new Map<string, number>()): GeneratorResult {
   const width = opts?.width ?? DEFAULT_WIDTH;
   const height = opts?.height ?? DEFAULT_HEIGHT;
   const cells: number[][] = Array.from({ length: height }, () => new Array<number>(width).fill(0));
@@ -264,51 +216,140 @@ function layoutOneFloor(manifestRooms: ManifestRoom[], opts?: { width?: number; 
   const graph = buildGraph(manifestRooms);
   const indexOf = new Map(manifestRooms.map((r, i) => [r.name, i]));
   const rects: (Rect | undefined)[] = new Array(manifestRooms.length);
-  const childCount = new Array<number>(manifestRooms.length).fill(0);
+  const outlines: (Outline | undefined)[] = new Array(manifestRooms.length);
+  const heading: (string | undefined)[] = new Array(manifestRooms.length); // which way each room went from its parent
   const corridorTo: number[][] = []; // [child, parent] pairs that couldn't share a wall
+  // Whose floor each cell is, and how many placed floor cells sit on or around it — a new room's floor must have none,
+  // so one wall cell always stands between two rooms.
+  const owner: number[][] = Array.from({ length: height }, () => new Array<number>(width).fill(-1));
+  const crowd: number[][] = Array.from({ length: height }, () => new Array<number>(width).fill(0));
+  const bounds = { x0: width, y0: height, x1: 0, y1: 0 };
+  const passage = (j: number) => !!(manifestRooms[j]!.isHallway || manifestRooms[j]!.isStairwell);
+  const neighbours = (i: number) => [...graph.get(manifestRooms[i]!.name)!].map(n => indexOf.get(n)!);
+
+  const occupy = (i: number, r: Rect, o: Outline) => {
+    rects[i] = r; outlines[i] = o;
+    for (const c of o.floor) {
+      const x = r.x + c.x, y = r.y + c.y;
+      owner[y]![x] = i;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (crowd[y + dy]?.[x + dx] !== undefined) crowd[y + dy]![x + dx]!++;
+    }
+    bounds.x0 = Math.min(bounds.x0, r.x); bounds.y0 = Math.min(bounds.y0, r.y);
+    bounds.x1 = Math.max(bounds.x1, r.x + r.w); bounds.y1 = Math.max(bounds.y1, r.y + r.h);
+  };
+  const fits = (x: number, y: number, o: Outline) => x >= MARGIN && y >= MARGIN && x + o.w <= width - MARGIN && y + o.h <= height - MARGIN
+    && o.floor.every(c => crowd[y + c.y]![x + c.x] === 0);
+  // The seams an outline at x,y would share with each placed room, by room.
+  const seamsAt = (x: number, y: number, o: Outline) => {
+    const by = new Map<number, Seam[]>();
+    for (const c of o.floor) {
+      for (const [dx, dy] of DIRS) {
+        const j = owner[y + c.y + 2 * dy]?.[x + c.x + 2 * dx];
+        if (j === undefined || j < 0) continue;
+        const wx = x + c.x + dx, wy = y + c.y + dy;
+        (by.get(j) ?? by.set(j, []).get(j)!).push(dx ? { vertical: true, line: wx, at: wy } : { vertical: false, line: wy, at: wx });
+      }
+    }
+    return by;
+  };
+
+  // The outlines a room may take: passages and narrow rooms stay plain; any other takes a shape SHAPED_SHARE of the time,
+  // and always when a placed room it opens onto is plain and its own size. Never a shape a placed room it opens onto has
+  // (Max, 2026-10-30: no two Ls, Ts or Zs side by side; two plain rooms only meet at different sizes).
+  // ponytail: a room too narrow for any shape (under MIN_SHAPED) can still sit beside a plain twin; widen its footprint if that shows in play.
+  const outlinesFor = (i: number, size: { w: number; h: number }): Outline[] => {
+    const plain = outlineOf('rect', size.w, size.h)!;
+    if (passage(i) || Math.min(size.w, size.h) < MIN_SHAPED) return [plain];
+    const near = neighbours(i).filter(j => outlines[j] && !passage(j));
+    const twin = near.some(j => outlines[j]!.shape === 'rect' && manifestRooms[j]!.size === manifestRooms[i]!.size);
+    if (!twin && Math.random() >= SHAPED_SHARE) return [plain];
+    const taken = new Set(near.map(j => outlines[j]!.shape));
+    const shaped = (Object.keys(ROOM_SHAPES) as RoomShape[]).filter(s => !taken.has(s))
+      .flatMap(s => [0, 1, 2, 3, 4, 5, 6, 7].map(turn => outlineOf(s, size.w, size.h, turn)))
+      .filter((o): o is Outline => !!o);
+    return shaped.length ? shaped : [plain];
+  };
+
+  // Every spot against the parent's floor — its notches' inner walls included — where the room fits with a door's worth
+  // of shared wall, scored: more wall shared with rooms already there (a notch holds it on two or three sides), another
+  // room it opens onto touched too (a second door, a loop), a turn away from the way the parent came, and the plan kept
+  // compact. A little chance on top, so no two plans of one manifest come out alike.
+  const bestSpot = (i: number, parentIndex: number, options: Outline[]): { rect: Rect; o: Outline } | null => {
+    const parent = rects[parentIndex]!;
+    const near = new Set(neighbours(i).filter(j => rects[j]));
+    const area = (bounds.x1 - bounds.x0) * (bounds.y1 - bounds.y0);
+    let best: { rect: Rect; o: Outline; score: number } | null = null;
+    for (const o of options) {
+      for (let y = parent.y - o.h - 1; y <= parent.y + parent.h + 1; y++) {
+        for (let x = parent.x - o.w - 1; x <= parent.x + parent.w + 1; x++) {
+          if (!fits(x, y, o)) continue;
+          const seams = seamsAt(x, y, o);
+          const door = longestRun(seams.get(parentIndex) ?? [])?.len ?? 0;
+          if (door < MIN_OVERLAP) continue;
+          let touch = 0, loops = 0;
+          for (const [j, ss] of seams) { touch += ss.length; if (j !== parentIndex && near.has(j) && (longestRun(ss)?.len ?? 0) >= MIN_OVERLAP) loops++; }
+          const c = center({ x, y, w: o.w, h: o.h }), pc = center(parent);
+          const way = Math.abs(c.x - pc.x) >= Math.abs(c.y - pc.y) ? (c.x > pc.x ? 'E' : 'W') : (c.y > pc.y ? 'S' : 'N');
+          const grown = (Math.max(bounds.x1, x + o.w) - Math.min(bounds.x0, x)) * (Math.max(bounds.y1, y + o.h) - Math.min(bounds.y0, y)) - area;
+          const score = Math.min(door, 6) + touch * 0.6 + loops * 8 - (way === heading[parentIndex] ? 10 : 0) - grown * 0.03 + Math.random() * 4;
+          if (!best || score > best.score) best = { rect: { x, y, w: o.w, h: o.h }, o, score };
+        }
+      }
+    }
+    if (best) { const c = center(best.rect), pc = center(parent); heading[i] = Math.abs(c.x - pc.x) >= Math.abs(c.y - pc.y) ? (c.x > pc.x ? 'E' : 'W') : (c.y > pc.y ? 'S' : 'N'); }
+    return best;
+  };
+
+  // Last resort for a room its parent has no wall left for (or that the manifest never connected to anything): the
+  // nearest free spot, plain, wired up with a corridor afterwards.
+  const anywhere = (o: Outline, near: Rect): Rect | null => {
+    const n = center(near);
+    let best: Rect | null = null, bestDist = Infinity;
+    for (let y = MARGIN; y + o.h <= height - MARGIN; y++) for (let x = MARGIN; x + o.w <= width - MARGIN; x++) {
+      const dist = Math.abs(x + o.w / 2 - n.x) + Math.abs(y + o.h / 2 - n.y);
+      if (dist < bestDist && fits(x, y, o)) { best = { x, y, w: o.w, h: o.h }; bestDist = dist; }
+    }
+    return best;
+  };
+
+  const sizeFor = (i: number, horizontal: boolean) => footprint(manifestRooms[i]!, graph.get(manifestRooms[i]!.name)!.size, horizontal);
+
+  // A room its parent has no wall left for tries a smaller footprint, then against another placed room it opens onto —
+  // only after all that is it hung off a corridor, which cuts straight through whatever lies between.
+  const place = (i: number, parentIndex: number): void => {
+    const parent = rects[parentIndex]!;
+    const room = manifestRooms[i]!;
+    // A hallway hanging off a wide parent wants to run the other way, so rooms line both its faces.
+    const size = sizeFor(i, parent.w <= parent.h);
+    const lo = room.isStairwell ? 2 : SIZE_RANGE[room.size][0];
+    const sizes = room.isHallway
+      ? [size, { w: size.h, h: size.w }, size.w > size.h ? { w: 6, h: size.h } : { w: size.w, h: 6 }]
+      : [size, { w: lo, h: lo }];
+    const anchors = [parentIndex, ...neighbours(i).filter(j => j !== parentIndex && rects[j])];
+    for (const anchor of anchors) for (const s of sizes) {
+      const options = outlinesFor(i, s);
+      const spot = bestSpot(i, anchor, options) ?? (options[0]!.shape !== 'rect' ? bestSpot(i, anchor, [outlineOf('rect', s.w, s.h)!]) : null);
+      if (spot) { occupy(i, spot.rect, spot.o); return; }
+    }
+    for (const o of [outlineOf('rect', size.w, size.h)!, outlineOf('rect', 3, 3)!]) {
+      const loose = anywhere(o, parent);
+      if (!loose) continue;
+      occupy(i, loose, o);
+      corridorTo.push([i, parentIndex]);
+      return;
+    }
+    console.warn(`[dungeon] building layout had no room left for "${manifestRooms[i]!.name}"`);
+  };
 
   // Only the ground floor tends to have an entrance; an upper floor's anchor is its stairwell.
   const startIndex = Math.max(0, [
     manifestRooms.findIndex(r => r.role === 'entrance'),
     manifestRooms.findIndex(r => r.isStairwell),
   ].find(i => i >= 0) ?? 0);
-
-  const sizeFor = (i: number, horizontal: boolean) =>
-    footprint(manifestRooms[i]!, graph.get(manifestRooms[i]!.name)!.size, horizontal, width, height);
-
   // Entrance anchors the plan at the middle of the canvas so the building can grow any direction.
   const first = sizeFor(startIndex, true);
-  rects[startIndex] = {
-    x: Math.floor((width - first.w) / 2),
-    y: Math.floor((height - first.h) / 2),
-    ...first,
-  };
-
-  const place = (i: number, parentIndex: number): void => {
-    const parent = rects[parentIndex]!;
-    // A hallway hanging off a wide parent wants to run the other way, so rooms line both its faces.
-    const preferHorizontal = parent.w <= parent.h;
-    const size = sizeFor(i, preferHorizontal);
-    const alt = sizeFor(i, !preferHorizontal);
-    const startSide = (childCount[parentIndex] ?? 0) % 4;
-    childCount[parentIndex] = (childCount[parentIndex] ?? 0) + 1;
-
-    const rect =
-      placeAdjacent(parent, size, rects, startSide, width, height) ??
-      (manifestRooms[i]!.isHallway ? placeAdjacent(parent, alt, rects, startSide, width, height) : null);
-    if (rect) {
-      rects[i] = rect;
-      return;
-    }
-
-    const loose = placeAnywhere(size, rects, parent, width, height) ?? placeAnywhere({ w: 3, h: 3 }, rects, parent, width, height);
-    if (!loose) {
-      console.warn(`[dungeon] building layout had no room left for "${manifestRooms[i]!.name}"`);
-      return;
-    }
-    rects[i] = loose;
-    corridorTo.push([i, parentIndex]);
-  };
+  const firstOutline = outlinesFor(startIndex, first).sort(() => Math.random() - 0.5)[0]!;
+  occupy(startIndex, { x: Math.floor((width - first.w) / 2), y: Math.floor((height - first.h) / 2), ...first }, firstOutline);
 
   // BFS from the entrance; then repeat for anything the graph never reached (a room the LLM left
   // with no connectsTo at all still gets a home, hung off the entrance).
@@ -318,13 +359,12 @@ function layoutOneFloor(manifestRooms: ManifestRoom[], opts?: { width?: number; 
       if (rects[seed]) continue;
       place(seed, startIndex);
       if (!rects[seed]) continue;
-      corridorTo.push([seed, startIndex]);
+      if (!corridorTo.some(([c]) => c === seed)) corridorTo.push([seed, startIndex]);
       queue.push(seed);
     }
     while (queue.length) {
       const current = queue.shift()!;
-      for (const neighborName of graph.get(manifestRooms[current]!.name)!) {
-        const n = indexOf.get(neighborName)!;
+      for (const n of neighbours(current)) {
         if (rects[n]) continue;
         place(n, current);
         if (rects[n]) queue.push(n);
@@ -332,11 +372,50 @@ function layoutOneFloor(manifestRooms: ManifestRoom[], opts?: { width?: number; 
     }
   }
 
+  // The wall between every two rooms that ended up side by side, by pair.
+  const seams = new Map<string, Seam[]>();
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (owner[y]![x]! >= 0) continue;
+    for (const [dx, dy] of [[1, 0], [0, 1]] as const) {
+      const a = owner[y - dy]?.[x - dx], b = owner[y + dy]?.[x + dx];
+      if (a === undefined || b === undefined || a < 0 || b < 0 || a === b) continue;
+      const k = [a, b].sort((p, q) => p - q).join('|');
+      (seams.get(k) ?? seams.set(k, []).get(k)!).push(dx ? { vertical: true, line: x, at: y } : { vertical: false, line: y, at: x });
+    }
+  }
+  // Loops the plan never drew: two rooms of one region (loopRegions) that ended up sharing a long wall, and that the plan
+  // keeps LOOP_DISTANCE or more rooms apart, and whose outlines differ, open onto each other — longest way round first, about one per five rooms
+  // (Max, 2026-10-30: a plan the model wrote as one room after another still gets ways around).
+  const apart = (a: number, b: number) => {
+    const seen = new Map([[a, 0]]);
+    for (const [i] of seen) { const d = seen.get(i)!; if (i === b) return d; for (const n of neighbours(i)) if (!seen.has(n)) seen.set(n, d + 1); }
+    return Infinity;
+  };
+  const loops = [...seams].flatMap(([k, ss]) => {
+    const [a, b] = k.split('|').map(Number) as [number, number];
+    const ra = regions.get(manifestRooms[a]!.name), rb = regions.get(manifestRooms[b]!.name);
+    if (ra === undefined || ra !== rb || graph.get(manifestRooms[a]!.name)!.has(manifestRooms[b]!.name)) return [];
+    if ((longestRun(ss)?.len ?? 0) < LOOP_WALL) return [];
+    if ([a, b].some(i => graph.get(manifestRooms[i]!.name)!.size >= MAX_LINKS)) return [];
+    // Rooms that open onto each other never share an outline (outlinesFor), loops included.
+    const [oa, ob] = [outlines[a]!.shape, outlines[b]!.shape];
+    if (oa === ob && (oa !== 'rect' || manifestRooms[a]!.size === manifestRooms[b]!.size)) return [];
+    return [{ a, b }];
+  }).map(l => ({ ...l, d: apart(l.a, l.b) })).filter(l => l.d >= LOOP_DISTANCE).sort((x, y) => y.d - x.d);
+  let added = 0;
+  for (const { a, b } of loops) {
+    if (added >= Math.ceil(manifestRooms.length / 5)) break;
+    if (apart(a, b) < LOOP_DISTANCE || [a, b].some(i => graph.get(manifestRooms[i]!.name)!.size >= MAX_LINKS)) continue; // an earlier loop got there first
+    graph.get(manifestRooms[a]!.name)!.add(manifestRooms[b]!.name);
+    graph.get(manifestRooms[b]!.name)!.add(manifestRooms[a]!.name);
+    added++;
+  }
+
   const rooms: DungeonRoom[] = [];
   manifestRooms.forEach((manifestRoom, i) => {
-    const rect = rects[i];
-    if (!rect) return;
-    carveRect(cells, rect.x, rect.y, rect.w, rect.h);
+    const rect = rects[i], outline = outlines[i];
+    if (!rect || !outline) return;
+    for (const c of outline.floor) cells[rect.y + c.y]![rect.x + c.x] = 1;
     const connections = [...graph.get(manifestRoom.name)!];
     rooms.push({
       id: randomUUID(),
@@ -345,6 +424,7 @@ function layoutOneFloor(manifestRooms: ManifestRoom[], opts?: { width?: number; 
       y: rect.y,
       width: rect.w,
       height: rect.h,
+      ...(outline.shape !== 'rect' ? { shape: outline.shape, notches: outline.notches } : {}),
       ...(manifestRoom.role ? { role: manifestRoom.role } : {}),
       ...(manifestRoom.phase ? { phase: manifestRoom.phase } : {}),
       ...(manifestRoom.material ? { material: manifestRoom.material } : {}),
@@ -361,28 +441,31 @@ function layoutOneFloor(manifestRooms: ManifestRoom[], opts?: { width?: number; 
     });
   });
 
-  shapeRooms(cells, manifestRooms, rects, graph, indexOf);
-
-  // Every graph edge whose rooms ended up wall-to-wall becomes a door — including edges the BFS
-  // tree didn't use, which is what gives a floor plan its loops. `graph` is undirected but stores
-  // both directions of each edge, so carveDoorway(a,b) and carveDoorway(b,a) would otherwise both
-  // fire for the same wall — carvedPairs keeps that down to one Door entity per edge.
+  // Every graph edge whose rooms ended up wall-to-wall becomes a door — including edges the BFS tree didn't use and the
+  // loops above — punched through the longest straight run of wall between their floors. Rooms that touch without an
+  // edge stay walled off.
   const doors: DoorRect[] = [];
   const carvedPairs = new Set<string>();
-  for (const [name, neighbors] of graph) {
-    const a = rects[indexOf.get(name)!];
-    if (!a) continue;
-    for (const neighborName of neighbors) {
-      const pairKey = [name, neighborName].sort().join('|');
+  for (const [name, near] of graph) {
+    const a = indexOf.get(name)!;
+    for (const neighborName of near) {
+      const b = indexOf.get(neighborName)!;
+      const pairKey = [a, b].sort((p, q) => p - q).join('|');
       if (carvedPairs.has(pairKey)) continue;
       carvedPairs.add(pairKey);
-      const b = rects[indexOf.get(neighborName)!];
-      if (!b) continue;
-      const lock = lockFor(manifestRooms[indexOf.get(name)!]!, manifestRooms[indexOf.get(neighborName)!]!);
+      const run = longestRun(seams.get(pairKey) ?? []);
+      if (!run || run.len < MIN_OVERLAP) continue;
+      const lock = lockFor(manifestRooms[a]!, manifestRooms[b]!);
       // 'none' is an open way through with no Door entity — carved wider, since nothing has to
       // swing in it and a street meeting a parking lot through a door-width gap reads as a wall.
-      const door = carveDoorway(cells, a, b, lock?.doorState === 'none' ? OPEN_WAY_CELLS : 2);
-      if (!door || lock?.doorState === 'none') continue;
+      const len = Math.min(lock?.doorState === 'none' ? OPEN_WAY_CELLS : 2, run.len);
+      const s0 = run.from + Math.floor((run.len - len) / 2);
+      for (let s = s0; s < s0 + len; s++) {
+        if (run.vertical) cells[s]![run.line] = 1;
+        else cells[run.line]![s] = 1;
+      }
+      if (lock?.doorState === 'none') continue;
+      const door = run.vertical ? { x: run.line, y: s0, width: 1, height: len } : { x: s0, y: run.line, width: len, height: 1 };
       doors.push(lock ? { ...door, ...lock, doorState: lock.doorState } : door);
     }
   }
@@ -423,9 +506,10 @@ export function generateBuildingLayout(manifest: DungeonManifest, opts?: { width
     else byFloor.set(floor, [room]);
   }
 
-  if (byFloor.size <= 1) return layoutOneFloor(manifest.rooms, opts);
+  const regions = loopRegions(manifest);
+  if (byFloor.size <= 1) return layoutOneFloor(manifest.rooms, opts, regions);
 
-  const blocks = [...byFloor.entries()].sort((a, b) => a[0] - b[0]).map(([, rooms]) => layoutOneFloor(rooms, opts));
+  const blocks = [...byFloor.entries()].sort((a, b) => a[0] - b[0]).map(([, rooms]) => layoutOneFloor(rooms, opts, regions));
 
   // Top-aligned strip: shorter floors just leave wall cells below them.
   const height = Math.max(...blocks.map(b => b.cells.length));

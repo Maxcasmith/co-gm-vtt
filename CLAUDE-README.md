@@ -50,16 +50,18 @@ everyone in it, and they're sent back to the lobby. See "Character death" below.
 Full pass done on turn order, damage application, death saves, nemesis binding. Confirmed
 solid. Don't re-review from scratch; only look here if a specific new symptom shows up.
 
-### L, T and Z rooms are notches in the cells, not a room field — confirmed design, 2026-10-27
+### Shaped rooms keep their notches, and another room may sit in one — confirmed design, 2026-10-30
 
-`buildingLayout.ts`'s `shapeRooms` cuts about half the destination rooms (not hallways or stairwells, 5+ cells
-each way) into an L, T or Z/S, any orientation, by setting corner notches of the bounding box back to wall.
-`DungeonRoom` x/y/width/height stays the bounding box, so a notch's wall cells sit inside it: a bbox-only
-check (`roomAt` in shared `lights.ts`, a setback's `tint` fill) covering a notch is expected, not a bug —
-nobody stands on wall. Anything that places on or draws floor must check `cells`, as placer / roomLayout /
-groundCache already do. A notch is only kept if the room's centre stays floor and every wall it shares with a
-room it opens onto keeps the floor behind its doorway (`wallRun`). The room-entry model hears the shape on a first
-entry through `roomLayout` (`narrateEvents.ts`), read back off the corners, as fill — never spotlit.
+`buildingLayout.ts` picks each destination room's outline (an L, T, Z, C, P or +, any orientation; not hallways,
+stairwells or rooms under 5 cells) before placing it, and places it wherever the plan interlocks best — tucked into a
+placed room's notch, against more rooms it opens onto, turning rather than running on in a line, compact (Max,
+2026-10-30: never a hub with spokes or a row of boxes). `DungeonRoom` x/y/width/height stays the bounding box and
+`notches` (+ `shape`) holds the cuts, so **another room's floor can lie inside a room's box**: every "is this cell in
+that room" must be shared `rooms.ts` `inRoom` / `findRoomAt` / `roomCells`, never the box (all box checks across api,
+shared and client were moved over in one pass). A shape holds only if its centre stays floor, its notches are 2×2 or
+more and no run of floor is 1 cell wide (`outlineOf`). Doors go through the longest straight run of wall between two
+rooms that open onto each other. The room-entry model hears the shape through `roomLayout` (`narrateEvents.ts`) — from
+`shape`, or read off the corners for a room laid out before shapes were recorded.
 
 ### Missing textures / token art on a campaign is usually config, not a missing feature
 
@@ -1893,9 +1895,16 @@ Max's call, after the boss kit split worked: "start with the most calls and focu
     most links onward). The guardian's room always holds something in the way — a fight, a trap, a story creature or a
     locked door onward (`manifestStages.ts` `checkPlacement`; the engine adds a light fight, else a trap, when placement
     never does — `guardTheWayIn`; `fitCombat` quiets its fight last). Past it, the place is a sandbox explored in any order.
-  - **Shapes.** Rooms that open onto each other never share an L, T or Z; two plain ones meet only at different sizes
-    (`buildingLayout.ts` `shapeRooms`). Every dungeon, the fallback included, uses the building layout;
+  - **Shapes.** Rooms that open onto each other never share an outline; two plain ones meet only at different sizes
+    (`buildingLayout.ts` `outlinesFor`). Every dungeon, the fallback included, uses the building layout;
     `generateGrid` is left for the one-room arena.
+  - **Interlocked, not hub-and-spoke** (Max, after Owlbear High's 66-cell spine): no room opens onto more than
+    `MAX_LINKS` (5) — a gap in the floor plan, then `unhub` moves the extras onto rooms the hub kept; hallways run at
+    most `MAX_HALL` (14) cells; rooms are placed into each other's notches (see "Shaped rooms keep their notches").
+    The layout also adds loops the plan never drew (`buildingLayout.ts`, about one per five rooms): two rooms that
+    ended up sharing a long wall, 3+ rooms apart by the plan, with different outlines, open onto each other — only
+    within one `loopRegions` region, so never into the entrance phase, past a locked or barred door, or into the
+    puzzle's sealed room.
   - **The puzzle guards what the party came for**: the revealed thread's anchor beats any other kind
     (`puzzleAnchor.ts`), and the challenge phase's cast holds its key first.
   - **Phase state** (`dungeon/phase.ts`, `Dungeon.phase`, `DungeonRoom.phase` — server-only), from facts, only forward:

@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { CampaignGenre, DungeonEntity, DungeonRoom, PropCategory, PropRotation, PropSpec, RoomProp } from 'shared';
+import { inRoom } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { logDebug, logError } from '../logger.ts';
 import { placeRoomProps } from './placer.ts';
@@ -68,7 +69,7 @@ export function renderRoomMask(room: DungeonRoom, cells: number[][], thresholds:
     let row = '';
     for (let x = room.x; x < room.x + room.width; x++) {
       const k = `${x},${y}`;
-      if (cells[y]?.[x] !== 1) row += VOID;
+      if (cells[y]?.[x] !== 1 || !inRoom(room, x, y)) row += VOID;
       else if (thresholds.has(k)) row += THRESHOLD;
       else if (blocked.has(k)) row += VOID;
       else row += FLOOR;
@@ -87,10 +88,10 @@ export function renderRoomMask(room: DungeonRoom, cells: number[][], thresholds:
  */
 export function findThresholds(room: DungeonRoom, cells: number[][]): Set<string> {
   const found = new Set<string>();
-  const inside = (x: number, y: number): boolean => x >= room.x && x < room.x + room.width && y >= room.y && y < room.y + room.height;
+  const inside = (x: number, y: number): boolean => inRoom(room, x, y);
   for (let y = room.y; y < room.y + room.height; y++) {
     for (let x = room.x; x < room.x + room.width; x++) {
-      if (cells[y]?.[x] !== 1) continue;
+      if (cells[y]?.[x] !== 1 || !inside(x, y)) continue;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const nx = x + dx, ny = y + dy;
         if (inside(nx, ny) || cells[ny]?.[nx] !== 1) continue;

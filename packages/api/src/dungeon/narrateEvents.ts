@@ -5,6 +5,7 @@
 // below as the no-model path. The closed-world LLM pathway (buildDungeonNarrationPrompt) only
 // fires for turns these can't fully cover.
 import type { DungeonEntity, DungeonRoom } from 'shared';
+import { inRoom } from 'shared';
 
 /** A hiddenDressing entry — same discovery gate as DungeonEntity, but text-only. */
 export type HiddenDressing = NonNullable<DungeonRoom['hiddenDressing']>[number];
@@ -59,12 +60,14 @@ export function fallbackRoomText(room: DungeonRoom, items: string[], firstEntry:
   return lines.length ? lines.join('\n') : null;
 }
 
-// The room's floor plan in words, read from the carved cells — a shaped room is a notched bounding box
-// (buildingLayout.ts's shapeRooms), so its wall corners say which: one gone is an L, two on one side a T,
-// two opposite a Z. Then how big it feels and its sky. Words only, never feet — a number handed to the
+// The room's floor plan in words: its shape (buildingLayout.ts ROOM_SHAPES) as the layout recorded it, or for a room laid
+// out before shapes were recorded, read from the carved cells — one corner gone is an L, two on one side a T, two
+// opposite a Z. Then how big it feels and its sky. Words only, never feet — a number handed to the
 // room-entry model got read out — and no exits: it copied them in as a list (local model, 2026-10-27).
+const SHAPE_WORDS: Record<NonNullable<DungeonRoom['shape']>, string> = { L: 'L-shaped', T: 'T-shaped', Z: 'Z-shaped', C: 'U-shaped', P: 'P-shaped', '+': 'cross-shaped' };
+
 export function roomLayout(room: DungeonRoom, cells: number[][]): string {
-  const floor = (x: number, y: number) => cells[y]?.[x] === 1;
+  const floor = (x: number, y: number) => cells[y]?.[x] === 1 && inRoom(room, x, y);
   const { x, y, width: w, height: h } = room;
   const [nw, ne, sw, se] = [floor(x, y), floor(x + w - 1, y), floor(x, y + h - 1), floor(x + w - 1, y + h - 1)].map(f => !f);
   const cut = [nw, ne, sw, se].filter(Boolean).length;
@@ -72,6 +75,7 @@ export function roomLayout(room: DungeonRoom, cells: number[][]): string {
   for (let cy = y; cy < y + h; cy++) for (let cx = x; cx < x + w; cx++) if (floor(cx, cy)) area++;
   const size = area <= 16 ? 'cramped' : area <= 49 ? 'modest' : area <= 100 ? 'large' : 'vast';
   const shape = room.isHallway ? 'a long, narrow passage'
+    : room.shape ? `${size}, ${SHAPE_WORDS[room.shape]}`
     : cut === 1 ? `${size}, L-shaped`
     : cut === 2 && ((nw && se) || (ne && sw)) ? `${size}, Z-shaped`
     : cut === 2 ? `${size}, T-shaped`

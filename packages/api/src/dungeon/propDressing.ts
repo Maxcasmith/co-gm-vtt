@@ -1,5 +1,5 @@
 import type { CampaignGenre, DungeonRoom, PropCategory, PropCatalogueEntry, PropCategoryMap, PropCover, PropSpec, PropZone, RoomProp } from 'shared';
-import { PROP_CATEGORIES, PROP_COVERS, PROP_ZONES, WALL_MOUNTED_CATEGORIES, propSizeXY, recordedCover, slugifyTheme } from 'shared';
+import { PROP_CATEGORIES, PROP_COVERS, PROP_ZONES, WALL_MOUNTED_CATEGORIES, propSizeXY, recordedCover, slugifyTheme, inRoom } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import type { ManifestRoom } from './manifest.ts';
 import { buildPropNounBlock, isWallProp } from './propCatalogue.ts';
@@ -30,7 +30,7 @@ function floorCells(room: DungeonRoom, cells: number[][]): number {
   let count = 0;
   for (let y = room.y; y < room.y + room.height; y++) {
     for (let x = room.x; x < room.x + room.width; x++) {
-      if (cells[y]?.[x] === 1) count++;
+      if (cells[y]?.[x] === 1 && inRoom(room, x, y)) count++;
     }
   }
   return count;

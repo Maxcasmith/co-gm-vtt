@@ -2903,6 +2903,43 @@
               "appearance": "a towering amphibious horror with mottled gray-green flesh, a crest of quivering fins, bulging luminous eyes, and a torso split by a second mouth ringed with tendrils; barnacles crust its shoulders and seawater streams constantly from its bulk"
             },
             "path": "creatures/fantasy/horror/monstrosity/large/tide-horror"
+          },
+          "young-owlbear": {
+            "statBlock": {
+              "id": "young-owlbear",
+              "name": "Young Owlbear",
+              "cr": 0.5,
+              "hp": 38,
+              "ac": 10,
+              "speed": 25,
+              "stats": {
+                "str": 14,
+                "dex": 10,
+                "con": 14,
+                "int": 8,
+                "wis": 12,
+                "cha": 8
+              },
+              "attacks": [
+                {
+                  "name": "Heavy Claw",
+                  "bonus": 4,
+                  "damage": "1d8+2",
+                  "damageType": "Slashing"
+                },
+                {
+                  "name": "Beak",
+                  "bonus": 4,
+                  "damage": "1d4+2",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Monstrosity",
+              "size": "Large",
+              "appearance": "A young, broad-bodied owlbear with shaggy brown fur, a cream-feathered owl face, a hooked beak, and oversized clawed forepaws. Its heavy frame rests on four sturdy limbs.",
+              "bodyPlan": "quadruped"
+            },
+            "path": "creatures/fantasy/horror/monstrosity/large/young-owlbear"
           }
         },
         "Small": {
@@ -3034,6 +3071,106 @@
               "appearance": "a pallid humanoid dressed in somber black formal wear, one hand cupped around a tall lit candle, with a blank watchful face and slow deliberate movements"
             },
             "path": "creatures/fantasy/horror/humanoid/medium/pale-servitor"
+          },
+          "crossbow-guard": {
+            "statBlock": {
+              "id": "crossbow-guard",
+              "name": "Crossbow Guard",
+              "cr": 1,
+              "hp": 24,
+              "ac": 13,
+              "speed": 30,
+              "stats": {
+                "str": 12,
+                "dex": 16,
+                "con": 12,
+                "int": 10,
+                "wis": 12,
+                "cha": 10
+              },
+              "attacks": [
+                {
+                  "name": "Light Crossbow",
+                  "bonus": 5,
+                  "damage": "1d8+3",
+                  "damageType": "Piercing",
+                  "range": 80
+                },
+                {
+                  "name": "Truncheon",
+                  "bonus": 3,
+                  "damage": "1d4+1",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "An adult humanoid guard wearing a grey quilted jacket over thick wool clothing and carrying a light crossbow and wooden truncheon. A bolt case and a ring of keys hang from a broad leather belt.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/humanoid/medium/crossbow-guard"
+          },
+          "academic-mage": {
+            "statBlock": {
+              "id": "academic-mage",
+              "name": "Academic Mage",
+              "cr": 1,
+              "hp": 18,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 8,
+                "dex": 12,
+                "con": 10,
+                "int": 16,
+                "wis": 12,
+                "cha": 11
+              },
+              "attacks": [
+                {
+                  "name": "Dagger",
+                  "bonus": 3,
+                  "damage": "1d4+1",
+                  "damageType": "Piercing"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "An adult humanoid in a plain academic robe with rolled sleeves over a chalk-dusted waistcoat, holding a short copper-tipped wand. A spellbook and loose papers protrude from an open leather satchel.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/humanoid/medium/academic-mage"
+          },
+          "feathered-humanoid": {
+            "statBlock": {
+              "id": "feathered-humanoid",
+              "name": "Feathered Humanoid",
+              "cr": 0,
+              "hp": 5,
+              "ac": 10,
+              "speed": 30,
+              "stats": {
+                "str": 10,
+                "dex": 10,
+                "con": 10,
+                "int": 11,
+                "wis": 10,
+                "cha": 10
+              },
+              "attacks": [
+                {
+                  "name": "Frightened Shove",
+                  "bonus": 2,
+                  "damage": "1d2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Humanoid",
+              "size": "Medium",
+              "appearance": "A youthful humanoid in rumpled, simple clothing, with brown feathers covering both forearms and small hooked claws at the fingertips. The sleeves are split around the thick plumage, while the face remains human.",
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/humanoid/medium/feathered-humanoid"
           }
         },
         "Small": {
@@ -3518,6 +3655,78 @@
               "appearance": "a ragged scarecrow of sackcloth and straw stuffed with dead leaves, its burlap head stitched into a fixed grin, rusted shears for one hand"
             },
             "path": "creatures/fantasy/horror/construct/medium/scarecrow"
+          }
+        },
+        "Small": {
+          "animated-broom": {
+            "statBlock": {
+              "id": "animated-broom",
+              "name": "Animated Broom",
+              "cr": 0.25,
+              "hp": 10,
+              "ac": 11,
+              "speed": 30,
+              "stats": {
+                "str": 12,
+                "dex": 12,
+                "con": 10,
+                "int": 1,
+                "wis": 6,
+                "cha": 1
+              },
+              "attacks": [
+                {
+                  "name": "Handle Strike",
+                  "bonus": 3,
+                  "damage": "1d4+1",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Small",
+              "appearance": "A short wooden broom standing upright on a thick bundle of stiff brown bristles, with cleaning rags knotted around its handle. Brass bands reinforce the shaft, and a small rune is carved beneath its rounded tip.",
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "amorphous"
+            },
+            "path": "creatures/fantasy/horror/construct/small/animated-broom"
+          }
+        },
+        "Large": {
+          "padded-wooden-guardian": {
+            "statBlock": {
+              "id": "padded-wooden-guardian",
+              "name": "Padded Wooden Guardian",
+              "cr": 4,
+              "hp": 145,
+              "ac": 12,
+              "speed": 25,
+              "stats": {
+                "str": 18,
+                "dex": 8,
+                "con": 18,
+                "int": 3,
+                "wis": 10,
+                "cha": 3
+              },
+              "attacks": [
+                {
+                  "name": "Heavy Slam",
+                  "bonus": 6,
+                  "damage": "4d10+4",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Construct",
+              "size": "Large",
+              "appearance": "A towering wooden construct with a broad timber torso, jointed legs, and oversized hands wrapped in thick wool padding. Faded canvas covers its straw-packed shoulders, chalk circles mark its chest, and leather straps secure heavy sandbags around its feet.",
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/construct/large/padded-wooden-guardian"
           }
         }
       },

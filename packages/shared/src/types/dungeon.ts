@@ -293,6 +293,11 @@ export interface DungeonRoom {
   /** Hex `#rrggbb` the room's light is tinted, drawn over its floor (client canvas/lighting.ts). Omitted = none. */
   tint?: string;
   isHallway?: boolean;
+  /** A shaped room's (an L, T, Z, C, P or +) corners and sides cut back to wall, relative to x/y — the box minus these
+   * is the room, and another room may sit in a notch. Always ask `inRoom` (shared rooms.ts), never the box alone. */
+  notches?: { x: number; y: number; w: number; h: number }[];
+  /** Which outline the notches cut (api buildingLayout.ts ROOM_SHAPES) — read for the room's description. Omitted: a plain box. */
+  shape?: "L" | "T" | "Z" | "C" | "P" | "+";
   /** Building layouts only — this room is a stairwell, always exactly 2x2, connecting to another floor. */
   isStairwell?: boolean;
   /** Building layouts only — which floor this room sits on. Omitted/0 = ground floor, negative = basement, positive = upper floors. */

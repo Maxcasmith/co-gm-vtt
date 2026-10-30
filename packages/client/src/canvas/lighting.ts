@@ -226,7 +226,11 @@ export function applyGroundLighting(
     ctx.globalCompositeOperation = 'color';
     ctx.globalAlpha = TINT_ALPHA;
     ctx.fillStyle = room.tint;
-    ctx.fillRect(room.x * cellSz + panX, room.y * cellSz + panY, room.width * cellSz, room.height * cellSz);
+    // The box less its notches (a shaped room's cut corners, where another room may sit).
+    ctx.beginPath();
+    ctx.rect(room.x * cellSz + panX, room.y * cellSz + panY, room.width * cellSz, room.height * cellSz);
+    for (const n of room.notches ?? []) ctx.rect((room.x + n.x) * cellSz + panX, (room.y + n.y) * cellSz + panY, n.w * cellSz, n.h * cellSz);
+    ctx.fill('evenodd');
     ctx.restore();
   }
 

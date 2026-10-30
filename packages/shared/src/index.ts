@@ -30,6 +30,7 @@ export * from "./types/license.ts";
 export * from "./rules/index.ts";
 export * from "./worldMap.ts";
 export * from "./townMap.ts";
+export * from "./rooms.ts";
 export * from "./lights.ts";
 export * from "./calendar.ts";
 export * from "./climate.ts";

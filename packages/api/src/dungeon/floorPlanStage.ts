@@ -4,6 +4,7 @@
 import { ROOM_EXPOSURES } from 'shared';
 import type { StoryProviderAdapter } from '@/providers/index.ts';
 import { focused } from '@/utils/llmJson.ts';
+import { MAX_LINKS } from './buildingLayout.ts';
 import {
   PHASES, PHASE_ORDER, WAY_IN, castLines, linksOf, waysIn, gaps, list, obj, phaseLines, stageContext, str, threadLines,
   type PhaseDesign, type PlanRoom, type Progress, type Skeleton, type StageContext,
@@ -36,7 +37,7 @@ Return ONLY JSON:
   "connectsTo": "string[] — REQUIRED. The rooms on THIS SAME FLOOR this one opens straight onto. Every room must be reachable from the entrance through these (and stair pairs)."
 }] }
 
-Give the entrance, challenge and climax phases at least one room each (the setback and reward may happen inside other phases' rooms). ${WAY_IN} Rooms are the REAL rooms a place of this exact type would have — plain functional names even where the phase they serve is strange, never evocative diction (write "Chapel", never "Weeping Narthex"; "Cave Chamber", never "Hall of Whispering Bones"). Repeated room types take a letter or number the way a real place would ("Cell A", "Cell B"). A building with more than a couple of rooms has its hallways as rooms of their own. Only go multi-floor when the place really would be.
+Give the entrance, challenge and climax phases at least one room each (the setback and reward may happen inside other phases' rooms). ${WAY_IN} Rooms are the REAL rooms a place of this exact type would have — plain functional names even where the phase they serve is strange, never evocative diction (write "Chapel", never "Weeping Narthex"; "Cave Chamber", never "Hall of Whispering Bones"). Repeated room types take a letter or number the way a real place would ("Cell A", "Cell B"). Rooms open onto each other as much as onto hallways: a hallway joins a few rooms, never every room, and most rooms open onto two or more others, so there is more than one way around. Only go multi-floor when the place really would be.
 A ROOM IS A PLACE, NEVER A THING: a wrecked cart, a statue or an overturned wagon stands IN a room. A vehicle is a room only when the party walks around inside a large one (a ship's deck). Two rooms connect only where a person could really walk straight from one into the other.`;
 }
 
@@ -90,8 +91,45 @@ export function funnel(rooms: PlanRoom[]): PlanRoom[] {
     }
   }
   const reached = reachable(rooms);
-  for (const r of rooms) if (!reached.has(r.name)) { r.connectsTo.push(guardian.name); guardian.connectsTo.push(r.name); }
+  // Same floor only — a floor cut off is wire's, with a stair pair.
+  for (const r of rooms) if (!reached.has(r.name) && (r.floor ?? 0) === (guardian.floor ?? 0)) { r.connectsTo.push(guardian.name); guardian.connectsTo.push(r.name); }
   return reachable(rooms).size === rooms.length ? rooms : wire(rooms);
+}
+
+
+// connectsTo made two-way (the model often names a link from one side only), so a hub is counted by every link it has.
+function linked(rooms: PlanRoom[]): PlanRoom[] {
+  const near = linksOf(rooms.map(r => ({ name: r.name, connectsTo: r.connectsTo })));
+  for (const r of rooms) r.connectsTo = [...near.get(r.name)!];
+  return rooms;
+}
+
+const hubGaps = (rooms: PlanRoom[]) => linked(rooms).filter(r => r.connectsTo.length > MAX_LINKS).map(r =>
+  `"${r.name}" opens onto ${r.connectsTo.length} rooms — no room opens onto more than ${MAX_LINKS}: let some of those open onto each other instead.`);
+
+/**
+ * The hubs taken apart, when the model never managed it (hubGaps): a room past MAX_LINKS keeps the links it needs (the
+ * entrance phase's, stairwells, hallways) and the first others, and every room beyond opens onto the least-linked room
+ * it kept instead — one of the same phase first. The entrance phase is never touched, so the way in stays one.
+ */
+export function unhub(rooms: PlanRoom[]): PlanRoom[] {
+  linked(rooms);
+  const byName = new Map(rooms.map(r => [r.name, r]));
+  const fixed = (r: PlanRoom) => r.phase === 'entrance' || !!r.isStairwell || !!r.isHallway;
+  for (const hub of rooms) {
+    if (hub.connectsTo.length <= MAX_LINKS) continue;
+    const near = hub.connectsTo.map(n => byName.get(n)!).sort((a, b) => Number(fixed(b)) - Number(fixed(a)));
+    const kept = near.slice(0, MAX_LINKS), moved = near.slice(MAX_LINKS).filter(r => !fixed(r));
+    const hosts = kept.filter(r => !fixed(r));
+    if (!hosts.length) continue;
+    for (const r of moved) {
+      const host = [...hosts].sort((a, b) => Number(b.phase === r.phase) - Number(a.phase === r.phase) || a.connectsTo.length - b.connectsTo.length)[0]!;
+      hub.connectsTo = hub.connectsTo.filter(n => n !== r.name);
+      r.connectsTo = r.connectsTo.filter(n => n !== hub.name);
+      if (!r.connectsTo.includes(host.name)) { r.connectsTo.push(host.name); host.connectsTo.push(r.name); }
+    }
+  }
+  return rooms;
 }
 
 function readFloorPlan(c: StageContext, raw: unknown): { rooms: PlanRoom[]; found: string[] } {
@@ -133,14 +171,14 @@ function checkFloorPlan(c: StageContext) {
     // How rooms join is geometry, and the engine's to finish: 20b wired floors wrong in four Castle Black and keep tries
     // in five (2026-10-23), each a whole dungeon lost to the generic one. The way in is the model's to draw, then
     // funnel's on the last answer (salvageFloorPlan) — wire only joins what is cut off, so it never opens a second.
-    return gaps([...found, ...wayInGaps(rooms)]) ?? funnel(wire(rooms));
+    return gaps([...found, ...wayInGaps(rooms), ...hubGaps(rooms)]) ?? unhub(funnel(wire(rooms)));
   };
 }
 
 /** The last answer kept when only its way in was wrong: the engine funnels it through one guardian. */
 const salvageFloorPlan = (c: StageContext) => (raw: unknown): PlanRoom[] | null => {
   const { rooms, found } = readFloorPlan(c, raw);
-  return found.length ? null : funnel(wire(rooms));
+  return found.length ? null : unhub(funnel(wire(rooms)));
 };
 
 const floorOf = (r: PlanRoom) => r.floor ?? 0;

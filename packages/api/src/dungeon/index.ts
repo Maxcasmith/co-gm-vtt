@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import type { AppConfig, Dungeon, DungeonEntity, DungeonMaterialSpec, DungeonRoom, DungeonThread, EnemyStatBlock, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents, CrawlCombat, PuzzleDifficulty } from 'shared';
 import type { Socket } from 'socket.io';
 import { toDungeon, occupantsOf, PLAYER_SIGHT_RADIUS, type Audience } from '../state.ts';
-import { slugifyTheme, hasLineOfSight, closedDoorCells, daylightAt } from 'shared';
+import { slugifyTheme, hasLineOfSight, closedDoorCells, daylightAt, findRoomAt, inRoom } from 'shared';
 import { getFeatureProviderOr, type StoryProviderAdapter } from '../providers/index.ts';
 import type { ArenaTerrain } from '../session-processor/imagePrompts.ts';
 import { fetchManifest, type ManifestEarly, type ManifestFact, type ManifestRoom, type ManifestThread, type OpeningQuest } from './manifest.ts';
@@ -295,7 +295,7 @@ export function renderDungeonAscii(dungeon: Dungeon): string {
   dungeon.rooms.forEach((room, i) => {
     for (let y = room.y; y < room.y + room.height; y++) {
       for (let x = room.x; x < room.x + room.width; x++) {
-        if (dungeon.cells[y]?.[x] === 1) ownerOf[y]![x] = i;
+        if (dungeon.cells[y]?.[x] === 1 && inRoom(room, x, y)) ownerOf[y]![x] = i;
       }
     }
   });
@@ -401,7 +401,7 @@ export function placeArenaEnemies(arena: Dungeon, statBlocks: EnemyStatBlock[]):
 }
 
 export function roomAt(dungeon: Dungeon, gx: number, gy: number): DungeonRoom | undefined {
-  return dungeon.rooms.find(r => gx >= r.x && gx < r.x + r.width && gy >= r.y && gy < r.y + r.height);
+  return findRoomAt(dungeon.rooms, gx, gy);
 }
 
 type Cell = { gx: number; gy: number };
@@ -535,7 +535,7 @@ export function describeDungeonState(dungeon: Dungeon, positions: Record<string,
     lines.push(`- ${players.join(', ')} in ${roomName}`);
     const room = dungeon.rooms.find(r => r.name === roomName);
     if (!room) continue;
-    const here = dungeon.entities.filter(e => e.discovered && e.x >= room.x && e.x < room.x + room.width && e.y >= room.y && e.y < room.y + room.height);
+    const here = dungeon.entities.filter(e => e.discovered && inRoom(room, e.x, e.y));
     for (const e of here) lines.push(`  - already discovered here: ${e.name}${e.type === 'door' ? ` (${e.doorState ?? 'closed'})` : ''}`);
     for (const d of room.dressing ?? []) lines.push(`  - ${d}`);
     for (const hd of room.hiddenDressing ?? []) if (hd.discovered) lines.push(`  - already discovered here: ${hd.text}`);

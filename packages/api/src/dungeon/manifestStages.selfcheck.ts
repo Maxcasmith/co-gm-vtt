@@ -4,7 +4,8 @@ import assert from 'node:assert';
 import type { RosterVariant } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { fallbackPlacement, fitCombat, repeatedPhrases, thingKey, writeContents, writeDoors, writeLeads, writePlacement, writeProse, writeSkeleton, type PlanRoom, type RoomBrief, type RoomSlot, type Skeleton, type StageContext } from './manifestStages.ts';
-import { funnel, reachable, wayInGaps, wire, writeFloorPlan } from './floorPlanStage.ts';
+import { funnel, reachable, unhub, wayInGaps, wire, writeFloorPlan } from './floorPlanStage.ts';
+import { MAX_LINKS } from './buildingLayout.ts';
 
 /** A one-kind roster: placement names kinds from it. */
 const roster = [{ id: 'crab', name: 'Giant Crab', roles: ['Brute'], rank: 'regular' }] as unknown as RosterVariant[];
@@ -78,6 +79,22 @@ assert.deepStrictEqual(wayInGaps(funnelled), []);
 assert.deepStrictEqual(funnelled.find(r => r.name === 'Gate')!.connectsTo, ['Yard']);
 assert.strictEqual(reachable(funnelled).size, funnelled.length);
 assert.match(wayInGaps(structuredClone([{ ...leaky[0]!, connectsTo: ['Hall'] }, { ...leaky[2]!, connectsTo: ['Gate'] }]) as PlanRoom[]).join(' '), /Only "Gate" serves the entrance phase/, 'the arrival room is never its own guardian');
+
+// A hub: a hallway every room hangs off (named from one side only) is taken apart — no room past MAX_LINKS, every room
+// still reached, the entrance phase untouched, and the rooms moved now open onto rooms the hallway kept.
+{
+  const spokes = Array.from({ length: 8 }, (_, i) => ({ name: `Room ${i}`, purpose: 'p', signature: `s${i}`, phase: i < 4 ? 'challenge' : 'climax', size: 'medium', connectsTo: ['Spine'] }));
+  const hub = [
+    { name: 'Gate', purpose: 'p', signature: 'g', phase: 'entrance', size: 'medium', role: 'entrance', connectsTo: ['Spine'] },
+    { name: 'Spine', purpose: 'p', signature: 'sp', phase: 'between', size: 'medium', isHallway: true, connectsTo: [] },
+    ...spokes,
+  ] as PlanRoom[];
+  unhub(hub);
+  assert.ok(hub.every(r => r.connectsTo.length <= MAX_LINKS), hub.map(r => `${r.name}:${r.connectsTo.length}`).join(' '));
+  assert.strictEqual(reachable(hub).size, hub.length);
+  assert.ok(hub.find(r => r.name === 'Spine')!.connectsTo.includes('Gate'), 'the way in is kept');
+  assert.ok(hub.filter(r => r.name.startsWith('Room') && !r.connectsTo.includes('Spine')).every(r => r.connectsTo.some(n => n.startsWith('Room'))));
+}
 
 // Doors: a key behind its own lock is a gap; a missing connection is too.
 const locked = { between: ['Lamp Room', 'Cellar'], state: 'locked', key: { item: 'a brass key', room: 'Cellar' } };

@@ -3,6 +3,7 @@
 // living creature that attacks on sight. Blocked, the leaver is told why and stays: the narrator writes "no, but".
 // Separate from index.ts because hostility.ts imports roomAt from there.
 import type { Dungeon, DungeonEntity } from 'shared';
+import { inRoom, roomCells } from 'shared';
 import { roomAt } from './index.ts';
 import { onPartySide } from './narrateEvents.ts';
 import { HOSTILITY_MAX, hostilityOf } from './hostility.ts';
@@ -27,7 +28,7 @@ export function exitBlocker(dungeon: Dungeon, from: { gx: number; gy: number }):
     if (e.type !== 'creature' || !e.discovered || dead.has(e.id) || onPartySide(e) || hostilityOf(dungeon, e) < HOSTILITY_MAX) continue;
     const room = roomAt(dungeon, e.x, e.y);
     if (!room) continue;
-    for (let y = room.y; y < room.y + room.height; y++) for (let x = room.x; x < room.x + room.width; x++) if (!blocked.has(key(x, y))) blocked.set(key(x, y), `${e.name} holds the ${room.name}`);
+    for (const { x, y } of roomCells(room)) if (!blocked.has(key(x, y))) blocked.set(key(x, y), `${e.name} holds the ${room.name}`);
   }
 
   // Stairs are the one way between floors: standing on one leads onto its pair.
@@ -37,7 +38,7 @@ export function exitBlocker(dungeon: Dungeon, from: { gx: number; gy: number }):
     if (to) for (const c of cellsOf(s)) stairsTo.set(c, to);
   }
   const ways = [entrance, ...dungeon.rooms.filter(r => r.wayOut && r !== entrance)];
-  const inEntrance = (x: number, y: number) => ways.some(w => x >= w.x && x < w.x + w.width && y >= w.y && y < w.y + w.height);
+  const inEntrance = (x: number, y: number) => ways.some(w => inRoom(w, x, y));
 
   // Breadth-first to the nearest way out; `honour` false walks through every block, to find which ones stand on the way.
   const search = (honour: boolean): string[] | null => {

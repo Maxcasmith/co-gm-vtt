@@ -1,5 +1,5 @@
 import type { Character, Dungeon, DungeonEntity, DungeonRoom, EnemyStatBlock, ItemDocument, RollModifier } from 'shared';
-import { hasLineOfSight, closedDoorCells, toolProficient } from 'shared';
+import { hasLineOfSight, closedDoorCells, toolProficient, inRoom } from 'shared';
 import { randomUUID } from 'crypto';
 import { saveDungeon, saveEncounter, getConfig, listCharacters, updateCharacter, getCharacter, readManifest, getWorldMeta } from '../storage.ts';
 import { rollD20, withModifiers, dexLine, exhaustionLine } from '../combat/dice.ts';
@@ -391,8 +391,7 @@ export function feetToEntity(pos: { gx: number; gy: number }, door: { x: number;
 export function stampKeys<T extends { name: string; keyFor?: string }>(dungeon: Dungeon, items: T[], from?: DungeonEntity, room?: DungeonRoom): T[] {
   // A puzzle's lock that takes a key (Dungeon.puzzle) is still opened by its key.
   const keyIds = new Set(dungeon.entities.flatMap(e => (isLock(e) || e.puzzleLock) && e.requiresKeyId ? [e.requiresKeyId] : []));
-  const inRoom = (e: DungeonEntity) => !room || (e.x >= room.x && e.x < room.x + room.width && e.y >= room.y && e.y < room.y + room.height);
-  const keys = dungeon.entities.filter(e => e.type === 'loot' && keyIds.has(e.id) && e.discovered && inRoom(e));
+  const keys = dungeon.entities.filter(e => e.type === 'loot' && keyIds.has(e.id) && e.discovered && (!room || inRoom(room, e.x, e.y)));
   for (const item of items) {
     const loot = from && keyIds.has(from.id) ? from : keys.find(k => sameItem(item.name, k.name) || (k.contents ?? []).some(line => sameItem(item.name, line)));
     if (loot) item.keyFor = loot.id;

@@ -1449,6 +1449,15 @@
             1
           ],
           "cover": "threeQuarters"
+        },
+        "cloth-screen": {
+          "path": "props/fantasy/horror/cloth-screen",
+          "description": "A freestanding cloth privacy screen on narrow feet, its faded fabric stained with old medicine and shadowed by a darker shape at the hem.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
         }
       },
       "vehicle": {
@@ -1601,6 +1610,24 @@
             1
           ],
           "cover": "half"
+        },
+        "padded-practice-stand": {
+          "path": "props/fantasy/horror/padded-practice-stand",
+          "description": "A low practice stand covered in faded padding, its worn fabric scarred by small scorch marks and split seams.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "lifting-bench": {
+          "path": "props/fantasy/horror/lifting-bench",
+          "description": "A broad wooden lifting bench with an oiled, sweat-darkened top, battered corners, and worn marks where heavy weights have rested.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "seating": {
@@ -1731,6 +1758,33 @@
             1
           ],
           "cover": "none"
+        },
+        "iron-cipher-cabinet": {
+          "path": "props/fantasy/horror/iron-cipher-cabinet",
+          "description": "A squat iron cabinet on four brass number wheels, its handle polished by anxious hands and its dark metal coldly streaked with soot.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "threeQuarters"
+        },
+        "broom": {
+          "path": "props/fantasy/horror/broom",
+          "description": "A plain, upright broom with a worn wooden handle and straw bristles gray with dust, the binding darkened by damp.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "wooden-practice-weight": {
+          "path": "props/fantasy/horror/wooden-practice-weight",
+          "description": "A heavy wooden practice weight with polished handgrips and battered ends, its grain darkened by sweat and handling.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "decor": {
@@ -1889,6 +1943,24 @@
             1
           ],
           "cover": "half"
+        },
+        "wire-caged-clay-sphere": {
+          "path": "props/fantasy/horror/wire-caged-clay-sphere",
+          "description": "A cracked hollow clay sphere inside a square iron-wire cage, one wedge missing from its shell and the remaining clay scored with fine fractures.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "restraint-case": {
+          "path": "props/fantasy/horror/restraint-case",
+          "description": "An open wooden equipment case lined in dark, chalk-dusted fabric, with an empty staff-shaped hollow and a broad hook-shaped recess.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "bedding": {
@@ -1909,6 +1981,15 @@
             1
           ],
           "cover": "none"
+        },
+        "cot": {
+          "path": "props/fantasy/horror/cot",
+          "description": "A narrow infirmary cot with rumpled white linen, brown feathers caught in its creases, and a thin mattress sagging in the middle.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "plumbing": {
@@ -1929,6 +2010,24 @@
             1
           ],
           "cover": "none"
+        },
+        "low-hand-basin": {
+          "path": "props/fantasy/horror/low-hand-basin",
+          "description": "A low washbasin of dulled metal with splash marks along its lower rim and a cold, stained bowl that holds a trace of rusty water.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "hand-pump": {
+          "path": "props/fantasy/horror/hand-pump",
+          "description": "A freestanding iron hand pump with a stiff handle, rust at its joints, and dark water stains gathered around its base.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
         }
       },
       "machinery": {

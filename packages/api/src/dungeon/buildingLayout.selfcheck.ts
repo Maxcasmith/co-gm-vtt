@@ -2,7 +2,9 @@
 // is the one runnable check: `tsx src/dungeon/buildingLayout.selfcheck.ts` from packages/api.
 // Asserts, over many randomized manifests: no room dropped, no overlaps, every room in bounds,
 // every room reachable from the entrance.
-import { ROOM_SHAPES, generateBuildingLayout, shapeCuts, shapeRooms, type RoomShape } from './buildingLayout.ts';
+import { ROOM_SHAPES, generateBuildingLayout, loopRegions, outlineOf, type RoomShape } from './buildingLayout.ts';
+import { inRoom } from 'shared';
+import assert from 'node:assert/strict';
 import type { DungeonManifest, ManifestRoom } from './manifest.ts';
 
 function schoolManifest(): DungeonManifest {
@@ -26,8 +28,10 @@ function schoolManifest(): DungeonManifest {
   return { rooms, structureType: 'building', theme: 'medieval', threads: [], illumination: 1, materials: [] };
 }
 
-function overlaps(a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+// Two rooms share a floor cell — a room in another's notch sits inside its box, so cells, never boxes.
+function overlaps(cells: number[][], a: { x: number; y: number; width: number; height: number; notches?: { x: number; y: number; w: number; h: number }[] }, b: typeof a): boolean {
+  for (let y = a.y; y < a.y + a.height; y++) for (let x = a.x; x < a.x + a.width; x++) if (cells[y]![x] === 1 && inRoom(a, x, y) && inRoom(b, x, y)) return true;
+  return false;
 }
 
 function reachableFrom(cells: number[][], sx: number, sy: number, width: number, height: number): Set<string> {
@@ -74,8 +78,9 @@ for (let i = 0; i < ITERATIONS; i++) {
 
   for (const room of rooms) {
     let floor = 0;
-    for (let y = room.y; y < room.y + room.height; y++) for (let x = room.x; x < room.x + room.width; x++) if (cells[y]![x] === 1) floor++;
-    if (floor < room.width * room.height) shapedSeen++;
+    for (let y = room.y; y < room.y + room.height; y++) for (let x = room.x; x < room.x + room.width; x++) if (cells[y]![x] === 1 && inRoom(room, x, y)) floor++;
+    if (room.shape) shapedSeen++;
+    if (floor < room.width * room.height - (room.notches ?? []).reduce((n, c) => n + c.w * c.h, 0) - 2) throw new Error(`iteration ${i}: "${room.name}" lost floor outside its notches`);
   }
 
   const gotNames = new Set(rooms.map(r => r.name));
@@ -89,7 +94,7 @@ for (let i = 0; i < ITERATIONS; i++) {
       throw new Error(`iteration ${i}: room "${ra.name}" out of bounds (${ra.x},${ra.y} ${ra.width}x${ra.height})`);
     }
     for (let b = a + 1; b < rooms.length; b++) {
-      if (overlaps(ra, rooms[b]!)) throw new Error(`iteration ${i}: rooms "${ra.name}" and "${rooms[b]!.name}" overlap`);
+      if (overlaps(cells, ra, rooms[b]!)) throw new Error(`iteration ${i}: rooms "${ra.name}" and "${rooms[b]!.name}" overlap`);
     }
   }
 
@@ -108,45 +113,87 @@ for (let i = 0; i < ITERATIONS; i++) {
 
 if (!shapedSeen) throw new Error('no room ever came out L, T or Z shaped');
 
-// Every shape in all eight orientations stays one connected piece, keeps a 2-cell way through, and
-// the 24 variants give at least 12 distinct masks: 4 L, 4 T, 4 Z/S (odd sizes round a few apart).
+// Every shape that holds at a size stays one connected piece with its centre floor (outlineOf), and the big room gives
+// at least 20 distinct masks across the six shapes and their turns.
 const masks = new Set<string>();
 for (const [w, h] of [[5, 5], [6, 9], [13, 10]] as const) {
   for (const shape of Object.keys(ROOM_SHAPES) as RoomShape[]) {
     for (let turn = 0; turn < 8; turn++) {
-      const cells = Array.from({ length: h }, () => new Array<number>(w).fill(1));
-      for (const c of shapeCuts(shape, w, h, turn)) for (let y = c.y; y < c.y + c.h; y++) for (let x = c.x; x < c.x + c.w; x++) cells[y]![x] = 0;
-      const floor = cells.flat().filter(Boolean).length;
-      const start = cells.flatMap((row, y) => row.map((v, x) => [v, x, y] as const)).find(([v]) => v)!;
-      if (reachableFrom(cells, start[1], start[2], w, h).size !== floor) throw new Error(`${shape} turn ${turn} at ${w}x${h} falls apart`);
-      if (floor === w * h || floor < w * h / 2) throw new Error(`${shape} turn ${turn} at ${w}x${h} cut ${w * h - floor} of ${w * h} cells`);
+      const o = outlineOf(shape, w, h, turn);
+      if (!o) continue;
+      const cells = Array.from({ length: h }, () => new Array<number>(w).fill(0));
+      for (const c of o.floor) cells[c.y]![c.x] = 1;
+      if (reachableFrom(cells, o.floor[0]!.x, o.floor[0]!.y, w, h).size !== o.floor.length) throw new Error(`${shape} turn ${turn} at ${w}x${h} falls apart`);
+      if (o.floor.length === w * h || o.floor.length < w * h / 2) throw new Error(`${shape} turn ${turn} at ${w}x${h} cut ${w * h - o.floor.length} of ${w * h} cells`);
       if (w === 13) masks.add(cells.map(r => r.join('')).join('/'));
     }
   }
 }
-if (masks.size < 12) throw new Error(`expected 12+ distinct shaped rooms, got ${masks.size}`);
+if (masks.size < 20) throw new Error(`expected 20+ distinct shaped rooms, got ${masks.size}`);
 
 // Rooms that open onto each other never share an outline, and two plain ones only meet at different sizes.
-// A ring of six same-size rooms side by side, wide enough to take any shape: every pair is a would-be twin.
+// A ring of eight same-size rooms, wide enough to take any shape: every pair is a would-be twin.
 {
-  const sizes: ManifestRoom['size'][] = ['medium', 'medium', 'medium', 'medium', 'medium', 'medium'];
-  const ring: ManifestRoom[] = sizes.map((size, i) => ({ name: `R${i}`, size, connectsTo: [`R${(i + 1) % sizes.length}`] }));
-  const rects = ring.map((_, i) => ({ x: 1 + i * 10, y: 1, w: 9, h: 9 }));
-  const graph = new Map(ring.map(r => [r.name, new Set<string>()]));
-  ring.forEach(r => r.connectsTo!.forEach(o => { graph.get(r.name)!.add(o); graph.get(o)!.add(r.name); }));
-  const indexOf = new Map(ring.map((r, i) => [r.name, i]));
+  const ring: ManifestRoom[] = Array.from({ length: 8 }, (_, i) => ({ name: `R${i}`, size: 'large', connectsTo: [`R${(i + 1) % 8}`] }));
+  ring[0]!.role = 'entrance';
   for (let i = 0; i < ITERATIONS; i++) {
-    const cells = Array.from({ length: 12 }, () => new Array<number>(62).fill(0));
-    for (const r of rects) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) cells[y]![x] = 1;
-    const outlines = shapeRooms(cells, ring, rects, graph, indexOf);
-    for (const [n, ns] of graph) for (const m of ns) {
-      const a = indexOf.get(n)!, b = indexOf.get(m)!;
-      if (outlines[a] === outlines[b]) throw new Error(`outline iteration ${i}: ${n} and ${m} open onto each other and are both ${outlines[a]}`);
+    const { rooms } = generateBuildingLayout({ rooms: ring } as unknown as DungeonManifest, { width: 60, height: 60 });
+    const byName = new Map(rooms.map(r => [r.name, r]));
+    for (const a of rooms) for (const n of a.connectsTo ?? []) {
+      const b = byName.get(n)!;
+      if ((a.shape ?? 'rect') === (b.shape ?? 'rect') && (a.shape || a.width * a.height === b.width * b.height)) throw new Error(`outline iteration ${i}: ${a.name} and ${b.name} open onto each other and are both ${a.shape ?? 'plain'}`);
     }
   }
 }
 
-console.log(`buildingLayout selfcheck: ${ITERATIONS} iterations OK — no drops, no overlaps, all in bounds, all reachable.`);
+// The plan interlocks (Max, 2026-10-30): over many layouts of the school, rooms sit in other rooms' notches, the rooms
+// turn rather than run on in a straight line, and no hallway runs past MAX_HALL.
+{
+  let nested = 0, straight = 0, steps = 0;
+  for (let i = 0; i < ITERATIONS; i++) {
+    const { rooms } = generateBuildingLayout(manifest, { width: 50, height: 50 });
+    const box = (r: typeof rooms[number], x: number, y: number) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+    nested += rooms.filter(r => rooms.some(o => o !== r && o.notches && box(o, r.x + Math.floor(r.width / 2), r.y + Math.floor(r.height / 2)) || o !== r && o.notches?.length && [[r.x, r.y], [r.x + r.width - 1, r.y], [r.x, r.y + r.height - 1], [r.x + r.width - 1, r.y + r.height - 1]].some(([x, y]) => box(o, x!, y!)))).length;
+    for (const r of rooms) if (r.isHallway && Math.max(r.width, r.height) > 14) throw new Error(`iteration ${i}: hallway "${r.name}" runs ${Math.max(r.width, r.height)}`);
+    // Three rooms joined in a row, each further the same way than the last: a straight run.
+    const byName = new Map(rooms.map(r => [r.name, r]));
+    const mid = (r: typeof rooms[number]) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+    const way = (a: typeof rooms[number], b: typeof rooms[number]) => { const p = mid(a), q = mid(b); return Math.abs(q.x - p.x) >= Math.abs(q.y - p.y) ? (q.x > p.x ? 'E' : 'W') : (q.y > p.y ? 'S' : 'N'); };
+    for (const b of rooms) for (const an of b.connectsTo ?? []) for (const cn of b.connectsTo ?? []) {
+      if (an >= cn) continue;
+      const a = byName.get(an)!, c = byName.get(cn)!;
+      steps++;
+      if (way(a, b) === way(b, c) || way(c, b) === way(b, a)) straight++;
+    }
+  }
+  console.log(`  interlock: ${nested} rooms tucked into a notch over ${ITERATIONS} layouts, ${straight}/${steps} straight runs of three`);
+  if (nested < ITERATIONS) throw new Error(`only ${nested} rooms ever sat in a notch`);
+}
+
+// Loops the plan never drew: a long chain of large rooms gets doors between rooms that share a long wall — never into the
+// entrance phase, past a locked door or into the sealed room.
+{
+  const chain: ManifestRoom[] = Array.from({ length: 12 }, (_, i) => ({ name: `C${i}`, size: 'large', phase: i < 2 ? 'entrance' : 'challenge', connectsTo: i < 11 ? [`C${i + 1}`] : [] }));
+  chain[0]!.role = 'entrance';
+  chain[6]!.doors = [{ toRoom: 'C7', state: 'locked', keyName: 'Iron Key' }];
+  const manifest = { rooms: chain, puzzle: { seal: { label: 'Sealed door', beyond: 'C4' } } } as unknown as DungeonManifest;
+  const regions = loopRegions(manifest);
+  assert.ok(!regions.has('C0') && !regions.has('C1') && !regions.has('C4'), 'the way in and the sealed room take no loop');
+  assert.notStrictEqual(regions.get('C5'), regions.get('C7'), 'a locked door splits regions');
+  assert.notStrictEqual(regions.get('C3'), regions.get('C5'), 'so does the seal');
+  let looped = 0;
+  for (let i = 0; i < ITERATIONS; i++) {
+    const { rooms } = generateBuildingLayout(manifest, { width: 70, height: 70 });
+    for (const r of rooms) for (const n of r.connectsTo ?? []) {
+      const a = Number(r.name.slice(1)), b = Number(n.slice(1));
+      if (Math.abs(a - b) === 1) continue;
+      looped++;
+      assert.strictEqual(regions.get(r.name), regions.get(n), `iteration ${i}: loop ${r.name}-${n} crosses regions`);
+    }
+  }
+  console.log(`  loops: ${looped / 2} added over ${ITERATIONS} chain layouts`);
+  assert.ok(looped > 0, 'a chain never got a loop');
+}
 
 // ---------------------------------------------------------------------------
 // Multi-floor: two floor blocks stitched side by side, joined only by a stairs pair.

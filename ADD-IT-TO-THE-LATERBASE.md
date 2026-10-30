@@ -2619,14 +2619,17 @@ parties, or solo level 1 fights feeling like a grind.
 - **No "solved it with the NPC" fact.** The climax drafts read every fact and turn account, so working the puzzle
   alongside the challenge's cast is seen only as what happened, not as a flag.
 - **A room narrower than 5 cells takes no shape**, so two such plain rooms of one size can still meet
-  (`buildingLayout.ts` shapeRooms).
+  (`buildingLayout.ts` outlinesFor).
+- **A room its parent has no wall left for** tries a smaller footprint, then any other placed room it opens onto, and
+  only then hangs off a straight corridor that cuts through whatever lies between (as before; about as often as the old
+  layout on the three stored maps). Old dungeons keep their old layout (no notches, no re-layout).
 - **The compiled climax is commands that open it, one fact that ends it, and the resolution text.** No reactions
   inside it beyond what the Director and the story's own triggers do.
 
 **Why deferred:** each is coverage or polish on a working loop; play will show which matter.
 
 **Trigger to revisit:** a climax that waits long behind the screen; a guardian who should have turned back hostile; a
-draft that misses the party's work with the challenge's cast; two plain small rooms side by side in play; the
+draft that misses the party's work with the challenge's cast; two plain small rooms side by side in play; a corridor cutting through a room; the
 probe dropping below Castle Black's score.
 
 **Progress log:**

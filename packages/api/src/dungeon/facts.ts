@@ -3,6 +3,7 @@
 // something found before anyone knew it mattered still counts (Castle Black: the coffin and the mace were found
 // before the old linear quest chain reached them, and the party had to ask for them to be marked).
 import type { Dungeon, DungeonFact, DungeonRoom, DungeonThread, FactCondition, FactPattern, Quest, RecordedFact } from 'shared';
+import { inRoom } from 'shared';
 import { readManifest, readQuests, saveDungeon, upsertQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
 import { io, campaignRoom, dungeonOf } from '../state.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
@@ -185,9 +186,9 @@ export async function accountForTurn(cid: string, dungeon: Dungeon, from: number
  * describing it there). Matches a contents line by item name, or a one-line loot by its own name.
  */
 export function takeFromLoot(dungeon: Dungeon, room: DungeonRoom, itemName: string): string | undefined {
-  const inRoom = (x: number, y: number) => x >= room.x && x < room.x + room.width && y >= room.y && y < room.y + room.height;
+  const inside = (x: number, y: number) => inRoom(room, x, y);
   for (const loot of dungeon.entities) {
-    if (loot.type !== 'loot' || !loot.discovered || !loot.contents?.length || !inRoom(loot.x, loot.y)) continue;
+    if (loot.type !== 'loot' || !loot.discovered || !loot.contents?.length || !inside(loot.x, loot.y)) continue;
     const at = loot.contents.findIndex(line => sameItem(itemName, line));
     const index = at >= 0 ? at : loot.contents.length === 1 && sameItem(itemName, loot.name) ? 0 : -1;
     if (index < 0) continue;

@@ -18,7 +18,7 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { CampaignGenre, Dungeon, PropSpec, RoomProp } from 'shared';
-import { propSizeXY, recordedCover } from 'shared';
+import { propSizeXY, recordedCover, inRoom } from 'shared';
 import { getConfig } from '../storage.ts';
 import { getFeatureProvider, getFeatureProviderOr } from '../providers/index.ts';
 import { readPropBucket } from './propCatalogue.ts';
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
   for (const room of dungeon.rooms) {
     const counts = new Map<string, number>();
     for (const e of oldProps) {
-      if (e.x < room.x || e.x >= room.x + room.width || e.y < room.y || e.y >= room.y + room.height) continue;
+      if (!inRoom(room, e.x, e.y)) continue;
       if (!specs.has(e.name)) { dropped.add(e.name); continue; }
       counts.set(e.name, (counts.get(e.name) ?? 0) + 1);
     }
@@ -79,9 +79,9 @@ async function main(): Promise<void> {
   await writeFile(file, JSON.stringify(dungeon, null, 2));
 
   for (const room of dungeon.rooms) {
-    const inRoom = props.filter(p => p.x >= room.x && p.x < room.x + room.width && p.y >= room.y && p.y < room.y + room.height);
+    const here = props.filter(p => inRoom(room, p.x, p.y));
     const before = byRoom.get(room.name)?.reduce((n, r) => n + r.count, 0) ?? 0;
-    if (before || inRoom.length) console.log(`  ${room.name.padEnd(26)} ${String(before).padStart(3)} -> ${inRoom.length}`);
+    if (before || here.length) console.log(`  ${room.name.padEnd(26)} ${String(before).padStart(3)} -> ${here.length}`);
   }
   console.log(`\n${oldProps.length} -> ${props.length} props. Backup: ${backup}`);
 }

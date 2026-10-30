@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { CreatureSize, Dungeon, DungeonRoom, DungeonEntity, EnemyStatBlock, PendingSpawn, PropSpec, PropZone, RoomProp, TrapEffect } from 'shared';
-import { SIZE_CELLS, footprint } from 'shared';
+import { SIZE_CELLS, footprint, inRoom } from 'shared';
 import type { DungeonManifest, ManifestTrap } from './manifest.ts';
 
 // Every AI-authored dungeon trap not otherwise given one gets this Thieves' Tools disarm DC — a
@@ -59,8 +59,8 @@ function key(x: number, y: number): string {
 /** The free spot nearest (targetX, targetY) in the room — for a creature of `size`, a free square of its size, all inside the room. */
 export function findFreeCell(room: DungeonRoom, targetX: number, targetY: number, occupied: Set<string>, cells: number[][], size: CreatureSize = 'Medium'): { x: number; y: number } | null {
   const n = SIZE_CELLS[size];
-  const isFree = (x: number, y: number) => x + n <= room.x + room.width && y + n <= room.y + room.height
-    && footprint({ gx: x, gy: y }, size).every(c => cells[c.gy]?.[c.gx] === 1 && !occupied.has(key(c.gx, c.gy)));
+  const isFree = (x: number, y: number) =>
+    footprint({ gx: x, gy: y }, size).every(c => inRoom(room, c.gx, c.gy) && cells[c.gy]?.[c.gx] === 1 && !occupied.has(key(c.gx, c.gy)));
   if (isFree(targetX, targetY)) return { x: targetX, y: targetY };
   const maxRadius = Math.max(room.width, room.height);
   for (let r = 1; r <= maxRadius; r++) {
@@ -68,7 +68,7 @@ export function findFreeCell(room: DungeonRoom, targetX: number, targetY: number
       for (let dy = -r; dy <= r; dy++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; // ring only, skip interior already checked
         const x = targetX + dx, y = targetY + dy;
-        if (x < room.x || x >= room.x + room.width || y < room.y || y >= room.y + room.height) continue;
+        if (!inRoom(room, x, y)) continue;
         if (isFree(x, y)) return { x, y };
       }
     }
@@ -80,10 +80,9 @@ export function findFreeCell(room: DungeonRoom, targetX: number, targetY: number
  * which tracked only the single anchor cell and let footprints overlap — this checks the whole
  * rect, because at 20-30 props per room overlapping furniture is the common case, not the edge. */
 function footprintFree(room: DungeonRoom, x: number, y: number, w: number, h: number, occupied: Set<string>, cells: number[][]): boolean {
-  if (x < room.x || y < room.y || x + w > room.x + room.width || y + h > room.y + room.height) return false;
   for (let dy = 0; dy < h; dy++) {
     for (let dx = 0; dx < w; dx++) {
-      if (cells[y + dy]?.[x + dx] !== 1 || occupied.has(key(x + dx, y + dy))) return false;
+      if (!inRoom(room, x + dx, y + dy) || cells[y + dy]?.[x + dx] !== 1 || occupied.has(key(x + dx, y + dy))) return false;
     }
   }
   return true;
@@ -121,7 +120,7 @@ function zoneCandidates(room: DungeonRoom, cells: number[][], zone: PropZone): {
 
   for (let y = room.y; y < room.y + room.height; y++) {
     for (let x = room.x; x < room.x + room.width; x++) {
-      if (cells[y]?.[x] !== 1) continue;
+      if (cells[y]?.[x] !== 1 || !inRoom(room, x, y)) continue;
       const sides = wallSides(x, y, cells);
       const distance = Math.abs(x - cx) + Math.abs(y - cy);
       let score: number;

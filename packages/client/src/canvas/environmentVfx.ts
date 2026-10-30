@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type RefObject } from 'react';
 import type { DungeonRoom, EnvironmentVfx } from 'shared';
-import { roomVfx } from 'shared';
+import { inRoom, roomVfx } from 'shared';
 import { CELL } from './constants.ts';
 
 type Point = { x: number; y: number };
@@ -154,7 +154,8 @@ function edgeMask(room: DungeonRoom, cells: number[][]): HTMLCanvasElement {
     for (let px = 0; px < c.width; px++) {
       const cx = Math.floor(px / MASK_RES) - 1, fx = (px % MASK_RES + 0.5) / MASK_RES;
       // Floor only, inside too — a shaped room's notch is wall within its bounds.
-      const open = cells[room.y + cy]?.[room.x + cx] === 1;
+      const within = cx >= 0 && cy >= 0 && cx < room.width && cy < room.height;
+      const open = cells[room.y + cy]?.[room.x + cx] === 1 && (!within || inRoom(room, room.x + cx, room.y + cy));
       const a = open ? (1 - out(cx, fx, room.width)) * (1 - out(cy, fy, room.height)) : 0;
       const i = (py * c.width + px) * 4;
       img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;

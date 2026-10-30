@@ -4,7 +4,7 @@
 // from real game state, so the engine acts on them directly (actions.ts). Tested against one pass in
 // experiments/jev-intent/compare.ts, which imports the rules, schema and mapping from this file.
 import type { ChatPayload, Dungeon } from 'shared';
-import { closedDoorCells, hasLineOfSight, isConsumable, trackOf, trackTown } from 'shared';
+import { closedDoorCells, hasLineOfSight, isConsumable, trackOf, trackTown, inRoom } from 'shared';
 import type { ChatMessage, StoryProviderAdapter } from '../providers/index.ts';
 import { getPartyGroups, sceneFor, audienceTracks, groupTrack, type ChatAudience } from '../partyGroups.ts';
 import { listCharacters, loadPartyAllies, readEntity, readEntityQuestIds, readManifest, readQuestsById, readWorldMap } from '../storage.ts';
@@ -378,16 +378,16 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
   if (dungeon) {
     const pos = dungeon.positions?.[speaker];
     const room = pos ? roomAt(dungeon, pos.gx, pos.gy) : undefined;
-    const inRoom = (x: number, y: number) => !!room && x >= room.x && x < room.x + room.width && y >= room.y && y < room.y + room.height;
+    const inside = (x: number, y: number) => !!room && inRoom(room, x, y);
     for (const e of dungeon.entities) {
-      if (!e.discovered || !inRoom(e.x, e.y)) continue;
+      if (!e.discovered || !inside(e.x, e.y)) continue;
       // Locked: what's inside stays unknown until it's opened (it's an obstacle too, below).
       if (e.type === 'loot') here.push({ kind: 'container', id: e.id, name: e.locked ? `${e.name} (locked)` : e.name, contents: e.locked ? [] : e.contents ?? [] });
       else if (e.type === 'object') here.push({ kind: 'object', id: e.id, name: e.name });
     }
     // Locked doors and blocking seals in the room or beside the speaker: forcing one is a roll at it (dungeon/obstacle.ts).
     for (const e of dungeon.entities) {
-      if (!e.discovered || obstacleBase(e) === undefined || !pos || !(inRoom(e.x, e.y) || feetToEntity(pos, e) <= 10)) continue;
+      if (!e.discovered || obstacleBase(e) === undefined || !pos || !(inside(e.x, e.y) || feetToEntity(pos, e) <= 10)) continue;
       // What dropped over it is what the players call it ("the portcullis", "the gate").
       const blocker = dungeon.entities.find(t => t.trap?.locksDoorId === e.id && t.trap.sprung)?.name;
       here.push({ kind: 'obstacle', id: e.id, name: `${e.name} (${e.type === 'loot' ? 'locked' : e.type !== 'door' ? 'blocking the way' : e.doorState === 'sealed' ? 'barred from the far side' : 'locked'}${blocker ? ` — ${blocker} has dropped over it` : ''})` });

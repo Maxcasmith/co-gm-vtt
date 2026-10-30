@@ -1,5 +1,6 @@
 import type { Dungeon } from "./types/dungeon.ts";
 import { timeOfDay } from "./types/world.ts";
+import { findRoomAt } from "./rooms.ts";
 
 /** A fixed-or-moving light on the dungeon grid: centre cell + radius in feet. */
 export interface Emitter { gx: number; gy: number; rangeFt: number }
@@ -50,7 +51,7 @@ export const daylightAt = (worldTimeSecs: number): number => DAYLIGHT[timeOfDay(
 export function illuminationAt(dungeon: Pick<Dungeon, "illumination" | "daylight" | "rooms">, gx: number, gy: number): number {
   const base = dungeon.illumination ?? 1;
   const sky = dungeon.daylight;
-  const roomAt = (x: number, y: number) => dungeon.rooms.find(r => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
+  const roomAt = (x: number, y: number) => findRoomAt(dungeon.rooms, x, y);
   const lightOf = (room: Dungeon["rooms"][number] | undefined) =>
     room?.light ?? (sky === undefined ? base : room?.exposure === "open" ? sky : room?.exposure === "windowed" ? Math.max(base, sky * WINDOW_SHARE) : base);
   const room = roomAt(gx, gy);
@@ -61,6 +62,6 @@ export function illuminationAt(dungeon: Pick<Dungeon, "illumination" | "daylight
 /** The darkest any cell of the dungeon gets — whether there is darkness anywhere to draw or to see through. */
 export function darkestIllumination(dungeon: Pick<Dungeon, "illumination" | "daylight" | "rooms">): number {
   const base = dungeon.illumination ?? 1;
-  const lit = dungeon.rooms.filter(r => r.light !== undefined || (dungeon.daylight !== undefined && (r.exposure === "open" || r.exposure === "windowed"))).map(r => illuminationAt(dungeon, r.x, r.y));
+  const lit = dungeon.rooms.filter(r => r.light !== undefined || (dungeon.daylight !== undefined && (r.exposure === "open" || r.exposure === "windowed"))).map(r => illuminationAt(dungeon, r.x + Math.floor(r.width / 2), r.y + Math.floor(r.height / 2))); // the centre: a shaped room's corner may be a notch
   return Math.min(base, ...lit);
 }

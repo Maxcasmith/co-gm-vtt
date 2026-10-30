@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { DungeonRoom, DungeonEntity } from 'shared';
+import { inRoom } from 'shared';
 import type { DungeonManifest } from './manifest.ts';
 
 const DEFAULT_WIDTH = 50;
@@ -158,7 +159,7 @@ export function nearestReached(reached: Set<string>, x0: number, y0: number, wid
 function roomHasReachedCell(room: DungeonRoom, reached: Set<string>): boolean {
   for (let y = room.y; y < room.y + room.height; y++) {
     for (let x = room.x; x < room.x + room.width; x++) {
-      if (reached.has(`${x},${y}`)) return true;
+      if (reached.has(`${x},${y}`) && inRoom(room, x, y)) return true;
     }
   }
   return false;
@@ -211,7 +212,7 @@ export function separateAdjacentRooms(
   rooms.forEach((room, i) => {
     for (let y = room.y; y < room.y + room.height; y++) {
       for (let x = room.x; x < room.x + room.width; x++) {
-        if (cells[y]?.[x] === 1) ownerOf[y]![x] = i;
+        if (cells[y]?.[x] === 1 && inRoom(room, x, y)) ownerOf[y]![x] = i;
       }
     }
   });

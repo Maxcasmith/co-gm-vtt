@@ -1,4 +1,5 @@
 import type { Dungeon, DungeonRoom } from 'shared';
+import { inRoom } from 'shared';
 import { texturesFor, packForMaterial, getImage, FLOOR_FALLBACK_COLOR } from '../dungeonThemes.ts';
 import { CELL } from './constants.ts';
 
@@ -110,7 +111,7 @@ export function buildGroundCache(dungeon: Dungeon, variantPicks: Map<string, num
     for (let row = room.y; row < room.y + room.height; row++) {
       for (let col = room.x; col < room.x + room.width; col++) {
         if (col < originX || col >= originX + width) continue;
-        if (dungeon.cells[row]?.[col] === 1) ownerOf[row]![col - originX] = i;
+        if (dungeon.cells[row]?.[col] === 1 && inRoom(room, col, row)) ownerOf[row]![col - originX] = i;
       }
     }
   });
@@ -119,7 +120,7 @@ export function buildGroundCache(dungeon: Dungeon, variantPicks: Map<string, num
     for (let row = room.y; row < room.y + room.height; row++) {
       for (let col = room.x; col < room.x + room.width; col++) {
         if (col < originX || col >= originX + width) continue;
-        if (dungeon.cells[row]?.[col] !== 1) continue;
+        if (dungeon.cells[row]?.[col] !== 1 || !inRoom(room, col, row)) continue;
         paintCell(row, col, room.material);
       }
     }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import type { Character, Player, EnemyStatBlock, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart, SpellAcEffect } from 'shared';
-import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, skyAt, speedFt, trackTown } from 'shared';
+import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, skyAt, speedFt, trackTown, findRoomAt, inRoom } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
 import type { Login } from './login.ts';
@@ -412,17 +412,16 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     // Organic-grid rooms are irregular shapes, not solid rects — a bounding-box cell can be a wall
     // (e.g. the geometric center of an L-shaped room). Must check the actual floor, not just the box.
     const isFloor = (x: number, y: number) => dungeon.cells[y]?.[x] === 1;
-    const inRoom = (x: number, y: number) => x >= room.x && x < room.x + room.width && y >= room.y && y < room.y + room.height && isFloor(x, y);
+    const inside = (x: number, y: number) => inRoom(room, x, y) && isFloor(x, y);
     const findFree = (targetX: number, targetY: number): { gx: number; gy: number } => {
-      if (inRoom(targetX, targetY) && !used.has(key(targetX, targetY))) return { gx: targetX, gy: targetY };
+      if (inside(targetX, targetY) && !used.has(key(targetX, targetY))) return { gx: targetX, gy: targetY };
       const maxRadius = Math.max(room.width, room.height);
       for (let r = 1; r <= maxRadius; r++) {
         for (let dx = -r; dx <= r; dx++) {
           for (let dy = -r; dy <= r; dy++) {
             if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
             const x = targetX + dx, y = targetY + dy;
-            if (x < room.x || x >= room.x + room.width || y < room.y || y >= room.y + room.height) continue;
-            if (!isFloor(x, y)) continue;
+            if (!inside(x, y)) continue;
             if (!used.has(key(x, y))) return { gx: x, gy: y };
           }
         }
@@ -576,7 +575,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
 
   const myDungeonPos = tokenPositions[character.name];
   const currentRoomName = dungeon && myDungeonPos
-    ? dungeon.rooms.find(r => myDungeonPos.gx >= r.x && myDungeonPos.gx < r.x + r.width && myDungeonPos.gy >= r.y && myDungeonPos.gy < r.y + r.height)?.name
+    ? findRoomAt(dungeon.rooms, myDungeonPos.gx, myDungeonPos.gy)?.name
     : undefined;
 
   // Ally tokens on the map should include every party member the lobby knows about, not just

@@ -1,5 +1,5 @@
 import type { AttackResult, Character, CharacterStats } from 'shared';
-import { Weapon as WeaponClass, aiCastRoute, castableSlotLevels, statMod, castsOnSelf, spellRangeFeet, spellTargetCount, FAVORED_ENEMY_FEATURE } from 'shared';
+import { Weapon as WeaponClass, aiCastRoute, castableSlotLevels, statMod, castsOnSelf, spellRangeFeet, spellTargetCount, FAVORED_ENEMY_FEATURE, inRoom } from 'shared';
 import { listCharacters, getConfig, getCharacter } from '../storage.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from '../providers/index.ts';
 import { buildCombatScene, classifyCombatAction, type CombatCommand } from '@/session-processor/combatClassifier.ts';
@@ -319,8 +319,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
                 const matchedObject = result.originObjectId ? objects.find(o => o.id === result.originObjectId) : undefined;
                 const guessed = !matchedObject && dungeon && room
                   && result.originGx != null && result.originGy != null
-                  && result.originGx >= room.x && result.originGx < room.x + room.width
-                  && result.originGy >= room.y && result.originGy < room.y + room.height
+                  && inRoom(room, result.originGx, result.originGy)
                   && dungeon.cells[result.originGy]?.[result.originGx] === 1
                   ? { gx: result.originGx, gy: result.originGy }
                   : undefined;
