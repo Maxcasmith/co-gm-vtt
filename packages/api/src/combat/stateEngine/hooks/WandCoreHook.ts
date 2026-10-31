@@ -1,11 +1,13 @@
-import { setTempHp, wandCoreDrain, wandCorePerk, type Character, type DamageContext } from 'shared';
+import { setTempHp, wandCoreDrain, wandCorePerk, type Character, type DamageContext, type Spell } from 'shared';
 import { Hook, type HookProps } from '@/combat/stateEngine/Hook.ts';
 import type { StateEngine } from '@/combat/stateEngine/StateEngine.ts';
 import { findSpell } from '@/routes/spells.ts';
 import { getCharacter, updateCharacter } from '@/storage.ts';
-import { campaignRoom, fightOf, io } from '@/state.ts';
+import { campaignRoom, fightOf, getStateEngine, io } from '@/state.ts';
 import { applyHealingToPlayer, grantTempHpToPlayer } from '@/combat/runtime/damage.ts';
 import { sameTeam } from '@/combat/runtime/spellEnd.ts';
+import { RollModifierHook } from '@/combat/stateEngine/hooks/RollModifierHook.ts';
+import { ExpiryHook } from '@/combat/stateEngine/hooks/ExpiryHook.ts';
 
 /** The perk of the wand its owner holds right now, for the spell dealing this damage — the wand can change hands mid-fight. */
 async function damageBonusFor(engine: StateEngine, ownerId: string, ctx: DamageContext): Promise<number> {
@@ -66,4 +68,24 @@ export async function grantWandCoreCastTempHp(cid: string, char: Character, scho
   if (caster) { if (caster.isPlayer && !caster.isDown()) grantTempHpToPlayer(cid, caster, amount); return; }
   const updated = await updateCharacter(cid, char.id, c => ({ ...c, tempHp: setTempHp(c.tempHp, amount) }));
   io.to(campaignRoom(cid)).emit('combat:player:tempHp', { characterId: char.id, characterName: char.name, tempHp: updated?.tempHp ?? 0 });
+}
+
+/**
+ * Harpy Feather: every enemy its owner targets with an enchantment, failed save or not, takes −1 on attack rolls and
+ * saves until the caster's next turn starts. Called after the targets have rolled, so the spell's own save doesn't
+ * pay it. Doesn't stack: a second cast replaces the first, and it never outlasts one turn.
+ */
+export function markWandCoreTargets(cid: string, char: Character, spell: Spell, targetIds: string[]): void {
+  const amount = wandCorePerk(char, spell.school, 'targetPenalty');
+  if (!amount) return;
+  const engine = getStateEngine(cid);
+  const source = 'Harpy Feather';
+  for (const targetId of new Set(targetIds)) {
+    const target = fightOf(cid, targetId)?.findParticipant(targetId);
+    if (!target || target.isDead() || sameTeam(cid, char.id, targetId)) continue;
+    engine.unregisterBySource(targetId, source);
+    const hook = new RollModifierHook({ ownerId: targetId, source, kind: 'rollModifier', dieSize: 1, sign: -1, flat: amount });
+    engine.register(hook);
+    engine.register(new ExpiryHook({ ownerId: targetId, anchorId: char.id, source, targetHookIds: [hook.id] }));
+  }
 }

@@ -37,9 +37,12 @@ export class RollModifierHook extends Hook<'beforeTurn'> {
   readonly sign: 1 | -1;
   readonly skill: string | undefined;
   readonly consumeOnUse: boolean;
+  /** A fixed amount instead of a die (Harpy Feather's −1): `dieSize` is then ignored. */
+  readonly flat: number | undefined;
 
-  constructor(props: HookProps & { dieSize: number; sign: 1 | -1; skill?: string | undefined; consumeOnUse?: boolean | undefined }) {
+  constructor(props: HookProps & { dieSize: number; sign: 1 | -1; skill?: string | undefined; consumeOnUse?: boolean | undefined; flat?: number | undefined }) {
     super(props);
+    this.flat = props.flat;
     this.dieSize = props.dieSize;
     this.sign = props.sign;
     this.skill = props.skill;
@@ -55,6 +58,7 @@ export class RollModifierHook extends Hook<'beforeTurn'> {
 
 /** One hook's die, rolled fresh and labeled for a roll breakdown — "Bless (d4)" +3, "Bane (d4)" -2. */
 export function rollModLine(h: RollModifierHook): RollModifier {
+  if (h.flat !== undefined) return { label: h.source, value: h.sign * h.flat };
   return { label: `${h.source} (d${h.dieSize})`, value: h.sign * rollDice(`1d${h.dieSize}`) };
 }
 
@@ -85,5 +89,5 @@ export function initiativeRollMods(engine: StateEngine, ownerId: string): RollMo
 /** The hit-chance hover's stand-in for attackRollMods + bladeWardPenalty: every die at its average, nothing rolled or used up. */
 export function averageAttackDice(engine: StateEngine, attackerId: string, targetId: string): RollModifier[] {
   const hooks = [...engine.getHooksOwnedBy(attackerId, 'rollModifier'), ...engine.getHooksOwnedBy(targetId, 'rollModifierVsAttacker')] as RollModifierHook[];
-  return hooks.map(h => ({ label: h.source, value: h.sign * (h.dieSize + 1) / 2 }));
+  return hooks.map(h => ({ label: h.source, value: h.sign * (h.flat ?? (h.dieSize + 1) / 2) }));
 }

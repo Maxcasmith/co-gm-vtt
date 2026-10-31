@@ -29,6 +29,10 @@ export interface WandCore {
   drain?: number;
   /** Temporary HP from casting a spell of its own school (set, not stacked), and extra on any Temporary HP that spell grants (False Life). */
   castTempHp?: number;
+  /** Off the attack rolls and saves of each enemy targeted by a spell of its own school, failed save or not, until the caster's next turn starts. */
+  targetPenalty?: number;
+  /** +1 to checks with these skills while held, in a fight or out of one. */
+  skills?: readonly string[];
   lore: string;
   /** What the wand's creature respects and rejects, as its holder reads it in the description — a vibe, not the rules. */
   likes: string;
@@ -73,13 +77,13 @@ export const WAND_CORES = {
     rejects: ["rushed into an unknown danger without looking first", "believed an obvious lie or trusted a stranger blindly", "touched, opened or drank something unknown without checking it", "made a big decision on impulse", "ignored a clear warning"],
   },
   harpy: {
-    name: "Harpy Feather", school: "Enchantment", lore: "Its song draws prey in.",
+    name: "Harpy Feather", school: "Enchantment", targetPenalty: 1, lore: "Its song draws prey in.",
     likes: "luring, control, song", dislikes: "brute force, being swayed, bluntness",
     respects: ["talked someone into acting against their own interest", "lured an enemy into a trap", "sang, performed or entertained", "got someone to do their bidding", "turned enemies against each other"],
     rejects: ["used force where talking could have worked", "got talked into something themselves", "insulted someone they needed", "told a hard truth that cost them an advantage", "gave up on persuading someone and walked away"],
   },
   pixie: {
-    name: "Pixie Dust", school: "Illusion", lore: "Shed in flight, and never quite where it seems.",
+    name: "Pixie Dust", school: "Illusion", skills: ["Stealth", "Sleight of Hand", "Deception", "Performance", "Intimidation"], lore: "Shed in flight, and never quite where it seems.",
     likes: "mischief, recklessness, bargains, revelry", dislikes: "broken promises, refusing games, bad manners, caution",
     respects: ["solved a problem in a way nobody would expect", "played a trick: a prank, a lie, a disguise or an illusion", "played a game, made a bet, or joined in revelry", "struck a bargain, or traded a favour or a secret", "did something reckless: rushed in without looking, drank or touched something unknown, or ignored a warning"],
     rejects: ["broke a promise or a bargain", "refused a game, bet, riddle or challenge", "was rude to a host or broke hospitality", "made a careful plan or scouted ahead before acting", "gave up on a problem instead of trying something odd"],
@@ -152,7 +156,7 @@ export function wandCoreAttackLines(char: Holder, school: string | undefined): R
 const scaled = (base: number | undefined, step: number | null): number => (base && step !== null ? Math.max(0, base + step) : 0);
 
 /** The held wand core's perk for a spell of `school`, scaled by its tier — 0 unless the core has it and it's the core's own school. */
-export function wandCorePerk(char: Holder, school: string | undefined, perk: "acBonus" | "damageBonus" | "castTempHp"): number {
+export function wandCorePerk(char: Holder, school: string | undefined, perk: "acBonus" | "damageBonus" | "castTempHp" | "targetPenalty"): number {
   const held = heldWand(char);
   return held && held.core.school === school ? scaled(held.core[perk], held.step) : 0;
 }
@@ -161,6 +165,13 @@ export function wandCorePerk(char: Holder, school: string | undefined, perk: "ac
 export function wandCoreDrain(char: Holder, damageType: string | undefined): number {
   const held = heldWand(char);
   return held && damageType?.toLowerCase() === "necrotic" ? scaled(held.core.drain, held.step) : 0;
+}
+
+/** The held wand core's bonus to a `skill` check, as a roll line — the Pixie's tricks (Stealth, Deception…). */
+export function wandCoreSkillLines(char: Holder, skill: string | undefined): RollModifier[] {
+  const held = heldWand(char);
+  const value = held && skill && held.core.skills?.includes(skill) ? scaled(1, held.step) : 0;
+  return value ? [{ label: `${held!.core.name} wand`, value }] : [];
 }
 
 export function wandCoreInitiativeLines(char: Holder): RollModifier[] {

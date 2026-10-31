@@ -1,5 +1,5 @@
 import type { Character, SenseKind } from "shared";
-import { fixedTools, effectiveWeaponProfs, effectiveArmorTraining, getSenses, characterDamageResistances, proficiencyBonusForLevel } from "shared";
+import { fixedTools, effectiveWeaponProfs, effectiveArmorTraining, getSenses, characterDamageResistances, proficiencyBonusForLevel, wandCoreSkillLines } from "shared";
 import { dispatch } from "../events.ts";
 import { PipCounter } from "../components/PipCounter/PipCounter.tsx";
 import { STAT_NAMES, CLASS_SAVING_THROWS, BACKGROUND_SKILLS, SKILLS } from "../character-creation/srd.ts";
@@ -182,7 +182,8 @@ export function AbilitiesTab({ character }: { character: Character }) {
             const expert = proficient && expertSkills.has(skill.name);
             const bonus =
               modNum(character.stats[statKey]) +
-              (expert ? PROF * 2 : proficient ? PROF : 0);
+              (expert ? PROF * 2 : proficient ? PROF : 0) +
+              wandCoreSkillLines(character, skill.name).reduce((sum, l) => sum + l.value, 0);
             return (
               <div
                 key={skill.name}

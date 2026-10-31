@@ -114,6 +114,8 @@ consumed), Snare (Rope, consumed).
 | `none`, range 0, onHit damage | **bundled smite** — armed for the caster's next weapon hit this turn (`pendingWeaponBonuses`); `save` + `gatedBySave` resolve when the weapon lands | Divine Smite, Searing/Thunderous/Wrathful Smite, Booming Blade, Green-Flame Blade (the client bundles these into the swing as `bonusSpell`; both paths build the same `pendingBonusFor` payload) |
 | `none` + self buff | registers immediately (tempHp + hooks) | Armor of Agathys, False Life, Mage Armor, Expeditious Retreat |
 
+A held Harpy Feather wand marks every enemy an enchantment targets (both the save loop and the no-save hooks loop end with `markWandCoreTargets`, WandCoreHook.ts): a flat −1 `rollModifier` (`RollModifierHook.flat`) until the caster's next turn starts.
+
 Special branches in the same handler, in order: `journalOnly`, exploration-castable, Revivify,
 Breath Weapon, free recast (already concentrating on it), Favored Enemy (Hunter's Mark), traps,
 self-buffs/summons, autoHit/plain, save.

@@ -1,6 +1,6 @@
 // Runnable check for wand cores (types/wandCores.ts): `tsx src/wandCores.selfcheck.ts` from packages/shared.
 import { CORED_WANDS, Wand } from './types/itemCatalog.ts';
-import { damageTypeChoice, wandDamageTypes, withWandDamageType, WAND_CORES, clampRespect, deadWandBlocker, wandCoreDrain, wandCorePerk, wandCoreAttackLines, wandCoreInitiativeLines, wandCoreSpellBonus, wandName, wandTierStep } from './types/wandCores.ts';
+import { damageTypeChoice, wandDamageTypes, withWandDamageType, WAND_CORES, clampRespect, deadWandBlocker, wandCoreDrain, wandCorePerk, wandCoreAttackLines, wandCoreInitiativeLines, wandCoreSkillLines, wandCoreSpellBonus, wandName, wandTierStep } from './types/wandCores.ts';
 
 function check(ok: unknown, msg: string): void { if (!ok) throw new Error(msg); }
 
@@ -43,6 +43,8 @@ check(wandCoreSpellBonus(at('dragon', 220), 'Evocation') === 4 && wandCoreSpellB
 check(wandCorePerk(at('dragon', 220), 'Evocation', 'damageBonus') === 4 && wandCorePerk(at('dragon', 20), 'Evocation', 'damageBonus') === 0, 'the perk scales with the tier, and a -1 wand has none');
 check(wandCoreDrain(at('wraith', 160), 'necrotic') === 3, '+2 wraith drains 3');
 check(wandCoreInitiativeLines(at('sphinx', 100))[0]?.value === 2, '+1 sphinx: +2 initiative');
+check(wandCoreSkillLines(holding(wand('pixie')), 'Sleight of Hand')[0]?.value === 1 && !wandCoreSkillLines(holding(wand('pixie')), 'Persuasion').length && !wandCoreSkillLines(dragon, 'Stealth').length, 'pixie: +1 to its five skills only');
+check(wandCoreSkillLines(at('pixie', 200), 'Intimidation')[0]?.value === 4 && !wandCoreSkillLines(at('pixie', 0), 'Stealth').length, 'pixie skills scale with respect; dead gives nothing');
 check(deadWandBlocker(at('dragon', 0)) !== null && deadWandBlocker(at('dragon', 1)) === null && deadWandBlocker(dragon) === null, 'only a dead wand refuses');
 check(wandCoreSpellBonus(at('dragon', -10), 'Evocation') === 0 && wandCorePerk(at('dragon', -10), 'Evocation', 'damageBonus') === 0, 'a dead wand gives nothing');
 check(wandName('dragon', 50) === 'Dragon Horn Wand' && wandName('dragon', 120) === '+1 Dragon Horn Wand' && wandName('dragon', 30) === '-1 Dragon Horn Wand' && wandName('dragon', 0) === 'Dead Dragon Horn Wand', 'names follow the tier');

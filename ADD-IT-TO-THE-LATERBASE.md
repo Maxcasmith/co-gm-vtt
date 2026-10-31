@@ -10,11 +10,11 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
-### Wand cores: two cores have no perk yet
+### Wand cores: Djinni Sand's perk waits on attacking summons
 
 **What we accepted:** every cored wand (`shared/types/wandCores.ts`) gives +1 to attack rolls and DC on its school and −1 on
 the other seven. Four also have a perk: Dragon Horn +1 on every evocation damage roll, Wraith Ash (was Vampire Fang) 1 HP per enemy dealt
-necrotic damage (any source) and 1 Temporary HP per necromancy cast (+1 on False Life's), Unicorn Hair +1 AC from abjurations, Sphinx Whisker +1 initiative. **Harpy Feather (enchantment) and Pixie Dust (illusion) have no perk yet,** so they're strictly weaker. Mimic Pseudopod
+necrotic damage (any source) and 1 Temporary HP per necromancy cast (+1 on False Life's), Unicorn Hair +1 AC from abjurations, Sphinx Whisker +1 initiative, Harpy Feather −1 on attack rolls and saves for each enemy its enchantments target, failed save or not, until the caster's next turn starts (no stacking; `markWandCoreTargets`, after the targets roll, so the spell's own save doesn't pay it; save and no-save cast paths only — Silvery Barbs' reaction and out-of-fight casts don't mark). Pixie Dust +1 to Stealth, Sleight of Hand, Deception, Performance and Intimidation checks while held (Max 2026-10-31: illusion helps tricks, in and out of a fight; `wandCoreSkillLines`, read in `checkModifiers` and the sheet's skill list; Glitter, −1 to attacks on you after an illusion, rejected). Every core now has a perk. Mimic Pseudopod
 shifts a damaging spell's type before casting (Fire/Cold/Lightning, then Poison/Acid, Necrotic/Radiant, Thunder/Psychic/
 Force by tier; `withWandDamageType`), picked in the tile modal (`DamageTypeTiles`) that Chromatic Orb and the rest now use too. Djinni Sand (conjuration, replaced Phase Spider Silk) deliberately has none: its +1 is meant to reach summons too, through their attacks
 and DCs (2024 summon stat blocks use the caster's spell attack and DC). No summon in the game attacks yet (Find Familiar,
@@ -22,7 +22,7 @@ Unseen Servant), so that's unbuilt: when Summon Fey and the rest arrive, read th
 `spellSaveDc` / the caster's spell attack incl. `wandCoreSpellBonus`. Rejected for it: flat 10 temp HP on summons
 (11x a 1 HP familiar at level 1), and temp HP that scales with the spell's level (too fiddly for a wand). Ideas raised and not settled: Mimic −10 ft Speed on a failed save; Pixie
 attackers have Disadvantage after a level 1+ illusion; Harpy Disadvantage on the next attack even after a passed save
-(the 5 ft pull was rejected: wizards want enemies away); Harpy, 2026-10-31: −1 on repeat saves to shake off your enchantment ("the song lingers"), or Max's −1 to a target's saves and attacks after you enchant it; later, +1 to attacks of a creature you control (Crown of Madness, Dominate), mirroring the Djinni's summon +1 (no enchantment before level 2 makes an enemy act for you); Sphinx
+(the 5 ft pull was rejected: wizards want enemies away); Harpy, later: +1 to attacks of a creature you control (Crown of Madness, Dominate), mirroring the Djinni's summon +1 (no enchantment before level 2 makes an enemy act for you); Sphinx
 might also need "can't be Surprised", since +1 initiative pays once a fight. Cantrip-spammable perks need a level 1+ gate
 (Minor Illusion, Mage Hand). Perks apply everywhere: the Wraith's cast Temporary HP and the
 Unicorn's AC work out of a fight too. The Dragon and Wraith damage hooks (`WandCoreHook.ts`) are registered at fight start,

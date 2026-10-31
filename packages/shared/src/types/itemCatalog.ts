@@ -312,10 +312,12 @@ export const CORED_WANDS: Wand[] = (Object.keys(WAND_CORES) as WandCoreKey[]).ma
   const damage = "damageBonus" in core ? ` +${core.damageBonus} damage on every ${core.school} damage roll (each dart, each creature in the area).` : "";
   const drain = "drain" in core ? ` You regain ${core.drain} HP for each enemy you deal necrotic damage to.` : "";
   const shift = "damageTypeTiers" in core ? ` Before casting a spell that deals damage you can change its damage type: ${core.damageTypeTiers[0]!.join(", ")} at first, more as it comes to respect you.` : "";
+  const penalty = "targetPenalty" in core ? ` Every enemy you target with a ${core.school} spell, whether it saves or not, takes -${core.targetPenalty} on its attack rolls and saving throws until your next turn starts.` : "";
+  const skills = "skills" in core ? ` +1 to ${core.skills.join(", ")} checks while held.` : "";
   const castTempHp = "castTempHp" in core ? ` Casting a ${core.school} spell gives you ${core.castTempHp} Temporary HP, and ${core.school} spells that grant Temporary HP grant ${core.castTempHp} more.` : "";
   return new Wand({
     id: `wand-${key}`, name: wandName(key, WAND_RESPECT.start), wandCore: key, respect: WAND_RESPECT.start,
-    description: `Arcane focus with a ${core.name.toLowerCase()} core. While held: +1 to spell attack rolls and spell save DC for ${core.school} spells, -1 for every other school.${initiative}${ac}${damage}${drain}${castTempHp}${shift} ${core.lore} It respects ${core.likes}; it scorns ${core.dislikes}. Earn its respect and every bonus grows; lose it all and it won't cast for you.`,
+    description: `Arcane focus with a ${core.name.toLowerCase()} core. While held: +1 to spell attack rolls and spell save DC for ${core.school} spells, -1 for every other school.${initiative}${ac}${damage}${drain}${castTempHp}${penalty}${skills}${shift} ${core.lore} It respects ${core.likes}; it scorns ${core.dislikes}. Earn its respect and every bonus grows; lose it all and it won't cast for you.`,
   });
 });
 

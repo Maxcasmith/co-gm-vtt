@@ -1,5 +1,5 @@
 import type { AbilityKey, ActiveCondition, Character, CharacterStats, CombatRollEvent, EffectSpec, HookSpec, RollBreakdown, RollModifier } from 'shared';
-import { statMod, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage } from 'shared';
+import { statMod, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines } from 'shared';
 import { getCharacter } from '../../storage.ts';
 import { fightOf, toFight, getStateEngine, STAT_FULL, BG_SKILLS } from '../../state.ts';
 import { rollD20, withModifiers, keptDie, exhaustionLine, dis } from '../dice.ts';
@@ -50,7 +50,7 @@ export function checkModifiers(engine: StateEngine, ownerId: string, stats: Char
   }
   const guidance = skill ? (engine.getHooksOwnedBy(ownerId, 'rollModifierCheck') as RollModifierHook[]).filter(h => h.skill === skill) : [];
   const anyD20Test = (engine.getHooksOwnedBy(ownerId, 'rollModifier') as RollModifierHook[]).filter(h => h.consumeOnUse);
-  return [...lines, ...exhaustionLine(char), ...rollAndConsumeRollMods(engine, [...guidance, ...anyD20Test])];
+  return [...lines, ...(char ? wandCoreSkillLines(char, skill) : []), ...exhaustionLine(char), ...rollAndConsumeRollMods(engine, [...guidance, ...anyD20Test])];
 }
 
 /** Rolls a d20 save for a known roller — the exploration roll:save and rollSavingThrow share it. */

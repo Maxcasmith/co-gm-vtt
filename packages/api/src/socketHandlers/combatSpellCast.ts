@@ -35,7 +35,7 @@ import { legendaryResists } from '../combat/legendary.ts';
 import { postChat } from '../partyGroups.ts';
 import { sleep, cellsOfId, expiryOf, grantItem, grantWeapon, sanitizeFamiliar, companionFor, rememberFamiliar, grantCompanion, effectOriginCell, pendingBonusFor, dashFtFor, trySpendAction, impactVisualFor, placeTrapSpell, placeFollowingObject, placeHazardCells, clearHazardCells } from './combatHelpers.ts';
 import { type SpellCastPayload, canonicalTargetIds } from './combatSpellAttack.ts';
-import { grantWandCoreCastTempHp } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
+import { grantWandCoreCastTempHp, markWandCoreTargets } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
 
   // Save-based spell (single-target or AoE) — computes the DC once, then rolls each
   // affected target's save mechanically and applies damage/conditions behind the curtain.
@@ -539,6 +539,7 @@ export async function resolvePlayerSpellCast(
           const msg = { text: `${casterName} ${verb} ${participant.name} with ${spell.name}.`, senderName: 'System', timestamp: Date.now() };
           void postChat(cid, msg, [casterId]);
         }
+        markWandCoreTargets(cid, char, spell, picked);
 
         if (requiresConcentration(spell)) {
           // The old concentration already came down when the cast was paid for — this just records the new one.
@@ -837,6 +838,7 @@ export async function resolvePlayerSpellCast(
         // "On a failed save, the object strikes the target and stops moving."
         if (launch && !saved) { launchStruck = { id: targetId, damageRoll: rolledDamage?.total }; break; }
       }
+      markWandCoreTargets(cid, char, spell, savePicked);
 
       // The object comes to rest, and takes the damage of whatever it struck — a creature or a wall.
       if (launch) {
