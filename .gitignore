@@ -14,3 +14,5 @@ packages/api/storage/creatures/
 packages/api/storage/tilesets/
 packages/api/storage/genre-tile-map.json
 packages/api/storage/saved-adventures/
+packages/api/storage/npc-faces/
+packages/api/storage/npc-frames/
