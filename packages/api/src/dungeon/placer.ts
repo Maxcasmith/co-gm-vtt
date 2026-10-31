@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { CreatureSize, Dungeon, DungeonRoom, DungeonEntity, EnemyStatBlock, PendingSpawn, PropSpec, PropZone, RoomProp, TrapEffect } from 'shared';
-import { SIZE_CELLS, footprint, inRoom } from 'shared';
+import { RUNE_CHEST_CHANCE, SIZE_CELLS, footprint, inRoom, pickRune, runeItem } from 'shared';
 import type { DungeonManifest, ManifestTrap } from './manifest.ts';
 
 // Every AI-authored dungeon trap not otherwise given one gets this Thieves' Tools disarm DC — a
@@ -298,8 +298,10 @@ export function placeEntities(rooms: DungeonRoom[], manifest: DungeonManifest, c
       const cell = findFreeCell(room, cx + 1, cy, occupied, cells);
       if (cell) {
         occupied.add(key(cell.x, cell.y));
-        const contents = lootHint.contents?.filter(line => !isTheContainer(lootHint.name, line));
-        entities.push({ id: randomUUID(), type: 'loot', x: cell.x, y: cell.y, name: lootHint.name, discovered: false, hideDC: lootHint.hideDC, ...(contents?.length ? { contents } : {}) });
+        // Now and then a rune among it, built by the engine (shared/types/runes.ts) so it's picked up as a real rune.
+        const rune = Math.random() < RUNE_CHEST_CHANCE ? runeItem(pickRune(Math.random()), randomUUID()) : undefined;
+        const contents = [...(lootHint.contents?.filter(line => !isTheContainer(lootHint.name, line)) ?? []), ...(rune ? [rune.name] : [])];
+        entities.push({ id: randomUUID(), type: 'loot', x: cell.x, y: cell.y, name: lootHint.name, discovered: false, hideDC: lootHint.hideDC, ...(contents.length ? { contents } : {}), ...(rune ? { prepared: [rune] } : {}) });
       }
     }
 

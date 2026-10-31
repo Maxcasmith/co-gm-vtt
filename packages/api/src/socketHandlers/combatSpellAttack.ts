@@ -274,7 +274,7 @@ export async function resolvePlayerSpellAttack(
             const hookNames = dmgCtx.bonusSources.map(s => s.sourceName).join(' + ');
             bonus = { spellName: hookNames, damageType: dmgCtx.bonusSources[0]?.damageType, total: hookTotal };
           }
-          const headshot = await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, isCrit, damageType: rolledDamage.damageType, part: struck?.name });
+          const headshot = await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, isCrit, damageType: rolledDamage.damageType, part: struck?.name, via: 'spell' });
           if (headshot) {
             damage += headshot;
             bonus = bonus

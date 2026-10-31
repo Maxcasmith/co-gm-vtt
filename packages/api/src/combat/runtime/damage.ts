@@ -33,6 +33,7 @@ import { advanceTurn, emitTurn, endCombat, endCombatDefeated, syncFight } from '
 import { postChat, whereIs } from '../../partyGroups.ts';
 import { noteDown, noteHit } from '../../dungeon/pacing.ts';
 import { getWorldTimeSecs } from './environment.ts';
+import { creditKill, creditWin, type KillVia } from '@/weaponLegend.ts';
 
 /**
  * Blade Ward's "-1d4 from the attacker's roll" — sums every rollModifierVsAttacker hook the
@@ -303,9 +304,10 @@ async function breakPart(cid: string, creature: Creature, part: BodyPart): Promi
 
 /**
  * `part`: a targeted attack's part name (combat/bodyParts.ts) — the same damage runs down that part too; absent = the body.
+ * `via`: what dealt it — a weapon or a spell — so a killing blow feeds that weapon's legend (weaponLegend.ts).
  * Returns the headshot's extra die (0 when none) so the caller's result line can itemize it.
  */
-export async function applyDamageToCreature(cid: string, targetId: string, damage: number, opts?: { sourceId?: string; isCrit?: boolean; damageType?: string | undefined; part?: string | undefined }): Promise<number> {
+export async function applyDamageToCreature(cid: string, targetId: string, damage: number, opts?: { sourceId?: string; isCrit?: boolean; damageType?: string | undefined; part?: string | undefined; via?: KillVia }): Promise<number> {
   const encounter = fightOf(cid, targetId);
   if (!encounter) return 0;
 
@@ -337,9 +339,9 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
 
   if (creature.isDead()) {
     // A boss's death waits on its finale (combat/finishHim.ts): it may yet flee or rise for a last stand.
-    if (creature.isBoss && startFinishHim(cid, encounter, creature, opts?.sourceId)) return headshot;
+    if (creature.isBoss && startFinishHim(cid, encounter, creature, opts?.sourceId, opts?.via)) return headshot;
     if (creature.isBoss) skull(creature.effects);
-    await creatureDied(cid, encounter, targetId, opts?.sourceId);
+    await creatureDied(cid, encounter, targetId, opts?.sourceId, opts?.via);
   } else if (damage > 0) {
     await checkConcentration(cid, targetId, damage);
     if (sideId) await checkMorale(cid, encounter, sideId);
@@ -351,12 +353,13 @@ export async function applyDamageToCreature(cid: string, targetId: string, damag
  * Everything a creature's death sets off: off the turn order, its concentration and hooks gone, the dungeon told (the
  * boss down), victory or its side's morale. Right after the killing blow — or, for a boss, once its finale ends it.
  */
-export async function creatureDied(cid: string, encounter: Encounter, targetId: string, sourceId: string | undefined): Promise<void> {
+export async function creatureDied(cid: string, encounter: Encounter, targetId: string, sourceId: string | undefined, via?: KillVia): Promise<void> {
   const creature = encounter.findCreature(targetId);
   if (!creature) return;
   const side = encounter.findParticipant(targetId)?.teamId;
   const sideId = side && side !== PLAYERS_TEAM_ID ? side : undefined;
   bumpScore(cid, sourceId, 'enemiesKilled', 1);
+  if (via && sourceId && encounter.findParticipant(sourceId)?.isPlayer) void creditKill(cid, sourceId, via);
   console.log(`[combat] ${creature.name} is dead`);
   encounter.removeFromTurnOrder(targetId);
   void saveEncounter(cid, encounter);
@@ -428,6 +431,7 @@ export function claimVictory(cid: string, encounter: Encounter): void {
       if (sid) io.to(sid).emit('character:reward:update', { characterId: p.id });
     }
   });
+  for (const p of fightChars) void creditWin(cid, p.id);
 
   // The fight counts as over right away so a player still moving on their last turn can't
   // trigger checkDungeonProximity/joinReinforcements against it mid-teardown — but the

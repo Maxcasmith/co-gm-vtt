@@ -1,9 +1,9 @@
 // Establishments in a campaign: rolled into real places (a location file + a map entry under the town) when the
 // party looks around a town or walks into a building nobody generated. Run by the two-pass `explore` / travel `into`
 // commands (actions.ts), before the narration, so the DM narrates what was rolled.
-import { seededRandom, trackTown, type GroupColor, type WorldMapState } from 'shared';
+import { seededRandom, trackOf, trackTown, type GroupColor, type WorldMapState } from 'shared';
 import { readEntity, readManifest, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from '@/storage.ts';
-import { groupTrack, sceneFor } from '@/partyGroups.ts';
+import { getPartyGroups, groupTrack, sceneFor } from '@/partyGroups.ts';
 import { entityField, hubOf, townTier } from '@/townMap.ts';
 import { labelOf, randomType, renderProfile, rollEstablishment, typeOf, vibeAt, typeById } from './index.ts';
 
@@ -114,4 +114,12 @@ export async function vibeLine(cid: string, map: WorldMapState, slug: string, wo
   if (!type) return null;
   const { band, vibe } = vibeAt(`${map.seed}:establishment:${slug}`, type, worldTimeSecs);
   return `Right now (${band}) at ${map.locations[slug]?.name ?? slug}: ${vibe}`;
+}
+
+/** The establishment type (its Kind: 'mystic', 'smithy') of the place `characterName`'s group is inside — undefined
+ * when they're in no building. What a service the game itself charges for (weaponRunes.ts) checks before it's done. */
+export async function insideKind(cid: string, characterName: string): Promise<string | undefined> {
+  const [manifest, groups] = await Promise.all([readManifest(cid), getPartyGroups(cid)]);
+  const slug = manifest && (await sceneFor(cid, manifest, [trackOf(groups, characterName)])).currentLocation;
+  return slug ? entityField(await readEntity(cid, 'location', slug, ['profile']), 'Kind') ?? undefined : undefined;
 }

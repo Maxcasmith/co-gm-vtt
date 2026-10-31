@@ -69,7 +69,7 @@ export class MovementDamageHook extends Hook<'onMove'> {
       if (participant.isPlayer) {
         await applyDamageToPlayer(cid, participant, dmgCtx.amount, { sourceId: this.casterId, damageType: this.damageType });
       } else {
-        await applyDamageToCreature(cid, this.ownerId, dmgCtx.amount, { sourceId: this.casterId, damageType: this.damageType });
+        await applyDamageToCreature(cid, this.ownerId, dmgCtx.amount, { sourceId: this.casterId, damageType: this.damageType, via: 'spell' });
       }
       await engine.trigger('afterDamage', dmgCtx);
     }

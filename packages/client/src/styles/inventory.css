@@ -275,3 +275,42 @@
 .sheet-cost-dot--bonusAction { background: #c2410c; border-color: #f97316; }
 .sheet-cost-dot--reaction    { background: #be185d; border-color: #ec4899; }
 
+
+/* Weapon detail page (characterSheet/WeaponDetail.tsx): stats, the Weapon Legend meter, rename. */
+.weapon-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.weapon-detail-edit {
+  font-size: 14px;
+  padding: 2px 6px;
+}
+.weapon-detail-rename {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+.weapon-detail-stats {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  margin: 0;
+}
+.weapon-detail-stats dt {
+  opacity: 0.7;
+}
+.weapon-detail-stats dd {
+  margin: 0;
+}
+.weapon-legend-meter {
+  width: 100%;
+  height: 12px;
+}
+.weapon-rune-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}

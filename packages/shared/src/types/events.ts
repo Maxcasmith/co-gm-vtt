@@ -7,6 +7,7 @@ import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../world
 import type { TownState } from "../townMap.ts";
 import type { CalendarStart } from "../calendar.ts";
 import type { Weapon, Item } from "./items.ts";
+import type { RuneRequest } from "./runes.ts";
 import type { Spell, VfxElement, VfxShape } from "./spells.ts";
 import type { Condition, ActiveCondition } from "./conditions.ts";
 import type { CoverDegree } from "./cover.ts";
@@ -575,6 +576,10 @@ export interface ClientToServerEvents {
   "consumable:used": (payload: { characterId: string; itemId: string; targetName?: string }) => void;
   /** Drag an item into a container (`toContainerId`) or back out to the top-level inventory (null). */
   "character:inventory:move": (payload: { characterId: string; itemId: string; toContainerId: string | null }) => void;
+  /** Rename one of your weapons (its detail page) — 1..ITEM_NAME_MAX characters; the owner gets the inventory back. */
+  "character:item:rename": (payload: { characterId: string; itemId: string; name: string }) => void;
+  /** Set a rune into a weapon or take one out (shared/types/runes.ts); refusals come back as a chat notice. */
+  "character:rune": (payload: { characterId: string } & RuneRequest) => void;
   "character:tactics:update": (payload: { characterId: string; tactics: Manoeuvre[]; aiControlled: boolean }) => void;
   "combat:reaction:respond": (payload: {
     requestId: string;

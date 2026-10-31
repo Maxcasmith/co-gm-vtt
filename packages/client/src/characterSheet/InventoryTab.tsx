@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import type { Character, Item, Weapon, Armor, Consumable } from "shared";
-import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, carriesWandCase, wandRespect, WAND_RESPECT } from "shared";
+import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, carriesWandCase, wandRespect, WAND_RESPECT, flattenInventory } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import ItemIcon from "../ItemIcon.tsx";
 import { ActionCostDot } from "./helpers.tsx";
 import { DocumentReader } from "../documents/DocumentReader.tsx";
+import { WeaponDetail } from "./WeaponDetail.tsx";
 
 const WEAPON_NAMES =
   /sword|dagger|axe|mace|staff|bow|spear|lance|rapier|club|flail|hammer|trident|whip|blade/i;
@@ -158,6 +159,9 @@ export function InventoryTab({
     Item | Weapon | Armor | Consumable | null
   >(null);
   const [reading, setReading] = useState<Item | null>(null);
+  // By id, read fresh from the inventory each render — a rename or legend change shows while it's open.
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detail = detailId ? flattenInventory(character.inventory ?? []).find((i) => i.id === detailId) : undefined;
   const items = useMemo(() => {
     const all = character.inventory ?? [];
     if (!search.trim()) return all;
@@ -283,6 +287,9 @@ export function InventoryTab({
   return (
     <>
       {reading?.document && <DocumentReader document={reading.document} onClose={() => setReading(null)} />}
+      {detail && isWeapon(detail) && (
+        <WeaponDetail weapon={detail} inventory={character.inventory ?? []} characterId={character.id} canEdit={sessionActive} onClose={() => setDetailId(null)} />
+      )}
       {character.gold != null && (
         <div className="sheet-inv-currency-block">
           <div className="sheet-inv-block sheet-inv-plat">
@@ -448,6 +455,15 @@ export function InventoryTab({
                   onClick={() => handleToggleEquip(weapon ?? armor ?? selected)}
                 >
                   {equipped ? "Unequip" : "Equip"}
+                </Button>
+              )}
+              {isWeapon(selected) && (
+                <Button
+                  variant="ghost"
+                  className="sheet-spell-cast-btn"
+                  onClick={() => setDetailId(selected.id)}
+                >
+                  Details
                 </Button>
               )}
               {selected.document && (

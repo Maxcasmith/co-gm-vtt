@@ -44,7 +44,7 @@ export class RetaliationDamageHook extends Hook<'afterDamage'> {
     if (this.hadTempHp && ctx.isMelee && dice && attacker && !attacker.isPlayer && !attacker.isDead()) {
       const amount = rollDice(dice);
       console.log(`[hook] ${attacker.name} takes ${amount} ${this.damageType ?? ''} retaliation from ${this.source}`.replace('  ', ' '));
-      await applyDamageToCreature(cid, attacker.id, amount, { damageType: this.damageType });
+      await applyDamageToCreature(cid, attacker.id, amount, { sourceId: this.ownerId, damageType: this.damageType, via: 'spell' });
     }
 
     const owner = fightOf(cid, this.ownerId)?.findParticipant(this.ownerId);

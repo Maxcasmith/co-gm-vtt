@@ -3,6 +3,99 @@ import type { EstablishmentType } from './shared.ts';
 import {  } from './specialtyShared.ts';
 
 export const SPECIALTY_MORE: EstablishmentType[] = [
+  // ───────────────────────── Mystic ─────────────────────────
+  // Sets runes into weapons and takes them out (shared/types/runes.ts, api/weaponRunes.ts). Its fees are the engine's
+  // (RUNE_FEES, RUNES) — written plainly here so the DM quotes what the game charges.
+  {
+    type: 'mystic',
+    category: 'trade',
+    keywords: /mystic|rune ?(smith|carver|wright|binder)|runesmith|enchanter|inlayer/i,
+    weight: 1,
+    lifestyle: ['Modest', 'Wealthy'],
+    hours: [10, 20],
+    busy: [-6, -4, -1, 1, 0, -3],
+    vibe: t('Vibe', '3d6', [
+      [3, 3, 'Dark and still, one candle burning on the workbench'],
+      [4, 4, 'The mystic asleep in a chair, a half-carved rune in their lap'],
+      [5, 5, 'Empty but for a faint hum from the locked case'],
+      [6, 6, 'Quiet, the mystic tracing lines on a whetstone-grey tablet'],
+      [7, 7, 'A lone adventurer waiting while their axe lies on the bench'],
+      [8, 8, 'A slow hour, the mystic sorting stones by colour'],
+      [9, 9, 'Two customers comparing the glow of their blades'],
+      [10, 10, 'A steady trickle, the bench never empty for long'],
+      [11, 11, 'A rune being set, sparks jumping off the blade, everyone watching'],
+      [12, 12, 'A guard captain haggling over runes for her whole watch'],
+      [13, 13, 'An argument over a cracked rune someone tried to pry out themselves'],
+      [14, 14, 'A queue of sellswords out the door before a contract'],
+      [15, 15, 'A rune flaring too bright, the mystic shouting for sand'],
+      [16, 16, 'Smoke in the rafters after a setting went wrong'],
+      [17, 17, 'A stranger trying to sell runes the mystic says are stolen'],
+      [18, 18, 'Chaos: a loose rune bouncing round the shop, crackling'],
+    ]),
+    tables: [
+      t('Layout', '2d6', [
+        [2, 3, 'A narrow room, a counter, and a bench behind a curtain'],
+        [4, 8, 'A workshop front and back, runes glowing in a locked case'],
+        [9, 11, 'A shop with a stone setting-table in the middle and shelves of tools'],
+        [12, 12, 'A tower room above the street, the setting-table under a skylight'],
+      ]),
+      t('Services', '2d6', [
+        [2, 4, 'Sets a rune into a free slot for 25 gp and takes one out whole for 25 gp; loose runes (Fire, Frost, Storm, Acid, Thunder) 50 gp each. A setting takes an hour'],
+        [5, 9, 'Sets a rune into a free slot for 25 gp and takes one out whole for 25 gp; loose runes (Fire, Frost, Storm, Acid, Thunder) 50 gp each. Done while you wait'],
+        [10, 12, 'Sets a rune into a free slot for 25 gp and takes one out whole for 25 gp; loose runes (Fire, Frost, Storm, Acid, Thunder) 50 gp each. Done while you wait, tea included'],
+      ]),
+      t('The mystic', '2d4', [
+        [2, 2, 'An old dwarf with scarred, steady hands who says little'],
+        [3, 3, 'A young elf who talks to the runes while working'],
+        [4, 4, 'A retired adventurer with a runed blade over the door'],
+        [5, 5, 'A nervous gnome who checks every setting three times'],
+        [6, 6, 'A stern human woman who refuses work on cursed steel'],
+        [7, 8, 'A half-orc who hums while the runes cool'],
+      ]),
+      t('Tools and equipment', '2d6', [
+        [2, 3, 'A single silver stylus, worn thin'],
+        [4, 6, 'Chisels of bone and steel laid out by size'],
+        [7, 9, 'A setting-clamp, a crucible and a rack of fine gravers'],
+        [10, 11, 'A bellows forge that burns blue, and tongs that never get hot'],
+        [12, 12, 'A great lens on a brass arm, swung over the bench for fine work'],
+      ]),
+      t('Display', '2d6', [
+        [2, 3, 'Nothing on show; runes are fetched from the back one at a time'],
+        [4, 6, 'A locked glass case, the runes inside glowing faintly'],
+        [7, 9, 'Runes set in velvet trays, each with a chalked label'],
+        [10, 11, 'A rack of old blades with runes set in them, not for sale'],
+        [12, 12, 'A runed greatsword hung on chains over the counter, humming'],
+      ]),
+      t('Security', '2d6', [
+        [2, 3, 'A dog asleep by the door'],
+        [4, 6, 'A heavy lock and an iron grille over the case'],
+        [7, 9, 'A ward on the threshold that chimes when steel crosses it'],
+        [10, 11, 'A hired blade at the door, a rune glowing in her spear'],
+        [12, 12, 'Warding runes cut into every doorframe and window'],
+      ]),
+      t('Decor', '2d6', [
+        [2, 3, 'Bare stone walls scorched in patches'],
+        [4, 6, 'Charts of rune shapes pinned to every wall'],
+        [7, 9, 'Shelves of stones sorted by colour, and a cat on the top one'],
+        [10, 11, 'Hanging lamps of blue glass, a carved rune on each'],
+        [12, 12, 'A ceiling painted with runes that seem to drift when no one looks'],
+      ]),
+      t('Smell', '2d6', [
+        [2, 3, 'Hot metal and singed hair'],
+        [4, 6, 'Ozone, like the air before a storm'],
+        [7, 9, 'Stone dust and lamp oil'],
+        [10, 11, 'Incense, heavy, to cover the burning'],
+        [12, 12, 'Nothing at all; the air is oddly still'],
+      ]),
+      t('Customers', '2d6', [
+        [2, 3, 'Nobody; the mystic seems surprised to see anyone'],
+        [4, 6, 'A sellsword waiting on a blade'],
+        [7, 9, 'A pair of guards pricing runes they can\'t afford'],
+        [10, 11, 'A noble\'s steward with a ceremonial sword to be set'],
+        [12, 12, 'A hooded figure who leaves the moment the party walks in'],
+      ]),
+    ],
+  },
   // ───────────────────────── Bookseller ─────────────────────────
   {
     type: 'bookseller',

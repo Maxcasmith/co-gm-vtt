@@ -4,7 +4,7 @@ import { endBrokenGrapples } from './grapple.ts';
 import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
 import { evaluateNemesisCandidates } from '../../session-processor/imagePrompts.ts';
-import { toClientDungeon, chainClosure, broadcastDungeon } from '../../dungeon/index.ts';
+import { toClientDungeon, chainClosure, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
 import { Participant, PLAYERS_TEAM_ID, type Encounter } from '../../domain/encounter.ts';
 import { Creature } from '../../domain/creature.ts';
 import { logError } from '../../logger.ts';
@@ -13,6 +13,8 @@ import { rollInitiative, dexLine, calcMaxHp, exhaustionLine, dis } from '../dice
 import { ReactionOfferHook } from '../stateEngine/hooks/ReactionOfferHook.ts';
 import { RoundExpiryHook } from '../stateEngine/hooks/ExpiryHook.ts';
 import { WandCoreDamageHook, WandCoreDrainHook } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
+import { RuneDamageHook } from '@/combat/stateEngine/hooks/RuneDamageHook.ts';
+import { canSee, cellOfId } from '@/combat/runtime/proximity.ts';
 import { initiativeRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { trackSightCondition } from './invisibility.ts';
 import { RerollOfferHook } from '../stateEngine/hooks/RerollOfferHook.ts';
@@ -312,6 +314,30 @@ function makePermadead(cid: string, charId: string, name: string): void {
   io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: charId, characterName: name, permanent: true });
 }
 
+/** At a round's turn: every standing player is out of every standing enemy's room and line of sight — the party got
+ * away. Never without a map to say so (an overworld fight ends some other way). */
+export function partyFled(cid: string, encounter: Encounter): boolean {
+  const dungeon = fightDungeon(cid, encounter);
+  const standing = encounter.players.filter(p => p.isPlayer && !p.isDown());
+  const foes = encounter.enemies.filter(e => !e.isDead());
+  if (!dungeon?.cells || !standing.length || !foes.length) return false;
+  const roomOf = (id: string) => { const c = cellOfId(cid, id); return c && roomAt(dungeon, c.gx, c.gy)?.id; };
+  return standing.every(p => {
+    const room = roomOf(p.id);
+    return foes.every(e => (!room || room !== roomOf(e.id)) && !canSee(cid, e.id, p.id));
+  });
+}
+
+/** The party fled (partyFled): the fight ends with its enemies still standing where they are — no XP, no win. */
+export function endCombatFled(cid: string, encounter: Encounter): void {
+  const fighters = encounter.players.filter(p => p.isPlayer);
+  const audience = toFight(encounter);
+  void postChat(cid, { text: 'The party gets away. The fight is over, for now.', senderName: 'System', timestamp: Date.now() }, fighters.map(p => p.name));
+  console.log(`[combat] party fled — ${fighters.map(p => p.name).join(', ')}`);
+  void endCombat(cid, encounter);
+  audience.emit('combat:state', false);
+}
+
 // Guards endCombatDefeated against firing twice for the same wipe — `ended` can't serve that
 // purpose here since this also fires with no active combat (an exploration death).
 const defeatedFights = new Set<string>();
@@ -423,6 +449,7 @@ export function advanceTurn(cid: string, encounter: Encounter) {
         await engine.trigger('afterRound', { round }, scope);
         await engine.trigger('beforeRound', { round: encounter.currentRound?.number ?? round + 1 }, scope);
         if (encounter.ended) return;
+        if (partyFled(cid, encounter)) { endCombatFled(cid, encounter); return; }
         pruneExpiredHazardCells(cid, encounter, encounter.currentRound?.number ?? round + 1);
         await tickBurningObjects(cid, fightDungeon(cid, encounter), encounter.players[0]?.id ?? '');
       }
@@ -516,6 +543,7 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
     // Always on, deterministic ids like the brokers above: each reads the wand held at the moment, so a swap mid-fight counts.
     getStateEngine(cid).register(new WandCoreDamageHook({ id: `wand-core:damage:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new WandCoreDrainHook({ id: `wand-core:drain:${char.id}`, ownerId: char.id, source: 'Wand core' }));
+    getStateEngine(cid).register(new RuneDamageHook({ id: `runes:${char.id}`, ownerId: char.id, source: 'Runes' }));
     registerStaticDamageModifiers(cid, char.id, { ...char, damageResistances: characterDamageResistances(char) });
   }
   return participant;

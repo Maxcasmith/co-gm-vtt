@@ -65,7 +65,7 @@ function weaponToHit(cid: string, char: Character, attackerId: string, weapon: W
   const lines: RollModifier[] = [
     { label: castSource ? `${statName} (${castSource})` : statName, value: statBonus },
     ...(isProficient ? [{ label: 'Proficiency', value: charProf }] : []),
-    ...(weapon.attackBonus ? [{ label: weapon.name, value: weapon.attackBonus }] : []),
+    ...(weapon.attackBonus ? [{ label: `${weapon.name} (Legend)`, value: weapon.attackBonus }] : []),
     // Archery Fighting Style: +2 to attack rolls with ranged weapons.
     ...(char.fightingStyle === 'Archery' && !isMelee && !imbuedBy ? [{ label: 'Archery', value: 2 }] : []),
   ];
@@ -224,7 +224,7 @@ async function graze(cid: string, char: Character, attackerId: string, targetId:
   const engine = getStateEngine(cid);
   const ctx = await engine.trigger('beforeDamage', { sourceId: attackerId, targetId, targetName, amount, damageType: weaponDamageType(char, weapon), sourceName: `${weapon.name} (Graze)`, missed: true });
   const dealt = Math.max(0, ctx.amount);
-  await applyDamageToCreature(cid, targetId, dealt, { sourceId: attackerId, damageType: ctx.damageType });
+  await applyDamageToCreature(cid, targetId, dealt, { sourceId: attackerId, damageType: ctx.damageType, via: { weaponId: weapon.id } });
   await engine.trigger('afterDamage', ctx);
   await masteryLine(cid, attackerId, `Graze: the miss still catches ${targetName} for ${dealt}${ctx.damageType ? ` ${ctx.damageType}` : ''} damage.`);
 }
@@ -672,7 +672,7 @@ export async function resolvePlayerAttack(
         const dmgCtx = await engine.trigger('beforeDamage', {
           sourceId: attackerId, targetId, targetName: creature.name,
           amount: damage, damageType: weaponOverride?.damageType ?? bonusWeaponDamageType ?? weaponDamageType(char, weapon), sourceName: weapon.name,
-          isMelee, weaponTwoHanded: weapon.twoHanded, hasOffhandWeapon,
+          weaponId: weapon.id, isMelee, weaponTwoHanded: weapon.twoHanded, hasOffhandWeapon,
           attackRollMode: breakdown.mode,
           isFinesseOrRangedWeapon: weapon.isFinesse || !isMelee,
           allyAdjacentToTargetNotIncapacitated: helpfulAllyNearTarget,
@@ -689,7 +689,7 @@ export async function resolvePlayerAttack(
             ? { spellName: `${bonus.spellName} + ${hookNames}`, damageType: bonus.damageType, total: bonus.total + hookTotal }
             : { spellName: hookNames, damageType: dmgCtx.bonusSources[0]?.damageType, total: hookTotal };
         }
-        const headshot = await applyDamageToCreature(cid, targetId, damage, { sourceId: attackerId, isCrit, damageType: dmgCtx.damageType, part: struck?.name });
+        const headshot = await applyDamageToCreature(cid, targetId, damage, { sourceId: attackerId, isCrit, damageType: dmgCtx.damageType, part: struck?.name, via: { weaponId: weapon.id } });
         if (headshot) {
           damage += headshot;
           bonus = bonus

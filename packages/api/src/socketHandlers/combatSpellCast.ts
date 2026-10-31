@@ -518,7 +518,7 @@ export async function resolvePlayerSpellCast(
             if (participant.isPlayer) {
               await applyDamageToPlayer(cid, participant, damage, { sourceId: casterId, damageType: rolledDamage.damageType });
             } else if (participant.creature) {
-              await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, damageType: rolledDamage.damageType });
+              await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, damageType: rolledDamage.damageType, via: 'spell' });
             }
             await engine.trigger('afterDamage', dmgCtx);
             const visual = impactVisualFor(spell.combat, rolledDamage.damageType);
@@ -740,7 +740,7 @@ export async function resolvePlayerSpellCast(
           if (participant.isPlayer && targetChar) {
             await applyDamageToPlayer(cid, participant, damage, { charId: targetChar.id, sourceId: casterId, damageType: rolledDamage.damageType });
           } else if (participant.creature) {
-            await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, damageType: rolledDamage.damageType });
+            await applyDamageToCreature(cid, targetId, damage, { sourceId: casterId, damageType: rolledDamage.damageType, via: 'spell' });
           }
           await engine.trigger('afterDamage', dmgCtx);
         }

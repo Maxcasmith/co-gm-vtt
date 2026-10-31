@@ -39,6 +39,10 @@ const gia = {
 } as unknown as Character;
 const h = measureHero(gia);
 assert.deepStrictEqual([h.hp, h.hit, h.dpr, h.type], [32, 6, 4.5 + 4 + 2, 'Slashing'], 'a longsword swing: 1d8 + Str 4 + Rage 2, +6 to hit');
+// Its runes ride the swing: a +1 longsword with a Fire Rune adds the +1 and 2.5 (1d4), and hits at +7.
+const runed = { ...gia, inventory: [{ ...gia.inventory![0]!, attackBonus: 1, legend: 250, runes: ['fire'] }] } as Character;
+const r = measureHero(runed);
+assert.deepStrictEqual([r.hit, r.dpr], [7, 4.5 + 4 + 2 + 1 + 2.5], 'a runed +1 longsword: +1 and 1d4 fire on the swing');
 
 // Its weakness gives back what it's worth against them: weak to their own damage type is a big refund, to one they
 // never deal nothing; a condition only if one of them can lay it (Prone: anyone can shove); never past a quarter.

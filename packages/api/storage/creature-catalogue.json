@@ -2730,6 +2730,80 @@
               ]
             },
             "path": "creatures/fantasy/horror/undead/medium/undead-servant"
+          },
+          "shrouded-zombie": {
+            "statBlock": {
+              "id": "shrouded-zombie",
+              "name": "Shrouded Zombie",
+              "cr": 0.25,
+              "hp": 15,
+              "ac": 8,
+              "speed": 20,
+              "stats": {
+                "str": 14,
+                "dex": 6,
+                "con": 14,
+                "int": 3,
+                "wis": 6,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Slam",
+                  "bonus": 4,
+                  "damage": "1d6+2",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A grey-faced humanoid corpse stands with bent knees and outstretched hands, dressed in a yellowed linen burial shroud tied at the waist. Dust coats its face and bare feet, and ragged cloth strips hang from its sleeves.",
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/undead/medium/shrouded-zombie"
+          },
+          "coffin-bearer": {
+            "statBlock": {
+              "id": "coffin-bearer",
+              "name": "Coffin Bearer",
+              "cr": 4,
+              "hp": 145,
+              "ac": 11,
+              "speed": 25,
+              "stats": {
+                "str": 18,
+                "dex": 8,
+                "con": 20,
+                "int": 3,
+                "wis": 6,
+                "cha": 5
+              },
+              "attacks": [
+                {
+                  "name": "Coffin Lid Crush",
+                  "bonus": 6,
+                  "damage": "4d8+4",
+                  "damageType": "Bludgeoning"
+                },
+                {
+                  "name": "Slam",
+                  "bonus": 6,
+                  "damage": "2d8+4",
+                  "damageType": "Bludgeoning"
+                }
+              ],
+              "creatureType": "Undead",
+              "size": "Medium",
+              "appearance": "A broad, heavyset humanoid undead with dull grey skin wears a thick, faded burial coat and cracked leather boots. It grips a heavy oak coffin lid reinforced with iron bands in both hands, holding it upright across its torso.",
+              "damageImmunities": [
+                "Poison"
+              ],
+              "bodyPlan": "biped"
+            },
+            "path": "creatures/fantasy/horror/undead/medium/coffin-bearer"
           }
         },
         "Large": {

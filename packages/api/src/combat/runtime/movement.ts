@@ -310,6 +310,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   let statBonus = 0;
   // A magic weapon's +N (2024 PHB): to the attack roll and to its damage.
   let magicBonus = 0;
+  let weaponId: string | undefined; // the player reactor's weapon — a kill with it feeds its legend
   let statName = 'Strength';
   let attackAbility: AbilityKey | undefined; // a player reactor's Str/Dex/Cha — untrained armor penalises only Str/Dex
   let reactorChar: Character | undefined;
@@ -339,10 +340,11 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     toHitLines = [
       { label: statName, value: statBonus },
       ...(isProficient ? [{ label: 'Proficiency', value: charProf }] : []),
-      ...(weapon?.attackBonus ? [{ label: weapon.name, value: weapon.attackBonus }] : []),
+      ...(weapon?.attackBonus ? [{ label: `${weapon.name} (Legend)`, value: weapon.attackBonus }] : []),
       ...exhaustionLine(char),
     ];
     magicBonus = weapon?.attackBonus || 0;
+    weaponId = weapon?.id;
     weaponName = effectiveWeapon.name;
     damageFormula = monkActive && isMonkWeapon(effectiveWeapon) ? martialArtsDie(monkLevel(char)) : effectiveWeapon.damage;
     damageType = weaponDamageType(char, effectiveWeapon);
@@ -417,7 +419,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     const dmgCtx = await engine.trigger('beforeDamage', {
       sourceId: reactor.id, targetId: targetKeyId, targetName: target.name,
       amount: damageRoll + (damageStatBonus ?? 0),
-      damageType, sourceName: weaponName, isMelee: true, // an Opportunity Attack is a melee weapon attack: Divine Favor's rider rides it
+      damageType, sourceName: weaponName, weaponId, isMelee: true, // an Opportunity Attack is a melee weapon attack: Divine Favor's rider rides it
     });
     damage = Math.max(0, dmgCtx.amount);
     resistances = dmgCtx.resistances;
@@ -426,7 +428,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
       remainingHp = target.currentHp;
       targetDead = target.currentHp <= 0;
     } else {
-      await applyDamageToCreature(cid, target.id, damage, { sourceId: reactor.id, isCrit, damageType });
+      await applyDamageToCreature(cid, target.id, damage, { sourceId: reactor.id, isCrit, damageType, ...(weaponId ? { via: { weaponId } } : {}) });
       remainingHp = encounter.findCreature(target.id)?.currentHp;
       targetDead = encounter.findCreature(target.id)?.isDead() ?? false;
     }

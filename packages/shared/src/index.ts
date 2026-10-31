@@ -12,6 +12,7 @@ export * from "./types/grapple.ts";
 export * from "./types/spells.ts";
 export * from "./types/spellComponents.ts";
 export * from "./types/wandCores.ts";
+export * from "./types/runes.ts";
 export * from "./types/abilities.ts";
 export * from "./types/dungeon.ts";
 export * from "./types/threads.ts";

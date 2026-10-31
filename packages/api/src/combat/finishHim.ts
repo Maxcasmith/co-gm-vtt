@@ -1,5 +1,5 @@
 import type { BossLoot } from 'shared';
-import { Weapon, stampWeaponKind } from 'shared';
+import { Weapon, pickRune, runeItem, stampWeaponKind } from 'shared';
 import type { Creature } from '../domain/creature.ts';
 import type { Encounter, Participant } from '../domain/encounter.ts';
 import { getCharacter, getConfig } from '../storage.ts';
@@ -19,6 +19,7 @@ import { clearBattlefield } from './battlefield.ts';
 import { broadcastDungeon, nearbyObjects, roomAt } from '../dungeon/index.ts';
 import { applyEffects } from '../effects.ts';
 import { ALL_SPELLS } from '@/routes/spells.ts';
+import type { KillVia } from '@/weaponLegend.ts';
 
 /**
  * Finish Him — a boss at 0 HP doesn't just drop. The fight freezes into its finale state (the combat HUD gives way to the
@@ -66,6 +67,8 @@ export interface Cinematic {
   /** 'beats' while it's being fought out; 'kill' once +1 asks the killer "How would you like to do this?". */
   stage: 'beats' | 'kill';
   lastHitterId: string;
+  /** What the killing blow was dealt with, when the killer is the one who struck it — fed to their weapon's legend once it dies. */
+  lastHitVia?: KillVia;
   /** Where it's fought: the floor and the props around the boss — all the scene a beat may use (sceneOf). */
   scene: string;
   /** What it fights with — its attacks, actions and set pieces, less any a broken part took — the dangers a beat draws from. */
@@ -619,7 +622,7 @@ function sceneOf(cid: string, encounter: Encounter, bossId: string): string {
  * The boss just hit 0 HP. Freezes the fight into its finale — or, after a last stand, straight to "How would you like to
  * do this?". False when no PC is standing to see it, and the fight carries on as any other death.
  */
-export function startFinishHim(cid: string, encounter: Encounter, boss: Creature, sourceId: string | undefined): boolean {
+export function startFinishHim(cid: string, encounter: Encounter, boss: Creature, sourceId: string | undefined, via?: KillVia): boolean {
   if (encounter.cinematic || encounter.ended) return false;
   const standing = encounter.turnOrder.filter(p => p.isPlayer && !p.isDown());
   const bossP = encounter.findParticipant(boss.id);
@@ -628,7 +631,7 @@ export function startFinishHim(cid: string, encounter: Encounter, boss: Creature
   encounter.cinematic = {
     bossId: boss.id, bossName: boss.name, appearance: boss.appearance ?? boss.name,
     order: beatOrder(standing.map(p => p.id), killer.id), attempts: 0, cap: Math.max(MIN_CAP, standing.length), meter: 0, speaks: canSpeak(boss),
-    stage: boss.lastStand ? 'kill' : 'beats', lastHitterId: killer.id,
+    stage: boss.lastStand ? 'kill' : 'beats', lastHitterId: killer.id, ...(via && killer.id === sourceId ? { lastHitVia: via } : {}),
     scene: sceneOf(cid, encounter, boss.id), moves: movesOf(boss), history: [], dangers: [], advancePending: false, busy: false,
   };
   // Whatever it had readied dies with the fight's last stand begun — it's never landing now.
@@ -731,7 +734,7 @@ async function finish(cid: string, encounter: Encounter, how: 'killed' | 'fled' 
   if (how === 'killed') {
     encounter.finaleTold.push(c.bossName);
     if (boss) fight.emit('creature:update', { id: boss.id, currentHp: 0, maxHp: boss.hp, effects: boss.effects });
-    await creatureDied(cid, encounter, c.bossId, c.lastHitterId);
+    await creatureDied(cid, encounter, c.bossId, c.lastHitterId, c.lastHitVia);
   } else if (how === 'fled' && bossP && boss) {
     encounter.finaleTold.push(c.bossName);
     encounter.bossLoot = encounter.bossLoot.filter(l => l.bossName !== c.bossName);
@@ -789,14 +792,15 @@ export async function awardBossLoot(cid: string, encounter: Encounter): Promise<
   const pcs = encounter.players.filter(p => p.isPlayer).map(p => p.name);
   for (const { killerId, bossId, bossName, cr, loot } of owed) {
     const weapon = lootWeapon(loot, cr, killerId);
+    const rune = runeItem(pickRune(Math.random()), randomUUID()); // every boss carries one (shared/types/runes.ts)
     const dungeon = dungeonOf(cid, bossId);
     const pos = dungeon?.positions?.[bossId];
     const body = dungeon?.entities.find(e => e.id === bossId);
     const at = pos ? { x: pos.gx, y: pos.gy } : body ? { x: body.x, y: body.y } : undefined;
     if (dungeon && at) {
       dungeon.entities.push({ id: randomUUID(), type: 'loot', ...at, name: `${bossName}'s remains`, discovered: false, hideDC: ON_THE_BODY_DC,
-        contents: [`${weapon.name} (${loot.found})`], prepared: [{ ...weapon }] });
-      console.log(`[finishHim] ${weapon.name} left on ${bossName}'s body`);
+        contents: [`${weapon.name} (${loot.found})`, rune.name], prepared: [{ ...weapon }, rune] });
+      console.log(`[finishHim] ${weapon.name} and a ${rune.name} left on ${bossName}'s body`);
       await saveDungeon(cid, dungeon);
       broadcastDungeon(cid, dungeon);
       continue;
@@ -805,6 +809,6 @@ export async function awardBossLoot(cid: string, encounter: Encounter): Promise<
     if (!killer) continue;
     console.log(`[finishHim] ${killer.name} takes ${weapon.name} from ${bossName}`);
     await postChat(cid, { text: loot.found, senderName: 'Virtual DM', timestamp: Date.now() }, pcs);
-    await applyEffects(cid, [{ type: 'inventory_add', player: killer.name, items: [weapon] }], pcs); // posts its own "X takes …" line
+    await applyEffects(cid, [{ type: 'inventory_add', player: killer.name, items: [weapon, rune] }], pcs); // posts its own "X takes …" line
   }
 }

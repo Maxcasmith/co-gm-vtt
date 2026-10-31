@@ -3,6 +3,7 @@
 // so instances serialize cleanly to/from JSON without custom toJSON logic.
 
 import type { WandCoreKey } from "./wandCores.ts";
+import type { RuneKey } from "./runes.ts";
 
 export interface ItemProps {
   id: string;
@@ -21,6 +22,8 @@ export interface ItemProps {
   respect?: number;
   keyFor?: string;
   document?: ItemDocument;
+  rune?: RuneKey;
+  runeBroken?: boolean;
 }
 
 /** A readable item — a note, letter, handout. `style` picks how the reader page looks (client documents/documentStyles.ts);
@@ -30,6 +33,9 @@ export interface ItemDocument {
   text: string;
   style?: string;
 }
+
+/** Longest name a player can give an item (the weapon detail page's rename). */
+export const ITEM_NAME_MAX = 60;
 
 export class Item {
   id: string;
@@ -59,6 +65,10 @@ export class Item {
   keyFor?: string;
   /** Text a player can read from the inventory's Files section. Set when picked up (dungeon/runtime.ts stampDocuments). */
   document?: ItemDocument;
+  /** A loose rune, ready to set into a weapon's slot (runes.ts). */
+  rune?: RuneKey;
+  /** A rune a failed prying broke — it sets into nothing. */
+  runeBroken?: boolean;
 
   constructor(props: ItemProps) {
     this.id = props.id;
@@ -77,6 +87,8 @@ export class Item {
     this.respect = props.respect;
     this.keyFor = props.keyFor;
     this.document = props.document;
+    this.rune = props.rune;
+    this.runeBroken = props.runeBroken;
   }
 }
 
@@ -95,6 +107,10 @@ export class Weapon extends Item {
   baseWeapon?: string;
   twoHanded?: boolean;
   ammoSlug?: string;
+  /** Its Weapon Legend meter, 0..1000 — attackBonus is always its tier (shared/rules/weaponLegend.ts). Unset = its +N's milestone. */
+  legend?: number;
+  /** The runes set in its slots, in order (runes.ts) — never more than its legend tier. */
+  runes?: RuneKey[];
 
   constructor(props: Omit<ItemProps, "type"> & {
     damage: string;
@@ -108,6 +124,8 @@ export class Weapon extends Item {
     baseWeapon?: string;
     twoHanded?: boolean;
     ammoSlug?: string;
+    legend?: number;
+    runes?: RuneKey[];
   }) {
     super({ ...props, type: "weapon" as const });
     this.damage = props.damage;
@@ -121,6 +139,8 @@ export class Weapon extends Item {
     this.baseWeapon = props.baseWeapon;
     this.twoHanded = props.twoHanded;
     this.ammoSlug = props.ammoSlug;
+    this.legend = props.legend;
+    this.runes = props.runes;
   }
 }
 

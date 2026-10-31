@@ -1,5 +1,5 @@
-import { consumableHealDice, isConsumable, isWeapon, isArmor, moveInventoryItem } from 'shared';
-import type { Character, Consumable, Manoeuvre } from 'shared';
+import { ITEM_NAME_MAX, consumableHealDice, isConsumable, isContainer, isWeapon, isArmor, moveInventoryItem, stampWeaponKind } from 'shared';
+import type { Character, Consumable, Item, Manoeuvre, RuneRequest } from 'shared';
 import { getCharacter, listCharacters, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, playerSocketIds, fightOf, dungeonOf, getStateEngine, positionsOf } from '../state.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
@@ -11,6 +11,7 @@ import { noteItemGone } from '../dungeon/facts.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 import { trySpendAction } from './combat.ts';
+import { serviceRune } from '@/weaponRunes.ts';
 
 // Lockpick and Trap Disarm Kit still key off the item name — no structured field for them yet.
 const LOCKPICK_NAME = /lockpick/i;
@@ -173,6 +174,31 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
       const refused = char && await resolvePlayerItemUse(campaignId, { characterId, characterName: char.name, itemId, targetName });
+      if (refused) socket.emit('chat:message', { text: refused, senderName: 'System', timestamp: Date.now() });
+    })();
+  });
+
+  // A weapon's new name, from its detail page. Its kind is pinned first (stampWeaponKind) so a weapon from before
+  // baseWeapon keeps reading as a Longsword — for Mastery, a mage staff — once it's called something else.
+  socket.on('character:item:rename', ({ characterId, itemId, name }: { characterId: string; itemId: string; name: string }) => {
+    if (characterId !== ctx.charId) return; // only your own character (the socket's bound identity)
+    const clean = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '';
+    if (!clean || clean.length > ITEM_NAME_MAX) return;
+    void (async () => {
+      const rename = (items: Item[]): Item[] => items.map(i =>
+        i.id === itemId && isWeapon(i) ? { ...(i.baseWeapon ? i : stampWeaponKind(i)), name: clean }
+          : isContainer(i) ? { ...i, contents: rename(i.contents) } : i);
+      const updated = await updateCharacter(campaignId, characterId, c => ({ ...c, inventory: rename(c.inventory ?? []) }));
+      if (updated) socket.emit('character:inventory:set', { characterId, inventory: updated.inventory ?? [] });
+    })();
+  });
+
+  // A weapon's runes, from its detail page: set at a Mystic, taken out by one, or pried out (weaponRunes.ts).
+  socket.on('character:rune', ({ characterId, ...req }: { characterId: string } & RuneRequest) => {
+    if (characterId !== ctx.charId) return; // only your own character (the socket's bound identity)
+    if (!inSession(ctx)) return;
+    void (async () => {
+      const refused = await serviceRune(campaignId, characterId, req);
       if (refused) socket.emit('chat:message', { text: refused, senderName: 'System', timestamp: Date.now() });
     })();
   });

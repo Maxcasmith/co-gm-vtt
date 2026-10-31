@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed } from 'shared';
+import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -101,6 +101,8 @@ export interface ConsumableUsedPayload { item: Consumable; characterId: string; 
 export interface ConsumableHealResultPayload { characterId: string; characterName: string; healAmount: number; currentHp: number; maxHp: number }
 export interface EquipmentUpdatePayload { characterId: string; slot: 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand'; itemId: string | null }
 export interface InventoryMovePayload { characterId: string; itemId: string; toContainerId: string | null }
+export interface ItemRenamePayload { characterId: string; itemId: string; name: string }
+export type RunePayload = { characterId: string } & RuneRequest;
 export interface TacticsUpdatePayload { characterId: string; tactics: Manoeuvre[]; aiControlled: boolean }
 export interface GoalSavePayload { characterId: string; id?: string; tier: GoalTier; description: string }
 export interface GoalDeletePayload { characterId: string; id: string }
@@ -331,6 +333,8 @@ export interface VTTEventMap {
   'vtt:consumable:heal:result': ConsumableHealResultPayload;
   'vtt:equipment:update':       EquipmentUpdatePayload;
   'vtt:inventory:move':         InventoryMovePayload;
+  'vtt:item:rename':            ItemRenamePayload;
+  'vtt:rune':                   RunePayload;
   'vtt:tactics:update':         TacticsUpdatePayload;
   'vtt:goal:save':              GoalSavePayload;
   'vtt:goal:delete':            GoalDeletePayload;

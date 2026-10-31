@@ -97,6 +97,9 @@ export interface DamageContext {
   isFinesseOrRangedWeapon?: boolean | undefined;
   /** A living, non-Incapacitated ally of the attacker is within 5ft of the target. */
   allyAdjacentToTargetNotIncapacitated?: boolean | undefined;
+  /** The inventory id of the weapon that landed a player's weapon hit (resolvePlayerAttack, an Opportunity Attack) —
+   * its runes ride the hit (RuneDamageHook). Never set on spell or effect damage. */
+  weaponId?: string | undefined;
   /** Damage from an attack that missed (Graze) — resistances still apply, nothing that rides on a hit does. */
   missed?: boolean | undefined;
   /**

@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { CLASS_SAVING_THROWS, RUNES, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
@@ -53,7 +53,7 @@ function bestCantrip(c: Character): { avg: number; type: string; ability: number
 
 /**
  * One hero as the boss budget reads them — only what combat runs today: their best weapon (its listed die, Strength or
- * Dexterity, its magic, Dueling, Rage, a mastered Graze or Cleave), or their best damage cantrip at their level, plus
+ * Dexterity, its magic, its runes, Dueling, Rage, a mastered Graze or Cleave), or their best damage cantrip at their level, plus
  * Sneak Attack and a monk's bonus strike; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not Extra Attack or anything else combat doesn't do yet — a boss priced for damage the party can't deal
  * isn't fair. (CLAUDE.md: when combat gains a feature, count it here.)
  */
@@ -73,9 +73,11 @@ export function measureHero(c: Character) {
     // Graze lands on the misses, Cleave's extra swing (no ability modifier) when a second creature stands close — both
     // put in "if every attack hit" terms, like the rest of this.
     const graze = mastery === 'Graze' ? Math.max(0, mod) * (1 - TYPICAL_HIT) / TYPICAL_HIT : 0;
-    const cleave = mastery === 'Cleave' && melee ? (averageDamage(w.damage) + (w.attackBonus ?? 0)) * TYPICAL_HIT * CLEAVE_CHANCE : 0;
+    // Each rune's dice ride every hit (RuneDamageHook) — Cleave's swing is a hit too.
+    const runes = (w.runes ?? []).reduce((sum, k) => sum + averageDamage(RUNES[k].damage), 0);
+    const cleave = mastery === 'Cleave' && melee ? (averageDamage(w.damage) + (w.attackBonus ?? 0) + runes) * TYPICAL_HIT * CLEAVE_CHANCE : 0;
     return {
-      avg: averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + (dueling ? 2 : 0) + rage + graze + cleave,
+      avg: averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + runes + (dueling ? 2 : 0) + rage + graze + cleave,
       hit: mod + prof + (w.attackBonus ?? 0) + (c.fightingStyle === 'Archery' && !melee ? 2 : 0),
       type: w.damageType ?? 'Bludgeoning', sneaky: !melee || !!w.isFinesse,
     };

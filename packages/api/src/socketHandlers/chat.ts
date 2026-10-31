@@ -271,7 +271,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
                 const dmgRoll = hit && formula ? (isCrit ? rollDice(formula) + rollDice(formula) : rollDice(formula)) : undefined;
 
                 // Applied before the line is written so a headshot's extra die shows in it.
-                const headshot = hit && dmgRoll ? await applyDamageToCreature(campaignId, result.targetId, dmgRoll, { isCrit, damageType: result.damageType, part: result.part }) : 0;
+                const headshot = hit && dmgRoll ? await applyDamageToCreature(campaignId, result.targetId, dmgRoll, { sourceId: char.id, isCrit, damageType: result.damageType, part: result.part, via: 'held' }) : 0;
                 const dealt = dmgRoll === undefined ? undefined : `${dmgRoll + headshot}${headshot ? ` (${dmgRoll} + ${headshot} headshot)` : ''}`;
                 const rollMsg = { text: `${senderName} rolls ${result.stat?.toUpperCase() ?? 'STR'}: ${roll}${fmtMod(mod)} = ${total} vs DC ${result.dc} — ${!hit ? 'MISS' : dealt === undefined ? 'HIT!' : `HIT! ${dealt} ${result.damageType ?? ''} damage`}.`, senderName: 'System', timestamp: Date.now(), breakdown };
                 await postChat(campaignId, rollMsg, [player]);
@@ -340,7 +340,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
                     const damage = saved ? Math.floor(dmgRoll / 2) : dmgRoll;
 
                     if (participant.isPlayer) await applyDamageToPlayer(campaignId, participant, damage, { sourceId: char.id, damageType: result.damageType });
-                    else await applyDamageToCreature(campaignId, targetId, damage, { sourceId: char.id, damageType: result.damageType });
+                    else await applyDamageToCreature(campaignId, targetId, damage, { sourceId: char.id, damageType: result.damageType, via: 'held' });
 
                     const saveMsg = {
                       text: `${participant.name} rolls ${saveAbility.toUpperCase()} save: ${total} vs DC ${dc} — ${saved ? 'SAVED' : 'FAILS'}, takes ${damage} ${result.damageType ?? ''} damage.`,

@@ -353,6 +353,16 @@ export class Rod extends Item {
   constructor(overrides: Partial<ItemProps> = {}) { super({ ...Rod.DEFAULTS, ...overrides }); }
 }
 
+/** Arcane focus that is also a Quarterstaff — a mage staff: its wielder's spell kills count toward its legend (rules/weaponLegend.ts). */
+export class Staff extends Weapon {
+  static readonly DEFAULTS: WeaponProps = {
+    ...srdWeapon("Quarterstaff"), id: "staff", name: "Staff",
+    description: `Arcane focus. Replaces free, non-consumed Material components. ${srdWeapon("Quarterstaff").description}`,
+    cost: 5, weight: 4, spellcastingFocus: true,
+  };
+  constructor(overrides: Partial<WeaponProps> = {}) { super({ ...Staff.DEFAULTS, ...overrides }); }
+}
+
 export class HolySymbol extends Item {
   static readonly DEFAULTS: ItemProps = {
     id: "holy-symbol", name: "Holy Symbol", type: "item",

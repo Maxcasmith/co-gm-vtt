@@ -2737,3 +2737,24 @@ probe dropping below Castle Black's score.
   (the 10-23 range was 41-45); one way in held in all three, no shape clashes, every setback reused the rooms with no
   spawn. The Shrine's way in was a single arrival room with nothing in it: the entrance is now 2-3 rooms, the guardian's
   room is checked and filled by the engine, and a one-command setback is sent back.
+
+---
+
+### Runes: the Mystic has no shop yet — no buying or selling runes
+
+**What we accepted:** runes (`shared/types/runes.ts`, `api/weaponRunes.ts`) are set and taken out from a weapon's detail
+page: setting one (25 gp) and a whole removal (25 gp) are refused unless the character's group is inside a `mystic`
+establishment (`insideKind`, read off the place's Kind); prying one out (Arcana DC 15, a failure breaks it) works
+anywhere out of a fight. There is no shop system, so a Mystic can't sell runes (50 gp each, `RUNES[].cost`) or buy them
+back, and there's no Mystic screen. Runes only come from loot for now: one on every boss's remains, 15% of ordinary
+chests (`RUNE_CHEST_CHANCE`). Fees are paid from gold only (no change made from platinum or silver). The Mystic table's
+Services row quotes the engine's prices as plain text, so it has to be edited if `RUNE_FEES` or a rune's cost changes.
+
+**Why deferred:** a shop is its own system (stock, prices, buyback, a screen) that every trade establishment needs, not
+just the Mystic. Building one only for runes would have to be redone.
+
+**Trigger to revisit:** a shop system being built for any establishment; players asking a Mystic to sell or buy runes;
+a player who can't afford a fee in gold but has platinum.
+
+**Progress log:**
+- 2026-10-31 — entry created alongside runes (five elemental 1d4 runes; one slot per Weapon Legend tier).

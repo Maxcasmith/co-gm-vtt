@@ -1458,6 +1458,24 @@
             1
           ],
           "cover": "threeQuarters"
+        },
+        "weathered-headstone": {
+          "path": "props/fantasy/horror/weathered-headstone",
+          "description": "A low, leaning grave marker of weathered limestone, its name nearly erased beneath lichen, chipped edges, and a crust of pale dust.",
+          "sizeXY": [
+            1,
+            1
+          ],
+          "cover": "half"
+        },
+        "open-grave": {
+          "path": "props/fantasy/horror/open-grave",
+          "description": "A rectangular open grave with a ragged rim of freshly disturbed dark soil, its steep sides scored by a shovel and its bottom shadowed with earth.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "none"
         }
       },
       "vehicle": {
@@ -1814,6 +1832,15 @@
             2
           ],
           "cover": "none"
+        },
+        "carved-lady-effigy": {
+          "path": "props/fantasy/horror/carved-lady-effigy",
+          "description": "A carved stone likeness of a stern noblewoman lies rigid beneath a relief of pointed church arches, her worn face half-lost beneath pale mineral dust.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "threeQuarters"
         }
       },
       "ritual": {
@@ -1961,6 +1988,33 @@
             1
           ],
           "cover": "half"
+        },
+        "broken-coffin-lid": {
+          "path": "props/fantasy/horror/broken-coffin-lid",
+          "description": "Two jagged halves of a dark oak coffin lid lie split apart, their torn grain pale against the rotten brown wood and their iron fittings twisted out of shape.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "none"
+        },
+        "stone-sarcophagus": {
+          "path": "props/fantasy/horror/stone-sarcophagus",
+          "description": "A long limestone sarcophagus with a dust-caked lid, chipped corners, and a worn family name cut into its side; dark earth stains cling around its base.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "half"
+        },
+        "funeral-robe": {
+          "path": "props/fantasy/horror/funeral-robe",
+          "description": "A discarded burial robe lies in a crumpled heap, its gray cloth torn and earth-stained, with the empty sleeves twisted like limp hands.",
+          "sizeXY": [
+            1,
+            2
+          ],
+          "cover": "none"
         }
       },
       "bedding": {

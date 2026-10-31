@@ -364,6 +364,12 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:inventory:move', payload => {
     socketRef.current?.emit('character:inventory:move', payload);
   }), []);
+  useEffect(() => on('vtt:item:rename', payload => {
+    socketRef.current?.emit('character:item:rename', payload);
+  }), []);
+  useEffect(() => on('vtt:rune', payload => {
+    socketRef.current?.emit('character:rune', payload);
+  }), []);
   useEffect(() => on('vtt:tactics:update', payload => {
     socketRef.current?.emit('character:tactics:update', payload);
   }), []);
