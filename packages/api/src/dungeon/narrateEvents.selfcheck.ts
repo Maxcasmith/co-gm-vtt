@@ -61,6 +61,12 @@ const merged = templateSearchResults('Aria', [
   { id: 'l3', type: 'loot', x: 0, y: 0, name: 'Satchel', discovered: true, contents: ['12 gold pieces (gp)', 'a lantern.'] },
   { id: 'l4', type: 'loot', x: 0, y: 0, name: 'Bell Frame', discovered: true, contents: ['Dawn Bell'] },
 ]);
+// A locked one hides what's in it; a spot named for what it sits by doesn't say that thing twice.
+const lockLine = templateSearchResults('Aria', [
+  { id: 'l5', type: 'loot', x: 0, y: 0, name: 'Order-lock on the coffin', discovered: true, locked: true, contents: ['Dawn Bell'] },
+  { id: 'l6', type: 'loot', x: 0, y: 0, name: 'Beside the order-lock on the coffin', discovered: true, contents: ['Inscription on the order-lock on the coffin'] },
+]);
+if (lockLine !== 'Aria finds Order-lock on the coffin (locked).\nInscription on the order-lock on the coffin.') throw new Error(`locked / beside lines:\n${lockLine}`);
 if (merged !== 'Aria finds Satchel: 12 gold pieces (gp); a lantern.\nBell Frame: Dawn Bell.\nAlso notices a scratched tally on the wall') throw new Error(`search not merged:\n${merged}`);
 
 // Room text keeps whole sentences under the cap, and never drops the first.

@@ -15,7 +15,7 @@ import type { UnarmedMode } from "./grapple.ts";
 import type { Manoeuvre } from "./tactics.ts";
 import type { StoryboardQueuePayload } from "./storyboard.ts";
 import type { Goal, GoalTier } from "./goals.ts";
-import type { GroupColor, PartyGroups } from "./partyGroups.ts";
+import type { GroupColor, NpcConversation, PartyGroups } from "./partyGroups.ts";
 import type { AudioFeature } from "./config.ts";
 import type { AbilityKey, Character, CurrencyDenomination, SpellAcEffect, StoredFamiliar } from "./character.ts";
 
@@ -429,7 +429,8 @@ export interface ServerToClientEvents {
   /** `newQuests` is set only when this update added brand-new quests (not reopens/log entries/resolves) — the client toasts off it. */
   "quest:update": (data: { quests: Quest[]; act: number; newQuests?: { id: string; name: string }[] }) => void;
   /** A dungeon crawl's story is over — every thread resolved (by play, or "Party abandoned mission" when the last group
-   * walked out). Never sent for a campaign. `threads` is each strand of the story with how it ended. */
+   * walked out). Never sent for a campaign. `threads` is each strand of the story with how it ended. `failed`: the whole
+   * party fell instead — no epilogue follows. */
   "game:complete": (data: Omit<StoryEnding, "epilogue" | "endedAt">) => void;
   /** That ending's epilogue, streamed as it's written: a `token` at a time, then `done`. */
   "game:epilogue": (data: { token?: string; done?: true }) => void;
@@ -448,6 +449,7 @@ export interface ServerToClientEvents {
   "character:levelUp:result": (data: { ok: true; hpGain: number; hpDie: number } | { ok: false; error: string }) => void;
   /** Full replacement, broadcast to the whole campaign on any track change. */
   "groups:update": (groups: PartyGroups) => void;
+  "npc:conversation": (conversation: NpcConversation) => void;
 }
 
 export interface ClientToServerEvents {

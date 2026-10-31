@@ -13,6 +13,7 @@ import { trackSightCondition } from '../combat/runtime/invisibility.ts';
 import { chatHistoryFor, getPartyGroups, setTrackLocations } from '../partyGroups.ts';
 import type { JoinContext } from './context.ts';
 import { logDebug } from '../logger.ts';
+import { conversationFor } from '@/conversationPortrait.ts';
 
 // Campaigns whose persisted fights have been reloaded into memory this process — see registerJoin.
 const restoredFights = new Set<string>();
@@ -92,6 +93,9 @@ export function registerJoin(ctx: JoinContext): void {
       broadcastDungeon(campaignId, dungeon, socket);
       Object.entries(dungeon.positions ?? {}).forEach(([tokenId, pos]) => socket.emit('token:moved', { tokenId, ...pos, teleport: true }));
     }
+    // After the dungeon is registered: the conversation portrait reads the NPC's face off it.
+    const conversation = await conversationFor(campaignId, player);
+    if (conversation) socket.emit('npc:conversation', conversation);
 
     // Reloading mid-generation would otherwise drop this player onto a live, fully interactive map
     // for the rest of the wait — dungeon:generating was emitted before they disconnected and is

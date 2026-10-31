@@ -1,7 +1,7 @@
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
 import { getStateEngine } from '@/state.ts';
-import { CORED_WANDS } from 'shared';
+import { CORED_WANDS, rankLabel } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { spellSaveDc } from '@/combat/stateEngine/hooks/DcModifierHook.ts';
 import { applyRespect } from '@/wandJudge.ts';
@@ -46,17 +46,28 @@ describe('Wand respect', () => {
     f.teardown();
   });
 
-  check('Respect crossing 100 makes it a +1 wand: renamed, and +1 more to its save DC', async () => {
+  check('Respect crossing 100 makes it a Rank +1 wand, name unchanged, and +1 more to its save DC', async () => {
     await hold(95);
     const before = spellSaveDc(getStateEngine(SLUG), (await getCharacter(SLUG, idOf('Aria')))!, 'Toll the Dead');
     await applyRespect(SLUG, idOf('Aria'), dragon.id, 7);
     const char = (await getCharacter(SLUG, idOf('Aria')))!;
     const wand = char.inventory!.find(i => i.id === dragon.id)!;
     assert.strictEqual(wand.respect, 102);
-    assert.strictEqual(wand.name, '+1 Dragon Horn Wand');
+    assert.strictEqual(rankLabel(wand), '+1');
+    assert.strictEqual(wand.name, 'Dragon Horn Wand', 'the Rank is never in the name');
     assert.strictEqual(spellSaveDc(getStateEngine(SLUG), char, 'Toll the Dead'), before + 1, 'a necromancy spell: -1 became 0');
     await applyRespect(SLUG, idOf('Aria'), dragon.id, 900);
     assert.strictEqual((await getCharacter(SLUG, idOf('Aria')))!.inventory!.find(i => i.id === dragon.id)!.respect, 250, 'clamped at 250');
+    await putAway();
+  });
+
+  check('A wand its owner named keeps that name when its Rank changes', async () => {
+    await hold(95);
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: (c.inventory ?? []).map(i => (i.id === dragon.id ? { ...i, name: 'Old Smoulder' } : i)) }));
+    await applyRespect(SLUG, idOf('Aria'), dragon.id, 7);
+    const wand = (await getCharacter(SLUG, idOf('Aria')))!.inventory!.find(i => i.id === dragon.id)!;
+    assert.strictEqual(wand.respect, 102, 'its respect still moves');
+    assert.strictEqual(wand.name, 'Old Smoulder');
     await putAway();
   });
 

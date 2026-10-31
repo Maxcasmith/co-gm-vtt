@@ -22,12 +22,6 @@ export const POINT_BUY_COSTS: Record<number, number> = {
 
 // ── Species ───────────────────────────────────────────────────────────────────
 
-export const SPECIES_SUBSPECIES: Record<string, string[]> = {
-  Dragonborn: ["Chromatic", "Gem", "Metallic"],
-  Elf: ["Drow", "High Elf", "Wood Elf"],
-  Gnome: ["Forest Gnome", "Rock Gnome"],
-  Tiefling: ["Abyssal", "Chthonic", "Infernal"],
-};
 
 // TODO: Max isn't happy with the current wording of SPECIES_BLURBS, SPECIES_PLAIN_PERKS,
 // CLASS_BLURBS, and CLASS_PLAIN_PERKS below — revisit and rewrite these later.
@@ -593,6 +587,24 @@ export const CLASS_ATTRIBUTE_ADVICE: Record<string, string> = {
   Wizard:
     "A good Wizard is neither early nor late... but they are smart! Wizards require Intelligence for their spells' accuracy and potency. Many people also like to invest in their Constitution score, as this gives them more health to survive attacks (Wizards don't get that much health). I personally like to invest in Dexterity over Constitution, as the best way to take a punch is not to take one at all. Keep to the back line, especially during early levels. Don't worry, the Barbarian can take the punishment — you're at your most valuable at a distance.",
 };
+
+// Auto-build's ability order per class — highest score first. Fighter swaps to the Dexterity order with Archery.
+export const CLASS_ABILITY_PRIORITY: Record<string, StatName[]> = {
+  Artificer: ["INT", "CON", "DEX", "WIS", "STR", "CHA"],
+  Barbarian: ["STR", "CON", "DEX", "WIS", "CHA", "INT"],
+  Bard: ["CHA", "DEX", "CON", "WIS", "INT", "STR"],
+  Cleric: ["WIS", "CON", "STR", "DEX", "CHA", "INT"],
+  Druid: ["WIS", "CON", "DEX", "INT", "CHA", "STR"],
+  Fighter: ["STR", "CON", "DEX", "WIS", "INT", "CHA"],
+  Monk: ["DEX", "WIS", "CON", "STR", "INT", "CHA"],
+  Paladin: ["STR", "CHA", "CON", "WIS", "DEX", "INT"],
+  Ranger: ["DEX", "WIS", "CON", "STR", "INT", "CHA"],
+  Rogue: ["DEX", "CON", "WIS", "CHA", "INT", "STR"],
+  Sorcerer: ["CHA", "CON", "DEX", "WIS", "INT", "STR"],
+  Warlock: ["CHA", "CON", "DEX", "WIS", "INT", "STR"],
+  Wizard: ["INT", "CON", "DEX", "WIS", "CHA", "STR"],
+};
+export const DEX_FIGHTER_PRIORITY: StatName[] = ["DEX", "CON", "WIS", "STR", "INT", "CHA"];
 
 // Class features live in the 2024 class tables (classProgression.ts); level 1 is what creation shows.
 

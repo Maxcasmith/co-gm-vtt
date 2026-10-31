@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { CLASS_FEATURES, PACT_OF_THE_TOME, WEAPON_MASTERY_CLASSES, fixedTools } from "shared";
+import { CLASS_FEATURES, PACT_OF_THE_TOME, SPECIES_SUBSPECIES, WEAPON_MASTERY_CLASSES, fixedTools } from "shared";
 import type { Spell } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
-import { STAT_NAMES, BACKGROUND_ASI, BACKGROUND_SKILLS, CLASS_SPELL_ALLOWANCE, SPECIES_SUBSPECIES } from './srd.ts';
+import { STAT_NAMES, BACKGROUND_ASI, BACKGROUND_SKILLS, CLASS_SPELL_ALLOWANCE } from './srd.ts';
 import { skillSources } from './SkillPicker.tsx';
 
 const API = `http://${window.location.hostname}:3001`;

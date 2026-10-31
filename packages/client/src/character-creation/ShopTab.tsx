@@ -5,7 +5,7 @@ import { WEAPON_MASTERIES, WEAPON_PROPERTIES, hasOriginFeat, isArmor, isProficie
 import { Button } from '../components/Button/Button.tsx';
 import ItemIcon from '../ItemIcon.tsx';
 import { useCharacter } from './CharacterContext.tsx';
-import { CHARACTER_CREATION_SHOP } from './characterCreationShop.ts';
+import { CHARACTER_CREATION_SHOP, SHOP_FOLDERS, buyItem, creationPrice } from './characterCreationShop.ts';
 
 const CATEGORY_LABELS: Record<string, string> = {
   weapon: 'Weapons',
@@ -90,44 +90,67 @@ function ShopItemCard({ item, proficient, children, className, ...rest }: { item
   );
 }
 
+/** An item's full page before buying: opened by clicking a shop card or its Info button. */
+function ShopItemModal({ item, price, canAfford, onCancel, onBuy }: { item: Item; price: number; canAfford: boolean; onCancel: () => void; onBuy: () => void }) {
+  return (
+    <div className="modal-overlay" onClick={onCancel}>
+      <dialog className="modal shop-modal" open onClick={e => e.stopPropagation()}>
+        <div className="shop-modal-head">
+          <ItemIcon className="shop-modal-icon" name={item.name} iconPath={item.iconPath} />
+          <div>
+            <h2 className="modal-title">{item.name}</h2>
+            <p className="shop-modal-meta">{price} gp{item.weight ? ` · ${item.weight} lb` : ''}{item.quantity > 1 ? ` · pack of ${item.quantity}` : ''}</p>
+          </div>
+        </div>
+        {(isWeapon(item) || isArmor(item)) && <ItemStats item={item} />}
+        {item.description && <p className="shop-modal-desc">{item.description}</p>}
+        <div className="modal-actions">
+          <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+          <Button disabled={!canAfford} onClick={onBuy}>Buy</Button>
+        </div>
+      </dialog>
+    </div>
+  );
+}
+
 export default function ShopTab() {
   const c = useCharacter();
   const [category, setCategory] = useState('all');
   const [nameFilter, setNameFilter] = useState('');
   const [proficientOnly, setProficientOnly] = useState(true);
+  const [folderId, setFolderId] = useState<string | null>(null);
+  const [infoItem, setInfoItem] = useState<Item | null>(null);
   // Dragging a shop card onto the inventory column buys it, same as its Buy button.
   const [dragging, setDragging] = useState<Item | null>(null);
   const [dropOver, setDropOver] = useState(false);
   const query = nameFilter.trim().toLowerCase();
   // The draft names its class `characterClass`; level 1, no pact weapon bound yet.
   const trainee = { class: c.characterClass, classOrder: c.classOrder };
+  const stock = CHARACTER_CREATION_SHOP.items.filter(i =>
+    i.name.toLowerCase().includes(query) && (!proficientOnly || isProficientWithItem(trainee, i)));
+  // Inside a folder: only its items. At the top: everything not in a folder, plus each folder that still has a match.
+  const folder = SHOP_FOLDERS.find(f => f.id === folderId);
+  const foldered = new Set(SHOP_FOLDERS.flatMap(f => f.itemIds));
+  const shown = folder ? stock.filter(i => folder.itemIds.includes(i.id)) : stock.filter(i => !foldered.has(i.id));
+  const folders = folder ? [] : SHOP_FOLDERS
+    .map(f => ({ ...f, count: stock.filter(i => f.itemIds.includes(i.id)).length }))
+    .filter(f => f.count > 0);
   const groups = CATEGORY_ORDER
     .map(key => ({
       key,
       label: CATEGORY_LABELS[key],
-      items: CHARACTER_CREATION_SHOP.items.filter(i =>
-        categoryOf(i) === key && i.name.toLowerCase().includes(query) && (!proficientOnly || isProficientWithItem(trainee, i))),
+      folders: folders.filter(f => f.category === key),
+      items: shown.filter(i => categoryOf(i) === key),
     }))
-    .filter(g => g.items.length > 0 && (category === 'all' || category === g.key));
-  // Origin feat Crafter: 20% discount on nonmagical items — everything in this shop qualifies
-  // (starting gear only, no magic items sold here).
+    .filter(g => (g.items.length > 0 || g.folders.length > 0) && (category === 'all' || category === g.key));
   const hasCrafterDiscount = hasOriginFeat(c, 'Crafter');
-  // Creation gold is whole gp, so a sub-gp item (a Club's 1 sp) costs 1 gp here.
-  const priceFor = (cost: number) => Math.ceil(hasCrafterDiscount ? cost * 0.8 : cost);
+  const priceFor = (cost: number) => creationPrice(cost, c);
 
   function buy(itemId: string) {
-    const item = CHARACTER_CREATION_SHOP.items.find(i => i.id === itemId);
-    const price = item ? priceFor(item.cost ?? 0) : 0;
-    if (!item || c.gold < price) return;
-
-    const qty = item.quantity;
-    const existing = c.inventory.find(i => i.id === item.id);
-    const next: InventoryItem[] = existing
-      ? c.inventory.map(i => i.id === item.id ? { ...i, quantity: i.quantity + qty } : i)
-      : [...c.inventory, { ...item, quantity: qty }];
-
-    c.set('inventory', next);
-    c.set('gold', c.gold - price);
+    const bought = buyItem(c, itemId);
+    if (!bought) return;
+    c.set('inventory', bought.inventory);
+    c.set('gold', bought.gold);
   }
 
   function sell(itemId: string) {
@@ -196,10 +219,28 @@ export default function ShopTab() {
             {CATEGORY_ORDER.map(key => <option key={key} value={key}>{CATEGORY_LABELS[key]}</option>)}
           </select>
         </div>
+        <nav className="shop-breadcrumbs" aria-label="Shop location">
+          {folder && <Button variant="ghost" size="sm" className="shop-back-btn" onClick={() => setFolderId(null)}>← Back</Button>}
+          {folder
+            ? <button type="button" className="shop-crumb" onClick={() => setFolderId(null)}>Shop</button>
+            : <span className="shop-crumb shop-crumb--current">Shop</span>}
+          {folder && <><span className="shop-crumb-sep" aria-hidden>›</span><span className="shop-crumb shop-crumb--current">{folder.name}</span></>}
+        </nav>
         <div className="shop-scroll">
+          {groups.length === 0 && <p className="shop-inv-empty">Nothing matches.</p>}
           {groups.map(group => (
             <div key={group.key} className="shop-category-group">
               <p className="shop-category-title">{group.label}</p>
+              {group.folders.map(f => (
+                <button key={f.id} type="button" className="shop-item shop-folder" onClick={() => setFolderId(f.id)}>
+                  <ItemIcon className="shop-item-icon" name={f.icon} />
+                  <span className="shop-item-info">
+                    <span className="shop-item-name">{f.name}</span>
+                    <span className="shop-folder-count">{f.count} {f.count === 1 ? 'item' : 'items'}</span>
+                  </span>
+                  <span className="shop-folder-chevron" aria-hidden>›</span>
+                </button>
+              ))}
               {group.items.map(item => (
                 <ShopItemCard
                   key={item.id}
@@ -209,6 +250,7 @@ export default function ShopTab() {
                   draggable={c.gold >= priceFor(item.cost ?? 0)}
                   onDragStart={e => { e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', item.name); setDragging(item); }}
                   onDragEnd={() => { setDragging(null); setDropOver(false); }}
+                  onClick={() => setInfoItem(item)}
                 >
                   <span className="shop-item-cost">
                     {hasCrafterDiscount && priceFor(item.cost ?? 0) !== Math.ceil(item.cost ?? 0) && (
@@ -219,8 +261,13 @@ export default function ShopTab() {
                   <Button
                     variant="ghost"
                     className="shop-buy-btn"
+                    onClick={e => { e.stopPropagation(); setInfoItem(item); }}
+                  >Info</Button>
+                  <Button
+                    variant="ghost"
+                    className="shop-buy-btn"
                     disabled={c.gold < priceFor(item.cost ?? 0)}
-                    onClick={() => buy(item.id)}
+                    onClick={e => { e.stopPropagation(); buy(item.id); }}
                   >Buy</Button>
                 </ShopItemCard>
               ))}
@@ -228,6 +275,15 @@ export default function ShopTab() {
           ))}
         </div>
       </div>
+      {infoItem && (
+        <ShopItemModal
+          item={infoItem}
+          price={priceFor(infoItem.cost ?? 0)}
+          canAfford={c.gold >= priceFor(infoItem.cost ?? 0)}
+          onCancel={() => setInfoItem(null)}
+          onBuy={() => { buy(infoItem.id); setInfoItem(null); }}
+        />
+      )}
     </div>
   );
 }

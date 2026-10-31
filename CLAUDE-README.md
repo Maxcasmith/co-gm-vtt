@@ -368,7 +368,11 @@ Decided with Max; `Character.deathState` (`shared/src/types/character.ts`):
   2026-09-27 — same process either way; the whole-party case also ends the session). Covers the
   whole group: a member already `dead` from an earlier fight (so not in this one) goes too, since
   nobody's left to revive them — a dead member of a *different* group stays revivable. No revive;
-  the fight ends, the player gets the defeat screen, then the lobby to make a new character. The
+  the fight ends, the player gets the defeat screen, then the lobby to make a new character. A whole-party wipe
+  in a dungeon crawl instead leads from the defeat screen to the Congrats screen's failure face (`game:complete`
+  with `failed`, sent by `emitFailedEnding`; Memorial colours, unfinished threads, scores incl. the fallen via
+  `/party?dead=1`). It is kept as a failed ending (ending.json `failed`), so the crawl is finished like a won one;
+  its Hall of Fame shows only the ending, in the Memorial's colours — no characters (the fallen are on the Memorial). The
   socket guard refuses a permadead character's connection outright (`socketHandlers/index.ts`).
 - **`buried`** — every `dead`/`permadead` character at session end (`session.ts` `endSession`):
   permadead *and* off the roster. A `dead` nobody revived that session is lost for good.
@@ -968,7 +972,7 @@ don't re-flag:
 - No backfill for other finished crawls.
 - A finished crawl can't be played again: `Campaign.finished` drops it from the home page's "Continue as", and
   `/{id}/game` checks the ending before anything else (`GamePage`) — it shows the Congrats screen from ending.json
-  and never mounts the game or opens a socket.
+  and never mounts the game or opens a socket. Its lobby hides "Create a character" and `POST /party` refuses (409).
 
 ### Character auth — confirmed design, 2026-09-28
 
@@ -1932,3 +1936,22 @@ Max's call, after the boss kit split worked: "start with the most calls and focu
   a lead describing an object) — the bar is Castle Black and then some.
 
 - **Hide action = self-Invisible** (2026-10-27, Max): the Hide pip rolls Stealth DC 15 (`hideSelf`, `statusEffects.ts`); a success applies the Invisible condition, so the hider is unseen even beside a token and provokes no Opportunity Attacks. Attacking or casting (`revealHidden`, next to `breakSanctuaryOn`) or the fight ending drops it. A weapon or spell attack reveals right after its d20 is rolled, so that first strike keeps the Invisible Advantage; a save spell reveals as it is cast. No Perception-finds-you or noise rule yet.
+
+## Night of the Risen / Tribe Must Die fixes (2026-10-31)
+
+- **A lead a creature carries is found when they say it, not when they're seen** (`toldBy`, dungeon/facts.ts). Its
+  condition is still that creature's discovery (manifest.ts `leadFact`), but `leadsFound` waits for a `lead_told` fact —
+  the Director's `LEAD`, read off the chat. Until then the narrator's conversation brief lists it as what the NPC
+  knows and hasn't told (session-processor/index.ts `conversationBrief`). Written, search and room leads still fire on
+  their fact.
+- **Spells on the world clock outlast the fight** (`endCombat`, runtime/lifecycle.ts): a source with a
+  `gameTimeExpiry` hook keeps its hooks, as concentration ones do. Mage Armor used to fall off at every fight's end.
+- **Room text never names the room's shape** (`roomLayout`, narrateEvents.ts): size and sky only — the map shows it.
+- **MOVE is never refused for being in sight** (toolkit.ts, Max 2026-10-31: "if they just spawn in that's fine"); seen,
+  it's told ("X comes into the Y"). The climax's boss used to stay two rooms off while the narrator walked him in.
+- **Templated search lines**: a locked container shows "(locked)", never its contents; a spot named for what it's
+  beside ("Beside the order-lock") shows only its finds when they name that thing again (`lootLine`).
+- **Finale beats** see every danger already used and may not repeat one or hit the same part of the hero; the scene
+  carries the room's walls and up to three dressing lines, and the boss fights dirty with them (`promptFor`, `sceneOf`).
+- **Wands**: no plain Wand in the shop; every "… Wand" shows the one wand icon (client ItemIcon.tsx); a cored wand's
+  description is refreshed from the catalogue on character read (`refreshWandText`).

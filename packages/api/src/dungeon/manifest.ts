@@ -1,5 +1,5 @@
-import type { CrawlCombat, PuzzleDifficulty, CreatureConcept, EnemyStatBlock, RoomEncounter, RosterVariant, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure, EnvironmentVfx, EnvironmentVfxKind, DungeonPhase } from 'shared';
-import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, ENVIRONMENT_VFX_KINDS, ENV_VFX_DEFAULTS, FALLING_VFX_KINDS, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, formatWorldTime, skyAt, skyLine, timeOfDay } from 'shared';
+import type { CrawlCombat, PuzzleDifficulty, CreatureConcept, EnemyStatBlock, RoomEncounter, RosterVariant, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure, EnvironmentVfx, EnvironmentVfxKind, DungeonPhase, NpcFaceGender } from 'shared';
+import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, ENVIRONMENT_VFX_KINDS, ENV_VFX_DEFAULTS, FALLING_VFX_KINDS, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, playable, faceLineages, formatWorldTime, skyAt, skyLine, timeOfDay } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
@@ -15,6 +15,7 @@ import { writeRoster } from './rosterStage.ts';
 import { writeFloorPlan } from './floorPlanStage.ts';
 import { phasesForStory, plainNames, lootItems, mentions, repeatedPhrases, writeContents, writeLeads, writeProse, withDoors, type RoomBrief, writeDoors, writeFacts, writeLook, writePhases, writePlacement, writeRoom, writeSkeleton, type CastLead, type StageContext } from './manifestStages.ts';
 import { writePuzzle } from './puzzleStage.ts';
+import { isFaceGender, isFaceLineage, isFaceSpecies, readFaceMap, withNpcFaces } from '@/npcFaces.ts';
 import { placePuzzle, type PuzzlePlan } from './puzzlePlace.ts';
 
 export interface ManifestHazard {
@@ -240,13 +241,21 @@ const GENERIC_ROOMS: ManifestRoom[] = [
 ];
 
 /** What the manifest model writes for a creature now — a concept, not a stat block. */
-export type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; side?: unknown; temperament?: unknown; meets?: unknown; regard?: unknown; lairs?: unknown };
+export type RawCreatureConcept = Partial<CreatureConcept> & { appears?: string; species?: unknown; subspecies?: unknown; gender?: unknown; side?: unknown; temperament?: unknown; meets?: unknown; regard?: unknown; lairs?: unknown };
 
 /** How far above the party's level an outmatched creature's CR is floored — "run", not "fight". */
 const OUTMATCHED_CR_ABOVE_LEVEL = 4;
 
 /** How a creature can be talked out of a fight — shared by every call that conceives one (CREATURE_FIELDS, the roster). */
 export const TEMPERAMENT_FIELD = `{ "bargaining": 0-1, "bravery": 0-1, "faith": 0-1, "greed": 0-1, "pride": 0-1, "suspicion": 0-1 } — how it can be talked out of a fight. bargaining: will it deal at all (0 = mindless, a beast in a frenzy, or a thrall bound to its master — it can never be talked down). bravery: holds against threats and losses (low = breaks and runs). faith: devotion to its master or cause (a thrall is 1). greed: swayed by payment. pride: takes threats and insults badly. suspicion: sees through lies.,`;
+
+/** Release builds offer players only SRD content (shared playable()); the builder's people match. */
+const SRD_ONLY = process.env.NODE_ENV !== 'development';
+/** Each species' lineages for the builder to name a person's — a dragonborn's is its dragon colour (shared faceLineages). */
+const FACE_LINEAGE_LIST = playable(SRD_ONLY).species.flatMap(s => {
+  const lineages = faceLineages(s, SRD_ONLY).map(l => l.name);
+  return lineages.length ? [`${s}: ${lineages.join('|')}`] : [];
+}).join('; ');
 
 /** One creature as the dungeon call conceives it — shared with Test Battle's boss generation (testBattle/bosses.ts), so a
  * test boss is conceived in exactly the dungeon's words. */
@@ -255,6 +264,9 @@ export const CREATURE_FIELDS = `{
         "name": "string — this creature's own name, flavoured to the location (e.g. 'Mechanic Zombie'). A person the party can talk to — a captive, a leader, anyone the lore names — goes by their personal name from the lore (e.g. 'Elsa Varn'), never only a role ('Miller's Daughter'). No stat numbers here — they are written in a later step.",
         "creatureType": "one of: ${CREATURE_TYPES.join('|')} — the D&D creature type as printed (an undead dragon is Undead)",
         "size": "one of: ${DUNGEON_SIZES.join('|')} — the D&D size as printed on its stat block",
+        "species": "people only — a humanoid of one of these peoples: ${playable(SRD_ONLY).species.join('|')}. Omit for monsters, beasts and anything else.",
+        "subspecies": "people of a species with lineages only — one of its lineages: ${FACE_LINEAGE_LIST}. Omit for any other species and for everything else.",
+        "gender": "people only: Male|Female. Omit for monsters, beasts and anything else.",
         "role": "how it fights, one of: ${PICKABLE_ROLES.map(r => `${r} (${ROLE_TEMPLATES[r].description})`).join(' | ')}. Omit for the boss — the game gives it its own.",
         "targetCr": "number — the CR this creature should be for this party (e.g. 0.25)",
         "appearance": "string — 1-2 sentence physical description (build, coloring, notable features, worn/carried gear). No narrative framing, just what it looks like — this feeds an image generator, not the read-aloud text. Keep it non-graphic: no blood, gore, open wounds, exposed organs/bone/muscle or severed parts — convey menace through build, posture, colouring, clothing and expression.",
@@ -321,15 +333,21 @@ async function resolveRoomCreatures(rooms: ManifestRoom[], genre: CampaignGenre 
     const here = clues.filter(c => c.room === room.name).map((c, i) => ({ id: `${slugifyTheme(room.name)}-boss-clue-${i}`, text: c.text, hideDC: c.hideDC }));
     return here.length ? { ...room, hiddenDressing: [...room.hiddenDressing ?? [], ...here] } : room;
   };
-  return rooms.map(clued).map(room => room.creatures?.length
-    ? {
-      ...room,
-      creatures: (room.creatures as RawCreatureConcept[]).map((raw, i) => {
-        const block = blocks[n++]!; // resolveCreatures returns exactly one block per concept, in order
-        return { ...block, id: typeof raw.id === 'string' && raw.id ? raw.id : `${slugifyTheme(room.name)}-creature-${i}`, side: sideText(raw.side) ?? DEFAULT_ENEMY_SIDE.name, ...(cleanTemperament(raw.temperament) ? { temperament: cleanTemperament(raw.temperament)! } : {}), ...meeting(raw), ...(raw.appears ? { appears: raw.appears } : {}) };
-      }),
-    }
-    : room);
+  const merged = rooms.flatMap(room => ((room.creatures ?? []) as RawCreatureConcept[]).map((raw, i) => {
+    const block = blocks[n++]!; // resolveCreatures returns exactly one block per concept, in order
+    return { ...block, id: typeof raw.id === 'string' && raw.id ? raw.id : `${slugifyTheme(room.name)}-creature-${i}`, side: sideText(raw.side) ?? DEFAULT_ENEMY_SIDE.name, ...(cleanTemperament(raw.temperament) ? { temperament: cleanTemperament(raw.temperament)! } : {}), ...people(raw), ...meeting(raw), ...(raw.appears ? { appears: raw.appears } : {}) };
+  }));
+  // Friendly NPCs wear a face from the admin face sets, no two alike across the dungeon (npcFaces.ts).
+  const faced = withNpcFaces(merged, await readFaceMap().catch(err => { logError('dungeon/manifest:readFaceMap', err); return {}; }));
+  let m = 0; // same rooms, same order as merged: exactly one face-checked block per creature
+  return rooms.map(clued).map(room => room.creatures?.length ? { ...room, creatures: room.creatures.map(() => faced[m++]!) } : room);
+}
+
+/** The builder's species and gender for a person — only a playable species and Male/Female are kept (npcFaces.ts picks their face). */
+export function people(raw: { species?: unknown; subspecies?: unknown; gender?: unknown }): { species?: string; subspecies?: string; gender?: NpcFaceGender } {
+  if (!isFaceSpecies(raw.species)) return {};
+  const lineage = typeof raw.subspecies === 'string' && isFaceLineage(raw.species, raw.subspecies) ? raw.subspecies : undefined;
+  return { species: raw.species, ...(lineage ? { subspecies: lineage } : {}), ...(isFaceGender(raw.gender) ? { gender: raw.gender } : {}) };
 }
 
 /** The builder's "how it meets the party": only "talks" is kept (absent = attacks on sight), and a regard 0-100. */

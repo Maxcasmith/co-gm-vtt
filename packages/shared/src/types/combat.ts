@@ -477,6 +477,10 @@ export interface EnemyStatBlock {
   creatureType?: CreatureType;
   /** Species or kind within its type ("Elf") for rules that name one (Sleep spares elves). Generated blocks rarely set it, so a species gate also matches a word of the creature's name. */
   species?: string;
+  /** A person's lineage (shared faceLineages: "Drow", or a dragonborn's dragon colour), written by the dungeon builder. */
+  subspecies?: string;
+  /** A person's gender, written by the dungeon builder — with species, picks a friendly NPC's face (api npcFaces.ts). */
+  gender?: "Male" | "Female";
   /** Senses that see past Invisible (Blindsight, Truesight) and how far; absent = none. A Darkvision entry does nothing here. */
   senses?: Sense[];
   /** Light it sheds, in feet from its centre (a fire elemental, a will-o'-wisp). Absent or 0 = none. Follows its token — see shared lights.ts emitters(). */

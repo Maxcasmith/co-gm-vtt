@@ -1,5 +1,6 @@
-/* Hall of Fame — the Memorial's wall, gilded: the same stones, warm and in full colour, with the story's ending above. */
-.hall-of-fame {
+/* Hall of Fame — the Memorial's wall, gilded: the same stones, warm and in full colour, with the story's ending above.
+   A failed crawl (--failed) keeps the Memorial's own slate. */
+.hall-of-fame:not(.hall-of-fame--failed) {
   --memorial-slate:       #1d1910;
   --memorial-stone:       #3a3020;
   --memorial-stone-edge:  #5a4a2c;
@@ -8,11 +9,17 @@
   --memorial-candle:      #e8bd4f;
 }
 
-.hall-of-fame .memorial-candlelight {
+.hall-of-fame:not(.hall-of-fame--failed) .memorial-candlelight {
   background: radial-gradient(ellipse at 50% 40%, rgba(232, 189, 79, 0.26), transparent 65%);
 }
 
 .hall-of-fame .memorial-niche img { filter: none; }
+
+/* Unfinished strands don't fold open — no arrow, no hover. */
+.hall-of-fame--failed .congrats-thread-summary { cursor: default; margin: 0; }
+.hall-of-fame--failed .congrats-thread-summary::before { content: none; }
+.hall-of-fame--failed .congrats-thread-summary,
+.hall-of-fame--failed .congrats-thread-summary:hover { color: var(--memorial-bone); }
 
 .hall-of-fame-story {
   position: relative;

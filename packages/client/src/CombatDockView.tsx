@@ -201,7 +201,7 @@ return (
               title={`Cleave (free) — ${mainSlotWeapon.name}`}
               onClick={() => handleCleaveClick(mainSlotWeapon)}
             >
-              <ItemIcon className="combat-dock-weapon-icon" name={mainSlotWeapon.name} iconPath={mainSlotWeapon.iconPath} alt={mainSlotWeapon.name} />
+              <ItemIcon className="combat-dock-weapon-icon" name={mainSlotWeapon.iconName ?? mainSlotWeapon.name} iconPath={mainSlotWeapon.iconPath} alt={mainSlotWeapon.name} />
             </Button>
           ) : (
             <Button
@@ -211,7 +211,7 @@ return (
               title={mainSlotWeapon.name}
               onClick={() => handleWeaponClick(mainSlotWeapon)}
             >
-              <ItemIcon className="combat-dock-weapon-icon" name={mainSlotWeapon.name} iconPath={mainSlotWeapon.iconPath} alt={mainSlotWeapon.name} />
+              <ItemIcon className="combat-dock-weapon-icon" name={mainSlotWeapon.iconName ?? mainSlotWeapon.name} iconPath={mainSlotWeapon.iconPath} alt={mainSlotWeapon.name} />
             </Button>
           )}
           {offWeapon && (offhandIsTwf ? (
@@ -222,7 +222,7 @@ return (
               title={`${offWeapon.name} (off-hand${nickReady ? ', Nick: free' : ''})`}
               onClick={() => handleOffhandClick(offWeapon)}
             >
-              <ItemIcon className="combat-dock-weapon-icon" name={offWeapon.name} iconPath={offWeapon.iconPath} alt={offWeapon.name} />
+              <ItemIcon className="combat-dock-weapon-icon" name={offWeapon.iconName ?? offWeapon.name} iconPath={offWeapon.iconPath} alt={offWeapon.name} />
             </Button>
           ) : (
             <Button
@@ -232,7 +232,7 @@ return (
               title={offWeapon.name}
               onClick={() => handleWeaponClick(offWeapon)}
             >
-              <ItemIcon className="combat-dock-weapon-icon" name={offWeapon.name} iconPath={offWeapon.iconPath} alt={offWeapon.name} />
+              <ItemIcon className="combat-dock-weapon-icon" name={offWeapon.iconName ?? offWeapon.name} iconPath={offWeapon.iconPath} alt={offWeapon.name} />
             </Button>
           ))}
           {monkBonusStrike && (

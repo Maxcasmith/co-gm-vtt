@@ -1,6 +1,7 @@
 import type { AbilityKey } from "../types/character.ts";
 import { FEATS } from "./feats.ts";
 import type { ChoiceOption } from "./classes/common.ts";
+import { DRACONIC_ANCESTRIES } from "../types/characterTraits.ts";
 
 // Game content lists and pickers shared by the client (creation, level-up screen) and the server
 // (level-up validation). Content outside SRD 5.2.1 stays fully defined (existing characters keep
@@ -19,6 +20,14 @@ export const SPECIES = [
   "Orc",
   "Tiefling",
 ];
+
+/** Each species' lineages (2024 PHB), where it has any. Dragonborn's pick a draconic family; the colour is DRACONIC_ANCESTRIES. */
+export const SPECIES_SUBSPECIES: Record<string, string[]> = {
+  Dragonborn: ["Chromatic", "Gem", "Metallic"],
+  Elf: ["Drow", "High Elf", "Wood Elf"],
+  Gnome: ["Forest Gnome", "Rock Gnome"],
+  Tiefling: ["Abyssal", "Chthonic", "Infernal"],
+};
 
 export const BACKGROUNDS = [
   "Acolyte",
@@ -65,6 +74,12 @@ export const CLASSES = [
 // multiclass list — unless the API runs with NODE_ENV=development (AppMeta's srdOnly).
 const NON_SRD_CLASSES = ["Artificer"];
 const NON_SRD_SPECIES = ["Aasimar"];
+const NON_SRD_SUBSPECIES = ["Gem"];
+/** False for a species or lineage outside SRD 5.2.1 — the admin pages badge these so the essentials stand out. */
+export const isSrdPeople = (name: string) => !NON_SRD_SPECIES.includes(name) && !NON_SRD_SUBSPECIES.includes(name);
+const srdSubspecies = Object.fromEntries(
+  Object.entries(SPECIES_SUBSPECIES).map(([s, subs]) => [s, subs.filter((x) => !NON_SRD_SUBSPECIES.includes(x))]),
+);
 const SRD_BACKGROUNDS = ["Acolyte", "Criminal", "Sage", "Soldier"];
 const SRD_ORIGIN_FEATS = [
   "Alert",
@@ -79,6 +94,7 @@ export function playable(srdOnly: boolean) {
     return {
       classes: CLASSES,
       species: SPECIES,
+      subspecies: SPECIES_SUBSPECIES,
       backgrounds: BACKGROUNDS,
       originFeats: ORIGIN_FEATS,
       homebrewBackgrounds: HOMEBREW_BACKGROUNDS,
@@ -89,6 +105,7 @@ export function playable(srdOnly: boolean) {
   return {
     classes: CLASSES.filter((c) => !NON_SRD_CLASSES.includes(c)),
     species: SPECIES.filter((s) => !NON_SRD_SPECIES.includes(s)),
+    subspecies: srdSubspecies,
     backgrounds: BACKGROUNDS.filter((b) => SRD_BACKGROUNDS.includes(b)),
     originFeats: ORIGIN_FEATS.filter((f) => SRD_ORIGIN_FEATS.includes(f)),
     homebrewBackgrounds: HOMEBREW_BACKGROUNDS,
@@ -688,4 +705,15 @@ export function fixedTools(cls: string, background: string): Record<string, stri
 /** Proficient with a tool — picked at creation, or granted by class/background (covers characters saved before tools were tracked). */
 export function toolProficient(char: { class: string; background: string; toolProficiencies?: string[] | undefined }, tool: string): boolean {
   return !!char.toolProficiencies?.includes(tool) || tool in fixedTools(char.class, char.background);
+}
+
+/**
+ * The looks an NPC face set is drawn for within a species: its lineages, or for Dragonborn each dragon colour
+ * (a red and a gold dragonborn look nothing alike). Empty for a species without lineages. `srd` false = badge it.
+ */
+export function faceLineages(species: string, srdOnly: boolean): { name: string; srd: boolean }[] {
+  const subs = playable(srdOnly).subspecies[species] ?? [];
+  return species === "Dragonborn"
+    ? subs.flatMap((family) => Object.keys(DRACONIC_ANCESTRIES[family] ?? {}).map((name) => ({ name, srd: isSrdPeople(family) })))
+    : subs.map((name) => ({ name, srd: isSrdPeople(name) }));
 }

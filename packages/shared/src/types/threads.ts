@@ -30,6 +30,8 @@ export type DungeonFact =
   | { kind: "room_changed"; roomId: string; detail: string }
   | { kind: "player_dead"; name: string }
   | { kind: "party_exit"; by: string }
+  /** Someone who carries a lead (ThreadLead) told it to the party — the Director's LEAD, read off the chat. */
+  | { kind: "lead_told"; leadId: string }
   /** A judged milestone the Director ticked (knowledge, intent) — the same fact an engine-met one leaves. */
   | { kind: "milestone"; threadId: string; milestoneId: string; evidence: string }
   /** Something the story should remember that no game event shows (the Director's RECORD): "Gunthor survived
@@ -67,7 +69,9 @@ export interface ThreadMilestone {
 
 /** Something in the dungeon that tells of a strand before the party reaches it — a book in the library, a carving,
  * a prisoner's words. Found (its condition met), its note goes into the strand's quest-log entry; a hidden strand
- * surfaces with it. So the weapon is heard of before it is held, not discovered and settled in the same moment. */
+ * surfaces with it. So the weapon is heard of before it is held, not discovered and settled in the same moment.
+ * One a creature carries (its condition: that creature discovered) is found only once they tell it — a `lead_told`
+ * fact, the Director's LEAD — never on sight (Max, 2026-10-31: the quest log knew what Nikka would say before she spoke). */
 export interface ThreadLead { id: string; note: string; condition: FactCondition; hitAt?: number }
 
 /**
@@ -197,6 +201,8 @@ export type DirectorCommand =
   | { cmd: "CLEAR"; entityId: string }
   | { cmd: "DETAIL"; roomId: string; text: string }
   | { cmd: "MILESTONE"; threadId: string; milestoneId: string; evidence: string }
+  /** A lead someone carries has been told: the chat shows them saying it. */
+  | { cmd: "LEAD"; leadId: string; evidence: string }
   | { cmd: "MILESTONE_LOST"; threadId: string; milestoneId: string; why: string }
   | { cmd: "MILESTONE_ADD"; threadId: string; description: string }
   | { cmd: "BEAT"; threadId: string; name: string; description: string; condition: FactCondition; replaces?: string }
@@ -233,6 +239,8 @@ export interface StoryEnding {
   /** The epilogue as written, in its marked sections (parseEpilogue). Empty if it failed. */
   epilogue: string;
   endedAt: string;
+  /** The whole party fell before the story was done: no epilogue, and the Hall of Fame lists no one (the Memorial has them). */
+  failed?: true;
 }
 
 /** The streamed epilogue so far, split into its sections by title (EPILOGUE_ENDING, or a thread's name). */

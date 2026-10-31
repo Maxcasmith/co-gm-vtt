@@ -11,12 +11,13 @@ export type { LevelUpContext, Picks, PickSection } from "./levelUp.ts";
 export { ABILITIES_ID, ABILITY_NAMES, applyLevelUp, levelUpComplete, levelUpHitPoints, levelUpPicksError, levelUpSections, proficiencyBonusForLevel } from "./levelUp.ts";
 export type { FightingStyle, Invocation, Tool } from "./srd.ts";
 export {
-  BACKGROUNDS, HOMEBREW_BACKGROUNDS, HOMEBREW_ORIGIN_FEATS, CLASSES, CLASS_SKILLS, DIVINE_ORDERS, ELDRITCH_INVOCATIONS, FIGHTING_STYLES, MULTICLASS_PREREQS, ORIGIN_FEATS, PACT_OF_THE_TOME, PRIMAL_ORDERS, SPECIES, XP_THRESHOLDS,
-  invocationPrerequisiteMet, invocationPrerequisiteText, meetsMulticlassPrereq, playable,
+  BACKGROUNDS, HOMEBREW_BACKGROUNDS, HOMEBREW_ORIGIN_FEATS, CLASSES, CLASS_SKILLS, DIVINE_ORDERS, ELDRITCH_INVOCATIONS, FIGHTING_STYLES, MULTICLASS_PREREQS, ORIGIN_FEATS, PACT_OF_THE_TOME, PRIMAL_ORDERS, SPECIES, SPECIES_SUBSPECIES, XP_THRESHOLDS,
+  invocationPrerequisiteMet, invocationPrerequisiteText, meetsMulticlassPrereq, playable, isSrdPeople, faceLineages,
   ARTISANS_TOOLS, GAMING_SETS, MUSICAL_INSTRUMENTS, TOOLS, BACKGROUND_TOOLS, BACKGROUND_TOOL_CHOICE, CLASS_TOOLS, CLASS_TOOL_CHOICE, FEAT_PICKS,
   fixedTools, toolProficient,
 } from "./srd.ts";
 export { EXHAUSTION_MAX, exhaustionPenalty, speedFt } from "./exhaustion.ts";
+export { itemRank, rankLabel, stripRankFromNames } from "./itemRank.ts";
 export { WEAPON_LEGEND, equippedWeapons, isMageStaff, legendTier, weaponLegend, withLegend } from "./weaponLegend.ts";
 export type { WeaponMastery } from "./weaponMastery.ts";
 export { WEAPON_MASTERIES, WEAPON_MASTERY_CLASSES, WEAPON_MASTERY_KEY, activeMastery, stampWeaponKind, weaponMasteryChoice, weaponMasteryOptions } from "./weaponMastery.ts";

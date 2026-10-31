@@ -4,7 +4,7 @@ import { STANDARD_ARRAY, type StatName } from './srd.ts';
 
 export type AttributeMethod = 'roll' | 'pointBuy' | 'standardArray';
 
-interface CharacterDraft {
+export interface CharacterDraft {
   id: string;
   name: string;
   password: string;
@@ -99,8 +99,6 @@ const BLANK: Omit<CharacterDraft, 'id'> = {
   aiConcept: '',
   aiConceptSuggestions: null,
 };
-
-const STAT_IDX: Record<StatName, number> = { STR: 0, DEX: 1, CON: 2, INT: 3, WIS: 4, CHA: 5 };
 
 export function CharacterProvider({ children, id, initialAttributeMethod, initialGold }: { children: ReactNode; id: string; initialAttributeMethod?: AttributeMethod; initialGold?: number }) {
   const [draft, setDraft] = useState<CharacterDraft>({ ...BLANK, id, attributeMethod: initialAttributeMethod ?? BLANK.attributeMethod, gold: initialGold ?? BLANK.gold });

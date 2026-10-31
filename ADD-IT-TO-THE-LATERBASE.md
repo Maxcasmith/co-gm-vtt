@@ -106,6 +106,8 @@ plain in-character play (too strict); or the per-turn call showing up in usage c
 - 2026-10-31 — Harpy Feather set against Djinni Sand (manipulation vs freedom): respect "flattered or charmed someone to
   get what they wanted" became "got someone to do their bidding" (mirrors the Djinni's "freed a captive or bound
   creature"); likes "luring, control, song". Regression 50/52, 32/32 unchanged. A Djinni-vs-Harpy cross run not done yet.
+- 2026-10-31 — Wand Case item removed (Max): respect is always shown on the wand's own page (WandDetail); the shop's
+  wands now sit in a "Wands" folder.
 
 ---
 
@@ -2758,3 +2760,24 @@ a player who can't afford a fee in gold but has platinum.
 
 **Progress log:**
 - 2026-10-31 — entry created alongside runes (five elemental 1d4 runes; one slot per Weapon Legend tier).
+
+---
+
+### NPC faces and frames: their lists are guarded by an in-process lock
+
+**What we accepted:** `storage/npc-faces.json` (`api/npcFaces.ts`) is read-modify-written by generate and erase. Writes
+go through one in-process promise queue (`updateFaceMap`), so two generations running at once (a minute each) can't
+drop each other's set, but only within one API process. Faces are picked once at dungeon build and stored on the NPC's
+block as `portraitSrc`. An erased face leaves older dungeons pointing at a 404, and the token falls back to the
+no-image draw (`Canvas.tsx`).
+
+**Why deferred:** there's one API process and one admin. A cross-process lock, or moving the map to the campaign-data
+store, isn't worth building before either of those changes.
+
+**Trigger to revisit:** the API running more than one process or instance; a NoSQL migration of shared catalogues;
+admins reporting lost face sets.
+
+**Progress log:**
+- 2026-10-31 — entry created alongside the NPC Faces admin page.
+- 2026-10-31 — frames added: `npc-frames.json` (`api/npcFrames.ts`) uses the same in-process queue. A frame deleted while a
+  campaign still picks it just draws no frame (the image 404s).

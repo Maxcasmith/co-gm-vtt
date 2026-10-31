@@ -29,6 +29,7 @@ import FatalityMeter from './FatalityMeter.tsx';
 import type { CombatCinematicPayload } from './events.ts';
 import PartyHud from './PartyHud.tsx';
 import PartyGroupsModal from './PartyGroupsModal.tsx';
+import ConversationPortrait from './ConversationPortrait.tsx';
 import TurnOrderBar from './TurnOrderBar.tsx';
 import VictoryScreen from './VictoryScreen.tsx';
 import TestBattleOverlay from './TestBattleOverlay.tsx';
@@ -41,7 +42,7 @@ import WorldMapCanvas from './worldMap/WorldMapCanvas.tsx';
 import TownMapCanvas from './townMap/TownMapCanvas.tsx';
 import { createHexInfo } from './worldMap/drawWorldMap.ts';
 import { dispatch, on } from './events.ts';
-import { initNarration, narrate } from './narration.ts';
+import { initNarration, narrate, voiceFor } from './narration.ts';
 import { loadRuntimeTilesets } from './dungeonThemes.ts';
 import './app.css';
 import { useGameSocket } from './useGameSocket.ts';
@@ -88,7 +89,6 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const movementRef = useRef(0);
   const [dmThinking, setDmThinking] = useState(false);
   const [typers, setTypers] = useState<string[]>([]);
-  const [isMyTurn, setIsMyTurn] = useState(false);
   const [victory, setVictory] = useState<import('./VictoryScreen.tsx').VictoryData | null>(null);
   const [defeated, setDefeated] = useState(false);
   const [deadCreatureIds, setDeadCreatureIds] = useState<Set<string>>(new Set());
@@ -210,7 +210,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [quests, setQuests] = useState<Quest[]>([]);
   // Set when a dungeon crawl's story ends (game:complete) — the full page Congrats -> Scores screens.
   // Cleared by navigating away (Back to Lobby). The epilogue streams in after it (game:epilogue).
-  const [congrats, setCongrats] = useState<{ dungeonName: string; theme?: string; threads: { name: string; outcome: string }[]; roster: Character[] } | null>(null);
+  const [congrats, setCongrats] = useState<{ dungeonName: string; theme?: string; threads: { name: string; outcome: string }[]; roster: Character[]; failed?: true } | null>(null);
   const [epilogue, setEpilogue] = useState({ text: '', done: false });
   const [act, setAct] = useState(1);
   const [worldTimeSecs, setWorldTimeSecs] = useState(43200);
@@ -304,11 +304,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       .catch(() => {});
   }, []);
 
-  useEffect(() => on('vtt:chat:message-received', ({ text, senderName, voiceAs }) => {
-    // In-character replies arrive as "<NPC> (Virtual DM)" — still the DM, still narrated.
-    const dm = senderName === 'Virtual DM' || senderName.endsWith('(Virtual DM)');
-    const feature = voiceAs ?? (dm ? 'dmNarration' : undefined);
-    if (feature) narrate(text, feature);
+  useEffect(() => on('vtt:chat:message-received', msg => {
+    const feature = voiceFor(msg);
+    if (feature) narrate(msg.text, feature);
   }), []);
 
   useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }); // eslint-disable-line react-hooks/exhaustive-deps
@@ -320,7 +318,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:combat:state', ({ active }) => {
     setCombatActive(active);
     if (active) setJournalOpen(false);
-    if (!active) { setIsMyTurn(false); setVictory(null); setDefeated(false); setDeadCreatureIds(new Set()); setDownPlayerNames(new Set()); setPlayerHpState(null); setCompanions([]); setActiveBuffs([]); setElevations({}); }
+    if (!active) { setVictory(null); setDefeated(false); setDeadCreatureIds(new Set()); setDownPlayerNames(new Set()); setPlayerHpState(null); setCompanions([]); setActiveBuffs([]); setElevations({}); }
   }), []);
   // Ally roster (teamId 'players') — recruited NPCs, spell-summoned companions, and offline
   // party members who opted into AI control (see the AI tab) all flow through the same
@@ -333,7 +331,6 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:combat:turn:order', ({ entries }) => {
     setCompanions(entries.filter(e => e.teamId === 'players' && (!e.isPlayer || !connected.includes(e.name))));
   }), [connected]);
-  useEffect(() => on('vtt:combat:turn', ({ actorName }) => setIsMyTurn(actorName === character.name)), [character.name]);
   useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode, targetPart, cleave }) => {
     socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(bonusSpellDamageType ? { bonusSpellDamageType } : {}), ...(bonusSpellSlotLevel ? { bonusSpellSlotLevel } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(useInspiration ? { useInspiration } : {}), ...(unarmedMode ? { unarmedMode } : {}), ...(targetPart ? { targetPart } : {}), ...(cleave ? { cleave } : {}) });
   }), []);
@@ -671,6 +668,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         dice3d={houseRules.dice3d}
       />
       {currentRoomName && <div className="room-name-banner">{currentRoomName}</div>}
+      <ConversationPortrait track={myTrack} rules={houseRules} hidden={combatActive} />
       <CombatLogWidget open={combatLogWidgetOpen} showText={combatLogText} />
       <TurnOrderBar campaignId={character.campaignId} encounter={encounter} deadCreatureIds={deadCreatureIds} selfId={character.id} />
       <PartyHud
@@ -727,9 +725,11 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       {!journalOpen && <ChatWidget />}
       {!combatActive && paletteOpens < 3 && <p className="menu-hint">Double tap Space to open Menu</p>}
       {victory && <VictoryScreen data={victory} onDismiss={() => setVictory(null)} />}
-      {(defeated || permadead) && <DefeatScreen onDismiss={permadead ? leaveForLobby : () => setDefeated(false)} />}
-      {congrats && (
+      {/* A wiped crawl's failure screen (congrats.failed) waits behind the defeat screen; dismissing leads there, not the lobby. */}
+      {(defeated || permadead) && <DefeatScreen onDismiss={permadead && !congrats ? leaveForLobby : () => { setDefeated(false); setPermadead(false); }} />}
+      {congrats && !defeated && !permadead && (
         <CongratsScreen
+          {...(congrats.failed ? { failed: true } : {})}
           dungeonName={congrats.dungeonName}
           {...(congrats.theme ? { theme: congrats.theme } : {})}
           threads={congrats.threads}
@@ -823,6 +823,7 @@ export default function GamePage({ campaignId }: { campaignId: string }) {
     const { ending, heroes } = finished;
     return (
       <CongratsScreen
+        {...(ending.failed ? { failed: true } : {})}
         dungeonName={ending.dungeonName}
         {...(ending.theme ? { theme: ending.theme } : {})}
         threads={ending.threads}

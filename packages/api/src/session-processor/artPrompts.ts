@@ -105,6 +105,14 @@ The materials should touch directly with no separators, in the exact order liste
 7. Cohesive art direction`;
 }
 
+const PORTRAIT_CONTENT_GUIDELINES = `These are stylized token portraits for a fantasy tabletop role-playing game — illustrated game art, never photorealistic. Every portrait must be suitable for a general audience:
+
+* Convey menace through silhouette, posture, expression, colour, lighting and costume — never through graphic injury
+* NO blood, gore, open wounds, exposed organs, exposed bone or muscle, severed body parts, or mutilation — undead and monsters read as pale, withered, discoloured, ragged or unnatural instead
+* NO violence being carried out — weapons may be held, never striking, and no victims
+* NO nudity — every humanoid figure is clothed, armoured or covered
+* If a description below includes anything graphic, depict a toned-down version of it that fits these rules`;
+
 export interface CreaturePortraitEntry {
   name: string;
   appearance: string;
@@ -167,13 +175,7 @@ No environment, no scenery, no props beyond what's held/worn by the creature its
 
 # CONTENT GUIDELINES
 
-These are stylized token portraits for a fantasy tabletop role-playing game — illustrated game art, never photorealistic. Every portrait must be suitable for a general audience:
-
-* Convey menace through silhouette, posture, expression, colour, lighting and costume — never through graphic injury
-* NO blood, gore, open wounds, exposed organs, exposed bone or muscle, severed body parts, or mutilation — undead and monsters read as pale, withered, discoloured, ragged or unnatural instead
-* NO violence being carried out — weapons may be held, never striking, and no victims
-* NO nudity — every humanoid figure is clothed, armoured or covered
-* If a description below includes anything graphic, depict a toned-down version of it that fits these rules
+${PORTRAIT_CONTENT_GUIDELINES}
 
 Consistent lighting direction and art style across all 16 — same rendering technique, same level of detail, same color saturation — so they read as one cohesive set, not 16 unrelated images.
 
@@ -193,6 +195,144 @@ There must be:
 5. Exact same flat red background in every cell
 6. Consistent art style and lighting across all 16 portraits
 7. Correct left-to-right, top-to-bottom order as listed above`;
+}
+
+// 25 faces of one species and gender for NPC portraits (npcFaces.ts) — cut on the same thin-black-line grid as
+// creature portraits (dungeon/gridCut.ts), on a real transparent background (API background:'transparent', same
+// wording as the prop sprites: describing any backdrop overrides the flag) so the conversation portrait composes
+// over the campaign's own colour and frame. withReference: a style image rides along (the images/edits call) and
+// the prompt must keep the model from copying its subject.
+// How each lineage's people look — the model knows Drow, not "Chthonic Tiefling". General lore, never a case.
+// Dragonborn colours aren't listed: their look is their dragon's colour (see lineageLook).
+const LINEAGE_LOOKS: Record<string, string> = {
+  'Drow': 'skin from dark grey to obsidian or deep blue-black; white, silver or pale lilac hair; eyes pale red, lilac or silver',
+  'High Elf': 'fair to bronzed skin; hair from silver-blond to black or copper; bright, often unusual eyes — gold, silver, violet or green',
+  'Wood Elf': 'copper, tan or brown skin, often weathered by the outdoors; brown, black, auburn or copper hair; green, hazel or brown eyes',
+  'Forest Gnome': 'earthy tan to brown skin; wild hair in browns, greens or leaf-flecked tangles; bright, curious eyes',
+  'Rock Gnome': 'ruddy to tan skin; hair from white or grey to brown, often unruly; bright eyes; soot, spectacles or tinker\'s goggles are common',
+  'Abyssal': 'skin in reds, purples or ashen grey; jagged or twisted horns; solid-coloured eyes; a wild, feral cast to the features',
+  'Chthonic': 'skin in greys, deathly pallor or bruised purples; horns curling back; solid black or pale eyes; a gaunt, funereal cast',
+  'Infernal': 'skin from red to deep crimson or charcoal; horns sweeping back like a ram\'s; solid gold, red or black eyes; a proud, regal cast',
+};
+/** Peoples who grow no facial hair at all (D&D lore), every lineage included. Their prompt describes smooth faces and
+ * never names what's absent — "no beard" put beards in (confirmed live on drow), as "no checkerboard" did checkers. */
+const BEARDLESS_SPECIES = ['Elf', 'Goliath'];
+/** Facial hair per people and gender (D&D lore). Absent: men vary from none to full, women none. */
+const FACIAL_HAIR: Record<string, Partial<Record<'Male' | 'Female', string>>> = {
+  Dwarf: {
+    Male: 'nearly all bearded — from short and trimmed to long, braided or ringed; only one or two clean-shaven',
+    Female: 'some with a small, neat beard or soft sideburns, the rest without',
+  },
+};
+const facialHair = (species: string, gender: 'Male' | 'Female') => BEARDLESS_SPECIES.includes(species)
+  ? undefined
+  : FACIAL_HAIR[species]?.[gender] ?? (gender === 'Male' ? 'facial hair from none to full' : undefined);
+
+const lineageLook = (species: string, subspecies: string) => species === 'Dragonborn'
+  ? `scales of ${subspecies.toLowerCase()} — the ${subspecies} dragon's colour — across the whole head; no hair; horns, frills, crests and snout shape vary`
+  : LINEAGE_LOOKS[subspecies];
+
+export function buildNpcFacePrompt(species: string, gender: 'Male' | 'Female', subspecies: string | undefined, withReference: boolean): string {
+  const kind = !subspecies ? species : species === 'Dragonborn' ? `${subspecies} Dragonborn` : subspecies.includes(species) ? subspecies : `${subspecies} ${species}`;
+  const person = `${gender === 'Male' ? 'male' : 'female'} ${kind}`;
+  const look = subspecies && lineageLook(species, subspecies);
+  const scaled = species === 'Dragonborn';
+  const smooth = BEARDLESS_SPECIES.includes(species);
+  return `Generate a **2D character sprite atlas** of 25 different ${person} non-player characters for a fantasy tabletop role-playing game.
+${withReference ? `
+# STYLE REFERENCE
+
+The attached image is a style reference ONLY. Match its art style — its painting technique, line work, rendering, colour palette and level of detail. Do NOT copy its subject, pose, framing, costume, gear or species: every figure below is a new ${person}, framed as described.
+` : ''}
+# OUTPUT
+
+* **5 columns**, **5 rows**, **25 figures**
+* Every cell is an **exact 1:1 square**, every cell the same size as every other
+* Complete atlas: **1024 × 1024**, aspect ratio **1:1**
+
+# GRID LINES
+
+Draw a thin, solid, flat **magenta** line (pure #FF00FF, fully opaque), about 4% of one cell's width thick, along every *interior* boundary between cells — the 4 vertical lines between columns and the 4 horizontal lines between rows — forming a literal 5×5 grid of exact, equal squares. This grid is a cropping guide and will be cut out afterward.
+
+Do **not** draw any line along the four outer edges of the atlas — those sides are plain background right up to the image's edge.
+
+Every figure — hair, ears, horns, headwear included — stays entirely inside its own cell. Treat each grid line as a hard wall: shrink a figure rather than let it touch or cross a line.
+
+# ART STYLE
+
+Classic fantasy tabletop role-playing game illustration: hand-painted digital art in the style of official rulebook character art — confident line work, painterly rendering, warm natural light from the upper left, rich but grounded colour. Never photorealistic, never anime, never cartoonish.
+
+# BACKGROUND
+
+The whole atlas has a **fully transparent background** — every pixel not covered by a figure or a grid line is transparent (alpha 0). Do not paint any backdrop, color, texture, gradient or vignette behind the figures, and no scenery, props or frames.
+
+# FIGURES
+
+Each cell holds one **cut-out head-and-shoulders figure** of a ${person} — just the person, isolated on nothing, like a game sprite. Front-facing or three-quarter view, centred, at the same scale as every other figure, with an empty margin on all four sides. The figure ends at the upper chest with a **straight, horizontal cut**, just above the bottom margin — never rounded off, faded out or shaped into an oval, circle or cameo. Each wears simple clothing typical of an ordinary fantasy townsperson, traveller or adventurer, varied from figure to figure.
+
+Every one of the 25 must be unmistakably a ${person}, and no two may look alike.${look ? ` Every one shares the ${kind} look: ${look}.` : ''}${smooth ? ` Every face has a **smooth, bare chin, jaw and upper lip**, young or old — the natural ${species} face.` : ''} Vary them widely across the set:
+
+${scaled
+    ? '* **Horns, frills and crests** — size, shape and number'
+    : `* **Hair** — length, texture, style, colour${look ? ' (within that look)' : ''}; some with none at all${facialHair(species, gender) ? `; ${facialHair(species, gender)}` : ''}`}
+* **${scaled ? 'Scales' : 'Skin'}** — ${look ? 'shade within that look' : `tone across the full natural range for a ${species}`}, and texture from smooth to weathered, scarred${scaled ? ' or chipped' : ', freckled or lined'}
+* **Age** — from young adult to elderly
+* **Face shape** — narrow, broad, round, angular, long, square
+* **Build** — from gaunt to heavyset, with the face's fullness to match
+* **Eyes** — shape, set, size and colour
+* **Nose and lips** — shape and size
+* **Attractiveness** — from plain or rough-looking to striking, as in any real crowd
+* **Expression** — calm, wary, cheerful, stern, tired, curious
+
+${PORTRAIT_CONTENT_GUIDELINES}
+
+Same art style, lighting and scale across all 25 so they read as one cohesive set.
+
+There must be:
+
+* NO frame or line around the outer edge of the atlas
+* NO text, labels or numbering
+* NO figure extending past its own cell's grid line
+
+# PRIORITIES
+
+1. Every cell is an exact 1:1 square, all 25 the same size, on an even 5×5 grid
+2. The thin magenta grid line is present, solid and unbroken on every interior cell boundary
+3. Every figure is clearly a ${person}, and all 25 are visibly different people${smooth ? ', every one with a smooth, bare chin, jaw and upper lip' : ''}
+4. Every figure fits inside its own cell with margin on all sides
+5. Fully transparent background in every cell, same art style and lighting`;
+}
+
+// Four square portrait frames on one transparent sheet (npcFrames.ts) — a quarter of an image call each. No grid
+// lines: the background is real alpha, so each quadrant is cut to whatever is drawn in it.
+export function buildNpcFramePrompt(tags: string[]): string {
+  return `Generate a sheet of **4 decorative square portrait frames** for a fantasy tabletop role-playing game, themed: **${tags.join(', ')}**.
+
+# LAYOUT
+
+* A 2 × 2 arrangement on a 1024 × 1024 square sheet — one frame centred in each quarter
+* Every frame is an exact **1:1 square**, the same size as the others, filling about 90% of its quarter
+* A clear empty gap between neighbouring frames — no frame touches or overlaps another or the sheet's edge
+
+# EACH FRAME
+
+* A **thin** border around a **square window**: the border is about 5% of the frame's width on every side — slim, never chunky
+* The border's **outer edge is a straight, clean square** — nothing sticks out past it: no spikes, horns, antlers, finials, tassels or overhanging corner pieces
+* All ornament stays **inside the border's own band** — nothing hangs or juts into the window either: no banners, shields, charms or plaques overlapping it
+* The window inside the border is completely empty and **fully transparent** — a portrait is placed behind it later, and should show as much of it as possible
+* All four are different takes on the same theme — vary the material, carving, inlay and corner detail
+* Illustrated game art, never photorealistic; crisp edges so the frame reads at small sizes
+
+# BACKGROUND
+
+The whole sheet has a **fully transparent background** — every pixel not part of a frame's border is transparent (alpha 0), inside each window and outside every frame. Do not paint any backdrop, color, texture, gradient, glow or shadow anywhere.
+
+There must be:
+
+* NO text, labels, numbering or grid lines
+* NO portrait, figure or object inside any window
+* NO shadow or glow outside a frame's border
+* NO part of a frame thicker than about 5% of its width`;
 }
 
 export interface PropSpriteEntry {

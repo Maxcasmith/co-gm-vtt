@@ -51,7 +51,7 @@ export interface CustomAudioProvider {
 export type CustomProvider = CustomTextProvider | CustomAudioProvider;
 
 export type TextFeature =
-  | "campaignConcepts" | "dungeonPremise" | "dungeonScenarioSynopsis" | "backstoryGeneration" | "backstoryCheck" | "characterConceptSuggestion" | "worldLoreSync" | "storyboardCaptions"
+  | "campaignConcepts" | "dungeonPremise" | "dungeonScenarioSynopsis" | "backstoryGeneration" | "backstoryCheck" | "characterConceptSuggestion" | "characterBuildPick" | "worldLoreSync" | "storyboardCaptions"
   | "nemesisGeneration" | "dmBrief" | "questGeneration" | "dmChatResponse" | "sessionTriage" | "sessionRecap" | "tagEffectProcessing" | "plotHookNormalize" | "puzzleNormalize" | "puzzleSolver" | "puzzleClues" | "puzzleDesign"
   | "worldGeneration" | "worldFrame" | "worldSeed" | "worldLore" | "dungeonGeneration" | "worldStateAdvance" | "genreClassification" | "propSelection" | "roomLayout"
   | "combatNarration" | "encounterGeneration" | "improvisedResolution" | "roomDescription"

@@ -4,7 +4,7 @@
 // safely for a fee; a holder can pry one out themself on an Arcana check, and a failure breaks it (it stays, broken and
 // useless). Runes are homebrew, not SRD. The server side is api/weaponRunes.ts.
 import { legendTier, weaponLegend } from "../rules/weaponLegend.ts";
-import { isWeapon, type Item, type Weapon } from "./items.ts";
+import { flattenInventory, isContainer, isWeapon, type Item, type Weapon } from "./items.ts";
 
 export type RuneKey = "fire" | "cold" | "lightning" | "acid" | "thunder";
 
@@ -63,19 +63,21 @@ export function brokenRuneItem(key: RuneKey, id: string): Item {
 }
 
 /** `runeItemId` (a whole rune from the inventory, one off its stack) set into `weaponId`'s next free slot. Returns the
- * new inventory, or why it can't be done. Both have to be loose in the pack, not stowed in a container. */
+ * new inventory, or why it can't be done. The rune can be anywhere, a container (the Component Pouch) included; the
+ * weapon is top-level, as equipped and carried weapons are. */
 export function implantRune(inventory: Item[], weaponId: string, runeItemId: string): Item[] | string {
   const weapon = inventory.find(i => i.id === weaponId);
-  const rune = inventory.find(i => i.id === runeItemId);
+  const rune = flattenInventory(inventory).find(i => i.id === runeItemId);
   if (!weapon || !isWeapon(weapon)) return "No such weapon.";
   if (!rune?.rune) return "No such rune.";
   if (rune.runeBroken) return `The ${rune.name} is broken. It won't take.`;
   if ((weapon.runes ?? []).length >= runeSlots(weapon)) return `${weapon.name} has no free rune slot.`;
-  return inventory.flatMap(i => {
-    if (i.id === weaponId) return [{ ...i, runes: [...(weapon.runes ?? []), rune.rune!] }]; // rune.rune checked above
-    if (i.id === runeItemId) return i.quantity > 1 ? [{ ...i, quantity: i.quantity - 1 }] : [];
-    return [i];
-  });
+  const take = (items: Item[]): Item[] =>
+    items.flatMap(i => {
+      if (i.id === runeItemId) return i.quantity > 1 ? [{ ...i, quantity: i.quantity - 1 }] : [];
+      return isContainer(i) ? [{ ...i, contents: take(i.contents) }] : [i];
+    });
+  return take(inventory).map(i => (i.id === weaponId ? { ...i, runes: [...(weapon.runes ?? []), rune.rune!] } : i)); // rune.rune checked above
 }
 
 /** The rune in `weaponId`'s slot `index` taken out — back into the inventory as `newItemId`, whole or broken. Returns

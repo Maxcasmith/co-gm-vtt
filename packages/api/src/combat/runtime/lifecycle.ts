@@ -1,7 +1,7 @@
 import type { Character } from 'shared';
 import { characterClasses, hasOriginFeat, wandCoreInitiativeLines, trackOf, characterDamageResistances, speedFt, requiresConcentration } from 'shared';
 import { endBrokenGrapples } from './grapple.ts';
-import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta } from '../../storage.ts';
+import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta, writeEnding } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
 import { evaluateNemesisCandidates } from '../../session-processor/imagePrompts.ts';
 import { toClientDungeon, chainClosure, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
@@ -297,8 +297,11 @@ export async function endCombat(cid: string, encounter: Encounter): Promise<void
 
   // The campaign's hook registry is shared by every fight (and exploration) — drop only this
   // fight's combatants' hooks, never the whole engine, or ending one fight would strip another's.
+  // A spell on the world clock (gameTime: Mage Armor's 8 hours) outlasts the fight too — its own expiry ends it. Dropped
+  // here, Mage Armor fell off at the end of every fight (Night of the Risen 2026-10-31: AC 17 to 13).
   for (const id of scope) {
-    const kept = (held.get(id) ?? []).flatMap(spell => engine.hooksFrom(id, spell)).filter(h => !(h instanceof RoundExpiryHook));
+    const timed = engine.getHooksOwnedBy(id, 'gameTimeExpiry').map(h => h.source);
+    const kept = [...new Set([...held.get(id) ?? [], ...timed])].flatMap(spell => engine.hooksFrom(id, spell)).filter(h => !(h instanceof RoundExpiryHook));
     engine.unregisterByOwner(id);
     for (const h of kept) engine.register(h);
     delete pendingWeaponBonuses.get(cid)?.[id];
@@ -374,12 +377,30 @@ export function endCombatDefeated(cid: string, encounter?: Encounter): void {
     }
   });
   audience.emit('combat:defeat');
+  if (wholeParty) void emitFailedEnding(cid).catch(err => logError('combat:failedEnding', err));
   setTimeout(() => {
     if (encounter) void endCombat(cid, encounter);
     audience.emit('combat:state', false);
     if (wholeParty) endSession(cid);
     defeatedFights.delete(key);
   }, 8000);
+}
+
+/** A dungeon crawl's whole party fell: its story ends unfinished. Everyone gets the Congrats screen's failure face
+ * behind the defeat screen — sent now, while the fallen are still dead and not yet buried, so the scores can list them.
+ * Kept as a failed ending: the crawl is finished, and its Hall of Fame shows only how the threads were left. */
+async function emitFailedEnding(cid: string): Promise<void> {
+  if ((await getWorldMeta(cid))?.type !== 'dungeon-crawl') return;
+  const dungeon = dungeonsIn(cid).find(d => d.threads?.length) ?? dungeonsIn(cid)[0];
+  if (!dungeon) return;
+  const ending = {
+    dungeonName: dungeon.name,
+    ...(dungeon.theme ? { theme: dungeon.theme } : {}),
+    threads: (dungeon.threads ?? []).map(t => ({ name: t.name, outcome: t.outcome ?? '' })),
+    failed: true as const,
+  };
+  io.to(campaignRoom(cid)).emit('game:complete', ending);
+  await writeEnding(cid, { ...ending, epilogue: '', endedAt: new Date().toISOString() });
 }
 
 /**

@@ -6,7 +6,7 @@
 // without redeclaring every field.
 
 import { Item, Weapon, Armor, Consumable, Ammunition, Container, flattenInventory } from "./items.ts";
-import { WAND_CORES, WAND_RESPECT, wandName, type WandCoreKey } from "./wandCores.ts";
+import { WAND_CORES, WAND_RESPECT, type WandCoreKey } from "./wandCores.ts";
 
 type WeaponProps = ConstructorParameters<typeof Weapon>[0];
 type ArmorProps = ConstructorParameters<typeof Armor>[0];
@@ -316,24 +316,19 @@ export const CORED_WANDS: Wand[] = (Object.keys(WAND_CORES) as WandCoreKey[]).ma
   const skills = "skills" in core ? ` +1 to ${core.skills.join(", ")} checks while held.` : "";
   const castTempHp = "castTempHp" in core ? ` Casting a ${core.school} spell gives you ${core.castTempHp} Temporary HP, and ${core.school} spells that grant Temporary HP grant ${core.castTempHp} more.` : "";
   return new Wand({
-    id: `wand-${key}`, name: wandName(key, WAND_RESPECT.start), wandCore: key, respect: WAND_RESPECT.start,
-    description: `Arcane focus with a ${core.name.toLowerCase()} core. While held: +1 to spell attack rolls and spell save DC for ${core.school} spells, -1 for every other school.${initiative}${ac}${damage}${drain}${castTempHp}${penalty}${skills}${shift} ${core.lore} It respects ${core.likes}; it scorns ${core.dislikes}. Earn its respect and every bonus grows; lose it all and it won't cast for you.`,
+    id: `wand-${key}`, name: `${core.name} Wand`, wandCore: key, respect: WAND_RESPECT.start,
+    description: `${core.lore} Arcane focus. While held: +1 to spell attack rolls and spell save DC for ${core.school} spells, -1 for every other school.${initiative}${ac}${damage}${drain}${castTempHp}${penalty}${skills}${shift} It respects ${core.likes}; it scorns ${core.dislikes}. Earn its respect and every bonus grows; lose it all and it won't cast for you.`,
   });
 });
 
-/** Holds wands. Carrying one lets you read how much each of your cored wands respects you (wandRespect). */
-export class WandCase extends Container {
-  static readonly DEFAULTS: ContainerProps = {
-    id: "wand-case", name: "Wand Case",
-    description: "A fitted case for up to three wands. While you carry it, you can tell how much each of your cored wands respects you.",
-    quantity: 1, cost: 5, weight: 1, maxWeight: 3,
-  };
-  constructor(overrides: Partial<ContainerProps> = {}) { super({ ...WandCase.DEFAULTS, ...overrides }); }
+/** A cored wand's description as the catalogue words it now: a wand carries its text with it, so one bought before the
+ * text changed would keep the old one. Mutates the items (containers' contents too); read-time repair (api storage.ts). */
+export function refreshWandText(items: Item[] | undefined): void {
+  for (const item of flattenInventory(items ?? [])) {
+    const now = item.wandCore && CORED_WANDS.find(w => w.wandCore === item.wandCore);
+    if (now) item.description = now.description;
+  }
 }
-
-/** Whether a Wand Case is anywhere in the inventory — what lets its owner read their wands' respect. */
-export const carriesWandCase = (inventory: Item[] | undefined): boolean =>
-  flattenInventory(inventory ?? []).some(i => i.name === WandCase.DEFAULTS.name);
 
 export class Crystal extends Item {
   static readonly DEFAULTS: ItemProps = {

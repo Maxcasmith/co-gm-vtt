@@ -181,7 +181,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           : c.activeTab === 'spells' && hasSpellcasting ? <SpellsTab />
           : c.activeTab === 'shop' ? <ShopTab />
           : c.activeTab === 'finished' ? <FinishedTab error={error} />
-          : <ProfileTab campaignId={campaignId} simple={testBattle} />}
+          : <ProfileTab campaignId={campaignId} attributeMethods={attributeMethods} simple={testBattle} />}
       </CreationLayout>
 
       {/* success */}
@@ -212,6 +212,11 @@ export default function PlayerCreatePage({ campaignId, testBattle = false }: Pro
     fetch(`${API}/api/campaigns/${campaignId}`)
       .then(r => r.json())
       .then((m: WorldMeta) => setMeta(m))
+      .catch(() => {});
+    // A finished crawl takes no new characters (POST /party refuses too) — reached anyway (an old link), off to its Hall of Fame.
+    fetch(`${API}/api/campaigns/${campaignId}/hall-of-fame`)
+      .then(r => r.json())
+      .then((d: { ending: unknown }) => { if (d.ending) window.location.replace(`/${campaignId}/hall-of-fame`); })
       .catch(() => {});
   }, [campaignId]);
 

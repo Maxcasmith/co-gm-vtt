@@ -60,30 +60,14 @@ export function fallbackRoomText(room: DungeonRoom, items: string[], firstEntry:
   return lines.length ? lines.join('\n') : null;
 }
 
-// The room's floor plan in words: its shape (buildingLayout.ts ROOM_SHAPES) as the layout recorded it, or for a room laid
-// out before shapes were recorded, read from the carved cells — one corner gone is an L, two on one side a T, two
-// opposite a Z. Then how big it feels and its sky. Words only, never feet — a number handed to the
-// room-entry model got read out — and no exits: it copied them in as a list (local model, 2026-10-27).
-const SHAPE_WORDS: Record<NonNullable<DungeonRoom['shape']>, string> = { L: 'L-shaped', T: 'T-shaped', Z: 'Z-shaped', C: 'U-shaped', P: 'P-shaped', '+': 'cross-shaped' };
-
+// How big the room feels, and its sky — never its shape (Max, 2026-10-31: "a P-shaped burial chamber" in the log tells
+// the players what the map already shows them). Words only, never feet — a number handed to the room-entry model got
+// read out — and no exits: it copied them in as a list (local model, 2026-10-27).
 export function roomLayout(room: DungeonRoom, cells: number[][]): string {
-  const floor = (x: number, y: number) => cells[y]?.[x] === 1 && inRoom(room, x, y);
-  const { x, y, width: w, height: h } = room;
-  const [nw, ne, sw, se] = [floor(x, y), floor(x + w - 1, y), floor(x, y + h - 1), floor(x + w - 1, y + h - 1)].map(f => !f);
-  const cut = [nw, ne, sw, se].filter(Boolean).length;
   let area = 0;
-  for (let cy = y; cy < y + h; cy++) for (let cx = x; cx < x + w; cx++) if (floor(cx, cy)) area++;
-  const size = area <= 16 ? 'cramped' : area <= 49 ? 'modest' : area <= 100 ? 'large' : 'vast';
-  const shape = room.isHallway ? 'a long, narrow passage'
-    : room.shape ? `${size}, ${SHAPE_WORDS[room.shape]}`
-    : cut === 1 ? `${size}, L-shaped`
-    : cut === 2 && ((nw && se) || (ne && sw)) ? `${size}, Z-shaped`
-    : cut === 2 ? `${size}, T-shaped`
-    : `${size}, ${Math.max(w, h) >= 2 * Math.min(w, h) ? 'long and rectangular' : 'roughly square'}`;
-  return [
-    shape,
-    ...(room.exposure === 'open' ? ['open to the sky'] : room.exposure === 'windowed' ? ['windowed'] : []),
-  ].join('; ');
+  for (let cy = room.y; cy < room.y + room.height; cy++) for (let cx = room.x; cx < room.x + room.width; cx++) if (cells[cy]?.[cx] === 1 && inRoom(room, cx, cy)) area++;
+  const size = room.isHallway ? 'a passage' : area <= 16 ? 'cramped' : area <= 49 ? 'modest' : area <= 100 ? 'large' : 'vast';
+  return [size, ...(room.exposure === 'open' ? ['open to the sky'] : room.exposure === 'windowed' ? ['windowed'] : [])].join('; ');
 }
 
 // Longest a VDM reply runs. Players tuned out longer room texts as a constant stream of narration (get-famous-or-die-trying
@@ -130,8 +114,17 @@ export function templateSearchResult(characterName: string, found: SearchFind): 
 }
 
 // "Tack Locker: silver horseshoes; 12 gold pieces." — one trailing stop, even when the last item brings its own.
-const lootLine = (loot: DungeonEntity) =>
-  `${loot.contents?.length ? `${loot.name}: ${loot.contents.join('; ')}` : loot.name}`.replace(/[.\s]*$/, '.');
+// A locked one shows only that it's locked — never what's inside (the bell in a puzzle's coffin). A spot named for what it
+// sits by ("Beside the order-lock") whose finds name that thing again shows just the finds: "Beside the order-lock:
+// Inscription on the order-lock" said it twice (Night of the Risen 2026-10-31).
+const lootLine = (loot: DungeonEntity) => {
+  const by = loot.name.replace(/^(?:beside|set out by) the /i, '').toLowerCase();
+  const text = loot.locked ? `${loot.name} (locked)`
+    : !loot.contents?.length ? loot.name
+    : by !== loot.name.toLowerCase() && loot.contents.some(c => c.toLowerCase().includes(by)) ? loot.contents.join('; ')
+    : `${loot.name}: ${loot.contents.join('; ')}`;
+  return text.replace(/[.\s]*$/, '.');
+};
 
 // A whole search's finds as one reply that names the searcher once: the loot under one "finds", then anything else
 // as "Also notices…" (get-famous-or-die-trying 2026-10-26: "Rei Sato finds… Rei Sato finds… Rei Sato notices…").

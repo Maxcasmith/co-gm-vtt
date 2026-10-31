@@ -2,7 +2,7 @@
 // gold, only while the character's group is inside one; anyone can pry a rune out themself on an Arcana check, out of a
 // fight, and a failure breaks it. The owner gets their inventory back and a line in chat; a refusal is told the same way.
 import { randomUUID } from 'node:crypto';
-import { RUNE_FEES, RUNE_REMOVE_DC, RUNES, extractRune, implantRune, isWeapon, type Character, type Item, type RuneRequest } from 'shared';
+import { RUNE_FEES, RUNE_REMOVE_DC, RUNES, extractRune, flattenInventory, implantRune, isWeapon, type Character, type Item, type RuneRequest } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { io, fightOf, getStateEngine, playerSocketIds } from '@/state.ts';
 import { postChat } from '@/partyGroups.ts';
@@ -39,7 +39,7 @@ export async function serviceRune(cid: string, charId: string, req: RuneRequest)
   if (req.kind === 'implant') {
     const next = implantRune(inventory, req.weaponId, req.runeItemId);
     if (typeof next === 'string') return next;
-    const rune = inventory.find(i => i.id === req.runeItemId)!; // implantRune found it
+    const rune = flattenInventory(inventory).find(i => i.id === req.runeItemId)!; // implantRune found it
     await commit(cid, char, next, fee);
     await notice(cid, char, `The Mystic sets the ${rune.name} into ${weapon.name} for ${fee} gp.`);
     return null;

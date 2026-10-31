@@ -3,7 +3,7 @@
 // — one small forced-schema call checks the turn against the core's five respects and five rejects (shared
 // wandCores.ts). Respect moves by (respects matched) - (rejects matched). The judge must quote the line that shows each
 // match, and a quote that isn't in the lines doesn't count: the picky part is the engine's, not only the prompt's.
-import { WAND_CORES, clampRespect, heldWand, wandName, wandRespect, wandTierStep, type ChatPayload, type Character, type WandCore } from 'shared';
+import { WAND_CORES, clampRespect, heldWand, wandRespect, wandTierStep, type ChatPayload, type Character, type WandCore } from 'shared';
 import { getFeatureProvider, getFeatureProviderOr, type ChatMessage, type StoryProviderAdapter } from '@/providers/index.ts';
 import { getConfig, getCharacter, listCharacters, updateCharacter } from '@/storage.ts';
 import { withUsageTags } from '@/usage.ts';
@@ -65,7 +65,8 @@ export async function judgeWand(provider: StoryProviderAdapter, cid: string, cor
   }
 }
 
-/** Moves the wand's respect by `delta`: saved on the wand, renamed when its tier changes, and its holder told privately. */
+/** Moves the wand's respect by `delta`: saved on the wand (its Rank follows; its name never changes), and its holder
+ * told privately when its tier does. */
 export async function applyRespect(cid: string, charId: string, wandId: string, delta: number): Promise<void> {
   if (!delta) return;
   let before = 0, after = 0, core: WandCore | undefined;
@@ -76,7 +77,7 @@ export async function applyRespect(cid: string, charId: string, wandId: string, 
       core = WAND_CORES[i.wandCore];
       before = wandRespect(i);
       after = clampRespect(before + delta);
-      return { ...i, respect: after, name: wandName(i.wandCore, after) };
+      return { ...i, respect: after };
     }),
   }));
   if (!updated || !core) return;

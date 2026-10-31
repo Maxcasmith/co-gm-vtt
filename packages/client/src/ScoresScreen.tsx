@@ -3,21 +3,22 @@ import { Button } from './components/Button/Button.tsx';
 
 interface Props {
   roster: Character[];
+  failed?: boolean;
   onBackToLobby: () => void;
 }
 
 // Every player against every category, the leader of each column marked. Only reachable from the
-// Congrats screen at the end of a won dungeon crawl — a crawl's characters exist for that one game,
+// Congrats screen at the end of a dungeon crawl (won, or the party fell) — a crawl's characters exist for that one game,
 // so their lifetime counters ARE this game's scores.
-export default function ScoresScreen({ roster, onBackToLobby }: Props) {
+export default function ScoresScreen({ roster, failed, onBackToLobby }: Props) {
   const best = Object.fromEntries(SCORE_FIELDS.map(({ field }) => [field, Math.max(0, ...roster.map(c => c[field] ?? 0))])) as Record<ScoreField, number>;
   const bestDpr = Math.max(0, ...roster.map(c => averageDpr(c) ?? 0));
   const ranked = [...roster].sort((a, b) => (b.enemiesKilled ?? 0) - (a.enemiesKilled ?? 0) || (b.damageDealt ?? 0) - (a.damageDealt ?? 0));
 
   return (
-    <div className="congrats-page">
+    <div className={`congrats-page${failed ? ' congrats-page--failed' : ''}`}>
       <div className="congrats-page-inner">
-        <p className="congrats-eyebrow">Dungeon Cleared</p>
+        <p className="congrats-eyebrow">{failed ? 'The Party Fell' : 'Dungeon Cleared'}</p>
         <h1 className="congrats-title">Scores</h1>
         <div className="scores-table-wrap">
           <table className="scores-table">

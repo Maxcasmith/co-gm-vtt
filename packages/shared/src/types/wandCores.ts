@@ -46,50 +46,50 @@ export interface WandCore {
 
 export const WAND_CORES = {
   dragon: {
-    name: "Dragon Horn", school: "Evocation", damageBonus: 1, lore: "Raw power that drowns out every subtler art.",
+    name: "Dragon Horn", school: "Evocation", damageBonus: 1, lore: "A shard of dragon horn, warm to the touch.",
     likes: "superiority, boldness, standing firm", dislikes: "weakness, begging, compromise",
     respects: ["openly claimed to be stronger or better than an opponent", "took on a stronger foe or a danger head-on", "demanded something instead of asking for it", "stood firm and refused to compromise or give ground", "claimed a prize, treasure or territory as theirs"],
     rejects: ["begged, pleaded or grovelled", "fled or hid from a fight they could have taken", "knelt, submitted or yielded to someone", "backed down from a challenge or an insult", "compromised, or met someone halfway"],
   },
   unicorn: {
-    name: "Unicorn Hair", school: "Abjuration", acBonus: 1, lore: "A unicorn's ward, and little else.",
+    name: "Unicorn Hair", school: "Abjuration", acBonus: 1, lore: "A strand of unicorn mane, wound tight around the core.",
     likes: "protection, kindness, the little guy", dislikes: "harshness, bullying, murder",
     respects: ["put themselves between an innocent and harm", "healed, shielded or rescued someone at a cost to themselves", "stood up for someone weaker against someone stronger", "spared a defeated foe", "gave real help to someone in need, for nothing in return"],
     rejects: ["killed someone helpless, surrendering or harmless", "threatened or intimidated someone weaker than them", "hurt someone to make them talk", "harmed an innocent or a bystander", "mocked or humiliated someone"],
   },
   mimic: {
-    name: "Mimic Pseudopod", school: "Transmutation", lore: "A mimic only knows how to become something else.",
+    name: "Mimic Pseudopod", school: "Transmutation", lore: "A dried strip of mimic flesh that still takes on the colour of the hand holding it.",
     damageTypeTiers: [["Fire", "Cold", "Lightning"], ["Poison", "Acid"], ["Necrotic", "Radiant"], ["Thunder", "Psychic", "Force"]],
     likes: "disguise, adapting, finding another way", dislikes: "exposure, rigidity, haste",
     respects: ["disguised themselves or passed as someone else", "changed their plan to fit a new situation", "lay in wait or ambushed someone", "used an object for something it isn't meant for", "found a way around an obstacle instead of forcing through it"],
     rejects: ["gave away their position or announced themselves", "repeated an approach that had already failed", "forced their way through when a way around was open", "acted before the right moment", "dropped their own disguise or cover"],
   },
   djinni: {
-    name: "Djinni Sand", school: "Conjuration", lore: "Left in drifts wherever a djinni is called across the planes.",
+    name: "Djinni Sand", school: "Conjuration", lore: "A pinch of the sand a djinni leaves behind wherever it is called.",
     likes: "pride, freedom, luxury, exact words", dislikes: "servility, binding, sloppy deals",
     respects: ["demanded the respect or title owed to them", "freed a captive or a bound creature", "refused an order, or broke free of someone's control", "spent lavishly or claimed something beautiful", "worded a deal or request precisely, closing its loopholes"],
     rejects: ["obeyed someone's command without question", "imprisoned, chained or bound someone", "agreed to a deal without settling its terms", "was rude to a host or a noble", "argued a price down over a few coins"],
   },
   sphinx: {
-    name: "Sphinx Whisker", school: "Divination", initiative: 1, lore: "It sees what's coming, and little else.",
+    name: "Sphinx Whisker", school: "Divination", initiative: 1, lore: "A whisker shed by a sphinx.",
     likes: "wisdom, foresight, planning", dislikes: "brashness, naivety",
     respects: ["scouted, studied or questioned before acting", "prepared for a danger before it arrived", "solved a riddle or puzzle by reasoning", "spotted a trap or a deception and acted on it", "chose a careful plan over a rash one"],
     rejects: ["rushed into an unknown danger without looking first", "believed an obvious lie or trusted a stranger blindly", "touched, opened or drank something unknown without checking it", "made a big decision on impulse", "ignored a clear warning"],
   },
   harpy: {
-    name: "Harpy Feather", school: "Enchantment", targetPenalty: 1, lore: "Its song draws prey in.",
+    name: "Harpy Feather", school: "Enchantment", targetPenalty: 1, lore: "A feather shed by a harpy; it hums faintly in the wind.",
     likes: "luring, control, song", dislikes: "brute force, being swayed, bluntness",
     respects: ["talked someone into acting against their own interest", "lured an enemy into a trap", "sang, performed or entertained", "got someone to do their bidding", "turned enemies against each other"],
     rejects: ["used force where talking could have worked", "got talked into something themselves", "insulted someone they needed", "told a hard truth that cost them an advantage", "gave up on persuading someone and walked away"],
   },
   pixie: {
-    name: "Pixie Dust", school: "Illusion", skills: ["Stealth", "Sleight of Hand", "Deception", "Performance", "Intimidation"], lore: "Shed in flight, and never quite where it seems.",
+    name: "Pixie Dust", school: "Illusion", skills: ["Stealth", "Sleight of Hand", "Deception", "Performance", "Intimidation"], lore: "A pinch of pixie dust sealed in glass; it glitters in the dark.",
     likes: "mischief, recklessness, bargains, revelry", dislikes: "broken promises, refusing games, bad manners, caution",
     respects: ["solved a problem in a way nobody would expect", "played a trick: a prank, a lie, a disguise or an illusion", "played a game, made a bet, or joined in revelry", "struck a bargain, or traded a favour or a secret", "did something reckless: rushed in without looking, drank or touched something unknown, or ignored a warning"],
     rejects: ["broke a promise or a bargain", "refused a game, bet, riddle or challenge", "was rude to a host or broke hospitality", "made a careful plan or scouted ahead before acting", "gave up on a problem instead of trying something odd"],
   },
   wraith: {
-    name: "Wraith Ash", school: "Necromancy", drain: 1, castTempHp: 1, lore: "Everyone dies; enough of them stay angry.",
+    name: "Wraith Ash", school: "Necromancy", drain: 1, castTempHp: 1, lore: "Cold ash scraped from where a wraith passed.",
     likes: "vengeance, death", dislikes: "mercy, warmth, care for the living",
     respects: ["took revenge on someone who wronged them or an ally", "killed a creature", "finished off a downed or dying foe", "swore vengeance or vowed that someone would die", "made use of the dead: a corpse, a spirit or undead"],
     rejects: ["healed or stabilized anyone, allies included", "spared an enemy they could have killed, or accepted a surrender", "forgave someone or accepted an apology", "laid the dead to rest or destroyed undead", "took a risk or a hit to protect someone else"],
@@ -115,12 +115,6 @@ export function wandTierStep(respect: number): number | null {
   return Math.min(3, Math.floor(respect / 50) - 1);
 }
 
-/** What the wand is called at its respect: "Dragon Horn Wand", "+2 Dragon Horn Wand", "-1 ...", "Dead ...". */
-export function wandName(key: WandCoreKey, respect: number): string {
-  const step = wandTierStep(respect);
-  const base = `${WAND_CORES[key].name} Wand`;
-  return step === null ? `Dead ${base}` : step ? `${step > 0 ? "+" : ""}${step} ${base}` : base;
-}
 
 /** The cored wand held in either hand (main hand first), if any. */
 export function heldWand(char: Holder): { item: CoredItem; key: WandCoreKey; core: WandCore; step: number | null } | undefined {

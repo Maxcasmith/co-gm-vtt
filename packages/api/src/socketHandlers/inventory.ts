@@ -185,8 +185,10 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
     const clean = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '';
     if (!clean || clean.length > ITEM_NAME_MAX) return;
     void (async () => {
+      // Weapons and cored wands only. The old name stays the icon's (iconName), and a weapon keeps its kind (baseWeapon).
       const rename = (items: Item[]): Item[] => items.map(i =>
-        i.id === itemId && isWeapon(i) ? { ...(i.baseWeapon ? i : stampWeaponKind(i)), name: clean }
+        i.id === itemId && (isWeapon(i) || i.wandCore)
+          ? { ...(isWeapon(i) && !i.baseWeapon ? stampWeaponKind(i) : i), name: clean, iconName: i.iconName ?? i.name }
           : isContainer(i) ? { ...i, contents: rename(i.contents) } : i);
       const updated = await updateCharacter(campaignId, characterId, c => ({ ...c, inventory: rename(c.inventory ?? []) }));
       if (updated) socket.emit('character:inventory:set', { characterId, inventory: updated.inventory ?? [] });

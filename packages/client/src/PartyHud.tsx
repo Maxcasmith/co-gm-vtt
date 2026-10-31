@@ -45,7 +45,7 @@ export default function PartyHud({ roster, connected, aiControlled, portraitUrls
               dead.has(name) && 'party-hud-card--dead',
             ].filter(Boolean).join(' ')}
             onClick={name === self
-              ? () => dispatch('vtt:sheet:opened', {})
+              ? () => dispatch('vtt:sheet:opened', { characterId: characterIds[self]! })
               : characterIds[name] ? () => onSelectMember(characterIds[name]!) : undefined}
           >
             <div className="party-hud-avatar">

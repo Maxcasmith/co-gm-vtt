@@ -211,7 +211,13 @@
   transition: opacity 0.15s;
 }
 
-.journal-msg:hover .journal-pin-btn {
+.journal-read-btn {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.journal-msg:hover .journal-pin-btn,
+.journal-msg:hover .journal-read-btn {
   opacity: 1;
 }
 

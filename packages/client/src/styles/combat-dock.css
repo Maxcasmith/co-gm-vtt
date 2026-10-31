@@ -155,7 +155,7 @@
 .party-hud-card {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
   width: fit-content;
 }
@@ -269,7 +269,8 @@
   font-family: 'Cinzel', serif;
   letter-spacing: 0.03em;
   color: var(--text);
-  white-space: nowrap;
+  max-width: 120px;
+  line-height: 1.2;
 }
 
 /* ── Combat dock ──────────────────────────────────────────────────────────── */

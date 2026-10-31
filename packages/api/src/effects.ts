@@ -42,6 +42,7 @@ import { advancePlotArc } from './plotArcs.ts';
 import { namePlace } from './establishments/place.ts';
 import { parseReward, postMissives, rewardShares, takeMissive } from './missives.ts';
 import { findSpell } from './routes/spells.ts';
+import { emitConversation } from '@/conversationPortrait.ts';
 import { postChat, audienceTracks, groupTrack, updateScene, sceneFor, readChatContext, getPartyGroups, setTrackLocations, locationsOfTracks, toTracks, type ChatAudience } from './partyGroups.ts';
 
 // A player name in a tag comes from the model's narration, not a dropdown — it's never going to
@@ -952,6 +953,7 @@ async function applyConversation(cid: string, effects: TagEffect[], tracks: Grou
       if (!scene.npcs.includes(npcSlug)) scene.npcs.push(npcSlug);
     }
   });
+  if ((ends && current) || (enter && npcSlug)) emitConversation(cid, tracks, enter && npcSlug ? enter.npcName : null);
   if (enter) console.log(`[talk] conversation with ${enter.npcName} started`);
 }
 

@@ -585,7 +585,7 @@
   justify-content: space-between;
 }
 
-.modal-action-btns { display: flex; gap: 10px; }
+.modal-action-btns { display: flex; gap: 10px; margin-left: auto; }
 
 .btn-create-player-link {
   font-family: 'Cinzel', serif;

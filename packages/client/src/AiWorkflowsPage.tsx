@@ -45,6 +45,10 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
     description: 'Turns a beginner’s free-text character fantasy into a few concrete class/species/skills/spells builds. Player-facing at the start of character creation — player is waiting on this.',
   },
   {
+    id: 'characterBuildPick', label: 'Character Auto-Build', group: 'Narrative',
+    description: 'Build This Character: picks background, class features, skills, spells and starting gear from fixed lists, one short call per step. A small, fast model is enough. Unassigned, it uses GPT-6 Luna at low effort.',
+  },
+  {
     id: 'worldLoreSync', label: 'World Lore Sync', group: 'World',
     description: 'After a character is finalized, extracts NPCs/locations/quest hooks from their backstory into the world. Fire-and-forget background task — never blocks character creation.',
   },

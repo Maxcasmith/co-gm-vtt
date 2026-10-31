@@ -12,6 +12,7 @@ import { areaPlan, scoreDirective } from '@/combat/tactics/scorer.ts';
 import { effectiveSpeedFor } from '@/combat/runtime/statusEffects.ts';
 import { getCharacter } from '@/storage.ts';
 import { breakConcentration } from '@/combat/runtime/concentration.ts';
+import { endCombat } from '@/combat/runtime/lifecycle.ts';
 import { SLUG, absorbed, answerReaction, aria, armed, attackAt, bootFixture, cast, chats, check, clearWall, creatureAttack, dungeon, fight, hpOf, idOf, plainSwing, resetSlots, rolls, rope, setLevel, shutdownFixture, sleep, slotsUsed, spellOf, spent, swings, swingsSpell, sword, told, turnOf, vfxCasts, withDice, withWall } from '@/spells/fixture.ts';
 
 describe('Level 1 abjuration', () => {
@@ -160,6 +161,15 @@ describe('Level 1 abjuration', () => {
     await resetSlots(); f.teardown();
   });
 
+
+  check('Mage Armor: an 8-hour spell outlasts the fight it was cast in', async () => {
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    await cast('Mage Armor', [idOf('Aria')]);
+    await endCombat(SLUG, f.enc);
+    assert.ok(getStateEngine(SLUG).hasHookFromSource(idOf('Aria'), 'Mage Armor'), 'still on once the fight is over');
+    getStateEngine(SLUG).unregisterBySource(idOf('Aria'), 'Mage Armor');
+    await resetSlots();
+  });
 
   check('Mage Armor: cast outside a fight with Dex 22 it is still 19 AC once a fight starts', async () => {
     await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, stats: { ...c.stats, dex: 22 } }));

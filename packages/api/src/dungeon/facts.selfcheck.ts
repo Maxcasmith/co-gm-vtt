@@ -89,6 +89,16 @@ async function engine() {
   assert.deepStrictEqual(await priest().then(qs => qs.map(q => [q.status, q.log.map(e => e.text)])),
     [['open', ['A portrait shows a priest with a silvered mace.', 'The mace is taken up.', 'The dawn strikes the Count.']]], 'milestones are notes in the one open entry — never a close and a second entry');
 
+  // A lead someone carries waits for their words, not their face (Max, 2026-10-31: Nikka's lead was in the quest log
+  // the moment she was seen): seen, nothing; told (the Director's lead_told), the note lands.
+  dungeon.entities.push({ id: 'cook', type: 'creature', x: 1, y: 1, name: 'The Cook', discovered: true } as Dungeon['entities'][number]);
+  dungeon.threads![1]!.leads!.push({ id: 'cook-talks', note: 'The cook says the cellar key hangs in the chapel.', condition: { fact: 'entity_discovered', entityId: 'cook' } });
+  await recordFact(SLUG, dungeon, { kind: 'entity_discovered', entityId: 'cook' });
+  const cookSaid = () => priest().then(qs => qs[0]!.log.some(e => e.text.startsWith('The cook says')));
+  assert(!(await cookSaid()), 'seen is not told');
+  await recordFact(SLUG, dungeon, { kind: 'lead_told', leadId: 'cook-talks' });
+  assert(await cookSaid(), 'told, it reaches the quest log');
+
   // With phases, a boss held for a milestone is the climax's: the milestone begins it, and the boss waits for it to open
   // (climax.ts); anyone else held for that milestone still comes at once.
   const phased = {

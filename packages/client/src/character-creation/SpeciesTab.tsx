@@ -1,7 +1,6 @@
 import { DRACONIC_ANCESTRIES, playable } from "shared";
 import { useCharacter } from "./CharacterContext.tsx";
 import {
-  SPECIES_SUBSPECIES,
   SPECIES_BLURBS,
   SPECIES_PLAIN_PERKS,
   ORIGIN_FEAT_DETAILS,
@@ -15,10 +14,10 @@ import TileDetailPanel from "./TileDetailPanel.tsx";
 
 export default function SpeciesTab() {
   const c = useCharacter();
-  const { species, originFeats, homebrewOriginFeats } = playable(
+  const { species, subspecies: lineagesOf, originFeats, homebrewOriginFeats } = playable(
     useAppMeta().srdOnly,
   );
-  const subspecies = SPECIES_SUBSPECIES[c.species] ?? [];
+  const subspecies = lineagesOf[c.species] ?? [];
   const ancestries =
     c.species === "Dragonborn"
       ? Object.entries(DRACONIC_ANCESTRIES[c.subspecies] ?? {})

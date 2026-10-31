@@ -8,7 +8,7 @@
 //   4. SOLVE → REVISE — a player with only the clues must reach the answer; what they found goes back to the clue call
 //      (up to three passes). The mechanism and answer never change.
 // Nothing of a test case belongs in these prompts (CLAUDE.md, "DON'T OVERTRAIN THE PROMPTS").
-import { PUZZLE_STAKES, type PuzzleDifficulty, type PuzzleShape, type PuzzleStakes } from 'shared';
+import { PUZZLE_STAKES, shuffle, type PuzzleDifficulty, type PuzzleShape, type PuzzleStakes } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { focused } from '../utils/llmJson.ts';
 import { logDebug } from '../logger.ts';
@@ -158,7 +158,6 @@ export function checkMechanism(plan: Frame['layers'][number], s: Skeleton, link?
   };
 }
 
-const shuffle = <T>(xs: T[], roll: () => number) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(roll() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!]; } return a; };
 /** The words that tell a thing from its siblings — what a clue about it must name. */
 const FILLER = new Set(['with', 'and', 'from', 'into', 'that', 'this', 'for', 'its', 'the', 'one', 'set', 'made', 'bearing', 'marked']);
 const tagsOf = (x: string, among: string[]) => {

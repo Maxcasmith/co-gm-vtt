@@ -194,13 +194,16 @@ export async function generateTilesetAtlas(prompt: string, apiKey: string, size:
 // Image-conditioned generation: the reference image is sent to the model directly rather than
 // described in text first, so the output keeps the reference's actual likeness and art style
 // (storyboard.ts passes the character's portrait). Multipart, unlike the JSON generations call.
-export async function generateImageFromReference(prompt: string, reference: Buffer, apiKey: string, size: string): Promise<Buffer> {
+// background 'transparent' switches to the transparent-capable model, as generateTilesetAtlas does.
+export async function generateImageFromReference(prompt: string, reference: Buffer, apiKey: string, size: string, background?: 'transparent'): Promise<Buffer> {
+  const model = background ? TRANSPARENT_IMAGE_MODEL : IMAGE_MODEL;
   const form = new FormData();
-  form.append('model', IMAGE_MODEL);
+  form.append('model', model);
   form.append('prompt', prompt);
   form.append('size', size);
+  if (background) { form.append('background', background); form.append('output_format', 'png'); }
   form.append('image[]', new Blob([new Uint8Array(reference)], { type: 'image/jpeg' }), 'reference.jpg');
-  return metered('openai', `${IMAGE_MODEL} ${size}`, 'image', async () => {
+  return metered('openai', `${model} ${size}`, 'image', async () => {
     const res = await fetch(`${API_BASE}/images/edits`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}` },

@@ -26,6 +26,12 @@ export function initNarration(workflows: AiWorkflow[]): void {
 /** Whether an enabled audio workflow owns `feature` — nothing is spoken for it otherwise. */
 export const hasVoice = (feature: AudioFeature) => !!state.voices[feature];
 
+/** The voice a chat line is read in: its own, or the DM's for a DM line ("<NPC> (Virtual DM)" is still the DM). */
+export function voiceFor(msg: { senderName: string; voiceAs?: AudioFeature | undefined }): AudioFeature | undefined {
+  const dm = msg.senderName === 'Virtual DM' || msg.senderName.endsWith('(Virtual DM)');
+  return msg.voiceAs ?? (dm ? 'dmNarration' : undefined);
+}
+
 /** Queues `text`; resolves once it has been spoken, cut off or dropped (immediately if `feature` has no voice). */
 export function narrate(text: string, feature: AudioFeature): Promise<void> {
   if (!state.voices[feature]) return Promise.resolve();

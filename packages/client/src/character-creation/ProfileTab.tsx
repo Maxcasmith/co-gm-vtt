@@ -4,12 +4,21 @@ import { Button } from '../components/Button/Button.tsx';
 import { useCharacter, type ConceptSuggestions } from './CharacterContext.tsx';
 import ImageCropModal from './ImageCropModal.tsx';
 import InfoTooltip from '../create-campaign/InfoTooltip.tsx';
+import type { AttributeGenerationMethods } from 'shared';
+import { useAppMeta } from '../AppMetaContext.tsx';
+import { autoBuild } from './autoBuild.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
 /** `simple` (Admin Test Battle): just portrait and name — no join password, no AI build suggestions. */
-export default function ProfileTab({ campaignId, simple = false }: { campaignId: string; simple?: boolean }) {
+export default function ProfileTab({ campaignId, attributeMethods, simple = false }: { campaignId: string; attributeMethods: AttributeGenerationMethods; simple?: boolean }) {
   const c = useCharacter();
+  const { srdOnly } = useAppMeta();
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [buildStep, setBuildStep] = useState('');
+  const [buildError, setBuildError] = useState('');
+  const [built, setBuilt] = useState(false);
+  const [suggestedFor, setSuggestedFor] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [cropFile, setCropFile] = useState<File | null>(null);
@@ -29,10 +38,28 @@ export default function ProfileTab({ campaignId, simple = false }: { campaignId:
       const data = await r.json() as ConceptSuggestions & { error?: string };
       if (data.error) throw new Error(data.error);
       c.set('aiConceptSuggestions', data);
+      setChosen(null);
+      setBuilt(false);
+      setSuggestedFor(c.aiConcept);
     } catch (err) {
       setSuggestError(err instanceof Error ? err.message : 'Concept suggestion failed');
     } finally {
       setSuggesting(false);
+    }
+  }
+
+  async function buildChosen() {
+    const opt = chosen === null ? undefined : c.aiConceptSuggestions?.options[chosen];
+    if (!opt) return;
+    setBuildError('');
+    setBuilt(false);
+    try {
+      await autoBuild(c, opt, { campaignId, srdOnly, attributeMethods, onStep: setBuildStep });
+      setBuilt(true);
+    } catch (err) {
+      setBuildError(err instanceof Error ? err.message : 'Auto-build failed');
+    } finally {
+      setBuildStep('');
     }
   }
 
@@ -123,7 +150,7 @@ export default function ProfileTab({ campaignId, simple = false }: { campaignId:
             rows={5}
           />
           <div className="finished-create-row">
-            <Button variant="outline" color="secondary" onClick={suggestConcept} disabled={suggesting || !c.aiConcept.trim()}>
+            <Button variant="outline" color="secondary" onClick={suggestConcept} disabled={suggesting || !c.aiConcept.trim() || c.aiConcept === suggestedFor}>
               {suggesting ? 'Thinking…' : 'Suggest a Build'}
             </Button>
           </div>
@@ -133,17 +160,31 @@ export default function ProfileTab({ campaignId, simple = false }: { campaignId:
             <div className="concept-suggestions">
               <p className="origin-feat-desc">{c.aiConceptSuggestions.summary}</p>
               {c.aiConceptSuggestions.options.map((opt, i) => (
-                <div key={i} className="concept-option">
-                  <p className="concept-option-title">{opt.class} — {opt.subspecies ? `${opt.species} (${opt.subspecies})` : opt.species}</p>
-                  <p className="concept-option-reason">{opt.reason}</p>
+                <Button
+                  key={i}
+                  variant="ghost"
+                  className={`concept-option ${chosen === i ? 'concept-option--chosen' : ''}`}
+                  aria-pressed={chosen === i}
+                  disabled={!!buildStep}
+                  onClick={() => { if (i !== chosen) { setChosen(i); setBuilt(false); } }}
+                >
+                  <span className="concept-option-title">{opt.class} — {opt.subspecies ? `${opt.species} (${opt.subspecies})` : opt.species}</span>
+                  <span className="concept-option-reason">{opt.reason}</span>
                   {opt.skills.length > 0 && (
-                    <p className="concept-option-line"><strong>Skills:</strong> {opt.skills.join(', ')}</p>
+                    <span className="concept-option-line"><strong>Skills:</strong> {opt.skills.join(', ')}</span>
                   )}
                   {opt.spells.length > 0 && (
-                    <p className="concept-option-line"><strong>Spells:</strong> {opt.spells.join(', ')}</p>
+                    <span className="concept-option-line"><strong>Spells:</strong> {opt.spells.join(', ')}</span>
                   )}
-                </div>
+                </Button>
               ))}
+              <div className="finished-create-row">
+                <Button onClick={() => void buildChosen()} disabled={chosen === null || !!buildStep || built}>
+                  {buildStep || 'Build This Character'}
+                </Button>
+              </div>
+              {built && <p className="autobuild-done">Done — every step is filled in. Add a portrait, name and password here, then check Info before you finish.</p>}
+              {buildError && <p className="modal-error">{buildError}</p>}
             </div>
           )}
         </section>

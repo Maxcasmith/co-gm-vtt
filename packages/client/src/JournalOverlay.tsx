@@ -8,6 +8,7 @@ import { Button } from './components/Button/Button.tsx';
 import SplitBlock from './SplitBlock.tsx';
 import { RollTooltip } from './RollBreakdown.tsx';
 import { useAutosize } from './useAutosize.ts';
+import { hasVoice, narrate, voiceFor } from './narration.ts';
 
 const SAVE_STAT: Record<string, string> = {
   strength: 'STR', str: 'STR',
@@ -195,6 +196,8 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
 
   function renderMessage(msg: ChatMessageReceivedPayload, i: number) {
     const myRequests = (msg.checkRequests ?? []).filter(r => r.player === character.name);
+    const voice = voiceFor(msg);
+    const readVoice = voice && hasVoice(voice) ? voice : undefined;
     return (
       <div className={`journal-msg${msg.variant === 'recap' ? ' journal-msg--recap' : msg.senderName === 'System' || msg.rulesNote ? ' journal-msg--system' : ''}`}>
         <div className="journal-msg-header">
@@ -210,6 +213,11 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
           >
             {pinnedKeys.has(`${msg.timestamp}:${i}`) ? 'Pinned' : 'Pin'}
           </Button>
+          {readVoice && (
+            <Button variant="ghost" className="journal-roll-btn journal-read-btn" onClick={() => narrate(msg.text, readVoice)}>
+              Read
+            </Button>
+          )}
         </div>
         <div className="journal-msg-text">
           {msg.breakdown ? <RollTooltip breakdown={msg.breakdown}>{msg.text}</RollTooltip> : msg.text}

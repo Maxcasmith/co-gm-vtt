@@ -1,6 +1,6 @@
 // Runnable check for wand cores (types/wandCores.ts): `tsx src/wandCores.selfcheck.ts` from packages/shared.
 import { CORED_WANDS, Wand } from './types/itemCatalog.ts';
-import { damageTypeChoice, wandDamageTypes, withWandDamageType, WAND_CORES, clampRespect, deadWandBlocker, wandCoreDrain, wandCorePerk, wandCoreAttackLines, wandCoreInitiativeLines, wandCoreSkillLines, wandCoreSpellBonus, wandName, wandTierStep } from './types/wandCores.ts';
+import { damageTypeChoice, wandDamageTypes, withWandDamageType, WAND_CORES, clampRespect, deadWandBlocker, wandCoreDrain, wandCorePerk, wandCoreAttackLines, wandCoreInitiativeLines, wandCoreSkillLines, wandCoreSpellBonus, wandTierStep } from './types/wandCores.ts';
 
 function check(ok: unknown, msg: string): void { if (!ok) throw new Error(msg); }
 
@@ -47,7 +47,6 @@ check(wandCoreSkillLines(holding(wand('pixie')), 'Sleight of Hand')[0]?.value ==
 check(wandCoreSkillLines(at('pixie', 200), 'Intimidation')[0]?.value === 4 && !wandCoreSkillLines(at('pixie', 0), 'Stealth').length, 'pixie skills scale with respect; dead gives nothing');
 check(deadWandBlocker(at('dragon', 0)) !== null && deadWandBlocker(at('dragon', 1)) === null && deadWandBlocker(dragon) === null, 'only a dead wand refuses');
 check(wandCoreSpellBonus(at('dragon', -10), 'Evocation') === 0 && wandCorePerk(at('dragon', -10), 'Evocation', 'damageBonus') === 0, 'a dead wand gives nothing');
-check(wandName('dragon', 50) === 'Dragon Horn Wand' && wandName('dragon', 120) === '+1 Dragon Horn Wand' && wandName('dragon', 30) === '-1 Dragon Horn Wand' && wandName('dragon', 0) === 'Dead Dragon Horn Wand', 'names follow the tier');
 check(Object.values(WAND_CORES).every(c => c.respects.length === 5 && c.rejects.length === 5), 'five respects and five rejects each');
 
 // Mimic: damage-type shifting by tier.

@@ -1,19 +1,17 @@
 import path from 'path';
 import sharp from 'sharp';
 import type { AppConfig, CampaignGenre, CreatureTypeMap, DungeonEntity } from 'shared';
-import type { GridRect } from './tilesets.ts';
 import { CAMPAIGNS_DIR, CREATURES_DIR } from '../storage.ts';
 import { getMediaStore } from '../storage/index.ts';
 import { catalogueGenre, parseTemplateKey, readCreatureBucket, slotTemplates, templateDir } from './creatureCatalogue.ts';
 import { generateTilesetAtlas } from '../providers/openai.ts';
 import { buildCreaturePortraitPrompt } from '../session-processor/imagePrompts.ts';
-import { detectGridBoundaries } from './gridDetect.ts';
+import { requestGridCells } from './gridCut.ts';
+import { isFaceUrl } from '@/npcFaces.ts';
 import { logError } from '../logger.ts';
 
 const BATCH_SIZE = 16;
 const GRID_SIZE = 4; // 16 cells, 4x4
-const ATLAS_SIZE = 1024; // fixed size every raw atlas gets force-resized to before grid detection/cropping
-const INSET_FRACTION = 0.02; // extra margin past the detected line, to clear its thickness/anti-aliasing
 
 // Red key-color check passed into the shared detector (see gridDetect.ts/props.ts) — distinguishes
 // buildCreaturePortraitPrompt's flat red background (kept in the final portrait, unlike props'
@@ -81,6 +79,7 @@ interface PendingPortrait {
 function pendingFor(entity: DungeonEntity, genre: CampaignGenre, bucket: CreatureTypeMap): PendingPortrait | undefined {
   const sb = entity.statBlock;
   if (entity.type !== 'creature' || !sb?.portraitSrc) return undefined;
+  if (isFaceUrl(sb.portraitSrc)) return undefined; // a friendly NPC's face is already drawn (npcFaces.ts)
   const parsed = parseTemplateKey(sb.templateKey);
   if (parsed) {
     const template = slotTemplates(bucket, parsed.type, parsed.size)[parsed.slug];
@@ -145,88 +144,22 @@ async function generateIsolatingRejections(batch: PendingPortrait[], apiKey: str
   }
 }
 
-const MAX_ATLAS_ATTEMPTS = 3;
-
 async function generateBatch(batch: PendingPortrait[], apiKey: string): Promise<void> {
   console.log(`[creaturePortraits] generating portraits for: ${batch.map(b => b.name).join(', ')}`);
   const prompt = buildCreaturePortraitPrompt(batch.map(b => ({ name: b.name, appearance: b.appearance, ...(b.isBoss ? { isBoss: true } : {}) })));
-
-  // A detected grid shape that doesn't match the requested GRID_SIZE x GRID_SIZE isn't just cosmetic
-  // — cropping against it maps batch[i] to detected-column-i, which silently grabs the wrong region
-  // (confirmed live: a mismatched 6x1 detection produced a "Herald" portrait that was actually two
-  // OTHER creatures spliced together across a real divider). Root cause for under-full batches:
-  // buildCreaturePortraitPrompt used to pad unused cells with solid-BLACK "blank square" placeholders
-  // (to keep the real cells' grid consistent) — indistinguishable from the thin black dividing lines
-  // to detectGridBoundaries's darkness scan, corrupting the boundary math wherever blanks were. Fixed
-  // at the source: blanks are now magenta (see isBackgroundOrBlank below), so they never read as
-  // dark. This reject-and-retry stays as a second line of defense against whatever the model draws
-  // wrong on its own — never crop against a shape we didn't ask for.
-  let atlas: Buffer | undefined, rows: number[] | undefined, cols: number[] | undefined;
-  for (let attempt = 1; attempt <= MAX_ATLAS_ATTEMPTS; attempt++) {
-    console.log(`[creaturePortraits] requesting atlas… (attempt ${attempt}/${MAX_ATLAS_ATTEMPTS})`);
-    const rawAtlas = await generateTilesetAtlas(prompt, apiKey, '1024x1024');
-
-    // Persisted unmodified, before the resize/crop below — same review purpose as props.ts's _source
-    // save. Not exposed through any route or the bestiary manifest (routes/creatures.ts skips this
-    // directory): this is just an on-disk copy to inspect later, not a feature.
-    const rawMeta = await sharp(rawAtlas).metadata();
-    const sourceExt = rawMeta.format === 'png' ? 'png' : 'jpg';
-    const sourceDir = path.join(CREATURES_DIR, '_source');
-    await getMediaStore().put(path.join(sourceDir, `portraits_${Date.now()}.${sourceExt}`), rawAtlas);
-
-    // Force-resized to a fixed size before detection/cropping, same as props.ts — the model doesn't
-    // always return exactly the requested size, but the grid must still be evenly 4x4 for tileSize math.
-    const candidateAtlas = await sharp(rawAtlas).resize(ATLAS_SIZE, ATLAS_SIZE, { fit: 'fill' }).toBuffer();
-    const { width, height } = await sharp(candidateAtlas).metadata();
-    if (!width || !height) throw new Error('Portrait atlas has no dimensions');
-
-    // buildCreaturePortraitPrompt asks the model to draw a thin black line on every internal cell
-    // boundary — a visual fence keeping busts from bleeding into the row below. Crop between whatever
-    // lines actually got drawn (same detectGridBoundaries pipeline props.ts uses), never a naive even
-    // division — a bust drawn slightly oversized bleeds across the row boundary otherwise, cutting two
-    // different creatures' heads in half into the same cell.
-    // Only the rows/cols that hold a real creature (batch.length cells, not the full 16) get cropped
-    // below, so that's all this needs to check — an under-full batch's trailing blank cells have no
-    // dividing line between them (nothing to fence), which used to collapse the unused trailing rows
-    // and fail this check on a perfectly good atlas (confirmed live: real 7-creature crop came out
-    // correct off an atlas detected as 4x3, discarded anyway, wasting 2 retries). Still guards against
-    // the genuine misdetection this loop exists for (confirmed live: a mismatched 6x1 detection spliced
-    // two other creatures into one crop) by requiring exact GRID_SIZE columns and enough rows to reach
-    // every real cell.
-    const boundaries = await detectGridBoundaries(candidateAtlas, width, height, isBackgroundOrBlank);
-    const actualCols = boundaries.cols.length - 1, actualRows = boundaries.rows.length - 1;
-    const neededRows = Math.ceil(batch.length / GRID_SIZE);
-    if (actualCols === GRID_SIZE && actualRows >= neededRows) {
-      atlas = candidateAtlas; rows = boundaries.rows; cols = boundaries.cols;
-      break;
-    }
-    console.warn(`[creaturePortraits] attempt ${attempt}: detected a ${actualCols}x${actualRows} grid, needed ${GRID_SIZE}x${neededRows}+ — discarding and ${attempt < MAX_ATLAS_ATTEMPTS ? 're-requesting' : 'giving up'}`);
-  }
-  if (!atlas || !rows || !cols) {
-    console.error(`[creaturePortraits] gave up on batch [${batch.map(b => b.name).join(', ')}] after ${MAX_ATLAS_ATTEMPTS} attempts — no portraits written, will retry whenever this creature is next needed`);
+  // Under-full batches are padded with magenta blanks (not black, which read as grid lines to the
+  // detector — see isBackgroundOrBlank above). Raw atlases land in _source/, which routes/creatures.ts
+  // skips: an on-disk copy to inspect, not a feature.
+  const tiles = await requestGridCells({
+    request: () => generateTilesetAtlas(prompt, apiKey, '1024x1024'),
+    grid: GRID_SIZE, needed: batch.length, isBackground: isBackgroundOrBlank,
+    sourceDir: path.join(CREATURES_DIR, '_source'), sourcePrefix: 'portraits', label: 'creaturePortraits',
+  });
+  if (!tiles) {
+    console.error(`[creaturePortraits] gave up on batch [${batch.map(b => b.name).join(', ')}] — no portraits written, will retry whenever this creature is next needed`);
     return;
   }
-
-  // GRID_SIZE columns and at least one boundary past every real cell's row are guaranteed at this
-  // point (the loop above only breaks once that holds), so batch[i]'s row/col lookups below are safe.
-  const rects: GridRect[] = [];
-  batch.forEach((b, i) => {
-    const r = Math.floor(i / GRID_SIZE), c = i % GRID_SIZE;
-    rects.push({ material: b.dir, left: cols[c]!, top: rows[r]!, width: cols[c + 1]! - cols[c]!, height: rows[r + 1]! - rows[r]! });
-  });
-
-  await Promise.all(rects.map(async rect => {
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const dir = rect.material;
-    const insetX = Math.round(rect.width * INSET_FRACTION);
-    const insetY = Math.round(rect.height * INSET_FRACTION);
-    const tile = await sharp(atlas).extract({
-      left: rect.left + insetX,
-      top: rect.top + insetY,
-      width: rect.width - insetX * 2,
-      height: rect.height - insetY * 2,
-    }).jpeg({ quality: 90 }).toBuffer();
-    await getMediaStore().put(path.join(dir, 'portrait_01.jpg'), tile);
-  }));
-  console.log(`[creaturePortraits] wrote ${rects.length} portraits to storage/creatures/`);
+  await Promise.all(tiles.map(async (tile, i) =>
+    getMediaStore().put(path.join(batch[i]!.dir, 'portrait_01.jpg'), await sharp(tile).jpeg({ quality: 90 }).toBuffer())));
+  console.log(`[creaturePortraits] wrote ${tiles.length} portraits to storage/creatures/`);
 }

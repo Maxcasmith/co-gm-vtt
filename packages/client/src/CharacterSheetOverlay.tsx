@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRules, StoryboardQueuePayload, WorldMeta, Picks, SpellAcEffect } from "shared";
-import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel, exhaustionPenalty, EXHAUSTION_MAX } from "shared";
+import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel, exhaustionPenalty, EXHAUSTION_MAX, flattenInventory, isWeapon } from "shared";
 import { on, dispatch } from "./events.ts";
 import { Button } from "./components/Button/Button.tsx";
 import { API, modNum } from "./characterSheet/helpers.tsx";
@@ -14,6 +14,8 @@ import { InfoTab } from "./characterSheet/InfoTab.tsx";
 import { GoalsTab } from "./characterSheet/GoalsTab.tsx";
 import StoryboardOverlay from "./StoryboardOverlay.tsx";
 import { LevelUpScreen } from "./characterSheet/LevelUpScreen.tsx";
+import { WeaponDetail } from "./characterSheet/WeaponDetail.tsx";
+import { WandDetail } from "./characterSheet/WandDetail.tsx";
 
 type SheetTab = "abilities" | "features" | "inventory" | "spells" | "ai" | "scores" | "info" | "goals";
 
@@ -55,6 +57,9 @@ export default function CharacterSheetOverlay({
   const [tab, setTab] = useState<SheetTab>("abilities");
   const [playingBackstory, setPlayingBackstory] = useState<CharacterStoryboard | null>(null);
   const [levelingUp, setLevelingUp] = useState(false);
+  // A weapon's or wand's own page swapped in for the sheet, by id — read fresh from the inventory each render, so a
+  // rename, a legend or a respect change shows while it's open.
+  const [detailId, setDetailId] = useState<string | null>(null);
   const hasSpells = (character.spells?.length ?? 0) > 0;
   // The Info tab is the backstory/storyboard tab — campaign-only (one-shots, modules and
   // dungeon-crawls don't carry a character arc the same way).
@@ -173,6 +178,7 @@ export default function CharacterSheetOverlay({
       setVisible(false);
       setPlayingBackstory(null);
       setLevelingUp(false);
+      setDetailId(null);
     });
     return () => {
       unsubOpen();
@@ -185,12 +191,14 @@ export default function CharacterSheetOverlay({
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
-        dispatch("vtt:sheet:closed", {});
+        // On an item's page, Escape goes back to the sheet first.
+        if (detailId) setDetailId(null);
+        else dispatch("vtt:sheet:closed", {});
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [visible]);
+  }, [visible, detailId]);
 
   if (!visible) return null;
 
@@ -213,6 +221,29 @@ export default function CharacterSheetOverlay({
         levelUpHpMode={houseRules.levelUpHp}
         onConfirm={handleLevelUp}
         onClose={() => setLevelingUp(false)}
+      />
+    );
+  }
+
+  const detail = detailId ? flattenInventory(character.inventory ?? []).find((i) => i.id === detailId) : undefined;
+  if (detail && isWeapon(detail)) {
+    return (
+      <WeaponDetail
+        weapon={detail}
+        inventory={character.inventory ?? []}
+        characterId={character.id}
+        canEdit={sessionActive}
+        onBack={() => setDetailId(null)}
+      />
+    );
+  }
+  if (detail?.wandCore) {
+    return (
+      <WandDetail
+        wand={{ ...detail, wandCore: detail.wandCore }}
+        characterId={character.id}
+        canEdit={sessionActive}
+        onBack={() => setDetailId(null)}
       />
     );
   }
@@ -401,7 +432,7 @@ export default function CharacterSheetOverlay({
             />
           )}
           {tab === "inventory" && (
-            <InventoryTab character={character} sessionActive={sessionActive} onBattleMap={onBattleMap} />
+            <InventoryTab character={character} sessionActive={sessionActive} onBattleMap={onBattleMap} onOpenDetail={setDetailId} />
           )}
           {tab === "goals" && <GoalsTab character={character} goals={goals} />}
           {tab === "ai" && <AITab character={character} />}

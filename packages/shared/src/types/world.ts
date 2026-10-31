@@ -140,6 +140,10 @@ export interface HouseRules {
   temperatureUnit: TempUnit;
   /** How long (seconds) a party poll stays open before it cancels (api/src/polls.ts). The rest vote never times out. */
   pollTimeoutSecs: number;
+  /** The frame (NpcFrame id, api npcFrames.ts) laid over an NPC's face in the conversation portrait. Absent = none. */
+  npcPortraitFrame?: string;
+  /** The conversation portrait's background colour (hex); drawn with a subtle gradient (client NpcPortrait.tsx). */
+  npcPortraitBg: string;
 }
 
 export const DEFAULT_HOUSE_RULES: HouseRules = {
@@ -156,6 +160,7 @@ export const DEFAULT_HOUSE_RULES: HouseRules = {
   dice3d: true,
   temperatureUnit: "C",
   pollTimeoutSecs: 120,
+  npcPortraitBg: "#3a3046",
 };
 
 export interface Quest {

@@ -10,7 +10,10 @@ import sharp from 'sharp';
 const BLACK_LUMA = 90; // a pixel this dark or darker on all three channels counts as part of the drawn grid line
 const LINE_ALPHA_MIN = 200; // the grid line must also be this opaque — on a real-alpha atlas, transparent background commonly exports as (0,0,0) with alpha 0, which is RGB-identical to the opaque black line
 const DARK_BAND_THRESHOLD = 0.85; // a row/col must be at least this dark edge-to-edge to count as part of a line — an object's own dark pixels only ever cover a fraction of a row/col, never nearly all of it
-const MIN_BAND_THICKNESS = 2; // ignore single stray dark pixels/rows that aren't a real drawn line
+// 1, not 2: the model sometimes draws the whole grid 1px thin (confirmed live: NPC face atlases, every interior line
+// 1-2px, so half of them were dropped). DARK_BAND_THRESHOLD already rejects strays — a row/col must be dark nearly edge
+// to edge — so a single pixel line that clears it is a real line.
+const MIN_BAND_THICKNESS = 1;
 // ponytail: a real dark object (hair, cloak) spanning enough of an axis can cross the darkness
 // threshold at two nearby positions instead of one, registering as two separate bands a few px
 // apart — each contributes its own boundary, carving a sliver cell between them (confirmed live:
@@ -84,9 +87,14 @@ export interface GridBoundaries { rows: number[]; cols: number[]; }
 // `isKeyColor` distinguishes the flat background color (magenta chroma-key for props, red for
 // portraits) from real object content — every caller's background is a different flat color, so
 // that check is the one thing callers must supply.
-export async function detectGridBoundaries(atlas: Buffer, width: number, height: number, isKeyColor: (r: number, g: number, b: number) => boolean): Promise<GridBoundaries> {
+/** The default grid line: opaque black. A caller whose prompt draws its lines in another colour passes its own. */
+export type LinePixel = (r: number, g: number, b: number, a: number) => boolean;
+const blackLine: LinePixel = (r, g, b, a) => r < BLACK_LUMA && g < BLACK_LUMA && b < BLACK_LUMA && a >= LINE_ALPHA_MIN;
+
+export async function detectGridBoundaries(atlas: Buffer, width: number, height: number, isKeyColor: (r: number, g: number, b: number) => boolean, isLinePixel: LinePixel = blackLine): Promise<GridBoundaries> {
   const { data } = await sharp(atlas).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const isDark = (i: number) => data[i]! < BLACK_LUMA && data[i + 1]! < BLACK_LUMA && data[i + 2]! < BLACK_LUMA && data[i + 3]! >= LINE_ALPHA_MIN;
+  // "Dark" = part of a drawn grid line, whatever colour the caller's lines are (the name predates line colours).
+  const isDark = (i: number) => isLinePixel(data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!);
 
   function isBackgroundPixel(i: number): boolean {
     if (data[i + 3]! === 0) return true;

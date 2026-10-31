@@ -12,6 +12,7 @@ export interface ItemProps {
   quantity: number;
   type?: string;
   iconPath?: string;
+  iconName?: string;
   lightEmissionRangeFt?: number;
   expiresOnLongRest?: boolean;
   expiresAtSecs?: number;
@@ -44,6 +45,8 @@ export class Item {
   quantity: number;
   type?: string;
   iconPath?: string;
+  /** The name its generated icon is looked up by, once its owner renamed it (the name it had before) — unset, its name. */
+  iconName?: string;
   /** Radius (ft) this item lights up while equipped — a torch. Hard cutoff, no falloff; see Dungeon.lightSources. */
   lightEmissionRangeFt?: number;
   /** Removed from inventory the next time the owner finishes a Long Rest — Tinker's Magic's crafted items. */
@@ -77,6 +80,7 @@ export class Item {
     this.quantity = props.quantity;
     this.type = props.type;
     this.iconPath = props.iconPath;
+    this.iconName = props.iconName;
     this.lightEmissionRangeFt = props.lightEmissionRangeFt;
     this.expiresOnLongRest = props.expiresOnLongRest;
     this.expiresAtSecs = props.expiresAtSecs;

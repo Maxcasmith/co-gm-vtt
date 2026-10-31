@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
 import type { Character, Item, Weapon, Armor, Consumable } from "shared";
-import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, carriesWandCase, wandRespect, WAND_RESPECT, flattenInventory } from "shared";
+import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, rankLabel } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import ItemIcon from "../ItemIcon.tsx";
 import { ActionCostDot } from "./helpers.tsx";
 import { DocumentReader } from "../documents/DocumentReader.tsx";
-import { WeaponDetail } from "./WeaponDetail.tsx";
 
 const WEAPON_NAMES =
   /sword|dagger|axe|mace|staff|bow|spear|lance|rapier|club|flail|hammer|trident|whip|blade/i;
@@ -77,7 +76,7 @@ function EquipSlot({
   title?: string;
   label?: string;
   className?: string;
-  item?: { name: string; iconPath?: string };
+  item?: { name: string; iconPath?: string; iconName?: string };
   dragItem: DragItem | null;
   onDrop: (name: EquipSlotName) => void;
 }) {
@@ -94,7 +93,7 @@ function EquipSlot({
       }}
     >
       {item && (
-        <ItemIcon className="sheet-equip-slot-icon" name={item.name} iconPath={item.iconPath} />
+        <ItemIcon className="sheet-equip-slot-icon" name={item.iconName ?? item.name} iconPath={item.iconPath} />
       )}
     </div>
   );
@@ -147,11 +146,14 @@ export function InventoryTab({
   character,
   sessionActive,
   onBattleMap,
+  onOpenDetail,
 }: {
   character: Character;
   sessionActive: boolean;
   /** In a dungeon or a fight: a healing item is aimed at yourself or an ally within 5 ft instead of drunk on the spot. */
   onBattleMap: boolean;
+  /** Opens a weapon's or cored wand's own page (WeaponDetail, WandDetail), which the sheet swaps in for itself. */
+  onOpenDetail: (itemId: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [dragItem, setDragItem] = useState<DragItem | null>(null);
@@ -159,9 +161,6 @@ export function InventoryTab({
     Item | Weapon | Armor | Consumable | null
   >(null);
   const [reading, setReading] = useState<Item | null>(null);
-  // By id, read fresh from the inventory each render — a rename or legend change shows while it's open.
-  const [detailId, setDetailId] = useState<string | null>(null);
-  const detail = detailId ? flattenInventory(character.inventory ?? []).find((i) => i.id === detailId) : undefined;
   const items = useMemo(() => {
     const all = character.inventory ?? [];
     if (!search.trim()) return all;
@@ -266,10 +265,11 @@ export function InventoryTab({
         <div className="sheet-inv-card-header">
           <ItemIcon
             className="sheet-inv-icon"
-            name={item.name}
+            name={item.iconName ?? item.name}
             iconPath={item.iconPath}
           />
           <span className="sheet-inv-name">{item.name}</span>
+          {rankLabel(item) && <span className="sheet-inv-rank">{rankLabel(item)}</span>}
           <div className="sheet-inv-card-header-right">
             {isWeaponCard && <ActionCostDot cost="action" />}
             {item.quantity > 1 && (
@@ -287,9 +287,6 @@ export function InventoryTab({
   return (
     <>
       {reading?.document && <DocumentReader document={reading.document} onClose={() => setReading(null)} />}
-      {detail && isWeapon(detail) && (
-        <WeaponDetail weapon={detail} inventory={character.inventory ?? []} characterId={character.id} canEdit={sessionActive} onClose={() => setDetailId(null)} />
-      )}
       {character.gold != null && (
         <div className="sheet-inv-currency-block">
           <div className="sheet-inv-block sheet-inv-plat">
@@ -406,13 +403,16 @@ export function InventoryTab({
                 <div className="sheet-spell-detail-heading">
                   <ItemIcon
                     className="sheet-inv-icon sheet-spell-detail-icon"
-                    name={selected.name}
+                    name={selected.iconName ?? selected.name}
                     iconPath={selected.iconPath}
                   />
                   <div>
                     <span className="sheet-spell-detail-name">
                       {selected.name}
                     </span>
+                    {rankLabel(selected) && (
+                      <span className="sheet-spell-detail-sub sheet-inv-rank-line">Rank {rankLabel(selected)}</span>
+                    )}
                     {weapon && (
                       <span className="sheet-spell-detail-sub">
                         {weapon.damage} {weapon.damageType}
@@ -442,11 +442,6 @@ export function InventoryTab({
                   {selected.description}
                 </p>
               )}
-              {selected.wandCore && carriesWandCase(character.inventory) && (
-                <p className="sheet-spell-detail-text">
-                  Respect: {wandRespect(selected)} / {WAND_RESPECT.max} (read from your Wand Case)
-                </p>
-              )}
               {equippable && (
                 <Button
                   variant="ghost"
@@ -457,11 +452,11 @@ export function InventoryTab({
                   {equipped ? "Unequip" : "Equip"}
                 </Button>
               )}
-              {isWeapon(selected) && (
+              {(isWeapon(selected) || selected.wandCore) && (
                 <Button
                   variant="ghost"
                   className="sheet-spell-cast-btn"
-                  onClick={() => setDetailId(selected.id)}
+                  onClick={() => onOpenDetail(selected.id)}
                 >
                   Details
                 </Button>

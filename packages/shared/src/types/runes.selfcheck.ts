@@ -1,7 +1,7 @@
 // Standalone check for runes — `tsx src/types/runes.selfcheck.ts` from packages/shared.
 // Asserts: slots follow the legend tier (none at +0), a rune sets only into a free slot and comes off its stack, a
 // broken rune never sets, and taking one out returns it whole or broken while the weapon keeps the rest.
-import type { Item, Weapon } from "./items.ts";
+import { Container, type Item, type Weapon } from "./items.ts";
 import { brokenRuneItem, extractRune, implantRune, runeItem, runeSlots } from "./runes.ts";
 
 const sword: Weapon = { id: "w", type: "weapon", name: "Longsword", description: "", quantity: 1, damage: "1d8", damageType: "slashing", attackBonus: 0, range: 5, properties: [], isFinesse: false, baseWeapon: "Longsword" };
@@ -25,6 +25,11 @@ const twice = implantRune([plusTwo, runeItem("fire", "r2")], "w", "r2");
 if (JSON.stringify(weaponIn(twice).runes) !== '["fire","fire"]') throw new Error("two of the same rune both set");
 if ((twice as Item[]).some(i => i.id === "r2")) throw new Error("the last rune of a stack leaves the pack");
 if (typeof implantRune([plusTwo, brokenRuneItem("cold", "b")], "w", "b") !== "string") throw new Error("a broken rune never sets");
+
+const pouch = new Container({ id: "p", name: "Component Pouch", description: "", contents: [runeItem("acid", "r3")], quantity: 1, maxWeight: 5 });
+const fromPouch = implantRune([plusOne, pouch], "w", "r3") as Item[];
+if (JSON.stringify(weaponIn(fromPouch).runes) !== '["acid"]') throw new Error("a rune in a container sets too");
+if ((fromPouch.find(i => i.id === "p") as Container).contents.length !== 0) throw new Error("the rune leaves the container it came from");
 
 const armed = { ...sword, legend: 500, runes: ["fire" as const, "cold" as const] };
 const safe = extractRune([armed], "w", 1, "n", true);

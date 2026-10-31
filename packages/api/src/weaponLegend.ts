@@ -31,7 +31,7 @@ export async function addLegend(cid: string, charId: string, delta: number, pick
     logDebug(`[legend] ${updated.name}'s ${name}: ${before} ${delta > 0 ? '+' : ''}${delta} → ${after}`);
     const [was, now] = [legendTier(before), legendTier(after)];
     if (was === now || !sid) continue;
-    const text = `Your ${name}'s legend grows. It is a +${now} weapon now, with ${now === 1 ? 'a rune slot' : `${now} rune slots`}.`;
+    const text = `Your ${name}'s legend grows. It is Rank +${now} now, with ${now === 1 ? 'a rune slot' : `${now} rune slots`}.`;
     io.to(sid).emit('chat:message', { text, senderName: 'System', timestamp: Date.now() });
   }
 }

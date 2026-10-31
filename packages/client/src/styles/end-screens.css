@@ -356,3 +356,52 @@
   color: #d4af37;
   font-weight: 700;
 }
+
+/* ── Failure face (the whole party fell) — the Memorial's slate, bone and one candle, letters cut into stone ── */
+
+.congrats-page--failed {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(217, 164, 65, 0.12), transparent 60%),
+    repeating-linear-gradient(0deg, transparent 0 118px, rgba(0, 0, 0, 0.35) 118px 120px),
+    var(--memorial-slate);
+  font-family: 'Crimson Pro', Georgia, serif;
+}
+
+.congrats-page--failed .congrats-eyebrow { color: var(--memorial-candle); opacity: 0.7; }
+
+.congrats-page--failed .congrats-title {
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  color: var(--memorial-bone);
+  text-shadow: 0 -2px 1px var(--memorial-cut), 0 1px 0 rgba(255, 240, 210, 0.12), 0 0 32px rgba(217, 164, 65, 0.25);
+}
+
+.congrats-page--failed .congrats-subtitle,
+.congrats-page--failed .congrats-section-title,
+.congrats-page--failed .congrats-thread-outcome,
+.congrats-page--failed .scores-table th,
+.congrats-page--failed .scores-value { color: var(--memorial-bone); opacity: 0.6; }
+
+.congrats-page--failed .congrats-epilogue,
+.congrats-page--failed .congrats-thread-summary,
+.congrats-page--failed .scores-player { color: var(--memorial-bone); }
+
+.congrats-epilogue--failed { font-style: italic; text-align: center; }
+
+.congrats-page--failed .congrats-quests-section,
+.congrats-page--failed .scores-table-wrap { border-top-color: var(--memorial-stone-edge); }
+
+.congrats-page--failed .congrats-thread,
+.congrats-page--failed .scores-table td { border-color: var(--memorial-stone); }
+
+/* Unfinished strands don't fold open — no arrow, no hover. */
+.congrats-page--failed .congrats-thread-summary { cursor: default; margin: 0; }
+.congrats-page--failed .congrats-thread-summary::before { content: none; }
+
+.congrats-page--failed .scores-value--best { color: var(--memorial-candle); opacity: 1; }
+
+.congrats-page--failed .congrats-finish {
+  border-color: var(--memorial-stone-edge);
+  color: var(--memorial-bone);
+}
+.congrats-page--failed .congrats-finish:hover { background: rgba(217, 164, 65, 0.08); }

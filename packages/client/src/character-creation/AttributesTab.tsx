@@ -32,7 +32,7 @@ function roll4d6k3(): number {
   return dice.slice(1).reduce((s, n) => s + n, 0);
 }
 
-function rollAll(): number[] {
+export function rollAll(): number[] {
   return Array.from({ length: 6 }, roll4d6k3);
 }
 

@@ -16,7 +16,7 @@ is in `storage/backups/config-2026-10-19-before-model-routing.json`.
 | **DM narration** | deepseek-flash (medium) → gpt-6.1-sol (low) | `dmChatResponse` |
 | **Session wrap-up** | deepseek-flash (medium) → gpt-6-luna (medium) | `sessionRecap`, `dungeonEpilogue`, `improvisedResolution` |
 | **Puzzles** | gpt-6-luna (medium) → deepseek-flash (medium) | `puzzleDesign`, `puzzleClues`, `puzzleSolver`, `puzzleNormalize` |
-| **Flavour & small JSON** | gpt-6-luna (low) → deepseek-flash (thinking off) | `actionClassifier`, `wandJudge` (falls back to the classifier's), `combatNarration`, `roomDescription`, `combatSides`, `tagEffectProcessing`, `sessionTriage`, `genreClassification`, `propSelection`, `plotHookNormalize` |
+| **Flavour & small JSON** | gpt-6-luna (low) → deepseek-flash (thinking off) | `actionClassifier`, `wandJudge` (falls back to the classifier's), `combatNarration`, `roomDescription`, `combatSides`, `tagEffectProcessing`, `sessionTriage`, `genreClassification`, `propSelection`, `plotHookNormalize`, `characterBuildPick` |
 
 deepseek-flash is a reasoning model: an effort set is how hard it thinks; **no effort set turns its thinking off**
 (`providers/deepseek.ts`). The gates that need judgment fall back to a stronger model on another provider (Sol), so a
@@ -87,7 +87,7 @@ with both working: **~$0.30**.
 | Alibaba | qwen3.8-max | 2.00 | ~0.20 | 6.00 | 45 | ✓ |
 | Alibaba | qwen3.8-flash | 0.15 | ~0.015 | 0.47 | ~40 | ✓ |
 
-DeepSeek prices are off-peak / peak; peak is 01:00–04:00 and 06:00–10:00 UTC on weekdays. `deepseek-v4-flash` (the ID
+DeepSeek re-checked 2026-10-31: still these two models, same prices. DeepSeek prices are off-peak / peak; peak is 01:00–04:00 and 06:00–10:00 UTC on weekdays. `deepseek-v4-flash` (the ID
 our config still uses) is retired: DeepSeek serves it with V4.1 Flash at the Flash price, so switch configs to
 `deepseek-flash`. Kimi and DeepSeek ranges are low-to-max effort.
 

@@ -35,20 +35,18 @@ if (fallbackRoomText(fresh, pendingOf(fresh), false) !== 'a smashed barrel') thr
 const lit = { ...fresh, description: 'brief', spotlight: ['a sealed door'] };
 if (fallbackRoomText(lit, ['dust', 'a sealed door'], true) !== 'a sealed door\nbrief\ndust') throw new Error('fallback should lead with the spotlight');
 
-// The layout line reads each shape off the cells, in any orientation, with its size and sky.
-for (const [shape, word] of [['L', 'L-shaped'], ['T', 'T-shaped'], ['Z', 'Z-shaped']] as const) {
-  for (let turn = 0; turn < 8; turn++) {
-    const cells = Array.from({ length: 9 }, () => new Array<number>(10).fill(0));
-    for (let y = 1; y < 8; y++) for (let x = 1; x < 9; x++) cells[y]![x] = 1;
-    for (const c of shapeCuts(shape, 8, 7, turn)) for (let y = c.y; y < c.y + c.h; y++) for (let x = c.x; x < c.x + c.w; x++) cells[1 + y]![1 + x] = 0;
-    const line = roomLayout({ id: 's', name: 'S', x: 1, y: 1, width: 8, height: 7 }, cells);
-    if (!line.startsWith(`large, ${word}`) && !line.startsWith(`modest, ${word}`)) throw new Error(`${shape} turn ${turn} read as: ${line}`);
-  }
+// The layout line is size and sky only — never the shape the map already shows.
+{
+  const cells = Array.from({ length: 9 }, () => new Array<number>(10).fill(0));
+  for (let y = 1; y < 8; y++) for (let x = 1; x < 9; x++) cells[y]![x] = 1;
+  for (const c of shapeCuts('L', 8, 7, 0)) for (let y = c.y; y < c.y + c.h; y++) for (let x = c.x; x < c.x + c.w; x++) cells[1 + y]![1 + x] = 0;
+  const line = roomLayout({ id: 's', name: 'S', x: 1, y: 1, width: 8, height: 7, shape: 'L' }, cells);
+  if (/shaped|square|rectangular/.test(line)) throw new Error(`layout names the shape: ${line}`);
 }
 const box = Array.from({ length: 6 }, () => new Array<number>(6).fill(0));
 for (let y = 1; y < 5; y++) for (let x = 1; x < 5; x++) box[y]![x] = 1;
 const boxLine = roomLayout({ id: 'b', name: 'B', x: 1, y: 1, width: 4, height: 4, exposure: 'windowed', material: 'rough-stone' }, box);
-if (boxLine !== 'cramped, roughly square; windowed') throw new Error(`box layout: ${boxLine}`);
+if (boxLine !== 'cramped; windowed') throw new Error(`box layout: ${boxLine}`);
 
 // Stub adapter: the tag path never calls the model.
 const { effects } = await processVdmResponse('x [[ROOM_DETAIL:Bjorn|a smashed barrel]]', { complete: async () => '' } as unknown as StoryProviderAdapter);

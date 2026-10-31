@@ -463,20 +463,25 @@ export async function promptFor(cid: string, c: Cinematic, beat: Beat): Promise<
   // The danger in play, in its own words. One struggle that worsens reads better than a fresh threat from a new direction
   // every beat — asked for something different each time, the player lost track of where they were.
   const used = c.dangers.length ? `\nThe danger in play: ${c.dangers.at(-1)}.\n` : '';
+  // Every danger it has used, so a new one is new: a boss whose one attack was a leg chop went for the back of the
+  // knee five beats running (Night of the Risen 2026-10-31).
+  const before = c.dangers.slice(0, -1);
+  const spent = before.length ? ` It has already used these — never one again, nor the same part of the hero's body: ${before.join('; ')}.` : '';
   // Desperation climbs with every reply; a creature that can talk says so to their faces.
   const voice = c.speaks
     ? ` ${c.bossName} speaks to them — one short line in quotes, in its own voice — and it is ${desperation(c)}. Everything else is told about it ("he", "his"), never in its voice.`
     : ` ${c.bossName} cannot speak; it is ${desperation(c)}, and it shows in how it moves and the sounds it makes.`;
   const head = `You are the DM narrating the finale of a boss fight in D&D. ${c.bossName} (${c.appearance}) has been brought down, and this is its last stand — and any moment of it could be a hero's last.${voice} Present tense, second person to the hero ("You…"), vivid and fast, 2-3 short sentences. Never ask a question — the game asks it. Never repeat the player's words back; show what their move does. Write only this one new beat, grown from what has happened so far.
-The scene: ${c.scene ?? "open ground"}. Nothing else is there — never add an object, piece of furniture or feature it doesn't list, and use one only when the move or the danger needs it; most beats need none. A prop is only what it really is: what one can lift may be thrown or swung, anything heavier only shoved, toppled or slammed into, and a prop never does anything by itself or carries a power. Never say a hero is trapped, pinned, held or hurt somewhere unless this beat shows it happening.${done}${now}${used}`;
+This is a desperate struggle for survival on both sides: it is cornered and fighting for its life, and it fights dirty — it grabs, shoves, drags and slams the hero into what is around them, and turns the place itself against them.
+The scene: ${c.scene ?? "open ground"}. Nothing else is there — never add an object, piece of furniture or feature it doesn't list; its floor and walls, and anything listed, are there to be used. A prop is only what it really is: what one can lift may be thrown or swung, anything heavier only shoved, toppled or slammed into, and a prop never does anything by itself or carries a power. Never say a hero is trapped, pinned, held or hurt somewhere unless this beat shows it happening.${done}${now}${used}`;
   // A danger runs two beats at most: one carried on and made worse, then a different one of its own moves — one threat
   // kept up beat after beat (its fist, its fist again) read one-note; a new one every beat lost the player.
   const carryOn = c.dangers.length % 2 === 1;
   const kit = c.moves?.length ? ` — one of its own: ${c.moves.join('; ')}` : '';
   const which = carryOn
     ? `the danger in play carried on and made worse — closer, tighter, deadlier — or, only if the hero has just escaped it, a new one`
-    : `a DIFFERENT danger from the one in play${kit} — or its body and powers some other way`;
-  const peril = (to: Participant) => `Then ${c.bossName} presses on ${to.name} with ${which}, from where everyone stands right now — out of its own body and powers or the things in the scene, never anything new: physical, immediate and personal — something ${to.name} can feel on their body — and stop with it still coming: say what it is about to do, never that it hits, cuts or burns them yet. After the beat, on its own last line, write "DANGER:" and a few words naming that danger.${'\n'}`;
+    : `a DIFFERENT danger from the one in play — the scene turned against them, or its body some new way (a grab, a shove, its weight)${kit ? `, or${kit.replace(/^ —/, '')}` : ''}`;
+  const peril = (to: Participant) => `Then ${c.bossName} presses on ${to.name} with ${which}, from where everyone stands right now — out of its own body and powers or the things in the scene, never anything new: physical, immediate and personal — something ${to.name} can feel on their body — and stop with it still coming: say what it is about to do, never that it hits, cuts or burns them yet.${carryOn ? '' : spent} After the beat, on its own last line, write "DANGER:" and a few words naming that danger.${'\n'}`;
   const said = 'said' in beat ? `"${asYou(beat.said)}"` : '';
   const toNote = 'to' in beat ? await conditionNote(cid, beat.to) : '';
   switch (beat.kind) {
@@ -613,9 +618,15 @@ function sceneOf(cid: string, encounter: Encounter, bossId: string): string {
   const dungeon = fightDungeon(cid, encounter);
   const at = dungeon?.positions?.[bossId];
   if (!dungeon || !at) return 'open ground';
-  const floor = roomAt(dungeon, at.gx, at.gy)?.material;
+  const room = roomAt(dungeon, at.gx, at.gy);
+  const floor = room?.material?.replace(/[-_]/g, ' ');
   const props = [...new Set(nearbyObjects(dungeon, at.gx, at.gy, SCENE_FT).map(o => o.name.replace(/[-_]/g, ' ').toLowerCase()))];
-  return `${floor ? `a ${floor.replace(/[-_]/g, ' ')} floor` : 'the floor'}${props.length ? `; around them: ${props.join(', ')}` : ''}`;
+  // Its walls and what the room shows, too: with no prop near, a finale between two rooms had nothing to fight with
+  // but its one attack (Night of the Risen 2026-10-31).
+  const place = !room ? 'a narrow way between two rooms, walls close on both sides'
+    : `${room.isHallway ? 'a passage' : 'a room'}${floor ? ` of ${floor}` : ''}${room.exposure === 'open' ? ', open to the sky' : ', walled'}`;
+  const shows = (room?.dressing ?? []).slice(0, 3);
+  return [place, ...(props.length ? [`around them: ${props.join(', ')}`] : []), ...(shows.length ? [`what the room shows: ${shows.join(' ')}`] : [])].join('; ');
 }
 
 /**

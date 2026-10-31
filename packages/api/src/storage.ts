@@ -1,6 +1,6 @@
 import path from 'path';
 import type { Campaign, WorldMeta, Character, ChatPayload, NotePayload, CharacterStoryboard, ScenarioStoryboard, HouseRules } from 'shared';
-import { DEFAULT_HOUSE_RULES, grantComponentPouch } from 'shared';
+import { DEFAULT_HOUSE_RULES, grantComponentPouch, refreshWandText, stripRankFromNames } from 'shared';
 import { serialized } from './dungeon/creatureCatalogue.ts';
 import { logError } from './logger.ts';
 import { mirrorDir, outsideMirror } from './storage/mirror.ts';
@@ -167,7 +167,11 @@ export async function getCharacter(slug: string, charId: string): Promise<Charac
     // Read-time repair (same as migrateLegacyGenre): characters made before spell components were
     // enforced get an empty Component Pouch so their spells aren't suddenly blocked. Persists on
     // the next updateCharacter.
-    return raw === null ? null : grantComponentPouch(JSON.parse(raw) as Character, []);
+    if (raw === null) return null;
+    const char = grantComponentPouch(JSON.parse(raw) as Character, []);
+    refreshWandText(char.inventory);
+    stripRankFromNames(char.inventory);
+    return char;
   } catch (err) {
     logError('storage:getCharacter', err);
     return null;

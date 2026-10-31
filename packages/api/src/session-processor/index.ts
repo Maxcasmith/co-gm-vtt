@@ -7,6 +7,7 @@ import { toSlug } from '../combat/dice.ts';
 import { feelingsOf } from './npcMemory.ts';
 import { holdingTalker, hostilityOf } from '../dungeon/hostility.ts';
 import { readDungeonLore } from '../dungeon/lore.ts';
+import { toldBy } from '@/dungeon/facts.ts';
 import { puzzleBlock } from '../dungeon/puzzle.ts';
 import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
@@ -27,8 +28,12 @@ export function conversationBrief(dungeon: Dungeon, npcName: string): string {
   const entity = dungeon.entities.find(e => e.type === 'creature' && e.name.toLowerCase() === name);
   const force = dungeon.story?.forces.find(f => (entity && f.entityId === entity.id) || f.name.toLowerCase().replace(/^the /, '') === name.replace(/^the /, ''));
   const done = (dungeon.facts ?? []).filter(f => f.account).slice(-8).map(f => `- ${f.account}`);
+  // What they know and haven't told yet (their leads) — it reaches the quest log once they say it (the Director's LEAD).
+  const knows = (dungeon.threads ?? []).filter(t => t.status === 'open').flatMap(t => t.leads ?? [])
+    .filter(l => l.hitAt === undefined && toldBy(dungeon, l)?.toLowerCase() === name).map(l => `- ${l.note}`);
   return [
     force ? `${npcName} in this story: wants ${force.wants}; acts ${force.acts}${force.intent ? `; now: ${force.intent}` : ''}.` : '',
+    knows.length ? `What ${npcName} knows and has not told yet — tell it only when asked, bargained with or when it suits them, one thing at a time and in their own words:\n${knows.join('\n')}` : '',
     done.length ? `What the party has done here:\n${done.join('\n')}` : '',
   ].filter(Boolean).join('\n');
 }

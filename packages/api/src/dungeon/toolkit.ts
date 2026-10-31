@@ -15,7 +15,7 @@ import { household, HOSTILITY_MAX } from './hostility.ts';
 import { broadcastDungeon, resolveRoom, roomAt } from './index.ts';
 import { findFreeCell, occupiedCells, pendingSpawnEntity, trapEffectFor } from './placer.ts';
 import { addRoomDetail, isPartySide } from './narrateEvents.ts';
-import { conditionMet, recordFact, sameItem } from './facts.ts';
+import { conditionMet, recordFact, sameItem, toldBy } from './facts.ts';
 import { dungeonEvents, reacting } from './events.ts';
 import { resolveCreatures } from './creatureResolve.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
@@ -210,15 +210,14 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
       const e = entityOf(d, c.entityId, 'creature');
       const room = roomOf(d, c.roomId);
       if (!e || !room) return null;
-      // Never in sight — and said so in the log: an adaptation that moved the Solar's attendants into the rooms Ginny
-      // stood in was refused three times without a trace, while its summaries said they had moved.
+      // In sight or not (Max, 2026-10-31: "if they just spawn in that's fine"): refusing it in sight left the climax's boss
+      // two rooms off while the narrator had him step into the doorway. Seen, it's told.
       const cell = findFreeCell(room, centre(room).x, centre(room).y, occupiedCells(d, e), d.cells);
-      if (seenByAnyone(cid, d, e.x, e.y) || !cell || seenByAnyone(cid, d, cell.x, cell.y)) {
-        logDebug(`[toolkit] MOVE ${e.name} → ${room.name} refused: ${!cell ? 'no free cell' : 'in the party\'s sight'}`);
-        return null;
-      }
+      if (!cell) { logDebug(`[toolkit] MOVE ${e.name} → ${room.name} refused: no free cell`); return null; }
       e.x = cell.x; e.y = cell.y;
-      return null; // out of sight by rule — nothing for the narrator to describe
+      if (!seenByAnyone(cid, d, cell.x, cell.y)) return null;
+      e.discovered = true;
+      return `${e.name} comes into the ${room.name}`;
     }
     case 'STANCE': {
       const e = entityOf(d, c.entityId, 'creature');
@@ -346,6 +345,13 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
       const m = thread?.milestones.find(x => x.id === c.milestoneId);
       if (!thread || !m || m.hitAt !== undefined) return null;
       await recordFact(cid, d, { kind: 'milestone', threadId: thread.id, milestoneId: c.milestoneId, evidence: c.evidence });
+      return null;
+    }
+    case 'LEAD': {
+      // Only a lead someone carries, still untold, in a strand still open — its note reaches the quest log by recordFact.
+      const lead = d.threads?.filter(t => t.status === 'open').flatMap(t => t.leads ?? []).find(l => l.id === c.leadId);
+      if (!lead || lead.hitAt !== undefined || !toldBy(d, lead)) return null;
+      await recordFact(cid, d, { kind: 'lead_told', leadId: lead.id });
       return null;
     }
     // The quest log shows it (with a toast); told, its notes came out as narration — stale, and things unseen

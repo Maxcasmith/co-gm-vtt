@@ -1,4 +1,4 @@
-import { PLOT_HOOK_TAGS, GENRE_SETTINGS, GENRE_TONES, GENRE_SETTING_DESCRIPTIONS, GENRE_TONE_DESCRIPTIONS, PASSING_PLACES, SEARCH_PLACES } from 'shared';
+import { PLOT_HOOK_TAGS, GENRE_SETTINGS, GENRE_TONES, GENRE_SETTING_DESCRIPTIONS, GENRE_TONE_DESCRIPTIONS, PASSING_PLACES, SEARCH_PLACES, playable } from 'shared';
 import { CLEAR_PROSE } from './clearProse.ts';
 
 type CampaignType = 'campaign' | 'one-shot' | 'dungeon-crawl';
@@ -59,21 +59,12 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 If the concept already fits well, return an empty issues array and 1-2 small flavour suggestions rather than forcing problems that aren't there.`;
 }
 
-// Mirrors the canon lists in packages/client/src/character-creation/srd.ts (CLASSES/SPECIES/SKILLS/
-// SPECIES_SUBSPECIES) — kept as a local copy since api does not import client code. Constrains the
-// model to options the wizard actually supports, so every suggestion is one the player can
-// immediately pick from the tiles. Outside development, only the SRD-playable subset
-// (PLAYABLE_CLASSES/PLAYABLE_SPECIES) — Artificer and Aasimar exist but are hidden from players.
+// The wizard's own pickers (shared playable()) — constrains the model to options the player can immediately
+// pick from the tiles. Outside development, only the SRD subset: Artificer, Aasimar and Gem dragonborn exist but
+// are hidden from players. Skills mirror the client's SKILLS list (client character-creation/srd.ts).
 const SRD_ONLY = process.env.NODE_ENV !== 'development';
-const CONCEPT_CLASSES = [...(SRD_ONLY ? [] : ['Artificer']), 'Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard'];
-const CONCEPT_SPECIES = [...(SRD_ONLY ? [] : ['Aasimar']), 'Dragonborn', 'Dwarf', 'Elf', 'Gnome', 'Goliath', 'Halfling', 'Human', 'Orc', 'Tiefling'];
+const { classes: CONCEPT_CLASSES, species: CONCEPT_SPECIES, subspecies: CONCEPT_SUBSPECIES } = playable(SRD_ONLY);
 const CONCEPT_SKILLS = ['Athletics', 'Acrobatics', 'Sleight of Hand', 'Stealth', 'Arcana', 'History', 'Investigation', 'Nature', 'Religion', 'Animal Handling', 'Insight', 'Medicine', 'Perception', 'Survival', 'Deception', 'Intimidation', 'Performance', 'Persuasion'];
-const CONCEPT_SUBSPECIES: Record<string, string[]> = {
-  Dragonborn: ['Chromatic', 'Gem', 'Metallic'],
-  Elf: ['Drow', 'High Elf', 'Wood Elf'],
-  Gnome: ['Forest Gnome', 'Rock Gnome'],
-  Tiefling: ['Abyssal', 'Chthonic', 'Infernal'],
-};
 // Classes whose Spellcasting feature is actually active at character level 1 in 2024 rules. Rogue
 // (Arcane Trickster) and Fighter (Eldritch Knight) only gain spells at level 3 via subclass, and
 // Barbarian/Monk never get spells at all — so none of those satisfy a "casts spells from level 1"

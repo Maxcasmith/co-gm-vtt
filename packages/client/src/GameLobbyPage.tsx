@@ -356,9 +356,11 @@ export default function GameLobbyPage({ campaignId }: Props) {
         )}
 
         <div className="modal-actions modal-actions--split settings-footer">
-          <Button variant="ghost" className="btn-create-player-link" navigate={`/${campaignId}/player/create`}>
-            Create a character
-          </Button>
+          {!finished && (
+            <Button variant="ghost" className="btn-create-player-link" navigate={`/${campaignId}/player/create`}>
+              Create a character
+            </Button>
+          )}
           <div className="modal-action-btns">
             <Button variant="outline" color="secondary" onClick={copyLobbyLink}>{linkCopied ? '✓ Copied' : '🔗 Copy Link'}</Button>
             {hasFallen && <Button variant="outline" color="secondary" navigate={`/${campaignId}/memorial`}>Memorial</Button>}

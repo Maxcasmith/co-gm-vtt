@@ -21,6 +21,7 @@ import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { logDebug, logError } from '../logger.ts';
 import { CLEAR_PROSE } from '../clearProse.ts';
 import { phaseOf } from '@/dungeon/phase.ts';
+import { toldBy } from '@/dungeon/facts.ts';
 
 // What a ref'd thing is, by its prefix — the schema offers each command only the kinds it acts on.
 const PREFIX: Partial<Record<DungeonEntity['type'], string>> = { creature: 'c', loot: 'l', trap: 't', door: 'd', object: 'o' };
@@ -53,6 +54,7 @@ export const describeFact = (f: RecordedFact, name: (id: string) => string): str
     case 'room_changed': return `in ${name(f.roomId)}: ${f.detail}`;
     case 'player_dead': return `${f.name} died`;
     case 'party_exit': return `${f.by}'s group left the dungeon`;
+    case 'lead_told': return `lead ${f.leadId} was told to the party`;
     case 'milestone': return `milestone ${f.threadId}/${f.milestoneId} judged met (${f.evidence})`;
     case 'happened': return f.text;
   }
@@ -113,7 +115,11 @@ export function buildDirectorScene(dungeon: Dungeon, players: string[], beats: Q
     `  stakes: ${t.stakes}`,
     ...(t.ask && t.status === 'open' ? [`  the story now asks: ${t.ask} (play changed it — beats follow this)`] : []),
     ...t.milestones.map(m => m.lost ? `  [✗] ${m.id}: ${m.description} — NO LONGER POSSIBLE: ${m.lost.why}` : `  [${m.hitAt !== undefined ? 'x' : ' '}] ${m.id}: ${m.description}${m.condition ? ` (engine: ${describeCondition(m.condition, name)})` : ' (judged — you mark it)'}`),
-    ...(t.leads ?? []).map(l => `  lead ${l.hitAt !== undefined ? '(found — in the quest log)' : `(not found yet: ${describeCondition(l.condition, name)})`}: ${l.note}`),
+    ...(t.leads ?? []).map(l => {
+      const teller = toldBy(dungeon, l);
+      const state = l.hitAt !== undefined ? '(found — in the quest log)' : teller ? `[${l.id}] (${teller} knows this — not told yet; LEAD it once the chat shows ${teller} telling the party)` : `(not found yet: ${describeCondition(l.condition, name)})`;
+      return `  lead ${state}: ${l.note}`;
+    }),
     ...(t.status === 'open' && t.milestones.some(m => m.lost) && !t.milestones.some(m => m.hitAt === undefined && !m.lost) ? ['  NOTHING LEFT TO REACH — settle this thread now (rule 5)'] : []),
     ...beats.filter(b => b.threadId === t.id && b.status === 'open').map(b => `  open beat [${b.id}] "${b.name}" — completes on ${b.condition ? describeCondition(b.condition, name) : 'nothing (no condition)'}`),
   ].join('\n'));
@@ -155,7 +161,7 @@ function conversationLine(dungeon: Dungeon, talkingWith: string, feelings: Recor
 
 export type DirectorState = 'explore' | 'conversation';
 
-const STORY = ['MILESTONE', 'MILESTONE_LOST', 'MILESTONE_ADD', 'BEAT', 'THREAD_RESOLVE', 'RECORD'] as const;
+const STORY = ['MILESTONE', 'LEAD', 'MILESTONE_LOST', 'MILESTONE_ADD', 'BEAT', 'THREAD_RESOLVE', 'RECORD'] as const;
 /** Which commands each state may use. A conversation is about people: who joins, who leaves, what is handed over. */
 export const TOOLKITS: Record<DirectorState, ReadonlySet<DirectorCommand['cmd']>> = {
   explore: new Set(['DOOR', 'SPAWN', 'MOVE', 'STANCE', 'LEAVE', 'REVEAL', 'LOOT', 'TRAP', 'DISARM', 'BLOCK', 'CLEAR', 'DETAIL', 'PARTY_LEAVE', 'DAMAGE', 'CONDITION', 'MARK', ...STORY]),
@@ -169,7 +175,7 @@ export const TOOLKITS: Record<DirectorState, ReadonlySet<DirectorCommand['cmd']>
 export const DETAIL_TEXT = 'a lasting physical change anyone standing in that room would now see, hear or smell: one plain sentence, under 25 words. Never a creature or person (creatures come and go only by MOVE, SPAWN or LEAVE), a feeling or intention, what something secretly is, where something is kept, or a party member. Never a door opening, shutting or giving way (only DOOR changes a door)';
 /** A beat is the party's quest log: short, and only what they know. Test 4's ran to three long lines telling them how
  * to end the Count and where the mace was. */
-export const BEAT_TEXT = "- one or two lines, each starting '- ', each under 20 words: what to do next and why, from only what the party has seen or been told — never a way through they haven't found, or where something is they haven't learned";
+export const BEAT_TEXT = "- one or two lines, each starting '- ', each under 20 words: what to do next and why, as an instruction to the party (a verb first), from only what the party has seen or been told — never a report of it being done (a quest-log line that says a party member does it reads as already done), never a way through they haven't found, or where something is they haven't learned";
 /** Party members' genders are unknown to the game. */
 export const NO_PRONOUNS = 'Never call a party member he, she, him or her: use their name.';
 
@@ -218,6 +224,7 @@ const SHAPES: Record<DirectorCommand['cmd'], string> = {
   DETAIL: `{"cmd": "DETAIL", "roomId": "<r ref>", "text": "${DETAIL_TEXT}"}`,
   PARTY_LEAVE: '{"cmd": "PARTY_LEAVE", "allyId": "<a ref>"}',
   MILESTONE: '{"cmd": "MILESTONE", "threadId": "<thread>", "milestoneId": "<judged milestone>", "evidence": "..."}',
+  LEAD: '{"cmd": "LEAD", "leadId": "<untold lead id>", "evidence": "what they said, quoted from the chat"}',
   MILESTONE_LOST: '{"cmd": "MILESTONE_LOST", "threadId": "<thread>", "milestoneId": "<unmet milestone>", "why": "what made it impossible"}',
   MILESTONE_ADD: '{"cmd": "MILESTONE_ADD", "threadId": "<thread>", "description": "the new way the question can still be answered, one sentence"}',
   BEAT: `{"cmd": "BEAT", "threadId": "<thread>", "name": "2-6 word quest title", "description": "${BEAT_TEXT}", "condition": <condition>, "replaces": "<open beat id, optional>"}`,
@@ -245,14 +252,14 @@ export function directorRules(state: DirectorState, pacing?: { dungeon: Dungeon;
   const people = state === 'conversation'
     ? `6. This is a conversation — your tools are about people. Joining the party is never yours: the game decides it from the player's ask, by its rules. PARTY_LEAVE when an ally parts ways of their own accord (home reached, betrayed — or one cowed into joining who sees a chance); a player telling them to wait or go is the game's, already done. LEAVE takes someone off the map who goes on their own (runs for the exit, flees).`
     : `6. People: LEAVE takes someone off the map when they go on their own — run for the exit, flee the dungeon. PARTY_LEAVE when an ally travelling with the party parts ways of their own accord: inside the dungeon they stay on the map where they parted, out of the party's fights, and come along again when asked. A player telling them to wait, hide or go no further is the game's, already done — never PARTY_LEAVE for it. Nobody joins the party outside a conversation.
-7. The world: reactions fit the threads' premises. SPAWN only when the story calls for it (the master answering an insult, guards drawn by noise); a held creature comes by its ref, a new one is a concept with one of the roles — never a new one by the name of someone already here (bring them by MOVE). MOVE only out of everyone's sight. Never repeat a reaction already made (read the facts and chat).\n8. Things: something a beat asks the party to take, read or use is placed first with LOOT, then named by the beat — never only in a DETAIL.${pacing ? `\n${pacingLine(pacing.dungeon, pacing.ctx)}` : ''}`;
+7. The world: reactions fit the threads' premises. SPAWN only when the story calls for it (the master answering an insult, guards drawn by noise); a held creature comes by its ref, a new one is a concept with one of the roles — never a new one by the name of someone already here (bring them by MOVE). MOVE brings someone already here to another room — seen, it is told. Never repeat a reaction already made (read the facts and chat).\n8. Things: something a beat asks the party to take, read or use is placed first with LOOT, then named by the beat — never only in a DETAIL.${pacing ? `\n${pacingLine(pacing.dungeon, pacing.ctx)}` : ''}`;
   return `You are the Director of a tabletop dungeon. You never narrate and never speak to the players. You decide how the dungeon reacts to what just happened, and you keep the party's quest log telling the dungeon's story.
 
 The story is a set of THREADS — what is at stake here, never an order to do things in. The party may do anything, in any order, or leave. Each thread has milestones; the engine marks the ones with a condition itself. Your job:
 
 1. React, in proportion. Most turns need NOTHING — answer {"commands": []}. Act when something that matters happened: a milestone met, a beat completed, something important taken or destroyed, a captive freed, a trap sprung, the boss fallen, someone here agreeing to something.
 2. Keep each open thread's quest moving. A thread the party knows about has one open beat (a quest). When its beat completes or a milestone is met, write the NEXT beat (BEAT) from where the story now stands — what the party knows, has and can do next — not a fixed step. A beat names real things by ref, and its condition is the fact that completes it, in the engine's terms below. Never write a beat that is already met.
-3. The engine keeps the party's notes: a lead found or a milestone met goes into its thread's open quest, and a thread with none open — a hidden one surfacing — gets one by itself. Sharpen that quest with a BEAT that "replaces" it when you can say better where the story now points. A hidden thread the party learns of in a way the engine can't see (someone's words, a guess) surfaces by your BEAT; give the world a way to show it (a DETAIL, someone's words in the chat, a LOOT note).
+3. The engine keeps the party's notes: a lead found or a milestone met goes into its thread's open quest, and a thread with none open — a hidden one surfacing — gets one by itself. Sharpen that quest with a BEAT that "replaces" it when you can say better where the story now points. A lead someone knows is found only by their words: LEAD it when the chat shows them saying it (the gist, not every word) — never before, and never write it into a BEAT before it has been told. A hidden thread the party learns of in a way the engine can't see (someone's words, a guess) surfaces by your BEAT; give the world a way to show it (a DETAIL, someone's words in the chat, a LOOT note).
 4. MILESTONE only for a judged milestone (no engine condition), and only when the chat or facts plainly show it — quote the evidence. MILESTONE_LOST for one that can no longer happen in this story (the one it needs is dead, the thing is destroyed).
 5. THREAD_RESOLVE when a thread's story is over in any reasonable way: won, lost, abandoned, made moot. Quote the evidence. A thread whose every milestone is met is over. A thread with NOTHING LEFT TO REACH must be settled now: THREAD_RESOLVE with the outcome its stakes give — or, only if its question can still be answered another way, MILESTONE_ADD that way. Do not resolve a thread just to end the game.
 ${people}

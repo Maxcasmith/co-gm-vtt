@@ -124,3 +124,37 @@ button.shop-buy-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--
 .shop-buy-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 button.shop-sell-btn { color: var(--text-muted); }
 
+
+/* Breadcrumbs above the stock list: "Shop › Wands", with a Back button while inside a folder. */
+.shop-breadcrumbs { display: flex; align-items: center; gap: 8px; min-height: 26px; margin-bottom: 10px; font-family: 'Cinzel', serif; font-size: 12px; letter-spacing: 0.08em; }
+button.shop-back-btn { font-size: 11px; padding: 3px 10px; margin-right: 4px; }
+.shop-crumb { color: var(--text-muted); background: none; border: none; padding: 0; font: inherit; letter-spacing: inherit; }
+button.shop-crumb { cursor: pointer; }
+button.shop-crumb:hover { color: var(--gold); text-decoration: underline; }
+.shop-crumb--current { color: var(--gold); }
+.shop-crumb-sep { color: var(--text-muted); opacity: 0.6; }
+
+/* Folder card: same footprint as an item card, but a button you click into — dashed gold frame and a chevron instead of price/buy. */
+.shop-item--draggable { cursor: pointer; }
+button.shop-folder {
+  width: 100%; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+  border: 1px dashed color-mix(in srgb, var(--gold) 55%, var(--border));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 8%, var(--surface-hover)), var(--surface));
+}
+button.shop-folder:hover { border-style: solid; border-color: var(--gold); }
+button.shop-folder:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.shop-folder .shop-item-name { display: block; }
+.shop-folder-count { display: block; margin-top: 6px; font-size: 12px; color: var(--text-muted); }
+.shop-folder-chevron { font-size: 28px; line-height: 1; color: var(--gold); padding-right: 4px; }
+
+/* Item modal: big icon beside the name, stats unclamped, full description. */
+.shop-modal { width: min(520px, 92vw); display: flex; flex-direction: column; gap: 16px; }
+.shop-modal-head { display: flex; align-items: center; gap: 16px; }
+.shop-modal-icon {
+  width: 96px; height: 96px; border-radius: 8px; object-fit: cover; flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
+  box-shadow: inset 0 0 0 2px var(--bg);
+}
+.shop-modal-meta { margin-top: 6px; font-family: 'Cinzel', serif; font-size: 13px; color: var(--gold); }
+.shop-modal .shop-item-stats { max-height: none; margin-top: 0; }
+.shop-modal-desc { font-size: 14px; line-height: 1.5; color: var(--text); white-space: pre-line; }

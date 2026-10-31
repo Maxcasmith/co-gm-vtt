@@ -65,7 +65,7 @@ export function useGameSocket({ login, socketRef, character, onCharacterUpdateRe
   setAct: Dispatch<SetStateAction<number>>;
   lastQuestsRef: RefObject<Quest[] | null>;
   setQuestNotifications: Dispatch<SetStateAction<{ id: string; name: string; label: string; }[]>>;
-  setCongrats: Dispatch<SetStateAction<{ dungeonName: string; theme?: string; threads: { name: string; outcome: string; }[]; roster: Character[]; } | null>>;
+  setCongrats: Dispatch<SetStateAction<{ dungeonName: string; theme?: string; threads: { name: string; outcome: string; }[]; roster: Character[]; failed?: true; } | null>>;
   setEpilogue: Dispatch<SetStateAction<{ text: string; done: boolean; }>>;
   requestLeave: () => void;
   setWorldTimeSecs: Dispatch<SetStateAction<number>>;
@@ -261,9 +261,9 @@ useEffect(() => {
     });
 
     // Replay persisted notes on join, bridge outgoing/incoming like chat
-    socket.on('note:history', notes => {
+    socket.on('note:history', (notes: NotePayload[]) => {
       notes.forEach(note => dispatch('vtt:note:received', note));
-      setHexNotes(notes.filter((n: NotePayload) => n.hex));
+      setHexNotes(notes.filter(n => n.hex));
     });
     const unsubNoteAdd = on('vtt:note:add', payload => socket.emit('note:add', payload));
     socket.on('note:added', payload => {
@@ -458,9 +458,9 @@ useEffect(() => {
       setQuestNotifications(prev => [...prev, ...notifs]);
       notifs.forEach(n => setTimeout(() => setQuestNotifications(prev => prev.filter(x => x.id !== n.id)), 8500));
     });
-    socket.on('game:complete', ({ dungeonName, theme, threads }) => {
-      const show = (roster: Character[]) => setCongrats({ dungeonName, ...(theme ? { theme } : {}), threads, roster });
-      fetch(`${API}/api/campaigns/${character.campaignId}/party`)
+    socket.on('game:complete', ({ dungeonName, theme, threads, failed }) => {
+      const show = (roster: Character[]) => setCongrats({ dungeonName, ...(theme ? { theme } : {}), threads, roster, ...(failed ? { failed } : {}) });
+      fetch(`${API}/api/campaigns/${character.campaignId}/party${failed ? '?dead=1' : ''}`)
         .then(r => r.json())
         .then(show)
         .catch(() => show([]));
@@ -469,6 +469,7 @@ useEffect(() => {
     socket.on('game:left', requestLeave);
     socket.on('clock:update', ({ worldTimeSecs: t, calendar: c }) => { setWorldTimeSecs(t); if (c) setCalendar(c); });
     socket.on('groups:update', setPartyGroups);
+    socket.on('npc:conversation', c => dispatch('vtt:npc:conversation', c));
     socket.on('map:state', setWorldMap);
     socket.on('town:state', setTownState);
     socket.on('map:route:preview', preview => setRoutePreviews(prev => ({ ...prev, [preview.player]: preview })));

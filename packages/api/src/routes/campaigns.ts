@@ -21,7 +21,7 @@ import { classifyCampaignGenre } from '../dungeon/genreTiles.ts';
 import { nemesisPortraitDir } from '../dungeon/creaturePortraits.ts';
 import { generateCharacterStoryboard, SLIDE_COUNT, SCENARIO_SLIDE_COUNT } from '../dungeon/storyboard.ts';
 import { calcMaxHp } from '../combat/dice.ts';
-import { getFeatureProvider } from '../providers/index.ts';
+import { buildChainAdapter, getFeatureProvider, getFeatureProviderOr } from '../providers/index.ts';
 import { copyCompendiumToCampaign, loadCompendiumMeta } from '../compendium/storage.ts';
 import {
   copyAdventureToCampaign, deleteSavedAdventure, isSavedAdventureBuilding, saveCampaignAsAdventure, slugifyAdventureName,
@@ -36,6 +36,7 @@ import { gamePasswordMatches, hashPassword, issueToken, passwordMatches, publicC
 import { getAdminPassword } from './admin.ts';
 import path from 'path';
 import { parseLlmJson } from '../utils/llmJson.ts';
+import { pickBuildOptions, type PickDecision } from '../characterBuildPick.ts';
 import { logError } from '../logger.ts';
 import { licenseOrJwtMiddleware } from '../presentation/middleware/AuthMiddleware/AuthMiddleware.ts';
 import { clearCampaignRuntimeState } from '../state.ts';
@@ -449,8 +450,9 @@ async function requireGamePassword(req: Request<{ id: string }>, res: Response, 
   res.status(401).json({ error: 'Wrong game password' });
 }
 
+// ?dead=1 adds this session's fallen (not yet buried) — a wiped crawl's failure screen scores them.
 campaignsRouter.get('/:id/party', async (req, res) => {
-  const chars = await listCharacters(req.params.id ?? '');
+  const chars = await listCharacters(req.params.id ?? '', { includeDead: req.query.dead === '1' });
   res.json(chars.map(publicCharacter));
 });
 
@@ -465,11 +467,12 @@ campaignsRouter.get('/:id/memorial', async (req, res) => {
   res.json(chars.map(publicCharacter));
 });
 
-/** A finished dungeon crawl: how it ended (ending.json) and everyone who lived through it. Ending null = not finished. */
+/** A finished dungeon crawl: how it ended (ending.json) and everyone who lived through it — no one for a failed one (the
+ * fallen are on the Memorial). Ending null = not finished. */
 campaignsRouter.get('/:id/hall-of-fame', async (req, res) => {
   const slug = req.params.id ?? '';
   const ending = await readEnding(slug);
-  res.json({ ending, heroes: ending ? (await listSurvivors(slug)).map(publicCharacter) : [] });
+  res.json({ ending, heroes: ending && !ending.failed ? (await listSurvivors(slug)).map(publicCharacter) : [] });
 });
 
 campaignsRouter.post('/:id/party', async (req, res) => {
@@ -478,6 +481,7 @@ campaignsRouter.post('/:id/party', async (req, res) => {
   const { gamePassword, password, passwordHash: _ph, authTokenHash: _th, ...data } = req.body as Omit<Character, 'createdAt'> & { id?: string; gamePassword?: string };
   if (!gamePasswordMatches(await getWorldMeta(slug), gamePassword)) { res.status(401).json({ error: 'Wrong game password' }); return; }
   if (!password) { res.status(400).json({ error: 'A character password is required' }); return; }
+  if (await readEnding(slug)) { res.status(409).json({ error: 'This dungeon is finished — no new characters' }); return; }
   // The DM tells players from the system by sender name, so a character can't take a system name
   // (a "System" character's chat would read as roll results) or carry markup/brackets.
   const name = data.name?.trim() ?? '';
@@ -525,6 +529,21 @@ campaignsRouter.post('/:id/party/concept-suggest', requireGamePassword, async (r
   } catch (err) {
     logError('routes/campaigns:concept-suggest', err);
     res.status(500).json({ error: err instanceof Error ? err.message : 'Concept suggestion failed' });
+  }
+});
+
+// Auto-build: one classifier call per creation step — the client owns the option lists and applies each reply.
+campaignsRouter.post('/:id/party/build-pick', requireGamePassword, async (req, res) => {
+  const { concept, build, decisions } = req.body as { concept: string; build: string; decisions: PickDecision[] };
+  if (!Array.isArray(decisions)) { res.status(400).json({ error: 'decisions are required' }); return; }
+  try {
+    const config = await getConfig();
+    // Unassigned: Luna at low effort — short pick-from-a-list calls, no reason to pay for more.
+    const provider = getFeatureProviderOr(config, 'characterBuildPick', buildChainAdapter([{ provider: 'openai', model: 'gpt-6-luna', effort: 'low' }], config));
+    res.json({ picks: await pickBuildOptions(provider, concept ?? '', build ?? '', decisions) });
+  } catch (err) {
+    logError('routes/campaigns:build-pick', err);
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Build pick failed' });
   }
 });
 

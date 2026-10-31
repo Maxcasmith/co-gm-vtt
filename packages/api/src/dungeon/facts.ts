@@ -2,7 +2,7 @@
 // happens in a dungeon is recorded as a fact, and milestones and beats are met against the whole record — so
 // something found before anyone knew it mattered still counts (Castle Black: the coffin and the mace were found
 // before the old linear quest chain reached them, and the party had to ask for them to be marked).
-import type { Dungeon, DungeonFact, DungeonRoom, DungeonThread, FactCondition, FactPattern, Quest, RecordedFact } from 'shared';
+import type { Dungeon, DungeonFact, DungeonRoom, DungeonThread, FactCondition, FactPattern, Quest, RecordedFact, ThreadLead } from 'shared';
 import { inRoom } from 'shared';
 import { readManifest, readQuests, saveDungeon, upsertQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
 import { io, campaignRoom, dungeonOf } from '../state.ts';
@@ -135,11 +135,21 @@ export async function recordFact(cid: string, dungeon: Dungeon, fact: DungeonFac
   return outcome;
 }
 
+/** Who tells a lead, when someone does: the creature whose discovery it waits on (dungeon/manifest.ts leadFact). Their
+ * lead is found when they say it (`lead_told`), not when they are seen. */
+export function toldBy(dungeon: Dungeon, lead: ThreadLead): string | undefined {
+  const c = lead.condition;
+  if (!('fact' in c) || c.fact !== 'entity_discovered' || !c.entityId) return undefined;
+  const e = dungeon.entities.find(x => x.id === c.entityId);
+  return e ? (e.type === 'creature' ? e.name : undefined) : dungeon.pendingSpawns?.find(p => p.statBlock.id === c.entityId)?.statBlock.name;
+}
+
 /** Leads (ThreadLead) the facts now find, marked found — each a note for its strand's quest log. */
 function leadsFound(dungeon: Dungeon, at: number): { thread: DungeonThread; text: string }[] {
   const facts = dungeon.facts ?? [];
   return (dungeon.threads ?? []).filter(t => t.status === 'open').flatMap(thread => (thread.leads ?? []).flatMap(l => {
-    if (l.hitAt !== undefined || !conditionMet(l.condition, facts)) return [];
+    const met = toldBy(dungeon, l) ? facts.some(f => f.kind === 'lead_told' && f.leadId === l.id) : conditionMet(l.condition, facts);
+    if (l.hitAt !== undefined || !met) return [];
     l.hitAt = at;
     return [{ thread, text: l.note }];
   }));

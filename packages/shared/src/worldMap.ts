@@ -186,6 +186,9 @@ export function seededRandom(seed: string): () => number {
   };
 }
 
+/** Fisher–Yates shuffle into a new array, driven by `roll` (seededRandom for determinism, Math.random otherwise). */
+export const shuffle = <T>(xs: readonly T[], roll: () => number): T[] => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(roll() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!]; } return a; };
+
 // ── Terrain ──────────────────────────────────────────────────────────────────
 
 // Noise runs in "hex space" (hex centres at unit size) so features aren't skewed by axial coords.

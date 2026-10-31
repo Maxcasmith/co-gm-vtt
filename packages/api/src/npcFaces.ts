@@ -1,0 +1,226 @@
+// NPC face sets: 5x5 atlases of one species and gender, generated from the admin Faces page and cut into 25
+// token faces on the creature-portrait grid (dungeon/gridCut.ts). A friendly humanoid NPC in a dungeon draws a
+// random face from its species and gender (withNpcFaces, at dungeon build) instead of a shared catalogue portrait.
+import path from 'path';
+import { randomUUID } from 'crypto';
+import sharp from 'sharp';
+import { SPECIES, faceLineages, shuffle, type EnemyStatBlock, type NpcFaceGender, type NpcFaceMap } from 'shared';
+import { getMediaStore, getTextStore } from '@/storage/index.ts';
+import { generateImageFromReference, generateTilesetAtlas } from '@/providers/openai.ts';
+import { buildNpcFacePrompt } from '@/session-processor/artPrompts.ts';
+import { requestGridCells } from '@/dungeon/gridCut.ts';
+
+const MAP_KEY = 'npc-faces.json';
+const FACES_DIR = 'npc-faces';
+const STYLE_REF_KEY = path.join(FACES_DIR, '_style-ref.jpg');
+const GRID = 5;
+// Cells come off a 1024 atlas at ~190px; Lanczos up to this fixed square so every face is the same size
+// and holds up in a dialogue window. Deterministic and free — no detail is invented.
+const FACE_SIZE = 384;
+
+const URL_PREFIX = '/api/npc-faces/';
+export const faceUrl = (species: string, gender: NpcFaceGender, setId: string, face: string) =>
+  `${URL_PREFIX}${encodeURIComponent(species)}/${gender}/${setId}/${face}`;
+export const isFaceUrl = (src: string | undefined) => !!src?.startsWith(URL_PREFIX);
+const setDir = (species: string, gender: NpcFaceGender, setId: string) => path.join(FACES_DIR, species, gender, setId);
+
+export const isFaceSpecies = (s: unknown): s is string => typeof s === 'string' && SPECIES.includes(s);
+export const isFaceGender = (g: unknown): g is NpcFaceGender => g === 'Male' || g === 'Female';
+/** A lineage this species draws faces for — and only one: a species with lineages needs one, a species without takes none. */
+export function isFaceLineage(species: string, subspecies: unknown): subspecies is string | undefined {
+  const lineages = faceLineages(species, false).map(l => l.name);
+  return lineages.length ? typeof subspecies === 'string' && lineages.includes(subspecies) : subspecies === undefined;
+}
+
+export async function readFaceMap(): Promise<NpcFaceMap> {
+  const raw = await getTextStore().get(MAP_KEY);
+  return raw === null ? {} : (JSON.parse(raw) as NpcFaceMap);
+}
+
+// Generation runs for a minute; two at once (different species) would both read the map, then the second
+// write drops the first's set. Every read-modify-write goes through this one queue.
+// ponytail: in-process lock — fine for one API process; needs a real lock if the API ever scales out.
+let queue: Promise<unknown> = Promise.resolve();
+function updateFaceMap(fn: (map: NpcFaceMap) => void): Promise<void> {
+  const run = queue.then(async () => {
+    const map = await readFaceMap();
+    fn(map);
+    await getTextStore().put(MAP_KEY, JSON.stringify(map, null, 2));
+  });
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+
+// The transparent model sometimes PAINTS transparency — the grey checkerboard editors show behind alpha — instead of
+// leaving the pixels empty (confirmed live: a Human Male sheet, about a third of the cells). Engine-side repair, not
+// a retry: flood from the cell's edges and clear what's background. Near-transparent pixels always count (the
+// "transparent" cells come back at alpha 1-23 with a faint checker/vignette still in their colour — a ghost over any
+// background). A painted checker only counts in a cell that has one — its corners are opaque — and then only pixels
+// matching one of its flat tones, sampled from those corners. "Any light grey" was wrong: it flooded away white drow
+// hair wherever it touched the cell's edge (confirmed live).
+const CHECKER_MAX_CHROMA = 14;
+const CHECKER_MIN_LUMA = 150;
+const CHECKER_TONE_TOLERANCE = 10;
+const RESIDUE_MAX_ALPHA = 48;
+// The face sheet's grid lines are magenta, not black (buildNpcFacePrompt): nothing in a face is that colour, and the
+// transparent model draws parts of its lines semi-transparent, which an opaque-black check missed (confirmed live:
+// an orc sheet lost two rows). Any line left at a face's edge after the inset is cleared by the flood below.
+const isMagenta = (r: number, g: number, b: number) => r > 170 && b > 170 && g < 110;
+const magentaLine = (r: number, g: number, b: number, a: number) => a >= 64 && isMagenta(r, g, b);
+// What's left after the flood that's nearly solid becomes solid: a sheet that came back mostly painted has the whole
+// figure at alpha ~245, which lets the background show through the face (confirmed live: a tiefling sheet).
+const SOLID_MIN_ALPHA = 180;
+export async function clearPaintedChecker(tile: Buffer): Promise<Buffer> {
+  const { data, info } = await sharp(tile).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width, height } = info;
+  const rgb = (p: number) => [data[p * 4]!, data[p * 4 + 1]!, data[p * 4 + 2]!] as const;
+  const greyish = ([r, g, b]: readonly [number, number, number]) => Math.max(r, g, b) - Math.min(r, g, b) <= CHECKER_MAX_CHROMA && (r + g + b) / 3 >= CHECKER_MIN_LUMA;
+  // The checker's tones: each opaque, light-grey corner (a 4px inset clears any grid-line sliver), or none at all.
+  const tones = [[4, 4], [width - 5, 4], [4, height - 5], [width - 5, height - 5]]
+    .map(([x, y]) => y! * width + x!)
+    .filter(p => data[p * 4 + 3]! > 200 && greyish(rgb(p)))
+    .map(rgb);
+  const passable = (p: number) => {
+    if (data[p * 4 + 3]! <= RESIDUE_MAX_ALPHA) return true;
+    const c = rgb(p);
+    if (isMagenta(...c)) return true;
+    return tones.some(t => Math.abs(t[0] - c[0]) + Math.abs(t[1] - c[1]) + Math.abs(t[2] - c[2]) <= CHECKER_TONE_TOLERANCE * 3);
+  };
+  const seen = new Uint8Array(width * height);
+  const stack: number[] = [];
+  for (let x = 0; x < width; x++) stack.push(x, (height - 1) * width + x);
+  for (let y = 0; y < height; y++) stack.push(y * width, y * width + width - 1);
+  while (stack.length) {
+    const p = stack.pop()!;
+    if (seen[p] || !passable(p)) continue;
+    seen[p] = 1;
+    data[p * 4 + 3] = 0;
+    const x = p % width;
+    if (x > 0) stack.push(p - 1);
+    if (x < width - 1) stack.push(p + 1);
+    if (p >= width) stack.push(p - width);
+    if (p < width * (height - 1)) stack.push(p + width);
+  }
+  for (let i = 3; i < data.length; i += 4) if (data[i]! >= SOLID_MIN_ALPHA) data[i] = 255;
+  return sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
+}
+
+// The model draws a cut-out bust floating with a margin (asking it to run the bust off the cell's edge made it paint a
+// background instead of leaving one — confirmed live). The square portrait is made here: trim to what's drawn, centre
+// it, and seat its straight chest cut on the bottom edge, with a little headroom.
+const HEADROOM = 0.06;
+export async function seatBust(tile: Buffer, size: number): Promise<Buffer> {
+  const { data, info } = await sharp(tile).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width, height } = info;
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (data[(y * width + x) * 4 + 3]! <= RESIDUE_MAX_ALPHA) continue;
+    if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  if (maxX < 0) return sharp(tile).resize(size, size, { fit: 'cover' }).png().toBuffer(); // nothing drawn — leave as is
+  const w = maxX - minX + 1, h = maxY - minY + 1;
+  const side = Math.max(w, Math.ceil(h / (1 - HEADROOM)));
+  const left = Math.floor((side - w) / 2);
+  const bust = await sharp(tile).extract({ left: minX, top: minY, width: w, height: h }).toBuffer();
+  // Two pipelines: sharp runs resize before extend inside one, whatever order they're chained in.
+  const seated = await sharp(bust).extend({ top: side - h, bottom: 0, left, right: side - w - left, background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+  return sharp(seated)
+    .resize(size, size, { kernel: 'lanczos3' })
+    .sharpen({ sigma: 0.6 })
+    .png().toBuffer();
+}
+
+// A sheet with (nearly) no empty pixels was painted, not cut out — the model drew a checkerboard where the background
+// should be (confirmed live). Re-requested rather than saved; a real cut-out sheet is a third background or more.
+const MIN_TRANSPARENT_SHARE = 0.15;
+export async function paintedSheet(raw: Buffer): Promise<string | undefined> {
+  const { data } = await sharp(raw).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  let empty = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i]! <= RESIDUE_MAX_ALPHA) empty++;
+  const share = empty / (data.length / 4);
+  return share < MIN_TRANSPARENT_SHARE ? `only ${Math.round(share * 100)}% of the sheet is transparent — the background was painted` : undefined;
+}
+
+export async function generateFaceSet(species: string, gender: NpcFaceGender, subspecies: string | undefined, apiKey: string): Promise<string | undefined> {
+  const ref = await getMediaStore().get(STYLE_REF_KEY);
+  const prompt = buildNpcFacePrompt(species, gender, subspecies, !!ref);
+  const tiles = await requestGridCells({
+    request: () => ref ? generateImageFromReference(prompt, ref, apiKey, '1024x1024', 'transparent') : generateTilesetAtlas(prompt, apiKey, '1024x1024', 'transparent'),
+    grid: GRID, needed: GRID * GRID, isBackground: () => false,
+    isLinePixel: magentaLine,
+    reject: paintedSheet,
+    sourceDir: path.join(FACES_DIR, '_source'), sourcePrefix: `${subspecies ?? species}_${gender}`.replace(/\s+/g, '-'), label: 'npcFaces',
+  });
+  if (!tiles) return undefined;
+  const id = randomUUID();
+  const faces = tiles.map((_, i) => `face_${String(i + 1).padStart(2, '0')}.png`);
+  await Promise.all(tiles.map(async (tile, i) => getMediaStore().put(path.join(setDir(species, gender, id), faces[i]!),
+    await seatBust(await clearPaintedChecker(tile), FACE_SIZE))));
+  await updateFaceMap(map => {
+    const bySpecies = map[species] ??= {};
+    (bySpecies[gender] ??= []).push({ id, createdAt: Date.now(), ...(subspecies ? { subspecies } : {}), faces });
+  });
+  return id;
+}
+
+/** Erase one face, or the whole set when `face` is omitted. A set left with no faces goes too. */
+export async function deleteFaces(species: string, gender: NpcFaceGender, setId: string, face?: string): Promise<void> {
+  await updateFaceMap(map => {
+    const sets = map[species]?.[gender];
+    const set = sets?.find(s => s.id === setId);
+    if (!sets || !set) return;
+    set.faces = face ? set.faces.filter(f => f !== face) : [];
+    if (!set.faces.length) sets.splice(sets.indexOf(set), 1);
+  });
+  const dir = setDir(species, gender, setId);
+  await (face ? getMediaStore().delete(path.join(dir, face)) : getMediaStore().deletePrefix(dir));
+}
+
+export async function readFace(species: string, gender: NpcFaceGender, setId: string, face: string): Promise<Buffer | null> {
+  if (!/^face_\d+\.(jpg|png)$/.test(face) || !/^[\w-]+$/.test(setId)) return null;
+  return getMediaStore().get(path.join(setDir(species, gender, setId), face));
+}
+
+export const readStyleRef = () => getMediaStore().get(STYLE_REF_KEY);
+export const deleteStyleRef = () => getMediaStore().delete(STYLE_REF_KEY);
+export async function writeStyleRef(image: Buffer): Promise<void> {
+  await getMediaStore().put(STYLE_REF_KEY, await sharp(image).jpeg({ quality: 92 }).toBuffer());
+}
+
+/**
+ * `n` face URLs for this species, lineage and gender, all different until the pool runs out (then it starts over).
+ * Only that lineage's sets — a Drow never wears a High Elf's face. Empty when no set exists for them.
+ */
+export function pickFaces(map: NpcFaceMap, species: string, gender: NpcFaceGender, subspecies: string | undefined, n: number, roll: () => number = Math.random): string[] {
+  const pool = (map[species]?.[gender] ?? []).filter(s => s.subspecies === subspecies).flatMap(s => s.faces.map(f => faceUrl(species, gender, s.id, f)));
+  if (!pool.length) return [];
+  const out: string[] = [];
+  while (out.length < n) out.push(...shuffle(pool, roll));
+  return out.slice(0, n);
+}
+
+/** A person the party meets as a person: talks first, a humanoid of a known species, lineage and gender, and not the boss (who keeps its own look). */
+const wearsFace = (b: EnemyStatBlock): b is EnemyStatBlock & { species: string; gender: NpcFaceGender } =>
+  b.meets === 'talks' && !b.isBoss && b.creatureType === 'Humanoid' && isFaceSpecies(b.species) && isFaceGender(b.gender) && isFaceLineage(b.species, b.subspecies);
+const faceKey = (b: EnemyStatBlock) => `${b.species}/${b.subspecies ?? ''}/${b.gender}`;
+
+/**
+ * Each friendly NPC among `blocks` gets a face from its species and gender as its portraitSrc, no two alike
+ * while the pool lasts. Set once at dungeon build, so it rides every later copy of the block (placement,
+ * pending spawns, encounter re-buys) and the NPC keeps the same face. One with no matching set keeps its
+ * catalogue portrait.
+ */
+export function withNpcFaces<T extends EnemyStatBlock>(blocks: T[], map: NpcFaceMap, roll: () => number = Math.random): T[] {
+  const counts = new Map<string, number>();
+  for (const b of blocks.filter(wearsFace)) counts.set(faceKey(b), (counts.get(faceKey(b)) ?? 0) + 1);
+  const picks = new Map([...counts].map(([key, n]) => {
+    const [species, subspecies, gender] = key.split('/') as [string, string, NpcFaceGender];
+    return [key, pickFaces(map, species, gender, subspecies || undefined, n, roll)];
+  }));
+  return blocks.map(b => {
+    if (!wearsFace(b)) return b;
+    const face = picks.get(faceKey(b))?.shift();
+    return face ? { ...b, portraitSrc: face } : b;
+  });
+}

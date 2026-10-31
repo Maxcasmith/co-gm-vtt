@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest } from 'shared';
+import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -282,6 +282,8 @@ export interface VTTEventMap {
   'vtt:rest:request':           RestRequestPayload;
   /** A party poll opened or changed (the server's poll:open / poll:update). */
   'vtt:poll:update':            Poll;
+  /** Who a group is talking to — ConversationPortrait keeps it when it covers the local player's group. */
+  'vtt:npc:conversation':       NpcConversation;
   'vtt:poll:closed':            PollClosed;
   'vtt:poll:vote':              PollVotePayload;
   'vtt:poll:retract':           PollRetractPayload;

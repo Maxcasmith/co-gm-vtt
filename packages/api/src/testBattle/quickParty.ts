@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import {
   Armor, Arrow, ChainMail, CLASSES, CLASS_SKILLS, DIVINE_ORDERS, Dagger, DruidicFocus, ELDRITCH_INVOCATIONS, FIGHTING_STYLES, Greataxe, Handaxe,
-  HolySymbol, LeatherArmour, Lockpick, Longsword, Orb, PotionOfHealing, PRIMAL_ORDERS, Shield, Shortbow, Wand, Warhammer, Weapon, TEST_BATTLE_GOLD, spellPicks,
+  HolySymbol, LeatherArmour, Lockpick, Longsword, Orb, PotionOfHealing, PRIMAL_ORDERS, Shield, Shortbow, CORED_WANDS, Warhammer, Weapon, TEST_BATTLE_GOLD, spellPicks,
 } from 'shared';
 import type { AbilityKey, Character, InventoryItem } from 'shared';
 import { ALL_SPELLS } from '../routes/spells.ts';
@@ -24,7 +24,7 @@ const KITS: Record<string, { stats: [AbilityKey, AbilityKey]; gear: InventoryIte
   Rogue:     { stats: ['dex', 'con'], gear: [new Dagger(), new Shortbow(), new Arrow(), new LeatherArmour(), new Lockpick()] },
   Sorcerer:  { stats: ['cha', 'con'], gear: [new Dagger(), new Orb()] },
   Warlock:   { stats: ['cha', 'con'], gear: [new Dagger(), new LeatherArmour(), new Orb()] },
-  Wizard:    { stats: ['int', 'con'], gear: [new Dagger(), new Wand()] },
+  Wizard:    { stats: ['int', 'con'], gear: [new Dagger(), CORED_WANDS.find(w => w.wandCore === 'dragon')!] },
 };
 
 export const QUICK_PARTY = ['Fighter', 'Cleric', 'Rogue', 'Wizard'];
