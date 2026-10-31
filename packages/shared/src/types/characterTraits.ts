@@ -1,6 +1,7 @@
 import type { Item, Weapon, Armor } from "./items.ts";
 import { isWeapon, isArmor } from "./items.ts";
 import { type AbilityKey, type Character, characterClasses, hasClassLevel, isPactWeapon } from './character.ts';
+import { deadWandBlocker } from "./wandCores.ts";
 
 /**
  * Every passive perception-adjacent sense the canvas lighting pipeline needs to reason about —
@@ -323,6 +324,14 @@ export function untrainedArmorCastBlocker(
 ): string | null {
   const armor = untrainedArmorWorn(character);
   return armor ? `You can't cast spells while wearing ${armor.name} without ${armor.armorType} armor training.` : null;
+}
+
+/** Why the character can't cast any spell at all right now — cantrips and reactions too: untrained armor, or a dead wand
+ * in hand (wandCores.ts). Every cast gate, server and sheet, starts here. */
+export function castingBlocker(
+  character: Partial<TrainingSource> & Pick<Partial<Character>, "equipment" | "inventory">,
+): string | null {
+  return untrainedArmorCastBlocker(character) ?? deadWandBlocker({ inventory: character.inventory ?? [], equipment: character.equipment ?? {} });
 }
 
 /** The 5 currency denominations tracked on a Character sheet — see InventoryTab's currency block. */

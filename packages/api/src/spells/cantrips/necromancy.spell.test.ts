@@ -2,7 +2,9 @@ import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
 import { getStateEngine } from '@/state.ts';
 import { applyHealingToCreature } from '@/combat/runtime/damage.ts';
-import { spellRangeFeet } from 'shared';
+import { CORED_WANDS, spellRangeFeet } from 'shared';
+import { updateCharacter } from '@/storage.ts';
+import { WandCoreDrainHook } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
 import { SLUG, bootFixture, cast, castAttack, check, fight, idOf, setLevel, shutdownFixture, spellOf, spent, withDice } from '@/spells/fixture.ts';
 
 describe('Cantrips: necromancy', () => {
@@ -40,6 +42,21 @@ describe('Cantrips: necromancy', () => {
     await withDice(0.5, () => cast('Toll the Dead', ['z1', 'z2']));
     assert.strictEqual(100 - f.z.z2!.creature!.currentHp, 10, '2d8 at a pinned 5 each');
     assert.strictEqual(90 - f.z.z1!.creature!.currentHp, 14, '2d12 at a pinned 7 each');
+    f.teardown();
+  });
+
+
+  check('Toll the Dead through a held Wraith Ash wand: 1 HP back per enemy its necrotic damage hurts, and 1 Temporary HP for the cast', async () => {
+    const wraith = CORED_WANDS.find(w => w.wandCore === 'wraith')!;
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: [...(c.inventory ?? []), wraith], equipment: { ...c.equipment, offHand: wraith.id } }));
+    const f = fight({ z1: { gx: 5, gy: 5 }, z2: { gx: 6, gy: 5 } });
+    getStateEngine(SLUG).register(new WandCoreDrainHook({ id: `wand-core:drain:${idOf('Aria')}`, ownerId: idOf('Aria'), source: 'Wand core' }));
+    f.aria.currentHp = 30; f.aria.tempHp = 0;
+    await withDice(0.5, () => cast('Toll the Dead', ['z1', 'z2']));
+    assert.ok(f.z.z1!.creature!.currentHp < 100 && f.z.z2!.creature!.currentHp < 100, 'both took damage');
+    assert.strictEqual(f.aria.currentHp, 32, 'two enemies hurt: 2 HP back');
+    assert.strictEqual(f.aria.tempHp, 1, 'a necromancy cast: 1 Temporary HP');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, equipment: { mainHand: 'longsword' }, inventory: (c.inventory ?? []).filter(i => i.id !== wraith.id) }));
     f.teardown();
   });
 

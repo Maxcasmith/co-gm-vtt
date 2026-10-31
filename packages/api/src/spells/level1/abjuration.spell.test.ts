@@ -1,7 +1,7 @@
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
 import type { Spell, SpellAcEffect } from 'shared';
-import { LeatherArmour, Shield, aiCastRoute, calcACBreakdown } from 'shared';
+import { CORED_WANDS, LeatherArmour, Shield, aiCastRoute, calcACBreakdown } from 'shared';
 import { updateCharacter } from '@/storage.ts';
 import { getStateEngine, pendingWeaponBonuses } from '@/state.ts';
 import { Participant, Round } from '@/domain/encounter.ts';
@@ -199,6 +199,22 @@ describe('Level 1 abjuration', () => {
     await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 0, damage: '1d1' }));
     assert.strictEqual((swings.at(-1) as { ac: number }).ac, 19);
     await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, stats: { ...c.stats, dex: 10 } }));
+    await resetSlots(); f.teardown();
+  });
+
+
+  check('Mage Armor through a held Unicorn Hair wand: base 14, not 13 (a stowed one does nothing)', async () => {
+    const unicorn = CORED_WANDS.find(w => w.wandCore === 'unicorn')!;
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: [...(c.inventory ?? []), unicorn], equipment: { ...c.equipment, offHand: unicorn.id } }));
+    const f = fight({ z1: { gx: 3, gy: 5 } });
+    const swingAc = async () => { await withDice(0.5, () => creatureAttack(f, 'z1', { name: 'Slam', bonus: 0, damage: '1d1' })); return (swings.at(-1) as { ac: number }).ac; };
+    await cast('Mage Armor', [idOf('Aria')]);
+    assert.strictEqual(await swingAc(), 14, 'Dex 10: 13 + 1 from the core');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, equipment: { mainHand: 'longsword' } }));
+    await resetSlots(); f.aria.refillResources(); // the first cast spent the Action
+    await cast('Mage Armor', [idOf('Aria')]);
+    assert.strictEqual(await swingAc(), 13, 'wand stowed: plain Mage Armor');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: (c.inventory ?? []).filter(i => i.id !== unicorn.id) }));
     await resetSlots(); f.teardown();
   });
 

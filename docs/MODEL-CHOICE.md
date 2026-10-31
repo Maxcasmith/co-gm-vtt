@@ -16,7 +16,7 @@ is in `storage/backups/config-2026-10-19-before-model-routing.json`.
 | **DM narration** | deepseek-flash (medium) → gpt-6.1-sol (low) | `dmChatResponse` |
 | **Session wrap-up** | deepseek-flash (medium) → gpt-6-luna (medium) | `sessionRecap`, `dungeonEpilogue`, `improvisedResolution` |
 | **Puzzles** | gpt-6-luna (medium) → deepseek-flash (medium) | `puzzleDesign`, `puzzleClues`, `puzzleSolver`, `puzzleNormalize` |
-| **Flavour & small JSON** | gpt-6-luna (low) → deepseek-flash (thinking off) | `actionClassifier`, `combatNarration`, `roomDescription`, `combatSides`, `tagEffectProcessing`, `sessionTriage`, `genreClassification`, `propSelection`, `plotHookNormalize` |
+| **Flavour & small JSON** | gpt-6-luna (low) → deepseek-flash (thinking off) | `actionClassifier`, `wandJudge` (falls back to the classifier's), `combatNarration`, `roomDescription`, `combatSides`, `tagEffectProcessing`, `sessionTriage`, `genreClassification`, `propSelection`, `plotHookNormalize` |
 
 deepseek-flash is a reasoning model: an effort set is how hard it thinks; **no effort set turns its thinking off**
 (`providers/deepseek.ts`). The gates that need judgment fall back to a stronger model on another provider (Sol), so a

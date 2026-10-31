@@ -1,4 +1,5 @@
 import type { AttackContext, Spell, HookSpec } from 'shared';
+import { wandCorePerk } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
 import { fightOf } from '../../../state.ts';
@@ -58,8 +59,9 @@ export class ReactionOfferHook extends Hook<'afterAttackRoll'> {
     if (ctx.d20 !== 20) for (const name of char.spells ?? []) {
       const spell = findSpell(name);
       if (spell?.combat?.reactionTrigger?.on !== 'beingHit') continue;
-      const boost = boostValueFor(spell.combat.hooks);
+      let boost = boostValueFor(spell.combat.hooks);
       if (boost <= 0) continue;
+      boost += wandCorePerk(char, spell.school, 'acBonus'); // the AC registerSpellHooks will really grant
       const landsNow = ctx.total >= ctx.ac;
       const missesAfterBoost = ctx.total < ctx.ac + boost;
       if (landsNow && missesAfterBoost && !spellCastBlocker(char, spell.level, spell.name)) candidates.push({ spell, boost });

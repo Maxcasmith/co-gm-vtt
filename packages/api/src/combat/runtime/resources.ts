@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, spellComponentBlocker, consumeSpellMaterial, untrainedArmorCastBlocker } from 'shared';
+import { spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, spellComponentBlocker, consumeSpellMaterial, castingBlocker } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { io, campaignRoom, fightOf, playerSocketIds } from '../../state.ts';
 import { rollD20, keptDie } from '../dice.ts';
@@ -72,7 +72,7 @@ export async function trySpendHeroicInspiration(cid: string, characterId: string
  * no entries above that yet (see the Laterbase).
  */
 export async function trySpendSpellCast(cid: string, charId: string, char: Character, slotLevel: number, spellName: string): Promise<string | null> {
-  const armorBlock = untrainedArmorCastBlocker(char); // every spell, cantrips too — before the free-cantrip return
+  const armorBlock = castingBlocker(char); // every spell, cantrips too (armor, a dead wand) — before the free-cantrip return
   if (armorBlock) return armorBlock;
   if (slotLevel <= 0) return null;
   const spell = findSpell(spellName);
@@ -99,7 +99,7 @@ export async function burnSpellMaterial(cid: string, charId: string, char: Chara
  * charge). For a spell whose slot is spent later, on the hit (armsOnNextHit).
  */
 export function spellCastBlocker(char: Character, slotLevel: number, spellName: string): string | null {
-  const armorBlock = untrainedArmorCastBlocker(char);
+  const armorBlock = castingBlocker(char);
   if (armorBlock) return armorBlock;
   if (slotLevel <= 0) return null;
   const spell = findSpell(spellName);

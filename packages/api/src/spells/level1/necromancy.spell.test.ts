@@ -5,7 +5,9 @@ import { walkParticipant } from '@/combat/runtime/movement.ts';
 import { applyCondition } from '@/combat/runtime/statusEffects.ts';
 import { fearBlocks, frightenedModeSources } from '@/combat/runtime/fear.ts';
 import { registerSpellHooks } from '@/combat/stateEngine/registerSpellHooks.ts';
-import { getCharacter } from '@/storage.ts';
+import { getCharacter, updateCharacter } from '@/storage.ts';
+import { CORED_WANDS } from 'shared';
+import { resolveSpellCast } from '@/effects.ts';
 import { rollSkillCheck } from '@/combat/runtime/rolls.ts';
 import { breakConcentration } from '@/combat/runtime/concentration.ts';
 import { SLUG, aria, armed, blocked, bootFixture, cast, castAt, check, clearWall, conditionsOf, creatureHit, dungeon, endTurn, fight, hasCondition, hpOf, idOf, plainSwing, resetSlots, shutdownFixture, sleep, slotsUsed, spellAttackAt, spellOf, spent, startRound, sword, withDice, withWall } from '@/spells/fixture.ts';
@@ -111,6 +113,25 @@ describe('Level 1 necromancy', () => {
     await withDice(0, () => castAt('False Life', [idOf('Aria')], 2));
     assert.strictEqual((await getCharacter(SLUG, idOf('Aria')))!.tempHp, 11, 'out of a fight: 2 + 9, on the sheet');
     assert.deepStrictEqual(await slotsUsed(), [0, 1, 0]);
+    await resetSlots();
+  });
+
+
+  check('False Life through a held Wraith Ash wand: 1 more Temporary HP, in a fight and out of one; any other necromancy cast gives 1', async () => {
+    const wraith = CORED_WANDS.find(w => w.wandCore === 'wraith')!;
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, tempHp: 0, inventory: [...(c.inventory ?? []), wraith], equipment: { ...c.equipment, offHand: wraith.id } }));
+    const f = fight({ z1: { gx: 9, gy: 5 } }); startRound(f);
+    f.aria.tempHp = 0;
+    await withDice(0, () => castAt('False Life', [idOf('Aria')], 1));
+    assert.strictEqual(f.aria.tempHp, 7, '2d4 (1+1) + 4, +1 from the wand');
+    await resetSlots(); f.teardown();
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, tempHp: 0 }));
+    await withDice(0, () => castAt('False Life', [idOf('Aria')], 1));
+    assert.strictEqual((await getCharacter(SLUG, idOf('Aria')))!.tempHp, 7, 'out of a fight too');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, tempHp: 0 }));
+    await resolveSpellCast(SLUG, 'Aria', 'Chill Touch');
+    assert.strictEqual((await getCharacter(SLUG, idOf('Aria')))!.tempHp, 1, 'any necromancy cast out of a fight: 1 Temporary HP');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, tempHp: 0, equipment: { mainHand: 'longsword' }, inventory: (c.inventory ?? []).filter(i => i.id !== wraith.id) }));
     await resetSlots();
   });
 

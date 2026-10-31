@@ -1,5 +1,5 @@
 import type { DamageContext, Weapon, WeaponMastery, Spell, RollModifier, CreatureType, Character, AbilityKey, UnarmedMode, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateCombatFlavour } from '../session-processor/imagePrompts.ts';
@@ -10,7 +10,7 @@ import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts'
 import { attackRollMods, averageAttackDice } from '../combat/stateEngine/hooks/RollModifierHook.ts';
 import type { AcModifierHook } from '../combat/stateEngine/hooks/AcModifierHook.ts';
 import type { Creature } from '../domain/creature.ts';
-import { dcBonusFor } from '../combat/stateEngine/hooks/DcModifierHook.ts';
+import { spellSaveDc } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
 import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollDiceRerollLow, fmtMod, rollApplicableDamage, resolveHit, maxDiceValue, rollCritDamage, exhaustionLine } from '../combat/dice.ts';
 import { conditionModeSources, targetModeSources } from '../combat/conditions/rollModeFor.ts';
@@ -248,7 +248,7 @@ export async function previewPlayerAttack(cid: string, attackerId: string, attac
   } else {
     if (p.spell.combat?.resolution !== 'attack') return;
     const ability = spellcastingAbilityFor(char, p.spell.name);
-    fixed = [{ label: ability, value: statMod(char.stats[ability]) }, { label: 'Proficiency', value: char.proficiencyBonus ?? 2 }];
+    fixed = [{ label: ability, value: statMod(char.stats[ability]) }, { label: 'Proficiency', value: char.proficiencyBonus ?? 2 }, ...wandCoreAttackLines(char, p.spell.school)];
     sources = spellModeSources(cid, char, attackerId, attackerName, p.targetId, creature, from, to);
     if (p.spell.combat.ignoresCover && cover !== 'total') cover = 'none';
   }
@@ -535,8 +535,7 @@ export async function resolvePlayerAttack(
             let saved = false;
             let dc = 0;
             if (pending.save) {
-              const casterAbility = spellcastingAbilityFor(char, pending.spellName);
-              dc = 8 + charProf + statMod(char.stats[casterAbility]) + dcBonusFor(getStateEngine(cid), attackerId);
+              dc = spellSaveDc(getStateEngine(cid), char, pending.spellName);
               // "A Large or larger creature has Advantage on this save" (Ensnaring Strike).
               const bigEnough = !!pending.saveAdvantageIfSize && CREATURE_SIZES.indexOf(creature.size ?? 'Medium') >= CREATURE_SIZES.indexOf(pending.saveAdvantageIfSize);
               const { saved: s, roll: saveRoll, bonus: saveBonus, total: saveTotal, breakdown: saveBreakdown } =
@@ -657,8 +656,7 @@ export async function resolvePlayerAttack(
             // regardless of pending.save above.
             const ungatedHooks = pending.hooks?.filter(h => !h.gatedBySave);
             if (ungatedHooks?.length) {
-              const casterAbility = spellcastingAbilityFor(char, pending.spellName);
-              const dc = 8 + charProf + statMod(char.stats[casterAbility]) + dcBonusFor(engine, attackerId);
+              const dc = spellSaveDc(engine, char, pending.spellName);
               await registerSpellHooks(engine, ungatedHooks, pending.spellName, {
                 ownerId: targetId, casterId: attackerId,
                 casterLevel: pending.casterLevel, slotLevel: pending.slotLevel,

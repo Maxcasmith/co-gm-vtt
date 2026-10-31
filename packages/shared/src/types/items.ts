@@ -2,6 +2,8 @@
 // All item subtypes extend Item. Plain-object constructors (single props arg)
 // so instances serialize cleanly to/from JSON without custom toJSON logic.
 
+import type { WandCoreKey } from "./wandCores.ts";
+
 export interface ItemProps {
   id: string;
   name: string;
@@ -15,6 +17,8 @@ export interface ItemProps {
   cost?: number;
   weight?: number;
   spellcastingFocus?: boolean;
+  wandCore?: WandCoreKey;
+  respect?: number;
   keyFor?: string;
   document?: ItemDocument;
 }
@@ -46,6 +50,10 @@ export class Item {
   weight?: number;
   /** Stands in for a spell's Material component (2024 PHB: arcane focus, holy symbol, druidic focus, instrument, component pouch). See spellComponentBlocker. */
   spellcastingFocus?: boolean;
+  /** A Wand's monster-part core — favours one school of magic while held. See wandCores.ts. */
+  wandCore?: WandCoreKey;
+  /** A cored wand's respect for whoever holds it, -50..250, unset = 50 (wandCores.ts WAND_RESPECT). Moved by wandJudge (api). */
+  respect?: number;
   /** A dungeon key: the loot id a locked door's `requiresKeyId` names. Set when it's picked up (dungeon/runtime.ts
    * stampKeys); only whoever carries it can unlock that door, and it's used up when they do. */
   keyFor?: string;
@@ -65,6 +73,8 @@ export class Item {
     this.cost = props.cost;
     this.weight = props.weight;
     this.spellcastingFocus = props.spellcastingFocus;
+    this.wandCore = props.wandCore;
+    this.respect = props.respect;
     this.keyFor = props.keyFor;
     this.document = props.document;
   }

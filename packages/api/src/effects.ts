@@ -1,5 +1,5 @@
 import type { AppConfig, Character, CurrencyDenomination, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
-import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, untrainedArmorCastBlocker, removeCurrency, stampWeaponKind, trackOf, trackTown } from 'shared';
+import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, castingBlocker, removeCurrency, stampWeaponKind, trackOf, trackTown } from 'shared';
 import { randomUUID } from 'crypto';
 import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, readQuestsById, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readCampaignFile, writeCampaignFile, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
@@ -26,6 +26,7 @@ import { rollPlayerInitiatives, addToTurnOrder, syncFight } from './combat/runti
 import { sweepGameTimeExpiries } from './combat/runtime/environment.ts';
 import { expireConcentration, isConcentratingOn } from './combat/runtime/concentration.ts';
 import { expireSpellCreations, summonOf } from './combat/runtime/summons.ts';
+import { grantWandCoreCastTempHp } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
 import { spellCastBlocker, trySpendSpellCast } from './combat/runtime/resources.ts';
 import { resolvePlayerSpellCast } from './socketHandlers/combat.ts';
 import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts';
@@ -708,7 +709,7 @@ export async function resolveSpellCast(cid: string, playerName: string, spellNam
   const applies = !!spell?.combat?.explorationCastable && !fightOf(cid, char.id);
   // Checked without paying when the sheet's path pays below.
   const castRefusal = applies ? spellCastBlocker(char, slotLevel, spell!.name) ?? heldWeaponBlocker(char, spell!)
-    : slotLevel === 0 ? untrainedArmorCastBlocker(char) : await trySpendSpellCast(cid, char.id, char, slotLevel, spell?.name ?? spellName);
+    : slotLevel === 0 ? castingBlocker(char) : await trySpendSpellCast(cid, char.id, char, slotLevel, spell?.name ?? spellName);
   if (castRefusal) {
     const sid = playerSocketIds.get(char.id);
     // Private to the caster, not persisted — matches checkTrapAt's alert-only message, the
@@ -717,6 +718,8 @@ export async function resolveSpellCast(cid: string, playerName: string, spellNam
     if (sid) io.to(sid).emit('chat:message', { text: reason, senderName: 'System', timestamp: Date.now() });
     return { ok: false, charId: char.id, reason };
   }
+  // The sheet's path grants the wand core's cast perk itself; a cast that only pays gets it here.
+  if (!applies) await grantWandCoreCastTempHp(cid, char, spell?.school);
   if (applies) {
     const target = targetName ? findCharByName(chars, targetName) : undefined;
     const at = positionsOf(cid, char.name)[char.name];

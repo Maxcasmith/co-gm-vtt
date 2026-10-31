@@ -1,5 +1,5 @@
 import type { DamageContext, StoredFamiliar, Spell, SpellAttackResult, RollBreakdown, RollModifier, AttackContext, AbilityKey } from 'shared';
-import { COVER_BONUS, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
+import { COVER_BONUS, castingBlocker, withWandDamageType, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
 import { getCharacter, listCharacters, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateCombatFlavour } from '../session-processor/imagePrompts.ts';
@@ -7,7 +7,7 @@ import { logError } from '../logger.ts';
 import { io, fightOf, toFight, positionsOf, dungeonOf, playerSocketIds, getStateEngine, STAT_FULL, toDungeonOf } from '../state.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
 import { attackRollMods } from '../combat/stateEngine/hooks/RollModifierHook.ts';
-import { dcBonusFor } from '../combat/stateEngine/hooks/DcModifierHook.ts';
+import { spellSaveDc } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import { rollD20, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollApplicableDamage, rollChainableDamage, resolveHit, maxDiceValue, exhaustionLine } from '../combat/dice.ts';
 import { applyDamageToCreature, bladeWardPenalty, endHostilityCharms } from '../combat/runtime/damage.ts';
 import { findPart, partStruck } from '../combat/bodyParts.ts';
@@ -63,6 +63,15 @@ export async function resolvePlayerSpellAttack(
 
       const char = await getCharacter(cid, casterId);
       if (!char) return;
+      // Can't cast at all (untrained armor, a dead wand in hand): refused before the action is spent.
+      const cantCast = castingBlocker(char);
+      if (cantCast) {
+        const sid = playerSocketIds.get(casterId);
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: cantCast });
+        return;
+      }
+      // A Mimic wand's pick (shared wandCores.ts): the spell is cast as a copy whose damage is all the chosen type.
+      spell = withWandDamageType(char, spell, chosenDamageType);
       if (targetIds.every(id => encounter.findCreature(id)?.isDead())) return;
 
       // Redirecting an already-sustained spell (Witch Bolt) is free — no slot, and costs a Bonus
@@ -128,9 +137,10 @@ export async function resolvePlayerSpellAttack(
         { label: STAT_FULL[spellAbility.toUpperCase()] ?? spellAbility, value: abilityMod },
         { label: 'Proficiency', value: charProf },
         ...attackRollMods(getStateEngine(cid), casterId),
+        ...wandCoreAttackLines(char, spell.school),
         ...exhaustionLine(char),
       ];
-      const dc = 8 + charProf + abilityMod + dcBonusFor(getStateEngine(cid), casterId);
+      const dc = spellSaveDc(getStateEngine(cid), char, spell.name);
 
       const engine = getStateEngine(cid);
       await engine.trigger('beforeSpellCast', {

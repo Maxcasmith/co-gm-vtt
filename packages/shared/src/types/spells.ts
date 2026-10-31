@@ -765,5 +765,12 @@ export const IMBUED_PREFIX = "imbued:";
 export const IMBUED_REUSABLE = "imbued-reusable";
 export const IMBUED_PLUS_MOD = "imbued-plus-mod";
 
+/** The damage types a spell itself lets its caster pick between (Chromatic Orb, Resistance, True Strike's weapon/radiant), if any. */
+export function damageTypeOptionsFor(spell: Pick<Spell, "combat">): string[] | undefined {
+  return spell.combat?.onHit?.find((e) => e.damageTypeOptions?.length)?.damageTypeOptions
+    ?? spell.combat?.hooks?.find((h) => h.damageTypeOptions?.length)?.damageTypeOptions
+    ?? spell.combat?.weaponDamageTypeOptions;
+}
+
 /** The pick that means "the weapon's own damage type" in a weaponDamageTypeOptions list. */
 export const WEAPON_TYPE_PICK = "The weapon's own type";

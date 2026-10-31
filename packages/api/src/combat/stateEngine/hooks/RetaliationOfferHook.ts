@@ -1,5 +1,5 @@
 import type { DamageContext, Spell, SpellSaveResult, CreatureType, AbilityKey, HookSpec } from 'shared';
-import { spellcastingAbilityFor, statMod, effectApplies, spellRangeFeet, castableSlotLevels } from 'shared';
+import { spellcastingAbilityFor, effectApplies, spellRangeFeet, castableSlotLevels } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
 import { positionsOf, pendingWeaponBonuses, fightOf, toFightOf } from '../../../state.ts';
@@ -9,6 +9,7 @@ import { spellCastBlocker, trySpendSpellCast } from '../../runtime/resources.ts'
 import { emitResources, emitSpellVfx } from '../../runtime/shared.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from '../../runtime/damage.ts';
 import { rollSavingThrow } from '../../runtime/rolls.ts';
+import { spellSaveDc } from './DcModifierHook.ts';
 import { rollApplicableDamage } from '../../dice.ts';
 import { findSpell } from '../../../routes/spells.ts';
 import { registerSpellHooks } from '../registerSpellHooks.ts';
@@ -115,7 +116,7 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
     const combat = spell.combat;
     emitSpellVfx(cid, { casterId: this.ownerId, casterName: participant.name, spell, targetIds: [attacker.id] });
     const spellAbility = spellcastingAbilityFor(char, spell.name);
-    const dc = 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[spellAbility]);
+    const dc = spellSaveDc(engine, char, spell.name);
     const saveAbility: AbilityKey = combat?.save?.ability ?? spellAbility;
     const halfOnSave = combat?.save?.halfOnSave ?? false;
 

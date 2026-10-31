@@ -28,6 +28,7 @@ import { awaitingRecruitRoll, dropRecruitRoll } from './recruit.ts';
 import { beginClimax, draftClimax, draftIsStale, waitForClimax } from '@/dungeon/climax.ts';
 import { advancePhase, phaseOf } from '@/dungeon/phase.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, sceneFor, type ChatAudience } from './partyGroups.ts';
+import { judgeWandTurn } from '@/wandJudge.ts';
 
 // Keyed per campaign + audience tracks, not per campaign alone — two split groups' DM turns are
 // independent and shouldn't wait on each other; same-track turns still serialize.
@@ -562,6 +563,8 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       if (turnKey) turnsInFlight.add(turnKey);
       const said = playerTurn(await readChatContext(cid, audience));
       if (said && !world) dropRecruitRoll(cid, said.speaker);
+      // A held cored wand weighs what its holder just did (wandJudge.ts) — out of a fight; in one, at the end of their turn.
+      if (said && !world && !combatActive) void judgeWandTurn(cid, said.speaker, await readChatContext(cid, audience));
       // A line said to one who can turn on the party moves its hostility (dungeon/hostility.ts): its judge runs at the same
       // time as the action classifier, then applies — at 20 the ordinary aggro starts the fight and the narrator shows
       // them turning. (Bundled into the classifier it cost more and scored calming worse — experiments/talks-first/cost.ts.)

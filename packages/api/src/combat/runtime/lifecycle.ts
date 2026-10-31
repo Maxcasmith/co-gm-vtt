@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { characterClasses, hasOriginFeat, trackOf, characterDamageResistances, speedFt, requiresConcentration } from 'shared';
+import { characterClasses, hasOriginFeat, wandCoreInitiativeLines, trackOf, characterDamageResistances, speedFt, requiresConcentration } from 'shared';
 import { endBrokenGrapples } from './grapple.ts';
 import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
@@ -12,6 +12,7 @@ import { campaignRoom, io, positionsOf, dungeonOf, dungeonsIn, fightDungeon, occ
 import { rollInitiative, dexLine, calcMaxHp, exhaustionLine, dis } from '../dice.ts';
 import { ReactionOfferHook } from '../stateEngine/hooks/ReactionOfferHook.ts';
 import { RoundExpiryHook } from '../stateEngine/hooks/ExpiryHook.ts';
+import { WandCoreDamageHook, WandCoreDrainHook } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
 import { initiativeRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { trackSightCondition } from './invisibility.ts';
 import { RerollOfferHook } from '../stateEngine/hooks/RerollOfferHook.ts';
@@ -494,6 +495,7 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
     dexLine(char.stats),
     ...(char.initiativeBonus ? [{ label: 'Initiative bonus', value: char.initiativeBonus }] : []),
     ...(hasOriginFeat(char, 'Alert') ? [{ label: 'Alert', value: char.proficiencyBonus ?? 2 }] : []),
+    ...wandCoreInitiativeLines(char),
     ...exhaustionLine(char),
     ...initiativeRollMods(getStateEngine(cid), char.id),
   ] : [];
@@ -511,6 +513,9 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
   });
   if (char) {
     registerReactionOffers(cid, char);
+    // Always on, deterministic ids like the brokers above: each reads the wand held at the moment, so a swap mid-fight counts.
+    getStateEngine(cid).register(new WandCoreDamageHook({ id: `wand-core:damage:${char.id}`, ownerId: char.id, source: 'Wand core' }));
+    getStateEngine(cid).register(new WandCoreDrainHook({ id: `wand-core:drain:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     registerStaticDamageModifiers(cid, char.id, { ...char, damageResistances: characterDamageResistances(char) });
   }
   return participant;

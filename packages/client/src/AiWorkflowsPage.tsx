@@ -85,6 +85,10 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
     description: 'Reads each player message and decides the physical action the game carries out (a roll, taking, giving, using, travelling, accepting a job) before the DM narrates. A small, fast model is enough. Unassigned, it uses the Virtual DM’s model.',
   },
   {
+    id: 'wandJudge', label: 'Wand Judge', group: 'Narrative',
+    description: 'Decides whether a player holding a cored wand just did something its creature respects or scorns — ten yes/no questions per turn, strict. A small, fast model is enough. Unassigned, it uses the Action Classifier’s model.',
+  },
+  {
     id: 'dungeonDirector', label: 'Dungeon Director', group: 'Narrative',
     description: 'Decides how a dungeon reacts to what the party just did — doors, arrivals, a freed captive following — and writes the next quest of each story thread, or ends one. Runs only when something story-relevant happened. Reasoning matters more than speed. Unassigned, it uses the Virtual DM’s model.',
   },

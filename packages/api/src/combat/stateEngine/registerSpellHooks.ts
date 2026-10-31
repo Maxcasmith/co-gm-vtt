@@ -1,5 +1,7 @@
 import type { HookSpec, CreatureType, AbilityKey } from 'shared';
-import { effectApplies, resolveSpellDamageDice } from 'shared';
+import { effectApplies, resolveSpellDamageDice, wandCorePerk } from 'shared';
+import { findSpell } from '@/routes/spells.ts';
+import { getCharacter } from '@/storage.ts';
 import type { Hook } from './Hook.ts';
 import type { StateEngine } from './StateEngine.ts';
 import { AcModifierHook } from './hooks/AcModifierHook.ts';
@@ -63,14 +65,15 @@ export interface SpellHookContext {
   chosenSkill?: string | undefined;
 }
 
-/** Instantiates the class a HookSpec names. Returns null for specs missing the data their type needs. */
-function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Hook | null {
+/** Instantiates the class a HookSpec names. Returns null for specs missing the data their type needs. `acBonus` is the
+ * caster's held wand core on top of the AC the spell grants (Unicorn Hair on Mage Armor/Shield). */
+function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acBonus = 0): Hook | null {
   const base = { ownerId: ctx.ownerId, source, kind: spec.type, ...(spec.priority !== undefined ? { priority: spec.priority } : {}), ...(spec.spentWithAttack ? { spentWithAttack: true } : {}), ...(spec.ownTurnOnly ? { ownTurnOnly: true } : {}) };
 
   switch (spec.type) {
     case 'acModifier':
       if (spec.value === undefined) return null;
-      return new AcModifierHook({ ...base, value: spec.value });
+      return new AcModifierHook({ ...base, value: spec.value > 0 ? spec.value + acBonus : spec.value });
     case 'dcModifier':
       if (spec.value === undefined) return null;
       return new DcModifierHook({ ...base, value: spec.value });
@@ -147,7 +150,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext): Ho
     }
     case 'acOverride':
       if (spec.baseValue === undefined) return null;
-      return new AcOverrideHook({ ...base, baseValue: spec.baseValue, requiresUnarmored: spec.requiresUnarmored });
+      return new AcOverrideHook({ ...base, baseValue: spec.baseValue + acBonus, requiresUnarmored: spec.requiresUnarmored });
     case 'retaliateDamage':
       if (!spec.scaling) return null;
       return new RetaliationDamageHook({ ...base, scaling: spec.scaling, damageType: spec.damageType, casterLevel: ctx.casterLevel, slotLevel: ctx.slotLevel });
@@ -275,13 +278,16 @@ export async function registerSpellHooks(engine: StateEngine, specs: HookSpec[],
   if (!specs.length) return;
 
   engine.unregisterBySource(ctx.ownerId, source);
+  const grantsAc = specs.some(s => s.type === 'acOverride' || s.type === 'acModifier');
+  const caster = grantsAc ? await getCharacter(engine.campaignId, ctx.casterId) : undefined;
+  const acBonus = caster ? wandCorePerk(caster, findSpell(source)?.school, 'acBonus') : 0;
 
   for (const spec of specs) {
     // Same gate as EffectSpec.appliesIf (Divine Smite's Fiend/Undead bonus) — a spec that names
     // creature types skips entirely for a target outside that list (Cause Fear's Construct/Undead
     // immunity), reusing the identical shape and effectApplies rather than a new exclude-list.
     if (spec.appliesIf && !effectApplies({ appliesIf: spec.appliesIf }, ctx.targetCreatureType ?? 'Humanoid')) continue;
-    const hook = hookFromSpec(spec, source, ctx);
+    const hook = hookFromSpec(spec, source, ctx, acBonus);
     if (!hook) continue;
     engine.register(hook);
     const expiry = expiryFor(spec, hook.id, source, ctx, engine);

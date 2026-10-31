@@ -1,4 +1,4 @@
-import { Shop, SRD_WEAPONS, Weapon, Shield, LeatherArmour, PotionOfHealing, Arrow, Bolt, SlingBullet, Needle, FirearmBullet, ScaleMail, ChainMail, Torch, HealersKit, Lockpick, TrapDisarmKit, Orb, Wand, Crystal, Rod, HolySymbol, DruidicFocus, Lute } from 'shared';
+import { Shop, SRD_WEAPONS, Weapon, Shield, LeatherArmour, PotionOfHealing, Arrow, Bolt, SlingBullet, Needle, FirearmBullet, ScaleMail, ChainMail, Torch, HealersKit, Lockpick, TrapDisarmKit, Orb, Wand, CORED_WANDS, WandCase, Crystal, Rod, HolySymbol, DruidicFocus, Lute } from 'shared';
 
 export const CHARACTER_CREATION_SHOP = new Shop({ buybackPercent: 100 });
 [
@@ -6,5 +6,5 @@ export const CHARACTER_CREATION_SHOP = new Shop({ buybackPercent: 100 });
   new Shield(), new LeatherArmour(), new PotionOfHealing(),
   new Arrow(), new Bolt(), new SlingBullet(), new Needle(), new FirearmBullet(), new ScaleMail(), new ChainMail(),
   new Torch(), new HealersKit(), new Lockpick(), new TrapDisarmKit(),
-  new Orb(), new Wand(), new Crystal(), new Rod(), new HolySymbol(), new DruidicFocus(), new Lute(),
+  new Orb(), new Wand(), ...CORED_WANDS, new WandCase(), new Crystal(), new Rod(), new HolySymbol(), new DruidicFocus(), new Lute(),
 ].forEach(item => CHARACTER_CREATION_SHOP.addItem(item));

@@ -1,5 +1,5 @@
 import type { DamageContext, Weapon, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, Condition, SpellCombatMeta } from 'shared';
-import { castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, breathWeaponSpell, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount } from 'shared';
+import { castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, breathWeaponSpell, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -7,7 +7,7 @@ import { generateSpellSaveFlavour } from '../session-processor/imagePrompts.ts';
 import { logError } from '../logger.ts';
 import { io, campaignRoom, fightOf, toFight, positionsOf, dungeonOf, playerSocketIds, pendingWeaponBonuses, getStateEngine, toDungeonOf } from '../state.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
-import { dcBonusFor } from '../combat/stateEngine/hooks/DcModifierHook.ts';
+import { spellSaveDc } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import { adv, keptDie, reconcile, rollDice, fmtMod, rollApplicableDamage, rollApplicableHeal } from '../combat/dice.ts';
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, endHostilityCharms } from '../combat/runtime/damage.ts';
 import { tryRitualCast } from '../combat/runtime/ritual.ts';
@@ -35,6 +35,7 @@ import { legendaryResists } from '../combat/legendary.ts';
 import { postChat } from '../partyGroups.ts';
 import { sleep, cellsOfId, expiryOf, grantItem, grantWeapon, sanitizeFamiliar, companionFor, rememberFamiliar, grantCompanion, effectOriginCell, pendingBonusFor, dashFtFor, trySpendAction, impactVisualFor, placeTrapSpell, placeFollowingObject, placeHazardCells, clearHazardCells } from './combatHelpers.ts';
 import { type SpellCastPayload, canonicalTargetIds } from './combatSpellAttack.ts';
+import { grantWandCoreCastTempHp } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
 
   // Save-based spell (single-target or AoE) — computes the DC once, then rolls each
   // affected target's save mechanically and applies damage/conditions behind the curtain.
@@ -44,11 +45,16 @@ export async function resolvePlayerSpellCast(
 ): Promise<void> {
       const cid = campaignId;
       // A caster at 0 HP casts nothing until someone heals them (creature casters have no character: never blocked here).
-      if (((await getCharacter(cid, casterId))?.currentHp ?? 1) <= 0) {
+      const caster = await getCharacter(cid, casterId);
+      // Unconscious, or can't cast at all (untrained armor, a dead wand in hand): refused before anything is spent.
+      const cantCast = (caster?.currentHp ?? 1) <= 0 ? `${casterName} is unconscious` : caster ? castingBlocker(caster) : null;
+      if (cantCast) {
         const sid = playerSocketIds.get(casterId);
-        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `${casterName} is unconscious` });
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: cantCast });
         return;
       }
+      // A Mimic wand's pick (shared wandCores.ts): the spell is cast as a copy whose damage is all the chosen type.
+      if (caster) spell = withWandDamageType(caster, spell, chosenDamageType);
       const familiar = sanitizeFamiliar(chosenFamiliar);
       targetIds = await canonicalTargetIds(cid, casterId, targetIds);
 
@@ -87,6 +93,7 @@ export async function resolvePlayerSpellCast(
           if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
           return;
         }
+        await grantWandCoreCastTempHp(cid, char, spell.school);
         const msg = { text: `${casterName} performs the rite of ${spell.name}.`, senderName: 'System', timestamp: Date.now() };
         void postChat(cid, msg, [casterId]);
         return;
@@ -107,6 +114,7 @@ export async function resolvePlayerSpellCast(
           if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
           return;
         }
+        await grantWandCoreCastTempHp(cid, char, spell.school);
         if (spell.combat.placesTrap) {
           await placeTrapSpell(cid, char, casterName, spell, originGx, originGy);
           return;
@@ -119,7 +127,8 @@ export async function resolvePlayerSpellCast(
         const tempHpEffect = spell.combat.onHit?.find(e => e.type === 'tempHp');
         const tempHpDice = tempHpEffect && (resolveSpellDamageDice(tempHpEffect.scaling, char.level ?? 1, slotLevel) ?? tempHpEffect.scaling?.base);
         if (tempHpDice) {
-          const updated = await updateCharacter(cid, casterId, c => ({ ...c, tempHp: setTempHp(c.tempHp, rollDice(tempHpDice)) }));
+          const amount = rollDice(tempHpDice) + wandCorePerk(char, spell.school, 'castTempHp');
+          const updated = await updateCharacter(cid, casterId, c => ({ ...c, tempHp: setTempHp(c.tempHp, amount) }));
           io.to(campaignRoom(cid)).emit('combat:player:tempHp', { characterId: casterId, characterName: casterName, tempHp: updated?.tempHp ?? 0 });
         }
         if (spell.combat.grantsItem) await grantItem(cid, casterId, spell.combat.grantsItem, spell);
@@ -132,14 +141,13 @@ export async function resolvePlayerSpellCast(
         if (spell.combat.hooks?.length) {
           // A Self spell (Disguise Self) buffs the caster; one with a range (Longstrider's touch) buffs the creatures
           // picked, as many as the slot buys.
-          const abilityMod = statMod(char.stats[spellcastingAbilityFor(char, spell.name)]);
           const owners = spellRangeFeet(spell) > 0 && targetIds.length ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : [casterId];
           heldOn = owners;
           for (const ownerId of owners) {
             await registerSpellHooks(getStateEngine(cid), spell.combat.hooks, spell.name, {
               ownerId, casterId, casterLevel: char.level ?? 1, slotLevel,
               currentRound: 1,
-              dc: 8 + (char.proficiencyBonus ?? 2) + abilityMod + dcBonusFor(getStateEngine(cid), casterId),
+              dc: spellSaveDc(getStateEngine(cid), char, spell.name),
               currentWorldTimeSecs: await getWorldTimeSecs(cid),
             });
           }
@@ -178,6 +186,7 @@ export async function resolvePlayerSpellCast(
           if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
           return;
         }
+        await grantWandCoreCastTempHp(cid, char, spell.school);
         await reviveCharacter(cid, casterId, target!.id);
         return;
       }
@@ -307,6 +316,7 @@ export async function resolvePlayerSpellCast(
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
         return;
       }
+      await grantWandCoreCastTempHp(cid, char, spell.school);
 
       emitSpellVfx(cid, { casterId, casterName, spell, targetIds, chosenDamageType, originGx, originGy, aimGx, aimGy });
       // A concentration casting ends the old one here, before anything this cast lays down: breaking it after (startConcentrating)
@@ -362,7 +372,7 @@ export async function resolvePlayerSpellCast(
         if (tempHpEffect) {
           const dice = resolveSpellDamageDice(tempHpEffect.scaling, char.level ?? 1, slotLevel) ?? tempHpEffect.scaling?.base;
           const participant = encounter.findParticipant(casterId);
-          if (dice && participant?.isPlayer) grantTempHpToPlayer(cid, participant, rollDice(dice));
+          if (dice && participant?.isPlayer) grantTempHpToPlayer(cid, participant, rollDice(dice) + wandCorePerk(char, spell.school, 'castTempHp'));
           if (combat?.hooks?.length) {
             await registerSpellHooks(getStateEngine(cid), combat.hooks, spell.name, {
               ownerId: casterId, casterId, casterLevel: char.level ?? 1, slotLevel,
@@ -390,7 +400,7 @@ export async function resolvePlayerSpellCast(
             currentWorldTimeSecs: await getWorldTimeSecs(cid),
             casterAbilityMod: statMod(char.stats[spellcastingAbilityFor(char, spell.name)]),
             // The spell save DC a hook rolls against later (Disguise Self's Investigation check) — a hook that needs one is dropped without it.
-            dc: 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[spellcastingAbilityFor(char, spell.name)]) + dcBonusFor(getStateEngine(cid), casterId),
+            dc: spellSaveDc(getStateEngine(cid), char, spell.name),
             chosenDamageType,
             heldWeaponId: char.equipment?.mainHand,
           });
@@ -443,7 +453,7 @@ export async function resolvePlayerSpellCast(
       }
 
       if (combat?.placesIllusion && originGx !== undefined && originGy !== undefined) {
-        placeIllusion(cid, casterName, casterId, 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[spellcastingAbilityFor(char, spell.name)]) + dcBonusFor(engine, casterId), spell.name, combat.area?.size ?? 5, originGx, originGy, combat.movesIllusion?.rangeFt);
+        placeIllusion(cid, casterName, casterId, spellSaveDc(engine, char, spell.name), spell.name, combat.area?.size ?? 5, originGx, originGy, combat.movesIllusion?.rangeFt);
         const msg = { text: `${casterName} casts ${spell.name}.`, senderName: 'System', timestamp: Date.now() };
         void postChat(cid, msg, [casterId]);
       }
@@ -457,7 +467,7 @@ export async function resolvePlayerSpellCast(
         // Computed even for spells with no save of their own — a plain-hooks spell can still
         // carry a hook that rolls its own save later (Sanctuary's sanctuaryWard, read via ctx.dc
         // same as recurringDamage's saveToEnd), frozen at the caster's stats now same as any DC.
-        const dc = 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[healAbility]) + dcBonusFor(engine, casterId);
+        const dc = spellSaveDc(engine, char, spell.name);
         const currentWorldTimeSecs = combat?.hooks?.length ? await getWorldTimeSecs(cid) : undefined;
         // Curses that target-lock via a caster-owned hook (Hunter's Mark, Hex) — captured here so
         // the "marked" token icon can be raised once concentration is confirmed below.
@@ -549,8 +559,7 @@ export async function resolvePlayerSpellCast(
       // Breath Weapon's DC is 8 + CON + PB (2024 PHB), not the class spellcasting ability.
       const casterSpellAbility = isBreath ? 'con' : spellcastingAbilityFor(char, spell.name);
       const casterAbilityMod = statMod(char.stats[casterSpellAbility]);
-      const charProf = char.proficiencyBonus ?? 2;
-      const dc = 8 + charProf + casterAbilityMod + dcBonusFor(engine, casterId);
+      const dc = spellSaveDc(engine, char, spell.name, casterSpellAbility);
 
       const saveAbility = combat?.save?.ability ?? casterSpellAbility;
       const halfOnSave = combat?.save?.halfOnSave ?? false;

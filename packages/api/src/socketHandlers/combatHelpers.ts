@@ -7,7 +7,7 @@ import { logDebug } from '../logger.ts';
 import { io, fightOf, toFight, positionsOf, dungeonOf, fightDungeon, playerSocketIds, type PendingWeaponBonus, getStateEngine, toDungeonOf } from '../state.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
 import { RecurringDamageHook } from '../combat/stateEngine/hooks/RecurringDamageHook.ts';
-import { dcBonusFor } from '../combat/stateEngine/hooks/DcModifierHook.ts';
+import { spellSaveDc } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import { rollApplicableDamage } from '../combat/dice.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from '../combat/runtime/damage.ts';
 import { endSummon } from '../combat/runtime/summons.ts';
@@ -411,8 +411,7 @@ export async function placeTrapSpell(cid: string, char: Character, casterName: s
     logDebug(`[trap] placesTrap cast blocked — dungeon=${!!dungeon} originGx=${originGx} originGy=${originGy}`);
     return;
   }
-  const spellAbility = spellcastingAbilityFor(char, spell.name);
-  const dc = 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[spellAbility]) + dcBonusFor(getStateEngine(cid), char.id);
+  const dc = spellSaveDc(getStateEngine(cid), char, spell.name);
   const entity: DungeonEntity = {
     id: randomUUID(), type: 'trap', x: originGx, y: originGy, name: spell.name,
     discovered: false, hideDC: dc, placedBy: casterName,

@@ -4,6 +4,8 @@ import { updateCharacter } from '@/storage.ts';
 import { getStateEngine, pendingWeaponBonuses } from '@/state.ts';
 import { Round } from '@/domain/encounter.ts';
 import { RetaliationOfferHook } from '@/combat/stateEngine/hooks/RetaliationOfferHook.ts';
+import { WandCoreDamageHook } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
+import { CORED_WANDS } from 'shared';
 import { resolveCreatureAttack } from '@/combat/runtime/ai.ts';
 import { getCharacter } from '@/storage.ts';
 import { SLUG, aria, attackAt, startRound, bootFixture, cast, check, dungeon, fight, hpOf, idOf, plainSwing, prop, resetSlots, rolls, setLevel, shutdownFixture, sleep, slotsUsed, smiteSwing, spent, swings, swingsSpell, sword, turnOf, withDice, vfxCasts, dealtTypes } from '@/spells/fixture.ts';
@@ -239,6 +241,18 @@ describe('Level 1 evocation', () => {
     f.aria.refillResources();
     await withDice(0.5, async () => { await cast('Magic Missile', ['z1', 'z1', 'z1', 'z1', 'z1', 'z1', 'z1'], { slotLevel: 3 }); await sleep(2500); });
     assert.strictEqual(hpOf(f, 'z1'), 100 - 3 * 4 - 5 * 4, 'level 3: five darts');
+    await resetSlots(); f.teardown();
+  });
+
+
+  check('Magic Missile through a held Dragon Horn wand: +1 on every dart', async () => {
+    const dragon = CORED_WANDS.find(w => w.wandCore === 'dragon')!;
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, inventory: [...(c.inventory ?? []), dragon], equipment: { ...c.equipment, offHand: dragon.id } }));
+    const f = fight({ z1: { gx: 5, gy: 5 } });
+    getStateEngine(SLUG).register(new WandCoreDamageHook({ id: `wand-core:damage:${idOf('Aria')}`, ownerId: idOf('Aria'), source: 'Wand core' }));
+    await withDice(0.5, async () => { await cast('Magic Missile', ['z1', 'z1', 'z1']); await sleep(2000); });
+    assert.strictEqual(hpOf(f, 'z1'), 100 - 3 * 5, 'three darts of 1d4+1 (4), +1 each');
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, equipment: { mainHand: 'longsword' }, inventory: (c.inventory ?? []).filter(i => i.id !== dragon.id) }));
     await resetSlots(); f.teardown();
   });
 

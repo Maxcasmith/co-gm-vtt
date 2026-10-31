@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Character, Spell } from "shared";
-import { FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft } from "shared";
+import { FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft, damageTypeChoice } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { API, ActionCostDot } from "./helpers.tsx";
 import { BACKGROUND_FEAT } from "../character-creation/srd.ts";
@@ -8,6 +8,8 @@ import { castBlocked, castSpell, componentBlockReason, defaultSpellChoices, isBu
 import type { CastContext, SpellChoices } from "./spellCasting.ts";
 import { SpellOptions } from "./SpellOptions.tsx";
 import { FindFamiliarModal } from "./FindFamiliarModal.tsx";
+import { SpellCastModal } from "./SpellCastModal.tsx";
+import { DamageTypeTiles } from "./DamageTypeTiles.tsx";
 
 const LEVEL_HEADINGS: Record<number, string> = {
   0: "Cantrips",
@@ -42,6 +44,8 @@ export function SpellsTab({
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Spell | null>(null);
   const [choices, setChoices] = useState<SpellChoices>({});
+  /** The spell whose damage type is being picked in the cast modal (handleCast). */
+  const [damagePick, setDamagePick] = useState<Spell | null>(null);
   // Find Familiar asks for a name/description (FindFamiliarModal) before it casts.
   const [familiarSpell, setFamiliarSpell] = useState<Spell | null>(null);
   const [familiarRitual, setFamiliarRitual] = useState(false);
@@ -72,6 +76,11 @@ export function SpellsTab({
   const slotsLeft = spellSlotsLeft(character);
 
   function handleCast(spell: Spell, ritual = false) {
+    // A damage-type pick (Chromatic Orb, a Mimic wand) is asked in the cast modal, not inline.
+    if (!ritual && damageTypeChoice(character, spell)) {
+      setDamagePick(spell);
+      return;
+    }
     if (spell.name === "Find Familiar") {
       setFamiliarRitual(ritual);
       setFamiliarSpell(spell);
@@ -197,6 +206,7 @@ export function SpellsTab({
             spell={selected}
             choices={choices}
             onChange={setChoices}
+            damageTypes={false}
           />
           {(() => {
             const cost = spellActionCost(selected);
@@ -235,6 +245,21 @@ export function SpellsTab({
                 {ritual?.reason && <p className="sheet-empty-hint">{ritual.reason}</p>}
                 {componentReason && <p className="sheet-empty-hint">{componentReason}</p>}
               </>
+            );
+          })()}
+          {damagePick && (() => {
+            const damageChoice = damageTypeChoice(character, damagePick);
+            return damageChoice && (
+              <SpellCastModal
+                title={damagePick.name}
+                onCancel={() => setDamagePick(null)}
+                onConfirm={() => {
+                  setDamagePick(null);
+                  castSpell(castCtx, damagePick, choices);
+                }}
+              >
+                <DamageTypeTiles choice={damageChoice} value={choices.damageType} onChange={(damageType) => setChoices({ ...choices, damageType })} />
+              </SpellCastModal>
             );
           })()}
           {familiarSpell && (

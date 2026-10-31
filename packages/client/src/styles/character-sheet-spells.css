@@ -145,14 +145,69 @@
   color: var(--bg);
 }
 
-.sheet-damage-type-btn--acid      { --dmg-color: var(--dmg-acid); }
-.sheet-damage-type-btn--cold      { --dmg-color: var(--dmg-cold); }
-.sheet-damage-type-btn--fire      { --dmg-color: var(--dmg-fire); }
-.sheet-damage-type-btn--force     { --dmg-color: var(--dmg-force); }
-.sheet-damage-type-btn--lightning { --dmg-color: var(--dmg-lightning); }
-.sheet-damage-type-btn--poison    { --dmg-color: var(--dmg-poison); }
-.sheet-damage-type-btn--psychic   { --dmg-color: var(--dmg-psychic); }
-.sheet-damage-type-btn--thunder   { --dmg-color: var(--dmg-thunder); }
+/* Cast-time damage-type pick (DamageTypeTiles): the spell's own type on top, the rest two to a row. */
+.damage-tiles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.damage-tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.damage-tile {
+  --dmg-color: var(--accent, #a78bfa);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--dmg-color) 40%, transparent);
+  background: transparent;
+  color: var(--dmg-color);
+  cursor: pointer;
+}
+
+.damage-tile--picked {
+  border-color: var(--dmg-color);
+  background: color-mix(in srgb, var(--dmg-color) 18%, transparent);
+  box-shadow: 0 0 0 1px var(--dmg-color);
+}
+
+.damage-tile--locked {
+  opacity: 0.35;
+  filter: grayscale(1);
+  cursor: not-allowed;
+}
+
+.damage-tile-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.damage-tile-label {
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.damage-tile--acid        { --dmg-color: var(--dmg-acid); }
+.damage-tile--cold        { --dmg-color: var(--dmg-cold); }
+.damage-tile--fire        { --dmg-color: var(--dmg-fire); }
+.damage-tile--force       { --dmg-color: var(--dmg-force); }
+.damage-tile--lightning   { --dmg-color: var(--dmg-lightning); }
+.damage-tile--poison      { --dmg-color: var(--dmg-poison); }
+.damage-tile--psychic     { --dmg-color: var(--dmg-psychic); }
+.damage-tile--thunder     { --dmg-color: var(--dmg-thunder); }
+.damage-tile--necrotic    { --dmg-color: var(--dmg-necrotic); }
+.damage-tile--radiant     { --dmg-color: var(--dmg-radiant); }
+.damage-tile--bludgeoning,
+.damage-tile--piercing,
+.damage-tile--slashing    { --dmg-color: var(--dmg-physical); }
 
 .sheet-spell-cast-btn {
   display: flex;

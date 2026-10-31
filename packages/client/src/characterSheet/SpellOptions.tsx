@@ -1,23 +1,27 @@
-import { ABILITY_NAMES } from "shared";
+import { ABILITY_NAMES, damageTypeChoice } from "shared";
+import { DamageTypeTiles } from "./DamageTypeTiles.tsx";
 import type { Character, Spell } from "shared";
 import { Button } from "../components/Button/Button.tsx";
-import { damageTypeOptionsFor, commandOptionsFor, skillOptionsFor, abilityOptionsFor, modeOptionsFor, ordinalLevel, upcastOptionsFor } from "./spellCasting.ts";
+import { commandOptionsFor, skillOptionsFor, abilityOptionsFor, modeOptionsFor, ordinalLevel, upcastOptionsFor } from "./spellCasting.ts";
 import type { SpellChoices } from "./spellCasting.ts";
 
-// Per-cast pickers (slot level, damage type, Command's word, skill, ability) — shared by the sheet's spell detail
+// Per-cast pickers (slot level, damage type — DamageTypeTiles, Command's word, skill, ability) — shared by the sheet's spell detail
 // and the combat hotbar's pre-cast modal. Only the choices the spell's rules give are offered (Command is one of its five words).
 export function SpellOptions({
   character,
   spell,
   choices,
   onChange,
+  damageTypes: showDamageTypes = true,
 }: {
   character: Character;
   spell: Spell;
   choices: SpellChoices;
   onChange: (next: SpellChoices) => void;
+  /** The sheet asks for the damage type in a modal on Cast instead (SpellsTab). */
+  damageTypes?: boolean;
 }) {
-  const damageTypes = damageTypeOptionsFor(spell);
+  const damageChoice = showDamageTypes ? damageTypeChoice(character, spell) : undefined;
   const commands = commandOptionsFor(spell);
   const skills = skillOptionsFor(spell);
   const abilities = abilityOptionsFor(spell);
@@ -39,19 +43,8 @@ export function SpellOptions({
           ))}
         </div>
       )}
-      {damageTypes && (
-        <div className="sheet-spell-damage-types">
-          {damageTypes.map((type) => (
-            <Button
-              key={type}
-              variant="ghost"
-              className={`sheet-damage-type-btn sheet-damage-type-btn--${type.toLowerCase()}${choices.damageType === type ? " sheet-damage-type-btn--active" : ""}`}
-              onClick={() => onChange({ ...choices, damageType: type })}
-            >
-              {type}
-            </Button>
-          ))}
-        </div>
+      {damageChoice && (
+        <DamageTypeTiles choice={damageChoice} value={choices.damageType} onChange={(damageType) => onChange({ ...choices, damageType })} />
       )}
       {commands && (
         <div className="sheet-spell-damage-types">

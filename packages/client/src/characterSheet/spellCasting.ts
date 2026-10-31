@@ -1,5 +1,5 @@
 import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { canCastRituals, heldWeaponBlocker, untrainedArmorCastBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft } from "shared";
+import { canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -26,12 +26,6 @@ export interface SpellChoices {
   ritual?: boolean | undefined;
 }
 
-export function damageTypeOptionsFor(spell: Spell): string[] | undefined {
-  return spell.combat?.onHit?.find((e) => e.damageTypeOptions?.length)?.damageTypeOptions
-    ?? spell.combat?.hooks?.find((h) => h.damageTypeOptions?.length)?.damageTypeOptions
-    ?? spell.combat?.weaponDamageTypeOptions;
-}
-
 export function commandOptionsFor(spell: Spell): string[] | undefined {
   return spell.combat?.commandOptions;
 }
@@ -55,19 +49,28 @@ export function upcastOptionsFor(character: Character, spell: Spell): number[] {
 }
 
 export function hasSpellChoices(character: Character, spell: Spell): boolean {
-  return !!(damageTypeOptionsFor(spell) || commandOptionsFor(spell) || skillOptionsFor(spell) || abilityOptionsFor(spell) || modeOptionsFor(spell)) || upcastOptionsFor(character, spell).length > 1;
+  return !!(damageTypeChoice(character, spell) || commandOptionsFor(spell) || skillOptionsFor(spell) || abilityOptionsFor(spell) || modeOptionsFor(spell)) || upcastOptionsFor(character, spell).length > 1;
 }
 
 export function defaultSpellChoices(character: Character, spell: Spell): SpellChoices {
-  const damageTypes = damageTypeOptionsFor(spell);
   return {
-    damageType: damageTypes ? (damageTypes.includes("Thunder") ? "Thunder" : damageTypes[0]) : undefined,
+    damageType: damageTypeChoice(character, spell)?.defaultType,
     command: commandOptionsFor(spell)?.[0],
     skill: skillOptionsFor(spell)?.[0],
     ability: abilityOptionsFor(spell)?.[0],
     mode: modeOptionsFor(spell)?.[0],
     slotLevel: upcastOptionsFor(character, spell)[0],
   };
+}
+
+/**
+ * What goes out as the cast's chosenDamageType: a spell's own pick always (Chromatic Orb), a wand's only when it changes
+ * something — the default sent as an override would turn a two-type spell (Ice Knife) all one type.
+ */
+function chosenDamageTypeFor(character: Character, spell: Spell, picked: string | undefined): string | undefined {
+  const choice = damageTypeChoice(character, spell);
+  if (!choice || !picked) return undefined;
+  return damageTypeOptionsFor(spell) || picked !== choice.defaultType ? picked : undefined;
 }
 
 const ORDINAL = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"];
@@ -131,11 +134,11 @@ function noSlotFor(ctx: CastContext, spell: Spell): boolean {
   return spell.level >= 1 && castableSlotLevels(ctx.character, spell.level).length === 0 && !miCharge && !isFreeRecast(ctx.character, spell) && !invocationSpell(ctx.character, spell.name);
 }
 
-/** Why this cast is refused before it starts: untrained armor (any spell, cantrips too), else V/S/M (Silenced, no
+/** Why this cast is refused before it starts: untrained armor or a dead wand (any spell, cantrips too), else V/S/M (Silenced, no
  * free hand, missing material/focus) — the same shared checks the server's trySpendSpellCast runs, V/S/M gated the
  * same way: level-1, slot-spending casts only (a free recast never reaches it). */
 export function componentBlockReason(ctx: CastContext, spell: Spell): string | null {
-  return untrainedArmorCastBlocker(ctx.character)
+  return castingBlocker(ctx.character)
     ?? (spell.level === 1 && !isFreeRecast(ctx.character, spell) ? spellComponentBlocker(ctx.character, spell) : null);
 }
 
@@ -161,7 +164,7 @@ export function castBlocked(ctx: CastContext, spell: Spell): boolean {
  */
 export function ritualBlock(ctx: CastContext, spell: Spell): { blocked: boolean; reason: string | null } | undefined {
   if (!spell.isRitual || ctx.combatActive || !canCastRituals(ctx.character) || !(ctx.character.spells ?? []).includes(spell.name)) return undefined;
-  const reason = untrainedArmorCastBlocker(ctx.character) ?? spellComponentBlocker(ctx.character, spell);
+  const reason = castingBlocker(ctx.character) ?? spellComponentBlocker(ctx.character, spell);
   return { blocked: !!reason || !!spell.combat?.reactionTrigger, reason };
 }
 
@@ -213,7 +216,7 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
     slotLevel,
     casterId: character.id,
     actionType: castCost(character, spell),
-    chosenDamageType: damageTypeOptionsFor(spell) ? choices.damageType : undefined,
+    chosenDamageType: chosenDamageTypeFor(character, spell, choices.damageType),
     chosenCommand: commandOptionsFor(spell) ? choices.command : undefined,
     chosenSkill: skillOptionsFor(spell) ? choices.skill : undefined,
     chosenAbility: abilityOptionsFor(spell) ? choices.ability : undefined,

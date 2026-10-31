@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Character, Item, Weapon, Armor, Consumable } from "shared";
-import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice } from "shared";
+import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, carriesWandCase, wandRespect, WAND_RESPECT } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import ItemIcon from "../ItemIcon.tsx";
@@ -433,6 +433,11 @@ export function InventoryTab({
               {selected.description && (
                 <p className="sheet-spell-detail-text">
                   {selected.description}
+                </p>
+              )}
+              {selected.wandCore && carriesWandCase(character.inventory) && (
+                <p className="sheet-spell-detail-text">
+                  Respect: {wandRespect(selected)} / {WAND_RESPECT.max} (read from your Wand Case)
                 </p>
               )}
               {equippable && (

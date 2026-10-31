@@ -10,6 +10,105 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Wand cores: two cores have no perk yet
+
+**What we accepted:** every cored wand (`shared/types/wandCores.ts`) gives +1 to attack rolls and DC on its school and −1 on
+the other seven. Four also have a perk: Dragon Horn +1 on every evocation damage roll, Wraith Ash (was Vampire Fang) 1 HP per enemy dealt
+necrotic damage (any source) and 1 Temporary HP per necromancy cast (+1 on False Life's), Unicorn Hair +1 AC from abjurations, Sphinx Whisker +1 initiative. **Harpy Feather (enchantment) and Pixie Dust (illusion) have no perk yet,** so they're strictly weaker. Mimic Pseudopod
+shifts a damaging spell's type before casting (Fire/Cold/Lightning, then Poison/Acid, Necrotic/Radiant, Thunder/Psychic/
+Force by tier; `withWandDamageType`), picked in the tile modal (`DamageTypeTiles`) that Chromatic Orb and the rest now use too. Djinni Sand (conjuration, replaced Phase Spider Silk) deliberately has none: its +1 is meant to reach summons too, through their attacks
+and DCs (2024 summon stat blocks use the caster's spell attack and DC). No summon in the game attacks yet (Find Familiar,
+Unseen Servant), so that's unbuilt: when Summon Fey and the rest arrive, read their attack bonus and DC from
+`spellSaveDc` / the caster's spell attack incl. `wandCoreSpellBonus`. Rejected for it: flat 10 temp HP on summons
+(11x a 1 HP familiar at level 1), and temp HP that scales with the spell's level (too fiddly for a wand). Ideas raised and not settled: Mimic −10 ft Speed on a failed save; Pixie
+attackers have Disadvantage after a level 1+ illusion; Harpy Disadvantage on the next attack even after a passed save
+(the 5 ft pull was rejected: wizards want enemies away); Harpy, 2026-10-31: −1 on repeat saves to shake off your enchantment ("the song lingers"), or Max's −1 to a target's saves and attacks after you enchant it; later, +1 to attacks of a creature you control (Crown of Madness, Dominate), mirroring the Djinni's summon +1 (no enchantment before level 2 makes an enemy act for you); Sphinx
+might also need "can't be Surprised", since +1 initiative pays once a fight. Cantrip-spammable perks need a level 1+ gate
+(Minor Illusion, Mage Hand). Perks apply everywhere: the Wraith's cast Temporary HP and the
+Unicorn's AC work out of a fight too. The Dragon and Wraith damage hooks (`WandCoreHook.ts`) are registered at fight start,
+which is fine while the engine only resolves damage inside a fight; if out-of-fight damage is ever resolved mechanically,
+register them there too.
+
+**Why deferred:** Max (2026-10-30): build the decided ones, park the rest.
+
+**Trigger to revisit:** a level 3+ Summon spell is built (wire the wand's +1 into its attacks and DC); Max picks the remaining perks, or a player picks one of the three and feels short-changed.
+
+**Progress log:**
+- 2026-10-30 — entry created. Standard ±1 for all eight; Dragon, Vampire, Unicorn and Sphinx perks built.
+- 2026-10-31 — Phase Spider settled at the standard ±1 with no perk, its +1 carried by summons once any of them attacks.
+  Max noted Cloudkill is conjuration, so Vampire Fang's per-enemy drain only reaches Circle of Death (level 6) for an area
+  spell; Siphon (HP = spell level) was suggested, then not taken up.
+- 2026-10-31 — Phase Spider Silk replaced by Djinni Beard Lock (Max: a spider doesn't read as conjuration). Vampire Fang
+  reworked: the drain keys on necrotic damage, not the school, and a necromancy cast in a fight gives 1 Temporary HP
+  (set, not stacked), +1 on False Life's grant in or out of a fight. The Vampire itself may be swapped for a more
+  magical creature (Max: vampires read gothic).
+- 2026-10-31 — Vampire Fang renamed Lich Bone. The cast Temporary HP now also works out of a fight (sheet casts and DM/
+  classifier casts through resolveSpellCast), per Max: wand perks aren't combat-only.
+- 2026-10-31 — Lich Bone renamed Wraith Ash and Djinni Beard Lock renamed Djinni Smoke: Max wants cores to match how
+  common the creature's part would be (dragon horn, molted unicorn hair, wraiths from anyone who died angry; liches are too
+  rare). Sphinx Whisker and Mimic Pseudopod pass that test; Harpy Throat-Feather shortened to Harpy Feather; Rakshasa Claw
+  (rare fiend, claws don't shed) replaced by Pixie Dust. Djinni Smoke rejected (nothing to seal or harvest); Max picked Djinni Sand, left by its whirlwind wherever one is summoned.
+
+- 2026-10-31 — every core now has a personality (5 respects, 5 rejects, a likes/dislikes label) and a respect tier that
+  scales its bonuses and perk; see the wand respect entry below.
+- 2026-10-31 — Mimic perk built: damage-type shifting by tier (the server casts a retyped copy of the spell, so every damage
+  path — hits, saves, lingering burns, beams — reads the pick). Not shifted: weapon-channelled spells (smites, Booming
+  Blade, True Strike, Hunter's Mark), resistance hooks, Absorb Elements' reaction pick. Damage-type tiles use placeholder
+  line icons (client `DamageTypeIcon.tsx`) until there's real art.
+---
+
+### Wand respect: judged by a cheap model, quotes checked, one call per turn per wand holder
+
+**What we accepted:** every cored wand carries a respect gauge (-50..250, start 50; `shared/types/wandCores.ts`) that
+sets its tier (dead / -1 / normal / +1 / +2 / +3). `api/src/wandJudge.ts` moves it: after a typed turn out of a fight
+(session.ts) and at the end of each combat turn (combat:turn:end), one forced-schema call on the `wandJudge` model
+(defaults to the action classifier's) answers the core's 5 respects and 5 rejects; a match only counts if its quote is
+in the turn's lines. Known gaps: a turn the player never ends (timeouts, AI-run turns) isn't judged; the judged-up-to
+marks live in memory, so after a restart only the last 3 minutes count; game lines are picked by the holder's name
+appearing in them, so a line about something done *to* the holder can reach the judge (the prompt tells it to ignore
+those). Measured on gpt-oss-20b (low) in `experiments/wand-judge/judge.ts`: 49/52 on the tuned cases and 32/32 held out,
+never the wrong way; still occasionally scores an ordinary purchase against the Djinni and misses an implied broken
+promise. Live runs on Luna (the action classifier's workflow) and hasn't been measured there.
+
+**Why deferred:** Max (2026-10-31) wanted it strict and cheap; the quote check is the engine-side guard, measuring comes
+once there's real play to read.
+
+**Trigger to revisit:** respect moving on turns where nothing respect-worthy happened (too loose), or never moving on
+plain in-character play (too strict); or the per-turn call showing up in usage costs.
+
+**Progress log:**
+- 2026-10-31 — built. Dead wands refuse every cast (shared `castingBlocker`, server and sheet); Wand Case shows the score.
+- 2026-10-31 — local experiment: first run 47/52 (one quote backing three statements; near-fit statements). Fixed with
+  an engine rule (one quote backs one statement), quote → act → statement in the schema, and one reworded Djinni question
+  ("haggled over a pittance" → "argued a price down over a few coins"). Now 49/52 tuned, 32/32 held out.
+- 2026-10-31 — Pixie Dust made Sphinx Whisker's opposite (Max): its reject "destroyed something wild" became "made a
+  careful plan or scouted ahead before acting"; dislikes label gained "caution". `experiments/wand-judge/cross.ts`
+  (4 reps): scouting, studying and careful plans score +1 Sphinx / -1 Pixie, outlandish solutions and lies the reverse.
+  Regression after the swap: 51/52 tuned, 31/32 held out, never the wrong way.
+- 2026-10-31 — Pixie respects reworked so recklessness has its own statement (option A): "played a trick: a prank, a lie,
+  a disguise or an illusion", "played a game, made a bet, or joined in revelry", and new "did something reckless: rushed
+  in without looking, drank or touched something unknown, or ignored a warning"; likes label gained "recklessness".
+  Charging in, drinking the unknown and ignoring warnings now score +1 Pixie / -1 Sphinx. Regression 50/52, 32/32.
+  Testing gotcha: on LM Studio, judging two wands back to back on the same turn corrupted the second answer (cross.ts now
+  runs one wand at a time); the two earlier "reckless" wordings may have failed for that reason, not their words.
+- 2026-10-31 — Dragon Horn and Mimic Pseudopod made opposites on compromise (Max: evocation is headstrong, transmutation
+  adapts). Dragon: respect "used overwhelming force…" became "stood firm and refused to compromise or give ground",
+  reject "gave away a prize" became "compromised, or met someone halfway"; Mimic: respect "blended in to go unnoticed"
+  became "compromised, or met someone halfway", reject "refused to change course…" became "refused to compromise or give
+  ground". Labels updated. cross.ts SET=compromise (3 reps): meeting halfway -1 Dragon / +1 Mimic, refusing and standing
+  firm the reverse. Regression 49/52, 31/32. The first comparison run scored the very first turn wrong (+1 Dragon on a
+  compromise); a rerun and direct calls scored it right — another local-server artefact to watch.
+- 2026-10-31 — Mimic reframed (Max: compromise read as weakness; the Mimic is flexibility). Its compromise respect became
+  "found a way around an obstacle instead of forcing through it", its reject "forced their way through when a way around
+  was open"; label "disguise, adapting, finding another way" / "exposure, rigidity, haste". Dragon keeps scorning
+  compromise. Experiments now send `cache_prompt: false`: the local server's prompt cache was behind the wrong answers
+  seen in comparison runs (direct calls were right). Regression 50/52, 32/32, never the wrong way.
+- 2026-10-31 — Harpy Feather set against Djinni Sand (manipulation vs freedom): respect "flattered or charmed someone to
+  get what they wanted" became "got someone to do their bidding" (mirrors the Djinni's "freed a captive or bound
+  creature"); likes "luring, control, song". Regression 50/52, 32/32 unchanged. A Djinni-vs-Harpy cross run not done yet.
+
+---
+
 ### Recast guard: spells with no hook and no concentration aren't seen as active
 
 **What we accepted:** `resolveSpellCast` (effects.ts) refuses to re-cast — and spend a slot on — a spell that is still running,

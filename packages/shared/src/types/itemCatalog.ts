@@ -5,7 +5,8 @@
 // later (e.g. an AI-generated `new Longsword({ name: "Deathstrike", attackBonus: 2 })`)
 // without redeclaring every field.
 
-import { Item, Weapon, Armor, Consumable, Ammunition, Container } from "./items.ts";
+import { Item, Weapon, Armor, Consumable, Ammunition, Container, flattenInventory } from "./items.ts";
+import { WAND_CORES, WAND_RESPECT, wandName, type WandCoreKey } from "./wandCores.ts";
 
 type WeaponProps = ConstructorParameters<typeof Weapon>[0];
 type ArmorProps = ConstructorParameters<typeof Armor>[0];
@@ -301,6 +302,36 @@ export class Wand extends Item {
   };
   constructor(overrides: Partial<ItemProps> = {}) { super({ ...Wand.DEFAULTS, ...overrides }); }
 }
+
+/** One Wand per core — same price and weight as a plain Wand; the core's drawback pays for its boon. Numbers are at a normal
+ * wand's respect (50); the tier moves them all (wandCores.ts). */
+export const CORED_WANDS: Wand[] = (Object.keys(WAND_CORES) as WandCoreKey[]).map(key => {
+  const core = WAND_CORES[key];
+  const initiative = "initiative" in core ? ` +${core.initiative} to Initiative while held.` : "";
+  const ac = "acBonus" in core ? ` ${core.school} spells you cast grant +${core.acBonus} more AC (Mage Armor, Shield).` : "";
+  const damage = "damageBonus" in core ? ` +${core.damageBonus} damage on every ${core.school} damage roll (each dart, each creature in the area).` : "";
+  const drain = "drain" in core ? ` You regain ${core.drain} HP for each enemy you deal necrotic damage to.` : "";
+  const shift = "damageTypeTiers" in core ? ` Before casting a spell that deals damage you can change its damage type: ${core.damageTypeTiers[0]!.join(", ")} at first, more as it comes to respect you.` : "";
+  const castTempHp = "castTempHp" in core ? ` Casting a ${core.school} spell gives you ${core.castTempHp} Temporary HP, and ${core.school} spells that grant Temporary HP grant ${core.castTempHp} more.` : "";
+  return new Wand({
+    id: `wand-${key}`, name: wandName(key, WAND_RESPECT.start), wandCore: key, respect: WAND_RESPECT.start,
+    description: `Arcane focus with a ${core.name.toLowerCase()} core. While held: +1 to spell attack rolls and spell save DC for ${core.school} spells, -1 for every other school.${initiative}${ac}${damage}${drain}${castTempHp}${shift} ${core.lore} It respects ${core.likes}; it scorns ${core.dislikes}. Earn its respect and every bonus grows; lose it all and it won't cast for you.`,
+  });
+});
+
+/** Holds wands. Carrying one lets you read how much each of your cored wands respects you (wandRespect). */
+export class WandCase extends Container {
+  static readonly DEFAULTS: ContainerProps = {
+    id: "wand-case", name: "Wand Case",
+    description: "A fitted case for up to three wands. While you carry it, you can tell how much each of your cored wands respects you.",
+    quantity: 1, cost: 5, weight: 1, maxWeight: 3,
+  };
+  constructor(overrides: Partial<ContainerProps> = {}) { super({ ...WandCase.DEFAULTS, ...overrides }); }
+}
+
+/** Whether a Wand Case is anywhere in the inventory — what lets its owner read their wands' respect. */
+export const carriesWandCase = (inventory: Item[] | undefined): boolean =>
+  flattenInventory(inventory ?? []).some(i => i.name === WandCase.DEFAULTS.name);
 
 export class Crystal extends Item {
   static readonly DEFAULTS: ItemProps = {

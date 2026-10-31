@@ -13,6 +13,7 @@ import { FindFamiliarModal } from './characterSheet/FindFamiliarModal.tsx';
 import { castBlocked, castSpell, componentBlockReason, spellActionCost } from './characterSheet/spellCasting.ts';
 import type { CastContext, SpellChoices } from './characterSheet/spellCasting.ts';
 import { SpellOptions } from './characterSheet/SpellOptions.tsx';
+import { SpellCastModal } from './characterSheet/SpellCastModal.tsx';
 import type { Dispatch, SetStateAction } from 'react';
 import { PIPS, STANDARD_ACTIONS, ACTION_UNLOCKS } from './CombatDock.tsx';
 import type { Item, Armor, Consumable, Ammunition, AbilityDef, ActionResource, ResourceDef, SpellSlotTable } from 'shared';
@@ -467,27 +468,15 @@ return (
     </div>
   </div>
 
-  {spellModal && createPortal(
-    <div className="modal-overlay" onClick={() => setSpellModal(null)}>
-      <dialog className="modal campaign-modal" open onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2 className="modal-title">{spellModal.spell.name}</h2>
-        </div>
-        <div className="modal-form">
-          <SpellOptions
-            character={character}
-            spell={spellModal.spell}
-            choices={spellModal.choices}
-            onChange={choices => setSpellModal(prev => prev && { ...prev, choices })}
-          />
-        </div>
-        <div className="modal-actions">
-          <Button variant="outline" color="secondary" onClick={() => setSpellModal(null)}>Cancel</Button>
-          <Button onClick={confirmSpellModal}>Cast</Button>
-        </div>
-      </dialog>
-    </div>,
-    document.body
+  {spellModal && (
+    <SpellCastModal title={spellModal.spell.name} onCancel={() => setSpellModal(null)} onConfirm={confirmSpellModal}>
+      <SpellOptions
+        character={character}
+        spell={spellModal.spell}
+        choices={spellModal.choices}
+        onChange={choices => setSpellModal(prev => prev && { ...prev, choices })}
+      />
+    </SpellCastModal>
   )}
 
   {breathModal && createPortal(

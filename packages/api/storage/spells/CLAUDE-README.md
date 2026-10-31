@@ -108,7 +108,7 @@ consumed), Snare (Rope, consumed).
 | `resolution` | Path | Level-1 users |
 |---|---|---|
 | `attack` | `combat:spell:attack` → `resolvePlayerSpellAttack` (one roll per entry in `targetIds`; Chaos Bolt/Chromatic Orb leap re-queue via `pickChainTarget`) | Chaos Bolt, Chromatic Orb, Guiding Bolt, Ice Knife, Ray of Sickness, Spellfire Flare, Witch Bolt |
-| `save` | save branch of `combat:spell:cast` (`rollSavingThrow`, DC = 8 + PB + ability + `dcBonusFor`), `halfOnSave` | 29 spells (Burning Hands, Thunderwave, Sleep, Entangle, Bane, …) |
+| `save` | save branch of `combat:spell:cast` (`rollSavingThrow`, DC from `spellSaveDc` (8 + PB + ability + `dcBonusFor` + the held wand's core and its respect tier, `shared/types/wandCores.ts`)), `halfOnSave` | 29 spells (Burning Hands, Thunderwave, Sleep, Entangle, Bane, …) |
 | `none` + `autoHit` | caster-owned hooks (marks/curses), concentration linked to caster | Hex, Hunter's Mark, Magic Missile |
 | `none` (plain) | each **target** owns its buff hooks; concentration linked to the targets | Bless, Heroism, Shield of Faith, Sanctuary, Longstrider, … |
 | `none`, range 0, onHit damage | **bundled smite** — armed for the caster's next weapon hit this turn (`pendingWeaponBonuses`); `save` + `gatedBySave` resolve when the weapon lands | Divine Smite, Searing/Thunderous/Wrathful Smite, Booming Blade, Green-Flame Blade (the client bundles these into the swing as `bonusSpell`; both paths build the same `pendingBonusFor` payload) |
@@ -145,8 +145,8 @@ level, slot, DC, ability mod, round, world time and cast-time choices at registr
 | `recurringDamage` (also conditions, saveToEnd, escapeSkillCheck, tempHp ticks, endsIfCasterDamages / endsIfAllyDamages / endsIfDamaged, resavesOnDamage, escalatesTo, endsIfShaken) | RecurringDamageHook | Animal Friendship, Cause Fear, Charm Person, Color Spray, Ensnaring Strike, Entangle, Heroism, Ray of Sickness, Searing Smite, Sleep, Tasha's Caustic Brew, Tasha's Hideous Laughter, Wrathful Smite |
 | `onHitBonusDamage` (`weaponAttacksOnly`, `consumeOnUse`, `spentWithAttack`, `ownTurnOnly`) | OnHitBonusDamageHook | Divine Favor, Hex, Hunter's Mark, Zephyr Strike |
 | `grantAdvantage` (`self`, `consumeOnUse`, `speedBonusOnUseFt`, `exceptCaster`, `anyD20Test`) | GrantAdvantageHook | Faerie Fire, Guiding Bolt, Zephyr Strike, Compelled Duel (Disadvantage), Silvery Barbs (next d20 test) |
-| `acModifier` | AcModifierHook | Shield, Shield of Faith |
-| `acOverride` (`baseValue`, `requiresUnarmored`) | AcOverrideHook | Mage Armor |
+| `acModifier` | AcModifierHook | Shield, Shield of Faith. A positive value gets the caster's held wand core on top (`wandCorePerk(…, 'acBonus')`, Unicorn Hair +1 on abjurations), here and in ReactionOfferHook's boost |
+| `acOverride` (`baseValue`, `requiresUnarmored`) | AcOverrideHook | Mage Armor (+ held wand core, same as acModifier) |
 | `damageResistance` (`resistanceMode`, `spellName`) | DamageResistanceHook | Feather Fall, Shield (vs Magic Missile) |
 | `rollModifier` (`dieSize`, `sign`) | RollModifierHook | Bane, Bless |
 | `speedModifier` (`multiplier`, `bonusFt`) | SpeedModifierHook | Longstrider, Magnify Gravity, Wardaway |
@@ -508,3 +508,13 @@ From `packages/api`:
 - **Components:** still level-1 spells only — extend `SPELL_MATERIALS` and lift the gates (§3). Logged in the Laterbase.
 - **Level-up — done 2026-09-28:** picks up to each class's Prepared column (`classProgression.ts`),
   Mystic Arcanum, subclass always-prepared lists. Everything learned counts as prepared (Laterbase).
+
+## Damage-type picks (2026-10-31)
+
+A spell's own pick (`damageTypeOptions` on an onHit effect or hook, `weaponDamageTypeOptions`) and a held Mimic wand's
+shifting share one picker: shared `damageTypeChoice(char, spell)` says what the cast modal's tiles show
+(`client/src/characterSheet/DamageTypeTiles.tsx`, in `SpellCastModal`). A Mimic pick the spell doesn't offer itself is
+applied server-side by `withWandDamageType` at the two cast entries (`resolvePlayerSpellCast`, `resolvePlayerSpellAttack`):
+the spell is cast as a copy whose damage effects, recurring-damage hooks and sustained beam are all the chosen type.
+A new damaging spell needs nothing extra to be shiftable; one channelled through a weapon (`armsOnNextHit`,
+`weaponDamageTypeOptions`) is left alone.

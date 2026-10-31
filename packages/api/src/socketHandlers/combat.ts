@@ -28,7 +28,8 @@ import { releaseGrapple, dragGrappled, endBrokenGrapples } from '../combat/runti
 import { checkDungeonProximity, toggleDoor, updateFollowers, useStairs } from '../dungeon/runtime.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
-import { postChat } from '../partyGroups.ts';
+import { postChat, readChatContext } from '../partyGroups.ts';
+import { judgeCharacterTurn } from '@/wandJudge.ts';
 import { dashFtFor, trySpendAction, resolveShake } from './combatHelpers.ts';
 import { resolvePlayerAbilityUse } from './combatAbility.ts';
 import { resolveCleave, previewPlayerAttack, resolvePlayerAttack } from './combatAttack.ts';
@@ -537,6 +538,11 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     if (actor?.isPlayer && actor.id === charId && !encounter?.cinematic) {
       // Unused on-hit buffs (e.g. Divine Smite) expire if not spent by end of turn — advanceTurn drops them.
       if (encounter) advanceTurn(campaignId, encounter);
+      // A held cored wand weighs the turn just ended (wandJudge.ts).
+      void (async () => {
+        const char = await getCharacter(campaignId, charId);
+        if (char) await judgeCharacterTurn(campaignId, char, await readChatContext(campaignId, [charId]));
+      })();
     }
   });
 }

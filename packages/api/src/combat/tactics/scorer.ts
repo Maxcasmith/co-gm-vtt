@@ -1,4 +1,4 @@
-import { ABILITY_DEFS, aiCastRoute, consumableHealDice, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
+import { wandCoreSpellBonus, ABILITY_DEFS, aiCastRoute, consumableHealDice, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
 import type { AbilityKey, Character, Directive, RollModeSource, Spell, Weapon } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
@@ -126,14 +126,15 @@ function spellValue(character: Character, spell: Spell, target: Participant, ctx
   const dice = resolveSpellDamageDice(dmgEffect.scaling, character.level ?? 1, spell.level, abilityMod) ?? dmgEffect.scaling?.base;
   if (!dice) return 0;
   const prof = character.proficiencyBonus ?? 2;
+  const core = wandCoreSpellBonus(character, spell.school);
   const combat = spell.combat!;
   let land = 1;
   if (combat.resolution === 'attack') {
     const mode = attackMode(character, target, ctx, combat.attackType === 'ranged', Infinity, 'spell');
-    land = hitChance(abilityMod + prof, target.creature?.ac ?? FALLBACK_AC, mode);
+    land = hitChance(abilityMod + prof + core, target.creature?.ac ?? FALLBACK_AC, mode);
   } else if (combat.resolution === 'save' && combat.save) {
     const saveMod = statMod(target.creature?.stats[combat.save.ability] ?? 10);
-    const fail = Math.min(1, Math.max(0, (8 + prof + abilityMod - 1 - saveMod) / 20));
+    const fail = Math.min(1, Math.max(0, (8 + prof + abilityMod + core - 1 - saveMod) / 20));
     land = fail + (1 - fail) * (combat.save.halfOnSave ? 0.5 : 0);
   }
   return damageValue(averageDamage(dice), land, target, calcAC(character));

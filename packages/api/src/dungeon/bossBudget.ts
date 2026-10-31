@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, statMod } from 'shared';
+import { CLASS_SAVING_THROWS, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
@@ -31,13 +31,13 @@ const DAY_LONG_SECS = 8 * 3600;
 function dayLongAc(c: Character) {
   return (c.spells ?? []).map(n => findSpell(n)).flatMap(s => (s?.combat?.hooks ?? [])
     .filter(h => h.type === 'acOverride' && h.baseValue !== undefined && h.duration?.until === 'gameTime' && (h.duration.gameSecs ?? 0) >= DAY_LONG_SECS)
-    .map(h => ({ source: s!.name, set: h.baseValue!, ...(h.requiresUnarmored ? { unarmored: true } : {}) })));
+    .map(h => ({ source: s!.name, set: h.baseValue! + wandCorePerk(c, s!.school, 'acBonus'), ...(h.requiresUnarmored ? { unarmored: true } : {}) })));
 }
 
 /** The best a damage cantrip they know does in one cast, at their level, and its type. */
-function bestCantrip(c: Character): { avg: number; type: string; ability: number } | undefined {
+function bestCantrip(c: Character): { avg: number; type: string; ability: number; school: string } | undefined {
   const known = (c.spells ?? []).map(n => findSpell(n)).filter((s): s is Spell => !!s && s.level === 0 && !!s.combat);
-  let best: { avg: number; type: string; ability: number } | undefined;
+  let best: { avg: number; type: string; ability: number; school: string } | undefined;
   for (const s of known) {
     // Its damage effect, wherever its combat meta keeps it (on a hit, on a failed save).
     const effects = Object.values(s.combat!).flatMap(v => (Array.isArray(v) ? v : [])).filter((e): e is { type: string; scaling?: never; damageType?: string } => e?.type === 'damage');
@@ -46,7 +46,7 @@ function bestCantrip(c: Character): { avg: number; type: string; ability: number
     const ability = Math.max(statMod(c.stats.int), statMod(c.stats.wis), statMod(c.stats.cha));
     const dice = resolveSpellDamageDice(damage.scaling, c.level ?? 1, 0, ability);
     const avg = dice ? averageDamage(dice) : 0;
-    if (!best || avg > best.avg) best = { avg, type: damage.damageType ?? 'Force', ability };
+    if (!best || avg > best.avg) best = { avg, type: damage.damageType ?? 'Force', ability, school: s.school };
   }
   return best;
 }
@@ -54,7 +54,7 @@ function bestCantrip(c: Character): { avg: number; type: string; ability: number
 /**
  * One hero as the boss budget reads them — only what combat runs today: their best weapon (its listed die, Strength or
  * Dexterity, its magic, Dueling, Rage, a mastered Graze or Cleave), or their best damage cantrip at their level, plus
- * Sneak Attack and a monk's bonus strike. Not Extra Attack or anything else combat doesn't do yet — a boss priced for damage the party can't deal
+ * Sneak Attack and a monk's bonus strike; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not Extra Attack or anything else combat doesn't do yet — a boss priced for damage the party can't deal
  * isn't fair. (CLAUDE.md: when combat gains a feature, count it here.)
  */
 export function measureHero(c: Character) {
@@ -82,7 +82,7 @@ export function measureHero(c: Character) {
   });
   const cantrip = bestCantrip(c);
   const weapon = swings.sort((a, b) => b.avg - a.avg)[0];
-  const best = cantrip && (!weapon || cantrip.avg > weapon.avg) ? { avg: cantrip.avg, hit: cantrip.ability + prof, type: cantrip.type, sneaky: false } : weapon ?? { avg: 1 + str, hit: str + prof, type: 'Bludgeoning', sneaky: false };
+  const best = cantrip && (!weapon || cantrip.avg > weapon.avg) ? { avg: cantrip.avg + wandCorePerk(c, cantrip.school, 'damageBonus'), hit: cantrip.ability + prof + wandCoreSpellBonus(c, cantrip.school), type: cantrip.type, sneaky: false } : weapon ?? { avg: 1 + str, hit: str + prof, type: 'Bludgeoning', sneaky: false };
   const rogue = levelIn('Rogue');
   const sneak = rogue && best.sneaky ? 3.5 * Math.ceil(rogue / 2) : 0;
   const monk = monkLevel(c);
