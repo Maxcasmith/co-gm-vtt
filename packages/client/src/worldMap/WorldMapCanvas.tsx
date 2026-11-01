@@ -7,6 +7,7 @@ import { HEX, MAX_ZOOM, MIN_ZOOM, drawWorldMap, hexAtScreen, pinsByHex, planRout
 import { toScreen, toWorld, useMapCamera } from './useMapCamera.ts';
 import { useMapPresence } from '../canvas/remoteCursors.ts';
 import { useScreenVfx } from '../canvas/environmentVfx.ts';
+import { TerrainIcon } from './TerrainIcon.tsx';
 
 interface Props {
   map: PlayerWorldMap;
@@ -193,7 +194,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
         >
           {shownInfo && (
             <div className="place-panel-facts">
-              <span>{TERRAIN_LABEL[shownInfo.terrain]} · {shownInfo.terrain === 'water' ? 'impassable' : `${hoursText(TRAVEL_HOURS[shownInfo.terrain as Exclude<Terrain, 'water'>])} to cross`}</span>
+              <span className="place-panel-terrain"><TerrainIcon terrain={shownInfo.terrain} />{TERRAIN_LABEL[shownInfo.terrain]} · {shownInfo.terrain === 'water' ? 'impassable' : `${hoursText(TRAVEL_HOURS[shownInfo.terrain as Exclude<Terrain, 'water'>])} to cross`}</span>
               <span>{sightText}</span>
             </div>
           )}

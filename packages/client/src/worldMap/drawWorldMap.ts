@@ -1,6 +1,7 @@
 import type { GroupColor, Hex, MapLocation, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
 import { createTerrain, findRoute, landmassOf, hexEquals, hexKey, hexNeighbours, hexToPixel, parseHexKey, pixelToHex, regionAt, type Route } from 'shared';
 import { toScreen, toWorld, type Camera } from './useMapCamera.ts';
+import { drawCoast, drawMarks, drawShading, MARKS_FROM_R, shadeStep, type ArtHex } from './terrainArt.ts';
 
 /** Hex size (centre to corner) in world pixels at zoom 1. */
 export const HEX = 16;
@@ -18,22 +19,51 @@ const TERRAIN_COLOURS: Record<Terrain, string> = {
   water: '#3d6f96',
   road: '#6f8f4e', // a road hex is plains-coloured with a track drawn over it
 };
+const SHALLOWS = '#4b81a6'; // sea hexes touching land
+// Maps without a landmass have no heat map; their relief is guessed from the terrain.
+const GUESSED_ELEVATION: Partial<Record<Terrain, number>> = { mountain: 0.8, hills: 0.55, water: 0 };
 const ROAD_COLOUR = '#c8ad7f';
 const REGION_TINTS = ['rgba(201,168,76,0.10)', 'rgba(147,157,238,0.10)', 'rgba(79,209,224,0.08)', 'rgba(232,84,42,0.08)', 'rgba(224,95,176,0.08)', 'rgba(124,181,24,0.08)'];
 
-/** Terrain + region per hex for one map state — noise is the slow part, so each hex is computed once. */
-export function createHexInfo(map: PlayerWorldMap): (h: Hex) => { terrain: Terrain; region: string | null } {
-  const terrainAt = createTerrain({ seed: map.seed, anchors: map.anchors, roads: map.roads, landmass: map.world ? landmassOf(map.seed) : undefined });
+interface HexFacts {
+  terrain: Terrain;
+  region: string | null;
+  /** 0 at the coast to 1 on the highest peaks. */
+  elevation: number;
+  /** Sea touching land. */
+  shore: boolean;
+  /** Hill-shading step (terrainArt) — fixed per map, so worked out once with the rest. */
+  shade: number;
+}
+
+/** Terrain, region, elevation, shore and shading per hex for one map state — noise is the slow
+ * part, so each hex is computed once. */
+export function createHexInfo(map: PlayerWorldMap): (h: Hex) => HexFacts {
+  const landmass = map.world ? landmassOf(map.seed) : undefined;
+  const terrainAt = createTerrain({ seed: map.seed, anchors: map.anchors, roads: map.roads, landmass });
   // regionAt only reads `locations`; the player map carries the visible ones.
   const state = { seed: map.seed, locations: map.locations, groupHexes: map.groupHexes, roads: map.roads };
-  const cache = new Map<string, { terrain: Terrain; region: string | null }>();
+  const heights = new Map<string, number>();
+  const elevationAt = (h: Hex) => {
+    const k = hexKey(h);
+    let e = heights.get(k);
+    if (e === undefined) heights.set(k, e = landmass ? landmass.sample(h).elevation : GUESSED_ELEVATION[terrainAt(h)] ?? 0.2);
+    return e;
+  };
+  const cache = new Map<string, HexFacts>();
   return h => {
     const k = hexKey(h);
     let info = cache.get(k);
     if (!info) {
       // ponytail: unbounded while panning one map state; cleared on every map update. Cap it if
       // someone pans far enough in one sitting for memory to matter.
-      info = { terrain: terrainAt(h), region: regionAt(state, h) };
+      const terrain = terrainAt(h), elevation = elevationAt(h);
+      info = {
+        terrain, region: regionAt(state, h), elevation,
+        shore: terrain === 'water' && hexNeighbours(h).some(n => terrainAt(n) !== 'water'),
+        // The light comes from the up-left (q, r−1); down-right is (q, r+1).
+        shade: shadeStep(h, terrain, elevation, elevationAt({ q: h.q, r: h.r - 1 }), elevationAt({ q: h.q, r: h.r + 1 })),
+      };
       cache.set(k, info);
     }
     return info;
@@ -50,12 +80,11 @@ export const hexAtScreen = (cam: Camera, w: number, h: number, sx: number, sy: n
   return pixelToHex(p.x, p.y, HEX);
 };
 
+// Pointy-top corner directions — hexPath runs a few times per hex per frame, so no trig in it.
+const CORNERS = Array.from({ length: 6 }, (_, i) => [Math.cos((Math.PI / 180) * (60 * i - 30)), Math.sin((Math.PI / 180) * (60 * i - 30))] as const);
 function hexPath(path: Path2D, cx: number, cy: number, r: number): void {
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 180) * (60 * i - 30);
-    const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
-    if (i === 0) path.moveTo(x, y); else path.lineTo(x, y);
-  }
+  path.moveTo(cx + r * CORNERS[0]![0], cy + r * CORNERS[0]![1]);
+  for (let i = 1; i < 6; i++) path.lineTo(cx + r * CORNERS[i]![0], cy + r * CORNERS[i]![1]);
   path.closePath();
 }
 
@@ -103,17 +132,19 @@ export function drawWorldMap(d: DrawInput): void {
   const r = HEX * cam.zoom;
 
   // One path per terrain colour and per region tint — a handful of fills instead of one per hex.
-  const byTerrain = new Map<Terrain, Path2D>();
+  const byColour = new Map<string, Path2D>();
   const byRegion = new Map<string, Path2D>();
   const roads: Array<{ x: number; y: number; h: Hex }> = [];
+  const art: ArtHex[] = [], shores: ArtHex[] = [], shoreKeys = new Set<string>();
   for (let q = qMin; q <= qMax; q++) {
     for (let rr = rMin; rr <= rMax; rr++) {
       const hex = { q, r: rr };
       const s = toScreen(cam, width, height, hexToPixel(hex, HEX));
       if (s.x < -r * 2 || s.x > width + r * 2 || s.y < -r * 2 || s.y > height + r * 2) continue;
-      const { terrain, region } = info(hex);
-      let p = byTerrain.get(terrain);
-      if (!p) byTerrain.set(terrain, p = new Path2D());
+      const { terrain, region, elevation, shore, shade } = info(hex);
+      const colour = shore ? SHALLOWS : TERRAIN_COLOURS[terrain];
+      let p = byColour.get(colour);
+      if (!p) byColour.set(colour, p = new Path2D());
       hexPath(p, s.x, s.y, r + 0.5); // +0.5 closes hairline seams between fills
       if (regionTintsShown && region && terrain !== 'water') {
         let rp = byRegion.get(region);
@@ -121,9 +152,13 @@ export function drawWorldMap(d: DrawInput): void {
         hexPath(rp, s.x, s.y, r + 0.5);
       }
       if (terrain === 'road') roads.push({ ...s, h: hex });
+      const a: ArtHex = { hex, x: s.x, y: s.y, terrain, elevation, shade };
+      art.push(a);
+      if (shore) { shores.push(a); shoreKeys.add(hexKey(hex)); }
     }
   }
-  for (const [terrain, p] of byTerrain) { ctx.fillStyle = TERRAIN_COLOURS[terrain]; ctx.fill(p); }
+  for (const [colour, p] of byColour) { ctx.fillStyle = colour; ctx.fill(p); }
+  drawShading(ctx, art, r, hexPath);
   const regions = Object.entries(map.locations).filter(([, l]) => l.kind === 'region');
   const regionSlugs = regions.map(([s]) => s);
   for (const [slug, p] of byRegion) { ctx.fillStyle = REGION_TINTS[regionSlugs.indexOf(slug) % REGION_TINTS.length]!; ctx.fill(p); }
@@ -131,11 +166,14 @@ export function drawWorldMap(d: DrawInput): void {
   // Hex grid lines only once hexes are big enough to read.
   if (cam.zoom >= 0.8) {
     const grid = new Path2D();
-    for (const p of byTerrain.values()) grid.addPath(p);
+    for (const p of byColour.values()) grid.addPath(p);
     ctx.strokeStyle = 'rgba(0,0,0,0.12)';
     ctx.lineWidth = 1;
     ctx.stroke(grid);
   }
+
+  drawCoast(ctx, shores, r, cam.zoom, h => hexNeighbours(h).map(n => ({ ...toScreen(cam, width, height, hexToPixel(n, HEX)), land: info(n).terrain !== 'water' })));
+  if (r >= MARKS_FROM_R) drawMarks(ctx, art, r, shoreKeys);
 
   // Roads: a track from each road hex to its road or place neighbours.
   const joins = (h: Hex) => info(h).terrain === 'road' || d.pins.has(hexKey(h));

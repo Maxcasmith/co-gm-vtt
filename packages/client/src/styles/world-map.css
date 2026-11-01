@@ -136,6 +136,17 @@
 }
 .place-panel-body section { width: 100%; }
 .place-panel-facts { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.place-panel-terrain { display: inline-flex; align-items: center; gap: 6px; }
+.terrain-icon { width: 20px; height: 20px; flex: none; }
+/* Lighter cousins of the map's terrain colours (drawWorldMap.ts), readable on the panel. */
+.terrain-icon--plains { color: #9fbf72; }
+.terrain-icon--road { color: #c8ad7f; }
+.terrain-icon--beach { color: #e3d29c; }
+.terrain-icon--hills { color: #b8b56e; }
+.terrain-icon--forest { color: #6fa860; }
+.terrain-icon--bog { color: #8fae96; }
+.terrain-icon--mountain { color: #b7ad9f; }
+.terrain-icon--water { color: #7fb1d6; }
 .place-panel-trail { display: flex; flex-wrap: wrap; gap: 4px; }
 .place-panel-heading {
   margin: 0 0 6px;

@@ -163,6 +163,11 @@ Landmass in `shared/src/landmass.ts`, voyage rules in `shared/src/voyage.ts`, se
   `createTerrain`, like road — never a model choice), except where a slow noise leaves about a third of that
   coast grassy or wooded. Hill/mountain coasts stay (cliffs), bog coasts stay (marsh), lake shores get none.
   Ports and other places keep their own terrain on their hex. Travel events on a beach use their own table.
+- **Hex map relief is drawing only** (`client/src/worldMap/terrainArt.ts`): hill shading from the landmass
+  elevation lit from the north-west, a little deliberate per-hex colour drift, lighter shallows and a dark
+  coastline, and terrain marks (peaks, snow on the highest, humps, trees, reeds) from hex radius 11px up. It
+  never changes terrain or travel. Maps without a landmass guess elevation from terrain. Preview without a
+  browser: `experiments/world-gen/hex-art.ts`.
 - **Regions fill the real shape:** the continent is cut into cells (`continentCells`, sized to the region
   count; coast/inland and ground per cell); the engine picks the cells (`pickCells`) and the frame prompt writes
   one region per listed cell, in order. Every place is claimed on its continent's land; coast places and
