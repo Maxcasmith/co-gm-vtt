@@ -8,7 +8,7 @@ const OUT = process.env.OUT ?? '/tmp/world-gen-preview';
 const SEEDS = (process.env.SEEDS ?? 'alpha,bravo,charlie,delta').split(',');
 
 const TERRAIN: Record<Terrain, [number, number, number]> = {
-  water: [38, 70, 112], beach: [216, 198, 144], road: [200, 173, 127], plains: [170, 190, 110], hills: [150, 135, 90], forest: [60, 110, 60], bog: [95, 110, 85], mountain: [120, 115, 115],
+  snow: [222, 228, 234], desert: [214, 184, 120], water: [38, 70, 112], beach: [216, 198, 144], road: [200, 173, 127], plains: [170, 190, 110], hills: [150, 135, 90], forest: [60, 110, 60], bog: [95, 110, 85], mountain: [120, 115, 115],
 };
 // Elevation ramp: sea, then green → yellow → brown → white.
 const ramp = (e: number): [number, number, number] => {
@@ -37,7 +37,7 @@ for (const seed of SEEDS) {
   await png(`${seed}-world.png`, W, W, (x, y) => {
     const s = land.sampleAt(x - extent, y - extent);
     if (!s.owner) return TERRAIN.water;
-    const c = TERRAIN[landTerrain(s.elevation, s.moisture)];
+    const c = TERRAIN[landTerrain(s)];
     return s.owner === 'c0' ? [Math.min(255, c[0] + 40), c[1], c[2]] : c;
   });
 
@@ -59,7 +59,7 @@ for (const seed of SEEDS) {
     const s = land.sample({ q, r });
     if (!s.owner) continue;
     counts.set(s.owner, (counts.get(s.owner) ?? 0) + 1);
-    if (s.owner === 'c0') { const t = landTerrain(s.elevation, s.moisture); mix.set(t, (mix.get(t) ?? 0) + 1); }
+    if (s.owner === 'c0') { const t = landTerrain(s); mix.set(t, (mix.get(t) ?? 0) + 1); }
   }
   const continents = land.seeds.filter(s => s.kind === 'continent').map(s => `${s.id}:${counts.get(s.id) ?? 0}`);
   const islands = land.seeds.filter(s => s.kind === 'island');

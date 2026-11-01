@@ -9,7 +9,7 @@ import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
 import { looksLines } from '../prompts.ts';
 import { buildResolvePrompt, type EntityType } from './prompts.ts';
-import { formatWorldTime, regionAt, skyLine, timeOfDay, trackTown } from 'shared';
+import { formatWorldTime, heatAt, regionAt, skyLine, timeOfDay, trackTown } from 'shared';
 import type { ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
@@ -261,12 +261,12 @@ export async function buildEntitySummaries(campaignSlug: string, audience: ChatA
   if (!manifest || !here) return lines.join('\n\n') || '(no entity notes yet)';
 
   lines.push(`### World Time\n${formatWorldTime(manifest.worldTimeSecs ?? 43200)}`);
-  lines.push(`### Weather outdoors — what anyone under the open sky sees and feels\n${skyLine(skyOf(campaignSlug, manifest), timeOfDay(manifest.worldTimeSecs ?? 43200) === 'night')}`);
-
   // Before the cold-start branch — a group out in open country has no current location but is
   // still somewhere on the map.
   const worldMap = await readWorldMap(campaignSlug);
   const track = await groupTrack(campaignSlug, tracks);
+  const heat = worldMap ? heatAt(worldMap, trackHex(worldMap, track)) : undefined;
+  lines.push(`### Weather outdoors — what anyone under the open sky sees and feels\n${skyLine(skyOf(campaignSlug, manifest, heat), timeOfDay(manifest.worldTimeSecs ?? 43200) === 'night')}`);
   // Places near the group — every place-name list below is scoped to these, never the whole world.
   const nearby = worldMap ? new Set(nearbyPlaceSlugs(worldMap, trackHex(worldMap, track))) : null;
   const voyage = worldMap && voyageContext(worldMap);

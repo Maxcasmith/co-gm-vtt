@@ -1,6 +1,6 @@
 // PREVIEW — the client's hex map (drawWorldMap: relief shading, coast, terrain marks) rendered without a
 // browser: a canvas stand-in records paths as SVG, sharp rasterises it. Two PNGs: close (Z) and far (0.5).
-//   npx tsx experiments/world-gen/hex-art.ts   SEED=alpha X=0 Y=0 Z=1.4 OUT=/some/dir   OLD=1 (no landmass)
+//   npx tsx experiments/world-gen/hex-art.ts   SEED=alpha X=0 Y=0 Z=1.4 OUT=/some/dir   OLD=1 (no landmass)  TONE=grim|horror|whimsical  HOUR=0-24
 import sharp from 'sharp';
 class P {
   d: string[] = [];
@@ -21,6 +21,7 @@ const ctx: any = new P();
 Object.assign(ctx, {
   fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '', lineCap: '', lineJoin: '',
   clearRect() {}, setLineDash() {}, strokeText() {}, fillText() {},
+  fillRect(x: number, y: number, w: number, h: number) { out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${ctx.fillStyle}"/>`); },
   fill(p?: P) { out.push(`<path d="${(p ?? ctx).d.join('')}" fill="${ctx.fillStyle}"/>`); },
   stroke(p?: P) { out.push(`<path d="${(p ?? ctx).d.join('')}" fill="none" stroke="${ctx.strokeStyle}" stroke-width="${ctx.lineWidth}" stroke-linecap="round" stroke-linejoin="round"/>`); },
 });
@@ -34,8 +35,8 @@ const W = 1200, H = 800;
 for (const [name, cam] of Object.entries({ coast: { x: Number(process.env.X ?? 0), y: Number(process.env.Y ?? 0), zoom: Number(process.env.Z ?? 1.4) }, far: { x: Number(process.env.X ?? 0), y: Number(process.env.Y ?? 0), zoom: 0.5 } })) {
   out.length = 0;
   const t0 = performance.now();
-  drawWorldMap({ ctx, width: W, height: H, cam, map, info, pins: new Map(), trackColours: {}, myTrack: undefined, previews: [], selected: null, hover: null, picked: null });
+  drawWorldMap({ ctx, width: W, height: H, cam, map, info, pins: new Map(), trackColours: {}, myTrack: undefined, previews: [], selected: null, hover: null, picked: null, tone: process.env.TONE as any, hour: process.env.HOUR ? Number(process.env.HOUR) : undefined });
   console.log(name, (performance.now() - t0).toFixed(0), 'ms');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="#111"/>${out.join('')}</svg>`;
-  await sharp(Buffer.from(svg)).png().toFile(`${OUT}/hexart-${name}.png`);
+  await sharp(Buffer.from(svg)).png().toFile(`${OUT}/hexart-${process.env.TONE ?? 'standard'}${process.env.HOUR ? '-h' + process.env.HOUR : ''}-${name}.png`);
 }

@@ -1,4 +1,5 @@
 import type { Hex, Terrain } from 'shared';
+import type { TerrainPalette } from './terrainPalettes.ts';
 
 // The hex map's relief, drawn over the flat terrain fills: hill shading from the elevation heat map
 // (lit from the north-west), a little per-hex colour drift, the coastline, and hand-drawn-style
@@ -27,7 +28,10 @@ function hash(q: number, r: number, salt: number): number {
 // ── Shading ──────────────────────────────────────────────────────────────────
 
 const SHADE_STEPS = 3;
-const shadeColour = (step: number) => step < 0 ? `rgba(18,14,10,${(0.1 * -step).toFixed(2)})` : `rgba(255,244,214,${(0.075 * step).toFixed(2)})`;
+const shadeColour = (pal: TerrainPalette, step: number) => {
+  const [r, g, b, a] = step < 0 ? pal.dark : pal.light;
+  return `rgba(${r},${g},${b},${(a * Math.abs(step)).toFixed(3)})`;
+};
 
 /** −SHADE_STEPS (deep shadow) to +SHADE_STEPS (full sun) for one hex, from its elevation and that
  * of the hexes up-left (towards the light) and down-right of it. */
@@ -40,7 +44,7 @@ export function shadeStep(hex: Hex, terrain: Terrain, elevation: number, towardL
   return Math.round(Math.max(-1, Math.min(1, slope + altitude + drift)) * SHADE_STEPS);
 }
 
-export function drawShading(ctx: CanvasRenderingContext2D, hexes: ArtHex[], r: number, hexPath: (p: Path2D, x: number, y: number, r: number) => void): void {
+export function drawShading(ctx: CanvasRenderingContext2D, pal: TerrainPalette, hexes: ArtHex[], r: number, hexPath: (p: Path2D, x: number, y: number, r: number) => void): void {
   const bySteps = new Map<number, Path2D>();
   for (const a of hexes) {
     const step = a.shade;
@@ -49,13 +53,33 @@ export function drawShading(ctx: CanvasRenderingContext2D, hexes: ArtHex[], r: n
     if (!p) bySteps.set(step, p = new Path2D());
     hexPath(p, a.x, a.y, r + 0.5);
   }
-  for (const [step, p] of bySteps) { ctx.fillStyle = shadeColour(step); ctx.fill(p); }
+  for (const [step, p] of bySteps) { ctx.fillStyle = shadeColour(pal, step); ctx.fill(p); }
+}
+
+// ── Time of day ──────────────────────────────────────────────────────────────
+
+/** 0 by day to 1 at night, easing through dawn (5–7) and dusk (18–21) — timeOfDay's periods. */
+function darkness(hour: number): number {
+  if (hour >= 7 && hour < 18) return 0;
+  if (hour >= 21 || hour < 5) return 1;
+  return hour < 7 ? 1 - (hour - 5) / 2 : (hour - 18) / 3;
+}
+
+/** Night as a deep blue wash over the land, with a warm glow at the heart of dawn and dusk. Drawn under
+ * pins and labels, so those stay readable. */
+export function drawTimeOfDay(ctx: CanvasRenderingContext2D, width: number, height: number, hour: number): void {
+  const dark = darkness(hour);
+  if (dark <= 0) return;
+  const glow = Math.sin(Math.PI * dark);
+  if (glow > 0.01) { ctx.fillStyle = `rgba(255,128,64,${(0.14 * glow).toFixed(3)})`; ctx.fillRect(0, 0, width, height); }
+  ctx.fillStyle = `rgba(10,16,44,${(0.5 * dark).toFixed(3)})`;
+  ctx.fillRect(0, 0, width, height);
 }
 
 // ── Coastline ────────────────────────────────────────────────────────────────
 
 /** A dark line along every edge where sea meets land. `neighbours` gives a hex's six with screen centres. */
-export function drawCoast(ctx: CanvasRenderingContext2D, shores: ArtHex[], r: number, zoom: number, neighbours: (h: Hex) => Array<{ x: number; y: number; land: boolean }>): void {
+export function drawCoast(ctx: CanvasRenderingContext2D, pal: TerrainPalette, shores: ArtHex[], r: number, zoom: number, neighbours: (h: Hex) => Array<{ x: number; y: number; land: boolean }>): void {
   const line = new Path2D();
   for (const a of shores) {
     for (const n of neighbours(a.hex)) {
@@ -66,7 +90,7 @@ export function drawCoast(ctx: CanvasRenderingContext2D, shores: ArtHex[], r: nu
       line.lineTo(a.x + r * Math.cos(t + off), a.y + r * Math.sin(t + off));
     }
   }
-  ctx.strokeStyle = 'rgba(28,24,18,0.6)';
+  ctx.strokeStyle = pal.coast;
   ctx.lineWidth = Math.max(1, 1.6 * zoom);
   ctx.lineCap = 'round';
   ctx.stroke(line);
@@ -79,19 +103,21 @@ export const MARKS_FROM_R = 11;
 const WAVES_FROM_R = 14;
 /** Share of each terrain's hexes that get a mark — the rest are colour and shading only, so the marks
  * hint at the ground without carpeting it. */
-const MARKED: Record<Terrain, number> = { mountain: 0.4, hills: 0.3, forest: 0.35, beach: 0.3, plains: 0.25, water: 0.16, bog: 0.4, road: 0 };
+const MARKED: Record<Terrain, number> = { mountain: 0.4, hills: 0.3, forest: 0.35, beach: 0.3, plains: 0.25, water: 0.16, bog: 0.4, snow: 0.3, desert: 0.3, road: 0 };
 
 interface Layer { path: Path2D; fill?: string; stroke?: string; width?: number }
 
-export function drawMarks(ctx: CanvasRenderingContext2D, hexes: ArtHex[], r: number, shoreKeys: Set<string>): void {
+export function drawMarks(ctx: CanvasRenderingContext2D, { ink }: TerrainPalette, hexes: ArtHex[], r: number, shoreKeys: Set<string>): void {
   const layer = (fill?: string, stroke?: string, width = 1): Layer => ({ path: new Path2D(), fill, stroke, width });
   const L = {
-    peakLit: layer('#a99f8f'), peakShade: layer('#5b5348'), snow: layer('#ece8df'), peakLine: layer(undefined, '#352f28', 1.1),
-    hill: layer('#9d9b5f', '#57542f', 1.1),
-    tree: layer('#2e5429', '#1c3519', 0.8), treeLit: layer('#4e7c43'),
-    puddle: layer('#3a5753'), glint: layer(undefined, 'rgba(196,222,218,0.45)', 0.8), reed: layer(undefined, '#33442c', 1), cattail: layer('#4a3826'),
-    sand: layer('rgba(140,118,78,0.55)'), grass: layer(undefined, 'rgba(52,74,36,0.55)', 1),
-    wave: layer(undefined, 'rgba(225,238,248,0.35)', 1),
+    peakLit: layer(ink.peakLit), peakShade: layer(ink.peakShade), snow: layer(ink.snow), peakLine: layer(undefined, ink.peakLine, 1.1),
+    hill: layer(ink.hillFill, ink.hillLine, 1.1),
+    tree: layer(ink.tree, ink.treeLine, 0.8), treeLit: layer(ink.treeLit),
+    puddle: layer(ink.puddle), glint: layer(undefined, ink.glint, 0.8), reed: layer(undefined, ink.reed, 1), cattail: layer(ink.cattail),
+    sand: layer(ink.sand), grass: layer(undefined, ink.grass, 1),
+    wave: layer(undefined, ink.wave, 1),
+    drift: layer(undefined, ink.drift, 1), pine: layer(ink.pine), pineSnow: layer(ink.snow),
+    duneShade: layer(ink.duneShade), duneLine: layer(undefined, ink.duneLine, 1),
   };
   const s = r / 12.5; // marks drawn at their size for a 12.5px hex, scaled
 
@@ -144,6 +170,24 @@ export function drawMarks(ctx: CanvasRenderingContext2D, hexes: ArtHex[], r: num
         break;
       case 'plains':
         for (const [dx, dy] of [[-3, 1], [3, -2]] as const) tuft(L.grass.path, a.x + jx + dx * s, a.y + jy + dy * s, 2 * s);
+        break;
+      case 'snow':
+        // Wind-drift lines, and now and then a lone snowbound pine.
+        for (const [dx, dy, w] of [[-3, 3, 5], [3.5, -1.5, 4]] as const) wave(L.drift.path, a.x + jx + dx * s, a.y + jy + dy * s, w * s * 0.6);
+        if (h(8) < 0.45) {
+          const px = a.x - jx + 4 * s, py = a.y - jy + 3 * s, ph = 7 * s, pw = 4.5 * s;
+          tri(L.pine.path, px - pw / 2, py, px, py - ph, px + pw / 2, py);
+          tri(L.pineSnow.path, px - pw * 0.18, py - ph * 0.64, px, py - ph, px + pw * 0.18, py - ph * 0.64);
+        }
+        break;
+      case 'desert':
+        // Dunes: a crest line with its lee side in shadow.
+        for (const [dx, dy, k] of [[-3, 1.5, 1], [3.5, -2.5, 0.75]] as const) {
+          const x = a.x + jx + dx * s, y = a.y + jy + dy * s, w = 6 * k * s, ht = 2.8 * k * s;
+          L.duneShade.path.moveTo(x - w, y); L.duneShade.path.quadraticCurveTo(x - w * 0.2, y - ht * 2, x + w * 0.35, y - ht * 0.2);
+          L.duneShade.path.quadraticCurveTo(x + w * 0.7, y + ht * 0.2, x + w, y); L.duneShade.path.closePath();
+          L.duneLine.path.moveTo(x - w, y); L.duneLine.path.quadraticCurveTo(x - w * 0.2, y - ht * 2, x + w * 0.35, y - ht * 0.2);
+        }
         break;
       case 'water':
         if (r >= WAVES_FROM_R && !shoreKeys.has(`${q},${rr}`)) wave(L.wave.path, a.x + jx, a.y + jy, 3 * s);

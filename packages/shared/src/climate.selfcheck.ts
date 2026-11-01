@@ -1,7 +1,7 @@
 // Runnable check for the campaign climate: `tsx src/climate.selfcheck.ts` from packages/shared.
 import type { CalendarStart } from './calendar.ts';
 import { calendarDate } from './calendar.ts';
-import { skyAt, SNOW_AT_C, type SkyState } from './climate.ts';
+import { skyAt, skyWith, SNOW_AT_C, type SkyState } from './climate.ts';
 
 function check(ok: unknown, msg: string): void { if (!ok) throw new Error(msg); }
 const DAY = 86400, BLOCK = 3 * 3600;
@@ -50,4 +50,8 @@ for (const seed of ['alpha', 'beta', 'gamma']) {
 
 check(JSON.stringify(skyAt('alpha', calendar, 1234567)) === JSON.stringify(skyAt('alpha', calendar, 1234567)), 'same moment, same sky');
 check(JSON.stringify(skyAt('alpha', { ...calendar }, 50 * DAY)) === JSON.stringify(skyAt('alpha', calendar, 50 * DAY)), 'a jump lands where walking would');
+// Latitude: a polar hex is colder than the base climate, an equatorial one hotter; heat 0.5 is the base.
+const at = (heat?: number) => skyAt('alpha', calendar, 100 * DAY + 12 * 3600, heat).tempC;
+check(Math.abs(at(0.5) - at()) < 1e-9 && at(0) < at() - 15 && at(1) > at() + 15, `latitude shifts temperature (${at(0).toFixed(1)} / ${at().toFixed(1)} / ${at(1).toFixed(1)})`);
+check(skyWith(skyAt('alpha', calendar, 0), { state: 'heavy', snow: true }).vfx[0]?.kind === 'snow', 'forced snow draws snow');
 console.log('climate selfcheck: ok');

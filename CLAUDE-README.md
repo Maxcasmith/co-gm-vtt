@@ -108,7 +108,7 @@ have none and show no map). From 2026-11-01 the map sits on continents — see "
   on/next to them, or a `[[RUMOR:...]]`. Lit never un-lights. Terrain is always visible; hidden
   places are never sent to the browser (only an anonymous terrain anchor). The whole party shares
   one map even while split.
-- **Travel:** hours per hex entered are fixed (road 1, plains/hills/beach 2, forest/bog 4, mountain 8);
+- **Travel:** hours per hex entered are fixed (road 1, plains/hills/beach 2, desert 3, forest/bog/snow 4, mountain 8);
   water is impassable. Map travel advances the shared clock and the Virtual DM posts a fixed line
   ("The party travelled …") — no LLM call. The DM is told that time is already on the clock.
   Those lines carry `mapNote` and reach the DM as `[Map]:` system lines, never as its own turns —
@@ -163,11 +163,20 @@ Landmass in `shared/src/landmass.ts`, voyage rules in `shared/src/voyage.ts`, se
   `createTerrain`, like road — never a model choice), except where a slow noise leaves about a third of that
   coast grassy or wooded. Hill/mountain coasts stay (cliffs), bog coasts stay (marsh), lake shores get none.
   Ports and other places keep their own terrain on their hex. Travel events on a beach use their own table.
+- **Climate on continent maps (landmass.ts):** each world has a seeded equator; every hex has a year-round
+  `heat` (latitude, cooled by height) and `inland` (hexes from the coast). Below SNOW_HEAT the ground is `snow`
+  (mountains stay mountains); hot, dry and DESERT_INLAND+ from the sea is `desert`, so only big landmasses grow
+  one. The start continent sits in the temperate band, north or south of the equator. The sky's temperature is
+  shifted by the heat where the party stands (`skyAt(..., heat)`, `heatAt`, server `partyHeat` — the first
+  group's hex). Rain and fog chances don't change with climate yet (see the Laterbase climate entry).
 - **Hex map relief is drawing only** (`client/src/worldMap/terrainArt.ts`): hill shading from the landmass
   elevation lit from the north-west, a little deliberate per-hex colour drift, lighter shallows and a dark
   coastline, and terrain marks (peaks, snow on the highest, humps, trees, reeds) from hex radius 11px up. It
-  never changes terrain or travel. Maps without a landmass guess elevation from terrain. Preview without a
-  browser: `experiments/world-gen/hex-art.ts`.
+  never changes terrain or travel. Maps without a landmass guess elevation from terrain. Colours follow the
+  campaign's tone (`terrainPalettes.ts`: standard, grim, horror, whimsical; standard when no genre). Dawn,
+  dusk and night tint the map from the in-world clock (`drawTimeOfDay`). Dev Tools (Shift+D) previews tone,
+  hour, weather and temperature locally (`DevView` in DevModal.tsx) — the server's clock and sky never move.
+  Preview without a browser: `experiments/world-gen/hex-art.ts` (TONE=…, HOUR=…).
 - **Regions fill the real shape:** the continent is cut into cells (`continentCells`, sized to the region
   count; coast/inland and ground per cell); the engine picks the cells (`pickCells`) and the frame prompt writes
   one region per listed cell, in order. Every place is claimed on its continent's land; coast places and

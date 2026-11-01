@@ -732,3 +732,9 @@
 .settings-portrait-frame--none { font-size: 12px; color: var(--text-muted); }
 
 .settings-portrait-frame[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+
+/* ── Dev Tools previews (DevModal) ── */
+.dev-section { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.dev-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.dev-slider-row { display: flex; align-items: center; gap: 10px; }
+.dev-slider { flex: 1; accent-color: var(--gold); }

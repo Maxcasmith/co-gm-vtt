@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { Character, Player, EnemyStatBlock, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart, SpellAcEffect } from 'shared';
-import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, skyAt, speedFt, trackTown, findRoomAt, inRoom } from 'shared';
+import type { Character, Player, EnemyStatBlock, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart, SpellAcEffect, CampaignGenre, GenreTone } from 'shared';
+import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, heatAt, skyAt, skyWith, speedFt, trackTown, findRoomAt, inRoom } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
 import type { Login } from './login.ts';
@@ -21,7 +21,7 @@ import NotesOverlay from './NotesOverlay.tsx';
 import ChatWidget from './ChatWidget.tsx';
 import ShortcutsOverlay from './ShortcutsOverlay.tsx';
 import CalendarOverlay from './CalendarOverlay.tsx';
-import DevModal from './DevModal.tsx';
+import DevModal, { weatherSky, type DevView } from './DevModal.tsx';
 import RestModal from './RestModal.tsx';
 import PollModal from './polls/PollModal.tsx';
 import CombatDock from './CombatDock.tsx';
@@ -121,6 +121,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [viewingMemberId, setViewingMemberId] = useState<string | null>(null);
   const [partyGroups, setPartyGroups] = useState<PartyGroups | null>(null);
   const [worldMap, setWorldMap] = useState<PlayerWorldMap | null>(null);
+  const myTrack = partyGroups ? trackOf(partyGroups, character.name) : undefined;
   /** My group's town (null out in the world, or before its map is laid out). */
   const [townState, setTownState] = useState<TownState>({ town: null, hub: null });
   const worldMapInfo = useMemo(() => worldMap && createHexInfo(worldMap), [worldMap]);
@@ -220,11 +221,19 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   // Only campaigns with continents have one; dungeon crawls have no world map at all.
   const hasWorldMap = !!worldMap?.world;
   // The campaign's sky (shared climate.ts) — worked out here from the clock, the same as the server does.
-  const sky = useMemo(() => calendar && skyAt(character.campaignId, calendar, worldTimeSecs), [character.campaignId, calendar, worldTimeSecs]);
+  // Dev Tools previews (DevModal) — local only: the server's clock and sky don't move.
+  const [devView, setDevView] = useState<DevView>({});
+  const shownTime = devView.hour === undefined ? worldTimeSecs : Math.floor(worldTimeSecs / 86400) * 86400 + devView.hour * 3600;
+  const sky = useMemo(() => {
+    // Warmer or colder by where the group stands on the landmass (latitude, height).
+    const live = calendar && skyAt(character.campaignId, calendar, shownTime, heatAt(worldMap, myTrack ? worldMap?.groupHexes[myTrack] : undefined));
+    return live && (devView.weather || devView.tempC !== undefined) ? skyWith(live, { ...(devView.weather ? weatherSky(devView.weather) : {}), tempC: devView.tempC }) : live;
+  }, [character.campaignId, calendar, shownTime, devView.weather, devView.tempC, worldMap, myTrack]);
   const skyVfx = useMemo(() => sky?.vfx ?? [], [sky]);
   // Reaction-sidebar display prefs — set on GameSettingsPage, fetched once here since they never
   // change mid-session (a settings change means leaving this page and coming back).
   const [houseRules, setHouseRules] = useState<HouseRules>(DEFAULT_HOUSE_RULES);
+  const [tone, setTone] = useState<GenreTone | undefined>();
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const lastSpaceRef = useRef<number>(0);
   const socketRef = useRef<ReturnType<typeof io> | null>(null);
@@ -297,7 +306,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => {
     fetch(`${API}/api/campaigns/${character.campaignId}`)
       .then(r => r.json())
-      .then((c: { houseRules?: HouseRules }) => setHouseRules({ ...DEFAULT_HOUSE_RULES, ...c.houseRules }))
+      .then((c: { houseRules?: HouseRules; genre?: CampaignGenre }) => { setHouseRules({ ...DEFAULT_HOUSE_RULES, ...c.houseRules }); setTone(c.genre?.tone); })
       .catch(() => {});
   }, [character.campaignId]);
 
@@ -619,7 +628,6 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   };
 
   const showBattleMap = combatActive || dungeon != null;
-  const myTrack = partyGroups ? trackOf(partyGroups, character.name) : undefined;
   // In a town whose map isn't laid out yet, the hex map shows — but travel still waits on the DM.
   const inTown = !!worldMap && !!myTrack && !!trackTown(worldMap, myTrack);
   const emitRoutePreview = (hexes: Hex[]) => socketRef.current?.emit('map:route:preview', { hexes });
@@ -642,6 +650,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         <WorldMapCanvas
           map={worldMap}
           info={worldMapInfo}
+          tone={devView.tone ?? tone}
+          hour={(shownTime % 86400) / 3600}
           player={character.name}
           myTrack={myTrack}
           previews={Object.values(routePreviews).filter(p => p.track === myTrack)}
@@ -736,7 +746,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <DungeonLoadingOverlay visible={climaxPending} message="The story builds to its peak…" />
       {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => setStoryboardQueue(null)} skippable={false} />}
       <PartyMemberOverlay characterId={viewingMemberId} campaignId={character.campaignId} onClose={() => setViewingMemberId(null)} />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{calendar ? `${formatCalendarDate(calendar, worldTimeSecs)}  •  ${formatClockTime(worldTimeSecs)}` : formatWorldTime(worldTimeSecs, '  •  ')}</span>} />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{calendar ? `${formatCalendarDate(calendar, shownTime)}  •  ${formatClockTime(shownTime)}` : formatWorldTime(shownTime, '  •  ')}</span>} />
       <CharacterSheetOverlay
         character={liveCharacter}
         acEffects={acEffects}
@@ -750,7 +760,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <PartyOverlay open={partyOpen} onClose={() => setPartyOpen(false)} campaignId={character.campaignId} roster={Object.keys(partyCharacterIds)} portraitUrls={portraitUrls} dead={deadPlayerNames} />
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />
       <NotesOverlay open={notesOpen} onClose={() => setNotesOpen(false)} character={character} />
-      <DevModal open={devModalOpen && debugMode} campaignId={character.campaignId} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} forceEvents={forceEvents} onForceEventsChange={setForceEvents} />
+      <DevModal open={devModalOpen && debugMode} campaignId={character.campaignId} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} forceEvents={forceEvents} onForceEventsChange={setForceEvents} view={devView} onViewChange={setDevView} liveTone={tone} sky={sky} />
       {!journalOpen && <ChatWidget />}
       {!combatActive && paletteOpens < 3 && <p className="menu-hint">Double tap Space to open Menu</p>}
       {victory && <VictoryScreen data={victory} onDismiss={() => setVictory(null)} />}
@@ -774,7 +784,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         showDetailsByDefault={houseRules.reactionShowDetailsByDefault}
       />
       <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} worldMap={hasWorldMap} />
-      {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={worldTimeSecs} sky={sky} unit={houseRules.temperatureUnit} />}
+      {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={shownTime} sky={sky} unit={houseRules.temperatureUnit} />}
       <RestModal character={liveCharacter} />
       <PollModal characterId={liveCharacter.id} />
       <div className="item-notifications">

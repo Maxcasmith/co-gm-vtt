@@ -40,6 +40,10 @@ export interface LandSample {
   elevation: number;
   /** −1 dry to 1 wet. */
   moisture: number;
+  /** Year-round warmth, 0 (polar) to 1 (equatorial lowland): latitude, cooled by height. */
+  heat: number;
+  /** Roughly how many hexes in from the coast; 0 at sea. */
+  inland: number;
 }
 
 /** A continent's (or island's) name and hook, written at campaign generation — the shape itself is
@@ -143,6 +147,14 @@ export function createLandmass(seed: string): Landmass {
     if (clear(c, ISLAND_GAP)) { seeds.push(c); i++; }
   }
 
+  // The equator: a line of latitude placed off its own seed (so the shapes above never move), with the
+  // starting continent in the temperate band, north or south — the tropics and the poles are voyages.
+  // Latitude runs about −0.8 to 0.8 across the world's spread, shifted by the start's.
+  const eq = seededRandom(`${seed}:equator`);
+  const lat0 = (0.25 + eq() * 0.25) * (eq() < 0.5 ? -1 : 1);
+  const latitude = (y: number) => y / (spread * 1.25) + lat0;
+  const warmth = createNoise2D(seededRandom(`${seed}:warmth`));
+
   const coast = createNoise2D(seededRandom(`${seed}:coast`));
   const warpX = createNoise2D(seededRandom(`${seed}:warpx`));
   const warpY = createNoise2D(seededRandom(`${seed}:warpy`));
@@ -183,7 +195,9 @@ export function createLandmass(seed: string): Landmass {
       if (sc > bestScore) { bestScore = sc; best = s; }
     }
     const moisture = fbm(wet, x, y, 1 / 40);
-    if (!best) return { owner: null, elevation: 0, moisture };
+    const heatAt = (elevation: number) =>
+      Math.max(0, Math.min(1, 1 - 1.15 * Math.abs(latitude(y)) - 0.6 * Math.max(0, elevation - 0.3) + 0.13 * fbm(warmth, x, y, 1 / 35)));
+    if (!best) return { owner: null, elevation: 0, moisture, heat: heatAt(0), inland: 0 };
     // Interior rises away from the coast. Mountains run along the spines, ragged by ridge noise,
     // with foothills either side; rolling noise makes hill country between. Ranges fade at the coast.
     const inland = Math.min(1, bestScore / (Math.min(best.rx, best.ry) * 0.55));
@@ -193,7 +207,7 @@ export function createLandmass(seed: string): Landmass {
     const rolling = fbm(ridges, y, x, 1 / 18) * 0.5 + 0.5;
     const relief = (0.7 * core * (0.35 + 0.65 * ridge) + 0.3 * foothills) * Math.min(1, inland * 3);
     const elevation = Math.max(0, Math.min(1, 0.15 * inland + 0.3 * rolling * inland + relief));
-    return { owner: best.id, elevation, moisture };
+    return { owner: best.id, elevation, moisture, heat: heatAt(elevation), inland: Math.max(0, bestScore) };
   };
 
   const sample = (h: Hex) => { const p = hexSpace(h); return sampleAt(p.x, p.y); };
@@ -201,15 +215,22 @@ export function createLandmass(seed: string): Landmass {
     seeds,
     sampleAt,
     sample,
-    terrainAt: h => { const s = sample(h); return s.owner ? landTerrain(s.elevation, s.moisture) : "water"; },
+    terrainAt: h => { const s = sample(h); return s.owner ? landTerrain(s) : "water"; },
     // hexSpace is hexToPixel at size 1/√3, so this inverts it.
     centreHex: id => { const s = seeds.find(x => x.id === id); return s ? pixelToHex(s.x, s.y, 1 / Math.sqrt(3)) : { q: 0, r: 0 }; },
   };
 }
 
-/** Land terrain from the heat map: high ground first, then wet or dry low ground. */
-export function landTerrain(elevation: number, moisture: number): LandTerrain {
+/** Below this year-round warmth the ground lies under snow; mountains stay mountains (snow-capped). */
+export const SNOW_HEAT = 0.22;
+/** Desert: this warm, this far from the sea (only big landmasses reach it), and not wet. */
+export const DESERT_HEAT = 0.62, DESERT_INLAND = 10;
+
+/** Land terrain from the heat map: high ground first, then climate (snow, desert), then wet or dry low ground. */
+export function landTerrain({ elevation, moisture, heat, inland }: Pick<LandSample, "elevation" | "moisture" | "heat" | "inland">): LandTerrain {
   if (elevation > 0.62) return "mountain";
+  if (heat < SNOW_HEAT) return "snow";
+  if (heat > DESERT_HEAT && inland > DESERT_INLAND && moisture < 0.3 && elevation <= 0.44) return "desert";
   if (elevation > 0.44) return "hills";
   if (moisture > 0.12) return "forest";
   if (moisture < -0.32 && elevation < 0.25) return "bog";
@@ -227,3 +248,7 @@ export function landmassOf(seed: string): Landmass {
 /** The landmass a hex is on, for a map with continents — null at sea or on an old unbounded map. */
 export const continentAt = (map: { seed: string; world?: WorldInfo | undefined }, hex: Hex): string | null =>
   map.world ? landmassOf(map.seed).sample(hex).owner : null;
+
+/** The landmass's warmth at a hex (skyAt's `heat`) — undefined on a map without continents, or with no hex. */
+export const heatAt = (map: { seed: string; world?: WorldInfo | undefined } | null | undefined, hex: Hex | null | undefined): number | undefined =>
+  map?.world && hex ? landmassOf(map.seed).sample(hex).heat : undefined;

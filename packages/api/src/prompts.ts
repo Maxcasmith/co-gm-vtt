@@ -356,7 +356,7 @@ export const STARTING_SCENES = [
 ] as const;
 
 const PLACE_TYPE_RULE = `"type" is exactly one of: ${PASSING_PLACES.join(', ')} (seen by anyone passing nearby) or ${SEARCH_PLACES.join(', ')} (hidden — only found by searching that very spot).`;
-const TERRAIN_RULE = `"terrain": the ground it sits on — plains | hills | forest | bog | mountain. "water": "coast" (on the sea), "lake", or null.`;
+const TERRAIN_RULE = `"terrain": the ground it sits on — plains | hills | forest | bog | mountain | snow | desert. "water": "coast" (on the sea), "lake", or null.`;
 const HINT_RULE = `"hint": where it lies from the region's heart as a compass direction and a distance in leagues (1 league = 3 miles), e.g. "north-east, 4 leagues". Keep everything within 10 leagues of the heart, spread around it, never two places on the same spot. The capital's hint is "heart".`;
 const NPC_SHAPE = `{
           "name": "string", "role": "string", "race": "string", "occupation": "string",
@@ -373,7 +373,7 @@ const REGION_SHAPE = `{
       "name": "string",
       "description": "string — 2–3 sentences: the land, its people, what it is known for",
       "grid": { "col": 0, "row": 0 },
-      "terrain": "plains | hills | forest | bog | mountain — the region's dominant ground",
+      "terrain": "plains | hills | forest | bog | mountain | snow | desert — the region's dominant ground",
       "water": "coast | lake | null",
       "known": true,
       "capital": "string — name of the region's capital city",
@@ -420,7 +420,7 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
   "town": {
     "name": "string",
     "type": "town | village | hamlet | fort | castle",
-    "terrain": "plains | hills | forest | bog | mountain",
+    "terrain": "plains | hills | forest | bog | mountain | snow | desert",
     "hint": "string",
     "brief": {
       "character": "string — one sentence: what the place is like and what it is for",

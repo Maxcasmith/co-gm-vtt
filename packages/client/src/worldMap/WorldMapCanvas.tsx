@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { EnvironmentVfx, GroupColor, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
+import type { EnvironmentVfx, GenreTone, GroupColor, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
 import { GROUP_COLORS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, TRAVEL_HOURS, hexDistance, hexEquals, hexKey, hexToPixel, marchUsed, overtimeHours } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import LocationPanel from './LocationPanel.tsx';
@@ -34,9 +34,13 @@ interface Props {
   onAddNote: (text: string, hex: Hex | null) => void;
   /** Opens the World overlay — a map with continents only. */
   onOpenWorld?: (() => void) | undefined;
+  /** The campaign's tone — the map's palette. */
+  tone?: GenreTone | undefined;
+  /** In-world hour, 0–24 — tints the map for dawn, dusk and night. */
+  hour?: number | undefined;
 }
 
-const TERRAIN_LABEL: Record<Terrain, string> = { beach: 'Beach', plains: 'Plains', hills: 'Hills', forest: 'Forest', bog: 'Bog', mountain: 'Mountains', water: 'Water', road: 'Road' };
+const TERRAIN_LABEL: Record<Terrain, string> = { beach: 'Beach', plains: 'Plains', hills: 'Hills', forest: 'Forest', bog: 'Bog', mountain: 'Mountains', snow: 'Snowfields', desert: 'Desert', water: 'Water', road: 'Road' };
 const hoursText = (n: number) => `${n} hour${n === 1 ? '' : 's'}`;
 /** One pip per march hour, split at the safe limit. */
 const MARCH_PIPS = Array.from({ length: MAX_MARCH_HOURS }, (_, i) => i);
@@ -46,7 +50,7 @@ type Pending = { hours: number; overtime: number; go: () => void };
 
 /** The world hex map — the canvas outside combat and dungeons. Click a hex to open its panel (and
  * the place on it) and plan a route there; drag to pan, wheel to zoom. */
-export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, travelBlocked, weather, onSelect, onPreview, onTravel, onSearch, onAddNote, onOpenWorld }: Props) {
+export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, travelBlocked, weather, onSelect, onPreview, onTravel, onSearch, onAddNote, onOpenWorld, tone, hour }: Props) {
   const probeRefs = useRef<Partial<Record<GroupColor, HTMLSpanElement | null>>>({});
   const frameRef = useRef(0);
   const [hover, setHover] = useState<Hex | null>(null);
@@ -117,11 +121,11 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
         const el = probeRefs.current[c];
         if (el) trackColours[c] = getComputedStyle(el).getPropertyValue('--track').trim();
       }
-      drawWorldMap({ ctx, width, height, cam: camRef.current, map, info, pins, trackColours, myTrack, previews, selected, hover, picked });
+      drawWorldMap({ ctx, width, height, cam: camRef.current, map, info, pins, trackColours, myTrack, previews, selected, hover, picked, tone, hour });
     });
     return () => cancelAnimationFrame(frameRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, info, pins, myTrack, previews, selected, hover, picked, tick]);
+  }, [map, info, pins, myTrack, previews, selected, hover, picked, tick, tone, hour]);
 
   function hexAt(e: { clientX: number; clientY: number }) {
     const rect = canvasRef.current?.getBoundingClientRect() ?? { left: 0, top: 0 };

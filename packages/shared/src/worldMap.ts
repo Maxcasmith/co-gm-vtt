@@ -14,7 +14,7 @@ import type { Voyage } from "./voyage.ts";
 
 export interface Hex { q: number; r: number }
 
-export const LAND_TERRAINS = ["plains", "hills", "forest", "bog", "mountain"] as const;
+export const LAND_TERRAINS = ["plains", "hills", "forest", "bog", "mountain", "snow", "desert"] as const;
 export type LandTerrain = (typeof LAND_TERRAINS)[number];
 /** Beach is derived like road, never chosen: a sea-coast hex of low, gentle land (see createTerrain). */
 export type Terrain = LandTerrain | "beach" | "road" | "water";
@@ -27,6 +27,8 @@ export const TRAVEL_HOURS: Record<Exclude<Terrain, "water">, number> = {
   beach: 2,
   forest: 4,
   bog: 4,
+  snow: 4,
+  desert: 3,
   mountain: 8,
 };
 

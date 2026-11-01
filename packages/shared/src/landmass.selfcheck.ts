@@ -1,12 +1,14 @@
 // Standalone check for the world's landmasses — `tsx src/landmass.selfcheck.ts` from packages/shared.
 // Asserts, over several seeds: deterministic per seed, 4–7 continents plus 20+ islands, the
 // starting continent owns hex 0,0 and is about the old map's size, nothing else touches it, and
-// its heat map gives it some mountains and hills without burying it in them.
+// its heat map gives it some mountains and hills without burying it in them. Climate: the start sits in
+// the temperate band (not under snow), and across the seeds the world has both snowfields and deserts.
 import { createLandmass, landTerrain } from './landmass.ts';
 import { hexSpace } from './worldMap.ts';
 
 function check(ok: unknown, msg: string): void { if (!ok) throw new Error(msg); }
 
+const world = { snow: 0, desert: 0 };
 for (const seed of ['one', 'two', 'three', 'four', 'five']) {
   const land = createLandmass(seed), again = createLandmass(seed);
   check(JSON.stringify(land.seeds) === JSON.stringify(again.seeds), `${seed}: seeds deterministic`);
@@ -27,7 +29,7 @@ for (const seed of ['one', 'two', 'three', 'four', 'five']) {
     if (!s.owner) continue;
     if (s.owner !== 'c0') { if (!s.owner.startsWith('i')) intruders++; continue; }
     c0++;
-    const t = landTerrain(s.elevation, s.moisture);
+    const t = landTerrain(s);
     counts[t] = (counts[t] ?? 0) + 1;
     check(land.terrainAt({ q, r }) === t, `${seed}: terrainAt matches the heat map`);
   }
@@ -37,5 +39,13 @@ for (const seed of ['one', 'two', 'three', 'four', 'five']) {
   check(share('mountain') > 0.03 && share('mountain') < 0.25, `${seed}: mountain share ${share('mountain').toFixed(2)}`);
   check(share('hills') > 0.03, `${seed}: hills share ${share('hills').toFixed(2)}`);
   check(share('plains') > 0.25, `${seed}: plains share ${share('plains').toFixed(2)}`);
+  check(share('snow') < 0.05, `${seed}: the starting continent is ${share('snow').toFixed(2)} snow`);
+  const s0 = land.sample({ q: 0, r: 0 });
+  check(land.terrainAt({ q: 0, r: 0 }) !== 'snow' && s0.heat < 0.8, `${seed}: start heat ${s0.heat.toFixed(2)}, want temperate`);
+  for (let r = -240; r <= 240; r += 4) for (let q = -280; q <= 280; q += 4) {
+    const t = land.terrainAt({ q, r });
+    if (t === 'snow' || t === 'desert') world[t]++;
+  }
 }
+check(world.snow > 0 && world.desert > 0, `the worlds have snow (${world.snow}) and desert (${world.desert}) hexes`);
 console.log('landmass selfcheck OK');

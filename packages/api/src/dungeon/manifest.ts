@@ -6,7 +6,7 @@ import { buildGenreTileBlock } from './genreTiles.ts';
 import { logError } from '../logger.ts';
 import { resolveCreatures } from './creatureResolve.ts';
 import { writeBossKit, type BossClue } from './bossKit.ts';
-import { CAMPAIGNS_DIR, calendarOf, listCharacters, readManifest } from '../storage.ts';
+import { CAMPAIGNS_DIR, calendarOf, listCharacters, partyHeat, readManifest } from '../storage.ts';
 import { bossCr } from '../combat/dice.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
 import { DEFAULT_ENEMY_SIDE, sideText } from '../session-processor/imagePrompts.ts';
@@ -419,7 +419,7 @@ export async function fetchManifest(
   }
 
   // The sky is the campaign's (shared climate.ts), so the rooms are described under the weather the game will draw.
-  const weather = campaignId && worldTimeSecs !== undefined ? `\nWeather outdoors right now: ${skyLine(skyAt(campaignId, calendarOf(campaignId, await readManifest(campaignId)), worldTimeSecs), timeOfDay(worldTimeSecs) === 'night')}. The game draws it in every open-air room itself — describe open rooms, and what blows or drips in through doors and windows, to fit it.` : '';
+  const weather = campaignId && worldTimeSecs !== undefined ? `\nWeather outdoors right now: ${skyLine(skyAt(campaignId, calendarOf(campaignId, await readManifest(campaignId)), worldTimeSecs, await partyHeat(campaignId)), timeOfDay(worldTimeSecs) === 'night')}. The game draws it in every open-air room itself — describe open rooms, and what blows or drips in through doors and windows, to fit it.` : '';
   const timeBlock = worldTimeSecs === undefined ? '' : `\nCurrent in-world time: ${formatWorldTime(worldTimeSecs)} (${timeOfDay(worldTimeSecs)}).${weather} Anything that reaches in from outside — light through a window, grate or open door, street or yard noise — must fit this time (no daylight at night). The game lights open and windowed rooms from this clock itself (each room's "exposure").\n`;
   const ctx: StageContext = {
     name, dungeonType, story: storyContext, ...(lore ? { lore } : {}), opening, partyLevel, roomRange, crawl: dungeonType === 'dungeon-crawl', ...(combat ? { combat } : {}), puzzleDifficulty,

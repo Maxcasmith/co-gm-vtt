@@ -2483,6 +2483,11 @@ or Max noticing the narrator describing a cold cellar as the outdoor temperature
 
 **Progress log:**
 - 2026-10-22 — entry created with the climate system.
+- 2026-11-01 — partly built: continent maps have a seeded equator and per-hex warmth (shared landmass.ts `heat`);
+  temperature shifts by the warmth where the party stands (skyAt's `heat`, ±18°C from the temperate base), and
+  cold/hot-dry land is snow/desert terrain. Still one weather chain everywhere — a desert gets as much rain and fog as
+  a temperate coast, and a split party shares the first group's temperature (partyHeat). Old maps without continents
+  keep the base climate.
 
 ### Weapon Mastery: what's deliberately simple
 

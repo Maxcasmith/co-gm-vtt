@@ -131,8 +131,13 @@ export interface Sky {
   vfx: EnvironmentVfx[];
 }
 
-/** The sky over a campaign at a clock reading. */
-export function skyAt(seed: string, calendar: CalendarStart, worldTimeSecs: number): Sky {
+/** °C added per unit of landmass warmth away from the temperate middle (heat 0.5): the poles about 18°C
+ * colder than the base climate, the equatorial lowlands about 18°C hotter. */
+const HEAT_SWING_C = 36;
+
+/** The sky over a campaign at a clock reading. `heat` (the landmass's 0–1 warmth where the party is)
+ * shifts the temperature for latitude and height; without it, the base temperate climate. */
+export function skyAt(seed: string, calendar: CalendarStart, worldTimeSecs: number, heat?: number): Sky {
   const c = TEMPERATE;
   const run = runFor(seed, calendar);
   const n = Math.floor(worldTimeSecs / 86400);
@@ -140,12 +145,20 @@ export function skyAt(seed: string, calendar: CalendarStart, worldTimeSecs: numb
   const today = run.days[n]!, yesterday = run.days[n - 1] ?? today, tomorrow = run.days[n + 1]!;
   const h = (worldTimeSecs % 86400) / 3600;
   // Each stretch runs between the same two points the neighbouring day's does, so midnight never jumps.
-  const tempC = h < today.lowHour ? ease(yesterday.highC, today.lowC, (h + 24 - yesterday.highHour) / (today.lowHour + 24 - yesterday.highHour))
+  const shift = heat === undefined ? 0 : (heat - 0.5) * HEAT_SWING_C;
+  const tempC = shift + (h < today.lowHour ? ease(yesterday.highC, today.lowC, (h + 24 - yesterday.highHour) / (today.lowHour + 24 - yesterday.highHour))
     : h < today.highHour ? ease(today.lowC, today.highC, (h - today.lowHour) / (today.highHour - today.lowHour))
-    : ease(today.highC, tomorrow.lowC, (h - today.highHour) / (tomorrow.lowHour + 24 - today.highHour));
+    : ease(today.highC, tomorrow.lowC, (h - today.highHour) / (tomorrow.lowHour + 24 - today.highHour)));
   const state = run.blocks[Math.floor(worldTimeSecs / BLOCK_SECS)]!;
   const snow = (state === "light" || state === "heavy") && tempC <= SNOW_AT_C;
-  return { state, snow, tempC, highC: today.highC, lowC: today.lowC, vfx: skyVfx(state, snow, today.wind) };
+  return { state, snow, tempC, highC: today.highC + shift, lowC: today.lowC + shift, vfx: skyVfx(state, snow, today.wind) };
+}
+
+/** The same sky with its state, temperature and/or rain-or-snow swapped (dev preview) — the drawn weather
+ * follows, with the wind dead calm. Snow follows the temperature unless `snow` forces it. */
+export function skyWith(sky: Sky, { state = sky.state, tempC = sky.tempC, snow: forceSnow }: { state?: SkyState | undefined; tempC?: number | undefined; snow?: boolean | undefined }): Sky {
+  const snow = (state === "light" || state === "heavy") && (forceSnow ?? tempC <= SNOW_AT_C);
+  return { ...sky, state, tempC, snow, vfx: skyVfx(state, snow, 0) };
 }
 
 function skyVfx(state: SkyState, snow: boolean, wind: number): EnvironmentVfx[] {

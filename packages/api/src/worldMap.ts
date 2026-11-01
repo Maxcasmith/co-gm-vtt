@@ -71,7 +71,7 @@ export function continentCells(landmass: Landmass, id: string, regionCount: numb
       const x = cx + i * size / 5, y = cy + j * size / 5, s = landmass.sampleAt(x, y);
       if (s.owner !== id) continue;
       pts.push({ x, y, d: Math.hypot(i, j) });
-      const t = landTerrain(s.elevation, s.moisture);
+      const t = landTerrain(s);
       mix.set(t, (mix.get(t) ?? 0) + 1);
     }
     const isStart = col === 0 && row === 0;
@@ -538,7 +538,7 @@ export function compassBearing(from: Hex, to: Hex): string {
   return compassHeading(b.x - a.x, b.y - a.y);
 }
 
-const GROUND: Record<Terrain, string> = { road: 'the road', beach: 'beach', plains: 'open plains', hills: 'hills', forest: 'forest', bog: 'bog', mountain: 'mountains', water: 'water' };
+const GROUND: Record<Terrain, string> = { road: 'the road', beach: 'beach', plains: 'open plains', hills: 'hills', forest: 'forest', bog: 'bog', mountain: 'mountains', snow: 'snowfields', desert: 'desert', water: 'water' };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const names = (map: WorldMapState, slugs: string[]) => slugs.map(s => map.locations[s]!.name).join(', ');
 

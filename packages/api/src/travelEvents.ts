@@ -73,6 +73,16 @@ const HOSTILE: Record<Ground, Actor[]> = {
     { actor: 'harpies', site: 'lair', siteName: 'Harpy Eyrie' },
     { actor: 'a giant', site: 'cave', siteName: 'Giant\'s Cave' },
   ],
+  snow: [
+    { actor: 'winter wolves', site: 'lair', siteName: 'Wolf Den' },
+    { actor: 'a yeti', site: 'cave', siteName: 'Ice Cave' },
+    { actor: 'frost-starved raiders', site: 'camp', siteName: 'Raiders\' Camp' },
+  ],
+  desert: [
+    { actor: 'desert raiders', site: 'camp', siteName: 'Raiders\' Camp' },
+    { actor: 'giant scorpions', site: 'lair', siteName: 'Scorpion Nest' },
+    { actor: 'gnolls', site: 'ruin', siteName: 'Sand-Buried Ruin' },
+  ],
 };
 
 const PEACEFUL: Actor[] = [

@@ -1,7 +1,7 @@
 import path from 'path';
 import { randomUUID } from 'crypto';
 import type { Character, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, ActivePlotArc, Goal, PartyGroups, TownMap, WorldMapState, StoryEnding } from 'shared';
-import { slugifyTheme, randomCalendarStart, seededRandom, skyAt, type CalendarStart, type Sky } from 'shared';
+import { heatAt, slugifyTheme, randomCalendarStart, seededRandom, skyAt, type CalendarStart, type Sky } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
 import { serialized } from './dungeon/creatureCatalogue.ts';
@@ -285,9 +285,10 @@ export function calendarOf(cid: string, manifest: SessionManifest | null): Calen
   return manifest?.calendar ?? randomCalendarStart(seededRandom(cid));
 }
 
-/** The campaign's sky now (shared climate.ts) — what the client draws and shows, worked out the same way. */
-export function skyOf(cid: string, manifest: SessionManifest | null): Sky {
-  return skyAt(cid, calendarOf(cid, manifest), manifest?.worldTimeSecs ?? 43200);
+/** The campaign's sky now (shared climate.ts) — what the client draws and shows, worked out the same way.
+ * `heat`: the landmass's warmth where the party is (shared heatAt). */
+export function skyOf(cid: string, manifest: SessionManifest | null, heat?: number): Sky {
+  return skyAt(cid, calendarOf(cid, manifest), manifest?.worldTimeSecs ?? 43200, heat);
 }
 
 export function emptyManifest(): SessionManifest {
@@ -379,6 +380,13 @@ export async function readWorldMap(slug: string): Promise<WorldMapState | null> 
     const raw = await getTextStore().get(path.join(campaignDir(slug), 'map.json'));
     return raw === null ? null : (JSON.parse(raw) as WorldMapState);
   } catch (err) { logError('storage:readWorldMap', err); return null; }
+}
+
+/** The landmass's warmth where the party is, for skyOf/skyAt — undefined without a continent map.
+ * ponytail: the first group's hex; a split party in two climates shares the first one's sky. */
+export async function partyHeat(slug: string): Promise<number | undefined> {
+  const map = await readWorldMap(slug);
+  return heatAt(map, map ? Object.values(map.groupHexes)[0] : undefined);
 }
 
 export async function writeWorldMap(slug: string, map: WorldMapState): Promise<void> {

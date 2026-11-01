@@ -32,4 +32,10 @@ export const TOWN_PALETTES: Record<LandTerrain, TownPalette> = {
   mountain: {
     ground: '#b8b5a6', groundLight: '#d0ccbd', groundDark: '#969384', sand: '#ddd5c0', water: '#8aa0a8', roofs: SLATE,
   },
+  snow: {
+    ground: '#dfe4e8', groundLight: '#f1f4f6', groundDark: '#c2cad1', sand: '#cdc6b6', water: '#9fb6c4', roofs: SLATE,
+  },
+  desert: {
+    ground: '#d9c08e', groundLight: '#e8d4a8', groundDark: '#bfa270', sand: '#efe0bc', water: '#7fa8a8', roofs: ['#c9a77a', '#b98e5e', '#d8bf94', '#a77d52', '#c4996a', '#e0cba4'],
+  },
 };

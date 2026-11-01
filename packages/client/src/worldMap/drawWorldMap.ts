@@ -1,7 +1,8 @@
-import type { GroupColor, Hex, MapLocation, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
+import type { GenreTone, GroupColor, Hex, MapLocation, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
 import { createTerrain, findRoute, landmassOf, hexEquals, hexKey, hexNeighbours, hexToPixel, parseHexKey, pixelToHex, regionAt, type Route } from 'shared';
 import { toScreen, toWorld, type Camera } from './useMapCamera.ts';
-import { drawCoast, drawMarks, drawShading, MARKS_FROM_R, shadeStep, type ArtHex } from './terrainArt.ts';
+import { PALETTES } from './terrainPalettes.ts';
+import { drawCoast, drawMarks, drawShading, drawTimeOfDay, MARKS_FROM_R, shadeStep, type ArtHex } from './terrainArt.ts';
 
 /** Hex size (centre to corner) in world pixels at zoom 1. */
 export const HEX = 16;
@@ -9,20 +10,8 @@ export const MIN_ZOOM = 0.35;
 export const MAX_ZOOM = 3;
 
 
-const TERRAIN_COLOURS: Record<Terrain, string> = {
-  plains: '#6f8f4e',
-  beach: '#d8c690',
-  hills: '#8a8a52',
-  forest: '#3f6b3a',
-  bog: '#556b4f',
-  mountain: '#7d7468',
-  water: '#3d6f96',
-  road: '#6f8f4e', // a road hex is plains-coloured with a track drawn over it
-};
-const SHALLOWS = '#4b81a6'; // sea hexes touching land
 // Maps without a landmass have no heat map; their relief is guessed from the terrain.
 const GUESSED_ELEVATION: Partial<Record<Terrain, number>> = { mountain: 0.8, hills: 0.55, water: 0 };
-const ROAD_COLOUR = '#c8ad7f';
 const REGION_TINTS = ['rgba(201,168,76,0.10)', 'rgba(147,157,238,0.10)', 'rgba(79,209,224,0.08)', 'rgba(232,84,42,0.08)', 'rgba(224,95,176,0.08)', 'rgba(124,181,24,0.08)'];
 
 interface HexFacts {
@@ -119,10 +108,15 @@ export interface DrawInput {
   hover: Hex | null;
   /** The clicked hex, outlined until its popup closes. */
   picked: Hex | null;
+  /** The campaign's tone (CampaignGenre.tone) — picks the map's palette. Standard when unknown. */
+  tone?: GenreTone | undefined;
+  /** In-world hour, 0–24 — dawn, dusk and night tint the land. Full day when unknown. */
+  hour?: number | undefined;
 }
 
 export function drawWorldMap(d: DrawInput): void {
   const { ctx, width, height, cam, map, info } = d;
+  const pal = PALETTES[d.tone ?? 'standard'];
   ctx.clearRect(0, 0, width, height);
 
   // Visible hex range: the axial bounding box of the four screen corners, plus a margin.
@@ -142,7 +136,7 @@ export function drawWorldMap(d: DrawInput): void {
       const s = toScreen(cam, width, height, hexToPixel(hex, HEX));
       if (s.x < -r * 2 || s.x > width + r * 2 || s.y < -r * 2 || s.y > height + r * 2) continue;
       const { terrain, region, elevation, shore, shade } = info(hex);
-      const colour = shore ? SHALLOWS : TERRAIN_COLOURS[terrain];
+      const colour = shore ? pal.shallows : pal.fill[terrain];
       let p = byColour.get(colour);
       if (!p) byColour.set(colour, p = new Path2D());
       hexPath(p, s.x, s.y, r + 0.5); // +0.5 closes hairline seams between fills
@@ -158,7 +152,7 @@ export function drawWorldMap(d: DrawInput): void {
     }
   }
   for (const [colour, p] of byColour) { ctx.fillStyle = colour; ctx.fill(p); }
-  drawShading(ctx, art, r, hexPath);
+  drawShading(ctx, pal, art, r, hexPath);
   const regions = Object.entries(map.locations).filter(([, l]) => l.kind === 'region');
   const regionSlugs = regions.map(([s]) => s);
   for (const [slug, p] of byRegion) { ctx.fillStyle = REGION_TINTS[regionSlugs.indexOf(slug) % REGION_TINTS.length]!; ctx.fill(p); }
@@ -172,12 +166,12 @@ export function drawWorldMap(d: DrawInput): void {
     ctx.stroke(grid);
   }
 
-  drawCoast(ctx, shores, r, cam.zoom, h => hexNeighbours(h).map(n => ({ ...toScreen(cam, width, height, hexToPixel(n, HEX)), land: info(n).terrain !== 'water' })));
-  if (r >= MARKS_FROM_R) drawMarks(ctx, art, r, shoreKeys);
+  drawCoast(ctx, pal, shores, r, cam.zoom, h => hexNeighbours(h).map(n => ({ ...toScreen(cam, width, height, hexToPixel(n, HEX)), land: info(n).terrain !== 'water' })));
+  if (r >= MARKS_FROM_R) drawMarks(ctx, pal, art, r, shoreKeys);
 
   // Roads: a track from each road hex to its road or place neighbours.
   const joins = (h: Hex) => info(h).terrain === 'road' || d.pins.has(hexKey(h));
-  ctx.strokeStyle = ROAD_COLOUR;
+  ctx.strokeStyle = pal.road;
   ctx.lineWidth = Math.max(1.5, 3 * cam.zoom);
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -190,6 +184,8 @@ export function drawWorldMap(d: DrawInput): void {
     }
   }
   ctx.stroke();
+
+  if (d.hour !== undefined) drawTimeOfDay(ctx, width, height, d.hour);
 
   // Region names — large and faint, only when zoomed out enough to read as areas.
   if (cam.zoom < 1.4) {
