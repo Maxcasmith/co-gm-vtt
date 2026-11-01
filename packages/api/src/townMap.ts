@@ -19,6 +19,8 @@ export interface TownInput {
   hubs: Array<{ slug: string; kind?: string | undefined }>;
   /** Where roads leave town: a compass heading and its angle (radians, 0 = east, +y south). */
   gates: Array<{ toward: string; angle: number }>;
+  /** River size on each edge of the town's world hex, in hexNeighbours order (0 none, else 1–3). */
+  rivers?: number[] | undefined;
 }
 
 const RADIUS: Record<TownTier, number> = { town: 170, city: 260, capital: 360 };
@@ -80,7 +82,7 @@ class Obstacles {
 // ── Water ────────────────────────────────────────────────────────────────────
 
 function waterPolygons(water: WaterHint | undefined, radius: number, towards: number, rand: () => number): TownPoint[][] {
-  // ponytail: a river town draws no water yet — rivers through town maps come later.
+  // The river is the real one from the world map (riverPolygons), not this hint.
   if (!water || water === 'river') return [];
   const ph1 = rand() * 6.3, ph2 = rand() * 6.3;
   const wobble = (u: number) => Math.sin(u / radius * 3 + ph1) * radius * 0.05 + Math.sin(u / radius * 7 + ph2) * radius * 0.025;
@@ -96,6 +98,54 @@ function waterPolygons(water: WaterHint | undefined, radius: number, towards: nu
     const a = (i / 28) * Math.PI * 2;
     return rounded({ x: centre.x + Math.cos(a) * lakeR * (1 + wobble(a * radius) / radius), y: centre.y + Math.sin(a) * lakeR * (1 + wobble(a * radius) / radius) });
   })];
+}
+
+/** A river's width in metres, by its world-map size. */
+const RIVER_WIDTH = [0, 10, 24, 40];
+// Edge i of a hex faces neighbour i (hexNeighbours order), which lies at -60°·i (+y south); the
+// corner between edges i and i+1 is at -60°·i - 30°.
+const cornerAngle = (i: number) => -(i * 60 + 30) * Math.PI / 180;
+
+/** The world-map river along the town hex's edges, drawn the same way round the town: each edge a
+ * line 0.8 of the radius out on its side, touching edges joined at their shared corner, and each
+ * open end running straight on out off the map — as it does in the world, between the two hexes
+ * beyond that corner. Wobbled, then thickened into a band per its size. Also the angle of its middle,
+ * where the docks go. */
+function riverPolygons(rivers: number[] | undefined, radius: number, seed: string): { polys: TownPoint[][]; towards: number | null } {
+  const on = (i: number) => (rivers?.[((i % 6) + 6) % 6] ?? 0) > 0;
+  if (!rivers || ![0, 1, 2, 3, 4, 5].some(on)) return { polys: [], towards: null };
+  // ponytail: a river on all six edges would ring the town — drawn open at its smallest edge instead.
+  const skip = [0, 1, 2, 3, 4, 5].every(on) ? rivers.indexOf(Math.min(...rivers)) : -1;
+  const wet = (i: number) => on(i) && ((i % 6) + 6) % 6 !== skip;
+  const rand = seededRandom(`${seed}:river`), ph1 = rand() * 6.3, ph2 = rand() * 6.3;
+  const corner = (i: number) => polar(radius * 0.8 / Math.cos(Math.PI / 6), cornerAngle(i));
+  const far = radius * 3 + 450;
+  const polys: TownPoint[][] = [];
+  let towards: number | null = null;
+  // Each run of touching river edges, from the edge that starts one.
+  for (let i = 0; i < 6; i++) {
+    if (!wet(i) || wet(i - 1)) continue;
+    const edges: number[] = [];
+    for (let j = i; wet(j) && edges.length < 6; j++) edges.push(j);
+    const start = corner(i - 1), end = corner(edges.at(-1)!);
+    const line = [polar(far, cornerAngle(i - 1)), start, ...edges.map(corner), polar(far, cornerAngle(edges.at(-1)!))];
+    const size = Math.max(...edges.map(e => rivers[e % 6]!));
+    if (towards === null) towards = Math.atan2((start.y + end.y) / 2, (start.x + end.x) / 2);
+    // Every few metres along it, pushed sideways by the same wobble the coast has.
+    const pts: Array<TownPoint & { n: TownPoint }> = [];
+    let u = 0;
+    for (let k = 1; k < line.length; k++) {
+      const a = line[k - 1]!, b = line[k]!, l = dist(a, b), n = { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
+      for (let t = 0; t < l; t += 8, u += 8) {
+        const w = Math.sin(u / radius * 3 + ph1) * radius * 0.04 + Math.sin(u / radius * 7 + ph2) * radius * 0.02;
+        pts.push({ x: a.x + (b.x - a.x) * t / l + n.x * w, y: a.y + (b.y - a.y) * t / l + n.y * w, n });
+      }
+    }
+    pts.push({ ...line.at(-1)!, n: pts.at(-1)!.n });
+    const half = RIVER_WIDTH[size]! / 2;
+    polys.push([...pts.map(p => ({ x: p.x + p.n.x * half, y: p.y + p.n.y * half })), ...pts.reverse().map(p => ({ x: p.x - p.n.x * half, y: p.y - p.n.y * half }))].map(rounded));
+  }
+  return { polys, towards };
 }
 
 // ── Layout ───────────────────────────────────────────────────────────────────
@@ -128,15 +178,18 @@ function wander(p: TownPoint, q: TownPoint, rand: () => number): TownPoint[] {
 export function layoutTown(input: TownInput): TownMap {
   const rand = seededRandom(input.seed);
   const R = RADIUS[input.tier];
-  const waterDir = rand() * Math.PI * 2;
-  const water = waterPolygons(input.water, R, waterDir, rand);
+  const river = riverPolygons(input.rivers, R, input.seed);
+  const randomDir = rand() * Math.PI * 2;
+  // The docks go on the sea or lake when there is one, else on the river.
+  const waterDir = (input.water === 'coast' || input.water === 'lake') ? randomDir : river.towards ?? randomDir;
+  const water = [...waterPolygons(input.water, R, waterDir, rand), ...river.polys];
   const wet = (p: TownPoint) => water.some(w => pointInPolygon(p, w));
   const dry = (p: TownPoint) => { let q = p; for (let i = 0; i < 40 && wet(q); i++) q = { x: q.x * 0.92, y: q.y * 0.92 }; return q; };
 
   // 1. Stops, in rings: most important first, the gap between rings widening outward.
   const hubR = R * 0.62;
   const order = input.hubs.map(h => ({ ...h, ring: ringOf(h.kind), tie: rand() })).sort((a, b) => a.ring - b.ring || a.tie - b.tie);
-  const waterside = (kind = '') => !!input.water && WATERSIDE.test(kind);
+  const waterside = (kind = '') => water.length > 0 && WATERSIDE.test(kind);
   // How far out from the centre the land runs at an angle.
   const shore = (a: number) => { let r = 0; while (r < R && !wet(polar(r + 4, a))) r += 4; return r; };
   let docks = 0;
@@ -359,6 +412,12 @@ const heading = (from: Hex, to: Hex) => {
   const a = hexToPixel(from, 1), b = hexToPixel(to, 1);
   return { toward: compassHeading(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) };
 };
+
+/** The world-map river on each edge of a settlement's hex (TownInput.rivers). */
+export function townRivers(map: WorldMapState, settlement: string): number[] {
+  const here = map.locations[settlement]!.hex, terrainAt = terrainFor(map);
+  return hexNeighbours(here).map(n => terrainAt.river(here, n));
+}
 
 /** A gate for every road leaving the town's hex, or one toward the nearest other settlement when
  * no road reaches it. */

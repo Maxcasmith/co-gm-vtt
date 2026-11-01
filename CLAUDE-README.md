@@ -243,6 +243,12 @@ of the hex map. Layout in `api/src/townMap.ts` (pure, seeded), glue + per-track 
   only a full town grows a new building. Nothing else ever moves.
 - **Unlit places are just buildings** — their names never reach the browser (`playerTownMap`).
 - Parchment look only for now; tone-driven styling is planned next (Max).
+- **The town's hex shows through (2026-11-01).** Palette by the hex's terrain + snow (`palette.ts`); land marks round
+  the town by terrain (`townMarks.ts`: tree clumps, humps, outcrops, pools/reeds, fields/tufts, dunes/scrub; snow =
+  pines + drifts + snowy roofs), thick outside, sparse between outer houses, client-only and seeded — so existing
+  towns get them too. The **real** world river on the hex's edges (`townRivers`, not the `water` hint) becomes a
+  water band 0.8 R out on those sides at layout (`riverPolygons`), so only towns laid out since get one. Bridges are
+  drawn wherever a street or road out crosses water. Preview without a browser: `experiments/world-gen/town-art.ts`.
 
 ### Establishments — how it works (2026-10-20)
 

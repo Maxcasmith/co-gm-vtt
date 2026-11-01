@@ -1,8 +1,9 @@
 import type { PlayerTownMap, TownPoint } from 'shared';
-import { TOWN_LANE_HALF as LANE_HALF, TOWN_STREET_HALF as STREET_HALF, seededRandom } from 'shared';
+import { TOWN_LANE_HALF as LANE_HALF, TOWN_STREET_HALF as STREET_HALF, pointInPolygon, seededRandom } from 'shared';
 import { drawToken } from '../canvas/drawToken.ts';
 import { toScreen, type Camera } from '../worldMap/useMapCamera.ts';
 import { TOWN_PALETTES } from './palette.ts';
+import { drawTownMarks, townMarks, type Mark } from './townMarks.ts';
 
 // Hand-inked town map in the style of a printed adventure map: a mottled wash, sandy streets,
 // hip-roofed houses with heavy outlines and chimneys, the town's named places in terracotta.
@@ -15,6 +16,9 @@ export const MAX_ZOOM = 30;
 const INK = '#2b2520';
 const WALL_STONE = '#a7a596';
 const PLACE_ROOF = '#b06a45';
+const BRIDGE_DECK = '#a88a62';
+/** Snow lying on a roof, over its own colour. */
+const ROOF_SNOW = 'rgba(244, 247, 250, 0.6)';
 /** Light falls from the top left: a roof facet facing it is lit, one facing away is shaded. */
 const LIGHT = { x: -0.6, y: -0.8 };
 /** Detail by zoom (pixels per metre): below ROOF_SHADING_Z a roof is a flat outlined block; board
@@ -64,10 +68,45 @@ const roadOut = (g: TownPoint): TownPoint[] => {
   return [g, { x: g.x + Math.cos(a) * 400, y: g.y + Math.sin(a) * 400 }];
 };
 
+/** Metres either side of the centre the town picture covers — wide enough for the roads out. */
+const townHalf = (town: PlayerTownMap) => Math.max(town.radius * 2.5, town.radius + 420);
+
+/** Every road out, street and lane, with its half-width. */
+const townLines = (town: PlayerTownMap): Array<[TownPoint[], number]> => [
+  ...town.gates.map(g => [roadOut(g), STREET_HALF] as [TownPoint[], number]),
+  ...town.streets.map(l => [l, STREET_HALF] as [TownPoint[], number]),
+  ...town.lanes.map(l => [l, LANE_HALF] as [TownPoint[], number]),
+];
+
+/** Where a road or street runs over water (a river, in practice): one span per crossing, from bank
+ * to bank, a little past each. */
+function bridgesOf(town: PlayerTownMap, lines: Array<[TownPoint[], number]>): Array<{ a: TownPoint; b: TownPoint; half: number }> {
+  const wet = (p: TownPoint) => town.water.some(w => pointInPolygon(p, w));
+  const spans: Array<{ a: TownPoint; b: TownPoint; half: number }> = [];
+  for (const [line, half] of lines) {
+    let from: TownPoint | null = null, last: TownPoint | null = null;
+    for (let k = 1; k < line.length; k++) {
+      const p = line[k - 1]!, q = line[k]!, steps = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 1.5);
+      for (let i = 0; i <= steps; i++) {
+        const at = { x: p.x + (q.x - p.x) * i / steps, y: p.y + (q.y - p.y) * i / steps };
+        if (wet(at)) { from ??= last ?? at; last = at; continue; }
+        if (from) spans.push({ a: from, b: at, half });
+        from = null;
+        last = at;
+      }
+    }
+    if (from && last) spans.push({ a: from, b: last, half });
+  }
+  return spans;
+}
+
 interface Decor {
   blotches: Array<{ x: number; y: number; r: number; light: boolean }>;
   /** Per building, by index: roof colour, and a chimney's spot on the roof (or none). */
   roofs: Array<{ colour: string; chimney: TownPoint | null }>;
+  lines: Array<[TownPoint[], number]>;
+  bridges: Array<{ a: TownPoint; b: TownPoint; half: number }>;
+  marks: Mark[];
 }
 
 /** Everything decorative, seeded by the town — worked out once, so it never shimmers between redraws. */
@@ -85,20 +124,22 @@ function decor(town: PlayerTownMap): Decor {
     colour: pal.roofs[Math.floor(rand() * pal.roofs.length)]!,
     chimney: rand() < 0.6 ? { x: (rand() - 0.5) * b.w * 0.6, y: (rand() - 0.5) * b.h * 0.6 } : null,
   }));
-  const out = { blotches, roofs };
+  const lines = townLines(town);
+  const out = { blotches, roofs, lines, bridges: bridgesOf(town, lines), marks: townMarks(town, townHalf(town), lines) };
   decorCache.set(town.slug, out);
   return out;
 }
 
 /** A hip roof on a `w`×`h` building already translated and rotated (by `angle`) into place: four
  * facets shaded by the light, the ridge and hips inked, board lines along the slopes up close. */
-function hipRoof(ctx: CanvasRenderingContext2D, w: number, h: number, angle: number, colour: string, z: number): void {
+function hipRoof(ctx: CanvasRenderingContext2D, w: number, h: number, angle: number, colour: string, z: number, snowy: boolean): void {
   ctx.save();
   // Work with the long side along x.
   if (h > w) { ctx.rotate(Math.PI / 2); angle += Math.PI / 2; [w, h] = [h, w]; }
   const hw = w / 2, hh = h / 2, ridge = hw - hh;
   ctx.fillStyle = colour;
   ctx.fillRect(-hw, -hh, w, h);
+  if (snowy) { ctx.fillStyle = ROOF_SNOW; ctx.fillRect(-hw, -hh, w, h); }
   ctx.strokeStyle = INK;
   if (z < ROOF_SHADING_Z) {
     ctx.lineWidth = 0.7;
@@ -180,6 +221,7 @@ function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: De
   heart.addColorStop(1, `${pal.sand}00`);
   ctx.fillStyle = heart;
   ctx.fillRect(-town.radius, -town.radius, town.radius * 2, town.radius * 2);
+  drawTownMarks(ctx, town, art.marks, view);
 
   // Water: wash, then an inked shore with a fainter echo line inside it.
   for (const poly of town.water) {
@@ -199,11 +241,7 @@ function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: De
   }
 
   // Streets: a soft sandy spill (up close), then the road surface.
-  const lines: Array<[TownPoint[], number]> = [
-    ...town.gates.map(g => [roadOut(g), STREET_HALF] as [TownPoint[], number]),
-    ...town.streets.map(l => [l, STREET_HALF] as [TownPoint[], number]),
-    ...town.lanes.map(l => [l, LANE_HALF] as [TownPoint[], number]),
-  ];
+  const { lines } = art;
   // One path per width, of just the on-screen segments.
   const onScreen = (half: number) => {
     ctx.beginPath();
@@ -223,6 +261,24 @@ function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: De
   }
   pass(0);
 
+  // Bridges: a plank deck where a road crosses the water, railings inked either side.
+  for (const { a, b, half } of art.bridges) {
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / l, uy = (b.y - a.y) / l, w = half + 1;
+    ctx.beginPath();
+    ctx.moveTo(a.x - ux * 2, a.y - uy * 2);
+    ctx.lineTo(b.x + ux * 2, b.y + uy * 2);
+    ctx.strokeStyle = BRIDGE_DECK;
+    ctx.lineCap = 'butt';
+    ctx.lineWidth = w * 2;
+    ctx.stroke();
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const side of [1, -1]) { ctx.moveTo(a.x - ux * 2 - uy * w * side, a.y - uy * 2 + ux * w * side); ctx.lineTo(b.x + ux * 2 - uy * w * side, b.y + uy * 2 + ux * w * side); }
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+  }
+
   // Buildings: a soft shadow down-right (up close), the roof, a chimney. Named places in terracotta.
   town.buildings.forEach((b, i) => {
     if (!seen(b, Math.max(b.w, b.h))) return;
@@ -234,7 +290,7 @@ function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: De
       ctx.fillStyle = 'rgba(25, 30, 20, 0.4)';
       ctx.fillRect(-b.w / 2 + 1.2, -b.h / 2 + 1.2, b.w, b.h);
     }
-    hipRoof(ctx, b.w, b.h, b.a, b.place ? PLACE_ROOF : look.colour, z);
+    hipRoof(ctx, b.w, b.h, b.a, b.place ? PLACE_ROOF : look.colour, z, !!town.snowy);
     if (look.chimney && z >= ROOF_SHADING_Z) {
       const c = look.chimney;
       ctx.fillStyle = '#d7d0bf';
@@ -286,7 +342,7 @@ const LAYER_PX = 4096;
 let layerCache: { slug: string; canvas: HTMLCanvasElement; scale: number; half: number } | null = null;
 function staticLayer(town: PlayerTownMap, art: Decor) {
   if (layerCache?.slug === town.slug) return layerCache;
-  const half = Math.max(town.radius * 2.5, town.radius + 420);
+  const half = townHalf(town);
   const scale = LAYER_PX / (half * 2);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = LAYER_PX;

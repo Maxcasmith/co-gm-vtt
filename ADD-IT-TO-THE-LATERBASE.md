@@ -214,7 +214,7 @@ Core hex crawl first.
 - 2026-09-30 — entry created during world-map scoping.
 - 2026-11-01 — rivers built (shared rivers.ts): along hex edges, merge-only, bridge-only crossing, every place
   still reachable on foot. Still missing: fords, deltas, rivers ending in deserts or salt lakes, lake outflows,
-  river names, boats, rivers on the World overview and town maps. A town that asks for a lake can still get one
+  river names, boats, rivers on the World overview. A town that asks for a lake can still get one
   touching a river — the voyage reachability check would catch a place cut off. Building a continent's rivers
   takes ~70–270 ms once per process (sampling the land is most of it); cached after.
 - 2026-11-01 — `water: "river"` hint added: generated river towns snap to the nearest riverside hex (12 hexes).
@@ -222,6 +222,9 @@ Core hex crawl first.
   just finds *a* river. Fix would be feeding the real river layout into world generation so lore follows the
   map. Trigger: a campaign's story leans on a shared river. Places added in play (RUMOR, SCENE_BUILD) and towns
   placed before rivers (e.g. Verdant Crowns' Reedcross, 3 hexes from a stream — left as is) aren't moved.
+- 2026-11-01 — town maps draw the hex's real river (band along the matching sides, bridges where roads cross).
+  Only towns laid out from now on — saved town maps aren't re-laid-out (the only one saved, Reedcross, has no
+  river). A road toward the nearest town (no world road) can bridge a river the world map has no bridge on.
 - 2026-11-01 — partly met: voyages between continents (ship/airship passage from ports and cities, a point
   crawl — `api/voyage.ts`). Still no boats on the hex map itself: lakes, sea inlets and islands can't be
   crossed or reached on a continent's own map. Islands are scenery (own entry below).
@@ -242,7 +245,7 @@ under the party; one fixed network is enough to prove the travel-time model.
 - 2026-09-30 — entry created during world-map scoping.
 - 2026-11-01 — rivers built (shared rivers.ts): along hex edges, merge-only, bridge-only crossing, every place
   still reachable on foot. Still missing: fords, deltas, rivers ending in deserts or salt lakes, lake outflows,
-  river names, boats, rivers on the World overview and town maps. A town that asks for a lake can still get one
+  river names, boats, rivers on the World overview. A town that asks for a lake can still get one
   touching a river — the voyage reachability check would catch a place cut off. Building a continent's rivers
   takes ~70–270 ms once per process (sampling the land is most of it); cached after.
 - 2026-11-01 — `water: "river"` hint added: generated river towns snap to the nearest riverside hex (12 hexes).
@@ -250,6 +253,9 @@ under the party; one fixed network is enough to prove the travel-time model.
   just finds *a* river. Fix would be feeding the real river layout into world generation so lore follows the
   map. Trigger: a campaign's story leans on a shared river. Places added in play (RUMOR, SCENE_BUILD) and towns
   placed before rivers (e.g. Verdant Crowns' Reedcross, 3 hexes from a stream — left as is) aren't moved.
+- 2026-11-01 — town maps draw the hex's real river (band along the matching sides, bridges where roads cross).
+  Only towns laid out from now on — saved town maps aren't re-laid-out (the only one saved, Reedcross, has no
+  river). A road toward the nearest town (no world road) can bridge a river the world map has no bridge on.
 - 2026-09-30 — layered world generation: settlements now number ~100–260, so roads became a minimum
   spanning tree (every town reachable; nearest-neighbour left whole regions cut off). Places added by
   background passes 2/3 sit inside existing settlements, so they need no roads.
@@ -277,7 +283,7 @@ empty in play.
 - 2026-09-30 — entry created during world-map scoping.
 - 2026-11-01 — rivers built (shared rivers.ts): along hex edges, merge-only, bridge-only crossing, every place
   still reachable on foot. Still missing: fords, deltas, rivers ending in deserts or salt lakes, lake outflows,
-  river names, boats, rivers on the World overview and town maps. A town that asks for a lake can still get one
+  river names, boats, rivers on the World overview. A town that asks for a lake can still get one
   touching a river — the voyage reachability check would catch a place cut off. Building a continent's rivers
   takes ~70–270 ms once per process (sampling the land is most of it); cached after.
 - 2026-11-01 — `water: "river"` hint added: generated river towns snap to the nearest riverside hex (12 hexes).
@@ -285,6 +291,9 @@ empty in play.
   just finds *a* river. Fix would be feeding the real river layout into world generation so lore follows the
   map. Trigger: a campaign's story leans on a shared river. Places added in play (RUMOR, SCENE_BUILD) and towns
   placed before rivers (e.g. Verdant Crowns' Reedcross, 3 hexes from a stream — left as is) aren't moved.
+- 2026-11-01 — town maps draw the hex's real river (band along the matching sides, bridges where roads cross).
+  Only towns laid out from now on — saved town maps aren't re-laid-out (the only one saved, Reedcross, has no
+  river). A road toward the nearest town (no world road) can bridge a river the world map has no bridge on.
 - 2026-09-30 — partly changed: a trip now stops on the first hex that sights a new place (the
   rest of the route stays drawn). Still no encounters, still one shared clock. The March (hours
   since a long rest) is per group, but a long rest resets every group's — see "Forced march".
@@ -304,7 +313,7 @@ adventures have no `map.json`; the canvas shows an empty hex map with no pins fo
 - 2026-09-30 — entry created during world-map scoping.
 - 2026-11-01 — rivers built (shared rivers.ts): along hex edges, merge-only, bridge-only crossing, every place
   still reachable on foot. Still missing: fords, deltas, rivers ending in deserts or salt lakes, lake outflows,
-  river names, boats, rivers on the World overview and town maps. A town that asks for a lake can still get one
+  river names, boats, rivers on the World overview. A town that asks for a lake can still get one
   touching a river — the voyage reachability check would catch a place cut off. Building a continent's rivers
   takes ~70–270 ms once per process (sampling the land is most of it); cached after.
 - 2026-11-01 — `water: "river"` hint added: generated river towns snap to the nearest riverside hex (12 hexes).
@@ -312,6 +321,9 @@ adventures have no `map.json`; the canvas shows an empty hex map with no pins fo
   just finds *a* river. Fix would be feeding the real river layout into world generation so lore follows the
   map. Trigger: a campaign's story leans on a shared river. Places added in play (RUMOR, SCENE_BUILD) and towns
   placed before rivers (e.g. Verdant Crowns' Reedcross, 3 hexes from a stream — left as is) aren't moved.
+- 2026-11-01 — town maps draw the hex's real river (band along the matching sides, bridges where roads cross).
+  Only towns laid out from now on — saved town maps aren't re-laid-out (the only one saved, Reedcross, has no
+  river). A road toward the nearest town (no world road) can bridge a river the world map has no bridge on.
 - 2026-09-30 — town maps follow the same rule: a campaign whose `map.json` predates them has no
   `towns`, so its party only sees a town map after its next arrival at one (or a TRAVEL into one).
 
@@ -358,7 +370,7 @@ the map can't show.
 - 2026-09-30 — entry created during world-map scoping.
 - 2026-11-01 — rivers built (shared rivers.ts): along hex edges, merge-only, bridge-only crossing, every place
   still reachable on foot. Still missing: fords, deltas, rivers ending in deserts or salt lakes, lake outflows,
-  river names, boats, rivers on the World overview and town maps. A town that asks for a lake can still get one
+  river names, boats, rivers on the World overview. A town that asks for a lake can still get one
   touching a river — the voyage reachability check would catch a place cut off. Building a continent's rivers
   takes ~70–270 ms once per process (sampling the land is most of it); cached after.
 - 2026-11-01 — `water: "river"` hint added: generated river towns snap to the nearest riverside hex (12 hexes).
@@ -366,6 +378,9 @@ the map can't show.
   just finds *a* river. Fix would be feeding the real river layout into world generation so lore follows the
   map. Trigger: a campaign's story leans on a shared river. Places added in play (RUMOR, SCENE_BUILD) and towns
   placed before rivers (e.g. Verdant Crowns' Reedcross, 3 hexes from a stream — left as is) aren't moved.
+- 2026-11-01 — town maps draw the hex's real river (band along the matching sides, bridges where roads cross).
+  Only towns laid out from now on — saved town maps aren't re-laid-out (the only one saved, Reedcross, has no
+  river). A road toward the nearest town (no world road) can bridge a river the world map has no bridge on.
 
 ---
 

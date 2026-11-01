@@ -49,7 +49,7 @@ export interface TownMap {
   /** Side lanes branching off the streets. */
   lanes: TownPoint[][];
   buildings: TownBuilding[];
-  /** Water polygons (sea or lake), closed. */
+  /** Water polygons (sea, lake or river), closed. */
   water: TownPoint[][];
   /** Town wall, as runs of polyline — one closed loop (first point repeated last), or several runs
    * ending at the shore where the town meets the water. Cities and capitals only. */

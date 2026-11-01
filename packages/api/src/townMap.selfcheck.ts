@@ -58,6 +58,25 @@ for (const [tier, water, n] of cases) for (const seed of ['a', 'b', 'c']) {
   console.log(`${label}: ${t.buildings.length} buildings, ${t.streets.length} streets, ${t.lanes.length} lanes, ${(JSON.stringify(t).length / 1024).toFixed(1)}KB`);
 }
 
+// A river along the hex's east and north-east edges (and a size-3 one on the west, alone): water on
+// those sides, nothing built in it, the docks on its bank, and the north-east road crossing it.
+for (const [tier, seed] of [['town', 'r1'], ['city', 'r2'], ['capital', 'r3']] as const) {
+  const label = `${tier}/river/${seed}`;
+  const t = layoutTown({ ...input(tier, 'river', 12, seed), rivers: [2, 1, 0, 3, 0, 0] });
+  check(t, label);
+  const wet = (p: TownPoint) => t.water.some(w => pointInPolygon(p, w));
+  const R = t.radius;
+  assert.strictEqual(t.water.length, 2, `${label}: two rivers`);
+  assert.ok(wet({ x: R * 0.8, y: 0 }) || wet({ x: R * 0.84, y: 0 }) || wet({ x: R * 0.76, y: 0 }), `${label}: river on the east`);
+  assert.ok(!wet({ x: 0, y: R * 0.8 }), `${label}: no river on the south`);
+  const docks = t.hubs.find(h => h.slug === 'place-7')!;
+  assert.ok(t.water.some(w => w.some(p => Math.hypot(p.x - docks.x, p.y - docks.y) < 60)), `${label}: docks on the bank`);
+  const gate = t.gates.find(g => g.toward === 'north-east')!;
+  const toGate = t.streets.find(l => Math.hypot(l.at(-1)!.x - gate.x, l.at(-1)!.y - gate.y) < 1 || Math.hypot(l[0]!.x - gate.x, l[0]!.y - gate.y) < 1)!;
+  assert.ok(toGate.some((p, k) => k > 0 && [0.25, 0.5, 0.75].some(f => wet({ x: toGate[k - 1]!.x + (p.x - toGate[k - 1]!.x) * f, y: toGate[k - 1]!.y + (p.y - toGate[k - 1]!.y) * f }))), `${label}: the north-east road crosses the river`);
+  console.log(`${label}: ${t.buildings.length} buildings`);
+}
+
 // Same seed, same town.
 assert.strictEqual(JSON.stringify(layoutTown(input('city', 'coast', 12, 'x'))), JSON.stringify(layoutTown(input('city', 'coast', 12, 'x'))));
 

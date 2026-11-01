@@ -10,7 +10,7 @@ import {
   searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, type EventRoll, type StartedEvent,
 } from '../worldMap.ts';
 import { noticeTrouble, type Watcher } from '../travelEvents.ts';
-import { claimBuilding, entityField, hubOf, layoutTown, playerTownMap, townGates, townHubs, townTier } from '../townMap.ts';
+import { claimBuilding, entityField, hubOf, layoutTown, playerTownMap, townGates, townHubs, townRivers, townTier } from '../townMap.ts';
 import { rollCheck } from '../combat/runtime/rolls.ts';
 import { keptDie } from '../combat/dice.ts';
 import { dispatchDMResponse } from '../session.ts';
@@ -48,7 +48,7 @@ async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, 
       slug: settlement, name: map.locations[settlement]!.name, seed: `${map.seed}:${settlement}`, water: map.locations[settlement]!.water,
       tier: townTier(map, settlement, await readEntity(cid, 'location', settlement)),
       hubs: await Promise.all(hubs.map(async slug => ({ slug, kind: entityField(await readEntity(cid, 'location', slug), 'Kind') }))),
-      gates: townGates(map, settlement),
+      gates: townGates(map, settlement), rivers: townRivers(map, settlement),
     });
     const near = t.buildings.find(b => hub && b.place === hub) ?? { x: 0, y: 0 };
     for (const h of hubs) claimBuilding(t, h, near);
