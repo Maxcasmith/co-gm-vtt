@@ -42,6 +42,11 @@ const HOSTILE: Record<Ground, Actor[]> = {
     { actor: 'deserters', site: 'camp', siteName: 'Deserters\' Camp' },
     { actor: 'toll-takers who answer to no lord', site: 'fort', siteName: 'Broken Tollhouse' },
   ],
+  beach: [
+    { actor: 'smugglers', site: 'hideout', siteName: 'Smugglers\' Cove' },
+    { actor: 'wreckers', site: 'camp', siteName: 'Wreckers\' Camp' },
+    { actor: 'giant crabs', site: 'lair', siteName: 'Crab Shoals' },
+  ],
   plains: [
     { actor: 'bandits', site: 'camp', siteName: 'Raiders\' Camp' },
     { actor: 'gnolls', site: 'lair', siteName: 'Gnoll Den' },

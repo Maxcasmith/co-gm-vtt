@@ -390,7 +390,7 @@ export function playerTownMap(town: TownMap, map: WorldMapState): PlayerTownMap 
   const at = hex ? terrainFor(map)(hex) : 'plains';
   return {
     ...rest,
-    terrain: at === 'water' || at === 'road' ? 'plains' : at,
+    terrain: at === 'water' || at === 'road' || at === 'beach' ? 'plains' : at,
     buildings: town.buildings.map(({ place, ...b }) => (lit(place) ? { ...b, place: place! } : b)),
     names: Object.fromEntries(town.buildings.filter(b => lit(b.place)).map(b => [b.place!, map.locations[b.place!]!.name])),
   };

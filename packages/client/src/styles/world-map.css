@@ -86,14 +86,7 @@
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
-.world-map-view {
-  display: flex;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
-}
-.world-map-view .btn { border-radius: 0; min-width: 34px; padding-inline: 10px; }
-.world-map-view .btn + .btn { border-left: 1px solid var(--border); }
+.world-map-view { display: flex; gap: 6px; }
 .world-map-route-actions { display: flex; gap: 8px; }
 
 /* ── Place panel ───────────────────────────────────────────────────────── */
@@ -170,7 +163,6 @@
 
 /* Secondary buttons default to --text-muted, too dark to read over the map or in the panel. */
 .place-panel .btn--secondary { --btn-color: var(--silver); }
-.world-map-view .btn--secondary { --btn-color: var(--text); }
 .place-panel-list .btn--ghost { text-align: left; font-size: 0.95rem; letter-spacing: normal; text-transform: none; font-family: 'Crimson Pro', Georgia, serif; }
 .place-panel-quest { margin: 2px 0 0; }
 

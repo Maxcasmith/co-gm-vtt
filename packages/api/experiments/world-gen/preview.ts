@@ -2,13 +2,13 @@
 // the starting continent hex by hex with terrain, and its elevation heat map. No model calls.   (from packages/api)
 //   npx tsx experiments/world-gen/preview.ts   SEEDS=a,b,c   OUT=/some/dir
 import sharp from 'sharp';
-import { createLandmass, hexSpace, pixelToHex, landTerrain, type LandTerrain } from 'shared';
+import { createLandmass, createTerrain, hexSpace, pixelToHex, landTerrain, type Terrain } from 'shared';
 
 const OUT = process.env.OUT ?? '/tmp/world-gen-preview';
 const SEEDS = (process.env.SEEDS ?? 'alpha,bravo,charlie,delta').split(',');
 
-const TERRAIN: Record<LandTerrain | 'water', [number, number, number]> = {
-  water: [38, 70, 112], plains: [170, 190, 110], hills: [150, 135, 90], forest: [60, 110, 60], bog: [95, 110, 85], mountain: [120, 115, 115],
+const TERRAIN: Record<Terrain, [number, number, number]> = {
+  water: [38, 70, 112], beach: [216, 198, 144], road: [200, 173, 127], plains: [170, 190, 110], hills: [150, 135, 90], forest: [60, 110, 60], bog: [95, 110, 85], mountain: [120, 115, 115],
 };
 // Elevation ramp: sea, then green → yellow → brown → white.
 const ramp = (e: number): [number, number, number] => {
@@ -41,10 +41,11 @@ for (const seed of SEEDS) {
     return s.owner === 'c0' ? [Math.min(255, c[0] + 40), c[1], c[2]] : c;
   });
 
-  // Starting continent: 4 px per hex-space unit, each pixel coloured by the hex it falls in.
+  // Starting continent as the hex map draws it (beaches and all): 4 px per hex-space unit, each pixel its hex's colour.
+  const terrainAt = createTerrain({ seed, anchors: [], roads: [], landmass: land });
   const c0 = land.seeds[0]!, half = Math.max(c0.rx, c0.ry) + 25, S = 4, CW = Math.ceil(half * 2 * S);
   const hexAt = (x: number, y: number) => pixelToHex(x / S - half, y / S - half, 1 / Math.sqrt(3));
-  await png(`${seed}-continent.png`, CW, CW, (x, y) => TERRAIN[land.terrainAt(hexAt(x, y))]);
+  await png(`${seed}-continent.png`, CW, CW, (x, y) => TERRAIN[terrainAt(hexAt(x, y))]);
   await png(`${seed}-elevation.png`, CW, CW, (x, y) => {
     const s = land.sample(hexAt(x, y));
     return s.owner ? ramp(s.elevation) : TERRAIN.water;

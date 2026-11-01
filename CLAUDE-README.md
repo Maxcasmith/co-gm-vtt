@@ -108,7 +108,7 @@ have none and show no map). From 2026-11-01 the map sits on continents — see "
   on/next to them, or a `[[RUMOR:...]]`. Lit never un-lights. Terrain is always visible; hidden
   places are never sent to the browser (only an anonymous terrain anchor). The whole party shares
   one map even while split.
-- **Travel:** hours per hex entered are fixed (road 1, plains/hills 2, forest/bog 4, mountain 8);
+- **Travel:** hours per hex entered are fixed (road 1, plains/hills/beach 2, forest/bog 4, mountain 8);
   water is impassable. Map travel advances the shared clock and the Virtual DM posts a fixed line
   ("The party travelled …") — no LLM call. The DM is told that time is already on the clock.
   Those lines carry `mapNote` and reach the DM as `[Map]:` system lines, never as its own turns —
@@ -159,6 +159,10 @@ Landmass in `shared/src/landmass.ts`, voyage rules in `shared/src/voyage.ts`, se
   starting town) at about the old map's size. Terrain comes from the elevation heat map: distance from the
   coast, mountain ranges along 1–3 ridge spines per continent, foothills either side, moisture for forest/bog.
   Ocean is water — impassable on foot, so a continent's coast is the hex map's edge. Islands are scenery.
+- **Beaches, intentional only where natural:** a sea-coast hex of plains or forest is `beach` (derived in
+  `createTerrain`, like road — never a model choice), except where a slow noise leaves about a third of that
+  coast grassy or wooded. Hill/mountain coasts stay (cliffs), bog coasts stay (marsh), lake shores get none.
+  Ports and other places keep their own terrain on their hex. Travel events on a beach use their own table.
 - **Regions fill the real shape:** the continent is cut into cells (`continentCells`, sized to the region
   count; coast/inland and ground per cell); the engine picks the cells (`pickCells`) and the frame prompt writes
   one region per listed cell, in order. Every place is claimed on its continent's land; coast places and

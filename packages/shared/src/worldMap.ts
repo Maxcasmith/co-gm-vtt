@@ -16,13 +16,15 @@ export interface Hex { q: number; r: number }
 
 export const LAND_TERRAINS = ["plains", "hills", "forest", "bog", "mountain"] as const;
 export type LandTerrain = (typeof LAND_TERRAINS)[number];
-export type Terrain = LandTerrain | "road" | "water";
+/** Beach is derived like road, never chosen: a sea-coast hex of low, gentle land (see createTerrain). */
+export type Terrain = LandTerrain | "beach" | "road" | "water";
 
 /** Hours to enter a hex of this terrain. Fixed rules, whole hours only. Water can't be entered. */
 export const TRAVEL_HOURS: Record<Exclude<Terrain, "water">, number> = {
   road: 1,
   plains: 2,
   hills: 2,
+  beach: 2,
   forest: 4,
   bog: 4,
   mountain: 8,
@@ -287,20 +289,32 @@ export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput):
     return t === "water" ? "plains" : t;
   };
 
+  // Where low, gentle land (plains, forest) meets the sea it's beach; hills and mountains there are
+  // cliffs and bog is salt marsh, so they stay what they are. Sea only — lake shores aren't beaches.
+  // A slow noise leaves about a third of the low coast as grassy or wooded shore, in long stretches,
+  // so the coastline isn't one unbroken ring of sand.
+  const sand = createNoise2D(seededRandom(`${seed}:sand`));
+  const beachOr = (h: Hex, t: LandTerrain): Terrain => {
+    if (!landmass || (t !== "plains" && t !== "forest")) return t;
+    const { x, y } = hexSpace(h);
+    if (sand(x / 18 + 11.3, y / 18 + 4.7) < -0.3) return t;
+    return hexNeighbours(h).some(n => landmassAt(n) === "water") ? "beach" : t;
+  };
+
   return (h: Hex): Terrain => {
     const anchor = anchorAt.get(hexKey(h));
     const { x, y } = hexSpace(h);
     if (anchor) return anchor.terrain ?? land(h, x, y);
     if (roadSet.has(hexKey(h))) return "road";
     if (landmass && landmassAt(h) === "water") return "water";
-    if (dry.has(hexKey(h))) return land(h, x, y);
+    if (dry.has(hexKey(h))) return beachOr(h, land(h, x, y));
     if (required.some(b => inBlob(b, x, y))) return "water";
     const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
       const b = chunkBlob(cx + dx, cy + dy);
       if (b && inBlob(b, x, y)) return "water";
     }
-    return land(h, x, y);
+    return beachOr(h, land(h, x, y));
   };
 }
 

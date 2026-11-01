@@ -10,6 +10,7 @@ export const MAX_ZOOM = 3;
 
 const TERRAIN_COLOURS: Record<Terrain, string> = {
   plains: '#6f8f4e',
+  beach: '#d8c690',
   hills: '#8a8a52',
   forest: '#3f6b3a',
   bog: '#556b4f',

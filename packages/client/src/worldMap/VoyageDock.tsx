@@ -81,7 +81,7 @@ export default function VoyageDock({ map, character, myTrack, sessionActive, onB
       {(status || inTownMap) && (
         <div className="voyage-dock">
           {status}
-          {inTownMap && <Button size="sm" variant="ghost" color="secondary" onClick={() => onWorldOpen(true)}>World</Button>}
+          {inTownMap && <Button size="sm" variant="outline" color="secondary" onClick={() => onWorldOpen(true)}>World</Button>}
         </div>
       )}
       {/* Outside the dock: its transform would make it the fixed overlay's containing block. */}

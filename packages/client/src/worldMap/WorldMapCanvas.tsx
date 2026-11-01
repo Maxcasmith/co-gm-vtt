@@ -35,7 +35,7 @@ interface Props {
   onOpenWorld?: (() => void) | undefined;
 }
 
-const TERRAIN_LABEL: Record<Terrain, string> = { plains: 'Plains', hills: 'Hills', forest: 'Forest', bog: 'Bog', mountain: 'Mountains', water: 'Water', road: 'Road' };
+const TERRAIN_LABEL: Record<Terrain, string> = { beach: 'Beach', plains: 'Plains', hills: 'Hills', forest: 'Forest', bog: 'Bog', mountain: 'Mountains', water: 'Water', road: 'Road' };
 const hoursText = (n: number) => `${n} hour${n === 1 ? '' : 's'}`;
 /** One pip per march hour, split at the safe limit. */
 const MARCH_PIPS = Array.from({ length: MAX_MARCH_HOURS }, (_, i) => i);
@@ -226,10 +226,10 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
         )}
         <div className="world-map-route-footer">
           <div className="world-map-view" role="group" aria-label="Map view">
-            <Button variant="ghost" color="secondary" size="sm" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.25)}>−</Button>
-            <Button variant="ghost" color="secondary" size="sm" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</Button>
-            {myHex && <Button variant="ghost" color="secondary" size="sm" onClick={centreOnParty}>Party</Button>}
-            {onOpenWorld && <Button variant="ghost" color="secondary" size="sm" onClick={onOpenWorld}>World</Button>}
+            <Button variant="outline" color="secondary" size="sm" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.25)}>−</Button>
+            <Button variant="outline" color="secondary" size="sm" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</Button>
+            {myHex && <Button variant="outline" color="secondary" size="sm" onClick={centreOnParty}>Party</Button>}
+            {onOpenWorld && <Button variant="outline" color="secondary" size="sm" onClick={onOpenWorld}>World</Button>}
           </div>
           <div className="world-map-route-actions">
             {onMyHex && (

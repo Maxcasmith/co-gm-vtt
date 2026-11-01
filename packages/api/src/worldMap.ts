@@ -538,7 +538,7 @@ export function compassBearing(from: Hex, to: Hex): string {
   return compassHeading(b.x - a.x, b.y - a.y);
 }
 
-const GROUND: Record<Terrain, string> = { road: 'the road', plains: 'open plains', hills: 'hills', forest: 'forest', bog: 'bog', mountain: 'mountains', water: 'water' };
+const GROUND: Record<Terrain, string> = { road: 'the road', beach: 'beach', plains: 'open plains', hills: 'hills', forest: 'forest', bog: 'bog', mountain: 'mountains', water: 'water' };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const names = (map: WorldMapState, slugs: string[]) => slugs.map(s => map.locations[s]!.name).join(', ');
 

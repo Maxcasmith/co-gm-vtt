@@ -108,6 +108,24 @@ for (const h of [{ q: 0, r: 0 }, { q: 5, r: -3 }, { q: -7, r: 11 }]) {
   check(onLand({ q: -4, r: -8 }) === 'mountain', 'landmass: a forced terrain wins');
   const sea = { q: 400, r: 0 };
   check(createTerrain({ ...input, landmass, roads: [hexKey(sea)] })(sea) === 'road', 'landmass: a stored road stays road');
+
+  // Beaches: on sea coasts of low land only — every one has open sea beside it; most low coast is
+  // beach, some stays grass or wood; cliffs and marsh stay. None without a landmass.
+  let beaches = 0, cliffs = 0, shores = 0;
+  for (let r = -70; r <= 70; r++) for (let q = -110; q <= 110; q++) {
+    const h = { q, r }, t = onLand(h);
+    const seaBeside = hexNeighbours(h).some(n => !landmass.sample(n).owner);
+    if (t === 'beach') { beaches++; check(seaBeside, `beach at ${hexKey(h)} has the sea beside it`); }
+    else if (t !== 'water' && t !== 'road' && seaBeside && landmass.sample(h).owner) {
+      if (t === 'plains' || t === 'forest') shores++;
+      if (t === 'hills' || t === 'mountain') cliffs++;
+    }
+  }
+  check(beaches > 50, `beaches along the coast: ${beaches}`);
+  check(shores > beaches * 0.15 && shores < beaches, `some low coast left as grass or wood, most of it beach: ${shores} vs ${beaches}`);
+  check(TRAVEL_HOURS.beach === TRAVEL_HOURS.hills, 'a beach is as slow as hills');
+  check(![...Array(200).keys()].some(i => terrainAt({ q: i - 100, r: 0 }) === 'beach'), 'no beaches on an old unbounded map');
+  console.log(`  landmass coast: ${beaches} beach, ${shores} grassy or wooded shore, ${cliffs} cliff hexes`);
 }
 
 console.log('worldMap selfcheck passed', Object.fromEntries(counts));
