@@ -7,8 +7,12 @@ import type { GenreTone, Terrain } from 'shared';
 export interface TerrainPalette {
   /** Flat fill per terrain (a road hex is drawn as plains with the track over it). */
   fill: Record<Terrain, string>;
+  /** Fill per terrain under snow — still told apart (darker under trees, grey over rock); shading as usual. */
+  snowy: Record<Exclude<Terrain, 'water'>, string>;
   /** Sea hexes touching land. */
   shallows: string;
+  /** Rivers on the land. */
+  river: string;
   road: string;
   coast: string;
   /** Hill-shading tints: rgb plus alpha per shading step. */
@@ -26,11 +30,14 @@ export interface TerrainPalette {
 }
 
 const fill = (f: Omit<Record<Terrain, string>, 'road'>): Record<Terrain, string> => ({ ...f, road: f.plains });
+// Desert is never cold enough to snow; it's only here to keep the lookup total.
+const snowy = (f: Omit<Record<Exclude<Terrain, 'water'>, string>, 'road' | 'desert'>): Record<Exclude<Terrain, 'water'>, string> => ({ ...f, road: f.plains, desert: f.plains });
 
 export const PALETTES: Record<GenreTone, TerrainPalette> = {
   standard: {
-    fill: fill({ plains: '#6f8f4e', beach: '#d8c690', hills: '#8a8a52', forest: '#3f6b3a', bog: '#556b4f', mountain: '#7d7468', water: '#3d6f96', snow: '#dce3e9', desert: '#d4b674' }),
-    shallows: '#4b81a6', road: '#c8ad7f', coast: 'rgba(28,24,18,0.6)',
+    fill: fill({ plains: '#6f8f4e', beach: '#d8c690', hills: '#8a8a52', forest: '#3f6b3a', bog: '#556b4f', mountain: '#7d7468', water: '#3d6f96', desert: '#d4b674' }),
+    snowy: snowy({ plains: '#dfe5e6', hills: '#d6d8d0', forest: '#b9c6c0', bog: '#c8d0cc', mountain: '#c9c6c4', beach: '#e6e4dc' }),
+    shallows: '#4b81a6', river: '#4a7fa8', road: '#c8ad7f', coast: 'rgba(28,24,18,0.6)',
     light: [255, 244, 214, 0.075], dark: [18, 14, 10, 0.1],
     ink: {
       peakLit: '#a99f8f', peakShade: '#5b5348', snow: '#ece8df', peakLine: '#352f28',
@@ -43,8 +50,9 @@ export const PALETTES: Record<GenreTone, TerrainPalette> = {
   },
   // War-worn and cold: greens drained to moss and ash, grey sea, deeper shadow, pale cold light.
   grim: {
-    fill: fill({ plains: '#5f6b4b', beach: '#a59c82', hills: '#6c6a4f', forest: '#33473a', bog: '#4a5246', mountain: '#5f5b57', water: '#344f5e', snow: '#c0c6ca', desert: '#ae9c79' }),
-    shallows: '#43616e', road: '#8f8270', coast: 'rgba(12,12,14,0.7)',
+    fill: fill({ plains: '#5f6b4b', beach: '#a59c82', hills: '#6c6a4f', forest: '#33473a', bog: '#4a5246', mountain: '#5f5b57', water: '#344f5e', desert: '#ae9c79' }),
+    snowy: snowy({ plains: '#c3c8ca', hills: '#babdb8', forest: '#9ea8a5', bog: '#adb4b1', mountain: '#aeaba9', beach: '#c8c6bf' }),
+    shallows: '#43616e', river: '#476a7a', road: '#8f8270', coast: 'rgba(12,12,14,0.7)',
     light: [214, 222, 230, 0.06], dark: [8, 10, 14, 0.13],
     ink: {
       peakLit: '#8a8681', peakShade: '#3e3a37', snow: '#c4c8cb', peakLine: '#26231f',
@@ -58,8 +66,9 @@ export const PALETTES: Record<GenreTone, TerrainPalette> = {
   // Wrong and rotting: sickly olive, black-green woods, bruised violet stone, ink-black sea, bog
   // pools gone the colour of old blood, light that comes in pale and grey-violet.
   horror: {
-    fill: fill({ plains: '#4f5a3b', beach: '#8c8268', hills: '#5a5141', forest: '#1f2d24', bog: '#3c4834', mountain: '#4b4147', water: '#272c3a', snow: '#a6a2a7', desert: '#978264' }),
-    shallows: '#35374a', road: '#6e604c', coast: 'rgba(4,2,6,0.8)',
+    fill: fill({ plains: '#4f5a3b', beach: '#8c8268', hills: '#5a5141', forest: '#1f2d24', bog: '#3c4834', mountain: '#4b4147', water: '#272c3a', desert: '#978264' }),
+    snowy: snowy({ plains: '#a9a6aa', hills: '#a19d9c', forest: '#858a88', bog: '#959a94', mountain: '#958e93', beach: '#ada9a4' }),
+    shallows: '#35374a', river: '#3a3550', road: '#6e604c', coast: 'rgba(4,2,6,0.8)',
     light: [196, 186, 206, 0.05], dark: [6, 2, 8, 0.16],
     ink: {
       peakLit: '#6e6168', peakShade: '#292126', snow: '#a3999a', peakLine: '#150f12',
@@ -73,8 +82,9 @@ export const PALETTES: Record<GenreTone, TerrainPalette> = {
   // Storybook: bright meadow greens, butter sand, lavender peaks, clear blue sea, minty bogs, violet
   // shadows and warm light.
   whimsical: {
-    fill: fill({ plains: '#7fbf58', beach: '#f0dc9c', hills: '#b3c065', forest: '#3d9655', bog: '#62a088', mountain: '#9f91b5', water: '#4b9fd6', snow: '#f2f6fb', desert: '#f0cc82' }),
-    shallows: '#72c0e6', road: '#e6c587', coast: 'rgba(52,36,78,0.55)',
+    fill: fill({ plains: '#7fbf58', beach: '#f0dc9c', hills: '#b3c065', forest: '#3d9655', bog: '#62a088', mountain: '#9f91b5', water: '#4b9fd6', desert: '#f0cc82' }),
+    snowy: snowy({ plains: '#eef5fb', hills: '#e8eff0', forest: '#cfe3e4', bog: '#dcecef', mountain: '#e3def0', beach: '#f6f3ec' }),
+    shallows: '#72c0e6', river: '#4fa8e0', road: '#e6c587', coast: 'rgba(52,36,78,0.55)',
     light: [255, 250, 228, 0.09], dark: [48, 24, 72, 0.08],
     ink: {
       peakLit: '#d2c6e4', peakShade: '#76669a', snow: '#ffffff', peakLine: '#4a3d66',

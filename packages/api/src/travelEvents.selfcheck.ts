@@ -38,7 +38,7 @@ const base = (): WorldMapState => ({
 }
 
 const ctx = (over: Partial<Parameters<typeof startEvent>[2]> = {}) =>
-  ({ hex: { q: 0, r: 0 } as Hex, terrain: 'plains' as const, nowSecs: 100, terrainAt: land, nemeses: [], rand: seq(0.1), ...over });
+  ({ hex: { q: 0, r: 0 } as Hex, terrain: 'plains' as const, snowy: false, nowSecs: 100, terrainAt: land, nemeses: [], rand: seq(0.1), ...over });
 
 // A hostile event anchors to the nearby wilderness site, starts the cooldown, and uses the anchor up.
 {

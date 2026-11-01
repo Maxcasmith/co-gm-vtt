@@ -108,7 +108,9 @@ have none and show no map). From 2026-11-01 the map sits on continents — see "
   on/next to them, or a `[[RUMOR:...]]`. Lit never un-lights. Terrain is always visible; hidden
   places are never sent to the browser (only an anonymous terrain anchor). The whole party shares
   one map even while split.
-- **Travel:** hours per hex entered are fixed (road 1, plains/hills/beach 2, desert 3, forest/bog/snow 4, mountain 8);
+- **Travel:** hours per hex entered are fixed (road 1, plains/hills/beach 2, desert 3, forest/bog 4, mountain 8),
+  snow is difficult terrain that doesn't stack — doubles a hex's hours up to 4 (`terrainHours`: snowy road 2,
+  plains/hills/beach 4, forest/bog/mountain unchanged);
   water is impassable. Map travel advances the shared clock and the Virtual DM posts a fixed line
   ("The party travelled …") — no LLM call. The DM is told that time is already on the clock.
   Those lines carry `mapNote` and reach the DM as `[Map]:` system lines, never as its own turns —
@@ -164,11 +166,25 @@ Landmass in `shared/src/landmass.ts`, voyage rules in `shared/src/voyage.ts`, se
   coast grassy or wooded. Hill/mountain coasts stay (cliffs), bog coasts stay (marsh), lake shores get none.
   Ports and other places keep their own terrain on their hex. Travel events on a beach use their own table.
 - **Climate on continent maps (landmass.ts):** each world has a seeded equator; every hex has a year-round
-  `heat` (latitude, cooled by height) and `inland` (hexes from the coast). Below SNOW_HEAT the ground is `snow`
-  (mountains stay mountains); hot, dry and DESERT_INLAND+ from the sea is `desert`, so only big landmasses grow
+  `heat` (latitude, cooled by height) and `inland` (hexes from the coast). Below SNOW_HEAT a land hex is snowy —
+  snow is a flag on the terrain (`TerrainAt.snowy`, `isSnowy`), not a terrain: snowy plains, forest, mountains
+  each get their own fill per tone (`terrainPalettes.ts` `snowy`) and snowy marks, difficult-terrain hours, the snow travel-event
+  table, the snow town palette, and "snowy …" in the DM's ground line. A place pinned to lower ground than its hex
+  (a town on a mountain hex) uses the valley's warmth (`lowHeat`), so the start town is never snowed in; hot, dry and DESERT_INLAND+ from the sea is `desert`, so only big landmasses grow
   one. The start continent sits in the temperate band, north or south of the equator. The sky's temperature is
   shifted by the heat where the party stands (`skyAt(..., heat)`, `heatAt`, server `partyHeat` — the first
   group's hex). Rain and fog chances don't change with climate yet (see the Laterbase climate entry).
+- **Rivers on continent maps (shared rivers.ts):** derived from the landmass, never stored. They run along hex
+  edges, corner to corner (a corner = the three hexes meeting there). Priority flood from the coast gives every
+  inland corner one corner downhill, so rivers only merge, never split, and all reach the sea. Rain (moisture,
+  next to none in hot desert) gathers downstream; a system shows only if RIVER_FLOW reaches its mouth (3–6 mouths
+  on a start continent), with its streams. Sizes 1–3 by flow. Crossing is bridge-only (`TerrainAt.crosses`): a
+  road on one side and a road or place on the other — so old saves' roads bridge wherever they cross. New roads
+  plan crossings at BRIDGE_HOURS extra. Background lakes never touch a river (a lake could otherwise join two
+  systems and cut the land). Every place stays reachable on foot (voyage.integration checks it). The DM's
+  location line says which sides have a river and whether it's bridged. No rivers on old maps without continents.
+  A place generated with `water: "river"` takes the nearest riverside hex within RIVER_REACH (12) of its hint, else
+  the hint; no lake is carved for it, and its town map draws no water yet.
 - **Hex map relief is drawing only** (`client/src/worldMap/terrainArt.ts`): hill shading from the landmass
   elevation lit from the north-west, a little deliberate per-hex colour drift, lighter shallows and a dark
   coastline, and terrain marks (peaks, snow on the highest, humps, trees, reeds) from hex radius 11px up. It

@@ -1,8 +1,8 @@
 import type { GroupColor, Hex, Landmass, LandTerrain, MapLocation, PlaceType, Terrain, TravelEvent, WaterHint, WorldInfo, WorldMapState } from 'shared';
 import {
-  LAND_TERRAINS, MAX_MARCH_HOURS, continentAt, hexSpace, landTerrain, PERMANENT_GROUP_TRACKS, PLACE_TYPES, TRAVEL_HOURS, createTerrain, findRoute, hexDistance,
+  LAND_TERRAINS, MAX_MARCH_HOURS, continentAt, hexSpace, landTerrain, PERMANENT_GROUP_TRACKS, PLACE_TYPES, terrainHours, isSnowy, createTerrain, findRoute, hexDistance,
   hexEquals, hexKey, hexNeighbours, hexToPixel, hiddenAt, isConcealed, isPort, marchUsed, overtimeHours, pixelToHex, regionAt, trackTown,
-  landmassOf, routeHours, seededRandom, terrainAnchors, unrevealedAround,
+  landmassOf, riversOf, routeHours, seededRandom, terrainAnchors, unrevealedAround,
 } from 'shared';
 import { eventStrikes, startEvent } from './travelEvents.ts';
 
@@ -19,7 +19,7 @@ const asGrid = (v: unknown): { col: number; row: number } | null => {
   const g = v as { col?: unknown; row?: unknown } | null;
   return g && Number.isFinite(Number(g.col)) && Number.isFinite(Number(g.row)) ? { col: Number(g.col), row: Number(g.row) } : null;
 };
-const asWater = (v: unknown): WaterHint | undefined => (v === 'coast' || v === 'lake' ? v : undefined);
+const asWater = (v: unknown): WaterHint | undefined => (v === 'coast' || v === 'lake' || v === 'river' ? v : undefined);
 const asTerrain = (v: unknown): LandTerrain | undefined => (LAND_TERRAINS as readonly unknown[]).includes(v) ? v as LandTerrain : undefined;
 /** Unknown or missing type = seen in passing (isConcealed is false for it). */
 const asType = (v: unknown): PlaceType | undefined => (PLACE_TYPES as readonly unknown[]).includes(v) ? v as PlaceType : undefined;
@@ -67,12 +67,14 @@ export function continentCells(landmass: Landmass, id: string, regionCount: numb
     const cx = o.x + col * size, cy = o.y + row * size;
     const pts: Array<{ x: number; y: number; d: number }> = [];
     const mix = new Map<LandTerrain, number>();
+    let snowy = 0;
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
       const x = cx + i * size / 5, y = cy + j * size / 5, s = landmass.sampleAt(x, y);
       if (s.owner !== id) continue;
       pts.push({ x, y, d: Math.hypot(i, j) });
       const t = landTerrain(s);
       mix.set(t, (mix.get(t) ?? 0) + 1);
+      if (isSnowy(s)) snowy++;
     }
     const isStart = col === 0 && row === 0;
     if (pts.length < 13 && !isStart) continue;
@@ -80,7 +82,7 @@ export function continentCells(landmass: Landmass, id: string, regionCount: numb
       .some(a => !landmass.sampleAt(cx + Math.cos(a) * size * 0.6, cy + Math.sin(a) * size * 0.6).owner);
     const ranked = [...mix].sort((a, b) => b[1] - a[1]);
     const dominant = ranked[0]?.[0] ?? 'plains';
-    const ground = dominant !== 'mountain' && (mix.get('mountain') ?? 0) >= 4 ? `${dominant}, with mountains` : dominant;
+    const ground = `${snowy * 2 > pts.length ? 'snowy ' : ''}${dominant !== 'mountain' && (mix.get('mountain') ?? 0) >= 4 ? `${dominant}, with mountains` : dominant}`;
     const heart = isStart ? origin : (() => { const p = pts.reduce((a, b) => (b.d < a.d ? b : a)); return toHex(p.x, p.y); })();
     cells.push({ col, row, hex: heart, coast, ground, ...(isStart ? { start: true as const } : {}) });
   }
@@ -138,6 +140,9 @@ function hexAlong(from: Hex, degrees: number, dist: number): Hex {
  * stands on that continent's land, coast places and ports on its shore — and at least one port is
  * guaranteed — capitals and cities get airports, and roads never cross the sea.
  */
+/** How far (hexes) a river place may move from its hint to stand beside a river. */
+const RIVER_REACH = 12;
+
 export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: string, worldTimeSecs: number, gate?: number, layout?: ContinentLayout): WorldMapState {
   const rand = seededRandom(`${seed}:placement`);
   const locations: Record<string, MapLocation> = {};
@@ -145,14 +150,16 @@ export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: str
   const land = layout ? landmassOf(seed) : undefined;
   const onContinent = (h: Hex) => !land || land.sample(h).owner === layout!.id;
   const onShore = (h: Hex) => onContinent(h) && hexNeighbours(h).some(n => !land!.sample(n).owner);
+  const rivers = land ? riversOf(land) : undefined;
+  const onRiver = (h: Hex) => onContinent(h) && hexNeighbours(h).some(n => rivers!.between(h, n));
 
   // Nearest free hex to `want` that passes `ok` (spiralling out ring by ring), so no two places
   // share a hex. ponytail: gives up after 60 rings and takes `want` — a continent always has land
   // and shore that close to any of its cells.
-  const claim = (want: Hex, ok: (h: Hex) => boolean = onContinent): Hex => {
+  const claim = (want: Hex, ok: (h: Hex) => boolean = onContinent, rings = 60): Hex | null => {
     const seen = new Set([hexKey(want)]);
     let frontier = [want];
-    for (let ring = 0; frontier.length && ring < 60; ring++) {
+    for (let ring = 0; frontier.length && ring < rings; ring++) {
       const free = frontier.find(h => !taken.has(hexKey(h)) && ok(h));
       if (free) { taken.add(hexKey(free)); return free; }
       const next: Hex[] = [];
@@ -161,8 +168,11 @@ export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: str
       }
       frontier = next;
     }
-    return want;
+    return rings < 60 ? null : want;
   };
+  /** A river place takes the nearest riverside hex within RIVER_REACH of its hint; with none that close, the hint. */
+  const claimFor = (want: Hex, shore: boolean, water: WaterHint | undefined): Hex =>
+    shore ? claim(want, onShore)! : (water === 'river' && rivers ? claim(want, onRiver, RIVER_REACH) : null) ?? claim(want)!;
 
   // Grid cells to hex hearts, the starting region's cell at the origin. No grid: a ring round it.
   const startRegion = regions.find(r => r.places.some(p => p.slug === startSlug));
@@ -209,7 +219,7 @@ export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: str
       const shore = !!layout && p.kind === 'settlement' && (type === 'port' || water === 'coast');
       locations[p.slug] = {
         name: p.name,
-        hex: claim(want, shore ? onShore : onContinent),
+        hex: claimFor(want, shore, water),
         kind: p.kind,
         type,
         parent: region.slug,
@@ -226,7 +236,7 @@ export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: str
   // Every continent has somewhere to sail from: no port given, the settlement nearest the shore
   // (never the starting town) becomes one, moved onto the shore.
   if (layout && !Object.values(locations).some(isPort)) {
-    const nearShore = (from: Hex) => { const h = claim(from, onShore); taken.delete(hexKey(h)); return h; };
+    const nearShore = (from: Hex) => { const h = claim(from, onShore)!; taken.delete(hexKey(h)); return h; };
     const candidates = Object.entries(locations).filter(([slug, l]) => l.kind === 'settlement' && slug !== startSlug)
       .map(([slug, l]) => ({ slug, l, shore: nearShore(l.hex) }))
       .sort((a, b) => hexDistance(a.l.hex, a.shore) - hexDistance(b.l.hex, b.shore));
@@ -244,7 +254,7 @@ export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: str
   if (gateRoad) {
     const ring = hexNeighbours(startHex).map(hexKey);
     for (const k of ring) taken.add(k);
-    for (const l of Object.values(locations)) if (l.kind !== 'region' && ring.includes(hexKey(l.hex))) l.hex = claim(l.hex, isPort(l) ? onShore : onContinent);
+    for (const l of Object.values(locations)) if (l.kind !== 'region' && ring.includes(hexKey(l.hex))) l.hex = claim(l.hex, isPort(l) ? onShore : onContinent)!;
   }
   const map: WorldMapState = {
     seed, locations, groupHexes: { [PERMANENT_GROUP_TRACKS[0]!]: startHex }, roads: buildRoads(seed, locations, gateRoad, land),
@@ -328,11 +338,14 @@ export function rebuildWorldMap(old: WorldMapState, regions: GenRegion[], startS
  * the cheapest route over bare terrain — so every town is reachable by road, however many there
  * are. Settlement hexes themselves stay their own terrain. Only run at generation — see the Laterbase.
  * A `gate` settlement is reached only through its `via` hex, which is always a road. */
+/** Extra cost of a bridge when planning roads — about a day's detour is worth saving one. */
+const BRIDGE_HOURS = 8;
+
 function buildRoads(seed: string, locations: Record<string, MapLocation>, gate?: { at: Hex; via: Hex }, landmass?: Landmass): string[] {
   const land = createTerrain({ seed, anchors: terrainAnchors({ seed, locations, groupHexes: {}, roads: [] }), roads: [], landmass });
   // A gated settlement's other neighbours count as water, so every route in or out uses the gate.
   const walled = new Set(gate ? hexNeighbours(gate.at).filter(h => !hexEquals(h, gate.via)).map(hexKey) : []);
-  const terrainAt = (h: Hex): Terrain => walled.has(hexKey(h)) ? 'water' : land(h);
+  const terrainAt = Object.assign((h: Hex): Terrain => walled.has(hexKey(h)) ? 'water' : land(h), { snowy: land.snowy, river: land.river, crosses: land.crosses });
   const anchorHexes = new Set(Object.values(locations).map(l => hexKey(l.hex)));
   const settlements = [...new Map(Object.values(locations).filter(l => l.kind === 'settlement').map(l => [hexKey(l.hex), l.hex])).values()];
   const roads = new Set<string>(gate ? [hexKey(gate.via)] : []);
@@ -346,7 +359,8 @@ function buildRoads(seed: string, locations: Record<string, MapLocation>, gate?:
     for (let i = 0; i < settlements.length; i++) if (!inTree[i] && (next === -1 || best[i]!.dist < best[next]!.dist)) next = i;
     inTree[next] = true;
     const to = settlements[next]!;
-    for (const h of findRoute(terrainAt, best[next]!.from, to)?.hexes ?? []) {
+    // A road may cross a river (its hexes either side make the bridge), at a cost so it does so rarely.
+    for (const h of findRoute(terrainAt, best[next]!.from, to, 20000, BRIDGE_HOURS)?.hexes ?? []) {
       if (!anchorHexes.has(hexKey(h))) roads.add(hexKey(h));
     }
     for (let i = 0; i < settlements.length; i++) {
@@ -408,7 +422,8 @@ export interface TravelResult {
   walked: Hex[];
   /** The rest of the route when the group stopped early (a discovery or an event) — empty on arrival. */
   remaining: Hex[];
-  terrains: Terrain[];
+  /** What they walked over, in words ("forest", "snowy hills"), each once. */
+  grounds: string[];
   /** Where the group ended up, if it's a place. */
   arrivedAt: string | null;
   /** Locations lit along the way. */
@@ -449,7 +464,7 @@ function rollEvent(map: WorldMapState, track: GroupColor, hex: Hex, hours: numbe
   const terrain = terrainAt(hex);
   const since = map.hoursSinceEvent?.[track];
   if (terrain !== 'water' && eventStrikes(since, hours, terrain, roll.rand, roll.force)) {
-    return startEvent(map, track, { hex, terrain, nowSecs, terrainAt, nemeses: roll.nemeses, rand: roll.rand });
+    return startEvent(map, track, { hex, terrain, snowy: terrainAt.snowy(hex), nowSecs, terrainAt, nemeses: roll.nemeses, rand: roll.rand });
   }
   if (since !== undefined) map.hoursSinceEvent = { ...map.hoursSinceEvent, [track]: since + hours };
   return undefined;
@@ -476,7 +491,7 @@ export function travel(map: WorldMapState, track: GroupColor, hexes: Hex[], arri
   for (const [i, h] of hexes.entries()) {
     const lit = unrevealedAround(map, h);
     for (const slug of lit) { map.locations[slug]!.revealed = true; revealed.push(slug); }
-    const hexHours = TRAVEL_HOURS[terrainAt(h) as Exclude<Terrain, 'water'>]; // routeHours rejected water
+    const hexHours = terrainHours(terrainAt(h) as Exclude<Terrain, 'water'>, terrainAt.snowy(h)); // routeHours rejected water
     elapsed += hexHours;
     event = rollEvent(map, track, h, hexHours, arrivalSecs(elapsed), events);
     if (event || (lit.length && i < hexes.length - 1)) { stop = i; break; }
@@ -493,24 +508,25 @@ export function travel(map: WorldMapState, track: GroupColor, hexes: Hex[], arri
   }
   // Arriving at a town walks in through its gates; anywhere else is out in the world.
   setTown(map, track, settlementOf(map, arrivedAt));
-  return { hours, from, to, walked, remaining: hexes.slice(stop + 1), terrains: [...new Set(walked.map(terrainAt))], arrivedAt, revealed, overtime, event };
+  return { hours, from, to, walked, remaining: hexes.slice(stop + 1), grounds: [...new Set(walked.map(h => groundName(terrainAt(h), terrainAt.snowy(h))))], arrivedAt, revealed, overtime, event };
 }
 
-export interface SearchResult { hours: number; terrain: Terrain; found: string[]; overtime: number; event?: StartedEvent | undefined }
+export interface SearchResult { hours: number; terrain: Terrain; snowy: boolean; found: string[]; overtime: number; event?: StartedEvent | undefined }
 
 /** Searches the group's own hex: costs what crossing it would, reveals the concealed places on it,
  * and rolls for a travel event like entering the hex would. Mutates `map`. Null when the group is
  * too tired (see marchRefusal). */
 export function searchHex(map: WorldMapState, track: GroupColor, nowSecs = 0, events?: EventRoll): SearchResult | null {
   const hex = trackHex(map, track);
-  const terrain = terrainFor(map)(hex);
+  const terrainAt = terrainFor(map);
+  const terrain = terrainAt(hex), snowy = terrainAt.snowy(hex);
   if (terrain === 'water') return null;
-  const hours = TRAVEL_HOURS[terrain];
+  const hours = terrainHours(terrain, snowy);
   if (marchRefusal(map, track, hours)) return null;
   const found = hiddenAt(map, hex);
   for (const slug of found) map.locations[slug]!.revealed = true;
   const event = rollEvent(map, track, hex, hours, nowSecs + hours * 3600, events);
-  return { hours, terrain, found, overtime: spendMarch(map, track, hours), event };
+  return { hours, terrain, snowy, found, overtime: spendMarch(map, track, hours), event };
 }
 
 /** Each overtime hour, every member separately has a 50% chance of a level of Exhaustion
@@ -538,13 +554,14 @@ export function compassBearing(from: Hex, to: Hex): string {
   return compassHeading(b.x - a.x, b.y - a.y);
 }
 
-const GROUND: Record<Terrain, string> = { road: 'the road', beach: 'beach', plains: 'open plains', hills: 'hills', forest: 'forest', bog: 'bog', mountain: 'mountains', snow: 'snowfields', desert: 'desert', water: 'water' };
+const GROUND: Record<Terrain, string> = { road: 'the road', beach: 'beach', plains: 'open plains', hills: 'hills', forest: 'forest', bog: 'bog', mountain: 'mountains', desert: 'desert', water: 'water' };
+const groundName = (t: Terrain, snowy: boolean) => snowy ? `snow-bound ${t === 'road' ? 'road' : GROUND[t]}` : GROUND[t];
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const names = (map: WorldMapState, slugs: string[]) => slugs.map(s => map.locations[s]!.name).join(', ');
 
 /** The Virtual DM's line for a trip — deterministic, no LLM. */
 export function travelMessage(map: WorldMapState, t: TravelResult): string {
-  const trip = `The party travelled ${plural(t.walked.length, 'league')} ${compassBearing(t.from, t.to)} by ${t.terrains.map(x => GROUND[x]).join(', ')} (${plural(t.hours, 'hour')})`;
+  const trip = `The party travelled ${plural(t.walked.length, 'league')} ${compassBearing(t.from, t.to)} by ${t.grounds.join(', ')} (${plural(t.hours, 'hour')})`;
   // A travel event: the DM narrates what they've run into, straight after this line.
   if (t.event) return `${trip}, when something on the way brings them up short.${t.remaining.length ? ' The rest of the route is still marked.' : ''}`;
   if (t.remaining.length) return `${trip} and discovered ${names(map, t.revealed)}. They stop to take it in — the rest of the route is still marked.`;
@@ -559,7 +576,7 @@ export const emptySearchText = (): string => 'finds nothing of note';
 
 /** The Virtual DM's line for a search — deterministic, no LLM. */
 export function searchMessage(map: WorldMapState, r: SearchResult): string {
-  const search = `The party spends ${plural(r.hours, 'hour')} searching ${r.terrain === 'road' ? '' : 'the '}${GROUND[r.terrain]}`;
+  const search = `The party spends ${plural(r.hours, 'hour')} searching ${r.terrain === 'road' && !r.snowy ? '' : 'the '}${groundName(r.terrain, r.snowy)}`;
   if (r.event) return `${search}${r.found.length ? ` and finds ${names(map, r.found)}` : ''}, when something brings them up short.`;
   return `${search} and ${r.found.length ? `finds ${names(map, r.found)}` : emptySearchText()}.`;
 }
@@ -711,7 +728,12 @@ export function insideSettlement(map: WorldMapState, slug: string): boolean {
 
 export function mapContext(map: WorldMapState, track: GroupColor): string {
   const hex = trackHex(map, track);
-  const terrain = terrainFor(map)(hex);
+  const terrainAt = terrainFor(map);
+  const terrain = `${terrainAt.snowy(hex) ? 'snowy ' : ''}${terrainAt(hex)}`;
+  const riverSides = hexNeighbours(hex).filter(n => terrainAt.river(hex, n));
+  const river = riverSides.length
+    ? ` A river runs along the ${riverSides.map(n => compassBearing(hex, n)).join(', ')} side${riverSides.length === 1 ? '' : 's'}${riverSides.some(n => terrainAt.crosses(hex, n)) ? ' (bridged where the road crosses)' : ' — no bridge here'}.`
+    : '';
   const region = regionAt(map, hex);
   const at = placeAt(map, hex);
   const nearby = Object.entries(map.locations)
@@ -724,7 +746,7 @@ export function mapContext(map: WorldMapState, track: GroupColor): string {
     : at && map.locations[at]?.kind === 'settlement' ? `just outside ${map.locations[at]!.name} — narrate only what's seen from the road: its walls/skyline, a bearing ("to the north lies the city of X, the region's capital"), what it's known for. Do NOT name or describe anything inside (streets, inns, shops, districts, buildings) — the party hasn't entered` : at ? map.locations[at]!.name : 'open country';
   const continent = map.world?.continents.find(c => c.id === continentAt(map, hex));
   return [
-    `At: ${where}. Ground: ${terrain}. Region: ${region ? map.locations[region]!.name : 'uncharted wilds'}.`,
+    `At: ${where}. Ground: ${terrain}. Region: ${region ? map.locations[region]!.name : 'uncharted wilds'}.${river}`,
     ...(continent ? [`Continent: ${continent.name} — ${continent.hook} Other continents lie across the sea, reached by ship from a port or by airship from a capital or city.`] : []),
     nearby.length ? `Known places nearby: ${nearby.join(', ')}.` : 'No known places within a day\'s travel.',
   ].join('\n');

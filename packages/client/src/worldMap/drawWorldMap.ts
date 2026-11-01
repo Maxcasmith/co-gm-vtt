@@ -1,8 +1,8 @@
 import type { GenreTone, GroupColor, Hex, MapLocation, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
-import { createTerrain, findRoute, landmassOf, hexEquals, hexKey, hexNeighbours, hexToPixel, parseHexKey, pixelToHex, regionAt, type Route } from 'shared';
+import { createTerrain, findRoute, type TerrainAt, landmassOf, hexEquals, hexKey, hexNeighbours, hexToPixel, parseHexKey, pixelToHex, regionAt, type Route } from 'shared';
 import { toScreen, toWorld, type Camera } from './useMapCamera.ts';
 import { PALETTES } from './terrainPalettes.ts';
-import { drawCoast, drawMarks, drawShading, drawTimeOfDay, MARKS_FROM_R, shadeStep, type ArtHex } from './terrainArt.ts';
+import { drawCoast, drawMarks, drawRivers, drawShading, drawTimeOfDay, MARKS_FROM_R, shadeStep, type ArtHex } from './terrainArt.ts';
 
 /** Hex size (centre to corner) in world pixels at zoom 1. */
 export const HEX = 16;
@@ -16,6 +16,8 @@ const REGION_TINTS = ['rgba(201,168,76,0.10)', 'rgba(147,157,238,0.10)', 'rgba(7
 
 interface HexFacts {
   terrain: Terrain;
+  /** Lies under snow (the climate's, never water). */
+  snowy: boolean;
   region: string | null;
   /** 0 at the coast to 1 on the highest peaks. */
   elevation: number;
@@ -23,11 +25,13 @@ interface HexFacts {
   shore: boolean;
   /** Hill-shading step (terrainArt) — fixed per map, so worked out once with the rest. */
   shade: number;
+  /** River size on each edge, in hexNeighbours order (0 none, else 1–3). */
+  rivers: number[];
 }
 
-/** Terrain, region, elevation, shore and shading per hex for one map state — noise is the slow
- * part, so each hex is computed once. */
-export function createHexInfo(map: PlayerWorldMap): (h: Hex) => HexFacts {
+/** Terrain, region, elevation, shore, shading and rivers per hex for one map state — noise is the slow
+ * part, so each hex is computed once. `terrainAt` is the map's own lookup, for routing. */
+export function createHexInfo(map: PlayerWorldMap): ((h: Hex) => HexFacts) & { terrainAt: TerrainAt } {
   const landmass = map.world ? landmassOf(map.seed) : undefined;
   const terrainAt = createTerrain({ seed: map.seed, anchors: map.anchors, roads: map.roads, landmass });
   // regionAt only reads `locations`; the player map carries the visible ones.
@@ -40,7 +44,7 @@ export function createHexInfo(map: PlayerWorldMap): (h: Hex) => HexFacts {
     return e;
   };
   const cache = new Map<string, HexFacts>();
-  return h => {
+  return Object.assign((h: Hex) => {
     const k = hexKey(h);
     let info = cache.get(k);
     if (!info) {
@@ -48,21 +52,22 @@ export function createHexInfo(map: PlayerWorldMap): (h: Hex) => HexFacts {
       // someone pans far enough in one sitting for memory to matter.
       const terrain = terrainAt(h), elevation = elevationAt(h);
       info = {
-        terrain, region: regionAt(state, h), elevation,
+        terrain, snowy: terrainAt.snowy(h), region: regionAt(state, h), elevation,
         shore: terrain === 'water' && hexNeighbours(h).some(n => terrainAt(n) !== 'water'),
         // The light comes from the up-left (q, r−1); down-right is (q, r+1).
         shade: shadeStep(h, terrain, elevation, elevationAt({ q: h.q, r: h.r - 1 }), elevationAt({ q: h.q, r: h.r + 1 })),
+        rivers: hexNeighbours(h).map(n => terrainAt.river(h, n)),
       };
       cache.set(k, info);
     }
     return info;
-  };
+  }, { terrainAt });
 }
 
 export type HexInfo = ReturnType<typeof createHexInfo>;
 
 /** Cheapest route by travel hours over the cached terrain — the server re-checks the hours. */
-export const planRoute = (info: HexInfo, from: Hex, to: Hex): Route | null => findRoute(h => info(h).terrain, from, to);
+export const planRoute = (info: HexInfo, from: Hex, to: Hex): Route | null => findRoute(info.terrainAt, from, to);
 
 export const hexAtScreen = (cam: Camera, w: number, h: number, sx: number, sy: number): Hex => {
   const p = toWorld(cam, w, h, sx, sy);
@@ -135,8 +140,8 @@ export function drawWorldMap(d: DrawInput): void {
       const hex = { q, r: rr };
       const s = toScreen(cam, width, height, hexToPixel(hex, HEX));
       if (s.x < -r * 2 || s.x > width + r * 2 || s.y < -r * 2 || s.y > height + r * 2) continue;
-      const { terrain, region, elevation, shore, shade } = info(hex);
-      const colour = shore ? pal.shallows : pal.fill[terrain];
+      const { terrain, snowy, region, elevation, shore, shade } = info(hex);
+      const colour = shore ? pal.shallows : snowy && terrain !== 'water' ? pal.snowy[terrain] : pal.fill[terrain];
       let p = byColour.get(colour);
       if (!p) byColour.set(colour, p = new Path2D());
       hexPath(p, s.x, s.y, r + 0.5); // +0.5 closes hairline seams between fills
@@ -146,7 +151,7 @@ export function drawWorldMap(d: DrawInput): void {
         hexPath(rp, s.x, s.y, r + 0.5);
       }
       if (terrain === 'road') roads.push({ ...s, h: hex });
-      const a: ArtHex = { hex, x: s.x, y: s.y, terrain, elevation, shade };
+      const a: ArtHex = { hex, x: s.x, y: s.y, terrain, snowy, elevation, shade, rivers: info(hex).rivers };
       art.push(a);
       if (shore) { shores.push(a); shoreKeys.add(hexKey(hex)); }
     }
@@ -166,6 +171,7 @@ export function drawWorldMap(d: DrawInput): void {
     ctx.stroke(grid);
   }
 
+  drawRivers(ctx, pal, art, r);
   drawCoast(ctx, pal, shores, r, cam.zoom, h => hexNeighbours(h).map(n => ({ ...toScreen(cam, width, height, hexToPixel(n, HEX)), land: info(n).terrain !== 'water' })));
   if (r >= MARKS_FROM_R) drawMarks(ctx, pal, art, r, shoreKeys);
 
@@ -175,15 +181,27 @@ export function drawWorldMap(d: DrawInput): void {
   ctx.lineWidth = Math.max(1.5, 3 * cam.zoom);
   ctx.lineCap = 'round';
   ctx.beginPath();
+  // Where a road crosses a river it's a bridge: a short dark-edged deck over the water.
+  const bridges = new Path2D();
   for (const { x, y, h } of roads) {
-    for (const n of hexNeighbours(h)) {
+    const { rivers } = info(h);
+    for (const [i, n] of hexNeighbours(h).entries()) {
       if (!joins(n)) continue;
       const o = toScreen(cam, width, height, hexToPixel(n, HEX));
       ctx.moveTo(x, y);
       ctx.lineTo((x + o.x) / 2, (y + o.y) / 2);
+      if (rivers[i]) { bridges.moveTo(x + (o.x - x) * 0.38, y + (o.y - y) * 0.38); bridges.lineTo(x + (o.x - x) * 0.62, y + (o.y - y) * 0.62); }
     }
   }
   ctx.stroke();
+  const roadWidth = ctx.lineWidth;
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = pal.coast;
+  ctx.lineWidth = roadWidth * 2 + 2;
+  ctx.stroke(bridges);
+  ctx.strokeStyle = pal.road;
+  ctx.lineWidth = roadWidth * 2;
+  ctx.stroke(bridges);
 
   if (d.hour !== undefined) drawTimeOfDay(ctx, width, height, d.hour);
 

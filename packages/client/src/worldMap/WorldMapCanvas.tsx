@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EnvironmentVfx, GenreTone, GroupColor, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
-import { GROUP_COLORS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, TRAVEL_HOURS, hexDistance, hexEquals, hexKey, hexToPixel, marchUsed, overtimeHours } from 'shared';
+import { GROUP_COLORS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, terrainHours, hexDistance, hexEquals, hexKey, hexToPixel, marchUsed, overtimeHours } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import LocationPanel from './LocationPanel.tsx';
 import { HEX, MAX_ZOOM, MIN_ZOOM, drawWorldMap, hexAtScreen, pinsByHex, planRoute, type HexInfo } from './drawWorldMap.ts';
@@ -40,7 +40,7 @@ interface Props {
   hour?: number | undefined;
 }
 
-const TERRAIN_LABEL: Record<Terrain, string> = { beach: 'Beach', plains: 'Plains', hills: 'Hills', forest: 'Forest', bog: 'Bog', mountain: 'Mountains', snow: 'Snowfields', desert: 'Desert', water: 'Water', road: 'Road' };
+const TERRAIN_LABEL: Record<Terrain, string> = { beach: 'Beach', plains: 'Plains', hills: 'Hills', forest: 'Forest', bog: 'Bog', mountain: 'Mountains', desert: 'Desert', water: 'Water', road: 'Road' };
 const hoursText = (n: number) => `${n} hour${n === 1 ? '' : 's'}`;
 /** One pip per march hour, split at the safe limit. */
 const MARCH_PIPS = Array.from({ length: MAX_MARCH_HOURS }, (_, i) => i);
@@ -149,7 +149,8 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
   const selectedLoc = selected ? map.locations[selected] : undefined;
   const shown = selectedLoc?.kind === 'region' ? null : selectedLoc?.hex ?? target;
   const shownInfo = shown ? info(shown) : null;
-  const searchHours = myHex && info(myHex).terrain !== 'water' ? TRAVEL_HOURS[info(myHex).terrain as Exclude<Terrain, 'water'>] : 0;
+  const crossHours = ({ terrain, snowy }: { terrain: Terrain; snowy: boolean }) => terrain === 'water' ? 0 : terrainHours(terrain, snowy);
+  const searchHours = myHex ? crossHours(info(myHex)) : 0;
   const placesThere = shown ? Object.values(map.locations).filter(l => l.kind !== 'region' && hexEquals(l.hex, shown)) : [];
   const inSight = !!shown && !!myHex && hexDistance(myHex, shown) <= 1;
   const sightText = placesThere.length
@@ -198,7 +199,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
         >
           {shownInfo && (
             <div className="place-panel-facts">
-              <span className="place-panel-terrain"><TerrainIcon terrain={shownInfo.terrain} />{TERRAIN_LABEL[shownInfo.terrain]} · {shownInfo.terrain === 'water' ? 'impassable' : `${hoursText(TRAVEL_HOURS[shownInfo.terrain as Exclude<Terrain, 'water'>])} to cross`}</span>
+              <span className="place-panel-terrain"><TerrainIcon terrain={shownInfo.terrain} snowy={shownInfo.snowy} />{shownInfo.snowy ? `Snowy ${TERRAIN_LABEL[shownInfo.terrain].toLowerCase()}` : TERRAIN_LABEL[shownInfo.terrain]} · {shownInfo.terrain === 'water' ? 'impassable' : `${hoursText(crossHours(shownInfo))} to cross`}{shownInfo.rivers.some(Boolean) && ' · riverside'}</span>
               <span>{sightText}</span>
             </div>
           )}

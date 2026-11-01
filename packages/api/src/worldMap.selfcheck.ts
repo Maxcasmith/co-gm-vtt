@@ -3,7 +3,7 @@
 // (inside a town) shares the town's hex, reveal rules at the start, and roads join settlements
 // over land without paving any location's own hex.
 import assert from 'node:assert';
-import { MAX_MARCH_HOURS, TRAVEL_HOURS, createTerrain, exhaustionPenalty, findRoute, hexDistance, hexKey, hexNeighbours, marchUsed, overtimeHours, parseHexKey, speedFt, terrainAnchors } from 'shared';
+import { MAX_MARCH_HOURS, terrainHours, createTerrain, exhaustionPenalty, findRoute, hexDistance, hexKey, hexNeighbours, marchUsed, overtimeHours, parseHexKey, speedFt, terrainAnchors } from 'shared';
 import { addPlacesInside, buildWorldMap, forcedMarchExhaustion, mapContext, marchRefusal, nearbyPlaceSlugs, npcMet, playerDescription, hintedHex, parseHint, placeAt, placeAtGroup, rumor, searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, travelTo, leaveTown, settlementOf } from './worldMap.ts';
 
 const map = buildWorldMap('check-seed', [
@@ -124,7 +124,7 @@ assert.deepStrictEqual(forcedMarchExhaustion(['Ana'], 0), {});
   m.groupHexes.blue = line[0]!;
   const miss = searchHex(m, 'blue')!;
   assert.deepStrictEqual(miss.found, [], 'search next to the cave finds nothing');
-  assert.strictEqual(miss.hours, TRAVEL_HOURS[tAt(line[0]!) as keyof typeof TRAVEL_HOURS]);
+  assert.strictEqual(miss.hours, terrainHours(tAt(line[0]!) as Exclude<ReturnType<typeof tAt>, 'water'>, tAt.snowy(line[0]!)));
   assert.ok(searchMessage(m, miss).includes('nothing of note'));
   m.groupHexes.blue = caveHex;
   const hit = searchHex(m, 'blue')!;

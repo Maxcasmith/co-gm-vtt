@@ -16,7 +16,8 @@ const SLATE_AND_TIMBER = ['#647891', '#73859a', '#5b6878', '#858b92', '#7c8189',
 const TIMBER_AND_THATCH = ['#8a7860', '#77684f', '#6d5f49', '#9a8a68', '#5b6878', '#858b92'];
 const SLATE = ['#5b6878', '#647891', '#6e747c', '#858b92', '#7c8189', '#55606c'];
 
-export const TOWN_PALETTES: Record<LandTerrain, TownPalette> = {
+/** `snow` is for any town whose hex lies under snow (PlayerTownMap.snowy). */
+export const TOWN_PALETTES: Record<LandTerrain | 'snow', TownPalette> = {
   plains: {
     ground: '#b4bf9f', groundLight: '#cdd3b2', groundDark: '#8e9e7e', sand: '#e3d7ae', water: '#8ea8a4', roofs: SLATE_AND_TIMBER,
   },

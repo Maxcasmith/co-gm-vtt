@@ -80,7 +80,7 @@ function decor(town: PlayerTownMap): Decor {
   const spread = () => ({ x: (rand() - 0.5) * R * 5, y: (rand() - 0.5) * R * 5 });
   const blotches = Array.from({ length: 200 }, () => ({ ...spread(), r: 10 + rand() * 60, light: rand() < 0.5 }));
 
-  const pal = TOWN_PALETTES[town.terrain];
+  const pal = TOWN_PALETTES[town.snowy ? 'snow' : town.terrain];
   const roofs = town.buildings.map(b => ({
     colour: pal.roofs[Math.floor(rand() * pal.roofs.length)]!,
     chimney: rand() < 0.6 ? { x: (rand() - 0.5) * b.w * 0.6, y: (rand() - 0.5) * b.h * 0.6 } : null,
@@ -162,7 +162,7 @@ interface View { x0: number; x1: number; y0: number; y1: number }
 /** The ground, water, streets, houses and wall, in world space on a ctx already transformed
  * there — only what falls inside `view`. */
 function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: Decor, z: number, view: View): void {
-  const pal = TOWN_PALETTES[town.terrain];
+  const pal = TOWN_PALETTES[town.snowy ? 'snow' : town.terrain];
   const seen = (p: TownPoint, r: number) => p.x + r > view.x0 && p.x - r < view.x1 && p.y + r > view.y0 && p.y - r < view.y1;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -292,7 +292,7 @@ function staticLayer(town: PlayerTownMap, art: Decor) {
   canvas.width = canvas.height = LAYER_PX;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.fillStyle = TOWN_PALETTES[town.terrain].ground;
+  ctx.fillStyle = TOWN_PALETTES[town.snowy ? 'snow' : town.terrain].ground;
   ctx.fillRect(0, 0, LAYER_PX, LAYER_PX);
   ctx.setTransform(scale, 0, 0, scale, LAYER_PX / 2, LAYER_PX / 2);
   // Painted as if zoomed right out: no roof detail, so none shows while the picture's in use.
@@ -304,7 +304,7 @@ function staticLayer(town: PlayerTownMap, art: Decor) {
 export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, partyAt, tokens, partyColour }: DrawTownInput): void {
   const art = decor(town);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = TOWN_PALETTES[town.terrain].ground;
+  ctx.fillStyle = TOWN_PALETTES[town.snowy ? 'snow' : town.terrain].ground;
   ctx.fillRect(0, 0, width, height);
 
   // World space from here: 1 unit = 1 metre.

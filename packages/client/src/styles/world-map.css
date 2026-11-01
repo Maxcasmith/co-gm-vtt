@@ -147,8 +147,8 @@
 .terrain-icon--bog { color: #8fae96; }
 .terrain-icon--mountain { color: #b7ad9f; }
 .terrain-icon--water { color: #7fb1d6; }
-.terrain-icon--snow { color: #e6edf3; }
 .terrain-icon--desert { color: #e2c487; }
+.terrain-icon--snowy { color: #e6edf3; }
 .place-panel-trail { display: flex; flex-wrap: wrap; gap: 4px; }
 .place-panel-heading {
   margin: 0 0 6px;

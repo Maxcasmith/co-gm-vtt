@@ -2,7 +2,8 @@ import { createNoise2D, type NoiseFunction2D } from "simplex-noise";
 import { PERMANENT_GROUP_TRACKS, type GroupColor } from "./types/partyGroups.ts";
 import type { Quest } from "./types/world.ts";
 import type { NotePayload } from "./types/events.ts";
-import type { Landmass, WorldInfo } from "./landmass.ts";
+import { isSnowy, landTerrain, type LandSample, type Landmass, type WorldInfo } from "./landmass.ts";
+import { riversOf } from "./rivers.ts";
 import type { Voyage } from "./voyage.ts";
 
 // The campaign world map: a hex grid, one hex = 1 league (3 miles). With `world` set (campaigns from
@@ -14,7 +15,7 @@ import type { Voyage } from "./voyage.ts";
 
 export interface Hex { q: number; r: number }
 
-export const LAND_TERRAINS = ["plains", "hills", "forest", "bog", "mountain", "snow", "desert"] as const;
+export const LAND_TERRAINS = ["plains", "hills", "forest", "bog", "mountain", "desert"] as const;
 export type LandTerrain = (typeof LAND_TERRAINS)[number];
 /** Beach is derived like road, never chosen: a sea-coast hex of low, gentle land (see createTerrain). */
 export type Terrain = LandTerrain | "beach" | "road" | "water";
@@ -27,10 +28,28 @@ export const TRAVEL_HOURS: Record<Exclude<Terrain, "water">, number> = {
   beach: 2,
   forest: 4,
   bog: 4,
-  snow: 4,
   desert: 3,
   mountain: 8,
 };
+
+/** Snow is difficult terrain, and difficult terrain doesn't stack: it doubles a hex's hours, up to
+ * this (forest's) — snowy road 2, snowy plains 4, snowy forest still 4, snowy mountain still 8. */
+export const SNOW_HOURS = 4;
+
+export const terrainHours = (terrain: Exclude<Terrain, "water">, snowy: boolean): number => {
+  const h = TRAVEL_HOURS[terrain];
+  return snowy ? Math.max(h, Math.min(h * 2, SNOW_HOURS)) : h;
+};
+
+/** A map's terrain lookup (createTerrain): whether a hex lies under snow, the river between two
+ * neighbouring hexes (0 none, else 1–3 — rivers.ts), and whether a step between them can be taken. */
+export interface TerrainAt {
+  (h: Hex): Terrain;
+  snowy(h: Hex): boolean;
+  river(a: Hex, b: Hex): number;
+  /** False across a river, unless it's bridged: a road on one side and a road or a place on the other. */
+  crosses(a: Hex, b: Hex): boolean;
+}
 
 export type LocationKind = "region" | "settlement" | "site";
 
@@ -53,7 +72,8 @@ export const PLACE_TYPES: readonly PlaceType[] = [...PASSING_PLACES, ...SEARCH_P
 /** Only found by searching its hex (or, `concealed`, by being told where it is). A place with no type is seen in passing. */
 export const isConcealed = (l: { type?: PlaceType | undefined; concealed?: boolean | undefined }): boolean =>
   !!l.concealed || (SEARCH_PLACES as readonly string[]).includes(l.type ?? "");
-export type WaterHint = "coast" | "lake";
+/** coast: on the sea shore. lake: a lake carved beside it. river: beside a river (continent maps — rivers.ts). */
+export type WaterHint = "coast" | "lake" | "river";
 
 export interface MapLocation {
   name: string;
@@ -221,7 +241,7 @@ const WOBBLE = 0.25;       // how far a blob's shore strays from a circle, as a 
 
 /** Returns a terrain lookup for one map. Build once per map state and reuse — it holds the noise
  * functions and caches background water per chunk. */
-export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput): (h: Hex) => Terrain {
+export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput): TerrainAt {
   const elevation = createNoise2D(seededRandom(`${seed}:elevation`));
   const moisture = createNoise2D(seededRandom(`${seed}:moisture`));
   const shore = createNoise2D(seededRandom(`${seed}:shore`));
@@ -238,7 +258,8 @@ export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput):
   const dryPoints = anchors.filter(a => !a.water).map(a => hexSpace(a.hex));
   // With a landmass the sea is real, so a coast place stands on its shore (placement puts it there) —
   // only lakes are carved.
-  const required: Blob[] = anchors.filter(a => a.water && !(landmass && a.water === "coast")).map(a => {
+  // A river place needs no carving: placement put it beside a river (none on maps without continents).
+  const required: Blob[] = anchors.filter(a => a.water && a.water !== "river" && !(landmass && a.water === "coast")).map(a => {
     const rand = seededRandom(`${seed}:water:${hexKey(a.hex)}`);
     let radius = a.water === "coast" ? 7 + rand() * 5 : 2 + rand();
     const p = hexSpace(a.hex);
@@ -254,6 +275,18 @@ export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput):
 
   // Background lakes and seas, one chance per chunk, so the world never runs out. A blob that
   // would reach any location is dropped rather than drowning it.
+  const rivers = landmass ? riversOf(landmass) : undefined;
+  // A lake touching a river could join two river systems (or a river and the sea) and cut the land in
+  // two — rivers are crossed only at bridges — so a background lake never touches one.
+  const touchesRiver = (b: Blob) => {
+    if (!rivers) return false;
+    const c = pixelToHex(b.x, b.y, 1 / Math.sqrt(3)), reach = Math.ceil(b.radius * (1 + WOBBLE)) + 1;
+    for (let dq = -reach; dq <= reach; dq++) for (let dr = -reach; dr <= reach; dr++) {
+      const h = { q: c.q + dq, r: c.r + dr }, p = hexSpace(h);
+      if (hexDistance(h, c) <= reach && inBlob(b, p.x, p.y) && hexNeighbours(h).some(n => rivers.between(h, n))) return true;
+    }
+    return false;
+  };
   const chunkCache = new Map<string, Blob | null>();
   const chunkBlob = (cx: number, cy: number): Blob | null => {
     const key = `${cx},${cy}`;
@@ -264,7 +297,7 @@ export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput):
       const radius = 3 + rand() * (MAX_BG_RADIUS - 3);
       const b = { x: (cx + rand()) * CHUNK, y: (cy + rand()) * CHUNK, radius };
       const reach = radius * (1 + WOBBLE) + 2;
-      if (!anchorPoints.some(p => Math.hypot(p.x - b.x, p.y - b.y) < reach)) blob = b;
+      if (!anchorPoints.some(p => Math.hypot(p.x - b.x, p.y - b.y) < reach) && !touchesRiver(b)) blob = b;
     }
     chunkCache.set(key, blob);
     return blob;
@@ -278,13 +311,14 @@ export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput):
   // Land under a hex: the landmass's heat map, or the old noise. A place or road the landmass puts at
   // sea (it never should) stays plains rather than water.
   // Memoised: routing asks for the same hexes over and over, and a landmass sample is the slow part.
-  const landmassMemo = new Map<string, LandTerrain | "water">();
-  const landmassAt = (h: Hex) => {
+  const landmassMemo = new Map<string, { terrain: LandTerrain | "water"; s: LandSample }>();
+  const groundAt = (h: Hex) => {
     const k = hexKey(h);
-    let t = landmassMemo.get(k);
-    if (t === undefined) { t = landmass!.terrainAt(h); landmassMemo.set(k, t); }
-    return t;
+    let g = landmassMemo.get(k);
+    if (g === undefined) { const s = landmass!.sample(h); g = { terrain: s.owner ? landTerrain(s) : "water", s }; landmassMemo.set(k, g); }
+    return g;
   };
+  const landmassAt = (h: Hex) => groundAt(h).terrain;
   const land = (h: Hex, x: number, y: number): LandTerrain => {
     if (!landmass) return landAt(fbm(elevation, x, y), fbm(moisture, x, y));
     const t = landmassAt(h);
@@ -303,7 +337,7 @@ export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput):
     return hexNeighbours(h).some(n => landmassAt(n) === "water") ? "beach" : t;
   };
 
-  return (h: Hex): Terrain => {
+  const terrainAt = (h: Hex): Terrain => {
     const anchor = anchorAt.get(hexKey(h));
     const { x, y } = hexSpace(h);
     if (anchor) return anchor.terrain ?? land(h, x, y);
@@ -318,6 +352,18 @@ export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput):
     }
     return beachOr(h, land(h, x, y));
   };
+  // Old maps without a landmass have no climate, so no snow. A place pinned to lower ground than the
+  // land under it (a town on a mountain hex) sits in a valley, out of the cold of the heights.
+  const snowy = (h: Hex) => {
+    if (!landmass || terrainAt(h) === "water") return false;
+    const { s } = groundAt(h), forced = anchorAt.get(hexKey(h))?.terrain;
+    return isSnowy({ owner: s.owner, heat: forced && forced !== "mountain" ? s.lowHeat : s.heat });
+  };
+  const river = (a: Hex, b: Hex) => !rivers || terrainAt(a) === "water" || terrainAt(b) === "water" ? 0 : rivers.between(a, b);
+  const isRoad = (h: Hex) => roadSet.has(hexKey(h));
+  const roadOrPlace = (h: Hex) => isRoad(h) || anchorAt.has(hexKey(h));
+  const crosses = (a: Hex, b: Hex) => !river(a, b) || (isRoad(a) && roadOrPlace(b)) || (isRoad(b) && roadOrPlace(a));
+  return Object.assign(terrainAt, { snowy, river, crosses });
 }
 
 function landAt(e: number, m: number): LandTerrain {
@@ -336,7 +382,9 @@ export function terrainAnchors(state: WorldMapState): TerrainAnchor[] {
   for (const l of Object.values(state.locations)) {
     if (l.kind === "region" || l.addedInPlay) continue;
     const a = byHex.get(hexKey(l.hex)) ?? { hex: l.hex };
-    byHex.set(hexKey(l.hex), { hex: l.hex, terrain: a.terrain ?? l.terrain, water: a.water ?? l.water });
+    // Maps saved when snow was a terrain (2026-11-01) can carry one — it's dropped, the climate snows on its own.
+    const terrain = (LAND_TERRAINS as readonly string[]).includes(l.terrain ?? "") ? l.terrain : undefined;
+    byHex.set(hexKey(l.hex), { hex: l.hex, terrain: a.terrain ?? terrain, water: a.water ?? l.water });
   }
   return [...byHex.values()];
 }
@@ -346,8 +394,10 @@ export function terrainAnchors(state: WorldMapState): TerrainAnchor[] {
 export interface Route { hexes: Hex[]; hours: number }
 
 /** Cheapest route by travel hours, excluding the start hex, entering each hex costs its terrain's
- * TRAVEL_HOURS. Null when the target is water or nothing reaches it within the search budget. */
-export function findRoute(terrainAt: (h: Hex) => Terrain, from: Hex, to: Hex, maxExpanded = 20000): Route | null {
+ * terrainHours. Rivers are crossed only at bridges — unless `bridgeHours` is set (planning roads at
+ * generation), when any crossing is allowed at that extra cost, so roads cross as rarely as they can.
+ * Null when the target is water or nothing reaches it within the search budget. */
+export function findRoute(terrainAt: TerrainAt, from: Hex, to: Hex, maxExpanded = 20000, bridgeHours?: number): Route | null {
   if (terrainAt(to) === "water") return null;
   if (hexEquals(from, to)) return { hexes: [], hours: 0 };
   const cost = new Map<string, number>([[hexKey(from), 0]]);
@@ -367,7 +417,9 @@ export function findRoute(terrainAt: (h: Hex) => Terrain, from: Hex, to: Hex, ma
     for (const n of hexNeighbours(cur)) {
       const t = terrainAt(n);
       if (t === "water") continue;
-      const c = cost.get(curKey)! + TRAVEL_HOURS[t];
+      const bridge = terrainAt.crosses(cur, n) ? 0 : bridgeHours;
+      if (bridge === undefined) continue;
+      const c = cost.get(curKey)! + terrainHours(t, terrainAt.snowy(n)) + bridge;
       const nKey = hexKey(n);
       if (c < (cost.get(nKey) ?? Infinity)) {
         cost.set(nKey, c);
@@ -380,18 +432,18 @@ export function findRoute(terrainAt: (h: Hex) => Terrain, from: Hex, to: Hex, ma
 }
 
 /** Total hours for a given hex-by-hex route, or null if it isn't a connected land path from `from`. */
-export function routeHours(terrainAt: (h: Hex) => Terrain, from: Hex, hexes: Hex[]): number | null {
+export function routeHours(terrainAt: TerrainAt, from: Hex, hexes: Hex[]): number | null {
   let hours = 0, cur = from;
   for (const h of hexes) {
     const t = terrainAt(h);
-    if (hexDistance(cur, h) !== 1 || t === "water") return null;
-    hours += TRAVEL_HOURS[t];
+    if (hexDistance(cur, h) !== 1 || t === "water" || !terrainAt.crosses(cur, h)) return null;
+    hours += terrainHours(t, terrainAt.snowy(h));
     cur = h;
   }
   return hours;
 }
 
-class MinHeap<T> {
+export class MinHeap<T> {
   private items: Array<{ v: T; p: number }> = [];
   get size() { return this.items.length; }
   push(v: T, p: number) {

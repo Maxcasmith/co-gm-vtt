@@ -2,13 +2,14 @@
 // the starting continent hex by hex with terrain, and its elevation heat map. No model calls.   (from packages/api)
 //   npx tsx experiments/world-gen/preview.ts   SEEDS=a,b,c   OUT=/some/dir
 import sharp from 'sharp';
-import { createLandmass, createTerrain, hexSpace, pixelToHex, landTerrain, type Terrain } from 'shared';
+import { createLandmass, createTerrain, hexSpace, pixelToHex, isSnowy, landTerrain, type Terrain } from 'shared';
 
 const OUT = process.env.OUT ?? '/tmp/world-gen-preview';
 const SEEDS = (process.env.SEEDS ?? 'alpha,bravo,charlie,delta').split(',');
 
+const SNOW: [number, number, number] = [222, 228, 234];
 const TERRAIN: Record<Terrain, [number, number, number]> = {
-  snow: [222, 228, 234], desert: [214, 184, 120], water: [38, 70, 112], beach: [216, 198, 144], road: [200, 173, 127], plains: [170, 190, 110], hills: [150, 135, 90], forest: [60, 110, 60], bog: [95, 110, 85], mountain: [120, 115, 115],
+  desert: [214, 184, 120], water: [38, 70, 112], beach: [216, 198, 144], road: [200, 173, 127], plains: [170, 190, 110], hills: [150, 135, 90], forest: [60, 110, 60], bog: [95, 110, 85], mountain: [120, 115, 115],
 };
 // Elevation ramp: sea, then green → yellow → brown → white.
 const ramp = (e: number): [number, number, number] => {
@@ -37,7 +38,7 @@ for (const seed of SEEDS) {
   await png(`${seed}-world.png`, W, W, (x, y) => {
     const s = land.sampleAt(x - extent, y - extent);
     if (!s.owner) return TERRAIN.water;
-    const c = TERRAIN[landTerrain(s)];
+    const c = isSnowy(s) ? SNOW : TERRAIN[landTerrain(s)];
     return s.owner === 'c0' ? [Math.min(255, c[0] + 40), c[1], c[2]] : c;
   });
 

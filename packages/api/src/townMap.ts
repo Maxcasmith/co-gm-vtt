@@ -80,7 +80,8 @@ class Obstacles {
 // ── Water ────────────────────────────────────────────────────────────────────
 
 function waterPolygons(water: WaterHint | undefined, radius: number, towards: number, rand: () => number): TownPoint[][] {
-  if (!water) return [];
+  // ponytail: a river town draws no water yet — rivers through town maps come later.
+  if (!water || water === 'river') return [];
   const ph1 = rand() * 6.3, ph2 = rand() * 6.3;
   const wobble = (u: number) => Math.sin(u / radius * 3 + ph1) * radius * 0.05 + Math.sin(u / radius * 7 + ph2) * radius * 0.025;
   const c = Math.cos(towards), s = Math.sin(towards);
@@ -387,10 +388,12 @@ export function playerTownMap(town: TownMap, map: WorldMapState): PlayerTownMap 
   const lit = (slug?: string) => !!slug && !!map.locations[slug] && isVisibleLocation(map.locations[slug]!);
   const hex = map.locations[town.slug]?.hex;
   // A settlement's hex is a terrain anchor, so always land — the fallback only satisfies the type.
-  const at = hex ? terrainFor(map)(hex) : 'plains';
+  const terrainAt = terrainFor(map);
+  const at = hex ? terrainAt(hex) : 'plains';
   return {
     ...rest,
     terrain: at === 'water' || at === 'road' || at === 'beach' ? 'plains' : at,
+    ...(hex && terrainAt.snowy(hex) ? { snowy: true } : {}),
     buildings: town.buildings.map(({ place, ...b }) => (lit(place) ? { ...b, place: place! } : b)),
     names: Object.fromEntries(town.buildings.filter(b => lit(b.place)).map(b => [b.place!, map.locations[b.place!]!.name])),
   };

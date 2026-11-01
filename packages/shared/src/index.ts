@@ -32,6 +32,7 @@ export * from "./types/license.ts";
 export * from "./rules/index.ts";
 export * from "./worldMap.ts";
 export * from "./landmass.ts";
+export * from "./rivers.ts";
 export * from "./voyage.ts";
 export * from "./townMap.ts";
 export * from "./rooms.ts";

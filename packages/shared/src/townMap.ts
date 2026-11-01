@@ -63,6 +63,8 @@ export interface PlayerTownMap extends Omit<TownMap, "seed" | "hubs"> {
   names: Record<string, string>;
   /** The land of the town's own world-map hex — sets the map's palette, and whether trees grow. */
   terrain: LandTerrain;
+  /** That hex lies under snow — the snow palette. */
+  snowy?: boolean | undefined;
 }
 
 /** A group's town, as its players see it: null when out in the world (or the town isn't laid out

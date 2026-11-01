@@ -36,7 +36,8 @@ interface Actor { actor: string; site: PlaceType; siteName: string }
 type Ground = Exclude<Terrain, 'water'>;
 
 // ponytail: small fixed tables — region/genre-aware tables when these start to repeat in play.
-const HOSTILE: Record<Ground, Actor[]> = {
+// `snow` stands in for whatever the ground is when it lies under snow.
+const HOSTILE: Record<Ground | 'snow', Actor[]> = {
   road: [
     { actor: 'bandits', site: 'hideout', siteName: 'Bandit Hideout' },
     { actor: 'deserters', site: 'camp', siteName: 'Deserters\' Camp' },
@@ -150,6 +151,7 @@ function freeHexNear(map: WorldMapState, hex: Hex, terrainAt: (h: Hex) => Terrai
 export interface EventContext {
   hex: Hex;
   terrain: Ground;
+  snowy: boolean;
   nowSecs: number;
   terrainAt: (h: Hex) => Terrain;
   /** Active nemeses free to act this session. */
@@ -162,7 +164,7 @@ export interface EventContext {
 export function startEvent(map: WorldMapState, track: GroupColor, ctx: EventContext): { event: TravelEvent; created: string | null } {
   const { rand } = ctx;
   const kind: TravelEventKind = rand() < HOSTILE_SHARE ? 'hostile' : 'peaceful';
-  const who = pick(kind === 'hostile' ? HOSTILE[ctx.terrain] : PEACEFUL, rand);
+  const who = pick(kind === 'hostile' ? HOSTILE[ctx.snowy ? 'snow' : ctx.terrain] : PEACEFUL, rand);
   const motive = pick(MOTIVES[kind], rand);
   const used = new Set(map.usedAnchors ?? []);
 

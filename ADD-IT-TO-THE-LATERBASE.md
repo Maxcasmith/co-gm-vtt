@@ -212,6 +212,16 @@ Core hex crawl first.
 
 **Progress log:**
 - 2026-09-30 — entry created during world-map scoping.
+- 2026-11-01 — rivers built (shared rivers.ts): along hex edges, merge-only, bridge-only crossing, every place
+  still reachable on foot. Still missing: fords, deltas, rivers ending in deserts or salt lakes, lake outflows,
+  river names, boats, rivers on the World overview and town maps. A town that asks for a lake can still get one
+  touching a river — the voyage reachability check would catch a place cut off. Building a continent's rivers
+  takes ~70–270 ms once per process (sampling the land is most of it); cached after.
+- 2026-11-01 — `water: "river"` hint added: generated river towns snap to the nearest riverside hex (12 hexes).
+  Not covered: lore that ties several places to *one* river ("upstream of", "barges from X to Y") — each place
+  just finds *a* river. Fix would be feeding the real river layout into world generation so lore follows the
+  map. Trigger: a campaign's story leans on a shared river. Places added in play (RUMOR, SCENE_BUILD) and towns
+  placed before rivers (e.g. Verdant Crowns' Reedcross, 3 hexes from a stream — left as is) aren't moved.
 - 2026-11-01 — partly met: voyages between continents (ship/airship passage from ports and cities, a point
   crawl — `api/voyage.ts`). Still no boats on the hex map itself: lakes, sea inlets and islands can't be
   crossed or reached on a continent's own map. Islands are scenery (own entry below).
@@ -230,6 +240,16 @@ under the party; one fixed network is enough to prove the travel-time model.
 
 **Progress log:**
 - 2026-09-30 — entry created during world-map scoping.
+- 2026-11-01 — rivers built (shared rivers.ts): along hex edges, merge-only, bridge-only crossing, every place
+  still reachable on foot. Still missing: fords, deltas, rivers ending in deserts or salt lakes, lake outflows,
+  river names, boats, rivers on the World overview and town maps. A town that asks for a lake can still get one
+  touching a river — the voyage reachability check would catch a place cut off. Building a continent's rivers
+  takes ~70–270 ms once per process (sampling the land is most of it); cached after.
+- 2026-11-01 — `water: "river"` hint added: generated river towns snap to the nearest riverside hex (12 hexes).
+  Not covered: lore that ties several places to *one* river ("upstream of", "barges from X to Y") — each place
+  just finds *a* river. Fix would be feeding the real river layout into world generation so lore follows the
+  map. Trigger: a campaign's story leans on a shared river. Places added in play (RUMOR, SCENE_BUILD) and towns
+  placed before rivers (e.g. Verdant Crowns' Reedcross, 3 hexes from a stream — left as is) aren't moved.
 - 2026-09-30 — layered world generation: settlements now number ~100–260, so roads became a minimum
   spanning tree (every town reachable; nearest-neighbour left whole regions cut off). Places added by
   background passes 2/3 sit inside existing settlements, so they need no roads.
@@ -255,6 +275,16 @@ empty in play.
 
 **Progress log:**
 - 2026-09-30 — entry created during world-map scoping.
+- 2026-11-01 — rivers built (shared rivers.ts): along hex edges, merge-only, bridge-only crossing, every place
+  still reachable on foot. Still missing: fords, deltas, rivers ending in deserts or salt lakes, lake outflows,
+  river names, boats, rivers on the World overview and town maps. A town that asks for a lake can still get one
+  touching a river — the voyage reachability check would catch a place cut off. Building a continent's rivers
+  takes ~70–270 ms once per process (sampling the land is most of it); cached after.
+- 2026-11-01 — `water: "river"` hint added: generated river towns snap to the nearest riverside hex (12 hexes).
+  Not covered: lore that ties several places to *one* river ("upstream of", "barges from X to Y") — each place
+  just finds *a* river. Fix would be feeding the real river layout into world generation so lore follows the
+  map. Trigger: a campaign's story leans on a shared river. Places added in play (RUMOR, SCENE_BUILD) and towns
+  placed before rivers (e.g. Verdant Crowns' Reedcross, 3 hexes from a stream — left as is) aren't moved.
 - 2026-09-30 — partly changed: a trip now stops on the first hex that sights a new place (the
   rest of the route stays drawn). Still no encounters, still one shared clock. The March (hours
   since a long rest) is per group, but a long rest resets every group's — see "Forced march".
@@ -272,6 +302,16 @@ adventures have no `map.json`; the canvas shows an empty hex map with no pins fo
 
 **Progress log:**
 - 2026-09-30 — entry created during world-map scoping.
+- 2026-11-01 — rivers built (shared rivers.ts): along hex edges, merge-only, bridge-only crossing, every place
+  still reachable on foot. Still missing: fords, deltas, rivers ending in deserts or salt lakes, lake outflows,
+  river names, boats, rivers on the World overview and town maps. A town that asks for a lake can still get one
+  touching a river — the voyage reachability check would catch a place cut off. Building a continent's rivers
+  takes ~70–270 ms once per process (sampling the land is most of it); cached after.
+- 2026-11-01 — `water: "river"` hint added: generated river towns snap to the nearest riverside hex (12 hexes).
+  Not covered: lore that ties several places to *one* river ("upstream of", "barges from X to Y") — each place
+  just finds *a* river. Fix would be feeding the real river layout into world generation so lore follows the
+  map. Trigger: a campaign's story leans on a shared river. Places added in play (RUMOR, SCENE_BUILD) and towns
+  placed before rivers (e.g. Verdant Crowns' Reedcross, 3 hexes from a stream — left as is) aren't moved.
 - 2026-09-30 — town maps follow the same rule: a campaign whose `map.json` predates them has no
   `towns`, so its party only sees a town map after its next arrival at one (or a TRAVEL into one).
 
@@ -302,7 +342,7 @@ climbs. Fix: only places within N hexes of the group plus the current region's.
 
 ---
 
-### Hex world map has no rivers or finer terrain features
+### Hex world map has no fords, cliffs or finer terrain features (rivers built 2026-11-01)
 
 **What we accepted:** the procedural hex world map (replacing the generated world-map image) draws
 only land terrain types (plains/hills/forest/bog/mountain), road hexes, and blob-shaped lakes/seas.
@@ -316,6 +356,16 @@ the map can't show.
 
 **Progress log:**
 - 2026-09-30 — entry created during world-map scoping.
+- 2026-11-01 — rivers built (shared rivers.ts): along hex edges, merge-only, bridge-only crossing, every place
+  still reachable on foot. Still missing: fords, deltas, rivers ending in deserts or salt lakes, lake outflows,
+  river names, boats, rivers on the World overview and town maps. A town that asks for a lake can still get one
+  touching a river — the voyage reachability check would catch a place cut off. Building a continent's rivers
+  takes ~70–270 ms once per process (sampling the land is most of it); cached after.
+- 2026-11-01 — `water: "river"` hint added: generated river towns snap to the nearest riverside hex (12 hexes).
+  Not covered: lore that ties several places to *one* river ("upstream of", "barges from X to Y") — each place
+  just finds *a* river. Fix would be feeding the real river layout into world generation so lore follows the
+  map. Trigger: a campaign's story leans on a shared river. Places added in play (RUMOR, SCENE_BUILD) and towns
+  placed before rivers (e.g. Verdant Crowns' Reedcross, 3 hexes from a stream — left as is) aren't moved.
 
 ---
 
@@ -2488,6 +2538,8 @@ or Max noticing the narrator describing a cold cellar as the outdoor temperature
   cold/hot-dry land is snow/desert terrain. Still one weather chain everywhere — a desert gets as much rain and fog as
   a temperate coast, and a split party shares the first group's temperature (partyHeat). Old maps without continents
   keep the base climate.
+- 2026-11-01 — snow is now a flag on any land terrain (difficult terrain: doubles hours up to 4), not its own terrain; desert is still a
+  terrain. Weather chain unchanged.
 
 ### Weapon Mastery: what's deliberately simple
 

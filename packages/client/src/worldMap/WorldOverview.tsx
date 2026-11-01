@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CalendarStart, ContinentInfo, ContinentUpdate, GroupColor, PlayerWorldMap } from 'shared';
-import { continentAt, formatCalendarDate, hexSpace, landTerrain, landmassOf, type Landmass, type LandTerrain } from 'shared';
+import { continentAt, formatCalendarDate, hexSpace, isSnowy, landTerrain, landmassOf, type Landmass, type LandTerrain } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import Paginated from '../Paginated.tsx';
 
@@ -20,7 +20,7 @@ const SAMPLES = 360;
 const SEA: [number, number, number] = [31, 58, 88];
 const LAND: Record<LandTerrain, [number, number, number]> = {
   plains: [140, 160, 96], hills: [150, 136, 92], forest: [72, 112, 66], bog: [96, 110, 84], mountain: [128, 120, 116],
-  snow: [222, 228, 234], desert: [214, 184, 120],
+  desert: [214, 184, 120],
 };
 
 /** Half the side of the square of hex space every landmass fits in. */
@@ -45,7 +45,8 @@ function drawWorld(land: Landmass): Promise<HTMLCanvasElement> {
       while (py < SAMPLES && (deadline && !deadline.didTimeout ? deadline.timeRemaining() > 1 : performance.now() < until)) {
         for (let px = 0; px < SAMPLES; px++) {
           const s = land.sampleAt(((px + 0.5) / SAMPLES * 2 - 1) * extent, ((py + 0.5) / SAMPLES * 2 - 1) * extent);
-          const [r, g, b] = s.owner ? LAND[landTerrain(s)] : SEA;
+          // Snow keeps a trace of the ground under it, so ranges still show through.
+          const [r, g, b] = !s.owner ? SEA : isSnowy(s) ? LAND[landTerrain(s)].map(v => v * 0.25 + 172) as [number, number, number] : LAND[landTerrain(s)];
           data.data.set([r, g, b, 255], (py * SAMPLES + px) * 4);
         }
         py++;
@@ -59,7 +60,7 @@ function drawWorld(land: Landmass): Promise<HTMLCanvasElement> {
 }
 
 const images = new Map<string, Promise<CanvasImageSource>>();
-const storageKey = (seed: string) => `world-image:v2:${seed}`;
+const storageKey = (seed: string) => `world-image:v3:${seed}`;
 
 /** The world's land as an image, drawn once per seed: kept in memory for the page and in this
  * tab's sessionStorage (a PNG) across reloads. VoyageDock warms it as soon as the map loads. */

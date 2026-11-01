@@ -356,7 +356,7 @@ export const STARTING_SCENES = [
 ] as const;
 
 const PLACE_TYPE_RULE = `"type" is exactly one of: ${PASSING_PLACES.join(', ')} (seen by anyone passing nearby) or ${SEARCH_PLACES.join(', ')} (hidden — only found by searching that very spot).`;
-const TERRAIN_RULE = `"terrain": the ground it sits on — plains | hills | forest | bog | mountain | snow | desert. "water": "coast" (on the sea), "lake", or null.`;
+const TERRAIN_RULE = `"terrain": the ground it sits on — plains | hills | forest | bog | mountain | desert. "water": "coast" (on the sea), "river" (beside a river), "lake", or null.`;
 const HINT_RULE = `"hint": where it lies from the region's heart as a compass direction and a distance in leagues (1 league = 3 miles), e.g. "north-east, 4 leagues". Keep everything within 10 leagues of the heart, spread around it, never two places on the same spot. The capital's hint is "heart".`;
 const NPC_SHAPE = `{
           "name": "string", "role": "string", "race": "string", "occupation": "string",
@@ -373,8 +373,8 @@ const REGION_SHAPE = `{
       "name": "string",
       "description": "string — 2–3 sentences: the land, its people, what it is known for",
       "grid": { "col": 0, "row": 0 },
-      "terrain": "plains | hills | forest | bog | mountain | snow | desert — the region's dominant ground",
-      "water": "coast | lake | null",
+      "terrain": "plains | hills | forest | bog | mountain | desert — the region's dominant ground",
+      "water": "coast | river | lake | null",
       "known": true,
       "capital": "string — name of the region's capital city",
       "faction": { "name": "string", "description": "string", "goals": "string — what they are actively doing right now", "methods": "string" },
@@ -420,7 +420,7 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
   "town": {
     "name": "string",
     "type": "town | village | hamlet | fort | castle",
-    "terrain": "plains | hills | forest | bog | mountain | snow | desert",
+    "terrain": "plains | hills | forest | bog | mountain | desert",
     "hint": "string",
     "brief": {
       "character": "string — one sentence: what the place is like and what it is for",
@@ -576,7 +576,7 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
       "tier": "capital | city | town",
       "type": "city | town | village | hamlet | port | fort | castle",
       "hint": "string",
-      "terrain": "string", "water": "coast | lake | null",
+      "terrain": "string", "water": "coast | river | lake | null",
       "known": false,
       "brief": {
         "character": "string — one sentence: what the place is like and what it is for",
@@ -588,7 +588,7 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
     }
   ],
   "sites": [
-    { "name": "string", "type": "string", "hint": "string", "terrain": "string", "water": "coast | lake | null", "brief": "string — one line: what is there and why it matters" }
+    { "name": "string", "type": "string", "hint": "string", "terrain": "string", "water": "coast | river | lake | null", "brief": "string — one line: what is there and why it matters" }
   ]
 }
 

@@ -42,6 +42,8 @@ export interface LandSample {
   moisture: number;
   /** Year-round warmth, 0 (polar) to 1 (equatorial lowland): latitude, cooled by height. */
   heat: number;
+  /** The same warmth without the cooling of height — what a valley here would have. */
+  lowHeat: number;
   /** Roughly how many hexes in from the coast; 0 at sea. */
   inland: number;
 }
@@ -197,7 +199,7 @@ export function createLandmass(seed: string): Landmass {
     const moisture = fbm(wet, x, y, 1 / 40);
     const heatAt = (elevation: number) =>
       Math.max(0, Math.min(1, 1 - 1.15 * Math.abs(latitude(y)) - 0.6 * Math.max(0, elevation - 0.3) + 0.13 * fbm(warmth, x, y, 1 / 35)));
-    if (!best) return { owner: null, elevation: 0, moisture, heat: heatAt(0), inland: 0 };
+    if (!best) return { owner: null, elevation: 0, moisture, heat: heatAt(0), lowHeat: heatAt(0), inland: 0 };
     // Interior rises away from the coast. Mountains run along the spines, ragged by ridge noise,
     // with foothills either side; rolling noise makes hill country between. Ranges fade at the coast.
     const inland = Math.min(1, bestScore / (Math.min(best.rx, best.ry) * 0.55));
@@ -207,7 +209,7 @@ export function createLandmass(seed: string): Landmass {
     const rolling = fbm(ridges, y, x, 1 / 18) * 0.5 + 0.5;
     const relief = (0.7 * core * (0.35 + 0.65 * ridge) + 0.3 * foothills) * Math.min(1, inland * 3);
     const elevation = Math.max(0, Math.min(1, 0.15 * inland + 0.3 * rolling * inland + relief));
-    return { owner: best.id, elevation, moisture, heat: heatAt(elevation), inland: Math.max(0, bestScore) };
+    return { owner: best.id, elevation, moisture, heat: heatAt(elevation), lowHeat: heatAt(0), inland: Math.max(0, bestScore) };
   };
 
   const sample = (h: Hex) => { const p = hexSpace(h); return sampleAt(p.x, p.y); };
@@ -221,15 +223,16 @@ export function createLandmass(seed: string): Landmass {
   };
 }
 
-/** Below this year-round warmth the ground lies under snow; mountains stay mountains (snow-capped). */
+/** Below this year-round warmth the ground lies under snow — whatever the terrain: snowy plains,
+ * snowy forest, snowy mountains. Snow isn't a terrain, it's a flag on one (TerrainAt.snowy). */
 export const SNOW_HEAT = 0.22;
+export const isSnowy = (s: Pick<LandSample, "owner" | "heat">): boolean => !!s.owner && s.heat < SNOW_HEAT;
 /** Desert: this warm, this far from the sea (only big landmasses reach it), and not wet. */
 export const DESERT_HEAT = 0.62, DESERT_INLAND = 10;
 
-/** Land terrain from the heat map: high ground first, then climate (snow, desert), then wet or dry low ground. */
+/** Land terrain from the heat map: high ground first, then desert, then wet or dry low ground. Snow lies on top (isSnowy). */
 export function landTerrain({ elevation, moisture, heat, inland }: Pick<LandSample, "elevation" | "moisture" | "heat" | "inland">): LandTerrain {
   if (elevation > 0.62) return "mountain";
-  if (heat < SNOW_HEAT) return "snow";
   if (heat > DESERT_HEAT && inland > DESERT_INLAND && moisture < 0.3 && elevation <= 0.44) return "desert";
   if (elevation > 0.44) return "hills";
   if (moisture > 0.12) return "forest";

@@ -1,4 +1,4 @@
-import type { Hex, Terrain } from 'shared';
+import { hexNeighbours, hexToPixel, type Hex, type Terrain } from 'shared';
 import type { TerrainPalette } from './terrainPalettes.ts';
 
 // The hex map's relief, drawn over the flat terrain fills: hill shading from the elevation heat map
@@ -12,10 +12,14 @@ export interface ArtHex {
   x: number;
   y: number;
   terrain: Terrain;
+  /** Under snow: snowy marks for the same terrain (caps, snowbound pines, frozen pools, drifts). */
+  snowy: boolean;
   /** 0 at the coast to 1 on the highest peaks. */
   elevation: number;
   /** shadeStep, cached with the hex's other facts. */
   shade: number;
+  /** River size on each edge, in hexNeighbours order (0 none, else 1–3). */
+  rivers: number[];
 }
 
 /** Deterministic 0–1 per hex and salt — marks sit in the same spot on every redraw. */
@@ -96,6 +100,35 @@ export function drawCoast(ctx: CanvasRenderingContext2D, pal: TerrainPalette, sh
   ctx.stroke(line);
 }
 
+// ── Rivers ───────────────────────────────────────────────────────────────────
+
+// Each neighbour's offset from a hex's centre, at size 1. An edge's corners sit at the average of the
+// three hex centres meeting there, so edge i runs between (o[i] + o[i-1]) / 3 and (o[i] + o[i+1]) / 3.
+const OFFSETS = hexNeighbours({ q: 0, r: 0 }).map(d => hexToPixel(d, 1));
+/** Width per river size at a 12.5px hex, and the least it's ever drawn at (px). */
+const RIVER_WIDTH = [0, 1.3, 2.4, 3.8], RIVER_MIN = [0, 1.2, 2, 2.8];
+
+/** Rivers along hex edges, wider downstream. Each edge is drawn from the side its first three directions
+ * point at, so once; joined lines with round ends read as one stream. */
+export function drawRivers(ctx: CanvasRenderingContext2D, pal: TerrainPalette, hexes: ArtHex[], r: number): void {
+  const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+  for (const a of hexes) {
+    for (let i = 0; i < 3; i++) {
+      const size = a.rivers[i];
+      if (!size) continue;
+      const o = OFFSETS[i]!, p = OFFSETS[(i + 5) % 6]!, n = OFFSETS[i + 1]!;
+      paths[size]!.moveTo(a.x + (o.x + p.x) / 3 * r, a.y + (o.y + p.y) / 3 * r);
+      paths[size]!.lineTo(a.x + (o.x + n.x) / 3 * r, a.y + (o.y + n.y) / 3 * r);
+    }
+  }
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = pal.river;
+  for (let size = 1; size <= 3; size++) {
+    ctx.lineWidth = Math.max(RIVER_MIN[size]!, RIVER_WIDTH[size]! * r / 12.5);
+    ctx.stroke(paths[size]!);
+  }
+}
+
 // ── Terrain marks ────────────────────────────────────────────────────────────
 
 /** Hex radius in screen pixels below which marks are skipped — too small to read, and costly. */
@@ -103,7 +136,7 @@ export const MARKS_FROM_R = 11;
 const WAVES_FROM_R = 14;
 /** Share of each terrain's hexes that get a mark — the rest are colour and shading only, so the marks
  * hint at the ground without carpeting it. */
-const MARKED: Record<Terrain, number> = { mountain: 0.4, hills: 0.3, forest: 0.35, beach: 0.3, plains: 0.25, water: 0.16, bog: 0.4, snow: 0.3, desert: 0.3, road: 0 };
+const MARKED: Record<Terrain, number> = { mountain: 0.4, hills: 0.3, forest: 0.35, beach: 0.3, plains: 0.25, water: 0.16, bog: 0.4, desert: 0.3, road: 0 };
 
 interface Layer { path: Path2D; fill?: string; stroke?: string; width?: number }
 
@@ -111,9 +144,9 @@ export function drawMarks(ctx: CanvasRenderingContext2D, { ink }: TerrainPalette
   const layer = (fill?: string, stroke?: string, width = 1): Layer => ({ path: new Path2D(), fill, stroke, width });
   const L = {
     peakLit: layer(ink.peakLit), peakShade: layer(ink.peakShade), snow: layer(ink.snow), peakLine: layer(undefined, ink.peakLine, 1.1),
-    hill: layer(ink.hillFill, ink.hillLine, 1.1),
+    hill: layer(ink.hillFill, ink.hillLine, 1.1), hillSnow: layer(ink.snow, ink.hillLine, 1.1),
     tree: layer(ink.tree, ink.treeLine, 0.8), treeLit: layer(ink.treeLit),
-    puddle: layer(ink.puddle), glint: layer(undefined, ink.glint, 0.8), reed: layer(undefined, ink.reed, 1), cattail: layer(ink.cattail),
+    puddle: layer(ink.puddle), ice: layer(ink.drift), glint: layer(undefined, ink.glint, 0.8), reed: layer(undefined, ink.reed, 1), cattail: layer(ink.cattail),
     sand: layer(ink.sand), grass: layer(undefined, ink.grass, 1),
     wave: layer(undefined, ink.wave, 1),
     drift: layer(undefined, ink.drift, 1), pine: layer(ink.pine), pineSnow: layer(ink.snow),
@@ -136,8 +169,8 @@ export function drawMarks(ctx: CanvasRenderingContext2D, { ink }: TerrainPalette
           const tx = bx + (h(3) - 0.5) * w * 0.3, ty = by - ht;
           tri(L.peakLit.path, bx - w / 2, by, tx, ty, tx + w * 0.08, by);
           tri(L.peakShade.path, tx, ty, bx + w / 2, by, tx + w * 0.08, by);
-          if (big || a.elevation > 0.72) {
-            const c = 0.32;
+          if (big || a.elevation > 0.72 || a.snowy) {
+            const c = a.snowy ? 0.5 : 0.32;
             tri(L.snow.path, tx, ty, tx + (bx - w / 2 - tx) * c, ty + ht * c, tx + (bx + w / 2 - tx) * c, ty + ht * c);
           }
           L.peakLine.path.moveTo(bx - w / 2, by); L.peakLine.path.lineTo(tx, ty); L.peakLine.path.lineTo(bx + w / 2, by);
@@ -145,13 +178,14 @@ export function drawMarks(ctx: CanvasRenderingContext2D, { ink }: TerrainPalette
         break;
       }
       case 'hills':
-        for (const [dx, dy, k] of [[-3.5, 1.5, 1], [3.5, 2.5, 0.8]] as const) hump(L.hill.path, a.x + jx + dx * s, a.y + jy + dy * s, 4.5 * k * s);
+        for (const [dx, dy, k] of [[-3.5, 1.5, 1], [3.5, 2.5, 0.8]] as const) hump((a.snowy ? L.hillSnow : L.hill).path, a.x + jx + dx * s, a.y + jy + dy * s, 4.5 * k * s);
         break;
       case 'forest': {
         const n = 3 + Math.floor(h(4) * 2);
         for (let i = 0; i < n; i++) {
           const ang = (i / n) * Math.PI * 2 + h(5) * 6, rad = (i === 0 && n === 4 ? 0 : 5.5) * s;
           const tx = a.x + Math.cos(ang) * rad + jx * 0.5, ty = a.y + Math.sin(ang) * rad * 0.8 + jy * 0.5, tr = (2.6 + h(10 + i)) * s;
+          if (a.snowy) { pine(L.pine.path, L.pineSnow.path, tx, ty + tr, tr * 2.6, tr * 1.7); continue; }
           circle(L.tree.path, tx, ty, tr);
           circle(L.treeLit.path, tx - tr * 0.3, ty - tr * 0.35, tr * 0.45);
         }
@@ -160,25 +194,23 @@ export function drawMarks(ctx: CanvasRenderingContext2D, { ink }: TerrainPalette
       case 'bog':
         for (const [dx, dy, k] of [[-2.5, 2, 1], [4, -3, 0.65]] as const) {
           const px = a.x + jx * k + dx * s, py = a.y + jy * k + dy * s, rx = 4.8 * k * s, ry = 2 * k * s;
-          ellipse(L.puddle.path, px, py, rx, ry);
+          ellipse((a.snowy ? L.ice : L.puddle).path, px, py, rx, ry);
           L.glint.path.moveTo(px - rx * 0.5, py - ry * 0.2); L.glint.path.lineTo(px + rx * 0.1, py - ry * 0.2);
         }
         for (const [dx, dy] of [[4, 3.5], [-5, -2.5], [6, -0.5]] as const) reeds(L.reed.path, L.cattail.path, a.x + dx * s + jx * 0.4, a.y + dy * s, 4 * s);
         break;
       case 'beach':
+        if (a.snowy) { drifts(L.drift.path, a.x + jx, a.y + jy, s); break; }
         for (let i = 0; i < 6; i++) circle(L.sand.path, a.x + (h(20 + i) - 0.5) * r * 1.2, a.y + (h(30 + i) - 0.5) * r * 1.1, 0.75 * s);
         break;
       case 'plains':
-        for (const [dx, dy] of [[-3, 1], [3, -2]] as const) tuft(L.grass.path, a.x + jx + dx * s, a.y + jy + dy * s, 2 * s);
-        break;
-      case 'snow':
-        // Wind-drift lines, and now and then a lone snowbound pine.
-        for (const [dx, dy, w] of [[-3, 3, 5], [3.5, -1.5, 4]] as const) wave(L.drift.path, a.x + jx + dx * s, a.y + jy + dy * s, w * s * 0.6);
-        if (h(8) < 0.45) {
-          const px = a.x - jx + 4 * s, py = a.y - jy + 3 * s, ph = 7 * s, pw = 4.5 * s;
-          tri(L.pine.path, px - pw / 2, py, px, py - ph, px + pw / 2, py);
-          tri(L.pineSnow.path, px - pw * 0.18, py - ph * 0.64, px, py - ph, px + pw * 0.18, py - ph * 0.64);
+        if (a.snowy) {
+          // Wind-drift lines, and now and then a lone snowbound pine.
+          drifts(L.drift.path, a.x + jx, a.y + jy, s);
+          if (h(8) < 0.45) pine(L.pine.path, L.pineSnow.path, a.x - jx + 4 * s, a.y - jy + 3 * s, 7 * s, 4.5 * s);
+          break;
         }
+        for (const [dx, dy] of [[-3, 1], [3, -2]] as const) tuft(L.grass.path, a.x + jx + dx * s, a.y + jy + dy * s, 2 * s);
         break;
       case 'desert':
         // Dunes: a crest line with its lee side in shadow.
@@ -214,6 +246,14 @@ function hump(p: Path2D, x: number, y: number, rad: number) { p.moveTo(x - rad, 
 function reeds(stems: Path2D, heads: Path2D, x: number, y: number, len: number) {
   for (const dx of [-1, 0, 1]) { stems.moveTo(x + dx * len * 0.22, y); stems.lineTo(x + dx * len * 0.42, y - len * (dx ? 0.75 : 1)); }
   ellipse(heads, x, y - len * 0.95, len * 0.12, len * 0.26);
+}
+/** A pine standing on (x, y), its tip under snow. */
+function pine(body: Path2D, tip: Path2D, x: number, y: number, ht: number, w: number) {
+  tri(body, x - w / 2, y, x, y - ht, x + w / 2, y);
+  tri(tip, x - w * 0.18, y - ht * 0.64, x, y - ht, x + w * 0.18, y - ht * 0.64);
+}
+function drifts(p: Path2D, x: number, y: number, s: number) {
+  for (const [dx, dy, w] of [[-3, 3, 5], [3.5, -1.5, 4]] as const) wave(p, x + dx * s, y + dy * s, w * s * 0.6);
 }
 function tuft(p: Path2D, x: number, y: number, len: number) { p.moveTo(x - len * 0.5, y - len); p.lineTo(x, y); p.lineTo(x + len * 0.5, y - len); }
 function wave(p: Path2D, x: number, y: number, w: number) {

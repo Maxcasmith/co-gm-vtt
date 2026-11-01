@@ -9,12 +9,12 @@
 // (players never see it) and it carries on; a voyage to a shore still generating waits offshore
 // and puts in once it's ready.
 import assert from 'node:assert';
-import type { Character, WorldGenFailure } from 'shared';
-import { continentAt, isPort, landmassOf, playerWorldMap, purseCp, rationCount, voyageQuote } from 'shared';
+import type { Character, Hex, WorldGenFailure, WorldMapState } from 'shared';
+import { continentAt, hexKey, hexNeighbours, isPort, landmassOf, playerWorldMap, purseCp, rationCount, voyageQuote } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import { deleteCampaign, emptyManifest, getCharacter, listCharacters, readCampaignFile, readManifest, readWorldMap, updateCharacter, updateWorldMap, writeCampaignFile, writeCharacter, writeManifest, writeWorldMap } from './storage.ts';
-import { buildWorldMap, continentCells, voyageContext } from './worldMap.ts';
+import { buildWorldMap, continentCells, terrainFor, voyageContext } from './worldMap.ts';
 import { carryOn, sailOn, setSail, voyageCheck } from './voyage.ts';
 import { continentEvents, startContinent } from './continentGen.ts';
 import type { WorldGenProviders, WorldGenState } from './worldGenCore.ts';
@@ -36,6 +36,23 @@ const character = (name: string): Character => ({
   createdAt: new Date().toISOString(), currentHp: 30, maxHp: 30, xp: 0, gold: 500,
   inventory: [{ id: 'r', type: 'item', name: 'Rations', description: '', quantity: 2 }],
 } as unknown as Character);
+
+/** Every hex reachable on foot from `from` — over land, across rivers only at bridges. */
+function onFoot(map: WorldMapState, from: Hex): Set<string> {
+  const terrainAt = terrainFor(map), seen = new Set([hexKey(from)]), stack = [from];
+  while (stack.length) {
+    const h = stack.pop()!;
+    for (const n of hexNeighbours(h)) {
+      if (seen.has(hexKey(n)) || terrainAt(n) === 'water' || !terrainAt.crosses(h, n)) continue;
+      seen.add(hexKey(n)); stack.push(n);
+    }
+  }
+  return seen;
+}
+const cutOff = (map: WorldMapState, continent: string, from: Hex) => {
+  const reach = onFoot(map, from);
+  return Object.entries(map.locations).filter(([, l]) => l.kind !== 'region' && continentAt(map, l.hex) === continent && !reach.has(hexKey(l.hex))).map(([s]) => s);
+};
 
 // A tiny far-shore world for the stub model: two regions, each a capital, a port and a town.
 let regionNames: string[] = [];
@@ -88,6 +105,7 @@ async function main(): Promise<void> {
   const map = buildWorldMap(SEED, [{ slug: 'home', name: 'Home', grid: { col: startCell.col, row: startCell.row }, places: [
     { slug: 'harbour', name: 'Harbour', kind: 'settlement', type: 'port', water: 'coast', tier: 'town', hint: 'east, 5 leagues' },
     { slug: 'home-city', name: 'Home City', kind: 'settlement', type: 'city', tier: 'capital', hint: 'heart', known: true },
+    { slug: 'mill-town', name: 'Mill Town', kind: 'settlement', type: 'town', tier: 'town', water: 'river', hint: 'west, 6 leagues' },
   ] }], 'harbour', START, undefined, { id: 'c0', cells, world });
   await writeWorldMap(SLUG, map);
   await writeManifest(SLUG, { ...emptyManifest(), worldTimeSecs: START, currentLocation: 'harbour' });
@@ -97,6 +115,12 @@ async function main(): Promise<void> {
     pass2: { regions: [], settlements: [], world: true, worldState: true }, pass3: { settlements: [], sites: [] }, failures: [] as WorldGenFailure[], done: true, continents: world.continents,
   } satisfies WorldGenState));
   for (const n of ['Aria', 'Bex']) await writeCharacter(SLUG, `fixture-${n.toLowerCase()}`, character(n));
+
+  await check('a river town stands beside a river, with no lake carved for it', async () => {
+    const terrainAt = terrainFor(map), at = map.locations['mill-town']!.hex;
+    assert.ok(hexNeighbours(at).some(n => terrainAt.river(at, n)), `Mill Town at ${hexKey(at)} has no river beside it`);
+    assert.ok(hexNeighbours(at).every(n => terrainAt(n) !== 'water' || continentAt(map, n) === null), 'no lake carved beside it');
+  });
 
   await check('booking is refused from the wrong town, or when someone can\'t pay', async () => {
     assert.match(await voyageCheck(SLUG, 'Aria', 'c1', 'airship') as string, /No airships fly from Harbour/);
@@ -123,6 +147,9 @@ async function main(): Promise<void> {
     assert.ok(isPort(m.locations[st.startSlug]!), 'a ship lands at a port');
     assert.strictEqual(st.done, true, `the rest finished too: ${JSON.stringify(st.failures)}`);
     assert.ok(!Object.values(m.locations).some(l => l.kind !== 'region' && continentAt(m, l.hex) === null), 'nothing at sea');
+    // Rivers are crossed only at bridges, yet every place is still reachable on foot from where you land.
+    assert.deepStrictEqual(cutOff(m, 'c1', m.locations[st.startSlug]!.hex), [], 'every c1 place reachable on foot');
+    assert.deepStrictEqual(cutOff(m, 'c0', m.locations['harbour']!.hex), [], 'every c0 place reachable on foot');
   });
 
   await check('a voyage takes the fares, passes its days and lands the party in the far port', async () => {
