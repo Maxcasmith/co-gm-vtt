@@ -33,7 +33,7 @@ import { revivifyBlocker, reviveCharacter } from './combat/runtime/deathSaves.ts
 import { generateAndBroadcastEnemies, openArena, unlockDoorNear, addDetailWhereStanding, stampKeys, stampDocuments, takePrepared } from './dungeon/runtime.ts';
 import { resolvePlayerItemUse } from './socketHandlers/inventory.ts';
 import { leaveDungeon } from './dungeon/toolkit.ts';
-import { exitBlockedFor } from './dungeon/exitRoute.ts';
+import { exitBlockedFor, leaveVote } from './dungeon/exitRoute.ts';
 import { endRecruiting } from './recruit.ts';
 import { noteItemGone, noteItemsHeld } from './dungeon/facts.ts';
 import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
@@ -422,6 +422,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       // immediately after the tag fires, which is what the loading screen is shown over.
       void generateDungeonForTracks(cid, effect, tracks, audience, config);
     } else if (effect.type === 'dungeon_exit') {
+      if (!effect.voted) { leaveVote(cid, audience, () => applyEffects(cid, [{ type: 'dungeon_exit', voted: true }], audience)); return; }
       // Only the group this narration was for leaves. Never mid-fight.
       const leaving = await toTracks(cid, tracks);
       // A dungeon crawl has nowhere to leave TO — the dungeon is the whole game. The last group walking out ends

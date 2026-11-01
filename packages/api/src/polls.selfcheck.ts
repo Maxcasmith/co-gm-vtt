@@ -4,6 +4,7 @@ import assert from 'node:assert';
 import { deleteCampaign, writeCharacter } from './storage.ts';
 import { playerSocketIds } from './state.ts';
 import { answerPoll, openPoll, openPollOf, recountPolls, retractAnswer } from './polls.ts';
+import { leaveVote } from './dungeon/exitRoute.ts';
 
 const SLUG = '__selfcheck-polls__';
 const ids = ['ava', 'bo', 'cy'];
@@ -46,9 +47,25 @@ async function main() {
   const r = await rest;
   assert.strictEqual(r.outcome, 'decided');
   assert.deepStrictEqual(r.answers.get('ava')?.payload, { resting: true });
+
+  // Leaving a dungeon (ava alone online): the first ask opens the vote, a second is ignored, No closes it without
+  // leaving, and the next ask opens a fresh one — whose Yes leaves, once.
+  let left = 0;
+  const leave = async () => { left++; };
+  assert.match(leaveVote(SLUG, 'all', leave), /voting/);
+  await tick();
+  assert.match(leaveVote(SLUG, 'all', leave), /already open/);
+  await answerPoll(SLUG, openPollOf(SLUG, 'dungeon-leave')!.id, 'ava', 'No');
+  await tick();
+  assert.ok(!openPollOf(SLUG, 'dungeon-leave') && left === 0, 'No: stays, vote reset');
+  assert.match(leaveVote(SLUG, 'all', leave), /voting/);
+  await tick();
+  await answerPoll(SLUG, openPollOf(SLUG, 'dungeon-leave')!.id, 'ava', 'Yes');
+  await tick();
+  assert.strictEqual(left, 1, 'Yes: leaves');
 }
 
 main()
-  .then(() => console.log('polls selfcheck: OK — majority decides early, ties and timeouts cancel, `all` waits for everyone online and stops waiting on who left.'))
+  .then(() => console.log('polls selfcheck: OK — majority decides early, ties and timeouts cancel, `all` waits for everyone online and stops waiting on who left, a dungeon leave vote opens once and resets on No.'))
   .catch(err => { console.error(err); process.exitCode = 1; })
   .finally(async () => { for (const id of ids) playerSocketIds.delete(id); await deleteCampaign(SLUG); process.exit(); });

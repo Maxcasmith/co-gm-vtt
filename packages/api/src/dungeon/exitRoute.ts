@@ -7,6 +7,8 @@ import { inRoom, roomCells } from 'shared';
 import { roomAt } from './index.ts';
 import { onPartySide } from './narrateEvents.ts';
 import { HOSTILITY_MAX, hostilityOf } from './hostility.ts';
+import { openPoll, openPollOf } from '../polls.ts';
+import { postChat, type ChatAudience } from '../partyGroups.ts';
 
 const key = (x: number, y: number) => `${x},${y}`;
 
@@ -80,4 +82,17 @@ export function exitBlockedFor(dungeon: Dungeon, leavers: string[]): string | nu
     return why ? [leavers.length > 1 ? `${name}: ${why}` : why] : [];
   });
   return stopped.length ? stopped.join(' | ') : null;
+}
+
+/** "We leave the dungeon" asks the party first (Max, 2026-11-01): the first ask opens a Yes/No majority vote, any ask
+ * while it's open is ignored, and only a Yes walks them out (`leave`, the DUNGEON_EXIT path again). No — or no majority —
+ * closes the vote and the next ask opens a fresh one. Runs in the background; returns what the narrator is told. */
+export function leaveVote(cid: string, audience: ChatAudience, leave: () => Promise<void>): string {
+  if (openPollOf(cid, 'dungeon-leave')) return 'a vote on leaving the dungeon is already open — they are still inside';
+  void openPoll(cid, { kind: 'dungeon-leave', question: 'Leave the dungeon?', options: ['Yes', 'No'], rule: 'majority' })
+    .then(async r => {
+      if (r.winner === 'Yes') return leave();
+      await postChat(cid, { text: `The party chose to stay${r.outcome === 'cancelled' ? ' (no majority)' : ''}.`, senderName: 'System', timestamp: Date.now() }, audience);
+    });
+  return 'the party is voting on leaving the dungeon now — they are still inside until it passes';
 }

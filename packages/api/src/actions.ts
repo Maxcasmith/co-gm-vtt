@@ -21,7 +21,7 @@ import { allyWaits, attemptRecruit } from './recruit.ts';
 import type { Approach } from './combat/parley.ts';
 import { NON_PLAYER_SENDERS, audienceTracks, getPartyGroups, groupTrack, readChatContext, type ChatAudience } from './partyGroups.ts';
 import { occupantsOf } from './state.ts';
-import { exitBlockedFor } from './dungeon/exitRoute.ts';
+import { exitBlockedFor, leaveVote } from './dungeon/exitRoute.ts';
 import { enter, explore, frontageNote } from './establishments/place.ts';
 import { logDebug } from './logger.ts';
 
@@ -75,7 +75,7 @@ export function dropRepeats(turn: TwoPassTurn, effects: TagEffect[], checkReques
     || (did.has('use') && ((e.type === 'item_used' && is(e.characterName)) || (e.type === 'spell_cast' && is(e.player))))
     || (did.has('cast') && e.type === 'spell_cast' && is(e.player))
     || (did.has('travel') && (e.type === 'travel' || e.type === 'leave' || e.type === 'dungeon_gen'))
-    || (did.has('leave') && e.type === 'leave')
+    || (did.has('leave') && (e.type === 'leave' || e.type === 'dungeon_exit'))
     || (did.has('accept') && (e.type === 'quest_add' || e.type === 'missive_take'));
   return {
     effects: effects.filter(e => !repeats(e)),
@@ -249,14 +249,15 @@ export async function runActions(
       say(`${name(c.ally)} stays behind.`);
     } else if (c.cmd === 'leave' && dungeon) {
       // Checked before the prose (Max, 2026-10-20): the narrator never writes them out of a place they can't leave. Clear,
-      // the walk-out itself stays the narrator's [[DUNGEON_EXIT]], as before — effects.ts checks it again.
+      // the party votes first (exitRoute.ts leaveVote) — a Yes walks them out, and effects.ts checks the way again then.
       const tracks = await audienceTracks(cid, audience);
       const groups = await getPartyGroups(cid);
       const blocked = exitBlockedFor(dungeon, occupantsOf(cid, dungeon.id).filter(n => !tracks || tracks.includes(trackOf(groups, n))));
+      const vote = blocked ? '' : leaveVote(cid, audience, () => applyEffects(cid, [{ type: 'dungeon_exit', voted: true }], audience));
       out.results.push(blocked
         ? `${speaker}'s group could not leave ${dungeon.name}: ${blocked}. Write them setting off for the way out and that stopping them — no, but: show what they could do about it. They are still inside: no [[DUNGEON_EXIT]]`
-        : `the way out of ${dungeon.name} is clear: narrate the group leaving, with [[DUNGEON_EXIT]]`);
-      say(blocked ? `The way out is barred: ${blocked}.` : `${speaker} heads for the way out.`);
+        : `the way out of ${dungeon.name} is clear, and ${vote}. Write ${speaker} calling to leave, nothing more — no one goes anywhere yet: no [[DUNGEON_EXIT]]`);
+      say(blocked ? `The way out is barred: ${blocked}.` : `${speaker} wants to leave.`);
     } else if (c.cmd === 'leave') {
       // Out of the town itself, the game's own [[LEAVE]]: before this the classifier had no way out of a town and sent
       // "heading to the peat banks west of the causeway" into the Waystation 19/20 (Morhollow, experiments/town-explore).

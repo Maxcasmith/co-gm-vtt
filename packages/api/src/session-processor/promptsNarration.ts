@@ -286,7 +286,7 @@ Emit DUNGEON_GEN once when players first enter the location — not on follow-up
 ${visitedBlock}
 
 ## Dungeon exit tag
-When the players clearly and deliberately leave the currently active dungeon/interior — exiting to the surface, returning to town, stepping back outside — emit this tag alongside your narration so the system can close the grid map.
+When the players clearly and deliberately leave the currently active dungeon/interior — exiting to the surface, returning to town, stepping back outside — emit this tag alongside your narration. It puts leaving to a party vote, and a Yes closes the grid map — so write them deciding to go, never already outside.
 
 Format: [[DUNGEON_EXIT]]
 

@@ -376,7 +376,7 @@ async function main(): Promise<void> {
 
   await check('the dungeon is discarded once its last group leaves', async () => {
     clear();
-    await applyEffects(SLUG, [{ type: 'dungeon_exit' }], ['Aria']);
+    await applyEffects(SLUG, [{ type: 'dungeon_exit', voted: true }], ['Aria']);
     await waitFor('the dungeon group gets dungeon:cleared', () => got('Aria', 'dungeon:cleared'));
     assert.ok(!got('Dax', 'dungeon:cleared'), "Dax (world) got the dungeon group's cleared event");
     assert.ok(!dungeonsIn(SLUG).some(d => d.id === dungeon.id), 'the emptied dungeon should be discarded');

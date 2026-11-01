@@ -21,7 +21,8 @@ export type TagEffect =
   | { type: 'conversation_leave' }
   | { type: 'npc_rel'; npcName: string; character: string; delta: number; note: string }
   | { type: 'dungeon_gen'; name: string; dungeonType: string; reopen?: boolean }
-  | { type: 'dungeon_exit' }
+  /** voted: the party's leave vote passed (exitRoute.ts leaveVote) — unset, the tag only opens that vote. */
+  | { type: 'dungeon_exit'; voted?: true }
   | { type: 'door_unlock'; characterName: string; doorName?: string }
   | { type: 'room_detail'; characterName: string; detail: string }
   | { type: 'item_used'; characterName: string; itemName: string }

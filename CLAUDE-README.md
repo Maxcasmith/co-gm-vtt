@@ -331,6 +331,12 @@ Decided with Max; don't re-flag these as bugs:
   dungeons (and an arena per open-world fight) can be loaded at once; positions live on each
   `Dungeon`, not in a campaign-wide table. See `docs/PARTY-GROUPS.md`.
 
+### Leaving a dungeon is a party vote — confirmed design, 2026-11-01
+"I/we leave the dungeon" (classifier `leave`, or the narrator's `[[DUNGEON_EXIT]]`) never walks anyone out by itself:
+the first ask opens a Yes/No majority poll (`dungeon-leave`, `dungeon/exitRoute.ts` `leaveVote`); asks while it's open
+are ignored. No, a tie or a timeout closes it ("The party chose to stay") and the next ask opens a fresh one. Yes runs
+the old exit (`dungeon_exit` with `voted: true`, effects.ts), which re-checks the way out and any fight then.
+
 ### Undiscovered quests are scoped to where the party is — intentional (2026-09-25)
 
 `session-processor/index.ts` `buildEntitySummaries` only shows the DM undiscovered quests whose

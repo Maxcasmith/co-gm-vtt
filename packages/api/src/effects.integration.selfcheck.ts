@@ -158,7 +158,7 @@ async function main() {
   await applyEffects(SLUG, [{ type: 'combat_init', combatants: [] }], 'all');
   if ((await readManifest(SLUG))?.conversation) throw new Error('a fight starting should end the conversation');
   await applyEffects(SLUG, talk.effects, 'all');
-  await applyEffects(SLUG, [{ type: 'dungeon_exit' }], 'all');
+  await applyEffects(SLUG, [{ type: 'dungeon_exit', voted: true }], 'all');
   if ((await readManifest(SLUG))?.conversation) throw new Error('walking out of a dungeon should end the conversation');
 
   // An ally stays until the VDM parts them: PARTY_LEAVE removes them by name.
