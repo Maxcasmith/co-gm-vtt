@@ -736,7 +736,7 @@ interface WorldData {
   world?: { name?: string; overview?: string; history?: string; currentState?: string; hooks?: string[]; countdown?: string };
   geography?: { regions?: unknown[]; startingLocation?: { name?: string; description?: string } };
   factions?: Array<{ name?: string; description?: string; goals?: string; methods?: string }>;
-  npcs?: Array<{ name?: string; role?: string; race?: string; occupation?: string; personality?: string; motivation?: string; secret?: string; factionAffiliation?: string | null; crossFactionTie?: string | null }>;
+  npcs?: Array<{ name?: string; role?: string; race?: string; gender?: string; occupation?: string; personality?: string; motivation?: string; secret?: string; factionAffiliation?: string | null; crossFactionTie?: string | null }>;
   scenario?: { objective?: string; climax?: string; resolution?: string };
 }
 
@@ -759,7 +759,7 @@ async function writeVault(slug: string, data: Record<string, unknown>, concept: 
   const npcFiles = npcs.map(n => {
     const name = n.name ?? 'Unknown';
     const crossTie = n.crossFactionTie ? `\n**Cross-faction tie:** ${n.crossFactionTie}` : '';
-    const content = `# ${name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Occupation:** ${n.occupation ?? ''}\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}${crossTie}\n`;
+    const content = `# ${name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Gender:** ${n.gender ?? ''} | **Occupation:** ${n.occupation ?? ''}\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}${crossTie}\n`;
     return writeEntityPart(slug, 'npc', toSlug(name), 'profile', content);
   });
 

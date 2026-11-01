@@ -2,12 +2,14 @@
 // (npcFaces.ts). Sent when a talk starts or ends (effects.ts applyConversation) and to a player on (re)connect.
 import type { GroupColor, NpcConversation } from 'shared';
 import { campaignRoom, campaignPlayers, dungeonOf, io } from '@/state.ts';
-import { readManifest } from '@/storage.ts';
+import { listEntitySlugs, readEntity, readEntityMeta, readManifest, updateEntityMeta } from '@/storage.ts';
 import { audienceTracks, sceneFor } from '@/partyGroups.ts';
-import { isFaceUrl } from '@/npcFaces.ts';
+import { isFaceUrl, readFaceMap, worldNpcFace } from '@/npcFaces.ts';
+import { toSlug } from '@/combat/dice.ts';
+import { logError } from '@/logger.ts';
 
-/** The face of the dungeon creature by that name, when it wears one — only dungeon NPCs get faces for now. */
-function faceOf(cid: string, npc: string): string | undefined {
+/** The face of the dungeon creature by that name, when it wears one. */
+function dungeonFace(cid: string, npc: string): string | undefined {
   const name = npc.trim().toLowerCase();
   for (const player of campaignPlayers.get(cid) ?? []) {
     const src = dungeonOf(cid, player)?.entities.find(e => e.type === 'creature' && e.name.toLowerCase() === name)?.statBlock?.portraitSrc;
@@ -16,14 +18,28 @@ function faceOf(cid: string, npc: string): string | undefined {
   return undefined;
 }
 
-const payload = (cid: string, tracks: GroupColor[] | null, npc: string | null): NpcConversation => {
-  const portraitSrc = npc ? faceOf(cid, npc) : undefined;
+/** A world NPC's face: picked from its profile's race and gender the first time it's talked to, then kept in its meta.
+ * No two NPCs in the campaign share one while the pool lasts. */
+async function worldFace(cid: string, npc: string): Promise<string | undefined> {
+  const slug = toSlug(npc);
+  const kept = (await readEntityMeta(cid, 'npc', slug)).face;
+  if (kept) return kept;
+  const md = await readEntity(cid, 'npc', slug);
+  if (!md) return undefined;
+  const others = await Promise.all((await listEntitySlugs(cid, 'npc')).filter(s => s !== slug).map(s => readEntityMeta(cid, 'npc', s)));
+  const face = worldNpcFace(md, await readFaceMap(), new Set(others.flatMap(m => m.face ?? [])));
+  if (face) await updateEntityMeta(cid, 'npc', slug, meta => { meta.face ??= face; });
+  return face;
+}
+
+const payload = async (cid: string, tracks: GroupColor[] | null, npc: string | null): Promise<NpcConversation> => {
+  const portraitSrc = npc ? dungeonFace(cid, npc) ?? await worldFace(cid, npc).catch(err => { logError('conversationPortrait:worldFace', err); return undefined; }) : undefined;
   return { tracks, npc, ...(portraitSrc ? { portraitSrc } : {}) };
 };
 
 /** Everyone in the campaign hears it; each client keeps it only when `tracks` covers its own group. */
-export function emitConversation(cid: string, tracks: GroupColor[] | null, npc: string | null): void {
-  io.to(campaignRoom(cid)).emit('npc:conversation', payload(cid, tracks, npc));
+export async function emitConversation(cid: string, tracks: GroupColor[] | null, npc: string | null): Promise<void> {
+  io.to(campaignRoom(cid)).emit('npc:conversation', await payload(cid, tracks, npc));
 }
 
 /** A (re)connecting player's group's current talk, so the portrait survives a refresh. Call once their dungeon is registered. */

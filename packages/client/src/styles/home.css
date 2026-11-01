@@ -215,11 +215,34 @@
   gap: 8px;
   text-decoration: none;
   cursor: pointer;
-  transition: transform 0.2s;
   width: 80px;
 }
 
-.continue-card:hover { transform: translateY(-3px); }
+.continue-item {
+  position: relative;
+  transition: transform 0.2s;
+}
+
+.continue-item:hover { transform: translateY(-3px); }
+
+/* Sits on the portrait's top-right edge (card 80px wide, portrait 64px centred). */
+.continue-remove.btn {
+  position: absolute;
+  top: -2px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 1;
+  background: var(--surface);
+  opacity: 0.6;
+}
+
+.continue-item:hover .continue-remove.btn,
+.continue-remove.btn:focus-visible { opacity: 1; }
 
 .continue-portrait {
   width: 64px;
@@ -234,7 +257,7 @@
   transition: border-color 0.15s, box-shadow 0.2s;
 }
 
-.continue-card:hover .continue-portrait {
+.continue-item:hover .continue-portrait {
   border-color: var(--gold);
   box-shadow: 0 0 16px rgba(201, 168, 76, 0.35);
 }

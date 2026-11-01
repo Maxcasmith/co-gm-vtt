@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { allLogins } from './login.ts';
+import { allLogins, clearLogin } from './login.ts';
 import type { Campaign } from 'shared';
 import { useAppMeta } from './AppMetaContext.tsx';
 import { Button } from './components/Button/Button.tsx';
@@ -49,7 +49,7 @@ const GAMES_PER_PAGE = 6;
 export default function HomePage() {
   const { platform } = useAppMeta();
   const [games, setGames] = useState<Game[] | null>(null);
-  const [sessions] = useState(allLogins);
+  const [sessions, setSessions] = useState(allLogins);
 
   function fetchGamesPage(page: number, size: number) {
     const start = (page - 1) * size;
@@ -64,6 +64,11 @@ export default function HomePage() {
   }
 
   useEffect(() => { fetchCampaigns(); }, []);
+
+  function forgetLogin(campaignId: string) {
+    clearLogin(campaignId);
+    setSessions(prev => prev.filter(s => s.campaignId !== campaignId));
+  }
 
   // A finished crawl's story is over — nothing to continue (its lobby shows the Hall of Fame).
   const resumable = sessions.filter(s => !games?.find(g => g.id === s.campaignId)?.finished);
@@ -139,7 +144,8 @@ export default function HomePage() {
                   ? char.portraitPath.split('/')[1] ?? char.characterId
                   : char.characterId;
                 return (
-                  <a key={char.characterId} className="continue-card" href={`/${char.campaignId}/game`}>
+                  <div key={char.characterId} className="continue-item">
+                  <a className="continue-card" href={`/${char.campaignId}/game`}>
                     <div className="continue-portrait">
                       {char.portraitPath
                         ? <img
@@ -153,6 +159,16 @@ export default function HomePage() {
                     <span className="continue-name">{char.name}</span>
                     <span className="continue-campaign">{campaignName}</span>
                   </a>
+                  <Button
+                    variant="outline"
+                    color="secondary"
+                    size="sm"
+                    className="continue-remove"
+                    onClick={() => forgetLogin(char.campaignId)}
+                    aria-label={`Remove ${char.name}`}
+                    title={`Remove ${char.name}`}
+                  >×</Button>
+                  </div>
                 );
               })}
             </div>

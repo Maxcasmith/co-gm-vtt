@@ -46,7 +46,7 @@ export const pick = ([lo, hi]: Range) => randInt(lo, hi);
 
 export interface GenQuest { id?: string; name?: string; description?: string }
 export interface GenNpc {
-  name?: string; role?: string; race?: string; occupation?: string; personality?: string; motivation?: string;
+  name?: string; role?: string; race?: string; gender?: string; occupation?: string; personality?: string; motivation?: string;
   secret?: string; factionAffiliation?: string | null; crossFactionTie?: string | null; quest?: GenQuest;
   /** Pass 3: the secret-holder role this NPC was cast as. */
   castRole?: string | null;
@@ -287,7 +287,7 @@ export async function writeNpc(slug: string, books: Books, n: GenNpc & { slug: s
   const quest = holder?.quest ?? (n.quest?.name && n.quest.description ? n.quest as Holder['quest'] : null);
   await Promise.all([
     writeEntityPart(slug, 'npc', n.slug, 'profile',
-      `# ${n.name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Occupation:** ${n.occupation ?? ''}\n**Found at:** [[${locSlug}]]\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}${cross}\n`),
+      `# ${n.name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Gender:** ${n.gender ?? ''} | **Occupation:** ${n.occupation ?? ''}\n**Found at:** [[${locSlug}]]\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}${cross}\n`),
     holder ? writeEntityPart(slug, 'npc', n.slug, 'background', holderText(holder)) : null,
   ]);
   if (quest) {

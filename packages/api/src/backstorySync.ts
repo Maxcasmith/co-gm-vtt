@@ -16,7 +16,7 @@ import { logError } from './logger.ts';
 // once world generation is done: pass 1.5 rebuilds the map and would wipe anything added before it.
 
 export interface ExtractedNpc {
-  name?: string; role?: string; race?: string; occupation?: string; personality?: string; motivation?: string; secret?: string;
+  name?: string; role?: string; race?: string; gender?: string; occupation?: string; personality?: string; motivation?: string; secret?: string;
   factionAffiliation?: string | null; place?: string; holdOnCharacter?: string;
 }
 export interface Extracted {
@@ -101,7 +101,7 @@ async function applyPlan(slug: string, character: Character, plan: Plan, fallbac
     const hold = npc.holdOnCharacter?.trim() ? `**Hold on ${character.name}:** ${npc.holdOnCharacter.trim()}\n` : '';
     if (!existingNpcs.includes(npcSlug)) {
       await writeEntityPart(slug, 'npc', npcSlug, 'profile',
-        `# ${npc.name}\n\n**Role:** ${npc.role ?? ''} | **Race:** ${npc.race ?? ''} | **Occupation:** ${npc.occupation ?? ''}\n**Found at:** [[${place}]]\n\n**Personality:** ${npc.personality ?? ''}\n**Motivation:** ${npc.motivation ?? ''}\n**Secret:** ${npc.secret ?? ''}\n**Faction:** ${npc.factionAffiliation ?? 'Independent'}\n${hold}`);
+        `# ${npc.name}\n\n**Role:** ${npc.role ?? ''} | **Race:** ${npc.race ?? ''} | **Gender:** ${npc.gender ?? ''} | **Occupation:** ${npc.occupation ?? ''}\n**Found at:** [[${place}]]\n\n**Personality:** ${npc.personality ?? ''}\n**Motivation:** ${npc.motivation ?? ''}\n**Secret:** ${npc.secret ?? ''}\n**Faction:** ${npc.factionAffiliation ?? 'Independent'}\n${hold}`);
       await appendEntityNotes(slug, 'npc', npcSlug, `Connected to ${character.name} (${character.class})`, '## Observed');
     } else {
       // Already on file (an earlier run, or an established NPC): only wire it up if nothing placed it yet.

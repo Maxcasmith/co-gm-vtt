@@ -138,7 +138,7 @@ export async function takeMissive(cid: string, tracks: GroupColor[] | null, post
 }
 
 interface Fleshed {
-  npc?: { role?: string; race?: string; occupation?: string; personality?: string; motivation?: string; secret?: string; truth?: string; knows?: string[]; lies?: string };
+  npc?: { role?: string; race?: string; gender?: string; occupation?: string; personality?: string; motivation?: string; secret?: string; truth?: string; knows?: string[]; lies?: string };
   address?: { description?: string; kind?: string };
 }
 
@@ -157,7 +157,7 @@ Decide who ${missive.poster} really is and what is really going on. They may be 
 Return ONLY JSON:
 {
   "npc": {
-    "role": "string", "race": "string", "occupation": "string",
+    "role": "string", "race": "string — a species with lineages names the lineage too, e.g. 'Wood Elf'", "gender": "Male or Female", "occupation": "string",
     "personality": "2–3 traits that show at the table",
     "motivation": "what they want and why",
     "secret": "what they hide",
@@ -180,7 +180,7 @@ async function fleshOutMissive(cid: string, settlement: string, missive: Missive
     const n = got.npc;
     await Promise.all([
       writeEntityPart(cid, 'npc', npc, 'profile',
-        `# ${missive.poster}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Occupation:** ${n.occupation ?? ''}\n**Found at:** [[${address}]]\n**Posted a missive:** "${missive.text}" (Reward: ${missive.reward})\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n`),
+        `# ${missive.poster}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Gender:** ${n.gender ?? ''} | **Occupation:** ${n.occupation ?? ''}\n**Found at:** [[${address}]]\n**Posted a missive:** "${missive.text}" (Reward: ${missive.reward})\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n`),
       writeEntityPart(cid, 'npc', npc, 'background',
         `## Behind the missive (DM eyes only)\n**Truth:** ${n.truth ?? ''}\n**Can tell the party:**\n${(n.knows ?? []).map(k => `- ${k}`).join('\n')}\n**Lies / holds back:** ${n.lies ?? 'none'}\n`),
       newPlace && got.address?.description

@@ -1,6 +1,7 @@
 // NPC face sets: 5x5 atlases of one species and gender, generated from the admin Faces page and cut into 25
 // token faces on the creature-portrait grid (dungeon/gridCut.ts). A friendly humanoid NPC in a dungeon draws a
-// random face from its species and gender (withNpcFaces, at dungeon build) instead of a shared catalogue portrait.
+// random face from its species and gender (withNpcFaces, at dungeon build) instead of a shared catalogue portrait; a
+// world NPC gets one from its profile's race and gender the first time it's talked to (worldNpcFace, conversationPortrait.ts).
 import path from 'path';
 import { randomUUID } from 'crypto';
 import sharp from 'sharp';
@@ -223,4 +224,41 @@ export function withNpcFaces<T extends EnemyStatBlock>(blocks: T[], map: NpcFace
     const face = picks.get(faceKey(b))?.shift();
     return face ? { ...b, portraitSrc: face } : b;
   });
+}
+
+/**
+ * The species and lineage a world NPC's free-text race names ("Wood Elf", "Drow", "Gold Dragonborn"), or undefined
+ * when it names no face species, or a species with lineages without naming one: a plain "Elf" gets no face rather than
+ * a guessed lineage. A lineage names its species on its own ("Drow"), except a dragon colour, which is an ordinary word.
+ */
+export function faceSpeciesOf(race: string): { species: string; subspecies?: string } | undefined {
+  const named = (name: string) => new RegExp(`\\b${name}\\b`, 'i').test(race);
+  const species = SPECIES.find(named)
+    ?? SPECIES.find(s => s !== 'Dragonborn' && faceLineages(s, false).some(l => named(l.name)));
+  if (!species) return undefined;
+  const subspecies = faceLineages(species, false).find(l => named(l.name))?.name;
+  return isFaceLineage(species, subspecies) ? { species, ...(subspecies ? { subspecies } : {}) } : undefined;
+}
+
+/** A world NPC's gender: its profile's **Gender:**, or for one written before that field, the pronouns its text uses. */
+export function faceGenderOf(md: string): NpcFaceGender | undefined {
+  const field = md.match(/\*\*Gender:\*\*\s*([^|\n]+)/)?.[1]?.trim();
+  if (field) return field.toLowerCase() === 'male' ? 'Male' : field.toLowerCase() === 'female' ? 'Female' : undefined;
+  const he = md.match(/\b(he|him|his|himself)\b/gi)?.length ?? 0;
+  const she = md.match(/\b(she|her|hers|herself)\b/gi)?.length ?? 0;
+  return he > she ? 'Male' : she > he ? 'Female' : undefined;
+}
+
+/**
+ * A face for a world (non-dungeon) NPC from its entity text's race and gender, none of `taken` while the pool lasts;
+ * undefined when either is unknown or no set matches.
+ */
+export function worldNpcFace(md: string, map: NpcFaceMap, taken: ReadonlySet<string> = new Set(), roll: () => number = Math.random): string | undefined {
+  const race = md.match(/\*\*Race:\*\*\s*([^|\n]+)/)?.[1]?.trim();
+  const look = race ? faceSpeciesOf(race) : undefined;
+  const gender = faceGenderOf(md);
+  if (!look || !gender) return undefined;
+  // One more than taken, all different while the pool lasts — so one is free unless the pool is used up.
+  const picks = pickFaces(map, look.species, gender, look.subspecies, taken.size + 1, roll);
+  return picks.find(f => !taken.has(f)) ?? picks[0];
 }

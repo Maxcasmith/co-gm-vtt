@@ -954,7 +954,7 @@ async function applyConversation(cid: string, effects: TagEffect[], tracks: Grou
       if (!scene.npcs.includes(npcSlug)) scene.npcs.push(npcSlug);
     }
   });
-  if ((ends && current) || (enter && npcSlug)) emitConversation(cid, tracks, enter && npcSlug ? enter.npcName : null);
+  if ((ends && current) || (enter && npcSlug)) await emitConversation(cid, tracks, enter && npcSlug ? enter.npcName : null);
   if (enter) console.log(`[talk] conversation with ${enter.npcName} started`);
 }
 

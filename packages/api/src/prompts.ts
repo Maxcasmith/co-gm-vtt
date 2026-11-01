@@ -198,7 +198,7 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 
 {
   "npcs": [
-    { "name": "string", "role": "string — their relation to the character, e.g. 'niece', 'hunting hound', 'estranged mentor'", "race": "string", "occupation": "string", "personality": "string — 2-3 specific traits", "motivation": "string", "secret": "string, or empty if none", "factionAffiliation": "string or null", "place": "an existing slug, or the name of one of your locations", "holdOnCharacter": "string, or empty" }
+    { "name": "string", "role": "string — their relation to the character, e.g. 'niece', 'hunting hound', 'estranged mentor'", "race": "string — a species with lineages names the lineage too, e.g. 'Wood Elf'", "gender": "Male or Female", "occupation": "string", "personality": "string — 2-3 specific traits", "motivation": "string", "secret": "string, or empty if none", "factionAffiliation": "string or null", "place": "an existing slug, or the name of one of your locations", "holdOnCharacter": "string, or empty" }
   ],
   "locations": [
     { "name": "string", "description": "string — grounded, specific, consistent with the world lore's tone and geography", "inTown": "existing town slug, or null" }
@@ -303,7 +303,7 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
   ],
   "npcs": [
     {
-      "name": "string", "role": "string", "race": "string", "occupation": "string",
+      "name": "string", "role": "string", "race": "string — a species with lineages names the lineage too, e.g. 'Wood Elf'", "gender": "Male or Female", "occupation": "string",
       "personality": "string — 2–3 specific traits that would visibly show up at the table",
       "motivation": "string — what they want and the personal reason behind it",
       "secret": "string — a piece of hidden information that, if revealed to players, would directly alter another NPC's behaviour or a faction's plans",
@@ -359,7 +359,7 @@ const PLACE_TYPE_RULE = `"type" is exactly one of: ${PASSING_PLACES.join(', ')} 
 const TERRAIN_RULE = `"terrain": the ground it sits on — plains | hills | forest | bog | mountain | desert. "water": "coast" (on the sea), "river" (beside a river), "lake", or null.`;
 const HINT_RULE = `"hint": where it lies from the region's heart as a compass direction and a distance in leagues (1 league = 3 miles), e.g. "north-east, 4 leagues". Keep everything within 10 leagues of the heart, spread around it, never two places on the same spot. The capital's hint is "heart".`;
 const NPC_SHAPE = `{
-          "name": "string", "role": "string", "race": "string", "occupation": "string",
+          "name": "string", "role": "string", "race": "string — a species with lineages names the lineage too, e.g. 'Wood Elf'", "gender": "Male or Female", "occupation": "string",
           "personality": "string — 2–3 traits that visibly show up at the table",
           "motivation": "string — what they want and the personal reason behind it",
           "secret": "string — hidden information that, if revealed, would change another NPC's behaviour or a faction's plans",

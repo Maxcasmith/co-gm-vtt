@@ -74,7 +74,11 @@ export async function writeNpcTemperament(slug: string, npcSlug: string, t: Temp
 }
 
 /** Bookkeeping about an entity that never joins into its text (like quests.json). */
-export interface EntityMeta { lastDigestAt?: number }
+export interface EntityMeta {
+  lastDigestAt?: number;
+  /** A world NPC's conversation face (npcFaces.ts worldNpcFace), picked the first time it's talked to and kept. */
+  face?: string;
+}
 
 export async function readEntityMeta(slug: string, type: string, entitySlug: string): Promise<EntityMeta> {
   const raw = await getTextStore().get(path.join(entityDir(slug, type, entitySlug), 'meta.json'));

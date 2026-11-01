@@ -1,7 +1,7 @@
 // Check for NPC face picking — `LLM_STUB=1 tsx src/npcFaces.selfcheck.ts` from packages/api. Pure: no storage, no image calls.
 import assert from 'node:assert';
 import { seededRandom, type EnemyStatBlock, type NpcFaceMap } from 'shared';
-import { faceUrl, isFaceUrl, pickFaces, withNpcFaces } from './npcFaces.ts';
+import { faceGenderOf, faceSpeciesOf, faceUrl, isFaceUrl, pickFaces, withNpcFaces, worldNpcFace } from './npcFaces.ts';
 
 const map: NpcFaceMap = {
   Dwarf: { Female: [{ id: 'a', createdAt: 0, faces: ['face_01.jpg', 'face_02.jpg'] }, { id: 'b', createdAt: 0, faces: ['face_07.jpg'] }] },
@@ -37,6 +37,25 @@ assert.strictEqual(drow!.portraitSrc, faceUrl('Elf', 'Male', 'd', 'face_01.jpg')
 assert.strictEqual(high!.portraitSrc, faceUrl('Elf', 'Male', 'h', 'face_01.jpg'), 'a High Elf wears a High Elf face');
 assert.strictEqual(plain!.portraitSrc, TEMPLATE, 'an elf with no lineage gets no face');
 assert.strictEqual(wood!.portraitSrc, TEMPLATE, 'no Wood Elf set: no face, never another lineage');
+// World NPCs: race and gender read off the profile; a lineage species needs its lineage named.
+assert.deepStrictEqual(faceSpeciesOf('Human'), { species: 'Human' });
+assert.deepStrictEqual(faceSpeciesOf('wood elf'), { species: 'Elf', subspecies: 'Wood Elf' });
+assert.deepStrictEqual(faceSpeciesOf('Drow'), { species: 'Elf', subspecies: 'Drow' }, 'a lineage names its species');
+assert.deepStrictEqual(faceSpeciesOf('Gold Dragonborn'), { species: 'Dragonborn', subspecies: 'Gold' });
+assert.strictEqual(faceSpeciesOf('Elf'), undefined, 'no lineage named: no guessed face');
+assert.strictEqual(faceSpeciesOf('Satyr'), undefined);
+assert.strictEqual(faceGenderOf('**Race:** Human | **Gender:** Female | **Occupation:** x\nHe said'), 'Female', 'the field beats pronouns');
+assert.strictEqual(faceGenderOf('He asks for quantities and his guards obey him.'), 'Male', 'an older profile falls back to pronouns');
+assert.strictEqual(faceGenderOf('# Nobody'), undefined);
+assert(worldNpcFace('**Race:** Dwarf | **Gender:** Female | **Occupation:** x', map, undefined, roll)?.includes('/Dwarf/Female/'), 'race and gender pick the set');
+assert.strictEqual(worldNpcFace('**Race:** Dwarf | **Gender:** Male | **Occupation:** x', map, undefined, roll), undefined, 'no set for that gender');
+assert.strictEqual(worldNpcFace('**Race:** Elf | **Gender:** Male', elves, undefined, roll), undefined);
+assert.strictEqual(worldNpcFace('**Race:** Drow | **Gender:** Male', elves, undefined, roll), faceUrl('Elf', 'Male', 'd', 'face_01.jpg'));
+const dwarf = '**Race:** Dwarf | **Gender:** Female';
+const first = worldNpcFace(dwarf, map, new Set(), roll)!;
+const second = worldNpcFace(dwarf, map, new Set([first]), roll)!;
+assert.notStrictEqual(second, first, 'another NPC already wearing a face: pick a different one');
+assert(worldNpcFace(dwarf, map, new Set(pickFaces(map, 'Dwarf', 'Female', undefined, 3, roll)), roll), 'pool used up: repeat rather than no face');
 console.log('npcFaces selfcheck OK');
 
 // A painted checker behind a bust is cleared to real transparency; the bust (and a grey beard inside it) is kept.
