@@ -212,8 +212,8 @@ Landmass in `shared/src/landmass.ts`, voyage rules in `shared/src/voyage.ts`, se
   region/settlement lore, every other town, sites. A voyage that arrives first waits offshore (`landing`) and
   puts in on `ready` (or when a player next connects). World lore/state aren't redone per continent.
 - **Rations:** every Long Rest eats a day's rations (inventory item named "Rations…"). None: no Exhaustion
-  comes off and one goes on; the sixth level kills (same death/wipe path as a forced march). "Buy rations" on the
-  voyage dock while in any town, 5 sp a day.
+  comes off and one goes on; the sixth level kills (same death/wipe path as a forced march). Rations show only on the
+  character sheet — no map UI counts or sells them (Max 2026-11-01); town moves take minutes, no rest.
 
 ### Town maps — how it works (2026-09-30)
 

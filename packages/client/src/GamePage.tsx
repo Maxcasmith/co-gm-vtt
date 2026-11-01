@@ -676,11 +676,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           sessionActive={sessionActive}
           onBook={(to, mode) => socketRef.current?.emit('voyage:book', { to, mode })}
           onContinue={() => socketRef.current?.emit('voyage:continue')}
-          onBuyRations={quantity => socketRef.current?.emit('rations:buy', { quantity })}
           calendar={calendar}
           worldOpen={worldOpen}
           onWorldOpen={setWorldOpen}
-          inTownMap={!!townState.town}
         />
       )}
       <Canvas

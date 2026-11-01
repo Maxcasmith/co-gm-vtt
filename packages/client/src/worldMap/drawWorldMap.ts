@@ -27,6 +27,9 @@ interface HexFacts {
   shade: number;
   /** River size on each edge, in hexNeighbours order (0 none, else 1–3). */
   rivers: number[];
+  /** Springs at this hex's corners 0 and 1 (between directions i and i+1 — each corner is one hex's
+   * 0 or 1, so drawn once): where a river begins. */
+  springs: number[];
 }
 
 /** Terrain, region, elevation, shore, shading and rivers per hex for one map state — noise is the slow
@@ -57,7 +60,16 @@ export function createHexInfo(map: PlayerWorldMap): ((h: Hex) => HexFacts) & { t
         // The light comes from the up-left (q, r−1); down-right is (q, r+1).
         shade: shadeStep(h, terrain, elevation, elevationAt({ q: h.q, r: h.r - 1 }), elevationAt({ q: h.q, r: h.r + 1 })),
         rivers: hexNeighbours(h).map(n => terrainAt.river(h, n)),
+        springs: [],
       };
+      // A river's head: the one corner with a single river edge, away from water. Rivers only merge
+      // downstream to the sea, so any other lone end is a mouth (on the sea or a lake) — excluded.
+      const ns = hexNeighbours(h);
+      for (const i of [0, 1]) {
+        const a = ns[i]!, b = ns[i + 1]!;
+        if (terrain === 'water' || terrainAt(a) === 'water' || terrainAt(b) === 'water') continue;
+        if ((info.rivers[i] ? 1 : 0) + (info.rivers[i + 1] ? 1 : 0) + (terrainAt.river(a, b) ? 1 : 0) === 1) info.springs.push(i);
+      }
       cache.set(k, info);
     }
     return info;
@@ -151,7 +163,7 @@ export function drawWorldMap(d: DrawInput): void {
         hexPath(rp, s.x, s.y, r + 0.5);
       }
       if (terrain === 'road') roads.push({ ...s, h: hex });
-      const a: ArtHex = { hex, x: s.x, y: s.y, terrain, snowy, elevation, shade, rivers: info(hex).rivers };
+      const a: ArtHex = { hex, x: s.x, y: s.y, terrain, snowy, elevation, shade, rivers: info(hex).rivers, springs: info(hex).springs };
       art.push(a);
       if (shore) { shores.push(a); shoreKeys.add(hexKey(hex)); }
     }

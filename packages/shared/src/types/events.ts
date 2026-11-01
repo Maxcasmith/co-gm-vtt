@@ -647,8 +647,6 @@ export interface ClientToServerEvents {
   "map:search": (payload?: { forceEvent?: boolean }) => void;
   /** Ask for a visible place's (or region's) panel; answered with map:location. */
   "map:location:get": (payload: { slug: string }) => void;
-  /** Buy days of rations in the sender's group's town (5 sp a day, shared rules/rations.ts). */
-  "rations:buy": (payload: { quantity: number }) => void;
   /** Put booking passage to another continent to a party vote (api voyage.ts). */
   "voyage:book": (payload: { to: string; mode: VoyageMode }) => void;
   /** The day's voyage event is played out — sail on. */

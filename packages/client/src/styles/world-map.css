@@ -417,7 +417,6 @@ button.world-folder { grid-template-columns: 1fr auto auto; height: 88px; }
   font-family: 'Crimson Pro', Georgia, serif;
 }
 .voyage-dock-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.voyage-dock-qty { width: 56px; }
 .voyage-options {
   display: flex;
   flex-direction: column;

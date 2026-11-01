@@ -20,6 +20,8 @@ export interface ArtHex {
   shade: number;
   /** River size on each edge, in hexNeighbours order (0 none, else 1–3). */
   rivers: number[];
+  /** Corners (0 or 1) where a river rises — HexFacts.springs. */
+  springs: number[];
 }
 
 /** Deterministic 0–1 per hex and salt — marks sit in the same spot on every redraw. */
@@ -105,14 +107,20 @@ export function drawCoast(ctx: CanvasRenderingContext2D, pal: TerrainPalette, sh
 // Each neighbour's offset from a hex's centre, at size 1. An edge's corners sit at the average of the
 // three hex centres meeting there, so edge i runs between (o[i] + o[i-1]) / 3 and (o[i] + o[i+1]) / 3.
 const OFFSETS = hexNeighbours({ q: 0, r: 0 }).map(d => hexToPixel(d, 1));
-/** Width per river size at a 12.5px hex, and the least it's ever drawn at (px). */
-const RIVER_WIDTH = [0, 1.3, 2.4, 3.8], RIVER_MIN = [0, 1.2, 2, 2.8];
+/** Width per river size at a 12.5px hex, and the least it's ever drawn at (px); a spring's radius likewise. */
+const RIVER_WIDTH = [0, 1.3, 2.4, 3.8], RIVER_MIN = [0, 1.2, 2, 2.8], SPRING_R = 1.8, SPRING_MIN = 1.5;
 
-/** Rivers along hex edges, wider downstream. Each edge is drawn from the side its first three directions
- * point at, so once; joined lines with round ends read as one stream. */
+/** Rivers along hex edges, wider downstream, each rising from a spring (a small pool). Each edge is drawn
+ * from the side its first three directions point at, so once; joined lines with round ends read as one stream. */
 export function drawRivers(ctx: CanvasRenderingContext2D, pal: TerrainPalette, hexes: ArtHex[], r: number): void {
-  const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+  const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()], springs = new Path2D();
+  const sr = Math.max(SPRING_MIN, SPRING_R * r / 12.5);
   for (const a of hexes) {
+    for (const i of a.springs) {
+      const x = a.x + (OFFSETS[i]!.x + OFFSETS[i + 1]!.x) / 3 * r, y = a.y + (OFFSETS[i]!.y + OFFSETS[i + 1]!.y) / 3 * r;
+      springs.moveTo(x + sr, y);
+      springs.arc(x, y, sr, 0, Math.PI * 2);
+    }
     for (let i = 0; i < 3; i++) {
       const size = a.rivers[i];
       if (!size) continue;
@@ -127,6 +135,8 @@ export function drawRivers(ctx: CanvasRenderingContext2D, pal: TerrainPalette, h
     ctx.lineWidth = Math.max(RIVER_MIN[size]!, RIVER_WIDTH[size]! * r / 12.5);
     ctx.stroke(paths[size]!);
   }
+  ctx.fillStyle = pal.river;
+  ctx.fill(springs);
 }
 
 // ── Terrain marks ────────────────────────────────────────────────────────────

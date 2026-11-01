@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { CalendarStart, Character, GroupColor, PlayerWorldMap, VoyageMode } from 'shared';
-import { RATION_PRICE_SP, VOYAGE_RULES, coinText, continentAt, isPort, landmassOf, rationCount, trackTown, voyageQuote } from 'shared';
+import { VOYAGE_RULES, coinText, continentAt, isPort, landmassOf, rationCount, trackTown, voyageQuote } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import WorldOverview, { worldImageFor } from './WorldOverview.tsx';
 
@@ -12,24 +12,20 @@ interface Props {
   sessionActive: boolean;
   onBook: (to: string, mode: VoyageMode) => void;
   onContinue: () => void;
-  onBuyRations: (quantity: number) => void;
   calendar: CalendarStart | null;
-  /** The World overlay, opened from here, the hex map's dock or the command palette (GamePage owns it). */
+  /** The World overlay, opened from the hex map's dock or the command palette (GamePage owns it). */
   worldOpen: boolean;
   onWorldOpen: (open: boolean) => void;
-  /** The town map is showing — it has no dock of its own, so the World button lives here. */
-  inTownMap: boolean;
 }
 
 const MODES: VoyageMode[] = ['ship', 'airship'];
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Over the world and town maps on a campaign with continents: the World button (every continent,
- * and passage to them), the voyage under way, and rations for sale while in town. */
-export default function VoyageDock({ map, character, myTrack, sessionActive, onBook, onContinue, onBuyRations, calendar, worldOpen, onWorldOpen, inTownMap }: Props) {
+/** Over the world and town maps on a campaign with continents: the World overlay (every continent,
+ * and passage to them) and the voyage under way. */
+export default function VoyageDock({ map, character, myTrack, sessionActive, onBook, onContinue, calendar, worldOpen, onWorldOpen }: Props) {
   // Drawn in idle time as soon as the map loads, so World opens at once.
   useEffect(() => { void worldImageFor(map.seed); }, [map.seed]);
-  const [buying, setBuying] = useState(1);
   const town = myTrack ? trackTown(map, myTrack) : undefined;
   const here = town ? map.locations[town] : undefined;
   const carried = rationCount(character);
@@ -66,24 +62,11 @@ export default function VoyageDock({ map, character, myTrack, sessionActive, onB
       {v.landing && <span>Waiting to make landfall…</span>}
       {v.paused && <Button size="sm" disabled={!sessionActive} onClick={onContinue}>Continue voyage</Button>}
     </div>
-  ) : here && (
-    <div className="voyage-dock-status">
-      <span className="world-map-dock-label">Rations</span>
-      <span>{carried} carried</span>
-      <input className="voyage-dock-qty" type="number" min={1} max={100} value={buying} aria-label="Days of rations to buy"
-        onChange={e => setBuying(Math.max(1, Math.min(100, Math.floor(Number(e.target.value)) || 1)))} />
-      <Button size="sm" variant="outline" color="secondary" onClick={() => onBuyRations(buying)}>Buy ({coinText(buying * RATION_PRICE_SP * 10)})</Button>
-    </div>
-  );
+  ) : null;
 
   return (
     <>
-      {(status || inTownMap) && (
-        <div className="voyage-dock">
-          {status}
-          {inTownMap && <Button size="sm" variant="outline" color="secondary" onClick={() => onWorldOpen(true)}>World</Button>}
-        </div>
-      )}
+      {status && <div className="voyage-dock">{status}</div>}
       {/* Outside the dock: its transform would make it the fixed overlay's containing block. */}
       {worldOpen && <WorldOverview map={map} myTrack={myTrack} onClose={() => onWorldOpen(false)} voyage={voyageOptions} calendar={calendar} />}
     </>
