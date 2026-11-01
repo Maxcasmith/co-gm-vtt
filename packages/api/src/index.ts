@@ -24,6 +24,7 @@ import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { logError } from './logger.ts';
 import { LLM_STUB } from './providers/stub.ts';
 import { resumeWorldGen } from './worldGen.ts';
+import { resumeContinents } from './continentGen.ts';
 import { resumeCrawlGen } from './dungeon/crawlGen.ts';
 
 app.use('/api/config', configRouter);
@@ -61,5 +62,6 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(LLM_STUB ? '[llm] STUB mode — no model calls will be made' : '[llm] live models — real API calls');
   // A restart mid-generation leaves a campaign's world half-built — finish it.
   void resumeWorldGen();
+  void resumeContinents();
   void resumeCrawlGen();
 });

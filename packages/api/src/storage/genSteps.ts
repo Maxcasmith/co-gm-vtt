@@ -9,15 +9,17 @@ import path from 'path';
 import { getMediaStore, getTextStore } from './index.ts';
 import { inStep, mirrorKey, type StepJournal } from './mirror.ts';
 
-const journalDir = (slug: string) => path.join('campaigns', slug, 'genjournal');
+// `ns` keeps one generation's journals apart from another's in the same campaign (a continent
+// generated in play, continentGen.ts) — a run's roll-back only ever touches its own.
+const journalDir = (slug: string, ns: string) => path.join('campaigns', slug, ns);
 // Step ids are `<step>` or `<step>.<slug>` — already safe as file names.
-const journalKey = (slug: string, id: string) => path.join(journalDir(slug), `${id}.json`);
+const journalKey = (slug: string, id: string, ns: string) => path.join(journalDir(slug, ns), `${id}.json`);
 
 /** Runs step `id`. `settle` records the outcome and says whether the step is done: done, its files
  * stay; not done (it gave up and listed a failure), what it created is deleted for a clean retry. A
  * step that throws is rolled back and the error rethrown. */
-export async function genStep(slug: string, id: string, fn: () => Promise<void>, settle: () => Promise<boolean>): Promise<void> {
-  const key = journalKey(slug, id);
+export async function genStep(slug: string, id: string, fn: () => Promise<void>, settle: () => Promise<boolean>, ns = 'genjournal'): Promise<void> {
+  const key = journalKey(slug, id, ns);
   try {
     await inStep(path.join('campaigns', slug), key, fn);
   } catch (err) {
@@ -30,11 +32,11 @@ export async function genStep(slug: string, id: string, fn: () => Promise<void>,
 
 /** Before a run: every step a crash cut off is undone — unless `isDone` says its outcome was saved
  * just before the crash, when only its journal goes. Returns how many steps were undone. */
-export async function rollBackUnfinished(slug: string, isDone: (id: string) => boolean): Promise<number> {
-  const names = await getTextStore().list(journalDir(slug));
+export async function rollBackUnfinished(slug: string, isDone: (id: string) => boolean, ns = 'genjournal'): Promise<number> {
+  const names = await getTextStore().list(journalDir(slug, ns));
   let undone = 0;
   for (const name of names.filter(n => n.endsWith('.json'))) {
-    const key = path.join(journalDir(slug), name);
+    const key = path.join(journalDir(slug, ns), name);
     if (isDone(name.slice(0, -'.json'.length))) { await getTextStore().delete(key); continue; }
     await rollBack(key);
     undone++;

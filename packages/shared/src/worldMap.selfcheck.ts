@@ -3,6 +3,7 @@
 // deterministic per seed, no water ever lands on a location, coast locations get water beside
 // them, routing costs follow TRAVEL_HOURS and never cross water, regions are clipped Voronoi, and
 // pixel <-> hex round-trips.
+import { landmassOf } from './landmass.ts';
 import {
   createTerrain, findRoute, routeHours, regionAt, unrevealedAround, hexNeighbours, hexToPixel, pixelToHex,
   hexKey, hexDistance, TRAVEL_HOURS, type Hex, type Terrain, type WorldMapState, terrainAnchors,
@@ -89,6 +90,24 @@ check(same(unrevealedAround(state, { q: 0, r: 0 }), []), 'distant hex lights not
 for (const h of [{ q: 0, r: 0 }, { q: 5, r: -3 }, { q: -7, r: 11 }]) {
   const p = hexToPixel(h, 20);
   check(same(pixelToHex(p.x, p.y, 20), h), `pixel round-trip for ${hexKey(h)}`);
+}
+
+// With a landmass: the start is land, the sea past the coast is water, a route never leaves the
+// continent, and anchors and roads stay what they are whatever the landmass says under them.
+{
+  const landmass = landmassOf(state.seed);
+  const onLand = createTerrain({ ...input, landmass });
+  check(onLand({ q: 0, r: 0 }) !== 'water', 'landmass: the start hex is land');
+  check(onLand({ q: 400, r: 0 }) === (landmass.sample({ q: 400, r: 0 }).owner ? onLand({ q: 400, r: 0 }) : 'water'), 'landmass: open sea is water');
+  let coastHex: { q: number; r: number } | null = null;
+  for (let q = 0; q < 200 && !coastHex; q++) if (onLand({ q, r: 0 }) === 'water' && !landmass.sample({ q, r: 0 }).owner) coastHex = { q, r: 0 };
+  check(coastHex, 'landmass: walking east from the start reaches the sea');
+  check(findRoute(onLand, { q: 0, r: 0 }, { q: coastHex!.q + 40, r: 0 }) === null || landmass.sample({ q: coastHex!.q + 40, r: 0 }).owner !== 'c0',
+    'landmass: no route off the starting continent');
+  for (const h of [{ q: 0, r: 0 }, { q: 3, r: 2 }, { q: -4, r: -8 }]) check(onLand(h) === onLand(h), 'landmass: deterministic');
+  check(onLand({ q: -4, r: -8 }) === 'mountain', 'landmass: a forced terrain wins');
+  const sea = { q: 400, r: 0 };
+  check(createTerrain({ ...input, landmass, roads: [hexKey(sea)] })(sea) === 'road', 'landmass: a stored road stays road');
 }
 
 console.log('worldMap selfcheck passed', Object.fromEntries(counts));

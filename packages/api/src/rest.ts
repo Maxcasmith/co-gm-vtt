@@ -1,5 +1,5 @@
 import type { Character, InventoryItem } from 'shared';
-import { classLevel, hasClassLevel, hitDiceLeft, statMod, applyResourceRestRegain, resourceCurrent, trySpendResource } from 'shared';
+import { EXHAUSTION_MAX, classLevel, hasClassLevel, hitDiceLeft, isRation, statMod, applyResourceRestRegain, resourceCurrent, trySpendResource } from 'shared';
 import { calcMaxHp } from './combat/dice.ts';
 
 // Elves have Trance — a 4-hour long rest instead of the usual 8. Short rest is always 1 hour.
@@ -20,8 +20,10 @@ export interface RestOutcome {
   xpAtLastLongRest?: number;
   /** Exhaustion level after the rest — omitted when the rest didn't change it. */
   exhaustion?: number;
-  /** Present only when a Long Rest removed expired items (Tinker's Magic) — omitted otherwise so a Short Rest's spread never touches inventory. */
+  /** Always present after a Long Rest (it eats a ration and drops expired items) — omitted on a Short Rest so its spread never touches inventory. */
   inventory?: InventoryItem[];
+  /** Going hungry to a sixth Exhaustion level kills. */
+  deathState?: 'dead';
 }
 
 export function applyLongRest(char: Character): RestOutcome {
@@ -32,7 +34,20 @@ export function applyLongRest(char: Character): RestOutcome {
   const hitDiceUsed = Math.max(0, (char.hitDiceUsed ?? 0) - restored);
   const resourceUses = applyResourceRestRegain(char, 'long');
   // Tinker's Magic items vanish the moment their owner finishes a Long Rest.
-  const inventory = (char.inventory ?? []).filter(i => !i.expiresOnLongRest);
+  const kept = (char.inventory ?? []).filter(i => !i.expiresOnLongRest);
+  // Each Long Rest eats a day's rations (shared rules/rations.ts).
+  const ration = kept.find(isRation);
+  const inventory = ration
+    ? kept.flatMap(i => (i !== ration ? [i] : i.quantity > 1 ? [{ ...i, quantity: i.quantity - 1 }] : []))
+    : kept;
+  if (!ration) {
+    // Hungry: no level comes off, and one goes on. The sixth level kills (2024 PHB).
+    const level = Math.min(EXHAUSTION_MAX, (char.exhaustion ?? 0) + 1);
+    return {
+      currentHp: level >= EXHAUSTION_MAX ? 0 : maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, resourceUses, inventory,
+      xpAtLastLongRest: char.xp ?? 0, exhaustion: level, ...(level >= EXHAUSTION_MAX ? { deathState: 'dead' as const } : {}),
+    };
+  }
   // 2024 PHB: finishing a Long Rest removes 1 Exhaustion level.
   const exhaustion = char.exhaustion ? { exhaustion: char.exhaustion - 1 } : {};
   return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, resourceUses, inventory, xpAtLastLongRest: char.xp ?? 0, ...exhaustion };

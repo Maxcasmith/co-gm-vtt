@@ -96,7 +96,7 @@ that needs merge-on-reveal. Existing forks (vesper-hollow's three Swans) were no
 ### World hex map — how it works (2026-09-30)
 
 Campaign-type games only, created after this date (`map.json` in the campaign dir; older ones
-have none and show no map). Shared maths in `shared/src/worldMap.ts`, server in `api/src/worldMap.ts`
+have none and show no map). From 2026-11-01 the map sits on continents — see "Continents and voyages". Shared maths in `shared/src/worldMap.ts`, server in `api/src/worldMap.ts`
 + `socketHandlers/worldMap.ts`, client in `client/src/worldMap/`.
 - **Terrain is never stored** — derived from the seed, the placed locations' terrain/water hints,
   and the stored road hexes, so server and client compute the same map. Regions don't shape terrain,
@@ -145,6 +145,41 @@ have none and show no map). Shared maths in `shared/src/worldMap.ts`, server in 
   applied by `exhaustionLine` at every player d20 test (attacks fold it into `toHitLines` before
   `attackBonus` is summed, or `reconcile` cancels it) and `speedFt` for speed.
 - **Split groups:** each track has its own hex; you can only switch to a track on your hex.
+
+### Continents and voyages — how it works (2026-11-01)
+
+Campaigns generated from this date have a `world` on `map.json`; older ones keep the unbounded map.
+Landmass in `shared/src/landmass.ts`, voyage rules in `shared/src/voyage.ts`, server in `api/src/voyage.ts` +
+`continentGen.ts` + `socketHandlers/voyage.ts`, client `client/src/worldMap/WorldOverview.tsx` + `VoyageDock.tsx`.
+- **One hex plane, intentional.** Every continent and island sits on the same hex grid with ocean between;
+  the World view is a zoomed-out sample of the same land. Other continents' places are ordinary `locations` in
+  the one `map.json`; which continent a place is on is read off its hex (`continentAt`), never stored.
+- **Land is derived, never stored** — from the seed alone (`landmassOf`): 4–7 continents (multi-lobe
+  ellipses, domain-warped, coast noise) and 25–45 islands. The starting continent is centred on hex 0,0 (the
+  starting town) at about the old map's size. Terrain comes from the elevation heat map: distance from the
+  coast, mountain ranges along 1–3 ridge spines per continent, foothills either side, moisture for forest/bog.
+  Ocean is water — impassable on foot, so a continent's coast is the hex map's edge. Islands are scenery.
+- **Regions fill the real shape:** the continent is cut into cells (`continentCells`, sized to the region
+  count; coast/inland and ground per cell); the engine picks the cells (`pickCells`) and the frame prompt writes
+  one region per listed cell, in order. Every place is claimed on its continent's land; coast places and
+  ports on the shore; a continent with no port gets one (the settlement nearest the shore). Capitals and
+  cities have `airport`.
+- **Continent names and hooks** are their own small call after the world seed (`buildContinentsPrompt`); a
+  failure gives stand-in names rather than failing pass 1.
+- **Voyages:** from a port (ship, 48 mi/day, 1 sp/mile) or an airship city (192 mi/day, 1 gp/mile), whole
+  party only (refused while split), a party vote (`kind: 'voyage'`), every living member pays. Quiet days pass in
+  one go; each day is a day on the clock and a Long Rest for everyone (eats a ration). 25% a day an event
+  (40% hostile) pauses the voyage; the DM gets it as an EYES-ONLY brief in place of the map position and plays it
+  as a narrated scene — no COMBAT_INIT aboard. "Continue voyage" sails on. Arrival puts the party in the far
+  shore's nearest port (ship) or airship city, in town.
+- **A continent is generated the first time the party sails for it** (`continentGen.ts`), on the same pass code
+  as the first continent, over `worldgen-<id>.json` and its own step journal (`genjournal-<id>`, so roll-backs
+  never cross): frame → every region laid out → map → landing town worked out and stocked → `ready`, then
+  region/settlement lore, every other town, sites. A voyage that arrives first waits offshore (`landing`) and
+  puts in on `ready` (or when a player next connects). World lore/state aren't redone per continent.
+- **Rations:** every Long Rest eats a day's rations (inventory item named "Rations…"). None: no Exhaustion
+  comes off and one goes on; the sixth level kills (same death/wipe path as a forced march). "Buy rations" on the
+  voyage dock while in any town, 5 sp a day.
 
 ### Town maps — how it works (2026-09-30)
 

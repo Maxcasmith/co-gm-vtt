@@ -1,7 +1,7 @@
 import type { GroupColor, Hex, LocationDetail, TownState, TravelEventSign, WorldMapState } from 'shared';
 import { EXHAUSTION_MAX, hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf, trackTown } from 'shared';
 import { io, campaignRoom, fightOf, locationOf, playerSocketIds, availableNemeses, getStateEngine } from '../state.ts';
-import { listCharacters, listEntitySlugs, placeNameKey, readEntity, readManifest, readNemeses, readNotes, readQuests, VISIBLE_QUEST_STATUSES, readWorldMap, updateCharacter, updateTownMap, updateWorldMap, writeEntityPart } from '../storage.ts';
+import { listCharacters, listEntitySlugs, placeNameKey, readCampaignFile, readEntity, readManifest, readNemeses, readNotes, readQuests, VISIBLE_QUEST_STATUSES, readWorldMap, updateCharacter, updateTownMap, updateWorldMap, writeEntityPart } from '../storage.ts';
 import { advanceClock } from '../effects.ts';
 import { audienceTracks, getPartyGroups, postChat, toTracks, updateScene } from '../partyGroups.ts';
 import { endCombatDefeated } from '../combat/runtime/lifecycle.ts';
@@ -120,12 +120,17 @@ async function addExhaustion(cid: string, charId: string, levels: number): Promi
   if (!updated) return 0;
   const sid = playerSocketIds.get(charId);
   if (sid) io.to(sid).emit('character:reward:update', { characterId: charId });
-  if (updated.deathState === 'dead') {
-    io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: charId, characterName: updated.name });
-    const alive = await listCharacters(cid);
-    if (!alive.some(c => (c.currentHp ?? 1) > 0)) endCombatDefeated(cid);
-  }
+  await exhaustionDeath(cid, updated);
   return updated.exhaustion ?? 0;
+}
+
+/** A character Exhaustion just killed outside combat (forced march, going hungry): announced, then
+ * the same wipe check a trap death runs. No-op for anyone still alive. */
+export async function exhaustionDeath(cid: string, c: { id: string; name: string; deathState?: string | undefined }): Promise<void> {
+  if (c.deathState !== 'dead') return;
+  io.to(campaignRoom(cid)).emit('combat:player:dead', { characterId: c.id, characterName: c.name });
+  const alive = await listCharacters(cid);
+  if (!alive.some(a => (a.currentHp ?? 1) > 0)) endCombatDefeated(cid);
 }
 
 /** After a trip or search: rolls the forced march's Exhaustion for everyone in the group and
@@ -190,8 +195,14 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
   const { socket, campaignId, charId, player } = ctx;
 
   void (async () => {
-    const map = await readWorldMap(campaignId);
+    let map = await readWorldMap(campaignId);
     if (!map) return;
+    // Continent maps from before the world's name was stored get it from worldgen.json, once.
+    if (map.world && !map.world.name) {
+      const raw = await readCampaignFile(campaignId, 'worldgen.json');
+      const name = raw ? (JSON.parse(raw) as { world?: { name?: string } }).world?.name : undefined;
+      if (name) map = (await updateWorldMap(campaignId, m => { if (m.world) m.world.name = name; return m; })) ?? map;
+    }
     socket.emit('map:state', playerWorldMap(map));
     const [groups, manifest] = await Promise.all([getPartyGroups(campaignId), readManifest(campaignId)]);
     const track = trackOf(groups, player);

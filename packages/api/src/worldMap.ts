@@ -1,8 +1,8 @@
-import type { GroupColor, Hex, LandTerrain, MapLocation, PlaceType, Terrain, TravelEvent, WaterHint, WorldMapState } from 'shared';
+import type { GroupColor, Hex, Landmass, LandTerrain, MapLocation, PlaceType, Terrain, TravelEvent, WaterHint, WorldInfo, WorldMapState } from 'shared';
 import {
-  LAND_TERRAINS, MAX_MARCH_HOURS, PERMANENT_GROUP_TRACKS, PLACE_TYPES, TRAVEL_HOURS, createTerrain, findRoute, hexDistance,
-  hexEquals, hexKey, hexNeighbours, hexToPixel, hiddenAt, isConcealed, marchUsed, overtimeHours, pixelToHex, regionAt, trackTown,
-  routeHours, seededRandom, terrainAnchors, unrevealedAround,
+  LAND_TERRAINS, MAX_MARCH_HOURS, continentAt, hexSpace, landTerrain, PERMANENT_GROUP_TRACKS, PLACE_TYPES, TRAVEL_HOURS, createTerrain, findRoute, hexDistance,
+  hexEquals, hexKey, hexNeighbours, hexToPixel, hiddenAt, isConcealed, isPort, marchUsed, overtimeHours, pixelToHex, regionAt, trackTown,
+  landmassOf, routeHours, seededRandom, terrainAnchors, unrevealedAround,
 } from 'shared';
 import { eventStrikes, startEvent } from './travelEvents.ts';
 
@@ -12,7 +12,7 @@ const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
 /** One place from world generation (worldGen.ts). The slug is decided by the caller so the place's
  * entity folder and its map entry always match. */
-export interface GenPlace { slug: string; name: string; kind: 'settlement' | 'site'; type?: unknown; hint?: unknown; terrain?: unknown; water?: unknown; known?: unknown }
+export interface GenPlace { slug: string; name: string; kind: 'settlement' | 'site'; type?: unknown; tier?: unknown; hint?: unknown; terrain?: unknown; water?: unknown; known?: unknown }
 export interface GenRegion { slug: string; name: string; grid?: unknown; known?: unknown; places: GenPlace[] }
 
 const asGrid = (v: unknown): { col: number; row: number } | null => {
@@ -30,6 +30,96 @@ const REGION_SPACING = 22;
 /** Furthest a region's place may lie from its heart. */
 const MAX_PLACE_HEXES = 10;
 
+// ── Continent cells ──────────────────────────────────────────────────────────
+
+/** One cell of a continent's region grid: where a region's heart goes, and what its land is like —
+ * given to the model so regions are written to fit the coast and ground the landmass already has. */
+export interface ContinentCell {
+  col: number;
+  row: number;
+  hex: Hex;
+  coast: boolean;
+  /** Dominant ground, and "with mountains" when a range crosses it. */
+  ground: string;
+  /** The cell the starting town (or a continent's arrival town) stands in. */
+  start?: true;
+}
+
+/** A continent cut into square cells in hex space, spaced so about `regionCount` of them cover its
+ * land. A cell counts when most of it is that continent's land; its heart is the land point nearest
+ * its centre. Cell (0,0) before renumbering is centred on `origin` (the starting continent's is 0,0,
+ * where the starting town stands), and is the start cell. Cols run east, rows south, from 0. */
+export function continentCells(landmass: Landmass, id: string, regionCount: number, origin: Hex = { q: 0, r: 0 }): ContinentCell[] {
+  const seed = landmass.seeds.find(s => s.id === id);
+  if (!seed) return [];
+  const o = hexSpace(origin);
+  const reach = Math.max(...seed.lobes.map(l => Math.hypot(l.x - seed.x, l.y - seed.y) + Math.max(l.rx, l.ry))) + 40;
+  const toHex = (x: number, y: number) => pixelToHex(x, y, 1 / Math.sqrt(3));
+  // Land area by sampling every other unit — cheap, and close enough to size the cells.
+  let land = 0;
+  for (let y = seed.y - reach; y <= seed.y + reach; y += 2) for (let x = seed.x - reach; x <= seed.x + reach; x += 2) {
+    if (landmass.sampleAt(x, y).owner === id) land += 4;
+  }
+  const size = Math.max(14, Math.min(26, Math.sqrt(land / Math.max(1, regionCount))));
+  const span = Math.ceil((reach + Math.hypot(o.x - seed.x, o.y - seed.y)) / size);
+  const cells: ContinentCell[] = [];
+  for (let row = -span; row <= span; row++) for (let col = -span; col <= span; col++) {
+    const cx = o.x + col * size, cy = o.y + row * size;
+    const pts: Array<{ x: number; y: number; d: number }> = [];
+    const mix = new Map<LandTerrain, number>();
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+      const x = cx + i * size / 5, y = cy + j * size / 5, s = landmass.sampleAt(x, y);
+      if (s.owner !== id) continue;
+      pts.push({ x, y, d: Math.hypot(i, j) });
+      const t = landTerrain(s.elevation, s.moisture);
+      mix.set(t, (mix.get(t) ?? 0) + 1);
+    }
+    const isStart = col === 0 && row === 0;
+    if (pts.length < 13 && !isStart) continue;
+    const coast = Array.from({ length: 12 }, (_, k) => (k / 12) * Math.PI * 2)
+      .some(a => !landmass.sampleAt(cx + Math.cos(a) * size * 0.6, cy + Math.sin(a) * size * 0.6).owner);
+    const ranked = [...mix].sort((a, b) => b[1] - a[1]);
+    const dominant = ranked[0]?.[0] ?? 'plains';
+    const ground = dominant !== 'mountain' && (mix.get('mountain') ?? 0) >= 4 ? `${dominant}, with mountains` : dominant;
+    const heart = isStart ? origin : (() => { const p = pts.reduce((a, b) => (b.d < a.d ? b : a)); return toHex(p.x, p.y); })();
+    cells.push({ col, row, hex: heart, coast, ground, ...(isStart ? { start: true as const } : {}) });
+  }
+  const minCol = Math.min(...cells.map(c => c.col)), minRow = Math.min(...cells.map(c => c.row));
+  return cells.map(c => ({ ...c, col: c.col - minCol, row: c.row - minRow }));
+}
+
+/** The `n` cells a continent's regions get: the start cell, then the nearest others — one each. */
+export const pickCells = (cells: ContinentCell[], n: number): ContinentCell[] => {
+  const start = cells.find(c => c.start) ?? cells[0];
+  if (!start) return [];
+  const rest = cells.filter(c => c !== start).sort((a, b) => Math.hypot(a.col - start.col, a.row - start.row) - Math.hypot(b.col - start.col, b.row - start.row));
+  return [start, ...rest].slice(0, Math.max(1, n));
+};
+
+/** The cells as the region prompts list them. */
+export const cellsText = (cells: ContinentCell[]): string =>
+  cells.map(c => `{ "col": ${c.col}, "row": ${c.row} } — ${c.coast ? 'coast' : 'inland'}, ${c.ground}`).join('\n');
+
+/** Holds each region to a real, unshared cell: `grids[0]` is the start region (always the start
+ * cell); every other keeps its asked-for cell if it's listed and free, else takes the nearest free
+ * one; null once the cells run out (that region is dropped). */
+export function assignCells(grids: unknown[], cells: ContinentCell[]): Array<{ col: number; row: number } | null> {
+  const free = cells.filter(c => !c.start);
+  const start = cells.find(c => c.start);
+  return grids.map((g, i) => {
+    if (i === 0) return start ? { col: start.col, row: start.row } : null;
+    if (!free.length) return null;
+    const w = asGrid(g) ?? { col: 0, row: 0 };
+    const best = free.reduce((a, c) => (Math.hypot(c.col - w.col, c.row - w.row) < Math.hypot(a.col - w.col, a.row - w.row) ? c : a));
+    free.splice(free.indexOf(best), 1);
+    return { col: best.col, row: best.row };
+  });
+}
+
+/** How buildWorldMap lays a continent out: its landmass id, its cells (from continentCells), and the
+ * world's continents (stored on the map). Absent = the old unbounded layout. */
+export interface ContinentLayout { id: string; cells: ContinentCell[]; world: WorldInfo }
+
 /** The hex `dist` hexes from `from` along a compass bearing (0° = east, counter-clockwise). */
 function hexAlong(from: Hex, degrees: number, dist: number): Hex {
   const angle = (degrees * Math.PI) / 180;
@@ -44,18 +134,26 @@ function hexAlong(from: Hex, degrees: number, dist: number): Hex {
  * doesn't parse); no two places share a hex; the party starts on the starting settlement with it
  * and its neighbours lit. With `gate` (a hexNeighbours index) the starting settlement's only road
  * leaves through that side — its town map was laid out with that one gate (see startMap).
+ * With `layout` (campaigns with continents) region hearts are the continent's cells, every place
+ * stands on that continent's land, coast places and ports on its shore — and at least one port is
+ * guaranteed — capitals and cities get airports, and roads never cross the sea.
  */
-export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: string, worldTimeSecs: number, gate?: number): WorldMapState {
+export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: string, worldTimeSecs: number, gate?: number, layout?: ContinentLayout): WorldMapState {
   const rand = seededRandom(`${seed}:placement`);
   const locations: Record<string, MapLocation> = {};
   const taken = new Set<string>();
+  const land = layout ? landmassOf(seed) : undefined;
+  const onContinent = (h: Hex) => !land || land.sample(h).owner === layout!.id;
+  const onShore = (h: Hex) => onContinent(h) && hexNeighbours(h).some(n => !land!.sample(n).owner);
 
-  // Nearest free hex to `want` (spiralling out ring by ring), so no two places share a hex.
-  const claim = (want: Hex): Hex => {
+  // Nearest free hex to `want` that passes `ok` (spiralling out ring by ring), so no two places
+  // share a hex. ponytail: gives up after 60 rings and takes `want` — a continent always has land
+  // and shore that close to any of its cells.
+  const claim = (want: Hex, ok: (h: Hex) => boolean = onContinent): Hex => {
     const seen = new Set([hexKey(want)]);
     let frontier = [want];
-    while (frontier.length) {
-      const free = frontier.find(h => !taken.has(hexKey(h)));
+    for (let ring = 0; frontier.length && ring < 60; ring++) {
+      const free = frontier.find(h => !taken.has(hexKey(h)) && ok(h));
       if (free) { taken.add(hexKey(free)); return free; }
       const next: Hex[] = [];
       for (const h of frontier.flatMap(hexNeighbours)) {
@@ -69,9 +167,23 @@ export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: str
   // Grid cells to hex hearts, the starting region's cell at the origin. No grid: a ring round it.
   const startRegion = regions.find(r => r.places.some(p => p.slug === startSlug));
   const startCell = asGrid(startRegion?.grid) ?? { col: 0, row: 0 };
+  // With a layout each region takes a cell: its own if free, else the nearest free one.
+  // The start cell is the starting region's; a continent with none (one built in play) uses it too.
+  const freeCells = layout ? layout.cells.filter(c => !c.start || !startRegion) : [];
+  const cellHeart = (want: { col: number; row: number } | null): Hex | null => {
+    if (!freeCells.length) return null;
+    const w = want ?? { col: Math.floor(rand() * 8), row: Math.floor(rand() * 8) };
+    const best = freeCells.reduce((a, c) => (Math.hypot(c.col - w.col, c.row - w.row) < Math.hypot(a.col - w.col, a.row - w.row) ? c : a));
+    freeCells.splice(freeCells.indexOf(best), 1);
+    return best.hex;
+  };
   const heartOf = (region: GenRegion, i: number): Hex => {
     const cell = asGrid(region.grid);
-    if (region === startRegion) return { q: 0, r: 0 };
+    if (region === startRegion) return layout?.cells.find(c => c.start)?.hex ?? { q: 0, r: 0 };
+    if (layout) {
+      const heart = cellHeart(cell);
+      if (heart) return heart;
+    }
     if (!cell) {
       const angle = (i / Math.max(1, regions.length)) * 360;
       return hexAlong({ q: 0, r: 0 }, angle, REGION_SPACING);
@@ -93,20 +205,38 @@ export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: str
       const want = /\bheart\b/i.test(hint)
         ? heart
         : hexAlong(heart, degrees ?? rand() * 360, Math.min(MAX_PLACE_HEXES, Math.max(2, hexes ?? 3 + Math.floor(rand() * 7))));
+      const type = asType(p.type), water = asWater(p.water);
+      const shore = !!layout && p.kind === 'settlement' && (type === 'port' || water === 'coast');
       locations[p.slug] = {
         name: p.name,
-        hex: claim(want),
+        hex: claim(want, shore ? onShore : onContinent),
         kind: p.kind,
-        type: asType(p.type),
+        type,
         parent: region.slug,
         known: p.known === true,
-        water: asWater(p.water),
+        water,
         terrain: asTerrain(p.terrain),
         revealed: false,
         aliases: [],
+        ...(layout && p.kind === 'settlement' && (p.tier === 'capital' || p.tier === 'city') ? { airport: true as const } : {}),
       };
     }
   });
+
+  // Every continent has somewhere to sail from: no port given, the settlement nearest the shore
+  // (never the starting town) becomes one, moved onto the shore.
+  if (layout && !Object.values(locations).some(isPort)) {
+    const nearShore = (from: Hex) => { const h = claim(from, onShore); taken.delete(hexKey(h)); return h; };
+    const candidates = Object.entries(locations).filter(([slug, l]) => l.kind === 'settlement' && slug !== startSlug)
+      .map(([slug, l]) => ({ slug, l, shore: nearShore(l.hex) }))
+      .sort((a, b) => hexDistance(a.l.hex, a.shore) - hexDistance(b.l.hex, b.shore));
+    const pick = candidates[0];
+    if (pick) {
+      taken.delete(hexKey(pick.l.hex));
+      taken.add(hexKey(pick.shore));
+      locations[pick.slug] = { ...pick.l, hex: pick.shore, type: 'port', water: 'coast' };
+    }
+  }
 
   const startHex = locations[startSlug]?.hex ?? { q: 0, r: 0 };
   // Nothing may stand next to a gated start: a road can only touch it through its gate hex.
@@ -114,9 +244,12 @@ export function buildWorldMap(seed: string, regions: GenRegion[], startSlug: str
   if (gateRoad) {
     const ring = hexNeighbours(startHex).map(hexKey);
     for (const k of ring) taken.add(k);
-    for (const l of Object.values(locations)) if (l.kind !== 'region' && ring.includes(hexKey(l.hex))) l.hex = claim(l.hex);
+    for (const l of Object.values(locations)) if (l.kind !== 'region' && ring.includes(hexKey(l.hex))) l.hex = claim(l.hex, isPort(l) ? onShore : onContinent);
   }
-  const map: WorldMapState = { seed, locations, groupHexes: { [PERMANENT_GROUP_TRACKS[0]!]: startHex }, roads: buildRoads(seed, locations, gateRoad) };
+  const map: WorldMapState = {
+    seed, locations, groupHexes: { [PERMANENT_GROUP_TRACKS[0]!]: startHex }, roads: buildRoads(seed, locations, gateRoad, land),
+    ...(layout ? { world: layout.world } : {}),
+  };
 
   for (const l of Object.values(locations)) {
     if (l.known || (!isConcealed(l) && hexDistance(l.hex, startHex) <= 1)) l.revealed = true;
@@ -145,7 +278,7 @@ export function addPlacesInside(map: WorldMapState, parentSlug: string, places: 
 /** Pass 1's map: just the starting region and town, the party inside it. Its one road hex, beside
  * the town on the `gate` side (a hexNeighbours index), gives the town map exactly one gate; the
  * full map (rebuildWorldMap) keeps the road on that side. Nobody sees this map — the town is sealed. */
-export function startMap(seed: string, region: { slug: string; name: string }, town: { slug: string; name: string; terrain?: unknown }, gate: number, worldTimeSecs: number): WorldMapState {
+export function startMap(seed: string, region: { slug: string; name: string }, town: { slug: string; name: string; terrain?: unknown }, gate: number, worldTimeSecs: number, world?: WorldInfo): WorldMapState {
   const here = { q: 0, r: 0 };
   const map: WorldMapState = {
     seed,
@@ -155,6 +288,7 @@ export function startMap(seed: string, region: { slug: string; name: string }, t
     },
     groupHexes: { [PERMANENT_GROUP_TRACKS[0]!]: here },
     roads: [hexKey(hexNeighbours(here)[gate]!)],
+    ...(world ? { world } : {}),
   };
   setTown(map, PERMANENT_GROUP_TRACKS[0]!, town.slug);
   return map;
@@ -163,8 +297,8 @@ export function startMap(seed: string, region: { slug: string; name: string }, t
 /** Pass 1.5: the whole world's map, replacing pass 1's. Everything the party has touched while
  * sealed in comes across — the starting town's places and visits, every group's town, rumoured
  * places (same offset from the town, on the nearest free hex), march and event state. */
-export function rebuildWorldMap(old: WorldMapState, regions: GenRegion[], startSlug: string, gate: number, worldTimeSecs: number): WorldMapState {
-  const fresh = buildWorldMap(old.seed, regions, startSlug, worldTimeSecs, gate);
+export function rebuildWorldMap(old: WorldMapState, regions: GenRegion[], startSlug: string, gate: number, worldTimeSecs: number, layout?: ContinentLayout): WorldMapState {
+  const fresh = buildWorldMap(old.seed, regions, startSlug, worldTimeSecs, gate, layout);
   const oldStart = old.locations[startSlug]?.hex ?? { q: 0, r: 0 };
   const newStart = fresh.locations[startSlug]?.hex ?? { q: 0, r: 0 };
   const moved = (h: Hex): Hex => ({ q: h.q - oldStart.q + newStart.q, r: h.r - oldStart.r + newStart.r });
@@ -187,15 +321,15 @@ export function rebuildWorldMap(old: WorldMapState, regions: GenRegion[], startS
     }
   }
   const groupHexes = Object.fromEntries(Object.entries(old.groupHexes).map(([track, h]) => [track, moved(h!)]));
-  return { ...old, locations: fresh.locations, roads: fresh.roads, groupHexes };
+  return { ...old, locations: fresh.locations, roads: fresh.roads, groupHexes, ...(fresh.world ? { world: fresh.world } : {}) };
 }
 
 /** Settlements joined by a minimum spanning tree (shortest links first, by hex distance), each link
  * the cheapest route over bare terrain — so every town is reachable by road, however many there
  * are. Settlement hexes themselves stay their own terrain. Only run at generation — see the Laterbase.
  * A `gate` settlement is reached only through its `via` hex, which is always a road. */
-function buildRoads(seed: string, locations: Record<string, MapLocation>, gate?: { at: Hex; via: Hex }): string[] {
-  const land = createTerrain({ seed, anchors: terrainAnchors({ seed, locations, groupHexes: {}, roads: [] }), roads: [] });
+function buildRoads(seed: string, locations: Record<string, MapLocation>, gate?: { at: Hex; via: Hex }, landmass?: Landmass): string[] {
+  const land = createTerrain({ seed, anchors: terrainAnchors({ seed, locations, groupHexes: {}, roads: [] }), roads: [], landmass });
   // A gated settlement's other neighbours count as water, so every route in or out uses the gate.
   const walled = new Set(gate ? hexNeighbours(gate.at).filter(h => !hexEquals(h, gate.via)).map(hexKey) : []);
   const terrainAt = (h: Hex): Terrain => walled.has(hexKey(h)) ? 'water' : land(h);
@@ -225,7 +359,10 @@ function buildRoads(seed: string, locations: Record<string, MapLocation>, gate?:
 
 // ── Travel ───────────────────────────────────────────────────────────────────
 
-export const terrainFor = (map: WorldMapState) => createTerrain({ seed: map.seed, anchors: terrainAnchors(map), roads: map.roads });
+/** The landmass a map's terrain sits on — none for an old unbounded map (no `world`). */
+export const landmassFor = (map: Pick<WorldMapState, 'seed' | 'world'>) => map.world ? landmassOf(map.seed) : undefined;
+
+export const terrainFor = (map: WorldMapState) => createTerrain({ seed: map.seed, anchors: terrainAnchors(map), roads: map.roads, landmass: landmassFor(map) });
 
 /** Where a track's group stands. A track with no entry yet (added mid-split before anyone
  * travelled) is still where the party started out. */
@@ -585,8 +722,10 @@ export function mapContext(map: WorldMapState, track: GroupColor): string {
   const town = trackTown(map, track);
   const where = town ? `inside ${map.locations[town]?.name ?? at} (emit [[LEAVE:${map.locations[town]?.name}]] if they walk out into open country)`
     : at && map.locations[at]?.kind === 'settlement' ? `just outside ${map.locations[at]!.name} — narrate only what's seen from the road: its walls/skyline, a bearing ("to the north lies the city of X, the region's capital"), what it's known for. Do NOT name or describe anything inside (streets, inns, shops, districts, buildings) — the party hasn't entered` : at ? map.locations[at]!.name : 'open country';
+  const continent = map.world?.continents.find(c => c.id === continentAt(map, hex));
   return [
     `At: ${where}. Ground: ${terrain}. Region: ${region ? map.locations[region]!.name : 'uncharted wilds'}.`,
+    ...(continent ? [`Continent: ${continent.name} — ${continent.hook} Other continents lie across the sea, reached by ship from a port or by airship from a capital or city.`] : []),
     nearby.length ? `Known places nearby: ${nearby.join(', ')}.` : 'No known places within a day\'s travel.',
   ].join('\n');
 }
@@ -616,4 +755,23 @@ export function eventBrief(map: WorldMapState, track: GroupColor): string | null
     'You fill the blanks: who exactly they are, names, the specifics of their motive. Through the encounter (fight or talk), give the party the exposition behind it and a hook that leads to what it\'s tied to. Don\'t name a hidden place outright unless the encounter would reveal it.',
     'When the party\'s own words show they\'ve taken the hook up, emit [[QUEST_ADD:new-quest-id|Quest Name|what they\'ve taken on]] — the quest is tied to this place automatically. Never add it just because they heard the hook.',
   ].join('\n');
+}
+
+/** The DM's picture while under way, replacing the map position: aboard, bound where, what's
+ * happening today (DM eyes only). */
+export function voyageContext(map: WorldMapState): string | null {
+  const v = map.voyage;
+  if (!v) return null;
+  const dest = map.world?.continents.find(c => c.id === v.to);
+  const lines = [
+    `Aboard ${v.mode === 'ship' ? 'a passenger ship' : 'a public airship'} from ${map.locations[v.from]?.name ?? 'port'} to ${dest?.name ?? 'another continent'}${dest?.hook ? ` (${dest.hook})` : ''} — day ${v.day} of ${v.days}. ${v.mode === 'ship' ? 'Open sea' : 'Open sky'} all round: no places, no land until arrival. The crew sails it; the party are passengers.`,
+  ];
+  if (v.landing) lines.push('The far shore is in sight; they\'re waiting to make landfall.');
+  if (v.event) {
+    const e = v.event;
+    lines.push(`EVENT TODAY — DM EYES ONLY (play this now): Kind: ${e.kind}. Who: ${e.actor}. Why: ${e.motive}. ${e.kind === 'hostile'
+      ? 'Build it up — signs first, then the threat. Play it as a narrated scene with checks and saves; there is no battle map aboard, so do NOT emit [[COMBAT_INIT]].'
+      : 'A peaceful meeting or trouble the party can help with. Play the scene; it may leave a hook for when they land.'} When it's resolved, tell them the voyage can carry on (the Continue voyage button).`);
+  }
+  return lines.join('\n');
 }

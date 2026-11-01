@@ -6,6 +6,7 @@ import type { StoryEnding } from "./threads.ts";
 import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
 import type { TownState } from "../townMap.ts";
 import type { CalendarStart } from "../calendar.ts";
+import type { VoyageMode } from "../voyage.ts";
 import type { Weapon, Item } from "./items.ts";
 import type { RuneRequest } from "./runes.ts";
 import type { Spell, VfxElement, VfxShape } from "./spells.ts";
@@ -148,6 +149,10 @@ export interface RestResultBroadcast {
   pactSlotsUsed?: number;
   resourceUses?: Record<string, number>;
   worldEvents?: string;
+  /** A Long Rest with no rations: no Exhaustion came off, one went on. */
+  hungry?: boolean;
+  /** Exhaustion level after the rest. */
+  exhaustion?: number;
 }
 
 export interface CombatRollEvent {
@@ -642,6 +647,12 @@ export interface ClientToServerEvents {
   "map:search": (payload?: { forceEvent?: boolean }) => void;
   /** Ask for a visible place's (or region's) panel; answered with map:location. */
   "map:location:get": (payload: { slug: string }) => void;
+  /** Buy days of rations in the sender's group's town (5 sp a day, shared rules/rations.ts). */
+  "rations:buy": (payload: { quantity: number }) => void;
+  /** Put booking passage to another continent to a party vote (api voyage.ts). */
+  "voyage:book": (payload: { to: string; mode: VoyageMode }) => void;
+  /** The day's voyage event is played out — sail on. */
+  "voyage:continue": () => void;
 }
 
 export interface SpellVfxPayload {

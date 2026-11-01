@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { hasOriginFeat, trySpendResource, FAST_CRAFTING_TABLE } from 'shared';
+import { hasOriginFeat, rationCount, trySpendResource, FAST_CRAFTING_TABLE } from 'shared';
 import type { WorldActor, Goal, RestChoice } from 'shared';
 import { io, campaignRoom, playerSocketIds } from '../state.ts';
 import { openPoll, openPollOf, type PollResult } from '../polls.ts';
 import { listCharacters, updateCharacter, getConfig, readWorldState, writeWorldState, readCampaignFile, readGoals, writeGoals, updateWorldMap } from '../storage.ts';
-import { broadcastWorldMap } from './worldMap.ts';
+import { broadcastWorldMap, exhaustionDeath } from './worldMap.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { generateWorldState, tickWorldNarrative } from '../session-processor/imagePrompts.ts';
 import { factionsDigest } from '../worldGen.ts';
@@ -72,6 +72,7 @@ async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): 
 
     const outcome = choice.restType === 'long' ? applyLongRest(char) : applyShortRest(char, choice.hitDiceSpent);
     await updateCharacter(campaignId, charId, fresh => ({ ...fresh, ...outcome }));
+    if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
 
     // Origin feat Crafter: Fast Crafting, Long Rest only — one item from the table, gone at the next one.
     if (choice.restType === 'long' && choice.craftedItem && hasOriginFeat(char, 'Crafter') && (FAST_CRAFTING_TABLE as readonly string[]).includes(choice.craftedItem)) {
@@ -115,6 +116,7 @@ async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): 
       spellSlotsUsed: outcome.spellSlotsUsed, pactSlotsUsed: outcome.pactSlotsUsed,
       resourceUses: outcome.resourceUses,
       worldEvents,
+      ...(choice.restType === 'long' ? { hungry: rationCount(char) === 0, exhaustion: outcome.exhaustion ?? char.exhaustion ?? 0 } : {}),
     });
   }
 
@@ -125,11 +127,13 @@ async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): 
   for (const char of party.filter(c => !votes.has(c.id))) {
     const outcome = restType === 'long' ? applyLongRest(char) : applyShortRest(char, offlineHitDiceToSpend(char));
     await updateCharacter(campaignId, char.id, fresh => ({ ...fresh, ...outcome }));
+    if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
     io.to(campaignRoom(campaignId)).emit('rest:result', {
       characterId: char.id, characterName: char.name, resting: true, restType,
       ...(outcome.hpGained !== undefined ? { hpGained: outcome.hpGained } : {}), currentHp: outcome.currentHp, maxHp: outcome.maxHp,
       spellSlotsUsed: outcome.spellSlotsUsed, pactSlotsUsed: outcome.pactSlotsUsed,
       resourceUses: outcome.resourceUses,
+      ...(restType === 'long' ? { hungry: rationCount(char) === 0, exhaustion: outcome.exhaustion ?? char.exhaustion ?? 0 } : {}),
     });
   }
 }
@@ -169,7 +173,7 @@ export function advanceWorldActorGoals(actors: WorldActor[], goals: Goal[], hour
 }
 
 /** Advances the background actor/world-narrative clock (ported from the old long-rest route) and returns the "while you slept" text, if any. */
-async function tickWorldForRest(campaignId: string, hours: number): Promise<string | undefined> {
+export async function tickWorldForRest(campaignId: string, hours: number): Promise<string | undefined> {
   try {
     let state = await readWorldState(campaignId);
     const config = await getConfig();

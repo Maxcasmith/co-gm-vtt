@@ -3,7 +3,7 @@ import { listEntitySlugs, readEntity, writeEntityPart, resolveLocationSlug, read
 import { getTextStore } from '../storage/index.ts';
 import { type StoryProviderAdapter } from '../providers/index.ts';
 import { sceneFor, audienceTracks, groupTrack, type ChatAudience } from '../partyGroups.ts';
-import { eventBrief, insideSettlement, mapContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
+import { eventBrief, insideSettlement, mapContext, voyageContext, nearbyPlaceSlugs, placeAt, playerDescription, settlementOf, trackHex } from '../worldMap.ts';
 import { vibeLine } from '@/establishments/place.ts';
 import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
@@ -269,7 +269,11 @@ export async function buildEntitySummaries(campaignSlug: string, audience: ChatA
   const track = await groupTrack(campaignSlug, tracks);
   // Places near the group — every place-name list below is scoped to these, never the whole world.
   const nearby = worldMap ? new Set(nearbyPlaceSlugs(worldMap, trackHex(worldMap, track))) : null;
-  if (worldMap) {
+  const voyage = worldMap && voyageContext(worldMap);
+  if (worldMap && voyage) {
+    // At sea or in the air: no hex, no places nearby — just the voyage.
+    lines.push(`### Where the party is now — on a voyage. This is ground truth\n${voyage}`);
+  } else if (worldMap) {
     lines.push(`### Where the group is now — world map (hex = 1 league). This is ground truth: if the chat last showed them somewhere else, they've since moved\n${mapContext(worldMap, track)}`);
     // An inn, a smithy, a home: how it is inside right now, rolled for this band of the day (establishments/).
     const vibe = here.currentLocation && await vibeLine(campaignSlug, worldMap, here.currentLocation, manifest.worldTimeSecs ?? 43200);

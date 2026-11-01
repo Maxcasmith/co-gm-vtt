@@ -384,7 +384,18 @@ const GRID_RULE = `"grid" places the region on a map grid 5 columns wide (col 0 
 
 /** Pass 1, first call: the world, the one region play begins in, and the town the party starts in —
  * sealed for now, so nobody leaves until pass 1.5 has laid out the rest of the world. */
-export function buildWorldSeedPrompt(tags: string[], conceptName: string, conceptDescription: string): string {
+/** A continent's region grid as the prompts see it (worldMap.ts continentCells / cellsText). */
+export interface CellsBrief {
+  /** The listed cells, one per line. */
+  text: string;
+  /** The start cell, as listed. */
+  start: string;
+}
+
+/** The rule placing regions on a continent's cells. */
+const cellRule = (cells: CellsBrief) => `Write exactly one region for each cell below, in the order listed, its "grid" copied from that cell. The land is already there, so each region fits its own cell: a coast cell has a sea shore and an inland cell has none, and the cell's ground is what the region is mostly made of. Cells next to each other border each other.\nCELLS (col, row — col 0 is west, row 0 is north):\n${cells.text}`;
+
+export function buildWorldSeedPrompt(tags: string[], conceptName: string, conceptDescription: string, world?: { continentCount: number; cells: { start: string } }): string {
   return `${CLEAR_PROSE}
 
 You are a master world-builder for tabletop RPGs, founding a sandbox world. Right now you set the world, the one region play begins in, and the town the party starts in; later passes lay out every other region around them, so names, conflicts and geography must be specific and consistent.
@@ -424,14 +435,14 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 }
 
 Requirements:
-- "region" is the one region play begins in, with exactly one faction — the power that runs it or contests it — and one capital. ${GRID_RULE}
+- "region" is the one region play begins in, with exactly one faction — the power that runs it or contests it — and one capital. ${world ? `Its "grid" is ${world.cells.start} — write it to fit that land. It lies on one of ${world.continentCount} continents; the others are across the sea.` : GRID_RULE}
 - "town" is a town of that region, not its capital, and inland — no coast, no lake. ${HINT_RULE}
 - Factions must have conflicting goals that create drama without anyone forcing it.
 - Do NOT generate a plot — generate world state. The players will make the story.`;
 }
 
 /** Pass 1.5, first call: every other region, laid out around the starting region. */
-export function buildRegionsFramePrompt(worldSummary: string, start: { name: string; description: string; grid?: unknown; tension: string }, regionCount: number): string {
+export function buildRegionsFramePrompt(worldSummary: string, start: { name: string; description: string; grid?: unknown; tension: string }, regionCount: number, cells?: CellsBrief): string {
   return `${CLEAR_PROSE}
 
 You are a master world-builder for tabletop RPGs, laying out the skeleton of a sandbox world. Play has already begun in one region; now set every other region around it. Later passes flesh out every place — here you set the frame they all hang on.
@@ -457,8 +468,64 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 
 Requirements:
 - Exactly ${regionCount} regions, none of them ${start.name}. Each has exactly one faction and one capital.
-- ${GRID_RULE} ${start.name} already holds its cell; place the others around it.
+- ${cells ? cellRule(cells) : GRID_RULE}
+- ${start.name} already holds its cell; place the others around it.
 - "known": true for regions everyone has heard of — almost always true.
+- Factions must have conflicting goals that create drama without anyone forcing it. Every faction pursuable on its own.
+- Do NOT generate a plot — generate world state. The players will make the story.`;
+}
+
+/** Pass 1, right after the seed: every continent's name and hook — the first is the one play
+ * begins on. Its own small call, so a long seed reply never has to carry it. */
+export function buildContinentsPrompt(worldSummary: string, startRegion: string, continentCount: number): string {
+  return `${CLEAR_PROSE}
+
+You are a master world-builder for tabletop RPGs. The world below has ${continentCount} continents, oceans apart. Name each and give it a hook.
+
+WORLD:
+${worldSummary}
+
+Play begins in ${startRegion}, a region of the first continent.
+
+Return ONLY a single valid JSON object — no markdown fences, no explanation:
+
+{ "continents": [{ "name": "string", "hook": "string — one or two sentences" }] }
+
+Requirements:
+- Exactly ${continentCount} continents. A continent is a whole landmass holding many regions, peoples and powers — name each as a land, never as one city, region or faction. No continent's name may reuse the world's name or ${startRegion}'s, or any word of either.
+- The first is the one play begins on, and must fit what the world says of where play begins.
+- Each hook says what sets that land apart from the others — who lives there, what rules or threatens it, a defining event in its past — specific enough that a traveller could decide whether to sail there. Keep them distinct from each other and true to the world's overview.`;
+}
+
+/** A continent the party is sailing to (continentGen.ts), first call: every region on it. The world
+ * and the continent's hook are fixed; this sets the frame later calls flesh out, like the first
+ * continent's. */
+export function buildContinentFramePrompt(worldSummary: string, continent: { name: string; hook: string }, regionCount: number, cells: CellsBrief): string {
+  return `${CLEAR_PROSE}
+
+You are a master world-builder for tabletop RPGs, laying out the skeleton of a continent across the sea from where play began. Travellers are on their way here now. Later passes flesh out every place — here you set the frame they all hang on.
+
+WORLD:
+${worldSummary}
+
+THIS CONTINENT: ${continent.name} — ${continent.hook}
+Everything here must fit that hook: it is what this land is known for abroad.
+
+${LORE_INSTRUCTION}
+
+Return ONLY a single valid JSON object — no markdown fences, no explanation:
+
+{
+  "regions": [
+    ${REGION_SHAPE}
+  ]
+}
+
+Requirements:
+- Exactly ${regionCount} regions. Each has exactly one faction and one capital.
+- ${cellRule(cells)}
+- "tension" names another region of THIS continent.
+- "known": true for regions everyone on this continent has heard of — almost always true.
 - Factions must have conflicting goals that create drama without anyone forcing it. Every faction pursuable on its own.
 - Do NOT generate a plot — generate world state. The players will make the story.`;
 }
@@ -482,6 +549,8 @@ export function buildRegionSettlementsPrompt(
   /** Settlements the region already has (the starting town) — kept, never repeated. */
   existing: string[] = [],
   siteCount: readonly [number, number] = [3, 6],
+  /** Its cell's land (continent campaigns): coast or inland, and its ground. */
+  land?: { coast: boolean; ground: string },
 ): string {
   return `${CLEAR_PROSE}
 
@@ -495,7 +564,7 @@ Faction: ${region.faction}
 Capital: ${region.capital}
 Tension: ${region.tension}
 Neighbouring regions: ${neighbours.join(', ') || 'none'}
-${existing.length ? `Already established in this region (do not list or rename them): ${existing.join('; ')}\n` : ''}
+${land ? `Its land: ${land.ground}, ${land.coast ? 'on the sea coast — at least one settlement here is a port (type "port", water "coast")' : 'inland — nothing here is on a sea coast (water is never "coast")'}.\n` : ''}${existing.length ? `Already established in this region (do not list or rename them): ${existing.join('; ')}\n` : ''}
 ${LORE_INSTRUCTION}
 
 Return ONLY a single valid JSON object — no markdown fences, no explanation:

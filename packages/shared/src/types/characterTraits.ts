@@ -367,6 +367,33 @@ export function removeCurrency(
   return Math.max(0, currencyAmount(character, denom) - amount);
 }
 
+/** Copper pieces per coin (2024 SRD: 1 pp = 10 gp, 1 gp = 2 ep = 10 sp = 100 cp). */
+export const COIN_VALUE_CP: Record<CurrencyDenomination, number> = { platinum: 1000, gold: 100, electrum: 50, silver: 10, bronze: 1 };
+
+/** A purse's worth in copper pieces. */
+export const purseCp = (c: Partial<Pick<Character, CurrencyDenomination>>): number =>
+  (Object.keys(COIN_VALUE_CP) as CurrencyDenomination[]).reduce((n, d) => n + (c[d] ?? 0) * COIN_VALUE_CP[d], 0);
+
+/** The purse after paying `costCp`, or null if it can't cover it. Keeps the biggest coins it can
+ * and spends the small ones first; a coin broken to pay comes back as change in gold, silver and
+ * copper. */
+export function payCoins(c: Partial<Pick<Character, CurrencyDenomination>>, costCp: number): Record<CurrencyDenomination, number> | null {
+  const total = purseCp(c);
+  if (costCp > total) return null;
+  let left = total - costCp;
+  const out = { platinum: 0, gold: 0, electrum: 0, silver: 0, bronze: 0 };
+  for (const d of ["platinum", "gold", "electrum", "silver", "bronze"] as const) {
+    out[d] = Math.min(c[d] ?? 0, Math.floor(left / COIN_VALUE_CP[d]));
+    left -= out[d] * COIN_VALUE_CP[d];
+  }
+  for (const d of ["gold", "silver", "bronze"] as const) {
+    const n = Math.floor(left / COIN_VALUE_CP[d]);
+    out[d] += n;
+    left -= n * COIN_VALUE_CP[d];
+  }
+  return out;
+}
+
 export function statMod(score: number) {
   return Math.floor((score - 10) / 2);
 }

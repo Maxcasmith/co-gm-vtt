@@ -407,6 +407,9 @@
   min-width: 340px;
   margin: auto;
   box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.8);
+  /* The box lifts in (settings.css modal-in) while its backdrop only fades. No fill-mode, so no
+   * transform is left behind to trap fixed-position children once it's done. */
+  animation: modal-in 0.25s ease;
 }
 
 .modal::backdrop {

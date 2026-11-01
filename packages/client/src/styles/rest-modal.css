@@ -249,6 +249,9 @@
   color: #6fba6f;
   margin: 0;
 }
+/* A long rest eats a day's rations; none left means going hungry. */
+.rest-rations { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+.rest-rations--none { color: var(--dmg-fire); }
 .rest-world-events {
   margin-top: 10px;
   padding: 12px 16px;

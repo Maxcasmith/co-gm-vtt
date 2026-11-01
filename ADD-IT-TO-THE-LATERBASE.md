@@ -212,6 +212,9 @@ Core hex crawl first.
 
 **Progress log:**
 - 2026-09-30 — entry created during world-map scoping.
+- 2026-11-01 — partly met: voyages between continents (ship/airship passage from ports and cities, a point
+  crawl — `api/voyage.ts`). Still no boats on the hex map itself: lakes, sea inlets and islands can't be
+  crossed or reached on a continent's own map. Islands are scenery (own entry below).
 
 ---
 
@@ -234,6 +237,8 @@ under the party; one fixed network is enough to prove the travel-time model.
   not pass 1. Roads are still computed once, there; the starting town's single road is forced through
   the gate side its town map was laid out with.
 
+- 2026-11-01 — continents: each continent's roads are built once, when it's generated (the first continent
+  in pass 1.5, others when the party first sails there — `continentGen.ts`), never across the sea.
 ---
 
 ### Hex world map: one shared clock while the party is split; no travel encounters
@@ -2760,6 +2765,8 @@ a player who can't afford a fee in gold but has platinum.
 
 **Progress log:**
 - 2026-10-31 — entry created alongside runes (five elemental 1d4 runes; one slot per Weapon Legend tier).
+- 2026-11-01 — a change-making helper now exists (`payCoins` in shared characterTraits.ts — spends small coins
+  first, breaks a big one, change in gp/sp/cp), used by rations and voyage fares. Reuse it for the gold-vs-platinum fee case.
 
 ---
 
@@ -2781,3 +2788,55 @@ admins reporting lost face sets.
 - 2026-10-31 — entry created alongside the NPC Faces admin page.
 - 2026-10-31 — frames added: `npc-frames.json` (`api/npcFrames.ts`) uses the same in-process queue. A frame deleted while a
   campaign still picks it just draws no frame (the image 404s).
+
+---
+
+### Continents: islands are scenery
+
+**What we accepted:** the landmass makes 25–45 small islands (`shared/landmass.ts`). They're drawn on the hex map and
+the World view, but nothing is placed on them, voyages only go continent to continent, and the hex map has no boats —
+so no island can be reached.
+
+**Why deferred:** Max (2026-11-01) — continents first; islands make the world map read as a world.
+
+**Trigger to revisit:** players asking to land on an island; a quest or rumour that wants an island; voyages feeling
+like there's nothing between continents.
+
+**Progress log:**
+- 2026-11-01 — entry created with continents and voyages.
+
+---
+
+### Voyages: no fights aboard, fixed fares and speeds, whole party only
+
+**What we accepted:** a voyage event (`api/voyage.ts`) is played by the DM as a narrated scene — the brief forbids
+COMBAT_INIT, since there's no battle map of a ship deck. Fares and speeds are fixed (ship 48 mi/day at 1 sp/mile,
+airship 192 mi/day at 1 gp/mile — 2014 PHB/DMG figures, not checked against 2024), distance is to the far continent's
+near shore from its seed ellipse, and only the whole party can sail (refused while split). Nobody can own a ship. A
+party that boards short of rations goes hungry every night after the last one — a long enough crossing kills; the card
+warns, it doesn't refuse.
+
+**Why deferred:** Max (2026-11-01): keep it simple — public passage like an aeroplane, no ownership yet.
+
+**Trigger to revisit:** a hostile voyage event that the table wants to fight out; 2024 figures differing; split parties
+wanting to sail separately; ship ownership.
+
+**Progress log:**
+- 2026-11-01 — entry created with continents and voyages.
+
+---
+
+### Continents built in play: outside the lobby's failure list, mirrored into a saved adventure's map
+
+**What we accepted:** a continent generated when the party first sails there (`continentGen.ts`) keeps its failures in
+its own `worldgen-<id>.json` — the lobby's development Failures tab and retry button only read `worldgen.json`. A failed
+step is retried on the next server start (`resumeContinents`). Its places go into `map.json` through `updateWorldMap`,
+which also writes them into the saved adventure's copy of the map, if the campaign came from one.
+
+**Why deferred:** continents in play are new; the retry-on-start covers a failure, and saved adventures from
+continent campaigns don't exist yet.
+
+**Trigger to revisit:** a continent stuck half-built across restarts; a saved adventure built from a continent campaign.
+
+**Progress log:**
+- 2026-11-01 — entry created with continents and voyages.

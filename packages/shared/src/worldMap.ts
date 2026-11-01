@@ -2,8 +2,12 @@ import { createNoise2D, type NoiseFunction2D } from "simplex-noise";
 import { PERMANENT_GROUP_TRACKS, type GroupColor } from "./types/partyGroups.ts";
 import type { Quest } from "./types/world.ts";
 import type { NotePayload } from "./types/events.ts";
+import type { Landmass, WorldInfo } from "./landmass.ts";
+import type { Voyage } from "./voyage.ts";
 
-// The campaign world map: an unbounded hex grid, one hex = 1 league (3 miles). Terrain is never
+// The campaign world map: a hex grid, one hex = 1 league (3 miles). With `world` set (campaigns from
+// 2026-11-01) the land is shared/landmass.ts — continents and islands with ocean between; without it
+// (older campaigns) it's the old unbounded country. Terrain is never
 // stored — it's derived from the campaign seed plus a few anchors (placed locations' forced terrain
 // and water hints) and the stored road hexes, so the server (routing, travel time, DM context) and
 // the client (rendering) compute exactly the same map. Pointy-top hexes, axial coordinates.
@@ -76,6 +80,8 @@ export interface MapLocation {
   near?: string | undefined;
   /** Its name is a stand-in ("Bakery off Market Square") until the DM names it with PLACE_NAME. */
   unnamed?: true | undefined;
+  /** A capital or city with an airship port — public flights to other continents (voyage.ts). */
+  airport?: true | undefined;
 }
 
 /** One campaign's `map.json`. */
@@ -99,7 +105,14 @@ export interface WorldMapState {
   /** The settlement each track is inside (its town map shows, hex travel is refused). Unset = out
    * in the world — standing on a town's hex after a LEAVE is outside its walls. */
   towns?: Partial<Record<GroupColor, string>> | undefined;
+  /** Continents' names and hooks. Set = the land is the seed's landmass (see landmass.ts). */
+  world?: WorldInfo | undefined;
+  /** The whole party at sea or in the air, bound for another continent (voyage.ts). */
+  voyage?: (Voyage & { event?: VoyageEvent | undefined }) | undefined;
 }
+
+/** Something on a voyage's day: the server picks the kind, who and why; the DM plays it. Server-only. */
+export interface VoyageEvent { kind: TravelEventKind; actor: string; motive: string; day: number }
 
 export type TravelEventKind = "hostile" | "peaceful";
 /** How the party met a hostile event: spotted by a Passive Perception, by the best Perception or
@@ -133,7 +146,9 @@ export interface TravelEvent {
  * hidden ones included (no name or kind), so their map matches the server's. */
 export interface TerrainAnchor { hex: Hex; terrain?: LandTerrain | undefined; water?: WaterHint | undefined }
 
-export interface TerrainInput { seed: string; anchors: TerrainAnchor[]; roads: string[] }
+/** `landmass` (landmassOf(seed), for a map with `world`): ocean and the heat map's terrain instead of
+ * the old unbounded noise. */
+export interface TerrainInput { seed: string; anchors: TerrainAnchor[]; roads: string[]; landmass?: Landmass | undefined }
 
 // ── Hex maths ────────────────────────────────────────────────────────────────
 
@@ -192,7 +207,7 @@ export const shuffle = <T>(xs: readonly T[], roll: () => number): T[] => { const
 // ── Terrain ──────────────────────────────────────────────────────────────────
 
 // Noise runs in "hex space" (hex centres at unit size) so features aren't skewed by axial coords.
-const hexSpace = (h: Hex) => ({ x: h.q + h.r / 2, y: h.r * (Math.sqrt(3) / 2) });
+export const hexSpace = (h: Hex) => ({ x: h.q + h.r / 2, y: h.r * (Math.sqrt(3) / 2) });
 
 interface Blob { x: number; y: number; radius: number }
 
@@ -202,7 +217,7 @@ const WOBBLE = 0.25;       // how far a blob's shore strays from a circle, as a 
 
 /** Returns a terrain lookup for one map. Build once per map state and reuse — it holds the noise
  * functions and caches background water per chunk. */
-export function createTerrain({ seed, anchors, roads }: TerrainInput): (h: Hex) => Terrain {
+export function createTerrain({ seed, anchors, roads, landmass }: TerrainInput): (h: Hex) => Terrain {
   const elevation = createNoise2D(seededRandom(`${seed}:elevation`));
   const moisture = createNoise2D(seededRandom(`${seed}:moisture`));
   const shore = createNoise2D(seededRandom(`${seed}:shore`));
@@ -217,7 +232,9 @@ export function createTerrain({ seed, anchors, roads }: TerrainInput): (h: Hex) 
   // from every dry location (seeded tie-break), shrunk if even that would reach one — so one town's
   // sea never swallows the country round its neighbour.
   const dryPoints = anchors.filter(a => !a.water).map(a => hexSpace(a.hex));
-  const required: Blob[] = anchors.filter(a => a.water).map(a => {
+  // With a landmass the sea is real, so a coast place stands on its shore (placement puts it there) —
+  // only lakes are carved.
+  const required: Blob[] = anchors.filter(a => a.water && !(landmass && a.water === "coast")).map(a => {
     const rand = seededRandom(`${seed}:water:${hexKey(a.hex)}`);
     let radius = a.water === "coast" ? 7 + rand() * 5 : 2 + rand();
     const p = hexSpace(a.hex);
@@ -254,19 +271,36 @@ export function createTerrain({ seed, anchors, roads }: TerrainInput): (h: Hex) 
 
   const fbm = (n: NoiseFunction2D, x: number, y: number) => n(x * 0.05, y * 0.05) * 0.7 + n(x * 0.15, y * 0.15) * 0.3;
 
+  // Land under a hex: the landmass's heat map, or the old noise. A place or road the landmass puts at
+  // sea (it never should) stays plains rather than water.
+  // Memoised: routing asks for the same hexes over and over, and a landmass sample is the slow part.
+  const landmassMemo = new Map<string, LandTerrain | "water">();
+  const landmassAt = (h: Hex) => {
+    const k = hexKey(h);
+    let t = landmassMemo.get(k);
+    if (t === undefined) { t = landmass!.terrainAt(h); landmassMemo.set(k, t); }
+    return t;
+  };
+  const land = (h: Hex, x: number, y: number): LandTerrain => {
+    if (!landmass) return landAt(fbm(elevation, x, y), fbm(moisture, x, y));
+    const t = landmassAt(h);
+    return t === "water" ? "plains" : t;
+  };
+
   return (h: Hex): Terrain => {
     const anchor = anchorAt.get(hexKey(h));
     const { x, y } = hexSpace(h);
-    if (anchor) return anchor.terrain ?? landAt(fbm(elevation, x, y), fbm(moisture, x, y));
+    if (anchor) return anchor.terrain ?? land(h, x, y);
     if (roadSet.has(hexKey(h))) return "road";
-    if (dry.has(hexKey(h))) return landAt(fbm(elevation, x, y), fbm(moisture, x, y));
+    if (landmass && landmassAt(h) === "water") return "water";
+    if (dry.has(hexKey(h))) return land(h, x, y);
     if (required.some(b => inBlob(b, x, y))) return "water";
     const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
       const b = chunkBlob(cx + dx, cy + dy);
       if (b && inBlob(b, x, y)) return "water";
     }
-    return landAt(fbm(elevation, x, y), fbm(moisture, x, y));
+    return land(h, x, y);
   };
 }
 
@@ -414,6 +448,9 @@ export const trackTown = (state: { groupHexes: WorldMapState["groupHexes"]; town
 
 export const isVisibleLocation = (l: MapLocation): boolean => l.revealed || l.known;
 
+/** A port: a coastal settlement ships sail from. */
+export const isPort = (l: Pick<MapLocation, "kind" | "type" | "water">): boolean => l.kind === "settlement" && (l.type === "port" || l.water === "coast");
+
 /** What a player's browser gets: terrain inputs for the whole map, but only the locations they can
  * see — hidden places never leave the server, only their anonymous terrain anchor does. */
 export interface PlayerWorldMap {
@@ -424,6 +461,8 @@ export interface PlayerWorldMap {
   groupHexes: WorldMapState["groupHexes"];
   marchHours: NonNullable<WorldMapState["marchHours"]>;
   towns: NonNullable<WorldMapState["towns"]>;
+  world?: WorldInfo | undefined;
+  voyage?: Voyage | undefined;
 }
 
 export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
@@ -435,6 +474,9 @@ export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
     groupHexes: state.groupHexes,
     marchHours: state.marchHours ?? {},
     towns: state.towns ?? {},
+    ...(state.world ? { world: state.world } : {}),
+    // The day's event stays server-side — the DM reveals it in play.
+    ...(state.voyage ? { voyage: (({ event: _event, ...v }) => v)(state.voyage) } : {}),
   };
 }
 

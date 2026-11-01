@@ -17,324 +17,46 @@
 // only add places INSIDE a settlement or site — never a new hex, which would reshape the terrain
 // under the players.
 
-import { EventEmitter } from 'node:events';
-import type { AppConfig, Quest, WorldBuildProgress, WorldConcept, WorldGenFailure } from 'shared';
-import { hexDistance } from 'shared';
+import type { Quest, WorldConcept, WorldGenFailure } from 'shared';
+import { hexDistance, landmassOf, type ContinentInfo } from 'shared';
 import {
-  getConfig, getWorldMeta, listCampaigns, listEntitySlugs, listQuestIds, QUEST_STATUSES, readCampaignFile, readManifest,
+  getConfig, getWorldMeta, listCampaigns, listEntitySlugs, readCampaignFile, readManifest,
   readEntity, readWorldMap, readWorldVariables, updateCampaignFile, updateWorldMap, updateWorldMeta, updateWorldVariables, upsertQuests, writeCampaignFile, writeEntityPart,
   writeManifest, emptyManifest, writeWorldMap, writeWorldState,
 } from './storage.ts';
-import { getFeatureProvider, hasFeatureProvider, type StoryProviderAdapter } from './providers/index.ts';
+import type { StoryProviderAdapter } from './providers/index.ts';
 import {
   buildRegionLorePrompt, buildRegionSettlementsPrompt, buildRegionsFramePrompt, buildSettlementLorePrompt, buildSettlementSeedPrompt,
-  buildSiteSeedPrompt, buildWorldLorePrompt, buildWorldSeedPrompt, STARTING_SCENES,
+  buildContinentsPrompt, buildSiteSeedPrompt, buildWorldLorePrompt, buildWorldSeedPrompt, STARTING_SCENES,
 } from './prompts.ts';
 import { syncPendingBackstories } from './backstorySync.ts';
-import { addPlacesInside, rebuildWorldMap, startMap } from './worldMap.ts';
+import { addPlacesInside, assignCells, cellsText, continentCells, pickCells, rebuildWorldMap, startMap } from './worldMap.ts';
 import { renderBoard } from './missives.ts';
 import { generateWorldState } from './session-processor/imagePrompts.ts';
 import { serialized } from './dungeon/creatureCatalogue.ts';
-import { parseLlmJson } from './utils/llmJson.ts';
-import { expectedSecs, planningStream, setWorldProgress } from './planningProgress.ts';
 import { logError } from './logger.ts';
 import { mirrorGeneration, outsideMirror } from './storage/mirror.ts';
 import { genStep, rollBackUnfinished } from './storage/genSteps.ts';
 import { classifyCampaignGenre } from './dungeon/genreTiles.ts';
 import { finishSavedAdventure, isSavedAdventureBuilding } from './adventures/storage.ts';
 
-const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const randInt = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
-const today = () => new Date().toISOString().slice(0, 10);
-
-// ponytail: at most 4 model calls at once per campaign — gentle on provider rate limits; pass 3 is
-// ~160 calls, so raise it if a campaign's background passes finish too slowly.
-const CONCURRENCY = 4;
-
-type Range = readonly [number, number];
-/** How big a world gets. `test` (AppConfig.devTestWorlds, development only) is the smallest world that
- * still exercises every system — two regions, a city and a town each, a hidden site to search for —
- * for cheap test data. */
-const SIZES = {
-  full: {
-    regions: [10, 20], towns: [6, 12], lesserCity: 1 / 3, sites: [3, 6],
-    locations: { capital: [14, 16], city: [12, 14], town: [10, 12] }, npcs: [1, 2],
-    secrets: [1, 3], holders: [3, 6], additions: [0, 2],
-  },
-  test: {
-    regions: [2, 2], towns: [1, 1], lesserCity: 0, sites: [1, 1],
-    locations: { capital: [3, 3], city: [3, 3], town: [3, 3] }, npcs: [1, 1],
-    secrets: [1, 1], holders: [2, 2], additions: [0, 0],
-  },
-} as const satisfies Record<string, {
-  regions: Range; towns: Range; lesserCity: number; sites: Range;
-  locations: Record<'capital' | 'city' | 'town', Range>; npcs: Range; secrets: Range; holders: Range; additions: Range;
-}>;
-const sizesOf = (st: { test?: boolean | undefined }) => SIZES[st.test ? 'test' : 'full'];
-const pick = ([lo, hi]: Range) => randInt(lo, hi);
-
-// ── Shapes ───────────────────────────────────────────────────────────────────
-
-interface GenQuest { id?: string; name?: string; description?: string }
-interface GenNpc {
-  name?: string; role?: string; race?: string; occupation?: string; personality?: string; motivation?: string;
-  secret?: string; factionAffiliation?: string | null; crossFactionTie?: string | null; quest?: GenQuest;
-  /** Pass 3: the secret-holder role this NPC was cast as. */
-  castRole?: string | null;
-}
-interface GenLocation { name?: string; kind?: string; description?: string; hidden?: string; npcs?: GenNpc[] }
-/** One person who holds a piece of a settlement's secret (pass 2), cast as an NPC when the
- * settlement is stocked. */
-interface Holder { secret: string; role: string; knowledge: string; knows: string; silence: string; talks: string; quest: { id?: string | undefined; name: string; description: string } }
-interface GenHolder { role?: string; knowledge?: string; knows?: string; silence?: string; talks?: string; quest?: GenQuest }
-interface SettlementBrief { character?: string; defences?: string; economy?: string; tension?: string; notable?: string[] }
-
-// Straight from model output, so any optional field may be present-but-undefined.
-interface PlannedSettlement {
-  slug: string; name: string; tier: 'capital' | 'city' | 'town'; type?: string | undefined; hint?: string | undefined;
-  terrain?: string | undefined; water?: string | undefined; known?: boolean; brief: SettlementBrief;
-  /** Filled by its lore call; stocking casts these as NPCs. */
-  cast?: Holder[];
-}
-interface PlannedSite { slug: string; name: string; type?: string | undefined; hint?: string | undefined; terrain?: string | undefined; water?: string | undefined; brief: string }
-interface PlannedRegion {
-  slug: string; name: string; description: string; grid?: unknown; known?: boolean; capital: string; tension: string;
-  faction: { slug: string; name: string; description: string; goals: string; methods: string };
-  settlements: PlannedSettlement[]; sites: PlannedSite[];
-}
-
-/** worldgen.json — the plan every pass works from, and how far each pass has got. */
-export interface WorldGenState {
-  world: { name: string; overview: string; currentState: string; hooks: string[] };
-  startSlug: string;
-  /** How many regions the world gets, the starting one included — pass 1.5 lays out the rest. */
-  regionCount: number;
-  /** A small test world (SIZES.test) — kept here so every later pass and retry stays small. */
-  test?: boolean;
-  /** The side (a hexNeighbours index) the starting town's one gate and road face. */
-  startGate: number;
-  regions: PlannedRegion[];
-  /** Pass 1 past the seed: the starting town stocked (and where session one opens), then the
-   * campaign's own files written. `seal` is why the town's gates are shut. */
-  pass1: { stocked: boolean; startLocation?: string | undefined; finished: boolean; seal: string; worldTimeSecs: number };
-  /** `regions`: laid out (settlements and sites planned). `map`: the whole map is built — the gates open. */
-  pass15: { frame: boolean; regions: string[]; map: boolean };
-  pass2: { regions: string[]; settlements: string[]; world: boolean; worldState: boolean };
-  pass3: { settlements: string[]; sites: string[] };
-  failures: WorldGenFailure[];
-  done: boolean;
-}
-
-/** worldgen.json as saved — a campaign generated before pass 1.5 has a full map already. */
-function loadState(raw: string): WorldGenState {
-  const st = JSON.parse(raw) as Partial<WorldGenState> & Omit<WorldGenState, 'pass1' | 'pass15' | 'failures' | 'regionCount' | 'startGate'>;
-  return {
-    ...st,
-    pass1: st.pass1 ?? { stocked: true, finished: true, seal: '', worldTimeSecs: 43200 },
-    regionCount: st.regionCount ?? st.regions.length,
-    startGate: st.startGate ?? 0,
-    pass15: st.pass15 ?? { frame: true, regions: st.regions.map(r => r.slug), map: true },
-    failures: st.failures ?? [],
-  };
-}
-
-/** Lists a failed step (replacing any earlier failure of the same step), for the lobby's
- * development-only Failures tab and its retry button. */
-function failed(st: WorldGenState, step: WorldGenFailure['step'], target: string | undefined, label: string, err: unknown): void {
-  logError(`worldGen:${step}`, err);
-  st.failures = [
-    ...st.failures.filter(f => f.step !== step || f.target !== target),
-    { step, ...(target ? { target } : {}), label, error: err instanceof Error ? err.message : String(err), at: new Date().toISOString() },
-  ];
-}
-function succeeded(st: WorldGenState, step: WorldGenFailure['step'], target?: string): void {
-  st.failures = st.failures.filter(f => f.step !== step || f.target !== target);
-}
-
-/** `gatesOpen` fires when pass 1.5 lifts a seal the party tried to get past — session.ts announces
- * it (it can't be imported here: it imports this module). */
-export const worldGenEvents = new EventEmitter<{ gatesOpen: [slug: string] }>();
-
-/** The model per pass. Split out of 'worldGeneration' — a saved config that hasn't ticked the new
- * features keeps running every pass on the model it always used. */
-export interface WorldGenProviders { frame: StoryProviderAdapter; seed: StoryProviderAdapter; lore: StoryProviderAdapter }
-
-export function worldGenProviders(config: AppConfig): WorldGenProviders {
-  const pick = (f: 'worldFrame' | 'worldSeed' | 'worldLore') => getFeatureProvider(config, hasFeatureProvider(config, f) ? f : 'worldGeneration');
-  return { frame: pick('worldFrame'), seed: pick('worldSeed'), lore: pick('worldLore') };
-}
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-/** A model call parsed as JSON, retried once — a malformed reply is common and cheap to redo.
- * Streamed and shown live (planningProgress.ts) — never a whole-reply completion. */
-async function ask<T>(provider: StoryProviderAdapter, prompt: string, call: { slug: string; kind: string; label: string }): Promise<T> {
-  const once = async () => parseLlmJson<T>(await planningStream(call.slug, call.kind, call.label, provider, prompt));
-  try { return await once(); }
-  catch { return once(); }
-}
-
-async function eachLimited<T>(items: T[], fn: (item: T) => Promise<void>): Promise<void> {
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, async () => {
-    while (next < items.length) await fn(items[next++]!);
-  }));
-}
-
-/** Slugs already taken, per namespace, so a second "Red Lion" in another town gets its own file. */
-class SlugBook {
-  private used = new Set<string>();
-  constructor(taken: Iterable<string>) { for (const s of taken) this.used.add(s); }
-  claim(name: string, qualifier: string): string {
-    const base = slugify(name) || 'unnamed';
-    let slug = this.used.has(base) ? `${base}-${slugify(qualifier)}` : base;
-    for (let n = 2; this.used.has(slug); n++) slug = `${base}-${slugify(qualifier)}-${n}`;
-    this.used.add(slug);
-    return slug;
-  }
-}
-
-interface Books { location: SlugBook; npc: SlugBook; quest: SlugBook }
-
-async function openBooks(slug: string): Promise<Books> {
-  const [map, npcs, questIds] = await Promise.all([
-    readWorldMap(slug), listEntitySlugs(slug, 'npc'), Promise.all(QUEST_STATUSES.map(s => listQuestIds(slug, s))),
-  ]);
-  return {
-    location: new SlugBook([...Object.keys(map?.locations ?? {}), ...await listEntitySlugs(slug, 'location')]),
-    npc: new SlugBook(npcs),
-    quest: new SlugBook(questIds.flat()),
-  };
-}
-
-function worldSummary(st: WorldGenState): string {
-  return `# ${st.world.name}\n${st.world.overview}\n\nRight now: ${st.world.currentState}\n\nRegions: ${st.regions.map(r => `${r.name} (${r.faction.name})`).join('; ')}`;
-}
-
-const briefText = (b: SettlementBrief) => [
-  b.character, b.defences && `Defences: ${b.defences}`, b.economy && `Economy: ${b.economy}`,
-  b.tension && `Tension: ${b.tension}`, b.notable?.length ? `Of note: ${b.notable.join('; ')}` : '',
-].filter(Boolean).join('\n');
-
-const neighbours = (st: WorldGenState, region: PlannedRegion) => {
-  const cell = region.grid as { col?: number; row?: number } | undefined;
-  return st.regions.filter(r => {
-    const c = r.grid as { col?: number; row?: number } | undefined;
-    return r !== region && cell && c && Math.max(Math.abs((c.col ?? 0) - (cell.col ?? 0)), Math.abs((c.row ?? 0) - (cell.row ?? 0))) === 1;
-  }).map(r => r.name);
-};
-
-function saver(slug: string, st: WorldGenState): () => Promise<void> {
-  const queue = serialized();
-  return () => queue(async () => {
-    await writeCampaignFile(slug, 'worldgen.json', JSON.stringify(st, null, 2));
-    setWorldProgress(slug, await buildProgress(st));
-  });
-}
-
-// ponytail: a region not laid out yet is guessed at this many settlements — the progress total firms
-// up as pass 1.5 lays each one out.
-const GUESS_SETTLEMENTS = 9;
-
-/** Background calls done and left, and a rough time to finish (CONCURRENCY run at once); null once complete. */
-async function buildProgress(st: WorldGenState): Promise<WorldBuildProgress | null> {
-  if (isComplete(st)) return null;
-  const regionTotal = st.pass15.frame ? st.regions.length : st.regionCount;
-  const unplanned = Math.max(0, regionTotal - st.pass15.regions.length);
-  const settlementTotal = st.regions.flatMap(r => r.settlements).length + unplanned * GUESS_SETTLEMENTS;
-  const siteTotal = st.regions.filter(r => r.sites.length).length + unplanned;
-  const left: Record<string, number> = {
-    regionsFrame: st.pass15.frame ? 0 : 1,
-    regionSettlements: unplanned,
-    regionLore: regionTotal - st.pass2.regions.length,
-    settlementLore: settlementTotal - st.pass2.settlements.length,
-    worldLore: st.pass2.world ? 0 : 1,
-    worldState: st.pass2.worldState ? 0 : 1,
-    seedSettlement: settlementTotal - 1 - st.pass3.settlements.length,
-    sites: siteTotal - st.pass3.sites.length,
-  };
-  // The regions frame, every region laid out and worked out, every settlement worked out, world lore
-  // and world state, every town but the start stocked, sites per region.
-  const total = 1 + regionTotal * 2 + settlementTotal + 2 + (settlementTotal - 1) + siteTotal;
-  let secs = 0;
-  let remaining = 0;
-  for (const [kind, n] of Object.entries(left)) { const m = Math.max(0, n); remaining += m; secs += m * await expectedSecs(kind); }
-  return { done: Math.max(0, total - remaining), total, etaSecs: Math.round(secs / CONCURRENCY) };
-}
-
-/** The world build's progress from worldgen.json — null when there's none or it's finished. */
-export async function worldBuildProgress(slug: string): Promise<WorldBuildProgress | null> {
-  const raw = await readCampaignFile(slug, 'worldgen.json');
-  return raw ? buildProgress(loadState(raw)) : null;
-}
-
-/** The steps that failed and haven't been retried successfully. */
-export async function worldGenFailures(slug: string): Promise<WorldGenFailure[]> {
-  const raw = await readCampaignFile(slug, 'worldgen.json');
-  return raw ? loadState(raw).failures : [];
-}
-
-// ── Entity writers ───────────────────────────────────────────────────────────
-
-async function writeRegionEntities(slug: string, r: PlannedRegion): Promise<void> {
-  const capital = r.settlements.find(s => s.tier === 'capital');
-  await Promise.all([
-    writeEntityPart(slug, 'location', r.slug, 'profile',
-      `# ${r.name}\n\n${r.description}\n\n## DM Notes\n**Kind:** region | **Faction:** [[${r.faction.slug}]]${capital ? ` | **Capital:** [[${capital.slug}]]` : ''}\n**Tension:** ${r.tension}\n**Settlements:** ${r.settlements.map(s => `[[${s.slug}]]`).join(', ')}\n`),
-    writeEntityPart(slug, 'faction', r.faction.slug, 'profile',
-      `# ${r.faction.name}\n\n${r.faction.description}\n\n**Region:** [[${r.slug}]]${capital ? ` | **Seat:** [[${capital.slug}]]` : ''}\n**Goals:** ${r.faction.goals}\n**Methods:** ${r.faction.methods}\n`),
-    ...r.settlements.map(s => writeEntityPart(slug, 'location', s.slug, 'profile',
-      `# ${s.name}\n\n${s.brief.character ?? ''}\n\n## DM Notes\n**Tier:** ${s.tier} | **Region:** [[${r.slug}]] | **Faction:** [[${r.faction.slug}]]\n${briefText({ ...s.brief, character: '' })}\n`)),
-    ...r.sites.map(p => writeEntityPart(slug, 'location', p.slug, 'profile',
-      `# ${p.name}\n\n## DM Notes\n**Kind:** ${p.type ?? 'site'} | **Region:** [[${r.slug}]]\n${p.brief}\n`)),
-  ]);
-}
-
-const holderText = (h: Holder) =>
-  `## What they know\n**Secret:** ${h.secret}\n**Knowledge:** ${h.knowledge} — ${h.knows}\n**Why they keep quiet:** ${h.silence}\n**What would make them talk:** ${h.talks}\n`;
-
-/** One NPC at a place, with their quest. A secret-holder also gets their piece of the secret as a
- * background part, and the quest pass 2 gave them. */
-async function writeNpc(slug: string, books: Books, n: GenNpc & { slug: string }, locSlug: string, holder?: Holder): Promise<void> {
-  const cross = n.crossFactionTie ? `\n**Cross-faction tie:** ${n.crossFactionTie}` : '';
-  const quest = holder?.quest ?? (n.quest?.name && n.quest.description ? n.quest as Holder['quest'] : null);
-  await Promise.all([
-    writeEntityPart(slug, 'npc', n.slug, 'profile',
-      `# ${n.name}\n\n**Role:** ${n.role ?? ''} | **Race:** ${n.race ?? ''} | **Occupation:** ${n.occupation ?? ''}\n**Found at:** [[${locSlug}]]\n\n**Personality:** ${n.personality ?? ''}\n**Motivation:** ${n.motivation ?? ''}\n**Secret:** ${n.secret ?? ''}\n**Faction:** ${n.factionAffiliation ?? 'Independent'}${cross}\n`),
-    holder ? writeEntityPart(slug, 'npc', n.slug, 'background', holderText(holder)) : null,
-  ]);
-  if (quest) {
-    await upsertQuests(slug, [{
-      id: books.quest.claim(quest.id || quest.name, n.slug), name: quest.name, description: quest.description,
-      status: 'undiscovered', log: [], addedAt: today(), relatedNpc: n.slug, relatedLocation: locSlug,
-    }]);
-  }
-}
-
-/** One place inside a settlement or site, with its NPCs and their quests. Returns the place's slug.
- * NPCs cast as one of `cast`'s roles carry that holder's piece of the secret. */
-async function writeLocation(slug: string, books: Books, parent: { slug: string; name: string }, loc: GenLocation, description?: string, cast: Holder[] = []): Promise<string | null> {
-  if (!loc.name) return null;
-  const locSlug = books.location.claim(loc.name, parent.name);
-  const npcs = (loc.npcs ?? []).filter(n => n.name).map(n => ({ ...n, slug: books.npc.claim(n.name!, parent.name) }));
-  await writeEntityPart(slug, 'location', locSlug, 'profile',
-    `# ${loc.name}\n\n${description ?? loc.description ?? ''}\n\n## DM Notes\n**Kind:** ${loc.kind ?? 'place'} | **In:** [[${parent.slug}]]\n${loc.hidden ?? ''}\n${npcs.length ? `**People here:** ${npcs.map(n => `[[${n.slug}]]`).join(', ')}\n` : ''}`);
-  await Promise.all(npcs.map(n => writeNpc(slug, books, n, locSlug, cast.find(h => n.castRole && h.role.toLowerCase() === n.castRole.toLowerCase()))));
-  return locSlug;
-}
+import {
+  cellOf, randInt, today, sizesOf, pick, type GenQuest, type GenNpc, type GenLocation, type Holder, type GenHolder, type SettlementBrief, type PlannedSettlement, type PlannedRegion, type WorldGenState, loadState, failed, succeeded, worldGenEvents, type WorldGenProviders, worldGenProviders, ask, eachLimited, SlugBook, type Books, openBooks, worldSummary, briefText, neighbours, saver, writeRegionEntities, writeLocation, isComplete,
+} from './worldGenCore.ts';
+export { worldBuildProgress, worldGenFailures, worldGenEvents, worldGenProviders, type WorldGenProviders, type WorldGenState } from './worldGenCore.ts';
 
 // ── Pass 1 ───────────────────────────────────────────────────────────────────
 
 export interface Pass1Input { tags: string[]; conceptName: string; conceptDescription: string; worldId: string; test?: boolean }
 
-interface FrameRegion {
+export interface FrameRegion {
   name?: string; description?: string; grid?: unknown; known?: boolean; capital?: string; tension?: string;
   faction?: { name?: string; description?: string; goals?: string; methods?: string };
 }
-const framed = (r: FrameRegion): r is FrameRegion & { name: string; capital: string } => !!r.name && !!r.capital;
+export const framed = (r: FrameRegion): r is FrameRegion & { name: string; capital: string } => !!r.name && !!r.capital;
 
 /** A region from a frame call, with its own and its faction's slugs claimed. */
-function planRegion(r: FrameRegion & { name: string; capital: string }, locations: SlugBook, factions: SlugBook): PlannedRegion {
+export function planRegion(r: FrameRegion & { name: string; capital: string }, locations: SlugBook, factions: SlugBook): PlannedRegion {
   const factionName = r.faction?.name ?? `${r.name} Authority`;
   return {
     slug: locations.claim(r.name, 'region'), name: r.name, description: r.description ?? '', grid: r.grid,
@@ -359,17 +81,35 @@ async function pass1Input(slug: string): Promise<Pass1Input> {
  * the game's genre. Writes worldgen.json last — its existence marks the step done. */
 async function seedWorld(slug: string, input: Pass1Input, provider: StoryProviderAdapter): Promise<WorldGenState> {
   const genre = classifyCampaignGenre(input.tags, await getConfig());
+  // The world's landmasses come from the map seed alone; the starting continent's cells are sized
+  // to the region count, which is capped at the cells it has.
+  const land = landmassOf(input.worldId);
+  const continentIds = land.seeds.filter(s => s.kind === 'continent').map(s => s.id);
+  const wanted = pick(sizesOf(input).regions);
+  const cells = pickCells(continentCells(land, 'c0', wanted), wanted);
+  const regionCount = cells.length;
+  const startCell = cells.find(c => c.start)!;
   const seed = await ask<{
     world?: { name?: string; overview?: string; currentState?: string; hooks?: string[] };
     region?: FrameRegion;
     town?: { name?: string; type?: string; terrain?: string; hint?: string; brief?: SettlementBrief; seal?: string };
     startingTime?: string;
-  }>(provider, buildWorldSeedPrompt(input.tags, input.conceptName, input.conceptDescription), { slug, kind: 'worldSeed', label: 'The world and the starting town' });
+  }>(provider, buildWorldSeedPrompt(input.tags, input.conceptName, input.conceptDescription, {
+    continentCount: continentIds.length, cells: { start: cellsText([startCell]) },
+  }), { slug, kind: 'worldSeed', label: 'The world and the starting town' });
   if (!seed.region || !framed(seed.region)) throw new Error('World seed came back with no starting region');
   if (!seed.town?.name) throw new Error('World seed came back with no starting town');
 
   const locations = new SlugBook([]);
-  const region = planRegion(seed.region, locations, new SlugBook([]));
+  const region = planRegion({ ...seed.region, grid: { col: startCell.col, row: startCell.row } }, locations, new SlugBook([]));
+  // One name and hook per landmass, in seed order. A failed call or a continent the model left out
+  // gets a stand-in name rather than failing the world.
+  const named = await ask<{ continents?: Array<{ name?: string; hook?: string }> }>(provider,
+    buildContinentsPrompt(`# ${seed.world?.name ?? input.conceptName}\n${seed.world?.overview ?? ''}`, seed.region.name, continentIds.length),
+    { slug, kind: 'worldSeed', label: 'The continents' }).catch(err => { logError('worldGen:continents', err); return {} as { continents?: undefined }; });
+  const continents: ContinentInfo[] = continentIds.map((id, i) => ({
+    id, name: named.continents?.[i]?.name?.trim() || `The Far Shore ${i}`, hook: named.continents?.[i]?.hook?.trim() ?? '',
+  }));
   // Always inland: no water hint, whatever the model said (see the Laterbase — a town map's sea side
   // isn't matched to the hex map's).
   const start: PlannedSettlement = {
@@ -385,7 +125,9 @@ async function seedWorld(slug: string, input: Pass1Input, provider: StoryProvide
       currentState: seed.world?.currentState ?? '', hooks: seed.world?.hooks ?? [],
     },
     startSlug: start.slug,
-    regionCount: pick(sizesOf(input).regions),
+    regionCount,
+    continents,
+    cells,
     ...(input.test ? { test: true } : {}),
     startGate: randInt(0, 5),
     regions: [region],
@@ -399,7 +141,7 @@ async function seedWorld(slug: string, input: Pass1Input, provider: StoryProvide
   const resolved = await genre;
   await Promise.all([
     writeRegionEntities(slug, region),
-    writeWorldMap(slug, startMap(input.worldId, region, start, st.startGate, worldTimeSecs)),
+    writeWorldMap(slug, startMap(input.worldId, region, start, st.startGate, worldTimeSecs, { name: st.world.name, continents })),
     updateWorldMeta(slug, meta => { meta.genre = resolved; }, true),
   ]);
   await writeCampaignFile(slug, 'worldgen.json', JSON.stringify(st, null, 2));
@@ -499,7 +241,7 @@ const failureOf = (st: WorldGenState, step: WorldGenFailure['step'], target?: st
   st.failures.find(f => f.step === step && f.target === target)?.error ?? `${step} failed`;
 
 /** Whether step `id` (storage/genSteps.ts) is recorded done in `st`. */
-function stepDone(st: WorldGenState | null, id: string): boolean {
+export function stepDone(st: WorldGenState | null, id: string): boolean {
   if (!st) return false;
   const dot = id.indexOf('.');
   const step = dot < 0 ? id : id.slice(0, dot);
@@ -521,11 +263,11 @@ function stepDone(st: WorldGenState | null, id: string): boolean {
 }
 
 /** Runs one step: worldgen.json is saved after it, and what it created is kept only if it's done. */
-const stepper = (slug: string, st: WorldGenState, save: () => Promise<void>) => (id: string, fn: () => Promise<void>) =>
-  genStep(slug, id, fn, async () => { await save(); return stepDone(st, id); });
+export const stepper = (slug: string, st: WorldGenState, save: () => Promise<void>) => (id: string, fn: () => Promise<void>) =>
+  genStep(slug, id, fn, async () => { await save(); return stepDone(st, id); }, st.journal);
 
 /** Map places inside a settlement whose files a rolled-back step deleted. */
-async function pruneOrphanPlaces(slug: string): Promise<void> {
+export async function pruneOrphanPlaces(slug: string): Promise<void> {
   const locations = new Set(await listEntitySlugs(slug, 'location'));
   await updateWorldMap(slug, map => {
     for (const [s, loc] of Object.entries(map.locations)) if (loc.kind === 'site' && loc.parent && !locations.has(s)) delete map.locations[s];
@@ -535,7 +277,7 @@ async function pruneOrphanPlaces(slug: string): Promise<void> {
 /** Stocks one settlement: its places of note, their NPCs and quests, on the map inside it. With
  * `startingScene` (pass 1) it also returns the slug of the spot session one opens on; with `seal`,
  * every quest stays inside the town. */
-async function seedSettlement(
+export async function seedSettlement(
   slug: string, st: WorldGenState, region: PlannedRegion, settlement: PlannedSettlement,
   provider: StoryProviderAdapter, books: Books, startingScene?: string, seal?: string,
 ): Promise<string | undefined> {
@@ -582,11 +324,15 @@ async function runPass15(slug: string, st: WorldGenState, p: WorldGenProviders, 
     const start = st.regions[0]!; // pass 1 wrote exactly one region: the starting one
     await step('regionsFrame', async () => { try {
       const got = await ask<{ regions?: FrameRegion[] }>(
-        p.frame, buildRegionsFramePrompt(worldSummary(st), start, st.regionCount - 1), { slug, kind: 'regionsFrame', label: 'The other regions' },
+        p.frame, buildRegionsFramePrompt(worldSummary(st), start, st.regionCount - 1, st.cells && { text: cellsText(st.cells.filter(c => !c.start)), start: cellsText(st.cells.filter(c => c.start)) }), { slug, kind: 'regionsFrame', label: 'The other regions' },
       );
       const factions = new SlugBook(await listEntitySlugs(slug, 'faction'));
-      const regions = (got.regions ?? []).filter(framed)
-        .filter(r => r.name.toLowerCase() !== start.name.toLowerCase())
+      const framedRegions = (got.regions ?? []).filter(framed).filter(r => r.name.toLowerCase() !== start.name.toLowerCase());
+      // Continent campaigns: every region on a real, unshared cell; ones past the last cell dropped.
+      const grids = st.cells ? assignCells([start.grid, ...framedRegions.map(r => r.grid)], st.cells).slice(1) : null;
+      const regions = framedRegions
+        .map((r, i) => (grids ? { ...r, grid: grids[i] } : r))
+        .filter(r => r.grid !== null)
         .map(r => planRegion(r, books.location, factions));
       if (!regions.length) throw new Error('The regions frame came back with no regions');
       st.regions.push(...regions);
@@ -611,7 +357,8 @@ async function runPass15(slug: string, st: WorldGenState, p: WorldGenProviders, 
         ...r.sites.map(site => ({ ...site, kind: 'site' as const, known: false })),
       ],
     }));
-    const built = await updateWorldMap(slug, map => Object.assign(map, rebuildWorldMap(map, regions, st.startSlug, st.startGate, worldTimeSecs)));
+    const layout = st.cells && st.continents ? { id: 'c0', cells: st.cells, world: { name: st.world.name, continents: st.continents } } : undefined;
+    const built = await updateWorldMap(slug, map => Object.assign(map, rebuildWorldMap(map, regions, st.startSlug, st.startGate, worldTimeSecs, layout)));
     if (!built) throw new Error('The campaign has no map.json');
     st.pass15.map = true;
     succeeded(st, 'map');
@@ -621,7 +368,7 @@ async function runPass15(slug: string, st: WorldGenState, p: WorldGenProviders, 
 
 /** One region's settlements and sites, each with a brief; the starting town, if it's here, is kept.
  * Never throws: a region whose layout fails still stands on the map, without its towns. */
-async function layoutRegion(slug: string, st: WorldGenState, region: PlannedRegion, provider: StoryProviderAdapter, locations: SlugBook, summary: string): Promise<void> {
+export async function layoutRegion(slug: string, st: WorldGenState, region: PlannedRegion, provider: StoryProviderAdapter, locations: SlugBook, summary: string): Promise<void> {
   try {
     const kept = region.settlements.filter(s => s.slug === st.startSlug);
     const got = await ask<{
@@ -632,7 +379,7 @@ async function layoutRegion(slug: string, st: WorldGenState, region: PlannedRegi
       { name: region.name, description: region.description, capital: region.capital, faction: `${region.faction.name} — ${region.faction.description}`, tension: region.tension },
       // The starting town counts toward its region's towns.
       neighbours(st, region), Math.max(0, pick(sizesOf(st).towns) - kept.length), Math.random() < sizesOf(st).lesserCity,
-      kept.map(s => `${s.name} (a town)`), sizesOf(st).sites,
+      kept.map(s => `${s.name} (a town)`), sizesOf(st).sites, cellOf(st, region),
     ), { slug, kind: 'regionSettlements', label: `Laying out ${region.name}` });
     const settlements = (got.settlements ?? []).filter(s => s.name && !kept.some(k => k.name.toLowerCase() === s.name!.toLowerCase()));
     // The frame named the capital; hold the model to it even if this call renamed or dropped it.
@@ -799,7 +546,7 @@ async function regionLore(slug: string, st: WorldGenState, region: PlannedRegion
 
 /** A settlement's design notes, secrets (with who holds them, kept as its `cast` for stocking) and
  * logistics — pass 2, or pass 1 for the starting town (with its `seal`). Never throws. */
-async function settlementLore(slug: string, st: WorldGenState, region: PlannedRegion, settlement: PlannedSettlement, provider: StoryProviderAdapter, books: Books, seal?: string): Promise<void> {
+export async function settlementLore(slug: string, st: WorldGenState, region: PlannedRegion, settlement: PlannedSettlement, provider: StoryProviderAdapter, books: Books, seal?: string): Promise<void> {
   try {
     const got = await ask<{
       design?: string; background?: string;
@@ -867,7 +614,7 @@ async function worldStateStep(slug: string, st: WorldGenState, p: WorldGenProvid
   } catch (err) { failed(st, 'worldState', undefined, 'Villain and faction plans', err); }
 }
 
-async function runPass2(slug: string, st: WorldGenState, p: WorldGenProviders, save: () => Promise<void>): Promise<void> {
+export async function runPass2(slug: string, st: WorldGenState, p: WorldGenProviders, save: () => Promise<void>): Promise<void> {
   const books = await openBooks(slug);
   const step = stepper(slug, st, save);
 
@@ -921,7 +668,7 @@ async function seedSites(slug: string, st: WorldGenState, region: PlannedRegion,
   } catch (err) { failed(st, 'sites', region.slug, `${region.name}: wilderness sites`, err); }
 }
 
-async function runPass3(slug: string, st: WorldGenState, p: WorldGenProviders, save: () => Promise<void>): Promise<void> {
+export async function runPass3(slug: string, st: WorldGenState, p: WorldGenProviders, save: () => Promise<void>): Promise<void> {
   const books = await openBooks(slug);
   const step = stepper(slug, st, save);
   const map = await readWorldMap(slug);
@@ -938,13 +685,6 @@ async function runPass3(slug: string, st: WorldGenState, p: WorldGenProviders, s
 
   await eachLimited(st.regions.filter(r => r.sites.length && !st.pass3.sites.includes(r.slug)), region =>
     step(`sites.${region.slug}`, () => seedSites(slug, st, region, p, books)));
-}
-
-function isComplete(st: WorldGenState): boolean {
-  return st.pass15.frame && st.pass15.map && st.pass2.world && st.pass2.worldState
-    && st.regions.every(r => r.settlements.every(s => st.pass2.settlements.includes(s.slug)))
-    && st.regions.every(r => st.pass2.regions.includes(r.slug) && (!r.sites.length || st.pass3.sites.includes(r.slug)))
-    && st.regions.every(r => r.settlements.every(s => s.slug === st.startSlug || st.pass3.settlements.includes(s.slug)));
 }
 
 /** Every faction's profile, for prompts that need the whole cast of powers. */

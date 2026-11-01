@@ -93,7 +93,7 @@ export interface CombatMarkPayload { casterId: string; targetId: string; targetN
 export interface CombatInvisiblePayload { targetId: string; targetName: string; active: boolean }
 export interface CombatRagingPayload { targetId: string; targetName: string; active: boolean }
 export interface PlayerSlotsPayload { characterId: string; spellSlotsUsed: number[]; pactSlotsUsed: number }
-export interface RestResultPayload { resting: boolean; restType: 'short' | 'long'; currentHp?: number; maxHp?: number; hpGained?: number; spellSlotsUsed?: number[]; pactSlotsUsed?: number; worldEvents?: string }
+export interface RestResultPayload { resting: boolean; restType: 'short' | 'long'; currentHp?: number; maxHp?: number; hpGained?: number; spellSlotsUsed?: number[]; pactSlotsUsed?: number; worldEvents?: string; hungry?: boolean; exhaustion?: number }
 export interface DeathSavePayload { characterName: string; roll: number; isNatural20: boolean; isNatural1: boolean; success: boolean; successes: number; failures: number; stable: boolean; dead: boolean }
 export type CombatDefeatPayload = Record<string, never>;
 export interface PlayerDeadPayload { characterId: string; characterName: string }

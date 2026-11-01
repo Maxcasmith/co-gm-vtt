@@ -1,43 +1,43 @@
 {
   "worldSeed": {
-    "chars": 11553,
-    "secs": 137
+    "chars": 7720,
+    "secs": 83
   },
   "settlementLore": {
-    "chars": 34696,
-    "secs": 339
+    "chars": 15560,
+    "secs": 122
   },
   "seedSettlement": {
-    "chars": 9462,
-    "secs": 91
+    "chars": 8132,
+    "secs": 45
   },
   "regionsFrame": {
-    "chars": 13320,
-    "secs": 175
+    "chars": 9807,
+    "secs": 127
   },
   "regionSettlements": {
-    "chars": 7179,
-    "secs": 109
+    "chars": 4956,
+    "secs": 62
   },
   "regionLore": {
-    "chars": 13285,
-    "secs": 163
+    "chars": 10581,
+    "secs": 101
   },
   "worldLore": {
-    "chars": 13732,
-    "secs": 212
+    "chars": 11812,
+    "secs": 157
   },
   "loreSync": {
     "chars": 6679,
     "secs": 49
   },
   "worldState": {
-    "chars": 5739,
-    "secs": 140
+    "chars": 5267,
+    "secs": 102
   },
   "sites": {
-    "chars": 3850,
-    "secs": 62
+    "chars": 2551,
+    "secs": 33
   },
   "fleshOutMissive": {
     "chars": 6243,

@@ -3,6 +3,8 @@ import { Button } from './components/Button/Button.tsx';
 interface Props {
   open: boolean;
   onClose: () => void;
+  /** The game has a world map (a campaign with continents) — its shortcut is listed. */
+  worldMap: boolean;
 }
 
 const SHORTCUTS: { keys: string; description: string }[] = [
@@ -14,10 +16,11 @@ const SHORTCUTS: { keys: string; description: string }[] = [
   { keys: 'Space T',      description: 'Toggle calendar' },
   { keys: 'Space G',      description: 'Toggle party groups' },
   { keys: 'Space C',      description: 'Toggle mini combat log' },
+  { keys: 'Space M',      description: 'Toggle world map' },
   { keys: 'Escape',       description: 'Close any overlay' },
 ];
 
-export default function ShortcutsOverlay({ open, onClose }: Props) {
+export default function ShortcutsOverlay({ open, onClose, worldMap }: Props) {
   if (!open) return null;
 
   return (
@@ -28,7 +31,7 @@ export default function ShortcutsOverlay({ open, onClose }: Props) {
           <Button variant="outline" color="secondary" className="sheet-close" onClick={onClose} aria-label="Close">×</Button>
         </div>
         <ul className="shortcuts-list">
-          {SHORTCUTS.map(s => (
+          {SHORTCUTS.filter(s => worldMap || s.keys !== 'Space M').map(s => (
             <li key={s.keys} className="shortcuts-row">
               <kbd className="shortcuts-key">{s.keys}</kbd>
               <span className="shortcuts-desc">{s.description}</span>

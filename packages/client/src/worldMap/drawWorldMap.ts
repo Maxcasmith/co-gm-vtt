@@ -1,5 +1,5 @@
 import type { GroupColor, Hex, MapLocation, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
-import { createTerrain, findRoute, hexEquals, hexKey, hexNeighbours, hexToPixel, parseHexKey, pixelToHex, regionAt, type Route } from 'shared';
+import { createTerrain, findRoute, landmassOf, hexEquals, hexKey, hexNeighbours, hexToPixel, parseHexKey, pixelToHex, regionAt, type Route } from 'shared';
 import { toScreen, toWorld, type Camera } from './useMapCamera.ts';
 
 /** Hex size (centre to corner) in world pixels at zoom 1. */
@@ -22,7 +22,7 @@ const REGION_TINTS = ['rgba(201,168,76,0.10)', 'rgba(147,157,238,0.10)', 'rgba(7
 
 /** Terrain + region per hex for one map state — noise is the slow part, so each hex is computed once. */
 export function createHexInfo(map: PlayerWorldMap): (h: Hex) => { terrain: Terrain; region: string | null } {
-  const terrainAt = createTerrain({ seed: map.seed, anchors: map.anchors, roads: map.roads });
+  const terrainAt = createTerrain({ seed: map.seed, anchors: map.anchors, roads: map.roads, landmass: map.world ? landmassOf(map.seed) : undefined });
   // regionAt only reads `locations`; the player map carries the visible ones.
   const state = { seed: map.seed, locations: map.locations, groupHexes: map.groupHexes, roads: map.roads };
   const cache = new Map<string, { terrain: Terrain; region: string | null }>();

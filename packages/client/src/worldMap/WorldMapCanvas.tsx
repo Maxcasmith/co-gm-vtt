@@ -31,6 +31,8 @@ interface Props {
   onSearch: () => void;
   /** `hex` is the open hex — the note is about it when no place is selected. */
   onAddNote: (text: string, hex: Hex | null) => void;
+  /** Opens the World overlay — a map with continents only. */
+  onOpenWorld?: (() => void) | undefined;
 }
 
 const TERRAIN_LABEL: Record<Terrain, string> = { plains: 'Plains', hills: 'Hills', forest: 'Forest', bog: 'Bog', mountain: 'Mountains', water: 'Water', road: 'Road' };
@@ -43,7 +45,7 @@ type Pending = { hours: number; overtime: number; go: () => void };
 
 /** The world hex map — the canvas outside combat and dungeons. Click a hex to open its panel (and
  * the place on it) and plan a route there; drag to pan, wheel to zoom. */
-export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, travelBlocked, weather, onSelect, onPreview, onTravel, onSearch, onAddNote }: Props) {
+export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, travelBlocked, weather, onSelect, onPreview, onTravel, onSearch, onAddNote, onOpenWorld }: Props) {
   const probeRefs = useRef<Partial<Record<GroupColor, HTMLSpanElement | null>>>({});
   const frameRef = useRef(0);
   const [hover, setHover] = useState<Hex | null>(null);
@@ -162,7 +164,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
   const blockedReason = (hours: number) => travelBlocked ?? (tooTired(hours) ? 'Too exhausted — the group needs a long rest' : undefined);
 
   return (
-    <div className="world-map">
+    <div className={`world-map${map.world ? ' world-map--seas' : ''}`}>
       <canvas
         ref={canvasRef}
         className="world-map-canvas"
@@ -227,6 +229,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
             <Button variant="ghost" color="secondary" size="sm" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.25)}>−</Button>
             <Button variant="ghost" color="secondary" size="sm" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</Button>
             {myHex && <Button variant="ghost" color="secondary" size="sm" onClick={centreOnParty}>Party</Button>}
+            {onOpenWorld && <Button variant="ghost" color="secondary" size="sm" onClick={onOpenWorld}>World</Button>}
           </div>
           <div className="world-map-route-actions">
             {onMyHex && (

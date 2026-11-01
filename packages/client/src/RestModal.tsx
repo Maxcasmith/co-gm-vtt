@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Character, Poll, RestChoice } from 'shared';
-import { HIT_DICE, hitDiceLeft, hasOriginFeat, hasSpellSlots, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
+import { HIT_DICE, hitDiceLeft, hasOriginFeat, hasSpellSlots, rationCount, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
 import { slotSummary } from './characterSheet/spellCasting.ts';
 import { on, dispatch } from './events.ts';
 import type { RestResultPayload } from './events.ts';
@@ -114,6 +114,9 @@ export default function RestModal({ character }: Props) {
           {result.restType === 'long' && (
             <p className="rest-result-gained">All resources refreshed</p>
           )}
+          {result.hungry && (
+            <p className="rest-rations rest-rations--none">No rations — you went hungry. Exhaustion is now {result.exhaustion ?? 0}.</p>
+          )}
           {result.spellSlotsUsed && hasSpellSlots(character) && (
             <p className="rest-result-gained">
               Spell slots: {slotSummary({ ...character, spellSlotsUsed: result.spellSlotsUsed, pactSlotsUsed: result.pactSlotsUsed })}
@@ -185,6 +188,14 @@ export default function RestModal({ character }: Props) {
                       <span className="rest-hitdice-max">/ {hitDiceRemaining}</span>
                     </div>
                   </div>
+                )}
+
+                {isSelf && resting && restType === 'long' && (
+                  <p className={rationCount(character) ? 'rest-rations' : 'rest-rations rest-rations--none'}>
+                    {rationCount(character)
+                      ? `Eats a day's rations (${rationCount(character)} left)`
+                      : 'No rations — you go hungry: no Exhaustion comes off, and you gain a level'}
+                  </p>
                 )}
 
                 {isSelf && resting && restType === 'long' && hasOriginFeat(character, 'Crafter') && resourceCurrent(character, 'fastCrafting') > 0 && (

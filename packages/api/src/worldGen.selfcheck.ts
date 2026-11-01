@@ -5,7 +5,7 @@
 // around the town's one gate, then opens the gates; passes 2 and 3 add lore and stock every other
 // town. A step that dies part-way is listed as a failure, a retry clears it, and a second run finishes.
 import assert from 'node:assert';
-import { PERMANENT_GROUP_TRACKS, hexKey, hexNeighbours } from 'shared';
+import { PERMANENT_GROUP_TRACKS, hexKey, hexNeighbours, isPort, landmassOf, parseHexKey } from 'shared';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import {
   deleteCampaign, getWorldMeta, listEntitySlugs, listQuestIds, readCampaignFile, readEntity, readEntityQuestIds, readManifest, readWorldMap,
@@ -38,6 +38,10 @@ function reply(prompt: string): string {
       town: { name: 'Millbrook', type: 'town', terrain: 'plains', water: 'coast', hint: 'north, 4 leagues', brief: { character: 'A mill town.' }, seal: 'The reeve has shut the gates to catch a thief.' },
       startingTime: '09:30',
     });
+  }
+  // One short — the last continents get stand-in names.
+  if (prompt.includes('Name each and give it a hook')) {
+    return JSON.stringify({ continents: [{ name: 'Homeland', hook: 'Where it starts.' }, { name: 'Ashlands', hook: 'Burned long ago.' }, { name: 'Glasswater', hook: 'Drowned cities.' }] });
   }
   if (prompt.includes('laying out the skeleton')) {
     return JSON.stringify({ regions: REGIONS.map(region).filter(r => r.name !== 'Ashmoor') });
@@ -135,7 +139,7 @@ try {
   await runBackgroundPasses(SLUG, { ...good, seed: adapter(stockingFails) });
   assert.strictEqual(await status(SLUG), 'failed', 'red, failed');
   assert.strictEqual((await getWorldMeta(SLUG))!.generating?.error, 'model down');
-  assert.deepStrictEqual(started.slice(0, 3), ['The world and the starting town', 'Millbrook: design and secrets', 'Stocking Millbrook'], 'pass 1 is three streamed calls');
+  assert.deepStrictEqual(started.slice(0, 4), ['The world and the starting town', 'The continents', 'Millbrook: design and secrets', 'Stocking Millbrook'], 'pass 1 is four streamed calls');
   assert.ok((await getWorldMeta(SLUG))!.genre, 'the genre classified in pass 1');
 
   // A crash part-way through the stocking step: it had made an NPC, and a place on the map.
@@ -233,6 +237,26 @@ try {
   const track = PERMANENT_GROUP_TRACKS[0]!;
   assert.strictEqual(hexKey(map.groupHexes[track]!), hexKey(town.hex), 'the party is still in the town');
   assert.strictEqual(map.towns?.[track], 'millbrook');
+
+  // ── Continents: the map sits on the seed's landmass ──
+  const land = landmassOf(map.seed);
+  const continentIds = land.seeds.filter(s => s.kind === 'continent').map(s => s.id);
+  assert.deepStrictEqual(map.world?.continents.map(c => c.id), continentIds, 'one name and hook per continent');
+  assert.deepStrictEqual(map.world!.continents.slice(0, 2).map(c => c.name), ['Homeland', 'Ashlands'], 'names from the seed call, in order');
+  assert.strictEqual(map.world!.name, 'Testworld', 'the world\'s name on the map, kept through the rebuild');
+  assert.ok(map.world!.continents.every(c => c.name), 'a continent the model left out still gets a name');
+  assert.ok(prompts.some(p => p.includes('Name each and give it a hook') && p.includes(`Exactly ${continentIds.length} continents`)), 'every continent named in its own call');
+  assert.ok(prompts.some(p => p.includes('laying out the skeleton') && p.includes('CELLS (col, row')), 'the frame gets the continent\'s cells');
+  const placed = Object.entries(map.locations).filter(([, l]) => l.kind !== 'region');
+  assert.deepStrictEqual(placed.filter(([, l]) => land.sample(l.hex).owner !== 'c0').map(([s]) => s), [], 'every place stands on the starting continent');
+  assert.ok(map.roads.every(k => land.sample(parseHexKey(k)).owner === 'c0'), 'roads never cross the sea');
+  const ports = settlements.filter(([, l]) => isPort(l));
+  assert.ok(ports.length >= 1, 'at least one port');
+  assert.ok(ports.every(([, l]) => hexNeighbours(l.hex).some(n => !land.sample(n).owner)), 'ports stand on the shore');
+  assert.ok(settlements.filter(([, l]) => l.airport).length >= 3, 'capitals have airports');
+  assert.ok(!settlements.some(([s, l]) => l.airport && !/ City$/.test(map.locations[s]!.name)), 'only capitals and cities');
+  const regionHearts = Object.values(map.locations).filter(l => l.kind === 'region').map(l => hexKey(l.hex));
+  assert.strictEqual(new Set(regionHearts).size, regionHearts.length, 'every region on its own cell');
 
   assert.strictEqual(st.done, false, 'a failed pass is not done');
   assert.strictEqual(await isSavedAdventureBuilding(ADVENTURE), true, 'the saved adventure is building while the world is');

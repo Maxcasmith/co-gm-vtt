@@ -39,6 +39,7 @@ import CongratsScreen from './CongratsScreen.tsx';
 import ReactionPrompt from './ReactionPrompt.tsx';
 import AlertSwapSidebar from './AlertSwapSidebar.tsx';
 import WorldMapCanvas from './worldMap/WorldMapCanvas.tsx';
+import VoyageDock from './worldMap/VoyageDock.tsx';
 import TownMapCanvas from './townMap/TownMapCanvas.tsx';
 import { createHexInfo } from './worldMap/drawWorldMap.ts';
 import { dispatch, on } from './events.ts';
@@ -215,6 +216,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [act, setAct] = useState(1);
   const [worldTimeSecs, setWorldTimeSecs] = useState(43200);
   const [calendar, setCalendar] = useState<CalendarStart | null>(null);
+  const [worldOpen, setWorldOpen] = useState(false);
+  // Only campaigns with continents have one; dungeon crawls have no world map at all.
+  const hasWorldMap = !!worldMap?.world;
   // The campaign's sky (shared climate.ts) — worked out here from the clock, the same as the server does.
   const sky = useMemo(() => calendar && skyAt(character.campaignId, calendar, worldTimeSecs), [character.campaignId, calendar, worldTimeSecs]);
   const skyVfx = useMemo(() => sky?.vfx ?? [], [sky]);
@@ -503,13 +507,17 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       } else if (e.key === 'c' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         setCombatLogWidgetOpen(o => !o);
+      } else if (e.key === 'm' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
+        lastSpaceRef.current = 0;
+        // Campaigns with continents only — a dungeon crawl has no world map.
+        if (hasWorldMap) setWorldOpen(o => !o);
       } else if (e.key === 'D' && e.shiftKey && debugMode) {
         setDevModalOpen(o => !o);
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [journalOpen, storyboardQueue, sessionActive, canSplitParty, generationLocked, debugMode]);
+  }, [journalOpen, storyboardQueue, sessionActive, canSplitParty, generationLocked, debugMode, hasWorldMap]);
 
   const paletteItems = [
     {
@@ -533,6 +541,11 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       description: 'Who is in the party, and who travels with it',
       onSelect: () => setPartyOpen(true),
     },
+    ...(hasWorldMap ? [{
+      label: 'World Map',
+      description: 'Every continent, and passage to them',
+      onSelect: () => setWorldOpen(true),
+    }] : []),
     {
       label: 'Notes',
       description: 'Shared party notes',
@@ -642,6 +655,22 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           onTravel={hexes => socketRef.current?.emit('map:travel', { hexes, forceEvent: forceEvents })}
           onSearch={() => socketRef.current?.emit('map:search', { forceEvent: forceEvents })}
           onAddNote={(text, hex) => dispatch('vtt:note:add', { text, authorName: character.name, ...(selectedPlace ? { locationSlug: selectedPlace } : hex ? { hex } : {}) })}
+          onOpenWorld={hasWorldMap ? () => setWorldOpen(true) : undefined}
+        />
+      )}
+      {!showBattleMap && worldMap?.world && (
+        <VoyageDock
+          map={worldMap}
+          character={liveCharacter}
+          myTrack={myTrack}
+          sessionActive={sessionActive}
+          onBook={(to, mode) => socketRef.current?.emit('voyage:book', { to, mode })}
+          onContinue={() => socketRef.current?.emit('voyage:continue')}
+          onBuyRations={quantity => socketRef.current?.emit('rations:buy', { quantity })}
+          calendar={calendar}
+          worldOpen={worldOpen}
+          onWorldOpen={setWorldOpen}
+          inTownMap={!!townState.town}
         />
       )}
       <Canvas
@@ -744,7 +773,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         onRespond={(requestId, spellName) => socketRef.current?.emit('combat:reaction:respond', { requestId, spellName })}
         showDetailsByDefault={houseRules.reactionShowDetailsByDefault}
       />
-      <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} worldMap={hasWorldMap} />
       {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={worldTimeSecs} sky={sky} unit={houseRules.temperatureUnit} />}
       <RestModal character={liveCharacter} />
       <PollModal characterId={liveCharacter.id} />

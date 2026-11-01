@@ -80,7 +80,7 @@ const PEACEFUL: Actor[] = [
   { actor: 'a wounded scout', site: 'tower', siteName: 'Lonely Watchtower' },
 ];
 
-const MOTIVES: Record<TravelEventKind, string[]> = {
+export const MOTIVES: Record<TravelEventKind, string[]> = {
   hostile: [
     'territorial — the party strayed too close to their lair',
     'desperate need — they have no other way to get what they need',
