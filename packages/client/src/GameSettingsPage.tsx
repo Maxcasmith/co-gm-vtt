@@ -18,6 +18,7 @@ export default function GameSettingsPage({ campaignId }: Props) {
   const [newPassword, setNewPassword] = useState('');
   const [removePassword, setRemovePassword] = useState(false);
   const [frames, setFrames] = useState<NpcFrame[]>([]);
+  const [themes, setThemes] = useState<{ theme: string; name: string }[]>([]);
 
   useEffect(() => {
     fetch(`${API}/api/campaigns/${campaignId}`)
@@ -30,6 +31,10 @@ export default function GameSettingsPage({ campaignId }: Props) {
     fetch(`${API}/api/campaigns/${campaignId}/game-password`)
       .then(r => r.json())
       .then((d: { hasPassword?: boolean }) => setHasPassword(!!d.hasPassword))
+      .catch(() => {});
+    fetch(`${API}/api/calendar-themes`)
+      .then(r => r.json())
+      .then(setThemes)
       .catch(() => {});
     fetch(`${API}/api/npc-frames`)
       .then(r => r.json() as Promise<NpcFrame[]>)
@@ -251,6 +256,23 @@ export default function GameSettingsPage({ campaignId }: Props) {
               >
                 <option value="C">Celsius (°C)</option>
                 <option value="F">Fahrenheit (°F)</option>
+              </select>
+            </div>
+          </section>
+          <section className="settings-section">
+            <h3 className="settings-section-title">Calendar Theme</h3>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
+                <span className="settings-toggle-label">Theme</span>
+                <span className="settings-toggle-desc">The artwork shown beside the calendar, one picture per month.</span>
+              </div>
+              <select
+                className="settings-select"
+                value={rules.calendarTheme ?? ''}
+                onChange={e => setRules(({ calendarTheme: _t, ...r }) => (e.target.value ? { ...r, calendarTheme: e.target.value } : r))}
+              >
+                <option value="">None</option>
+                {themes.map(t => <option key={t.theme} value={t.theme}>{t.name}</option>)}
               </select>
             </div>
           </section>

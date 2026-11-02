@@ -138,6 +138,8 @@ export interface HouseRules {
   dice3d: boolean;
   /** Celsius or Fahrenheit, wherever a temperature is shown (the calendar). */
   temperatureUnit: TempUnit;
+  /** Folder name of the calendar's artwork (packages/addons/calendar-themes/<theme>, served at /api/calendar-themes). Absent = placeholder gradient. */
+  calendarTheme?: string;
   /** How long (seconds) a party poll stays open before it cancels (api/src/polls.ts). The rest vote never times out. */
   pollTimeoutSecs: number;
   /** The frame (NpcFrame id, api npcFrames.ts) laid over an NPC's face in the conversation portrait. Absent = none. */

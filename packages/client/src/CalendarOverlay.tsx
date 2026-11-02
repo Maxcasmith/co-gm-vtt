@@ -11,6 +11,8 @@ interface Props {
   /** The campaign's sky right now (shared climate.ts skyAt). */
   sky: Sky;
   unit: TempUnit;
+  /** Folder of the month artwork (HouseRules.calendarTheme). */
+  theme?: string;
 }
 
 const SKY_ICONS: Record<SkyState, string> = { clear: '☀', cloudy: '☁', fog: '≋', light: '☂', heavy: '☂' };
@@ -27,7 +29,7 @@ function monthPages(system: CalendarSystem, year: number): MonthPage[] {
   return pages;
 }
 
-export default function CalendarOverlay({ open, onClose, calendar, worldTimeSecs, sky, unit }: Props) {
+export default function CalendarOverlay({ open, onClose, calendar, worldTimeSecs, sky, unit, theme }: Props) {
   const today = calendarDate(calendar, worldTimeSecs);
   const todayPage = monthPages(calendar.system, today.year).filter(p => p.segmentIndex <= today.segmentIndex).length - 1;
   const [view, setView] = useState({ year: today.year, page: todayPage });
@@ -87,8 +89,8 @@ export default function CalendarOverlay({ open, onClose, calendar, worldTimeSecs
 
         <div className="calendar-body">
           <aside className="calendar-side">
-            {/* Placeholder for the season's artwork. */}
             <div className={`calendar-season calendar-season--${month.season.toLowerCase()}`}>
+              {theme && <img className="calendar-season-art" src={`http://${window.location.hostname}:3001/api/calendar-themes/${theme}/${String(view.page + 1).padStart(2, '0')}.jpg`} alt="" />}
               <span className="calendar-season-label">Season</span>
               <span className="calendar-season-name">{month.season}</span>
             </div>

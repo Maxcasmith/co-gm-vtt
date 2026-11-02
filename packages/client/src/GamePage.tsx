@@ -782,7 +782,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         showDetailsByDefault={houseRules.reactionShowDetailsByDefault}
       />
       <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} worldMap={hasWorldMap} />
-      {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={shownTime} sky={sky} unit={houseRules.temperatureUnit} />}
+      {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={shownTime} sky={sky} unit={houseRules.temperatureUnit} theme={houseRules.calendarTheme} />}
       <RestModal character={liveCharacter} />
       <PollModal characterId={liveCharacter.id} />
       <div className="item-notifications">
