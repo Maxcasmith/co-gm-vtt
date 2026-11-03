@@ -25,7 +25,7 @@ export function WeaponDetail({ weapon, inventory, characterId, canEdit, onBack }
   const legend = weaponLegend(weapon);
   const tier = legendTier(legend);
   const rank = rankLabel(weapon);
-  const nextAt = tier < WEAPON_LEGEND.maxTier ? (tier + 1) * WEAPON_LEGEND.perTier : null;
+  const nextAt = tier < WEAPON_LEGEND.maxTier ? WEAPON_LEGEND.milestones[tier + 1]! : null;
   const properties = weaponPropertyLabels(weapon).map((p) => p.label);
   const slots = runeSlots(weapon);
   const set = weapon.runes ?? [];
@@ -58,7 +58,7 @@ export function WeaponDetail({ weapon, inventory, characterId, canEdit, onBack }
             <div className="item-page-track">
               <meter className="item-page-meter" min={0} max={WEAPON_LEGEND.max} value={legend} aria-label="Weapon Legend" />
               {Array.from({ length: WEAPON_LEGEND.maxTier }, (_, n) => (
-                <span key={n} className={`item-page-tick item-page-tick--${n + 1}${tier > n ? " item-page-tick--reached" : ""}`}>
+                <span key={n} style={{ left: `${WEAPON_LEGEND.milestones[n + 1]! / WEAPON_LEGEND.max * 100}%` }} className={`item-page-tick item-page-tick--${n + 1}${tier > n ? " item-page-tick--reached" : ""}`}>
                   +{n + 1}
                 </span>
               ))}

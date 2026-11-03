@@ -4,7 +4,22 @@
 // town, and a new place takes an empty building (or a new one) without moving anything else.
 import assert from 'node:assert';
 import { pointInPolygon, type TownMap, type TownPoint } from 'shared';
-import { claimBuilding, layoutTown, segmentsCross, type TownInput } from './townMap.ts';
+import { claimBuilding, layoutTown, segmentsCross, townEntrance, type TownInput } from './townMap.ts';
+
+// Arrival uses the last hex of the approach, including bends in a longer march.
+{
+  const gates = [{ x: -100, y: 0, toward: 'west' }, { x: 100, y: 0, toward: 'east' }];
+  const town = { slug: 'city', gates };
+  const map = {
+    locations: { city: { hex: { q: 0, r: 0 } } } as Parameters<typeof townEntrance>[1]['locations'],
+    marches: { blue: { from: { q: -3, r: 0 }, walked: [{ q: 1, r: 0 }, { q: 0, r: 0 }], remaining: [], startedAt: 0 } },
+  };
+  assert.deepStrictEqual(townEntrance(town, map, 'blue'), { x: 100, y: 0 }, 'uses final approach, not march origin');
+  map.marches.blue.walked = [{ q: -1, r: 0 }, { q: 0, r: 0 }];
+  assert.deepStrictEqual(townEntrance(town, map, 'blue'), { x: -100, y: 0 }, 'west road arrival');
+  assert.deepStrictEqual(townEntrance(town, map, 'red'), { x: -100, y: 0 }, 'legacy arrival uses an entrance');
+  assert.strictEqual(townEntrance({ ...town, gates: [] }, map, 'blue'), null, 'no gate is safe');
+}
 
 const KINDS = ['inn', 'tavern', 'temple', 'market', 'smithy', 'guildhall', 'barracks', 'docks', 'manor', 'shop', 'workshop', 'square', 'stables', 'shrine', 'warehouse', undefined];
 const input = (tier: TownInput['tier'], water: TownInput['water'], n: number, seed: string): TownInput => ({

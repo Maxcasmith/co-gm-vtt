@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Character, Poll, RestChoice } from 'shared';
-import { HIT_DICE, hitDiceLeft, hasOriginFeat, hasSpellSlots, rationCount, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
+import { hitDicePool, hitDiceLeft, hasOriginFeat, hasSpellSlots, rationCount, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
 import { slotSummary } from './characterSheet/spellCasting.ts';
 import { on, dispatch } from './events.ts';
 import type { RestResultPayload } from './events.ts';
@@ -21,7 +21,7 @@ export default function RestModal({ character }: Props) {
   const [party, setParty]               = useState<PartyMember[]>([]);
   const [resting, setResting]           = useState(true);
   const [restType, setRestType]         = useState<RestType>('short');
-  const [hitDiceSpent, setHitDiceSpent] = useState(0);
+  const [hitDiceSpentBySize, setHitDiceSpentBySize] = useState<Record<string, number>>({});
   const [craftedItem, setCraftedItem] = useState('');
   const [grantInspiration, setGrantInspiration] = useState(false);
   const [brokenTokens, setBrokenTokens] = useState<Set<string>>(new Set());
@@ -56,7 +56,7 @@ export default function RestModal({ character }: Props) {
     if (!open) return;
     setResting(true);
     setRestType('short');
-    setHitDiceSpent(0);
+    setHitDiceSpentBySize({});
     setCraftedItem('');
     setGrantInspiration(false);
     setResult(null);
@@ -74,7 +74,8 @@ export default function RestModal({ character }: Props) {
     if (!poll) return;
     setWaiting(true);
     const choice: RestChoice = {
-      resting, restType, hitDiceSpent,
+      resting, restType, hitDiceSpentBySize,
+      hitDiceSpent: Object.values(hitDiceSpentBySize).reduce((sum, count) => sum + count, 0),
       ...(resting && restType === 'long' && craftedItem ? { craftedItem } : {}),
       ...(resting && grantInspiration ? { grantInspiration: true } : {}),
     };
@@ -88,10 +89,8 @@ export default function RestModal({ character }: Props) {
 
   if (!open) return null;
 
-  // Multiclass: one die per class level at that class's size, spent biggest first (hitDicePool).
-  const diceLeft   = hitDiceLeft(character);
-  const hitDiceRemaining = diceLeft.length;
-  const dieSizes   = [...new Set(diceLeft)].map(d => `d${d}`).join('/') || `d${HIT_DICE[character.class] ?? 8}`;
+  const diceLeft = hitDiceLeft(character);
+  const dieSizes = [...new Set(hitDicePool(character))];
   const conMod     = modNum(character.stats.con);
 
   // ── Result view ──────────────────────────────────────────────────────────────
@@ -179,14 +178,25 @@ export default function RestModal({ character }: Props) {
                 )}
 
                 {isSelf && resting && restType === 'short' && (
-                  <div className="rest-hitdice">
-                    <span className="rest-hitdice-label">Hit Dice ({dieSizes}{conMod >= 0 ? `+${conMod}` : conMod} each)</span>
-                    <div className="rest-hitdice-controls">
-                      <Button variant="ghost" className="rest-hitdice-btn" onClick={() => setHitDiceSpent(Math.max(0, hitDiceSpent - 1))}>−</Button>
-                      <span className="rest-hitdice-count">{hitDiceSpent}</span>
-                      <Button variant="ghost" className="rest-hitdice-btn" onClick={() => setHitDiceSpent(Math.min(hitDiceRemaining, hitDiceSpent + 1))}>+</Button>
-                      <span className="rest-hitdice-max">/ {hitDiceRemaining}</span>
-                    </div>
+                  <div className="rest-hitdice-list">
+                    {dieSizes.map(size => {
+                      const remaining = diceLeft.filter(die => die === size).length;
+                      const spent = Math.min(hitDiceSpentBySize[size] ?? 0, remaining);
+                      const changeSpent = (delta: number) => setHitDiceSpentBySize(prev => ({
+                        ...prev, [size]: Math.max(0, Math.min(remaining, (prev[size] ?? 0) + delta)),
+                      }));
+                      return (
+                        <div className="rest-hitdice" key={size}>
+                          <span className="rest-hitdice-label">Hit Dice (d{size}{conMod >= 0 ? `+${conMod}` : conMod} each)</span>
+                          <div className="rest-hitdice-controls">
+                            <Button variant="ghost" className="rest-hitdice-btn" aria-label={`Spend fewer d${size} Hit Dice`} disabled={spent === 0} onClick={() => changeSpent(-1)}>−</Button>
+                            <span className="rest-hitdice-count">{spent}</span>
+                            <Button variant="ghost" className="rest-hitdice-btn" aria-label={`Spend more d${size} Hit Dice`} disabled={spent === remaining} onClick={() => changeSpent(1)}>+</Button>
+                            <span className="rest-hitdice-max">/ {remaining}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 

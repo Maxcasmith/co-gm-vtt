@@ -108,8 +108,18 @@ export interface MapLocation {
   airport?: true | undefined;
 }
 
+/** The committed, actually walked path and any route left after an interruption. */
+export interface MapMarch {
+  from: Hex;
+  walked: Hex[];
+  remaining: Hex[];
+  startedAt: number;
+}
+export const MARCH_STEP_MS = 650;
+
 /** One campaign's `map.json`. */
 export interface WorldMapState {
+  marches?: Partial<Record<GroupColor, MapMarch>> | undefined;
   seed: string;
   locations: Record<string, MapLocation>;
   /** Each party group's hex, by track. A track with no entry yet stands wherever its creator was
@@ -492,6 +502,20 @@ export function regionAt(state: WorldMapState, h: Hex): string | null {
   return best;
 }
 
+/** A world-map destination, excluding regions and interiors of settlements. */
+export function isWorldMapPoint(state: Pick<WorldMapState, "locations">, slug: string): boolean {
+  const location = state.locations[slug];
+  if (!location || location.kind === "region") return false;
+  if (location.kind === "settlement") return true;
+  const seen = new Set<string>([slug]);
+  for (let parent = location.parent; parent; parent = state.locations[parent]?.parent) {
+    if (seen.has(parent)) return false;
+    seen.add(parent);
+    if (state.locations[parent]?.kind === "settlement") return false;
+  }
+  return true;
+}
+
 /** Slugs of not-yet-revealed locations on or next to a hex — what the party lights by standing
  * there. Concealed places (caves, treasure…) never light this way — only by searching. */
 export function unrevealedAround(state: WorldMapState, h: Hex): string[] {
@@ -522,6 +546,7 @@ export const isPort = (l: Pick<MapLocation, "kind" | "type" | "water">): boolean
 /** What a player's browser gets: terrain inputs for the whole map, but only the locations they can
  * see — hidden places never leave the server, only their anonymous terrain anchor does. */
 export interface PlayerWorldMap {
+  marches?: WorldMapState["marches"] | undefined;
   seed: string;
   anchors: TerrainAnchor[];
   roads: string[];
@@ -535,6 +560,7 @@ export interface PlayerWorldMap {
 
 export function playerWorldMap(state: WorldMapState): PlayerWorldMap {
   return {
+    marches: state.marches,
     seed: state.seed,
     anchors: terrainAnchors(state),
     roads: state.roads,

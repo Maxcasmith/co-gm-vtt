@@ -19,6 +19,8 @@ export {
 export { EXHAUSTION_MAX, exhaustionPenalty, speedFt } from "./exhaustion.ts";
 export { isRation, rationCount } from "./rations.ts";
 export { itemRank, rankLabel, stripRankFromNames } from "./itemRank.ts";
-export { WEAPON_LEGEND, equippedWeapons, isMageStaff, legendTier, weaponLegend, withLegend } from "./weaponLegend.ts";
+export { WEAPON_LEGEND, refreshWeaponLegend, equippedWeapons, isMageStaff, legendTier, weaponLegend, withLegend } from "./weaponLegend.ts";
 export type { WeaponMastery } from "./weaponMastery.ts";
 export { WEAPON_MASTERIES, WEAPON_MASTERY_CLASSES, WEAPON_MASTERY_KEY, activeMastery, stampWeaponKind, weaponMasteryChoice, weaponMasteryOptions } from "./weaponMastery.ts";
+
+export * from "./orbLegend.ts";

@@ -118,6 +118,8 @@ export interface Character {
   /** Spent Warlock Pact Magic slots — a pool separate from spellSlotsUsed, all at spellSlotTable's pact.level. */
   pactSlotsUsed?: number | undefined;
   hitDiceUsed?: number;
+  /** Spent Hit Dice by die size; absent on legacy characters (largest spent first). */
+  hitDiceUsedBySize?: Record<string, number>;
   /** Per-feature limited-use pools (Rage, Second Wind, Bardic Inspiration, ...) — see RESOURCE_DEFS. Keyed entries missing here default to full (resourceCurrent). */
   resourceUses?: Record<string, number> | undefined;
   /** Gained from Musician's performance (or a DM award) — spend it to give a just-rolled d20 Test Advantage, same mechanical effect as rerolling and taking the higher result. Granting always overwrites, never stacks (RAW). */
@@ -230,12 +232,7 @@ export const HIT_DICE: Record<string, number> = {
   Wizard: 6,
 };
 
-/**
- * Every Hit Die the character has, one per level in each class at that class's size, largest first.
- * hitDiceUsed counts off the front: spending takes the biggest unspent die, a Long Rest gives back
- * the smallest spent ones. ponytail: a player can't pick which size to spend — add a per-size used
- * count if a multiclass ever wants its d6s first.
- */
+/** Every Hit Die, one per class level at its class size, largest first. */
 export function hitDicePool(
   character: Pick<Character, "class" | "level" | "classes">,
 ): number[] {
@@ -246,9 +243,16 @@ export function hitDicePool(
 
 /** The unspent Hit Dice, largest first — see hitDicePool. */
 export function hitDiceLeft(
-  character: Pick<Character, "class" | "level" | "classes" | "hitDiceUsed">,
+  character: Pick<Character, "class" | "level" | "classes" | "hitDiceUsed" | "hitDiceUsedBySize">,
 ): number[] {
-  return hitDicePool(character).slice(character.hitDiceUsed ?? 0);
+  const pool = hitDicePool(character);
+  if (!character.hitDiceUsedBySize) return pool.slice(character.hitDiceUsed ?? 0);
+  const used = { ...character.hitDiceUsedBySize };
+  return pool.filter(size => {
+    if ((used[size] ?? 0) <= 0) return true;
+    used[size]!--;
+    return false;
+  });
 }
 
 export function hasClassLevel(

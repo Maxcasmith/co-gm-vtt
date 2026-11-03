@@ -3,7 +3,9 @@
   position: fixed;
   top: 16px;
   right: 16px;
-  width: 320px;
+  width: 480px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -132,7 +134,14 @@
 .rest-toggle--active { background: var(--gold); color: var(--bg); }
 .rest-toggle:disabled { opacity: 0.35; cursor: default; }
 
+.rest-hitdice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .rest-hitdice {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -216,6 +225,8 @@
 
 .rest-footer {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: flex-end;
   padding: 14px 20px;
 }
@@ -276,3 +287,8 @@
   font-style: italic;
 }
 
+
+.rest-footer > .btn {
+  max-width: 100%;
+  white-space: normal;
+}

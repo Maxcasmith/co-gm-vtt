@@ -20,7 +20,7 @@ if (JSON.stringify(weaponIn(once).runes) !== '["fire"]') throw new Error(`the ru
 if ((once as Item[]).find(i => i.id === "r1")?.quantity !== 1) throw new Error("setting one rune takes one off the stack");
 if (typeof implantRune(once as Item[], "w", "r1") !== "string") throw new Error("a full weapon takes no more runes");
 
-const plusTwo = { ...sword, legend: 500, runes: ["fire" as const] };
+const plusTwo = { ...sword, legend: 600, runes: ["fire" as const] };
 const twice = implantRune([plusTwo, runeItem("fire", "r2")], "w", "r2");
 if (JSON.stringify(weaponIn(twice).runes) !== '["fire","fire"]') throw new Error("two of the same rune both set");
 if ((twice as Item[]).some(i => i.id === "r2")) throw new Error("the last rune of a stack leaves the pack");
@@ -31,7 +31,7 @@ const fromPouch = implantRune([plusOne, pouch], "w", "r3") as Item[];
 if (JSON.stringify(weaponIn(fromPouch).runes) !== '["acid"]') throw new Error("a rune in a container sets too");
 if ((fromPouch.find(i => i.id === "p") as Container).contents.length !== 0) throw new Error("the rune leaves the container it came from");
 
-const armed = { ...sword, legend: 500, runes: ["fire" as const, "cold" as const] };
+const armed = { ...sword, legend: 600, runes: ["fire" as const, "cold" as const] };
 const safe = extractRune([armed], "w", 1, "n", true);
 if (JSON.stringify(weaponIn(safe).runes) !== '["fire"]') throw new Error("taking out slot 1 leaves slot 0's rune");
 const back = (safe as Item[]).find(i => i.id === "n");

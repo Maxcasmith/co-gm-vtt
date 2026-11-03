@@ -12,6 +12,7 @@ interface Props {
   town: PlayerTownMap;
   /** The place my group is at, if it's one of the town's. */
   hub: string | null;
+  entrance?: TownPoint | null | undefined;
   myTrack: GroupColor | undefined;
   /** Names of everyone in my group — one token each. */
   party: string[];
@@ -25,7 +26,7 @@ interface Props {
 
 /** The town map — shown instead of the world map while my group is in a town. View only: the
  * Adventure Log moves the party around town. Drag to pan, wheel or +/− to zoom. */
-export default function TownMapCanvas({ player, town, hub, myTrack, party, tokenUrls, weather, tone, hour }: Props) {
+export default function TownMapCanvas({ player, town, hub, entrance, myTrack, party, tokenUrls, weather, tone, hour }: Props) {
   const probeRef = useRef<HTMLSpanElement>(null);
   // `party` is a fresh array every GamePage render — key effects on its contents, not its identity.
   const partyKey = party.join('|');
@@ -59,7 +60,7 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, token
   /** Frame the whole town, centred on the party's building (or the town centre). */
   function frame() {
     const { w, h } = size();
-    const at = placeCentre(town, hub) ?? { x: 0, y: 0 };
+    const at = placeCentre(town, hub) ?? entrance ?? town.gates[0] ?? { x: 0, y: 0 };
     moveTo({ x: at.x, y: at.y, zoom: Math.max(fitZoom(town, w, h), 1.2) });
   }
   // A new town frames itself; moving between its places keeps the view where it is.
@@ -83,7 +84,7 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, token
   const partyAtRef = useRef<TownPoint | null>(null);
   const partySlugRef = useRef(town.slug);
   useEffect(() => {
-    const to = placeCentre(town, hub);
+    const to = placeCentre(town, hub) ?? entrance ?? town.gates[0] ?? null;
     const from = partyAtRef.current;
     if (!to || !from || partySlugRef.current !== town.slug) {
       partySlugRef.current = town.slug;
@@ -103,7 +104,7 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, token
     };
     raf = requestAnimationFrame(walk);
     return () => cancelAnimationFrame(raf);
-  }, [town, hub]);
+  }, [town, hub, entrance?.x, entrance?.y]);
 
   // Draw on the next frame whenever anything drawn changes — never in a loop.
   useEffect(() => {

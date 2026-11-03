@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Character, Spell } from "shared";
-import { FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft, damageTypeChoice } from "shared";
+import { orbAttackLines, orbLegend, orbSpellNames, orbForSpell, FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft, damageTypeChoice } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { API, ActionCostDot } from "./helpers.tsx";
 import { BACKGROUND_FEAT } from "../character-creation/srd.ts";
@@ -39,7 +39,7 @@ export function SpellsTab({
   bonusActionAvailable: boolean;
   reactionAvailable: boolean;
 }) {
-  const learnedNames = character.spells ?? [];
+  const learnedNames = [...new Set([...(character.spells ?? []), ...orbSpellNames(character)])];
   const [spells, setSpells] = useState<Spell[]>([]);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Spell | null>(null);
@@ -63,6 +63,7 @@ export function SpellsTab({
   // Recorded at learn time going forward; older saves without spellSources fall back to the
   // structural heuristic (only correct when the feat's class differs from the character's own).
   function sourceOf(spell: Spell): string {
+    if (orbForSpell(character, spell.name)) return `Orb · ${orbLegend(orbForSpell(character, spell.name)!)} / 1000 Legend · ${spell.name === "Message" ? "at will" : "once per day; refreshes at dawn"}`;
     return character.spellSources?.[spell.name] ?? featSpellSource(spell) ?? character.class;
   }
 
@@ -95,7 +96,7 @@ export function SpellsTab({
   }, [selected?.name]);
 
   useEffect(() => {
-    if (!learnedNames.length) return;
+    if (!learnedNames.length) { setSpells([]); return; }
     // Not class-filtered: feat and lineage spells (Tiefling's Thaumaturgy) can come from any class
     // list, and learnedNames is already the exact set to show.
     fetch(`${API}/api/spells`)
@@ -160,6 +161,9 @@ export function SpellsTab({
   return (
     <>
       <p className="sheet-feature-group-title">Prepared Spells</p>
+      {orbAttackLines(character).length > 0 && (
+        <p className="sheet-inv-desc">Orb equipped: −1 to spell attack rolls. Spell save DCs unchanged.</p>
+      )}
       <input
         className="sheet-spells-search"
         placeholder="Search spells…"

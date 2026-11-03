@@ -111,6 +111,8 @@ export function setRegionTintsShown(on: boolean): void { regionTintsShown = on; 
 export function isRegionTintsShown(): boolean { return regionTintsShown; }
 
 export interface DrawInput {
+  discoveryFlashes?: Array<{ hex: Hex; progress: number }>;
+  partyPositions?: Partial<Record<GroupColor, { x: number; y: number }>>;
   ctx: CanvasRenderingContext2D;
   width: number;
   height: number;
@@ -258,6 +260,21 @@ export function drawWorldMap(d: DrawInput): void {
     ctx.setLineDash([]);
   }
 
+  // One brief gold pulse on each newly discovered destination's actual hex.
+  for (const flash of d.discoveryFlashes ?? []) {
+    const at = toScreen(cam, width, height, hexToPixel(flash.hex, HEX));
+    const path = new Path2D();
+    hexPath(path, at.x, at.y, r);
+    ctx.save();
+    ctx.globalAlpha = Math.sin(Math.PI * flash.progress) * 0.7;
+    ctx.fillStyle = '#ffe6a0';
+    ctx.fill(path);
+    ctx.strokeStyle = '#fff4cb';
+    ctx.lineWidth = 3;
+    ctx.stroke(path);
+    ctx.restore();
+  }
+
   // Pins. Sites only when zoomed in; labels once there's room.
   for (const [slug, l] of d.pins.values()) {
     if (l.kind === 'site' && cam.zoom < 0.9) continue;
@@ -293,8 +310,9 @@ export function drawWorldMap(d: DrawInput): void {
     const c = toScreen(cam, width, height, hexToPixel(parseHexKey(k), HEX));
     tracks.forEach((track, i) => {
       const off = tracks.length > 1 ? (i - (tracks.length - 1) / 2) * r * 0.7 : 0;
+      const at = d.partyPositions?.[track] ? toScreen(cam, width, height, d.partyPositions[track]!) : c;
       ctx.beginPath();
-      ctx.arc(c.x + off, c.y - r * 0.2, Math.max(5, r * 0.45), 0, Math.PI * 2);
+      ctx.arc(at.x + off, at.y - r * 0.2, Math.max(5, r * 0.45), 0, Math.PI * 2);
       ctx.fillStyle = d.trackColours[track] ?? '#f0ebde';
       ctx.fill();
       ctx.lineWidth = track === d.myTrack ? 3 : 1.5;

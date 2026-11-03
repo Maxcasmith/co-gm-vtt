@@ -69,4 +69,9 @@ export interface PlayerTownMap extends Omit<TownMap, "seed" | "hubs"> {
 
 /** A group's town, as its players see it: null when out in the world (or the town isn't laid out
  * yet). `hub` = the place they're at, if it's one of the town's. */
-export interface TownState { town: PlayerTownMap | null; hub: string | null }
+export interface TownState {
+  town: PlayerTownMap | null;
+  hub: string | null;
+  /** Entrance road used by this group when no building is selected. */
+  entrance?: TownPoint | null | undefined;
+}

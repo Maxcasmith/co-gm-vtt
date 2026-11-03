@@ -97,7 +97,7 @@ function hardToKill(char: Character): Character {
     ...char,
     maxHp: PREMADE_HP,
     inventory: [...(char.inventory ?? []).filter(i => i.id !== potions.id), potions],
-    spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed: 0, resourceUses: applyResourceRestRegain(char, 'long'),
+    spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed: 0, hitDiceUsedBySize: {}, resourceUses: applyResourceRestRegain(char, 'long'),
     conditions: [], tempHp: 0, exhaustion: 0,
   };
 }

@@ -30,6 +30,10 @@ function restChoices(answers: PollResult['answers']): Map<string, RestChoice> {
     const p = (payload ?? {}) as Partial<RestChoice>;
     out.set(id, {
       resting: !!p.resting, restType: p.restType === 'long' ? 'long' : 'short', hitDiceSpent: Math.max(0, Math.floor(Number(p.hitDiceSpent) || 0)),
+      ...(p.hitDiceSpentBySize && typeof p.hitDiceSpentBySize === 'object' && !Array.isArray(p.hitDiceSpentBySize)
+        ? { hitDiceSpentBySize: Object.fromEntries(Object.entries(p.hitDiceSpentBySize)
+          .filter(([size, count]) => ['6', '8', '10', '12'].includes(size) && typeof count === 'number' && Number.isFinite(count))
+          .map(([size, count]) => [size, Math.max(0, Math.floor(count))])) } : {}),
       ...(typeof p.craftedItem === 'string' && p.craftedItem ? { craftedItem: p.craftedItem } : {}),
       ...(p.grantInspiration ? { grantInspiration: true } : {}),
     });
@@ -70,7 +74,7 @@ async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): 
       continue;
     }
 
-    const outcome = choice.restType === 'long' ? applyLongRest(char) : applyShortRest(char, choice.hitDiceSpent);
+    const outcome = choice.restType === 'long' ? applyLongRest(char) : applyShortRest(char, choice.hitDiceSpent, choice.hitDiceSpentBySize);
     await updateCharacter(campaignId, charId, fresh => ({ ...fresh, ...outcome }));
     if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
 

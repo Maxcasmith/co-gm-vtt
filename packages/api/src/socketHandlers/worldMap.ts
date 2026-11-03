@@ -1,5 +1,5 @@
 import type { GroupColor, Hex, LocationDetail, TownState, TravelEventSign, WorldMapState } from 'shared';
-import { EXHAUSTION_MAX, hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf, trackTown } from 'shared';
+import { EXHAUSTION_MAX, MARCH_STEP_MS, hexEquals, isVisibleLocation, playerWorldMap, regionAt, routeHours, trackOf, trackTown } from 'shared';
 import { io, campaignRoom, fightOf, locationOf, playerSocketIds, availableNemeses, getStateEngine } from '../state.ts';
 import { listCharacters, listEntitySlugs, placeNameKey, readCampaignFile, readEntity, readManifest, readNemeses, readNotes, readQuests, VISIBLE_QUEST_STATUSES, readWorldMap, updateCharacter, updateTownMap, updateWorldMap, writeEntityPart } from '../storage.ts';
 import { advanceClock } from '../effects.ts';
@@ -10,7 +10,7 @@ import {
   searchHex, searchMessage, terrainFor, trackHex, travel, travelMessage, type EventRoll, type StartedEvent,
 } from '../worldMap.ts';
 import { noticeTrouble, type Watcher } from '../travelEvents.ts';
-import { claimBuilding, entityField, hubOf, layoutTown, playerTownMap, townGates, townHubs, townRivers, townTier } from '../townMap.ts';
+import { claimBuilding, entityField, hubOf, layoutTown, playerTownMap, townGates, townEntrance, townHubs, townRivers, townTier } from '../townMap.ts';
 import { rollCheck } from '../combat/runtime/rolls.ts';
 import { keptDie } from '../combat/dice.ts';
 import { dispatchDMResponse } from '../session.ts';
@@ -54,7 +54,7 @@ async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, 
     for (const h of hubs) claimBuilding(t, h, near);
     return t;
   });
-  return { town: town && playerTownMap(town, map), hub };
+  return { town: town && playerTownMap(town, map), hub, entrance: town ? townEntrance(town, map, track) : null };
 }
 
 /** A visible place's (or region's) panel — null for anything hidden, so nothing about an unseen
@@ -255,17 +255,20 @@ export function registerWorldMapHandlers(ctx: JoinContext): void {
 
   socket.on('map:travel', ({ hexes, forceEvent }) => {
     void (async () => {
-      if (!isHexList(hexes) || travelBlocked()) return;
+      if (!isHexList(hexes) || !hexes.length || travelBlocked()) return;
       const track = trackOf(await getPartyGroups(campaignId), player);
       const now = (await readManifest(campaignId))?.worldTimeSecs ?? 43200;
       const events = await eventRoll(campaignId, forceEvent);
 
       const result = await updateWorldMap(campaignId, map => {
         if (trackTown(map, track)) return { refusal: IN_TOWN };
+        const active = map.marches?.[track];
+        if (active && Date.now() < active.startedAt + active.walked.length * MARCH_STEP_MS) return { refusal: 'The group is still marching' };
         const hours = routeHours(terrainFor(map), trackHex(map, track), hexes);
         const refusal = hours === null ? 'That route can\'t be travelled' : marchRefusal(map, track, hours);
         if (refusal) return { refusal };
         const t = travel(map, track, hexes, h => now + h * 3600, events)!;
+        map.marches = { ...map.marches, [track]: { from: t.from, walked: t.walked, remaining: t.remaining, startedAt: Date.now() } };
         const next = t.remaining.length ? routeHours(terrainFor(map), t.to, t.remaining) ?? 0 : 0;
         return { t, next, message: travelMessage(map, t) };
       });

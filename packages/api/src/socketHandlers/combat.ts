@@ -1,5 +1,5 @@
 import type { Weapon, Spell, UnarmedMode } from 'shared';
-import { hitDiceLeft, isWeapon, findPath, hasOriginFeat, hasLineOfSight, closedDoorCells, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grapplerOf, speedFt, spellTargetCount } from 'shared';
+import { hitDiceLeft, hitDicePool, isWeapon, findPath, hasOriginFeat, hasLineOfSight, closedDoorCells, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grapplerOf, speedFt, spellTargetCount } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, saveDungeon, loadPartyAllies } from '../storage.ts';
 import { Participant } from '../domain/encounter.ts';
@@ -521,7 +521,14 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       if (casterSid) io.to(casterSid).emit('character:inventory:remove', { itemId: kit.id, quantity: Math.max(0, quantity) });
 
       const healAmount = rollDiceRerollLow(`1d${dieSize}`, 1) + (char.proficiencyBonus ?? 2);
-      await updateCharacter(cid, targetId, c => ({ ...c, hitDiceUsed: (c.hitDiceUsed ?? 0) + 1 }));
+      await updateCharacter(cid, targetId, c => {
+        const remaining = hitDiceLeft(c);
+        remaining.shift();
+        const used: Record<string, number> = {};
+        for (const size of hitDicePool(c)) used[size] = (used[size] ?? 0) + 1;
+        for (const size of remaining) used[size]!--;
+        return { ...c, hitDiceUsed: hitDicePool(c).length - remaining.length, hitDiceUsedBySize: used };
+      });
       applyHealingToPlayer(cid, targetParticipant, targetId, healAmount, 'Healer');
 
       const msg = { text: `${casterName} tends to ${targetParticipant.name} with a Healer's Kit, restoring ${healAmount} HP.`, senderName: 'System', timestamp: Date.now() };

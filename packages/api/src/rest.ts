@@ -1,5 +1,5 @@
 import type { Character, InventoryItem } from 'shared';
-import { EXHAUSTION_MAX, classLevel, hasClassLevel, hitDiceLeft, isRation, statMod, applyResourceRestRegain, resourceCurrent, trySpendResource } from 'shared';
+import { EXHAUSTION_MAX, classLevel, hasClassLevel, hitDiceLeft, hitDicePool, isRation, statMod, applyResourceRestRegain, resourceCurrent, trySpendResource } from 'shared';
 import { calcMaxHp } from './combat/dice.ts';
 
 // Elves have Trance — a 4-hour long rest instead of the usual 8. Short rest is always 1 hour.
@@ -15,6 +15,7 @@ export interface RestOutcome {
   spellSlotsUsed: number[];
   pactSlotsUsed: number;
   hitDiceUsed: number;
+  hitDiceUsedBySize: Record<string, number>;
   resourceUses: Record<string, number>;
   /** A Long Rest only — the XP banked for the "level up after a Long Rest" house rule. */
   xpAtLastLongRest?: number;
@@ -31,7 +32,11 @@ export function applyLongRest(char: Character): RestOutcome {
   // RAW: HP fully restored, but Hit Dice only regain half your total (min 1), not all of them.
   const totalHitDice = char.level ?? 1;
   const restored = Math.max(1, Math.floor(totalHitDice / 2));
-  const hitDiceUsed = Math.max(0, (char.hitDiceUsed ?? 0) - restored);
+  // Restore the smallest spent dice first, retaining the existing recovery order.
+  const used = spentHitDice(char).sort((a, b) => b - a);
+  const remainingUsed = used.slice(0, Math.max(0, used.length - restored));
+  const hitDiceUsed = remainingUsed.length;
+  const hitDiceUsedBySize = countDice(remainingUsed);
   const resourceUses = applyResourceRestRegain(char, 'long');
   // Tinker's Magic items vanish the moment their owner finishes a Long Rest.
   const kept = (char.inventory ?? []).filter(i => !i.expiresOnLongRest);
@@ -44,25 +49,48 @@ export function applyLongRest(char: Character): RestOutcome {
     // Hungry: no level comes off, and one goes on. The sixth level kills (2024 PHB).
     const level = Math.min(EXHAUSTION_MAX, (char.exhaustion ?? 0) + 1);
     return {
-      currentHp: level >= EXHAUSTION_MAX ? 0 : maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, resourceUses, inventory,
+      currentHp: level >= EXHAUSTION_MAX ? 0 : maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, hitDiceUsedBySize, resourceUses, inventory,
       xpAtLastLongRest: char.xp ?? 0, exhaustion: level, ...(level >= EXHAUSTION_MAX ? { deathState: 'dead' as const } : {}),
     };
   }
   // 2024 PHB: finishing a Long Rest removes 1 Exhaustion level.
   const exhaustion = char.exhaustion ? { exhaustion: char.exhaustion - 1 } : {};
-  return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, resourceUses, inventory, xpAtLastLongRest: char.xp ?? 0, ...exhaustion };
+  return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, hitDiceUsedBySize, resourceUses, inventory, xpAtLastLongRest: char.xp ?? 0, ...exhaustion };
 }
 
-export function applyShortRest(char: Character, hitDiceSpent: number): RestOutcome {
+function countDice(dice: number[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const size of dice) counts[size] = (counts[size] ?? 0) + 1;
+  return counts;
+}
+
+function spentHitDice(char: Character): number[] {
+  const left = countDice(hitDiceLeft(char));
+  return hitDicePool(char).filter(size => {
+    if (!((left[size] ?? 0) > 0)) return true;
+    left[size]!--;
+    return false;
+  });
+}
+
+export function applyShortRest(char: Character, hitDiceSpent: number, bySize?: Record<string, number>): RestOutcome {
   const conMod = statMod(char.stats.con);
   const maxHp = calcMaxHp(char);
   const current = char.currentHp ?? maxHp;
-  // Multiclass: each die is its own class's size, biggest spent first (hitDicePool).
+  // Legacy/offline callers spend largest first; players may choose each size independently.
   const dice = hitDiceLeft(char);
-  const spend = Math.max(0, Math.min(hitDiceSpent ?? 0, dice.length));
+  const requested = bySize ? Object.fromEntries(Object.entries(bySize).map(([size, count]) =>
+    [size, Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0])) : null;
+  const selected = requested ? dice.filter(size => {
+    if (!((requested[size] ?? 0) > 0)) return false;
+    requested[size]!--;
+    return true;
+  }) : dice.slice(0, Math.max(0, Math.floor(hitDiceSpent || 0)));
+  const hitDiceUsedBySize = countDice([...spentHitDice(char), ...selected]);
+  const spend = selected.length;
 
   let hpGained = 0;
-  for (const dieSize of dice.slice(0, spend)) hpGained += Math.floor(Math.random() * dieSize) + 1 + conMod;
+  for (const dieSize of selected) hpGained += Math.floor(Math.random() * dieSize) + 1 + conMod;
   hpGained = Math.max(0, hpGained);
   const currentHp = Math.min(maxHp, current + hpGained);
 
@@ -79,7 +107,7 @@ export function applyShortRest(char: Character, hitDiceSpent: number): RestOutco
 
   // Ranger 10 Tireless (2024): a Short Rest reduces Exhaustion by 1.
   const exhaustion = char.exhaustion && classLevel(char, 'Ranger') >= 10 ? { exhaustion: char.exhaustion - 1 } : {};
-  return { hpGained, currentHp, maxHp, spellSlotsUsed, pactSlotsUsed: 0, hitDiceUsed: (char.hitDiceUsed ?? 0) + spend, resourceUses, ...exhaustion };
+  return { hpGained, currentHp, maxHp, spellSlotsUsed, pactSlotsUsed: 0, hitDiceUsed: spentHitDice(char).length + spend, hitDiceUsedBySize, resourceUses, ...exhaustion };
 }
 
 /** Target an offline party member's Short Rest aims for, as a fraction of max HP. */

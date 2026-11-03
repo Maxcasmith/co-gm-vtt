@@ -1,5 +1,5 @@
 import type { DamageContext, StoredFamiliar, Spell, SpellAttackResult, RollBreakdown, RollModifier, AttackContext, AbilityKey } from 'shared';
-import { COVER_BONUS, castingBlocker, withWandDamageType, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
+import { orbAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
 import { getCharacter, listCharacters, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateCombatFlavour } from '../session-processor/imagePrompts.ts';
@@ -138,6 +138,7 @@ export async function resolvePlayerSpellAttack(
         { label: 'Proficiency', value: charProf },
         ...attackRollMods(getStateEngine(cid), casterId),
         ...wandCoreAttackLines(char, spell.school),
+        ...orbAttackLines(char),
         ...exhaustionLine(char),
       ];
       const dc = spellSaveDc(getStateEngine(cid), char, spell.name);

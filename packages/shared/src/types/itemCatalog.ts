@@ -287,11 +287,21 @@ export class Greataxe extends Weapon {
 
 export class Orb extends Item {
   static readonly DEFAULTS: ItemProps = {
-    id: "orb", name: "Orb", type: "item",
-    description: "Arcane focus (Sorcerer, Warlock, Wizard). Replaces free, non-consumed Material components.",
+    id: "orb", name: "Orb", type: "item", focusKind: "orb", orbLegend: 0,
+    description: "Arcane focus. Message at will; at 250 Legend: Clairvoyance, 600: Sending, 1000: Scrying. Each leveled spell once per day, refreshing at dawn. No spell slot required. While held, spell kills and won fights each grant 1 Legend. While equipped: -1 to spell attack rolls; spell save DCs are unchanged.",
     quantity: 1, cost: 20, weight: 3, spellcastingFocus: true,
   };
   constructor(overrides: Partial<ItemProps> = {}) { super({ ...Orb.DEFAULTS, ...overrides }); }
+}
+
+/** Keep existing orbs' carried rules text current as their progression rules evolve. */
+export function refreshOrbText(items: Item[] | undefined): void {
+  for (const item of flattenInventory(items ?? [])) {
+    if (item.focusKind === 'orb' || (item.spellcastingFocus && (item.id === 'orb' || (item.iconName ?? item.name) === 'Orb'))) {
+      item.focusKind = 'orb';
+      item.description = Orb.DEFAULTS.description;
+    }
+  }
 }
 
 export class Wand extends Item {

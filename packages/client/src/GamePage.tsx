@@ -642,6 +642,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           hour={(shownTime % 86400) / 3600}
           town={townState.town}
           hub={townState.hub}
+          entrance={townState.entrance}
           myTrack={myTrack}
           party={[...new Set([character.name, ...mapAllyNames])].filter(n => !partyGroups || trackOf(partyGroups, n) === myTrack)}
           tokenUrls={tokenUrls}

@@ -1,5 +1,5 @@
 import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
+import { orbForSpell, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -44,7 +44,7 @@ export function modeOptionsFor(spell: Spell): string[] | undefined {
 
 /** Slot levels this cast could go in — empty for cantrips and slot-free casts (invocation, free recast), which never upcast. */
 export function upcastOptionsFor(character: Character, spell: Spell): number[] {
-  if (spell.level <= 0 || invocationSpell(character, spell.name) || isFreeRecast(character, spell)) return [];
+  if (orbForSpell(character, spell.name) || spell.level <= 0 || invocationSpell(character, spell.name) || isFreeRecast(character, spell)) return [];
   return castableSlotLevels(character, spell.level);
 }
 
@@ -129,6 +129,7 @@ function isFreeRecast(character: Character, spell: Spell): boolean {
 // high enough). A Magic Initiate spell with its once-per-Long-Rest charge unspent needs no slot
 // (trySpendSpellCast), nor does an invocation's at-will spell (Armor of Shadows, Pact of the Chain).
 function noSlotFor(ctx: CastContext, spell: Spell): boolean {
+  if (orbForSpell(ctx.character, spell.name)) return false;
   const miKey = freeCastKeyForSpell(ctx.character, spell.name);
   const miCharge = !!miKey && resourceCurrent(ctx.character, miKey) > 0;
   return spell.level >= 1 && castableSlotLevels(ctx.character, spell.level).length === 0 && !miCharge && !isFreeRecast(ctx.character, spell) && !invocationSpell(ctx.character, spell.name);
@@ -147,6 +148,7 @@ export function castBlocked(ctx: CastContext, spell: Spell): boolean {
   // same spell slot spend, no action/turn requirement. Cast mid-fight, they're gated normally.
   // journalOnly (Ceremony) needs the same bypass since it never resolves through combat at all
   // — the server hard-blocks it separately if combat is active.
+  if (orbForSpell(ctx.character, spell.name)) return ctx.combatActive || !!castingBlocker(ctx.character);
   const explorationCast = (spell.combat?.explorationCastable || spell.combat?.journalOnly) && !ctx.combatActive;
   return (
     !!spell.combat?.reactionTrigger || // Shield, Hellish Rebuke, Absorb Elements: offered when their trigger happens, never cast by hand
@@ -163,6 +165,7 @@ export function castBlocked(ctx: CastContext, spell: Spell): boolean {
  * components (the V/S/M gate the slot cast also has) are in hand. `undefined` when it isn't offered at all. The server (tryRitualCast) decides again.
  */
 export function ritualBlock(ctx: CastContext, spell: Spell): { blocked: boolean; reason: string | null } | undefined {
+  if (orbForSpell(ctx.character, spell.name)) return undefined;
   if (!spell.isRitual || ctx.combatActive || !canCastRituals(ctx.character) || !(ctx.character.spells ?? []).includes(spell.name)) return undefined;
   const reason = castingBlocker(ctx.character) ?? spellComponentBlocker(ctx.character, spell);
   return { blocked: !!reason || !!spell.combat?.reactionTrigger, reason };
@@ -194,7 +197,7 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
   // Nothing to pick on the map, so resolve immediately on the caster: self-range buffs/utility,
   // Armor of Shadows' self-only Mage Armor (despite its Touch range), summons (Find Familiar), and
   // any exploration cast outside combat — the canvas only targets during a fight (traps aside).
-  const selfCast = castsOnSelf(spell)
+  const selfCast = !!orbForSpell(character, spell.name) || castsOnSelf(spell)
     || invocationSpell(character, spell.name)?.selfOnly
     || spell.combat?.journalOnly // a rite the table narrates (Ceremony): nothing on the map to pick
     || (!ctx.combatActive && spell.combat?.explorationCastable && !spell.combat.placesTrap);

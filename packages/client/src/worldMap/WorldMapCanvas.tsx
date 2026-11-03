@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EnvironmentVfx, GenreTone, GroupColor, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, Terrain } from 'shared';
-import { GROUP_COLORS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, terrainHours, hexDistance, hexEquals, hexKey, hexToPixel, marchUsed, overtimeHours } from 'shared';
+import { GROUP_COLORS, MARCH_STEP_MS, MAX_MARCH_HOURS, SAFE_MARCH_HOURS, terrainHours, hexDistance, hexEquals, hexKey, hexToPixel, isWorldMapPoint, marchUsed, overtimeHours } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import LocationPanel from './LocationPanel.tsx';
 import { HEX, MAX_ZOOM, MIN_ZOOM, drawWorldMap, hexAtScreen, pinsByHex, planRoute, type HexInfo } from './drawWorldMap.ts';
@@ -53,6 +53,8 @@ type Pending = { hours: number; overtime: number; go: () => void };
 export default function WorldMapCanvas({ map, info, player, myTrack, previews, selected, detail, hexNotes, travelBlocked, weather, onSelect, onPreview, onTravel, onSearch, onAddNote, onOpenWorld, tone, hour }: Props) {
   const probeRefs = useRef<Partial<Record<GroupColor, HTMLSpanElement | null>>>({});
   const frameRef = useRef(0);
+  const previousMap = useRef<PlayerWorldMap | null>(null);
+  const flashes = useRef<Array<{ hex: Hex; startedAt: number }>>([]);
   const [hover, setHover] = useState<Hex | null>(null);
   /** The hex last clicked — its popup shows until cancelled. */
   const [picked, setPicked] = useState<Hex | null>(null);
@@ -62,7 +64,12 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
   const weatherRef = useRef<HTMLCanvasElement>(null);
   useScreenVfx(weatherRef, weather);
   const myHex = myTrack ? map.groupHexes[myTrack] : undefined;
-  const myPreview = previews.find(p => p.track === myTrack && p.player === player && p.hexes.length);
+  const savedMarch = myTrack ? map.marches?.[myTrack] : undefined;
+  const remaining = myHex && savedMarch?.walked.length && hexEquals(myHex, savedMarch.walked.at(-1)!) ? savedMarch.remaining : undefined;
+  const savedRoute = myHex && remaining?.length && planRoute(info, myHex, remaining.at(-1)!);
+  const myPreview = previews.find(p => p.track === myTrack && p.player === player && p.hexes.length)
+    ?? (savedRoute ? { ...savedRoute, hexes: remaining!, track: myTrack!, player } : undefined);
+  const [marching, setMarching] = useState(false);
 
   // Other players' pointers and pings; the camera's own canvas maps between screen and world.
   const presence = useMapPresence({
@@ -103,12 +110,23 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
     if (myHex) moveTo(hexToPixel(myHex, HEX));
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(centreOnParty, [myHexKey]);
+  useEffect(() => { if (!savedMarch || Date.now() >= savedMarch.startedAt + savedMarch.walked.length * MARCH_STEP_MS) centreOnParty(); }, [myHexKey]);
 
-  // Draw on the next frame whenever anything drawn changes — never in a loop.
+  // Redraw on changes, and keep frames running while a committed march is moving.
   useEffect(() => {
     cancelAnimationFrame(frameRef.current);
-    frameRef.current = requestAnimationFrame(() => {
+    const previous = previousMap.current;
+    if (previous && previous.seed === map.seed && previous !== map) {
+      const now = Date.now();
+      for (const [slug, location] of Object.entries(map.locations)) {
+        if (previous.locations[slug] || !isWorldMapPoint(map, slug)) continue;
+        // Reveal feedback lands when the party finishes the walk that uncovered it.
+        const arrival = Math.max(now, ...Object.values(map.marches ?? {}).map(m => m ? m.startedAt + m.walked.length * MARCH_STEP_MS : now));
+        flashes.current.push({ hex: location.hex, startedAt: arrival });
+      }
+    }
+    previousMap.current = map;
+    const draw = () => {
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (!canvas || !ctx) return;
@@ -121,8 +139,31 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
         const el = probeRefs.current[c];
         if (el) trackColours[c] = getComputedStyle(el).getPropertyValue('--track').trim();
       }
-      drawWorldMap({ ctx, width, height, cam: camRef.current, map, info, pins, trackColours, myTrack, previews, selected, hover, picked, tone, hour });
-    });
+      const partyPositions: Partial<Record<GroupColor, { x: number; y: number }>> = {};
+      let animating = false;
+      let mineMoving = false;
+      for (const track of GROUP_COLORS) {
+        const march = map.marches?.[track];
+        if (!march?.walked.length || !map.groupHexes[track] || !hexEquals(map.groupHexes[track]!, march.walked.at(-1)!)) continue;
+        const progress = Math.max(0, (Date.now() - march.startedAt) / MARCH_STEP_MS);
+        if (progress >= march.walked.length) {
+          if (track === myTrack && marching) Object.assign(camRef.current, hexToPixel(march.walked.at(-1)!, HEX));
+          continue;
+        }
+        animating = true;
+        const step = Math.floor(progress), t = progress - step;
+        const a = hexToPixel(step === 0 ? march.from : march.walked[step - 1]!, HEX);
+        const b = hexToPixel(march.walked[step]!, HEX);
+        partyPositions[track] = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        if (track === myTrack) { mineMoving = true; camRef.current.x = partyPositions[track]!.x; camRef.current.y = partyPositions[track]!.y; }
+      }
+      setMarching(mineMoving);
+      flashes.current = flashes.current.filter(flash => Date.now() < flash.startedAt + 900);
+      const discoveryFlashes = flashes.current.map(flash => ({ hex: flash.hex, progress: (Date.now() - flash.startedAt) / 900 })).filter(flash => flash.progress >= 0);
+      drawWorldMap({ discoveryFlashes, partyPositions, ctx, width, height, cam: camRef.current, map, info, pins, trackColours, myTrack, previews, selected, hover, picked, tone, hour });
+      if (animating || flashes.current.length) frameRef.current = requestAnimationFrame(draw);
+    };
+    frameRef.current = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frameRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, info, pins, myTrack, previews, selected, hover, picked, tick, tone, hour]);
@@ -167,7 +208,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
   /** Hours the planned trip (or a search, on your own hex) would take — lit on the March meter. */
   const planned = route ? route.hours : onMyHex ? searchHours : 0;
   const tooTired = (hours: number) => used + hours > MAX_MARCH_HOURS;
-  const blockedReason = (hours: number) => travelBlocked ?? (tooTired(hours) ? 'Too exhausted — the group needs a long rest' : undefined);
+  const blockedReason = (hours: number) => (marching ? 'The group is marching' : travelBlocked) ?? (tooTired(hours) ? 'Too exhausted — the group needs a long rest' : undefined);
 
   return (
     <div className={`world-map${map.world ? ' world-map--seas' : ''}`}>
@@ -246,7 +287,7 @@ export default function WorldMapCanvas({ map, info, player, myTrack, previews, s
             {route && (
               <Button size="sm" disabled={!!blockedReason(route.hours)} title={blockedReason(route.hours)}
                 onClick={() => withMarchCheck(route.hours, () => { setPicked(null); onTravel(route.hexes); })}>
-                Travel
+                {marching ? 'Marching…' : remaining?.length ? 'Resume march' : 'March'}
               </Button>
             )}
           </div>

@@ -6,7 +6,7 @@
 // branch off them and buildings pack along both, far more than there are places, so places added
 // in play move into empty buildings instead of reshaping the town. Pure and seeded — the caller
 // saves the result whole (see townMapFor) so it never changes under the players.
-import type { PlayerTownMap, TownBuilding, TownGate, TownMap, TownPoint, TownTier, WaterHint, WorldMapState } from 'shared';
+import type { GroupColor, PlayerTownMap, TownBuilding, TownGate, TownMap, TownPoint, TownTier, WaterHint, WorldMapState } from 'shared';
 import { TOWN_LANE_HALF as LANE_HALF, TOWN_STREET_HALF as STREET_HALF, hexKey, hexNeighbours, hexToPixel, isVisibleLocation, pointInPolygon, seededRandom, segmentDistance, type Hex } from 'shared';
 import { compassHeading, terrainFor } from './worldMap.ts';
 
@@ -105,6 +105,25 @@ const RIVER_WIDTH = [0, 10, 24, 40];
 // Edge i of a hex faces neighbour i (hexNeighbours order), which lies at -60°·i (+y south); the
 // corner between edges i and i+1 is at -60°·i - 30°.
 const cornerAngle = (i: number) => -(i * 60 + 30) * Math.PI / 180;
+
+/** The gate facing the final approach hex, with the first road as a legacy fallback. */
+export function townEntrance(town: Pick<TownMap, 'slug' | 'gates'>, map: Pick<WorldMapState, 'locations' | 'marches'>, track: GroupColor): TownPoint | null {
+  const here = map.locations[town.slug]?.hex;
+  const march = map.marches?.[track];
+  let gate = town.gates[0];
+  const last = march?.walked.at(-1);
+  if (here && march && last && hexKey(last) === hexKey(here)) {
+    const previous = march.walked.at(-2) ?? march.from;
+    const angle = heading(here, previous).angle;
+    const difference = (p: TownPoint) => {
+      const delta = Math.atan2(p.y, p.x) - angle;
+      return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta)));
+    };
+    gate = town.gates.reduce<typeof gate>((best, candidate) =>
+      !best || difference(candidate) < difference(best) ? candidate : best, gate);
+  }
+  return gate ? { x: gate.x, y: gate.y } : null;
+}
 
 /** The world-map river along the town hex's edges, drawn the same way round the town: each edge a
  * line 0.8 of the radius out on its side, touching edges joined at their shared corner, and each

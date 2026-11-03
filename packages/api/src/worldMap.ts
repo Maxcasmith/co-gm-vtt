@@ -1,7 +1,7 @@
 import type { GroupColor, Hex, Landmass, LandTerrain, MapLocation, PlaceType, Terrain, TravelEvent, WaterHint, WorldInfo, WorldMapState } from 'shared';
 import {
   LAND_TERRAINS, MAX_MARCH_HOURS, continentAt, hexSpace, landTerrain, PERMANENT_GROUP_TRACKS, PLACE_TYPES, terrainHours, isSnowy, createTerrain, findRoute, hexDistance,
-  hexEquals, hexKey, hexNeighbours, hexToPixel, hiddenAt, isConcealed, isPort, marchUsed, overtimeHours, pixelToHex, regionAt, trackTown,
+  hexEquals, hexKey, hexNeighbours, hexToPixel, hiddenAt, isConcealed, isWorldMapPoint, isPort, marchUsed, overtimeHours, pixelToHex, regionAt, trackTown,
   landmassOf, riversOf, routeHours, seededRandom, terrainAnchors, unrevealedAround,
 } from 'shared';
 import { eventStrikes, startEvent } from './travelEvents.ts';
@@ -490,11 +490,12 @@ export function travel(map: WorldMapState, track: GroupColor, hexes: Hex[], arri
   let elapsed = 0;
   for (const [i, h] of hexes.entries()) {
     const lit = unrevealedAround(map, h);
+    const discovered = lit.some(slug => !map.locations[slug]!.known && isWorldMapPoint(map, slug));
     for (const slug of lit) { map.locations[slug]!.revealed = true; revealed.push(slug); }
     const hexHours = terrainHours(terrainAt(h) as Exclude<Terrain, 'water'>, terrainAt.snowy(h)); // routeHours rejected water
     elapsed += hexHours;
     event = rollEvent(map, track, h, hexHours, arrivalSecs(elapsed), events);
-    if (event || (lit.length && i < hexes.length - 1)) { stop = i; break; }
+    if (event || (discovered && i < hexes.length - 1)) { stop = i; break; }
   }
   const walked = hexes.slice(0, stop + 1);
   const hours = routeHours(terrainAt, from, walked)!; // a prefix of a valid route is valid

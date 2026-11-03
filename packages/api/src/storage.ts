@@ -1,6 +1,6 @@
 import path from 'path';
 import type { Campaign, WorldMeta, Character, ChatPayload, NotePayload, CharacterStoryboard, ScenarioStoryboard, HouseRules } from 'shared';
-import { DEFAULT_HOUSE_RULES, grantComponentPouch, refreshWandText, stripRankFromNames } from 'shared';
+import { DEFAULT_HOUSE_RULES, grantComponentPouch, refreshWeaponLegend, refreshWandText, refreshOrbText, stripRankFromNames } from 'shared';
 import { serialized } from './dungeon/creatureCatalogue.ts';
 import { logError } from './logger.ts';
 import { mirrorDir, outsideMirror } from './storage/mirror.ts';
@@ -170,6 +170,8 @@ export async function getCharacter(slug: string, charId: string): Promise<Charac
     if (raw === null) return null;
     const char = grantComponentPouch(JSON.parse(raw) as Character, []);
     refreshWandText(char.inventory);
+    refreshOrbText(char.inventory);
+    refreshWeaponLegend(char.inventory);
     stripRankFromNames(char.inventory);
     return char;
   } catch (err) {

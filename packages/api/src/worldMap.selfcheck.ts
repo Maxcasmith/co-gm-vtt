@@ -111,6 +111,21 @@ assert.deepStrictEqual(forcedMarchExhaustion(['Ana'], 0), {});
   m.locations['cave'] = { name: 'Hollow Cave', hex: caveHex, kind: 'site', type: 'cave', known: false, revealed: false, aliases: [] };
   const tAt = terrainFor(m);
   const firstLit = line.findIndex(h => hexDistance(h, campHex) <= 1);
+  // Discovering city interiors and region labels must not interrupt an overland route.
+  const interiors = structuredClone(m);
+  delete interiors.locations['camp'];
+  interiors.locations['city'] = { name: 'Known City', hex: campHex, kind: 'settlement', known: true, revealed: true, aliases: [] };
+  interiors.locations['district'] = { name: 'Market District', hex: line[0]!, kind: 'site', parent: 'city', known: false, revealed: false, aliases: [] };
+  interiors.locations['shop'] = { name: 'New Shop', hex: line[0]!, kind: 'site', parent: 'district', known: false, revealed: false, aliases: [] };
+  interiors.locations['region-label'] = { name: 'New Region', hex: line[0]!, kind: 'region', known: false, revealed: false, aliases: [] };
+  const uninterrupted = travel(interiors, 'blue', line, h => h)!;
+  assert.deepStrictEqual(uninterrupted.to, line.at(-1), 'settlement interiors and regions do not stop a march');
+  assert.deepStrictEqual(uninterrupted.remaining, [], 'no route left after passing city interiors');
+  assert.ok(interiors.locations['shop']!.revealed, 'passing discoveries still reveal interior details');
+  // An unrevealed but already known settlement is not a new discovery either.
+  const known = structuredClone(m);
+  known.locations['camp']!.known = true;
+  assert.deepStrictEqual(travel(known, 'blue', line, h => h)!.remaining, [], 'known destinations do not interrupt');
   const r = travel(m, 'blue', line, h => h)!;
   assert.ok(r.remaining.length > 0, 'stopped early on discovery');
   assert.deepStrictEqual(r.to, line[firstLit], 'stopped on the first hex that saw the camp');

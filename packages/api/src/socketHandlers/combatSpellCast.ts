@@ -1,5 +1,5 @@
 import type { DamageContext, Weapon, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, Condition, SpellCombatMeta } from 'shared';
-import { castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, breathWeaponSpell, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType } from 'shared';
+import { orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, breathWeaponSpell, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -51,6 +51,27 @@ export async function resolvePlayerSpellCast(
       if (cantCast) {
         const sid = playerSocketIds.get(casterId);
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: cantCast });
+        return;
+      }
+      // Orb utility is resolved by the GM; charges are enforced here against fresh inventory.
+      if (caster && orbForSpell(caster, spell.name)) {
+        const sid = playerSocketIds.get(casterId);
+        const refuse = (reason: string) => { if (sid) io.to(sid).emit('combat:attack:blocked', { reason }); };
+        if (fightOf(cid, casterId)) { refuse('Use orb utility spells outside combat'); return; }
+        if (ritual) { refuse('Orb spells cannot bypass their daily use as rituals'); return; }
+        const day = orbDay(await getWorldTimeSecs(cid));
+        let spent = false;
+        const updated = await updateCharacter(cid, casterId, c => {
+          const orb = orbForSpell(c, spell.name);
+          if (!orb || !orbSpellAvailable(orb, spell.name, day)) return c;
+          spent = true;
+          return { ...c, inventory: (c.inventory ?? []).map(i => i.id === orb.id && spell.name !== 'Message' ? { ...i,
+            orbSpellDays: { ...i.orbSpellDays, [spell.name]: day },
+          } : i) };
+        });
+        if (!spent) { refuse(`${spell.name} has already been used from this orb today; it refreshes at dawn`); return; }
+        if (sid && updated) io.to(sid).emit('character:inventory:set', { characterId: casterId, inventory: updated.inventory ?? [] });
+        void postChat(cid, { text: `${casterName} casts ${spell.name} through their orb. Resolve its normal casting time, targets, concentration and effects with the GM.${spell.name === 'Message' ? '' : ' Its daily use is spent until dawn.'}`, senderName: 'System', timestamp: Date.now() }, [casterId]);
         return;
       }
       // A Mimic wand's pick (shared wandCores.ts): the spell is cast as a copy whose damage is all the chosen type.

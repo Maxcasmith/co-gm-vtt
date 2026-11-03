@@ -19,6 +19,9 @@ export interface ItemProps {
   cost?: number;
   weight?: number;
   spellcastingFocus?: boolean;
+  focusKind?: "orb";
+  orbLegend?: number;
+  orbSpellDays?: Record<string, number>;
   wandCore?: WandCoreKey;
   respect?: number;
   keyFor?: string;
@@ -60,6 +63,9 @@ export class Item {
   /** Stands in for a spell's Material component (2024 PHB: arcane focus, holy symbol, druidic focus, instrument, component pouch). See spellComponentBlocker. */
   spellcastingFocus?: boolean;
   /** A Wand's monster-part core — favours one school of magic while held. See wandCores.ts. */
+  focusKind?: "orb";
+  orbLegend?: number;
+  orbSpellDays?: Record<string, number>;
   wandCore?: WandCoreKey;
   /** A cored wand's respect for whoever holds it, -50..250, unset = 50 (wandCores.ts WAND_RESPECT). Moved by wandJudge (api). */
   respect?: number;
@@ -87,6 +93,9 @@ export class Item {
     this.cost = props.cost;
     this.weight = props.weight;
     this.spellcastingFocus = props.spellcastingFocus;
+    this.focusKind = props.focusKind;
+    this.orbLegend = props.orbLegend;
+    this.orbSpellDays = props.orbSpellDays;
     this.wandCore = props.wandCore;
     this.respect = props.respect;
     this.keyFor = props.keyFor;

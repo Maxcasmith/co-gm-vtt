@@ -37,6 +37,7 @@ export interface RestChoice {
   resting: boolean;
   restType: "short" | "long";
   hitDiceSpent: number;
+  hitDiceSpentBySize?: Record<string, number>;
   /** Origin feat Crafter — one FAST_CRAFTING_TABLE name, only honored on a Long Rest. */
   craftedItem?: string;
   /** Origin feat Musician — play an instrument to grant Heroic Inspiration. */
