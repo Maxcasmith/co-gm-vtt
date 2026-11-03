@@ -103,6 +103,15 @@
 .sheet-accessory-slot:nth-child(-n+5) { margin-top: 0; }
 
 .sheet-inv-section { margin-bottom: 16px; }
+.sheet-inv-detail-actions { display: flex; gap: 8px; }
+.sheet-inv-detail-actions .sheet-inv-details-btn {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+}
+.sheet-inv-detail-actions .sheet-inv-details-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gold) 22%, transparent);
+}
 .sheet-inv-container { margin-bottom: 16px; border: 1px solid transparent; border-radius: 4px; }
 .sheet-inv-container > summary { cursor: pointer; }
 .sheet-inv-container--target,
@@ -245,7 +254,7 @@
 }
 
 .sheet-spell-source {
-  color: #9c7ae0;
+  color: var(--purple);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-size: 9px;

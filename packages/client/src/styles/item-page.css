@@ -454,14 +454,16 @@
 .item-page-temper-side--likes    { --side: var(--sage); }
 .item-page-temper-side--dislikes { --side: var(--rose); }
 .item-page-temper-side .item-page-label { color: var(--side); }
-.item-page-temper-side p {
+.item-page-temper-side ul {
   margin: 8px 0 0;
+  padding-left: 20px;
+  list-style: disc;
   font-family: 'Crimson Pro', Georgia, serif;
   font-size: 16px;
   line-height: 1.45;
   color: var(--text);
 }
-.item-page-temper-side p::first-letter { text-transform: uppercase; }
+.item-page-temper-side li::first-letter { text-transform: uppercase; }
 
 @media (prefers-reduced-motion: reduce) {
   .item-page,

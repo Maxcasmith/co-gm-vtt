@@ -1,9 +1,21 @@
 /* ── Character Sheet Overlay ─────────────────────────────────────────────── */
 
+/* Shared backdrop treatment for game sheets, side sheets, and modal overlays. */
+.sheet-scrim,
+.journal-scrim,
+.journal-dock,
+.sidebar-backdrop,
+.palette-scrim,
+.modal-overlay {
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+
 .sheet-scrim {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.82);
+  background: var(--overlay-bg);
+  color: var(--text);
   display: flex;
   flex-direction: column;
   z-index: 800;
@@ -93,7 +105,7 @@
   font-size: 20px;
   color: var(--text);
 }
-.sheet-hp-strip-value--damaged { color: #e05252; }
+.sheet-hp-strip-value--damaged { color: var(--danger); }
 .sheet-hp-strip-temp {
   font-family: 'Crimson Pro', Georgia, serif;
   font-size: 13px;
@@ -324,17 +336,20 @@
 }
 
 .stat-card {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0;
   padding: 20px 8px;
   text-align: center;
 }
 .stat-card-name { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 8px; }
 .stat-card-score { font-size: 28px; font-weight: 700; color: var(--text); line-height: 1; }
 .stat-card-mod { font-size: 14px; color: var(--gold); margin-top: 6px; }
-.stat-card--clickable { cursor: pointer; transition: border-color 100ms; }
-.stat-card--clickable:hover { border-color: var(--gold); }
+.stat-card--clickable { cursor: pointer; transition: background 100ms, box-shadow 100ms; }
+.stat-card--clickable:hover {
+  background: rgba(255, 255, 255, 0.02);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
 
 .sheet-body {
   display: grid;
@@ -375,8 +390,11 @@
 .sheet-save-label { flex: 1; color: var(--text); }
 .sheet-save-val { color: var(--text-muted); font-size: 12px; min-width: 28px; text-align: right; }
 .sheet-save-stat { min-width: 32px; text-align: right; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.5; }
-.sheet-save-row--clickable { cursor: pointer; border-radius: 4px; padding-left: 4px; padding-right: 4px; transition: background 80ms; }
-.sheet-save-row--clickable:hover { background: var(--surface-hover); }
+.sheet-save-row--clickable { cursor: pointer; border: 1px solid transparent; border-radius: 0; padding-left: 4px; padding-right: 4px; transition: background 80ms, border-color 80ms; }
+.sheet-save-row--clickable:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
 
 .sheet-proficiency-block {
   display: flex;
@@ -424,7 +442,7 @@
 
 button.sheet-save-row {
   background: none;
-  border: none;
+  border: 1px solid transparent;
   width: 100%;
   text-align: left;
   font-family: inherit;
@@ -444,25 +462,51 @@ button.sheet-save-row {
 }
 
 .sheet-feature {
-  padding: 10px 12px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  margin-bottom: 6px;
+  padding: 14px 16px;
+  background: rgba(0, 0, 0, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0;
+  margin-bottom: 10px;
 }
 .sheet-feature:last-child { margin-bottom: 0; }
-.sheet-feature-name { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
-.sheet-feature-desc { font-size: 12px; color: var(--text-muted); line-height: 1.55; }
-.sheet-feature-level { font-size: 11px; font-weight: 400; color: var(--text-muted); }
-.sheet-feature-uses {
-  margin-left: 8px;
-  font-size: 11px;
-  font-weight: 500;
+.sheet-feature-name {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: 'Cinzel', serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold);
+  margin-bottom: 8px;
+}
+.sheet-feature-desc {
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 16px;
+  color: var(--text);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.sheet-feature-desc + .sheet-feature-desc { margin-top: 8px; }
+.sheet-feature-desc strong { color: var(--gold); }
+.sheet-feature-level {
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 13px;
+  font-weight: 400;
   color: var(--text-muted);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 1px 7px;
+}
+.sheet-feature-uses {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
+  border-radius: 4px;
+  padding: 1px 8px;
 }
 
 .sheet-info-header {
@@ -515,7 +559,7 @@ button.sheet-save-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 4px 16px;
+  padding: 16px 0;
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
@@ -548,145 +592,68 @@ button.sheet-save-row {
   transition: transform 120ms, background 120ms;
 }
 .sheet-toggle-switch input:checked + .sheet-toggle-switch-track { background: rgba(201, 168, 76, 0.35); }
+.sheet-toggle-switch input:focus-visible + .sheet-toggle-switch-track {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
 .sheet-toggle-switch input:checked + .sheet-toggle-switch-track::before {
   transform: translateX(14px);
   background: var(--gold);
 }
-.sheet-tactic-list { display: flex; flex-direction: column; gap: 12px; }
+.sheet-ai,
+.sheet-tactic-list { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .sheet-manoeuvre-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0;
+  background: rgba(0, 0, 0, 0.8);
+  min-width: 0;
 }
-.sheet-manoeuvre-header { display: flex; align-items: center; gap: 8px; }
-.sheet-manoeuvre-name {
-  flex: 1;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid transparent;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  padding: 2px 0;
-}
-.sheet-manoeuvre-name:hover,
-.sheet-manoeuvre-name:focus { border-bottom-color: var(--border); outline: none; }
-.sheet-manoeuvre-header button {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  border-radius: 4px;
-  padding: 2px 8px;
-  cursor: pointer;
-  font-size: 12px;
-}
-.sheet-manoeuvre-header button:hover { color: var(--text); border-color: var(--text-muted); }
-.sheet-tactic-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  flex-wrap: wrap;
-}
-.sheet-tactic-row--fixed { border-style: dashed; background: transparent; }
+.sheet-manoeuvre-header { padding-bottom: 4px; }
+.sheet-manoeuvre-header > .form-field { max-width: 420px; }
+.sheet-tactic-row,
 .sheet-group-block {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0;
+  background: rgba(0, 0, 0, 0.8);
+  min-width: 0;
 }
-.sheet-group-header { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sheet-tactic-row { align-items: flex-end; flex-wrap: wrap; }
+.sheet-tactic-row--fixed { background: transparent; border: none; padding: 0; }
+.sheet-group-block { flex-direction: column; background: var(--surface); }
+.sheet-group-header { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .sheet-group-logic-label {
   font-size: 11px;
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  min-width: 58px;
+  align-self: center;
 }
-.sheet-group-not-btn {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  border-radius: 4px;
-  padding: 2px 8px;
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.sheet-group-not-btn--active { background: rgba(255, 146, 146, 0.15); border-color: var(--danger); color: var(--danger); }
+.sheet-group-children { display: flex; flex-direction: column; gap: 16px; padding-left: 16px; min-width: 0; }
+.sheet-group-children:empty { display: none; }
+.sheet-group-add-buttons { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 8px; }
+.sheet-manoeuvre-warning { color: var(--danger); font-size: 12px; line-height: 1.5; margin: 0; }
+.sheet-manoeuvre-card--conflict { box-shadow: inset 3px 0 0 var(--danger); }
+.sheet-tactic-editor { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.sheet-tactic-editor > .form-field { flex: 1 1 160px; max-width: 100%; }
+.sheet-tactic-target-label { font-size: 12px; color: var(--text-muted); line-height: 1.5; padding-bottom: 8px; }
+.sheet-tactic-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.sheet-manoeuvre-actions { padding-top: 12px; margin-top: 4px; }
+.sheet-tactic-add-btn { align-self: flex-start; }
+@media (max-width: 600px) {
+  .sheet-manoeuvre-card { padding: 16px; }
+  .sheet-group-block, .sheet-tactic-row { padding: 12px; }
+  .sheet-tactic-row--fixed { padding: 0; }
+  .sheet-group-children { padding-left: 8px; }
 }
-.sheet-group-not-btn:hover { color: var(--text); border-color: var(--text-muted); }
-.sheet-group-not-btn--active { background: rgba(224, 82, 82, 0.15); border-color: #e05252; color: #e05252; }
-.sheet-group-children {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-left: 14px;
-  border-left: 2px solid var(--border);
-}
-.sheet-group-add-buttons { display: flex; gap: 6px; }
-.sheet-group-add-buttons button {
-  background: transparent;
-  border: 1px dashed var(--border);
-  color: var(--text-muted);
-  border-radius: 6px;
-  padding: 3px 8px;
-  cursor: pointer;
-  font-size: 11px;
-}
-.sheet-group-add-buttons button:hover { color: var(--gold); border-color: var(--gold); }
-.sheet-manoeuvre-card--conflict {
-  background: rgba(224, 82, 82, 0.08);
-  border-color: rgba(224, 82, 82, 0.4);
-}
-.sheet-manoeuvre-warning { color: #e05252; font-size: 12px; margin: 0; }
-.sheet-tactic-editor { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.sheet-tactic-editor select,
-.sheet-tactic-editor input {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: 4px;
-  padding: 4px 6px;
-  font-size: 12px;
-}
-.sheet-tactic-editor input[type="number"] { width: 56px; }
-.sheet-tactic-target-label { font-size: 12px; color: var(--text-muted); font-style: italic; }
-.sheet-tactic-controls { display: flex; gap: 4px; margin-left: auto; }
-.sheet-tactic-controls button {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  border-radius: 4px;
-  padding: 2px 8px;
-  cursor: pointer;
-  font-size: 12px;
-}
-.sheet-tactic-controls button:hover:not(:disabled) { color: var(--text); border-color: var(--text-muted); }
-.sheet-tactic-controls button:disabled { opacity: 0.3; cursor: not-allowed; }
-.sheet-tactic-add-btn {
-  margin-top: 12px;
-  background: transparent;
-  border: 1px dashed var(--border);
-  color: var(--text-muted);
-  border-radius: 6px;
-  padding: 8px;
-  width: 100%;
-  cursor: pointer;
-  font-size: 13px;
-}
-.sheet-tactic-add-btn:hover { color: var(--gold); border-color: var(--gold); }
 
 
 /* A modal opened from inside the sheet (Pact Weapon) must stack above .sheet-scrim. */

@@ -45,20 +45,29 @@
 
 .quest-book-close {
   position: absolute;
-  top: -14px;
-  right: -14px;
+  top: 16px;
+  right: 16px;
   z-index: 2;
-  width: 34px;
-  height: 34px;
   padding: 0;
-  border-radius: 50%;
-  border: 1px solid rgba(201, 168, 76, 0.7);
-  background: var(--leather);
-  color: var(--page);
-  font-size: 18px;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
 }
-.quest-book-close:hover { background: #5a3a22; }
+
+.quest-book-close.btn--fill {
+  width: 40px;
+  height: 40px;
+  background: var(--btn-color);
+  border: 2px solid #fff0dc;
+  color: #fff;
+  font-size: 28px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+.quest-book-close.btn--fill:hover {
+  background: #c73535;
+  border-color: #fff;
+  color: #fff;
+  opacity: 1;
+}
 
 .quest-book-page {
   position: relative;
@@ -345,7 +354,6 @@
     background-blend-mode: normal, multiply, multiply;
   }
   .quest-book-turns { left: 22px; right: 22px; }
-  .quest-book-close { top: -8px; right: -8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

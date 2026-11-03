@@ -38,9 +38,13 @@
 }
 
 :where(.btn--danger) {
-  --btn-color: #e55353;
-  --btn-color-strong: #8b2020;
+  --btn-color: var(--danger);
+  --btn-color-strong: var(--danger);
   --btn-color-contrast: #fff;
+}
+
+:where(.btn--danger.btn--fill) {
+  --btn-color: var(--danger-fill);
 }
 
 :where(.btn--fill) {
@@ -79,4 +83,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+:where(.btn--danger.btn--outline:hover):not(:disabled) {
+  background: var(--danger-fill);
 }

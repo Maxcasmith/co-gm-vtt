@@ -459,7 +459,7 @@ button.spells-learned-name {
   padding: 1px 4px;
 }
 
-.spells-tag--ritual { color: #9c7ae0; border-color: #9c7ae044; background: #9c7ae011; }
+.spells-tag--ritual { color: var(--purple); border-color: #9c7ae044; background: #9c7ae011; }
 
 /* Spell detail panel */
 .spells-detail-section { border-top: 1px solid var(--border); padding-top: 16px; }

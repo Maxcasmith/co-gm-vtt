@@ -1,0 +1,39 @@
+/* Contrast corrections for labels and controls wherever these components appear. */
+:is(.sheet-save-stat, .sheet-empty-hint, .char-sheet-hint,
+  .sheet-goal-card--locked, .sheet-goal-lock-notice, .sheet-goal-milestone--done,
+  .item-page-edit) {
+  opacity: 1;
+}
+
+:is(.sheet-save-stat, .item-page-crumb, .item-page-legend-max,
+  .item-page-tick:not(.item-page-tick--reached), .item-page-hint, .item-page-stat dt, .item-page-dmg-type,
+  .item-page-pack-qty, .item-page-lore,
+  .item-page-socket--locked .item-page-socket-name,
+  .item-page-socket--locked .item-page-socket-sub) {
+  color: var(--text-muted);
+}
+
+.item-page-tick--reached { color: var(--gold); }
+
+/* Locked sockets still contain useful names and explanatory text. */
+.item-page-socket--locked { opacity: 1; }
+
+:is(.sheet-close, .sheet-rest-btn, .sheet-spells-search) {
+  border-color: #82768f;
+}
+
+:is(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+:where(input, textarea)::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+/* Damage colours remain in the border and fill; labels stay readable for every type. */
+:is(.damage-tile, .sheet-damage-type-btn, .item-page-chip--dmg) {
+  color: var(--text);
+}
+.sheet-damage-type-btn--active { color: var(--bg); }

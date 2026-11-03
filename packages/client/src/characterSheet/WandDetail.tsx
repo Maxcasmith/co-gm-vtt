@@ -141,11 +141,15 @@ export function WandDetail({ wand, characterId, canEdit, onBack }: {
         <div className="item-page-temper">
           <div className="item-page-temper-side item-page-temper-side--likes">
             <span className="item-page-label">Respects</span>
-            <p>{core.likes}</p>
+            <ul>
+              {core.likes.split(", ").map((trait) => <li key={trait}>{trait}</li>)}
+            </ul>
           </div>
           <div className="item-page-temper-side item-page-temper-side--dislikes">
             <span className="item-page-label">Scorns</span>
-            <p>{core.dislikes}</p>
+            <ul>
+              {core.dislikes.split(", ").map((trait) => <li key={trait}>{trait}</li>)}
+            </ul>
           </div>
         </div>
       </section>

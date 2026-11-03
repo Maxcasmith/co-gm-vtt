@@ -4,11 +4,10 @@ import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight,
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import ItemIcon from "../ItemIcon.tsx";
-import { ActionCostDot } from "./helpers.tsx";
 import { DocumentReader } from "../documents/DocumentReader.tsx";
 
 const WEAPON_NAMES =
-  /sword|dagger|axe|mace|staff|bow|spear|lance|rapier|club|flail|hammer|trident|whip|blade/i;
+  /sword|dagger|axe|mace|staff|bow|spear|lance|rapier|club|flail|hammer|trident|whip|blade|wand/i;
 const ARMOUR_NAMES = /armou?r|shield|helmet|gauntlet|boot|plate|chain|mail/i;
 const CONSUMABLE_NAMES = /potion|scroll|ration|herb|tincture|elixir|berry/i;
 
@@ -20,7 +19,7 @@ const SECTIONS = [
   {
     label: "Weapons",
     test: (i: Item | Weapon | Armor | Consumable) =>
-      isWeapon(i) || WEAPON_NAMES.test(i.name),
+      isWeapon(i) || !!i.wandCore || WEAPON_NAMES.test(i.name),
   },
   {
     label: "Armour",
@@ -271,7 +270,6 @@ export function InventoryTab({
           <span className="sheet-inv-name">{item.name}</span>
           {rankLabel(item) && <span className="sheet-inv-rank">{rankLabel(item)}</span>}
           <div className="sheet-inv-card-header-right">
-            {isWeaponCard && <ActionCostDot cost="action" />}
             {item.quantity > 1 && (
               <span className="sheet-inv-qty">×{item.quantity}</span>
             )}
@@ -388,7 +386,8 @@ export function InventoryTab({
         (() => {
           const section = SECTIONS.find((s) => s.test(selected))!;
           const weapon =
-            section.label === "Weapons" ? asWeapon(selected) : null;
+            section.label === "Weapons" && !selected.wandCore &&
+            (!selected.spellcastingFocus || isWeapon(selected)) ? asWeapon(selected) : null;
           const armor =
             section.label === "Armour" && isArmor(selected) ? selected : null;
           const consumable =
@@ -442,44 +441,46 @@ export function InventoryTab({
                   {selected.description}
                 </p>
               )}
-              {equippable && (
-                <Button
-                  variant="ghost"
-                  className={`sheet-spell-cast-btn${!sessionActive ? " sheet-spell-cast-btn--disabled" : ""}`}
-                  disabled={!sessionActive}
-                  onClick={() => handleToggleEquip(weapon ?? armor ?? selected)}
-                >
-                  {equipped ? "Unequip" : "Equip"}
-                </Button>
-              )}
-              {(isWeapon(selected) || selected.wandCore) && (
-                <Button
-                  variant="ghost"
-                  className="sheet-spell-cast-btn"
-                  onClick={() => onOpenDetail(selected.id)}
-                >
-                  Details
-                </Button>
-              )}
-              {selected.document && (
-                <Button
-                  variant="ghost"
-                  className="sheet-spell-cast-btn"
-                  onClick={() => setReading(selected)}
-                >
-                  Read
-                </Button>
-              )}
-              {consumable && !stowed && (
-                <Button
-                  variant="ghost"
-                  className={`sheet-spell-cast-btn${!sessionActive ? " sheet-spell-cast-btn--disabled" : ""}`}
-                  disabled={!sessionActive}
-                  onClick={() => handleConsumableClick(consumable)}
-                >
-                  Use
-                </Button>
-              )}
+              <div className="sheet-inv-detail-actions">
+                {equippable && (
+                  <Button
+                    variant="ghost"
+                    className={`sheet-spell-cast-btn${!sessionActive ? " sheet-spell-cast-btn--disabled" : ""}`}
+                    disabled={!sessionActive}
+                    onClick={() => handleToggleEquip(weapon ?? armor ?? selected)}
+                  >
+                    {equipped ? "Unequip" : "Equip"}
+                  </Button>
+                )}
+                {(isWeapon(selected) || selected.wandCore) && (
+                  <Button
+                    variant="ghost"
+                    className="sheet-spell-cast-btn sheet-inv-details-btn"
+                    onClick={() => onOpenDetail(selected.id)}
+                  >
+                    Details
+                  </Button>
+                )}
+                {selected.document && (
+                  <Button
+                    variant="ghost"
+                    className="sheet-spell-cast-btn"
+                    onClick={() => setReading(selected)}
+                  >
+                    Read
+                  </Button>
+                )}
+                {consumable && !stowed && (
+                  <Button
+                    variant="ghost"
+                    className={`sheet-spell-cast-btn${!sessionActive ? " sheet-spell-cast-btn--disabled" : ""}`}
+                    disabled={!sessionActive}
+                    onClick={() => handleConsumableClick(consumable)}
+                  >
+                    Use
+                  </Button>
+                )}
+              </div>
             </div>
           );
         })()}

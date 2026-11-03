@@ -79,7 +79,7 @@ export default function QuestLog({ open, onClose, quests, act }: Props) {
   return (
     <div className="journal-scrim quest-book-scrim" onClick={onClose}>
       <div className="quest-book" role="dialog" aria-label="Quest Log" onClick={e => e.stopPropagation()}>
-        <Button variant="outline" color="secondary" className="sheet-close quest-book-close" onClick={onClose} aria-label="Close">×</Button>
+        <Button variant="fill" color="danger" className="sheet-close quest-book-close" onClick={onClose} aria-label="Close">×</Button>
 
         <div className="quest-book-page quest-book-page--left">
           <p className="quest-book-act">Act {ROMAN[act - 1] ?? act}</p>

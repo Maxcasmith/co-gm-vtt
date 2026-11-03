@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { ActionResource, Character, CombatFeature, Directive, DirectiveKind, Group, Manoeuvre, Spell, TacticCondition, TargetRef, TargetStrategy } from "shared";
 import { ACTIVATABLE_FEATURES, CONDITIONS, aiCastRoute, actionCostFromCastingTime, combatFeatures, isConsumable, requiresConcentration } from "shared";
 import { Button } from "../components/Button/Button.tsx";
+import { Select } from "../components/Select/Select.tsx";
+import { Input } from "../components/Input/Input.tsx";
 import { dispatch } from "../events.ts";
 import { API } from "./helpers.tsx";
 import { genId } from "../genId.ts";
@@ -169,7 +171,7 @@ export function AITab({ character }: { character: Character }) {
   }
 
   return (
-    <div className="sheet-feature-group">
+    <div className="sheet-ai">
       <label className="sheet-tactic-toggle-row">
         <span className="sheet-toggle-switch">
           <input
@@ -207,7 +209,7 @@ export function AITab({ character }: { character: Character }) {
       )}
 
       <Button
-        variant="ghost"
+        variant="outline" color="primary" size="md"
         className="sheet-tactic-add-btn"
         onClick={() => persist([...tactics, newManoeuvre()], aiControlled)}
       >
@@ -243,12 +245,12 @@ function ManoeuvreCard({
   return (
     <div className={`sheet-manoeuvre-card${conflicted ? " sheet-manoeuvre-card--conflict" : ""}`}>
       <div className="sheet-manoeuvre-header">
-        <input
-          className="sheet-manoeuvre-name"
+        <Input
+          label="Manoeuvre name"
           value={manoeuvre.name}
           onChange={e => onChange({ name: e.target.value })}
         />
-        <Button variant="ghost" onClick={onRemove}>✕</Button>
+
       </div>
 
       <div className="sheet-tactic-row sheet-tactic-row--fixed">
@@ -271,6 +273,9 @@ function ManoeuvreCard({
           This manoeuvre asks for more than one action, bonus action, or movement at the same time — only one can actually happen.
         </p>
       )}
+      <div className="sheet-manoeuvre-actions">
+        <Button variant="outline" color="danger" size="md" onClick={onRemove}>Remove manoeuvre</Button>
+      </div>
     </div>
   );
 }
@@ -296,19 +301,20 @@ function GroupBlock({
       <div className="sheet-group-header">
         <span className="sheet-group-logic-label">{isFirst ? "When" : "Or When"}</span>
         <Button
-          variant="ghost"
+          variant="outline" color="secondary" size="md"
           className={`sheet-group-not-btn${group.negate ? " sheet-group-not-btn--active" : ""}`}
           onClick={() => cb.updateGroup(group.id, { negate: !group.negate })}
           title="Invert this condition"
+          aria-pressed={!!group.negate}
         >
           Not
         </Button>
         <ConditionEditor condition={group.condition} concentrationSpells={concentrationSpells} onChange={c => cb.updateGroup(group.id, { condition: c })} />
         {!isRoot && (
           <div className="sheet-tactic-controls">
-            <Button variant="ghost" onClick={() => cb.move(group.id, -1)} disabled={!canMoveUp}>↑</Button>
-            <Button variant="ghost" onClick={() => cb.move(group.id, 1)} disabled={!canMoveDown}>↓</Button>
-            <Button variant="ghost" onClick={() => cb.remove(group.id)}>✕</Button>
+            <Button variant="outline" color="secondary" size="md" aria-label="Move group up" title="Move group up" onClick={() => cb.move(group.id, -1)} disabled={!canMoveUp}>↑</Button>
+            <Button variant="outline" color="secondary" size="md" aria-label="Move group down" title="Move group down" onClick={() => cb.move(group.id, 1)} disabled={!canMoveDown}>↓</Button>
+            <Button variant="outline" color="danger" size="md" aria-label="Remove group" title="Remove group" onClick={() => cb.remove(group.id)}>✕</Button>
           </div>
         )}
       </div>
@@ -341,8 +347,8 @@ function GroupBlock({
       </div>
 
       <div className="sheet-group-add-buttons">
-        <Button variant="ghost" onClick={() => cb.addGroup(group.id)}>+ Add Group</Button>
-        <Button variant="ghost" onClick={() => cb.addDirective(group.id)}>+ Add Directive</Button>
+        <Button variant="outline" color="secondary" size="md" onClick={() => cb.addGroup(group.id)}>+ Add Group</Button>
+        <Button variant="outline" color="secondary" size="md" onClick={() => cb.addDirective(group.id)}>+ Add Directive</Button>
       </div>
     </div>
   );
@@ -364,7 +370,7 @@ function DirectiveBlock({
   return (
     <div className="sheet-tactic-row">
       <div className="sheet-tactic-editor">
-        <select
+        <Select label="Action"
           value={directive.kind}
           onChange={e => {
             const kind = e.target.value as DirectiveKind;
@@ -387,24 +393,24 @@ function DirectiveBlock({
           <option value="dodge">Dodge</option>
           <option value="useConsumable" disabled={items.length === 0}>Use consumable</option>
           <option value="target">Target</option>
-        </select>
+        </Select>
 
         {directive.kind === "castSpell" && (
-          <select value={directive.spellName ?? ""} onChange={e => cb.updateDirective(directive.id, { spellName: e.target.value })}>
+          <Select label="Spell" value={directive.spellName ?? ""} onChange={e => cb.updateDirective(directive.id, { spellName: e.target.value })}>
             {knownSpells.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </Select>
         )}
 
         {directive.kind === "useFeature" && (
-          <select value={directive.featureKey ?? ""} onChange={e => cb.updateDirective(directive.id, { featureKey: e.target.value })}>
+          <Select label="Feature" value={directive.featureKey ?? ""} onChange={e => cb.updateDirective(directive.id, { featureKey: e.target.value })}>
             {features.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
-          </select>
+          </Select>
         )}
 
         {directive.kind === "useConsumable" && (
-          <select value={directive.itemId ?? ""} onChange={e => cb.updateDirective(directive.id, { itemId: e.target.value })}>
+          <Select label="Consumable" value={directive.itemId ?? ""} onChange={e => cb.updateDirective(directive.id, { itemId: e.target.value })}>
             {items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
-          </select>
+          </Select>
         )}
 
         {directive.kind === "target" && (
@@ -416,13 +422,13 @@ function DirectiveBlock({
 
         {directive.kind === "move" && (
           <>
-            <select
+            <Select label="Movement direction"
               value={directive.direction ?? "toward"}
               onChange={e => cb.updateDirective(directive.id, { direction: e.target.value as "toward" | "away" })}
             >
               <option value="toward">Towards</option>
               <option value="away">Away</option>
-            </select>
+            </Select>
             <span className="sheet-tactic-target-label">
               {inferredTargetRef ? targetRefLabel(inferredTargetRef) : "Manoeuvre's target"}
             </span>
@@ -430,9 +436,9 @@ function DirectiveBlock({
         )}
       </div>
       <div className="sheet-tactic-controls">
-        <Button variant="ghost" onClick={() => cb.move(directive.id, -1)} disabled={!canMoveUp}>↑</Button>
-        <Button variant="ghost" onClick={() => cb.move(directive.id, 1)} disabled={!canMoveDown}>↓</Button>
-        <Button variant="ghost" onClick={() => cb.remove(directive.id)}>✕</Button>
+        <Button variant="outline" color="secondary" size="md" aria-label="Move directive up" title="Move directive up" onClick={() => cb.move(directive.id, -1)} disabled={!canMoveUp}>↑</Button>
+        <Button variant="outline" color="secondary" size="md" aria-label="Move directive down" title="Move directive down" onClick={() => cb.move(directive.id, 1)} disabled={!canMoveDown}>↓</Button>
+        <Button variant="outline" color="danger" size="md" aria-label="Remove directive" title="Remove directive" onClick={() => cb.remove(directive.id)}>✕</Button>
       </div>
     </div>
   );
@@ -441,19 +447,19 @@ function DirectiveBlock({
 function TargetRefEditor({ targetRef, onChange }: { targetRef: TargetRef; onChange: (ref: TargetRef) => void }) {
   return (
     <>
-      <select
+      <Select label="Target strategy"
         value={targetRef.strategy}
         onChange={e => onChange(defaultTargetRef(e.target.value as TargetStrategy))}
       >
         {Object.entries(TARGET_LABELS).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-      </select>
+      </Select>
       {targetRef.strategy === "allyWithStatus" && (
-        <select
+        <Select label="Status filter"
           value={targetRef.statusFilter ?? "any"}
           onChange={e => onChange({ ...targetRef, statusFilter: e.target.value as TargetRef["statusFilter"] })}
         >
           {STATUS_FILTER_OPTIONS.map(s => <option key={s} value={s}>{s === "any" ? "Any" : s}</option>)}
-        </select>
+        </Select>
       )}
     </>
   );
@@ -462,7 +468,7 @@ function TargetRefEditor({ targetRef, onChange }: { targetRef: TargetRef; onChan
 function ConditionEditor({ condition, concentrationSpells, onChange }: { condition: TacticCondition; concentrationSpells: string[]; onChange: (c: TacticCondition) => void }) {
   return (
     <div className="sheet-tactic-editor">
-      <select
+      <Select label="Condition"
         value={condition.kind}
         onChange={e => {
           const nextKind = e.target.value as TacticCondition["kind"];
@@ -482,51 +488,53 @@ function ConditionEditor({ condition, concentrationSpells, onChange }: { conditi
         <option value="inRange">In range</option>
         <option value="concentrating">Concentrating</option>
         <option value="featureActive">Feature active</option>
-      </select>
+      </Select>
 
       {condition.kind === "hpBelowPct" && (
         <>
-          <input
+          <Input
+            label="Health threshold"
             type="number" min={0} max={condition.unit === "percent" ? 100 : undefined} value={condition.amount}
             onChange={e => onChange({ ...condition, amount: Number(e.target.value) })}
           />
-          <select
+          <Select label="Health unit"
             value={condition.unit}
             onChange={e => onChange({ ...condition, unit: e.target.value as "percent" | "hp" })}
           >
             <option value="percent">Percent</option>
             <option value="hp">Health Points</option>
-          </select>
+          </Select>
         </>
       )}
 
       {condition.kind === "statusPresent" && (
-        <select value={condition.status} onChange={e => onChange({ ...condition, status: e.target.value as typeof condition.status })}>
+        <Select label="Status" value={condition.status} onChange={e => onChange({ ...condition, status: e.target.value as typeof condition.status })}>
           {CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
+        </Select>
       )}
 
       {condition.kind === "concentrating" && (
-        <select value={condition.spellName} onChange={e => onChange({ ...condition, spellName: e.target.value })}>
+        <Select label="Concentration spell" value={condition.spellName} onChange={e => onChange({ ...condition, spellName: e.target.value })}>
           <option value="any">Any</option>
           {concentrationSpells.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
+        </Select>
       )}
 
       {condition.kind === "featureActive" && (
-        <select value={condition.featureKey} onChange={e => onChange({ ...condition, featureKey: e.target.value })}>
+        <Select label="Active feature" value={condition.featureKey} onChange={e => onChange({ ...condition, featureKey: e.target.value })}>
           <option value="any">Any</option>
           {ACTIVATABLE_FEATURES.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
-        </select>
+        </Select>
       )}
 
       {condition.kind === "inRange" && (
         <>
-          <input
+          <Input
+            label="Range (ft)"
             type="number" min={5} step={5} value={condition.ft}
             onChange={e => onChange({ ...condition, ft: Number(e.target.value) })}
           />
-          <span>ft</span>
+
         </>
       )}
     </div>

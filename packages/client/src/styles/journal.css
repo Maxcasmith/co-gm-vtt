@@ -3,7 +3,7 @@
 .journal-scrim {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.82);
+  background: var(--overlay-bg);
   display: flex;
   justify-content: center;
   align-items: stretch;
@@ -27,7 +27,7 @@
   right: 0;
   height: 100dvh;
   width: min(420px, 100vw);
-  background: rgba(0, 0, 0, 0.82);
+  background: var(--overlay-bg);
   display: flex;
   justify-content: center;
   align-items: stretch;
