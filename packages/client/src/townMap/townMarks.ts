@@ -1,6 +1,6 @@
-import type { LandTerrain, PlayerTownMap, TownPoint } from 'shared';
+import type { GenreTone, LandTerrain, PlayerTownMap, TownPoint } from 'shared';
 import { pointInPolygon, seededRandom, segmentDistance } from 'shared';
-import { TOWN_PALETTES } from './palette.ts';
+import { townColour, townPalette } from './palette.ts';
 
 // The land round a town, drawn as the world map's hex shows it: tree clumps in forest, humps on hills,
 // outcrops and scree on a mountain, pools and reeds in a bog, fields and tufts on plains, dunes and
@@ -78,8 +78,8 @@ const INK = '#2b2520';
 const PINE = '#55705a';
 
 /** Draws the marks inside `view`, in world metres on a ctx already transformed there. */
-export function drawTownMarks(ctx: CanvasRenderingContext2D, town: PlayerTownMap, marks: Mark[], view: { x0: number; x1: number; y0: number; y1: number }): void {
-  const land = TOWN_PALETTES[town.terrain], snow = TOWN_PALETTES.snow, pal = town.snowy ? snow : land;
+export function drawTownMarks(ctx: CanvasRenderingContext2D, town: PlayerTownMap, marks: Mark[], view: { x0: number; x1: number; y0: number; y1: number }, tone: GenreTone): void {
+  const land = townPalette(town.terrain, tone), snow = townPalette('snow', tone), pal = town.snowy ? snow : land;
   const shape = (fill: string | null, stroke: string | null, width: number, alpha: number, path: (m: Mark) => void, kind: Kind) => {
     ctx.beginPath();
     for (const m of marks) if (m.kind === kind && m.x + m.s > view.x0 && m.x - m.s < view.x1 && m.y + m.s > view.y0 && m.y - m.s < view.y1) path(m);
@@ -127,7 +127,7 @@ export function drawTownMarks(ctx: CanvasRenderingContext2D, town: PlayerTownMap
   shape(land.mark.line, null, 0, 0.6, m => circle(m.x, m.y, m.s * 0.5), 'scree');
   // Reeds: a few stems, a brown head on each.
   shape(null, land.mark.line, 0.4, 1, m => { for (const d of [-1, 0, 1]) { ctx.moveTo(m.x + d, m.y); ctx.lineTo(m.x + d * 1.6, m.y - 3.5); } }, 'reeds');
-  shape(TOWN_PALETTES.bog.mark.fill, null, 0, 1, m => { for (const d of [-1, 0, 1]) { ctx.moveTo(m.x + d * 1.6 + 0.35, m.y - 3.6); ctx.ellipse(m.x + d * 1.6, m.y - 3.6, 0.35, 0.8, 0, 0, Math.PI * 2); } }, 'reeds');
+  shape(townPalette('bog', tone).mark.fill, null, 0, 1, m => { for (const d of [-1, 0, 1]) { ctx.moveTo(m.x + d * 1.6 + 0.35, m.y - 3.6); ctx.ellipse(m.x + d * 1.6, m.y - 3.6, 0.35, 0.8, 0, 0, Math.PI * 2); } }, 'reeds');
   // Rocks: an outline, a lit face on the top-left.
   shape(land.mark.fill, INK, 0.5, 1, m => { rockPts(m).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); }, 'rock');
   shape(town.snowy ? snow.groundLight : land.mark.light, null, 0, 0.9, m => { const p = rockPts(m); ctx.moveTo(m.x, m.y); ctx.lineTo(p[3]!.x, p[3]!.y); ctx.lineTo(p[4]!.x, p[4]!.y); ctx.closePath(); }, 'rock');
@@ -136,6 +136,6 @@ export function drawTownMarks(ctx: CanvasRenderingContext2D, town: PlayerTownMap
   shape(land.mark.fill, INK, 0.5, 1, m => circle(m.x, m.y, m.s), 'tree');
   shape(land.mark.light, null, 0, 0.8, m => circle(m.x - m.s * 0.3, m.y - m.s * 0.3, m.s * 0.45), 'tree');
   // Pines: a dark spire, snow on its tip under snow.
-  shape(PINE, INK, 0.4, 1, m => { ctx.moveTo(m.x, m.y - m.s * 1.3); ctx.lineTo(m.x + m.s * 0.7, m.y + m.s * 0.5); ctx.lineTo(m.x - m.s * 0.7, m.y + m.s * 0.5); ctx.closePath(); }, 'pine');
+  shape(townColour(PINE, tone), INK, 0.4, 1, m => { ctx.moveTo(m.x, m.y - m.s * 1.3); ctx.lineTo(m.x + m.s * 0.7, m.y + m.s * 0.5); ctx.lineTo(m.x - m.s * 0.7, m.y + m.s * 0.5); ctx.closePath(); }, 'pine');
   if (town.snowy) shape(snow.mark.light, null, 0, 1, m => { ctx.moveTo(m.x, m.y - m.s * 1.3); ctx.lineTo(m.x + m.s * 0.28, m.y - m.s * 0.6); ctx.lineTo(m.x - m.s * 0.28, m.y - m.s * 0.6); ctx.closePath(); }, 'pine');
 }

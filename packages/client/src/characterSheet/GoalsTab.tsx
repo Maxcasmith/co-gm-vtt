@@ -76,7 +76,7 @@ export function GoalsTab({ character, goals }: { character: Character; goals: Go
             <div key={goal.id} className={`sheet-goal-card${locked ? " sheet-goal-card--locked" : ""}`}>
               <div className="sheet-goal-card-header">
                 {locked ? (
-                  <span className="sheet-goal-tier-label">{TIER_LABEL[goal.tier]}</span>
+                  <h3 className="sheet-goal-tier-label">{TIER_LABEL[goal.tier]}</h3>
                 ) : (
                   <Select
                     label="Goal timeframe"

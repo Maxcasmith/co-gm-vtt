@@ -638,6 +638,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       {!showBattleMap && townState.town && (
         <TownMapCanvas
           player={character.name}
+          tone={devView.tone ?? tone}
+          hour={(shownTime % 86400) / 3600}
           town={townState.town}
           hub={townState.hub}
           myTrack={myTrack}

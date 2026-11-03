@@ -1,8 +1,9 @@
-import type { PlayerTownMap, TownPoint } from 'shared';
+import type { GenreTone, PlayerTownMap, TownPoint } from 'shared';
 import { TOWN_LANE_HALF as LANE_HALF, TOWN_STREET_HALF as STREET_HALF, pointInPolygon, seededRandom } from 'shared';
+import { drawTimeOfDay } from '../worldMap/terrainArt.ts';
 import { drawToken } from '../canvas/drawToken.ts';
 import { toScreen, type Camera } from '../worldMap/useMapCamera.ts';
-import { TOWN_PALETTES } from './palette.ts';
+import { townColour, townPalette } from './palette.ts';
 import { drawTownMarks, townMarks, type Mark } from './townMarks.ts';
 
 // Hand-inked town map in the style of a printed adventure map: a mottled wash, sandy streets,
@@ -28,8 +29,8 @@ const ROOF_BOARDS_Z = 8;
 /** House shadows and the sandy spill either side of a street. */
 const SOFT_DETAIL_Z = 3;
 const LABEL_HALO = '#e9ead3';
-const LABEL_FONT = "italic 600 18px 'Crimson Pro', Georgia, serif";
-const GATE_FONT = "11px 'Cinzel', serif";
+const LABEL_FONT = "italic 700 19px 'Crimson Pro', Georgia, serif";
+const COMPASS_FONT = "11px 'Cinzel', serif";
 
 /** Zoom that fits the whole town in a `w`×`h` canvas. */
 export const fitZoom = (town: PlayerTownMap, w: number, h: number) =>
@@ -111,22 +112,22 @@ interface Decor {
 
 /** Everything decorative, seeded by the town — worked out once, so it never shimmers between redraws. */
 const decorCache = new Map<string, Decor>();
-function decor(town: PlayerTownMap): Decor {
-  const hit = decorCache.get(town.slug);
+function decor(town: PlayerTownMap, tone: GenreTone): Decor {
+  const hit = decorCache.get(`${town.slug}:${town.terrain}:${!!town.snowy}:${tone}`);
   if (hit) return hit;
   const rand = seededRandom(`paper:${town.slug}`);
   const R = town.radius;
   const spread = () => ({ x: (rand() - 0.5) * R * 5, y: (rand() - 0.5) * R * 5 });
   const blotches = Array.from({ length: 200 }, () => ({ ...spread(), r: 10 + rand() * 60, light: rand() < 0.5 }));
 
-  const pal = TOWN_PALETTES[town.snowy ? 'snow' : town.terrain];
+  const pal = townPalette(town.snowy ? 'snow' : town.terrain, tone);
   const roofs = town.buildings.map(b => ({
     colour: pal.roofs[Math.floor(rand() * pal.roofs.length)]!,
     chimney: rand() < 0.6 ? { x: (rand() - 0.5) * b.w * 0.6, y: (rand() - 0.5) * b.h * 0.6 } : null,
   }));
   const lines = townLines(town);
   const out = { blotches, roofs, lines, bridges: bridgesOf(town, lines), marks: townMarks(town, townHalf(town), lines) };
-  decorCache.set(town.slug, out);
+  decorCache.set(`${town.slug}:${town.terrain}:${!!town.snowy}:${tone}`, out);
   return out;
 }
 
@@ -196,14 +197,16 @@ export interface DrawTownInput {
   /** One token per group member, in the track colour (portrait when loaded). */
   tokens: Array<{ name: string; img?: HTMLImageElement }>;
   partyColour: string;
+  tone?: GenreTone | undefined;
+  hour?: number | undefined;
 }
 
 interface View { x0: number; x1: number; y0: number; y1: number }
 
 /** The ground, water, streets, houses and wall, in world space on a ctx already transformed
  * there — only what falls inside `view`. */
-function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: Decor, z: number, view: View): void {
-  const pal = TOWN_PALETTES[town.snowy ? 'snow' : town.terrain];
+function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: Decor, z: number, view: View, tone: GenreTone): void {
+  const pal = townPalette(town.snowy ? 'snow' : town.terrain, tone);
   const seen = (p: TownPoint, r: number) => p.x + r > view.x0 && p.x - r < view.x1 && p.y + r > view.y0 && p.y - r < view.y1;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -221,7 +224,7 @@ function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: De
   heart.addColorStop(1, `${pal.sand}00`);
   ctx.fillStyle = heart;
   ctx.fillRect(-town.radius, -town.radius, town.radius * 2, town.radius * 2);
-  drawTownMarks(ctx, town, art.marks, view);
+  drawTownMarks(ctx, town, art.marks, view, tone);
 
   // Water: wash, then an inked shore with a fainter echo line inside it.
   for (const poly of town.water) {
@@ -267,7 +270,7 @@ function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: De
     ctx.beginPath();
     ctx.moveTo(a.x - ux * 2, a.y - uy * 2);
     ctx.lineTo(b.x + ux * 2, b.y + uy * 2);
-    ctx.strokeStyle = BRIDGE_DECK;
+    ctx.strokeStyle = townColour(BRIDGE_DECK, tone);
     ctx.lineCap = 'butt';
     ctx.lineWidth = w * 2;
     ctx.stroke();
@@ -290,7 +293,7 @@ function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: De
       ctx.fillStyle = 'rgba(25, 30, 20, 0.4)';
       ctx.fillRect(-b.w / 2 + 1.2, -b.h / 2 + 1.2, b.w, b.h);
     }
-    hipRoof(ctx, b.w, b.h, b.a, b.place ? PLACE_ROOF : look.colour, z, !!town.snowy);
+    hipRoof(ctx, b.w, b.h, b.a, b.place ? townColour(PLACE_ROOF, tone) : look.colour, z, !!town.snowy);
     if (look.chimney && z >= ROOF_SHADING_Z) {
       const c = look.chimney;
       ctx.fillStyle = '#d7d0bf';
@@ -306,12 +309,12 @@ function paintStatic(ctx: CanvasRenderingContext2D, town: PlayerTownMap, art: De
   // street goes through.
   if (town.walls?.length) {
     ctx.strokeStyle = INK;
-    ctx.fillStyle = WALL_STONE;
+    ctx.fillStyle = townColour(WALL_STONE, tone);
     for (const run of town.walls) {
       tracePath(ctx, run, false);
       ctx.lineWidth = 4;
       ctx.stroke();
-      ctx.strokeStyle = WALL_STONE;
+      ctx.strokeStyle = townColour(WALL_STONE, tone);
       ctx.lineWidth = 2.6;
       ctx.stroke();
       ctx.strokeStyle = INK;
@@ -340,27 +343,29 @@ const LAYER_PX = 4096;
  * ponytail: one fixed resolution; past it the live paint takes over, add a second, sharper
  * picture if zoomed-in panning on big cities is still slow. */
 let layerCache: { slug: string; canvas: HTMLCanvasElement; scale: number; half: number } | null = null;
-function staticLayer(town: PlayerTownMap, art: Decor) {
-  if (layerCache?.slug === town.slug) return layerCache;
+function staticLayer(town: PlayerTownMap, art: Decor, tone: GenreTone) {
+  const key = `${town.slug}:${town.terrain}:${!!town.snowy}:${tone}`;
+  if (layerCache?.slug === key) return layerCache;
   const half = townHalf(town);
   const scale = LAYER_PX / (half * 2);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = LAYER_PX;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.fillStyle = TOWN_PALETTES[town.snowy ? 'snow' : town.terrain].ground;
+  ctx.fillStyle = townPalette(town.snowy ? 'snow' : town.terrain, tone).ground;
   ctx.fillRect(0, 0, LAYER_PX, LAYER_PX);
   ctx.setTransform(scale, 0, 0, scale, LAYER_PX / 2, LAYER_PX / 2);
   // Painted as if zoomed right out: no roof detail, so none shows while the picture's in use.
-  paintStatic(ctx, town, art, 0, { x0: -half, x1: half, y0: -half, y1: half });
-  layerCache = { slug: town.slug, canvas, scale, half };
+  paintStatic(ctx, town, art, 0, { x0: -half, x1: half, y0: -half, y1: half }, tone);
+  layerCache = { slug: key, canvas, scale, half };
   return layerCache;
 }
 
-export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, partyAt, tokens, partyColour }: DrawTownInput): void {
-  const art = decor(town);
+export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, partyAt, tokens, partyColour, tone = 'standard', hour }: DrawTownInput): void {
+  const art = decor(town, tone);
+  ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = TOWN_PALETTES[town.snowy ? 'snow' : town.terrain].ground;
+  ctx.fillStyle = townPalette(town.snowy ? 'snow' : town.terrain, tone).ground;
   ctx.fillRect(0, 0, width, height);
 
   // World space from here: 1 unit = 1 metre.
@@ -370,15 +375,17 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, partyAt, 
 
   // Everything that never moves: one detail-free picture of the whole town while zoomed out (and
   // it's still sharp), painted live — just what's on screen, with roof detail — when zoomed in.
-  const layer = staticLayer(town, art);
+  const layer = staticLayer(town, art, tone);
   if (layer && z < ROOF_SHADING_Z && z * dpr <= layer.scale) {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(layer.canvas, -layer.half, -layer.half, layer.half * 2, layer.half * 2);
-  } else paintStatic(ctx, town, art, z, { x0, x1, y0, y1 });
+  } else paintStatic(ctx, town, art, z, { x0, x1, y0, y1 }, tone);
 
 
   // Screen space from here: labels stay a readable size at any zoom.
+  ctx.restore();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (hour !== undefined) drawTimeOfDay(ctx, width, height, hour);
 
   // Darkened edges, like an old print.
   const vignette = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.hypot(width, height) / 2);
@@ -387,7 +394,7 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, partyAt, 
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, width, height);
 
-  const label = (text: string, p: TownPoint, font: string, dy: number) => {
+  const compassLabel = (text: string, p: TownPoint, font: string, dy: number) => {
     ctx.font = font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
@@ -397,24 +404,56 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, partyAt, 
     ctx.fillStyle = INK;
     ctx.fillText(text, p.x, p.y + dy);
   };
-  for (const g of town.gates) {
-    const a = Math.atan2(g.y, g.x);
-    const at = toScreen(cam, width, height, { x: g.x + Math.cos(a) * 30, y: g.y + Math.sin(a) * 30 });
-    label(`${g.toward[0]!.toUpperCase()}${g.toward.slice(1)} road`, at, GATE_FONT, 0);
-  }
-  // Place names: above the building, or below it if that spot's taken — the party's place first.
+  // A pale outline separates the lettering from roofs and dark ground without a background.
+  // Buildings and roads share typography, outlines and placement; the party's building gets first pick.
   const taken: Array<{ x0: number; x1: number; y0: number; y1: number }> = [];
+  const labelHeight = 28, padding = 5, gap = 6;
   ctx.font = LABEL_FONT;
   const named = town.buildings.filter(b => b.place).sort((a, b) => Number(b.place === hub) - Number(a.place === hub));
-  for (const b of named) {
-    const text = town.names[b.place!] ?? '';
-    const at = toScreen(cam, width, height, b);
-    const half = ctx.measureText(text).width / 2, reach = Math.max(b.w, b.h) * z / 2;
-    const box = (dy: number) => ({ x0: at.x - half, x1: at.x + half, y0: at.y + dy - 20, y1: at.y + dy });
-    const free = (r: ReturnType<typeof box>) => !taken.some(t => r.x0 < t.x1 && t.x0 < r.x1 && r.y0 < t.y1 && t.y0 < r.y1);
-    const dy = [-reach - 4, reach + 22].find(d => free(box(d))) ?? -reach - 4;
-    taken.push(box(dy));
-    label(text, at, LABEL_FONT, dy);
+  const labels = [
+    ...named.map(b => ({
+      text: town.names[b.place!] ?? '',
+      at: toScreen(cam, width, height, b),
+      reach: Math.max(b.w, b.h) * z / 2,
+      current: b.place === hub,
+    })),
+    ...town.gates.map(g => {
+      const a = Math.atan2(g.y, g.x);
+      return {
+        text: `${g.toward[0]!.toUpperCase()}${g.toward.slice(1)} road`,
+        at: toScreen(cam, width, height, { x: g.x + Math.cos(a) * 30, y: g.y + Math.sin(a) * 30 }),
+        reach: 0,
+        current: false,
+      };
+    }),
+  ];
+  for (const { text, at, reach, current } of labels) {
+    if (!text) continue;
+    const half = ctx.measureText(text).width / 2 + padding;
+    const box = (dy: number) => ({ x0: at.x - half, x1: at.x + half, y0: at.y + dy - labelHeight, y1: at.y + dy });
+    const overlaps = (r: ReturnType<typeof box>) => taken.filter(t => r.x0 < t.x1 + gap && t.x0 < r.x1 + gap && r.y0 < t.y1 + gap && t.y0 < r.y1 + gap).length;
+    const positions = Array.from({ length: 8 }, (_, i) => i % 2 === 0
+      ? -reach - 8 - Math.floor(i / 2) * (labelHeight + gap)
+      : reach + 8 + labelHeight + Math.floor(i / 2) * (labelHeight + gap));
+    const dy = positions.find(d => overlaps(box(d)) === 0)
+      ?? positions.reduce((best, d) => overlaps(box(d)) < overlaps(box(best)) ? d : best, positions[0]!);
+    const bounds = box(dy);
+    taken.push(bounds);
+    // A fine leader keeps displaced labels clearly attached to their map location.
+    ctx.beginPath();
+    ctx.moveTo(at.x, at.y);
+    ctx.lineTo(at.x, dy < 0 ? bounds.y1 : bounds.y0);
+    ctx.strokeStyle = '#433b30';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = current ? '#fff0cf' : '#f4ebd8';
+    ctx.strokeText(text, at.x, bounds.y0 + labelHeight / 2);
+    ctx.fillStyle = current ? '#513614' : '#241e18';
+    ctx.fillText(text, at.x, bounds.y0 + labelHeight / 2);
   }
 
   // The party: each member's token, in a row centred on where the group stands.
@@ -440,5 +479,5 @@ export function drawTownMap({ ctx, width, height, dpr, cam, town, hub, partyAt, 
   ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(cx, cy - 22); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx, cy + 22); ctx.lineTo(cx - 5, cy); ctx.closePath(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(cx, cy - 22); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx - 5, cy); ctx.closePath(); ctx.fill();
-  label('N', { x: cx, y: cy - 24 }, GATE_FONT, 0);
+  compassLabel('N', { x: cx, y: cy - 24 }, COMPASS_FONT, 0);
 }

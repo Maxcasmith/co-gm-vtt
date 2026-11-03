@@ -1,4 +1,4 @@
-import type { LandTerrain } from 'shared';
+import type { GenreTone, LandTerrain } from 'shared';
 
 /** A town map's colours — set by the land of the town's own world-map hex. */
 export interface TownPalette {
@@ -50,3 +50,45 @@ export const TOWN_PALETTES: Record<LandTerrain | 'snow', TownPalette> = {
     mark: { fill: '#c7a66f', light: '#e9d6ad', line: '#8b8a5a' },
   },
 };
+
+/** Resolve theme colours once; canvas filters would reprocess every path on every redraw. */
+const toneColours = new Map<string, string>();
+export function townColour(colour: string, tone: GenreTone): string {
+  if (tone === 'standard') return colour;
+  const key = `${tone}:${colour}`;
+  const hit = toneColours.get(key);
+  if (hit) return hit;
+  const rgb = [1, 3, 5].map(i => parseInt(colour.slice(i, i + 2), 16));
+  const [saturation, brightness, degrees] = {
+    grim: [0.45, 0.76, 0], horror: [0.5, 0.58, 325], whimsical: [1.5, 1.08, 8],
+  }[tone];
+  const grey = rgb[0]! * 0.213 + rgb[1]! * 0.715 + rgb[2]! * 0.072;
+  const [r, g, b] = rgb.map(v => (grey + (v - grey) * saturation!) * brightness!);
+  const angle = degrees! * Math.PI / 180, c = Math.cos(angle), h = Math.sin(angle);
+  const out = [
+    (0.213 + c * 0.787 - h * 0.213) * r! + (0.715 - c * 0.715 - h * 0.715) * g! + (0.072 - c * 0.072 + h * 0.928) * b!,
+    (0.213 - c * 0.213 + h * 0.143) * r! + (0.715 + c * 0.285 + h * 0.140) * g! + (0.072 - c * 0.072 - h * 0.283) * b!,
+    (0.213 - c * 0.213 - h * 0.787) * r! + (0.715 - c * 0.715 + h * 0.715) * g! + (0.072 + c * 0.928 + h * 0.072) * b!,
+  ];
+  const result = '#' + out.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+  toneColours.set(key, result);
+  return result;
+}
+
+const tonePalettes = new Map<string, TownPalette>();
+export function townPalette(terrain: LandTerrain | 'snow', tone: GenreTone): TownPalette {
+  const base = TOWN_PALETTES[terrain];
+  if (tone === 'standard') return base;
+  const key = `${terrain}:${tone}`;
+  let pal = tonePalettes.get(key);
+  if (!pal) {
+    const colour = (value: string) => townColour(value, tone);
+    pal = {
+      ground: colour(base.ground), groundLight: colour(base.groundLight), groundDark: colour(base.groundDark),
+      sand: colour(base.sand), water: colour(base.water), roofs: base.roofs.map(colour),
+      mark: { fill: colour(base.mark.fill), light: colour(base.mark.light), line: colour(base.mark.line) },
+    };
+    tonePalettes.set(key, pal);
+  }
+  return pal;
+}

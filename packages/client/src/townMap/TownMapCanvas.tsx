@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { EnvironmentVfx, GroupColor, PlayerTownMap, TownPoint } from 'shared';
+import type { EnvironmentVfx, GenreTone, GroupColor, PlayerTownMap, TownPoint } from 'shared';
 import { toScreen, toWorld, useMapCamera } from '../worldMap/useMapCamera.ts';
 import { useMapPresence } from '../canvas/remoteCursors.ts';
 import { MAX_ZOOM, MIN_ZOOM, drawTownMap, fitZoom, placeCentre } from './drawTownMap.ts';
@@ -19,11 +19,13 @@ interface Props {
   tokenUrls: Record<string, string>;
   /** The campaign's sky (shared climate.ts skyAt), drawn over the whole map. */
   weather: EnvironmentVfx[];
+  tone?: GenreTone | undefined;
+  hour?: number | undefined;
 }
 
 /** The town map — shown instead of the world map while my group is in a town. View only: the
  * Adventure Log moves the party around town. Drag to pan, wheel or +/− to zoom. */
-export default function TownMapCanvas({ player, town, hub, myTrack, party, tokenUrls, weather }: Props) {
+export default function TownMapCanvas({ player, town, hub, myTrack, party, tokenUrls, weather, tone, hour }: Props) {
   const probeRef = useRef<HTMLSpanElement>(null);
   // `party` is a fresh array every GamePage render — key effects on its contents, not its identity.
   const partyKey = party.join('|');
@@ -115,11 +117,11 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, token
       if (canvas.width !== Math.round(width * dpr)) { canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr); }
       const partyColour = probeRef.current ? getComputedStyle(probeRef.current).getPropertyValue('--track').trim() : '#3b82f6';
       const tokens = party.map(name => ({ name, img: imgsRef.current[name] }));
-      drawTownMap({ ctx, width, height, dpr, cam: camRef.current, town, hub, partyAt: partyAtRef.current, tokens, partyColour });
+      drawTownMap({ ctx, width, height, dpr, cam: camRef.current, town, hub, partyAt: partyAtRef.current, tokens, partyColour, tone, hour });
     });
     return () => cancelAnimationFrame(frameRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [town, hub, partyKey, tick, step]);
+  }, [town, hub, partyKey, tick, step, tone, hour]);
 
   return (
     <div className="town-map">

@@ -85,7 +85,6 @@
 .sheet-accessories-grid {
   display: grid;
   grid-template-columns: repeat(5, 48px);
-  justify-content: center;
   align-content: center;
   flex: 1;
 }

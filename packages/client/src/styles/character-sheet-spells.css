@@ -548,9 +548,12 @@ button.choice-item {
 }
 
 .sheet-goal-tier-label {
-  font-size: 11px;
+  margin: 0;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 18px;
   font-weight: 600;
-  color: var(--text-muted);
+  line-height: 1.3;
+  color: var(--gold);
 }
 
 .sheet-goal-edit { margin-left: auto; }

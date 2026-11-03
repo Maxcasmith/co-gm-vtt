@@ -44,11 +44,25 @@ try {
   }
 
   const door = await enter(SLUG, null, 'the bakery');
-  assert.ok(door && /^Bakery off Market Square/.test(door.name), `"the bakery" rolls a bakery — got ${door?.name}`);
+  assert.ok(door && /^Bakery(?: \(\d+\))?$/.test(door.name), `"the bakery" rolls a bakery — got ${door?.name}`);
   await applyEffects(SLUG, [{ type: 'travel', locationName: door.name }], 'all');
   const inside = await resolveLocationSlug(SLUG, door.name);
   assert.strictEqual((await readManifest(SLUG))?.currentLocation, inside, 'walking in moves the scene');
   assert.match((await vibeLine(SLUG, (await readWorldMap(SLUG))!, inside, 86400 + 19 * 3600)) ?? '', /^Right now \(evening\)/, 'the DM gets the mood');
+
+  // Discoveries from another improvised place retain proximity without inheriting its temporary name.
+  await applyEffects(SLUG, [{ type: 'travel', locationName: door.name }], 'all');
+  const aroundBakery = await explore(SLUG, null);
+  assert.ok(!aroundBakery.includes(' off '), 'nearby labels do not inherit the current place name');
+  const cottage = await enter(SLUG, null, 'the cottage');
+  assert.ok(cottage && /^Cottage(?: \(\d+\))?$/.test(cottage.name), cottage?.name);
+  await applyEffects(SLUG, [{ type: 'travel', locationName: cottage.name }], 'all');
+  const carpenter = await enter(SLUG, null, 'the carpenter');
+  assert.ok(carpenter && /^Carpenter(?: \(\d+\))?$/.test(carpenter.name), carpenter?.name);
+  await explore(SLUG, null);
+  const labels = Object.values((await readWorldMap(SLUG))!.locations).map(l => l.name);
+  assert.strictEqual(new Set(labels).size, labels.length, 'temporary labels remain unique');
+  await applyEffects(SLUG, [{ type: 'travel', locationName: door.name }], 'all');
 
   const { effects } = await processVdmResponse('You step into the warm fug of the Golden Crust. [[PLACE_NAME:The Golden Crust]]', { complete: async () => '{}', stream: async () => {} } as never);
   await applyEffects(SLUG, effects, 'all');

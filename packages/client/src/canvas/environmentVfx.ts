@@ -50,7 +50,18 @@ export function useScreenVfx(canvasRef: RefObject<HTMLCanvasElement | null>, eff
     const area: Area = { x: 0, y: 0, w, h, cells: (w * h) / (CELL * CELL), zoom: 1, t, cx: w / 2, cy: h / 2 };
     for (const fx of effects) {
       ctx.globalCompositeOperation = 'source-over';
-      DRAW[fx.kind](ctx, fx, area);
+      ctx.save();
+      // Pale rain needs a dark edge to remain visible over town parchment and snowy ground.
+      if (fx.kind === 'rain') {
+        ctx.shadowColor = 'rgba(15, 25, 40, 0.65)';
+        ctx.shadowOffsetX = 1;
+        ctx.shadowOffsetY = 1;
+      }
+      // Room-sized banks become sparse at viewport sizes because their count is capped.
+      // Enlarge them with the viewport so fog still overlaps across the whole map.
+      const fogZoom = Math.max(1, Math.sqrt(w * h / (1280 * 720)));
+      DRAW[fx.kind](ctx, fx, fx.kind === 'fog' ? { ...area, zoom: fogZoom } : area);
+      ctx.restore();
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';

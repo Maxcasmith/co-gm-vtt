@@ -25,8 +25,9 @@ const nearHub = (w: Where) => Object.entries(w.map.locations).filter(([, l]) => 
 /** Roll one establishment into the town, found from the group's place. Returns its slug. */
 async function establish(cid: string, w: Where, typeId: string | undefined, key: string): Promise<string> {
   const type = (typeId && typeById(typeId)) || randomType(seededRandom(`${w.map.seed}:${w.town}:${key}`));
-  const hubName = (w.hub && w.map.locations[w.hub]?.name) || w.map.locations[w.town]!.name;
-  const base = `${labelOf(type)[0]!.toUpperCase()}${labelOf(type).slice(1)} off ${hubName}`;
+  // A temporary street label, until PLACE_NAME supplies its real name. Proximity lives in `near`;
+  // including the current place's name here made successive discoveries nest "off ... off ...".
+  const base = `${labelOf(type)[0]!.toUpperCase()}${labelOf(type).slice(1)}`;
   const taken = new Set(Object.values(w.map.locations).map(l => l.name));
   let name = base;
   for (let n = 2; taken.has(name); n++) name = `${base} (${n})`;
