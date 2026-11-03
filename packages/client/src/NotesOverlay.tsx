@@ -3,6 +3,7 @@ import type { Character } from 'shared';
 import type { NoteReceivedPayload } from './events.ts';
 import { on, dispatch } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
+import { Pagination } from './components/Pagination/Pagination.tsx';
 import { useAutosize } from './useAutosize.ts';
 
 interface Props {
@@ -77,13 +78,7 @@ export default function NotesOverlay({ open, onClose, character }: Props) {
           )}
         </div>
 
-        {notes.length > 0 && (
-          <div className="notes-pagination">
-            <Button variant="ghost" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={currentPage === 0}>Prev</Button>
-            <span className="notes-page-label">Page {currentPage + 1} of {pageCount}</span>
-            <Button variant="ghost" onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))} disabled={currentPage >= pageCount - 1}>Next</Button>
-          </div>
-        )}
+        <Pagination page={currentPage + 1} totalPages={pageCount} onPageChange={page => setPage(page - 1)} />
 
         <div className="journal-input-row">
           <textarea

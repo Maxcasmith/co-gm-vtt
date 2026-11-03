@@ -1,0 +1,16 @@
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 8px 0;
+  flex-shrink: 0;
+}
+
+.pagination__info {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}

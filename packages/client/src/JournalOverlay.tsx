@@ -5,6 +5,7 @@ import type { ChatMessageReceivedPayload } from './events.ts';
 import { on, dispatch } from './events.ts';
 import { SKILLS } from './character-creation/srd.ts';
 import { Button } from './components/Button/Button.tsx';
+import { Pagination } from './components/Pagination/Pagination.tsx';
 import SplitBlock from './SplitBlock.tsx';
 import { RollTooltip } from './RollBreakdown.tsx';
 import { useAutosize } from './useAutosize.ts';
@@ -332,13 +333,7 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
           </div>
         )}
 
-        {pageCount > 1 && (
-          <div className="notes-pagination">
-            <Button variant="ghost" onClick={() => setPage(currentPage + 1)} disabled={currentPage >= pageCount - 1}>Older</Button>
-            <span className="notes-page-label">Page {pageCount - currentPage} of {pageCount}</span>
-            <Button variant="ghost" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 0}>Newer</Button>
-          </div>
-        )}
+        <Pagination page={pageCount - currentPage} totalPages={pageCount} onPageChange={page => setPage(pageCount - page)} />
 
         <div className="journal-input-row">
           <textarea

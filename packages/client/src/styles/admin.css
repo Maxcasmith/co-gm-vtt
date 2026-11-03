@@ -325,19 +325,6 @@ button.tiles-accordion-toggle {
 .plot-hook-beats li { margin-bottom: 6px; }
 .plot-hook-beats li:last-child { margin-bottom: 0; }
 
-.pager {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  margin-top: 18px;
-}
-
-.pager-info {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
 /* Admin image galleries (bestiary, tiles, props, icons). Deliberately its own class —
    the character creator's .tile-grid (character-creation/TileGrid.css) used to share this name, and
    whichever stylesheet loaded last set both screens' tile width. */

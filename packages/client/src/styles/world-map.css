@@ -336,7 +336,7 @@ button.world-folder { grid-template-columns: 1fr auto auto; height: 88px; }
   font-family: 'Crimson Pro', Georgia, serif;
 }
 .world-notes-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
-.world-notes .pager { margin-top: auto; }
+.world-notes .pagination { margin-top: auto; }
 .world-notes-title {
   margin: 0;
   font-family: 'Cinzel', serif;

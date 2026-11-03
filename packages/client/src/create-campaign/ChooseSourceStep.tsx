@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CompendiumMeta, SavedAdventureMeta } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
+import { Pagination } from '../components/Pagination/Pagination.tsx';
 import Badge from './Badge.tsx';
 import InfoTooltip from './InfoTooltip.tsx';
 import TypeBadge from './TypeBadge.tsx';
@@ -8,18 +9,6 @@ import { truncate } from './textUtils.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 const PAGE_SIZE = 5;
-
-function Pager({ page, count, onPage }: { page: number; count: number; onPage: (p: number) => void }) {
-  const pageCount = Math.ceil(count / PAGE_SIZE);
-  if (pageCount <= 1) return null;
-  return (
-    <div className="notes-pagination">
-      <Button variant="ghost" onClick={() => onPage(page - 1)} disabled={page === 0}>Prev</Button>
-      <span className="notes-page-label">Page {page + 1} of {pageCount}</span>
-      <Button variant="ghost" onClick={() => onPage(page + 1)} disabled={page >= pageCount - 1}>Next</Button>
-    </div>
-  );
-}
 
 export type Choice =
   | { kind: 'type'; type: 'campaign' | 'dungeon-crawl' }
@@ -98,7 +87,7 @@ export default function ChooseSourceStep({ title, selected, onChoose }: Props) {
             ))}
           </ul>
         )}
-        {modules !== null && <Pager page={modulePage} count={modules.length} onPage={setModulePage} />}
+        {modules !== null && <Pagination page={modulePage + 1} totalPages={Math.ceil(modules.length / PAGE_SIZE)} onPageChange={page => setModulePage(page - 1)} />}
       </section>
 
       <section className="create-source-section">
@@ -134,7 +123,7 @@ export default function ChooseSourceStep({ title, selected, onChoose }: Props) {
             ))}
           </ul>
         )}
-        {adventures !== null && <Pager page={adventurePage} count={adventures.length} onPage={setAdventurePage} />}
+        {adventures !== null && <Pagination page={adventurePage + 1} totalPages={Math.ceil(adventures.length / PAGE_SIZE)} onPageChange={page => setAdventurePage(page - 1)} />}
       </section>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button } from './components/Button/Button.tsx';
+import { Pagination } from './components/Pagination/Pagination.tsx';
 
 export interface PageResult<T> {
   items: T[];
@@ -52,13 +52,7 @@ export default function Paginated<T>({ fetchPage, pageSize, reloadKey, children 
   return (
     <>
       {children(items)}
-      {totalPages > 1 && (
-        <div className="pager">
-          <Button variant="outline" color="secondary" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1 || loading}>← Prev</Button>
-          <span className="pager-info">Page {page} of {totalPages}</span>
-          <Button variant="outline" color="secondary" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages || loading}>Next →</Button>
-        </div>
-      )}
+      <Pagination page={page} totalPages={totalPages} onPageChange={setPage} disabled={loading} />
     </>
   );
 }
