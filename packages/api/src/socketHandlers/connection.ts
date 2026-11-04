@@ -8,7 +8,7 @@ import { acEffectsOf } from '@/combat/acEffects.ts';
 import { recountPolls } from '../polls.ts';
 import { turnPayload } from '../combat/runtime/lifecycle.ts';
 import { cinematicState } from '../combat/finishHim.ts';
-import { broadcastRoster } from '../session.ts';
+import { broadcastRoster, isFirstSession } from '../session.ts';
 import { conditionsHolder } from '../combat/runtime/statusEffects.ts';
 import { trackSightCondition } from '../combat/runtime/invisibility.ts';
 import { chatHistoryFor, getPartyGroups, setTrackLocations } from '../partyGroups.ts';
@@ -41,6 +41,8 @@ export function registerJoin(ctx: JoinContext): void {
   });
   void readNotes(campaignId).then(notes => socket.emit('note:history', notes));
   socket.emit('session:state', activeSessions.has(campaignId));
+  // The campaign's first session not yet started: the client holds its opening splash screen until it is.
+  if (!activeSessions.has(campaignId)) void isFirstSession(campaignId).then(first => socket.emit('session:first', first));
   // An open poll now counts them, and they see it (the client treats poll:update as open-or-refresh).
   void recountPolls(campaignId);
   socket.emit('combat:state', !!fightOf(campaignId, player));

@@ -9,6 +9,7 @@ import Canvas from './Canvas.tsx';
 import EncounterLoadingOverlay from './EncounterLoadingOverlay.tsx';
 import DungeonLoadingOverlay from './DungeonLoadingOverlay.tsx';
 import StoryboardOverlay from './StoryboardOverlay.tsx';
+import IntroCurtain from './IntroCurtain.tsx';
 import PartyMemberOverlay from './PartyMemberOverlay.tsx';
 import CommandPalette from './CommandPalette.tsx';
 import CharacterSheetOverlay from './CharacterSheetOverlay.tsx';
@@ -40,6 +41,7 @@ import ReactionPrompt from './ReactionPrompt.tsx';
 import AlertSwapSidebar from './AlertSwapSidebar.tsx';
 import WorldMapCanvas from './worldMap/WorldMapCanvas.tsx';
 import VoyageDock from './worldMap/VoyageDock.tsx';
+import PlaceTitleCard from './worldMap/PlaceTitleCard.tsx';
 import TownMapCanvas from './townMap/TownMapCanvas.tsx';
 import { createHexInfo } from './worldMap/drawWorldMap.ts';
 import { dispatch, on } from './events.ts';
@@ -83,6 +85,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   const [forceEvents, setForceEvents] = useState(false);
   const [sessionActive, setSessionActive] = useState(false);
   const [storyboardQueue, setStoryboardQueue] = useState<StoryboardQueuePayload | null>(null);
+  const [firstSession, setFirstSession] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
+  const [curtainUp, setCurtainUp] = useState(false);
   const [combatActive, setCombatActive] = useState(false);
   const [encounter, setEncounter] = useState<EnemyStatBlock[] | null>(null);
   const [tokenPositions, setTokenPositions] = useState<Record<string, { gx: number; gy: number; teleport?: boolean }>>({});
@@ -322,7 +327,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     if (feature) narrate(msg.text, feature);
   }), []);
 
-  useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }); // eslint-disable-line react-hooks/exhaustive-deps
+  useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => on('vtt:rest:open', () => {
     setJournalOpen(o => o && journalVariant === 'side' ? false : o);
@@ -674,6 +679,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           onOpenWorld={hasWorldMap ? () => setWorldOpen(true) : undefined}
         />
       )}
+      <PlaceTitleCard map={worldMap} myTrack={myTrack} intro={curtainUp} />
       {!showBattleMap && worldMap?.world && (
         <VoyageDock
           map={worldMap}
@@ -748,7 +754,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <EncounterLoadingOverlay onActiveChange={setCombatLoading} />
       <DungeonLoadingOverlay visible={mapLoading} generating={dungeonGenerating} />
       <DungeonLoadingOverlay visible={climaxPending} message="The story builds to its peak…" />
-      {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => setStoryboardQueue(null)} skippable={false} />}
+      {firstSession && !curtainUp && <IntroCurtain sessionActive={sessionActive} lifting={introDone && !storyboardQueue} onLifted={() => setCurtainUp(true)} />}
+      {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => { setStoryboardQueue(null); setIntroDone(true); }} skippable={false} />}
       <PartyMemberOverlay characterId={viewingMemberId} campaignId={character.campaignId} onClose={() => setViewingMemberId(null)} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{calendar ? `${formatCalendarDate(calendar, shownTime)}  •  ${formatClockTime(shownTime)}` : formatWorldTime(shownTime, '  •  ')}</span>} />
       <CharacterSheetOverlay

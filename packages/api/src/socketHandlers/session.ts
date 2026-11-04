@@ -35,12 +35,15 @@ export function registerSessionHandlers(ctx: JoinContext): void {
     })();
     void (async () => {
       try {
+        if (!(await isFirstSession(cid))) return;
         const config = await getConfig();
-        if (!config.image.generateStoryboard || !(await isFirstSession(cid))) return;
-        const queue = await getStoryboardQueue(cid);
-        if (queue.entries.length) io.to(campaignRoom(cid)).emit('storyboard:queue', queue);
+        const queue = config.image.generateStoryboard ? await getStoryboardQueue(cid) : null;
+        // No cold open to play: the intro screen lifts now (the storyboard's end lifts it otherwise).
+        if (queue?.entries.length) io.to(campaignRoom(cid)).emit('storyboard:queue', queue);
+        else io.to(campaignRoom(cid)).emit('session:ready');
       } catch (err) {
         logError('socketHandlers/session:storyboardQueue', err);
+        io.to(campaignRoom(cid)).emit('session:ready'); // never leave the intro screen stuck black
       }
     })();
     void (async () => {

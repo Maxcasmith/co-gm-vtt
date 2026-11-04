@@ -118,3 +118,49 @@
   border-radius: 4px;
   animation: storyboard-fade-in 0.8s ease-out;
 }
+
+/* Opening splash screen (IntroCurtain): under the sheet/journal overlays (800) and command palette (900)
+   so Start Session can be picked; the party HUD is lifted above it. */
+.intro-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 790;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 2rem;
+  background: #000;
+  color: #fff;
+  text-align: center;
+}
+.intro-curtain--lifting {
+  pointer-events: none;
+  animation: intro-curtain-lift 2.5s ease-in-out forwards;
+}
+:root:has(.intro-curtain) .party-hud { z-index: 795; }
+.intro-curtain-title {
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-size: clamp(1.4rem, 3vw, 2.4rem);
+  letter-spacing: 0.04em;
+}
+.intro-curtain-help {
+  margin: 0;
+  max-width: 34rem;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 1.15rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.7);
+}
+.intro-curtain-help kbd {
+  font-family: inherit;
+  padding: 0 0.35em;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 3px;
+}
+@keyframes intro-curtain-lift {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}

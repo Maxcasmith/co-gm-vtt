@@ -195,6 +195,10 @@ export interface ServerToClientEvents {
   /** Reply to map:location:get — never sent for a place the players can't see. */
   "map:location": (detail: LocationDetail) => void;
   "session:state": (active: boolean) => void;
+  /** On join, before the session starts: is this the campaign's first session (client shows the opening splash screen). */
+  "session:first": (first: boolean) => void;
+  /** First session started with no cold-open storyboard to play: lift the intro screen. */
+  "session:ready": () => void;
   "session:recap": (payload: {
     text: string;
     senderName: string;

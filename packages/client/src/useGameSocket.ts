@@ -10,7 +10,7 @@ import { genId } from './genId.ts';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 import { API, signOutToLobby } from './GamePage.tsx';
 
-export function useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }: {
+export function useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }: {
   login: Login;
   socketRef: RefObject<ReturnType<typeof io> | null>;
   character: Character;
@@ -44,6 +44,8 @@ export function useGameSocket({ login, socketRef, character, onCharacterUpdateRe
   setTypers: Dispatch<SetStateAction<string[]>>;
   setHexNotes: Dispatch<SetStateAction<NotePayload[]>>;
   setSessionActive: Dispatch<SetStateAction<boolean>>;
+  setFirstSession: Dispatch<SetStateAction<boolean>>;
+  setIntroDone: Dispatch<SetStateAction<boolean>>;
   setStoryboardQueue: Dispatch<SetStateAction<StoryboardQueuePayload | null>>;
   setDmThinking: Dispatch<SetStateAction<boolean>>;
   setCombatActive: Dispatch<SetStateAction<boolean>>;
@@ -272,6 +274,8 @@ useEffect(() => {
     });
 
     socket.on('session:state', setSessionActive);
+    socket.on('session:first', setFirstSession);
+    socket.on('session:ready', () => setIntroDone(true));
     socket.on('storyboard:queue', setStoryboardQueue);
     socket.on('dm:thinking', setDmThinking);
     socket.on('combat:state', active => {
