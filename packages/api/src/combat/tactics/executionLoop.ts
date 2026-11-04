@@ -1,5 +1,5 @@
 import type { ActionResource, ActiveCondition, Character, Directive, Group, Manoeuvre, Spell, TargetRef } from 'shared';
-import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, actionCostFromCastingTime, aiCastRoute, castableSlotLevels, combatFeatures, isConsumable, offhandAttackFor, spellRangeFeet, resourceCurrent, speedFt } from 'shared';
+import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, abilityUsesLeft, featureSpellFor, unarmedStrikeFor, actionCostFromCastingTime, aiCastRoute, castableSlotLevels, combatFeatures, isConsumable, offhandAttackFor, spellRangeFeet, resourceCurrent, speedFt } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { evaluateCondition, nearestEnemy, resolveTarget, type SelfRef } from './conditionEvaluator.ts';
@@ -10,14 +10,15 @@ import { weaponFor } from '../runtime/ai.ts';
 import { emitResources } from '../runtime/shared.ts';
 import { resolvePlayerAbilityUse, resolvePlayerAttack, resolvePlayerSpellAttack, resolvePlayerSpellCast, trySpendAction } from '../../socketHandlers/combat.ts';
 import { resolvePlayerItemUse } from '../../socketHandlers/inventory.ts';
-import { findSpell } from '../../routes/spells.ts';
+import { findSpell, spellFor } from '../../routes/spells.ts';
 import { fightOf, getStateEngine } from '../../state.ts';
 import { getCharacter } from '../../storage.ts';
 import { distanceFt, gapBetween, hpOf, maxHpOf, posOf, tokenKey } from '../ai/planEvaluator.ts';
 
 const SAFETY_MAX_ITERATIONS = 20;
 
-export type Resource = 'movement' | ActionResource;
+/** 'free' costs nothing from the turn's budget (Action Surge) — its pool is checked in featureUsable. */
+export type Resource = 'movement' | 'free' | ActionResource;
 
 /**
  * Everything the turn loop needs to know about the actor that differs between a party Character
@@ -76,7 +77,7 @@ function directiveResource(directive: Directive, character: Character): Resource
     return item && isConsumable(item) ? item.actionCost : 'action';
   }
   if (directive.kind === 'useFeature') return combatFeatures(character).find(f => f.key === directive.featureKey)?.actionCost ?? 'action';
-  const spell = directive.spellName ? findSpell(directive.spellName) : undefined;
+  const spell = directive.spellName ? spellFor(character, directive.spellName) : undefined;
   return spell ? (spell.combat?.actionCostOverride ?? actionCostFromCastingTime(spell.castingTime) ?? 'action') : 'action';
 }
 
@@ -149,7 +150,7 @@ export async function executeDirective(
   }
   if (directive.kind === 'castSpell') {
     if (!target) return;
-    const spell = directive.spellName ? findSpell(directive.spellName) : undefined;
+    const spell = directive.spellName ? spellFor(character, directive.spellName) : undefined;
     if (!spell) return;
     // Lowest free slot that fits — the AI never upcasts on purpose. No free slot: cast at the
     // spell's own level and let trySpendSpellCast refuse it (or spend a Magic Initiate charge).
@@ -185,6 +186,14 @@ export async function executeDirective(
       casterId: actor.id, abilityKey: ability.key, targetId: ally?.id,
       chosenAmount: ally && ability.amountChoice ? Math.max(1, maxHpOf(ally) - hpOf(ally)) : undefined,
     });
+    // Flurry of Blows: the two Unarmed Strikes it bought, at the manoeuvre's enemy, while it stands.
+    if (ability.flurry && target && target.teamId !== actor.teamId) {
+      while (actor.flurryLeft > 0 && !target.isDown()) {
+        const before = actor.flurryLeft;
+        await resolvePlayerAttack(cid, { attackerId: actor.id, attackerName: actor.name, targetId: target.id, weapon: unarmedStrikeFor(character), actionType: 'bonusAction', flurry: true });
+        if (actor.flurryLeft === before) break; // refused (out of reach): don't loop
+      }
+    }
     return;
   }
   if (directive.kind === 'disengage') {
@@ -211,7 +220,7 @@ function reachFt(directive: Directive, character: Character): number {
     return weapon ? (weapon.extendedRange ?? weapon.range) : -1;
   }
   if (directive.kind === 'castSpell' || (directive.kind === 'useFeature' && directive.featureKey === FAVORED_ENEMY_FEATURE)) {
-    const spell = findSpell(directive.kind === 'castSpell' ? directive.spellName ?? '' : "Hunter's Mark");
+    const spell = directive.kind === 'castSpell' ? spellFor(character, directive.spellName ?? '') : findSpell("Hunter's Mark");
     const ft = spell ? spellRangeFeet(spell, character.level) : 0;
     // An area spell is placed by areaPlan, wherever it catches the most; the directive's own target doesn't gate it.
     if (spell?.combat?.area) return Infinity;
@@ -231,13 +240,18 @@ function featureUsable(cid: string, actor: Participant, character: Character, di
   }
   const ability = directive.featureKey ? ABILITY_DEFS[directive.featureKey] : undefined;
   if (!ability || !combatFeatures(character).some(f => f.key === ability.key)) return false;
-  return resourceCurrent(character, ability.resourceKey) > 0 && !getStateEngine(cid).hasHookFromSource(actor.id, ability.label);
+  // Action Surge waits until the action is spent, so the surge always extends the turn rather than sitting unused.
+  if (ability.grantsAction && actor.actionsRemaining > 0) return false;
+  if (ability.activeEffect && actor.activeEffects.includes(ability.activeEffect)) return false;
+  if (ability.firstAttackOnly && actor.attackRolledThisTurn) return false;
+  return abilityUsesLeft(character, ability) > 0 && !getStateEngine(cid).hasHookFromSource(actor.id, ability.label);
 }
 
-/** A "Cast a spell" directive is only usable for a spell the AI has a click shape for (aiCastRoute). */
-function castableByAi(spellName: string | undefined): boolean {
-  const spell = spellName ? findSpell(spellName) : undefined;
-  return !!spell && aiCastRoute(spell) !== undefined;
+/** A "Cast a spell" directive is only usable for a spell the AI has a click shape for (aiCastRoute) — and a feature spell only with its pool not empty. */
+function castableByAi(character: Character, spellName: string | undefined): boolean {
+  const spell = spellName ? spellFor(character, spellName) : undefined;
+  const feature = spellName ? featureSpellFor(spellName) : undefined;
+  return !!spell && aiCastRoute(spell) !== undefined && (!feature || resourceCurrent(character, feature.resourceKey) > 0);
 }
 
 /** The party-member side of ActorKit: spell slots, equipped weapon, features and consumables, all read off the Character record (re-read from storage every decision). */
@@ -253,7 +267,7 @@ function characterKit(cid: string, actor: Participant, initial: Character): Acto
     resource: d => directiveResource(d, character),
     reach: d => reachFt(d, character),
     // A Two-Weapon Fighting off-hand swing follows the Attack action (combat.ts refuses it before).
-    usable: d => d.kind === 'castSpell' ? castableByAi(d.spellName)
+    usable: d => d.kind === 'castSpell' ? castableByAi(character, d.spellName)
       : d.kind === 'attackWithOffhand' ? !offhandAttackFor(character)?.isOffhand || actor.attackActionTaken
       : d.kind !== 'useFeature' || featureUsable(cid, actor, character, d),
     score: (directive, target, ctx) => scoreDirective({ directive, target }, character, ctx),
@@ -323,7 +337,7 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
   const struck = new Set<Directive>();
 
   let movementFt = await kit.movementFt();
-  const hasResource = (r: Resource): boolean => r === 'movement' ? movementFt > 0 : actor.hasResource(r);
+  const hasResource = (r: Resource): boolean => r === 'free' || (r === 'movement' ? movementFt > 0 : actor.hasResource(r));
 
   for (let i = 0; i < SAFETY_MAX_ITERATIONS; i++) {
     if (!fightOf(cid, actor.id) || fightOf(cid, actor.id)?.cinematic || actor.isDown()) return;
@@ -350,7 +364,9 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
 
     const scored = eligible.map(c => ({ ...c, score: kit.score(c.directive, c.target, ctx) }));
     scored.sort((a, b) => b.score - a.score);
-    const chosen = pickByWits(scored, kit.wits());
+    // A free feature the tactics name goes first once its gates pass: it costs nothing, and some only count before
+    // the swing (Reckless Attack), others only after the action is spent (Action Surge — featureUsable gates that).
+    const chosen = scored.find(c => c.resource === 'free' && c.score > 0) ?? pickByWits(scored, kit.wits());
 
     if (chosen.directive.kind === 'move') {
       const moveTarget = (chosen.targetRef ? resolveTarget(chosen.targetRef, ctx) : undefined) ?? chosen.target;
@@ -370,6 +386,12 @@ export async function runTurn(cid: string, actor: Participant, kit: ActorKit, ct
 
     if (chosen.resource === 'movement') continue; // unreachable — only "move" costs movement
     const cost = chosen.resource;
+    if (cost === 'free') { // no budget to spend from up front; its resolver adds to it
+      const before = actor.actionsRemaining;
+      await kit.execute(chosen.directive, chosen.target, ctx);
+      if (actor.actionsRemaining === before) struck.add(chosen.directive);
+      continue;
+    }
     const budget = (): string => `${actor.actionsRemaining}/${actor.bonusActionsRemaining}/${actor.reactionsRemaining}`;
     const before = budget();
     if (chosen.directive.kind === 'dash' || chosen.directive.kind === 'disengage' || chosen.directive.kind === 'dodge') {

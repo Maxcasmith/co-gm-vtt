@@ -1,5 +1,6 @@
 import type { AbilityKey, Character } from "../types/character.ts";
 import { CLASS_SPELLCASTING_ABILITY, spellSlotTable } from "../types/character.ts";
+import { featureSpellFor } from "../types/featureSpells.ts";
 import { ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME } from "./srd.ts";
 import type { ClassFeature, ClassProgression, LevelChoice, Subclass } from "./classes/common.ts";
 import { artificer } from "./classes/artificer.ts";
@@ -73,6 +74,8 @@ function classOfSpellSource(source: string): string | undefined {
  * player pick Int/Wis/Cha, which isn't recorded — they fall back to the first class, as before.
  */
 export function spellcastingAbilityFor(character: Pick<Character, "class" | "spellSources">, spellName: string): AbilityKey {
+  const feature = featureSpellFor(spellName);
+  if (feature) return feature.ability;
   const source = character.spellSources?.[spellName];
   const cls = (source && classOfSpellSource(source)) || character.class;
   return CLASS_SPELLCASTING_ABILITY[cls] ?? CLASS_SPELLCASTING_ABILITY[character.class] ?? "int";

@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, RUNES, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { CLASS_SAVING_THROWS, RUNES, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
@@ -54,7 +54,7 @@ function bestCantrip(c: Character): { avg: number; type: string; ability: number
 /**
  * One hero as the boss budget reads them — only what combat runs today: their best weapon (its listed die, Strength or
  * Dexterity, its magic, its runes, Dueling, Rage, a mastered Graze or Cleave), or their best damage cantrip at their level, plus
- * Sneak Attack and a monk's bonus strike; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not Extra Attack or anything else combat doesn't do yet — a boss priced for damage the party can't deal
+ * Sneak Attack, a monk's bonus strike and Flurry of Blows, Action Surge, and Quickened Spell's second cantrip; a held wand's core shifts the cantrip's to-hit (and the Dragon Horn's damage). Not Extra Attack or anything else combat doesn't do yet — a boss priced for damage the party can't deal
  * isn't fair. (CLAUDE.md: when combat gains a feature, count it here.)
  */
 export function measureHero(c: Character) {
@@ -89,7 +89,13 @@ export function measureHero(c: Character) {
   const sneak = rogue && best.sneaky ? 3.5 * Math.ceil(rogue / 2) : 0;
   const monk = monkLevel(c);
   const strike = monk && monkMartialArtsActive(c) ? averageDamage(martialArtsDie(monk)) + Math.max(str, dex) : 0;
-  let dpr = best.avg + sneak + strike;
+  // Flurry of Blows: each Focus Point makes that bonus strike two, a fight's 4-6 rounds over (the pool is back each Short Rest).
+  const flurry = strike * Math.min(resourceMax(c, 'focusPoints'), 5) / 5;
+  // Action Surge: one more action's swing per use, spread over a fight's 4-6 rounds (its pool is back each Short Rest).
+  const surge = resourceMax(c, 'actionSurge') * best.avg / 5;
+  // Quickened Spell: a second cantrip as the Bonus Action for every 2 Sorcery Points, a fight's 4-6 rounds over.
+  const quickened = cantrip && knownMetamagic(c).includes('Quickened Spell') ? cantrip.avg * Math.floor(resourceMax(c, 'sorceryPoints') / 2) / 5 : 0;
+  let dpr = best.avg + sneak + strike + flurry + surge + quickened;
   // ponytail: a 50/50 blend once their real average has REAL_DPR_TURNS turns behind it — a level-up shows in the sheet
   // half at once and in the real half slowly; weight by turns since the last change if that lag matters.
   const real = averageDpr(c);

@@ -92,7 +92,13 @@ function satisfies(item: Item, m: SpellMaterial): boolean {
   return item.quantity > 0 && item.name.toLowerCase() === m.name.toLowerCase() && (item.cost ?? m.cost ?? 0) >= (m.cost ?? 0);
 }
 
-type CasterView = Pick<Character, "inventory" | "equipment" | "conditions">;
+type CasterView = Pick<Character, "inventory" | "equipment" | "conditions"> & Partial<Pick<Character, "spellSources">>;
+
+/** Spell sources that cast with no Material component (Druid 2 Wild Companion's Find Familiar). */
+const MATERIAL_FREE_SOURCES = new Set(["Wild Companion"]);
+export function freeOfMaterial(char: Partial<Pick<Character, "spellSources">>, spellName: string): boolean {
+  return MATERIAL_FREE_SOURCES.has(char.spellSources?.[spellName] ?? "");
+}
 
 /** Why this caster can't cast the spell right now (V: Silenced, S: no free hand or held focus, M: material/focus missing), or null if they can. */
 export function spellComponentBlocker(char: CasterView, spell: Pick<Spell, "name" | "components">): string | null {
@@ -106,7 +112,7 @@ export function spellComponentBlocker(char: CasterView, spell: Pick<Spell, "name
     if (!freeHand && !holdsFocus) return `${spell.name} has a Somatic component — you need a free hand or a held spellcasting focus.`;
   }
 
-  const material = m && SPELL_MATERIALS[spell.name];
+  const material = m && !freeOfMaterial(char, spell.name) && SPELL_MATERIALS[spell.name];
   if (!material) return null;
   const inventory = flattenInventory(char.inventory ?? []);
   if (inventory.some(i => satisfies(i, material))) return null;

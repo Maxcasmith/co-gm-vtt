@@ -518,14 +518,16 @@ export function magicInitiateKeyForSpell(
  * it was learned under (Mystic Arcanum (6th), Paladin's Smite, Faithful Steed, Contact Patron —
  * see classProgression.ts spellSource), else its Magic Initiate charge.
  */
+/** A spell source paid from a pool with another name (Wild Companion spends a Wild Shape use). */
+const SOURCE_POOLS: Record<string, string> = { "Wild Companion": "wildShape" };
+
 export function freeCastKeyForSpell(
   character: Character,
   spellName: string,
 ): string | undefined {
   const source = character.spellSources?.[spellName];
   const pool = source
-    ? Object.values(RESOURCE_DEFS).find((d) => d.class && d.label === source)
-      ?.key
+    ? SOURCE_POOLS[source] ?? Object.values(RESOURCE_DEFS).find((d) => d.class && d.label === source)?.key
     : undefined;
   return pool ?? magicInitiateKeyForSpell(character, spellName);
 }

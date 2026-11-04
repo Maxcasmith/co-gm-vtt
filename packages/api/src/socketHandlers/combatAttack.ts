@@ -12,8 +12,8 @@ import type { AcModifierHook } from '../combat/stateEngine/hooks/AcModifierHook.
 import type { Creature } from '../domain/creature.ts';
 import { spellSaveDc } from '../combat/stateEngine/hooks/DcModifierHook.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
-import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollDiceRerollLow, fmtMod, rollApplicableDamage, resolveHit, maxDiceValue, rollCritDamage, exhaustionLine } from '../combat/dice.ts';
-import { conditionModeSources, targetModeSources } from '../combat/conditions/rollModeFor.ts';
+import { rollD20, adv, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, rollDiceRerollLow, rollDiceFloorLow, fmtMod, rollApplicableDamage, resolveHit, maxDiceValue, rollCritDamage, exhaustionLine } from '../combat/dice.ts';
+import { conditionModeSources, recklessModeSources, targetModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty, endHostilityCharms } from '../combat/runtime/damage.ts';
 import { findPart, partStruck } from '../combat/bodyParts.ts';
 import { finaleTells } from '../combat/finishHim.ts';
@@ -93,6 +93,7 @@ function weaponModeSources(cid: string, char: Character, attackerId: string, att
     ...conditionModeSources(char, 'attack', ability), ...targetModeSources(creature, fightOf(cid, attackerId)?.findParticipant(targetId), feetApart(attackerPos, targetPos)),
     ...(inExtendedRange ? [dis('Long range')] : []), ...(obscured ? [dis('Obscured')] : []), ...(rangedThreatened ? [dis('Hostile within 5 ft')] : []),
     ...(inDarkness ? [dis("Can't see target")] : []), ...hookAttackModeSources(getStateEngine(cid), attackerId, targetId, 'weapon'),
+    ...recklessModeSources(fightOf(cid, attackerId)?.findParticipant(attackerId), ability),
     ...grappleAttackSources({ ...char, id: attackerId }, { id: targetId, conditions: creature.conditions }),
   ];
 }
@@ -260,8 +261,10 @@ export async function previewPlayerAttack(cid: string, attackerId: string, attac
 
 export async function resolvePlayerAttack(
   campaignId: string,
-  { attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode, targetPart }: {
+  { attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode, targetPart, flurry }: {
     attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode;
+    /** One of Flurry of Blows' two Unarmed Strikes — paid for by the Focus Point, not another Bonus Action (Participant.flurryLeft). */
+    flurry?: boolean | undefined;
     /** A targeted attack's body part (combat/bodyParts.ts): harder to hit by the part's AC modifier, and the damage runs it down too. */
     targetPart?: string | undefined;
   },
@@ -338,7 +341,14 @@ export async function resolvePlayerAttack(
         }
       }
       const nick = !cleave && !encounter.cinematic && isOffhand && actionType === 'bonusAction' && !!attacker?.attackActionTaken && !attacker.nickUsed && nickWielded(char, weapon);
-      if (nick && attacker) { attacker.nickUsed = true; emitResources(cid, attacker); }
+      // Flurry of Blows: an Unarmed Strike out of the two the Focus Point bought. Asked for with none left, it is refused, not charged.
+      if (flurry && !cleave) {
+        const sid = playerSocketIds.get(attackerId);
+        if (weapon.id !== 'unarmed-strike') { if (sid) io.to(sid).emit('combat:attack:blocked', { reason: 'Flurry of Blows is Unarmed Strikes' }); return; }
+        if (!attacker || attacker.flurryLeft <= 0) { if (sid) io.to(sid).emit('combat:attack:blocked', { reason: 'No Flurry of Blows strikes left' }); return; }
+        attacker.flurryLeft--;
+        emitResources(cid, attacker);
+      } else if (nick && attacker) { attacker.nickUsed = true; emitResources(cid, attacker); }
       else if (!cleave && !trySpendAction(cid, attackerId, actionType === 'bonusAction' ? 'bonusAction' : 'action')) return;
       const castsWithAction = !!bonusSpell && actionCostFromCastingTime(bonusSpell.castingTime) === 'action'; // Booming Blade is the Magic action, not Attack
       if (!cleave && actionType !== 'bonusAction' && !castsWithAction && attacker) attacker.attackActionTaken = true;
@@ -404,6 +414,7 @@ export async function resolvePlayerAttack(
         inspirationSpent && adv('Heroic Inspiration'),
       ], char), toHitLines);
       let roll = keptDie(breakdown);
+      if (attacker) attacker.attackRolledThisTurn = true;
       await revealHidden(cid, attackerId); // the swing keeps the Hide's Invisible Advantage; the Hide ends once it is rolled
       const atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {
         attackerId, attackerName,
@@ -453,12 +464,12 @@ export async function resolvePlayerAttack(
         // (Shillelagh via weaponOverride) still wins over both.
         const damageFormula = weaponOverride?.damageDie
           ?? (monkActive && isMonkWeapon(weapon) ? martialArtsDie(monkLevel(char)) : weapon.damage);
-        // Great Weapon Fighting: reroll 1s and 2s once on two-handed/versatile melee weapons.
+        // Great Weapon Fighting (2024): a 1 or 2 on a damage die is a 3 — a Two-Handed weapon, or a Versatile one held in both hands (nothing in the off hand).
         const usesGwf = isMelee && char.fightingStyle === 'Great Weapon Fighting' &&
-          (weapon.twoHanded || weapon.properties?.includes('versatile'));
+          (weapon.twoHanded || (!!weapon.properties?.includes('versatile') && !char.equipment?.offHand));
         // Tavern Brawler: the unarmed strike's damage die can be rerolled once if it comes up 1.
         const usesTavernBrawlerReroll = weapon.id === 'unarmed-strike' && hasOriginFeat(char, 'Tavern Brawler');
-        const rollDamageDie = (f: string) => usesGwf ? rollDiceRerollLow(f)
+        const rollDamageDie = (f: string) => usesGwf ? rollDiceFloorLow(f)
           : usesTavernBrawlerReroll ? rollDiceRerollLow(f, 1)
           : rollDice(f);
         // Savage Attacker: once per turn, roll the weapon's damage dice twice and keep the higher

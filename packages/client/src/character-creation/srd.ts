@@ -646,24 +646,7 @@ export const SKILLS: Skill[] = [
   { name: "Persuasion", stat: "CHA" },
 ];
 
-export const BACKGROUND_SKILLS: Record<string, string[]> = {
-  Acolyte: ["Insight", "Religion"],
-  Artisan: ["Investigation", "Persuasion"],
-  Charlatan: ["Deception", "Sleight of Hand"],
-  Criminal: ["Sleight of Hand", "Stealth"],
-  Entertainer: ["Acrobatics", "Performance"],
-  Farmer: ["Animal Handling", "Nature"],
-  Guard: ["Athletics", "Perception"],
-  Guide: ["Athletics", "Survival"],
-  Hermit: ["Medicine", "Religion"],
-  Merchant: ["Animal Handling", "Persuasion"],
-  Noble: ["History", "Persuasion"],
-  Sage: ["Arcana", "History"],
-  Sailor: ["Acrobatics", "Perception"],
-  Scribe: ["Investigation", "Perception"],
-  Soldier: ["Athletics", "Intimidation"],
-  Wayfarer: ["Insight", "Stealth"],
-};
+export { BACKGROUND_SKILLS } from "shared";
 
 // ── Tools (2024 PHB) — shared so the server's Thieves' Tools rolls read the same grants ──
 

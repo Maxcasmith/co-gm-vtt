@@ -44,6 +44,7 @@ const AVA = character('fixture-ava', 'Ava', 'Wizard', 'ava-pw', {
   inventory: [new Dagger({ id: 'ava-dagger' }), new PotionOfHealing({ id: 'ava-potion' }), new ComponentPouch({ id: 'ava-pouch', contents: [] })],
 });
 const BO = character('fixture-bo', 'Bo', 'Fighter', 'bo-pw', {
+  level: 2, classes: [{ class: 'Fighter', level: 2 }], // Fighter 2: Action Surge
   stats: { ...stats, str: 30 }, currentHp: 3, maxHp: 12,
   inventory: [new Longsword({ id: 'bo-sword' }), new PotionOfHealing({ id: 'bo-potion' })],
   equipment: { mainHand: 'bo-sword' },
@@ -385,6 +386,27 @@ async function main(): Promise<void> {
     await waitFor('goblin grappled by Bo', () => held() === BO.id);
     sb.emit('combat:grapple:release', { grapplerId: BO.id, targetId: 'goblin' });
     await waitFor('released', () => held() === undefined);
+  });
+
+  await check('Action Surge: a free second action, once a turn, on your own turn', async () => {
+    clear();
+    const f = fightOf(SLUG, BO.id)!;
+    await waitFor("a player's turn", () => !!f.currentRound && !!f.currentActor?.isPlayer, 20000);
+    if (f.currentActor!.id !== BO.id) {
+      sb.emit('combat:ability:use', { casterId: BO.id, casterName: 'Bo', abilityKey: 'actionSurge' });
+      await waitFor('refused off-turn', () => got('Bo', 'combat:attack:blocked'));
+      sa.emit('combat:turn:end');
+      await waitFor("Bo's turn", () => f.currentActor?.id === BO.id, 20000);
+    }
+    const bo = f.findParticipant(BO.id)!;
+    const actionsBefore = bo.actionsRemaining;
+    clear();
+    sb.emit('combat:ability:use', { casterId: BO.id, casterName: 'Bo', abilityKey: 'actionSurge' });
+    await waitFor('an extra action', () => bo.actionsRemaining === actionsBefore + 1);
+    assert.equal((await fresh(BO.id)).resourceUses?.['actionSurge'], 0);
+    sb.emit('combat:ability:use', { casterId: BO.id, casterName: 'Bo', abilityKey: 'actionSurge' });
+    await waitFor('second surge refused', () => got('Bo', 'combat:attack:blocked'));
+    assert.equal(bo.actionsRemaining, actionsBefore + 1);
   });
 
   await check('the current actor ends their turn', async () => {

@@ -195,7 +195,7 @@ export const FIGHTING_STYLES: FightingStyle[] = [
     name: "Great Weapon Fighting",
     srd: true,
     description:
-      "When you roll a 1 or 2 on a damage die for an attack you make with a Melee weapon that you are wielding with two hands, you can reroll the die and must use the new roll, even if the new roll is a 1 or a 2. The weapon must have the Two-Handed or Versatile property to gain this benefit.",
+      "When you roll damage for an attack you make with a Melee weapon that you are holding with two hands, you can treat any 1 or 2 on a damage die as a 3. The weapon must have the Two-Handed or Versatile property to gain this benefit.",
   },
   {
     name: "Protection",
@@ -651,6 +651,26 @@ export const TOOLS: Tool[] = [
   ...tools("GAME", GAMING_SETS),
   ...tools("MUS", MUSICAL_INSTRUMENTS),
 ];
+
+/** 2024 PHB background skill proficiencies — creation folds them into skillProficiencies; the server and sheet also read them for characters saved before that. */
+export const BACKGROUND_SKILLS: Record<string, string[]> = {
+  Acolyte: ["Insight", "Religion"],
+  Artisan: ["Investigation", "Persuasion"],
+  Charlatan: ["Deception", "Sleight of Hand"],
+  Criminal: ["Sleight of Hand", "Stealth"],
+  Entertainer: ["Acrobatics", "Performance"],
+  Farmer: ["Animal Handling", "Nature"],
+  Guard: ["Athletics", "Perception"],
+  Guide: ["Athletics", "Survival"],
+  Hermit: ["Medicine", "Religion"],
+  Merchant: ["Animal Handling", "Persuasion"],
+  Noble: ["History", "Persuasion"],
+  Sage: ["Arcana", "History"],
+  Sailor: ["Acrobatics", "Perception"],
+  Scribe: ["Investigation", "Perception"],
+  Soldier: ["Athletics", "Intimidation"],
+  Wayfarer: ["Insight", "Stealth"],
+};
 
 /** A background's fixed tool. Backgrounds granting "one kind of" a category are in BACKGROUND_TOOL_CHOICE instead. */
 export const BACKGROUND_TOOLS: Record<string, string> = {

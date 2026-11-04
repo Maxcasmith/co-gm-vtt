@@ -1,5 +1,5 @@
 import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellSaveOutcome, CreatureType, Character, ActionResource, DungeonEntity, EffectSpec, AbilityKey, SpellCombatMeta, Dungeon } from 'shared';
-import { SIZE_CELLS, gapFt, type CreatureSize, inArea, type SpellArea, spellcastingAbilityFor, isWeapon, statMod, resolveSpellDamageDice, getSenses, illuminationAt, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, speedFt, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD } from 'shared';
+import { SIZE_CELLS, gapFt, type CreatureSize, creatureInArea, inArea, spellRangeFeet, type SpellArea, spellcastingAbilityFor, isWeapon, statMod, resolveSpellDamageDice, getSenses, illuminationAt, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, speedFt, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, saveDungeon, loadPartyAllies } from '../storage.ts';
 import { type Encounter } from '../domain/encounter.ts';
@@ -231,9 +231,12 @@ export function companionFor(char: Character, spell: Spell, familiar: StoredFami
   if (spell.name !== 'Find Familiar') return { ...base, ...summoned };
   const pact = familiar?.form && char.invocations?.includes('Pact of the Chain') ? PACT_FAMILIAR_FORMS[familiar.form] : undefined;
   const beast = familiar?.beast ? FAMILIAR_FORMS[familiar.beast] : undefined;
-  const shape = pact ?? { ...(beast ?? base), creatureType: familiar?.kind ?? 'Fey' };
+  // Druid Wild Companion: always a Fey spirit, gone after a Long Rest.
+  const wild = char.spellSources?.['Find Familiar'] === 'Wild Companion';
+  const shape = pact ?? { ...(beast ?? base), creatureType: wild ? 'Fey' : familiar?.kind ?? 'Fey' };
   return {
     ...shape,
+    ...(wild ? { endsOnLongRest: true as const } : {}),
     ...(familiar ? { name: familiar.name } : {}),
     ...(familiar?.description ? { appearance: familiar.description } : {}),
     familiar: true,
@@ -539,4 +542,26 @@ export async function resolveShake(cid: string, actorId: string, targetId: strin
   for (const hook of holds) await endSpellEarly(cid, hook);
   void postChat(cid, { text: `${actor.name} shakes ${target.name} awake.`, senderName: 'System', timestamp: Date.now() }, [actorId]);
   return true;
+}
+
+/**
+ * The listed targets actually inside a self-origin template (an emanation, a cone, a line) — re-anchored on the caster's
+ * real cell, so the client's list can't reach past it. A placed area keeps the list as sent.
+ * ponytail: placed areas aren't checked — the client sends a continuous point, older callers a grid cell; see the
+ * Laterbase "Placed area targets trust the client" entry.
+ */
+export function targetsInArea(cid: string, casterName: string, spell: Spell, targetIds: string[], aimGx: number | undefined, aimGy: number | undefined): string[] {
+  const area = spell.combat?.area;
+  const encounter = fightOf(cid, casterName);
+  const positions = positionsOf(cid, casterName);
+  const casterPos = positions[casterName];
+  if (!area || spell.combat?.placesTrap || !encounter || !casterPos) return targetIds;
+  if (area.origin !== 'self' && spellRangeFeet(spell) > 0) return targetIds;
+  const origin = { gx: casterPos.gx + 0.5, gy: casterPos.gy + 0.5 };
+  const aim = { gx: aimGx ?? origin.gx + 1, gy: aimGy ?? origin.gy };
+  return targetIds.filter(id => {
+    const p = encounter.findParticipant(id);
+    const at = p ? positions[p.isPlayer ? p.name : p.id] : undefined;
+    return !!p && !!at && creatureInArea(area, origin.gx, origin.gy, aim.gx, aim.gy, at, sizeOf(p), true);
+  });
 }

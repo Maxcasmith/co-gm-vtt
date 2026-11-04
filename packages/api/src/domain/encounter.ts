@@ -124,6 +124,15 @@ export class Participant {
   /** Grappler feat's Punch and Grab, once per turn — cleared on refillResources like every other per-turn flag. */
   punchAndGrabUsed = false;
 
+  /** Made an attack roll this turn — Reckless Attack is declared on the first one. Per-turn, like the rest. */
+  attackRolledThisTurn = false;
+
+  /** Flurry of Blows' Unarmed Strikes still to make this turn (two per Focus Point spent). Per-turn, like the rest. */
+  flurryLeft = 0;
+
+  /** Action Surge's "only once on a turn" — per-turn, like the rest. */
+  actionSurgeUsed = false;
+
   /** Took the Attack action with a weapon this turn — what Nick's off-hand swing rides on. Per-turn, like the rest. */
   attackActionTaken = false;
   /** Weapon Mastery's once-per-turn Cleave and Nick (shared/rules/weaponMastery.ts) — per-turn, like the rest. */
@@ -219,6 +228,9 @@ export class Participant {
     this.savageAttackerUsed = false;
     this.tavernBrawlerPushUsed = false;
     this.punchAndGrabUsed = false;
+    this.actionSurgeUsed = false;
+    this.attackRolledThisTurn = false;
+    this.flurryLeft = 0;
     this.attackActionTaken = false;
     this.cleaveUsed = false;
     this.nickUsed = false;

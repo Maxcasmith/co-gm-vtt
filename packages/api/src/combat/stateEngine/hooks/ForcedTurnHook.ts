@@ -20,15 +20,18 @@ export class ForcedTurnHook extends Hook<'beforeTurn'> {
   private readonly forcedMove: 'towardCaster' | 'awayFromCaster' | undefined;
   private readonly dropsHeld: boolean;
   private readonly forcedCondition: Condition | undefined;
+  /** Holds every turn for the hook's duration (Turn Undead), not just the next one (Command). */
+  private readonly everyTurn: boolean;
   /** The round whose turn this order was carried out in; undefined until then. */
   private armedRound: number | undefined;
 
-  constructor(props: HookProps & { casterId: string; forcedMove?: 'towardCaster' | 'awayFromCaster' | undefined; dropsHeld?: boolean | undefined; forcedCondition?: Condition | undefined }) {
+  constructor(props: HookProps & { casterId: string; forcedMove?: 'towardCaster' | 'awayFromCaster' | undefined; dropsHeld?: boolean | undefined; forcedCondition?: Condition | undefined; everyTurn?: boolean | undefined }) {
     super(props);
     this.casterId = props.casterId;
     this.forcedMove = props.forcedMove;
     this.dropsHeld = props.dropsHeld ?? false;
     this.forcedCondition = props.forcedCondition;
+    this.everyTurn = props.everyTurn ?? false;
   }
 
   /** Whether this order is what's ending the owner's turn in `round`. */
@@ -41,8 +44,8 @@ export class ForcedTurnHook extends Hook<'beforeTurn'> {
   }
 
   async apply(ctx: TurnContext, engine: StateEngine): Promise<void> {
-    if (this.armedRound !== undefined) {
-      if (ctx.round > this.armedRound) engine.unregister(this.id);
+    if (this.armedRound !== undefined && (!this.everyTurn || ctx.round === this.armedRound)) {
+      if (!this.everyTurn && ctx.round > this.armedRound) engine.unregister(this.id);
       return;
     }
     const cid = engine.campaignId;

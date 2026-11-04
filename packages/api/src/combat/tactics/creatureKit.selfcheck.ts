@@ -3,14 +3,15 @@
 //   LLM_STUB=1 npx tsx src/combat/tactics/creatureKit.selfcheck.ts   (from packages/api)
 // Writes a throwaway campaign and deletes it afterwards, pass or fail.
 import assert from 'node:assert';
-import type { CharacterStats, Dungeon, EnemyStatBlock } from 'shared';
-import { deleteCampaign } from '../../storage.ts';
+import type { Character, CharacterStats, Dungeon, EnemyStatBlock } from 'shared';
+import { Longsword } from 'shared';
+import { deleteCampaign, getCharacter, writeCharacter } from '../../storage.ts';
 import { getStateEngine, registerDungeon, registerFight, unregisterFight, unregisterDungeon } from '../../state.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from '../../domain/encounter.ts';
 import { Creature } from '../../domain/creature.ts';
 import { distanceFt } from '../ai/planEvaluator.ts';
 import { runEnemyAI } from '../runtime/ai.ts';
-import { pickByWits } from './executionLoop.ts';
+import { pickByWits, runManoeuvres } from './executionLoop.ts';
 
 const SLUG = '__selfcheck-creature-kit__';
 const stats: CharacterStats = { str: 16, dex: 14, con: 14, int: 13, wis: 12, cha: 16 };
@@ -173,6 +174,29 @@ async function main(): Promise<void> {
     await runEnemyAI(SLUG, count);
     assert.ok(s.damage.some(d => d.type === 'Necrotic'), `in melee it casts: ${JSON.stringify(s.damage)}`);
     assert.ok(!count.disengaging, 'and does not spend its action disengaging');
+    s.restore(); teardown();
+  }
+
+  // An AI-controlled Fighter 2 swings, Action Surges once its action is spent, and swings again.
+  {
+    const { enc, dungeon, hero, count, teardown } = setup({ ac: 1, hp: 500 }, { gx: 3, gy: 2 });
+    const char = {
+      id: 'hero', campaignId: SLUG, name: 'Hero', species: 'Human', background: 'Soldier', class: 'Fighter', level: 2,
+      classes: [{ class: 'Fighter', level: 2 }], stats, proficiencyBonus: 2, currentHp: 20, maxHp: 20,
+      inventory: [new Longsword({ id: 'sword' })], equipment: { mainHand: 'sword' },
+      tactics: [{ id: 'm', name: 'Strike', defaultTarget: { strategy: 'closestEnemy' }, root: { id: 'g', type: 'group', condition: { kind: 'always' }, children: [
+        { id: 'a', type: 'directive', kind: 'attackWithWeapon' },
+        { id: 's', type: 'directive', kind: 'useFeature', featureKey: 'actionSurge' },
+      ] } }],
+    } as unknown as Character;
+    await writeCharacter(SLUG, 'hero', char);
+    enc.startNextRound().addTurn(hero);
+    hero.refillResources();
+    const s = spy();
+    await runManoeuvres(SLUG, hero, char, { cid: SLUG, actor: hero, positions: dungeon.positions!, allParticipants: enc.turnOrder, round: 1 });
+    assert.strictEqual(s.rolls.filter(t => t === count.name).length, 2, `two swings: ${JSON.stringify(s.rolls)}`);
+    assert.strictEqual((await getCharacter(SLUG, 'hero'))?.resourceUses?.['actionSurge'], 0, 'Action Surge spent');
+    assert.strictEqual(hero.actionsRemaining, 0);
     s.restore(); teardown();
   }
 

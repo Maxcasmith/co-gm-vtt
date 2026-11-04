@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { BreathShape, Character, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
-import { actionCostFromCastingTime, castableSlotLevels, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, activeMastery, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, ownsAbility, speedFt } from 'shared';
+import { abilityAvailable, abilityChoices, abilityUsesLeft, applyMetamagic, metamagicBlocker, featureSpellFor, ownedFeatureSpells, actionCostFromCastingTime, castableSlotLevels, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, activeMastery, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, speedFt } from 'shared';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { PipCounter } from './components/PipCounter/PipCounter.tsx';
@@ -43,9 +43,10 @@ export const PIPS = [
 ] as const;
 
 type PipKey = typeof PIPS[number]['key'];
-export type Resources = Record<PipKey, boolean>;
+/** Uses left this turn — counts, not flags: Action Surge makes it two actions. */
+export type Resources = Record<PipKey, number>;
 
-const ALL_AVAILABLE: Resources = { action: true, bonusAction: true, reaction: true };
+const ALL_AVAILABLE: Resources = { action: 1, bonusAction: 1, reaction: 1 };
 
 // Hotbar grids fill column-first, so this order lays out Dash/Dodge on top, Disengage/Hide below.
 export const STANDARD_ACTIONS = [
@@ -60,7 +61,9 @@ function storageKey(id: string) { return `vtt-resources:${id}`; }
 function loadResources(id: string): Resources {
   try {
     const raw = sessionStorage.getItem(storageKey(id));
-    return raw ? (JSON.parse(raw) as Resources) : ALL_AVAILABLE;
+    // Number(): a tab saved before the counts change holds booleans.
+    const saved = raw ? (JSON.parse(raw) as Record<PipKey, number | boolean>) : undefined;
+    return saved ? { action: Number(saved.action), bonusAction: Number(saved.bonusAction), reaction: Number(saved.reaction) } : ALL_AVAILABLE;
   } catch { return ALL_AVAILABLE; }
 }
 
@@ -78,6 +81,8 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   // Weapon Mastery follow-ups the server reports with the action economy: a Cleave on offer (the creature hit), Nick spent.
   const [cleaveFrom, setCleaveFrom] = useState<string | undefined>();
   const [nickUsed, setNickUsed] = useState(false);
+  // Flurry of Blows' Unarmed Strikes still to make this turn, as the server counts them.
+  const [flurryLeft, setFlurryLeft] = useState(0);
   const [isMyTurn, setIsMyTurn] = useState(false);
   // Selected item name for a "pick a name" ability (Tinker's Magic) — keyed by ability key.
   const [chosenItems, setChosenItems] = useState<Record<string, string>>({});
@@ -92,7 +97,10 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   // Prepared spells castable as an action or bonus action — the hotbar's spell zone.
   const [hotbarSpells, setHotbarSpells] = useState<Spell[]>([]);
   // Pre-cast picker for a spell with per-cast options (damage type, Command's word, skill).
-  const [spellModal, setSpellModal] = useState<{ spell: Spell; choices: SpellChoices } | null>(null);
+  // `spell` is what the modal shows (shaped by armed Metamagic — Transmuted's damage types); `base` is what's cast.
+  const [spellModal, setSpellModal] = useState<{ spell: Spell; base: Spell; choices: SpellChoices } | null>(null);
+  // Sorcerer: the Metamagic option armed for the next cast (spent on it, or disarmed by hand).
+  const [metamagicArmed, setMetamagicArmed] = useState<string | undefined>();
   // Find Familiar asks for a name/description (FindFamiliarModal) before it casts.
   const [familiarSpell, setFamiliarSpell] = useState<Spell | null>(null);
   // Favored Enemy has no ABILITY_DEFS entry — it's spent inside the normal spell-cast flow when
@@ -173,7 +181,8 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   }), [character.id]);
 
   useEffect(() => on('vtt:combat:ability:use', ({ abilityKey }) => {
-    spendResource(ABILITY_DEFS[abilityKey]?.actionCost ?? 'action');
+    const cost = ABILITY_DEFS[abilityKey]?.actionCost ?? 'action';
+    if (cost !== 'free') spendResource(cost);
     setTargeting(null);
   }), [character.id]);
 
@@ -181,7 +190,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     targetingRef.current = null;
     setTargeting(null);
     setResources(prev => {
-      const next = { ...prev, [item.actionCost]: false };
+      const next = { ...prev, [item.actionCost]: Math.max(0, prev[item.actionCost] - 1) };
       saveResources(character.id, next);
       return next;
     });
@@ -195,15 +204,16 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   useEffect(() => on('vtt:combat:player:resources', payload => {
     if (payload.characterId !== character.id) return;
     const next: Resources = {
-      action: payload.actionsRemaining > 0,
-      bonusAction: payload.bonusActionsRemaining > 0,
-      reaction: payload.reactionsRemaining > 0,
+      action: payload.actionsRemaining,
+      bonusAction: payload.bonusActionsRemaining,
+      reaction: payload.reactionsRemaining,
     };
     setResources(next);
     saveResources(character.id, next);
     if (payload.activeEffects) setActiveEffects(payload.activeEffects);
     setCleaveFrom(payload.cleaveFrom);
     setNickUsed(!!payload.nickUsed);
+    setFlurryLeft(payload.flurryLeft ?? 0);
   }), [character.id]);
 
   useEffect(() => on('vtt:targeting:start', payload => { targetingRef.current = payload; setTargeting(payload); }), []);
@@ -211,9 +221,9 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   // Combat chat named a spell it can't cast from words alone (an area, a choice): the same flow as clicking it here.
   const spellClickRef = useRef<((spell: Spell) => void) | null>(null);
   useEffect(() => on('vtt:combat:cast:prompt', ({ spellName }) => {
-    const spell = hotbarSpells.find(s => s.name === spellName);
+    const spell = [...hotbarSpells, ...ownedFeatureSpells(character)].find(s => s.name === spellName);
     if (spell) spellClickRef.current?.(spell);
-  }), [hotbarSpells]);
+  }), [hotbarSpells, character]);
   useEffect(() => on('vtt:targeting:cancel', () => { targetingRef.current = null; setTargeting(null); }), []);
 
   if (!combatActive || hidden) return null;
@@ -246,14 +256,16 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   // Cleave (Weapon Mastery): after a hit, the spent main-hand slot offers the free swing at a second creature.
   const cleaveReady = !!cleaveFrom && !actionsDisabled && !!mainWeapon;
 
-  const availableAbilities = Object.entries(ABILITY_DEFS).filter(([, a]) => ownsAbility(character, a));
+  const availableAbilities = Object.entries(ABILITY_DEFS).filter(([, a]) => abilityAvailable(character, a));
+  // Features that play out as spells (Divine Spark, Turn Undead) sit in the spell zone after the prepared spells.
+  const hotbar = [...hotbarSpells, ...ownedFeatureSpells(character)];
   // Every RESOURCE_DEFS pool the character owns (Second Wind, Rage, Favored Enemy, ...) — not
   // just the ones with an ABILITY_DEFS button, so silently-spent pools (Favored Enemy's free
   // Hunter's Mark) get HUD representation too.
   const ownedResources = Object.values(RESOURCE_DEFS).filter(def => resourceMax(character, def.key) > 0);
   const slotTable = spellSlotTable(character);
   const slotsLeft = spellSlotsLeft(character);
-  const castCtx: CastContext = { character, combatActive, isMyTurn, resources };
+  const castCtx: CastContext = { character, combatActive, isMyTurn, resources, metamagic: metamagicArmed, onMetamagicUsed: () => setMetamagicArmed(undefined) };
   // Set below the early return: handleSpellClick reads castCtx, which only exists once the dock renders.
   spellClickRef.current = handleSpellClick;
   const huntersMarkCost = huntersMark ? (actionCostFromCastingTime(huntersMark.castingTime) ?? 'action') : undefined;
@@ -269,7 +281,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const activeResourceKey = targeting?.kind === 'ability'
     ? ABILITY_DEFS[targeting.abilityKey]?.resourceKey
     : targetingHuntersMark && !huntersMarkActive && favoredEnemyLeft ? 'favoredEnemy'
-    : targeting?.kind === 'spell' && targeting.spell.name === 'Breath Weapon' ? 'breathWeapon'
+    : targeting?.kind === 'spell' ? featureSpellFor(targeting.spell.name)?.resourceKey
     : undefined;
 
   function handleWeaponClick(weapon: Weapon) {
@@ -306,6 +318,12 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
   // Not isOffhand — the bonus punch still gets its ability-mod damage bonus, unlike a true
   // off-hand weapon attack (see offhandStatBonus, combat.ts).
+  function handleFlurryClick() {
+    if (actionsDisabled || flurryLeft <= 0) return;
+    dispatch('vtt:sheet:closed', {});
+    dispatch('vtt:targeting:start', { kind: 'weapon', weapon: unarmedStrikeFor(character), actionType: 'bonusAction', flurry: true });
+  }
+
   function handleMonkBonusClick(weapon: Weapon) {
     if (actionsDisabled || !resources.bonusAction) return;
     dispatch('vtt:sheet:closed', {});
@@ -318,8 +336,9 @@ export default function CombatDock({ character, combatActive, movementRemaining,
       setFamiliarSpell(spell);
       return;
     }
-    if (hasSpellChoices(character, spell)) {
-      setSpellModal({ spell, choices: defaultSpellChoices(character, spell) });
+    const shaped = metamagicArmed && !metamagicBlocker(spell, metamagicArmed) ? applyMetamagic(spell, metamagicArmed) : spell;
+    if (hasSpellChoices(character, shaped)) {
+      setSpellModal({ spell: shaped, base: spell, choices: defaultSpellChoices(character, shaped) });
       return;
     }
     castSpell(castCtx, spell, {});
@@ -327,22 +346,23 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
   function confirmSpellModal() {
     if (!spellModal) return;
-    const { spell, choices } = spellModal;
+    const { base, choices } = spellModal;
     setSpellModal(null);
-    castSpell(castCtx, spell, choices);
+    castSpell(castCtx, base, choices);
   }
 
   function handleAbilityClick(key: string, ability: (typeof ABILITY_DEFS)[string]) {
-    if (actionsDisabled || !resources[ability.actionCost]) return;
-    const pool = resourceCurrent(character, ability.resourceKey);
-    if (pool <= 0) return;
+    if (actionsDisabled || (ability.actionCost !== 'free' && !resources[ability.actionCost])) return;
+    const pool = abilityUsesLeft(character, ability);
+    if (pool <= 0 || (ability.activeEffect && activeEffects.includes(ability.activeEffect))) return;
     if (ability.amountChoice) {
       setAmountModal({ key, amount: pool, cure: false });
       return;
     }
     dispatch('vtt:sheet:closed', {});
     if (ability.target === 'self') {
-      const chosenItem = ability.itemChoices?.length ? (chosenItems[key] ?? ability.itemChoices[0]) : undefined;
+      const choices = abilityChoices(character, ability);
+      const chosenItem = choices?.length ? (chosenItems[key] ?? choices[0]) : undefined;
       dispatch('vtt:combat:ability:use', { casterId: character.id, casterName: character.name, abilityKey: key, targetId: character.id, ...(chosenItem ? { chosenItem } : {}) });
     } else {
       dispatch('vtt:targeting:start', { kind: 'ability', abilityKey: key, label: ability.label, casterId: character.id, actionCost: ability.actionCost, ...(ability.includeSelf ? { includeSelf: true } : {}) });
@@ -368,7 +388,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
 
   function spendResource(key: PipKey) {
     setResources(prev => {
-      const next = { ...prev, [key]: false };
+      const next = { ...prev, [key]: Math.max(0, prev[key] - 1) };
       saveResources(character.id, next);
       return next;
     });
@@ -519,23 +539,23 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     );
   }
 
-  const actionUsable = !actionsDisabled && resources.action;
-  const bonusUsable = !actionsDisabled && resources.bonusAction;
+  const actionUsable = !actionsDisabled && resources.action > 0;
+  const bonusUsable = !actionsDisabled && resources.bonusAction > 0;
   // Something on the dock could still spend the bonus action — each bonus-cost button's own enabled check.
   const bonusLeft = bonusUsable && [
     offhandReady,
     !!monkBonusStrike,
     activeBuffs.filter((kind): kind is keyof typeof ACTION_UNLOCKS => kind in ACTION_UNLOCKS).some(kind => ACTION_UNLOCKS[kind].cost === 'bonusAction' && !unlockUsed(kind)),
-    availableAbilities.some(([, a]) => a.actionCost === 'bonusAction' && resourceCurrent(character, a.resourceKey) > 0),
+    availableAbilities.some(([, a]) => a.actionCost === 'bonusAction' && abilityUsesLeft(character, a) > 0),
     huntersMarkCost === 'bonusAction' && !huntersMarkUnusable,
     hasPactOfTheBlade && !pactBlocked,
-    hotbarSpells.some(spell => spellActionCost(spell) === 'bonusAction' && !castBlocked(castCtx, spell)),
+    hotbar.some(spell => spellActionCost(spell) === 'bonusAction' && !castBlocked(castCtx, spell)),
   ].some(Boolean);
   // Nothing left worth doing this turn: action spent, no usable bonus action, no free Cleave/Nick swing waiting — End Turn glows.
   const turnDone = isMyTurn && !isDown && !resources.action && !bonusLeft && !cleaveReady && !nickReady;
 
   const amountModalAbility = amountModal ? ABILITY_DEFS[amountModal.key] : undefined;
-  const amountModalPool = amountModalAbility ? resourceCurrent(character, amountModalAbility.resourceKey) : 0;
+  const amountModalPool = amountModalAbility ? abilityUsesLeft(character, amountModalAbility) : 0;
   const amountModalCureCost = amountModalAbility?.cureCost;
   const amountModalCanCure = amountModalCureCost !== undefined && amountModalPool >= amountModalCureCost;
   const amountModalCanAccept = amountModal ? (amountModal.cure ? amountModalCanCure : amountModal.amount >= 1) : false;
@@ -552,5 +572,5 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const targetingWeapon = targeting?.kind === 'weapon' ? targeting : undefined;
   const hasClassSection = availableAbilities.length > 0 || !!huntersMark || hasBreathWeapon || hasPactOfTheChain || hasPactOfTheBlade;
 
-  return <CombatDockView canUseHealerKit={canUseHealerKit} healerPicker={healerPicker} healerTargets={healerTargets} handleHealerKit={handleHealerKit} character={character} setHealerPicker={setHealerPicker} movementRemaining={movementRemaining} elevationFt={elevationFt} isFlying={isFlying} handleElevationChange={handleElevationChange} resources={resources} targeting={targeting} ownedResources={ownedResources} activeResourceKey={activeResourceKey} slotTable={slotTable} slotsLeft={slotsLeft} castSpendsSlot={castSpendsSlot} activeEffects={activeEffects} cleaveReady={cleaveReady} btnClass={btnClass} targetingWeapon={targetingWeapon} mainSlotWeapon={mainSlotWeapon} handleCleaveClick={handleCleaveClick} actionUsable={actionUsable} handleWeaponClick={handleWeaponClick} offWeapon={offWeapon} offhandIsTwf={offhandIsTwf} nickReady={nickReady} offhandReady={offhandReady} bonusUsable={bonusUsable} handleOffhandClick={handleOffhandClick} monkBonusStrike={monkBonusStrike} handleMonkBonusClick={handleMonkBonusClick} handleStandardAction={handleStandardAction} handleStudy={handleStudy} handleUnarmedMode={handleUnarmedMode} grappling={grappling} isProne={isProne} actionsDisabled={actionsDisabled} standCostFt={standCostFt} handleStandUp={handleStandUp} isBurning={isBurning} handleExtinguish={handleExtinguish} isRestrained={isRestrained} handleEscapeAttempt={handleEscapeAttempt} activeBuffs={activeBuffs} unlockUsed={unlockUsed} handleActionUnlock={handleActionUnlock} healersKit={healersKit} inspirationArmed={inspirationArmed} setInspirationArmed={setInspirationArmed} hasClassSection={hasClassSection} availableAbilities={availableAbilities} chosenItems={chosenItems} setChosenItems={setChosenItems} handleAbilityClick={handleAbilityClick} huntersMark={huntersMark} huntersMarkCost={huntersMarkCost} huntersMarkUnusable={huntersMarkUnusable} targetingHuntersMark={targetingHuntersMark} huntersMarkActive={huntersMarkActive} favoredEnemyLeft={favoredEnemyLeft} handleCastHuntersMark={handleCastHuntersMark} hasBreathWeapon={hasBreathWeapon} breathBlocked={breathBlocked} setBreathModal={setBreathModal} hasPactOfTheBlade={hasPactOfTheBlade} pactBlocked={pactBlocked} setPactModal={setPactModal} hasPactOfTheChain={hasPactOfTheChain} familiarBlocked={familiarBlocked} familiarTargeting={familiarTargeting} hotbarSpells={hotbarSpells} castCtx={castCtx} handleSpellClick={handleSpellClick} isMyTurn={isMyTurn} turnDone={turnDone} spellModal={spellModal} setSpellModal={setSpellModal} confirmSpellModal={confirmSpellModal} breathModal={breathModal} handleBreathShape={handleBreathShape} familiarSpell={familiarSpell} setFamiliarSpell={setFamiliarSpell} pactModal={pactModal} amountModal={amountModal} amountModalAbility={amountModalAbility} setAmountModal={setAmountModal} amountModalPool={amountModalPool} amountModalCureCost={amountModalCureCost} amountModalCanCure={amountModalCanCure} confirmAmountModal={confirmAmountModal} amountModalCanAccept={amountModalCanAccept} />;
+  return <CombatDockView canUseHealerKit={canUseHealerKit} healerPicker={healerPicker} healerTargets={healerTargets} handleHealerKit={handleHealerKit} character={character} setHealerPicker={setHealerPicker} movementRemaining={movementRemaining} elevationFt={elevationFt} isFlying={isFlying} handleElevationChange={handleElevationChange} resources={resources} targeting={targeting} ownedResources={ownedResources} activeResourceKey={activeResourceKey} slotTable={slotTable} slotsLeft={slotsLeft} castSpendsSlot={castSpendsSlot} activeEffects={activeEffects} cleaveReady={cleaveReady} btnClass={btnClass} targetingWeapon={targetingWeapon} mainSlotWeapon={mainSlotWeapon} handleCleaveClick={handleCleaveClick} actionUsable={actionUsable} handleWeaponClick={handleWeaponClick} offWeapon={offWeapon} offhandIsTwf={offhandIsTwf} nickReady={nickReady} offhandReady={offhandReady} bonusUsable={bonusUsable} handleOffhandClick={handleOffhandClick} monkBonusStrike={monkBonusStrike} handleMonkBonusClick={handleMonkBonusClick} flurryLeft={actionsDisabled ? 0 : flurryLeft} handleFlurryClick={handleFlurryClick} handleStandardAction={handleStandardAction} handleStudy={handleStudy} handleUnarmedMode={handleUnarmedMode} grappling={grappling} isProne={isProne} actionsDisabled={actionsDisabled} standCostFt={standCostFt} handleStandUp={handleStandUp} isBurning={isBurning} handleExtinguish={handleExtinguish} isRestrained={isRestrained} handleEscapeAttempt={handleEscapeAttempt} activeBuffs={activeBuffs} unlockUsed={unlockUsed} handleActionUnlock={handleActionUnlock} healersKit={healersKit} inspirationArmed={inspirationArmed} setInspirationArmed={setInspirationArmed} metamagicArmed={metamagicArmed} setMetamagicArmed={setMetamagicArmed} hasClassSection={hasClassSection} availableAbilities={availableAbilities} chosenItems={chosenItems} setChosenItems={setChosenItems} handleAbilityClick={handleAbilityClick} huntersMark={huntersMark} huntersMarkCost={huntersMarkCost} huntersMarkUnusable={huntersMarkUnusable} targetingHuntersMark={targetingHuntersMark} huntersMarkActive={huntersMarkActive} favoredEnemyLeft={favoredEnemyLeft} handleCastHuntersMark={handleCastHuntersMark} hasBreathWeapon={hasBreathWeapon} breathBlocked={breathBlocked} setBreathModal={setBreathModal} hasPactOfTheBlade={hasPactOfTheBlade} pactBlocked={pactBlocked} setPactModal={setPactModal} hasPactOfTheChain={hasPactOfTheChain} familiarBlocked={familiarBlocked} familiarTargeting={familiarTargeting} hotbarSpells={hotbar} castCtx={castCtx} handleSpellClick={handleSpellClick} isMyTurn={isMyTurn} turnDone={turnDone} spellModal={spellModal} setSpellModal={setSpellModal} confirmSpellModal={confirmSpellModal} breathModal={breathModal} handleBreathShape={handleBreathShape} familiarSpell={familiarSpell} setFamiliarSpell={setFamiliarSpell} pactModal={pactModal} amountModal={amountModal} amountModalAbility={amountModalAbility} setAmountModal={setAmountModal} amountModalPool={amountModalPool} amountModalCureCost={amountModalCureCost} amountModalCanCure={amountModalCanCure} confirmAmountModal={confirmAmountModal} amountModalCanAccept={amountModalCanAccept} />;
 }

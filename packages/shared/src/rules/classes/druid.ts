@@ -1,6 +1,10 @@
 import type { ClassProgression, Subclass } from "./common.ts";
 import { PRIMAL_ORDERS } from "../srd.ts";
 import { ASI_LEVEL, EPIC_BOON_LEVEL, FULL_CASTER_PREPARED, steps, subclassLevel } from "./common.ts";
+import { WILD_SHAPE_FORMS, WILD_SHAPE_KEY, wildShapeLimits } from "../../types/wildShape.ts";
+
+const level2Forms = Object.values(WILD_SHAPE_FORMS).filter(f => f.cr <= wildShapeLimits(2).maxCr && !f.fly)
+  .map(f => ({ name: f.name, description: `${f.size} Beast, CR ${f.cr > 0 && f.cr < 1 ? `1/${Math.round(1 / f.cr)}` : f.cr}: AC ${f.ac}, Speed ${f.speedFt} ft, ${f.attack.name} +${f.attack.bonus}.` }));
 
 export const druid: ClassProgression = {
   cantrips: steps([2, 1], [3, 4], [4, 10]),
@@ -25,6 +29,10 @@ export const druid: ClassProgression = {
         { name: "Wild Shape", description: "As a Bonus Action you shape-shift into a Beast form you've learned (CR 1/4 at first, rising with level) for hours equal to half your Druid level, gaining Temporary Hit Points equal to your Druid level. Regain one use on a Short Rest, all on a Long Rest." },
         { name: "Wild Companion", description: "You can expend a spell slot or a Wild Shape use to cast Find Familiar without Material components; the familiar is a Fey and vanishes after a Long Rest." },
       ],
+      choices: [{ kind: "option", key: WILD_SHAPE_KEY, label: "Wild Shape Forms", count: wildShapeLimits(2).known, options: level2Forms }],
+      // Wild Companion: Find Familiar, paid with a Wild Shape use (freeCastKeyForSpell) or a slot, no Material component.
+      spells: ["Find Familiar"],
+      spellSource: "Wild Companion",
     },
     3: subclassLevel("Druid"),
     4: ASI_LEVEL,

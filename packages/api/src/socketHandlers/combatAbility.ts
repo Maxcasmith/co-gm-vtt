@@ -1,15 +1,17 @@
-import type { EffectSpec, Dungeon } from 'shared';
-import { resolveSpellDamageDice, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility } from 'shared';
+import type { Character, EffectSpec, Dungeon } from 'shared';
+import { abilityChoices, abilityUsesLeft, fontOfMagicLevel, SLOT_CREATION_COST, spendSpellSlot, resourceMax, resolveSpellDamageDice, ABILITY_DEFS, trySpendResource, trySpendResourceAmount, resourceCurrent, ownsAbility } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, fightOf, toFight, playerSocketIds, connected, getStateEngine } from '../state.ts';
 import { registerSpellHooks } from '../combat/stateEngine/registerSpellHooks.ts';
 import { rollDice, rollApplicableHeal } from '../combat/dice.ts';
 import { applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer } from '../combat/runtime/damage.ts';
-import { clearCondition } from '../combat/runtime/statusEffects.ts';
+import { clearCondition, hideSelf } from '../combat/runtime/statusEffects.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { postChat } from '../partyGroups.ts';
 import { dashFtFor, trySpendAction } from './combatHelpers.ts';
+import { emitResources } from '../combat/runtime/shared.ts';
+import { applyWildShape } from '../combat/runtime/wildShape.ts';
 import { resolvePlayerAttack } from './combatAttack.ts';
 import { resolvePlayerSpellAttack } from './combatSpellAttack.ts';
 
@@ -49,26 +51,63 @@ export async function resolvePlayerAbilityUse(
   // registering a hook by owner) needs the real id, which only the resolved participant has.
   const effectId = effectParticipant.id;
 
-  if (!trySpendAction(cid, casterId, ability.actionCost)) return;
+  // Wild Shape's form: the one picked, else the first known (an AI tactic names none) — never one the druid doesn't know.
+  const choices = abilityChoices(char, ability);
+  const form = ability.formChoice ? (chosenItem && choices?.includes(chosenItem) ? chosenItem : chosenItem ? undefined : choices?.[0]) : undefined;
+  // Every gate is checked before anything (action, pool) is spent.
+  const refusal = encounter.cinematic && ability.actionCost === 'free' ? 'The fight is held'
+    : ability.onOwnTurn && encounter.currentTurn?.participant !== casterParticipant ? `${ability.label} only on your turn`
+    : ability.grantsAction && casterParticipant.actionSurgeUsed ? `${ability.label} only once on your turn`
+    : ability.activeEffect && casterParticipant.activeEffects.includes(ability.activeEffect) ? `${ability.label} is already on`
+    : ability.firstAttackOnly && casterParticipant.attackRolledThisTurn ? `${ability.label} is decided on your first attack roll of the turn`
+    : ability.leavesWildShape && !char.wildShape ? 'You are not in Wild Shape'
+    : ability.formChoice && !form ? 'Pick a Beast form you know'
+    : ability.fontOfMagic && !(chosenItem && choices?.includes(chosenItem)) ? (ability.fontOfMagic === 'toPoints' ? 'Pick a spell slot you have left' : 'Pick a slot level you have the Sorcery Points for')
+    : abilityUsesLeft(char, ability) <= 0 ? `No uses of ${ability.label} left` // before the action: an empty pool costs nothing
+    : undefined;
+  if (refusal) {
+    const sid = playerSocketIds.get(casterId);
+    if (sid) io.to(sid).emit('combat:attack:blocked', { reason: refusal });
+    return;
+  }
+  if (ability.actionCost !== 'free' && !trySpendAction(cid, casterId, ability.actionCost)) return;
 
   // Lay on Hands spends a chosen amount out of an HP pool rather than one fixed "use" —
   // trySpendResourceAmount is the variable-amount counterpart to trySpendResource. The cure
   // option spends a flat cureCost instead of an arbitrary heal amount (see AbilityDef.cureCost).
   const isCure = !!cureCondition && ability.cureCost !== undefined;
-  const pool = ability.amountChoice ? resourceCurrent(char, ability.resourceKey) : 0;
+  const resourceKey = ability.resourceKey;
+  const pool = ability.amountChoice && resourceKey ? resourceCurrent(char, resourceKey) : 0;
   const spentAmount = ability.amountChoice
     ? (cureCondition && ability.cureCost !== undefined ? ability.cureCost : Math.max(1, Math.min(chosenAmount ?? pool, pool)))
     : 1;
-  const nextResourceUses = ability.amountChoice
-    ? (pool > 0 ? trySpendResourceAmount(char, ability.resourceKey, spentAmount) : undefined)
-    : trySpendResource(char, ability.resourceKey);
-  if (!nextResourceUses) {
-    const sid = playerSocketIds.get(casterId);
-    if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `No uses of ${ability.label} left` });
-    return;
+  if (resourceKey) {
+    const nextResourceUses = ability.amountChoice
+      ? (pool > 0 ? trySpendResourceAmount(char, resourceKey, spentAmount) : undefined)
+      : trySpendResource(char, resourceKey);
+    if (!nextResourceUses) {
+      const sid = playerSocketIds.get(casterId);
+      if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `No uses of ${ability.label} left` });
+      return;
+    }
+    await updateCharacter(cid, casterId, fresh => ({ ...fresh, resourceUses: nextResourceUses }));
+    io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: casterId, resourceUses: nextResourceUses });
   }
-  await updateCharacter(cid, casterId, fresh => ({ ...fresh, resourceUses: nextResourceUses }));
-  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: casterId, resourceUses: nextResourceUses });
+
+  if (ability.grantsAction) {
+    casterParticipant.actionsRemaining++;
+    casterParticipant.actionSurgeUsed = true;
+  }
+  if (ability.activeEffect) casterParticipant.activeEffects.push(ability.activeEffect);
+  if (ability.grantsDisengage) {
+    casterParticipant.disengaging = true;
+    if (!casterParticipant.activeEffects.includes('Disengaging')) casterParticipant.activeEffects.push('Disengaging');
+  }
+  if (ability.flurry) casterParticipant.flurryLeft = 2;
+  if (ability.hides) await hideSelf(cid, casterId);
+  if (ability.fontOfMagic) await fontOfMagic(cid, char, ability.fontOfMagic, fontOfMagicLevel(chosenItem)!);
+  if (form || ability.leavesWildShape) await applyWildShape(cid, casterId, form ?? null);
+  if (ability.grantsAction || ability.activeEffect || ability.grantsDisengage || ability.flurry) emitResources(cid, casterParticipant);
 
   // Second Wind's "1d10 + Fighter level" reuses the ability-mod dice idiom (base die +
   // a flat number added once) with the caster's level standing in for an ability modifier —
@@ -132,4 +171,26 @@ export async function resolvePlayerAbilityUse(
 
   const msg = { text: `${casterParticipant.name} uses ${ability.label}${craftedItem ? ` to craft a ${craftedItem}` : ability.amountChoice ? (isCure ? ` on ${effectParticipant.name}, curing Poisoned` : ` on ${effectParticipant.name}, restoring ${spentAmount} HP`) : ability.target === 'ally' ? ` on ${effectParticipant.name}` : ''}.`, senderName: 'System', timestamp: Date.now() };
   void postChat(cid, msg, [casterId]);
+}
+
+/** Font of Magic: a slot of `level` into that many Sorcery Points (up to the pool's max), or points into a slot of `level` (a negative spellSlotsUsed — gone at the Long Rest's reset). The pick was checked feasible before anything was spent. */
+async function fontOfMagic(cid: string, char: Character, dir: 'toPoints' | 'toSlot', level: number): Promise<void> {
+  const points = resourceCurrent(char, 'sorceryPoints');
+  let slots: { spellSlotsUsed: number[]; pactSlotsUsed: number } | undefined;
+  let resourceUses: Record<string, number>;
+  if (dir === 'toPoints') {
+    slots = spendSpellSlot(char, level);
+    if (!slots) return;
+    resourceUses = { ...(char.resourceUses ?? {}), sorceryPoints: Math.min(resourceMax(char, 'sorceryPoints'), points + level) };
+  } else {
+    const cost = SLOT_CREATION_COST[level - 1]!;
+    resourceUses = { ...(char.resourceUses ?? {}), sorceryPoints: points - cost };
+    const used = Array.from({ length: 9 }, (_, i) => char.spellSlotsUsed?.[i] ?? 0);
+    used[level - 1]! -= 1;
+    slots = { spellSlotsUsed: used, pactSlotsUsed: char.pactSlotsUsed ?? 0 };
+  }
+  const next = slots;
+  await updateCharacter(cid, char.id, c => ({ ...c, ...next, resourceUses }));
+  io.to(campaignRoom(cid)).emit('combat:player:slots', { characterId: char.id, ...next });
+  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
 }

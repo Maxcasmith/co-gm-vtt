@@ -3,7 +3,7 @@ import type { AbilityKey, Character, Directive, RollModeSource, Spell, Weapon } 
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
 import { weaponFor } from '../runtime/ai.ts';
-import { findSpell } from '../../routes/spells.ts';
+import { spellFor } from '../../routes/spells.ts';
 import { getStateEngine } from '../../state.ts';
 import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
@@ -210,7 +210,7 @@ export function scoreDirective(
       return Math.min(restores, missing) * (HEAL_BASE_WEIGHT + risk);
     }
     case 'castSpell': {
-      const spell = directive.spellName ? findSpell(directive.spellName) : undefined;
+      const spell = directive.spellName ? spellFor(character, directive.spellName) : undefined;
       if (!spell || !target) return 0;
       // An area hurts everyone in it: what it does to the other side, minus what it does to our own (and to us).
       if (aiCastRoute(spell) === 'area') {

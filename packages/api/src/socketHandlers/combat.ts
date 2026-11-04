@@ -1,5 +1,7 @@
 import type { Weapon, Spell, UnarmedMode } from 'shared';
-import { hitDiceLeft, hitDicePool, isWeapon, findPath, hasOriginFeat, hasLineOfSight, closedDoorCells, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grapplerOf, speedFt, spellTargetCount } from 'shared';
+import { hitDiceLeft, hitDicePool, isWeapon, findPath, hasOriginFeat, hasLineOfSight, closedDoorCells, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grapplerOf, speedFt, spellTargetCount, ABILITY_DEFS, ownsAbility, knownWildShapeForms, trySpendResource, spellSlotTable, resourceMax } from 'shared';
+import { applyWildShape } from '../combat/runtime/wildShape.ts';
+import { advanceClock } from '../effects.ts';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, saveDungeon, loadPartyAllies } from '../storage.ts';
 import { Participant } from '../domain/encounter.ts';
@@ -327,7 +329,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     })();
   });
 
-  socket.on('combat:attack', ({ cleave, ...payload }: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode; targetPart?: string; cleave?: boolean }) => {
+  socket.on('combat:attack', ({ cleave, ...payload }: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode; targetPart?: string; cleave?: boolean; flurry?: boolean }) => {
     if (payload.attackerId !== charId || payload.attackerName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
     void (cleave ? resolveCleave(campaignId, payload) : resolvePlayerAttack(campaignId, payload));
@@ -443,7 +445,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // One attack roll per entry in targetIds — most spells send a single entry (spellTargetCount
   // defaults to {min:1,max:1}), darts/blasts send one per accumulated target, and Chaos
   // Bolt/Chromatic Orb's dice-triggered leap pushes extra entries onto the queue mid-resolution.
-  socket.on('combat:spell:attack', (payload: { casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string }) => {
+  socket.on('combat:spell:attack', (payload: { casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string; metamagic?: string }) => {
     if (payload.casterId !== charId || payload.casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
     void resolvePlayerSpellAttack(campaignId, payload);
@@ -460,6 +462,48 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     if (casterId !== charId || casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
     void resolvePlayerAbilityUse(campaignId, { casterId, abilityKey, targetId, chosenItem, chosenAmount, cureCondition });
+  });
+
+  // Wild Shape out of a fight (scouting as a cat): no action economy, the use is still spent. In a fight it is the HUD's Bonus Action.
+  socket.on('character:wildShape', ({ characterId, form }) => {
+    if (characterId !== charId || !inSession(ctx)) return;
+    const refuse = (reason: string) => socket.emit('combat:attack:blocked', { reason });
+    void (async () => {
+      if (fightOf(campaignId, characterId)) return refuse('In a fight, Wild Shape is a Bonus Action on your turn');
+      const char = await getCharacter(campaignId, characterId);
+      if (!char || !ownsAbility(char, ABILITY_DEFS['wildShape']!)) return refuse("You can't Wild Shape");
+      if (form === null) return void applyWildShape(campaignId, characterId, null).then(why => why && refuse(why));
+      if (typeof form !== 'string' || !knownWildShapeForms(char).some(f => f.name === form)) return refuse('Pick a Beast form you know');
+      const uses = trySpendResource(char, 'wildShape');
+      if (!uses) return refuse('No uses of Wild Shape left');
+      await updateCharacter(campaignId, characterId, c => ({ ...c, resourceUses: uses }));
+      io.to(campaignRoom(campaignId)).emit('combat:player:featureResources', { characterId, resourceUses: uses });
+      const why = await applyWildShape(campaignId, characterId, form);
+      if (why) refuse(why);
+    })();
+  });
+
+  // Warlock 2 Magical Cunning: a 1-minute rite out of a fight — back come expended Pact Magic slots, up to half the
+  // maximum (round up), once per Long Rest. The minute goes on the world clock.
+  socket.on('character:magicalCunning', ({ characterId }) => {
+    if (characterId !== charId || !inSession(ctx)) return;
+    const refuse = (reason: string) => socket.emit('combat:attack:blocked', { reason });
+    void (async () => {
+      if (fightOf(campaignId, characterId)) return refuse('Magical Cunning takes a minute — not in a fight');
+      const char = await getCharacter(campaignId, characterId);
+      const pact = char ? spellSlotTable(char).pact : undefined;
+      if (!char || !pact || resourceMax(char, 'magicalCunning') <= 0) return refuse("You don't have Magical Cunning");
+      const used = char.pactSlotsUsed ?? 0;
+      if (used <= 0) return refuse('No Pact Magic slots to regain');
+      const uses = trySpendResource(char, 'magicalCunning');
+      if (!uses) return refuse('Magical Cunning is spent until your next Long Rest');
+      const pactSlotsUsed = Math.max(0, used - Math.ceil(pact.count / 2));
+      await updateCharacter(campaignId, characterId, c => ({ ...c, pactSlotsUsed, resourceUses: uses }));
+      io.to(campaignRoom(campaignId)).emit('combat:player:slots', { characterId, spellSlotsUsed: char.spellSlotsUsed ?? [], pactSlotsUsed });
+      io.to(campaignRoom(campaignId)).emit('combat:player:featureResources', { characterId, resourceUses: uses });
+      await advanceClock(campaignId, 60);
+      void postChat(campaignId, { text: `${char.name} performs a short rite and regains ${used - pactSlotsUsed} Pact Magic slot${used - pactSlotsUsed === 1 ? '' : 's'}.`, senderName: 'System', timestamp: Date.now() }, [characterId]);
+    })();
   });
 
   socket.on('combat:reaction:respond', ({ requestId, spellName }) => {

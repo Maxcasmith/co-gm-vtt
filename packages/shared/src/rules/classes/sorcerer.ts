@@ -28,7 +28,7 @@ export const sorcerer: ClassProgression = {
     },
     2: {
       features: [
-        { name: "Font of Magic", description: "You have Sorcery Points equal to your Sorcerer level, regained on a Long Rest. As a Bonus Action you can turn a spell slot into Sorcery Points equal to its level, or spend points to create a slot (2 SP for level 1, 3 for 2, 5 for 3, 6 for 4, 7 for 5)." },
+        { name: "Font of Magic", description: "You have Sorcery Points equal to your Sorcerer level, regained on a Long Rest. You can expend a spell slot to gain Sorcery Points equal to its level (no action), or as a Bonus Action spend points to create a slot (2 SP for level 1, 3 for 2, 5 for 3, 6 for 4, 7 for 5) that vanishes at a Long Rest." },
         { name: "Metamagic", description: "You gain two Metamagic options to twist your spells, spending Sorcery Points. You gain two more at Sorcerer levels 10 and 17." },
       ],
       choices: [metamagic(2)],

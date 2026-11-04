@@ -1,5 +1,5 @@
 import type { Character, SenseKind } from "shared";
-import { fixedTools, effectiveWeaponProfs, effectiveArmorTraining, getSenses, characterDamageResistances, proficiencyBonusForLevel, wandCoreSkillLines } from "shared";
+import { fixedTools, effectiveWeaponProfs, effectiveArmorTraining, getSenses, characterDamageResistances, jackOfAllTrades, proficiencyBonusForLevel, wandCoreSkillLines } from "shared";
 import { dispatch } from "../events.ts";
 import { PipCounter } from "../components/PipCounter/PipCounter.tsx";
 import { STAT_NAMES, CLASS_SAVING_THROWS, BACKGROUND_SKILLS, SKILLS } from "../character-creation/srd.ts";
@@ -35,6 +35,14 @@ export function AbilitiesTab({ character }: { character: Character }) {
     ...(character.skillProficiencies ?? []),
   ]);
   const expertSkills = new Set<string>(character.expertiseSkills ?? []);
+  const skillBonus = (name: string, statKey: keyof Character["stats"]) => {
+    const proficient = proficientSkills.has(name);
+    const expert = proficient && expertSkills.has(name);
+    return modNum(character.stats[statKey]) +
+      (expert ? PROF * 2 : proficient ? PROF : 0) +
+      jackOfAllTrades({ ...character, proficiencyBonus: PROF }, name, proficient) +
+      wandCoreSkillLines(character, name).reduce((sum, l) => sum + l.value, 0);
+  };
   // Fixed grants merged in so characters saved before tools were tracked still show theirs.
   const tools = [...new Set([
     ...Object.keys(fixedTools(cls, character.background)),
@@ -157,8 +165,9 @@ export function AbilitiesTab({ character }: { character: Character }) {
                   ...getSenses(character.species).map(
                     (s) => `${SENSE_LABEL[s.kind]} ${s.rangeFt}ft`,
                   ),
-                  `Passive Perception ${8 + PROF + modNum(character.stats.wis)}`,
-                  `Passive Insight ${8 + PROF + modNum(character.stats.wis)}`,
+                  // 2024 PHB: a passive score is 10 + the skill's own check bonus.
+                  `Passive Perception ${10 + skillBonus("Perception", "wis")}`,
+                  `Passive Insight ${10 + skillBonus("Insight", "wis")}`,
                 ].map((line) => (
                   <span key={line}>{line}</span>
                 ))}
@@ -180,10 +189,7 @@ export function AbilitiesTab({ character }: { character: Character }) {
               skill.stat.toLowerCase() as keyof Character["stats"];
             const proficient = proficientSkills.has(skill.name);
             const expert = proficient && expertSkills.has(skill.name);
-            const bonus =
-              modNum(character.stats[statKey]) +
-              (expert ? PROF * 2 : proficient ? PROF : 0) +
-              wandCoreSkillLines(character, skill.name).reduce((sum, l) => sum + l.value, 0);
+            const bonus = skillBonus(skill.name, statKey);
             return (
               <div
                 key={skill.name}

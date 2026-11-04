@@ -3,7 +3,7 @@
 // line runs through the same pipeline the dock's buttons and the AI party use, and spends that thing's own cost. Anything
 // else ("other": a stunt, the room, a thrown chair, talk) goes to the improvised resolver (imagePrompts.ts) as before.
 import type { Character } from 'shared';
-import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, combatFeatures, consumableHealDice } from 'shared';
+import { ABILITY_DEFS, FAVORED_ENEMY_FEATURE, combatFeatures, consumableHealDice, ownedFeatureSpells } from 'shared';
 import type { ChatMessage, StoryProviderAdapter } from '@/providers/index.ts';
 import type { Encounter } from '@/domain/encounter.ts';
 import { PLAYERS_TEAM_ID } from '@/domain/encounter.ts';
@@ -40,7 +40,8 @@ export function buildCombatScene(encounter: Encounter, char: Character): CombatS
       id: p.id, name: p.name, parts: partsFor(p.creature!.toStatBlock()).map(part => part.name),
     })),
     allies: living.filter(p => p.teamId === PLAYERS_TEAM_ID && p.id !== char.id).map(p => ({ id: p.id, name: p.name })),
-    spells: char.spells ?? [],
+    // Features that play out as spells (Divine Spark, Turn Undead) are named and cast like spells.
+    spells: [...(char.spells ?? []), ...ownedFeatureSpells(char).map(s => s.name)],
     items: Object.fromEntries((char.inventory ?? []).filter(i => consumableHealDice(i) && i.quantity > 0).map(i => [i.id, i.name])),
     features: Object.fromEntries(combatFeatures(char).map(f => [f.key, f.label])),
   };

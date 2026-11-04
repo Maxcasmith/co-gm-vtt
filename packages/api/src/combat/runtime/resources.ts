@@ -1,8 +1,10 @@
 import type { Character } from 'shared';
-import { spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, spellComponentBlocker, consumeSpellMaterial, castingBlocker } from 'shared';
+import { martialArtsDie, monkLevel, resourceMax, spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, spellComponentBlocker, consumeSpellMaterial, castingBlocker, freeOfMaterial } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { io, campaignRoom, fightOf, playerSocketIds } from '../../state.ts';
-import { rollD20, keptDie } from '../dice.ts';
+import { rollD20, keptDie, rollDice } from '../dice.ts';
+import { applyHealingToPlayer } from './damage.ts';
+import type { Participant } from '../../domain/encounter.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import { findSpell } from '../../routes/spells.ts';
 
@@ -87,6 +89,7 @@ export async function trySpendSpellCast(cid: string, charId: string, char: Chara
 /** Burns the spell's consumed material component (Find Familiar's incense, Illusory Script's ink), if it has one. */
 export async function burnSpellMaterial(cid: string, charId: string, char: Character, spellName: string): Promise<void> {
   const inventory = char.inventory ?? [];
+  if (freeOfMaterial(char, spellName)) return; // Wild Companion: no Material component to burn
   const next = consumeSpellMaterial(inventory, spellName);
   if (next === inventory) return;
   await updateCharacter(cid, charId, c => ({ ...c, inventory: consumeSpellMaterial(c.inventory ?? [], spellName) }));
@@ -132,4 +135,21 @@ async function trySpendSpellSlot(cid: string, charId: string, char: Character, s
   await updateCharacter(cid, charId, c => ({ ...c, ...spent }));
   io.to(campaignRoom(cid)).emit('combat:player:slots', { characterId: charId, ...spent });
   return true;
+}
+
+/**
+ * 2024 PHB Monk 2 Uncanny Metabolism: on rolling Initiative, regain every expended Focus Point and Hit Points equal to a
+ * Martial Arts die + Monk level, once per Long Rest. RAW "you can" — taken whenever a Focus Point is spent, since
+ * waiting gains nothing; kept when the pool is full.
+ */
+export async function uncannyMetabolism(cid: string, char: Character, participant: Participant): Promise<void> {
+  const focusMax = resourceMax(char, 'focusPoints');
+  if (resourceCurrent(char, 'uncannyMetabolism') <= 0 || resourceCurrent(char, 'focusPoints') >= focusMax) return;
+  const spent = trySpendResource(char, 'uncannyMetabolism');
+  if (!spent) return;
+  const resourceUses = { ...spent, focusPoints: focusMax };
+  await updateCharacter(cid, char.id, c => ({ ...c, resourceUses }));
+  io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
+  const heal = rollDice(martialArtsDie(monkLevel(char))) + monkLevel(char);
+  applyHealingToPlayer(cid, participant, char.id, heal, 'Uncanny Metabolism');
 }

@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { readFileSync, readdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import type { Spell, SpellCombatMeta } from 'shared';
+import type { Character, Spell, SpellCombatMeta } from 'shared';
+import { featureSpellFor } from 'shared';
 import { logError } from '../logger.ts';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
@@ -110,6 +111,13 @@ export const ALL_SPELLS = loadSpells();
 export function findSpell(name: string): Spell | undefined {
   const wanted = name.trim().toLowerCase();
   return ALL_SPELLS.find(s => s.name.toLowerCase() === wanted);
+}
+
+/** A spell as this character casts it: a feature they own that plays out as a spell (Divine Spark — FEATURE_SPELLS), built for them, else the catalogue's. */
+export function spellFor(character: Character, name: string): Spell | undefined {
+  const feature = featureSpellFor(name);
+  if (feature) return feature.owns(character) ? feature.build(character) : undefined;
+  return findSpell(name);
 }
 
 // ── Router ────────────────────────────────────────────────────────────────────

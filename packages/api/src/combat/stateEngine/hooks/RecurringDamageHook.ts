@@ -63,6 +63,7 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
   readonly endsIfCasterDamages: boolean;
   /** Friends: ends when the target takes damage from anyone. */
   readonly endsIfDamaged: boolean;
+  readonly endsIfCasterIncapacitated: boolean;
   /** Friends: ends when the caster attacks, deals damage or forces a save. */
   readonly endsOnCasterHostility: boolean;
   /** Friends: the target learns it was charmed when it ends early. */
@@ -92,6 +93,7 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     escapeHelpers?: boolean | undefined;
     endsIfCasterDamages?: boolean | undefined;
     endsIfDamaged?: boolean | undefined;
+    endsIfCasterIncapacitated?: boolean | undefined;
     endsOnCasterHostility?: boolean | undefined;
     revealsOnEnd?: boolean | undefined;
     endsIfAllyDamages?: boolean | undefined;
@@ -116,6 +118,7 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     this.escapeHelpers = props.escapeHelpers ?? false;
     this.endsIfCasterDamages = props.endsIfCasterDamages ?? false;
     this.endsIfDamaged = props.endsIfDamaged ?? false;
+    this.endsIfCasterIncapacitated = props.endsIfCasterIncapacitated ?? false;
     this.endsOnCasterHostility = props.endsOnCasterHostility ?? false;
     this.revealsOnEnd = props.revealsOnEnd ?? false;
     this.endsIfAllyDamages = props.endsIfAllyDamages ?? false;

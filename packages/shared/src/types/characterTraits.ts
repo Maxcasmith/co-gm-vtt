@@ -2,6 +2,7 @@ import type { Item, Weapon, Armor } from "./items.ts";
 import { isWeapon, isArmor } from "./items.ts";
 import { type AbilityKey, type Character, characterClasses, hasClassLevel, isPactWeapon } from './character.ts';
 import { deadWandBlocker } from "./wandCores.ts";
+import { wildShapeForm } from "./wildShape.ts";
 
 /**
  * Every passive perception-adjacent sense the canvas lighting pipeline needs to reason about —
@@ -329,8 +330,9 @@ export function untrainedArmorCastBlocker(
 /** Why the character can't cast any spell at all right now — cantrips and reactions too: untrained armor, or a dead wand
  * in hand (wandCores.ts). Every cast gate, server and sheet, starts here. */
 export function castingBlocker(
-  character: Partial<TrainingSource> & Pick<Partial<Character>, "equipment" | "inventory">,
+  character: Partial<TrainingSource> & Pick<Partial<Character>, "equipment" | "inventory" | "wildShape">,
 ): string | null {
+  if (character.wildShape) return "You can't cast spells in Wild Shape.";
   return untrainedArmorCastBlocker(character) ?? deadWandBlocker({ inventory: character.inventory ?? [], equipment: character.equipment ?? {} });
 }
 
@@ -426,7 +428,9 @@ export interface SpellAcEffect {
  * The same sum the server's AC hooks use when they're attacked (AcOverrideHook), so the sheet shows what they face.
  */
 export function calcACBreakdown(character: Character, effects: SpellAcEffect[] = []): ACBreakdown {
-  let { total, parts } = armorAC(character);
+  // Wild Shape: the Beast's own AC replaces armor; spell AC effects (Barkskin) still apply on top.
+  const form = wildShapeForm(character);
+  let { total, parts } = form ? { total: form.ac, parts: [{ label: `${form.name} (Wild Shape)`, value: form.ac }] } : armorAC(character);
   const dex = statMod(character.stats.dex);
   const shield = parts.find(p => p.label.startsWith("Shield ("));
   for (const e of effects) {

@@ -1,7 +1,8 @@
 import type { AbilityKey, ActiveCondition, Character, CharacterStats, CombatRollEvent, EffectSpec, HookSpec, RollBreakdown, RollModifier } from 'shared';
-import { statMod, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines } from 'shared';
-import { getCharacter } from '../../storage.ts';
-import { fightOf, toFight, getStateEngine, STAT_FULL, BG_SKILLS } from '../../state.ts';
+import { BACKGROUND_SKILLS, statMod, classLevel, jackOfAllTrades, resourceCurrent, trySpendResource, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines } from 'shared';
+import { restrictionsOf } from '../conditions/restrictions.ts';
+import { getCharacter, updateCharacter } from '../../storage.ts';
+import { fightOf, toFight, getStateEngine, STAT_FULL, io, campaignRoom } from '../../state.ts';
 import { rollD20, withModifiers, keptDie, exhaustionLine, dis } from '../dice.ts';
 import { conditionModeSources } from '../conditions/rollModeFor.ts';
 import { hookSaveModeSources, hookCheckModeSources } from '../stateEngine/attackModeSources.ts';
@@ -37,7 +38,7 @@ export function saveModifiers(engine: StateEngine, ownerId: string, stats: Chara
  */
 /** Proficient in a skill — from the sheet or the background. */
 export function proficientIn(char: Character, skill: string): boolean {
-  return char.skillProficiencies.includes(skill) || (BG_SKILLS[char.background] ?? []).includes(skill);
+  return char.skillProficiencies.includes(skill) || (BACKGROUND_SKILLS[char.background] ?? []).includes(skill);
 }
 
 export function checkModifiers(engine: StateEngine, ownerId: string, stats: CharacterStats, char: Character | undefined, ability: AbilityKey, skill?: string): RollModifier[] {
@@ -48,6 +49,8 @@ export function checkModifiers(engine: StateEngine, ownerId: string, stats: Char
     lines.push({ label: 'Proficiency', value: pb });
     if (char.expertiseSkills?.includes(skill)) lines.push({ label: 'Expertise', value: pb });
   }
+  const jack = char ? jackOfAllTrades(char, skill, proficient) : 0;
+  if (jack) lines.push({ label: 'Jack of All Trades', value: jack });
   const guidance = skill ? (engine.getHooksOwnedBy(ownerId, 'rollModifierCheck') as RollModifierHook[]).filter(h => h.skill === skill) : [];
   const anyD20Test = (engine.getHooksOwnedBy(ownerId, 'rollModifier') as RollModifierHook[]).filter(h => h.consumeOnUse);
   return [...lines, ...(char ? wandCoreSkillLines(char, skill) : []), ...exhaustionLine(char), ...rollAndConsumeRollMods(engine, [...guidance, ...anyD20Test])];
@@ -63,7 +66,9 @@ export function checkModifiers(engine: StateEngine, ownerId: string, stats: Char
 export function rollSave(engine: StateEngine, ownerId: string, stats: CharacterStats, holder: { conditions?: ActiveCondition[] | undefined }, char: Character | undefined, ability: AbilityKey, extraSources: Parameters<typeof rollD20>[0] = [], againstConditions: readonly string[] = [], extraModifiers: RollModifier[] = []): RollBreakdown {
   const speciesTrait = char && speciesSaveAdvantage(char, ability, againstConditions);
   const eldritchMind = ability === 'con' && againstConditions.includes('Concentrating') && char?.invocations?.includes('Eldritch Mind');
-  return withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...hookSaveModeSources(engine, ownerId), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }], char), [...saveModifiers(engine, ownerId, stats, char, ability), ...extraModifiers]);
+  // Barbarian 2 Danger Sense: Advantage on Dexterity saves unless Incapacitated (Stunned, Paralyzed, ... included).
+  const dangerSense = ability === 'dex' && !!char && classLevel(char, 'Barbarian') >= 2 && !restrictionsOf(holder.conditions).noActions;
+  return withModifiers(rollD20([...conditionModeSources(holder, 'save', ability), ...hookSaveModeSources(engine, ownerId), ...extraSources, speciesTrait && { label: speciesTrait, sign: 1 }, eldritchMind && { label: 'Eldritch Mind', sign: 1 }, dangerSense && { label: 'Danger Sense', sign: 1 }], char), [...saveModifiers(engine, ownerId, stats, char, ability), ...extraModifiers]);
 }
 
 /** Every condition a save-gated effect/hook set would apply — what that save is "against". */
@@ -124,8 +129,21 @@ export async function rollSkillCheck(
   const stats = creature?.stats ?? char?.stats;
   if (!stats) return { succeeded: true, roll: 0, bonus: 0, total: 0, breakdown: undefined };
 
-  const breakdown = rollCheck(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, skill);
+  let breakdown = rollCheck(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, skill);
   const roll = keptDie(breakdown);
+  // Fighter 2 Tactical Mind: a failed check takes +1d10 for a Second Wind use, spent only if that turns it into a
+  // success. RAW "you can" — a failed try costs nothing, so it's always tried; only a success spends the use.
+  if (char && breakdown.total < dc && classLevel(char, 'Fighter') >= 2 && resourceCurrent(char, 'secondWind') > 0 && dc - breakdown.total <= 10) {
+    const d10 = Math.floor(Math.random() * 10) + 1;
+    if (breakdown.total + d10 >= dc) {
+      const resourceUses = trySpendResource(char, 'secondWind');
+      if (resourceUses) {
+        await updateCharacter(cid, char.id, c => ({ ...c, resourceUses }));
+        io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
+        breakdown = { ...breakdown, modifiers: [...breakdown.modifiers, { label: 'Tactical Mind (1d10)', value: d10 }], total: breakdown.total + d10 };
+      }
+    }
+  }
   return { succeeded: breakdown.total >= dc, roll, bonus: breakdown.total - roll, total: breakdown.total, breakdown };
 }
 

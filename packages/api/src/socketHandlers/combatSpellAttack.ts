@@ -24,6 +24,7 @@ import { takenCells } from '../combat/runtime/movement.ts';
 import { endTethersOnCasterTargets } from '../combat/runtime/tether.ts';
 import { postChat } from '../partyGroups.ts';
 import { sleep, cellsOfId, resolveSplashAoE, trySpendAction, pickChainTarget, impactVisualFor } from './combatHelpers.ts';
+import { empowerDice, metamagicSpell, spendMetamagic } from '../combat/runtime/metamagic.ts';
 import { spellModeSources, resolvePlayerAttack } from './combatAttack.ts';
 
 /** What a cast of a non-attack spell carries — the `combat:spell:cast` socket payload, also what an AI-controlled party member's turn sends. */
@@ -33,6 +34,8 @@ export interface SpellCastPayload {
   originGx?: number; originGy?: number; aimGx?: number; aimGy?: number;
   /** Cast as a Ritual (chat: /ritual): out of a fight only, no slot, 10 extra minutes. */
   ritual?: boolean;
+  /** A Sorcerer's Metamagic option shaping this cast (runtime/metamagic.ts) — in a fight only. */
+  metamagic?: string;
 }
 
 /**
@@ -48,8 +51,10 @@ export async function canonicalTargetIds(cid: string, casterId: string, ids: str
 
 export async function resolvePlayerSpellAttack(
   campaignId: string,
-  { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, targetPart }: {
+  { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, targetPart, metamagic }: {
     casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string;
+    /** A Sorcerer's Metamagic option shaping this cast (runtime/metamagic.ts). */
+    metamagic?: string | undefined;
     /** A targeted attack's body part on targetIds[0] — every beam at that creature aims at it (see resolvePlayerAttack). */
     targetPart?: string | undefined;
   },
@@ -72,6 +77,11 @@ export async function resolvePlayerSpellAttack(
       }
       // A Mimic wand's pick (shared wandCores.ts): the spell is cast as a copy whose damage is all the chosen type.
       spell = withWandDamageType(char, spell, chosenDamageType);
+      if (metamagic) {
+        const shaped = metamagicSpell(char, spell, metamagic, chosenDamageType);
+        if ('refusal' in shaped) { const sid = playerSocketIds.get(casterId); if (sid) io.to(sid).emit('combat:attack:blocked', { reason: shaped.refusal }); return; }
+        spell = shaped.spell;
+      }
       if (targetIds.every(id => encounter.findCreature(id)?.isDead())) return;
 
       // Redirecting an already-sustained spell (Witch Bolt) is free — no slot, and costs a Bonus
@@ -111,6 +121,8 @@ export async function resolvePlayerSpellAttack(
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });
         return;
       }
+      if (metamagic) await spendMetamagic(cid, char, metamagic);
+      let seekingUsed = false; // Seeking Spell rerolls one missed attack per cast
 
       // ponytail: Chaos Bolt/Chromatic Orb's leap is hardcoded by spell name rather than a
       // generic chain-effect schema field — generalize if a third chaining spell shows up.
@@ -213,6 +225,8 @@ export async function resolvePlayerSpellAttack(
           const targetPos = positions[targetId];
           breakdown = withModifiers(rollD20(spellModeSources(cid, char, casterId, casterName, targetId, creature, casterPos, targetPos), char), toHitLines);
           roll = keptDie(breakdown);
+          const caster = fightOf(cid, casterId)?.findParticipant(casterId);
+          if (caster) caster.attackRolledThisTurn = true;
           await revealHidden(cid, casterId); // as for a weapon swing: Advantage on this roll, then the Hide ends
           atkCtx = await engine.trigger('afterAttackRoll', await engine.trigger('beforeAttackRoll', {
             attackerId: casterId, attackerName: casterName,
@@ -229,6 +243,13 @@ export async function resolvePlayerSpellAttack(
 
           total = atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
           hit = atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);
+          // Seeking Spell: a miss rerolls the d20 once, and the new roll stands.
+          if (!hit && spell.combat?.metamagic === 'Seeking Spell' && !seekingUsed) {
+            seekingUsed = true;
+            atkCtx.d20 = Math.floor(Math.random() * 20) + 1;
+            total = atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
+            hit = atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);
+          }
           breakdown = reconcile(breakdown, atkCtx.d20, atkCtx.attackBonus);
         }
 
@@ -239,7 +260,7 @@ export async function resolvePlayerSpellAttack(
         ? { total: rollDice(beam.damage), formula: beam.damage, damageType: beam.damageType }
         : chainable && primaryEffect
           ? rollChainableDamage(primaryEffect, char.level ?? 1, slotLevel, { deriveTypeFromRoll: spell.name === 'Chaos Bolt', chosenDamageType })
-          : rollApplicableDamage(spell.combat?.onHit, creature.creatureType, char.level ?? 1, slotLevel, chosenDamageType, abilityMod);
+          : rollApplicableDamage(spell.combat?.onHit, creature.creatureType, char.level ?? 1, slotLevel, chosenDamageType, abilityMod, empowerDice(char, spell));
         let rolledDamage = rollSpellDamage();
         if (chainable) emitSpellVfx(cid, { casterId, casterName, spell, targetIds: [targetId], chosenDamageType: rolledDamage?.damageType ?? chosenDamageType, fromId: leapFrom.get(targetId) });
         let critRolls: number[] | undefined;

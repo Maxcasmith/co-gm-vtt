@@ -32,6 +32,7 @@ import { enforceActionLocks, restrictionsFor, effectiveSpeedFor, revealHidden } 
 import { endTethersAtTurnEnd } from './tether.ts';
 import { breakConcentration, isConcentratingOn } from './concentration.ts';
 import { applyDamageToCreature, bumpScore } from './damage.ts';
+import { uncannyMetabolism } from './resources.ts';
 import { registerLegendary } from '../legendary.ts';
 import { markPlayerDead, runDeathSave } from './deathSaves.ts';
 import { recomputeLightSources } from './environment.ts';
@@ -566,6 +567,7 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
     getStateEngine(cid).register(new WandCoreDrainHook({ id: `wand-core:drain:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new RuneDamageHook({ id: `runes:${char.id}`, ownerId: char.id, source: 'Runes' }));
     registerStaticDamageModifiers(cid, char.id, { ...char, damageResistances: characterDamageResistances(char) });
+    void uncannyMetabolism(cid, char, participant); // "when you roll Initiative"
   }
   return participant;
 }

@@ -13,6 +13,8 @@ import { trackSightCondition } from './invisibility.ts';
 import { rollSavingThrow, rollSkillCheck, emitCombatRoll } from './rolls.ts';
 import { postChat } from '../../partyGroups.ts';
 import { restrictionsOf, effectiveSpeedFt, type TurnRestrictions } from '../conditions/restrictions.ts';
+import { endOnCasterIncapacitated } from './spellEnd.ts';
+import { endWildShape } from './wildShape.ts';
 import { emitResources } from './shared.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
 import { ForcedTurnHook } from '../stateEngine/hooks/ForcedTurnHook.ts';
@@ -84,6 +86,9 @@ export async function applyCondition(cid: string, targetId: string, name: Condit
   void postChat(cid, msg, [targetId]);
   // 5e: incapacitated ends concentration outright, no save.
   if (name === 'Incapacitated') await breakConcentration(cid, targetId);
+  if (restrictionsOf([{ name }]).noActions) await endOnCasterIncapacitated(cid, targetId);
+  // 2024 PHB Wild Shape ends on Incapacitated (and at 0 HP, which is Unconscious).
+  if (restrictionsOf([{ name }]).noActions) await endWildShape(cid, targetId);
   await enforceActionLocks(cid, targetId);
   if (name === 'Burning') ensureBurningHook(cid, targetId);
 }

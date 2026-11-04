@@ -5,7 +5,7 @@ import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
 import { io, campaignRoom, fightOf, toFightOf, positionsOf, dungeonOf, toDungeonOf, getStateEngine, playerCharIds } from '../../state.ts';
 import { rollD20, dis, keptDie, withModifiers, reconcile, sumModifiers, rollDice, fmtMod, resolveHit, rollCritDamage, exhaustionLine } from '../dice.ts';
-import { conditionModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
+import { conditionModeSources, recklessModeSources, targetModeSources } from '../conditions/rollModeFor.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import { sizeOf, tokenKey } from '../ai/planEvaluator.ts';
 import { offerLuckDisadvantage, runEnemyAI } from './ai.ts';
@@ -389,6 +389,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     ...targetModeSources(targetChar ?? target.creature ?? {}, target, reactorTargetDistanceFt),
     luckDisadvantage && dis('Luck Point'),
     ...hookAttackModeSources(engine, reactor.id, targetKeyId, 'weapon'),
+    ...recklessModeSources(reactor, attackAbility),
     !!(reactPos && tgtPos && isLineObscured(cid, tokenKey(reactor), reactPos.gx, reactPos.gy, tgtPos.gx, tgtPos.gy)) && dis('Obscured'),
   ], reactorChar), toHitLines);
   const roll = keptDie(breakdown);

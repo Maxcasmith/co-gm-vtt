@@ -926,7 +926,7 @@ class level, multiclass-safe), spell slots/Pact Magic/Mystic Arcanum and the fre
 pool label (Paladin's Smite, Faithful Steed, Contact Patron), ability increases from feats, and the
 Grappler feat. Other feats, second Fighting Styles (`featureChoices`), Metamagic, Blessed/Druidic
 Warrior cantrips' casting ability, and pools with no spend button yet (Sorcery Points, Channel
-Divinity, Wild Shape, Focus Points, Action Surge, ...) are recorded only. Spell attack/DC still read
+Focus Points, ...) are recorded only. Spell attack/DC still read
 `CLASS_SPELLCASTING_ABILITY[char.class]` — a multiclass caster's second class casts with the
 primary class's ability.
 
@@ -936,6 +936,9 @@ primary class's ability.
 
 **Progress log:**
 - 2026-09-28 — entry created with the level-up build.
+- 2026-11-03 — Action Surge wired: free HUD button, +1 action pip for the turn, once per turn, own turn only (`ABILITY_DEFS.actionSurge`, `combatAbility.ts`); counted in `measureHero`. Its "not the Magic action" clause isn't enforced.
+- 2026-11-04 — level-2 pass: Barbarian (Danger Sense, Reckless Attack), Bard (Jack of All Trades; Expertise was already generic), Cleric (Channel Divinity: Divine Spark, Turn Undead — `FEATURE_SPELLS`), Druid (Wild Shape, Wild Companion) wired with tests in `api/src/combat/classes/`. Fighter's Tactical Mind still recorded only.
+- 2026-11-04 — rest of the level-2 pass: Monk (Focus actions, Unarmored Movement, Uncanny Metabolism), Paladin (Smite + styles verified; Great Weapon Fighting fixed to 2024's "1-2 count as 3"), Ranger (Expertise, Druidic Warrior verified), Rogue (Cunning Action), Sorcerer (Font of Magic, all ten Metamagic), Warlock (Magical Cunning, out of a fight), Wizard (Scholar verified), Fighter Tactical Mind (checks with a known DC only — exploration checks have no DC the engine knows). Still recorded only at level 2: Ranger Deft Explorer's languages (no languages system), Artificer Replicate Magic Item (non-SRD; no magic-item plan catalogue), the five non-SRD Fighting Styles (Protection, Interception, Blind/Thrown/Unarmed Fighting).
 
 ---
 
@@ -2912,3 +2915,40 @@ continent campaigns don't exist yet.
 
 **Progress log:**
 - 2026-11-01 — entry created with continents and voyages.
+
+---
+
+### Placed area targets trust the client
+
+**What we accepted:** the server re-checks who is inside a self-origin template (emanations, cones, lines —
+`targetsInArea`, combatHelpers.ts), so a client can't list targets beyond them. A placed area (Sleep, Acid Splash,
+Fog Cloud...) still takes the client's target list as sent.
+
+**Why deferred:** the origin's convention isn't settled — the HUD sends `resolveAoeOrigin`'s continuous point, the
+spell tests and older callers a grid cell — and checking against the wrong one drops real targets (Sleep's 5 ft
+sphere lost its second sleeper). Found 2026-11-03 building Turn Undead.
+
+**Trigger to revisit:** one origin convention agreed (and the tests moved to it); or a player reaching past a
+placed area's template.
+
+**Progress log:**
+- 2026-11-03 — entry created; self-origin areas checked server-side.
+
+---
+
+### Wild Shape is a sheet swap with a short form list
+
+**What we accepted:** Wild Shape writes the Beast's Str/Dex/Con, Speed and attack onto the druid's sheet and puts it
+back after (`shared/types/wildShape.ts`); AC, size and spellcasting read `character.wildShape`. Simplified: one attack per
+form, no riders (a Wolf's Prone, a snake's grapple), no beast skill proficiencies, eleven CR 0–1/4 forms only (none for
+level 4/8 yet), a hero's token stays one cell even as a Large form, and the hours-long duration isn't timed — it ends at
+the next rest instead. The form stat blocks were written from the 2024 SRD from memory, not copied from a source file.
+
+**Why deferred:** level-2 pass (2026-11-04) — the swap needs no change at the ~60 sheet readers; riders and token sizes
+are each their own system.
+
+**Trigger to revisit:** a Druid reaching 4 (CR 1/2 forms, 6 known); a player leaning on a form's trick; a shaped druid
+outlasting its hours in one long exploration stretch.
+
+**Progress log:**
+- 2026-11-04 — entry created with Wild Shape.

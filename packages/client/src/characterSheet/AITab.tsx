@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ActionResource, Character, CombatFeature, Directive, DirectiveKind, Group, Manoeuvre, Spell, TacticCondition, TargetRef, TargetStrategy } from "shared";
-import { ACTIVATABLE_FEATURES, CONDITIONS, aiCastRoute, actionCostFromCastingTime, combatFeatures, isConsumable, requiresConcentration } from "shared";
+import { ACTIVATABLE_FEATURES, CONDITIONS, aiCastRoute, ownedFeatureSpells, actionCostFromCastingTime, combatFeatures, isConsumable, requiresConcentration } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { Select } from "../components/Select/Select.tsx";
 import { Input } from "../components/Input/Input.tsx";
@@ -82,7 +82,7 @@ function moveChildNode(group: Group, id: string, dir: -1 | 1): Group {
   return { ...group, children: group.children.map(c => (c.type === "group" ? moveChildNode(c, id, dir) : c)) };
 }
 
-type Resource = "movement" | ActionResource;
+type Resource = "movement" | "free" | ActionResource;
 
 /** Same classification executionLoop.ts uses server-side (a spell's/item's real action/bonus-action/reaction cost, not a blanket guess) — `spellCosts`/`itemCosts` are looked up once, see AITab's fetch effect and `items`. A "target" directive isn't itself an action, so it's never classified — see hasConflict, which skips it entirely. */
 function directiveResource(d: Directive, spellCosts: Record<string, ActionResource>, itemCosts: Record<string, ActionResource>, features: CombatFeature[]): Resource {
@@ -123,7 +123,9 @@ export function AITab({ character }: { character: Character }) {
       .filter(m => m.root?.type === "group")
       .map(m => ({ ...m, defaultTarget: normalizeTargetRef(m.defaultTarget) })),
   );
-  const knownSpells = character.spells ?? [];
+  // Features that play out as spells (Divine Spark, Turn Undead) are cast like spells by "Cast a spell" too.
+  const featureSpells = ownedFeatureSpells(character);
+  const knownSpells = [...(character.spells ?? []), ...featureSpells.map(s => s.name)];
   // Same fallback InventoryTab's own Consumables section uses — some persisted items are missing
   // the "consumable" type discriminant entirely (e.g. a stored Potion of Healing with type: null),
   // so name-matching catches what isConsumable's structural check alone would miss.
@@ -144,7 +146,8 @@ export function AITab({ character }: { character: Character }) {
   useEffect(() => {
     fetch(`${API}/api/spells`)
       .then(r => r.json())
-      .then((all: Spell[]) => {
+      .then((catalogue: Spell[]) => {
+        const all = [...catalogue, ...featureSpells];
         const costs: Record<string, ActionResource> = {};
         for (const s of all) {
           if (!knownSpells.includes(s.name)) continue;

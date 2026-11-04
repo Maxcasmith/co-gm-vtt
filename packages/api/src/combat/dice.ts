@@ -127,7 +127,27 @@ export function rollCritDamage(formula: string, perkins: boolean, rollPass: (dic
   return { total: critRolls[0]! + critRolls[1]! + flat, critRolls };
 }
 
-/** Great Weapon Fighting: reroll each damage die that comes up at or below `threshold` once, keeping the reroll. */
+/** Empowered Spell: rolls `formula`, then rerolls up to `count` of its dice that came up below their die's average, keeping the rerolls. */
+export function rollDiceEmpowered(formula: string, count: number): { total: number; rerolled: number } {
+  const m = formula.match(/^(\d+)d(\d+)([+-]\d+)?$/i);
+  if (!m) return { total: rollDice(formula), rerolled: 0 };
+  const faces = parseInt(m[2]!);
+  const dice = Array.from({ length: parseInt(m[1]!) }, () => Math.floor(Math.random() * faces) + 1).sort((a, b) => a - b);
+  let rerolled = 0;
+  for (let i = 0; i < dice.length && rerolled < count && dice[i]! < (faces + 1) / 2; i++, rerolled++) dice[i] = Math.floor(Math.random() * faces) + 1;
+  return { total: Math.max(1, dice.reduce((a, b) => a + b, 0) + parseInt(m[3] ?? '0')), rerolled };
+}
+
+/** Great Weapon Fighting (2024 PHB): every damage die that comes up 1 or 2 counts as a 3. */
+export function rollDiceFloorLow(formula: string): number {
+  const m = formula.match(/^(\d+)d(\d+)([+-]\d+)?$/i);
+  if (!m) return rollDice(formula);
+  let total = parseInt(m[3] ?? '0');
+  for (let i = 0; i < parseInt(m[1]!); i++) total += Math.max(3, Math.floor(Math.random() * parseInt(m[2]!)) + 1);
+  return Math.max(1, total);
+}
+
+/** Rerolls each damage die that comes up at or below `threshold` once, keeping the reroll (Tavern Brawler's 1s, the Healer feat's 1s). */
 export function rollDiceRerollLow(formula: string, threshold = 2): number {
   const m = formula.match(/^(\d+)d(\d+)([+-]\d+)?$/i);
   if (!m) return 1;
@@ -151,8 +171,11 @@ export function rollApplicableDamage(
   slotLevel: number,
   chosenDamageType?: string,
   casterAbilityMod?: number,
+  /** Empowered Spell: this many of the lowest damage dice rerolled once (each below its die's average). */
+  empower = 0,
 ): { total: number; formula: string; damageType: string | undefined } | undefined {
   const applicable = (effects ?? []).filter(e => e.type === 'damage' && effectApplies(e, targetType));
+  let rerolls = empower;
   if (!applicable.length) return undefined;
   let total = 0;
   const formulas: string[] = [];
@@ -160,7 +183,9 @@ export function rollApplicableDamage(
   for (const e of applicable) {
     const dice = resolveSpellDamageDice(e.scaling, casterLevel, slotLevel, casterAbilityMod) ?? e.scaling?.base;
     if (!dice) continue;
-    total += e.explodeOnMaxDie ? rollDiceExploding(dice, casterAbilityMod ?? 0).total : rollDice(dice);
+    if (e.explodeOnMaxDie) total += rollDiceExploding(dice, casterAbilityMod ?? 0).total;
+    else if (rerolls > 0) { const r = rollDiceEmpowered(dice, rerolls); total += r.total; rerolls -= r.rerolled; }
+    else total += rollDice(dice);
     formulas.push(dice);
     const type = chosenDamageType && e.damageTypeOptions?.includes(chosenDamageType) ? chosenDamageType : e.damageType;
     damageType ??= type;

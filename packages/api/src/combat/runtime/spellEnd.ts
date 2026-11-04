@@ -35,3 +35,10 @@ export async function endSpellEarly(cid: string, hook: EndableHook): Promise<voi
   const by = fightOf(cid, hook.casterId)?.findParticipant(hook.casterId)?.name ?? 'the caster';
   void postChat(cid, { text: `${who} realizes ${by} had charmed them.`, senderName: 'System', timestamp: Date.now() }, [hook.ownerId]);
 }
+
+/** Turn Undead: an effect that ends when its caster is Incapacitated — called whenever `casterId` gains an incapacitating condition. */
+export async function endOnCasterIncapacitated(cid: string, casterId: string): Promise<void> {
+  for (const hook of getStateEngine(cid).getHooksByKind('recurringDamage')) {
+    if (hook instanceof RecurringDamageHook && hook.endsIfCasterIncapacitated && hook.casterId === casterId) await endSpellEarly(cid, hook);
+  }
+}

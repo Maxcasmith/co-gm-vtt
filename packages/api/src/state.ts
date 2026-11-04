@@ -259,23 +259,6 @@ export const STAT_FULL: Record<string, string> = {
   INT: 'Intelligence', WIS: 'Wisdom', CHA: 'Charisma',
 };
 
-export const BG_SKILLS: Record<string, string[]> = {
-  Acolyte:       ['Insight', 'Religion'],
-  Charlatan:     ['Deception', 'Sleight of Hand'],
-  Criminal:      ['Deception', 'Stealth'],
-  Entertainer:   ['Acrobatics', 'Performance'],
-  'Folk Hero':   ['Animal Handling', 'Survival'],
-  Gladiator:     ['Acrobatics', 'Performance'],
-  'Guild Artisan':['Insight', 'Persuasion'],
-  Hermit:        ['Medicine', 'Religion'],
-  Noble:         ['History', 'Persuasion'],
-  Outlander:     ['Athletics', 'Survival'],
-  Sage:          ['Arcana', 'History'],
-  Sailor:        ['Athletics', 'Perception'],
-  Soldier:       ['Athletics', 'Intimidation'],
-  Urchin:        ['Sleight of Hand', 'Stealth'],
-};
-
 // ── Dungeons ────────────────────────────────────────────────────────────────────
 // cid → dungeonId → Dungeon (in-memory mirror of saveDungeon/loadDungeons, mutated on reveal).
 // Several can be loaded at once: split groups in different dungeons, and each open-world fight's

@@ -1,5 +1,7 @@
 import type { ActionResource, EffectSpec, HookSpec, Spell } from "./spells.ts";
-import { draconicDamageType, hasClassLevel, resourceMax, type Character } from "./character.ts";
+import { classLevel, hasClassLevel, resourceCurrent, resourceMax, spellSlotsLeft, type Character } from "./character.ts";
+import { FEATURE_SPELLS } from "./featureSpells.ts";
+import { knownWildShapeForms } from "./wildShape.ts";
 
 /**
  * A non-spell class feature a player can trigger mid-combat (Rage, Second Wind, Bardic
@@ -18,9 +20,30 @@ export interface AbilityDef {
   /** Owner — exactly one of class (Rage, Second Wind) or species (Healing Hands, Adrenaline Rush). See ownsAbility. */
   class?: string;
   species?: string;
-  actionCost: ActionResource;
-  /** Key into RESOURCE_DEFS (character.ts) — this ability's limited-use pool, always spent from the caster regardless of `target`. */
-  resourceKey: string;
+  /** 'free' costs no action at all (Action Surge) — the server skips trySpendAction for it. */
+  actionCost: ActionResource | "free";
+  /** Key into RESOURCE_DEFS (character.ts) — this ability's limited-use pool, always spent from the caster regardless of `target`. Unset: no pool, usable whenever its action cost and gates allow (Reckless Attack). */
+  resourceKey?: string;
+  /** Class level it arrives at (Reckless Attack at Barbarian 2) — unset means level 1. Only read with `class`. */
+  minLevel?: number;
+  /** Only on the user's own turn (Action Surge, Reckless Attack). */
+  onOwnTurn?: true;
+  /** A badge pushed on the user's activeEffects until their next turn starts (Reckless Attack's 'Reckless'). Refused while already on. */
+  activeEffect?: string;
+  /** Only before the user's first attack roll this turn (Reckless Attack). */
+  firstAttackOnly?: true;
+  /** Wild Shape: pick one of the druid's known Beast forms (abilityChoices); the payload's chosenItem names it. */
+  formChoice?: true;
+  /** Leave Wild Shape: only offered while in a form. */
+  leavesWildShape?: true;
+  /** Takes the Disengage action too (Patient Defense, Step of the Wind). */
+  grantsDisengage?: true;
+  /** Font of Magic: a spell slot into Sorcery Points ('toPoints'), or points into a slot ('toSlot') — the slot level is the pick (abilityChoices). */
+  fontOfMagic?: "toPoints" | "toSlot";
+  /** Takes the Hide action too (Cunning Action) — the same Stealth check against DC 15 the standard Hide makes. */
+  hides?: true;
+  /** Flurry of Blows: two Unarmed Strikes follow, needing no Bonus Action of their own (Participant.flurryLeft). */
+  flurry?: true;
   target: "self" | "ally";
   onUse: EffectSpec[];
   /** Self-buff hooks this activation registers (Rage's resistance + melee damage bonus) — reuses registerSpellHooks, the exact path a self-buff spell (Mage Armor, Divine Favor) already goes through. */
@@ -37,11 +60,49 @@ export interface AbilityDef {
   addLevelToHeal?: true;
   /** Also grants a Dash's worth of movement, same event the standard Dash action sends (Adrenaline Rush). */
   grantsDash?: true;
+  /** Adds one action to this turn's budget, once per turn and only on your own turn (Action Surge). */
+  grantsAction?: true;
 }
 
 /** Class abilities count from any class the character has levels in, not just the first (a Barbarian multiclassed into Fighter gets Second Wind). */
 export function ownsAbility(character: Pick<Character, "class" | "level" | "classes" | "species">, ability: AbilityDef): boolean {
-  return ability.species ? character.species === ability.species : !!ability.class && hasClassLevel(character, ability.class);
+  if (ability.species) return character.species === ability.species;
+  return !!ability.class && hasClassLevel(character, ability.class) && classLevel(character, ability.class) >= (ability.minLevel ?? 1);
+}
+
+/** Uses left in the ability's pool — Infinity for one with no pool (Reckless Attack). */
+export function abilityUsesLeft(character: Character, ability: AbilityDef): number {
+  return ability.resourceKey ? resourceCurrent(character, ability.resourceKey) : Infinity;
+}
+
+/** Owned, its pool (if any) exists at this level, and it makes sense right now — what the HUD and the AI offer. */
+export function abilityAvailable(character: Character, ability: AbilityDef): boolean {
+  if (ability.leavesWildShape && !character.wildShape) return false;
+  if (ability.formChoice && !knownWildShapeForms(character).length) return false;
+  return ownsAbility(character, ability) && (!ability.resourceKey || resourceMax(character, ability.resourceKey) > 0);
+}
+
+/** The names a "pick one" ability offers: Tinker's Magic's fixed list, Wild Shape's known forms, Font of Magic's slot levels. */
+export function abilityChoices(character: Character, ability: AbilityDef): string[] | undefined {
+  if (ability.fontOfMagic) return fontOfMagicChoices(character, ability.fontOfMagic);
+  return ability.itemChoices ?? (ability.formChoice ? knownWildShapeForms(character).map(f => f.name) : undefined);
+}
+
+/** 2024 PHB Creating Spell Slots: Sorcery Points for a level 1-5 slot. */
+export const SLOT_CREATION_COST = [2, 3, 5, 6, 7] as const;
+
+/** Font of Magic's picks: a slot she has left to expend, or a slot level she has the points to create — "Level N". */
+export function fontOfMagicChoices(character: Character, dir: "toPoints" | "toSlot"): string[] {
+  const points = resourceCurrent(character, "sorceryPoints");
+  // A full pool takes no more: a slot spent then would be lost for nothing.
+  if (dir === "toPoints") return points >= resourceMax(character, "sorceryPoints") ? [] : spellSlotsLeft(character).slots.flatMap((n, i) => (n > 0 ? [`Level ${i + 1}`] : []));
+  return SLOT_CREATION_COST.flatMap((cost, i) => (cost <= points ? [`Level ${i + 1}`] : []));
+}
+
+/** The slot level in a Font of Magic pick ("Level 2" → 2). */
+export function fontOfMagicLevel(choice: string | undefined): number | undefined {
+  const n = Number(choice?.match(/^Level ([1-9])$/)?.[1]);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
 /** Populated per-feature as each is wired up (see build audit) — empty is a valid, fully-functional state. */
@@ -57,6 +118,21 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
     target: "self",
     onUse: [{ type: "heal", scaling: { mode: "cantrip", base: "1d10", tiers: [] } }],
     addLevelToHeal: true,
+  },
+  // 2024 PHB Fighter 2: no action cost, one additional action this turn. Once per turn even with
+  // two uses at 17 (RESOURCE_DEFS.actionSurge). ponytail: RAW bars the extra action from the
+  // Magic action; not enforced — only Eldritch Knights and multiclass casters can hit it.
+  actionSurge: {
+    key: "actionSurge",
+    label: "Action Surge",
+    class: "Fighter",
+    minLevel: 2,
+    actionCost: "free",
+    resourceKey: "actionSurge",
+    onOwnTurn: true,
+    target: "self",
+    onUse: [],
+    grantsAction: true,
   },
   // 2024 PHB Barbarian: Bonus Action, resistance to B/P/S + a flat melee damage bonus (+2 at
   // 1-8, +3 at 9-15, +4 at 16-20 — the "0dN+flat" base/tiers below is the existing flat-value
@@ -84,6 +160,90 @@ export const ABILITY_DEFS: Record<string, AbilityDef> = {
         scaling: { mode: "cantrip", base: "0d4+2", tiers: [{ atLevel: 9, value: "0d4+3" }, { atLevel: 16, value: "0d4+4" }] },
       },
     ],
+  },
+  // 2024 PHB Barbarian 2: declared on the turn's first attack roll — Advantage on Strength attack rolls and attack
+  // rolls against you have Advantage, both until your next turn (the 'Reckless' badge, rollModeFor.ts). No pool.
+  recklessAttack: {
+    key: "recklessAttack",
+    label: "Reckless Attack",
+    class: "Barbarian",
+    minLevel: 2,
+    actionCost: "free",
+    onOwnTurn: true,
+    firstAttackOnly: true,
+    activeEffect: "Reckless",
+    target: "self",
+    onUse: [],
+  },
+  // 2024 PHB Druid 2: Bonus Action into a known Beast form (wildShape.ts swaps it onto the sheet), Temporary Hit Points
+  // equal to the Druid level. Out of a fight too (character:wildShape). Ends on Leave Wild Shape, Incapacitated, or a rest.
+  wildShape: {
+    key: "wildShape",
+    label: "Wild Shape",
+    class: "Druid",
+    minLevel: 2,
+    actionCost: "bonusAction",
+    resourceKey: "wildShape",
+    target: "self",
+    onUse: [],
+    formChoice: true,
+  },
+  leaveWildShape: {
+    key: "leaveWildShape",
+    label: "Leave Wild Shape",
+    class: "Druid",
+    minLevel: 2,
+    actionCost: "bonusAction",
+    target: "self",
+    onUse: [],
+    leavesWildShape: true,
+  },
+  // 2024 PHB Monk 2 Monk's Focus. Patient Defense and Step of the Wind each come free (Disengage, or Dash) or for a
+  // Focus Point (Disengage + Dodge, or Disengage + Dash); Flurry of Blows is a Focus Point for two Unarmed Strikes.
+  // ponytail: Step of the Wind's doubled jump isn't modelled — jumping is a spell hook (Jump), not a Speed.
+  patientDefense: {
+    key: "patientDefense", label: "Patient Defense", class: "Monk", minLevel: 2,
+    actionCost: "bonusAction", target: "self", onUse: [], grantsDisengage: true,
+  },
+  patientDefenseFocus: {
+    key: "patientDefenseFocus", label: "Patient Defense (Focus)", class: "Monk", minLevel: 2,
+    actionCost: "bonusAction", resourceKey: "focusPoints", target: "self", onUse: [], grantsDisengage: true, activeEffect: "Dodging",
+  },
+  stepOfTheWind: {
+    key: "stepOfTheWind", label: "Step of the Wind", class: "Monk", minLevel: 2,
+    actionCost: "bonusAction", target: "self", onUse: [], grantsDash: true,
+  },
+  stepOfTheWindFocus: {
+    key: "stepOfTheWindFocus", label: "Step of the Wind (Focus)", class: "Monk", minLevel: 2,
+    actionCost: "bonusAction", resourceKey: "focusPoints", target: "self", onUse: [], grantsDisengage: true, grantsDash: true,
+  },
+  flurryOfBlows: {
+    key: "flurryOfBlows", label: "Flurry of Blows", class: "Monk", minLevel: 2,
+    actionCost: "bonusAction", resourceKey: "focusPoints", target: "self", onUse: [], onOwnTurn: true, flurry: true,
+  },
+  // 2024 PHB Rogue 2 Cunning Action: Dash, Disengage or Hide as a Bonus Action. No pool.
+  cunningDash: {
+    key: "cunningDash", label: "Cunning Action: Dash", class: "Rogue", minLevel: 2,
+    actionCost: "bonusAction", target: "self", onUse: [], grantsDash: true,
+  },
+  cunningDisengage: {
+    key: "cunningDisengage", label: "Cunning Action: Disengage", class: "Rogue", minLevel: 2,
+    actionCost: "bonusAction", target: "self", onUse: [], grantsDisengage: true,
+  },
+  cunningHide: {
+    key: "cunningHide", label: "Cunning Action: Hide", class: "Rogue", minLevel: 2,
+    actionCost: "bonusAction", target: "self", onUse: [], hides: true,
+  },
+  // 2024 PHB Sorcerer 2 Font of Magic. A slot into Sorcery Points needs no action; points into a slot (SLOT_CREATION_COST)
+  // is a Bonus Action, the slot vanishing at the next Long Rest (it's stored as a negative spellSlotsUsed, which the Long
+  // Rest's reset clears). ponytail: a Pact Magic slot can't be converted — only Sorcerer/Warlock multiclasses could.
+  fontSlotToPoints: {
+    key: "fontSlotToPoints", label: "Font of Magic: Slot to Points", class: "Sorcerer", minLevel: 2,
+    actionCost: "free", target: "self", onUse: [], fontOfMagic: "toPoints",
+  },
+  fontPointsToSlot: {
+    key: "fontPointsToSlot", label: "Font of Magic: Points to Slot", class: "Sorcerer", minLevel: 2,
+    actionCost: "bonusAction", target: "self", onUse: [], fontOfMagic: "toSlot",
   },
   // 2024 PHB Sorcerer: Bonus Action, 1 minute (~10 rounds) of +1 spell save DC and Advantage on
   // spell attack rolls. selfSpellAttacksOnly keeps the Advantage grant off weapon attacks — see
@@ -182,38 +342,15 @@ export const ACTIVATABLE_FEATURES: AbilityDef[] = Object.values(ABILITY_DEFS).fi
 
 export type BreathShape = "cone" | "line";
 
-/**
- * 2024 PHB Dragonborn Breath Weapon as a synthetic Spell, so it rides the ordinary spell-cast
- * pipeline (AoE templating, Dex saves, half on success) instead of a parallel one. Built from the
- * character on both sides — the server never trusts the client's copy beyond `shape`. DC uses CON
- * and uses come from RESOURCE_DEFS.breathWeapon; both are special-cased in combat:spell:cast.
- * ponytail: modeled as a full Action, not "replace one attack of the Attack action" — revisit if
- * Extra Attack ever needs to mix breath with weapon swings in one turn.
- */
-export function breathWeaponSpell(character: Pick<Character, "species" | "subspecies" | "draconicAncestry">, shape: BreathShape): Spell | undefined {
-  const damageType = draconicDamageType(character);
-  if (!damageType) return undefined;
-  return {
-    name: "Breath Weapon", source: "Dragonborn", level: 0, levelLabel: "Cantrip",
-    castingTime: "Action", duration: "Instantaneous", school: "Evocation", range: "Self",
-    components: "", classes: [], atHigherLevels: "", isRitual: false,
-    text: `Exhale ${damageType.toLowerCase()} energy in a ${shape === "cone" ? "15-foot cone" : "30-foot line"}. Dexterity save, half damage on a success.`,
-    combat: {
-      resolution: "save",
-      save: { ability: "dex", halfOnSave: true },
-      area: shape === "cone" ? { shape: "cone", size: 15, origin: "self" } : { shape: "line", size: 30, width: 5, origin: "self" },
-      onHit: [{
-        type: "damage", damageType,
-        scaling: { mode: "cantrip", base: "1d10", tiers: [{ atLevel: 5, value: "2d10" }, { atLevel: 11, value: "3d10" }, { atLevel: 17, value: "4d10" }] },
-      }],
-    },
-  };
+/** Dragonborn Breath Weapon as the HUD builds it, cone or line — FEATURE_SPELLS["Breath Weapon"] (featureSpells.ts) is the one definition. */
+export function breathWeaponSpell(character: Character, shape: BreathShape): Spell | undefined {
+  return FEATURE_SPELLS["Breath Weapon"]!.build(character, { combat: { area: { shape, size: 0, origin: "self" } } } as Spell);
 }
 
 /** Favored Enemy isn't an AbilityDef — it's a free Hunter's Mark cast — but it's a feature all the same. */
 export const FAVORED_ENEMY_FEATURE = "favoredEnemy";
 
-export interface CombatFeature { key: string; label: string; actionCost: ActionResource }
+export interface CombatFeature { key: string; label: string; actionCost: AbilityDef["actionCost"] }
 
 /**
  * What an aiControlled character's "Use Feature" tactic can pick from: every owned ABILITY_DEFS
@@ -222,7 +359,7 @@ export interface CombatFeature { key: string; label: string; actionCost: ActionR
  */
 export function combatFeatures(character: Character): CombatFeature[] {
   const abilities = Object.values(ABILITY_DEFS)
-    .filter(a => ownsAbility(character, a) && !a.itemChoices && resourceMax(character, a.resourceKey) > 0)
+    .filter(a => abilityAvailable(character, a) && !a.itemChoices && !a.fontOfMagic)
     .map(a => ({ key: a.key, label: a.label, actionCost: a.actionCost }));
   return resourceMax(character, FAVORED_ENEMY_FEATURE) > 0
     ? [...abilities, { key: FAVORED_ENEMY_FEATURE, label: "Favored Enemy (Hunter's Mark)", actionCost: "bonusAction" }]

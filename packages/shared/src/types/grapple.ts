@@ -5,11 +5,14 @@ import type { AbilityKey, Character, CharacterStats } from "./character.ts";
 import { statMod } from "./character.ts";
 import type { CreatureSize, RollModeSource } from "./combat.ts";
 import { CREATURE_SIZES } from "./combat.ts";
+import { wildShapeForm } from "./wildShape.ts";
 
 export type UnarmedMode = "damage" | "grapple" | "shovePush";
 
 /** 2024 PHB species sizes — Halflings and Gnomes are Small, everyone else Medium (Human/Tiefling/Aasimar may pick Small, not tracked). */
-export function characterSize(character: Pick<Character, "species">): CreatureSize {
+export function characterSize(character: Pick<Character, "species"> & Partial<Pick<Character, "wildShape">>): CreatureSize {
+  const form = wildShapeForm(character);
+  if (form) return form.size;
   return character.species === "Halfling" || character.species === "Gnome" ? "Small" : "Medium";
 }
 

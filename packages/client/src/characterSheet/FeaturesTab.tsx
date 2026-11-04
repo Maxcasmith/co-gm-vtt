@@ -5,6 +5,8 @@ import { SPECIES_FEATURES, BACKGROUND_FEAT, BACKGROUND_SKILLS, ORIGIN_FEAT_DETAI
 import { Button } from "../components/Button/Button.tsx";
 import { ActionCostDot } from "./helpers.tsx";
 import { PactWeaponModal, startFamiliarAttack } from "./PactActions.tsx";
+import { WildShapeControls } from "./WildShapeControls.tsx";
+import { dispatch } from "../events.ts";
 
 // The generic "Fighting Style" class feature just lists the options — once a style is picked,
 // show that style's own name/description instead of the placeholder text.
@@ -67,6 +69,17 @@ export function FeaturesTab({ character, combatActive, canAction, canBonusAction
                 </div>
                 <div className="sheet-feature-desc">{f.description}</div>
                 <FeatureChoices character={character} name={raw.name} />
+                {raw.name === "Wild Shape" && !combatActive && <WildShapeControls character={character} />}
+                {raw.name === "Magical Cunning" && !combatActive && (
+                  <Button
+                    variant="ghost"
+                    className={`sheet-spell-cast-btn${resourceCurrent(character, "magicalCunning") <= 0 || !character.pactSlotsUsed ? " sheet-spell-cast-btn--disabled" : ""}`}
+                    disabled={resourceCurrent(character, "magicalCunning") <= 0 || !character.pactSlotsUsed}
+                    onClick={() => dispatch("vtt:character:magicalCunning", { characterId: character.id })}
+                  >
+                    Perform the rite (1 minute)
+                  </Button>
+                )}
               </div>
             );
           })}

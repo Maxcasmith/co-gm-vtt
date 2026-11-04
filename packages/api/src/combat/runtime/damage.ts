@@ -26,6 +26,8 @@ import { rollModLine, type RollModifierHook } from '../stateEngine/hooks/RollMod
 import { dispatchDMResponse } from '../../session.ts';
 import { breakConcentration, checkConcentration } from './concentration.ts';
 import { applyCondition } from './statusEffects.ts';
+import { endWildShape } from './wildShape.ts';
+import { endOnCasterIncapacitated } from './spellEnd.ts';
 import { endSpellEarly, sameTeam } from './spellEnd.ts';
 import { endTethersOnAllyDamage } from './tether.ts';
 import { markPlayerDead, runDeathSave, combatantName } from './deathSaves.ts';
@@ -128,6 +130,8 @@ export async function applyDamageToPlayer(
     ? { killedBy: opts?.sourceName ?? combatantName(cid, charId, opts?.sourceId), diedAt: await whereIs(cid, participant.name) }
     : undefined;
   void updateCharacter(cid, charId, c => ({ ...c, currentHp: participant.currentHp, tempHp: participant.tempHp, ...(death && { death }) }));
+  // Dropping to 0 HP is Unconscious in all but the condition list: what ends on Incapacitated ends here too (Wild Shape, Turn Undead).
+  if (death) { await endWildShape(cid, charId); await endOnCasterIncapacitated(cid, charId); }
   io.to(campaignRoom(cid)).emit('combat:player:damage', {
     characterId: charId,
     characterName: participant.name,

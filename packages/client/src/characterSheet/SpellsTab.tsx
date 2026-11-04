@@ -71,7 +71,7 @@ export function SpellsTab({
     character,
     combatActive,
     isMyTurn,
-    resources: { action: actionAvailable, bonusAction: bonusActionAvailable, reaction: reactionAvailable },
+    resources: { action: Number(actionAvailable), bonusAction: Number(bonusActionAvailable), reaction: Number(reactionAvailable) },
   };
   const slotTable = spellSlotTable(character);
   const slotsLeft = spellSlotsLeft(character);
@@ -287,7 +287,8 @@ export function SpellsTab({
       )}
       {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((level) => {
         const group = byLevel.get(level) ?? [];
-        const maxSlots = level > 0 ? slotTable.slots[level - 1] ?? 0 : 0;
+        // Font of Magic can create a slot past the table's maximum: show what's really there.
+        const maxSlots = level > 0 ? Math.max(slotTable.slots[level - 1] ?? 0, slotsLeft.slots[level - 1] ?? 0) : 0;
         const pactHere = slotTable.pact?.level === level ? slotTable.pact : undefined;
         // A slot level with nothing prepared at it still shows its pips — it's what upcasts spend.
         if (!group.length && (search.trim() || (!maxSlots && !pactHere))) return null;

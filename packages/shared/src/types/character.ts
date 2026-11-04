@@ -3,6 +3,7 @@ import { isWeapon, isArmor, isMonkWeapon } from "./items.ts";
 import type { ActiveCondition } from "./conditions.ts";
 import type { Manoeuvre } from "./tactics.ts";
 import type { CharacterMark } from "./threads.ts";
+import type { WildShapeState } from "./wildShape.ts";
 import { RESOURCE_DEFS, magicInitiateKeyForSpell, resourceCurrent } from './characterResources.ts';
 import { DRACONIC_ANCESTRIES, CLASS_SPELLCASTING_ABILITY, CLASS_WEAPON_PROFS, classOrderOf } from './characterTraits.ts';
 
@@ -137,6 +138,8 @@ export interface Character {
   feats?: string[];
   /** Level-up picks with no mechanical field of their own yet (Metamagic, a second Fighting Style, Hunter's Prey, ...), keyed by the feature's choice key — see classProgression.ts. */
   featureChoices?: Record<string, string[]>;
+  /** Druid Wild Shape: the Beast form worn and what it replaced on the sheet (wildShape.ts). Unset in the druid's own shape. */
+  wildShape?: WildShapeState | undefined;
   /** Eldritch Invocations picked at creation (Warlock's level 1 choice, choose 1 in 2024). See ELDRITCH_INVOCATIONS (client srd.ts) for where each is wired. */
   invocations?: string[];
   /** Familiars this character has summoned before (Find Familiar modal's "stored familiars") — upserted by name on every summon. `form` is a PACT_FAMILIAR_FORMS key, or unset for the default Familiar. */
@@ -283,6 +286,16 @@ export function monkLevel(
   );
 }
 
+/** 2024 PHB Monk Unarmored Movement: +10 ft at Monk 2, +15 at 6, +20 at 10, +25 at 14, +30 at 18 — with no armor and no Shield (weapons don't matter). */
+export function unarmoredMovementFt(character: Partial<Pick<Character, "class" | "level" | "classes" | "equipment" | "inventory">>): number {
+  if (!character.class) return 0;
+  const l = monkLevel(character as Pick<Character, "class" | "level" | "classes">);
+  if (l < 2) return 0;
+  const inv = character.inventory ?? [];
+  const armored = inv.some(i => isArmor(i) && ((i.id === character.equipment?.body && !i.isShield) || (i.id === character.equipment?.offHand && i.isShield)));
+  return armored ? 0 : l >= 18 ? 30 : l >= 14 ? 25 : l >= 10 ? 20 : l >= 6 ? 15 : 10;
+}
+
 /**
  * 2024 PHB Martial Arts: all three benefits (Dex-if-higher, scaling damage die, bonus-action
  * Unarmed Strike) require the Monk be unarmed or wielding only Monk weapons, and wearing no
@@ -368,6 +381,13 @@ export function classLevel(
   return (
     characterClasses(character).find((c) => c.class === className)?.level ?? 0
   );
+}
+
+/** Bard 2 Jack of All Trades (2024 PHB): half the Proficiency Bonus, rounded down, on a skill check the character
+ * isn't proficient in. Skill checks only — Initiative and plain ability checks don't get it in 2024. */
+export function jackOfAllTrades(character: Pick<Character, "class" | "level" | "classes" | "proficiencyBonus">, skill: string | undefined, proficient: boolean): number {
+  if (!skill || proficient || classLevel(character, "Bard") < 2) return 0;
+  return Math.floor((character.proficiencyBonus ?? 2) / 2);
 }
 
 // 2024 PHB Spell Slots per Spell Level, indexed by caster level (row 0 unused). A single full

@@ -123,6 +123,8 @@ export interface HookSpec {
   endsIfCasterDamages?: boolean;
   /** recurringDamage only (Friends): ends the moment the target takes damage from anyone. */
   endsIfDamaged?: boolean;
+  /** recurringDamage only (Turn Undead): ends the moment its caster gains an incapacitating condition (Incapacitated, Stunned, Unconscious, ...). */
+  endsIfCasterIncapacitated?: boolean;
   /** recurringDamage only (Friends): ends the moment the caster makes an attack roll, deals damage, or forces anyone to make a saving throw. */
   endsOnCasterHostility?: boolean;
   /** recurringDamage only (Friends): when it ends early, the target learns it was charmed — announced in the log. */
@@ -203,6 +205,8 @@ export interface HookSpec {
   endsIfShaken?: boolean;
   /** forcedTurn only — on the owner's next turn it moves toward or away from the caster using its Speed (Command: Approach stops within 5 ft, Flee runs as far as it can), then the turn is over. */
   forcedMove?: "towardCaster" | "awayFromCaster";
+  /** forcedTurn only — the order holds on every one of the owner's turns for the hook's duration, not just the next (Turn Undead's "tries to move as far from you as it can on its turns"). */
+  everyTurn?: boolean;
   /** forcedTurn only — the owner drops whatever it is holding (Command: Drop). */
   dropsHeld?: boolean;
   /** forcedTurn only — a condition the owner gains at the start of that turn (Command: Grovel's Prone). */
@@ -261,6 +265,8 @@ export function spellVfxElement(combat: SpellCombatMeta | undefined, chosenDamag
 }
 
 export interface SpellCombatMeta {
+  /** The Metamagic option shaping this cast (metamagic.ts) — set on the server's copy only, read where the cast resolves. */
+  metamagic?: string;
   /** No attack roll or save — the target is affected automatically (Hunter's Mark, Hex). */
   autoHit?: boolean;
   resolution: "attack" | "save" | "auto" | "none";

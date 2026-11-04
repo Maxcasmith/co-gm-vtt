@@ -3,7 +3,7 @@ import { hasOriginFeat, rationCount, trySpendResource, FAST_CRAFTING_TABLE } fro
 import type { WorldActor, Goal, RestChoice } from 'shared';
 import { io, campaignRoom, playerSocketIds } from '../state.ts';
 import { openPoll, openPollOf, type PollResult } from '../polls.ts';
-import { listCharacters, updateCharacter, getConfig, readWorldState, writeWorldState, readCampaignFile, readGoals, writeGoals, updateWorldMap } from '../storage.ts';
+import { getCharacter, listCharacters, loadPartyAllies, updateCharacter, getConfig, readWorldState, writeWorldState, readCampaignFile, readGoals, writeGoals, updateWorldMap } from '../storage.ts';
 import { broadcastWorldMap, exhaustionDeath } from './worldMap.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { generateWorldState, tickWorldNarrative } from '../session-processor/imagePrompts.ts';
@@ -11,6 +11,8 @@ import { factionsDigest } from '../worldGen.ts';
 import { advanceClock } from '../effects.ts';
 import { applyLongRest, applyShortRest, offlineHitDiceToSpend, restDurationHours } from '../rest.ts';
 import { logError } from '../logger.ts';
+import { endWildShape } from '../combat/runtime/wildShape.ts';
+import { endSummon } from '../combat/runtime/summons.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 
@@ -42,7 +44,7 @@ function restChoices(answers: PollResult['answers']): Map<string, RestChoice> {
 }
 
 /** Applies a rest every online party member answered. */
-async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): Promise<void> {
+export async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): Promise<void> {
   const party = await listCharacters(campaignId);
 
   const restingEntries = [...votes.entries()].filter(([, v]) => v.resting);
@@ -58,6 +60,8 @@ async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): 
     await advanceClock(campaignId, hours * 3600);
   }
   if (longRestHappened) {
+    // Summons that last until a Long Rest (Wild Companion's familiar) — the Long Rest is campaign-wide, so all of them.
+    for (const ally of (await loadPartyAllies(campaignId)).filter(a => a.endsOnLongRest)) await endSummon(campaignId, ally.id);
     worldEvents = await tickWorldForRest(campaignId, hours);
     // A Long Rest refreshes every group's march. ponytail: the rest vote is campaign-wide, so all
     // tracks reset; per-group rests would reset only the resters' tracks.
@@ -66,7 +70,7 @@ async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): 
   }
 
   for (const [charId, choice] of votes) {
-    const char = party.find(c => c.id === charId);
+    let char = party.find(c => c.id === charId);
     if (!char) continue;
 
     if (!choice.resting) {
@@ -74,6 +78,8 @@ async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): 
       continue;
     }
 
+    // A rest outlasts Wild Shape (at most 10 hours), and Hit Dice read the druid's own Con, not a Beast's.
+    if (char.wildShape) { await endWildShape(campaignId, charId); char = (await getCharacter(campaignId, charId)) ?? char; }
     const outcome = choice.restType === 'long' ? applyLongRest(char) : applyShortRest(char, choice.hitDiceSpent, choice.hitDiceSpentBySize);
     await updateCharacter(campaignId, charId, fresh => ({ ...fresh, ...outcome }));
     if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
@@ -128,7 +134,8 @@ async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): 
   // and on a Short Rest they spend Hit Dice as offlineHitDiceToSpend picks.
   if (!restingEntries.length) return;
   const restType = longRestHappened ? 'long' : 'short';
-  for (const char of party.filter(c => !votes.has(c.id))) {
+  for (let char of party.filter(c => !votes.has(c.id))) {
+    if (char.wildShape) { await endWildShape(campaignId, char.id); char = (await getCharacter(campaignId, char.id)) ?? char; }
     const outcome = restType === 'long' ? applyLongRest(char) : applyShortRest(char, offlineHitDiceToSpend(char));
     await updateCharacter(campaignId, char.id, fresh => ({ ...fresh, ...outcome }));
     if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });

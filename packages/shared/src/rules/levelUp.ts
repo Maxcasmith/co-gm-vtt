@@ -7,7 +7,7 @@ import type { ChoiceOption, LevelChoice } from "./classProgression.ts";
 import { CLASS_PROGRESSION, invocationPicks, isSpellcaster, levelGains, maxSpellLevel, spellPicks, subclassesFor } from "./classProgression.ts";
 import { ASI_FEAT, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";
 import type { Feat } from "./feats.ts";
-import { ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME, invocationPrerequisiteMet, invocationPrerequisiteText, playable } from "./srd.ts";
+import { BACKGROUND_SKILLS, ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME, invocationPrerequisiteMet, invocationPrerequisiteText, playable } from "./srd.ts";
 
 // The level-up screen's rules, kept pure so the self-check can drive them: which picks a level
 // asks for (sections), and the character patch the finished picks produce (applyLevelUp).
@@ -99,7 +99,8 @@ function spellPool(ctx: LevelUpContext, picks: Picks, opts: { classes: string[];
 function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, index: number): PickSection[] {
   const { level } = taking(ctx, picks);
   // A skill picked this level counts — multiclassing into Rogue picks a skill, then Expertise.
-  const proficient = [...ctx.character.skillProficiencies, ...Object.entries(picks).filter(([id]) => id.startsWith("skill:")).flatMap(([, v]) => v)];
+  // Background skills too, for a character saved before creation folded them into skillProficiencies.
+  const proficient = [...new Set([...ctx.character.skillProficiencies, ...(BACKGROUND_SKILLS[ctx.character.background] ?? []), ...Object.entries(picks).filter(([id]) => id.startsWith("skill:")).flatMap(([, v]) => v)])];
   switch (choice.kind) {
     case "subclass": {
       const options = subclassesFor(ctx.className, ctx.srdOnly).map(s => ({ name: s.name, description: s.description }));

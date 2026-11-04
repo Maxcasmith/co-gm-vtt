@@ -301,6 +301,8 @@ export interface ServerToClientEvents {
     cleaveFrom?: string | undefined;
     /** Nick's free off-hand swing already taken this turn. */
     nickUsed?: boolean;
+    /** Flurry of Blows' Unarmed Strikes still to make this turn. */
+    flurryLeft?: number;
   }) => void;
   "combat:player:slots": (data: {
     characterId: string;
@@ -526,12 +528,15 @@ export interface ClientToServerEvents {
     unarmedMode?: UnarmedMode;
     /** Weapon Mastery's free Cleave swing at this second creature (resolveCleave). */
     cleave?: boolean;
+    flurry?: boolean;
   }) => void;
   /** The grappler lets go of a creature they're holding (free, no action). */
   "combat:grapple:release": (payload: { grapplerId: string; targetId: string }) => void;
   "combat:spell:attack": (payload: {
     casterId: string;
     casterName: string;
+    /** A Sorcerer's Metamagic option shaping this cast. */
+    metamagic?: string;
     /** One entry per attack roll — blasts (Spellfire Flare) or the
      * plain single-target case (most attack spells) all go through the same array. */
     targetIds: string[];
@@ -543,6 +548,8 @@ export interface ClientToServerEvents {
   "combat:spell:cast": (payload: {
     casterId: string;
     casterName: string;
+    /** A Sorcerer's Metamagic option shaping this cast. */
+    metamagic?: string;
     spell: Spell;
     slotLevel: number;
     targetIds: string[];
@@ -567,6 +574,10 @@ export interface ClientToServerEvents {
     ritual?: boolean;
   }) => void;
   /** Generic "use ability" action (AbilityDef, abilities.ts) — Rage, Second Wind, Bardic Inspiration, ... — the counterpart to combat:attack/combat:spell:cast for class features that are neither. */
+  /** Druid Wild Shape out of a fight: into a known form, or back (form null). In a fight it is combat:ability:use. */
+  "character:wildShape": (payload: { characterId: string; form: string | null }) => void;
+  /** Warlock Magical Cunning: the 1-minute rite, out of a fight. */
+  "character:magicalCunning": (payload: { characterId: string }) => void;
   "combat:ability:use": (payload: {
     casterId: string;
     casterName: string;

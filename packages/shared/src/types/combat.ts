@@ -466,6 +466,8 @@ export interface EnemyStatBlock {
   familiar?: true;
   /** The spell that conjured this ally (Find Familiar, Unseen Servant): it is gone when that spell ends — at `expiresAtSecs`, or when the spell's own rule says (0 Hit Points, too far from its caster). Absent on an ordinary recruited ally. */
   summonedBy?: string;
+  /** Gone at its owner's next Long Rest (Druid Wild Companion's familiar). */
+  endsOnLongRest?: true;
   /** World-clock second the summoning spell runs out (spellDurationSecs added to the cast time). Absent for a spell with no fixed duration. */
   expiresAtSecs?: number;
   /** Takes no turns of its own: it acts only when its owner commands it, as a Bonus Action, to move `commandMoveFt` (Unseen Servant). */

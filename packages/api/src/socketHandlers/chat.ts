@@ -1,5 +1,5 @@
 import type { AttackResult, Character, CharacterStats } from 'shared';
-import { Weapon as WeaponClass, aiCastRoute, castableSlotLevels, statMod, castsOnSelf, spellRangeFeet, spellTargetCount, FAVORED_ENEMY_FEATURE, inRoom } from 'shared';
+import { Weapon as WeaponClass, aiCastRoute, castableSlotLevels, statMod, castsOnSelf, spellRangeFeet, spellTargetCount, FAVORED_ENEMY_FEATURE, inRoom, ABILITY_DEFS, abilityChoices } from 'shared';
 import { listCharacters, getConfig, getCharacter } from '../storage.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from '../providers/index.ts';
 import { buildCombatScene, classifyCombatAction, type CombatCommand } from '@/session-processor/combatClassifier.ts';
@@ -14,7 +14,7 @@ import { resolveParley } from '../combat/parley.ts';
 import { handleAdminCommand, newClockTurn } from '../effects.ts';
 import { logError } from '../logger.ts';
 import { fightOf, dungeonOf, positionsOf, STAT_FULL } from '../state.ts';
-import { findSpell } from '../routes/spells.ts';
+import { findSpell, spellFor } from '../routes/spells.ts';
 import { inSession } from './context.ts';
 import { breakConcentration, isConcentrating } from '@/combat/runtime/concentration.ts';
 import { rollD20, keptDie, withModifiers, rollDice, fmtMod, resolveHit, sumModifiers, exhaustionLine } from '../combat/dice.ts';
@@ -22,7 +22,7 @@ import { conditionModeSources } from '../combat/conditions/rollModeFor.ts';
 import { applyDamageToCreature, applyDamageToPlayer } from '../combat/runtime/damage.ts';
 import { rollSavingThrow } from '../combat/runtime/rolls.ts';
 import { resolvePlayerItemUse } from './inventory.ts';
-import { participantsNearPoint, trySpendAction, resolvePlayerAttack, resolvePlayerSpellAttack, resolvePlayerSpellCast } from './combat.ts';
+import { participantsNearPoint, trySpendAction, resolvePlayerAttack, resolvePlayerSpellAttack, resolvePlayerSpellCast, resolvePlayerAbilityUse } from './combat.ts';
 import { nearbyObjects, roomAt } from '../dungeon/index.ts';
 import { dispatchDMResponse } from '../session.ts';
 import { postChat, audienceTracks, toTracks, readChatContext } from '../partyGroups.ts';
@@ -65,7 +65,7 @@ const FEATURE_REACH_FT = 60;
  */
 export async function runCombatCommands(
   cid: string, encounter: Encounter, charId: string, commands: CombatCommand[],
-  refuse: (reason: string) => void, promptCast: (spellName: string) => void,
+  refuse: (reason: string) => void, promptCast: (spellName: string) => void, said = '',
 ): Promise<void> {
   let refused = false;
   const stop = (reason: string) => { refused = true; refuse(reason); };
@@ -83,13 +83,16 @@ export async function runCombatCommands(
     if (c.cmd === 'strike') {
       await resolveStrike(cid, char, char.name, { type: 'strike', answer: '', targetId: c.target!, part: c.part!, with: 'weapon' }, stop);
     } else if (c.cmd === 'cast') {
-      const spell = findSpell(c.spell!);
+      const spell = spellFor(char, c.spell!);
       if (!spell) return stop(`You don't know ${c.spell}`);
       const route = aiCastRoute(spell);
       const slotLevel = spell.level === 0 ? 0 : castableSlotLevels(char, spell.level)[0] ?? spell.level;
       const on = target ?? (c.on === 'self' ? actor : undefined);
       if (route === 'attack' && target && !target.isPlayer) {
         await resolveStrike(cid, char, char.name, { type: 'strike', answer: '', targetId: target.id, part: c.part!, with: 'spell', spellName: spell.name }, stop);
+      } else if (on && on !== actor && on.teamId === actor.teamId && spell.combat?.onHit?.some(e => e.type === 'damage') && !spell.combat.onHit.some(e => e.type === 'heal')) {
+        // A line read as harming a friend is far likelier misread than meant: the HUD still can.
+        return stop(`${spell.name} would hurt ${on.name} — cast it from your spell bar if you mean to`);
       } else if (on && (route === 'self' || (route === 'target' && spellTargetCount(spell, slotLevel, char.level ?? 1).max === 1))) {
         if (route === 'target' && on !== actor && reachFt(on.id) > spellRangeFeet(spell, char.level)) return stop(`${on.name} is out of range of ${spell.name}`);
         await executeDirective(cid, actor, char, { id: 'chat', type: 'directive', kind: 'castSpell', spellName: spell.name }, on, ctx);
@@ -102,7 +105,11 @@ export async function runCombatCommands(
       if (why) stop(why);
     } else if (c.cmd === 'feature') {
       if (target && c.key !== FAVORED_ENEMY_FEATURE && reachFt(target.id) > FEATURE_REACH_FT) return stop(`${target.name} is out of reach`);
-      await executeDirective(cid, actor, char, { id: 'chat', type: 'directive', kind: 'useFeature', featureKey: c.key! }, target ?? actor, ctx);
+      // A "pick one" feature (Wild Shape's form) takes the option the player named, if they named one.
+      const choices = ABILITY_DEFS[c.key!] ? abilityChoices(char, ABILITY_DEFS[c.key!]!) : undefined;
+      const named = choices?.find(o => said.toLowerCase().includes(o.toLowerCase()));
+      if (named) await resolvePlayerAbilityUse(cid, { casterId: char.id, abilityKey: c.key!, chosenItem: named });
+      else await executeDirective(cid, actor, char, { id: 'chat', type: 'directive', kind: 'useFeature', featureKey: c.key! }, target ?? actor, ctx);
     }
   }
 }
@@ -209,7 +216,7 @@ export function registerChatHandlers(ctx: JoinContext): void {
                 if (commands[0]?.cmd !== 'other') {
                   await runCombatCommands(campaignId, encounter, char.id, commands,
                     reason => socket.emit('combat:attack:blocked', { reason }),
-                    spellName => socket.emit('combat:cast:prompt', { spellName }));
+                    spellName => socket.emit('combat:cast:prompt', { spellName }), text);
                   return;
                 }
               }

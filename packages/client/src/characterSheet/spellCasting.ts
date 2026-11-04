@@ -1,5 +1,5 @@
 import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { orbForSpell, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
+import { applyMetamagic, metamagicBlocker, featureSpellFor, orbForSpell, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -9,7 +9,10 @@ export interface CastContext {
   character: Character;
   combatActive: boolean;
   isMyTurn: boolean;
-  resources: Record<ActionResource, boolean>;
+  resources: Record<ActionResource, number>;
+  /** The Metamagic option armed on the HUD for the next cast, and what disarms it once used. */
+  metamagic?: string | undefined;
+  onMetamagicUsed?: () => void;
 }
 
 export interface SpellChoices {
@@ -144,6 +147,9 @@ export function componentBlockReason(ctx: CastContext, spell: Spell): string | n
 }
 
 export function castBlocked(ctx: CastContext, spell: Spell): boolean {
+  // A feature that plays out as a spell (Divine Spark, Turn Undead): its pool, not a slot; no armor or component gate.
+  const feature = featureSpellFor(spell.name);
+  if (feature) return !ctx.combatActive || !ctx.isMyTurn || !ctx.resources[castCost(ctx.character, spell)] || resourceCurrent(ctx.character, feature.resourceKey) <= 0;
   // Exploration-castable spells (Snare) skip the action-economy gate entirely outside combat —
   // same spell slot spend, no action/turn requirement. Cast mid-fight, they're gated normally.
   // journalOnly (Ceremony) needs the same bypass since it never resolves through combat at all
@@ -171,9 +177,13 @@ export function ritualBlock(ctx: CastContext, spell: Spell): { blocked: boolean;
   return { blocked: !!reason || !!spell.combat?.reactionTrigger, reason };
 }
 
-export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices) {
+export function castSpell(ctx: CastContext, unshaped: Spell, choices: SpellChoices) {
+  // Metamagic armed on the HUD: the map and the cost read the shaped spell; the server reshapes its own copy by name.
+  const metamagic = ctx.metamagic && !metamagicBlocker(unshaped, ctx.metamagic) ? ctx.metamagic : undefined;
+  const spell = metamagic ? applyMetamagic(unshaped, metamagic) : unshaped;
   if (choices.ritual ? ritualBlock(ctx, spell)?.blocked !== false : castBlocked(ctx, spell)) return;
   const { character } = ctx;
+  if (metamagic) ctx.onMetamagicUsed?.();
 
   if (isBundledSmite(spell)) {
     dispatch("vtt:sheet:closed", {});
@@ -209,6 +219,7 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
       slotLevel,
       targetIds: [character.id],
       chosenFamiliar: choices.familiar,
+      ...(metamagic ? { metamagic } : {}),
       ...(choices.ritual ? { ritual: true } : {}),
     });
     return;
@@ -226,5 +237,6 @@ export function castSpell(ctx: CastContext, spell: Spell, choices: SpellChoices)
     chosenMode: modeOptionsFor(spell) ? choices.mode : undefined,
     casterLevel: character.level,
     ...(choices.ritual ? { ritual: true as const } : {}),
+    ...(metamagic ? { metamagic } : {}),
   });
 }

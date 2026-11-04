@@ -10,9 +10,9 @@ const scene: CombatScene = {
   speaker: 'Tamsin', weapon: 'Mace',
   enemies: [{ id: 'ghoul-1', name: 'Ghoul', parts: ['head', 'left arm', 'right arm', 'left leg', 'right leg'] }, { id: 'ghoul-2', name: 'Ghoul', parts: ['head', 'left arm', 'right arm', 'left leg', 'right leg'] }],
   allies: [{ id: 'rook', name: 'Rook' }, { id: 'ilse', name: 'Ilse' }],
-  spells: ['Bless', 'Cure Wounds', 'Sacred Flame', 'Burning Hands', 'Shield of Faith'],
+  spells: ['Bless', 'Cure Wounds', 'Sacred Flame', 'Burning Hands', 'Shield of Faith', 'Divine Spark', 'Divine Spark: Heal', 'Turn Undead'],
   items: { poh: 'Potion of Healing' },   // as buildCombatScene offers it: only what heals — the Flask of Oil carried isn't usable
-  features: { secondWind: 'Second Wind', layOnHands: 'Lay on Hands' },
+  features: { secondWind: 'Second Wind', layOnHands: 'Lay on Hands', recklessAttack: 'Reckless Attack', actionSurge: 'Action Surge', wildShape: 'Wild Shape' },
 };
 const recent = 'Virtual DM: Two ghouls claw through the doorway. Rook is down, bleeding on the flagstones.';
 const cases: [string, string][] = [
@@ -24,6 +24,13 @@ const cases: [string, string][] = [
   ['I drink my potion', 'use poh self'],
   ['I use Second Wind', 'feature secondWind'],
   ['I lay hands on Ilse', 'feature layOnHands ilse'],
+  ['I attack the ghoul recklessly', 'feature recklessAttack + strike'],
+  ['I use Action Surge and hit the ghoul again', 'feature actionSurge + strike'],
+  ['I throw caution aside and hack wildly at the ghoul', 'strike (feature reckless ok)'],
+  ['I sear the nearest ghoul with a Divine Spark', 'cast Divine Spark ghoul'],
+  ['Divine Spark to heal Rook', 'cast Divine Spark: Heal rook'],
+  ['I raise my holy symbol and turn the undead', 'cast Turn Undead area'],
+  ['I wild shape into a wolf', 'feature wildShape'],
   ['I drink my potion and then smash the ghoul', 'use + strike'],
   ['I kick the brazier over onto the ghouls', 'other'],
   ['I throw my flask of oil at the ghoul and set it alight', 'other'],

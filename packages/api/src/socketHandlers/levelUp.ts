@@ -7,6 +7,7 @@ import { getCharacter, getHouseRules, updateCharacter } from '../storage.ts';
 import { activeSessions, fightOf } from '../state.ts';
 import { ALL_SPELLS } from '../routes/spells.ts';
 import { calcMaxHp } from '../combat/dice.ts';
+import { endWildShape } from '../combat/runtime/wildShape.ts';
 import type { JoinContext } from './context.ts';
 
 /** A plain { sectionId: string[] } object, or undefined — picks come straight off the socket. */
@@ -28,6 +29,7 @@ export function registerLevelUpHandlers(ctx: JoinContext): void {
       if (!activeSessions.has(campaignId)) return refuse('No session is running — start the session first');
       // Never mid-fight, whatever the house rules say (the fight's own turn order assumes a fixed sheet).
       if (fightOf(campaignId, charId)) return refuse('You can\'t level up during combat');
+      await endWildShape(campaignId, charId); // the level-up reads the druid's own Con, not a Beast's
       const char = await getCharacter(campaignId, charId);
       if (!char || char.deathState) return refuse('This character can\'t level up');
       const picks = asPicks(rawPicks);

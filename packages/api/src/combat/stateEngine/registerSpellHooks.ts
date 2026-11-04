@@ -102,6 +102,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
         escapeHelpers: spec.escapeHelpers,
         endsIfCasterDamages: spec.endsIfCasterDamages,
         endsIfDamaged: spec.endsIfDamaged,
+        endsIfCasterIncapacitated: spec.endsIfCasterIncapacitated,
         endsOnCasterHostility: spec.endsOnCasterHostility,
         revealsOnEnd: spec.revealsOnEnd,
         endsIfAllyDamages: spec.endsIfAllyDamages,
@@ -209,7 +210,7 @@ function hookFromSpec(spec: HookSpec, source: string, ctx: SpellHookContext, acB
       if (spec.illuminationRadiusFt === undefined) return null;
       return new IlluminationSourceHook({ ...base, radiusFt: spec.illuminationRadiusFt });
     case 'forcedTurn':
-      return new ForcedTurnHook({ ...base, casterId: ctx.casterId, forcedMove: spec.forcedMove, dropsHeld: spec.dropsHeld, forcedCondition: spec.forcedCondition });
+      return new ForcedTurnHook({ ...base, casterId: ctx.casterId, forcedMove: spec.forcedMove, dropsHeld: spec.dropsHeld, forcedCondition: spec.forcedCondition, everyTurn: spec.everyTurn });
     case 'tether':
       if (spec.tetherFt === undefined) return null;
       return new TetherHook({ ...base, casterId: ctx.casterId, tetherFt: spec.tetherFt, endsIfAllyDamages: spec.endsIfAllyDamages, endsOnCasterTargetsOthers: spec.endsOnCasterTargetsOthers });

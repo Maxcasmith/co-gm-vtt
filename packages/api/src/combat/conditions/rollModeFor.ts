@@ -58,7 +58,16 @@ export function targetModeSources(
     ...((target.conditions ?? []).some(c => c.name === 'Restrained') ? [{ label: 'Target Restrained', sign: 1 as const }] : []),
     ...((target.conditions ?? []).some(c => c.name === 'Blinded') ? [{ label: 'Target Blinded', sign: 1 as const }] : []),
     ...(participant?.activeEffects.includes('Dodging') ? [{ label: 'Target Dodging', sign: -1 as const }] : []),
+    ...(participant?.activeEffects.includes(RECKLESS) ? [{ label: 'Target attacking recklessly', sign: 1 as const }] : []),
   ];
+}
+
+/** Barbarian 2 Reckless Attack's badge — set on the turn's first attack (classFeatures.ts), gone at the owner's next turn start with the rest of activeEffects. */
+export const RECKLESS = 'Reckless';
+
+/** The attacker's own side of Reckless Attack: Advantage on attack rolls using Strength. */
+export function recklessModeSources(attacker: { activeEffects: string[] } | undefined, ability: AbilityKey | undefined): RollModeSource[] {
+  return attacker?.activeEffects.includes(RECKLESS) && ability === 'str' ? [{ label: 'Reckless Attack', sign: 1 }] : [];
 }
 
 /** Adds a condition if not already present — a character can't have the same condition twice. */
