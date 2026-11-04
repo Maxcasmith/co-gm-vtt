@@ -1,5 +1,5 @@
 import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { applyMetamagic, metamagicBlocker, featureSpellFor, orbForSpell, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
+import { applyMetamagic, metamagicBlocker, featureSpellFor, orbForSpell, ladderChargeFor, ladderOnly, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -47,8 +47,10 @@ export function modeOptionsFor(spell: Spell): string[] | undefined {
 
 /** Slot levels this cast could go in — empty for cantrips and slot-free casts (invocation, free recast), which never upcast. */
 export function upcastOptionsFor(character: Character, spell: Spell): number[] {
-  if (orbForSpell(character, spell.name) || spell.level <= 0 || invocationSpell(character, spell.name) || isFreeRecast(character, spell)) return [];
-  return castableSlotLevels(character, spell.level);
+  if (orbForSpell(character, spell.name) || ladderOnly(character, spell.name) || spell.level <= 0 || invocationSpell(character, spell.name) || isFreeRecast(character, spell)) return [];
+  const levels = castableSlotLevels(character, spell.level);
+  // A crystal's or rod's charge casts a spell they also know at its own level (trySpendSpellCast); their slots upcast it.
+  return ladderChargeFor(character, spell.name) ? [...new Set([spell.level, ...levels])] : levels;
 }
 
 export function hasSpellChoices(character: Character, spell: Spell): boolean {
@@ -135,6 +137,9 @@ function noSlotFor(ctx: CastContext, spell: Spell): boolean {
   if (orbForSpell(ctx.character, spell.name)) return false;
   const miKey = freeCastKeyForSpell(ctx.character, spell.name);
   const miCharge = !!miKey && resourceCurrent(ctx.character, miKey) > 0;
+  // A crystal's or rod's unspent charge pays (trySpendSpellCast); a spell they have only through it has no slot to fall back on.
+  if (ladderChargeFor(ctx.character, spell.name)) return false;
+  if (ladderOnly(ctx.character, spell.name)) return spell.level >= 1;
   return spell.level >= 1 && castableSlotLevels(ctx.character, spell.level).length === 0 && !miCharge && !isFreeRecast(ctx.character, spell) && !invocationSpell(ctx.character, spell.name);
 }
 

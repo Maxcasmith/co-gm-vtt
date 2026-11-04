@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Character, Item, Weapon, Armor, Consumable } from "shared";
-import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, rankLabel } from "shared";
+import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, rankLabel, isOrb, ladderKind } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import ItemIcon from "../ItemIcon.tsx";
@@ -151,7 +151,7 @@ export function InventoryTab({
   sessionActive: boolean;
   /** In a dungeon or a fight: a healing item is aimed at yourself or an ally within 5 ft instead of drunk on the spot. */
   onBattleMap: boolean;
-  /** Opens a weapon's or cored wand's own page (WeaponDetail, WandDetail), which the sheet swaps in for itself. */
+  /** Opens a weapon's, cored wand's or laddered focus's own page (WeaponDetail, WandDetail, FocusDetail), which the sheet swaps in for itself. */
   onOpenDetail: (itemId: string) => void;
 }) {
   const [search, setSearch] = useState("");
@@ -452,7 +452,7 @@ export function InventoryTab({
                     {equipped ? "Unequip" : "Equip"}
                   </Button>
                 )}
-                {(isWeapon(selected) || selected.wandCore) && (
+                {(isWeapon(selected) || selected.wandCore || isOrb(selected) || ladderKind(selected)) && (
                   <Button
                     variant="ghost"
                     className="sheet-spell-cast-btn sheet-inv-details-btn"

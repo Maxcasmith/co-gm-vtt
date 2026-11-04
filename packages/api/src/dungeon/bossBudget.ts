@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, RUNES, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { CLASS_SAVING_THROWS, ladderSpellNames, RUNES, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
@@ -36,7 +36,7 @@ function dayLongAc(c: Character) {
 
 /** The best a damage cantrip they know does in one cast, at their level, and its type. */
 function bestCantrip(c: Character): { avg: number; type: string; ability: number; school: string } | undefined {
-  const known = (c.spells ?? []).map(n => findSpell(n)).filter((s): s is Spell => !!s && s.level === 0 && !!s.combat);
+  const known = [...new Set([...(c.spells ?? []), ...ladderSpellNames(c)])].map(n => findSpell(n)).filter((s): s is Spell => !!s && s.level === 0 && !!s.combat);
   let best: { avg: number; type: string; ability: number; school: string } | undefined;
   for (const s of known) {
     // Its damage effect, wherever its combat meta keeps it (on a hit, on a failed save).

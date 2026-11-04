@@ -7,6 +7,7 @@
 
 import { Item, Weapon, Armor, Consumable, Ammunition, Container, flattenInventory } from "./items.ts";
 import { srdArmor } from "./armorCatalog.ts";
+import { ladderKind } from "../rules/orbLegend.ts";
 import { WAND_CORES, WAND_RESPECT, type WandCoreKey } from "./wandCores.ts";
 
 type WeaponProps = ConstructorParameters<typeof Weapon>[0];
@@ -298,6 +299,11 @@ export function refreshOrbText(items: Item[] | undefined): void {
       item.focusKind = 'orb';
       item.description = Orb.DEFAULTS.description;
     }
+    const ladder = ladderKind(item);
+    if (ladder) {
+      item.focusKind = ladder;
+      item.description = (ladder === 'rod' ? Rod : Crystal).DEFAULTS.description;
+    }
   }
 }
 
@@ -339,8 +345,8 @@ export function refreshWandText(items: Item[] | undefined): void {
 
 export class Crystal extends Item {
   static readonly DEFAULTS: ItemProps = {
-    id: "crystal", name: "Crystal", type: "item",
-    description: "Arcane focus. Replaces free, non-consumed Material components.",
+    id: "crystal", name: "Crystal", type: "item", focusKind: "crystal", orbLegend: 0,
+    description: "Arcane focus. Ray of Frost at will; at 250 Legend: Magic Missile, 600: Scorching Ray, 1000: Lightning Bolt. Each leveled spell once per Long Rest, at its own level only (no upcasting). No spell slot required. While held, spell kills and won fights each grant 1 Legend. While equipped: -1 to spell save DCs; spell attack rolls are unchanged.",
     quantity: 1, cost: 10, weight: 1, spellcastingFocus: true,
   };
   constructor(overrides: Partial<ItemProps> = {}) { super({ ...Crystal.DEFAULTS, ...overrides }); }
@@ -348,8 +354,8 @@ export class Crystal extends Item {
 
 export class Rod extends Item {
   static readonly DEFAULTS: ItemProps = {
-    id: "rod", name: "Rod", type: "item",
-    description: "Arcane focus. Replaces free, non-consumed Material components.",
+    id: "rod", name: "Rod", type: "item", focusKind: "rod", orbLegend: 0,
+    description: "Arcane focus. Shocking Grasp at will; at 250 Legend: Entangle, 600: Hold Person, 1000: Slow. Each leveled spell once per Long Rest, at its own level only (no upcasting). No spell slot required. While held, spell kills and won fights each grant 1 Legend. While equipped: -1 to spell attack rolls; spell save DCs are unchanged.",
     quantity: 1, cost: 10, weight: 2, spellcastingFocus: true,
   };
   constructor(overrides: Partial<ItemProps> = {}) { super({ ...Rod.DEFAULTS, ...overrides }); }

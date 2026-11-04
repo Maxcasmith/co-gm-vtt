@@ -1,5 +1,5 @@
 import type { Character } from 'shared';
-import { martialArtsDie, monkLevel, resourceMax, spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, spellComponentBlocker, consumeSpellMaterial, castingBlocker, freeOfMaterial } from 'shared';
+import { martialArtsDie, monkLevel, resourceMax, spendSpellSlot, hasOriginFeat, trySpendResource, resourceCurrent, freeCastKeyForSpell, invocationSpell, ladderChargeFor, ladderOnly, ladderFocusFor, ladderKind, spellComponentBlocker, consumeSpellMaterial, castingBlocker, freeOfMaterial } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { io, campaignRoom, fightOf, playerSocketIds } from '../../state.ts';
 import { rollD20, keptDie, rollDice } from '../dice.ts';
@@ -79,9 +79,13 @@ export async function trySpendSpellCast(cid: string, charId: string, char: Chara
   if (slotLevel <= 0) return null;
   const spell = findSpell(spellName);
   if (spell && slotLevel < spell.level) return `${spellName} needs at least a level ${spell.level} slot`;
+  // Non-null in both messages: ladderOnly means a held focus grants the spell.
+  if (spell && slotLevel > spell.level && ladderOnly(char, spellName)) return `${spellName} can't be upcast through a ${ladderKind(ladderFocusFor(char, spellName)!)}`;
   const blocker = spell?.level === 1 ? spellComponentBlocker(char, spell) : null;
   if (blocker) return blocker;
-  if (!(await trySpendSpellSlot(cid, charId, char, spellName, slotLevel))) return 'No spell slots left';
+  if (!(await trySpendSpellSlot(cid, charId, char, spellName, slotLevel))) {
+    return ladderOnly(char, spellName) ? `${spellName} has already been drawn from your ${ladderKind(ladderFocusFor(char, spellName)!)}; it returns after a Long Rest` : 'No spell slots left';
+  }
   await burnSpellMaterial(cid, charId, char, spellName);
   return null;
 }
@@ -117,6 +121,24 @@ export function spellCastBlocker(char: Character, slotLevel: number, spellName: 
 async function trySpendSpellSlot(cid: string, charId: string, char: Character, spellName: string, slotLevel: number): Promise<boolean> {
   // Armor of Shadows / Pact of the Chain: cast at will, no slot (INVOCATION_SPELLS).
   if (invocationSpell(char, spellName)) return true;
+
+  // A held crystal's or rod's once-per-Long-Rest charge pays for its spell at the spell's own level, before Magic Initiate or a
+  // slot. A spell the caster has only through the focus has nothing to fall through to.
+  if (slotLevel === findSpell(spellName)?.level && ladderChargeFor(char, spellName)) {
+    let spent = false;
+    const updated = await updateCharacter(cid, charId, c => {
+      const focus = ladderChargeFor(c, spellName);
+      if (!focus) return c;
+      spent = true;
+      return { ...c, inventory: (c.inventory ?? []).map(i => i.id === focus.id ? { ...i, focusSpent: [...(i.focusSpent ?? []), spellName] } : i) };
+    });
+    if (spent) {
+      const sid = playerSocketIds.get(charId);
+      if (sid && updated) io.to(sid).emit('character:inventory:set', { characterId: charId, inventory: updated.inventory ?? [] });
+      return true;
+    }
+  }
+  if (ladderOnly(char, spellName)) return false;
 
   // Magic Initiate's spell (or a Mystic Arcanum) spends its own once-per-Long-Rest charge before
   // any slot; once that's gone it falls through to slots like any other known spell (2024 PHB). A

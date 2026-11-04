@@ -1,4 +1,4 @@
-import { spellcastingAbilityFor, statMod, wandCoreSpellBonus, type AbilityKey, type Character, type TurnContext } from 'shared';
+import { crystalDcPenalty, spellcastingAbilityFor, statMod, wandCoreSpellBonus, type AbilityKey, type Character, type TurnContext } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
@@ -33,5 +33,5 @@ export function dcBonusFor(engine: StateEngine, casterId: string): number {
 /** The caster's save DC for this spell: 8 + PB + spellcasting modifier, plus DC hooks (Innate Sorcery) and the held wand's core.
  * `ability` overrides the spellcasting ability (Breath Weapon uses Con). */
 export function spellSaveDc(engine: StateEngine, char: Character, spellName: string, ability: AbilityKey = spellcastingAbilityFor(char, spellName)): number {
-  return 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[ability]) + dcBonusFor(engine, char.id) + wandCoreSpellBonus(char, findSpell(spellName)?.school);
+  return 8 + (char.proficiencyBonus ?? 2) + statMod(char.stats[ability]) + dcBonusFor(engine, char.id) + wandCoreSpellBonus(char, findSpell(spellName)?.school) - crystalDcPenalty(char);
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Character, Spell } from "shared";
-import { orbAttackLines, orbLegend, orbSpellNames, orbForSpell, FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft, damageTypeChoice } from "shared";
+import { focusAttackLines, orbLegend, orbSpellNames, orbForSpell, crystalDcPenalty, ladderFocusFor, ladderKind, ladderSpellNames, FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft, damageTypeChoice } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { API, ActionCostDot } from "./helpers.tsx";
 import { BACKGROUND_FEAT } from "../character-creation/srd.ts";
@@ -39,7 +39,7 @@ export function SpellsTab({
   bonusActionAvailable: boolean;
   reactionAvailable: boolean;
 }) {
-  const learnedNames = [...new Set([...(character.spells ?? []), ...orbSpellNames(character)])];
+  const learnedNames = [...new Set([...(character.spells ?? []), ...orbSpellNames(character), ...ladderSpellNames(character)])];
   const [spells, setSpells] = useState<Spell[]>([]);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Spell | null>(null);
@@ -64,6 +64,8 @@ export function SpellsTab({
   // structural heuristic (only correct when the feat's class differs from the character's own).
   function sourceOf(spell: Spell): string {
     if (orbForSpell(character, spell.name)) return `Orb · ${orbLegend(orbForSpell(character, spell.name)!)} / 1000 Legend · ${spell.name === "Message" ? "at will" : "once per day; refreshes at dawn"}`;
+    const focus = ladderFocusFor(character, spell.name);
+    if (focus) return `${ladderKind(focus) === "rod" ? "Rod" : "Crystal"} · ${orbLegend(focus)} / 1000 Legend · ${spell.level === 0 ? "at will" : `once per Long Rest, no slot, no upcasting${focus.focusSpent?.includes(spell.name) ? " · spent" : ""}`}`;
     return character.spellSources?.[spell.name] ?? featSpellSource(spell) ?? character.class;
   }
 
@@ -161,8 +163,11 @@ export function SpellsTab({
   return (
     <>
       <p className="sheet-feature-group-title">Prepared Spells</p>
-      {orbAttackLines(character).length > 0 && (
-        <p className="sheet-inv-desc">Orb equipped: −1 to spell attack rolls. Spell save DCs unchanged.</p>
+      {focusAttackLines(character).map((line) => (
+        <p key={line.label} className="sheet-inv-desc">{line.label} equipped: −1 to spell attack rolls (one penalty, however many are held). Spell save DCs unchanged.</p>
+      ))}
+      {crystalDcPenalty(character) > 0 && (
+        <p className="sheet-inv-desc">Crystal equipped: −1 to spell save DCs. Spell attack rolls unchanged.</p>
       )}
       <input
         className="sheet-spells-search"

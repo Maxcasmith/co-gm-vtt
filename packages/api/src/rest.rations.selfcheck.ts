@@ -16,6 +16,9 @@ assert.strictEqual(rationCount(fed), 2, 'one day eaten');
 assert.strictEqual(fed.exhaustion, 1, 'fed: one level off');
 assert.ok(fed.inventory?.some(i => i.name === 'Rope'), 'the rest of the pack untouched');
 
+const crystal = { id: 'c', type: 'item', name: 'Crystal', quantity: 1, focusSpent: ['Lightning Bolt'] } as unknown as InventoryItem;
+assert.deepStrictEqual(applyLongRest(hero({ inventory: [crystal, rations(1)] })).inventory?.[0]?.focusSpent, [], "a crystal's spells come back");
+
 const last = applyLongRest(hero({ inventory: [rations(1)] }));
 assert.deepStrictEqual(last.inventory, [], 'the last ration leaves the pack');
 assert.strictEqual(last.exhaustion, undefined, 'no Exhaustion, nothing to change');

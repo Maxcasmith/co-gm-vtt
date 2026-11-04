@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRules, StoryboardQueuePayload, WorldMeta, Picks, SpellAcEffect } from "shared";
-import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel, exhaustionPenalty, EXHAUSTION_MAX, flattenInventory, isWeapon } from "shared";
+import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel, exhaustionPenalty, EXHAUSTION_MAX, flattenInventory, isWeapon, isOrb, ladderKind } from "shared";
 import { on, dispatch } from "./events.ts";
 import { Button } from "./components/Button/Button.tsx";
 import { API, modNum } from "./characterSheet/helpers.tsx";
@@ -16,6 +16,7 @@ import StoryboardOverlay from "./StoryboardOverlay.tsx";
 import { LevelUpScreen } from "./characterSheet/LevelUpScreen.tsx";
 import { WeaponDetail } from "./characterSheet/WeaponDetail.tsx";
 import { WandDetail } from "./characterSheet/WandDetail.tsx";
+import { FocusDetail } from "./characterSheet/FocusDetail.tsx";
 import { CharacterDownloads } from "./characterSheet/CharacterDownloads.tsx";
 
 type SheetTab = "abilities" | "features" | "inventory" | "spells" | "ai" | "scores" | "info" | "goals" | "download";
@@ -248,6 +249,10 @@ export default function CharacterSheetOverlay({
         onBack={() => setDetailId(null)}
       />
     );
+  }
+
+  if (detail && (isOrb(detail) || ladderKind(detail))) {
+    return <FocusDetail focus={detail} characterId={character.id} onBack={() => setDetailId(null)} />;
   }
 
   const displayMax = maxHp ?? currentMaxHp;

@@ -1,6 +1,6 @@
 // Weapon Legend's server side (rules: shared/rules/weaponLegend.ts) — moves the meter on the weapons a character's
 // kill or win picked out, saves them, and tells the holder when one reaches a new +N.
-import { WEAPON_LEGEND, heldOrbs, isOrb, orbLegend, equippedWeapons, isMageStaff, isWeapon, legendTier, weaponLegend, withLegend, type Character } from 'shared';
+import { WEAPON_LEGEND, heldOrbs, isOrb, heldLadderFoci, ladderKind, orbLegend, equippedWeapons, isMageStaff, isWeapon, legendTier, weaponLegend, withLegend, type Character } from 'shared';
 import { updateCharacter } from '@/storage.ts';
 import { io, playerSocketIds } from '@/state.ts';
 import { logDebug } from '@/logger.ts';
@@ -18,7 +18,7 @@ export async function addLegend(cid: string, charId: string, delta: number, pick
       ...c,
       inventory: (c.inventory ?? []).map(i => {
         if (!ids.has(i.id)) return i;
-        if (isOrb(i)) return { ...i, orbLegend: Math.min(WEAPON_LEGEND.max, orbLegend(i) + Math.max(0, delta)) };
+        if (isOrb(i) || ladderKind(i)) return { ...i, orbLegend: Math.min(WEAPON_LEGEND.max, orbLegend(i) + Math.max(0, delta)) };
         if (!isWeapon(i)) return i;
         const next = withLegend(i, delta);
         changed.push({ name: i.name, before: weaponLegend(i), after: next.legend! }); // withLegend always sets legend
@@ -41,7 +41,7 @@ export async function addLegend(cid: string, charId: string, delta: number, pick
 /** A kill by `charId`: +1 on the weapon that dealt it, the mage staff in hand for a spell, or the weapon in hand for a stunt. */
 export function creditKill(cid: string, charId: string, via: KillVia): Promise<void> {
   return addLegend(cid, charId, WEAPON_LEGEND.kill, c => {
-    if (via === 'spell') return [...equippedWeapons(c).filter(isMageStaff), ...heldOrbs(c)].map(w => w.id);
+    if (via === 'spell') return [...equippedWeapons(c).filter(isMageStaff), ...heldOrbs(c), ...heldLadderFoci(c)].map(w => w.id);
     if (via === 'held') {
       const held = equippedWeapons(c);
       const weapon = held.find(w => w.id === c.equipment?.mainHand) ?? held[0];
@@ -53,5 +53,5 @@ export function creditKill(cid: string, charId: string, via: KillVia): Promise<v
 
 /** A won fight for `charId`: every weapon in hand gains. */
 export function creditWin(cid: string, charId: string): Promise<void> {
-  return addLegend(cid, charId, WEAPON_LEGEND.win, c => [...equippedWeapons(c), ...heldOrbs(c)].map(w => w.id));
+  return addLegend(cid, charId, WEAPON_LEGEND.win, c => [...equippedWeapons(c), ...heldOrbs(c), ...heldLadderFoci(c)].map(w => w.id));
 }

@@ -39,7 +39,8 @@ export function applyLongRest(char: Character): RestOutcome {
   const hitDiceUsedBySize = countDice(remainingUsed);
   const resourceUses = applyResourceRestRegain(char, 'long');
   // Tinker's Magic items vanish the moment their owner finishes a Long Rest.
-  const kept = (char.inventory ?? []).filter(i => !i.expiresOnLongRest);
+  // A crystal's or rod's spent spells come back (shared rules/orbLegend.ts).
+  const kept = (char.inventory ?? []).filter(i => !i.expiresOnLongRest).map(i => (i.focusSpent ? { ...i, focusSpent: [] } : i));
   // Each Long Rest eats a day's rations (shared rules/rations.ts).
   const ration = kept.find(isRation);
   const inventory = ration

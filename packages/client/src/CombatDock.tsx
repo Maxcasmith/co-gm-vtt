@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { BreathShape, Character, EnemyStatBlock, Spell, UnarmedMode, Weapon } from 'shared';
-import { abilityAvailable, abilityChoices, abilityUsesLeft, applyMetamagic, metamagicBlocker, featureSpellFor, ownedFeatureSpells, actionCostFromCastingTime, castableSlotLevels, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, activeMastery, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, speedFt } from 'shared';
+import { abilityAvailable, abilityChoices, abilityUsesLeft, applyMetamagic, metamagicBlocker, featureSpellFor, ownedFeatureSpells, actionCostFromCastingTime, castableSlotLevels, isWeapon, hasOriginFeat, unarmedStrikeFor, offhandAttackFor, activeMastery, spellSlotTable, spellSlotsLeft, ABILITY_DEFS, RESOURCE_DEFS, resourceCurrent, resourceMax, breathWeaponSpell, speedFt, ladderSpellNames } from 'shared';
 import { dispatch, on } from './events.ts';
 import type { TargetingStartPayload } from './events.ts';
 import { PipCounter } from './components/PipCounter/PipCounter.tsx';
@@ -118,7 +118,8 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   // "Move Hunter's Mark" rather than implying it'll spend another of the limited uses below.
   const huntersMarkActive = concentratingOn("Hunter's Mark");
 
-  const learnedNames = character.spells ?? [];
+  // A held crystal's or rod's spells are combat spells, so they sit on the hotbar too.
+  const learnedNames = [...new Set([...(character.spells ?? []), ...ladderSpellNames(character)])];
   useEffect(() => {
     if (!learnedNames.length && !favoredEnemyRanger) { setHotbarSpells([]); setHuntersMark(null); return; }
     // Not class-filtered: feat and lineage spells can come from any class list (see SpellsTab).
