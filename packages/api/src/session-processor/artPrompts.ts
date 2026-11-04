@@ -303,38 +303,6 @@ There must be:
 5. Fully transparent background in every cell, same art style and lighting`;
 }
 
-// Four square portrait frames on one transparent sheet (npcFrames.ts) — a quarter of an image call each. No grid
-// lines: the background is real alpha, so each quadrant is cut to whatever is drawn in it.
-export function buildNpcFramePrompt(tags: string[]): string {
-  return `Generate a sheet of **4 decorative square portrait frames** for a fantasy tabletop role-playing game, themed: **${tags.join(', ')}**.
-
-# LAYOUT
-
-* A 2 × 2 arrangement on a 1024 × 1024 square sheet — one frame centred in each quarter
-* Every frame is an exact **1:1 square**, the same size as the others, filling about 90% of its quarter
-* A clear empty gap between neighbouring frames — no frame touches or overlaps another or the sheet's edge
-
-# EACH FRAME
-
-* A **thin** border around a **square window**: the border is about 5% of the frame's width on every side — slim, never chunky
-* The border's **outer edge is a straight, clean square** — nothing sticks out past it: no spikes, horns, antlers, finials, tassels or overhanging corner pieces
-* All ornament stays **inside the border's own band** — nothing hangs or juts into the window either: no banners, shields, charms or plaques overlapping it
-* The window inside the border is completely empty and **fully transparent** — a portrait is placed behind it later, and should show as much of it as possible
-* All four are different takes on the same theme — vary the material, carving, inlay and corner detail
-* Illustrated game art, never photorealistic; crisp edges so the frame reads at small sizes
-
-# BACKGROUND
-
-The whole sheet has a **fully transparent background** — every pixel not part of a frame's border is transparent (alpha 0), inside each window and outside every frame. Do not paint any backdrop, color, texture, gradient, glow or shadow anywhere.
-
-There must be:
-
-* NO text, labels, numbering or grid lines
-* NO portrait, figure or object inside any window
-* NO shadow or glow outside a frame's border
-* NO part of a frame thicker than about 5% of its width`;
-}
-
 export interface PropSpriteEntry {
   name: string;
   description: string;

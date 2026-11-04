@@ -15,17 +15,21 @@ const rec = (): ShopRecord => ({ purseCp: 10000, purseDay: 0, stockWeek: 0, hagg
 // Only the fields weigh and the swaps read; the rest of a Character doesn't matter here.
 const char = { name: 'Vance', gold: 20, inventory: [sword, { ...new Weapon(srdWeapon('Dagger')), id: 'dagger' }], equipment: {} } as unknown as Character;
 
-assert.deepStrictEqual(weigh(place, rec(), char, { give: [], giveCp: 1500, take: [{ itemId: 'longsword', qty: 1 }], takeCp: 0 }), { mine: 1500, theirs: 1500 });
+assert.deepStrictEqual(weigh(place, rec(), char, { give: [], giveCoins: { gold: 15 }, take: [{ itemId: 'longsword', qty: 1 }], takeCoins: {} }), { mine: 1500, theirs: 1500 });
+// Coin for coin: 15 gp is fifteen gold pieces — the same worth in copper the character doesn't hold is refused.
+assert.match(String(weigh(place, rec(), char, { give: [], giveCoins: { bronze: 1500 }, take: [{ itemId: 'longsword', qty: 1 }], takeCoins: {} })), /those coins/);
+assert.match(String(weigh(place, rec(), char, { give: [], giveCoins: { gold: -1 } as never, take: [{ itemId: 'longsword', qty: 1 }], takeCoins: {} })), /no sense/);
+assert.match(String(weigh(place, rec(), char, { give: [], giveCoins: { rubies: 1 } as never, take: [{ itemId: 'longsword', qty: 1 }], takeCoins: {} })), /no sense/);
 // Selling the +1 runed greatsword: half of 500 gp.
-assert.deepStrictEqual(weigh(place, rec(), char, { give: [{ itemId: 'my-sword', qty: 1 }], giveCp: 0, take: [], takeCp: 0 }), { mine: 25000, theirs: 0 });
-assert.match(String(weigh(place, rec(), char, { give: [], giveCp: 0, take: [{ itemId: 'longsword', qty: 2 }], takeCp: 0 })), /no more/);
-assert.match(String(weigh(place, rec(), char, { give: [], giveCp: 5000, take: [{ itemId: 'longsword', qty: 1 }], takeCp: 0 })), /that much coin/);
-assert.match(String(weigh({ ...place, trades: ['apothecary'] }, rec(), char, { give: [{ itemId: 'dagger', qty: 1 }], giveCp: 0, take: [], takeCp: 0 })), /don't deal/);
+assert.deepStrictEqual(weigh(place, rec(), char, { give: [{ itemId: 'my-sword', qty: 1 }], giveCoins: {}, take: [], takeCoins: {} }), { mine: 25000, theirs: 0 });
+assert.match(String(weigh(place, rec(), char, { give: [], giveCoins: {}, take: [{ itemId: 'longsword', qty: 2 }], takeCoins: {} })), /no more/);
+assert.match(String(weigh(place, rec(), char, { give: [], giveCoins: { gold: 50 }, take: [{ itemId: 'longsword', qty: 1 }], takeCoins: {} })), /those coins/);
+assert.match(String(weigh({ ...place, trades: ['apothecary'] }, rec(), char, { give: [{ itemId: 'dagger', qty: 1 }], giveCoins: {}, take: [], takeCoins: {} })), /don't deal/);
 // They can't pay out more than their purse plus what they're handed.
-assert.match(String(weigh(place, rec(), char, { give: [{ itemId: 'my-sword', qty: 1 }], giveCp: 0, take: [], takeCp: 20000 })), /only have/);
+assert.match(String(weigh(place, rec(), char, { give: [{ itemId: 'my-sword', qty: 1 }], giveCoins: {}, take: [], takeCoins: { platinum: 20 } })), /only have/);
 
 const r = rec();
-const p = { give: [{ itemId: 'my-sword', qty: 1 }], giveCp: 0, take: [{ itemId: 'longsword', qty: 1 }, { itemId: 'arrows', qty: 2 }], takeCp: 0 };
+const p = { give: [{ itemId: 'my-sword', qty: 1 }], giveCoins: {}, take: [{ itemId: 'longsword', qty: 1 }, { itemId: 'arrows', qty: 2 }], takeCoins: {} };
 const { inventory, got } = swapItems(char.inventory ?? [], r, p);
 assert.deepStrictEqual(got, ['Longsword', 'Arrow']);
 assert.ok(!inventory.some(i => i.id === 'my-sword'));

@@ -39,31 +39,3 @@
 .part-menu .context-menu-item-desc { font-variant-numeric: tabular-nums; }
 .part-menu .context-menu-item-label { font-size: 13px; text-transform: capitalize; }
 .part-menu .context-menu-item--active { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--gold); }
-
-/* Who you're talking to in exploration (ConversationPortrait) — top right, clear of the party HUD and turn order. */
-.conversation-portrait {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  z-index: 150;
-  margin: 0;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.conversation-portrait-canvas {
-  width: 200px;
-  aspect-ratio: 1 / 1;
-  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.8);
-}
-
-.conversation-portrait-name {
-  color: #fff;
-  font-family: 'Cinzel', serif;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
-}

@@ -30,7 +30,6 @@ import FatalityMeter from './FatalityMeter.tsx';
 import type { CombatCinematicPayload } from './events.ts';
 import PartyHud from './PartyHud.tsx';
 import PartyGroupsModal from './PartyGroupsModal.tsx';
-import ConversationPortrait from './ConversationPortrait.tsx';
 import ShopOverlay from './shop/ShopOverlay.tsx';
 import TurnOrderBar from './TurnOrderBar.tsx';
 import VictoryScreen from './VictoryScreen.tsx';
@@ -645,7 +644,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
 
   return (
     <>
-      {isTestBattleRun(character.campaignId) && !combatActive && <TestBattleOverlay campaignId={character.campaignId} />}
+      {isTestBattleRun(character.campaignId) && !combatActive && <TestBattleOverlay campaignId={character.campaignId} characterId={character.id} />}
       {!showBattleMap && townState.town && (
         <TownMapCanvas
           player={character.name}
@@ -720,7 +719,6 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         dice3d={houseRules.dice3d}
       />
       {currentRoomName && <div className="room-name-banner">{currentRoomName}</div>}
-      <ConversationPortrait track={myTrack} rules={houseRules} hidden={combatActive} />
       <CombatLogWidget open={combatLogWidgetOpen} showText={combatLogText} />
       <TurnOrderBar campaignId={character.campaignId} encounter={encounter} deadCreatureIds={deadCreatureIds} selfId={character.id} />
       <PartyHud

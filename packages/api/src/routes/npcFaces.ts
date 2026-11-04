@@ -3,7 +3,6 @@ import { faceLineages, ALL_SOURCES } from 'shared';
 import { getConfig } from '@/storage.ts';
 import { requireAdmin } from '@/routes/admin.ts';
 import { logError } from '@/logger.ts';
-import { deleteFrame, generateFrames, readFrame, readFrames } from '@/npcFrames.ts';
 import { deleteFaces, generateFaceSet, isFaceGender, isFaceLineage, isFaceSpecies, readFace, readFaceMap, readStyleRef, writeStyleRef, deleteStyleRef } from '@/npcFaces.ts';
 
 // NPC face sets (npcFaces.ts): the admin Faces page's reads and writes, plus the public face images that tokens load.
@@ -79,41 +78,4 @@ npcFacesRouter.get('/:species/:gender/:setId/:face', async (req, res) => {
   const data = isFaceSpecies(species) && isFaceGender(gender) ? await readFace(species, gender, setId, face) : null;
   if (!data) { res.status(404).json({ error: 'Face not found' }); return; }
   res.type(face.endsWith('.png') ? 'png' : 'jpg').send(data);
-});
-
-// Portrait frames (npcFrames.ts). The list and images are public — Game Settings picks from them; writes are admin.
-export const npcFramesRouter = Router();
-
-npcFramesRouter.get('/', async (_req, res) => {
-  res.json(await readFrames());
-});
-
-// One transparent image call → four frames on the typed tags.
-npcFramesRouter.post('/generate', async (req, res) => {
-  if (!(await requireAdmin(req, res))) return;
-  const { tags: raw } = req.body as { tags?: unknown };
-  const tags = (Array.isArray(raw) ? raw : []).filter((t): t is string => typeof t === 'string').map(t => t.trim()).filter(Boolean).slice(0, 8);
-  if (!tags.length) { res.status(400).json({ error: 'Type at least one tag' }); return; }
-  const apiKey = (await getConfig()).apiKeys.openai;
-  if (!apiKey) { res.status(400).json({ error: 'No OpenAI API key configured' }); return; }
-  try {
-    const made = await generateFrames(tags, apiKey);
-    if (!made.length) { res.status(502).json({ error: 'The image model drew no frames — nothing saved, try again' }); return; }
-    res.json({ made, frames: await readFrames() });
-  } catch (err) {
-    logError('routes/npcFrames:generate', err);
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Generation failed' });
-  }
-});
-
-npcFramesRouter.delete('/:id', async (req, res) => {
-  if (!(await requireAdmin(req, res))) return;
-  await deleteFrame(req.params.id);
-  res.json({ frames: await readFrames() });
-});
-
-npcFramesRouter.get('/:id', async (req, res) => {
-  const data = await readFrame(req.params.id);
-  if (!data) { res.status(404).json({ error: 'Frame not found' }); return; }
-  res.type('png').send(data);
 });

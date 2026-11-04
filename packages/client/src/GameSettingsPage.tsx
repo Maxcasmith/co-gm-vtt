@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { CalendarSystem, HouseRules, NpcFrame } from 'shared';
+import type { CalendarSystem, HouseRules } from 'shared';
 import { CALENDARS, DEFAULT_CALENDAR, DEFAULT_HOUSE_RULES } from 'shared';
 import { Button } from './components/Button/Button.tsx';
-import NpcPortrait, { frameSrc } from './NpcPortrait.tsx';
 import './app.css';
 
 interface Props { campaignId: string }
@@ -17,7 +16,6 @@ export default function GameSettingsPage({ campaignId }: Props) {
   const [hasPassword, setHasPassword] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [removePassword, setRemovePassword] = useState(false);
-  const [frames, setFrames] = useState<NpcFrame[]>([]);
   const [themes, setThemes] = useState<{ theme: string; name: string }[]>([]);
 
   useEffect(() => {
@@ -35,10 +33,6 @@ export default function GameSettingsPage({ campaignId }: Props) {
     fetch(`${API}/api/calendar-themes`)
       .then(r => r.json())
       .then(setThemes)
-      .catch(() => {});
-    fetch(`${API}/api/npc-frames`)
-      .then(r => r.json() as Promise<NpcFrame[]>)
-      .then(setFrames)
       .catch(() => {});
   }, [campaignId]);
 
@@ -392,27 +386,6 @@ export default function GameSettingsPage({ campaignId }: Props) {
                 />
               </div>
             )}
-          </section>
-          <section className="settings-section">
-            <h3 className="settings-section-title">NPC Portrait</h3>
-            <span className="settings-toggle-desc">The frame and background around an NPC&apos;s face while you talk to them in exploration.</span>
-            <div className="settings-portrait">
-              <NpcPortrait size={256} bg={rules.npcPortraitBg} frameId={rules.npcPortraitFrame} className="settings-portrait-preview" label="NPC portrait preview" />
-              <div className="settings-portrait-options">
-                <label className="settings-toggle-row">
-                  <span className="settings-toggle-label">Background</span>
-                  <input type="color" value={rules.npcPortraitBg} onChange={e => setRules(r => ({ ...r, npcPortraitBg: e.target.value }))} />
-                </label>
-                <div className="settings-portrait-frames" role="group" aria-label="Frame">
-                  <Button variant="ghost" className="settings-portrait-frame settings-portrait-frame--none" aria-pressed={!rules.npcPortraitFrame} onClick={() => setRules(({ npcPortraitFrame: _f, ...r }) => r)}>None</Button>
-                  {frames.map(f => (
-                    <Button key={f.id} variant="ghost" className="settings-portrait-frame" aria-pressed={rules.npcPortraitFrame === f.id} title={f.tags.join(', ')} onClick={() => setRules(r => ({ ...r, npcPortraitFrame: f.id }))}>
-                      <img src={frameSrc(f.id)} alt={f.tags.join(', ')} />
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            </div>
           </section>
         </div>
 

@@ -285,7 +285,7 @@ export interface VTTEventMap {
   'vtt:rest:request':           RestRequestPayload;
   /** A party poll opened or changed (the server's poll:open / poll:update). */
   'vtt:poll:update':            Poll;
-  /** Who a group is talking to — ConversationPortrait keeps it when it covers the local player's group. */
+  /** Who a group is talking to (api conversationEvent.ts): when a talk starts and ends. */
   'vtt:npc:conversation':       NpcConversation;
   /** The shop overlay (shop/ShopOverlay.tsx): the server's shop:open / shop:update / shop:close, and its two asks. */
   'vtt:shop:open':              ShopView;

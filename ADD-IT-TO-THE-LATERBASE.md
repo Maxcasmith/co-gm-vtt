@@ -3034,3 +3034,20 @@ haggle feeling the same; a DM line naming stock or prices the overlay contradict
 **Progress log:**
 - 2026-11-04 — entry created with shop pass 1.
 
+
+### NPC naming: a placeholder takes the first new name its reply notes
+
+**What we accepted (2026-11-04):** someone talked to before they're named ("the shopkeeper") becomes the person the
+DM names (`session-processor/npcNaming.ts`). The signal is SPEAKING_AS switching to a new name, or failing that the
+first NPC_BUILD for a name nobody has a record of. That fallback can't tell the speaker from a stranger they mention
+in the same first reply ("Old Fenwick dropped it off" → the shopkeeper becomes Fenwick). A name that already has a
+record is only taken from SPEAKING_AS, so known people are safe.
+
+**Why deferred:** a dedicated "this speaker is now named X" tag is another thing the narrator must remember, and the
+DM already names people through NPC_BUILD reliably; one bad rename is one NPC with the wrong name, not lost data.
+
+**Trigger to revisit:** a shopkeeper or bystander taking the name of someone they mentioned; then add a naming tag
+(or a cheap classifier check) and drop the NPC_BUILD fallback.
+
+**Progress log:**
+- 2026-11-04 — entry created with the placeholder rename.

@@ -32,9 +32,8 @@ export interface TrackScene {
 
 /** A group's talk with one NPC. */
 export interface Conversation { npc: string }
-/** Who a group is talking to, for the client's conversation portrait (api conversationPortrait.ts). `tracks` null =
- * the whole party; npc null = the talk ended. portraitSrc only when the NPC wears a generated face. */
-export interface NpcConversation { tracks: GroupColor[] | null; npc: string | null; portraitSrc?: string }
+/** Who a group is talking to (api conversationEvent.ts). `tracks` null = the whole party; npc null = the talk ended. */
+export interface NpcConversation { tracks: GroupColor[] | null; npc: string | null }
 
 export interface PartyGroups {
   tracks: GroupColor[];

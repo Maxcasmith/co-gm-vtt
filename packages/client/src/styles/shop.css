@@ -169,7 +169,7 @@ button.shop-folder:focus-visible { outline: 2px solid var(--gold); outline-offse
 .shop-ov-mod { text-transform: none; }
 
 .shop-ov-tabs { display: none; gap: 6px; margin-bottom: 12px; }
-.shop-ov-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 0.8fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 20px; flex: 1; min-height: 0; }
+.shop-ov-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 0.9fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 20px; flex: 1; min-height: 0; }
 .shop-ov-col { display: flex; flex-direction: column; min-height: 0; }
 
 .shop-ov-purse { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
@@ -184,22 +184,41 @@ button.shop-folder:focus-visible { outline: 2px solid var(--gold); outline-offse
 .shop-ov-note { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .shop-ov-pack { font-family: system-ui, sans-serif; font-size: 11px; font-weight: 400; color: var(--text-muted); }
 
-/* The deal: a ledger between the two columns. */
-.shop-ov-deal { gap: 12px; overflow-y: auto; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--border)); border-radius: 8px; background: linear-gradient(180deg, var(--surface-hover), var(--surface)); }
-.shop-ov-side { display: flex; flex-direction: column; gap: 6px; }
-.shop-ov-side-title { font-family: 'Cinzel', serif; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); }
-.shop-ov-deal-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.shop-ov-deal-list:empty::before { content: 'Nothing yet'; font-size: 12px; font-style: italic; color: var(--text-muted); }
-.shop-ov-deal-row { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 4px; background: var(--bg); font-size: 13px; }
-.shop-ov-deal-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shop-ov-deal-price { font-family: 'Cinzel', serif; font-size: 12px; color: var(--gold); }
+/* The deal: a ledger between the two columns — what you're buying, what you're selling, the coin you put down, then
+   what's left to pay and one Trade button. */
+.shop-ov-deal { gap: 22px; overflow-y: auto; padding: 22px 24px; transition: border-color 0.15s, box-shadow 0.15s; border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--border)); border-radius: 8px; background: linear-gradient(180deg, var(--surface-hover), var(--surface)); }
+.shop-ov-side { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.shop-ov-side-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 0 0 4px; border-bottom: 1px solid var(--border); font-family: 'Cinzel', serif; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); }
+.shop-ov-side-sum { font-size: 12px; letter-spacing: 0.04em; text-transform: none; color: var(--text); }
+.shop-ov-empty { font-size: 12px; font-style: italic; color: var(--text-muted); }
+.shop-ov-deal-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.shop-ov-deal-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.shop-ov-deal-icon { width: 36px; height: 36px; border-radius: 4px; object-fit: cover; }
+.shop-ov-deal-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'Cinzel', serif; font-size: 13px; }
+.shop-ov-stepper { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--border); border-radius: 999px; }
+.shop-ov-qty { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
+.shop-ov-deal-price { min-width: 6ch; text-align: right; font-family: 'Cinzel', serif; font-size: 12px; color: var(--gold); }
 
-.shop-ov-tally { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0; }
-.shop-ov-tally > div { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; text-align: center; }
-.shop-ov-tally dt { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
-.shop-ov-tally dd { margin: 2px 0 0; font-family: 'Cinzel', serif; font-size: 13px; }
-.shop-ov-tally--short dd { color: var(--danger); }
-.shop-ov-tally--fair dd { color: var(--sage); }
+/* Five coin boxes, one per kind, each in its coin's colour, with how many you hold under it. */
+.shop-ov-coin-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.shop-ov-coin-field { padding: 10px 10px 12px; border: 1px solid color-mix(in srgb, currentColor 40%, var(--border)); border-radius: 6px; background: color-mix(in srgb, currentColor 7%, transparent); }
+.shop-ov-coin-field .form-field { gap: 4px; }
+.shop-ov-coin-field .form-field__label { color: inherit; font-family: 'Cinzel', serif; text-transform: uppercase; letter-spacing: 0.08em; }
+.shop-ov-coin-field .form-field__control { width: 100%; padding: 4px 6px; text-align: center; font-variant-numeric: tabular-nums; }
+.shop-ov-coin-field .form-field__hint { font-size: 11px; }
+
+.shop-ov-balance { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 16px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--sage) 45%, var(--border)); background: color-mix(in srgb, var(--sage) 8%, transparent); }
+.shop-ov-balance--short { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); background: color-mix(in srgb, var(--danger) 7%, transparent); }
+.shop-ov-balance-main { font-size: 14px; }
+.shop-ov-balance-main strong { font-family: 'Cinzel', serif; color: var(--gold); }
+.shop-ov-balance-sub { font-size: 12px; color: var(--text-muted); }
+.shop-ov-trade { width: 100%; }
+.shop-ov-bin { padding-inline: 6px; color: var(--danger); }
+.shop-ov-bin-icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.shop-ov-bin:hover, .shop-ov-bin:focus-visible { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+/* A card dragged over the deal: the ledger lights up where it'll land. */
+.shop-ov-deal--over { border-color: var(--gold); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 55%, transparent); }
+.shop-ov-drop-hint { padding: 14px; border: 1px dashed var(--border); border-radius: 6px; text-align: center; font-size: 12px; color: var(--text-muted); }
 
 .shop-ov-haggle { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px dashed var(--border); }
 .shop-ov-haggle-row { display: flex; align-items: flex-end; gap: 8px; }
@@ -215,4 +234,5 @@ button.shop-folder:focus-visible { outline: 2px solid var(--gold); outline-offse
   .shop-ov-col--active { display: flex; }
   .shop-ov-panel .shop-item { grid-template-columns: 40px 1fr auto; height: auto; min-height: 84px; padding: 8px 10px; gap: 10px; }
   .shop-ov-panel .shop-item-icon { width: 40px; height: 40px; }
+  .shop-ov-coin-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

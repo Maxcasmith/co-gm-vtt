@@ -32,6 +32,7 @@ import { beginClimax, draftClimax, draftIsStale, waitForClimax } from '@/dungeon
 import { advancePhase, phaseOf } from '@/dungeon/phase.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, sceneFor, type ChatAudience } from './partyGroups.ts';
 import { judgeWandTurn } from '@/wandJudge.ts';
+import { isPlaceholder, namePlaceholder } from '@/session-processor/npcNaming.ts';
 
 // Keyed per campaign + audience tracks, not per campaign alone — two split groups' DM turns are
 // independent and shouldn't wait on each other; same-track turns still serialize.
@@ -675,6 +676,9 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       const taggedResponse = dungeon ? dropPastedBlock(deduped) : deduped;
       const cleanResponse = stripDmTags(taggedResponse);
 
+      // A placeholder they're talking with ("the shopkeeper") who this reply names becomes that person (npcNaming.ts).
+      const named = dungeon || world ? undefined : await namePlaceholder(cid, tracks, speakingAs, effects);
+      const voice = named && (!speakingAs || isPlaceholder(speakingAs)) ? named : speakingAs;
       const effectsAt = Date.now();
       await reacting.run(world ? 'world' : 'turn', () => applyEffects(cid, effects, audience));
       if (dungeon) {
@@ -705,10 +709,10 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       if (said && !finalCheckRequests.some(c => c.player === said.speaker)) clearHelp(cid, said.speaker);
       for (const missed of missedChecks) console.warn(`[dm] cid=${cid} ${missed.player} asked for a ${missed.skill} check but no REQUEST_CHECK tag was emitted — synthesizing one`);
 
-      const senderName = speakingAs ? `${speakingAs} (Virtual DM)` : 'Virtual DM';
+      const senderName = voice ? `${voice} (Virtual DM)` : 'Virtual DM';
       const tags = await tagForSplit(cid, tracks);
       const postedAt = Date.now();
-      const speaker = speakingAs ?? (await conversationOf(cid, [], tracks))?.npc;
+      const speaker = voice ?? (await conversationOf(cid, [], tracks))?.npc;
       await appendChatLog(cid, { text: taggedResponse, senderName, timestamp: postedAt, ...(speaker ? { speaker } : {}), ...tags });
       lastReply.set(key, { postedAt, readUpTo, effectsAt });
       // Each listener hears the speaker as they understand them (speech.ts): their tongue named, or its words foreign.

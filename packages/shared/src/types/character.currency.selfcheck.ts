@@ -33,3 +33,24 @@ if (payCoins({ gold: 1 }, 101) !== null) throw new Error('short by a copper');
 if (purseCp(payCoins({ platinum: 3, electrum: 3, silver: 9, bronze: 9 }, 1234)!) !== 3000 + 150 + 99 - 1234) throw new Error('value kept');
 
 console.log('character.currency selfcheck: OK — starts at 0, adds/removes correctly, floors at 0, denominations independent.');
+
+// Paying exact coins at a shop (coinsFor): the purse's own coins, exact when it can, else the fewest over.
+{
+  const { coinsFor, coinsText, changeCoins, addCoins, lessCoins, holdsCoins } = await import('./character.ts');
+  const eq = (a: unknown, b: unknown, msg: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)}`); };
+  // A 10 gp sword with 5 sp already put down: 9 gp 5 sp more, from the purse as it is.
+  eq(coinsFor({ gold: 12, silver: 8 }, 950), { coins: { gold: 9, silver: 5 }, changeCp: 0 }, '9 gp 5 sp');
+  // Only a platinum: it goes down, 4 gp 9 sp comes back — the 3 cp aren't spent for nothing.
+  eq(coinsFor({ platinum: 1, bronze: 3 }, 510), { coins: { platinum: 1 }, changeCp: 490 }, 'one pp, change back');
+  eq(coinsFor({ bronze: 500 }, 500), { coins: { bronze: 500 }, changeCp: 0 }, '500 cp stays 500 cp');
+  eq(coinsFor({ gold: 5 }, 500), { coins: { gold: 5 }, changeCp: 0 }, '5 gp stays 5 gp');
+  eq(coinsFor({ gold: 2, silver: 2 }, 150), { coins: { gold: 2 }, changeCp: 50 }, 'short in silver: a second gold, the silver kept');
+  eq(coinsFor({ gold: 1 }, 101), null, 'short by a copper');
+  eq(coinsFor({ gold: 1 }, 0), { coins: {}, changeCp: 0 }, 'nothing owed');
+  eq(changeCoins(490), { gold: 4, silver: 9 }, 'change in gp/sp/cp');
+  eq(coinsText({ platinum: 1, silver: 5 }), '1 pp 5 sp', 'text');
+  eq(addCoins({ gold: 1 }, { gold: 2, bronze: 3 }), { gold: 3, bronze: 3 }, 'add');
+  eq(lessCoins({ gold: 3 }, { gold: 5 }), {}, 'less, floored');
+  if (!holdsCoins({ gold: 3 }, { gold: 3 }) || holdsCoins({ gold: 3 }, { platinum: 1 })) throw new Error('holds coin for coin');
+  console.log('coinsFor selfcheck OK');
+}

@@ -396,6 +396,46 @@ export function payCoins(c: Partial<Pick<Character, CurrencyDenomination>>, cost
   return out;
 }
 
+/** A handful of coins by denomination; absent = none. */
+export type Coins = Partial<Record<CurrencyDenomination, number>>;
+/** Biggest first. */
+export const DENOMINATIONS: readonly CurrencyDenomination[] = ["platinum", "gold", "electrum", "silver", "bronze"];
+export const COIN_ABBR: Record<CurrencyDenomination, string> = { platinum: "pp", gold: "gp", electrum: "ep", silver: "sp", bronze: "cp" };
+
+const onlySome = (c: Coins): Coins => Object.fromEntries(DENOMINATIONS.filter(d => (c[d] ?? 0) > 0).map(d => [d, c[d]!]));
+export const addCoins = (a: Coins, b: Coins): Coins => onlySome(Object.fromEntries(DENOMINATIONS.map(d => [d, (a[d] ?? 0) + (b[d] ?? 0)])));
+/** `a` less `b`, floored at none of each. */
+export const lessCoins = (a: Coins, b: Coins): Coins => onlySome(Object.fromEntries(DENOMINATIONS.map(d => [d, Math.max(0, (a[d] ?? 0) - (b[d] ?? 0))])));
+/** Whether `purse` holds every one of `coins`, coin for coin. */
+export const holdsCoins = (purse: Coins, coins: Coins): boolean => DENOMINATIONS.every(d => (coins[d] ?? 0) <= (purse[d] ?? 0));
+/** "1 pp 5 sp" — the coins themselves, not their worth ("0 cp" for none). */
+export const coinsText = (c: Coins): string => DENOMINATIONS.filter(d => (c[d] ?? 0) > 0).map(d => `${c[d]} ${COIN_ABBR[d]}`).join(" ") || "0 cp";
+/** Change of `cp` as the fewest gold, silver and copper. */
+export const changeCoins = (cp: number): Coins => onlySome({ gold: Math.floor(cp / 100), silver: Math.floor((cp % 100) / 10), bronze: cp % 10 });
+
+/**
+ * The coins to hand over from `purse` for `owedCp`: exactly it when the purse can make it, else the fewest coins that
+ * cover it with the least change due back (`changeCp`). Null when the whole purse falls short.
+ */
+export function coinsFor(purse: Coins, owedCp: number): { coins: Coins; changeCp: number } | null {
+  if (owedCp <= 0) return { coins: {}, changeCp: 0 };
+  if (purseCp(purse) < owedCp) return null;
+  const coins: Record<CurrencyDenomination, number> = { platinum: 0, gold: 0, electrum: 0, silver: 0, bronze: 0 };
+  let left = owedCp;
+  for (const d of DENOMINATIONS) {
+    coins[d] = Math.min(purse[d] ?? 0, Math.floor(left / COIN_VALUE_CP[d]));
+    left -= coins[d] * COIN_VALUE_CP[d];
+  }
+  if (left > 0) {
+    // Every coin still in the purse is worth more than what's left: the smallest of them covers it.
+    const up = [...DENOMINATIONS].reverse();
+    coins[up.find(d => (purse[d] ?? 0) > coins[d])!]++; // purse covers owedCp, so one is left
+    // Then the small coins that one made needless go back.
+    for (const d of up) while (coins[d] > 0 && purseCp(coins) - COIN_VALUE_CP[d] >= owedCp) coins[d]--;
+  }
+  return { coins: onlySome(coins), changeCp: purseCp(coins) - owedCp };
+}
+
 export function statMod(score: number) {
   return Math.floor((score - 10) / 2);
 }

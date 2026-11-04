@@ -1,7 +1,7 @@
 // Check for NPC face picking — `LLM_STUB=1 tsx src/npcFaces.selfcheck.ts` from packages/api. Pure: no storage, no image calls.
 import assert from 'node:assert';
 import { seededRandom, type EnemyStatBlock, type NpcFaceMap } from 'shared';
-import { faceGenderOf, faceSpeciesOf, faceUrl, isFaceUrl, lookFromWords, lookOnTheSpot, pickFaces, withNpcFaces, worldNpcFace } from './npcFaces.ts';
+import { faceUrl, isFaceUrl, pickFaces, withNpcFaces } from './npcFaces.ts';
 import { processVdmResponse } from './tag-processor.ts';
 
 const map: NpcFaceMap = {
@@ -38,25 +38,6 @@ assert.strictEqual(drow!.portraitSrc, faceUrl('Elf', 'Male', 'd', 'face_01.jpg')
 assert.strictEqual(high!.portraitSrc, faceUrl('Elf', 'Male', 'h', 'face_01.jpg'), 'a High Elf wears a High Elf face');
 assert.strictEqual(plain!.portraitSrc, TEMPLATE, 'an elf with no lineage gets no face');
 assert.strictEqual(wood!.portraitSrc, TEMPLATE, 'no Wood Elf set: no face, never another lineage');
-// World NPCs: race and gender read off the profile; a lineage species needs its lineage named.
-assert.deepStrictEqual(faceSpeciesOf('Human'), { species: 'Human' });
-assert.deepStrictEqual(faceSpeciesOf('wood elf'), { species: 'Elf', subspecies: 'Wood Elf' });
-assert.deepStrictEqual(faceSpeciesOf('Drow'), { species: 'Elf', subspecies: 'Drow' }, 'a lineage names its species');
-assert.deepStrictEqual(faceSpeciesOf('Gold Dragonborn'), { species: 'Dragonborn', subspecies: 'Gold' });
-assert.strictEqual(faceSpeciesOf('Elf'), undefined, 'no lineage named: no guessed face');
-assert.strictEqual(faceSpeciesOf('Satyr'), undefined);
-assert.strictEqual(faceGenderOf('**Race:** Human | **Gender:** Female | **Occupation:** x\nHe said'), 'Female', 'the field beats pronouns');
-assert.strictEqual(faceGenderOf('He asks for quantities and his guards obey him.'), 'Male', 'an older profile falls back to pronouns');
-assert.strictEqual(faceGenderOf('# Nobody'), undefined);
-assert(worldNpcFace('**Race:** Dwarf | **Gender:** Female | **Occupation:** x', map, undefined, roll)?.includes('/Dwarf/Female/'), 'race and gender pick the set');
-assert.strictEqual(worldNpcFace('**Race:** Dwarf | **Gender:** Male | **Occupation:** x', map, undefined, roll), undefined, 'no set for that gender');
-assert.strictEqual(worldNpcFace('**Race:** Elf | **Gender:** Male', elves, undefined, roll), undefined);
-assert.strictEqual(worldNpcFace('**Race:** Drow | **Gender:** Male', elves, undefined, roll), faceUrl('Elf', 'Male', 'd', 'face_01.jpg'));
-const dwarf = '**Race:** Dwarf | **Gender:** Female';
-const first = worldNpcFace(dwarf, map, new Set(), roll)!;
-const second = worldNpcFace(dwarf, map, new Set([first]), roll)!;
-assert.notStrictEqual(second, first, 'another NPC already wearing a face: pick a different one');
-assert(worldNpcFace(dwarf, map, new Set(pickFaces(map, 'Dwarf', 'Female', undefined, 3, roll)), roll), 'pool used up: repeat rather than no face');
 console.log('npcFaces selfcheck OK');
 
 // A painted checker behind a bust is cleared to real transparency; the bust (and a grey beard inside it) is kept.
@@ -133,23 +114,7 @@ console.log('npcFaces selfcheck OK');
   console.log('npcFaces magenta-grid selfcheck OK');
 }
 
-// Someone nobody knows, built on the spot: the words' species and gender when they say it, the rest picked from the
-// sets there are, and the Race written back reads as the same face set.
-assert.deepStrictEqual(lookFromWords('the old fruit seller', 'The old woman keeps both hands on the basket. She looks you over.'), { gender: 'Female' });
-assert.deepStrictEqual(lookFromWords('Dwarven smith', 'He wipes his hands.'), { species: 'Dwarf', gender: 'Male' });
-assert.deepStrictEqual(lookFromWords('the drow at the bar', ''), { species: 'Elf', subspecies: 'Drow' });
-assert.deepStrictEqual(lookFromWords('the barkeep', 'The room is loud.'), {});
-const pool: NpcFaceMap = { ...elves, Dwarf: map.Dwarf! };
-assert.deepStrictEqual(lookOnTheSpot('Dwarven smith', 'she nods', pool, roll), { race: 'Dwarf', gender: 'Female' });
-const drowLook = lookOnTheSpot('the drow at the bar', 'He waves.', pool, roll)!;
-assert.deepStrictEqual(drowLook, { race: 'Drow Elf', gender: 'Male' });
-assert(worldNpcFace(`# X\n**Race:** ${drowLook.race} | **Gender:** ${drowLook.gender}\n`, pool, new Set(), roll), 'a built look finds its face');
-const elfMan = lookOnTheSpot('an elf', 'the man', pool, roll)!;
-assert(worldNpcFace(`# X\n**Race:** ${elfMan.race} | **Gender:** ${elfMan.gender}\n`, pool, new Set(), roll), 'an elf with no lineage said gets one picked, and its face');
-const anyone = lookOnTheSpot('the barkeep', '', pool, roll)!;
-assert(worldNpcFace(`# X\n**Race:** ${anyone.race} | **Gender:** ${anyone.gender}\n`, pool, new Set(), roll), 'nothing said: any face set');
-assert.strictEqual(lookOnTheSpot('x', '', {}, roll), undefined, 'no face sets at all: nothing built');
-// The DM's colon form opens the talk too, and carries the reply.
+// The DM's colon form opens the talk too.
 const opened = (await processVdmResponse('The old woman looks up. [[CONVERSATION:ENTER:the old fruit seller]]', { complete: async () => '{}', stream: async () => {} } as never)).effects.find(e => e.type === 'conversation_enter');
-assert.deepStrictEqual(opened, { type: 'conversation_enter', npcName: 'the old fruit seller', seen: 'The old woman looks up.' });
-console.log('npcFaces on-the-spot look selfcheck OK');
+assert.deepStrictEqual(opened, { type: 'conversation_enter', npcName: 'the old fruit seller' });
+console.log('npcFaces conversation-open selfcheck OK');

@@ -1,4 +1,5 @@
 import type { Item } from "./items.ts";
+import type { Coins } from "./characterTraits.ts";
 
 export class Shop {
   items: Item[] = [];
@@ -27,8 +28,8 @@ export interface ShopStockLine { item: Item; qty: number; priceCp: number }
 export interface ShopPick { itemId: string; qty: number }
 
 /** A trade put to the shopkeeper: what the player hands over against what they take. A plain buy is take + coin, a
- * plain sell is give alone. */
-export interface ShopProposal { give: ShopPick[]; giveCp: number; take: ShopPick[]; takeCp: number }
+ * plain sell is give alone. Coin moves exactly as given, coin for coin — 5 gp is five gold pieces, never 500 copper. */
+export interface ShopProposal { give: ShopPick[]; giveCoins: Coins; take: ShopPick[]; takeCoins: Coins }
 
 /** A shop as one player sees it: the stock, the shopkeeper's purse, what they'd pay for each of the player's carried
  * items, and where haggling stands with them today. */
@@ -45,11 +46,13 @@ export interface ShopView {
   haggle: {
     /** Retries today (each one raises the DC). */
     retries: number;
-    /** Failed Intimidation: no more haggling with them today. */
+    /** No more haggling with them today: a failed Intimidation, or HAGGLE.maxTries failed. */
     locked: boolean;
     /** The deal on the table after a failed check — trading exactly this goes through. */
     counter?: ShopProposal;
     /** The last thing the shopkeeper said about a proposal, for the haggle panel. */
     last?: string;
+    /** When this player's last trade here went through — the overlay clears its deal when it changes. */
+    tradedAt?: number;
   };
 }

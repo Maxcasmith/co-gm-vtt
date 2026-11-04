@@ -59,7 +59,7 @@ export async function twoPassAction(cid: string, audience: ChatAudience, dungeon
     return { speaker: turn.speaker, note: doors ? `${note}\n${doors}` : note, ...(question ? { question } : {}) };
   }
   if (!act) return null;
-  const outcome = await runActions(cid, audience, scene, commands, getFeatureProviderOr(config, 'tagEffectProcessing', dm), dungeon, `${recentChat(turn.before)}\n${turn.said}`);
+  const outcome = await runActions(cid, audience, scene, commands, getFeatureProviderOr(config, 'tagEffectProcessing', dm), dungeon);
   return { speaker: turn.speaker, scene, commands, outcome };
 }
 
@@ -111,8 +111,6 @@ export interface ActionOutcome {
 export async function runActions(
   cid: string, audience: ChatAudience, scene: ClassifierScene, commands: ActionCommand[],
   structurer: StoryProviderAdapter, dungeon?: Dungeon,
-  /** The chat around the turn — what a new NPC's look is read from when `talk` opens a conversation with them. */
-  seen = '',
 ): Promise<ActionOutcome> {
   const { speaker } = scene;
   const name = (id = '') => scene.here.find(t => t.id === id)?.name ?? scene.carries[id] ?? id;
@@ -308,9 +306,9 @@ export async function runActions(
       say(`${speaker} takes the job on.`);
     } else if (c.cmd === 'talk') {
       // A conversation with someone not in the party: a listed person by their own name, else as the player put it
-      // ("the stable hand") — someone from now on, built on the spot if nobody knew them (conversationPortrait.ts).
+      // ("the stable hand") — someone from now on, built on the spot if nobody knew them.
       const who = scene.here.find(t => t.kind === 'person' && !t.party && namesPlace(c.to!, t.name))?.name ?? c.to!.trim();
-      await applyEffects(cid, [{ type: 'conversation_enter', npcName: who, seen }], audience);
+      await applyEffects(cid, [{ type: 'conversation_enter', npcName: who }], audience);
       scene.talkingWith = who;
       delete scene.nearby;
       out.results.push(`${speaker} is now talking with ${who} — play ${who}'s answer`);

@@ -9,6 +9,10 @@ import { deleteBoss, generateBoss, listBosses } from '../testBattle/bosses.ts';
 import { QUICK_PARTY, addQuickCharacters } from '../testBattle/quickParty.ts';
 import { startTestFight } from '../testBattle/fight.ts';
 import type { TestBattleTeam } from 'shared';
+import { DENOMINATIONS } from 'shared';
+import { getCharacter, updateCharacter } from '@/storage.ts';
+import { startShopping } from '@/shops/trade.ts';
+import { io, playerSocketIds } from '@/state.ts';
 
 export const testBattleRouter = Router();
 
@@ -80,6 +84,21 @@ testBattleRouter.delete('/bosses/:id', async (req, res) => {
 
 testBattleRouter.delete('/session/:id', async (req, res) => {
   try { await deleteSession(req.params.id ?? ''); res.json({ ok: true }); } catch (err) { fail(res, 'delete', err); }
+});
+
+// The stage's Shop button: the hero gets 9999 of every coin and the test shop (every trade, every line) opens for them.
+testBattleRouter.post('/session/:id/shop', async (req, res) => {
+  const cid = req.params.id ?? '';
+  const { characterId } = req.body as { characterId?: unknown };
+  if (!(await isTestBattle(cid)) || typeof characterId !== 'string') { res.status(400).json({ error: 'Not a test battle' }); return; }
+  try {
+    await updateCharacter(cid, characterId, c => ({ ...c, ...Object.fromEntries(DENOMINATIONS.map(d => [d, 9999])) }));
+    const sid = playerSocketIds.get(characterId);
+    if (sid) io.to(sid).emit('character:reward:update', { characterId }); // the sheet's purse catches up
+    const char = await getCharacter(cid, characterId);
+    if (!char || !(await startShopping(cid, char, 'the shopkeeper'))) { res.status(404).json({ error: 'No such hero' }); return; }
+    res.json({ ok: true });
+  } catch (err) { fail(res, 'shop', err); }
 });
 
 testBattleRouter.post('/session/:id/fight', async (req, res) => {

@@ -45,3 +45,4 @@ export * from "./rooms.ts";
 export * from "./lights.ts";
 export * from "./calendar.ts";
 export * from "./climate.ts";
+export * from "./debounce.ts";

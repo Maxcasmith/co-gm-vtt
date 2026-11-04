@@ -189,6 +189,7 @@ export const SHOP_RULES = `This place is a shop. Here, also:
   shop  anything about its goods: asking what they sell, whether they have a thing, or what something costs; looking over or browsing their goods; offering to buy, sell, trade or barter
 - A question about their goods or prices is "act", shop — never "ask": the game answers it by showing the wares.
 - Looking over their goods is shop, never a Perception or Investigation roll.
+- Handing something to them, giving it back or telling them to keep it, with no price asked, is give (or other) — never shop. Shop is only for buying, selling, prices or looking over their goods.
 {"cmd": "shop"}
 Examples (other wording than you'll see):
 - "Got any rope?" / "What's the price on the lantern?" → act, shop
@@ -197,8 +198,8 @@ Examples (other wording than you'll see):
 - "Any news from the road?" → other — talk, not trade`;
 
 /** Added outside a dungeon (a dungeon's floor plan names who's there, and its narrator opens talks by those names):
- * `talk` opens a conversation with someone not in the party, named or not, so they're someone from then on — a face,
- * a memory, the talk prompt (conversationPortrait.ts). Never between party members. */
+ * `talk` opens a conversation with someone not in the party, named or not, so they're someone from then on — a memory
+ * and the talk prompt (conversationEvent.ts). Never between party members. */
 export const START_TALK_RULES = `Speaking to someone here who is not in the party — greeting them, asking them something, calling them over, answering them — also:
   talk  start talking with them: anyone of the place, named or not (a barkeep, a guard, "the woman at the stall")
 - A question put to such a person is "act", talk — not "ask", which is for the game master.

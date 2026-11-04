@@ -13,7 +13,8 @@ import { RUNES } from "./runes.ts";
 /** 2024 DMG magic item price by rarity, by Rank. */
 const RANK_GP = [0, 400, 4000, 40000] as const;
 
-export const HAGGLE = { maxGapPct: 0.3, buybackPct: 0.5, retryDc: 2 } as const;
+/** `maxTries`: failed haggles in a day before the shopkeeper stops hearing them (their last counter-offer stands). */
+export const HAGGLE = { maxGapPct: 0.3, buybackPct: 0.5, retryDc: 2, maxTries: 3 } as const;
 export type HaggleSkill = "Persuasion" | "Deception" | "Intimidation";
 export const HAGGLE_SKILLS: readonly HaggleSkill[] = ["Persuasion", "Deception", "Intimidation"];
 

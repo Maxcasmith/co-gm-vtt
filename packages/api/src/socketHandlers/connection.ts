@@ -14,7 +14,7 @@ import { trackSightCondition } from '../combat/runtime/invisibility.ts';
 import { chatHistoryFor, getPartyGroups, setTrackLocations } from '../partyGroups.ts';
 import type { JoinContext } from './context.ts';
 import { logDebug } from '../logger.ts';
-import { conversationFor } from '@/conversationPortrait.ts';
+import { conversationFor } from '@/conversationEvent.ts';
 
 // Campaigns whose persisted fights have been reloaded into memory this process — see registerJoin.
 const restoredFights = new Set<string>();

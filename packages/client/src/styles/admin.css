@@ -845,49 +845,6 @@ button.admin-gallery-card-button {
   color: #e55353;
 }
 
-.faces-frame-form {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.faces-frame-form .modal-input { flex: 1; min-width: 0; }
-
-.faces-frames {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.faces-frame {
-  display: block;
-  width: 100%;
-  padding: 0;
-}
-
-.faces-frame[aria-pressed="true"] .admin-gallery-img { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
-
-.faces-preview {
-  margin-top: 20px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-
-.faces-preview-canvas {
-  display: block;
-  width: min(100%, 320px);
-  aspect-ratio: 1 / 1;
-  margin: 8px 0;
-}
-
-.faces-frame-none {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
 .faces-set-row {
   display: flex;
   align-items: center;

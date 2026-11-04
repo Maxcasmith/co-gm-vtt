@@ -16,7 +16,7 @@ import { debugPerfRouter } from './routes/debugPerf.ts';
 import { licensesRouter } from './routes/licenses.ts';
 import { modelsRouter } from './routes/models.ts';
 import { narrationRouter } from './routes/narration.ts';
-import { npcFacesRouter, npcFramesRouter } from './routes/npcFaces.ts';
+import { npcFacesRouter } from './routes/npcFaces.ts';
 import authRouter from './presentation/routes/AuthRoutes.ts';
 import userRouter from './presentation/routes/UserRoutes.ts';
 import { initLicensesTable } from './licenses/db.ts';
@@ -48,7 +48,6 @@ app.use('/api/licenses', licensesRouter);
 app.use('/api/models', modelsRouter);
 app.use('/api/narration', narrationRouter);
 app.use('/api/npc-faces', npcFacesRouter);
-app.use('/api/npc-frames', npcFramesRouter);
 app.use('/api', authRouter);
 app.use('/api', userRouter);
 

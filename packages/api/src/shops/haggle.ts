@@ -3,7 +3,7 @@
 // (shopValue.ts). A success makes the trade; a failure leaves a counter-offer on the table — the same trade with more
 // coin from the player, more the worse the miss — and a failed threat ends haggling with them for the day. The roll
 // runs between two shop writes, so a reaction prompt on it never holds the shop up.
-import { HAGGLE_SKILLS, counterOfferCp, coinText, haggleDc, type HaggleSkill, type ShopProposal } from 'shared';
+import { HAGGLE, HAGGLE_SKILLS, addCoins, changeCoins, coinsFor, counterOfferCp, coinText, lessCoins, haggleDc, type HaggleSkill, type ShopProposal } from 'shared';
 import { readNpcTemperament } from '@/storage.ts';
 import { getStateEngine } from '@/state.ts';
 import { postChat } from '@/partyGroups.ts';
@@ -67,8 +67,15 @@ export async function haggle(cid: string, charId: string, p: ShopProposal, skill
         delete h.counter;
       } else {
         const extra = counterOfferCp(ask.gap, failBy);
-        h.counter = { ...p, giveCp: p.giveCp + extra };
+        // Their offer in your own coins, change back if they can't be made exact; none when you couldn't pay it anyway.
+        const fill = coinsFor(lessCoins(char, p.giveCoins), extra);
+        if (fill) h.counter = { ...p, giveCoins: addCoins(p.giveCoins, fill.coins), takeCoins: addCoins(p.takeCoins, changeCoins(fill.changeCp)) };
+        else delete h.counter;
         h.last = `${keeper} won't take that, but would for ${coinText(extra)} more.`;
+        if (h.retries >= HAGGLE.maxTries) {
+          h.locked = true;
+          h.last += ` That's their last word on it today.`;
+        }
       }
     }
     await refreshViewers(cid, place, rec);

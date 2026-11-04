@@ -6,6 +6,8 @@
 //   Env: RUNS (5), TEMPERATURE (0.4), REASONING (low). Local servers only.
 // 2026-11-04, gpt-oss-20b: first rules 10/15 (shop 22/40 — questions came back "ask", browsing a Perception roll);
 // with the question and browsing rules 13/15, shop 39/40, false shop 0/35.
+// 2026-11-04: give-back cases added (a live run opened the shop on "take it back"); before the give rule false shop
+// 1/65, after 0/60 and shop still 55/55 — the two give misses came back "other", which the DM handles fine.
 import { classifierPrompt, classifierSchema, fromClassifier, type ClassifierScene } from '@/session-processor/actionClassifier.ts';
 
 const URL_ = process.env.JEV_URL ?? 'http://192.168.0.118:8008';
@@ -17,6 +19,7 @@ const REASONING = process.env.REASONING ?? 'low';
 interface Case { said: string; expect: string; keeper?: string; chat: string; shop: boolean }
 const FORGE = 'Virtual DM: The smith sets down her tongs. "Blades on the wall, mail on the rack. Looking for something?"';
 const STALL = 'Virtual DM: The herb-seller brushes dust off a row of jars. "Fresh from the hills this morning."';
+const HANDED = 'Virtual DM: The smith drags a sealed crate out of the back room and sets it in your arms. "Yours to deal with now."';
 const CHAPEL = 'Virtual DM: The verger looks up from his ledger. "The shrine is open to all travellers."';
 
 const CASES: Case[] = [
@@ -33,6 +36,11 @@ const CASES: Case[] = [
   { keeper: 'Smith', chat: FORGE, shop: true, said: 'What is your name?', expect: 'other' },
   { keeper: 'Herb-seller', chat: STALL, shop: true, said: 'Thanks, have a good day.', expect: 'other' },
   { keeper: 'Herb-seller', chat: STALL, shop: true, said: 'Which hills do these come from?', expect: 'other' },
+  // Handing something over or back is give, never shop
+  { keeper: 'Smith', chat: FORGE, shop: true, said: "No thanks, I'm done with it. Take your lantern back.", expect: 'give' },
+  { keeper: 'Herb-seller', chat: STALL, shop: true, said: 'Here, you keep the lantern, I have no use for it.', expect: 'give' },
+  { keeper: 'Smith', chat: FORGE, shop: true, said: 'I hand her the lantern.', expect: 'give' },
+  { keeper: 'Smith', chat: HANDED, shop: true, said: "Ah, no... I'm out, take the crate back", expect: 'give' },
   // Recruiting still recruits
   { keeper: 'Smith', chat: FORGE, shop: true, said: 'Close up the forge and come with us, we need a strong arm.', expect: 'recruit' },
   // In the shop, no conversation open (a nameless keeper rarely gets one)
@@ -48,7 +56,7 @@ const CASES: Case[] = [
 const scene = (c: Case): ClassifierScene => ({
   speaker: 'Rook', place: 'Market Lane', ...(c.keeper ? { talkingWith: c.keeper } : {}),
   here: [...(c.keeper ? [{ kind: 'person' as const, id: c.keeper.toLowerCase(), name: c.keeper }] : []), { kind: 'place', id: 'the-well', name: 'the Old Well' }],
-  carries: { mace: 'Mace', 'chain-shirt': 'Chain Shirt', 'gold-pieces': 'Gold Pieces ×30' }, usable: [], town: true,
+  carries: { mace: 'Mace', 'chain-shirt': 'Chain Shirt', lantern: 'Lantern', crate: 'Sealed Crate', 'gold-pieces': 'Gold Pieces ×30' }, usable: [], town: true,
   ...(c.shop ? { shop: true as const } : {}),
 });
 

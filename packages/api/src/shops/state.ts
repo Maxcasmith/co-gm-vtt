@@ -8,11 +8,12 @@ import { campaignWriteQueue, readCampaignFile } from '@/storageWorld.ts';
 import { entityField, townTier } from '@/townMap.ts';
 import { insideSlug } from '@/establishments/place.ts';
 import { LIFESTYLES, PRICE_MOD, type Lifestyle } from '@/establishments/tables/shared.ts';
+import { isTestBattle } from '@/testBattle/session.ts';
 
 const FILE = 'shops.json';
 const DAY = 86400;
 
-interface HaggleState { retries: number; locked: boolean; counter?: ShopProposal; last?: string }
+interface HaggleState { retries: number; locked: boolean; counter?: ShopProposal; last?: string; tradedAt?: number }
 export interface ShopRecord {
   purseCp: number;
   purseDay: number;
@@ -23,15 +24,20 @@ export interface ShopRecord {
 }
 
 /** Where a shop is and what it trades — read off its place's profile. */
-export interface ShopPlace { slug: string; name: string; trades: Trade[]; lifestyle: Lifestyle; priceModPct: number; tier: TownTier; seed: string }
+/** `everything`: every line on the shelf, plenty of each (the Test Battle shop). */
+export interface ShopPlace { slug: string; name: string; trades: Trade[]; lifestyle: Lifestyle; priceModPct: number; tier: TownTier; seed: string; everything?: true }
 
 /** The purse a shop starts each day with, in gp, by lifestyle; a city doubles it, a capital quadruples it. */
 const PURSE_GP: Record<Lifestyle, number> = { Squalid: 20, Poor: 50, Modest: 150, Comfortable: 400, Wealthy: 1000, Aristocratic: 3000 };
 const TIER_MULT: Record<TownTier, number> = { town: 1, city: 2, capital: 4 };
 
+/** Admin Test Battle's shop (its stage's Shop button): every trade, every line, wherever the hero stands. */
+const TEST_SHOP: ShopPlace = { slug: 'test-shop', name: 'The Test Counter', trades: [...TRADES], lifestyle: 'Aristocratic', priceModPct: 0, tier: 'capital', seed: 'test-shop', everything: true };
+
 /** The shop the character's group is standing in, or null when it's no shop. Old equipment places with no Trades
  * line trade their Kind. */
 export async function shopPlace(cid: string, characterName: string): Promise<ShopPlace | null> {
+  if (await isTestBattle(cid)) return TEST_SHOP;
   const slug = await insideSlug(cid, characterName);
   const map = slug ? await readWorldMap(cid) : null;
   const loc = slug && map?.locations[slug];
@@ -55,6 +61,7 @@ const today = async (cid: string) => Math.floor(((await readManifest(cid))?.worl
 
 /** How many of a catalog line a shop has this week: dear things are rarer, and a bigger town has more of everything. */
 function rollQty(item: Item, place: ShopPlace, week: number): number {
+  if (place.everything) return 99;
   const rand = seededRandom(`${place.seed}:${week}:${item.id}`);
   const gp = item.cost ?? 0;
   const odds = gp >= 1000 ? [0.2, 0.4, 0.7] : gp >= 200 ? [0.5, 0.7, 0.9] : [1, 1, 1];
@@ -121,6 +128,6 @@ export function viewOf(place: ShopPlace, rec: ShopRecord, char: Character, keepe
     purseCp: rec.purseCp,
     stock: rec.stock.filter(l => l.qty > 0).map(l => ({ item: l.item, qty: l.qty, priceCp: sellPriceCp(l.item, place.priceModPct) })),
     buys: Object.fromEntries(sellable(char).filter(i => buysItem(place.trades, i)).map(i => [i.id, unitBuyCp(place, i)])),
-    haggle: { retries: h?.retries ?? 0, locked: h?.locked ?? false, ...(h?.counter ? { counter: h.counter } : {}), ...(h?.last ? { last: h.last } : {}) },
+    haggle: { retries: h?.retries ?? 0, locked: h?.locked ?? false, ...(h?.counter?.giveCoins ? { counter: h.counter } : {}) /* one saved as a cp total, before coins were exact, lapses */, ...(h?.last ? { last: h.last } : {}), ...(h?.tradedAt ? { tradedAt: h.tradedAt } : {}) },
   };
 }

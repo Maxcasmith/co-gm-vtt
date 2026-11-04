@@ -3,7 +3,7 @@
 // the deal a haggle settled (haggle.ts). Everything is checked against the shop's record and the character inside one
 // write each, so a stale screen or two players at once can't buy what's gone or spend what isn't there.
 import { randomUUID } from 'node:crypto';
-import { buysItem, coinText, isArmor, isContainer, isWeapon, payCoins, purseCp, sellPriceCp, type Character, type Item, type ShopProposal } from 'shared';
+import { DENOMINATIONS, addCoins, buysItem, coinText, coinsText, holdsCoins, isArmor, isContainer, isWeapon, lessCoins, purseCp, sellPriceCp, type Character, type Coins, type Item, type ShopProposal } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { io, playerSocketIds } from '@/state.ts';
 import { postChat } from '@/partyGroups.ts';
@@ -18,11 +18,13 @@ const unique = (i: Item) => isWeapon(i) || isArmor(i) || isContainer(i) || !!i.s
 
 /** Each side of a proposal in cp, or why it can't be weighed (an item gone, more than there is, one they won't take). */
 export function weigh(place: ShopPlace, rec: ShopRecord, char: Character, p: ShopProposal): { mine: number; theirs: number } | string {
-  const whole = (n: number) => Number.isInteger(n) && n >= 0;
-  if (!whole(p.giveCp) || !whole(p.takeCp) || ![...p.give, ...p.take].every(x => whole(x.qty) && x.qty > 0)) return 'That offer makes no sense.';
+  const whole = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
+  const coins = (c: unknown) => !!c && typeof c === 'object' && Object.entries(c).every(([d, n]) => DENOMINATIONS.includes(d as never) && whole(n));
+  if (!coins(p.giveCoins) || !coins(p.takeCoins) || ![...p.give, ...p.take].every(x => whole(x.qty) && x.qty > 0)) return 'That offer makes no sense.';
   if (!p.give.length && !p.take.length) return 'Nothing to trade.';
   const carried = sellable(char);
-  let mine = p.giveCp, theirs = p.takeCp;
+  const giveCp = purseCp(p.giveCoins), takeCp = purseCp(p.takeCoins);
+  let mine = giveCp, theirs = takeCp;
   for (const g of p.give) {
     const item = carried.find(i => i.id === g.itemId);
     if (!item || g.qty > item.quantity) return 'You no longer have that.';
@@ -34,8 +36,8 @@ export function weigh(place: ShopPlace, rec: ShopRecord, char: Character, p: Sho
     if (!line || t.qty > line.qty) return 'They have no more of that.';
     theirs += sellPriceCp(line.item, place.priceModPct) * t.qty;
   }
-  if (p.giveCp > purseCp(char)) return "You don't have that much coin.";
-  if (rec.purseCp + p.giveCp < p.takeCp) return `They only have ${coinText(rec.purseCp + p.giveCp)} to pay you.`;
+  if (!holdsCoins(char, p.giveCoins)) return "You don't have those coins.";
+  if (rec.purseCp + giveCp < takeCp) return `They only have ${coinText(rec.purseCp + giveCp)} to pay you.`;
   return { mine, theirs };
 }
 
@@ -67,11 +69,14 @@ export function swapStock(rec: ShopRecord, char: Character, p: ShopProposal): vo
     if (line) line.qty += g.qty;
     else rec.stock.push({ item: { ...item, quantity: 1 }, qty: g.qty });
   }
-  rec.purseCp += p.giveCp - p.takeCp;
+  rec.purseCp += purseCp(p.giveCoins) - purseCp(p.takeCoins);
 }
 
-/** Coin into a purse as gold, silver and copper. */
-const paid = (c: Character, cp: number) => ({ gold: (c.gold ?? 0) + Math.floor(cp / 100), silver: (c.silver ?? 0) + Math.floor((cp % 100) / 10), bronze: (c.bronze ?? 0) + cp % 10 });
+/** The character's purse after the trade: the coins given out, the coins taken in — coin for coin. */
+const purseAfter = (c: Character, p: ShopProposal): Required<Coins> => {
+  const purse = addCoins(lessCoins(c, p.giveCoins), p.takeCoins);
+  return { platinum: purse.platinum ?? 0, gold: purse.gold ?? 0, electrum: purse.electrum ?? 0, silver: purse.silver ?? 0, bronze: purse.bronze ?? 0 };
+};
 
 /** Carries out `p` inside a shop write. `deal`: a settled haggle — goes through though the shopkeeper loses on it.
  * Returns why it didn't, or null once done. */
@@ -81,23 +86,22 @@ export async function applyTrade(cid: string, place: ShopPlace, rec: ShopRecord,
     const w = weigh(place, rec, c, p);
     if (typeof w === 'string') { refused = w; return c; }
     if (!deal && w.mine < w.theirs) { refused = `${coinText(w.theirs - w.mine)} short.`; return c; }
-    const coins = payCoins(c, p.giveCp);
-    if (!coins) { refused = "You don't have that much coin."; return c; }
     before = c;
     const swapped = swapItems(c.inventory ?? [], rec, p);
     got = swapped.got;
-    return { ...c, ...coins, ...paid({ ...c, ...coins }, p.takeCp), inventory: swapped.inventory };
+    return { ...c, ...purseAfter(c, p), inventory: swapped.inventory };
   });
   if (refused || !updated || !before) return refused ?? 'No such character.';
   swapStock(rec, before, p);
+  (rec.haggle[updated.name] ??= { retries: 0, locked: false }).tradedAt = Date.now();
   const sid = playerSocketIds.get(charId);
   if (sid) {
     io.to(sid).emit('character:inventory:set', { characterId: charId, inventory: updated.inventory ?? [], ...(got.length ? { received: got } : {}) });
     io.to(sid).emit('character:reward:update', { characterId: charId });
   }
   // `before` is set whenever the trade went through; weigh found every given item in it.
-  const gave = [...p.give.map(g => (before!.inventory ?? []).find(i => i.id === g.itemId)!.name), ...(p.giveCp ? [coinText(p.giveCp)] : [])];
-  const took = [...got, ...(p.takeCp ? [coinText(p.takeCp)] : [])];
+  const gave = [...p.give.map(g => (before!.inventory ?? []).find(i => i.id === g.itemId)!.name), ...(purseCp(p.giveCoins) ? [coinsText(p.giveCoins)] : [])];
+  const took = [...got, ...(purseCp(p.takeCoins) ? [coinsText(p.takeCoins)] : [])];
   await postChat(cid, { text: `${updated.name} trades ${gave.join(', ') || 'nothing'} for ${took.join(', ') || 'nothing'} at ${place.name}.`, senderName: 'System', timestamp: Date.now() }, [updated.name]);
   return null;
 }

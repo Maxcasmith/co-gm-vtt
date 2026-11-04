@@ -219,13 +219,6 @@ export interface NpcFaceSet {
   faces: string[];
 }
 export type NpcFaceMap = Record<string, Partial<Record<NpcFaceGender, NpcFaceSet[]>>>;
-/** A square portrait frame (api npcFrames.ts) laid over an NPC's face in the conversation portrait; picked per campaign (HouseRules). */
-export interface NpcFrame {
-  id: string;
-  /** What it was generated from ("rustic", "sci-fi"). */
-  tags: string[];
-  createdAt: number;
-}
 
 // The 3 curated, built-in packs — not an exhaustive list. DungeonStylePack is a free-form
 // theme keyword (e.g. "gothic_horror"); anything outside this list is checked/generated

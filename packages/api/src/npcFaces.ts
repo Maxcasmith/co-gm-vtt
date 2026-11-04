@@ -1,7 +1,6 @@
 // NPC face sets: 5x5 atlases of one species and gender, generated from the admin Faces page and cut into 25
 // token faces on the creature-portrait grid (dungeon/gridCut.ts). A friendly humanoid NPC in a dungeon draws a
-// random face from its species and gender (withNpcFaces, at dungeon build) instead of a shared catalogue portrait; a
-// world NPC gets one from its profile's race and gender the first time it's talked to (worldNpcFace, conversationPortrait.ts).
+// random face from its species and gender (withNpcFaces, at dungeon build) instead of a shared catalogue portrait.
 import path from 'path';
 import { randomUUID } from 'crypto';
 import sharp from 'sharp';
@@ -224,76 +223,4 @@ export function withNpcFaces<T extends EnemyStatBlock>(blocks: T[], map: NpcFace
     const face = picks.get(faceKey(b))?.shift();
     return face ? { ...b, portraitSrc: face } : b;
   });
-}
-
-/**
- * The species and lineage a world NPC's free-text race names ("Wood Elf", "Drow", "Gold Dragonborn"), or undefined
- * when it names no face species, or a species with lineages without naming one: a plain "Elf" gets no face rather than
- * a guessed lineage. A lineage names its species on its own ("Drow"), except a dragon colour, which is an ordinary word.
- */
-export function faceSpeciesOf(race: string): { species: string; subspecies?: string } | undefined {
-  const named = (name: string) => new RegExp(`\\b${name}\\b`, 'i').test(race);
-  const species = SPECIES.find(named)
-    ?? SPECIES.find(s => s !== 'Dragonborn' && faceLineages(s, ALL_SOURCES).some(l => named(l.name)));
-  if (!species) return undefined;
-  const subspecies = faceLineages(species, ALL_SOURCES).find(l => named(l.name))?.name;
-  return isFaceLineage(species, subspecies) ? { species, ...(subspecies ? { subspecies } : {}) } : undefined;
-}
-
-/** A world NPC's gender: its profile's **Gender:**, or for one written before that field, the pronouns its text uses. */
-export function faceGenderOf(md: string): NpcFaceGender | undefined {
-  const field = md.match(/\*\*Gender:\*\*\s*([^|\n]+)/)?.[1]?.trim();
-  if (field) return field.toLowerCase() === 'male' ? 'Male' : field.toLowerCase() === 'female' ? 'Female' : undefined;
-  const he = md.match(/\b(he|him|his|himself)\b/gi)?.length ?? 0;
-  const she = md.match(/\b(she|her|hers|herself)\b/gi)?.length ?? 0;
-  return he > she ? 'Male' : she > he ? 'Female' : undefined;
-}
-
-/**
- * A face for a world (non-dungeon) NPC from its entity text's race and gender, none of `taken` while the pool lasts;
- * undefined when either is unknown or no set matches.
- */
-export function worldNpcFace(md: string, map: NpcFaceMap, taken: ReadonlySet<string> = new Set(), roll: () => number = Math.random): string | undefined {
-  const race = md.match(/\*\*Race:\*\*\s*([^|\n]+)/)?.[1]?.trim();
-  const look = race ? faceSpeciesOf(race) : undefined;
-  const gender = faceGenderOf(md);
-  if (!look || !gender) return undefined;
-  // One more than taken, all different while the pool lasts — so one is free unless the pool is used up.
-  const picks = pickFaces(map, look.species, gender, look.subspecies, taken.size + 1, roll);
-  return picks.find(f => !taken.has(f)) ?? picks[0];
-}
-
-const SPECIES_FORMS: Record<string, string> = { elven: 'Elf', elves: 'Elf', dwarven: 'Dwarf', dwarves: 'Dwarf', halflings: 'Halfling', orcs: 'Orc', orcish: 'Orc', humans: 'Human', tieflings: 'Tiefling', dragonborns: 'Dragonborn' };
-const SHE = /\b(she|her|hers|herself|woman|women|lady|girl|mother|grandmother|wife|daughter|sister|aunt|widow|matron|crone|maid|madam)\b/gi;
-const HE = /\b(he|him|his|himself|man|men|lord|boy|father|grandfather|husband|son|brother|uncle|lad|fellow|sir)\b/gi;
-
-/** The bare-bones read of who someone is from words about them: a species (or a lineage) and a gender, each only when the
- * words say it. `name` first ("Old Mother Brakka", "the dwarf at the bar"), then the reply around them. */
-export function lookFromWords(name: string, seen = ''): { species?: string; subspecies?: string; gender?: NpcFaceGender } {
-  const normal = (t: string) => t.replace(/\b[a-z]+\b/gi, w => SPECIES_FORMS[w.toLowerCase()] ?? w);
-  const look = faceSpeciesOf(normal(name)) ?? faceSpeciesOf(normal(seen))
-    ?? (() => { const s = SPECIES.find(sp => new RegExp(`\\b${sp}\\b`, 'i').test(normal(`${name} ${seen}`))); return s ? { species: s } : undefined; })();
-  const count = (t: string, re: RegExp) => t.match(re)?.length ?? 0;
-  const gender = (t: string): NpcFaceGender | undefined => count(t, HE) > count(t, SHE) ? 'Male' : count(t, SHE) > count(t, HE) ? 'Female' : undefined;
-  const g = gender(name) ?? gender(seen);
-  return { ...look, ...(g ? { gender: g } : {}) };
-}
-
-/**
- * Someone the party starts talking with who has no Race yet (a shopkeeper the DM made up): their look on the spot —
- * what the words say, the rest picked from the face sets there are, so they always get a face when one fits. Returns
- * the profile's Race and Gender; undefined only when no face set exists at all.
- * ponytail: words, not a model — "the old woman by the dwarf's forge" can read as a dwarf; a wrong guess is one face.
- */
-export function lookOnTheSpot(name: string, seen: string, map: NpcFaceMap, roll: () => number = Math.random): { race: string; gender: NpcFaceGender } | undefined {
-  const said = lookFromWords(name, seen);
-  const sets = Object.entries(map).flatMap(([species, byGender]) => (['Female', 'Male'] as const).flatMap(gender =>
-    (byGender[gender] ?? []).filter(s => s.faces.length).map(s => ({ species, gender, subspecies: s.subspecies }))));
-  const fits = (want: { species?: string | undefined; subspecies?: string | undefined; gender?: NpcFaceGender | undefined }) => sets.filter(s => (!want.species || s.species === want.species)
-    && (!want.subspecies || s.subspecies === want.subspecies) && (!want.gender || s.gender === want.gender));
-  const pool = [fits(said), fits({ ...said, subspecies: undefined }), fits({ gender: said.gender }), sets].find(p => p.length);
-  if (!pool) return undefined;
-  const pick = pool[Math.floor(roll() * pool.length)]!; // pool is non-empty
-  const race = !pick.subspecies ? pick.species : pick.subspecies.includes(pick.species) ? pick.subspecies : `${pick.subspecies} ${pick.species}`;
-  return { race, gender: pick.gender };
 }

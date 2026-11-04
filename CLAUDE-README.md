@@ -2085,3 +2085,13 @@ Max's call, after the boss kit split worked: "start with the most calls and focu
   carries the room's walls and up to three dressing lines, and the boss fights dirty with them (`promptFor`, `sceneOf`).
 - **Wands**: no plain Wand in the shop; every "… Wand" shows the one wand icon (client ItemIcon.tsx); a cored wand's
   description is refreshed from the catalogue on character read (`refreshWandText`).
+
+### No NPC portrait while talking; a nameless NPC becomes the one the story names — decided 2026-11-04
+
+Max removed the on-screen conversation portrait (and its Game Settings frame/background, the frame generator and
+world-NPC face picking): it took away from the story, and picking a face up front fixed a random race and gender into
+the NPC's profile that the DM then followed (a "his" shopkeeper became an old woman). Face sets stay for dungeon NPC
+tokens. Nothing about an NPC is decided before the narration says it. Someone talked to by description ("the
+shopkeeper") is renamed into the person the DM names (`session-processor/npcNaming.ts`), so there's one record, not a
+placeholder beside the named one. Don't re-add a portrait or up-front looks without asking. The `npc:conversation`
+event stays, for knowing when a talk starts and ends.
