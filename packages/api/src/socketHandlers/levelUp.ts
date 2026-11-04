@@ -1,9 +1,9 @@
 import type { Picks } from 'shared';
 import {
   HIT_DICE, XP_THRESHOLDS, applyLevelUp, characterClasses, levelUpHitPoints, levelUpPicksError, levelUpSections, meetsMulticlassPrereq,
-  playable, proficiencyBonusForLevel,
+  playable, proficiencyBonusForLevel, enabledSourceSet,
 } from 'shared';
-import { getCharacter, getHouseRules, updateCharacter } from '../storage.ts';
+import { getConfig, getCharacter, getHouseRules, updateCharacter } from '../storage.ts';
 import { activeSessions, fightOf } from '../state.ts';
 import { ALL_SPELLS } from '../routes/spells.ts';
 import { calcMaxHp } from '../combat/dice.ts';
@@ -45,14 +45,14 @@ export function registerLevelUpHandlers(ctx: JoinContext): void {
         return refuse((char.xp ?? 0) >= (XP_THRESHOLDS[level] ?? Infinity) ? 'Take a Long Rest to level up' : `Not enough XP for level ${level + 1}`);
       }
 
-      // Same content filter the client's pickers use (routes/config.ts srdOnly).
-      const srdOnly = process.env.NODE_ENV !== 'development';
+      // Same content sources the client's pickers offer (Admin → Content Sources).
+      const enabledSources = enabledSourceSet((await getConfig()).enabledSources);
       if (!classes.some(c => c.class === className)) {
-        if (!playable(srdOnly).classes.includes(className)) return refuse(`${className} isn't available`);
+        if (!playable(enabledSources).classes.includes(className)) return refuse(`${className} isn't available`);
         if (!meetsMulticlassPrereq(className, char.stats)) return refuse(`You don't meet the ${className} multiclass requirement`);
       }
 
-      const levelCtx = { character: char, classes, className, allSpells: ALL_SPELLS, srdOnly };
+      const levelCtx = { character: char, classes, className, allSpells: ALL_SPELLS, enabledSources };
       const error = levelUpPicksError(levelUpSections(levelCtx, picks), picks);
       if (error) return refuse(error);
 

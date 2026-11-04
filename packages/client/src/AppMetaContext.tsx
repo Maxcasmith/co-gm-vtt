@@ -1,11 +1,15 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { SourceId } from 'shared';
+import { enabledSourceSet } from 'shared';
 
 export type Platform = 'web' | 'desktop';
 
 interface AppMeta {
   platform: Platform;
-  /** Hide non-SRD classes/species/backgrounds/feats — false only when the API runs with NODE_ENV=development. */
-  srdOnly: boolean;
+  /** The API runs with NODE_ENV=development — dev-only tools and settings show. */
+  isDev: boolean;
+  /** Content sources players may pick from (Admin → Content Sources); always holds the SRD. */
+  enabledSources: ReadonlySet<SourceId>;
 }
 
 const AppMetaContext = createContext<AppMeta | null>(null);
@@ -22,18 +26,20 @@ export function AppMetaProvider({ children }: { children: ReactNode }) {
   // Desktop is the no-env-file default (see authMiddleware's DEPLOY_TARGET split) — assume it
   // until /api/config says otherwise, rather than flashing web-only UI before the fetch lands.
   const [platform, setPlatform] = useState<Platform>('desktop');
-  // Filtered until the API says it's running in development.
-  const [srdOnly, setSrdOnly] = useState(true);
+  const [isDev, setIsDev] = useState(false);
+  // The SRD alone until the API says which sources are on.
+  const [enabledSources, setEnabledSources] = useState<ReadonlySet<SourceId>>(() => enabledSourceSet([]));
 
   useEffect(() => {
     fetch(`${API}/api/config`)
       .then(r => r.json())
-      .then((data: { platform?: Platform; srdOnly?: boolean }) => {
+      .then((data: { platform?: Platform; isDev?: boolean; enabledSources?: string[] }) => {
         if (data.platform) setPlatform(data.platform);
-        if (data.srdOnly === false) setSrdOnly(false);
+        setIsDev(!!data.isDev);
+        setEnabledSources(enabledSourceSet(data.enabledSources));
       })
       .catch(() => {});
   }, []);
 
-  return <AppMetaContext.Provider value={{ platform, srdOnly }}>{children}</AppMetaContext.Provider>;
+  return <AppMetaContext.Provider value={{ platform, isDev, enabledSources }}>{children}</AppMetaContext.Provider>;
 }

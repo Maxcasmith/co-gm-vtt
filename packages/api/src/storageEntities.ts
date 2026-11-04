@@ -78,6 +78,10 @@ export interface EntityMeta {
   lastDigestAt?: number;
   /** A world NPC's conversation face (npcFaces.ts worldNpcFace), picked the first time it's talked to and kept. */
   face?: string;
+  /** The languages it knows (npcLanguages.ts) — decided once, the first time they matter, and kept. */
+  languages?: string[];
+  /** The "knows Common" checklist as answered then (shared rules/languages.ts COMMON_CHECKLIST). */
+  commonChecklist?: Record<string, boolean>;
 }
 
 export async function readEntityMeta(slug: string, type: string, entitySlug: string): Promise<EntityMeta> {

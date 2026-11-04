@@ -138,6 +138,10 @@ export interface Character {
   feats?: string[];
   /** Level-up picks with no mechanical field of their own yet (Metamagic, a second Fighting Style, Hunter's Prey, ...), keyed by the feature's choice key — see classProgression.ts. */
   featureChoices?: Record<string, string[]>;
+  /** Languages picked: Common and two Standard at creation, more from level-ups (Deft Explorer). A class's own
+   * (Thieves' Cant, Druidic) is derived, not stored — read the lot through characterLanguages (rules/languages.ts).
+   * Unset on a character made before languages existed: Common only, until its player picks the two on the sheet. */
+  languages?: string[];
   /** Druid Wild Shape: the Beast form worn and what it replaced on the sheet (wildShape.ts). Unset in the druid's own shape. */
   wildShape?: WildShapeState | undefined;
   /** Eldritch Invocations picked at creation (Warlock's level 1 choice, choose 1 in 2024). See ELDRITCH_INVOCATIONS (client srd.ts) for where each is wired. */

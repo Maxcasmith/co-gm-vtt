@@ -4,6 +4,7 @@ import SettingsSidebar from './SettingsSidebar.tsx';
 import AdminHomePage from './AdminHomePage.tsx';
 import AdminCampaignsPage from './AdminCampaignsPage.tsx';
 import AdminModulesPage from './AdminModulesPage.tsx';
+import AdminContentSourcesPage from './AdminContentSourcesPage.tsx';
 import AdminSavedAdventuresPage from './AdminSavedAdventuresPage.tsx';
 import AdminTilesPage from './AdminTilesPage.tsx';
 import AdminPropsPage from './AdminPropsPage.tsx';
@@ -21,7 +22,7 @@ import './app.css';
 const API = `http://${window.location.hostname}:3001`;
 
 export type AdminTab =
-  | 'home' | 'campaigns' | 'saved-adventures' | 'modules' | 'tiles' | 'props' | 'icons' | 'items' | 'bestiary' | 'faces' | 'plot-hooks' | 'puzzles' | 'workflows' | 'custom-providers' | 'test-battle';
+  | 'home' | 'campaigns' | 'saved-adventures' | 'modules' | 'content-sources' | 'tiles' | 'props' | 'icons' | 'items' | 'bestiary' | 'faces' | 'plot-hooks' | 'puzzles' | 'workflows' | 'custom-providers' | 'test-battle';
 
 export default function AdminLayout({ initialTab }: { initialTab: AdminTab }) {
   const [password, setPassword] = useState('');
@@ -84,6 +85,7 @@ export default function AdminLayout({ initialTab }: { initialTab: AdminTab }) {
       {tab === 'campaigns' && <AdminCampaignsPage password={password} onHome={onHome} />}
       {tab === 'saved-adventures' && <AdminSavedAdventuresPage password={password} onHome={onHome} />}
       {tab === 'modules' && <AdminModulesPage password={password} onHome={onHome} />}
+      {tab === 'content-sources' && <AdminContentSourcesPage password={password} onHome={onHome} />}
       {tab === 'tiles' && <AdminTilesPage password={password} onHome={onHome} />}
       {tab === 'props' && <AdminPropsPage password={password} onHome={onHome} />}
       {tab === 'icons' && <AdminIconsPage onHome={onHome} />}

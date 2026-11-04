@@ -55,6 +55,8 @@ export interface CheckRequest {
   player: string;
   skill: string;
   type: "check" | "save";
+  /** The DCs the DM set for it, ascending (`[[REQUEST_CHECK:Name|Skill|16,13]]`) — several when a result can reach several things. Never shown to players. */
+  dcs?: number[];
 }
 
 // D&D 5e monster type categories — lets spell effects (e.g. Divine Smite vs Fiend/Undead)
@@ -478,6 +480,8 @@ export interface EnemyStatBlock {
   level?: number;
   creatureType?: CreatureType;
   /** Species or kind within its type ("Elf") for rules that name one (Sleep spares elves). Generated blocks rarely set it, so a species gate also matches a word of the creature's name. */
+  /** The languages it speaks (shared rules/languages.ts) — unset: its type's and people's (defaultLanguages). */
+  languages?: string[];
   species?: string;
   /** A person's lineage (shared faceLineages: "Drow", or a dragonborn's dragon colour), written by the dungeon builder. */
   subspecies?: string;

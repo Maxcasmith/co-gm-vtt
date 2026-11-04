@@ -22,7 +22,7 @@
   "Comprehend Languages": {
     "resolution": "none",
     "explorationCastable": true,
-    "todo": "Narrative: there are no languages or written text in the engine, so a cast announces and spends the slot. Ritual casting is not modelled (see the Laterbase)."
+    "todo": "Narrative: the engine has spoken languages now (speech.ts) but no written text, and a cast doesn't yet grant understanding — it announces and spends the slot. To wire: an hour's 'understands every spoken language' effect that characterLanguages reads. Ritual casting is not modelled (see the Laterbase)."
   },
   "Detect Evil and Good": {
     "resolution": "none",

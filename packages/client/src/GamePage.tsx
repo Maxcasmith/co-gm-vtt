@@ -364,6 +364,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   }), []);
   useEffect(() => on('vtt:character:wildShape', payload => { socketRef.current?.emit('character:wildShape', payload); }), []);
   useEffect(() => on('vtt:character:magicalCunning', payload => { socketRef.current?.emit('character:magicalCunning', payload); }), []);
+  useEffect(() => on('vtt:character:languages:set', payload => { socketRef.current?.emit('character:languages:set', payload); }), []);
   useEffect(() => on('vtt:combat:spell:attack', ({ casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, targetPart, metamagic }) => {
     socketRef.current?.emit('combat:spell:attack', { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, ...(targetPart ? { targetPart } : {}), ...(metamagic ? { metamagic } : {}) });
   }), []);

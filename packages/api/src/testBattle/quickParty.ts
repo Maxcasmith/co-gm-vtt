@@ -63,7 +63,7 @@ function buildCharacter(cls: string, createdAt: string): Character {
     stats,
     skillProficiencies: (CLASS_SKILLS[cls]?.skills.length ? CLASS_SKILLS[cls]!.skills : ['Athletics', 'Perception', 'Stealth', 'Arcana']).slice(0, CLASS_SKILLS[cls]?.count ?? 2),
     expertiseSkills: cls === 'Rogue' ? ['Stealth', 'Perception'] : [],
-    fightingStyle: cls === 'Fighter' ? FIGHTING_STYLES.find(f => f.srd)?.name ?? '' : '',
+    fightingStyle: cls === 'Fighter' ? FIGHTING_STYLES.find(f => f.source === 'srd')?.name ?? '' : '',
     classOrder: cls === 'Cleric' ? DIVINE_ORDERS[0]!.name : cls === 'Druid' ? PRIMAL_ORDERS[0]!.name : '',
     invocations: cls === 'Warlock' ? [ELDRITCH_INVOCATIONS.find(i => !i.prerequisite)!.name] : [],
     portraitPath: '',

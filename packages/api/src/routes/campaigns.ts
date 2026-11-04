@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { randomUUID } from 'crypto';
 import type { WorldConcept, Character, Quest, HouseRules, WorldGenFailure, CrawlCombat, PuzzleDifficulty } from 'shared';
-import { CALENDARS, CRAWL_COMBAT_SHARE, PUZZLE_DIFFICULTY, DEFAULT_HOUSE_RULES, WORLD_GEN_STEPS, convertCalendar, grantComponentPouch, type CalendarSystem } from 'shared';
+import { CALENDARS, CRAWL_COMBAT_SHARE, PUZZLE_DIFFICULTY, DEFAULT_HOUSE_RULES, WORLD_GEN_STEPS, convertCalendar, grantComponentPouch, type CalendarSystem, creationLanguages } from 'shared';
 import {
   CAMPAIGNS_DIR,
   getConfig, writeCampaignFile, listCampaigns,
@@ -499,7 +499,11 @@ campaignsRouter.post('/:id/party', async (req, res) => {
   const charId = data.id ?? randomUUID();
   if (await getCharacter(slug, charId)) { res.status(409).json({ error: 'That character id is already taken' }); return; }
   const { token, fields } = issueToken({}, password);
-  const character: Character = { ...data, ...fields, passwordHash: hashPassword(password), id: charId, campaignId: slug, createdAt: new Date().toISOString() };
+  // Common + two Standard picks (2024 PHB); a class's own are derived. Short of two, unset — the sheet asks for them.
+  const languages = creationLanguages(data.languages);
+  const { languages: _sent, ...rest } = data;
+  const character: Character = { ...rest, ...fields, passwordHash: hashPassword(password), id: charId, campaignId: slug, createdAt: new Date().toISOString(),
+    ...(languages.length === 3 ? { languages } : {}) };
   // 2024 PHB Artificer (Tinker's Magic): always knows Mending, free of the normal cantrip
   // choices — granted here rather than as a pickable option, since it's automatic per RAW.
   if (character.class === 'Artificer' && !(character.spells ?? []).includes('Mending')) {

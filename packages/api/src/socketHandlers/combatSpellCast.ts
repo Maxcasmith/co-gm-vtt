@@ -35,6 +35,7 @@ import { legendaryResists } from '../combat/legendary.ts';
 import { postChat } from '../partyGroups.ts';
 import { sleep, cellsOfId, expiryOf, grantItem, grantWeapon, sanitizeFamiliar, companionFor, rememberFamiliar, grantCompanion, effectOriginCell, pendingBonusFor, dashFtFor, trySpendAction, impactVisualFor, placeTrapSpell, placeFollowingObject, placeHazardCells, clearHazardCells, targetsInArea } from './combatHelpers.ts';
 import { empowerDice, metamagicSpell, spendMetamagic } from '../combat/runtime/metamagic.ts';
+import { runRoll } from '../combat/runtime/rollPipeline.ts';
 import { type SpellCastPayload, canonicalTargetIds } from './combatSpellAttack.ts';
 import { grantWandCoreCastTempHp, markWandCoreTargets } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
 
@@ -682,7 +683,8 @@ export async function resolvePlayerSpellCast(
           : { blocked: false, modifiers: [] };
         if (coverEffect.blocked) continue;
         // Same modifier set every other save reads (rollSave) — Bless/Bane/Mind Sliver included.
-        let breakdown = rollSave(engine, targetId, saveStats, targetChar ?? participant.creature ?? {}, targetChar, saveAbility, [combat?.advantageIfFighting && hostileToCaster.has(targetId) && adv(`${casterName} is fighting it`), heightened === targetId && dis('Heightened Spell')], effectConditions(effectiveOnHit, effectiveHooks), coverEffect.modifiers);
+        let breakdown = (await runRoll(cid, { rollerId: targetId, rollerName: participant.name, kind: 'save', label: `${spell.name} save`, ability: saveAbility, dcs: [dc] },
+          () => rollSave(engine, targetId, saveStats, targetChar ?? participant.creature ?? {}, targetChar, saveAbility, [combat?.advantageIfFighting && hostileToCaster.has(targetId) && adv(`${casterName} is fighting it`), heightened === targetId && dis('Heightened Spell')], effectConditions(effectiveOnHit, effectiveHooks), coverEffect.modifiers))).breakdown;
         const d20 = keptDie(breakdown);
         const saveBonus = breakdown.total - d20;
         // Friends: automatic success against a non-Humanoid, against someone you're fighting, or on a

@@ -13,7 +13,7 @@ const API = `http://${window.location.hostname}:3001`;
 /** `simple` (Admin Test Battle): just portrait and name — no join password, no AI build suggestions. */
 export default function ProfileTab({ campaignId, attributeMethods, simple = false }: { campaignId: string; attributeMethods: AttributeGenerationMethods; simple?: boolean }) {
   const c = useCharacter();
-  const { srdOnly } = useAppMeta();
+  const { enabledSources } = useAppMeta();
   const [chosen, setChosen] = useState<number | null>(null);
   const [buildStep, setBuildStep] = useState('');
   const [buildError, setBuildError] = useState('');
@@ -54,7 +54,7 @@ export default function ProfileTab({ campaignId, attributeMethods, simple = fals
     setBuildError('');
     setBuilt(false);
     try {
-      await autoBuild(c, opt, { campaignId, srdOnly, attributeMethods, onStep: setBuildStep });
+      await autoBuild(c, opt, { campaignId, enabledSources, attributeMethods, onStep: setBuildStep });
       setBuilt(true);
     } catch (err) {
       setBuildError(err instanceof Error ? err.message : 'Auto-build failed');

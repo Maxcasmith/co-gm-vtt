@@ -67,7 +67,7 @@ export const warriorOfTheOpenHand: Subclass = {
   name: "Warrior of the Open Hand",
   short: "Open Hand",
   class: "Monk",
-  srd: true,
+  source: "srd",
   description: "Master unarmed combat techniques.",
   levels: {
     3: { features: [{ name: "Open Hand Technique", description: "When you hit with a Flurry of Blows attack, you can impose Addle (no Opportunity Attacks), Push (Strength save or pushed 15 feet), or Topple (Dexterity save or Prone)." }] },

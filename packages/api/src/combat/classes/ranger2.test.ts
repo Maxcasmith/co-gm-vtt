@@ -4,14 +4,14 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert';
 import type { Character } from 'shared';
-import { applyLevelUp, levelUpSections, spellcastingAbilityFor } from 'shared';
+import { applyLevelUp, levelUpSections, spellcastingAbilityFor, ALL_SOURCES } from 'shared';
 import { ALL_SPELLS } from '@/routes/spells.ts';
 
 const ranger1 = {
   id: 'r', campaignId: 'x', name: 'Rowan', species: 'Human', background: 'Sage', class: 'Ranger', level: 1, classes: [{ class: 'Ranger', level: 1 }],
   stats: { str: 12, dex: 16, con: 12, int: 18, wis: 14, cha: 8 }, skillProficiencies: ['Survival', 'Stealth'], password: '', portraitPath: '', tokenPath: '', createdAt: '',
 } as unknown as Character;
-const ctx = (c: Character) => ({ character: c, classes: c.classes!, className: 'Ranger', allSpells: ALL_SPELLS, srdOnly: false });
+const ctx = (c: Character) => ({ character: c, classes: c.classes!, className: 'Ranger', allSpells: ALL_SPELLS, enabledSources: ALL_SOURCES });
 
 describe('Ranger 2', () => {
   it('Deft Explorer: one Expertise, from her proficient skills (sheet or background)', () => {

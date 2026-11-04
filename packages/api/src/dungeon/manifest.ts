@@ -1,5 +1,5 @@
 import type { CrawlCombat, PuzzleDifficulty, CreatureConcept, EnemyStatBlock, RoomEncounter, RosterVariant, DungeonMaterialSpec, DungeonStylePack, DungeonStructureType, MaterialCategory, PropCategory, CampaignGenre, RoomExposure, EnvironmentVfx, EnvironmentVfxKind, DungeonPhase, NpcFaceGender } from 'shared';
-import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, ENVIRONMENT_VFX_KINDS, ENV_VFX_DEFAULTS, FALLING_VFX_KINDS, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, playable, faceLineages, formatWorldTime, skyAt, skyLine, timeOfDay } from 'shared';
+import { capSize, cleanTemperament, CREATURE_TYPES, DUNGEON_MAX_SIZE, DUNGEON_SIZES, ENVIRONMENT_VFX_KINDS, ENV_VFX_DEFAULTS, FALLING_VFX_KINDS, MATERIAL_CATEGORIES, PICKABLE_ROLES, ROOM_EXPOSURES, normalizeCreatureSize, normalizeCreatureType, slugifyTheme, playable, faceLineages, formatWorldTime, skyAt, skyLine, timeOfDay, enabledSourceSet } from 'shared';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { buildGenreTileBlock } from './genreTiles.ts';
@@ -249,11 +249,11 @@ const OUTMATCHED_CR_ABOVE_LEVEL = 4;
 /** How a creature can be talked out of a fight — shared by every call that conceives one (CREATURE_FIELDS, the roster). */
 export const TEMPERAMENT_FIELD = `{ "bargaining": 0-1, "bravery": 0-1, "faith": 0-1, "greed": 0-1, "pride": 0-1, "suspicion": 0-1 } — how it can be talked out of a fight. bargaining: will it deal at all (0 = mindless, a beast in a frenzy, or a thrall bound to its master — it can never be talked down). bravery: holds against threats and losses (low = breaks and runs). faith: devotion to its master or cause (a thrall is 1). greed: swayed by payment. pride: takes threats and insults badly. suspicion: sees through lies.,`;
 
-/** Release builds offer players only SRD content (shared playable()); the builder's people match. */
-const SRD_ONLY = process.env.NODE_ENV !== 'development';
+/** The builder's peoples are the SRD's, whatever content sources are on: this text sits in a cached prompt prefix. */
+const PEOPLE_SOURCES = enabledSourceSet([]);
 /** Each species' lineages for the builder to name a person's — a dragonborn's is its dragon colour (shared faceLineages). */
-const FACE_LINEAGE_LIST = playable(SRD_ONLY).species.flatMap(s => {
-  const lineages = faceLineages(s, SRD_ONLY).map(l => l.name);
+const FACE_LINEAGE_LIST = playable(PEOPLE_SOURCES).species.flatMap(s => {
+  const lineages = faceLineages(s, PEOPLE_SOURCES).map(l => l.name);
   return lineages.length ? [`${s}: ${lineages.join('|')}`] : [];
 }).join('; ');
 
@@ -264,7 +264,7 @@ export const CREATURE_FIELDS = `{
         "name": "string — this creature's own name, flavoured to the location (e.g. 'Mechanic Zombie'). A person the party can talk to — a captive, a leader, anyone the lore names — goes by their personal name from the lore (e.g. 'Elsa Varn'), never only a role ('Miller's Daughter'). No stat numbers here — they are written in a later step.",
         "creatureType": "one of: ${CREATURE_TYPES.join('|')} — the D&D creature type as printed (an undead dragon is Undead)",
         "size": "one of: ${DUNGEON_SIZES.join('|')} — the D&D size as printed on its stat block",
-        "species": "people only — a humanoid of one of these peoples: ${playable(SRD_ONLY).species.join('|')}. Omit for monsters, beasts and anything else.",
+        "species": "people only — a humanoid of one of these peoples: ${playable(PEOPLE_SOURCES).species.join('|')}. Omit for monsters, beasts and anything else.",
         "subspecies": "people of a species with lineages only — one of its lineages: ${FACE_LINEAGE_LIST}. Omit for any other species and for everything else.",
         "gender": "people only: Male|Female. Omit for monsters, beasts and anything else.",
         "role": "how it fights, one of: ${PICKABLE_ROLES.map(r => `${r} (${ROLE_TEMPLATES[r].description})`).join(' | ')}. Omit for the boss — the game gives it its own.",

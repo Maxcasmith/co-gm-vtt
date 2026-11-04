@@ -25,6 +25,7 @@ import { endTethersOnCasterTargets } from '../combat/runtime/tether.ts';
 import { postChat } from '../partyGroups.ts';
 import { sleep, cellsOfId, resolveSplashAoE, trySpendAction, pickChainTarget, impactVisualFor } from './combatHelpers.ts';
 import { empowerDice, metamagicSpell, spendMetamagic } from '../combat/runtime/metamagic.ts';
+import { attackRollStages } from '../combat/runtime/rollPipeline.ts';
 import { spellModeSources, resolvePlayerAttack } from './combatAttack.ts';
 
 /** What a cast of a non-attack spell carries — the `combat:spell:cast` socket payload, also what an AI-controlled party member's turn sends. */
@@ -240,6 +241,7 @@ export async function resolvePlayerSpellAttack(
             hit: resolveHit(roll, attackBonus, creatureAc),
           }));
           if (encounter.ended) return;
+          await attackRollStages(cid, atkCtx); // the generic roll stages, after the attack's own
 
           total = atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
           hit = atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);

@@ -15,7 +15,7 @@ import TileDetailPanel from "./TileDetailPanel.tsx";
 export default function SpeciesTab() {
   const c = useCharacter();
   const { species, subspecies: lineagesOf, originFeats, homebrewOriginFeats } = playable(
-    useAppMeta().srdOnly,
+    useAppMeta().enabledSources,
   );
   const subspecies = lineagesOf[c.species] ?? [];
   const ancestries =

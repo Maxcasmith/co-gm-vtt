@@ -305,6 +305,21 @@ export async function assignSides(cid: string, fight: Encounter, joining: EnemyS
 // in play but the roll came up short (a real, templatable miss), or null when nothing
 // dungeon-related was in range to resolve against at all — that last case means this roll wasn't a
 // dungeon search, so the caller should fall through to the narrator instead of templating.
+/**
+ * The undiscovered things a search from `pos` can turn up: the room the searcher stands in, or — outside any room — within
+ * 2 cells in sight. Each has a hideDC; what checkDungeonHiddenReveal resolves and what a search's DC list holds (rollDcs.ts).
+ */
+export function hiddenInReach(dungeon: Dungeon, pos: { gx: number; gy: number }): DungeonEntity[] {
+  // Scoped to the room the searcher is standing in — not sight radius/LOS across the whole map,
+  // which let a search in one room turn up loot sitting in a room two doors down whenever the
+  // corridor between them happened to have clear line of sight.
+  const playerRoom = roomAt(dungeon, pos.gx, pos.gy);
+  const blocked = closedDoorCells(dungeon);
+  return dungeon.entities.filter(entity => entity.type !== 'creature' && !entity.discovered && entity.hideDC !== undefined && (playerRoom
+    ? roomAt(dungeon, entity.x, entity.y)?.id === playerRoom.id
+    : Math.max(Math.abs(pos.gx - entity.x), Math.abs(pos.gy - entity.y)) <= 2 && hasLineOfSight(dungeon.cells, pos.gx, pos.gy, entity.x, entity.y, blocked)));
+}
+
 export async function checkDungeonHiddenReveal(cid: string, characterName: string, total: number): Promise<SearchFind[] | null> {
   const dungeon = dungeonOf(cid, characterName);
   const pos = dungeon?.positions?.[characterName];
@@ -318,17 +333,9 @@ export async function checkDungeonHiddenReveal(cid: string, characterName: strin
   let told = 0;
   const fits = (words: number) => { if (found.length && told + words > VDM_WORDS) return false; told += words; return true; };
   const wordsOf = (t: string) => t.split(/\s+/).filter(Boolean).length;
-  // Scoped to the room the searcher is standing in — not sight radius/LOS across the whole map,
-  // which let a search in one room turn up loot sitting in a room two doors down whenever the
-  // corridor between them happened to have clear line of sight.
   const playerRoom = roomAt(dungeon, pos.gx, pos.gy);
-  const blocked = closedDoorCells(dungeon);
-  for (const entity of dungeon.entities) {
-    if (entity.type === 'creature' || entity.discovered || entity.hideDC === undefined) continue;
-    const inRange = playerRoom
-      ? roomAt(dungeon, entity.x, entity.y)?.id === playerRoom.id
-      : Math.max(Math.abs(pos.gx - entity.x), Math.abs(pos.gy - entity.y)) <= 2 && hasLineOfSight(dungeon.cells, pos.gx, pos.gy, entity.x, entity.y, blocked);
-    if (!inRange) continue;
+  for (const entity of hiddenInReach(dungeon, pos)) {
+    if (entity.hideDC === undefined) continue;
     if (total < entity.hideDC || !fits(wordsOf([entity.name, ...(entity.contents ?? [])].join(' ')))) { nearbyUncleared = true; continue; }
     entity.discovered = true;
     changed = true;

@@ -10,6 +10,7 @@ const TILES: Tile[] = [
   { tab: 'campaigns', label: 'Campaigns', sigil: '⚔', description: 'Running games — erase chat/session history, save as adventure, delete.' },
   { tab: 'saved-adventures', label: 'Saved Adventures', sigil: '💾', description: 'Reusable templates saved from past campaigns — delete.' },
   { tab: 'modules', label: 'Adventure Modules', sigil: '📜', description: 'Uploaded modules ready to play from.' },
+  { tab: 'content-sources', label: 'Content Sources', sigil: '📚', description: 'Which rulebooks players pick from — the SRD always, the rest by choice.' },
   { tab: 'tiles', label: 'Tiles', sigil: '🧱', description: 'Generated dungeon tilesets.' },
   { tab: 'props', label: 'Props', sigil: '🗝️', description: 'Generated dungeon prop sprites.' },
   { tab: 'icons', label: 'Icons', sigil: '🖼️', description: 'Item and ability icon frames.' },
@@ -28,8 +29,7 @@ interface Props {
 }
 
 export default function AdminHomePage({ onNavigate, onOpenSettings }: Props) {
-  // srdOnly is false exactly when the API runs with NODE_ENV=development.
-  const { srdOnly } = useAppMeta();
+  const { isDev } = useAppMeta();
   return (
     <AdminPageShell
       title="Admin"
@@ -38,7 +38,7 @@ export default function AdminHomePage({ onNavigate, onOpenSettings }: Props) {
       actions={<Button variant="outline" color="secondary" onClick={onOpenSettings}>Settings</Button>}
     >
       <div className="admin-tile-grid">
-        {TILES.filter(t => t.tab !== 'test-battle' || !srdOnly).map(t => (
+        {TILES.filter(t => t.tab !== 'test-battle' || isDev).map(t => (
           <TileButton
             key={t.tab}
             sigil={t.sigil}

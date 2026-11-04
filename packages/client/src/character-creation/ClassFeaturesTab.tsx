@@ -21,7 +21,7 @@ export function hasClassFeaturesStep(characterClass: string): boolean {
 
 export default function ClassFeaturesTab() {
   const c = useCharacter();
-  const { fightingStyles } = playable(useAppMeta().srdOnly);
+  const { fightingStyles } = playable(useAppMeta().enabledSources);
   const features = CLASS_FEATURES[c.characterClass] ?? [];
   const hasFightingStyle = features.some(f => f.name === 'Fighting Style');
   const hasClassOrder = features.some(f => f.name === 'Divine Order' || f.name === 'Primal Order');

@@ -8,6 +8,9 @@ import type { AbilityKey } from "./character.ts";
  *   beforeAttackRoll → (roll) → afterAttackRoll → beforeDamage → (apply) → afterDamage → onDown/onKill
  * Ordering across a turn:
  *   afterTurn (outgoing actor) → afterRound/beforeRound (only when the order wraps) → beforeTurn (incoming actor)
+ * Every d20 roll — check, save, attack — also passes the generic roll stages (RollContext), in or out of a fight,
+ * alongside its own (an attack's afterAttackRoll comes first, then afterRoll):
+ *   beforeRoll → (roll) → afterRoll → onRollResolved
  */
 export const HOOK_STAGES = [
   "beforeCombat",
@@ -27,6 +30,9 @@ export const HOOK_STAGES = [
   "onDown",
   "onKill",
   "onMove",
+  "beforeRoll",
+  "afterRoll",
+  "onRollResolved",
 ] as const;
 export type HookStage = (typeof HOOK_STAGES)[number];
 
@@ -133,6 +139,37 @@ export interface SaveContext {
   autoSucceeds?: boolean;
 }
 
+/**
+ * One d20 roll on its way through the generic roll stages. `d20`, `bonus` and `extras` are mutable; `total` is
+ * re-derived after each stage (d20 + bonus + every extra). `dcs` are the numbers the roll is measured against — one
+ * for a save or a plain check, several for a search (each hidden thing's DC), none when nobody knows (a DM check
+ * asked with no DC): what a hook such as Tactical Mind weighs a roll against.
+ */
+export interface RollContext {
+  rollerId: string;
+  rollerName: string;
+  kind: "check" | "save" | "attack";
+  /** What the log calls it — "Athletics", "Dexterity save", "Longsword". */
+  label: string;
+  skill?: string | undefined;
+  ability?: AbilityKey | undefined;
+  /** Mutable. */
+  d20: number;
+  /** Mutable — every modifier the roll already had, summed. */
+  bonus: number;
+  /** Mutable — bonuses a hook adds after seeing the roll (Tactical Mind's 1d10), each with its label. */
+  extras: { label: string; value: number }[];
+  /** Re-derived after each stage; do not write. */
+  total: number;
+  /** Ascending. */
+  dcs: number[];
+}
+
+/** The highest DC in `ctx.dcs` the total reaches, or undefined if none. */
+export function highestDcCleared(ctx: Pick<RollContext, "dcs">, total: number): number | undefined {
+  return ctx.dcs.filter(dc => total >= dc).at(-1);
+}
+
 export interface TurnContext {
   participantId: string;
   participantName: string;
@@ -207,6 +244,9 @@ export interface HookContextMap {
   afterSave: SaveContext;
   beforeSpellCast: SpellCastContext;
   afterSpellCast: SpellCastContext;
+  beforeRoll: RollContext;
+  afterRoll: RollContext;
+  onRollResolved: RollContext;
   onDown: DeathContext;
   onKill: DeathContext;
   onMove: MoveContext;

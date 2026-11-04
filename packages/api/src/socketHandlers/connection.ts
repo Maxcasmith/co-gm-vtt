@@ -1,4 +1,5 @@
 import { daylightAt, trackOf } from 'shared';
+import { historyAsHeard } from '../speech.ts';
 import { computeLightSources } from '../combat/runtime/environment.ts';
 import { readNotes, readQuests, VISIBLE_QUEST_STATUSES, readManifest, calendarOf, listCharacters, loadDungeons, loadEncounters, getCharacter } from '../storage.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
@@ -33,7 +34,11 @@ export function registerJoin(ctx: JoinContext): void {
   const cpl = campaignPlayers.get(campaignId) ?? [];
   if (!cpl.includes(player)) { cpl.push(player); campaignPlayers.set(campaignId, cpl); }
 
-  void chatHistoryFor(campaignId, player).then(history => socket.emit('chat:history', history));
+  // As this character heard it: NPC lines in a tongue they don't share stay foreign (speech.ts).
+  void chatHistoryFor(campaignId, player).then(async history => {
+    const me = await getCharacter(campaignId, charId);
+    socket.emit('chat:history', me ? await historyAsHeard(campaignId, me, history) : history);
+  });
   void readNotes(campaignId).then(notes => socket.emit('note:history', notes));
   socket.emit('session:state', activeSessions.has(campaignId));
   // An open poll now counts them, and they see it (the client treats poll:update as open-or-refresh).

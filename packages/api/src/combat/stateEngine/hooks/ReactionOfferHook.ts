@@ -77,7 +77,7 @@ export class ReactionOfferHook extends Hook<'afterAttackRoll'> {
         ...candidates.map(c => ({
           spellName: c.spell.name, kind: 'defend' as const,
           attackerName: ctx.attackerName, sourceName: ctx.sourceName,
-          attackTotal: ctx.total, currentAc: ctx.ac, boostedAc: ctx.ac + c.boost,
+          attackTotal: ctx.total, currentAc: ctx.ac, boostedAc: ctx.ac + c.boost, roll: { d20: ctx.d20, total: ctx.total },
         })),
         ...(reroll?.options ?? []),
       ],

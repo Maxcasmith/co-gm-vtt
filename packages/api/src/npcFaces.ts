@@ -5,7 +5,7 @@
 import path from 'path';
 import { randomUUID } from 'crypto';
 import sharp from 'sharp';
-import { SPECIES, faceLineages, shuffle, type EnemyStatBlock, type NpcFaceGender, type NpcFaceMap } from 'shared';
+import { SPECIES, faceLineages, shuffle, type EnemyStatBlock, type NpcFaceGender, type NpcFaceMap, ALL_SOURCES } from 'shared';
 import { getMediaStore, getTextStore } from '@/storage/index.ts';
 import { generateImageFromReference, generateTilesetAtlas } from '@/providers/openai.ts';
 import { buildNpcFacePrompt } from '@/session-processor/artPrompts.ts';
@@ -29,7 +29,7 @@ export const isFaceSpecies = (s: unknown): s is string => typeof s === 'string' 
 export const isFaceGender = (g: unknown): g is NpcFaceGender => g === 'Male' || g === 'Female';
 /** A lineage this species draws faces for — and only one: a species with lineages needs one, a species without takes none. */
 export function isFaceLineage(species: string, subspecies: unknown): subspecies is string | undefined {
-  const lineages = faceLineages(species, false).map(l => l.name);
+  const lineages = faceLineages(species, ALL_SOURCES).map(l => l.name);
   return lineages.length ? typeof subspecies === 'string' && lineages.includes(subspecies) : subspecies === undefined;
 }
 
@@ -234,9 +234,9 @@ export function withNpcFaces<T extends EnemyStatBlock>(blocks: T[], map: NpcFace
 export function faceSpeciesOf(race: string): { species: string; subspecies?: string } | undefined {
   const named = (name: string) => new RegExp(`\\b${name}\\b`, 'i').test(race);
   const species = SPECIES.find(named)
-    ?? SPECIES.find(s => s !== 'Dragonborn' && faceLineages(s, false).some(l => named(l.name)));
+    ?? SPECIES.find(s => s !== 'Dragonborn' && faceLineages(s, ALL_SOURCES).some(l => named(l.name)));
   if (!species) return undefined;
-  const subspecies = faceLineages(species, false).find(l => named(l.name))?.name;
+  const subspecies = faceLineages(species, ALL_SOURCES).find(l => named(l.name))?.name;
   return isFaceLineage(species, subspecies) ? { species, ...(subspecies ? { subspecies } : {}) } : undefined;
 }
 

@@ -13,7 +13,7 @@ const panelFor = (cls: string) => PANELS[`../assets/Character_Creation/Classes/P
 
 export default function ClassTab() {
   const c = useCharacter();
-  const { classes } = playable(useAppMeta().srdOnly);
+  const { classes } = playable(useAppMeta().enabledSources);
   return (
     <div className="select-section">
       <span className="modal-label">Class</span>

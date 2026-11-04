@@ -47,7 +47,7 @@ export const fiendPatron: Subclass = {
   name: "Fiend Patron",
   short: "Fiend",
   class: "Warlock",
-  srd: true,
+  source: "srd",
   description: "Make a deal with the Lower Planes.",
   levels: {
     3: {

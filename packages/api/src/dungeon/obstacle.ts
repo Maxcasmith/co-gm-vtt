@@ -146,6 +146,15 @@ export const dropObstacleCheck = (cid: string, roller: string) => { pending.dele
 
 /** A check roll came in (socketHandlers/rolls.ts): if it was against an obstacle, settle it on the map and return the
  * line to post; else null. The DC is never shown. */
+/** The DC a pending attempt on a barred way will be settled against — read before the roll (rollDcs.ts). */
+export async function pendingObstacleDc(cid: string, roller: string, skill: string | undefined, dungeon: Dungeon | undefined, char: Character): Promise<number | undefined> {
+  const p = pending.get(`${cid}:${roller}`);
+  if (!p || p.skill !== skill?.toLowerCase() || dungeon?.id !== p.dungeonId) return undefined;
+  const e = dungeon.entities.find(x => x.id === p.entityId);
+  if (!e || obstacleBase(e) === undefined) return undefined;
+  return obstacleDc(e, lightFor(dungeon, e, char), (await p.read).tool).dc;
+}
+
 export async function resolveObstacleRoll(cid: string, roller: string, skill: string | undefined, total: number, d20: number, dungeon?: Dungeon): Promise<string | null> {
   const key = `${cid}:${roller}`;
   const p = pending.get(key);

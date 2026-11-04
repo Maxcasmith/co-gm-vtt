@@ -29,11 +29,13 @@ export interface CharacterDraft {
   portraitPath: string;
   tokenPath: string;
   expertiseSkills: string[];
+  /** The two Standard languages picked beside Common (LanguagesTab). */
+  languages: string[];
   fightingStyle: string;
   classOrder: string;
   invocations: string[];
   weaponMasteries: string[]; // kinds of weapons ("Longsword") — saved as featureChoices["Weapon Mastery"]
-  activeTab: 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'skills' | 'spells' | 'shop' | 'info' | 'finished';
+  activeTab: 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'skills' | 'languages' | 'spells' | 'shop' | 'info' | 'finished';
   gold: number;
   inventory: InventoryItem[];
   learnedSpells: Record<string, string>; // spell name → source label (class name or feat name)
@@ -85,6 +87,7 @@ const BLANK: Omit<CharacterDraft, 'id'> = {
   standardArrayPool: [...STANDARD_ARRAY],
   portraitBase64: '', portraitPath: '', tokenPath: '',
   expertiseSkills: [],
+  languages: [],
   fightingStyle: '',
   classOrder: '',
   invocations: [],

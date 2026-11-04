@@ -48,7 +48,7 @@ export const collegeOfLore: Subclass = {
   name: "College of Lore",
   short: "Lore",
   class: "Bard",
-  srd: true,
+  source: "srd",
   description: "Plumb the depths of magical knowledge.",
   levels: {
     3: {

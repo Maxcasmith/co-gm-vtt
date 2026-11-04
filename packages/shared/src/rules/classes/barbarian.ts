@@ -66,7 +66,7 @@ export const pathOfTheBerserker: Subclass = {
   name: "Path of the Berserker",
   short: "Berserker",
   class: "Barbarian",
-  srd: true,
+  source: "srd",
   description: "Channel Rage into violent fury.",
   levels: {
     3: { features: [{ name: "Frenzy", description: "If you use Reckless Attack while raging, the first target you hit on your turn with a Strength-based attack takes extra damage equal to a number of d6s equal to your Rage Damage bonus." }] },

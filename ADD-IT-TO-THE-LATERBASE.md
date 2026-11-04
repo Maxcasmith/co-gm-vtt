@@ -2952,3 +2952,39 @@ outlasting its hours in one long exploration stretch.
 
 **Progress log:**
 - 2026-11-04 — entry created with Wild Shape.
+
+---
+
+### Languages: who's speaking is known for one NPC per line
+
+**What we accepted:** an NPC's words are scrambled per listener (speech.ts) only on a DM line whose speaker is known:
+the `[[SPEAKING_AS]]` NPC, else the one the group is in a conversation with. A narration that quotes two NPCs at
+once uses that one speaker for every quote. Dungeon creatures take their stat block's languages or their type's and
+people's defaults (no checklist call); world NPCs are decided once by a classifier call (npcLanguages.ts). No written
+text, sign language or Comprehend Languages/Tongues mechanics yet.
+
+**Why deferred:** 2026-11-04 language build — one speaker per line covers conversations, which is where talk happens.
+
+**Trigger to revisit:** a scene where two NPCs who speak different tongues talk in one reply; a player relying on
+Comprehend Languages; a creature that should (or shouldn't) know Common getting it wrong in play.
+
+**Progress log:**
+- 2026-11-04 — entry created with the language system.
+
+---
+
+### Roll DCs: a requested DC waits for the next roll of that skill
+
+**What we accepted:** a DC the DM sets (`[[REQUEST_CHECK:Name|Skill|16,13]]`) is kept until that player next rolls
+that skill or save, however long that is (rollDcs.ts). The travel watch's Perception/Survival rolls stay off the roll
+stages — they're secret, and a Tactical Mind offer would give them away. Prompt-constant lists (the dungeon builder's
+peoples, character concepts) are pinned to the SRD whatever content sources are on, so the cached prompt prefix
+never moves with an admin toggle.
+
+**Why deferred:** 2026-11-04 roll pipeline build — no evidence yet of stale DCs biting.
+
+**Trigger to revisit:** a roll measured against a DC from an old, unrelated request; a campaign that wants non-SRD
+peoples in its dungeons.
+
+**Progress log:**
+- 2026-11-04 — entry created with the roll stages and content sources.

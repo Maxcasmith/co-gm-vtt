@@ -1,4 +1,4 @@
-import { PLOT_HOOK_TAGS, GENRE_SETTINGS, GENRE_TONES, GENRE_SETTING_DESCRIPTIONS, GENRE_TONE_DESCRIPTIONS, PASSING_PLACES, SEARCH_PLACES, playable } from 'shared';
+import { PLOT_HOOK_TAGS, GENRE_SETTINGS, GENRE_TONES, GENRE_SETTING_DESCRIPTIONS, GENRE_TONE_DESCRIPTIONS, PASSING_PLACES, SEARCH_PLACES, playable, enabledSourceSet } from 'shared';
 import { CLEAR_PROSE } from './clearProse.ts';
 
 type CampaignType = 'campaign' | 'one-shot' | 'dungeon-crawl';
@@ -62,14 +62,14 @@ If the concept already fits well, return an empty issues array and 1-2 small fla
 // The wizard's own pickers (shared playable()) — constrains the model to options the player can immediately
 // pick from the tiles. Outside development, only the SRD subset: Artificer, Aasimar and Gem dragonborn exist but
 // are hidden from players. Skills mirror the client's SKILLS list (client character-creation/srd.ts).
-const SRD_ONLY = process.env.NODE_ENV !== 'development';
-const { classes: CONCEPT_CLASSES, species: CONCEPT_SPECIES, subspecies: CONCEPT_SUBSPECIES } = playable(SRD_ONLY);
+// SRD content only, whatever sources are on: this text sits in a cached prompt prefix.
+const { classes: CONCEPT_CLASSES, species: CONCEPT_SPECIES, subspecies: CONCEPT_SUBSPECIES } = playable(enabledSourceSet([]));
 const CONCEPT_SKILLS = ['Athletics', 'Acrobatics', 'Sleight of Hand', 'Stealth', 'Arcana', 'History', 'Investigation', 'Nature', 'Religion', 'Animal Handling', 'Insight', 'Medicine', 'Perception', 'Survival', 'Deception', 'Intimidation', 'Performance', 'Persuasion'];
 // Classes whose Spellcasting feature is actually active at character level 1 in 2024 rules. Rogue
 // (Arcane Trickster) and Fighter (Eldritch Knight) only gain spells at level 3 via subclass, and
 // Barbarian/Monk never get spells at all — so none of those satisfy a "casts spells from level 1"
 // requirement, however tempting the flavor fit.
-const CONCEPT_LEVEL_ONE_CASTERS = [...(SRD_ONLY ? [] : ['Artificer']), 'Bard', 'Cleric', 'Druid', 'Paladin', 'Ranger', 'Sorcerer', 'Warlock', 'Wizard'];
+const CONCEPT_LEVEL_ONE_CASTERS = ['Bard', 'Cleric', 'Druid', 'Paladin', 'Ranger', 'Sorcerer', 'Warlock', 'Wizard'];
 
 export function buildCharacterConceptPrompt(concept: string): string {
   return `You are a tabletop RPG session-zero advisor helping a total beginner turn a character fantasy into an actual D&D 2024 (5.5e) character build.

@@ -185,6 +185,12 @@ export async function attemptRecruit(cid: string, speaker: string, npcName: stri
 
 /** A check roll came in (socketHandlers/rolls.ts): if it settles a pending recruiting attempt, settle it and return the
  * line to post; else null. Success joins them (an Intimidation success costs the relationship); failure is a refusal. */
+/** The DC a pending recruit attempt by `speaker` with `skill` will be settled against — read before the roll (rollDcs.ts). */
+export function pendingRecruitDc(cid: string, speaker: string, skill: string | undefined): number | undefined {
+  const p = pending.get(`${cid}:${speaker}`);
+  return p && p.approach.toLowerCase() === skill?.toLowerCase() ? p.dc : undefined;
+}
+
 export async function resolveRecruitRoll(cid: string, speaker: string, skill: string | undefined, total: number, provider: StoryProviderAdapter, dungeon?: Dungeon): Promise<string | null> {
   const p = pending.get(`${cid}:${speaker}`);
   if (!p || p.approach.toLowerCase() !== skill?.toLowerCase()) return null;

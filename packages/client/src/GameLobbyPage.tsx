@@ -17,7 +17,7 @@ interface Props { campaignId: string }
 const API = `http://${window.location.hostname}:3001`;
 
 export default function GameLobbyPage({ campaignId }: Props) {
-  const { platform, srdOnly } = useAppMeta();
+  const { platform, isDev } = useAppMeta();
   const [campaignName, setCampaignName] = useState('');
   // Dungeon-crawl worlds get the rich scenario synopsis written before the dungeon itself (see
   // routes/campaigns.ts's dungeon-crawl branch); every other type falls back to its concept
@@ -50,12 +50,12 @@ export default function GameLobbyPage({ campaignId }: Props) {
   // The Planning VDM's calls in flight (world build, post-session work) — the Progress tab, shown
   // only while there's something to show.
   const [planning, setPlanning] = useState<PlanningState>(EMPTY_PLANNING);
-  // World-generation steps that failed, with a retry each — development only (srdOnly is false
+  // World-generation steps that failed, with a retry each — development only (isDev
   // exactly when the API runs with NODE_ENV=development; the routes 404 otherwise).
   const [failures, setFailures] = useState<WorldGenFailure[]>([]);
   const [lobbyTab, setLobbyTab] = useState<'lobby' | 'progress' | 'failures'>('lobby');
   const showProgress = planning.streams.length > 0 || planning.world !== null;
-  const showFailures = !srdOnly && failures.length > 0;
+  const showFailures = isDev && failures.length > 0;
   const activeTab = (lobbyTab === 'progress' && showProgress) || (lobbyTab === 'failures' && showFailures) ? lobbyTab : 'lobby';
 
   function copyLobbyLink() {
@@ -163,7 +163,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
   useEffect(() => {
     if (!gameAuthed) return;
     const loadFailures = () => {
-      if (srdOnly) return;
+      if (!isDev) return;
       fetch(`${API}/api/campaigns/${campaignId}/worldgen/failures`)
         .then(r => (r.ok ? r.json() : []))
         .then((data: WorldGenFailure[]) => setFailures(data))
@@ -180,7 +180,7 @@ export default function GameLobbyPage({ campaignId }: Props) {
       if (evt.type === 'world') loadFailures();
     };
     return () => source.close();
-  }, [campaignId, gameAuthed, srdOnly]);
+  }, [campaignId, gameAuthed, isDev]);
 
   async function retryFailure(f: WorldGenFailure): Promise<string | null> {
     const res = await fetch(`${API}/api/campaigns/${campaignId}/worldgen/retry`, {

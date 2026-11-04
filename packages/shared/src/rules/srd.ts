@@ -1,3 +1,4 @@
+import type { SourceId } from "./contentSources.ts";
 import type { AbilityKey } from "../types/character.ts";
 import { FEATS } from "./feats.ts";
 import type { ChoiceOption } from "./classes/common.ts";
@@ -6,7 +7,7 @@ import { DRACONIC_ANCESTRIES } from "../types/characterTraits.ts";
 // Game content lists and pickers shared by the client (creation, level-up screen) and the server
 // (level-up validation). Content outside SRD 5.2.1 stays fully defined (existing characters keep
 // working) but is hidden from every picker a player can reach unless the API runs with
-// NODE_ENV=development (AppMeta's srdOnly) — see playable().
+// Admin → Content Sources — see playable().
 
 export const SPECIES = [
   "Aasimar",
@@ -48,7 +49,7 @@ export const BACKGROUNDS = [
   "Wayfarer",
 ];
 
-/** Homebrew content owned by this service — not SRD, but never hidden by srdOnly. Listed apart from the 2024 PHB lists so pickers can group it under "Homebrew". */
+/** Our own material (the "homebrew" content source) — listed apart from the 2024 PHB lists so pickers can group it under "Homebrew". */
 export const HOMEBREW_BACKGROUNDS = ["Lycanthrope", "Witch Hunter"];
 export const HOMEBREW_ORIGIN_FEATS = ["Cursed Blood", "Spellbreaker"];
 export const HOMEBREW_CLASSES = ["Witch"];
@@ -69,17 +70,12 @@ export const CLASSES = [
   "Wizard",
 ];
 
-// Content outside SRD 5.1 / 5.2.1 stays fully defined (existing characters keep working) but is
-// hidden from every picker a player can reach — creation tiles/selects and the level-up
-// multiclass list — unless the API runs with NODE_ENV=development (AppMeta's srdOnly).
-const NON_SRD_CLASSES = ["Artificer"];
-const NON_SRD_SPECIES = ["Aasimar"];
-const NON_SRD_SUBSPECIES = ["Gem"];
-/** False for a species or lineage outside SRD 5.2.1 — the admin pages badge these so the essentials stand out. */
-export const isSrdPeople = (name: string) => !NON_SRD_SPECIES.includes(name) && !NON_SRD_SUBSPECIES.includes(name);
-const srdSubspecies = Object.fromEntries(
-  Object.entries(SPECIES_SUBSPECIES).map(([s, subs]) => [s, subs.filter((x) => !NON_SRD_SUBSPECIES.includes(x))]),
-);
+// Content outside SRD 5.2.1 stays fully defined (existing characters keep working) but every picker a player can reach
+// — creation tiles/selects and the level-up multiclass list — offers only enabled content sources (contentSources.ts,
+// Admin → Content Sources). Anything not listed below is SRD.
+const CLASS_SOURCES: Record<string, SourceId> = { Artificer: "efa" };
+const SPECIES_SOURCES: Record<string, SourceId> = { Aasimar: "phb24" };
+const SUBSPECIES_SOURCES: Record<string, SourceId> = { Gem: "ftd" };
 const SRD_BACKGROUNDS = ["Acolyte", "Criminal", "Sage", "Soldier"];
 const SRD_ORIGIN_FEATS = [
   "Alert",
@@ -89,29 +85,22 @@ const SRD_ORIGIN_FEATS = [
   "Savage Attacker",
   "Skilled",
 ];
-export function playable(srdOnly: boolean) {
-  if (!srdOnly)
-    return {
-      classes: CLASSES,
-      species: SPECIES,
-      subspecies: SPECIES_SUBSPECIES,
-      backgrounds: BACKGROUNDS,
-      originFeats: ORIGIN_FEATS,
-      homebrewBackgrounds: HOMEBREW_BACKGROUNDS,
-      homebrewOriginFeats: HOMEBREW_ORIGIN_FEATS,
-      fightingStyles: FIGHTING_STYLES,
-      feats: FEATS,
-    };
+/** False for a species or lineage outside SRD 5.2.1 — the admin pages badge these so the essentials stand out. */
+export const isSrdPeople = (name: string) => !SPECIES_SOURCES[name] && !SUBSPECIES_SOURCES[name];
+
+/** What a player may pick with these content sources on: every list filtered to its enabled sources. */
+export function playable(enabled: ReadonlySet<SourceId>) {
+  const on = (source: SourceId) => enabled.has(source);
   return {
-    classes: CLASSES.filter((c) => !NON_SRD_CLASSES.includes(c)),
-    species: SPECIES.filter((s) => !NON_SRD_SPECIES.includes(s)),
-    subspecies: srdSubspecies,
-    backgrounds: BACKGROUNDS.filter((b) => SRD_BACKGROUNDS.includes(b)),
-    originFeats: ORIGIN_FEATS.filter((f) => SRD_ORIGIN_FEATS.includes(f)),
-    homebrewBackgrounds: HOMEBREW_BACKGROUNDS,
-    homebrewOriginFeats: HOMEBREW_ORIGIN_FEATS,
-    fightingStyles: FIGHTING_STYLES.filter((f) => f.srd),
-    feats: FEATS.filter((f) => f.srd),
+    classes: CLASSES.filter((c) => on(CLASS_SOURCES[c] ?? "srd")),
+    species: SPECIES.filter((s) => on(SPECIES_SOURCES[s] ?? "srd")),
+    subspecies: Object.fromEntries(Object.entries(SPECIES_SUBSPECIES).map(([s, subs]) => [s, subs.filter((x) => on(SUBSPECIES_SOURCES[x] ?? "srd"))])),
+    backgrounds: BACKGROUNDS.filter((b) => on(SRD_BACKGROUNDS.includes(b) ? "srd" : "phb24")),
+    originFeats: ORIGIN_FEATS.filter((f) => on(SRD_ORIGIN_FEATS.includes(f) ? "srd" : "phb24")),
+    homebrewBackgrounds: on("homebrew") ? HOMEBREW_BACKGROUNDS : [],
+    homebrewOriginFeats: on("homebrew") ? HOMEBREW_ORIGIN_FEATS : [],
+    fightingStyles: FIGHTING_STYLES.filter((f) => on(f.source)),
+    feats: FEATS.filter((f) => on(f.source)),
   };
 }
 
@@ -163,72 +152,71 @@ export function meetsMulticlassPrereq(
 }
 
 // ── Fighting Styles (Fighter level 1 choice; the Fighting Style feat category) ──
-// 2024 PHB Fighting Style feats. `srd` = in SRD 5.2.1; the rest are hidden outside development
-// (playable()). Dueling/Protection/Blind Fighting/... have no mechanics yet — wired per class later.
+// 2024 PHB Fighting Style feats, by content source (SRD 5.2.1 or the PHB beyond it — playable()). Dueling/Protection/Blind Fighting/... have no mechanics yet — wired per class later.
 
 export interface FightingStyle {
   name: string;
   description: string;
-  srd: boolean;
+  source: SourceId;
 }
 
 export const FIGHTING_STYLES: FightingStyle[] = [
   {
     name: "Archery",
-    srd: true,
+    source: "srd",
     description:
       "You gain a +2 bonus to attack rolls you make with Ranged weapons.",
   },
   {
     name: "Defense",
-    srd: true,
+    source: "srd",
     description:
       "While you are wearing Armor, you gain a +1 bonus to Armor Class.",
   },
   {
     name: "Dueling",
-    srd: false,
+    source: "phb24",
     description:
       "While you are wielding a Melee weapon in one hand and no other weapons, you gain a +2 bonus to damage rolls with that weapon.",
   },
   {
     name: "Great Weapon Fighting",
-    srd: true,
+    source: "srd",
     description:
       "When you roll damage for an attack you make with a Melee weapon that you are holding with two hands, you can treat any 1 or 2 on a damage die as a 3. The weapon must have the Two-Handed or Versatile property to gain this benefit.",
   },
   {
     name: "Protection",
-    srd: false,
+    source: "phb24",
     description:
       "When a creature you can see attacks a target other than you that is within 5 feet of you, you can take a Reaction to impose Disadvantage on the attack roll. You must be wielding a Shield.",
   },
   {
     name: "Two-Weapon Fighting",
-    srd: true,
+    source: "srd",
     description:
       "When you engage in Two-Weapon Fighting, you can add your ability modifier to the damage of the second attack.",
   },
   {
     name: "Blind Fighting",
-    srd: false,
+    source: "phb24",
     description: "You have Blindsight with a range of 10 feet.",
   },
   {
     name: "Interception",
-    srd: false,
+    source: "phb24",
     description:
       "When a creature you can see hits another creature within 5 feet of you, you can take a Reaction to reduce the damage by 1d10 + your Proficiency Bonus. You must be holding a Shield or a Simple or Martial weapon.",
   },
   {
     name: "Thrown Weapon Fighting",
-    srd: false,
+    source: "phb24",
     description:
       "When you hit with a ranged attack using a weapon that has the Thrown property, you gain a +2 bonus to the damage roll, and you can draw the weapon as part of the attack.",
   },
   {
     name: "Unarmed Fighting",
-    srd: false,
+    source: "phb24",
     description:
       "Your Unarmed Strikes deal 1d6 + Strength modifier Bludgeoning damage (1d8 if you have no weapon or Shield in hand), and at the start of each of your turns you can deal 1d4 Bludgeoning damage to one creature Grappled by you.",
   },
@@ -731,8 +719,8 @@ export function toolProficient(char: { class: string; background: string; toolPr
  * The looks an NPC face set is drawn for within a species: its lineages, or for Dragonborn each dragon colour
  * (a red and a gold dragonborn look nothing alike). Empty for a species without lineages. `srd` false = badge it.
  */
-export function faceLineages(species: string, srdOnly: boolean): { name: string; srd: boolean }[] {
-  const subs = playable(srdOnly).subspecies[species] ?? [];
+export function faceLineages(species: string, enabled: ReadonlySet<SourceId>): { name: string; srd: boolean }[] {
+  const subs = playable(enabled).subspecies[species] ?? [];
   return species === "Dragonborn"
     ? subs.flatMap((family) => Object.keys(DRACONIC_ANCESTRIES[family] ?? {}).map((name) => ({ name, srd: isSrdPeople(family) })))
     : subs.map((name) => ({ name, srd: isSrdPeople(name) }));

@@ -53,7 +53,7 @@ export const evoker: Subclass = {
   name: "Evoker",
   short: "Evoker",
   class: "Wizard",
-  srd: true,
+  source: "srd",
   description: "Create explosive elemental effects.",
   levels: {
     3: {

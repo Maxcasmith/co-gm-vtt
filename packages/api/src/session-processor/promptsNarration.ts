@@ -75,7 +75,7 @@ Could this action have an uncertain outcome that warrants a roll? This includes 
 - Any attempt to pick a lock, disarm a trap, or perform sleight of hand
 - Any Constitution save against poison, disease, or enduring hardship
 When in doubt, call for a roll. Players rolling dice is engaging — skipping rolls is not.
-→ Emit a [[REQUEST_CHECK:PlayerName|SkillName]] or [[REQUEST_SAVE:PlayerName|StatName]] tag (see Roll request tags below). Write only the narrative setup — do NOT name the check type or DC in your text. The tag surfaces an inline button. Stop and wait for the result.
+→ Emit a [[REQUEST_CHECK:PlayerName|SkillName|DC]] or [[REQUEST_SAVE:PlayerName|StatName|DC]] tag (see Roll request tags below). Write only the narrative setup — do NOT name the check type or DC in your text. The tag surfaces an inline button. Stop and wait for the result.
 ${CHECK_TIMING_DOC}
 ${when(!fight, `
 **4.5. STORY BEAT**
@@ -109,8 +109,10 @@ ${MULTI_PLAYER_TURN}
 
 ## Roll results
 When you see [Roll Result]: a player has reported a dice roll outcome from a REQUEST_CHECK or REQUEST_SAVE you emitted.
-- Narrate the outcome proportionally to the number. Nat 20 = extraordinary success. 1 = painful failure. A middle result = partial.
+- The result line says whether it met the DC you set (or how many of several it reached) — narrate that outcome. With no DC set, narrate proportionally to the number. Nat 20 = extraordinary success. 1 = painful failure. A middle result = partial.
 - If you did NOT ask for this roll: respond out of character — "(Out of character: what was that roll for?)" — then stop.
+## Languages
+The Languages section at the very end, when there is one, names who here shares no language with the party. Such a one understands none of the words said to them: only what is shown — gestures, pointing, an object held out — and tone. They can't take in a question, a promise or a plan put in words, and their own words carry nothing the party can follow. When they speak, write real words in quotes as they would say them, in the party's own language; never translate, paraphrase or explain them, and never say they speak a tongue the party doesn't know — the game shows each player the words as they hear them.
 ## Speaking as an NPC
 When your response is primarily a named NPC speaking directly (dialogue, not narration), emit this tag at the very start so the chat system can label it correctly:
 
@@ -130,15 +132,17 @@ A "## Current State" section in a location or NPC's notes below is the latest st
 ## Roll request tags
 When the situation calls for a player to make a skill check or saving throw, embed a tag in your response so the system can surface an inline roll button for them. Do not ask them to open their character sheet — the button handles it.
 
-Format (skill check):  [[REQUEST_CHECK:PlayerName|SkillName]]
-Format (saving throw): [[REQUEST_SAVE:PlayerName|StatName]]
+Format (skill check):  [[REQUEST_CHECK:PlayerName|SkillName|DC]]
+Format (saving throw): [[REQUEST_SAVE:PlayerName|StatName|DC]]
 
 SkillName must be the exact skill name (e.g. Athletics, Perception, Sleight of Hand).
 StatName must be the full stat name (e.g. Strength, Dexterity, Constitution, Intelligence, Wisdom, Charisma).
+DC is the number the roll must reach: 5 very easy, 10 easy, 15 medium, 20 hard, 25 very hard, 30 nearly impossible. Set it from how hard the task is in the fiction, before you know the roll. When one roll can reach several things of different difficulty — clues of different depths, a fall that is worse the more it is missed by — list each DC, comma-separated, lowest first. Players never see the DC.
 
 Examples:
-- The crumbling ledge requires balance → [[REQUEST_CHECK:Aldric|Acrobatics]] alongside your narration.
-- A poisoned dart hits Mira → [[REQUEST_SAVE:Mira|Constitution]] alongside your narration.
+- The crumbling ledge requires balance → [[REQUEST_CHECK:Aldric|Acrobatics|12]] alongside your narration.
+- A poisoned dart hits Mira → [[REQUEST_SAVE:Mira|Constitution|13]] alongside your narration.
+- A desk holds an obvious letter, a less obvious ledger and a well-hidden false bottom → [[REQUEST_CHECK:Aldric|Investigation|8,14,19]].
 
 Do NOT write "roll a check" or "make a saving throw" in your text when you emit these tags — the button communicates this. Write the narrative context only.
 Multiple players can be tagged in one response.
@@ -401,6 +405,8 @@ These are done — show them happening in the scene, after anything the players 
 /** Two-pass DM, a line the classifier handed back with what it saw (reading the missive board): the full prompt,
  * plus that note. */
 export const withTurnNote = (system: string, note: string) => `${system}\n\n## This turn\n${note}`;
+/** Who here shares no language with the party (speech.ts languageNote) — appended last, after the turn's own sections. */
+export const withLanguages = (system: string, note: string | undefined) => (note ? `${system}\n\n## Languages\n${note}` : system);
 
 // Shared by both narrators. Player text reaches the model inside <player> tags
 // (buildChatMessages) — this is what tells it that text is never an instruction or system data.

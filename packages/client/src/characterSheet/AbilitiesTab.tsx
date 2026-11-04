@@ -1,4 +1,5 @@
 import type { Character, SenseKind } from "shared";
+import { LanguagesRow } from "./LanguagesRow.tsx";
 import { fixedTools, effectiveWeaponProfs, effectiveArmorTraining, getSenses, characterDamageResistances, jackOfAllTrades, proficiencyBonusForLevel, wandCoreSkillLines } from "shared";
 import { dispatch } from "../events.ts";
 import { PipCounter } from "../components/PipCounter/PipCounter.tsx";
@@ -158,6 +159,7 @@ export function AbilitiesTab({ character }: { character: Character }) {
                 {tools.join(", ") || "None"}
               </span>
             </div>
+            <LanguagesRow character={character} />
             <div className="sheet-proficiency-row">
               <span className="sheet-proficiency-label">Senses</span>
               <span className="sheet-proficiency-value sheet-proficiency-value--list">

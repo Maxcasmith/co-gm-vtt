@@ -32,7 +32,7 @@ for (const [cls, p] of Object.entries(CLASS_PROGRESSION)) {
 
   for (const sub of SUBCLASSES[cls] ?? []) {
     assert.strictEqual(sub.class, cls);
-    assert.ok(sub.srd, `${sub.name} — only SRD 5.2.1 subclasses so far`);
+    assert.strictEqual(sub.source, 'srd', `${sub.name} — only SRD 5.2.1 subclasses so far`);
     for (let level = 1; level <= 20; level++) {
       for (const s of levelGains(cls, level, sub.name, { Land: ["Arid"] }).spells) assert.ok(SPELL_NAMES.has(s.name), `${sub.name} grants unknown spell ${s.name}`);
     }

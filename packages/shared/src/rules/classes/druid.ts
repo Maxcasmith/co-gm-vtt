@@ -82,7 +82,7 @@ export const circleOfTheLand: Subclass = {
   name: "Circle of the Land",
   short: "Land",
   class: "Druid",
-  srd: true,
+  source: "srd",
   description: "Celebrate connection to the natural world.",
   levels: {
     3: {

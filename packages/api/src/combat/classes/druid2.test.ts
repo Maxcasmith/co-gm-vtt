@@ -4,7 +4,7 @@
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
 import type { Character } from 'shared';
-import { calcACBreakdown, castingBlocker, characterSize, levelUpSections, WILD_SHAPE_KEY } from 'shared';
+import { calcACBreakdown, castingBlocker, characterSize, levelUpSections, WILD_SHAPE_KEY, ALL_SOURCES } from 'shared';
 import { getCharacter, updateCharacter, loadPartyAllies, savePartyAllies } from '@/storage.ts';
 import { applyCondition } from '@/combat/runtime/statusEffects.ts';
 import { applyDamageToPlayer } from '@/combat/runtime/damage.ts';
@@ -204,7 +204,7 @@ describe('Druid 2', () => {
   check('Wild Shape: Druid 1 → 2 asks for four forms, CR 1/4 or less, none that fly', async () => {
     await asDruid(1, { featureChoices: {} });
     const c = await char();
-    const section = levelUpSections({ character: c, classes: c.classes!, className: 'Druid', allSpells: [], srdOnly: false }, {}).find(s => s.title === 'Wild Shape Forms');
+    const section = levelUpSections({ character: c, classes: c.classes!, className: 'Druid', allSpells: [], enabledSources: ALL_SOURCES }, {}).find(s => s.title === 'Wild Shape Forms');
     assert.ok(section);
     assert.strictEqual(section.count, 4);
     assert.ok(section.options.some(o => o.name === 'Wolf') && section.options.every(o => !['Hawk', 'Owl', 'Bat'].includes(o.name)));

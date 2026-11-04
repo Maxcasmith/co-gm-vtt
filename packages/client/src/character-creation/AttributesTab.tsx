@@ -57,7 +57,7 @@ export default function AttributesTab({
   uncapped = false,
 }: Props) {
   const c = useCharacter();
-  const { backgrounds, homebrewBackgrounds } = playable(useAppMeta().srdOnly);
+  const { backgrounds, homebrewBackgrounds } = playable(useAppMeta().enabledSources);
   const drag = useRef<DragSrc | null>(null);
   const [dragOverStat, setDragOverStat] = useState<number | null>(null);
   const [dragOverPool, setDragOverPool] = useState(false);

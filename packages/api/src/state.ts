@@ -150,10 +150,14 @@ export function isFightGenerating(encounterId: string): boolean {
   return generatingFights.has(encounterId);
 }
 
+/** Run on every campaign's StateEngine as it's made — the always-on hooks that aren't anyone's spell (TacticalMindHook). */
+export const engineSetups: ((engine: StateEngine) => void)[] = [];
+
 export function getStateEngine(cid: string): StateEngine {
   let engine = stateEngines.get(cid);
   if (!engine) {
     const made = new StateEngine(cid);
+    for (const setup of engineSetups) setup(made);
     // A character's spell AC to their sheet as it changes — loaded on first use, it reads this module's socket server.
     made.onChange = owner => void import('./combat/acEffects.ts').then(m => m.pushAcEffects(made, owner));
     stateEngines.set(cid, made);

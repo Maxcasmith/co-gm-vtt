@@ -29,6 +29,7 @@ import { takenCells } from '../combat/runtime/movement.ts';
 import { endTethersOnCasterTargets } from '../combat/runtime/tether.ts';
 import { resolveUnarmedSpecial, tryPunchAndGrab } from '../combat/runtime/grapple.ts';
 import { postChat } from '../partyGroups.ts';
+import { attackRollStages } from '../combat/runtime/rollPipeline.ts';
 import { withinFt } from '../combat/runtime/proximity.ts';
 import { cellsOfId, hasHostileWithinMeleeRange, hasHelpfulAllyWithinMeleeRange, resolveSplashAoE, isRangedWeapon, pendingBonusFor, trySpendAction, pickChainTarget, targetBeyondAttackerVisionInDarkness } from './combatHelpers.ts';
 
@@ -428,6 +429,7 @@ export async function resolvePlayerAttack(
         hit: resolveHit(roll, attackBonus, creatureAc),
       }));
       if (encounter.ended) return;
+      await attackRollStages(cid, atkCtx); // the generic roll stages, after the attack's own
 
       // Re-derived from the context rather than the pre-hook locals — see CONTEXT MUTATION in
       // shared/types/combat-hooks.ts.

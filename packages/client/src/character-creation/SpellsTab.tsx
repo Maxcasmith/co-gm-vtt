@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
-import { CLASS_FEATURES, PACT_OF_THE_TOME } from "shared";
+import { CLASS_FEATURES, PACT_OF_THE_TOME, spellEnabled } from "shared";
+import { useAppMeta } from '../AppMetaContext.tsx';
 import type { Spell } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
 import TileGrid from './TileGrid.tsx';
@@ -30,6 +31,7 @@ export function pruneSpells(c: SpellSourceInputs): Record<string, string> {
 
 export default function SpellsTab() {
   const c = useCharacter();
+  const { enabledSources } = useAppMeta();
 
   const isSpellcaster = c.characterClass
     ? (CLASS_FEATURES[c.characterClass] ?? []).some(f => f.name === 'Spellcasting' || f.name === 'Pact Magic')
@@ -92,12 +94,12 @@ export default function SpellsTab() {
     setLoading(true);
     fetch(`${API}/api/spells?level=0&level=1`)
       .then(r => r.json())
-      .then((data: Spell[]) => setAllSpells(data.filter(s =>
-        s.classes.includes(c.characterClass) || featSources.some(fs => s.classes.includes(fs.grant.forClass)) || lineageEligible(s) || tomeEligible(s))))
+      .then((data: Spell[]) => setAllSpells(data.filter(s => spellEnabled(s, enabledSources) && (
+        s.classes.includes(c.characterClass) || featSources.some(fs => s.classes.includes(fs.grant.forClass)) || lineageEligible(s) || tomeEligible(s)))))
       .catch(() => setAllSpells([]))
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c.characterClass, featSourceNames.join(','), lineage?.label, tome]);
+  }, [c.characterClass, featSourceNames.join(','), lineage?.label, tome, enabledSources]);
 
   const schools = useMemo(() => [...new Set(allSpells.map(s => s.school))].sort(), [allSpells]);
 

@@ -2,6 +2,7 @@ import type { AbilityKey, Character } from "../types/character.ts";
 import { CLASS_SPELLCASTING_ABILITY, spellSlotTable } from "../types/character.ts";
 import { featureSpellFor } from "../types/featureSpells.ts";
 import { ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME } from "./srd.ts";
+import type { SourceId } from "./contentSources.ts";
 import type { ClassFeature, ClassProgression, LevelChoice, Subclass } from "./classes/common.ts";
 import { artificer } from "./classes/artificer.ts";
 import { barbarian, pathOfTheBerserker } from "./classes/barbarian.ts";
@@ -26,7 +27,7 @@ export const CLASS_PROGRESSION: Record<string, ClassProgression> = {
   Paladin: paladin, Ranger: ranger, Rogue: rogue, Sorcerer: sorcerer, Warlock: warlock, Wizard: wizard,
 };
 
-/** Subclasses per class. SRD 5.2.1 ones only for now; the rest get added with `srd: false` once licensed. */
+/** Subclasses per class. SRD 5.2.1 ones only for now; others get added with their book's `source`. */
 export const SUBCLASSES: Record<string, Subclass[]> = {
   Artificer: [],
   Barbarian: [pathOfTheBerserker], Bard: [collegeOfLore], Cleric: [lifeDomain], Druid: [circleOfTheLand],
@@ -39,8 +40,8 @@ export const CLASS_FEATURES: Record<string, ClassFeature[]> = Object.fromEntries
   Object.entries(CLASS_PROGRESSION).map(([cls, p]) => [cls, p.levels[1]?.features ?? []]),
 );
 
-export function subclassesFor(className: string, srdOnly: boolean): Subclass[] {
-  return (SUBCLASSES[className] ?? []).filter(s => !srdOnly || s.srd);
+export function subclassesFor(className: string, enabled: ReadonlySet<SourceId>): Subclass[] {
+  return (SUBCLASSES[className] ?? []).filter(s => enabled.has(s.source));
 }
 
 function findSubclass(className: string, subclass: string | undefined): Subclass | undefined {

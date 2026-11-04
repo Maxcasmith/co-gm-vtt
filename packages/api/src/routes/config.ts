@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { AiFeature, AppConfig, CustomParam, CustomProvider, ModelTier } from 'shared';
-import { AUDIO_FEATURES } from 'shared';
+import { AUDIO_FEATURES, CONTENT_SOURCES, SUBCLASSES, enabledSourceSet, playable, spellSourceId } from 'shared';
+import { ALL_SPELLS } from './spells.ts';
 import { getConfig, saveConfig, keysFromEnv, readCustomProviders, writeCustomProviders } from '../storage.ts';
 import { getImageProvider, buildAdapter, getTierApiKey, resolveTier } from '../providers/index.ts';
 import { requireAdmin } from './admin.ts';
@@ -18,15 +19,13 @@ const ENV_KEY_PLACEHOLDER = '(set in server environment)';
 configRouter.get('/', async (_req, res) => {
   const config = await getConfig();
   const platform = process.env.DEPLOY_TARGET === 'saas' ? 'web' : 'desktop';
-  // Non-SRD content (Artificer, Aasimar, most backgrounds/feats) is pickable only in development.
-  const srdOnly = process.env.NODE_ENV !== 'development';
   // SaaS keys live in env and never leave the server — the client only learns which ones are set.
   const apiKeys = keysFromEnv()
     ? Object.fromEntries(Object.entries(config.apiKeys).map(([k, v]) => [k, v ? ENV_KEY_PLACEHOLDER : '']))
     : config.apiKeys;
   // Custom provider keys are only read back through the admin-gated /custom-providers route.
   const customProviders = config.customProviders.map(p => p.type === 'text' ? { ...p, apiKey: '' } : p);
-  res.json({ ...config, apiKeys, customProviders, adminPassword: '', platform, srdOnly });
+  res.json({ ...config, apiKeys, customProviders, adminPassword: '', platform, isDev: process.env.NODE_ENV === 'development', enabledSources: [...enabledSourceSet(config.enabledSources)] });
 });
 
 const isHttpUrl = (s: string | undefined) => { try { return /^https?:$/.test(new URL(s ?? '').protocol); } catch { return false; } };
@@ -129,6 +128,34 @@ configRouter.put('/custom-providers', async (req, res) => {
 
 // Only the admin Settings UI issues PUTs, so gate the write side on the current admin password —
 // otherwise an unauthenticated PUT could hand over admin access by setting a new one.
+// Admin → Content Sources: every source, whether it's on, and what it holds — and the toggle, which writes only
+// enabledSources (the full-config PUT below would carry stale copies of everything else).
+configRouter.get('/sources', async (_req, res) => {
+  const enabled = enabledSourceSet((await getConfig()).enabledSources);
+  res.json(CONTENT_SOURCES.map(s => {
+    const only = new Set([s.id]);
+    const p = playable(only);
+    const counts = {
+      spells: ALL_SPELLS.filter(sp => spellSourceId(sp) === s.id).length,
+      classes: p.classes.length,
+      subclasses: Object.values(SUBCLASSES).flat().filter(sc => sc.source === s.id).length,
+      species: p.species.length,
+      backgrounds: p.backgrounds.length + p.homebrewBackgrounds.length,
+      feats: p.feats.length + p.originFeats.length + p.homebrewOriginFeats.length + p.fightingStyles.length,
+    };
+    return { id: s.id, label: s.label, alwaysOn: 'alwaysOn' in s, enabled: enabled.has(s.id), counts };
+  }));
+});
+
+configRouter.put('/sources', async (req, res) => {
+  if (!await requireAdmin(req, res)) return;
+  const ids = (req.body as { enabledSources?: unknown }).enabledSources;
+  if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string')) { res.status(400).json({ error: 'enabledSources must be a list of source ids' }); return; }
+  const enabledSources = [...enabledSourceSet(ids)].filter(id => id !== 'srd'); // the SRD is always on; nothing to store
+  await saveConfig({ ...await getConfig(), enabledSources });
+  res.json({ ok: true, enabledSources: [...enabledSourceSet(enabledSources)] });
+});
+
 configRouter.put('/', async (req, res) => {
   if (!await requireAdmin(req, res)) return;
   const incoming = req.body as AppConfig;

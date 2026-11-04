@@ -66,7 +66,7 @@ export const oathOfDevotion: Subclass = {
   name: "Oath of Devotion",
   short: "Devotion",
   class: "Paladin",
-  srd: true,
+  source: "srd",
   description: "Uphold the ideals of justice and order.",
   levels: {
     3: {

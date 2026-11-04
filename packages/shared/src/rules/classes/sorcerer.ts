@@ -58,7 +58,7 @@ export const draconicSorcery: Subclass = {
   name: "Draconic Sorcery",
   short: "Draconic",
   class: "Sorcerer",
-  srd: true,
+  source: "srd",
   description: "Breathe the magic of dragons.",
   levels: {
     3: {

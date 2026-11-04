@@ -176,6 +176,7 @@ async function settleEvent(cid: string, track: GroupColor, started: StartedEvent
   // One silent roll per member per skill: the modifier (total less the kept die) gives the passive
   // score, and the total is the active roll noticeTrouble uses if the passive falls short.
   const rolls = new Map<string, number>();
+  // Secret rolls, so not through the roll stages (rollPipeline.ts): an offer popping up would tell the party something is out there.
   const watchers: Watcher[] = members.map(c => {
     const mod = (skill: TravelEventSign['skill']) => { // both Wisdom skills
       const b = rollCheck(engine, c.id, c.stats, c, c, 'wis', skill);

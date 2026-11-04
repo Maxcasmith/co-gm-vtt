@@ -56,7 +56,7 @@ export const lifeDomain: Subclass = {
   name: "Life Domain",
   short: "Life",
   class: "Cleric",
-  srd: true,
+  source: "srd",
   description: "Soothe the hurts of the world.",
   levels: {
     3: {

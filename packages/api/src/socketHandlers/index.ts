@@ -1,4 +1,5 @@
 import { io } from '../state.ts';
+import '../combat/stateEngine/hooks/TacticalMindHook.ts'; // registers itself on every campaign's StateEngine
 import { getCharacter } from '../storage.ts';
 import { tokenMatches } from '../characterAuth.ts';
 import { registerJoin, registerDisconnectHandler } from './connection.ts';

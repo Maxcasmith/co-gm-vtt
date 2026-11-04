@@ -1,4 +1,7 @@
 import path from 'path';
+import { conversationOf } from './dungeon/runtime.ts';
+import { sendSpeech } from './speech.ts';
+import { rememberCheckRequests } from './rollDcs.ts';
 import { SKILL_ABILITY, trackOf, stripDmTags, type ChatPayload, type CheckRequest, type GroupColor, type RecordedFact } from 'shared';
 import { CAMPAIGNS_DIR, listEntitySlugs, readEntity, getWorldMeta, getConfig, saveDungeon, loadDungeons, readManifest, writeManifest, emptyManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, appendChatLog, appendNote, listCharacters, updateCharacter, updateWorldMeta, writeEnding } from './storage.ts';
 import { getTextStore } from './storage/index.ts';
@@ -697,6 +700,7 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
 
       const missedChecks = detectMissedSkillCheck(recentLog, checkRequests);
       const finalCheckRequests = [...checkRequests, ...missedChecks];
+      rememberCheckRequests(cid, finalCheckRequests); // their DCs wait for the rolls (rollDcs.ts)
       // Help lasts for the helped one's next check: answered without a roll, it's gone (help.ts).
       if (said && !finalCheckRequests.some(c => c.player === said.speaker)) clearHelp(cid, said.speaker);
       for (const missed of missedChecks) console.warn(`[dm] cid=${cid} ${missed.player} asked for a ${missed.skill} check but no REQUEST_CHECK tag was emitted — synthesizing one`);
@@ -704,9 +708,12 @@ function dispatchToTracks(cid: string, audience: ChatAudience, tracks: GroupColo
       const senderName = speakingAs ? `${speakingAs} (Virtual DM)` : 'Virtual DM';
       const tags = await tagForSplit(cid, tracks);
       const postedAt = Date.now();
-      await appendChatLog(cid, { text: taggedResponse, senderName, timestamp: postedAt, ...tags });
+      const speaker = speakingAs ?? (await conversationOf(cid, [], tracks))?.npc;
+      await appendChatLog(cid, { text: taggedResponse, senderName, timestamp: postedAt, ...(speaker ? { speaker } : {}), ...tags });
       lastReply.set(key, { postedAt, readUpTo, effectsAt });
-      to.emit('session:recap', { text: taggedResponse, senderName, checkRequests: finalCheckRequests, ...tags });
+      // Each listener hears the speaker as they understand them (speech.ts): their tongue named, or its words foreign.
+      await sendSpeech(cid, tracks, speaker, taggedResponse, to, (listener, view) =>
+        listener.emit('session:recap', { text: view.text, senderName, checkRequests: finalCheckRequests, ...(view.language ? { language: view.language } : {}), ...tags }));
     } catch (err) {
       logError('index:dmResponse', err);
       to.emit('chat:message', { text: `[DM error: ${(err as Error).message}]`, senderName: 'System', timestamp: Date.now() });

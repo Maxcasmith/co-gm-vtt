@@ -15,6 +15,8 @@ import { dispatchDMResponse } from '../session.ts';
 import { resolveSpellCast, claimTurnTime } from '../effects.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
+import { runRoll } from '../combat/runtime/rollPipeline.ts';
+import { checkDcs, dcOutcome, saveDcs } from '../rollDcs.ts';
 
 export function registerRollHandlers(ctx: JoinContext): void {
   const { socket } = ctx;
@@ -39,15 +41,23 @@ export function registerRollHandlers(ctx: JoinContext): void {
       const dungeon = dungeonOf(campaignId, char.name);
       const at = dungeon?.positions?.[char.name];
       const light = dungeon && at && skill && /^(perception|investigation)$/i.test(skill) ? lightFor(dungeon, { x: at.gx, y: at.gy }, char) : 'bright';
-      const breakdown = rollCheck(getStateEngine(campaignId), characterId, char.stats, char, char, statKey, skill,
-        [luckSpent && adv('Luck Point'), inspirationSpent && adv('Heroic Inspiration'), helped && adv('Help'), light === 'dim' && /^perception$/i.test(skill ?? '') && dis('Dim light')]);
+      const label = skill ?? (STAT_FULL[stat.toUpperCase()] ?? stat.toUpperCase());
+      // Through the roll stages (rollPipeline.ts): its DCs are what the game knows it's measured against (rollDcs).
+      const dcs = await checkDcs(campaignId, char, skill);
+      const { breakdown } = await runRoll(campaignId,
+        { rollerId: characterId, rollerName: char.name, kind: 'check', label, skill, ability: statKey, dcs: dcs.all },
+        () => rollCheck(getStateEngine(campaignId), characterId, char.stats, char, char, statKey, skill,
+          [luckSpent && adv('Luck Point'), inspirationSpent && adv('Heroic Inspiration'), helped && adv('Help'), light === 'dim' && /^perception$/i.test(skill ?? '') && dis('Dim light')]),
+        async (_ctx, final) => {
+          const d20 = keptDie(final);
+          console.log(`[roll] ${char.name} rolls ${label}: ${final.total}`);
+          const outcome = dcOutcome(final.total, dcs.requested);
+          const checkResult = { characterName: char.name, rollType: 'check' as const, stat: stat.toUpperCase(), d20, modifier: final.total - d20, total: final.total, description: `${char.name} rolls ${label}: ${final.total}${outcome ? ` — ${outcome}` : ''}`, breakdown: final };
+          await postChat(campaignId, { text: checkResult.description, senderName: 'System', timestamp: Date.now(), breakdown: final }, [char.name],
+            (to, tags) => to.emit('roll:result', { ...checkResult, ...tags }));
+        });
       const roll = keptDie(breakdown);
       const { total } = breakdown;
-      const label = skill ?? (STAT_FULL[stat.toUpperCase()] ?? stat.toUpperCase());
-      console.log(`[roll] ${char.name} rolls ${label}: ${total}`);
-      const checkResult = { characterName: char.name, rollType: 'check' as const, stat: stat.toUpperCase(), d20: roll, modifier: total - roll, total, description: `${char.name} rolls ${label}: ${total}`, breakdown };
-      await postChat(campaignId, { text: checkResult.description, senderName: 'System', timestamp: Date.now(), breakdown }, [char.name],
-        (to, tags) => to.emit('roll:result', { ...checkResult, ...tags }));
       // A recruiting attempt waiting on this roll is settled here, against the DC the game summed (recruit.ts) — the
       // narrator reads the outcome from the line, as it does a parley's.
       const config = await getConfig();
@@ -96,15 +106,20 @@ export function registerRollHandlers(ctx: JoinContext): void {
       const inspirationSpent = await trySpendHeroicInspiration(campaignId, characterId, char, useInspiration);
       const statKey = stat as keyof CharacterStats;
       const statUpper = stat.toUpperCase();
-      const breakdown = rollSave(getStateEngine(campaignId), characterId, char.stats, char, char, statKey,
-        [luckSpent && adv('Luck Point'), inspirationSpent && adv('Heroic Inspiration')]);
-      const roll = keptDie(breakdown);
-      const { total } = breakdown;
       const statLabel = STAT_FULL[statUpper] ?? statUpper;
-      console.log(`[roll] ${char.name} rolls ${statLabel} Save: ${total}`);
-      const saveResult = { characterName: char.name, rollType: 'save' as const, stat: statUpper, d20: roll, modifier: total - roll, total, description: `${char.name} rolls ${statLabel} Save: ${total}`, breakdown };
-      await postChat(campaignId, { text: saveResult.description, senderName: 'System', timestamp: Date.now(), breakdown }, [char.name],
-        (to, tags) => to.emit('roll:result', { ...saveResult, ...tags }));
+      const dcs = await saveDcs(campaignId, char, stat);
+      await runRoll(campaignId,
+        { rollerId: characterId, rollerName: char.name, kind: 'save', label: `${statLabel} save`, ability: statKey, dcs },
+        () => rollSave(getStateEngine(campaignId), characterId, char.stats, char, char, statKey,
+          [luckSpent && adv('Luck Point'), inspirationSpent && adv('Heroic Inspiration')]),
+        async (_ctx, final) => {
+          const d20 = keptDie(final);
+          console.log(`[roll] ${char.name} rolls ${statLabel} Save: ${final.total}`);
+          const outcome = dcOutcome(final.total, dcs);
+          const saveResult = { characterName: char.name, rollType: 'save' as const, stat: statUpper, d20, modifier: final.total - d20, total: final.total, description: `${char.name} rolls ${statLabel} Save: ${final.total}${outcome ? ` — ${outcome}` : ''}`, breakdown: final };
+          await postChat(campaignId, { text: saveResult.description, senderName: 'System', timestamp: Date.now(), breakdown: final }, [char.name],
+            (to, tags) => to.emit('roll:result', { ...saveResult, ...tags }));
+        });
       dispatchDMResponse(campaignId, [char.name]);
     })();
   });

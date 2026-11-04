@@ -14,6 +14,7 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   luckReroll: 'Accept the miss',
   reroll: 'Let it stand',
   fall: 'Let it fall',
+  boost: 'Keep the roll',
 };
 
 interface Props {
@@ -91,6 +92,9 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(key); } }}
           >
             <h3 className="reaction-option-title">{option.spellName}{option.slotLevel ? ` (level ${option.slotLevel} slot)` : ''}{option.kind === 'reroll' ? ` — ${option.targetName}` : ''}</h3>
+            {option.roll && (
+              <p className="reaction-roll">Rolled <strong>{option.roll.total}</strong> <span className="reaction-roll-die">(d20: {option.roll.d20})</span></p>
+            )}
             {option.kind === 'defend' ? (
               <>
                 <p className="reaction-detail">
@@ -119,6 +123,10 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             ) : option.kind === 'reroll' ? (
               <p className="reaction-detail">
                 {option.attackerName}&apos;s {option.sourceName} succeeded ({option.attackTotal}). Make them reroll the d20 and keep the lower — and give {option.targetName} Advantage on their next d20 test?
+              </p>
+            ) : option.kind === 'boost' ? (
+              <p className="reaction-detail">
+                Your {option.sourceName} check fell short. Spend a Second Wind to add 1d10? If it still falls short, the Second Wind isn't spent.
               </p>
             ) : option.kind === 'luckReroll' ? (
               <p className="reaction-detail">

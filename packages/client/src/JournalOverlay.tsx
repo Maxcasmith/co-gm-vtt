@@ -203,6 +203,7 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
       <div className={`journal-msg${msg.variant === 'recap' ? ' journal-msg--recap' : msg.senderName === 'System' || msg.rulesNote ? ' journal-msg--system' : ''}`}>
         <div className="journal-msg-header">
           <span className="journal-msg-sender">{formatSender(msg.senderName)}</span>
+          {msg.language && <span className="journal-msg-language">({msg.language})</span>}
           <span className="journal-msg-time">
             {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </span>

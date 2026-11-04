@@ -1,3 +1,4 @@
+import type { SourceId } from "../contentSources.ts";
 // Shape of the 2024 PHB class tables (classProgression.ts assembles one per class from this folder).
 // Descriptions summarise each feature; mechanics live elsewhere and are wired class by class.
 
@@ -24,6 +25,8 @@ export type LevelChoice =
   | { kind: "fightingStyle"; key: string; extra?: ChoiceOption[] }
   /** Expertise in `count` skills you're proficient in — optionally only from `skills` (Wizard's Scholar). */
   | { kind: "expertise"; count: number; skills?: string[] }
+  /** `count` new languages, any the character doesn't know (Ranger's Deft Explorer). */
+  | { kind: "language"; count: number }
   /** Proficiency in `count` new skills — from `skills`, or any skill when empty. */
   | { kind: "skill"; count: number; skills: string[] }
   /** Pick `count` of `options`, stored in featureChoices[key] (Metamagic, Hunter's Prey, ...). */
@@ -69,8 +72,8 @@ export interface Subclass {
   /** How the sheet's class line names it — "Level 3 Berserker Barbarian". */
   short: string;
   class: string;
-  /** Part of SRD 5.2.1 (CC-BY-4.0). Anything else is hidden outside development — see playable() in srd.ts. */
-  srd: boolean;
+  /** Where it comes from — SRD 5.2.1 (CC-BY-4.0) or a book; pickers offer enabled sources only (subclassesFor). */
+  source: SourceId;
   description: string;
   levels: Record<number, ProgressionLevel>;
 }

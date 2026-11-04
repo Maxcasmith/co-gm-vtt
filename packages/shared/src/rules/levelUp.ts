@@ -4,10 +4,13 @@ import type { Spell } from "../types/spells.ts";
 import type { HouseRules } from "../types/world.ts";
 import { hpBonusPerLevel, statMod } from "../types/character.ts";
 import type { ChoiceOption, LevelChoice } from "./classProgression.ts";
+import type { SourceId } from "./contentSources.ts";
+import { spellEnabled } from "./contentSources.ts";
+import { LANGUAGES, STANDARD_LANGUAGES, characterLanguages } from "./languages.ts";
 import { CLASS_PROGRESSION, invocationPicks, isSpellcaster, levelGains, maxSpellLevel, spellPicks, subclassesFor } from "./classProgression.ts";
 import { ASI_FEAT, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";
 import type { Feat } from "./feats.ts";
-import { BACKGROUND_SKILLS, ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME, invocationPrerequisiteMet, invocationPrerequisiteText, playable } from "./srd.ts";
+import { BACKGROUND_SKILLS, ELDRITCH_INVOCATIONS, FIGHTING_STYLES, PACT_OF_THE_TOME, invocationPrerequisiteMet, invocationPrerequisiteText, playable } from "./srd.ts";
 
 // The level-up screen's rules, kept pure so the self-check can drive them: which picks a level
 // asks for (sections), and the character patch the finished picks produce (applyLevelUp).
@@ -37,7 +40,8 @@ export interface LevelUpContext {
   className: string;
   /** Every spell (the /api/spells list) — spell sections filter it. */
   allSpells: Spell[];
-  srdOnly: boolean;
+  /** Content sources a player may pick from (Admin → Content Sources). */
+  enabledSources: ReadonlySet<SourceId>;
 }
 
 export const ABILITIES_ID = "abilities";
@@ -75,7 +79,7 @@ function knownFightingStyles(character: Character): string[] {
 /** Feats offered for a "feat" choice: the categories' feats the character qualifies for, plus Fighting Style feats for anyone with the Fighting Style feature. */
 function featOptions(ctx: LevelUpContext, categories: string[]): (Feat | { name: string; description: string; category: "fightingStyle" })[] {
   const level = characterLevelAfter(ctx);
-  const { feats, fightingStyles } = playable(ctx.srdOnly);
+  const { feats, fightingStyles } = playable(ctx.enabledSources);
   const eligible = feats.filter(f => categories.includes(f.category) && meetsFeatPrerequisite(f, ctx.character, level));
   const hasStyleFeature = knownFightingStyles(ctx.character).length > 0;
   const styles = categories.includes("general") && hasStyleFeature
@@ -87,7 +91,7 @@ function featOptions(ctx: LevelUpContext, categories: string[]): (Feat | { name:
 function spellPool(ctx: LevelUpContext, picks: Picks, opts: { classes: string[]; minLevel: number; maxLevel: number; school?: string | undefined; ritualOnly?: boolean }): ChoiceOption[] {
   const known = knownSpells(ctx, picks);
   return ctx.allSpells
-    .filter(s => s.level >= opts.minLevel && s.level <= opts.maxLevel && !known.has(s.name))
+    .filter(s => s.level >= opts.minLevel && s.level <= opts.maxLevel && !known.has(s.name) && spellEnabled(s, ctx.enabledSources))
     .filter(s => opts.classes.length === 0 || s.classes.some(c => opts.classes.includes(c)))
     .filter(s => !opts.school || s.school === opts.school)
     .filter(s => !opts.ritualOnly || s.isRitual)
@@ -103,7 +107,7 @@ function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, 
   const proficient = [...new Set([...ctx.character.skillProficiencies, ...(BACKGROUND_SKILLS[ctx.character.background] ?? []), ...Object.entries(picks).filter(([id]) => id.startsWith("skill:")).flatMap(([, v]) => v)])];
   switch (choice.kind) {
     case "subclass": {
-      const options = subclassesFor(ctx.className, ctx.srdOnly).map(s => ({ name: s.name, description: s.description }));
+      const options = subclassesFor(ctx.className, ctx.enabledSources).map(s => ({ name: s.name, description: s.description }));
       return [{ id: "subclass", title: `${ctx.className} Subclass`, count: 1, options }];
     }
     case "feat": {
@@ -121,7 +125,7 @@ function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, 
     }
     case "fightingStyle": {
       const known = knownFightingStyles(ctx.character);
-      const options: ChoiceOption[] = [...playable(ctx.srdOnly).fightingStyles.filter(s => !known.includes(s.name)), ...(choice.extra ?? [])];
+      const options: ChoiceOption[] = [...playable(ctx.enabledSources).fightingStyles.filter(s => !known.includes(s.name)), ...(choice.extra ?? [])];
       return [{ id: `fs:${choice.key}`, title: choice.key, count: 1, options }, ...followUps(ctx, picks, `fs:${choice.key}`, options)];
     }
     case "expertise": {
@@ -129,6 +133,11 @@ function choiceSections(ctx: LevelUpContext, picks: Picks, choice: LevelChoice, 
         .filter(s => !ctx.character.expertiseSkills?.includes(s) && (!choice.skills || choice.skills.includes(s)))
         .map(s => ({ name: s, description: "Double your Proficiency Bonus for this skill." }));
       return [{ id: `expertise:${level}:${index}`, title: "Expertise", count: choice.count, options }];
+    }
+    case "language": {
+      const known = characterLanguages(ctx.character);
+      const options = LANGUAGES.filter(l => !known.includes(l)).map(l => ({ name: l, description: (STANDARD_LANGUAGES as readonly string[]).includes(l) ? "A standard language." : "A rare language." }));
+      return [{ id: `language:${level}:${index}`, title: "Languages", count: choice.count, options }];
     }
     case "skill": {
       const options = Object.entries(SKILL_ABILITY).filter(([name]) => !proficient.includes(name) && (choice.skills.length === 0 || choice.skills.includes(name)))
@@ -231,7 +240,7 @@ function statsAfter(stats: CharacterStats, increases: string[], cap: number): Ch
  * The character after this level: classes (with any subclass), ability scores, feats, feature
  * picks, skills, invocations, and spells with their sources. HP is added by the caller.
  */
-export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character, "classes" | "stats" | "feats" | "featureChoices" | "fightingStyle" | "expertiseSkills" | "skillProficiencies" | "invocations" | "spells" | "spellSources"> {
+export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character, "classes" | "stats" | "feats" | "featureChoices" | "fightingStyle" | "expertiseSkills" | "skillProficiencies" | "invocations" | "spells" | "spellSources" | "languages"> {
   const c = ctx.character;
   const { level, subclass } = taking(ctx, picks);
   const existing = ctx.classes.some(x => x.class === ctx.className);
@@ -243,7 +252,7 @@ export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character,
   const pickedIn = (prefix: string) => sections.filter(s => s.id.startsWith(prefix)).flatMap(s => picks[s.id] ?? []);
 
   // Feat + ability increases.
-  const feat = playable(ctx.srdOnly).feats.find(f => f.name === picks[FEAT_ID]?.[0]);
+  const feat = playable(ctx.enabledSources).feats.find(f => f.name === picks[FEAT_ID]?.[0]);
   const featName = picks[FEAT_ID]?.[0];
   const stats = statsAfter(c.stats, picks[ABILITIES_ID] ?? [], feat ? featAbilityCap(feat) : 20);
   const feats = featName ? [...(c.feats ?? []), featName] : c.feats;
@@ -254,7 +263,7 @@ export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character,
   for (const s of sections.filter(s => s.id.startsWith("fs:"))) {
     const style = picks[s.id]?.[0];
     if (!style) continue;
-    if (!fightingStyle && playable(false).fightingStyles.some(f => f.name === style)) fightingStyle = style;
+    if (!fightingStyle && FIGHTING_STYLES.some(f => f.name === style)) fightingStyle = style;
     featureChoices[s.id.slice(3)] = [style];
   }
   for (const s of sections.filter(s => s.id.startsWith("option:") || s.id.startsWith("spell:"))) {
@@ -284,6 +293,7 @@ export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character,
     featureChoices,
     fightingStyle,
     expertiseSkills: [...(c.expertiseSkills ?? []), ...pickedIn("expertise:")],
+    ...(pickedIn("language:").length ? { languages: [...new Set([...(c.languages ?? ["Common"]), ...pickedIn("language:")])] } : {}),
     skillProficiencies: [...c.skillProficiencies, ...pickedIn("skill:")],
     invocations: [...(c.invocations ?? []), ...newInvocations],
     spells,

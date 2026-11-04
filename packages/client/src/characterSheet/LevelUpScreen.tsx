@@ -51,8 +51,8 @@ export function LevelUpScreen({
   onConfirm,
   onClose,
 }: Props) {
-  const { srdOnly } = useAppMeta();
-  const playableClasses = playable(srdOnly).classes;
+  const { enabledSources } = useAppMeta();
+  const playableClasses = playable(enabledSources).classes;
   const [selectedClass, setSelectedClass] = useState(classes[0]?.class ?? character.class);
   const [picks, setPicks] = useState<Picks>({});
   const [submitting, setSubmitting] = useState(false);
@@ -73,8 +73,8 @@ export function LevelUpScreen({
   }
 
   const ctx: LevelUpContext = useMemo(
-    () => ({ character, classes, className: selectedClass, allSpells, srdOnly }),
-    [character, classes, selectedClass, allSpells, srdOnly],
+    () => ({ character, classes, className: selectedClass, allSpells, enabledSources }),
+    [character, classes, selectedClass, allSpells, enabledSources],
   );
   const sections = useMemo(() => levelUpSections(ctx, picks), [ctx, picks]);
   const complete = levelUpComplete(sections, picks);

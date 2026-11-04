@@ -163,7 +163,7 @@ describe('Sorcerer 2', () => {
     f.teardown();
   });
 
-  check('Extended Spell: durations double (rounds and the duration text), capped at 24 hours', () => {
+  check('Extended Spell: durations double (rounds and the duration text), capped at 24 hours', async () => {
     const fear = applyMetamagic(spellOf('Cause Fear'), 'Extended Spell');
     assert.strictEqual(fear.combat?.hooks?.[0]?.duration.rounds, 20);
     assert.match(fear.duration, /2 minutes/);

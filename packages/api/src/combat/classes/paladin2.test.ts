@@ -4,7 +4,7 @@
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
 import type { Character } from 'shared';
-import { ChainMail, Shield, applyResourceRestRegain, calcACBreakdown, levelUpSections, applyLevelUp, spellcastingAbilityFor } from 'shared';
+import { ChainMail, Shield, applyResourceRestRegain, calcACBreakdown, levelUpSections, applyLevelUp, spellcastingAbilityFor, ALL_SOURCES } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { getStateEngine } from '@/state.ts';
 import { spellSaveDc } from '@/combat/stateEngine/hooks/DcModifierHook.ts';
@@ -86,7 +86,7 @@ describe('Paladin 2', () => {
   check('Blessed Warrior: the level-up offers Cleric cantrips, and they cast with Charisma (DC 13 here), not Wisdom', async () => {
     await asPaladin(1, { spells: [], spellSources: {} });
     const c = await char();
-    const ctx = { character: c, classes: c.classes!, className: 'Paladin', allSpells: ALL_SPELLS, srdOnly: false };
+    const ctx = { character: c, classes: c.classes!, className: 'Paladin', allSpells: ALL_SPELLS, enabledSources: ALL_SOURCES };
     const fs = levelUpSections(ctx, {}).find(s => s.id.startsWith('fs:'))!;
     assert.ok(fs.options.some(o => o.name === 'Blessed Warrior'), 'an option of the Fighting Style pick');
     const picked = levelUpSections(ctx, { [fs.id]: ['Blessed Warrior'] }).find(s => s.title === 'Blessed Warrior Cantrips')!;

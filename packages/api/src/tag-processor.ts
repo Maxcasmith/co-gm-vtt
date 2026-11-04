@@ -257,9 +257,9 @@ export async function processVdmResponse(
 
   const CHECK_RE = /\[\[REQUEST_CHECK:([^|[\]]+)\|([^\]]+)\]\]/g;
   const SAVE_RE  = /\[\[REQUEST_SAVE:([^|[\]]+)\|([^\]]+)\]\]/g;
-  const checkMatches = [...text.matchAll(CHECK_RE)].map(m => ({ player: m[1]!.trim(), skill: m[2]!.trim(), type: 'check' as const }));
-  const saveMatches  = [...text.matchAll(SAVE_RE)].map(m =>  ({ player: m[1]!.trim(), skill: m[2]!.trim(), type: 'save'  as const }));
-  for (const c of checkMatches) console.log(`[tag] REQUEST_CHECK: ${c.player} — ${c.skill}`);
+  const checkMatches = [...text.matchAll(CHECK_RE)].map(m => ({ player: m[1]!.trim(), ...skillAndDcs(m[2]!), type: 'check' as const }));
+  const saveMatches  = [...text.matchAll(SAVE_RE)].map(m =>  ({ player: m[1]!.trim(), ...skillAndDcs(m[2]!), type: 'save'  as const }));
+  for (const c of checkMatches) console.log(`[tag] REQUEST_CHECK: ${c.player} — ${c.skill}${c.dcs ? ` DC ${c.dcs.join('/')}` : ''}`);
   for (const s of saveMatches) console.log(`[tag] REQUEST_SAVE: ${s.player} — ${s.skill}`);
   const checkRequests: CheckRequest[] = [...checkMatches, ...saveMatches];
 
@@ -535,4 +535,11 @@ export async function processVdmResponse(
   // Tags aren't stripped here — the text is stored and sent as-is so later DM prompts see what they
   // triggered; the client strips them for display (stripDmTags).
   return { effects, checkRequests, ...(speakingAs !== undefined ? { speakingAs } : {}) };
+}
+
+/** A roll tag's "Skill" or "Skill|16,13": the skill, and the DCs if the DM set any (ascending, 1-40). */
+export function skillAndDcs(body: string): { skill: string; dcs?: number[] } {
+  const [skill, dcText] = body.split('|');
+  const dcs = (dcText ?? '').split(/[,\s]+/).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 40).sort((a, b) => a - b);
+  return { skill: skill!.trim(), ...(dcs.length ? { dcs } : {}) };
 }

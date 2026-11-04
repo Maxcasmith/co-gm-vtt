@@ -4,7 +4,7 @@
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
 import type { Character } from 'shared';
-import { applyResourceRestRegain, levelUpSections } from 'shared';
+import { applyResourceRestRegain, levelUpSections, ALL_SOURCES } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
 import { ALL_SPELLS } from '@/routes/spells.ts';
@@ -70,7 +70,7 @@ describe('Warlock 2', () => {
   check('Eldritch Invocations: Warlock 1 → 2 picks two more (three in all)', async () => {
     await asWarlock(1);
     const c = await char();
-    const s = levelUpSections({ character: c, classes: c.classes!, className: 'Warlock', allSpells: ALL_SPELLS, srdOnly: false }, {}).find(x => /invocation/i.test(x.id) || /Invocation/.test(x.title));
+    const s = levelUpSections({ character: c, classes: c.classes!, className: 'Warlock', allSpells: ALL_SPELLS, enabledSources: ALL_SOURCES }, {}).find(x => /invocation/i.test(x.id) || /Invocation/.test(x.title));
     assert.ok(s, 'an Invocation pick');
     assert.strictEqual(s.count, 2);
     assert.ok(!s.options.some(o => o.name === 'Pact of the Blade'), 'not one already known');

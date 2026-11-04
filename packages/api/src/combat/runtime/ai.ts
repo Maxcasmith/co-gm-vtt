@@ -1,4 +1,5 @@
 import type { AttackResult, Character, DamageContext, Weapon } from 'shared';
+import { attackRollStages } from './rollPipeline.ts';
 import { COVER_BONUS, attackDamageType, gapFt, calcAC, grappleAttackSources, grapplerOf, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, listCharacters, getConfig, getHouseRules } from '../../storage.ts';
 import { getFeatureProvider } from '../../providers/index.ts';
@@ -247,6 +248,7 @@ export async function resolveCreatureAttack(
     hit: resolveHit(roll, attackBonus, targetAc),
   }));
   if (encounter.ended) return;
+  await attackRollStages(cid, atkCtx); // the generic roll stages, after the attack's own
 
   atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
   atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);

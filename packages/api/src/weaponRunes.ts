@@ -2,6 +2,7 @@
 // gold, only while the character's group is inside one; anyone can pry a rune out themself on an Arcana check, out of a
 // fight, and a failure breaks it. The owner gets their inventory back and a line in chat; a refusal is told the same way.
 import { randomUUID } from 'node:crypto';
+import { runRoll } from './combat/runtime/rollPipeline.ts';
 import { RUNE_FEES, RUNE_REMOVE_DC, RUNES, extractRune, flattenInventory, implantRune, isWeapon, type Character, type Item, type RuneRequest } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { io, fightOf, getStateEngine, playerSocketIds } from '@/state.ts';
@@ -56,7 +57,8 @@ export async function serviceRune(cid: string, charId: string, req: RuneRequest)
     return null;
   }
 
-  const breakdown = rollCheck(getStateEngine(cid), char.id, char.stats, char, char, 'int', 'Arcana');
+  const { breakdown } = await runRoll(cid, { rollerId: char.id, rollerName: char.name, kind: 'check', label: 'Arcana', skill: 'Arcana', ability: 'int', dcs: [RUNE_REMOVE_DC] },
+    () => rollCheck(getStateEngine(cid), char.id, char.stats, char, char, 'int', 'Arcana'));
   const intact = breakdown.total >= RUNE_REMOVE_DC;
   const next = extractRune(inventory, req.weaponId, req.index, randomUUID(), intact);
   if (typeof next === 'string') return next;

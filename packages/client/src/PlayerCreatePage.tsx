@@ -14,6 +14,7 @@ import AttributesTab from './character-creation/AttributesTab.tsx';
 import InfoTab from './character-creation/InfoTab.tsx';
 import SkillPicker from './character-creation/SkillPicker.tsx';
 import SpellsTab from './character-creation/SpellsTab.tsx';
+import LanguagesTab from './character-creation/LanguagesTab.tsx';
 import ShopTab from './character-creation/ShopTab.tsx';
 import FinishedTab from './character-creation/FinishedTab.tsx';
 import { BACKGROUND_SKILLS, BACKGROUND_FEAT, FEAT_SPELL_GRANTS, speciesSpellGrant } from './character-creation/srd.ts';
@@ -21,7 +22,7 @@ import { TEST_BATTLE_HOME } from './testBattle.ts';
 import './app.css';
 import { genId } from './genId.ts';
 
-type Tab = 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'skills' | 'spells' | 'shop' | 'info' | 'finished';
+type Tab = 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'skills' | 'languages' | 'spells' | 'shop' | 'info' | 'finished';
 
 interface Props {
   campaignId: string;
@@ -60,6 +61,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
     'species',
     'attributes',
     'skills',
+    'languages',
     ...(hasSpellcasting ? ['spells' as const] : []),
     'shop',
     'info',
@@ -75,6 +77,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
       case 'species': return 'Species';
       case 'attributes': return 'Attributes';
       case 'skills': return 'Skills';
+      case 'languages': return 'Languages';
       case 'spells': return 'Spells';
       case 'shop': return 'Shop';
       case 'info': return 'Info';
@@ -116,6 +119,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           ],
           toolProficiencies: [...new Set([...Object.keys(fixedTools(c.characterClass, c.background)), ...Object.keys(c.toolProficiencies)])],
           expertiseSkills: c.expertiseSkills,
+          languages: ['Common', ...c.languages],
           fightingStyle: c.fightingStyle,
           classOrder: c.classOrder,
           invocations: c.invocations,
@@ -177,6 +181,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           : c.activeTab === 'species' ? <SpeciesTab />
           : c.activeTab === 'attributes' ? <AttributesTab attributeMethods={attributeMethods} uncapped={testBattle} />
           : c.activeTab === 'skills' ? <SkillPicker />
+          : c.activeTab === 'languages' ? <LanguagesTab />
           : c.activeTab === 'info' ? <InfoTab campaignId={campaignId} showBackstory={isCampaign} />
           : c.activeTab === 'spells' && hasSpellcasting ? <SpellsTab />
           : c.activeTab === 'shop' ? <ShopTab />

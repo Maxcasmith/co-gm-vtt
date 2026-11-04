@@ -4,7 +4,7 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert';
 import type { Character } from 'shared';
-import { applyLevelUp, levelUpSections } from 'shared';
+import { applyLevelUp, levelUpSections, ALL_SOURCES } from 'shared';
 import { checkModifiers } from '@/combat/runtime/rolls.ts';
 import { StateEngine } from '@/combat/stateEngine/StateEngine.ts';
 import { ALL_SPELLS } from '@/routes/spells.ts';
@@ -14,7 +14,7 @@ const wiz1 = {
   stats: { str: 8, dex: 14, con: 12, int: 16, wis: 12, cha: 10 }, skillProficiencies: ['Arcana', 'Stealth', 'Medicine'], proficiencyBonus: 2,
   spells: [], password: '', portraitPath: '', tokenPath: '', createdAt: '',
 } as unknown as Character;
-const ctx = { character: wiz1, classes: wiz1.classes!, className: 'Wizard', allSpells: ALL_SPELLS, srdOnly: false };
+const ctx = { character: wiz1, classes: wiz1.classes!, className: 'Wizard', allSpells: ALL_SPELLS, enabledSources: ALL_SOURCES };
 
 describe('Wizard 2', () => {
   it('Scholar: one Expertise, only from the six scholarly skills she is proficient in — Acolyte\'s Religion counts, Stealth never', () => {

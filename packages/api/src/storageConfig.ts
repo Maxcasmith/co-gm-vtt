@@ -38,6 +38,7 @@ const DEFAULT_CONFIG: AppConfig = {
   image:    { generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
   adminPassword: '',
   dmBatchWindowSeconds: 2,
+  enabledSources: ['homebrew'], // our own material is on by default; the SRD always is
   devSkipSessionProcessing: false,
   devTestWorlds: false,
   devSkipBackstoryIntegration: false,

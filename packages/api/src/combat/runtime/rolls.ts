@@ -1,8 +1,8 @@
 import type { AbilityKey, ActiveCondition, Character, CharacterStats, CombatRollEvent, EffectSpec, HookSpec, RollBreakdown, RollModifier } from 'shared';
-import { BACKGROUND_SKILLS, statMod, classLevel, jackOfAllTrades, resourceCurrent, trySpendResource, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines } from 'shared';
+import { BACKGROUND_SKILLS, statMod, classLevel, jackOfAllTrades, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines } from 'shared';
 import { restrictionsOf } from '../conditions/restrictions.ts';
-import { getCharacter, updateCharacter } from '../../storage.ts';
-import { fightOf, toFight, getStateEngine, STAT_FULL, io, campaignRoom } from '../../state.ts';
+import { getCharacter } from '../../storage.ts';
+import { fightOf, toFight, getStateEngine, STAT_FULL } from '../../state.ts';
 import { rollD20, withModifiers, keptDie, exhaustionLine, dis } from '../dice.ts';
 import { conditionModeSources } from '../conditions/rollModeFor.ts';
 import { hookSaveModeSources, hookCheckModeSources } from '../stateEngine/attackModeSources.ts';
@@ -10,6 +10,7 @@ import { rollAndConsumeRollMods, type RollModifierHook } from '../stateEngine/ho
 import type { StateEngine } from '../stateEngine/StateEngine.ts';
 import type { IllusionTagHook } from '../stateEngine/hooks/IllusionTagHook.ts';
 import { legendaryResists } from '../legendary.ts';
+import { runRoll } from './rollPipeline.ts';
 
 function abilityLine(stats: CharacterStats, ability: AbilityKey): RollModifier {
   return { label: STAT_FULL[ability.toUpperCase()] ?? ability.toUpperCase(), value: statMod(stats[ability]) };
@@ -103,7 +104,8 @@ export async function rollSavingThrow(
   // A boss weak to a condition (dungeon/bossKit.ts) saves against it with Disadvantage.
   const weakness = creature?.weakness;
   const weak = weakness?.kind === 'condition' && againstConditions.includes(weakness.condition) ? [dis(`Weak to ${weakness.condition}`)] : [];
-  const breakdown = rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, [...extraSources, ...weak], againstConditions);
+  const { breakdown } = await runRoll(cid, { rollerId: targetId, rollerName: participant?.name ?? char?.name ?? targetId, kind: 'save', label: `${STAT_FULL[ability.toUpperCase()] ?? ability} save`, ability, dcs: [dc] },
+    () => rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, [...extraSources, ...weak], againstConditions));
   const roll = keptDie(breakdown);
   // A boss may turn a failed save that would lay a condition into a success (combat/legendary.ts).
   const saved = breakdown.total >= dc || await legendaryResists(cid, creature, againstConditions.length > 0);
@@ -129,21 +131,10 @@ export async function rollSkillCheck(
   const stats = creature?.stats ?? char?.stats;
   if (!stats) return { succeeded: true, roll: 0, bonus: 0, total: 0, breakdown: undefined };
 
-  let breakdown = rollCheck(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, skill);
+  // Through the roll stages (rollPipeline.ts) — where Tactical Mind and the like see it against its DC.
+  const { breakdown } = await runRoll(cid, { rollerId: targetId, rollerName: participant?.name ?? char?.name ?? targetId, kind: 'check', label: skill, skill, ability, dcs: [dc] },
+    () => rollCheck(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, skill));
   const roll = keptDie(breakdown);
-  // Fighter 2 Tactical Mind: a failed check takes +1d10 for a Second Wind use, spent only if that turns it into a
-  // success. RAW "you can" — a failed try costs nothing, so it's always tried; only a success spends the use.
-  if (char && breakdown.total < dc && classLevel(char, 'Fighter') >= 2 && resourceCurrent(char, 'secondWind') > 0 && dc - breakdown.total <= 10) {
-    const d10 = Math.floor(Math.random() * 10) + 1;
-    if (breakdown.total + d10 >= dc) {
-      const resourceUses = trySpendResource(char, 'secondWind');
-      if (resourceUses) {
-        await updateCharacter(cid, char.id, c => ({ ...c, resourceUses }));
-        io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
-        breakdown = { ...breakdown, modifiers: [...breakdown.modifiers, { label: 'Tactical Mind (1d10)', value: d10 }], total: breakdown.total + d10 };
-      }
-    }
-  }
   return { succeeded: breakdown.total >= dc, roll, bonus: breakdown.total - roll, total: breakdown.total, breakdown };
 }
 

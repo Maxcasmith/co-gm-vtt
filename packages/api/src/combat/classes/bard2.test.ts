@@ -3,7 +3,7 @@
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
 import type { Character, RollBreakdown } from 'shared';
-import { applyLevelUp, levelUpSections } from 'shared';
+import { applyLevelUp, levelUpSections, ALL_SOURCES } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { rollSkillCheck, rollCheck } from '@/combat/runtime/rolls.ts';
 import { skillBounds } from '@/combat/parley.ts';
@@ -80,7 +80,7 @@ describe('Bard 2', () => {
   check('Expertise: Bard 1 → 2 asks for two proficient skills and they double Proficiency', async () => {
     await asBard(1, { skillProficiencies: ['Perception', 'Performance', 'Stealth'] });
     const c = await char();
-    const ctx = { character: c, classes: c.classes!, className: 'Bard', allSpells: [], srdOnly: false };
+    const ctx = { character: c, classes: c.classes!, className: 'Bard', allSpells: [], enabledSources: ALL_SOURCES };
     const section = levelUpSections(ctx, {}).find(s => s.id.startsWith('expertise:'));
     assert.ok(section, 'an Expertise pick');
     assert.strictEqual(section.count, 2);

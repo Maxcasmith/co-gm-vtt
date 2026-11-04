@@ -2,7 +2,7 @@
 // is the one runnable check: `npx tsx src/rules/levelUp.selfcheck.ts` from packages/api.
 import assert from "node:assert";
 import type { Character, CharacterClassLevel, LevelUpContext, Picks, Spell } from "shared";
-import { ABILITIES_ID, ABILITY_DEFS, classOrderOf, effectiveArmorTraining, effectiveWeaponProfs, hitDiceLeft, hitDicePool, ownsAbility, spellcastingAbilityFor, applyLevelUp, levelUpComplete, levelUpHitPoints, levelUpPicksError, levelUpSections, proficiencyBonusForLevel } from "shared";
+import { ALL_SOURCES, ABILITIES_ID, ABILITY_DEFS, classOrderOf, effectiveArmorTraining, effectiveWeaponProfs, hitDiceLeft, hitDicePool, ownsAbility, spellcastingAbilityFor, applyLevelUp, levelUpComplete, levelUpHitPoints, levelUpPicksError, levelUpSections, proficiencyBonusForLevel } from "shared";
 
 const spell = (name: string, level: number, classes: string[], extra: Partial<Spell> = {}): Spell => ({
   name, source: "", level, levelLabel: "", castingTime: "Action", duration: "", school: "Evocation", range: "60 feet",
@@ -24,7 +24,7 @@ function char(classes: CharacterClassLevel[], extra: Partial<Character> = {}): C
     skillProficiencies: ["Arcana", "Athletics", "History"], password: "", portraitPath: "", tokenPath: "", createdAt: "", ...extra,
   };
 }
-const ctx = (character: Character, className: string): LevelUpContext => ({ character, classes: character.classes!, className, allSpells: SPELLS, srdOnly: false });
+const ctx = (character: Character, className: string): LevelUpContext => ({ character, classes: character.classes!, className, allSpells: SPELLS, enabledSources: ALL_SOURCES });
 const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).map(s => s.id);
 
 // Fighter 3 → 4: Ability Score Improvement, and a fourth Weapon Mastery. ASI is +2 total, the same score twice allowed.

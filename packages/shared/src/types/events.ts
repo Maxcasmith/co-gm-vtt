@@ -26,6 +26,10 @@ export interface ChatPayload {
   text: string;
   senderName: string;
   timestamp: number;
+  /** Who said it, when an NPC did (the DM speaking as them, or the one the group is talking with) — stored, so history is rendered per listener (speech.ts). */
+  speaker?: string;
+  /** The language an NPC's words reached this player in, when it isn't Common (speech.ts) — the log's "(Elvish)" heading. Never set when the words were foreign to them. */
+  language?: string;
   checkRequests?: CheckRequest[];
   /** Set on a line announcing a d20 roll — the Adventure Log's hover breakdown. Persisted with the message. */
   breakdown?: RollBreakdown | undefined;
@@ -99,7 +103,9 @@ export interface ReactionOfferOption {
    * fields below. 'reroll' (Silvery Barbs): an enemy just succeeded on a d20 test — attackerName is who rolled,
    * sourceName what it was (an attack, a saving throw), attackTotal what it rolled, targetName the creature that
    * would gain Advantage on its next d20 test; one option per candidate. 'fall' (Feather Fall): a creature is about to fall — attackerName is the one falling, sourceName the fall, targetName the creature the spell would land on. */
-  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall";
+  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost";
+  /** The roll the offer answers — shown as it fell, so a 20 never reads as a low total. 'boost' (Tactical Mind): the player's own failed check, attackerName the player, sourceName the skill. */
+  roll?: { d20: number; total: number };
   attackTotal?: number;
   /** AC as it stands right now, and what it would become if the reaction is taken. */
   currentAc?: number;
@@ -192,6 +198,8 @@ export interface ServerToClientEvents {
   "session:recap": (payload: {
     text: string;
     senderName: string;
+    /** As ChatPayload.language. */
+    language?: string;
     checkRequests?: CheckRequest[];
     /** Same split tagging as ChatPayload — set only while the party is split. */
     splitId?: string;
@@ -576,6 +584,8 @@ export interface ClientToServerEvents {
   /** Generic "use ability" action (AbilityDef, abilities.ts) — Rage, Second Wind, Bardic Inspiration, ... — the counterpart to combat:attack/combat:spell:cast for class features that are neither. */
   /** Druid Wild Shape out of a fight: into a known form, or back (form null). In a fight it is combat:ability:use. */
   "character:wildShape": (payload: { characterId: string; form: string | null }) => void;
+  /** A character made before languages existed picks its two Standard languages, once. */
+  "character:languages:set": (payload: { characterId: string; languages: string[] }) => void;
   /** Warlock Magical Cunning: the 1-minute rite, out of a fight. */
   "character:magicalCunning": (payload: { characterId: string }) => void;
   "combat:ability:use": (payload: {

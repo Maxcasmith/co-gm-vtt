@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { groupLanguageNote } from '../speech.ts';
 import { readChatLog, listEntitySlugs, readEntity, archiveChatLog, getWorldMeta, writeWorldMeta, readManifest, writeManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, readCampaignFile, readGoals, writeGoals, listVisitedDungeons, loadPartyAllies, readNemeses } from '../storage.ts';
 import { withUsageTags } from '../usage.ts';
 import { getConfig } from '../storage.ts';
@@ -10,7 +11,7 @@ import { readDungeonLore } from '../dungeon/lore.ts';
 import { toldBy } from '@/dungeon/facts.ts';
 import { puzzleBlock } from '../dungeon/puzzle.ts';
 import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
-import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
+import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, withLanguages, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
 import { PLOT_HOOK_TAGS, stripDmTags } from 'shared';
 import type { ChatPayload, Dungeon, Quest, Goal, PlotHookTag, DungeonStory } from 'shared';
 import { logError } from '../logger.ts';
@@ -188,7 +189,7 @@ export async function getDMResponse(campaignSlug: string, audience: ChatAudience
     },
   );
 
-  const prompt = twoPassPrompt(system, game);
+  const prompt = withLanguages(twoPassPrompt(system, game), conversation ? await groupLanguageNote(campaignSlug, conversation.npc, audience) : undefined);
   return withUsageTags({ campaign: campaignSlug, kind: `dm-${mode}${game?.results ? '-results' : ''}` }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), prompt, messages, game?.fallback));
 }
 
@@ -240,7 +241,7 @@ export async function getDungeonNarrationResponse(
   });
 
   const kind = `${combatActive ? 'dm-dungeon-combat' : conversation ? 'dm-dungeon-conversation' : 'dm-dungeon'}${game?.results ? '-results' : ''}${game?.world?.length ? '-world' : ''}`;
-  const prompt = twoPassPrompt(system, game);
+  const prompt = withLanguages(twoPassPrompt(system, game), conversation ? await groupLanguageNote(campaignSlug, conversation.npc, audience, dungeon) : undefined);
   return withUsageTags({ campaign: campaignSlug, kind }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), prompt, messages, game?.fallback));
 }
 

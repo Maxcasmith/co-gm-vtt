@@ -23,8 +23,8 @@ const faceSrc = (species: string, gender: NpcFaceGender, setId: string, face: st
 // middle, the chosen set's 25 faces on the right. A friendly humanoid NPC in a dungeon wears one of these as its token.
 // Non-SRD species and lineages only show in development, badged so the release essentials stand out.
 export default function AdminFacesPage({ password, onHome }: Props) {
-  const { srdOnly } = useAppMeta();
-  const { species: allSpecies } = playable(srdOnly);
+  const { enabledSources } = useAppMeta();
+  const { species: allSpecies } = playable(enabledSources);
   const [map, setMap] = useState<NpcFaceMap>({});
   const [hasStyleRef, setHasStyleRef] = useState(false);
   const [styleRefVersion, setStyleRefVersion] = useState(0);
@@ -101,7 +101,7 @@ export default function AdminFacesPage({ password, onHome }: Props) {
     reader.readAsDataURL(file);
   }
 
-  const lineages = faceLineages(species, srdOnly);
+  const lineages = faceLineages(species, enabledSources);
   // A species with lineages always has one picked — sets are per lineage (a Drow never shares a High Elf's faces).
   const activeLineage = lineages.some(l => l.name === lineage) ? lineage : lineages[0]?.name;
   const setsFor = (gender: NpcFaceGender): NpcFaceSet[] => (map[species]?.[gender] ?? []).filter(s => s.subspecies === activeLineage);

@@ -2,8 +2,8 @@
 // leaving only portrait, name, password and the Info step. Each step is one classifier call over lists this
 // file builds from the creator's own tables (the server only chooses among them); attributes are deterministic.
 // Every reply is applied the moment it lands, so the build fills in step by step.
-import { CLASS_FEATURES, DIVINE_ORDERS, DRACONIC_ANCESTRIES, ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME, PRIMAL_ORDERS, WEAPON_MASTERY_CLASSES, fixedTools, invocationPrerequisiteMet, isArmor, isProficientWithItem, isWeapon, playable, weaponMasteryOptions } from 'shared';
-import type { AttributeGenerationMethods, Item, Spell } from 'shared';
+import { CLASS_FEATURES, DIVINE_ORDERS, DRACONIC_ANCESTRIES, ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME, PRIMAL_ORDERS, WEAPON_MASTERY_CLASSES, fixedTools, invocationPrerequisiteMet, isArmor, isProficientWithItem, isWeapon, playable, spellEnabled, weaponMasteryOptions, PEOPLE_LANGUAGES, STANDARD_LANGUAGES } from 'shared';
+import type { AttributeGenerationMethods, Item, SourceId, Spell } from 'shared';
 import { gamePasswordFor } from '../login.ts';
 import type { CharacterDraft, ConceptOption, useCharacter } from './CharacterContext.tsx';
 import { BACKGROUND_ASI, BACKGROUND_FEAT, BACKGROUND_SKILLS, CLASS_ABILITY_PRIORITY, CLASS_SPELL_ALLOWANCE, DEX_FIGHTER_PRIORITY, FEAT_SPELL_GRANTS, ORIGIN_FEAT_DETAILS, SKILLS, STANDARD_ARRAY, STAT_NAMES, TOOLS, speciesSpellGrant } from './srd.ts';
@@ -19,7 +19,7 @@ interface Decision { key: string; title: string; options: PickOption[]; count: n
 
 interface Ctx {
   campaignId: string;
-  srdOnly: boolean;
+  enabledSources: ReadonlySet<SourceId>;
   attributeMethods: AttributeGenerationMethods;
   onStep: (label: string) => void;
 }
@@ -54,7 +54,7 @@ function summary(d: CharacterDraft): string {
 }
 
 export async function autoBuild(c: ReturnType<typeof useCharacter>, opt: ConceptOption, ctx: Ctx): Promise<void> {
-  const { classes, species, backgrounds, homebrewBackgrounds, originFeats, homebrewOriginFeats, fightingStyles } = playable(ctx.srdOnly);
+  const { classes, species, backgrounds, homebrewBackgrounds, originFeats, homebrewOriginFeats, fightingStyles } = playable(ctx.enabledSources);
   if (!classes.includes(opt.class)) throw new Error(`${opt.class} isn't a class you can pick here`);
   if (!species.includes(opt.species)) throw new Error(`${opt.species} isn't a species you can pick here`);
 
@@ -83,12 +83,12 @@ export async function autoBuild(c: ReturnType<typeof useCharacter>, opt: Concept
     const shopItem = CHARACTER_CREATION_SHOP.items.find(i => i.id === it.id);
     return g + (shopItem ? CHARACTER_CREATION_SHOP.sellPriceFor(shopItem) * Math.round(it.quantity / shopItem.quantity) : 0);
   }, 0);
-  const lineages = playable(ctx.srdOnly).subspecies[opt.species] ?? [];
+  const lineages = playable(ctx.enabledSources).subspecies[opt.species] ?? [];
   const subspecies = opt.subspecies && lineages.includes(opt.subspecies) ? opt.subspecies : '';
   put({
     characterClass: opt.class, species: opt.species, subspecies, draconicAncestry: '', speciesOriginFeat: '',
     background: '', backgroundAsi: {}, skillProficiencies: {}, toolProficiencies: {}, expertiseSkills: [],
-    fightingStyle: '', classOrder: '', invocations: [], weaponMasteries: [], learnedSpells: {},
+    languages: autoLanguages(opt.species), fightingStyle: '', classOrder: '', invocations: [], weaponMasteries: [], learnedSpells: {},
     gold: d.gold + refund, inventory: [],
   });
 
@@ -189,7 +189,7 @@ export async function autoBuild(c: ReturnType<typeof useCharacter>, opt: Concept
   const tome = d.invocations.includes(PACT_OF_THE_TOME.label);
   const spellDecisions: Decision[] = [];
   if (allowance || featPools.length > 0 || tome) {
-    const spells = await fetch(`${API}/api/spells?level=0&level=1`).then(r => r.json() as Promise<Spell[]>);
+    const spells = (await fetch(`${API}/api/spells?level=0&level=1`).then(r => r.json() as Promise<Spell[]>)).filter(s => spellEnabled(s, ctx.enabledSources));
     const known = new Set(Object.keys(d.learnedSpells));
     const pool = (key: string, title: string, count: number, fits: (s: Spell) => boolean): Decision => ({
       key, title, count,
@@ -238,4 +238,10 @@ export async function autoBuild(c: ReturnType<typeof useCharacter>, opt: Concept
     if (bought) wallet = bought;
   }
   put(wallet);
+}
+
+/** An auto-built character's two languages: its people's own tongue first (an elf's Elvish), then the next Standard ones in table order. */
+function autoLanguages(species: string): string[] {
+  const own = (PEOPLE_LANGUAGES[species] ?? []).filter(l => (STANDARD_LANGUAGES as readonly string[]).includes(l));
+  return [...new Set([...own, ...STANDARD_LANGUAGES.filter(l => l !== 'Common' && l !== 'Common Sign Language')])].slice(0, 2);
 }

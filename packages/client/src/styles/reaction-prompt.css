@@ -165,3 +165,13 @@
   border-color: rgba(255, 255, 255, 0.45);
   color: rgba(255, 255, 255, 0.85);
 }
+
+/* The roll an offer answers — its total, and the d20 it came from, so a 20 never reads as a low roll. */
+.reaction-roll {
+  margin: 0.15rem 0 0.25rem;
+  font-size: 0.85rem;
+}
+
+.reaction-roll-die {
+  opacity: 0.7;
+}

@@ -17,6 +17,7 @@ const DEFAULT_CONFIG: AppConfig = {
   image: { generateTilesets: false, generateStoryboard: false, generateBestiaryPortraits: false, generatePropImages: false },
   adminPassword: '',
   dmBatchWindowSeconds: 2,
+  enabledSources: ['homebrew'],
   devSkipSessionProcessing: false,
   devTestWorlds: false,
   devSkipBackstoryIntegration: false,
@@ -30,9 +31,7 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
   const [imageStatus, setImageStatus] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
   const [applyError, setApplyError] = useState('');
   const discardRef = useRef<HTMLDialogElement>(null);
-  const { srdOnly } = useAppMeta();
-  // srdOnly is false exactly when the API runs with NODE_ENV=development.
-  const isDevApi = !srdOnly;
+  const { isDev: isDevApi } = useAppMeta();
 
   useEffect(() => {
     if (!open) return;

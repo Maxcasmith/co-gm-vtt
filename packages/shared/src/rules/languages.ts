@@ -1,0 +1,99 @@
+import type { CreatureType } from "../types/combat.ts";
+import type { Character } from "../types/character.ts";
+import { characterClasses } from "../types/character.ts";
+
+/** SRD 5.2.1 Standard Languages — a character knows Common plus two of these (2024 PHB, Choose Languages). */
+export const STANDARD_LANGUAGES = ["Common", "Common Sign Language", "Draconic", "Dwarvish", "Elvish", "Giant", "Gnomish", "Goblin", "Halfling", "Orc"] as const;
+/** SRD 5.2.1 Rare Languages — secret or from other planes; a feature grants them (Thieves' Cant, Druidic). Primordial covers Aquan, Auran, Ignan and Terran. */
+export const RARE_LANGUAGES = ["Abyssal", "Celestial", "Deep Speech", "Druidic", "Infernal", "Primordial", "Sylvan", "Thieves' Cant", "Undercommon"] as const;
+export const LANGUAGES: readonly string[] = [...STANDARD_LANGUAGES, ...RARE_LANGUAGES];
+
+/** Languages a class grants outright (2024 PHB): Rogue 1 Thieves' Cant, Druid 1 Druidic. */
+export const CLASS_LANGUAGES: Record<string, string[]> = { Rogue: ["Thieves' Cant"], Druid: ["Druidic"] };
+
+/**
+ * The tongue of a people, for NPCs and creatures (a player character picks theirs instead — the 2024 rules give a
+ * species no fixed languages). Humans have none of their own: they speak Common.
+ */
+export const PEOPLE_LANGUAGES: Record<string, string[]> = {
+  Aasimar: ["Celestial"], Dragonborn: ["Draconic"], Dwarf: ["Dwarvish"], Elf: ["Elvish"], Gnome: ["Gnomish"],
+  Goliath: ["Giant"], Halfling: ["Halfling"], Human: [], Orc: ["Orc"], Tiefling: ["Infernal"],
+};
+
+/** The tongue a creature of this type speaks when it speaks at all — a dragon Draconic, a fey Sylvan. */
+export const CREATURE_TYPE_LANGUAGES: Partial<Record<CreatureType, string[]>> = {
+  Aberration: ["Deep Speech"], Celestial: ["Celestial"], Dragon: ["Draconic"], Elemental: ["Primordial"],
+  Fey: ["Sylvan"], Fiend: ["Infernal"], Giant: ["Giant"],
+};
+
+/** Creature types that never speak: no language, so nothing they "say" is words. */
+export const SPEECHLESS_TYPES: readonly CreatureType[] = ["Beast", "Ooze", "Plant"];
+
+/**
+ * Whether a creature knows Common is answered once, when it is first written (the generation call answers these),
+ * and stored — never asked again. Common is the trade tongue, not native everywhere.
+ */
+export const COMMON_CHECKLIST = [
+  { id: "speaks", question: "Can it speak and understand a language at all?" },
+  { id: "dealsWithOthers", question: "Does it live among, trade with, or regularly deal with people of other peoples — a town, a road, a port, a mixed band?" },
+  { id: "raisedWithCommon", question: "Was it raised or schooled where Common is spoken?" },
+  { id: "cutOff", question: "Has it lived cut off from other peoples — a hidden enclave, the deep wild, another plane?" },
+] as const;
+export type CommonChecklist = Partial<Record<(typeof COMMON_CHECKLIST)[number]["id"], boolean>>;
+
+/** The checklist's verdict: it speaks, and either deals with other peoples or grew up with Common and hasn't been cut off since. */
+export function knowsCommon(a: CommonChecklist): boolean {
+  return !!a.speaks && (!!a.dealsWithOthers || (!!a.raisedWithCommon && !a.cutOff));
+}
+
+/**
+ * A creature's languages when nothing was written for it: its people's or type's tongue, plus Common for a speaking
+ * Humanoid; none for a beast, an ooze, a plant, or anything too dull to talk (Intelligence under 6).
+ */
+export function defaultLanguages(c: { species?: string | undefined; creatureType?: CreatureType | undefined; int?: number | undefined }): string[] {
+  if ((c.creatureType && SPEECHLESS_TYPES.includes(c.creatureType)) || (c.int !== undefined && c.int < 6)) return [];
+  const own = (c.species ? PEOPLE_LANGUAGES[c.species] : undefined) ?? (c.creatureType ? CREATURE_TYPE_LANGUAGES[c.creatureType] : undefined) ?? [];
+  const common = !c.creatureType || c.creatureType === "Humanoid" ? ["Common"] : [];
+  return [...new Set([...common, ...own])];
+}
+
+/** The language a speaker uses with a listener: Common if both know it, else the first they share — undefined if none. */
+export function sharedLanguage(speaker: readonly string[], listener: readonly string[]): string | undefined {
+  if (speaker.includes("Common") && listener.includes("Common")) return "Common";
+  return speaker.find(l => listener.includes(l));
+}
+
+// Each language's look on the page when it isn't understood — the same word always comes out the same.
+const GLYPHS: Record<string, string> = {
+  Elvish: "ᚨᚩᚪᚫᚬᚭᚮᚯᚰᚱᚲᚳᚴᚵᚶᚷᚸᚹᚺᚻᚼᚽᚾᚿ", Dwarvish: "ᚠᚢᚦᚩᚱᚳᚷᚹᚻᚾᛁᛄᛇᛈᛉᛋᛏᛒᛖᛗᛚᛝᛟᛞ", Sylvan: "ᚁᚂᚃᚄᚅᚆᚇᚈᚉᚊᚋᚌᚍᚎᚏᚐᚑᚒᚓᚔ",
+  Draconic: "ꕢꕣꕤꕥꕦꕧꕨꕩꕪꕫꕬꕭꕮꕯꕰꕱꕲꕳꕴꕵ", Infernal: "ʘʬʭʮʯ҂ҋҍҏґғҕҗҙқҝҟҡ", Abyssal: "ꙮꙭꙬꙫꙪꙩꙨꙧꙦꙥꙤꙣꙢꙡꙠ",
+  Celestial: "⟡⟢⟣⟤⟥⟦⟧⟨⟩⟪⟫⟬⟭⟮⟯", "Deep Speech": "⍜⍝⍞⍟⍠⍡⍢⍣⍤⍥⍦⍧⍨⍩⍪⍫", Primordial: "♁♂♃♄♅♆♇☉☽☾☿",
+};
+const FALLBACK_GLYPHS = "ꔀꔁꔂꔃꔄꔅꔆꔇꔈꔉꔊꔋꔌꔍꔎꔏꔐꔑꔒꔓ";
+
+function hash(s: string): number {
+  let h = 2166136261;
+  for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);
+  return h >>> 0;
+}
+
+/** `text` as someone who doesn't know `language` sees it: each word turned to that language's glyphs, its length and punctuation kept. */
+export function scramble(text: string, language: string): string {
+  const glyphs = [...(GLYPHS[language] ?? FALLBACK_GLYPHS)];
+  return text.replace(/[\p{L}\p{N}']+/gu, word => {
+    let h = hash(`${language}:${word.toLowerCase()}`);
+    return [...word].map(() => { h = Math.imul(h ^ (h >>> 13), 2246822507) >>> 0; return glyphs[h % glyphs.length]; }).join("");
+  });
+}
+
+/** Every language a character knows: Common, what they picked, and what their classes grant. */
+export function characterLanguages(character: Pick<Character, "class" | "level" | "classes" | "languages">): string[] {
+  const granted = characterClasses(character).flatMap(c => CLASS_LANGUAGES[c.class] ?? []);
+  return [...new Set(["Common", ...(character.languages ?? []), ...granted])];
+}
+
+/** A creation pick made safe: Common plus at most two distinct Standard languages. */
+export function creationLanguages(picks: unknown): string[] {
+  const standard = (Array.isArray(picks) ? picks : []).filter((l): l is string => typeof l === "string" && l !== "Common" && (STANDARD_LANGUAGES as readonly string[]).includes(l));
+  return ["Common", ...[...new Set(standard)].slice(0, 2)];
+}

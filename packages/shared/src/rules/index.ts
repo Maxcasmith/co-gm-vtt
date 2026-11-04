@@ -24,3 +24,6 @@ export type { WeaponMastery } from "./weaponMastery.ts";
 export { WEAPON_MASTERIES, WEAPON_MASTERY_CLASSES, WEAPON_MASTERY_KEY, activeMastery, stampWeaponKind, weaponMasteryChoice, weaponMasteryOptions } from "./weaponMastery.ts";
 
 export * from "./orbLegend.ts";
+export * from "./contentSources.ts";
+export * from "./srdSpells.ts";
+export * from "./languages.ts";

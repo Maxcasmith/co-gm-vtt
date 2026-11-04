@@ -57,7 +57,7 @@ export async function rerollOffer(
 
   const options = beneficiaries.map(b => ({
     spellName: spell.name, key: `${spell.name}>${b.id}`, kind: 'reroll' as const,
-    attackerName: subject.rollerName, sourceName: subject.label, attackTotal: subject.total, targetName: b.id === ownerId ? 'yourself' : b.name,
+    attackerName: subject.rollerName, sourceName: subject.label, attackTotal: subject.total, targetName: b.id === ownerId ? 'yourself' : b.name, roll: { d20: subject.d20, total: subject.total },
   }));
   const settle = async (picked: string) => {
     const beneficiary = beneficiaries.find(b => `${spell.name}>${b.id}` === picked);

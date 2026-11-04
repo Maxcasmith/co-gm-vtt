@@ -1,5 +1,5 @@
 import { Router, type Response } from 'express';
-import { faceLineages } from 'shared';
+import { faceLineages, ALL_SOURCES } from 'shared';
 import { getConfig } from '@/storage.ts';
 import { requireAdmin } from '@/routes/admin.ts';
 import { logError } from '@/logger.ts';
@@ -19,7 +19,7 @@ npcFacesRouter.post('/generate', async (req, res) => {
   if (!(await requireAdmin(req, res))) return;
   const { species, gender, subspecies } = req.body as { species?: unknown; gender?: unknown; subspecies?: unknown };
   if (!isFaceSpecies(species) || !isFaceGender(gender)) { res.status(400).json({ error: 'A playable species and Male or Female are required' }); return; }
-  if (!isFaceLineage(species, subspecies ?? undefined)) { res.status(400).json({ error: faceLineages(species, false).length ? `Pick one of the ${species} lineages` : `${species} has no lineages` }); return; }
+  if (!isFaceLineage(species, subspecies ?? undefined)) { res.status(400).json({ error: faceLineages(species, ALL_SOURCES).length ? `Pick one of the ${species} lineages` : `${species} has no lineages` }); return; }
   const apiKey = (await getConfig()).apiKeys.openai;
   if (!apiKey) { res.status(400).json({ error: 'No OpenAI API key configured' }); return; }
   try {

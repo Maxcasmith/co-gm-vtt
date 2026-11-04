@@ -2,9 +2,10 @@ import type { AbilityKey, ArmorTraining, Character } from "../types/character.ts
 import { characterClasses, effectiveArmorTraining } from "../types/character.ts";
 import type { FeatCategory } from "./classProgression.ts";
 import { isSpellcaster } from "./classProgression.ts";
+import type { SourceId } from "./contentSources.ts";
 
 // 2024 PHB General feats and Epic Boons, taken at Ability Score Improvement levels and level 19.
-// `srd` = in SRD 5.2.1 (CC-BY-4.0); the rest are hidden outside development (playable() in srd.ts).
+// `source`: SRD 5.2.1 (CC-BY-4.0), or the PHB beyond it — pickers offer enabled sources only (playable() in srd.ts).
 // Origin feats live in srd.ts (ORIGIN_FEATS) and Fighting Style feats in FIGHTING_STYLES — the
 // level-up screen offers those alongside these when a character qualifies.
 // Mechanics: only the ability increase (every feat here) and Grappler are wired so far.
@@ -12,7 +13,7 @@ import { isSpellcaster } from "./classProgression.ts";
 export interface Feat {
   name: string;
   category: Extract<FeatCategory, "general" | "epicBoon">;
-  srd: boolean;
+  source: SourceId;
   description: string;
   /** 2024 PHB prerequisite beyond the category's level (General 4+, Epic Boon 19+). `abilities`: any one of them at 13+. */
   prerequisite?: { abilities?: AbilityKey[]; spellcasting?: true; armor?: ArmorTraining };
@@ -27,13 +28,14 @@ const ALL: AbilityKey[] = ["str", "dex", "con", "int", "wis", "cha"];
 const MENTAL: AbilityKey[] = ["int", "wis", "cha"];
 const PHYSICAL: AbilityKey[] = ["str", "dex"];
 
-const general = (name: string, description: string, abilityIncrease: AbilityKey[], prerequisite?: Feat["prerequisite"], srd = false): Feat =>
-  ({ name, category: "general", srd, description, abilityIncrease, ...(prerequisite ? { prerequisite } : {}) });
-const boon = (name: string, description: string, srd: boolean, abilityIncrease: AbilityKey[] = ALL, prerequisite?: Feat["prerequisite"]): Feat =>
-  ({ name, category: "epicBoon", srd, description, abilityIncrease, ...(prerequisite ? { prerequisite } : {}) });
+const inSource = (inSrd: boolean): SourceId => (inSrd ? "srd" : "phb24");
+const general = (name: string, description: string, abilityIncrease: AbilityKey[], prerequisite?: Feat["prerequisite"], inSrd = false): Feat =>
+  ({ name, category: "general", source: inSource(inSrd), description, abilityIncrease, ...(prerequisite ? { prerequisite } : {}) });
+const boon = (name: string, description: string, inSrd: boolean, abilityIncrease: AbilityKey[] = ALL, prerequisite?: Feat["prerequisite"]): Feat =>
+  ({ name, category: "epicBoon", source: inSource(inSrd), description, abilityIncrease, ...(prerequisite ? { prerequisite } : {}) });
 
 export const FEATS: Feat[] = [
-  { name: ASI_FEAT, category: "general", srd: true, repeatable: true, abilityIncrease: ALL, description: "Increase one ability score by 2, or two ability scores by 1. This can't increase a score above 20." },
+  { name: ASI_FEAT, category: "general", source: "srd", repeatable: true, abilityIncrease: ALL, description: "Increase one ability score by 2, or two ability scores by 1. This can't increase a score above 20." },
   general("Actor", "Advantage on Deception and Performance checks made to pass yourself off as someone else, and you can mimic sounds and voices you've heard.", ["cha"], { abilities: ["cha"] }),
   general("Athlete", "You gain a Climb Speed equal to your Speed, stand up from Prone with only 5 feet of movement, and make running jumps after moving only 5 feet.", PHYSICAL, { abilities: PHYSICAL }),
   general("Charger", "When you take the Dash action you can make one melee attack; if you moved 10+ feet in a straight line first, it deals an extra 1d8 damage or pushes the target 10 feet (once per turn).", PHYSICAL, { abilities: PHYSICAL }),

@@ -22,6 +22,7 @@ export const ranger: ClassProgression = {
       ],
       choices: [
         { kind: "expertise", count: 1 },
+        { kind: "language", count: 2 },
         {
           kind: "fightingStyle", key: "Fighting Style (Ranger)", extra: [{
             name: "Druidic Warrior", description: "You learn two Druid cantrips of your choice. They count as Ranger spells for you, and Wisdom is your spellcasting ability for them.",
@@ -55,7 +56,7 @@ export const hunter: Subclass = {
   name: "Hunter",
   short: "Hunter",
   class: "Ranger",
-  srd: true,
+  source: "srd",
   description: "Protect nature and people from destruction.",
   levels: {
     3: {

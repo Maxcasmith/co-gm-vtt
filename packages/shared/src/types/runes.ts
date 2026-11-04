@@ -15,10 +15,11 @@ export interface Rune {
   damageType: string;
   /** What a Mystic sells it for, in gp. */
   cost: number;
-  srd: false;
+  /** Our own material — a rune is never SRD. */
+  source: "homebrew";
 }
 
-const elemental = (name: string, damageType: string): Rune => ({ name: `${name} Rune`, damage: "1d4", damageType, cost: 50, srd: false });
+const elemental = (name: string, damageType: string): Rune => ({ name: `${name} Rune`, damage: "1d4", damageType, cost: 50, source: "homebrew" });
 
 export const RUNES: Record<RuneKey, Rune> = {
   fire: elemental("Fire", "Fire"),

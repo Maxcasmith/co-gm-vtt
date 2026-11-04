@@ -236,6 +236,8 @@ export interface ChatMessageReceivedPayload {
   senderName: string;
   timestamp: number;
   variant?: 'recap';
+  /** As ChatPayload.language — the tongue an NPC's words reached you in, shown as "(Elvish)". */
+  language?: string | undefined;
   /** As ChatPayload.rulesNote — shown dimmed, apart from the narration. */
   rulesNote?: true | undefined;
   checkRequests?: CheckRequest[];
@@ -311,6 +313,7 @@ export interface VTTEventMap {
   'vtt:combat:ability:use':     CombatAbilityUsePayload;
   'vtt:character:wildShape':     { characterId: string; form: string | null };
   'vtt:character:magicalCunning': { characterId: string };
+  'vtt:character:languages:set':  { characterId: string; languages: string[] };
   'vtt:combat:spell:attack':        CombatSpellAttackPayload;
   'vtt:combat:spell:attack:result': CombatSpellAttackResultPayload;
   'vtt:combat:spell:cast':          CombatSpellCastPayload;

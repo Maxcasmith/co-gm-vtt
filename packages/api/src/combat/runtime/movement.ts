@@ -1,4 +1,5 @@
 import type { AbilityKey, Character, ActiveCondition, CreatureSize, DamageContext, RollModifier } from 'shared';
+import { attackRollStages } from './rollPipeline.ts';
 import { COVER_BONUS, SIZE_CELLS, attackDamageType, covers, footprint, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
@@ -401,6 +402,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
     total: roll + attackBonus, hit: resolveHit(roll, attackBonus, targetAc),
   }));
   if (encounter.ended) return;
+  await attackRollStages(cid, atkCtx); // the generic roll stages, after the attack's own
   atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
   atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);
   breakdown = reconcile(breakdown, atkCtx.d20, atkCtx.attackBonus);

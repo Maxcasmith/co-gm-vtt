@@ -60,7 +60,7 @@ export const thief: Subclass = {
   name: "Thief",
   short: "Thief",
   class: "Rogue",
-  srd: true,
+  source: "srd",
   description: "Hunt for treasure as a classic adventurer.",
   levels: {
     3: {

@@ -371,3 +371,10 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+
+/* The tongue an NPC's words reached you in — "(Elvish)" — beside who said it. Absent when the words were foreign to you. */
+.journal-msg-language {
+  margin-left: 0.35rem;
+  font-style: italic;
+  opacity: 0.75;
+}

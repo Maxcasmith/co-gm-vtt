@@ -58,7 +58,7 @@ export const champion: Subclass = {
   name: "Champion",
   short: "Champion",
   class: "Fighter",
-  srd: true,
+  source: "srd",
   description: "Pursue physical excellence in combat.",
   levels: {
     3: {

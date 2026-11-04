@@ -127,6 +127,8 @@ export interface AppConfig {
   adminPassword: string;
   /** How long the DM waits for more player messages on the same track before replying, so near-simultaneous posts get one response. 0 = reply immediately. */
   dmBatchWindowSeconds: number;
+  /** Content sources players may pick from (contentSources.ts) — the SRD is always on whatever this holds. Global for now. */
+  enabledSources: string[];
   /** Development only: session end archives the chat log but skips every LLM pass (entity notes, acts, story tags, session notes, goal review). The API ignores it outside NODE_ENV=development. */
   devSkipSessionProcessing: boolean;
   /** Development only: new campaigns and dungeon crawls are generated as small test worlds (2 regions,

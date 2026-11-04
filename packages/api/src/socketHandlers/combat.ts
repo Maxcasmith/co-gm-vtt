@@ -1,5 +1,5 @@
 import type { Weapon, Spell, UnarmedMode } from 'shared';
-import { hitDiceLeft, hitDicePool, isWeapon, findPath, hasOriginFeat, hasLineOfSight, closedDoorCells, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grapplerOf, speedFt, spellTargetCount, ABILITY_DEFS, ownsAbility, knownWildShapeForms, trySpendResource, spellSlotTable, resourceMax } from 'shared';
+import { hitDiceLeft, hitDicePool, isWeapon, findPath, hasOriginFeat, hasLineOfSight, closedDoorCells, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grapplerOf, speedFt, spellTargetCount, ABILITY_DEFS, ownsAbility, knownWildShapeForms, trySpendResource, spellSlotTable, resourceMax, creationLanguages } from 'shared';
 import { applyWildShape } from '../combat/runtime/wildShape.ts';
 import { advanceClock } from '../effects.ts';
 import { randomUUID } from 'crypto';
@@ -480,6 +480,19 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       io.to(campaignRoom(campaignId)).emit('combat:player:featureResources', { characterId, resourceUses: uses });
       const why = await applyWildShape(campaignId, characterId, form);
       if (why) refuse(why);
+    })();
+  });
+
+  // A character made before languages existed picks its two Standard languages once, on the sheet.
+  socket.on('character:languages:set', ({ characterId, languages }) => {
+    if (characterId !== charId) return;
+    void (async () => {
+      const char = await getCharacter(campaignId, characterId);
+      if (!char || char.languages) return socket.emit('combat:attack:blocked', { reason: 'Your languages are already chosen' });
+      const picked = creationLanguages(languages);
+      if (picked.length < 3) return socket.emit('combat:attack:blocked', { reason: 'Pick two standard languages' });
+      await updateCharacter(campaignId, characterId, c => ({ ...c, languages: picked }));
+      socket.emit('character:reward:update', { characterId }); // the sheet refetches
     })();
   });
 
