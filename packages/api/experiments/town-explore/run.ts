@@ -11,6 +11,8 @@
 // order ignored, duplicates collapsed. A line passes a run only on the exact set.
 //
 //   JEV_URL=http://192.168.0.118:8008 JEV_MODEL=openai/gpt-oss-20b npx tsx experiments/town-explore/run.ts
+// 2026-11-04: "setting off to look for a kind of place is travel into it" (TOWN_RULES): 158/190 → 173/190; the live
+// "look for a blacksmith" 0/5 → 5/5; "search the streets for an apothecary" stays an Investigation roll (0/5).
 //   Env: RUNS (5), TEMPERATURE (0.4), REASONING (low), NOTOWN=1 (the same scene without the town flag — the baseline for
 //   lines that don't need it), ONLY (a substring of the lines to run). Local servers only.
 import { classifierPrompt, classifierSchema, fromClassifier, type ActionCommand, type ClassifierScene } from '@/session-processor/actionClassifier.ts';
@@ -33,6 +35,7 @@ const SCENE: ClassifierScene = {
   ],
   carries: { dagger: 'Dagger', 'potion-of-healing': 'Potion of Healing' },
   usable: ['potion-of-healing'],
+  partyNames: ['Boobarian', 'Cress'],
 };
 const CHAT = 'Virtual DM: Market Square bustles: carts, a fountain, a guard leaning on his halberd by the well. The Rusty Flagon\'s sign creaks over one corner; the Temple of the Dawn\'s steps rise on the other.';
 
@@ -49,7 +52,7 @@ const TAVERN: ClassifierScene = {
 const TAVERN_CHAT = 'Virtual DM: The Rusty Flagon is warm and loud; a fiddler saws away by the hearth and the barkeep slides two mugs across the counter.';
 
 const check = (skill: string) => ({ cmd: 'check', skill });
-const EXPLORE = { cmd: 'explore' }, ENTER = { cmd: 'travel', into: '' };
+const EXPLORE = { cmd: 'explore' }, ENTER = { cmd: 'travel', into: '' }, TALK = { cmd: 'talk', to: '' };
 const LEAVE = { cmd: 'leave' };
 /** `also`: other answers that count as right (the DM handling it, or a travel). `scene`: other than the square. */
 interface Case { said: string; expect: Record<string, string>[]; also?: Record<string, string>[][]; scene?: 'tavern' }
@@ -76,7 +79,8 @@ const CASES: Case[] = [
   // Two things
   { said: 'I look around at the shops, then go into whichever smithy I see', expect: [EXPLORE, ENTER] },
   // The DM's
-  { said: 'I ask the guard where we can find a smithy', expect: [] },
+  // Since `talk` (2026-11-04): asking a person of the place is a talk with them.
+  { said: 'I ask the guard where we can find a smithy', expect: [TALK] },
   { said: 'What does the square look like?', expect: [] },
   { said: 'Cress, fancy a drink?', expect: [] },
   // Held out — not tuned against (the question rule was added for the two questions above)
@@ -85,6 +89,11 @@ const CASES: Case[] = [
   { said: 'Is the temple open at this hour?', expect: [] },
   { said: 'Who runs the Rusty Flagon?', expect: [] },
   { said: 'I slip into the tailor\'s across the way', expect: [ENTER] },
+  // Setting off to find a kind of place is travel into it (test-campaign 2026-11-04: "look for a blacksmith" came back
+  // without one rolled, the DM made a forge up, and the next door in was a warehouse).
+  { said: 'I leave the stall and look for a blacksmith in the village', expect: [ENTER] },
+  { said: 'We go looking for an inn to spend the night', expect: [ENTER] },
+  { said: 'I search the streets for an apothecary', expect: [ENTER] },
   { said: 'Is there a market or anywhere to buy supplies?', expect: [] },
   { said: 'What else is in this part of town?', expect: [] },
   { said: 'How busy is the square?', expect: [] },
@@ -103,7 +112,7 @@ const CASES: Case[] = [
 // Scored by where the party ends up: travel `into` a listed place's own name lands there (place.ts enter resolves it by
 // placeNameKey first), so it counts as travel to that place.
 const listed = (into: string) => [...SCENE.here, ...TAVERN.here].find(t => t.kind === 'place' && [t.id, t.name].some(n => placeNameKey(n) === placeNameKey(into)))?.id;
-const key = (c: Record<string, string>): string => c.cmd === 'travel' && c.into && listed(c.into) ? `travel to=${listed(c.into)}` : c.cmd === 'check' ? `check ${c.skill}` : c.cmd === 'travel' && c.into !== undefined ? 'travel into' : c.cmd === 'grab' ? c.cmd
+const key = (c: Record<string, string>): string => c.cmd === 'travel' && c.into && listed(c.into) ? `travel to=${listed(c.into)}` : c.cmd === 'check' ? `check ${c.skill}` : c.cmd === 'travel' && c.into !== undefined ? 'travel into' : c.cmd === 'grab' || c.cmd === 'talk' ? c.cmd
   : [c.cmd, ...Object.entries(c).filter(([k]) => k !== 'cmd').sort().map(([k, v]) => `${k}=${v}`)].join(' ');
 const setOf = (cs: Record<string, string>[]) => [...new Set(cs.map(key))].sort();
 

@@ -2842,6 +2842,9 @@ a player who can't afford a fee in gold but has platinum.
 - 2026-10-31 — entry created alongside runes (five elemental 1d4 runes; one slot per Weapon Legend tier).
 - 2026-11-01 — a change-making helper now exists (`payCoins` in shared characterTraits.ts — spends small coins
   first, breaks a big one, change in gp/sp/cp), used by rations and voyage fares. Reuse it for the gold-vs-platinum fee case.
+- 2026-11-04 — trigger hit and mostly resolved: the shop system exists (CLAUDE-README "Shops"). A Mystic sells and buys
+  runes (50 gp, lifestyle-scaled) and arcane/druidic focuses and cored wands. Still open: setting/removal fees are paid
+  from gold only (weaponRunes.ts) — `payCoins` not yet used there.
 
 ---
 
@@ -3008,3 +3011,26 @@ against the creation rules (point-buy cost, standard array, starting gold, shop 
 
 **Progress log:**
 - 2026-11-04 — entry created with the character file download/upload.
+
+### Shops: pass-1 corners (non-healing potions, pack items sold by the piece, shopkeeper temperament, DM vs. stock)
+
+**What we accepted (2026-11-04, shop pass 1):**
+- Apothecaries sell only the four healing potions — the only potions whose effect the engine applies (`healDice`).
+  Climbing, Resistance, Heroism, Water Breathing etc. need their effects wired first.
+- A pack item (arrows, lockpicks) sold to a shop is paid per piece and vanishes — it doesn't go back on the shelf,
+  since stock lines are whole packs.
+- Haggling reads the shopkeeper's saved temperament only; one never read (a keeper first met at the counter) haggles
+  at greed/bargaining 0.5 — no model call to guess one.
+- The DM narrates the shopkeeper with no sight of the stock (told not to list it), but can still invent an item or a
+  price in prose that the overlay doesn't have.
+- Haggle results are plain System lines; the DM doesn't narrate the keeper's reaction.
+
+**Why deferred:** each needs its own system (a potion effect system; partial-pack stock lines; a temperament guess on
+first meeting; the stock in the DM's live state, which costs prompt cache) and pass 1 was the shop itself.
+
+**Trigger to revisit:** players asking for other potions; a bowyer visibly short of the arrows players sold it; every
+haggle feeling the same; a DM line naming stock or prices the overlay contradicts.
+
+**Progress log:**
+- 2026-11-04 — entry created with shop pass 1.
+

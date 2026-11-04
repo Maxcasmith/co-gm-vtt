@@ -131,7 +131,8 @@ export function endRecruiting(cid: string, npcName: string): void {
   for (const [k, p] of pending) if (k.startsWith(`${cid}:`) && p.npcName.toLowerCase() === npcName.toLowerCase()) pending.delete(k);
 }
 
-const relationshipWith = async (cid: string, npcSlug: string, character: string) => {
+/** The NPC's feelings for `character`, 0-100, neutral 50 (relationships.md). Haggling reads it too (shops/haggle.ts). */
+export const relationshipWith = async (cid: string, npcSlug: string, character: string) => {
   const feelings = await feelingsOf(cid, npcSlug);
   return Object.entries(feelings).find(([n]) => n.toLowerCase() === character.toLowerCase())?.[1] ?? 50;
 };

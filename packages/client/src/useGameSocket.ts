@@ -474,6 +474,9 @@ useEffect(() => {
     socket.on('clock:update', ({ worldTimeSecs: t, calendar: c }) => { setWorldTimeSecs(t); if (c) setCalendar(c); });
     socket.on('groups:update', setPartyGroups);
     socket.on('npc:conversation', c => dispatch('vtt:npc:conversation', c));
+    socket.on('shop:open', v => dispatch('vtt:shop:open', v));
+    socket.on('shop:update', v => dispatch('vtt:shop:update', v));
+    socket.on('shop:close', () => dispatch('vtt:shop:close', {}));
     socket.on('map:state', setWorldMap);
     socket.on('town:state', setTownState);
     socket.on('map:route:preview', preview => setRoutePreviews(prev => ({ ...prev, [preview.player]: preview })));

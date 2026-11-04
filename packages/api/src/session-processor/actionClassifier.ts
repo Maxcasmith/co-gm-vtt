@@ -20,6 +20,7 @@ import { toSlug } from '../combat/dice.ts';
 import { logError } from '../logger.ts';
 import { APPROACHES, type Approach } from '../combat/parley.ts';
 import { typeOf } from '@/establishments/index.ts';
+import { shopTrades } from '@/shops/state.ts';
 
 export type SceneThing =
   | { kind: 'container'; id: string; name: string; contents?: string[] }   // contents listed once known
@@ -50,6 +51,10 @@ export interface ClassifierScene {
   town?: true;
   /** The dungeon's puzzle, when the speaker stands at it unsolved (dungeon/puzzle.ts): `answer`, `hint`, `reveal` are offered. */
   puzzle?: { sees: string; options: string[] };
+  /** The group's place trades (a shop, shops/state.ts): `shop` — opening its wares — is offered, talking or not. */
+  shop?: true;
+  /** Every player character's name, wherever they are — `talk` never opens a conversation with one of them. */
+  partyNames?: string[];
 }
 
 export type ActionCommand = Record<string, string> & { cmd: string };
@@ -166,7 +171,7 @@ Examples (other wording than you'll see):
  * (establishments/place.ts). One verb for going anywhere: a separate "enter" split the model between two (town-explore). */
 export const TOWN_RULES = `In a town (as here), also:
   explore      look around at the buildings, shops and doors nearby, or wander the street to see what's there — not a search for something hidden (that is a Perception or Investigation roll)
-  travel into  go into a building of the town that is not listed below ("that house", "the corner shop", "a bakery", "the nearest tavern") — the game finds or builds it
+  travel into  go into a building of the town that is not listed below ("that house", "the corner shop", "a bakery", "the nearest tavern") — the game finds or builds it. Setting off to look for a kind of place (a tailor, a temple, somewhere to eat) is travel into that kind — not explore
   leave        here too: walk out of the town itself — through its gates, onto a road, out into the country or to somewhere beyond it. Never stepping out of a building into the street: that is travel to a listed place, or "other"
 {"cmd": "explore"}
 {"cmd": "travel", "into": "<the building, in a few words as said>"}
@@ -174,8 +179,36 @@ export const TOWN_RULES = `In a town (as here), also:
 Examples (other wording than you'll see):
 - "I wander the square looking at the shops" / "let's walk the street and see what's there" → act, explore
 - "I step into the little house on the corner" / "is there a bakery? I go in" (not a listed place) → act, travel into "little house on the corner" / "bakery"
+- "I go looking for a tailor" (not a listed place) → act, travel into "tailor" — a question about where one is stays a question
 - "we're off to the old quarry north of town" / "out the gate and onto the coast road" → act, leave — never travel to a listed place they didn't name
 - "I leave the inn" / "I step outside" (from a building) → not leave: travel to the listed place they go to, or other`;
+
+/** Added only in a place that trades (`shop`), talking or not — a nameless shopkeeper is rarely a conversation: the game
+ * shows its wares and prices (shops/), so a wish to buy, sell or barter opens them instead of the DM making up stock. */
+export const SHOP_RULES = `This place is a shop. Here, also:
+  shop  anything about its goods: asking what they sell, whether they have a thing, or what something costs; looking over or browsing their goods; offering to buy, sell, trade or barter
+- A question about their goods or prices is "act", shop — never "ask": the game answers it by showing the wares.
+- Looking over their goods is shop, never a Perception or Investigation roll.
+{"cmd": "shop"}
+Examples (other wording than you'll see):
+- "Got any rope?" / "What's the price on the lantern?" → act, shop
+- "Let me have a browse" → act, shop
+- "What would you give me for this old cloak?" → act, shop
+- "Any news from the road?" → other — talk, not trade`;
+
+/** Added outside a dungeon (a dungeon's floor plan names who's there, and its narrator opens talks by those names):
+ * `talk` opens a conversation with someone not in the party, named or not, so they're someone from then on — a face,
+ * a memory, the talk prompt (conversationPortrait.ts). Never between party members. */
+export const START_TALK_RULES = `Speaking to someone here who is not in the party — greeting them, asking them something, calling them over, answering them — also:
+  talk  start talking with them: anyone of the place, named or not (a barkeep, a guard, "the woman at the stall")
+- A question put to such a person is "act", talk — not "ask", which is for the game master.
+- Never a party member (the party is listed below): talk between party members is "other".
+- Already talking with that same one (said below): not talk.
+{"cmd": "talk", "to": "<who, as the player names them or the chat describes them>"}
+Examples (other wording than you'll see):
+- I wave the stable hand over. "Got a moment?" → act, talk to "the stable hand"
+- "Morning! Is the ferry running today?" (to the ferryman the chat just described) → act, talk to "the ferryman"
+- "Keep your eyes open" (to a party member) → other`;
 
 /** Added only while the speaker stands at the dungeon's unsolved puzzle (`puzzle`). The game checks the answer
  * (dungeon/puzzle.ts); the classifier only hears that one was given, and what. */
@@ -195,7 +228,7 @@ Examples (other wording than you'll see):
 
 /** The classifier's whole system prompt for a scene. */
 export const classifierPrompt = (scene: ClassifierScene) =>
-  [CLASSIFY_RULES, scene.town && !talking(scene) ? TOWN_RULES : '', scene.talkingWith ? TALK_RULES : '', scene.puzzle ? PUZZLE_RULES : '', sceneText(scene)].filter(Boolean).join('\n\n');
+  [CLASSIFY_RULES, scene.town && !talking(scene) ? TOWN_RULES : '', scene.talkingWith ? TALK_RULES : '', scene.shop ? SHOP_RULES : '', scene.dungeon ? '' : START_TALK_RULES, scene.puzzle ? PUZZLE_RULES : '', sceneText(scene)].filter(Boolean).join('\n\n');
 
 const listing = (t: SceneThing) => `${t.name} [${t.id}]${t.kind === 'container' && t.contents ? `, holding ${t.contents.join('; ') || 'nothing'}` : ''}`;
 
@@ -212,11 +245,16 @@ export function sceneText(scene: ClassifierScene): string {
     scene.puzzle ? `The puzzle here: ${scene.puzzle.sees}${scene.puzzle.options.length ? `\nIts options: ${scene.puzzle.options.join('; ')}` : ''}` : '',
     `People here:\n${list('person')}`,
     has('ally') ? `Travelling with the party:\n${list('ally')}` : '',
+    !scene.dungeon && scene.partyNames?.length ? `The party (player characters): ${scene.partyNames.join(', ')}` : '',
     has('quest') ? `The party's quests:\n${list('quest')}` : '',
     scene.spells?.length ? `${scene.speaker}'s spells: ${scene.spells.join(', ')}` : '',
     `${scene.speaker} carries: ${Object.entries(scene.carries).map(([id, n]) => `${n} [${id}]${scene.usable.includes(id) ? ' (usable)' : ''}`).join(', ') || 'nothing'}`,
   ].filter(Boolean).join('\n\n');
 }
+
+/** Whether `to` is a player character (any, here or not) or a party member listed here — never a conversation. */
+const talksToParty = (scene: ClassifierScene, to: string) =>
+  [...(scene.partyNames ?? []), ...scene.here.filter(t => t.kind === 'person' && t.party).map(t => t.name)].some(n => namesPlace(to, n));
 
 /** In a conversation — not just someone on the party's side in sight (`nearby`). */
 const talking = (scene: ClassifierScene) => !!scene.talkingWith && !scene.nearby;
@@ -255,6 +293,8 @@ export function classifierSchema(scene: ClassifierScene) {
         ...variant('help', { to: scene.here.filter(t => t.kind === 'person' && t.party).map(t => t.id) }),
         ...(scene.talkingWith ? variant('recruit', { approach: [...APPROACHES] }) : []),
         ...variant('dismiss', { ally: ids('ally') }),
+        ...(scene.dungeon ? [] : [{ type: 'object', properties: { cmd: { const: 'talk' }, to: { type: 'string' } }, required: ['cmd', 'to'], additionalProperties: false }]),
+        ...(scene.shop ? [{ type: 'object', properties: { cmd: { const: 'shop' } }, required: ['cmd'], additionalProperties: false }] : []),
         ...(scene.dungeon || (scene.town && !talking(scene)) ? [{ type: 'object', properties: { cmd: { const: 'leave' } }, required: ['cmd'], additionalProperties: false }] : []),
         ...(scene.town && !talking(scene) ? [
           { type: 'object', properties: { cmd: { const: 'explore' } }, required: ['cmd'], additionalProperties: false },
@@ -311,10 +351,12 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
   const offers = new Set(scene.here.filter(t => t.kind === 'offer').map(t => t.id));
   const known = new Set([...scene.here.map(t => t.id), ...Object.keys(scene.carries), 'area', 'self']);
   // Providers that don't enforce the schema (DeepSeek's plain JSON mode) aren't held to its maxItems.
+  // Talking again to the one they're already talking with is no new talk: dropped, the rest of the turn kept.
   const commands = (answer.commands ?? []).slice(0, MAX_COMMANDS).map((c): ActionCommand =>
     c.cmd === 'roll' ? { ...c, cmd: 'check' }
-    : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c);
-  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'thing' || k === 'into' || k === 'answer' ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
+    : c.cmd === 'take' && offers.has(c.from ?? '') ? { cmd: 'accept', offer: c.from! } : c)
+    .filter(c => c.cmd !== 'talk' || !scene.talkingWith || scene.nearby || !namesPlace(c.to ?? '', scene.talkingWith));
+  const valid = commands.every(c => Object.entries(c).every(([k, v]) => k === 'cmd' || k === 'skill' ? true : k === 'spell' ? (scene.spells ?? []).includes(v) : k === 'thing' || k === 'into' || k === 'answer' || (k === 'to' && c.cmd === 'talk') ? !!v.trim() : k === 'approach' ? APPROACHES.includes(v as Approach) : known.has(v))
     && (c.cmd !== 'check' || SKILLS.includes(c.skill ?? '')) && (c.cmd !== 'use' || scene.usable.includes(c.item ?? ''))
     && (c.cmd !== 'recruit' || (!!scene.talkingWith && APPROACHES.includes(c.approach as Approach)))
     && (c.cmd !== 'travel' || !talking(scene))
@@ -326,6 +368,8 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
     && (c.cmd !== 'leave' || !!scene.dungeon || (!!scene.town && !talking(scene) && (said === undefined || leavesTown(said))))
     && (c.cmd !== 'explore' && !c.into || (!!scene.town && !talking(scene)))
     && (!['answer', 'hint', 'reveal'].includes(c.cmd) || !!scene.puzzle)
+    && (c.cmd !== 'shop' || !!scene.shop)
+    && (c.cmd !== 'talk' || (!scene.dungeon && !talksToParty(scene, c.to ?? '')))
     && (c.cmd !== 'cast' && c.cmd !== 'use' || !c.on || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party)));
   // Mid-talk a question is the NPC's to answer, not "nothing new found": gpt-oss-20b kept calling "do you know where the
   // key is?" to Nell an "ask" whatever the talk rules said (experiments/recruit-intent).
@@ -443,5 +487,6 @@ export async function buildClassifierScene(cid: string, speaker: string, audienc
   }
   here.push(...await alliesWith(cid, [me?.id, ...here.filter(t => t.kind === 'person' && t.party).map(t => t.id)]));
   const inTown = !!map && !!trackTown(map, track);
-  return { speaker, place: placeName, ...(scene?.conversation ? { talkingWith: scene.conversation.npc } : {}), here, carries, usable, spells, ...(inTown ? { town: true as const } : {}) };
+  const shop = !!placeSlug && !!(await shopTrades(cid, placeSlug)).length;
+  return { speaker, place: placeName, ...(scene?.conversation ? { talkingWith: scene.conversation.npc } : {}), here, carries, usable, spells, ...(inTown ? { town: true as const } : {}), ...(shop ? { shop: true as const } : {}), partyNames: chars.map(c => c.name) };
 }

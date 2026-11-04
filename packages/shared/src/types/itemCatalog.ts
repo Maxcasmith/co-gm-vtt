@@ -6,6 +6,7 @@
 // without redeclaring every field.
 
 import { Item, Weapon, Armor, Consumable, Ammunition, Container, flattenInventory } from "./items.ts";
+import { srdArmor } from "./armorCatalog.ts";
 import { WAND_CORES, WAND_RESPECT, type WandCoreKey } from "./wandCores.ts";
 
 type WeaponProps = ConstructorParameters<typeof Weapon>[0];
@@ -117,10 +118,7 @@ export class Longsword extends Weapon {
 }
 
 export class Shield extends Armor {
-  static readonly DEFAULTS: ArmorProps = {
-    id: "shield", name: "Shield", description: "+2 AC bonus.",
-    quantity: 1, cost: 10, weight: 6, armorType: "none", acBonus: 2, isShield: true,
-  };
+  static readonly DEFAULTS: ArmorProps = srdArmor("Shield");
   constructor(overrides: Partial<ArmorProps> = {}) { super({ ...Shield.DEFAULTS, ...overrides }); }
 }
 
@@ -130,10 +128,7 @@ export class Handaxe extends Weapon {
 }
 
 export class LeatherArmour extends Armor {
-  static readonly DEFAULTS: ArmorProps = {
-    id: "leather-armour", name: "Leather Armour", description: "AC 11 + DEX modifier. Light armor.",
-    quantity: 1, cost: 10, weight: 10, armorType: "light", acBonus: 11, isShield: false, slot: "body",
-  };
+  static readonly DEFAULTS: ArmorProps = srdArmor("Leather Armour");
   constructor(overrides: Partial<ArmorProps> = {}) { super({ ...LeatherArmour.DEFAULTS, ...overrides }); }
 }
 
@@ -155,6 +150,14 @@ export const HEALING_POTION_TIERS = {
   supreme: "10d4+20",
 } as const;
 export type HealingPotionTier = keyof typeof HEALING_POTION_TIERS;
+
+/** Every healing potion an Apothecary sells. Price is half the 2024 DMG rarity price, as for every consumable:
+ * Common 50, Uncommon 200, Rare 2,000, Very Rare 20,000 gp. */
+export const HEALING_POTIONS: Consumable[] = ([["healing", "Potion of Healing", 50], ["greater", "Potion of Greater Healing", 200], ["superior", "Potion of Superior Healing", 2000], ["supreme", "Potion of Supreme Healing", 20000]] as const)
+  .map(([tier, name, cost]) => new PotionOfHealing({
+    id: tier === "healing" ? "potion-of-healing" : `potion-of-${tier}-healing`, name, cost,
+    description: `Restores ${HEALING_POTION_TIERS[tier]} HP.`, effect: `Restores ${HEALING_POTION_TIERS[tier]} HP.`, healDice: HEALING_POTION_TIERS[tier],
+  }));
 
 export class Shortbow extends Weapon {
   static readonly DEFAULTS: WeaponProps = srdWeapon("Shortbow");
@@ -207,18 +210,12 @@ export class Whip extends Weapon {
 }
 
 export class ScaleMail extends Armor {
-  static readonly DEFAULTS: ArmorProps = {
-    id: "scale-mail", name: "Scale Mail", description: "AC 14 + DEX modifier (max 2). Medium armor.",
-    quantity: 1, cost: 50, weight: 45, armorType: "medium", acBonus: 14, isShield: false, slot: "body",
-  };
+  static readonly DEFAULTS: ArmorProps = srdArmor("Scale Mail");
   constructor(overrides: Partial<ArmorProps> = {}) { super({ ...ScaleMail.DEFAULTS, ...overrides }); }
 }
 
 export class ChainMail extends Armor {
-  static readonly DEFAULTS: ArmorProps = {
-    id: "chain-mail", name: "Chain Mail", description: "AC 16. Heavy armor.",
-    quantity: 1, cost: 75, weight: 55, armorType: "heavy", acBonus: 16, isShield: false, slot: "body",
-  };
+  static readonly DEFAULTS: ArmorProps = srdArmor("Chain Mail");
   constructor(overrides: Partial<ArmorProps> = {}) { super({ ...ChainMail.DEFAULTS, ...overrides }); }
 }
 

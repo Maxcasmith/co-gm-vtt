@@ -158,3 +158,61 @@ button.shop-folder:focus-visible { outline: 2px solid var(--gold); outline-offse
 .shop-modal-meta { margin-top: 6px; font-family: 'Cinzel', serif; font-size: 13px; color: var(--gold); }
 .shop-modal .shop-item-stats { max-height: none; margin-top: 0; }
 .shop-modal-desc { font-size: 14px; line-height: 1.5; color: var(--text); white-space: pre-line; }
+
+/* ── In-game shop overlay (shop/ShopOverlay.tsx) ─────────────────────────────
+   Three columns — your pack | the deal | their wares — that scroll on their own; under 900px they become tabs. */
+.shop-ov-scrim { position: fixed; inset: 0; z-index: 800; display: flex; justify-content: center; background: var(--overlay-bg); color: var(--text); }
+.shop-ov-panel { display: flex; flex-direction: column; width: 100%; max-width: 1480px; min-height: 0; padding: 0 28px 24px; }
+.shop-ov-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.shop-ov-title { font-family: 'Cinzel', serif; font-size: 20px; letter-spacing: 0.1em; color: var(--gold); }
+.shop-ov-sub { margin-top: 4px; font-size: 12px; letter-spacing: 0.06em; text-transform: capitalize; color: var(--text-muted); }
+.shop-ov-mod { text-transform: none; }
+
+.shop-ov-tabs { display: none; gap: 6px; margin-bottom: 12px; }
+.shop-ov-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 0.8fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 20px; flex: 1; min-height: 0; }
+.shop-ov-col { display: flex; flex-direction: column; min-height: 0; }
+
+.shop-ov-purse { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.shop-ov-coin { font-family: 'Cinzel', serif; font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor; background: color-mix(in srgb, currentColor 10%, transparent); }
+.shop-ov-coin--platinum { color: var(--platinum); }
+.shop-ov-coin--gold { color: var(--gold); }
+.shop-ov-coin--electrum { color: var(--electrum); }
+.shop-ov-coin--silver { color: var(--silver); }
+.shop-ov-coin--bronze { color: var(--bronze); }
+
+.shop-ov-unwanted { opacity: 0.45; }
+.shop-ov-note { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.shop-ov-pack { font-family: system-ui, sans-serif; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
+/* The deal: a ledger between the two columns. */
+.shop-ov-deal { gap: 12px; overflow-y: auto; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--border)); border-radius: 8px; background: linear-gradient(180deg, var(--surface-hover), var(--surface)); }
+.shop-ov-side { display: flex; flex-direction: column; gap: 6px; }
+.shop-ov-side-title { font-family: 'Cinzel', serif; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); }
+.shop-ov-deal-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.shop-ov-deal-list:empty::before { content: 'Nothing yet'; font-size: 12px; font-style: italic; color: var(--text-muted); }
+.shop-ov-deal-row { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 4px; background: var(--bg); font-size: 13px; }
+.shop-ov-deal-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-ov-deal-price { font-family: 'Cinzel', serif; font-size: 12px; color: var(--gold); }
+
+.shop-ov-tally { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0; }
+.shop-ov-tally > div { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; text-align: center; }
+.shop-ov-tally dt { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
+.shop-ov-tally dd { margin: 2px 0 0; font-family: 'Cinzel', serif; font-size: 13px; }
+.shop-ov-tally--short dd { color: var(--danger); }
+.shop-ov-tally--fair dd { color: var(--sage); }
+
+.shop-ov-haggle { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.shop-ov-haggle-row { display: flex; align-items: flex-end; gap: 8px; }
+.shop-ov-haggle-row > :first-child { flex: 1; }
+.shop-ov-last { font-size: 13px; font-style: italic; color: var(--text); padding: 8px 10px; border-left: 2px solid var(--gold); background: color-mix(in srgb, var(--gold) 6%, transparent); }
+.shop-ov-counter { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+
+@media (max-width: 900px) {
+  .shop-ov-panel { padding: 0 12px 12px; }
+  .shop-ov-tabs { display: flex; }
+  .shop-ov-grid { grid-template-columns: minmax(0, 1fr); }
+  .shop-ov-col { display: none; }
+  .shop-ov-col--active { display: flex; }
+  .shop-ov-panel .shop-item { grid-template-columns: 40px 1fr auto; height: auto; min-height: 84px; padding: 8px 10px; gap: 10px; }
+  .shop-ov-panel .shop-item-icon { width: 40px; height: 40px; }
+}

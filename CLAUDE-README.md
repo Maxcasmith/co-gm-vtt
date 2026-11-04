@@ -288,7 +288,40 @@ per category), `index.ts` (roll, render, vibe), `place.ts` (campaign glue). Runn
 - **Vibe isn't stored:** rolled per place + day + band of the day (six ~4h bands), `busy` offsets per type, the
   `CLOSED` table outside `hours`. Leave and walk straight back in = same vibe. Any place whose **Kind** maps to a type
   gets one — world-gen inns and temples too. It's a "The mood inside" line in the DM's live state.
-- Shop stock / buying is not built — `Shop` (`shared/types/shop.ts`) is for later (Max).
+- Trading places have a shop (see "Shops — how it works" below). `Shop` (`shared/types/shop.ts`) is the creation shop's.
+
+### Shops — how it works (2026-11-04)
+
+Max's design; rules shared (`shared/types/shopGoods.ts`, `shopValue.ts`), server `api/src/shops/`, overlay
+`client/src/shop/ShopOverlay.tsx`.
+- **Opening:** the classifier's `shop` command, offered whenever the group stands in a place that trades, talking or
+  not (`SHOP_RULES`, `scene.shop`) — the DM rarely opens a conversation with a nameless shopkeeper (test-campaign
+  2026-11-04: none of three shops did); the keeper is the one talked with, else "the shopkeeper". A question about
+  goods or prices is `shop`, never "ask"; browsing is never a roll (`experiments/shop-intent`: 54/55, 1/40 false on
+  gpt-oss-20b). The DM only plays the shopkeeper; it's told not to list stock.
+- **Finding one:** setting off to look for a kind of place ("I look for a blacksmith") is travel `into` that kind
+  (TOWN_RULES), so the game rolls a real smithy — before, the DM made one up and the next door in was whatever was rolled.
+- **Trades:** a place's Kind, or for smithy / armourer / bowyer its `**Trades:**` line (any mix, its own Kind always,
+  each other 1 in 4, rolled on its own seed so old rolls keep every other fact). Old equipment places trade their Kind.
+  A shop buys only what its trades sell (`buysItem`). Materials per trade: `MATERIAL_TRADES`; level-1 only, as
+  `SPELL_MATERIALS` is.
+- **Prices:** RAW cost + Rank at 2024 DMG rarity (+1 400, +2 4,000, +3 40,000 gp) + 50 gp per rune, times the place's
+  lifestyle `PRICE_MOD` (lifestyle is rolled with the town-tier bonus). Shops buy at 50%; a pack item (20 arrows) by
+  the piece, rounded down. All money server-side is cp.
+- **Stock and purse** (`shops.json` per campaign, keyed by place slug, written one at a time through
+  `campaignWriteQueue`): stock rolled per week (dear things rarer, bigger towns more), what's sold in stays on the
+  shelf (runes, legend and all), a new spell's material is added the next time anyone opens it. Purse refills daily
+  by lifestyle × tier; haggling resets daily. Shop state is play — not mirrored into a saved adventure.
+- **Trade:** a proposal — items + coin each way. Goes through when the shopkeeper doesn't lose on it, or when it's
+  exactly their counter-offer. The overlay's Trade button settles the difference in coin. Bought weapons, armour,
+  focuses and wands are each their own item (fresh id); everything else stacks. Only top-level, unequipped,
+  non-container items can be sold.
+- **Haggle:** gap over 30% of their side = refused; otherwise a CHA (Persuasion / Deception / Intimidation) check vs
+  `10 + gap% × 50`, ±2 by the keeper's saved temperament (0.5/0.5 when none was ever read — no model call), −1 per 10
+  points of their feelings for the speaker over neutral 50 (+1 per 10 under, ±5 at most — recruit's curve), +2 per
+  retry today. Success trades; failure by F leaves a counter: `gap × min(1, F/10)` more coin. Failed Intimidation
+  locks haggling with them for the day. The roll runs between two shop writes, so a reaction prompt never holds the shop.
+- **Closing:** any scene move (`updateScene`) shuts the overlay for whoever's group left the shop.
 
 ### Missive boards — how it works (2026-10-01)
 
@@ -494,7 +527,8 @@ Lists `permadead`/`buried` characters that carry a `Character.death` record (`st
 - **Items in a container are stowed**: equip/use/sell/ammo only see the top level, so an item has
   to be dragged out first. Only the spell-material/focus check looks inside.
 - **Component Pouch at creation:** anyone with spells gets one (POST /party), holding one use of
-  every material their picked spells need. Neither the pouch nor materials are sold in the shop;
+  every material their picked spells need. The pouch is never sold; materials are sold in play by the trade that
+  stocks each one (`MATERIAL_TRADES`, shopGoods.ts), only for spells someone in the party knows;
   containers have no item icon (they're a drag-and-drop accordion on the sheet's Inventory tab).
   Characters made before this get an empty pouch through a read-time repair in `getCharacter`.
   The `componentPouchGranted` flag keeps it one-time, so a sold or dropped pouch never comes back.
@@ -1162,6 +1196,21 @@ are **not supported and not migrated** — Max's call; start new ones. Don't add
   quests hooked on the current location and in-scene NPCs; players get `open` + `resolved` only.
 - **Factions** are entities (`entities/faction/<slug>/`). `factionsDigest` (`worldGen.ts`) joins them
   when a prompt needs every power.
+
+### Conversation portraits — faces for anyone talked to (2026-11-04)
+
+Max: whoever the party starts talking with gets a face. A talk opens two ways: the classifier's `talk` (outside
+dungeons, `START_TALK_RULES`) — speaking to anyone of the place, named or not, a question to them included; never a
+player character (`partyNames`, checked engine-side too) and never the one already talked with; the DM's own
+CONVERSATION:ENTER that turn is dropped as a repeat (`experiments/talk-intent`: 35/35, 0/35 false on gpt-oss-20b) —
+or the DM's tag. `api/conversationPortrait.ts` on every one
+(the `|` form is documented; a colon is read too — the DM wrote one and the talk never opened). A dungeon creature
+wears its own face or none (never a built one). A world NPC with no **Race:** yet — a shopkeeper the DM made up — is
+built on the spot (`npcFaces.ts lookOnTheSpot`): species, lineage and gender from a bare word check on their name, then
+the reply that opened the talk (species names and forms, she/he, woman/man, mother/father…); whatever the words don't
+say is picked from the face sets there are. Race and Gender are written to their profile, the face to their meta, both
+kept. Intentional, don't re-flag: words, not a model — a reply about "the old woman by the dwarf's forge" can read as a
+dwarf.
 
 ### NPC memory — live tags, small background passes (2026-10-01)
 

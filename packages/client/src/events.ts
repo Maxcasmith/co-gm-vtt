@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation } from 'shared';
+import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, ShopView, ShopProposal, HaggleSkill } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -287,6 +287,12 @@ export interface VTTEventMap {
   'vtt:poll:update':            Poll;
   /** Who a group is talking to — ConversationPortrait keeps it when it covers the local player's group. */
   'vtt:npc:conversation':       NpcConversation;
+  /** The shop overlay (shop/ShopOverlay.tsx): the server's shop:open / shop:update / shop:close, and its two asks. */
+  'vtt:shop:open':              ShopView;
+  'vtt:shop:update':            ShopView;
+  'vtt:shop:close':             Record<string, never>;
+  'vtt:shop:trade':             { characterId: string; proposal: ShopProposal };
+  'vtt:shop:haggle':            { characterId: string; proposal: ShopProposal; skill: HaggleSkill };
   'vtt:poll:closed':            PollClosed;
   'vtt:poll:vote':              PollVotePayload;
   'vtt:poll:retract':           PollRetractPayload;

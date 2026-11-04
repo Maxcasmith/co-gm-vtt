@@ -28,6 +28,13 @@ const scene: ClassifierScene = {
 };
 
 function pure() {
+  // Talk: anyone of the place, never a player character (here or not), never a second talk with the one already talked with.
+  const out = { ...scene, partyNames: ['Fixture Vega', 'Absent Wren'] };
+  assert.deepStrictEqual(fromClassifier(out, { intent: 'act', commands: [{ cmd: 'talk', to: 'the ferryman' }] }).commands, [{ cmd: 'talk', to: 'the ferryman' }]);
+  assert.strictEqual(fromClassifier(out, { intent: 'act', commands: [{ cmd: 'talk', to: 'Vega' }] }).act, false, 'a party member here is no talk');
+  assert.strictEqual(fromClassifier(out, { intent: 'act', commands: [{ cmd: 'talk', to: 'Wren' }] }).act, false, 'nor one elsewhere');
+  assert.strictEqual(fromClassifier({ ...out, dungeon: true }, { intent: 'act', commands: [{ cmd: 'talk', to: 'the ferryman' }] }).act, false, 'not in a dungeon');
+  assert.strictEqual(fromClassifier({ ...out, talkingWith: 'the ferryman' }, { intent: 'act', commands: [{ cmd: 'talk', to: 'ferryman' }] }).act, false, 'already talking with them');
   // Leaving: a dungeon's command only.
   assert.deepStrictEqual(fromClassifier({ ...scene, dungeon: true }, { intent: 'act', commands: [{ cmd: 'leave' }] }).commands, [{ cmd: 'leave' }]);
   assert.strictEqual(fromClassifier(scene, { intent: 'act', commands: [{ cmd: 'leave' }] }).act, false);

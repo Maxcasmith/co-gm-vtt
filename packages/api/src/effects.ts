@@ -221,7 +221,10 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
   for (const effect of consolidated) logTagDebug(`apply ${cid} audience=${audience === 'all' ? 'all' : audience.join(',')} ${JSON.stringify(effect)}`);
   const missiveEffects = consolidated.filter(isMissiveEffect);
   const mapEffects = consolidated.filter(isMapEffect);
-  const otherEffects: TagEffect[] = consolidated.filter(e => !isQuestEffect(e) && !isMapEffect(e) && !isMissiveEffect(e));
+  // PLACE_NAME first: a same-turn SCENE_BUILD uses the new name, and racing it below made a second place by that name
+  // and moved the group in (test-campaign 2026-11-04: two Brass Kettles, the copy with no Kind, so no shop).
+  const naming = consolidated.filter(e => e.type === 'place_name');
+  const otherEffects: TagEffect[] = consolidated.filter(e => !isQuestEffect(e) && !isMapEffect(e) && !isMissiveEffect(e) && e.type !== 'place_name');
   const tracks = await audienceTracks(cid, audience);
 
   // Before the map effects: a take needs the group still in the town whose board it's on.
@@ -237,6 +240,10 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
   // After the map (a TRAVEL then ENTER talks at the new place), before the parallel batch below —
   // updateScene is a read-modify-write.
   await applyConversation(cid, consolidated, tracks, audience);
+  for (const e of naming) if (e.type === 'place_name') {
+    if (await namePlace(cid, tracks, e.name)) await broadcastWorldMap(cid);
+    else logTagDebug(`DROPPED place_name "${e.name}" — the group's place already has a name`);
+  }
 
   await Promise.all(otherEffects.map(async effect => {
     if (effect.type === 'combat_init') {
@@ -382,9 +389,6 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       if (!(await readEntity(cid, kind, slug))) await writeEntityPart(cid, kind, slug, 'profile', `# ${name}\n`);
       await writeEntityPart(cid, kind, slug, 'current-state', `## Current State\n${effect.state.trim()}\n`);
       console.log(`[state] ${kind}/${slug} → ${effect.state}`);
-    } else if (effect.type === 'place_name') {
-      if (await namePlace(cid, tracks, effect.name)) await broadcastWorldMap(cid);
-      else logTagDebug(`DROPPED place_name "${effect.name}" — the group's place already has a name`);
     } else if (effect.type === 'npc_build') {
       const npcSlug = effect.npcName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       if (!(await readEntity(cid, 'npc', npcSlug))) await writeEntityPart(cid, 'npc', npcSlug, 'profile', `# ${effect.npcName}\n`);
@@ -954,7 +958,7 @@ async function applyConversation(cid: string, effects: TagEffect[], tracks: Grou
       if (!scene.npcs.includes(npcSlug)) scene.npcs.push(npcSlug);
     }
   });
-  if ((ends && current) || (enter && npcSlug)) await emitConversation(cid, tracks, enter && npcSlug ? enter.npcName : null);
+  if ((ends && current) || (enter && npcSlug)) await emitConversation(cid, tracks, enter && npcSlug ? enter.npcName : null, enter?.seen);
   if (enter) console.log(`[talk] conversation with ${enter.npcName} started`);
 }
 

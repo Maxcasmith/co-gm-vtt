@@ -120,7 +120,12 @@ export async function vibeLine(cid: string, map: WorldMapState, slug: string, wo
 /** The establishment type (its Kind: 'mystic', 'smithy') of the place `characterName`'s group is inside — undefined
  * when they're in no building. What a service the game itself charges for (weaponRunes.ts) checks before it's done. */
 export async function insideKind(cid: string, characterName: string): Promise<string | undefined> {
-  const [manifest, groups] = await Promise.all([readManifest(cid), getPartyGroups(cid)]);
-  const slug = manifest && (await sceneFor(cid, manifest, [trackOf(groups, characterName)])).currentLocation;
+  const slug = await insideSlug(cid, characterName);
   return slug ? entityField(await readEntity(cid, 'location', slug, ['profile']), 'Kind') ?? undefined : undefined;
+}
+
+/** The slug of the place `characterName`'s group is in, if any. */
+export async function insideSlug(cid: string, characterName: string): Promise<string | undefined> {
+  const [manifest, groups] = await Promise.all([readManifest(cid), getPartyGroups(cid)]);
+  return (manifest && (await sceneFor(cid, manifest, [trackOf(groups, characterName)])).currentLocation) || undefined;
 }

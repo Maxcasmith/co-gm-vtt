@@ -4,7 +4,8 @@
 //
 // Covers: a look around rolls three doors near the group's place and offers the same three again; walking into one
 // moves the scene there and the next look tops the street back up; "the bakery" rolls a bakery; PLACE_NAME names the
-// stand-in once (old name kept as an alias) and leaves a named place alone; the DM gets a vibe line for it; `leave` in a
+// stand-in once (old name kept as an alias) and leaves a named place alone, and a same-reply SCENE_BUILD by the new name
+// makes no second place; the DM gets a vibe line for it; `leave` in a
 // town walks the group out of it (and is refused mid-talk).
 import assert from 'node:assert';
 import { trackTown } from 'shared';
@@ -72,6 +73,18 @@ try {
   assert.match((await readEntity(SLUG, 'location', inside, ['profile']))!, /^# The Golden Crust/, 'profile renamed');
   assert.ok(!(await readEntity(SLUG, 'location', inside, ['profile']))!.includes('PLACE_NAME'), 'naming instruction gone');
   assert.strictEqual(await namePlace(SLUG, null, 'Something Else'), false, 'a named place keeps its name');
+  // PLACE_NAME with a SCENE_BUILD / SCENE_STATE by the new name in the same reply: one place, the renamed one, and the
+  // group stays in it (test-campaign 2026-11-04: they raced, and a Kind-less copy took the group in).
+  await applyEffects(SLUG, [{ type: 'travel', locationName: cottage.name }], 'all');
+  const cottageSlug = (await readManifest(SLUG))!.currentLocation!;
+  const built = await processVdmResponse('A low room, a smell of pine. [[PLACE_NAME:Pine Rest]] [[SCENE_BUILD:Pine Rest:Low beams, a hearth.]] [[SCENE_STATE:Pine Rest:Quiet.]]', { complete: async () => '{}', stream: async () => {} } as never);
+  await applyEffects(SLUG, built.effects, 'all');
+  const pines = Object.entries((await readWorldMap(SLUG))!.locations).filter(([, l]) => l.name === 'Pine Rest');
+  assert.deepStrictEqual(pines.map(([k]) => k), [cottageSlug], 'naming and building in one reply makes no second place');
+  assert.strictEqual((await readManifest(SLUG))?.currentLocation, cottageSlug, 'the group stays in the renamed place');
+  assert.ok(entityField(await readEntity(SLUG, 'location', cottageSlug), 'Kind'), 'it keeps its Kind');
+  await applyEffects(SLUG, [{ type: 'travel', locationName: 'The Golden Crust' }], 'all');
+
   const again = await enter(SLUG, null, 'The Golden Crust');
   assert.strictEqual(again?.name, 'The Golden Crust', 'entering a place by its own name goes there, no new roll');
 

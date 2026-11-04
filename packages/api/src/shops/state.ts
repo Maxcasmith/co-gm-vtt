@@ -1,0 +1,126 @@
+// A shop's own state (Max, 2026-11-04): its stock (limited, restocked weekly), its purse (finite, refilled daily) and
+// where haggling stands with each player today. Kept in shops.json per campaign, keyed by place slug; rolled lazily the
+// first time anyone opens the shop. Rules — goods, prices, haggling — are shared (shopGoods.ts, shopValue.ts).
+import { TRADES, buyPriceCp, buysItem, isContainer, isTrade, seededRandom, sellPriceCp, tradeGoods, type Character, type Item, type ShopProposal, type ShopView, type Trade, type TownTier } from 'shared';
+import { listCharacters, readEntity, readManifest, readWorldMap, writeCampaignFile } from '@/storage.ts';
+import { outsideMirror } from '@/storage/mirror.ts';
+import { campaignWriteQueue, readCampaignFile } from '@/storageWorld.ts';
+import { entityField, townTier } from '@/townMap.ts';
+import { insideSlug } from '@/establishments/place.ts';
+import { LIFESTYLES, PRICE_MOD, type Lifestyle } from '@/establishments/tables/shared.ts';
+
+const FILE = 'shops.json';
+const DAY = 86400;
+
+interface HaggleState { retries: number; locked: boolean; counter?: ShopProposal; last?: string }
+export interface ShopRecord {
+  purseCp: number;
+  purseDay: number;
+  stockWeek: number;
+  stock: { item: Item; qty: number }[];
+  /** By character name. Reset each day. */
+  haggle: Record<string, HaggleState>;
+}
+
+/** Where a shop is and what it trades — read off its place's profile. */
+export interface ShopPlace { slug: string; name: string; trades: Trade[]; lifestyle: Lifestyle; priceModPct: number; tier: TownTier; seed: string }
+
+/** The purse a shop starts each day with, in gp, by lifestyle; a city doubles it, a capital quadruples it. */
+const PURSE_GP: Record<Lifestyle, number> = { Squalid: 20, Poor: 50, Modest: 150, Comfortable: 400, Wealthy: 1000, Aristocratic: 3000 };
+const TIER_MULT: Record<TownTier, number> = { town: 1, city: 2, capital: 4 };
+
+/** The shop the character's group is standing in, or null when it's no shop. Old equipment places with no Trades
+ * line trade their Kind. */
+export async function shopPlace(cid: string, characterName: string): Promise<ShopPlace | null> {
+  const slug = await insideSlug(cid, characterName);
+  const map = slug ? await readWorldMap(cid) : null;
+  const loc = slug && map?.locations[slug];
+  if (!slug || !map || !loc) return null;
+  const md = await readEntity(cid, 'location', slug, ['profile']);
+  const trades = tradesOf(md);
+  if (!trades.length) return null;
+  const word = entityField(md, 'Lifestyle')?.split(' ')[0] as Lifestyle | undefined;
+  const lifestyle = word && LIFESTYLES.includes(word) ? word : 'Modest';
+  const tier = loc.parent ? townTier(map, loc.parent, await readEntity(cid, 'location', loc.parent)) : 'town';
+  return { slug, name: loc.name, trades, lifestyle, priceModPct: PRICE_MOD[lifestyle], tier, seed: `${map.seed}:shop:${slug}` };
+}
+
+/** A place profile's trades: its Trades line, else its Kind when that's a trade. */
+const tradesOf = (md: string | null): Trade[] => (entityField(md, 'Trades')?.split(/,\s*/) ?? [entityField(md, 'Kind')]).filter(isTrade);
+
+/** What the place at `slug` trades — none for anything that isn't a shop. */
+export const shopTrades = async (cid: string, slug: string): Promise<Trade[]> => tradesOf(await readEntity(cid, 'location', slug, ['profile']));
+
+const today = async (cid: string) => Math.floor(((await readManifest(cid))?.worldTimeSecs ?? 43200) / DAY);
+
+/** How many of a catalog line a shop has this week: dear things are rarer, and a bigger town has more of everything. */
+function rollQty(item: Item, place: ShopPlace, week: number): number {
+  const rand = seededRandom(`${place.seed}:${week}:${item.id}`);
+  const gp = item.cost ?? 0;
+  const odds = gp >= 1000 ? [0.2, 0.4, 0.7] : gp >= 200 ? [0.5, 0.7, 0.9] : [1, 1, 1];
+  const t = place.tier === 'capital' ? 2 : place.tier === 'city' ? 1 : 0;
+  if (rand() >= odds[t]!) return 0;
+  const most = gp >= 200 ? 2 : [3, 5, 8][t]!;
+  return 1 + Math.floor(rand() * most);
+}
+
+const partySpells = async (cid: string) => (await listCharacters(cid)).flatMap(c => c.spells ?? []);
+
+/** Brings a record up to today: the purse refilled, a new week's stock (what was sold in stays), a material a party
+ * member's new spell needs added, yesterday's haggling forgotten. */
+async function freshen(cid: string, place: ShopPlace, rec: ShopRecord | undefined): Promise<ShopRecord> {
+  const day = await today(cid), week = Math.floor(day / 7);
+  const goods = tradeGoods(place.trades, await partySpells(cid));
+  const catalog = new Set(goods.map(g => g.id));
+  const out: ShopRecord = rec ?? { purseCp: 0, purseDay: -1, stockWeek: week, stock: [], haggle: {} };
+  if (out.purseDay !== day) {
+    out.purseCp = PURSE_GP[place.lifestyle] * TIER_MULT[place.tier] * 100;
+    out.purseDay = day;
+    out.haggle = {};
+  }
+  if (out.stockWeek !== week) {
+    out.stock = out.stock.filter(l => !catalog.has(l.item.id) && l.qty > 0);
+    out.stockWeek = week;
+  }
+  for (const g of goods) if (!out.stock.some(l => l.item.id === g.id)) out.stock.push({ item: g, qty: rollQty(g, place, week) });
+  return out;
+}
+
+/** Read-modify-write of one shop, one at a time per campaign — every trade goes through here, so two players can't
+ * both buy the last one. `fn` returns its result; the record it was handed is saved. */
+export async function withShop<T>(cid: string, place: ShopPlace, fn: (rec: ShopRecord) => Promise<T>): Promise<T> {
+  return outsideMirror(() => campaignWriteQueue(cid, FILE)(async () => {
+    const raw = await readCampaignFile(cid, FILE);
+    const all = raw ? JSON.parse(raw) as Record<string, ShopRecord> : {};
+    const rec = await freshen(cid, place, all[place.slug]);
+    const result = await fn(rec);
+    all[place.slug] = rec;
+    await writeCampaignFile(cid, FILE, JSON.stringify(all));
+    return result;
+  }));
+}
+
+/** How many units a catalog line sells as one (20 arrows, 5 lockpicks); its price is for the lot. */
+const PACKS = new Map(tradeGoods(TRADES, []).map(g => [g.id, g.quantity]));
+export const packOf = (i: Item) => PACKS.get(i.id) ?? 1;
+/** What the shop pays for one unit of a carried item — a pack item by the piece, rounded down. */
+export const unitBuyCp = (place: ShopPlace, i: Item) => Math.floor(buyPriceCp(i, place.priceModPct) / packOf(i));
+
+/** The items a shop would take from the character: top level only (stowed items have to come out first, as for
+ * selling anywhere), not equipped, not containers. */
+export function sellable(char: Character): Item[] {
+  const equipped = new Set(Object.values(char.equipment ?? {}).filter(Boolean));
+  return (char.inventory ?? []).filter(i => !equipped.has(i.id) && !isContainer(i));
+}
+
+/** The shop as `char` sees it. */
+export function viewOf(place: ShopPlace, rec: ShopRecord, char: Character, keeper: string): ShopView {
+  const h = rec.haggle[char.name];
+  return {
+    placeSlug: place.slug, placeName: place.name, keeper, trades: place.trades, priceModPct: place.priceModPct,
+    purseCp: rec.purseCp,
+    stock: rec.stock.filter(l => l.qty > 0).map(l => ({ item: l.item, qty: l.qty, priceCp: sellPriceCp(l.item, place.priceModPct) })),
+    buys: Object.fromEntries(sellable(char).filter(i => buysItem(place.trades, i)).map(i => [i.id, unitBuyCp(place, i)])),
+    haggle: { retries: h?.retries ?? 0, locked: h?.locked ?? false, ...(h?.counter ? { counter: h.counter } : {}), ...(h?.last ? { last: h.last } : {}) },
+  };
+}

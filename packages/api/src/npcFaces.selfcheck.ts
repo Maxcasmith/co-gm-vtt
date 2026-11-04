@@ -1,7 +1,8 @@
 // Check for NPC face picking — `LLM_STUB=1 tsx src/npcFaces.selfcheck.ts` from packages/api. Pure: no storage, no image calls.
 import assert from 'node:assert';
 import { seededRandom, type EnemyStatBlock, type NpcFaceMap } from 'shared';
-import { faceGenderOf, faceSpeciesOf, faceUrl, isFaceUrl, pickFaces, withNpcFaces, worldNpcFace } from './npcFaces.ts';
+import { faceGenderOf, faceSpeciesOf, faceUrl, isFaceUrl, lookFromWords, lookOnTheSpot, pickFaces, withNpcFaces, worldNpcFace } from './npcFaces.ts';
+import { processVdmResponse } from './tag-processor.ts';
 
 const map: NpcFaceMap = {
   Dwarf: { Female: [{ id: 'a', createdAt: 0, faces: ['face_01.jpg', 'face_02.jpg'] }, { id: 'b', createdAt: 0, faces: ['face_07.jpg'] }] },
@@ -131,3 +132,24 @@ console.log('npcFaces selfcheck OK');
   assert.strictEqual(magenta, 0, 'no magenta line left on a face');
   console.log('npcFaces magenta-grid selfcheck OK');
 }
+
+// Someone nobody knows, built on the spot: the words' species and gender when they say it, the rest picked from the
+// sets there are, and the Race written back reads as the same face set.
+assert.deepStrictEqual(lookFromWords('the old fruit seller', 'The old woman keeps both hands on the basket. She looks you over.'), { gender: 'Female' });
+assert.deepStrictEqual(lookFromWords('Dwarven smith', 'He wipes his hands.'), { species: 'Dwarf', gender: 'Male' });
+assert.deepStrictEqual(lookFromWords('the drow at the bar', ''), { species: 'Elf', subspecies: 'Drow' });
+assert.deepStrictEqual(lookFromWords('the barkeep', 'The room is loud.'), {});
+const pool: NpcFaceMap = { ...elves, Dwarf: map.Dwarf! };
+assert.deepStrictEqual(lookOnTheSpot('Dwarven smith', 'she nods', pool, roll), { race: 'Dwarf', gender: 'Female' });
+const drowLook = lookOnTheSpot('the drow at the bar', 'He waves.', pool, roll)!;
+assert.deepStrictEqual(drowLook, { race: 'Drow Elf', gender: 'Male' });
+assert(worldNpcFace(`# X\n**Race:** ${drowLook.race} | **Gender:** ${drowLook.gender}\n`, pool, new Set(), roll), 'a built look finds its face');
+const elfMan = lookOnTheSpot('an elf', 'the man', pool, roll)!;
+assert(worldNpcFace(`# X\n**Race:** ${elfMan.race} | **Gender:** ${elfMan.gender}\n`, pool, new Set(), roll), 'an elf with no lineage said gets one picked, and its face');
+const anyone = lookOnTheSpot('the barkeep', '', pool, roll)!;
+assert(worldNpcFace(`# X\n**Race:** ${anyone.race} | **Gender:** ${anyone.gender}\n`, pool, new Set(), roll), 'nothing said: any face set');
+assert.strictEqual(lookOnTheSpot('x', '', {}, roll), undefined, 'no face sets at all: nothing built');
+// The DM's colon form opens the talk too, and carries the reply.
+const opened = (await processVdmResponse('The old woman looks up. [[CONVERSATION:ENTER:the old fruit seller]]', { complete: async () => '{}', stream: async () => {} } as never)).effects.find(e => e.type === 'conversation_enter');
+assert.deepStrictEqual(opened, { type: 'conversation_enter', npcName: 'the old fruit seller', seen: 'The old woman looks up.' });
+console.log('npcFaces on-the-spot look selfcheck OK');

@@ -9,6 +9,8 @@ import type { CalendarStart } from "../calendar.ts";
 import type { VoyageMode } from "../voyage.ts";
 import type { Weapon, Item } from "./items.ts";
 import type { RuneRequest } from "./runes.ts";
+import type { ShopProposal, ShopView } from "./shop.ts";
+import type { HaggleSkill } from "./shopValue.ts";
 import type { Spell, VfxElement, VfxShape } from "./spells.ts";
 import type { Condition, ActiveCondition } from "./conditions.ts";
 import type { CoverDegree } from "./cover.ts";
@@ -436,6 +438,10 @@ export interface ServerToClientEvents {
   /** Broadcast to the whole room (unlike tactics:update above, which is private to the owner) so every client's party roster can show the AI pip / offline styling live. */
   "character:aiControlled:update": (data: { characterId: string; aiControlled: boolean }) => void;
   "character:currency:update": (data: { characterId: string; denom: CurrencyDenomination; amount: number }) => void;
+  /** The shop overlay: opened by the classifier's `shop` command (api shops/), refreshed after every trade or haggle, shut when the group leaves. */
+  "shop:open": (view: ShopView) => void;
+  "shop:update": (view: ShopView) => void;
+  "shop:close": () => void;
   /** xp (on kill) or scores (on endCombat) just landed on this character's record — client refetches. */
   "character:reward:update": (data: { characterId: string }) => void;
   "dungeon:generating": () => void;
@@ -612,6 +618,10 @@ export interface ClientToServerEvents {
   "character:item:rename": (payload: { characterId: string; itemId: string; name: string }) => void;
   /** Set a rune into a weapon or take one out (shared/types/runes.ts); refusals come back as a chat notice. */
   "character:rune": (payload: { characterId: string } & RuneRequest) => void;
+  /** Carry out a trade at the open shop — goes through when it's fair to the shopkeeper or is their counter-offer. */
+  "shop:trade": (payload: { characterId: string; proposal: ShopProposal }) => void;
+  /** Put a trade the shopkeeper loses on to them, on a Charisma check (shopValue.ts haggleDc). */
+  "shop:haggle": (payload: { characterId: string; proposal: ShopProposal; skill: HaggleSkill }) => void;
   "character:tactics:update": (payload: { characterId: string; tactics: Manoeuvre[]; aiControlled: boolean }) => void;
   "combat:reaction:respond": (payload: {
     requestId: string;

@@ -1,0 +1,158 @@
+// Trading at a shop (Max, 2026-11-04): who has which shop open, and carrying out a proposal — what the player hands
+// over (items, coin) against what they take. A trade goes through when the shopkeeper doesn't lose on it, or when it's
+// the deal a haggle settled (haggle.ts). Everything is checked against the shop's record and the character inside one
+// write each, so a stale screen or two players at once can't buy what's gone or spend what isn't there.
+import { randomUUID } from 'node:crypto';
+import { buysItem, coinText, isArmor, isContainer, isWeapon, payCoins, purseCp, sellPriceCp, type Character, type Item, type ShopProposal } from 'shared';
+import { getCharacter, updateCharacter } from '@/storage.ts';
+import { io, playerSocketIds } from '@/state.ts';
+import { postChat } from '@/partyGroups.ts';
+import { packOf, sellable, shopPlace, unitBuyCp, viewOf, withShop, type ShopPlace, type ShopRecord } from './state.ts';
+
+/** Who has a shop open: character id → the place and who they're dealing with. In memory — a restart closes them. */
+const open = new Map<string, { cid: string; slug: string; keeper: string }>();
+
+/** One of a kind: each bought one is its own item (its own legend, runes, name). Everything else stacks. */
+const unique = (i: Item) => isWeapon(i) || isArmor(i) || isContainer(i) || !!i.spellcastingFocus || !!i.wandCore;
+
+
+/** Each side of a proposal in cp, or why it can't be weighed (an item gone, more than there is, one they won't take). */
+export function weigh(place: ShopPlace, rec: ShopRecord, char: Character, p: ShopProposal): { mine: number; theirs: number } | string {
+  const whole = (n: number) => Number.isInteger(n) && n >= 0;
+  if (!whole(p.giveCp) || !whole(p.takeCp) || ![...p.give, ...p.take].every(x => whole(x.qty) && x.qty > 0)) return 'That offer makes no sense.';
+  if (!p.give.length && !p.take.length) return 'Nothing to trade.';
+  const carried = sellable(char);
+  let mine = p.giveCp, theirs = p.takeCp;
+  for (const g of p.give) {
+    const item = carried.find(i => i.id === g.itemId);
+    if (!item || g.qty > item.quantity) return 'You no longer have that.';
+    if (!buysItem(place.trades, item)) return `They don't deal in ${item.name}.`;
+    mine += unitBuyCp(place, item) * g.qty;
+  }
+  for (const t of p.take) {
+    const line = rec.stock.find(l => l.item.id === t.itemId);
+    if (!line || t.qty > line.qty) return 'They have no more of that.';
+    theirs += sellPriceCp(line.item, place.priceModPct) * t.qty;
+  }
+  if (p.giveCp > purseCp(char)) return "You don't have that much coin.";
+  if (rec.purseCp + p.giveCp < p.takeCp) return `They only have ${coinText(rec.purseCp + p.giveCp)} to pay you.`;
+  return { mine, theirs };
+}
+
+/** The character's inventory after the trade: given items out, taken ones in. */
+export function swapItems(inventory: Item[], rec: ShopRecord, p: ShopProposal): { inventory: Item[]; got: string[] } {
+  let inv = inventory.flatMap(i => {
+    const g = p.give.find(x => x.itemId === i.id);
+    if (!g) return [i];
+    return i.quantity - g.qty > 0 ? [{ ...i, quantity: i.quantity - g.qty }] : [];
+  });
+  const got: string[] = [];
+  for (const t of p.take) {
+    const item = rec.stock.find(l => l.item.id === t.itemId)!.item; // weigh found it
+    got.push(item.name);
+    if (unique(item)) { for (let n = 0; n < t.qty; n++) inv.push({ ...item, id: `${item.id}-${randomUUID().slice(0, 8)}` }); continue; }
+    const units = t.qty * item.quantity;
+    inv = inv.some(i => i.id === item.id) ? inv.map(i => i.id === item.id ? { ...i, quantity: i.quantity + units } : i) : [...inv, { ...item, quantity: units }];
+  }
+  return { inventory: inv, got };
+}
+
+/** The shop's stock after the trade: taken lines down, given items on the shelf (a pack item sold by the piece isn't). */
+export function swapStock(rec: ShopRecord, char: Character, p: ShopProposal): void {
+  for (const t of p.take) rec.stock.find(l => l.item.id === t.itemId)!.qty -= t.qty; // weigh found every line
+  for (const g of p.give) {
+    const item = (char.inventory ?? []).find(i => i.id === g.itemId)!; // weigh found every given item
+    if (packOf(item) > 1) continue;
+    const line = !unique(item) && rec.stock.find(l => l.item.id === item.id);
+    if (line) line.qty += g.qty;
+    else rec.stock.push({ item: { ...item, quantity: 1 }, qty: g.qty });
+  }
+  rec.purseCp += p.giveCp - p.takeCp;
+}
+
+/** Coin into a purse as gold, silver and copper. */
+const paid = (c: Character, cp: number) => ({ gold: (c.gold ?? 0) + Math.floor(cp / 100), silver: (c.silver ?? 0) + Math.floor((cp % 100) / 10), bronze: (c.bronze ?? 0) + cp % 10 });
+
+/** Carries out `p` inside a shop write. `deal`: a settled haggle — goes through though the shopkeeper loses on it.
+ * Returns why it didn't, or null once done. */
+export async function applyTrade(cid: string, place: ShopPlace, rec: ShopRecord, charId: string, p: ShopProposal, deal: boolean): Promise<string | null> {
+  let refused: string | null = null, got: string[] = [], before: Character | null = null;
+  const updated = await updateCharacter(cid, charId, c => {
+    const w = weigh(place, rec, c, p);
+    if (typeof w === 'string') { refused = w; return c; }
+    if (!deal && w.mine < w.theirs) { refused = `${coinText(w.theirs - w.mine)} short.`; return c; }
+    const coins = payCoins(c, p.giveCp);
+    if (!coins) { refused = "You don't have that much coin."; return c; }
+    before = c;
+    const swapped = swapItems(c.inventory ?? [], rec, p);
+    got = swapped.got;
+    return { ...c, ...coins, ...paid({ ...c, ...coins }, p.takeCp), inventory: swapped.inventory };
+  });
+  if (refused || !updated || !before) return refused ?? 'No such character.';
+  swapStock(rec, before, p);
+  const sid = playerSocketIds.get(charId);
+  if (sid) {
+    io.to(sid).emit('character:inventory:set', { characterId: charId, inventory: updated.inventory ?? [], ...(got.length ? { received: got } : {}) });
+    io.to(sid).emit('character:reward:update', { characterId: charId });
+  }
+  // `before` is set whenever the trade went through; weigh found every given item in it.
+  const gave = [...p.give.map(g => (before!.inventory ?? []).find(i => i.id === g.itemId)!.name), ...(p.giveCp ? [coinText(p.giveCp)] : [])];
+  const took = [...got, ...(p.takeCp ? [coinText(p.takeCp)] : [])];
+  await postChat(cid, { text: `${updated.name} trades ${gave.join(', ') || 'nothing'} for ${took.join(', ') || 'nothing'} at ${place.name}.`, senderName: 'System', timestamp: Date.now() }, [updated.name]);
+  return null;
+}
+
+/** Sends everyone with this shop open its new state. */
+export async function refreshViewers(cid: string, place: ShopPlace, rec: ShopRecord): Promise<void> {
+  for (const [charId, o] of open) {
+    if (o.cid !== cid || o.slug !== place.slug) continue;
+    const char = await getCharacter(cid, charId);
+    const sid = playerSocketIds.get(charId);
+    if (char && sid) io.to(sid).emit('shop:update', viewOf(place, rec, char, o.keeper));
+  }
+}
+
+/** The shop open for `charId`, checked against where their group stands now — null when they've left it. */
+export async function openShop(cid: string, charId: string): Promise<{ place: ShopPlace; keeper: string; char: Character } | null> {
+  const o = open.get(charId);
+  const char = o?.cid === cid ? await getCharacter(cid, charId) : null;
+  const place = char && await shopPlace(cid, char.name);
+  if (!o || !char || !place || place.slug !== o.slug) return null;
+  return { place, keeper: o.keeper, char };
+}
+
+/** The classifier's `shop`: opens the shop the speaker's group is in. Returns a line for the DM, or null when it's
+ * no shop. */
+export async function startShopping(cid: string, char: Character, keeper: string): Promise<string | null> {
+  const place = await shopPlace(cid, char.name);
+  if (!place) return null;
+  open.set(char.id, { cid, slug: place.slug, keeper });
+  const view = await withShop(cid, place, async rec => viewOf(place, rec, char, keeper));
+  const sid = playerSocketIds.get(char.id);
+  if (sid) io.to(sid).emit('shop:open', view);
+  return `${char.name} looks over what ${keeper} has for sale — the game shows them the wares and prices, so don't list stock or name prices`;
+}
+
+/** Shuts the shop for everyone whose group is no longer standing in it (called when a group moves). */
+export async function closeLeftShops(cid: string): Promise<void> {
+  for (const [charId, o] of open) {
+    if (o.cid !== cid || await openShop(cid, charId)) continue;
+    open.delete(charId);
+    const sid = playerSocketIds.get(charId);
+    if (sid) io.to(sid).emit('shop:close');
+  }
+}
+
+/** A plain trade from the overlay, or the shopkeeper's counter-offer taken. */
+export async function trade(cid: string, charId: string, p: ShopProposal): Promise<string | null> {
+  const at = await openShop(cid, charId);
+  if (!at) return 'You are not in a shop.';
+  return withShop(cid, at.place, async rec => {
+    const h = rec.haggle[at.char.name];
+    const deal = !!h?.counter && JSON.stringify(h.counter) === JSON.stringify(p);
+    const refused = await applyTrade(cid, at.place, rec, charId, p, deal);
+    if (!refused && h) delete h.counter;
+    await refreshViewers(cid, at.place, rec);
+    return refused;
+  });
+}

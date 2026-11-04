@@ -31,6 +31,7 @@ import type { CombatCinematicPayload } from './events.ts';
 import PartyHud from './PartyHud.tsx';
 import PartyGroupsModal from './PartyGroupsModal.tsx';
 import ConversationPortrait from './ConversationPortrait.tsx';
+import ShopOverlay from './shop/ShopOverlay.tsx';
 import TurnOrderBar from './TurnOrderBar.tsx';
 import VictoryScreen from './VictoryScreen.tsx';
 import TestBattleOverlay from './TestBattleOverlay.tsx';
@@ -388,6 +389,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:rune', payload => {
     socketRef.current?.emit('character:rune', payload);
   }), []);
+  useEffect(() => on('vtt:shop:trade', payload => { socketRef.current?.emit('shop:trade', payload); }), []);
+  useEffect(() => on('vtt:shop:haggle', payload => { socketRef.current?.emit('shop:haggle', payload); }), []);
   useEffect(() => on('vtt:tactics:update', payload => {
     socketRef.current?.emit('character:tactics:update', payload);
   }), []);
@@ -771,6 +774,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <PartyOverlay open={partyOpen} onClose={() => setPartyOpen(false)} campaignId={character.campaignId} roster={Object.keys(partyCharacterIds)} portraitUrls={portraitUrls} dead={deadPlayerNames} />
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />
       <NotesOverlay open={notesOpen} onClose={() => setNotesOpen(false)} character={character} />
+      <ShopOverlay character={character} />
       <DevModal open={devModalOpen && debugMode} campaignId={character.campaignId} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} forceEvents={forceEvents} onForceEventsChange={setForceEvents} view={devView} onViewChange={setDevView} liveTone={tone} sky={sky} />
       {!journalOpen && <ChatWidget />}
       {!combatActive && paletteOpens < 3 && <p className="menu-hint">Double tap Space to open Menu</p>}

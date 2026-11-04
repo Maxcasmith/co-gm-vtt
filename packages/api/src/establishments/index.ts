@@ -2,7 +2,7 @@
 // nobody generated. Every roll is seeded (campaign seed + place slug), so a place rolls the same way every time; the
 // result is written once as the place's profile and never re-rolled. Only the vibe changes: it's rolled per band of the
 // day (vibeAt), from the same seed, so nothing about it is stored and walking out and straight back in finds it unchanged.
-import { seededRandom, type TownTier } from 'shared';
+import { EQUIPMENT_TRADES, seededRandom, type TownTier, type Trade } from 'shared';
 import { roll, rollDice, rowFor, type Rand } from './roll.ts';
 import { BANDS, CLOSED, HOOK, INN_STAY, LIFESTYLE, LIFESTYLES, MEAL, PRICE_MOD, SHARED_TABLES, CONDITION, SECURITY, TIER_BONUS, bandOf, type Band, type EstablishmentType, type Lifestyle } from './tables/shared.ts';
 import { LODGING } from './tables/lodging.ts';
@@ -42,6 +42,8 @@ export interface Establishment {
   /** [table name, result] in roll order. */
   facts: Array<[string, string]>;
   hook?: string;
+  /** An equipment shop's trades (smithy / armourer / bowyer, any mix, its own Kind always): what it sells and buys. */
+  trades?: Trade[];
 }
 
 const cp = (amount: number, unit: string) => amount * ({ cp: 1, sp: 10, ep: 50, gp: 100, pp: 1000 }[unit] ?? 1);
@@ -68,7 +70,12 @@ export function rollEstablishment(seed: string, type: EstablishmentType, tier: T
     facts.push([table.name, roll(table, rand, bonus).map(r => priced(r, lifestyle)).join('; ')]);
   }
   const hook = rollDice('2d6', rand) >= 10 ? roll(HOOK, rand)[0] : undefined;
-  return { type: type.type, lifestyle, facts, ...(hook ? { hook } : {}) };
+  // Its own seed, so places rolled before trades existed keep every other fact.
+  const tradeRand = seededRandom(`${seed}:trades`);
+  const trades = EQUIPMENT_TRADES.includes(type.type as Trade)
+    ? EQUIPMENT_TRADES.filter(t => t === type.type || tradeRand() < 0.25)
+    : undefined;
+  return { type: type.type, lifestyle, facts, ...(hook ? { hook } : {}), ...(trades ? { trades } : {}) };
 }
 
 const fact = (e: Establishment, name: string) => e.facts.find(([n]) => n === name)?.[1];
@@ -88,7 +95,7 @@ export function renderProfile(e: Establishment, name: string, town: string): str
     `${exterior(e).replace(/^a/, 'A')}.`,
     '',
     '## DM Notes',
-    [`**Kind:** ${e.type}`, `**In:** [[${town}]]`, `**Lifestyle:** ${e.lifestyle} (prices ${PRICE_MOD[e.lifestyle] >= 0 ? '+' : ''}${PRICE_MOD[e.lifestyle]}%)`].join(' | '),
+    [`**Kind:** ${e.type}`, `**In:** [[${town}]]`, `**Lifestyle:** ${e.lifestyle} (prices ${PRICE_MOD[e.lifestyle] >= 0 ? '+' : ''}${PRICE_MOD[e.lifestyle]}%)`, ...(e.trades ? [`**Trades:** ${e.trades.join(', ')}`] : [])].join(' | '),
     'Rolled on the establishment tables — play it as written. Name its people as you like; prices are already set.',
     'It has no name yet — name it in the narration and emit [[PLACE_NAME:the name]] once.',
     ...e.facts.map(([n, v]) => `- **${n}:** ${v}`),

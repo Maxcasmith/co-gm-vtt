@@ -242,13 +242,18 @@ export async function updateScene(cid: string, tracks: GroupColor[] | null, muta
     mutate(manifest);
     manifest.updatedAt = new Date().toISOString();
     await writeManifest(cid, manifest);
+    await closeShops(cid);
     return;
   }
   const groups = await getPartyGroups(cid);
   groups.scenes ??= {};
   for (const track of tracks) mutate(groups.scenes[track] ??= sceneOf(manifest));
   await savePartyGroups(cid, groups);
+  await closeShops(cid);
 }
+
+/** A group that moved out of a shop has it shut (shops/trade.ts). Loaded late: shops import this file. */
+const closeShops = async (cid: string) => (await import('@/shops/trade.ts')).closeLeftShops(cid);
 
 /** On reunion, the track everyone ended up on is where the party now stands. Mutates `groups`. */
 export async function foldScenesOnReunion(cid: string, groups: PartyGroups, finalTrack: GroupColor): Promise<void> {

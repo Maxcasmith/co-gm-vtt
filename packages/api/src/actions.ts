@@ -4,7 +4,7 @@
 import type { ChatPayload, CheckRequest, Dungeon } from 'shared';
 import { stripDmTags, trackOf, trackTown } from 'shared';
 import { getFeatureProvider, getFeatureProviderOr, type StoryProviderAdapter } from './providers/index.ts';
-import { buildClassifierScene, classifyAction, recentChat, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
+import { buildClassifierScene, classifyAction, namesPlace, recentChat, type ActionCommand, type ClassifierScene } from './session-processor/actionClassifier.ts';
 import type { TagEffect } from './tag-processor.ts';
 import { coinPickup, structureItems } from './tag-processor.ts';
 import { applyEffects, resolveSpellCast, triesToLeaveSealedTown } from './effects.ts';
@@ -24,6 +24,7 @@ import { occupantsOf } from './state.ts';
 import { exitBlockedFor, leaveVote } from './dungeon/exitRoute.ts';
 import { enter, explore, frontageNote } from './establishments/place.ts';
 import { logDebug } from './logger.ts';
+import { startShopping } from './shops/trade.ts';
 
 /** The game's half of a two-pass turn: who acted, what they did, what came of it. */
 export interface TwoPassTurn { speaker: string; scene: ClassifierScene; commands: ActionCommand[]; outcome: ActionOutcome }
@@ -58,7 +59,7 @@ export async function twoPassAction(cid: string, audience: ChatAudience, dungeon
     return { speaker: turn.speaker, note: doors ? `${note}\n${doors}` : note, ...(question ? { question } : {}) };
   }
   if (!act) return null;
-  const outcome = await runActions(cid, audience, scene, commands, getFeatureProviderOr(config, 'tagEffectProcessing', dm), dungeon);
+  const outcome = await runActions(cid, audience, scene, commands, getFeatureProviderOr(config, 'tagEffectProcessing', dm), dungeon, `${recentChat(turn.before)}\n${turn.said}`);
   return { speaker: turn.speaker, scene, commands, outcome };
 }
 
@@ -76,7 +77,8 @@ export function dropRepeats(turn: TwoPassTurn, effects: TagEffect[], checkReques
     || (did.has('cast') && e.type === 'spell_cast' && is(e.player))
     || (did.has('travel') && (e.type === 'travel' || e.type === 'leave' || e.type === 'dungeon_gen'))
     || (did.has('leave') && (e.type === 'leave' || e.type === 'dungeon_exit'))
-    || (did.has('accept') && (e.type === 'quest_add' || e.type === 'missive_take'));
+    || (did.has('accept') && (e.type === 'quest_add' || e.type === 'missive_take'))
+    || (did.has('talk') && e.type === 'conversation_enter');
   return {
     effects: effects.filter(e => !repeats(e)),
     checkRequests: did.has('check') || did.has('recruit') || did.has('help') ? checkRequests.filter(r => !is(r.player)) : checkRequests,
@@ -109,6 +111,8 @@ export interface ActionOutcome {
 export async function runActions(
   cid: string, audience: ChatAudience, scene: ClassifierScene, commands: ActionCommand[],
   structurer: StoryProviderAdapter, dungeon?: Dungeon,
+  /** The chat around the turn — what a new NPC's look is read from when `talk` opens a conversation with them. */
+  seen = '',
 ): Promise<ActionOutcome> {
   const { speaker } = scene;
   const name = (id = '') => scene.here.find(t => t.id === id)?.name ?? scene.carries[id] ?? id;
@@ -302,6 +306,22 @@ export async function runActions(
       }
       out.results.push(`added ${name(offer)} to the party's quests`);
       say(`${speaker} takes the job on.`);
+    } else if (c.cmd === 'talk') {
+      // A conversation with someone not in the party: a listed person by their own name, else as the player put it
+      // ("the stable hand") — someone from now on, built on the spot if nobody knew them (conversationPortrait.ts).
+      const who = scene.here.find(t => t.kind === 'person' && !t.party && namesPlace(c.to!, t.name))?.name ?? c.to!.trim();
+      await applyEffects(cid, [{ type: 'conversation_enter', npcName: who, seen }], audience);
+      scene.talkingWith = who;
+      delete scene.nearby;
+      out.results.push(`${speaker} is now talking with ${who} — play ${who}'s answer`);
+      say(`${who} turns to ${speaker}.`);
+    } else if (c.cmd === 'shop' && me) {
+      // The shop overlay opens for the speaker (shops/trade.ts); the DM only plays the shopkeeper — whoever they're
+      // talking with, else the one behind the counter.
+      const keeper = (!scene.nearby && scene.talkingWith) || 'the shopkeeper';
+      const line = await startShopping(cid, me, keeper);
+      out.results.push(line ?? `${speaker} asks to trade, but this is no shop — narrate the answer`);
+      say(`${keeper[0]!.toUpperCase()}${keeper.slice(1)} shows ${speaker} what's for sale.`);
     } else if (c.cmd === 'recruit' && scene.talkingWith) {
       // Asking the one they're talking with to join — the game sums the DC (recruit.ts), never the model. One just
       // standing there (no talk open) is talked with from now on.

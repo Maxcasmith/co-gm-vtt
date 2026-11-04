@@ -1,5 +1,5 @@
 import type { Item, Weapon, Consumable, Ammunition, EnemyStatBlock, CheckRequest, CurrencyDenomination, Quest, HealingPotionTier } from 'shared';
-import { HEALING_POTION_TIERS, SRD_WEAPONS } from 'shared';
+import { HEALING_POTION_TIERS, SRD_WEAPONS, stripDmTags } from 'shared';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import { logError, logTagDebug } from './logger.ts';
 import { toSlug } from './combat/dice.ts';
@@ -17,7 +17,8 @@ export type TagEffect =
   | { type: 'scene_state'; locationName: string; state: string }
   | { type: 'npc_state'; npcName: string; state: string }
   | { type: 'npc_met'; npcName: string; participants: string[] }
-  | { type: 'conversation_enter'; npcName: string }
+  /** `seen`: the reply that opened the talk, tags stripped — what a new NPC's look is read from (conversationPortrait.ts). */
+  | { type: 'conversation_enter'; npcName: string; seen?: string }
   | { type: 'conversation_leave' }
   | { type: 'npc_rel'; npcName: string; character: string; delta: number; note: string }
   | { type: 'dungeon_gen'; name: string; dungeonType: string; reopen?: boolean }
@@ -244,10 +245,12 @@ export async function processVdmResponse(
     console.log('[tag] CONVERSATION:LEAVE');
     effects.push({ type: 'conversation_leave' });
   }
-  const enter = text.match(/\[\[CONVERSATION:ENTER\|([^\]]+)\]\]/)?.[1]?.trim();
+  // `|` is the documented form; a colon slips out too (test-campaign 2026-11-04 wrote ENTER:the old fruit seller, and
+  // the talk never opened).
+  const enter = text.match(/\[\[CONVERSATION:ENTER[|:]([^\]]+)\]\]/)?.[1]?.trim();
   if (enter) {
     console.log(`[tag] CONVERSATION:ENTER: ${enter}`);
-    effects.push({ type: 'conversation_enter', npcName: enter });
+    effects.push({ type: 'conversation_enter', npcName: enter, seen: stripDmTags(text) });
   }
 
   const SPEAKING_AS_RE = /\[\[SPEAKING_AS:([^\]]+)\]\]/;
