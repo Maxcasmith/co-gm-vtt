@@ -12,7 +12,8 @@ import { Button } from '../components/Button/Button.tsx';
 import { Input } from '../components/Input/Input.tsx';
 import { Select } from '../components/Select/Select.tsx';
 import ItemIcon from '../ItemIcon.tsx';
-import { CATEGORY_LABELS, CATEGORY_ORDER, ShopItemCard, categoryOf } from './ShopItemCard.tsx';
+import { ShopItemCard } from './ShopItemCard.tsx';
+import ShopBrowser from './ShopBrowser.tsx';
 
 type Picks = Record<string, number>;
 type Tab = 'pack' | 'deal' | 'wares';
@@ -117,8 +118,6 @@ export default function ShopOverlay({ character }: { character: Character }) {
   );
   const buying = Object.entries(take).map(([id, q]) => { const l = line(id); return dealRow(l?.item, id, q, setTake, l?.qty ?? 0, l?.priceCp ?? 0); }).filter(Boolean);
   const selling = Object.entries(give).map(([id, q]) => { const i = pack.find(x => x.id === id); return dealRow(i, id, q, setGive, i?.quantity ?? 0, view.buys[id] ?? 0); }).filter(Boolean);
-
-  const wares = CATEGORY_ORDER.map(key => ({ key, label: CATEGORY_LABELS[key], lines: view.stock.filter(l => categoryOf(l.item) === key) })).filter(g => g.lines.length);
 
   return (
     <div className="shop-ov-scrim" role="dialog" aria-modal="true" aria-label={`Trading at ${view.placeName}`}>
@@ -245,22 +244,15 @@ export default function ShopOverlay({ character }: { character: Character }) {
             <p className="shop-ov-purse">
               {DENOMINATIONS.map(d => <span key={d} className={`shop-ov-coin shop-ov-coin--${d}`}>{theirPurse[d] ?? 0} {COIN_ABBR[d]}</span>)}
             </p>
-            <div className="shop-scroll">
-              {wares.length === 0 && <p className="shop-inv-empty">Sold out for the week.</p>}
-              {wares.map(g => (
-                <div key={g.key} className="shop-category-group">
-                  <p className="shop-category-title">{g.label}</p>
-                  {g.lines.map(l => (
-                    <ShopItemCard key={l.item.id} item={l.item} proficient={isProficientWithItem(character, l.item)} className="shop-item--draggable"
-                      {...((take[l.item.id] ?? 0) < l.qty ? dragFrom({ side: 'take', id: l.item.id }) : {})}>
-                      <span className="shop-item-cost">{coinText(l.priceCp)}{l.item.quantity > 1 && <span className="shop-ov-pack"> / {l.item.quantity}</span>}</span>
-                      <span className="shop-ov-note">{l.qty} in stock</span>
-                      <Button variant="ghost" className="shop-buy-btn" disabled={(take[l.item.id] ?? 0) >= l.qty} onClick={() => add(setTake, l.item.id, l.qty)}>Want</Button>
-                    </ShopItemCard>
-                  ))}
-                </div>
-              ))}
-            </div>
+            <ShopBrowser entries={view.stock} itemOf={l => l.item} proficient={item => isProficientWithItem(character, item)} emptyText="Sold out for the week."
+              render={l => (
+                <ShopItemCard key={l.item.id} item={l.item} proficient={isProficientWithItem(character, l.item)} className="shop-item--draggable"
+                  {...((take[l.item.id] ?? 0) < l.qty ? dragFrom({ side: 'take', id: l.item.id }) : {})}>
+                  <span className="shop-item-cost">{coinText(l.priceCp)}{l.item.quantity > 1 && <span className="shop-ov-pack"> / {l.item.quantity}</span>}</span>
+                  <span className="shop-ov-note">{l.qty} in stock</span>
+                  <Button variant="ghost" className="shop-buy-btn" disabled={(take[l.item.id] ?? 0) >= l.qty} onClick={() => add(setTake, l.item.id, l.qty)}>Want</Button>
+                </ShopItemCard>
+              )} />
           </section>
         </div>
       </div>

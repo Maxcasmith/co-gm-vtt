@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { ABILITY_DEFS } from 'shared';
+import { ABILITY_DEFS, SPELL_MATERIALS, TRADES, tradeGoods } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import AdminPageShell from './AdminPageShell.tsx';
-import { iconSrcFor } from './ItemIcon.tsx';
+import { ICON_ALIASES, iconSrcFor } from './ItemIcon.tsx';
 import emptyFrameIcon from './assets/icons/Icon-Frame-Blue.jpg';
 import { CHARACTER_CREATION_SHOP } from './character-creation/characterCreationShop.ts';
 import CreateIconsModal, { type IconCandidate } from './CreateIconsModal.tsx';
 import ItemDetailSidebar, { type DetailSubject } from './ItemDetailSidebar.tsx';
+import ShopBrowser from './shop/ShopBrowser.tsx';
 
 // Same resolution ItemIcon uses everywhere else, plus the red "still needs an icon" audit
 // highlight this admin view wants — tracked locally since ItemIcon itself is stateless. A freshly
@@ -43,10 +44,24 @@ const DOCK_ONLY_ICONS = [
   { name: 'Disengage', description: 'Disengage, a standard combat action icon.' },
   { name: 'Dodge', description: 'Dodge, a standard combat action icon.' },
   { name: 'Hide', description: 'Hide, a standard combat action icon.' },
+  { name: 'Study', description: 'Study, a combat action icon: closely examining a creature to learn its weaknesses.' },
+  { name: 'Grapple', description: 'Grapple, an unarmed combat action icon: seizing and holding a creature.' },
+  { name: 'Shove', description: 'Shove, an unarmed combat action icon: pushing a creature away or knocking it prone.' },
+  { name: 'Release', description: 'Release, a combat action icon: letting go of a grappled creature.' },
+  { name: 'Stand Up', description: 'Stand Up, a combat movement icon: rising from prone.' },
+  { name: 'Extinguish', description: 'Extinguish, a combat action icon: rolling on the ground to put out flames.' },
+  { name: 'Escape', description: 'Escape, a combat action icon: breaking free of bonds or restraints.' },
+  { name: 'Jump', description: 'Jump, a combat movement icon.' },
+  { name: 'Heroic Inspiration', description: 'Heroic Inspiration, a combat icon: a spark of heroic resolve granting advantage.' },
+  { name: "Hunter's Mark", description: "Hunter's Mark, a Ranger spell icon: marking prey for the hunt." },
   { name: 'Breath Weapon', description: 'Breath Weapon, a Dragonborn species combat ability icon.' },
   { name: 'Pact Weapon', description: 'Pact Weapon, a Warlock Pact of the Blade combat ability icon.' },
   { name: 'Familiar Attack', description: 'Familiar Attack, a Warlock Pact of the Chain combat ability icon.' },
 ];
+
+// Every item a shop can sell: the character-creation shop plus every trade's goods, every spell material included
+// (the same stock the Test Battle shop shows, api shops/state.ts). One cell per item id.
+const ALL_ITEMS = [...new Map([...CHARACTER_CREATION_SHOP.items, ...tradeGoods(TRADES, Object.keys(SPELL_MATERIALS))].map(i => [i.id, i])).values()];
 
 export default function AdminItemsPage({ password, onHome }: Props) {
   const [createIconsOpen, setCreateIconsOpen] = useState(false);
@@ -54,10 +69,10 @@ export default function AdminItemsPage({ password, onHome }: Props) {
   const [detailSubject, setDetailSubject] = useState<DetailSubject | null>(null);
 
   const iconCandidates: IconCandidate[] = [
-    ...CHARACTER_CREATION_SHOP.items.filter(item => !item.iconPath).map(item => ({ name: item.name, description: item.description })),
+    ...ALL_ITEMS.filter(item => !item.iconPath).map(item => ({ name: item.name, description: item.description })),
     ...Object.values(ABILITY_DEFS).map(ability => ({ name: ability.label, description: `${ability.label}, a ${ability.class ? `${ability.class} class` : `${ability.species} species`} combat ability icon.` })),
     ...DOCK_ONLY_ICONS,
-  ];
+  ].filter(c => !ICON_ALIASES[c.name]);
 
   return (
     <>
@@ -67,16 +82,19 @@ export default function AdminItemsPage({ password, onHome }: Props) {
         <Button onClick={() => setCreateIconsOpen(true)}>Create Icons</Button>
       </div>
 
-      <div className="item-grid" key={`items-${iconsRefreshKey}`}>
-        {CHARACTER_CREATION_SHOP.items.map(item => (
+      <ShopBrowser
+        entries={ALL_ITEMS}
+        itemOf={item => item}
+        listClassName="item-grid"
+        render={item => (
           <IconCell
-            key={item.id}
+            key={`${item.id}-${iconsRefreshKey}`}
             name={item.name}
             iconPath={item.iconPath}
             onClick={() => setDetailSubject({ name: item.name, description: item.description, iconPath: item.iconPath, raw: item as unknown as Record<string, unknown> })}
           />
-        ))}
-      </div>
+        )}
+      />
 
       <div className="admin-modules-header">
         <h2 className="admin-section-title"><span className="admin-section-sigil" aria-hidden="true">✨</span>Combat Abilities</h2>

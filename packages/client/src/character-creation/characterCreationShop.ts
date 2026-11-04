@@ -10,11 +10,6 @@ export const CHARACTER_CREATION_SHOP = new Shop({ buybackPercent: 100 });
   new Orb(), ...CORED_WANDS, new Crystal(), new Rod(), new Staff(), new HolySymbol(), new DruidicFocus(), new Lute(),
 ].forEach(item => CHARACTER_CREATION_SHOP.addItem(item));
 
-/** Shop folders: clicked into instead of bought; their items show only inside. `category` is the group the folder sits in. */
-export const SHOP_FOLDERS = [
-  { id: 'wands', name: 'Wands', icon: 'Wand', category: 'gear', itemIds: CORED_WANDS.map(w => w.id) },
-];
-
 type Buyer = Pick<Character, 'background' | 'species' | 'speciesOriginFeat'> & { gold: number; inventory: InventoryItem[] };
 
 /** Origin feat Crafter: 20% off nonmagical items — everything in this shop qualifies (starting gear only).
