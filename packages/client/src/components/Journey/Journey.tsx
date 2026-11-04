@@ -19,13 +19,15 @@ interface Props<K extends string> {
   locked?: boolean;
   /** Primary footer buttons (Next, Create, …) — Cancel and Back are built in. */
   actions: ReactNode;
+  /** Extra buttons just right of Cancel (Upload character), apart from the step buttons. */
+  sideActions?: ReactNode;
   children: ReactNode;
 }
 
 // Shared shell for the campaign-creation and character-creation wizards: left rail, footer with
 // Cancel (always confirms before discarding) and Back, and browser back/forward mapped to steps.
 export function Journey<K extends string>({
-  wordmark, steps, step, onStepChange, railClickable, exitHref, cancelTitle, locked = false, actions, children,
+  wordmark, steps, step, onStepChange, railClickable, exitHref, cancelTitle, locked = false, actions, sideActions, children,
 }: Props<K>) {
   const cancelDialogRef = useRef<HTMLDialogElement>(null);
   const currentIndex = steps.findIndex(s => s.key === step);
@@ -61,6 +63,7 @@ export function Journey<K extends string>({
           {!locked && (
             <Button variant="outline" color="danger" onClick={() => cancelDialogRef.current?.showModal()}>Cancel</Button>
           )}
+          {sideActions}
           <div className="create-page-footer-actions">
             {!locked && (
               <Button

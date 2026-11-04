@@ -16,8 +16,9 @@ import StoryboardOverlay from "./StoryboardOverlay.tsx";
 import { LevelUpScreen } from "./characterSheet/LevelUpScreen.tsx";
 import { WeaponDetail } from "./characterSheet/WeaponDetail.tsx";
 import { WandDetail } from "./characterSheet/WandDetail.tsx";
+import { CharacterDownloads } from "./characterSheet/CharacterDownloads.tsx";
 
-type SheetTab = "abilities" | "features" | "inventory" | "spells" | "ai" | "scores" | "info" | "goals";
+type SheetTab = "abilities" | "features" | "inventory" | "spells" | "ai" | "scores" | "info" | "goals" | "download";
 
 interface Props {
   character: Character;
@@ -31,7 +32,7 @@ interface Props {
   goals: Goal[];
 }
 
-// "ai" and "scores" must stay last, in this order — keep any future tab additions above them.
+// "ai", "scores" and "download" must stay last, in this order — keep any future tab additions above them.
 const TAB_ORDER: { id: SheetTab; label: string }[] = [
   { id: "abilities", label: "Abilities" },
   { id: "inventory", label: "Inventory" },
@@ -41,6 +42,7 @@ const TAB_ORDER: { id: SheetTab; label: string }[] = [
   { id: "info", label: "Info" },
   { id: "ai", label: "Combat AI" },
   { id: "scores", label: "Scores" },
+  { id: "download", label: "Download" },
 ];
 
 export default function CharacterSheetOverlay({
@@ -437,6 +439,7 @@ export default function CharacterSheetOverlay({
           {tab === "goals" && <GoalsTab character={character} goals={goals} />}
           {tab === "ai" && <AITab character={character} />}
           {tab === "scores" && <ScoresTab character={character} />}
+          {tab === "download" && <CharacterDownloads campaignId={character.campaignId} characterId={character.id} ac={ac} />}
           {tab === "info" && (
             <InfoTab character={character} onPlay={setPlayingBackstory} showBackstory={worldType === "campaign"} />
           )}

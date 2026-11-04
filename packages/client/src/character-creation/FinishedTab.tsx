@@ -9,9 +9,10 @@ const API = `http://${window.location.hostname}:3001`;
 
 interface Props {
   error: string;
+  backstoryRequired: boolean;
 }
 
-export default function FinishedTab({ error }: Props) {
+export default function FinishedTab({ error, backstoryRequired }: Props) {
   const c = useCharacter();
   const stats = c.toStats();
   const [spellDetails, setSpellDetails] = useState<Spell[]>([]);
@@ -33,6 +34,7 @@ export default function FinishedTab({ error }: Props) {
   if (!c.name.trim()) missing.push({ text: 'Character name', tab: 'profile' });
   if (!c.password.trim()) missing.push({ text: 'Join password', tab: 'profile' });
   if (!c.gender) missing.push({ text: 'Gender', tab: 'info' });
+  if (backstoryRequired && !c.backstory.trim()) missing.push({ text: 'Backstory', tab: 'info' });
   if (!c.characterClass) missing.push({ text: 'Class', tab: 'class' });
   if (!c.species) missing.push({ text: 'Species', tab: 'species' });
   else if ((SPECIES_SUBSPECIES[c.species] ?? []).length > 0 && !c.subspecies) missing.push({ text: 'Lineage', tab: 'species' });

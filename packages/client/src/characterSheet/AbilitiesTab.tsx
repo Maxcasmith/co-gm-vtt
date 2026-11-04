@@ -1,54 +1,17 @@
-import type { Character, SenseKind } from "shared";
+import type { Character } from "shared";
 import { LanguagesRow } from "./LanguagesRow.tsx";
-import { fixedTools, effectiveWeaponProfs, effectiveArmorTraining, getSenses, characterDamageResistances, jackOfAllTrades, proficiencyBonusForLevel, wandCoreSkillLines } from "shared";
+import { getSenses, characterDamageResistances } from "shared";
 import { dispatch } from "../events.ts";
 import { PipCounter } from "../components/PipCounter/PipCounter.tsx";
-import { STAT_NAMES, CLASS_SAVING_THROWS, BACKGROUND_SKILLS, SKILLS } from "../character-creation/srd.ts";
-import { mod, modNum } from "./helpers.tsx";
-
-const SENSE_LABEL: Record<SenseKind, string> = {
-  darkvision: "Darkvision",
-  blindsight: "Blindsight",
-  truesight: "Truesight",
-  devilsSight: "Devil's Sight",
-  tremorsense: "Tremorsense",
-};
-
-const STAT_KEYS: Array<keyof Character["stats"]> = [
-  "str",
-  "dex",
-  "con",
-  "int",
-  "wis",
-  "cha",
-];
+import { STAT_NAMES } from "../character-creation/srd.ts";
+import { mod } from "./helpers.tsx";
+import { armorTrainingLabel, weaponTrainingLabel, SENSE_LABEL, STAT_KEYS, passiveScore, saveLines, signed, skillLines, toolList } from "./sheetNumbers.ts";
 
 export function AbilitiesTab({ character }: { character: Character }) {
-  const PROF =
-    character.proficiencyBonus ?? proficiencyBonusForLevel(character.level ?? 1);
   const deathSuccesses = character.deathSaves?.successes ?? 0;
   const deathFailures = character.deathSaves?.failures ?? 0;
-
-  const cls = character.class;
-  const proficientSaves = new Set<string>(CLASS_SAVING_THROWS[cls] ?? []);
-  const proficientSkills = new Set<string>([
-    ...(BACKGROUND_SKILLS[character.background] ?? []),
-    ...(character.skillProficiencies ?? []),
-  ]);
-  const expertSkills = new Set<string>(character.expertiseSkills ?? []);
-  const skillBonus = (name: string, statKey: keyof Character["stats"]) => {
-    const proficient = proficientSkills.has(name);
-    const expert = proficient && expertSkills.has(name);
-    return modNum(character.stats[statKey]) +
-      (expert ? PROF * 2 : proficient ? PROF : 0) +
-      jackOfAllTrades({ ...character, proficiencyBonus: PROF }, name, proficient) +
-      wandCoreSkillLines(character, name).reduce((sum, l) => sum + l.value, 0);
-  };
-  // Fixed grants merged in so characters saved before tools were tracked still show theirs.
-  const tools = [...new Set([
-    ...Object.keys(fixedTools(cls, character.background)),
-    ...(character.toolProficiencies ?? []),
-  ])].sort();
+  const tools = toolList(character);
+  const skills = skillLines(character);
 
   return (
     <>
@@ -76,11 +39,7 @@ export function AbilitiesTab({ character }: { character: Character }) {
       <div className="sheet-body">
         <div>
           <p className="sheet-section-title">Saving Throws</p>
-          {STAT_KEYS.map((key, i) => {
-            const statName = STAT_NAMES[i]!;
-            const proficient = proficientSaves.has(statName);
-            const bonus =
-              modNum(character.stats[key]) + (proficient ? PROF : 0);
+          {saveLines(character).map(({ key, name: statName, proficient, bonus }) => {
             return (
               <div
                 key={key}
@@ -99,7 +58,7 @@ export function AbilitiesTab({ character }: { character: Character }) {
                 />
                 <span className="sheet-save-label">{statName}</span>
                 <span className="sheet-save-val">
-                  {bonus >= 0 ? `+${bonus}` : bonus}
+                  {signed(bonus)}
                 </span>
               </div>
             );
@@ -136,21 +95,13 @@ export function AbilitiesTab({ character }: { character: Character }) {
             <div className="sheet-proficiency-row">
               <span className="sheet-proficiency-label">Weapons</span>
               <span className="sheet-proficiency-value">
-                {effectiveWeaponProfs(character).length > 0
-                  ? effectiveWeaponProfs(character)
-                    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-                    .join(" & ") + " weapons"
-                  : "None"}
+                {weaponTrainingLabel(character)}
               </span>
             </div>
             <div className="sheet-proficiency-row">
               <span className="sheet-proficiency-label">Armor</span>
               <span className="sheet-proficiency-value">
-                {effectiveArmorTraining(character).length > 0
-                  ? effectiveArmorTraining(character)
-                    .map((a) => a.charAt(0).toUpperCase() + a.slice(1))
-                    .join(", ")
-                  : "None"}
+                {armorTrainingLabel(character)}
               </span>
             </div>
             <div className="sheet-proficiency-row">
@@ -168,8 +119,8 @@ export function AbilitiesTab({ character }: { character: Character }) {
                     (s) => `${SENSE_LABEL[s.kind]} ${s.rangeFt}ft`,
                   ),
                   // 2024 PHB: a passive score is 10 + the skill's own check bonus.
-                  `Passive Perception ${10 + skillBonus("Perception", "wis")}`,
-                  `Passive Insight ${10 + skillBonus("Insight", "wis")}`,
+                  `Passive Perception ${passiveScore(skills, "Perception")}`,
+                  `Passive Insight ${passiveScore(skills, "Insight")}`,
                 ].map((line) => (
                   <span key={line}>{line}</span>
                 ))}
@@ -186,12 +137,8 @@ export function AbilitiesTab({ character }: { character: Character }) {
 
         <div>
           <p className="sheet-section-title">Ability Checks</p>
-          {SKILLS.map((skill) => {
-            const statKey =
-              skill.stat.toLowerCase() as keyof Character["stats"];
-            const proficient = proficientSkills.has(skill.name);
-            const expert = proficient && expertSkills.has(skill.name);
-            const bonus = skillBonus(skill.name, statKey);
+          {skills.map((skill) => {
+            const { statKey, proficient, expert, bonus } = skill;
             return (
               <div
                 key={skill.name}
@@ -214,7 +161,7 @@ export function AbilitiesTab({ character }: { character: Character }) {
                   {skill.stat}
                 </span>
                 <span className="sheet-save-val">
-                  {bonus >= 0 ? `+${bonus}` : bonus}
+                  {signed(bonus)}
                 </span>
               </div>
             );

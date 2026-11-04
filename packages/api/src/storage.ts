@@ -261,6 +261,17 @@ export async function writeCharacterImage(slug: string, charId: string, filename
   await getMediaStore().put(path.join(partyDir(slug, charId), filename), data);
 }
 
+/** The creator's draft as it stood when the character was made, as { v, uncapped, draft } (no password, no portrait
+ * bytes — portrait.jpg has those). Written once by POST /party and never touched again: a downloaded character file is this, raw. */
+export async function writeCreationSnapshot(slug: string, charId: string, snapshot: Record<string, unknown>): Promise<void> {
+  await getTextStore().put(path.join(partyDir(slug, charId), 'character_creation_snapshot.json'), JSON.stringify(snapshot, null, 2));
+}
+
+export async function getCreationSnapshot(slug: string, charId: string): Promise<Record<string, unknown> | null> {
+  const raw = await getTextStore().get(path.join(partyDir(slug, charId), 'character_creation_snapshot.json'));
+  return raw === null ? null : (JSON.parse(raw) as Record<string, unknown>);
+}
+
 export async function getCharacterStoryboard(slug: string, charId: string): Promise<CharacterStoryboard | null> {
   const raw = await getTextStore().get(path.join(partyDir(slug, charId), 'storyboard.json'));
   return raw === null ? null : (JSON.parse(raw) as CharacterStoryboard);

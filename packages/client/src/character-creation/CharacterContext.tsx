@@ -61,7 +61,11 @@ export interface ConceptSuggestions {
 }
 
 interface CharacterContextValue extends CharacterDraft {
+  /** The draft alone, without the helpers below — what the creation snapshot saves. */
+  draft: CharacterDraft;
   set: <K extends keyof CharacterDraft>(key: K, value: CharacterDraft[K]) => void;
+  /** Replaces the whole draft (an uploaded character file) — keeps this draft's id and password. */
+  load: (loaded: Partial<CharacterDraft>) => void;
   toStats: () => CharacterStats;
   activeStats: number[];
   attributesComplete: boolean;
@@ -103,11 +107,23 @@ const BLANK: Omit<CharacterDraft, 'id'> = {
   aiConceptSuggestions: null,
 };
 
+/** The Attributes step as a fresh draft has it, on `method` — what a loaded character file falls back to when this
+ * game doesn't allow how its stats were made. */
+export function blankAttributes(method: AttributeMethod): Pick<CharacterDraft, 'attributeMethod' | 'stats' | 'pool' | 'rolled' | 'rerollUsed' | 'pointBuyStats' | 'standardArrayStats' | 'standardArrayPool'> {
+  const { stats, pool, rolled, rerollUsed, pointBuyStats, standardArrayStats, standardArrayPool } = BLANK;
+  return { attributeMethod: method, stats, pool, rolled, rerollUsed, pointBuyStats, standardArrayStats, standardArrayPool };
+}
+
 export function CharacterProvider({ children, id, initialAttributeMethod, initialGold }: { children: ReactNode; id: string; initialAttributeMethod?: AttributeMethod; initialGold?: number }) {
   const [draft, setDraft] = useState<CharacterDraft>({ ...BLANK, id, attributeMethod: initialAttributeMethod ?? BLANK.attributeMethod, gold: initialGold ?? BLANK.gold });
 
   function set<K extends keyof CharacterDraft>(key: K, value: CharacterDraft[K]) {
     setDraft(d => ({ ...d, [key]: value }));
+  }
+
+  // Over BLANK, so a file from before a field existed still gets its default.
+  function load(loaded: Partial<CharacterDraft>) {
+    setDraft(d => ({ ...BLANK, ...loaded, id: d.id, password: d.password }));
   }
 
   const activeStats =
@@ -128,7 +144,7 @@ export function CharacterProvider({ children, id, initialAttributeMethod, initia
   }
 
   return (
-    <CharacterContext.Provider value={{ ...draft, set, toStats, activeStats, attributesComplete }}>
+    <CharacterContext.Provider value={{ ...draft, draft, set, load, toStats, activeStats, attributesComplete }}>
       {children}
     </CharacterContext.Provider>
   );

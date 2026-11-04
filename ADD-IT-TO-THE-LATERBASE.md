@@ -2988,3 +2988,23 @@ peoples in its dungeons.
 
 **Progress log:**
 - 2026-11-04 — entry created with the roll stages and content sources.
+
+---
+
+### Character files: an edited file brings in whatever stats and gear it says
+
+**What we accepted:** a character's sheet Download tab (and the creator's "Character Created" page) hands out a
+`.character` file — its creation snapshot (`party/<id>/character_creation_snapshot.json`, written once by POST /party)
+XOR'd and base64'd (`client/src/character-creation/characterFile.ts`). The creator footer's Upload loads it straight into
+the draft. The key ships in the client bundle, so the obfuscation only stops casual edits: anyone who decodes it can set
+any stats, gold, gear, spells or feats, and the creator takes them as they are. The only check on upload is the attribute
+method — stats are cleared when this game doesn't allow how they were made, or when the file came from the Test Battle's
+uncapped point buy (`uncapped`, set by the server from the campaign, not the client). Gold and shop gear carry over even
+when this game's starting gold differs (Max, 2026-11-04: fine for now). Max accepted the cheating risk for now.
+
+**Trigger to revisit:** public or competitive games, or a report of an imported overpowered character. The fix then is
+either signing the file on the server (HMAC over the snapshot, checked on upload) or re-validating the uploaded draft
+against the creation rules (point-buy cost, standard array, starting gold, shop prices) before creating.
+
+**Progress log:**
+- 2026-11-04 — entry created with the character file download/upload.

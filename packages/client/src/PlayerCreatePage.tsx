@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { gamePasswordFor, saveCreatedLogin } from './login.ts';
 import type { WorldMeta } from 'shared';
 import { DEFAULT_HOUSE_RULES, CLASS_FEATURES, TEST_BATTLE_GOLD, WEAPON_MASTERY_KEY, fixedTools } from 'shared';
-import { CharacterProvider, useCharacter, type AttributeMethod } from './character-creation/CharacterContext.tsx';
+import { blankAttributes, CharacterProvider, useCharacter, type AttributeMethod } from './character-creation/CharacterContext.tsx';
 import { Button } from './components/Button/Button.tsx';
 import { Journey } from './components/Journey/Journey.tsx';
 import CreationLayout from './character-creation/CreationLayout.tsx';
@@ -21,6 +21,10 @@ import { BACKGROUND_SKILLS, BACKGROUND_FEAT, FEAT_SPELL_GRANTS, speciesSpellGran
 import { TEST_BATTLE_HOME } from './testBattle.ts';
 import './app.css';
 import { genId } from './genId.ts';
+import { useAppMeta } from './AppMetaContext.tsx';
+import { CharacterDownloads } from './characterSheet/CharacterDownloads.tsx';
+import { decodeCharacterFile, keepsStats, snapshotOf } from './character-creation/characterFile.ts';
+import { uploadPortrait } from './character-creation/uploadPortrait.ts';
 
 type Tab = 'profile' | 'class' | 'classFeatures' | 'species' | 'attributes' | 'skills' | 'languages' | 'spells' | 'shop' | 'info' | 'finished';
 
@@ -36,6 +40,8 @@ const API = `http://${window.location.hostname}:3001`;
 
 function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethods, testBattle }: { campaignId: string; campaignName: string; isCampaign: boolean; attributeMethods: typeof DEFAULT_HOUSE_RULES.attributeMethods; testBattle: boolean }) {
   const c = useCharacter();
+  // A campaign character's storyboard is made from their backstory — none, no storyboard (POST /party refuses too).
+  const backstoryRequired = useAppMeta().storyboards && isCampaign && !testBattle;
   const hasClassFeatures = c.characterClass ? hasClassFeaturesStep(c.characterClass) : false;
   // A non-caster class still gets the Spells step when an Origin feat grants spells (Magic
   // Initiate via Background, or a Human's Versatile pick) or its lineage grants cantrips —
@@ -50,6 +56,8 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
   const [error, setError] = useState('');
   const [createdPassword, setCreatedPassword] = useState('');
   const [copied, setCopied] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [loadNotice, setLoadNotice] = useState('');
   // The roster is never joined as — no password to ask for.
   useEffect(() => { if (testBattle) c.set('password', 'test-battle'); }, [testBattle]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -89,7 +97,8 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
     if (stepIndex < steps.length - 1) c.set('activeTab', steps[stepIndex + 1]!);
   }
 
-  const canCreate = c.name.trim() !== '' && c.password.trim() !== '' && c.attributesComplete;
+  const canCreate = c.name.trim() !== '' && c.password.trim() !== '' && c.attributesComplete
+    && (!backstoryRequired || c.backstory.trim() !== '');
 
   async function handleCreate() {
     if (!canCreate) return;
@@ -134,6 +143,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           proficiencyBonus: 2,
           campaignId,
           gamePassword: gamePasswordFor(campaignId),
+          creationSnapshot: snapshotOf(c.draft),
         }),
       });
       const data = await r.json() as { id?: string; token?: string; error?: string };
@@ -151,6 +161,29 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
     }
   }
 
+  // A downloaded character file, loaded into this creator (stats only when keepsStats says so).
+  async function handleLoadFile(file: File) {
+    setLoadNotice('');
+    const loaded = decodeCharacterFile(await file.text());
+    if (!loaded) { setLoadNotice("That isn't a character file."); return; }
+    const keepStats = keepsStats(loaded, attributeMethods, testBattle);
+    const firstMethod: AttributeMethod = attributeMethods.diceRoll ? 'roll' : attributeMethods.pointBuy ? 'pointBuy' : 'standardArray';
+    c.load({ ...loaded.draft, ...(keepStats ? {} : blankAttributes(firstMethod)), portraitPath: '', tokenPath: '', activeTab: 'finished' });
+    const notes = [`Loaded ${loaded.draft.name || 'character'}.`];
+    if (!keepStats) notes.push('This game makes ability scores differently, so set them again on the Attributes step.');
+    // Portrait paths belong to the old game and id — upload it again under this one.
+    if (loaded.draft.portraitBase64) {
+      try {
+        const { portraitPath, tokenPath } = await uploadPortrait(campaignId, c.id, loaded.draft.portraitBase64);
+        c.set('portraitPath', portraitPath);
+        c.set('tokenPath', tokenPath);
+      } catch {
+        notes.push('The portrait could not be uploaded — add it again on the Profile step.');
+      }
+    }
+    setLoadNotice(notes.join(' '));
+  }
+
   function copyPassword() {
     void navigator.clipboard.writeText(createdPassword);
     setCopied(true);
@@ -166,6 +199,13 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
       railClickable
       exitHref={testBattle ? TEST_BATTLE_HOME : `/${campaignId}/lobby`}
       cancelTitle="Discard character?"
+      sideActions={<>
+        <input ref={fileInputRef} type="file" accept=".character" className="character-file-input"
+          onChange={e => { const f = e.target.files?.[0]; if (f) void handleLoadFile(f); e.target.value = ''; }} />
+        <Button variant="outline" color="secondary" onClick={() => fileInputRef.current?.click()} disabled={saving}>
+          Upload character
+        </Button>
+      </>}
       actions={c.activeTab === 'finished' ? (
         <Button onClick={handleCreate} disabled={!canCreate || saving}>
           {saving ? 'Creating…' : 'Create Character'}
@@ -175,6 +215,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
       )}
     >
       <h1 className="modal-title">{titleFor(c.activeTab)}</h1>
+      {loadNotice && <p className="character-load-notice">{loadNotice}</p>}
       <CreationLayout>
         {c.activeTab === 'class' ? <ClassTab />
           : c.activeTab === 'classFeatures' && hasClassFeatures ? <ClassFeaturesTab />
@@ -185,7 +226,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
           : c.activeTab === 'info' ? <InfoTab campaignId={campaignId} showBackstory={isCampaign} />
           : c.activeTab === 'spells' && hasSpellcasting ? <SpellsTab />
           : c.activeTab === 'shop' ? <ShopTab />
-          : c.activeTab === 'finished' ? <FinishedTab error={error} />
+          : c.activeTab === 'finished' ? <FinishedTab error={error} backstoryRequired={backstoryRequired} />
           : <ProfileTab campaignId={campaignId} attributeMethods={attributeMethods} simple={testBattle} />}
       </CreationLayout>
 
@@ -199,6 +240,7 @@ function CreatePageInner({ campaignId, campaignName, isCampaign, attributeMethod
             {copied ? '✓ Copied' : 'Copy'}
           </Button>
         </div>
+        {createdPassword && <CharacterDownloads campaignId={campaignId} characterId={c.id} />}
         <div className="modal-actions">
           <Button navigate={testBattle ? TEST_BATTLE_HOME : `/${campaignId}/lobby`}>Done</Button>
         </div>

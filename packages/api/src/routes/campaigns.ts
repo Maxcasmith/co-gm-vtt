@@ -6,7 +6,7 @@ import {
   CAMPAIGNS_DIR,
   getConfig, writeCampaignFile, listCampaigns,
   getWorldMeta, writeWorldMeta, readWorldStatus,
-  writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, listSurvivors, readEnding, loadPartyAllies, isListed, writeCharacterImage, getCharacterStoryboard,
+  writeCharacter, updateCharacter, getCharacter, listCharacters, listFallen, listSurvivors, readEnding, loadPartyAllies, isListed, writeCharacterImage, getCharacterStoryboard, writeCreationSnapshot, getCreationSnapshot,
   getScenarioStoryboard,
   readCampaignFile, writeEntityPart, listEntitySlugs, writeManifest, readManifest, emptyManifest, upsertQuests,
   loadDungeons, deleteCampaign, campaignDeleteBlocker, updateWorldMeta, calendarOf,
@@ -478,10 +478,15 @@ campaignsRouter.get('/:id/hall-of-fame', async (req, res) => {
 campaignsRouter.post('/:id/party', async (req, res) => {
   const slug = req.params.id ?? '';
   // Secrets and server-owned credentials never come from the body; the plain password is only read to hash it.
-  const { gamePassword, password, passwordHash: _ph, authTokenHash: _th, ...data } = req.body as Omit<Character, 'createdAt'> & { id?: string; gamePassword?: string };
+  const { gamePassword, password, passwordHash: _ph, authTokenHash: _th, creationSnapshot, ...data } = req.body as Omit<Character, 'createdAt'> & { id?: string; gamePassword?: string; creationSnapshot?: Record<string, unknown> };
   if (!gamePasswordMatches(await getWorldMeta(slug), gamePassword)) { res.status(401).json({ error: 'Wrong game password' }); return; }
   if (!password) { res.status(400).json({ error: 'A character password is required' }); return; }
   if (await readEnding(slug)) { res.status(409).json({ error: 'This dungeon is finished — no new characters' }); return; }
+  const meta = await getWorldMeta(slug);
+  if (meta?.type === 'campaign' && !meta.testBattle && (await getConfig()).image.generateStoryboard && !data.backstory?.trim()) {
+    res.status(400).json({ error: 'A backstory is required — storyboards are on' });
+    return;
+  }
   // The DM tells players from the system by sender name, so a character can't take a system name
   // (a "System" character's chat would read as roll results) or carry markup/brackets.
   const name = data.name?.trim() ?? '';
@@ -512,6 +517,12 @@ campaignsRouter.post('/:id/party', async (req, res) => {
   }
   // Every picked spell's material goes in a Component Pouch, one use each (the pouch isn't sold).
   await writeCharacter(slug, charId, grantComponentPouch(character, character.spells ?? []));
+  if (creationSnapshot && typeof creationSnapshot === 'object') {
+    // Secrets and the portrait's bytes never go in it — portrait.jpg is read back in when it's downloaded.
+    // `uncapped` is read off the campaign, not the client: a Test Battle character's stats never carry into a real game.
+    const { password: _pw, id: _id, portraitBase64: _img, ...draft } = creationSnapshot;
+    await writeCreationSnapshot(slug, charId, { v: 1, uncapped: (await getWorldMeta(slug))?.testBattle === true, draft });
+  }
   res.json({ id: charId, token });
   // The Test Battle roster is throwaway — no lore sync or storyboard (both are model calls).
   if ((await getWorldMeta(slug))?.testBattle) return;
@@ -620,6 +631,13 @@ campaignsRouter.get('/:id/party/:charId', async (req, res) => {
   if (!char) { res.status(404).json({ error: 'Character not found' }); return; }
   const maxHp = calcMaxHp(char);
   res.json(publicCharacter({ ...char, maxHp, currentHp: char.currentHp ?? maxHp }));
+});
+
+/** The creator's draft at creation, as a character file's contents ({ v, uncapped, draft }). 404 when there's none. */
+campaignsRouter.get('/:id/party/:charId/creation-snapshot', async (req, res) => {
+  const snapshot = await getCreationSnapshot(req.params.id ?? '', req.params.charId ?? '');
+  if (!snapshot) { res.status(404).json({ error: 'This character has no creation snapshot' }); return; }
+  res.json(snapshot);
 });
 
 campaignsRouter.get('/:id/party/:charId/portrait', async (req, res) => {

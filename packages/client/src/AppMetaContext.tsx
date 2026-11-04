@@ -10,6 +10,8 @@ interface AppMeta {
   isDev: boolean;
   /** Content sources players may pick from (Admin → Content Sources); always holds the SRD. */
   enabledSources: ReadonlySet<SourceId>;
+  /** Admin → Generate storyboards: campaign characters need a backstory (it's what the storyboard is made from). */
+  storyboards: boolean;
 }
 
 const AppMetaContext = createContext<AppMeta | null>(null);
@@ -29,17 +31,19 @@ export function AppMetaProvider({ children }: { children: ReactNode }) {
   const [isDev, setIsDev] = useState(false);
   // The SRD alone until the API says which sources are on.
   const [enabledSources, setEnabledSources] = useState<ReadonlySet<SourceId>>(() => enabledSourceSet([]));
+  const [storyboards, setStoryboards] = useState(false);
 
   useEffect(() => {
     fetch(`${API}/api/config`)
       .then(r => r.json())
-      .then((data: { platform?: Platform; isDev?: boolean; enabledSources?: string[] }) => {
+      .then((data: { platform?: Platform; isDev?: boolean; enabledSources?: string[]; image?: { generateStoryboard?: boolean } }) => {
         if (data.platform) setPlatform(data.platform);
         setIsDev(!!data.isDev);
         setEnabledSources(enabledSourceSet(data.enabledSources));
+        setStoryboards(!!data.image?.generateStoryboard);
       })
       .catch(() => {});
   }, []);
 
-  return <AppMetaContext.Provider value={{ platform, isDev, enabledSources }}>{children}</AppMetaContext.Provider>;
+  return <AppMetaContext.Provider value={{ platform, isDev, enabledSources, storyboards }}>{children}</AppMetaContext.Provider>;
 }

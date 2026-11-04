@@ -1,38 +1,23 @@
 import { useState } from "react";
 import type { Character } from "shared";
-import { characterClasses, RESOURCE_DEFS, resourceCurrent, resourceMax, ELDRITCH_INVOCATIONS, FEATS, FIGHTING_STYLES, featuresUpTo } from "shared";
+import { characterClasses, resourceCurrent, ELDRITCH_INVOCATIONS, FEATS, FIGHTING_STYLES, featuresUpTo } from "shared";
 import { SPECIES_FEATURES, BACKGROUND_FEAT, BACKGROUND_SKILLS, ORIGIN_FEAT_DETAILS } from "../character-creation/srd.ts";
 import { Button } from "../components/Button/Button.tsx";
 import { ActionCostDot } from "./helpers.tsx";
 import { PactWeaponModal, startFamiliarAttack } from "./PactActions.tsx";
 import { WildShapeControls } from "./WildShapeControls.tsx";
+import { featureChoices, featureUses, resolveFeature } from "./sheetNumbers.ts";
 import { dispatch } from "../events.ts";
 
-// The generic "Fighting Style" class feature just lists the options — once a style is picked,
-// show that style's own name/description instead of the placeholder text.
-function resolveFeature(character: Character, f: { name: string; description: string }): { name: string; description: string } {
-  if (f.name !== "Fighting Style" || !character.fightingStyle) return f;
-  const style = FIGHTING_STYLES.find(s => s.name === character.fightingStyle);
-  return style ? { name: `Fighting Style: ${style.name}`, description: style.description } : f;
-}
-
-// Matches a feature's display name to the RESOURCE_DEFS pool this character owns under it (Second
-// Wind, Rage, Lucky, ...) — owned, because two classes can share a label (Channel Divinity).
-function resourceKeyForFeature(character: Character, name: string): string | undefined {
-  return Object.values(RESOURCE_DEFS).find((def) => def.label === name && resourceMax(character, def.key) > 0)?.key;
-}
-
 function FeatureUses({ character, name }: { character: Character; name: string }) {
-  const key = resourceKeyForFeature(character, name);
-  if (!key) return null;
-  return <span className="sheet-feature-uses">{resourceCurrent(character, key)}/{resourceMax(character, key)}</span>;
+  const uses = featureUses(character, name);
+  return uses ? <span className="sheet-feature-uses">{uses}</span> : null;
 }
 
-/** Level-up picks recorded against a feature (Metamagic, Hunter's Prey, a second Fighting Style). */
 function FeatureChoices({ character, name }: { character: Character; name: string }) {
-  const picked = Object.entries(character.featureChoices ?? {}).filter(([key]) => key === name || key.startsWith(`${name} (`)).flatMap(([, v]) => v);
+  const picked = featureChoices(character, name);
   if (!picked.length) return null;
-  return <div className="sheet-feature-desc"><strong>Chosen:</strong> {[...new Set(picked)].join(", ")}</div>;
+  return <div className="sheet-feature-desc"><strong>Chosen:</strong> {picked.join(", ")}</div>;
 }
 
 /**

@@ -7,6 +7,7 @@ import InfoTooltip from '../create-campaign/InfoTooltip.tsx';
 import type { AttributeGenerationMethods } from 'shared';
 import { useAppMeta } from '../AppMetaContext.tsx';
 import { autoBuild } from './autoBuild.ts';
+import { uploadPortrait } from './uploadPortrait.ts';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -69,15 +70,9 @@ export default function ProfileTab({ campaignId, attributeMethods, simple = fals
     setUploadError('');
     c.set('portraitBase64', base64image);
     try {
-      const r = await fetch(`${API}/api/campaigns/${campaignId}/party/portrait`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gamePassword: gamePasswordFor(campaignId), charId: c.id, base64image }),
-      });
-      const data = await r.json() as { portraitPath?: string; tokenPath?: string; error?: string };
-      if (data.error) throw new Error(data.error);
-      c.set('portraitPath', data.portraitPath ?? '');
-      c.set('tokenPath', data.tokenPath ?? '');
+      const { portraitPath, tokenPath } = await uploadPortrait(campaignId, c.id, base64image);
+      c.set('portraitPath', portraitPath);
+      c.set('tokenPath', tokenPath);
       setTokenVersion(v => v + 1);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Upload failed');
