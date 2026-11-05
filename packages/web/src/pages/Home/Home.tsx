@@ -7,6 +7,7 @@ import { PageHeader } from '../../components/PageHeader/PageHeader';
 import { DesktopCampaignModal } from '../../components/DesktopCampaignModal/DesktopCampaignModal';
 import { handleCreateCampaignClick } from '../../createCampaignHandoff';
 import './Home.css';
+import { WorldIntro } from './WorldIntro';
 
 const VIBES = [
   { label: 'Fantasy', icon: FlameIcon },
@@ -39,7 +40,6 @@ export function Home() {
   return (
     <>
       <ParchmentLayout
-        autoReady={false}
         header={<PageHeader />}
         skeleton={
           <section className="home--hero">
@@ -62,16 +62,7 @@ export function Home() {
         {setReady => (
           <>
             <section className="home--hero">
-              <video
-                className="home--hero--video"
-                src="/hero-bg.mp4"
-                autoPlay
-                muted
-                loop
-                playsInline
-                onCanPlayThrough={() => setReady(true)}
-                onError={() => setReady(true)}
-              />
+              <WorldIntro onReady={() => setReady(true)} />
 
               <div className="home--hero--prompt-card torn-parchment">
                 <label className="home--hero--prompt-label" htmlFor="prompt-input">
