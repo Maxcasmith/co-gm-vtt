@@ -55,7 +55,7 @@ export interface CheckRequest {
   player: string;
   skill: string;
   type: "check" | "save";
-  /** The DCs the DM set for it, ascending (`[[REQUEST_CHECK:Name|Skill|16,13]]`) — several when a result can reach several things. Never shown to players. */
+  /** The base DCs the DM set for it, ascending — difficulty words in the tag (`[[REQUEST_CHECK:Name|Skill|easy,hard]]`, DC_TIERS in api inferDifficulty.ts) — several when a result can reach several things. Never shown to players. */
   dcs?: number[];
 }
 

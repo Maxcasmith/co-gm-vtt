@@ -435,7 +435,7 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
       const char = (await listCharacters(cid)).find(ch => ch.name.toLowerCase() === c.who.toLowerCase());
       if (!char || !(CONDITIONS as readonly string[]).includes(c.condition) || c.condition === 'Concentrating' || c.condition === 'Flying') return null;
       if (c.remove) { await clearCondition(cid, char.id, c.condition); return `${char.name} is no longer ${c.condition}`; }
-      await applyCondition(cid, char.id, c.condition);
+      await applyCondition(cid, char.id, c.condition, undefined);
       return `${char.name} is ${c.condition}`;
     }
   }

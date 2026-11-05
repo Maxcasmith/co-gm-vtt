@@ -19,7 +19,7 @@ import { PIPS, STANDARD_ACTIONS, ACTION_UNLOCKS } from './CombatDock.tsx';
 import type { Item, Armor, Consumable, Ammunition, AbilityDef, ActionResource, ResourceDef, SpellSlotTable } from 'shared';
 import type { Resources } from './CombatDock.tsx';
 
-export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, handleHealerKit, character, setHealerPicker, movementRemaining, elevationFt, isFlying, handleElevationChange, resources, targeting, ownedResources, activeResourceKey, slotTable, slotsLeft, castSpendsSlot, activeEffects, cleaveReady, btnClass, targetingWeapon, mainSlotWeapon, handleCleaveClick, actionUsable, handleWeaponClick, offWeapon, offhandIsTwf, nickReady, offhandReady, bonusUsable, handleOffhandClick, monkBonusStrike, handleMonkBonusClick, flurryLeft, handleFlurryClick, handleStandardAction, handleStudy, handleUnarmedMode, grappling, isProne, actionsDisabled, standCostFt, handleStandUp, isBurning, handleExtinguish, isRestrained, handleEscapeAttempt, activeBuffs, unlockUsed, handleActionUnlock, healersKit, inspirationArmed, setInspirationArmed, metamagicArmed, setMetamagicArmed, hasClassSection, availableAbilities, chosenItems, setChosenItems, handleAbilityClick, huntersMark, huntersMarkCost, huntersMarkUnusable, targetingHuntersMark, huntersMarkActive, favoredEnemyLeft, handleCastHuntersMark, hasBreathWeapon, breathBlocked, setBreathModal, hasPactOfTheBlade, pactBlocked, setPactModal, hasPactOfTheChain, familiarBlocked, familiarTargeting, hotbarSpells, castCtx, handleSpellClick, isMyTurn, turnDone, spellModal, setSpellModal, confirmSpellModal, breathModal, handleBreathShape, familiarSpell, setFamiliarSpell, pactModal, amountModal, amountModalAbility, setAmountModal, amountModalPool, amountModalCureCost, amountModalCanCure, confirmAmountModal, amountModalCanAccept }: {
+export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, handleHealerKit, character, setHealerPicker, movementRemaining, elevationFt, isFlying, handleElevationChange, resources, targeting, ownedResources, activeResourceKey, slotTable, slotsLeft, castSpendsSlot, activeEffects, cleaveReady, btnClass, targetingWeapon, mainSlotWeapon, handleCleaveClick, actionUsable, handleWeaponClick, offWeapon, offhandIsTwf, nickReady, offhandReady, bonusUsable, handleOffhandClick, monkBonusStrike, handleMonkBonusClick, flurryLeft, handleFlurryClick, handleStandardAction, handleStudy, handleUnarmedMode, grappling, isProne, actionsDisabled, standCostFt, handleStandUp, isBurning, handleExtinguish, isRestrained, handleEscapeAttempt, activeBuffs, unlockUsed, handleActionUnlock, healersKit, metamagicArmed, setMetamagicArmed, hasClassSection, availableAbilities, chosenItems, setChosenItems, handleAbilityClick, huntersMark, huntersMarkCost, huntersMarkUnusable, targetingHuntersMark, huntersMarkActive, favoredEnemyLeft, handleCastHuntersMark, hasBreathWeapon, breathBlocked, setBreathModal, hasPactOfTheBlade, pactBlocked, setPactModal, hasPactOfTheChain, familiarBlocked, familiarTargeting, hotbarSpells, castCtx, handleSpellClick, isMyTurn, turnDone, spellModal, setSpellModal, confirmSpellModal, breathModal, handleBreathShape, familiarSpell, setFamiliarSpell, pactModal, amountModal, amountModalAbility, setAmountModal, amountModalPool, amountModalCureCost, amountModalCanCure, confirmAmountModal, amountModalCanAccept }: {
   canUseHealerKit: boolean;
   healerPicker: boolean;
   healerTargets: { name: string; id: string; }[];
@@ -40,7 +40,7 @@ export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, h
   activeEffects: string[];
   cleaveReady: boolean;
   btnClass: (spent: boolean, active?: boolean) => string;
-  targetingWeapon: { kind: "weapon"; weapon: Weapon; actionType: "action" | "bonusAction" | "reaction"; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; useInspiration?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode; cleave?: true; flurry?: true; } | undefined;
+  targetingWeapon: { kind: "weapon"; weapon: Weapon; actionType: "action" | "bonusAction" | "reaction"; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode; cleave?: true; flurry?: true; } | undefined;
   mainSlotWeapon: Weapon;
   handleCleaveClick: (weapon: Weapon) => void;
   actionUsable: boolean;
@@ -71,10 +71,8 @@ export function CombatDockView({ canUseHealerKit, healerPicker, healerTargets, h
   unlockUsed: (kind: keyof typeof ACTION_UNLOCKS) => boolean;
   handleActionUnlock: (kind: keyof typeof ACTION_UNLOCKS) => void;
   healersKit: Item | Weapon | Armor | Consumable | Ammunition | undefined;
-  inspirationArmed: boolean;
   metamagicArmed: string | undefined;
   setMetamagicArmed: (option: string | undefined) => void;
-  setInspirationArmed: Dispatch<SetStateAction<boolean>>;
   hasClassSection: boolean;
   availableAbilities: [string, AbilityDef][];
   chosenItems: Record<string, string>;
@@ -368,16 +366,6 @@ return (
                 <option key={o} value={o} disabled={resourceCurrent(character, 'sorceryPoints') < (METAMAGIC_COST[o] ?? 0)}>{o} ({METAMAGIC_COST[o]} SP)</option>
               ))}
             </select>
-          )}
-          {character.heroicInspiration && (
-            <Button
-              variant="ghost"
-              className={btnClass(false, inspirationArmed)}
-              title={`Heroic Inspiration${inspirationArmed ? ' (armed)' : ''} — spend on your next attack roll for Advantage`}
-              onClick={() => setInspirationArmed(prev => !prev)}
-            >
-              <ItemIcon className="combat-dock-weapon-icon" name="Heroic Inspiration" alt="Heroic Inspiration" />
-            </Button>
           )}
         </div>
 

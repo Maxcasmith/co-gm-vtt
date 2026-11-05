@@ -171,7 +171,7 @@ describe('Cleric 2', () => {
     const f = fight({ z1: { gx: 4, gy: 5 } }, false, {}, { types: { z1: 'Undead' } }); onMyTurn(f);
     await withDice(0, async () => castFeature(await spark(await char(), 'Turn Undead'), ['z1']));
     assert.ok(conditionsOf(f, 'z1').includes('Frightened'));
-    await applyCondition(SLUG, ARIA, 'Stunned');
+    await applyCondition(SLUG, ARIA, 'Stunned', undefined);
     await sleep(300);
     assert.deepStrictEqual(conditionsOf(f, 'z1'), []);
     f.teardown();

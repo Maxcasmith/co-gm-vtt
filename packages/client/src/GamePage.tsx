@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import type { Character, Player, EnemyStatBlock, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart, SpellAcEffect, CampaignGenre, GenreTone } from 'shared';
-import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, heatAt, skyAt, skyWith, speedFt, trackTown, findRoomAt, inRoom } from 'shared';
+import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, heatAt, skyAt, skyWith, speedFt, trackTown, findRoomAt, inRoom, RESOLVE_MAX } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
 import type { Login } from './login.ts';
@@ -349,8 +349,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:combat:turn:order', ({ entries }) => {
     setCompanions(entries.filter(e => e.teamId === 'players' && (!e.isPlayer || !connected.includes(e.name))));
   }), [connected]);
-  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode, targetPart, cleave, flurry }) => {
-    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(bonusSpellDamageType ? { bonusSpellDamageType } : {}), ...(bonusSpellSlotLevel ? { bonusSpellSlotLevel } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(useInspiration ? { useInspiration } : {}), ...(unarmedMode ? { unarmedMode } : {}), ...(targetPart ? { targetPart } : {}), ...(cleave ? { cleave } : {}), ...(flurry ? { flurry } : {}) });
+  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, unarmedMode, targetPart, cleave, flurry }) => {
+    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(bonusSpellDamageType ? { bonusSpellDamageType } : {}), ...(bonusSpellSlotLevel ? { bonusSpellSlotLevel } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(unarmedMode ? { unarmedMode } : {}), ...(targetPart ? { targetPart } : {}), ...(cleave ? { cleave } : {}), ...(flurry ? { flurry } : {}) });
   }), []);
   useEffect(() => on('vtt:combat:preview', payload => {
     socketRef.current?.emit('combat:attack:preview', payload, (preview: AttackPreview | null) => dispatch('vtt:combat:preview:result', { preview }));
@@ -632,7 +632,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     aiControlled,
     resourceUses: resourceOverrides ?? character.resourceUses,
     ...slotOverrides,
-    heroicInspiration: inspirationOverride ?? character.heroicInspiration,
+    // The player only ever hears whether Heroic Inspiration is ready, never the meter (rules/resolve.ts).
+    resolve: inspirationOverride === null ? character.resolve : inspirationOverride ? RESOLVE_MAX : 0,
     pactWeapon,
     familiars,
   };

@@ -1,14 +1,16 @@
 import type { CheckRequest, Character } from 'shared';
 import { STAT_FULL, dungeonOf } from './state.ts';
 import { pendingRecruitDc } from './recruit.ts';
-import { pendingObstacleDc } from './dungeon/obstacle.ts';
+import { pendingObstacleDc, lightFor, OBSTACLE_VALUES } from './dungeon/obstacle.ts';
+import { inferDc } from './inferDifficulty.ts';
 import { hiddenInReach } from './dungeon/runtime.ts';
 
 /**
  * The DCs a player's roll is measured against, gathered before it's rolled so the roll stages (rollPipeline.ts) can
- * weigh it — Tactical Mind offers its d10 only while the roll is below the highest. A check's come from the DM's
- * request (`[[REQUEST_CHECK:Name|Skill|16,13]]`) and from what the game settles itself: a recruiting pitch, a barred
- * way, and every hidden thing a search could turn up. Empty when nothing is known.
+ * weigh it — Tactical Mind and Heroic Inspiration offer only on a roll that falls short. A check's come from the DM's
+ * request (`[[REQUEST_CHECK:Name|Skill|medium]]`, a DC_TIERS difficulty plus the light where the roller stands) and
+ * from what the game settles itself: a recruiting pitch, a barred way, and every hidden thing a search could turn up.
+ * Never empty: a roll nothing set a DC for gets one inferred from what the player is attempting (inferDc).
  * ponytail: a requested DC waits for that player's next roll of that skill, however long; expire it if stale DCs bite.
  */
 const requested = new Map<string, number[]>();
@@ -32,18 +34,23 @@ function takeRequested(cid: string, player: string, type: CheckRequest['type'], 
 }
 
 /** The DCs a check is measured against: `all` for the roll stages, `requested` the DM's own (the log tells how it did against those). */
-export async function checkDcs(cid: string, char: Character, skill: string | undefined): Promise<{ all: number[]; requested: number[] }> {
-  if (!skill) return { all: [], requested: [] };
+export async function checkDcs(cid: string, char: Character, skill: string | undefined, label = skill ?? 'ability'): Promise<{ all: number[]; requested: number[] }> {
   const dungeon = dungeonOf(cid, char.name);
   const pos = dungeon?.positions?.[char.name];
-  const searched = dungeon && pos && /^(perception|investigation)$/i.test(skill) ? hiddenInReach(dungeon, pos).flatMap(e => (e.hideDC === undefined ? [] : [e.hideDC])) : [];
-  const requested = takeRequested(cid, char.name, 'check', skill);
+  const sight = !!skill && /^(perception|investigation)$/i.test(skill);
+  const searched = dungeon && pos && sight ? hiddenInReach(dungeon, pos).flatMap(e => (e.hideDC === undefined ? [] : [e.hideDC])) : [];
+  // Dim light or darkness where they stand raises the task's DC (the obstacle values). Not for a look or a search:
+  // those already take Disadvantage in dim light and fail in the dark (socketHandlers/rolls.ts).
+  const light = dungeon && pos && !sight ? lightFor(dungeon, { x: pos.gx, y: pos.gy }, char) : 'bright';
+  const lightTerm = light === 'bright' ? 0 : OBSTACLE_VALUES[light];
+  let requested = (skill ? takeRequested(cid, char.name, 'check', skill) : []).map(dc => dc + lightTerm);
   const found = [
     ...requested,
-    pendingRecruitDc(cid, char.name, skill),
-    await pendingObstacleDc(cid, char.name, skill, dungeon, char),
+    skill ? pendingRecruitDc(cid, char.name, skill) : undefined,
+    skill ? await pendingObstacleDc(cid, char.name, skill, dungeon, char) : undefined,
     ...searched,
   ].filter((n): n is number => n !== undefined);
+  if (!found.length) found.push(...(requested = [await inferDc(cid, char, `${label} check`) + lightTerm]));
   return { all: [...new Set(found)].sort((a, b) => a - b), requested };
 }
 
@@ -54,6 +61,8 @@ export function dcOutcome(total: number, dcs: readonly number[]): string | undef
   return dcs.length === 1 ? (reached ? 'success' : 'failure') : `reaches ${reached} of ${dcs.length}`;
 }
 
+/** A save's DCs: the DM's request, or — nothing set one — inferred from what threatens them (inferDc). Never empty. */
 export async function saveDcs(cid: string, char: Character, stat: string): Promise<number[]> {
-  return takeRequested(cid, char.name, 'save', saveName(stat));
+  const requested = takeRequested(cid, char.name, 'save', saveName(stat));
+  return requested.length ? requested : [await inferDc(cid, char, `${STAT_FULL[stat.slice(0, 3).toUpperCase()] ?? stat} save`)];
 }

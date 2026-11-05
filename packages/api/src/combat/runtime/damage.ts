@@ -36,6 +36,8 @@ import { postChat, whereIs } from '../../partyGroups.ts';
 import { noteDown, noteHit } from '../../dungeon/pacing.ts';
 import { getWorldTimeSecs } from './environment.ts';
 import { creditKill, creditWin, type KillVia } from '@/weaponLegend.ts';
+import { chargeFightEndResolve, chargeHealResolve } from '@/combat/stateEngine/hooks/ResolveHook.ts';
+import { logError } from '@/logger.ts';
 
 /**
  * Blade Ward's "-1d4 from the attacker's roll" — sums every rollModifierVsAttacker hook the
@@ -214,13 +216,15 @@ export function healingBlocked(cid: string, ownerId: string): boolean {
   return getStateEngine(cid).hasHookOwnedBy(ownerId, 'healingBlock');
 }
 
-/** Applies spell/effect healing to a player and persists/broadcasts the result (Cure Wounds, Healing Word). */
-export function applyHealingToPlayer(cid: string, participant: Participant, charId: string, amount: number, sourceName: string): void {
+/** Applies spell/effect healing to a player and persists/broadcasts the result (Cure Wounds, Healing Word). `healerId` is who healed them (Resolve's Mercy). */
+export function applyHealingToPlayer(cid: string, participant: Participant, charId: string, amount: number, sourceName: string, healerId: string | undefined): void {
   if (healingBlocked(cid, charId)) {
     void postChat(cid, { text: `${participant.name} can't regain Hit Points right now.`, senderName: 'System', timestamp: Date.now() }, [charId]);
     return;
   }
+  const before = participant.currentHp;
   const revived = participant.heal(amount);
+  void chargeHealResolve(cid, healerId, charId, participant.currentHp - before).catch(err => logError('resolve:heal', err));
   void updateCharacter(cid, charId, c => ({
     ...c,
     currentHp: participant.currentHp,
@@ -295,7 +299,7 @@ async function breakPart(cid: string, creature: Creature, part: BodyPart): Promi
     const roll = HEAD_BREAK_EFFECTS[Math.floor(Math.random() * HEAD_BREAK_EFFECTS.length)]!;
     if (roll.condition) {
       const round = fightOf(cid, creature.id)?.currentRound?.number ?? 1;
-      await applyCondition(cid, creature.id, roll.condition);
+      await applyCondition(cid, creature.id, roll.condition, undefined); // ponytail: breakPart doesn't know who broke it
       engine.register(new RoundExpiryHook({ ownerId: creature.id, source, targetHookIds: [], expiresOnRound: round + roll.rounds, clearCondition: { ownerId: creature.id, name: roll.condition } }));
     }
   }
@@ -436,6 +440,7 @@ export function claimVictory(cid: string, encounter: Encounter): void {
     }
   });
   for (const p of fightChars) void creditWin(cid, p.id);
+  void chargeFightEndResolve(cid, encounter, 'won').catch(err => logError('resolve:victory', err));
 
   // The fight counts as over right away so a player still moving on their last turn can't
   // trigger checkDungeonProximity/joinReinforcements against it mid-teardown — but the

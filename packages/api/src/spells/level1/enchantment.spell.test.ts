@@ -410,12 +410,12 @@ describe('Level 1 enchantment', () => {
 
   check('Heroism: immune to Frightened (one already on it goes) and temp HP equal to the casting modifier at the start of each turn, not stacking; one more creature per slot level', async () => {
     const f = fight({}, true); startRound(f);
-    await applyCondition(SLUG, idOf('Bex'), 'Frightened');
+    await applyCondition(SLUG, idOf('Bex'), 'Frightened', undefined);
     await cast('Heroism', [idOf('Bex')]);
     assert.strictEqual(getStateEngine(SLUG).getHooksOwnedBy(idOf('Bex'), 'conditionImmunity').length, 1);
     const frightened = async () => ((await getCharacter(SLUG, idOf('Bex')))!.conditions ?? []).some(c => c.name === 'Frightened');
     assert.strictEqual(await frightened(), false, 'the Frightened it had is gone');
-    await applyCondition(SLUG, idOf('Bex'), 'Frightened');
+    await applyCondition(SLUG, idOf('Bex'), 'Frightened', undefined);
     assert.strictEqual(await frightened(), false, 'and it cannot gain it');
     await startTurnOf(f, idOf('Bex'));
     assert.strictEqual(f.bex!.tempHp, 3, 'temp HP = her Intelligence modifier (+3) at the start of her turn');

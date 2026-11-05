@@ -105,8 +105,8 @@ export interface ReactionOfferOption {
    * fields below. 'reroll' (Silvery Barbs): an enemy just succeeded on a d20 test — attackerName is who rolled,
    * sourceName what it was (an attack, a saving throw), attackTotal what it rolled, targetName the creature that
    * would gain Advantage on its next d20 test; one option per candidate. 'fall' (Feather Fall): a creature is about to fall — attackerName is the one falling, sourceName the fall, targetName the creature the spell would land on. */
-  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost";
-  /** The roll the offer answers — shown as it fell, so a 20 never reads as a low total. 'boost' (Tactical Mind): the player's own failed check, attackerName the player, sourceName the skill. */
+  kind: "defend" | "retaliate" | "opportunity" | "protect" | "luck" | "luckReroll" | "reroll" | "fall" | "boost" | "heroicReroll";
+  /** The roll the offer answers — shown as it fell, so a 20 never reads as a low total. 'boost' (Tactical Mind): the player's own failed check, attackerName the player, sourceName the skill. 'heroicReroll' (Heroic Inspiration, 2024): the player's own failed d20 test, same fields — reroll it, the new roll stands; no Reaction spent. */
   roll?: { d20: number; total: number };
   attackTotal?: number;
   /** AC as it stands right now, and what it would become if the reaction is taken. */
@@ -328,7 +328,7 @@ export interface ServerToClientEvents {
     characterId: string;
     resourceUses: Record<string, number>;
   }) => void;
-  /** Origin feat Musician granted (or Lucky/roll spend consumed) this player's Heroic Inspiration — sent to their own socket only. */
+  /** This player's Heroic Inspiration became ready (Resolve full) or was spent — sent to their own socket only. The meter itself is never sent. */
   "character:inspiration:update": (data: { heroicInspiration: boolean }) => void;
   /** The spells holding a character's AC right now (api combat/acEffects.ts) — for the sheet's AC (calcACBreakdown). */
   "character:acEffects": (data: { characterId: string; effects: SpellAcEffect[] }) => void;
@@ -485,8 +485,6 @@ export interface ClientToServerEvents {
     skill?: string;
     /** Origin feat Lucky — spend a Luck Point for Advantage on this roll. */
     useLuckPoint?: boolean;
-    /** Spend Heroic Inspiration for Advantage on this roll. */
-    useInspiration?: boolean;
   }) => void;
   "roll:save": (payload: {
     campaignId: string;
@@ -494,8 +492,6 @@ export interface ClientToServerEvents {
     stat: string;
     /** Origin feat Lucky — spend a Luck Point for Advantage on this roll. */
     useLuckPoint?: boolean;
-    /** Spend Heroic Inspiration for Advantage on this roll. */
-    useInspiration?: boolean;
   }) => void;
   "spell:cast:exploration": (payload: {
     campaignId: string;
@@ -540,8 +536,6 @@ export interface ClientToServerEvents {
     bonusSpellSlotLevel?: number;
     /** Origin feat Lucky — spend a Luck Point for Advantage on this roll. */
     useLuckPoint?: boolean;
-    /** Spend Heroic Inspiration for Advantage on this roll. */
-    useInspiration?: boolean;
     /** Unarmed Strike only — Grapple/Shove instead of damage (2024 PHB). */
     unarmedMode?: UnarmedMode;
     /** Weapon Mastery's free Cleave swing at this second creature (resolveCleave). */
@@ -706,7 +700,7 @@ export interface SpellVfxPayload {
 
 /** The attack being aimed at `targetId`, for its hit chance — the weapon or spell as combat:attack / combat:spell:attack would send it. */
 export type AttackPreviewRequest = { targetId: string } & (
-  | { kind: "weapon"; weapon: Weapon; bonusSpell?: Spell | undefined; useInspiration?: boolean | undefined }
+  | { kind: "weapon"; weapon: Weapon; bonusSpell?: Spell | undefined }
   | { kind: "spell"; spell: Spell }
 );
 

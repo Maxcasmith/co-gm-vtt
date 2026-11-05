@@ -3,6 +3,7 @@ import { HEALING_POTION_TIERS, SRD_WEAPONS } from 'shared';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import { logError, logTagDebug } from './logger.ts';
 import { toSlug } from './combat/dice.ts';
+import { tierDc } from './inferDifficulty.ts';
 
 export type AcquiredItem = Item | Weapon | Consumable | Ammunition;
 
@@ -539,9 +540,10 @@ export async function processVdmResponse(
   return { effects, checkRequests, ...(speakingAs !== undefined ? { speakingAs } : {}) };
 }
 
-/** A roll tag's "Skill" or "Skill|16,13": the skill, and the DCs if the DM set any (ascending, 1-40). */
+/** A roll tag's "Skill|medium" or "Skill|easy,hard": the skill, and each difficulty as its base DC (DC_TIERS, ascending).
+ * A number the model wrote anyway reads as its nearest tier. No difficulty → no DC here; the roll infers one (inferDc). */
 export function skillAndDcs(body: string): { skill: string; dcs?: number[] } {
   const [skill, dcText] = body.split('|');
-  const dcs = (dcText ?? '').split(/[,\s]+/).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 40).sort((a, b) => a - b);
+  const dcs = [...new Set((dcText ?? '').split(/[,\s]+/).filter(Boolean).map(tierDc).filter((n): n is number => n !== undefined))].sort((a, b) => a - b);
   return { skill: skill!.trim(), ...(dcs.length ? { dcs } : {}) };
 }

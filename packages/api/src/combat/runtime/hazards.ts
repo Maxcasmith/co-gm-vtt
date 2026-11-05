@@ -43,7 +43,7 @@ export async function triggerHazards(cid: string, participant: Participant, cell
     const { saved, breakdown } = await rollSavingThrow(cid, participant.id, hazard.ability, hazard.dc, hazard.condition ? [hazard.condition] : []);
     emitCombatRoll(cid, participant.id, { actorName: participant.name, label: `${hazard.ability.toUpperCase()} save vs ${hazard.spellName}`, dc: hazard.dc, success: saved, breakdown });
     if (saved) continue;
-    if (hazard.condition) await applyCondition(cid, participant.id, hazard.condition);
+    if (hazard.condition) await applyCondition(cid, participant.id, hazard.condition, hazard.casterId);
     if (!hazard.dice) continue;
     const engine = getStateEngine(cid);
     const dmg = await engine.trigger('beforeDamage', {

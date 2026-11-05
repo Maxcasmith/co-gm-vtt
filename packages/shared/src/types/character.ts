@@ -123,8 +123,8 @@ export interface Character {
   hitDiceUsedBySize?: Record<string, number>;
   /** Per-feature limited-use pools (Rage, Second Wind, Bardic Inspiration, ...) — see RESOURCE_DEFS. Keyed entries missing here default to full (resourceCurrent). */
   resourceUses?: Record<string, number> | undefined;
-  /** Gained from Musician's performance (or a DM award) — spend it to give a just-rolled d20 Test Advantage, same mechanical effect as rerolling and taking the higher result. Granting always overwrites, never stacks (RAW). */
-  heroicInspiration?: boolean;
+  /** Resolve meter, 0–RESOLVE_MAX (rules/resolve.ts). Full = Heroic Inspiration ready; spending it empties the meter. Never shown to players. */
+  resolve?: number;
   /** Prepared spells (and cantrips) — every spell a character knows is prepared until a preparation system exists (see the Laterbase). */
   spells?: string[];
   spellSources?: Record<string, string>; // spell name → source label (class name or feat/species name), also picks which Magic Initiate charge a cast spends (magicInitiateKeyForSpell)

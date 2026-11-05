@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRules, StoryboardQueuePayload, WorldMeta, Picks, SpellAcEffect } from "shared";
-import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel, exhaustionPenalty, EXHAUSTION_MAX, flattenInventory, isWeapon, isOrb, ladderKind } from "shared";
+import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel, exhaustionPenalty, EXHAUSTION_MAX, flattenInventory, isWeapon, isOrb, ladderKind, hasHeroicInspiration } from "shared";
 import { on, dispatch } from "./events.ts";
 import { Button } from "./components/Button/Button.tsx";
+import ItemIcon from "./ItemIcon.tsx";
 import { API, modNum } from "./characterSheet/helpers.tsx";
 import { AbilitiesTab } from "./characterSheet/AbilitiesTab.tsx";
 import { FeaturesTab } from "./characterSheet/FeaturesTab.tsx";
@@ -291,6 +292,12 @@ export default function CharacterSheetOverlay({
             <p className="sheet-subtitle">
               {classLabel({ ...character, classes: currentClasses })} · {character.species} · {character.background}
             </p>
+            {hasHeroicInspiration(character) && (
+              <p className="sheet-inspiration" title="Spend it to reroll a failed d20 test — the new roll stands">
+                <ItemIcon className="sheet-inspiration-icon" name="Heroic Inspiration" alt="" />
+                Heroic Inspiration
+              </p>
+            )}
           </div>
           <Button
             variant="ghost"

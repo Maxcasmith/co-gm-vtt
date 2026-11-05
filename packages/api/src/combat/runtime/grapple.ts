@@ -67,7 +67,7 @@ async function contestUnarmed(cid: string, char: Character, target: Participant,
 
 /** Marks `targetId` Grappled by `grapplerId`, with the DC to escape. */
 async function grapple(cid: string, targetId: string, grapplerId: string, dc: number): Promise<void> {
-  await applyCondition(cid, targetId, 'Grappled');
+  await applyCondition(cid, targetId, 'Grappled', grapplerId);
   const holder = await conditionsHolder(cid, targetId);
   if (!holder) return;
   const conditions = await holder.update(current => (current ?? []).map(c => (c.name === 'Grappled' ? { ...c, grappledBy: grapplerId, escapeDc: dc } : c)));

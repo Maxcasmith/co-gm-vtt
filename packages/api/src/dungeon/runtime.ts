@@ -26,6 +26,7 @@ import { broadcastDungeon } from '../dungeon/index.ts';
 import { bossClueFound, buildBossesNear } from './bossBuild.ts';
 import { appendChatLogAndBroadcast, startDungeonCombat, joinReinforcements } from './combatStart.ts';
 import { CLEAR_PROSE, placeAsObject } from '../clearProse.ts';
+import { runRoll } from '@/combat/runtime/rollPipeline.ts';
 
 // Live cell positions of every participant currently in the fight — players keyed by name,
 // everyone else (creatures, allies) keyed by id, matching Dungeon.positions' own convention.
@@ -649,11 +650,7 @@ export async function resolveLockpickAttempt(cid: string, characterId: string, c
   const pos = dungeon?.positions?.[characterName];
   if (!char || !dungeon || !pos) return;
 
-  // Thieves' Tools is a DEX check — conditions affecting checks (Poisoned) apply.
-  const breakdown = withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), thievesToolsModifiers(char));
-  const { total } = breakdown;
-  await appendChatLogAndBroadcast(cid, characterName, `${characterName} rolls Thieves' Tools (DEX) to pick a lock: ${total}.`, breakdown);
-
+  // The lock first: a roll is always against something (its DC), so with nothing to pick there's no roll.
   const door = dungeon.entities.find(e => isLock(e) && feetToEntity(pos, e) <= 5);
   if (!door) {
     // A sealed door has no lock to work — it's forced (dungeon/obstacle.ts), and the line says so.
@@ -661,7 +658,14 @@ export async function resolveLockpickAttempt(cid: string, characterId: string, c
     await appendChatLogAndBroadcast(cid, characterName, sealed ? `${characterName} finds no lock to pick — ${sealed.name === 'Door' ? 'the door' : sealed.name} is held from the other side.` : `${characterName} has nothing locked within reach.`);
     return;
   }
-  if (total < (door.lockpickDC ?? 15)) {
+  const dc = door.lockpickDC ?? 15;
+  // Thieves' Tools is a DEX check — conditions affecting checks (Poisoned) apply. Through the roll stages (a Heroic
+  // Inspiration reroll on a fail).
+  const { breakdown } = await runRoll(cid, { rollerId: characterId, rollerName: characterName, kind: 'check', label: "Thieves' Tools", ability: 'dex', dcs: [dc] },
+    () => withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), thievesToolsModifiers(char)));
+  const { total } = breakdown;
+  await appendChatLogAndBroadcast(cid, characterName, `${characterName} rolls Thieves' Tools (DEX) to pick a lock: ${total}.`, breakdown);
+  if (total < dc) {
     await appendChatLogAndBroadcast(cid, characterName, `${characterName} fails to pick the lock.`);
     return;
   }
@@ -682,16 +686,17 @@ export async function resolveTrapDisarmAttempt(cid: string, characterId: string,
   const pos = dungeon?.positions?.[characterName];
   if (!char || !dungeon || !pos) return;
 
-  const breakdown = withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), thievesToolsModifiers(char));
-  const { total } = breakdown;
-  await appendChatLogAndBroadcast(cid, characterName, `${characterName} rolls Thieves' Tools (DEX) to disarm a trap: ${total}.`, breakdown);
-
   const trap = dungeon.entities.find(e => e.type === 'trap' && e.discovered && feetToEntity(pos, e) <= 5);
   if (!trap) {
     await appendChatLogAndBroadcast(cid, characterName, `${characterName} has no discovered trap within reach.`);
     return;
   }
-  if (total < (trap.trap?.disarmDC ?? 13)) {
+  const dc = trap.trap?.disarmDC ?? 13;
+  const { breakdown } = await runRoll(cid, { rollerId: characterId, rollerName: characterName, kind: 'check', label: "Thieves' Tools", ability: 'dex', dcs: [dc] },
+    () => withModifiers(rollD20(conditionModeSources(char, 'check', 'dex'), char), thievesToolsModifiers(char)));
+  const { total } = breakdown;
+  await appendChatLogAndBroadcast(cid, characterName, `${characterName} rolls Thieves' Tools (DEX) to disarm a trap: ${total}.`, breakdown);
+  if (total < dc) {
     await appendChatLogAndBroadcast(cid, characterName, `${characterName} fails to disarm the trap.`);
     return;
   }

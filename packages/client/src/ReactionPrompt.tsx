@@ -15,6 +15,7 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   reroll: 'Let it stand',
   fall: 'Let it fall',
   boost: 'Keep the roll',
+  heroicReroll: 'Keep the roll',
 };
 
 interface Props {
@@ -127,6 +128,10 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             ) : option.kind === 'boost' ? (
               <p className="reaction-detail">
                 Your {option.sourceName} check fell short. Spend a Second Wind to add 1d10? If it still falls short, the Second Wind isn't spent.
+              </p>
+            ) : option.kind === 'heroicReroll' ? (
+              <p className="reaction-detail">
+                Your {option.sourceName} failed with {option.attackTotal}. Spend Heroic Inspiration to reroll the d20? The new roll stands.
               </p>
             ) : option.kind === 'luckReroll' ? (
               <p className="reaction-detail">

@@ -91,7 +91,6 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   // Dragonborn Breath Weapon's cone-or-line pick, asked before targeting starts.
   const [breathModal, setBreathModal] = useState(false);
   const [pactModal, setPactModal] = useState(false);
-  const [inspirationArmed, setInspirationArmed] = useState(false);
   // Origin feat Healer — which ally (or self) to tend with a Healer's Kit charge.
   const [healerPicker, setHealerPicker] = useState(false);
   // Prepared spells castable as an action or bonus action — the hotbar's spell zone.
@@ -143,7 +142,6 @@ export default function CombatDock({ character, combatActive, movementRemaining,
       targetingRef.current = null;
       setTargeting(null);
       setIsMyTurn(false);
-      setInspirationArmed(false);
       setHealerPicker(false);
       setSpellModal(null);
     }
@@ -168,7 +166,6 @@ export default function CombatDock({ character, combatActive, movementRemaining,
     // Booming Blade / Green-Flame Blade are Action spells and the swing is their action.
     if (t?.kind === 'weapon' && t.bonusSpell && actionCostFromCastingTime(t.bonusSpell.castingTime) === 'bonusAction') spendResource('bonusAction');
     setTargeting(null);
-    setInspirationArmed(false);
   }), [character.id]);
 
   useEffect(() => on('vtt:combat:spell:attack', ({ spell }) => {
@@ -288,7 +285,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   function handleWeaponClick(weapon: Weapon) {
     if (actionsDisabled || !resources.action) return;
     dispatch('vtt:sheet:closed', {});
-    dispatch('vtt:targeting:start', { kind: 'weapon', weapon, actionType: 'action', ...(inspirationArmed ? { useInspiration: true } : {}) });
+    dispatch('vtt:targeting:start', { kind: 'weapon', weapon, actionType: 'action' });
   }
 
   function handleCleaveClick(weapon: Weapon) {
@@ -314,7 +311,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   function handleOffhandClick(weapon: Weapon) {
     if (actionsDisabled || !(resources.bonusAction || nickReady)) return;
     dispatch('vtt:sheet:closed', {});
-    dispatch('vtt:targeting:start', { kind: 'weapon', weapon, actionType: 'bonusAction', isOffhand: true, ...(inspirationArmed ? { useInspiration: true } : {}) });
+    dispatch('vtt:targeting:start', { kind: 'weapon', weapon, actionType: 'bonusAction', isOffhand: true });
   }
 
   // Not isOffhand — the bonus punch still gets its ability-mod damage bonus, unlike a true
@@ -328,7 +325,7 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   function handleMonkBonusClick(weapon: Weapon) {
     if (actionsDisabled || !resources.bonusAction) return;
     dispatch('vtt:sheet:closed', {});
-    dispatch('vtt:targeting:start', { kind: 'weapon', weapon, actionType: 'bonusAction', ...(inspirationArmed ? { useInspiration: true } : {}) });
+    dispatch('vtt:targeting:start', { kind: 'weapon', weapon, actionType: 'bonusAction' });
   }
 
   function handleSpellClick(spell: Spell) {
@@ -573,5 +570,5 @@ export default function CombatDock({ character, combatActive, movementRemaining,
   const targetingWeapon = targeting?.kind === 'weapon' ? targeting : undefined;
   const hasClassSection = availableAbilities.length > 0 || !!huntersMark || hasBreathWeapon || hasPactOfTheChain || hasPactOfTheBlade;
 
-  return <CombatDockView canUseHealerKit={canUseHealerKit} healerPicker={healerPicker} healerTargets={healerTargets} handleHealerKit={handleHealerKit} character={character} setHealerPicker={setHealerPicker} movementRemaining={movementRemaining} elevationFt={elevationFt} isFlying={isFlying} handleElevationChange={handleElevationChange} resources={resources} targeting={targeting} ownedResources={ownedResources} activeResourceKey={activeResourceKey} slotTable={slotTable} slotsLeft={slotsLeft} castSpendsSlot={castSpendsSlot} activeEffects={activeEffects} cleaveReady={cleaveReady} btnClass={btnClass} targetingWeapon={targetingWeapon} mainSlotWeapon={mainSlotWeapon} handleCleaveClick={handleCleaveClick} actionUsable={actionUsable} handleWeaponClick={handleWeaponClick} offWeapon={offWeapon} offhandIsTwf={offhandIsTwf} nickReady={nickReady} offhandReady={offhandReady} bonusUsable={bonusUsable} handleOffhandClick={handleOffhandClick} monkBonusStrike={monkBonusStrike} handleMonkBonusClick={handleMonkBonusClick} flurryLeft={actionsDisabled ? 0 : flurryLeft} handleFlurryClick={handleFlurryClick} handleStandardAction={handleStandardAction} handleStudy={handleStudy} handleUnarmedMode={handleUnarmedMode} grappling={grappling} isProne={isProne} actionsDisabled={actionsDisabled} standCostFt={standCostFt} handleStandUp={handleStandUp} isBurning={isBurning} handleExtinguish={handleExtinguish} isRestrained={isRestrained} handleEscapeAttempt={handleEscapeAttempt} activeBuffs={activeBuffs} unlockUsed={unlockUsed} handleActionUnlock={handleActionUnlock} healersKit={healersKit} inspirationArmed={inspirationArmed} setInspirationArmed={setInspirationArmed} metamagicArmed={metamagicArmed} setMetamagicArmed={setMetamagicArmed} hasClassSection={hasClassSection} availableAbilities={availableAbilities} chosenItems={chosenItems} setChosenItems={setChosenItems} handleAbilityClick={handleAbilityClick} huntersMark={huntersMark} huntersMarkCost={huntersMarkCost} huntersMarkUnusable={huntersMarkUnusable} targetingHuntersMark={targetingHuntersMark} huntersMarkActive={huntersMarkActive} favoredEnemyLeft={favoredEnemyLeft} handleCastHuntersMark={handleCastHuntersMark} hasBreathWeapon={hasBreathWeapon} breathBlocked={breathBlocked} setBreathModal={setBreathModal} hasPactOfTheBlade={hasPactOfTheBlade} pactBlocked={pactBlocked} setPactModal={setPactModal} hasPactOfTheChain={hasPactOfTheChain} familiarBlocked={familiarBlocked} familiarTargeting={familiarTargeting} hotbarSpells={hotbar} castCtx={castCtx} handleSpellClick={handleSpellClick} isMyTurn={isMyTurn} turnDone={turnDone} spellModal={spellModal} setSpellModal={setSpellModal} confirmSpellModal={confirmSpellModal} breathModal={breathModal} handleBreathShape={handleBreathShape} familiarSpell={familiarSpell} setFamiliarSpell={setFamiliarSpell} pactModal={pactModal} amountModal={amountModal} amountModalAbility={amountModalAbility} setAmountModal={setAmountModal} amountModalPool={amountModalPool} amountModalCureCost={amountModalCureCost} amountModalCanCure={amountModalCanCure} confirmAmountModal={confirmAmountModal} amountModalCanAccept={amountModalCanAccept} />;
+  return <CombatDockView canUseHealerKit={canUseHealerKit} healerPicker={healerPicker} healerTargets={healerTargets} handleHealerKit={handleHealerKit} character={character} setHealerPicker={setHealerPicker} movementRemaining={movementRemaining} elevationFt={elevationFt} isFlying={isFlying} handleElevationChange={handleElevationChange} resources={resources} targeting={targeting} ownedResources={ownedResources} activeResourceKey={activeResourceKey} slotTable={slotTable} slotsLeft={slotsLeft} castSpendsSlot={castSpendsSlot} activeEffects={activeEffects} cleaveReady={cleaveReady} btnClass={btnClass} targetingWeapon={targetingWeapon} mainSlotWeapon={mainSlotWeapon} handleCleaveClick={handleCleaveClick} actionUsable={actionUsable} handleWeaponClick={handleWeaponClick} offWeapon={offWeapon} offhandIsTwf={offhandIsTwf} nickReady={nickReady} offhandReady={offhandReady} bonusUsable={bonusUsable} handleOffhandClick={handleOffhandClick} monkBonusStrike={monkBonusStrike} handleMonkBonusClick={handleMonkBonusClick} flurryLeft={actionsDisabled ? 0 : flurryLeft} handleFlurryClick={handleFlurryClick} handleStandardAction={handleStandardAction} handleStudy={handleStudy} handleUnarmedMode={handleUnarmedMode} grappling={grappling} isProne={isProne} actionsDisabled={actionsDisabled} standCostFt={standCostFt} handleStandUp={handleStandUp} isBurning={isBurning} handleExtinguish={handleExtinguish} isRestrained={isRestrained} handleEscapeAttempt={handleEscapeAttempt} activeBuffs={activeBuffs} unlockUsed={unlockUsed} handleActionUnlock={handleActionUnlock} healersKit={healersKit} metamagicArmed={metamagicArmed} setMetamagicArmed={setMetamagicArmed} hasClassSection={hasClassSection} availableAbilities={availableAbilities} chosenItems={chosenItems} setChosenItems={setChosenItems} handleAbilityClick={handleAbilityClick} huntersMark={huntersMark} huntersMarkCost={huntersMarkCost} huntersMarkUnusable={huntersMarkUnusable} targetingHuntersMark={targetingHuntersMark} huntersMarkActive={huntersMarkActive} favoredEnemyLeft={favoredEnemyLeft} handleCastHuntersMark={handleCastHuntersMark} hasBreathWeapon={hasBreathWeapon} breathBlocked={breathBlocked} setBreathModal={setBreathModal} hasPactOfTheBlade={hasPactOfTheBlade} pactBlocked={pactBlocked} setPactModal={setPactModal} hasPactOfTheChain={hasPactOfTheChain} familiarBlocked={familiarBlocked} familiarTargeting={familiarTargeting} hotbarSpells={hotbar} castCtx={castCtx} handleSpellClick={handleSpellClick} isMyTurn={isMyTurn} turnDone={turnDone} spellModal={spellModal} setSpellModal={setSpellModal} confirmSpellModal={confirmSpellModal} breathModal={breathModal} handleBreathShape={handleBreathShape} familiarSpell={familiarSpell} setFamiliarSpell={setFamiliarSpell} pactModal={pactModal} amountModal={amountModal} amountModalAbility={amountModalAbility} setAmountModal={setAmountModal} amountModalPool={amountModalPool} amountModalCureCost={amountModalCureCost} amountModalCanCure={amountModalCanCure} confirmAmountModal={confirmAmountModal} amountModalCanAccept={amountModalCanAccept} />;
 }

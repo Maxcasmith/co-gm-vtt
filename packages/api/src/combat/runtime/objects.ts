@@ -10,6 +10,7 @@ import { postChat } from '../../partyGroups.ts';
 import { keptDie, resolveHit, rollApplicableDamage, rollD20, rollDice, sumModifiers, withModifiers } from '../dice.ts';
 import { conditionModeSources } from '../conditions/rollModeFor.ts';
 import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
+import { runRoll } from '@/combat/runtime/rollPipeline.ts';
 
 /**
  * Props on the map as spell targets (2024 DMG "Objects"): Armor Class by material, hit points by
@@ -69,7 +70,7 @@ export async function tickBurningObjects(cid: string, dungeon: Dungeon | undefin
 /**
  * One spell attack roll against a prop: d20 vs its material AC, the spell's damage against its HP,
  * and — for a spell that ignites (Fire Bolt) — a flammable object catching fire. No cover, hooks or
- * reactions: nothing on a prop can respond. Emits the same result card a creature target gets.
+ * reactions: nothing on a prop can respond (the caster's own after-roll offers still come). Emits the same result card a creature target gets.
  */
 export async function resolveSpellAttackOnObject(args: {
   cid: string; casterId: string; casterName: string; char: Character; spell: Spell; targetId: string;
@@ -82,10 +83,12 @@ export async function resolveSpellAttackOnObject(args: {
   const profile = objectProfile(entity);
 
   const attackBonus = sumModifiers(toHitLines);
-  const breakdown = withModifiers(rollD20([
-    ...conditionModeSources(char, 'attack'),
-    ...hookAttackModeSources(getStateEngine(cid), casterId, targetId, 'spell'),
-  ], char), toHitLines);
+  // Through the roll stages against its AC: a miss can take a Heroic Inspiration reroll.
+  const { breakdown } = await runRoll(cid, { rollerId: casterId, rollerName: casterName, kind: 'attack', label: spell.name, dcs: [profile.ac] },
+    () => withModifiers(rollD20([
+      ...conditionModeSources(char, 'attack'),
+      ...hookAttackModeSources(getStateEngine(cid), casterId, targetId, 'spell'),
+    ], char), toHitLines));
   const d20 = keptDie(breakdown);
   const hit = resolveHit(d20, attackBonus, profile.ac);
   const isCrit = d20 === 20;

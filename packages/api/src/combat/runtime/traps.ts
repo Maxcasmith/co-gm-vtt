@@ -147,7 +147,7 @@ export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId
   if (!saved) {
     for (const effect of trapDef.effects) {
       if (effect.type === 'condition' && effect.condition) {
-        await applyCondition(cid, targetId, effect.condition);
+        await applyCondition(cid, targetId, effect.condition, undefined);
         conditionsApplied.push(effect.condition);
       }
     }

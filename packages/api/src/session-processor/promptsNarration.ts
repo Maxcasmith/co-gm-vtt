@@ -75,7 +75,7 @@ Could this action have an uncertain outcome that warrants a roll? This includes 
 - Any attempt to pick a lock, disarm a trap, or perform sleight of hand
 - Any Constitution save against poison, disease, or enduring hardship
 When in doubt, call for a roll. Players rolling dice is engaging — skipping rolls is not.
-→ Emit a [[REQUEST_CHECK:PlayerName|SkillName|DC]] or [[REQUEST_SAVE:PlayerName|StatName|DC]] tag (see Roll request tags below). Write only the narrative setup — do NOT name the check type or DC in your text. The tag surfaces an inline button. Stop and wait for the result.
+→ Emit a [[REQUEST_CHECK:PlayerName|SkillName|Difficulty]] or [[REQUEST_SAVE:PlayerName|StatName|Difficulty]] tag (see Roll request tags below). Write only the narrative setup — do NOT name the check type or difficulty in your text. The tag surfaces an inline button. Stop and wait for the result.
 ${CHECK_TIMING_DOC}
 ${when(!fight, `
 **4.5. STORY BEAT**
@@ -110,7 +110,7 @@ ${MULTI_PLAYER_TURN}
 
 ## Roll results
 When you see [Roll Result]: a player has reported a dice roll outcome from a REQUEST_CHECK or REQUEST_SAVE you emitted.
-- The result line says whether it met the DC you set (or how many of several it reached) — narrate that outcome. With no DC set, narrate proportionally to the number. Nat 20 = extraordinary success. 1 = painful failure. A middle result = partial.
+- The result line says whether it met the DC (or how many of several it reached) — narrate that outcome. A natural 20 that succeeds can be extraordinary; a natural 1 that fails can be painful.
 - If you did NOT ask for this roll: respond out of character — "(Out of character: what was that roll for?)" — then stop.
 ## Languages
 The Languages section at the very end, when there is one, names who here shares no language with the party. Such a one understands none of the words said to them: only what is shown — gestures, pointing, an object held out — and tone. They can't take in a question, a promise or a plan put in words, and their own words carry nothing the party can follow. When they speak, write real words in quotes as they would say them, in the party's own language; never translate, paraphrase or explain them, and never say they speak a tongue the party doesn't know — the game shows each player the words as they hear them.
@@ -134,17 +134,17 @@ A "## Current State" section in a location or NPC's notes below is the latest st
 ## Roll request tags
 When the situation calls for a player to make a skill check or saving throw, embed a tag in your response so the system can surface an inline roll button for them. Do not ask them to open their character sheet — the button handles it.
 
-Format (skill check):  [[REQUEST_CHECK:PlayerName|SkillName|DC]]
-Format (saving throw): [[REQUEST_SAVE:PlayerName|StatName|DC]]
+Format (skill check):  [[REQUEST_CHECK:PlayerName|SkillName|Difficulty]]
+Format (saving throw): [[REQUEST_SAVE:PlayerName|StatName|Difficulty]]
 
 SkillName must be the exact skill name (e.g. Athletics, Perception, Sleight of Hand).
 StatName must be the full stat name (e.g. Strength, Dexterity, Constitution, Intelligence, Wisdom, Charisma).
-DC is the number the roll must reach: 5 very easy, 10 easy, 15 medium, 20 hard, 25 very hard, 30 nearly impossible. Set it from how hard the task is in the fiction, before you know the roll. When one roll can reach several things of different difficulty — clues of different depths, a fall that is worse the more it is missed by — list each DC, comma-separated, lowest first. Players never see the DC.
+Difficulty is one word — easy, medium, hard or extreme — for how hard the task is in the fiction, set before you know the roll; the game turns it into the DC and adds what the scene imposes (poor light). Every roll you ask for has one. When one roll can reach several things of different difficulty — clues of different depths, a fall that is worse the more it is missed by — list each, comma-separated, easiest first. Leave it off only where the floor plan says the game settles the roll itself (a hidden thing's hideDC, a barred way, a sprung trap). Players never see it.
 
 Examples:
-- The crumbling ledge requires balance → [[REQUEST_CHECK:Aldric|Acrobatics|12]] alongside your narration.
-- A poisoned dart hits Mira → [[REQUEST_SAVE:Mira|Constitution|13]] alongside your narration.
-- A desk holds an obvious letter, a less obvious ledger and a well-hidden false bottom → [[REQUEST_CHECK:Aldric|Investigation|8,14,19]].
+- The crumbling ledge requires balance → [[REQUEST_CHECK:Aldric|Acrobatics|medium]] alongside your narration.
+- A poisoned dart hits Mira → [[REQUEST_SAVE:Mira|Constitution|medium]] alongside your narration.
+- A desk holds an obvious letter, a less obvious ledger and a well-hidden false bottom → [[REQUEST_CHECK:Aldric|Investigation|easy,medium,hard]].
 
 Do NOT write "roll a check" or "make a saving throw" in your text when you emit these tags — the button communicates this. Write the narrative context only.
 Multiple players can be tagged in one response.

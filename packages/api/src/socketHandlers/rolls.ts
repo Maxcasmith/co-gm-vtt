@@ -3,7 +3,7 @@ import { getCharacter, getConfig, listCharacters } from '../storage.ts';
 import { getFeatureProvider, getFeatureProviderOr } from '../providers/index.ts';
 import { resolveRecruitRoll } from '../recruit.ts';
 import { postChat } from '../partyGroups.ts';
-import { trySpendLuckForAdvantage, trySpendHeroicInspiration } from '../combat/runtime/resources.ts';
+import { trySpendLuckForAdvantage } from '../combat/runtime/resources.ts';
 import { STAT_FULL, getStateEngine, fightOf, dungeonOf } from '../state.ts';
 import { adv, dis, keptDie } from '../combat/dice.ts';
 import { rollCheck, rollSave } from '../combat/runtime/rolls.ts';
@@ -21,7 +21,7 @@ import { checkDcs, dcOutcome, saveDcs } from '../rollDcs.ts';
 export function registerRollHandlers(ctx: JoinContext): void {
   const { socket } = ctx;
 
-  socket.on('roll:check', ({ campaignId, characterId, stat, skill, useLuckPoint, useInspiration }) => {
+  socket.on('roll:check', ({ campaignId, characterId, stat, skill, useLuckPoint }) => {
     if (campaignId !== ctx.campaignId || characterId !== ctx.charId) return;
     if (!inSession(ctx)) return;
     void (async () => {
@@ -29,7 +29,6 @@ export function registerRollHandlers(ctx: JoinContext): void {
       // At 0 HP there are no checks to make, until a party member heals them.
       if (!char || (char.currentHp ?? 1) <= 0) return;
       const luckSpent = await trySpendLuckForAdvantage(campaignId, characterId, char, useLuckPoint);
-      const inspirationSpent = await trySpendHeroicInspiration(campaignId, characterId, char, useInspiration);
       const statKey = stat as keyof CharacterStats;
       // The 2024 Help action's Advantage (help.ts). Help that doesn't fit is used up all the same, and the table is told why.
       const help = takeHelp(campaignId, char.name, skill, await listCharacters(campaignId));
@@ -43,11 +42,11 @@ export function registerRollHandlers(ctx: JoinContext): void {
       const light = dungeon && at && skill && /^(perception|investigation)$/i.test(skill) ? lightFor(dungeon, { x: at.gx, y: at.gy }, char) : 'bright';
       const label = skill ?? (STAT_FULL[stat.toUpperCase()] ?? stat.toUpperCase());
       // Through the roll stages (rollPipeline.ts): its DCs are what the game knows it's measured against (rollDcs).
-      const dcs = await checkDcs(campaignId, char, skill);
+      const dcs = await checkDcs(campaignId, char, skill, label);
       const { breakdown } = await runRoll(campaignId,
         { rollerId: characterId, rollerName: char.name, kind: 'check', label, skill, ability: statKey, dcs: dcs.all },
         () => rollCheck(getStateEngine(campaignId), characterId, char.stats, char, char, statKey, skill,
-          [luckSpent && adv('Luck Point'), inspirationSpent && adv('Heroic Inspiration'), helped && adv('Help'), light === 'dim' && /^perception$/i.test(skill ?? '') && dis('Dim light')]),
+          [luckSpent && adv('Luck Point'), helped && adv('Help'), light === 'dim' && /^perception$/i.test(skill ?? '') && dis('Dim light')]),
         async (_ctx, final) => {
           const d20 = keptDie(final);
           console.log(`[roll] ${char.name} rolls ${label}: ${final.total}`);
@@ -96,14 +95,13 @@ export function registerRollHandlers(ctx: JoinContext): void {
     })();
   });
 
-  socket.on('roll:save', ({ campaignId, characterId, stat, useLuckPoint, useInspiration }) => {
+  socket.on('roll:save', ({ campaignId, characterId, stat, useLuckPoint }) => {
     if (campaignId !== ctx.campaignId || characterId !== ctx.charId) return;
     if (!inSession(ctx)) return;
     void (async () => {
       const char = await getCharacter(campaignId, characterId);
       if (!char) return;
       const luckSpent = await trySpendLuckForAdvantage(campaignId, characterId, char, useLuckPoint);
-      const inspirationSpent = await trySpendHeroicInspiration(campaignId, characterId, char, useInspiration);
       const statKey = stat as keyof CharacterStats;
       const statUpper = stat.toUpperCase();
       const statLabel = STAT_FULL[statUpper] ?? statUpper;
@@ -111,7 +109,7 @@ export function registerRollHandlers(ctx: JoinContext): void {
       await runRoll(campaignId,
         { rollerId: characterId, rollerName: char.name, kind: 'save', label: `${statLabel} save`, ability: statKey, dcs },
         () => rollSave(getStateEngine(campaignId), characterId, char.stats, char, char, statKey,
-          [luckSpent && adv('Luck Point'), inspirationSpent && adv('Heroic Inspiration')]),
+          [luckSpent && adv('Luck Point')]),
         async (_ctx, final) => {
           const d20 = keptDie(final);
           console.log(`[roll] ${char.name} rolls ${statLabel} Save: ${final.total}`);

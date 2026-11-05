@@ -19,6 +19,7 @@ import { emitResources } from './shared.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
 import { ForcedTurnHook } from '../stateEngine/hooks/ForcedTurnHook.ts';
 import { ensureBurningHook } from './burning.ts';
+import { chargeConditionResolve } from '@/combat/stateEngine/hooks/ResolveHook.ts';
 
 /**
  * Resolves targetId to whoever holds its live conditions array — a creature or player mid-combat
@@ -72,7 +73,8 @@ async function setCondition(
   return holder.label;
 }
 
-export async function applyCondition(cid: string, targetId: string, name: ConditionName): Promise<void> {
+/** `sourceId` is whoever put it there — undefined for the story, a trap, the room — and feeds Resolve (Defiance, Cunning). */
+export async function applyCondition(cid: string, targetId: string, name: ConditionName, sourceId: string | undefined): Promise<void> {
   const immune = (getStateEngine(cid).getHooksOwnedBy(targetId, 'conditionImmunity') as ConditionImmunityHook[])
     .some(h => h.immuneConditions.includes(name));
   if (immune) return;
@@ -80,6 +82,7 @@ export async function applyCondition(cid: string, targetId: string, name: Condit
   const label = await setCondition(cid, targetId, name, addCondition);
   if (!label) return;
   console.log(`[condition] ${label} gains ${name}`);
+  await chargeConditionResolve(cid, targetId, sourceId, name);
   trackSightCondition(cid, targetId, name, true);
   if (name === 'Invisible') io.to(campaignRoom(cid)).emit('combat:invisible', { targetId, targetName: label, active: true });
   const msg = { text: `${label} is now ${name}.`, senderName: 'System', timestamp: Date.now() };
@@ -188,7 +191,7 @@ export async function hideSelf(cid: string, actorId: string): Promise<void> {
     return;
   }
   hiding.add(`${cid}:${actorId}`);
-  await applyCondition(cid, actorId, 'Invisible');
+  await applyCondition(cid, actorId, 'Invisible', actorId);
 }
 
 /** Ends a Hide (not a spell's Invisible) on actorId — it attacked or cast, or the fight is over. */

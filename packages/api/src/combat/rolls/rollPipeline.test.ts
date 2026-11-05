@@ -4,12 +4,16 @@
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
 import type { Character, ReactionOfferOption, RollContext } from 'shared';
+import { RESOLVE_MAX } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { getStateEngine } from '@/state.ts';
 import { Hook } from '@/combat/stateEngine/Hook.ts';
 import { rollSkillCheck } from '@/combat/runtime/rolls.ts';
+import { attackRollStages } from '@/combat/runtime/rollPipeline.ts';
 import { checkDcs, dcOutcome, rememberCheckRequests, saveDcs } from '@/rollDcs.ts';
 import { skillAndDcs } from '@/tag-processor.ts';
+import { DC_TIERS } from '@/inferDifficulty.ts';
+import { OBSTACLE_VALUES } from '@/dungeon/obstacle.ts';
 import { SLUG, aria, bootFixture, check, dungeon, fight, idOf, plainSwing, shutdownFixture, sleep } from '@/spells/fixture.ts';
 
 const ARIA = idOf('Aria');
@@ -70,15 +74,18 @@ describe('Roll pipeline', () => {
     f.teardown();
   });
 
-  check('DCs: the DM tag\'s list, ascending; a requested DC waits for that player\'s roll and is used once; saves by stat name', async () => {
-    assert.deepStrictEqual(skillAndDcs('Investigation|16, 13,8,21'), { skill: 'Investigation', dcs: [8, 13, 16, 21] });
-    assert.deepStrictEqual(skillAndDcs('Athletics'), { skill: 'Athletics' });
-    assert.deepStrictEqual(skillAndDcs('Athletics|hard'), { skill: 'Athletics' }, 'no number, no DC');
+  check('DCs: the DM tag\'s difficulties as DC_TIERS, ascending; a requested DC waits for that player\'s roll and is used once; saves by stat name; nothing set → inferred', async () => {
+    assert.deepStrictEqual(skillAndDcs('Investigation|hard, medium,easy'), { skill: 'Investigation', dcs: [8, 13, 18] });
+    assert.deepStrictEqual(skillAndDcs('Athletics|Extreme'), { skill: 'Athletics', dcs: [23] });
+    assert.deepStrictEqual(skillAndDcs('Athletics'), { skill: 'Athletics' }, 'no difficulty: the roll infers one');
+    assert.deepStrictEqual([skillAndDcs('Athletics|16').dcs, skillAndDcs('Athletics|15').dcs], [[18], [13]], 'a number reads as its nearest tier');
     const c = (await getCharacter(SLUG, ARIA))!;
     rememberCheckRequests(SLUG, [{ player: 'Aria', skill: 'Athletics', type: 'check', dcs: [15] }, { player: 'Aria', skill: 'Dexterity', type: 'save', dcs: [13] }]);
     assert.deepStrictEqual((await checkDcs(SLUG, c, 'athletics')).requested, [15]);
-    assert.deepStrictEqual((await checkDcs(SLUG, c, 'Athletics')).all, [], 'used once');
+    const again = await checkDcs(SLUG, c, 'Athletics');
+    assert.ok(again.all.length === 1 && again.all[0]! >= DC_TIERS.medium && !again.all.includes(15), 'used once: the next roll infers its own (medium under the stub, plus any light)');
     assert.deepStrictEqual(await saveDcs(SLUG, c, 'dex'), [13], 'Dexterity in the tag, dex from the sheet');
+    assert.deepStrictEqual(await saveDcs(SLUG, c, 'dex'), [DC_TIERS.medium], 'a save nothing set a DC for infers one');
     assert.deepStrictEqual([dcOutcome(15, [15]), dcOutcome(14, [15]), dcOutcome(14, [8, 13, 16, 21]), dcOutcome(14, [])], ['success', 'failure', 'reaches 2 of 4', undefined]);
   });
 
@@ -93,6 +100,17 @@ describe('Roll pipeline', () => {
     dungeon.positions = { ...dungeon.positions, Aria: { gx: 2, gy: 5 } };
     try { assert.deepStrictEqual((await checkDcs(SLUG, c, 'Investigation')).all, [8, 13], 'not the one out of reach'); }
     finally { dungeon.entities = saved; }
+  });
+
+  check('DCs: darkness where the roller stands raises a requested DC (the obstacle value); a look or a search is left to its own penalty', async () => {
+    const c = { ...(await getCharacter(SLUG, ARIA))!, species: 'Human' };
+    const saved = { illumination: dungeon.illumination, lightSources: dungeon.lightSources, entities: dungeon.entities };
+    Object.assign(dungeon, { illumination: 0.05, lightSources: {}, entities: [] });
+    try {
+      rememberCheckRequests(SLUG, [{ player: 'Aria', skill: 'Athletics', type: 'check', dcs: [13] }, { player: 'Aria', skill: 'Perception', type: 'check', dcs: [13] }]);
+      assert.deepStrictEqual((await checkDcs(SLUG, c, 'Athletics')).requested, [13 + OBSTACLE_VALUES.dark]);
+      assert.deepStrictEqual((await checkDcs(SLUG, c, 'Perception')).requested, [13]);
+    } finally { Object.assign(dungeon, saved); }
   });
 
   // ── Tactical Mind ──
@@ -141,10 +159,9 @@ describe('Roll pipeline', () => {
     assert.strictEqual(await swLeft(), 1, 'no new DC cleared: kept');
   });
 
-  check('Tactical Mind: no offer with no DC known, on a pass, at Fighter 1, or with no Second Wind', async () => {
+  check('Tactical Mind: no offer on a pass, at Fighter 1, or with no Second Wind', async () => {
     const ans = answering('Tactical Mind');
     await asFighter(2);
-    await seq([0.45], () => explorationCheck('Athletics')); // no DC set
     rememberCheckRequests(SLUG, [{ player: 'Aria', skill: 'Athletics', type: 'check', dcs: [5] }]);
     await seq([0.45], () => explorationCheck('Athletics')); // 10 vs 5: a pass
     await asFighter(1);
@@ -168,5 +185,72 @@ describe('Roll pipeline', () => {
     const offline = await seq([0.45, 0.95], () => rollSkillCheck(SLUG, idOf('Bex'), 'Athletics', 15));
     assert.ok(!offline.succeeded, 'no one there to take it');
     f.teardown();
+  });
+
+  // ── Heroic Inspiration (2024): a failed d20 test with a full Resolve meter is offered a reroll; the new roll stands ──
+  const resolveOf = async () => (await getCharacter(SLUG, ARIA))!.resolve ?? 0;
+  check('Heroic Inspiration: a failed check is offered a reroll; taken, the new d20 stands and the meter empties', async () => {
+    await asFighter(1, { resolve: RESOLVE_MAX });
+    rememberCheckRequests(SLUG, [{ player: 'Aria', skill: 'Athletics', type: 'check', dcs: [15] }]);
+    const ans = answering('Heroic Inspiration');
+    const results = await seq([0.45, 0.95], () => explorationCheck('Athletics')); // 10, rerolled to 20
+    ans.stop();
+    const offer = ans.offers.flat().find(o => o.kind === 'heroicReroll');
+    assert.ok(offer, 'offered');
+    assert.deepStrictEqual(offer.roll, { d20: 10, total: 10 });
+    assert.strictEqual(results.at(-1)?.total, 20);
+    assert.match(results.at(-1)?.description ?? '', /success/);
+    assert.strictEqual(await resolveOf(), 0, 'spent');
+  });
+
+  check('Heroic Inspiration: the new roll stands even when it is worse; declined, the meter stays full', async () => {
+    await asFighter(1, { resolve: RESOLVE_MAX });
+    rememberCheckRequests(SLUG, [{ player: 'Aria', skill: 'Athletics', type: 'check', dcs: [15] }]);
+    let ans = answering('Heroic Inspiration');
+    let results = await seq([0.45, 0], () => explorationCheck('Athletics')); // 10, rerolled to 1
+    ans.stop();
+    assert.strictEqual(results.at(-1)?.total, 1);
+    assert.strictEqual(await resolveOf(), 0);
+    await asFighter(1, { resolve: RESOLVE_MAX });
+    rememberCheckRequests(SLUG, [{ player: 'Aria', skill: 'Athletics', type: 'check', dcs: [15] }]);
+    ans = answering(null);
+    results = await seq([0.45, 0.95], () => explorationCheck('Athletics'));
+    ans.stop();
+    assert.strictEqual(results.at(-1)?.total, 10);
+    assert.strictEqual(await resolveOf(), RESOLVE_MAX, 'kept');
+  });
+
+  check('Heroic Inspiration: no offer on a pass or with a part-full meter', async () => {
+    const ans = answering('Heroic Inspiration');
+    await asFighter(1, { resolve: RESOLVE_MAX });
+    rememberCheckRequests(SLUG, [{ player: 'Aria', skill: 'Athletics', type: 'check', dcs: [5] }]);
+    await seq([0.45], () => explorationCheck('Athletics')); // 10 vs 5
+    await asFighter(1, { resolve: RESOLVE_MAX - 1 });
+    rememberCheckRequests(SLUG, [{ player: 'Aria', skill: 'Athletics', type: 'check', dcs: [15] }]);
+    await seq([0.45], () => explorationCheck('Athletics'));
+    ans.stop();
+    assert.strictEqual(ans.offers.flat().filter(o => o.kind === 'heroicReroll').length, 0);
+  });
+
+  check('Heroic Inspiration: a combat check against its DC (rollSkillCheck) is offered too', async () => {
+    await asFighter(1, { resolve: RESOLVE_MAX });
+    const f = fight({ z1: { gx: 6, gy: 5 } });
+    const ans = answering('Heroic Inspiration');
+    const r = await seq([0.45, 0.95], () => rollSkillCheck(SLUG, ARIA, 'Athletics', 15));
+    ans.stop();
+    assert.ok(r.succeeded && r.total === 20);
+    assert.strictEqual(await resolveOf(), 0);
+    f.teardown();
+  });
+
+  check('Heroic Inspiration: a missed attack (attackRollStages, every attack path) is offered; a natural 1 misses whatever the bonus', async () => {
+    await asFighter(1, { resolve: RESOLVE_MAX });
+    const atk = { attackerId: ARIA, attackerName: 'Aria', targetId: 'z1', targetName: 'z1', targetIsPlayer: false, sourceName: 'Longsword', d20: 1, attackBonus: 30, ac: 12, total: 31, hit: false };
+    const ans = answering('Heroic Inspiration');
+    await seq([0.95], () => attackRollStages(SLUG, atk));
+    ans.stop();
+    assert.ok(ans.offers.flat().some(o => o.kind === 'heroicReroll'), 'a natural 1 is a miss');
+    assert.strictEqual(atk.d20, 20, 'rerolled');
+    assert.strictEqual(await resolveOf(), 0);
   });
 });

@@ -569,7 +569,7 @@ export async function resolvePlayerSpellCast(
           const rolledHeal = rollApplicableHeal(combat?.onHit, char.level ?? 1, slotLevel, healAbilityMod);
           if (rolledHeal) {
             if (participant.isPlayer) {
-              applyHealingToPlayer(cid, participant, targetId, rolledHeal.total, spell.name);
+              applyHealingToPlayer(cid, participant, targetId, rolledHeal.total, spell.name, casterId);
             } else if (participant.creature) {
               applyHealingToCreature(cid, targetId, rolledHeal.total);
             }
@@ -799,7 +799,7 @@ export async function resolvePlayerSpellCast(
 
         if (conditionsApplied?.length) {
           for (const name of conditionsApplied) {
-            await applyCondition(cid, targetId, name);
+            await applyCondition(cid, targetId, name, casterId);
             // Linked to the concentration below so they end with the spell (clearing twice is harmless).
             directConditions.push({ targetId, name });
           }

@@ -102,7 +102,7 @@ function handleMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
                 previewAskedRef.current = key;
                 previewRef.current = null;
                 dispatch('vtt:combat:preview', t.kind === 'weapon'
-                  ? { kind: 'weapon', targetId: enemy.id, weapon: t.weapon, ...(t.bonusSpell ? { bonusSpell: t.bonusSpell } : {}), ...(t.useInspiration ? { useInspiration: true } : {}) }
+                  ? { kind: 'weapon', targetId: enemy.id, weapon: t.weapon, ...(t.bonusSpell ? { bonusSpell: t.bonusSpell } : {}) }
                   : { kind: 'spell', targetId: enemy.id, spell: t.spell });
               } else if (previewRef.current?.targetId === enemy.id) setHoverHitChance(chanceAt(previewRef.current, e.clientX, e.clientY));
             } else clearHitChance();

@@ -13,6 +13,7 @@ import { applyLongRest, applyShortRest, offlineHitDiceToSpend, restDurationHours
 import { logError } from '../logger.ts';
 import { endWildShape } from '../combat/runtime/wildShape.ts';
 import { endSummon } from '../combat/runtime/summons.ts';
+import { fillResolve } from '@/combat/runtime/resolve.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 
@@ -83,6 +84,7 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
     const outcome = choice.restType === 'long' ? applyLongRest(char) : applyShortRest(char, choice.hitDiceSpent, choice.hitDiceSpentBySize);
     await updateCharacter(campaignId, charId, fresh => ({ ...fresh, ...outcome }));
     if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
+    if (choice.restType === 'long') await resourcefulResolve(campaignId, char);
 
     // Origin feat Crafter: Fast Crafting, Long Rest only — one item from the table, gone at the next one.
     if (choice.restType === 'long' && choice.craftedItem && hasOriginFeat(char, 'Crafter') && (FAST_CRAFTING_TABLE as readonly string[]).includes(choice.craftedItem)) {
@@ -103,7 +105,7 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
       }
     }
 
-    // Origin feat Musician: once per Short or Long Rest, grant Heroic Inspiration to up to
+    // Origin feat Musician: once per Short or Long Rest, grant Heroic Inspiration (a full Resolve meter) to up to
     // Proficiency Bonus other party members. ponytail: no "who's in earshot" targeting — grants
     // to the first N other party members in roster order; upgrade if manual ally-picking matters.
     if (choice.grantInspiration && hasOriginFeat(char, 'Musician')) {
@@ -112,11 +114,7 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
       if (nextResourceUses) {
         outcome.resourceUses = nextResourceUses;
         const recipients = party.filter(c => c.id !== charId).slice(0, char.proficiencyBonus ?? 2);
-        for (const ally of recipients) {
-          await updateCharacter(campaignId, ally.id, fresh => ({ ...fresh, heroicInspiration: true }));
-          const sid = playerSocketIds.get(ally.id);
-          if (sid) io.to(sid).emit('character:inspiration:update', { heroicInspiration: true });
-        }
+        for (const ally of recipients) await fillResolve(campaignId, ally.id, 'Musician');
       }
     }
 
@@ -139,6 +137,7 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
     const outcome = restType === 'long' ? applyLongRest(char) : applyShortRest(char, offlineHitDiceToSpend(char));
     await updateCharacter(campaignId, char.id, fresh => ({ ...fresh, ...outcome }));
     if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
+    if (restType === 'long') await resourcefulResolve(campaignId, char);
     io.to(campaignRoom(campaignId)).emit('rest:result', {
       characterId: char.id, characterName: char.name, resting: true, restType,
       ...(outcome.hpGained !== undefined ? { hpGained: outcome.hpGained } : {}), currentHp: outcome.currentHp, maxHp: outcome.maxHp,
@@ -147,6 +146,11 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
       ...(restType === 'long' ? { hungry: rationCount(char) === 0, exhaustion: outcome.exhaustion ?? char.exhaustion ?? 0 } : {}),
     });
   }
+}
+
+/** Human species trait Resourceful (2024 PHB): Heroic Inspiration — a full Resolve meter — on finishing a Long Rest. */
+async function resourcefulResolve(campaignId: string, char: { id: string; species?: string | undefined }): Promise<void> {
+  if (char.species === 'Human') await fillResolve(campaignId, char.id, 'Resourceful');
 }
 
 /**

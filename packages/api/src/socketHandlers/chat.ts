@@ -27,6 +27,7 @@ import { nearbyObjects, roomAt } from '../dungeon/index.ts';
 import { dispatchDMResponse } from '../session.ts';
 import { postChat, audienceTracks, toTracks, readChatContext } from '../partyGroups.ts';
 import type { JoinContext } from './context.ts';
+import { runRoll } from '@/combat/runtime/rollPipeline.ts';
 
 /**
  * A strike from chat ("I swing at the goblin's sword arm"): the same weapon or spell attack the HUD makes, aimed at a
@@ -269,7 +270,9 @@ export function registerChatHandlers(ctx: JoinContext): void {
                 const statKey = (result.stat ?? 'str') as keyof CharacterStats;
                 const lines = [{ label: STAT_FULL[statKey.toUpperCase()] ?? statKey.toUpperCase(), value: statMod(char.stats[statKey]) }, ...exhaustionLine(char)];
                 const mod = sumModifiers(lines);
-                const breakdown = withModifiers(rollD20(conditionModeSources(char, 'attack', statKey), char), lines);
+                // Through the roll stages against its DC: a miss can take a Heroic Inspiration reroll.
+                const { breakdown } = await runRoll(campaignId, { rollerId: char.id, rollerName: senderName, kind: 'attack', label: 'improvised action', ability: statKey, dcs: [result.dc] },
+                  () => withModifiers(rollD20(conditionModeSources(char, 'attack', statKey), char), lines));
                 const roll = keptDie(breakdown);
                 const { total } = breakdown;
                 const hit = resolveHit(roll, mod, result.dc);

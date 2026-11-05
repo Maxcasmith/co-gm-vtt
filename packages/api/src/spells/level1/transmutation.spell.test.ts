@@ -265,7 +265,7 @@ describe('Level 1 transmutation', () => {
   check('Create or Destroy Water: Rain puts out a burning crate and creature in the cube (30 ft, +5 per level); Destroy fog clears fog and only fog; the container modes change nothing on the map', async () => {
     const f = fight({ z1: { gx: 5, gy: 5 } }); startRound(f);
     dungeon.entities = [{ id: 'crate8', type: 'object', name: 'Pine Crate', x: 5, y: 5, discovered: true, width: 1, height: 1, burning: true } as never, { id: 'crate9', type: 'object', name: 'Pine Crate', x: 9, y: 5, discovered: true, width: 1, height: 1, burning: true } as never];
-    await applyCondition(SLUG, 'z1', 'Burning');
+    await applyCondition(SLUG, 'z1', 'Burning', undefined);
     await cast('Create or Destroy Water', [], { originGx: 5, originGy: 5, chosenMode: 'Create water' });
     assert.ok(dungeon.entities.find(e => e.id === 'crate8')!.burning, 'filling a container does not douse the fire');
     f.aria.refillResources(); await resetSlots();

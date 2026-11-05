@@ -159,7 +159,7 @@ async function saveAgainst(cid: string, boss: Creature, source: string, hero: Pa
     return;
   }
   const name = `${save.condition[0]!.toUpperCase()}${save.condition.slice(1)}` as 'Prone';
-  await applyCondition(cid, hero.id, name);
+  await applyCondition(cid, hero.id, name, boss.id);
   // Prone lasts until they stand; the rest wear off at the next round, as a set piece's do.
   if (name !== 'Prone') engine.register(new RoundExpiryHook({ ownerId: hero.id, source, targetHookIds: [], expiresOnRound: round + 1, clearCondition: { ownerId: hero.id, name } }));
 }

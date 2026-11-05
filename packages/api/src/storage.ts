@@ -1,6 +1,6 @@
 import path from 'path';
 import type { Campaign, WorldMeta, Character, ChatPayload, NotePayload, CharacterStoryboard, ScenarioStoryboard, HouseRules } from 'shared';
-import { DEFAULT_HOUSE_RULES, grantComponentPouch, refreshWeaponLegend, refreshWandText, refreshOrbText, stripRankFromNames } from 'shared';
+import { DEFAULT_HOUSE_RULES, grantComponentPouch, refreshWeaponLegend, refreshWandText, refreshOrbText, stripRankFromNames, RESOLVE_MAX } from 'shared';
 import { serialized } from './dungeon/creatureCatalogue.ts';
 import { logError } from './logger.ts';
 import { mirrorDir, outsideMirror } from './storage/mirror.ts';
@@ -173,6 +173,12 @@ export async function getCharacter(slug: string, charId: string): Promise<Charac
     refreshOrbText(char.inventory);
     refreshWeaponLegend(char.inventory);
     stripRankFromNames(char.inventory);
+    // Heroic Inspiration used to be a flag; it's a full Resolve meter now (rules/resolve.ts).
+    const legacy = char as Character & { heroicInspiration?: boolean };
+    if (legacy.heroicInspiration !== undefined) {
+      if (legacy.heroicInspiration) char.resolve = RESOLVE_MAX;
+      delete legacy.heroicInspiration;
+    }
     return char;
   } catch (err) {
     logError('storage:getCharacter', err);

@@ -7,6 +7,7 @@ import { setRegionTintsShown, isRegionTintsShown } from './worldMap/drawWorldMap
 import { dispatch } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
 import { DevPlanningFeed } from './DevPlanningFeed.tsx';
+import { DevResolvePanel } from './DevResolvePanel.tsx';
 
 /** Local previews of things normally set by the campaign or the clock — nothing is sent to the server.
  * Unset = live. */
@@ -205,6 +206,7 @@ export default function DevModal({ open, campaignId, onClose, combatLogText, onC
             <Button size="sm" variant={view.tempC === undefined ? 'fill' : 'outline'} color="secondary" onClick={() => set({ tempC: undefined })}>Live</Button>
           </div>
         </div>
+        <DevResolvePanel campaignId={campaignId} />
         <div className="settings-toggle-row">
           <div className="settings-toggle-text">
             <span className="settings-toggle-label">Force travel events</span>

@@ -61,13 +61,13 @@ export interface CombatStatePayload { active: boolean }
 export type TargetingStartPayload =
   // viaFamiliar: Pact of the Chain — the click sends combat:familiar:attack instead; `weapon` is only a stand-in for the range ring.
   // unarmedMode: Unarmed Strike's Grapple/Shove option instead of damage (2024 PHB).
-  | { kind: 'weapon'; weapon: Weapon; actionType: 'action' | 'bonusAction' | 'reaction'; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; useInspiration?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode; /** Weapon Mastery's free Cleave swing (resolveCleave). */ cleave?: true; /** One of Flurry of Blows' Unarmed Strikes. */ flurry?: true }
+  | { kind: 'weapon'; weapon: Weapon; actionType: 'action' | 'bonusAction' | 'reaction'; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode; /** Weapon Mastery's free Cleave swing (resolveCleave). */ cleave?: true; /** One of Flurry of Blows' Unarmed Strikes. */ flurry?: true }
   | { kind: 'spell'; spell: Spell; casterId: string; actionType: 'action' | 'bonusAction' | 'reaction'; slotLevel?: number; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; casterLevel?: number; ritual?: true; /** A Sorcerer's Metamagic option; `spell` is already shaped by it for the map. */ metamagic?: string }
   | { kind: 'ability'; abilityKey: string; label: string; casterId: string; actionCost: 'action' | 'bonusAction' | 'reaction' | 'free'; chosenAmount?: number; cureCondition?: boolean; includeSelf?: boolean }
   // A healing item drunk or given to a party member within 5 ft (InventoryTab, on the battle map) — the click sends vtt:consumable:used.
   | { kind: 'item'; item: Consumable; casterId: string; actionType: 'action' | 'bonusAction'; includeSelf: true };
 export type TargetingCancelPayload = Record<string, never>;
-export interface CombatAttackPayload { attackerName: string; attackerId: string; targetId: string; targetName: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode; targetPart?: string; cleave?: true; flurry?: true }
+export interface CombatAttackPayload { attackerName: string; attackerId: string; targetId: string; targetName: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; unarmedMode?: UnarmedMode; targetPart?: string; cleave?: true; flurry?: true }
 export interface CombatAbilityUsePayload { casterId: string; casterName: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: boolean }
 export interface CombatAttackResultPayload extends AttackResult {}
 export interface CombatSpellAttackPayload { casterName: string; casterId: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string; metamagic?: string }
@@ -221,8 +221,6 @@ export interface RollRequestPayload {
   skill?: string;
   /** Origin feat Lucky — spend a Luck Point for Advantage on this roll. */
   useLuckPoint?: boolean;
-  /** Spend Heroic Inspiration for Advantage on this roll. */
-  useInspiration?: boolean;
 }
 
 export interface SpellCastExplorationPayload {

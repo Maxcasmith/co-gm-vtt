@@ -166,14 +166,13 @@ useEffect(() => {
       if (characterId !== character.id) return;
       setResourceOverrides(resourceUses);
     });
-    // Heroic Inspiration granted (Musician) or spent (roll toggles) — same stale-closure reasoning
-    // as featureResources above, kept as its own override for the same fix.
     socket.on('character:familiars:update', ({ characterId, familiars: next }) => {
       if (characterId === character.id) setFamiliars(next);
     });
     socket.on('character:pactWeapon:update', ({ characterId, pactWeapon: next }) => {
       if (characterId === character.id) setPactWeapon(next);
     });
+    // Heroic Inspiration ready (Resolve full) or spent — same stale-closure reasoning as featureResources above.
     socket.on('character:inspiration:update', ({ heroicInspiration }) => {
       setInspirationOverride(heroicInspiration);
     });

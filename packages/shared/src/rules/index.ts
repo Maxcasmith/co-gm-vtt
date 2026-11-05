@@ -27,3 +27,4 @@ export * from "./orbLegend.ts";
 export * from "./contentSources.ts";
 export * from "./srdSpells.ts";
 export * from "./languages.ts";
+export { RESOLVE_MAX, hasHeroicInspiration } from "./resolve.ts";

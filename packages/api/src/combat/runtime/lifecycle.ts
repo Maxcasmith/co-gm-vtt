@@ -44,6 +44,7 @@ import { triggerHazardsAtTurnEnd } from './hazards.ts';
 import { clearBattlefield } from '../battlefield.ts';
 import { delay, emitResources } from './shared.ts';
 import { getPartyGroups, postChat } from '../../partyGroups.ts';
+import { chargeFightEndResolve } from '@/combat/stateEngine/hooks/ResolveHook.ts';
 
 /**
  * Refills the incoming actor's action economy and fires `beforeTurn`. Shared by the combat-start
@@ -338,6 +339,7 @@ export function endCombatFled(cid: string, encounter: Encounter): void {
   const audience = toFight(encounter);
   void postChat(cid, { text: 'The party gets away. The fight is over, for now.', senderName: 'System', timestamp: Date.now() }, fighters.map(p => p.name));
   console.log(`[combat] party fled — ${fighters.map(p => p.name).join(', ')}`);
+  void chargeFightEndResolve(cid, encounter, 'fled').catch(err => logError('resolve:fled', err));
   void endCombat(cid, encounter);
   audience.emit('combat:state', false);
 }

@@ -114,7 +114,7 @@ export async function resolvePlayerAbilityUse(
   // resolveSpellDamageDice doesn't care what the number represents, only that it's added.
   const rolledHeal = rollApplicableHeal(ability.onUse, char.level ?? 1, 0, ability.addLevelToHeal ? char.level ?? 1 : 0);
   if (rolledHeal) {
-    if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, rolledHeal.total, ability.label);
+    if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, rolledHeal.total, ability.label, casterId);
     else if (effectParticipant.creature) applyHealingToCreature(cid, effectId, rolledHeal.total);
   }
 
@@ -133,7 +133,7 @@ export async function resolvePlayerAbilityUse(
   if (ability.amountChoice) {
     if (isCure) {
       await clearCondition(cid, effectId, 'Poisoned');
-    } else if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, spentAmount, ability.label);
+    } else if (effectParticipant.isPlayer) applyHealingToPlayer(cid, effectParticipant, effectId, spentAmount, ability.label, casterId);
     else if (effectParticipant.creature) applyHealingToCreature(cid, effectId, spentAmount);
   }
 

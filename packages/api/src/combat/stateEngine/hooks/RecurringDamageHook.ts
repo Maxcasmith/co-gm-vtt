@@ -186,7 +186,7 @@ export class RecurringDamageHook extends Hook<'beforeTurn' | 'afterTurn'> {
     await this.clearConditions(cid);
     this.conditionNames = next;
     this.saveToEnd = undefined;
-    for (const name of next) await applyCondition(cid, this.ownerId, name);
+    for (const name of next) await applyCondition(cid, this.ownerId, name, this.casterId);
   }
 
   matches(ctx: TurnContext): boolean {

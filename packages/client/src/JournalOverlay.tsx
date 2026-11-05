@@ -105,8 +105,6 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
   const [pinnedKeys, setPinnedKeys] = useState<Set<string>>(new Set());
   // Origin feat Lucky — which pending roll requests are armed to spend a Luck Point for Advantage.
   const [luckKeys, setLuckKeys] = useState<Set<string>>(new Set());
-  // Which pending roll requests are armed to spend Heroic Inspiration for Advantage.
-  const [inspirationKeys, setInspirationKeys] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     return on('vtt:chat:message-received', msg => {
@@ -189,8 +187,7 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
     setRollingKeys(prev => new Set([...prev, key]));
     const stat = reqStat(req).toLowerCase();
     const useLuckPoint = luckKeys.has(key);
-    const useInspiration = inspirationKeys.has(key);
-    const base = { characterId: character.id, campaignId: character.campaignId, stat, ...(useLuckPoint ? { useLuckPoint } : {}), ...(useInspiration ? { useInspiration } : {}) };
+    const base = { characterId: character.id, campaignId: character.campaignId, stat, ...(useLuckPoint ? { useLuckPoint } : {}) };
     if (req.type === 'check') dispatch('vtt:roll:check', { ...base, skill: req.skill });
     else dispatch('vtt:roll:save', base);
   }
@@ -259,20 +256,6 @@ export default function JournalOverlay({ open, variant = 'full', onClose, charac
                       })}
                     >
                       Luck ({luckPoints})
-                    </Button>
-                  )}
-                  {character.heroicInspiration && !rolling && (
-                    <Button
-                      variant="ghost"
-                      className={`journal-luck-toggle${inspirationKeys.has(key) ? ' journal-luck-toggle--active' : ''}`}
-                      title="Spend Heroic Inspiration on this roll for Advantage"
-                      onClick={() => setInspirationKeys(prev => {
-                        const next = new Set(prev);
-                        if (next.has(key)) next.delete(key); else next.add(key);
-                        return next;
-                      })}
-                    >
-                      Inspiration
                     </Button>
                   )}
                 </span>

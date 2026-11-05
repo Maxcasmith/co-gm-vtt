@@ -64,7 +64,7 @@ describe('Cantrips: conjuration', () => {
     assert.deepStrictEqual(dungeon.positions!.z1, { gx: 5, gy: 4 }, 'a d4 of 1 is north');
     assert.strictEqual(100 - f.z.z1!.creature!.currentHp, 2, '2d6 at level 5, pinned to 1 each');
     f.aria.refillResources();
-    await applyCondition(SLUG, 'z2', 'Restrained');
+    await applyCondition(SLUG, 'z2', 'Restrained', undefined);
     await withDice(0, () => cast('Infestation', ['z2']));
     assert.deepStrictEqual(dungeon.positions!.z2, { gx: 8, gy: 5 }, 'Speed 0 means it stays put');
     f.teardown();

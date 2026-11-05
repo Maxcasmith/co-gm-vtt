@@ -51,7 +51,7 @@ export class ForcedTurnHook extends Hook<'beforeTurn'> {
     const cid = engine.campaignId;
     const mover = fightOf(cid, this.ownerId)?.findParticipant(this.ownerId);
     if (!mover || mover.isDead()) return;
-    if (this.forcedCondition) await applyCondition(cid, this.ownerId, this.forcedCondition);
+    if (this.forcedCondition) await applyCondition(cid, this.ownerId, this.forcedCondition, this.casterId);
     if (this.dropsHeld) {
       const dropped = mover.isPlayer ? await dropHeldItems(cid, this.ownerId) : [];
       void postChat(cid, { text: `${mover.name} drops ${dropped.length ? dropped.join(' and ') : 'whatever it was holding'}.`, senderName: 'System', timestamp: Date.now() }, [this.ownerId]);

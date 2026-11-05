@@ -103,7 +103,7 @@ describe('Cantrips: general', () => {
 
   check('Burning creature: 1d4 Fire at the start of its turn; an action to drop and roll puts it out', async () => {
     const f = fight({});
-    await applyCondition(SLUG, idOf('Aria'), 'Burning');
+    await applyCondition(SLUG, idOf('Aria'), 'Burning', undefined);
     const engine = getStateEngine(SLUG);
     assert.ok(engine.getHooksOwnedBy(idOf('Aria'), 'recurringDamage').length > 0, 'the standard tick is registered');
     const hp = f.aria.currentHp;
@@ -126,12 +126,12 @@ describe('Cantrips: general', () => {
 
   check('Prone: Advantage against it within 5 ft, Disadvantage beyond; its own attacks are Disadvantaged', async () => {
     const near = fight({ z1: { gx: 3, gy: 5 } });
-    await applyCondition(SLUG, 'z1', 'Prone');
+    await applyCondition(SLUG, 'z1', 'Prone', undefined);
     await withDice(0.5, () => bladeSwing('Booming Blade', 'z1'));
     assert.strictEqual(swings.at(-1)!.breakdown.mode, 'advantage', `adjacent attacker: ${JSON.stringify(swings.at(-1)!.breakdown.modeSources)}`);
     near.teardown();
     const far = fight({ z1: { gx: 8, gy: 5 } });
-    await applyCondition(SLUG, 'z1', 'Prone');
+    await applyCondition(SLUG, 'z1', 'Prone', undefined);
     const before = swingsSpell.length;
     await withDice(0.5, () => castAttack('Poison Spray', ['z1']));
     assert.strictEqual(swingsSpell.length - before, 1);
@@ -142,7 +142,7 @@ describe('Cantrips: general', () => {
 
   check('Prone: a creature stands up on its turn for half its Speed, then moves with the rest', async () => {
     const f = fight({ z1: { gx: 11, gy: 5 } });
-    await applyCondition(SLUG, 'z1', 'Prone');
+    await applyCondition(SLUG, 'z1', 'Prone', undefined);
     await autoStandUp(SLUG, f.z.z1!, 30);
     assert.ok(!f.z.z1!.creature!.conditions.some(c => c.name === 'Prone'), 'no longer Prone');
     assert.strictEqual(f.z.z1!.standUpCostFt, 15);
@@ -156,8 +156,8 @@ describe('Cantrips: general', () => {
 
   check('Prone at Speed 0 (held by Paralyzed) cannot stand', async () => {
     const f = fight({ z1: { gx: 11, gy: 5 } });
-    await applyCondition(SLUG, 'z1', 'Prone');
-    await applyCondition(SLUG, 'z1', 'Paralyzed');
+    await applyCondition(SLUG, 'z1', 'Prone', undefined);
+    await applyCondition(SLUG, 'z1', 'Paralyzed', undefined);
     await autoStandUp(SLUG, f.z.z1!, 30);
     assert.ok(f.z.z1!.creature!.conditions.some(c => c.name === 'Prone'));
     f.teardown();

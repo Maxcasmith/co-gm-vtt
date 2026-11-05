@@ -298,7 +298,7 @@ export async function registerSpellHooks(engine: StateEngine, specs: HookSpec[],
     // itself clears them when the effect ends.
     if (spec.type === 'recurringDamage') {
       for (const name of spec.conditionNames ?? (spec.conditionName ? [spec.conditionName] : [])) {
-        await applyCondition(engine.campaignId, ctx.ownerId, name);
+        await applyCondition(engine.campaignId, ctx.ownerId, name, ctx.casterId);
       }
     }
     // Immune to a condition means it can't be on them: a Frightened already there goes (Heroism).

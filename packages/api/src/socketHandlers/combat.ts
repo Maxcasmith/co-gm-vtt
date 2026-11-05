@@ -188,7 +188,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       // Burning (2024 hazard): an action to drop Prone and roll on the ground puts the fire out — no check.
       if (name === 'Burning') {
         if (!hasStandardBurning(cid, targetId) || !trySpendAction(cid, targetId, 'action')) return;
-        await applyCondition(cid, targetId, 'Prone');
+        await applyCondition(cid, targetId, 'Prone', targetId);
         await extinguishBurning(cid, targetId);
         const who = fightOf(cid, targetId)?.findParticipant(targetId)?.name ?? targetId;
         void postChat(cid, { text: `${who} drops and rolls — the flames go out.`, senderName: 'System', timestamp: Date.now() }, [targetId]);
@@ -329,7 +329,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
     })();
   });
 
-  socket.on('combat:attack', ({ cleave, ...payload }: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode; targetPart?: string; cleave?: boolean; flurry?: boolean }) => {
+  socket.on('combat:attack', ({ cleave, ...payload }: { attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; unarmedMode?: UnarmedMode; targetPart?: string; cleave?: boolean; flurry?: boolean }) => {
     if (payload.attackerId !== charId || payload.attackerName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
     void (cleave ? resolveCleave(campaignId, payload) : resolvePlayerAttack(campaignId, payload));
@@ -586,7 +586,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
         for (const size of remaining) used[size]!--;
         return { ...c, hitDiceUsed: hitDicePool(c).length - remaining.length, hitDiceUsedBySize: used };
       });
-      applyHealingToPlayer(cid, targetParticipant, targetId, healAmount, 'Healer');
+      applyHealingToPlayer(cid, targetParticipant, targetId, healAmount, 'Healer', casterId);
 
       const msg = { text: `${casterName} tends to ${targetParticipant.name} with a Healer's Kit, restoring ${healAmount} HP.`, senderName: 'System', timestamp: Date.now() };
       void postChat(cid, msg, [casterId]);

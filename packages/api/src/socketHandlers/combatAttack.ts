@@ -18,7 +18,7 @@ import { applyDamageToCreature, applyDamageToPlayer, bladeWardPenalty, endHostil
 import { findPart, partStruck } from '../combat/bodyParts.ts';
 import { finaleTells } from '../combat/finishHim.ts';
 import { isLineObscured } from '../combat/runtime/hazards.ts';
-import { trySpendSpellCast, offerLuckAttackReroll, trySpendHeroicInspiration } from '../combat/runtime/resources.ts';
+import { trySpendSpellCast, offerLuckAttackReroll } from '../combat/runtime/resources.ts';
 import { emitResources } from '../combat/runtime/shared.ts';
 import { applyCondition, breakSanctuaryOn, revealHidden, charmerIds } from '../combat/runtime/statusEffects.ts';
 import { breakConcentration, linkConcentrationCondition, linkConcentrationTarget } from '../combat/runtime/concentration.ts';
@@ -76,7 +76,7 @@ function weaponToHit(cid: string, char: Character, attackerId: string, weapon: W
 type GridPos = { gx: number; gy: number } | undefined;
 const feetApart = (a: GridPos, b: GridPos) => a && b ? Math.max(Math.abs(b.gx - a.gx), Math.abs(b.gy - a.gy)) * 5 : undefined;
 
-/** Every Advantage/Disadvantage on a player's weapon attack bar a spent Heroic Inspiration. rollD20 cancels the two sides itself, so these are only the raw sources. */
+/** Every Advantage/Disadvantage on a player's weapon attack. rollD20 cancels the two sides itself, so these are only the raw sources. */
 function weaponModeSources(cid: string, char: Character, attackerId: string, attackerName: string, targetId: string, creature: Creature, weapon: Weapon, ability: AbilityKey, attackerPos: GridPos, targetPos: GridPos): RollModeSource[] {
   const isMelee = weapon.range <= 10;
   const inExtendedRange = !!(weapon.extendedRange && attackerPos && targetPos &&
@@ -210,7 +210,7 @@ async function masteryOnHit(cid: string, a: {
     const { saved, breakdown } = await rollSavingThrow(cid, targetId, 'con', dc);
     emitCombatRoll(cid, targetId, { actorName: creature.name, label: 'CON save vs Topple', dc, success: saved, breakdown });
     if (!saved) {
-      await applyCondition(cid, targetId, 'Prone');
+      await applyCondition(cid, targetId, 'Prone', attackerId);
       await masteryLine(cid, attackerId, `Topple: ${creature.name} is knocked Prone.`);
     }
   } else if (mastery === 'Vex' && damage > 0) {
@@ -246,7 +246,7 @@ export async function previewPlayerAttack(cid: string, attackerId: string, attac
   if (p.kind === 'weapon') {
     const hit = weaponToHit(cid, char, attackerId, p.weapon, p.bonusSpell);
     fixed = hit.lines;
-    sources = [...weaponModeSources(cid, char, attackerId, attackerName, p.targetId, creature, p.weapon, hit.ability, from, to), ...(p.useInspiration ? [adv('Heroic Inspiration')] : [])];
+    sources = [...weaponModeSources(cid, char, attackerId, attackerName, p.targetId, creature, p.weapon, hit.ability, from, to)];
   } else {
     if (p.spell.combat?.resolution !== 'attack') return;
     const ability = spellcastingAbilityFor(char, p.spell.name);
@@ -262,8 +262,8 @@ export async function previewPlayerAttack(cid: string, attackerId: string, attac
 
 export async function resolvePlayerAttack(
   campaignId: string,
-  { attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, useInspiration, unarmedMode, targetPart, flurry }: {
-    attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; useInspiration?: boolean; unarmedMode?: UnarmedMode;
+  { attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, unarmedMode, targetPart, flurry }: {
+    attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; unarmedMode?: UnarmedMode;
     /** One of Flurry of Blows' two Unarmed Strikes — paid for by the Focus Point, not another Bonus Action (Participant.flurryLeft). */
     flurry?: boolean | undefined;
     /** A targeted attack's body part (combat/bodyParts.ts): harder to hit by the part's AC modifier, and the damage runs it down too. */
@@ -317,8 +317,6 @@ export async function resolvePlayerAttack(
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `${bonusSpell.name} needs a Melee weapon or an Unarmed Strike` });
         return;
       }
-      const inspirationSpent = await trySpendHeroicInspiration(cid, attackerId, char, useInspiration);
-
       // Two-Weapon Fighting: the off-hand attack costs the bonus action instead of the action.
       // An ordinary attack costs the action; a bundled Bonus Action spell (a smite) costs the bonus action on top.
       // Spent before ammunition is deducted so a blocked attack cannot silently eat an arrow.
@@ -412,7 +410,6 @@ export async function resolvePlayerAttack(
       const engine = getStateEngine(cid);
       let breakdown = withModifiers(rollD20([
         ...weaponModeSources(cid, char, attackerId, attackerName, targetId, creature, weapon, ability, attackerPos, targetPos),
-        inspirationSpent && adv('Heroic Inspiration'),
       ], char), toHitLines);
       let roll = keptDie(breakdown);
       if (attacker) attacker.attackRolledThisTurn = true;
@@ -624,7 +621,7 @@ export async function resolvePlayerAttack(
                 const gated = pending.effects.filter(e => e.type !== 'damage' && e.gatedBySave);
                 for (const e of gated) {
                   if (e.type === 'condition' && e.condition) {
-                    await applyCondition(cid, targetId, e.condition);
+                    await applyCondition(cid, targetId, e.condition, attackerId);
                     // No-op unless the smite is a concentration spell the attacker is holding (Banishing Smite).
                     await linkConcentrationCondition(cid, attackerId, pending.spellName, targetId, e.condition);
                   }

@@ -69,7 +69,7 @@ describe('Level 1 necromancy', () => {
   check('Cause Fear: a frightened player cannot drag their token closer to the source, and can step away', async () => {
     const f = fight({ z1: { gx: 8, gy: 5 } }); startRound(f);
     await registerSpellHooks(getStateEngine(SLUG), spellOf('Cause Fear').combat!.hooks!, 'Cause Fear', { ownerId: idOf('Aria'), casterId: 'z1', casterLevel: 5, slotLevel: 1, currentRound: 1, dc: 13, currentWorldTimeSecs: 0 });
-    await applyCondition(SLUG, idOf('Aria'), 'Frightened');
+    await applyCondition(SLUG, idOf('Aria'), 'Frightened', undefined);
     const check1 = await rollSkillCheck(SLUG, idOf('Aria'), 'Athletics', 10);
     assert.strictEqual(check1.breakdown?.mode, 'disadvantage', 'ability checks too, while it is in sight');
     aria.emit('token:move', { tokenId: 'Aria', gx: 4, gy: 5 }); await sleep(500);
@@ -194,7 +194,7 @@ describe('Level 1 necromancy', () => {
   check('Frightened: every step of a route is held to "no closer", not just where it ends — a detour that closes in and backs off is refused', async () => {
     const f = fight({ z1: { gx: 8, gy: 5 } }); startRound(f);
     await registerSpellHooks(getStateEngine(SLUG), spellOf('Cause Fear').combat!.hooks!, 'Cause Fear', { ownerId: idOf('Aria'), casterId: 'z1', casterLevel: 5, slotLevel: 1, currentRound: 1, dc: 13, currentWorldTimeSecs: 0 });
-    await applyCondition(SLUG, idOf('Aria'), 'Frightened');
+    await applyCondition(SLUG, idOf('Aria'), 'Frightened', undefined);
     const detour = [{ gx: 3, gy: 4 }, { gx: 2, gy: 3 }]; // 6 → 5 → 6 cells from the zombie: ends no closer than it began
     assert.strictEqual(fearBlocks(SLUG, idOf('Aria'), { gx: 2, gy: 3 }), undefined, 'the destination alone is no closer');
     assert.ok(fearBlocks(SLUG, idOf('Aria'), { gx: 2, gy: 3 }, detour)?.includes('closer'), 'but the route steps closer on the way');

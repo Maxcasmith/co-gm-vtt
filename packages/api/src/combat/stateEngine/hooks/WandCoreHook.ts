@@ -53,7 +53,7 @@ export class WandCoreDrainHook extends Hook<'afterDamage'> {
     const drain = char ? wandCoreDrain(char, ctx.damageType) : 0;
     const owner = fightOf(cid, this.ownerId)?.findParticipant(this.ownerId);
     if (!drain || !owner || owner.isDown()) return;
-    applyHealingToPlayer(cid, owner, this.ownerId, drain, this.source);
+    applyHealingToPlayer(cid, owner, this.ownerId, drain, this.source, this.ownerId);
   }
 }
 

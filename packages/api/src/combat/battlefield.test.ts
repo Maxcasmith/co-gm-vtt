@@ -82,7 +82,7 @@ describe('Battlefield actions', () => {
     await heal();
     const f = bossFight({ gx: 5, gy: 5 }, { battlefieldActions: [breath] });
     await endBossTurn(SLUG, f.boss, f.creature, f.ctx);
-    await applyCondition(SLUG, 'z1', 'Stunned');
+    await applyCondition(SLUG, 'z1', 'Stunned', undefined);
     await withDice(0.01, () => startBossTurn(SLUG, f.boss, f.creature));
     assert.strictEqual(f.aria.currentHp, 40);
     assert.strictEqual(f.creature.battlefield.pending, undefined);

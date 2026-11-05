@@ -53,20 +53,6 @@ export async function offerLuckAttackReroll(
 }
 
 /**
- * Heroic Inspiration (granted by Musician's performance, or a DM award): spends it for `char` if
- * they asked for one and have one to spend. Mechanically modeled as Advantage on the roll rather
- * than "reroll and take the higher" (RAW) — same output distribution, and it lets this reuse the
- * exact prospective-spend shape trySpendLuckForAdvantage already established.
- */
-export async function trySpendHeroicInspiration(cid: string, characterId: string, char: Character, requested: boolean | undefined): Promise<boolean> {
-  if (!requested || !char.heroicInspiration) return false;
-  await updateCharacter(cid, characterId, c => ({ ...c, heroicInspiration: false }));
-  const sid = playerSocketIds.get(characterId);
-  if (sid) io.to(sid).emit('character:inspiration:update', { heroicInspiration: false });
-  return true;
-}
-
-/**
  * The one gate every slot-spending cast goes through: V/S/M components (spellComponentBlocker),
  * then a slot of exactly `slotLevel` (at or above the spell's own level — upcasting), then burning
  * a consumed material. Returns why the cast was refused, or null if it went ahead. Untrained armor refuses
@@ -173,5 +159,5 @@ export async function uncannyMetabolism(cid: string, char: Character, participan
   await updateCharacter(cid, char.id, c => ({ ...c, resourceUses }));
   io.to(campaignRoom(cid)).emit('combat:player:featureResources', { characterId: char.id, resourceUses });
   const heal = rollDice(martialArtsDie(monkLevel(char))) + monkLevel(char);
-  applyHealingToPlayer(cid, participant, char.id, heal, 'Uncanny Metabolism');
+  applyHealingToPlayer(cid, participant, char.id, heal, 'Uncanny Metabolism', char.id);
 }

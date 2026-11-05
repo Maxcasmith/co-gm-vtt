@@ -102,7 +102,7 @@ describe('Cantrips: transmutation', () => {
   check('Control Flames: Extinguish puts out a burning prop and a burning creature in the cube', async () => {
     const f = fight({ z1: { gx: 5, gy: 5 } });
     dungeon.entities = [{ id: 'crate7', type: 'object', name: 'Pine Crate', x: 5, y: 5, discovered: true, width: 1, height: 1, burning: true } as never];
-    await applyCondition(SLUG, 'z1', 'Burning');
+    await applyCondition(SLUG, 'z1', 'Burning', undefined);
     assert.ok(getStateEngine(SLUG).getHooksOwnedBy('z1', 'recurringDamage').length > 0);
     await cast('Control Flames', [], { originGx: 5, originGy: 5, chosenMode: 'Extinguish flames' });
     assert.ok(!dungeon.entities.find(e => e.id === 'crate7')!.burning, 'the crate is out');

@@ -63,7 +63,7 @@ describe('Level 1 conjuration', () => {
     dungeon.positions!.z2 = { gx: 6, gy: 5 };
     await withDice(0, () => checkMovementTriggers(SLUG, 'z2', 7, 5, 6, 5));
     assert.deepStrictEqual(conditionsOf(f, 'z2'), ['Prone'], 'entering made it save');
-    await applyCondition(SLUG, 'z2', 'Prone'); // already down; stand it up and step in again the same turn: another save
+    await applyCondition(SLUG, 'z2', 'Prone', undefined); // already down; stand it up and step in again the same turn: another save
     const { clearCondition } = await import('@/combat/runtime/statusEffects.ts');
     await clearCondition(SLUG, 'z2', 'Prone');
     await withDice(0, () => checkMovementTriggers(SLUG, 'z2', 7, 5, 6, 5));
@@ -163,7 +163,7 @@ describe('Level 1 conjuration', () => {
     await withDice(0.5, () => swingAt('z2'));
     assert.strictEqual(rolls.find(r => r.label.includes('save vs Ensnaring Strike'))!.breakdown.mode, 'advantage', 'Large or larger');
     await resetSlots(); f.aria.refillResources(); rolls.length = 0;
-    await breakConcentration(SLUG, idOf('Aria')); for (const id of ['z1', 'z2']) await applyCondition(SLUG, id, 'Prone').catch(() => {}); // (clear the previous hold)
+    await breakConcentration(SLUG, idOf('Aria')); for (const id of ['z1', 'z2']) await applyCondition(SLUG, id, 'Prone', undefined).catch(() => {}); // (clear the previous hold)
     getStateEngine(SLUG).unregisterByOwner('z2');
     await castAt('Ensnaring Strike', [idOf('Aria')], 1);
     await withDice(0.5, () => swingAt('z1'));

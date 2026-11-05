@@ -82,7 +82,7 @@ async function main(): Promise<void> {
   {
     const { zombie, dungeon, player, teardown } = setup({ gx: 3, gy: 2 });
     getStateEngine(SLUG).register(sleepSpeed());
-    await applyCondition(SLUG, 'zombie', 'Incapacitated');
+    await applyCondition(SLUG, 'zombie', 'Incapacitated', undefined);
     assert.strictEqual(zombie.actionsRemaining, 0, 'applying the condition mid-round takes the budget');
     assert.strictEqual(zombie.reactionsRemaining, 0);
     await startTurn(zombie);
@@ -99,7 +99,7 @@ async function main(): Promise<void> {
   // Incapacitated alone (RAW: speed untouched): it may close distance but never attacks.
   {
     const { zombie, dungeon, player, teardown } = setup({ gx: 6, gy: 2 });
-    await applyCondition(SLUG, 'zombie', 'Incapacitated');
+    await applyCondition(SLUG, 'zombie', 'Incapacitated', undefined);
     await startTurn(zombie);
     assert.strictEqual(await canMove(SLUG, 'zombie'), true);
     await runEnemyAI(SLUG, zombie);
@@ -111,7 +111,7 @@ async function main(): Promise<void> {
   // Clearing the condition gives the next turn back.
   {
     const { zombie, teardown } = setup({ gx: 3, gy: 2 });
-    await applyCondition(SLUG, 'zombie', 'Incapacitated');
+    await applyCondition(SLUG, 'zombie', 'Incapacitated', undefined);
     await clearCondition(SLUG, 'zombie', 'Incapacitated');
     await startTurn(zombie);
     assert.strictEqual(zombie.actionsRemaining, 1);
@@ -126,7 +126,7 @@ async function main(): Promise<void> {
     assert.strictEqual(await effectiveSpeedFor(SLUG, 'zombie', 30), 30);
     engine.register(new SpeedModifierHook({ ownerId: 'zombie', source: 'Ray of Frost', kind: 'speedModifier', bonusFt: -10 }));
     assert.strictEqual(await effectiveSpeedFor(SLUG, 'zombie', 30), 20);
-    await applyCondition(SLUG, 'zombie', 'Restrained');
+    await applyCondition(SLUG, 'zombie', 'Restrained', undefined);
     assert.strictEqual(await effectiveSpeedFor(SLUG, 'zombie', 30), 0);
     engine.unregisterBySource('zombie', 'Ray of Frost');
     teardown();

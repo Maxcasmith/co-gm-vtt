@@ -165,7 +165,7 @@ describe('Druid 2', () => {
     await asDruid(2);
     let f = fight({ z1: { gx: 3, gy: 5 } }); onMyTurn(f);
     await use('wildShape', 'Wolf');
-    await applyCondition(SLUG, ARIA, 'Stunned');
+    await applyCondition(SLUG, ARIA, 'Stunned', undefined);
     await sleep(300);
     assert.strictEqual((await char()).wildShape, undefined, 'Stunned');
     f.teardown();

@@ -33,7 +33,7 @@ async function main(): Promise<void> {
   const engine = getStateEngine(SLUG);
   try {
     // Entangle landed: Restrained on the goblin, held by a target-owned hook, caster concentrating.
-    await applyCondition(SLUG, 'goblin', 'Restrained');
+    await applyCondition(SLUG, 'goblin', 'Restrained', undefined);
     engine.register(new RecurringDamageHook({ ownerId: 'goblin', source: 'Entangle', casterId: 'hero', casterLevel: 1, slotLevel: 1, conditionName: 'Restrained' }));
     await startConcentrating(SLUG, 'hero', 'Entangle', ['goblin']);
     assert.ok((await getCharacter(SLUG, 'hero'))?.conditions?.some(c => c.name === 'Concentrating'));
@@ -46,12 +46,12 @@ async function main(): Promise<void> {
 
     // Conditions applied without a hook go too: Hold Person's Paralyzed (linked at cast), and a
     // concentration smite's condition linked after it lands (Banishing Smite).
-    await applyCondition(SLUG, 'goblin', 'Paralyzed');
+    await applyCondition(SLUG, 'goblin', 'Paralyzed', undefined);
     await startConcentrating(SLUG, 'hero', 'Hold Person', [], [{ targetId: 'goblin', name: 'Paralyzed' }]);
     await breakConcentration(SLUG, 'hero');
     assert.ok(!creature.conditions.some(c => c.name === 'Paralyzed'), 'Paralyzed outlived Hold Person');
     await startConcentrating(SLUG, 'hero', 'Banishing Smite', []);
-    await applyCondition(SLUG, 'goblin', 'Incapacitated');
+    await applyCondition(SLUG, 'goblin', 'Incapacitated', undefined);
     await linkConcentrationCondition(SLUG, 'hero', 'Banishing Smite', 'goblin', 'Incapacitated');
     await linkConcentrationCondition(SLUG, 'hero', 'Some Other Spell', 'goblin', 'Blinded'); // not held — no-op
     await breakConcentration(SLUG, 'hero');
@@ -60,7 +60,7 @@ async function main(): Promise<void> {
     // Overlapping writes: breaking concentration while another condition lands must keep both
     // changes — the old snapshot write brought Concentrating back (a free Hunter's Mark recast).
     await startConcentrating(SLUG, 'hero', "Hunter's Mark", ['hero']);
-    await Promise.all([breakConcentration(SLUG, 'hero'), applyCondition(SLUG, 'hero', 'Poisoned')]);
+    await Promise.all([breakConcentration(SLUG, 'hero'), applyCondition(SLUG, 'hero', 'Poisoned', undefined)]);
     const names = (await getCharacter(SLUG, 'hero'))?.conditions?.map(c => c.name) ?? [];
     assert.deepStrictEqual(names, ['Poisoned'], `conditions after overlap = ${names.join()}`);
   } finally {

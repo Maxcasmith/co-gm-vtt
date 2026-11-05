@@ -3051,3 +3051,29 @@ DM already names people through NPC_BUILD reliably; one bad rename is one NPC wi
 
 **Progress log:**
 - 2026-11-04 — entry created with the placeholder rename.
+
+---
+
+### Resolve meter: values tuned on paper, not on play
+
+**What we accepted:** Heroic Inspiration is a full Resolve meter (`shared/rules/resolve.ts`, cap 500). Seventeen modes charge it at once in fights (`RESOLVE_GAINS`, `api/src/combat/stateEngine/hooks/ResolveHook.ts`), sized so a typical fight earns ~170, about one Heroic Inspiration per 3 fights. That pace is an estimate (≈4 turns, 3 hits dealt, 2 taken, a kill and a win per hero), never measured. Bulwark counts any AC raise that turns a hit into a miss (Mage Armor as much as Shield), not only a reaction taken. A broken body part's condition (head break) carries no source, so it pays Defiance but no Cunning. The per-mode tally Dev Tools shows is in memory: it resets on a server restart (the meter itself is saved).
+
+**Why deferred:** Max (2026-11-05): "Sure for now go with that" — real play will show the pace.
+
+**Trigger to revisit:** Dev Tools' Resolve panel shows heroes filling it much faster or slower than every ~3 fights, or one mode (Bulwark, Kinship) dominating the tally.
+
+**Progress log:**
+- 2026-11-05 — entry created with the first values.
+
+---
+
+### Resolve number reaches the player's browser
+
+**What we accepted:** players never see the Resolve number in the UI — only whether Heroic Inspiration is ready (character sheet badge, the `character:inspiration:update` boolean). But the character record the client fetches still carries `resolve`, so it can be read from the browser's network tab. The Dev Tools panel's route (`/api/debug/resolve`) is DEBUG_MODE-only.
+
+**Why deferred:** a curious player learning how close they are changes nothing mechanical; stripping one field from every character payload (`publicCharacter`) isn't worth it yet.
+
+**Trigger to revisit:** players start gaming the meter from the number, or the character payload gets a server-only field list anyway.
+
+**Progress log:**
+- 2026-11-05 — entry created.

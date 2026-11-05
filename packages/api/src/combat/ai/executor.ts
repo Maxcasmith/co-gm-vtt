@@ -72,7 +72,7 @@ async function executeAoe(cid: string, actor: Participant, action: Extract<Enemy
 
 async function executeHeal(cid: string, actor: Participant, action: Extract<EnemyAction, { kind: 'heal' }>, target: Participant): Promise<void> {
   const amount = rollDice(action.healFormula);
-  if (target.isPlayer) applyHealingToPlayer(cid, target, target.id, amount, action.name);
+  if (target.isPlayer) applyHealingToPlayer(cid, target, target.id, amount, action.name, actor.id);
   else applyHealingToCreature(cid, target.id, amount);
   announce(cid, actor, `${actor.name} casts ${action.name} on ${target.name}, restoring ${amount} HP.`);
 }

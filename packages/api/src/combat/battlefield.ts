@@ -340,7 +340,7 @@ export async function landArea(cid: string, actor: Participant, creature: Creatu
     if (damage > 0) await dealDamage(cid, actor.id, action.name, p, damage, action.damageType);
     fared.push({ name: p.name, how: saved ? (damage > 0 ? 'clipped' : 'clear') : 'full', down: p.isDown(), ...(!saved && action.condition ? { condition: action.condition } : {}) });
     if (!saved && action.condition && !p.isDown()) {
-      await applyCondition(cid, p.id, action.condition);
+      await applyCondition(cid, p.id, action.condition, actor.id);
       // Prone lasts until they stand; anything else wears off at the next round. The boss is its source, as a spell's
       // caster is — what Frightened's Disadvantage and "can't move closer" are measured from (runtime/fear.ts).
       if (action.condition !== 'Prone') {
