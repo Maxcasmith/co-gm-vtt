@@ -88,12 +88,15 @@ export const PAY_CAP_GP_PER_LEVEL: Record<QuestSize, number> = { small: 25, medi
 
 export const coinCp = (c: Coin) => c.amount * COIN_VALUE_CP[c.denom];
 
+/** A place inside a settlement — a wilderness site's parent is its region (world generation), not a town. */
+const inTown = (map: WorldMapState, l: { parent?: string }) => !!l.parent && map.locations[l.parent]?.kind === 'settlement';
+
 /** How big a quest is — decided here, not by the model, so the shape is steady and a big quest isn't a coin-flip
  * on the model's mood. A wilderness site is always large (it's a dungeon waiting); a quest with a posted reward
  * (a missive) leans medium; anyone's favour leans small. Seeded by the quest, so a retry decides the same. */
 export function sizeFor(quest: Quest, map: WorldMapState | null, seed: string): QuestSize {
   const at = quest.relatedLocation ? map?.locations[quest.relatedLocation] : undefined;
-  if (at?.kind === 'site' && !at.parent && !at.concealed) return 'large';
+  if (at?.kind === 'site' && !inTown(map!, at) && !at.concealed) return 'large';
   const r = seededRandom(`${seed}:size`)();
   const [small, medium] = quest.reward ? [0.2, 0.8] : [0.5, 0.85];
   return r < small ? 'small' : r < medium ? 'medium' : 'large';
@@ -108,7 +111,7 @@ export function candidateSites(map: WorldMapState, townSlug: string | undefined,
   const from = (townSlug && map.locations[townSlug]?.hex) || (own && map.locations[own]?.hex);
   if (!from) return own && map.locations[own] ? [own] : [];
   const near = Object.entries(map.locations)
-    .filter(([slug, l]) => l.kind === 'site' && !l.parent && l.visitedAt === undefined && slug !== own && hexDistance(from, l.hex) <= 10)
+    .filter(([slug, l]) => l.kind === 'site' && !inTown(map, l) && l.visitedAt === undefined && slug !== own && hexDistance(from, l.hex) <= 10)
     .sort(([, a], [, b]) => hexDistance(from, a.hex) - hexDistance(from, b.hex))
     .map(([slug]) => slug);
   return [...(own && map.locations[own]?.kind === 'site' ? [own] : []), ...near].slice(0, max);

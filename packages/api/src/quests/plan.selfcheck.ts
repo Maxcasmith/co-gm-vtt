@@ -15,6 +15,7 @@ const quest = (over: Partial<Quest> = {}): Quest => ({ id: 'q', name: 'Find the 
 const map: WorldMapState = buildWorldMap('plan-seed', [{ slug: 'vale', name: 'Vale', grid: { col: 1, row: 1 }, places: [{ slug: 'thornby', name: 'Thornby', kind: 'settlement', hint: 'heart' }] }] as never, 'thornby', 0);
 const town = map.locations.thornby!.hex;
 map.locations['near-cave'] = { name: 'Near Cave', hex: { q: town.q + 2, r: town.r }, kind: 'site', known: false, revealed: false, aliases: [] };
+map.locations['region-cave'] = { name: 'Region Cave', hex: { q: town.q + 3, r: town.r }, kind: 'site', parent: 'vale', known: false, revealed: false, aliases: [] };
 map.locations['far-tower'] = { name: 'Far Tower', hex: { q: town.q + 30, r: town.r }, kind: 'site', known: false, revealed: false, aliases: [] };
 map.locations['old-mine'] = { name: 'Old Mine', hex: { q: town.q + 4, r: town.r }, kind: 'site', known: false, revealed: false, aliases: [], visitedAt: 100 };
 addPlacesInside(map, 'thornby', [{ slug: 'the-inn', name: 'The Inn' }]);
@@ -29,7 +30,8 @@ assert.ok(posted.medium > posted.small && posted.medium > posted.large, `a poste
 assert.strictEqual(twistFor('small', 'x'), false, 'a small quest never twists');
 const twists = Array.from({ length: 400 }, (_, i) => twistFor('large', `t-${i}`)).filter(Boolean).length;
 assert.ok(twists > 150 && twists < 250, `about half of big quests twist (${twists}/400)`);
-assert.deepStrictEqual(candidateSites(map, 'thornby', undefined), ['near-cave'], 'near, unvisited, outside town — the far tower and the visited mine are out');
+assert.deepStrictEqual(candidateSites(map, 'thornby', undefined), ['near-cave', 'region-cave'], 'near, unvisited, outside town — a site in a region counts; the far tower and the visited mine are out');
+assert.strictEqual(sizeFor(quest({ relatedLocation: 'region-cave' }), map, 's'), 'large', 'a site whose parent is its region is wilderness');
 assert.strictEqual(candidateSites(map, 'thornby', 'far-tower')[0], 'far-tower', 'the quest\'s own site leads, however far');
 
 // ── The truth pass ──
