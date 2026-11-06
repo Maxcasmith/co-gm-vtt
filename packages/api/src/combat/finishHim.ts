@@ -20,6 +20,7 @@ import { broadcastDungeon, nearbyObjects, roomAt } from '../dungeon/index.ts';
 import { applyEffects } from '../effects.ts';
 import { ALL_SPELLS } from '@/routes/spells.ts';
 import type { KillVia } from '@/weaponLegend.ts';
+import { LIGHTING } from '@/clearProse.ts';
 
 /**
  * Finish Him — a boss at 0 HP doesn't just drop. The fight freezes into its finale state (the combat HUD gives way to the
@@ -452,7 +453,12 @@ const heroMoves = (c: Cinematic) => c.history.filter(h => !h.startsWith('DM') &&
 
 const lastMoment = (c: Cinematic) => c.history.filter(h => h.startsWith('DM: ')).at(-1)?.slice(4).replace(/\s*\S+, (what do you do|how would you like to do this)\?$/i, '') ?? '';
 
+/** A finale beat's prompt, under the lighting rule (clearProse.ts) like every line players read. */
 export async function promptFor(cid: string, c: Cinematic, beat: Beat): Promise<string> {
+  return `${LIGHTING}\n\n${await beatPrompt(cid, c, beat)}`;
+}
+
+async function beatPrompt(cid: string, c: Cinematic, beat: Beat): Promise<string> {
   // Every move the heroes made (what they've done to it — a hand cut off stays off), but of its own prose only the
   // moment now being answered: shown all its earlier beats, a model writes them out again.
   const moves = heroMoves(c);

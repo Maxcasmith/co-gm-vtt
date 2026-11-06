@@ -13,6 +13,7 @@ import { puzzleBlock } from '../dungeon/puzzle.ts';
 import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, withLanguages, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
 import { PLOT_HOOK_TAGS, stripDmTags } from 'shared';
+import { lightLeak } from '@/clearProse.ts';
 import type { ChatPayload, Dungeon, Quest, Goal, PlotHookTag, DungeonStory } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
@@ -77,12 +78,26 @@ const someoneDied = (log: ChatPayload[]) => log.some(m => m.senderName === 'Comb
  * (crown-faith: an OOC question went unanswered, then the next map event answered it instead) — so
  * an empty reply is asked for once more, then thrown for dispatchToTracks to show as a DM error
  * rather than leaving the player waiting on nothing. */
+/** Past this many words a player, a narrator reply is a wall of text (both narrators ask ~40, a scene opening ~50). */
+const WORDS_PER_SPEAKER = 60;
+
 export async function narrate(provider: StoryProviderAdapter, system: string, messages: ChatMessage[], fallback?: string): Promise<string> {
   for (let attempt = 1; attempt <= 2; attempt++) {
     const reply = await provider.chat(system, messages);
     // Narrating a game action (two-pass `fallback`), a reply that is only tags is as empty as none.
-    if ((fallback === undefined ? reply : stripDmTags(reply)).trim()) return reply;
-    console.warn(`[dm] empty narrator reply (attempt ${attempt} of 2)`);
+    if (!(fallback === undefined ? reply : stripDmTags(reply)).trim()) { console.warn(`[dm] empty narrator reply (attempt ${attempt} of 2)`); continue; }
+    // A reply that names the lights themselves (clearProse.ts LIGHTING) is asked once more, named — appended, so the
+    // cached prefix holds. A second leak is kept: a word too many beats no reply.
+    const prose = stripDmTags(reply), leaked = lightLeak(prose);
+    // A wall of text is asked once more, cut to its spotlight (clearProse.ts LIGHTING: shorter beats longer). The cap
+    // is per player speaking this turn — several players' lines arrive together and each is answered.
+    const speakers = new Set([...(messages.at(-1)?.content ?? '').matchAll(/^\[([^\]]+)\]:/gm)].map(m => m[1])).size || 1;
+    const words = prose.split(/\s+/).filter(Boolean).length, long = words > WORDS_PER_SPEAKER * speakers;
+    if ((!leaked.length && !long) || attempt === 2) return reply;
+    console.warn(`[dm] narrator reply ${leaked.length ? `named the lights ("${leaked.join('", "')}")` : `ran ${words} words`} — asking again`);
+    system = `${system}\n\n${leaked.length
+      ? `Your last reply said "${leaked.join('", "')}". The lights are how you build a reply, never words in it — say what the players see and hear instead.`
+      : `Your last reply ran ${words} words — far too long. Keep the spotlight and one clause of fill; cut the rest, and keep every tag.`}`;
   }
   // The game already acted (the roll button is up, the item moved): say so plainly rather than show an error.
   if (fallback) return fallback;

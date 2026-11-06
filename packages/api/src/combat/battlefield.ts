@@ -6,6 +6,7 @@ import type { TacticalContext } from './ai/types.ts';
 import { dungeonOf, fightOf, getStateEngine, toFightOf } from '../state.ts';
 import { getConfig, saveDungeon } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
+import { LIGHTING } from '@/clearProse.ts';
 import { logError } from '../logger.ts';
 import { broadcastDungeon, resolveRoom, roomKey } from '../dungeon/index.ts';
 import { TELL_RULE } from '@/dungeon/bossKit.ts';
@@ -249,7 +250,7 @@ async function reword(boss: string, a: BattlefieldAction): Promise<string> {
   try {
     const config = await getConfig();
     if (!hasFeatureProvider(config, 'combatNarration')) return a.telegraph;
-    const text = (await getFeatureProvider(config, 'combatNarration').complete(`Rewrite this moment from a D&D boss fight in fresh words: ${boss} is readying ${a.name}, and the party sees it coming. Keep exactly what they can see and where it's aimed, so they know what is about to happen — but never reuse its sentences. Present tense, one or two sentences, no game mechanics. Return only the new text.\n\n${a.telegraph}`)).trim();
+    const text = (await getFeatureProvider(config, 'combatNarration').complete(`${LIGHTING}\n\nRewrite this moment from a D&D boss fight in fresh words: ${boss} is readying ${a.name}, and the party sees it coming. Keep exactly what they can see and where it's aimed, so they know what is about to happen — but never reuse its sentences. Present tense, one or two sentences, no game mechanics. Return only the new text.\n\n${a.telegraph}`)).trim();
     return text || a.telegraph;
   } catch (err) {
     logError('combat/battlefield:reword', err);
@@ -369,7 +370,7 @@ export function faredLine(fared: Fared[]): string {
 
 /** The landing's call: one sentence of the move striking where it was aimed, carrying on from its warning — no people. */
 export function landingPrompt(creature: Creature, a: BattlefieldAction, telling: string | undefined, room?: string): string {
-  return `You are the DM of a D&D boss fight. ${creature.name}${creature.appearance ? ` (${creature.appearance})` : ''} readied ${a.name}${telling ? `, and the party saw it coming: "${telling}"` : ''}. Now that move strikes the place it was aimed — the move itself; ${creature.name} stays where it is.
+  return `${LIGHTING}\n\nYou are the DM of a D&D boss fight. ${creature.name}${creature.appearance ? ` (${creature.appearance})` : ''} readied ${a.name}${telling ? `, and the party saw it coming: "${telling}"` : ''}. Now that move strikes the place it was aimed — the move itself; ${creature.name} stays where it is.
 ${room ? `The room, exactly: ${room}. Its floor and everything around are only what is listed — no water, mud or anything else.\n` : ''}Write ONE vivid present-tense sentence of it striking, carrying on from the warning — never repeating its words. No people in it: name no one and say nothing of who it hits or misses — that is told after. No numbers, dice or rules. Return only the sentence.`;
 }
 

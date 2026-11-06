@@ -45,6 +45,16 @@ everyone in it, and they're sent back to the lobby. See "Character death" below.
 - Not built: tool/instrument proficiencies, languages (Thieves' Cant,
   Druidic are description-only — no language system).
 
+### Every VDM reply follows the lighting system — confirmed design, 2026-11-06
+
+`LIGHTING` (`packages/api/src/clearProse.ts`) is the response format for every line players read in the adventure log,
+recap or epilogue: spotlight (the focal point), fill (context at a glance), edge (depth through a concrete detail or
+manner), practical (something to pick at). A reply turns on only the lights it needs, so a bare "Yes." from an NPC is
+the spotlight alone. That's intended contrast, not a lazy or broken reply. It's in both narrators' fixed rules, the
+recaps, the epilogue, room entry, the room after a fight, and the boss telegraph, landing and finale beats.
+DM-only text (the split-group summary, judges, classifiers) doesn't use it. `prompts.selfcheck.ts` asserts the full list;
+`experiments/lighting/probe.ts` checks it on the local model.
+
 ### Combat system — reviewed, no open issues
 
 Full pass done on turn order, damage application, death saves, nemesis binding. Confirmed

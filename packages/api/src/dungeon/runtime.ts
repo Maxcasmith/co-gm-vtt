@@ -25,7 +25,7 @@ import type { GroupColor } from 'shared';
 import { broadcastDungeon } from '../dungeon/index.ts';
 import { bossClueFound, buildBossesNear } from './bossBuild.ts';
 import { appendChatLogAndBroadcast, startDungeonCombat, joinReinforcements } from './combatStart.ts';
-import { CLEAR_PROSE, placeAsObject } from '../clearProse.ts';
+import { CLEAR_PROSE, LIGHTING, lightLeak, placeAsObject } from '@/clearProse.ts';
 import { runRoll } from '@/combat/runtime/rollPipeline.ts';
 
 // Live cell positions of every participant currently in the fight — players keyed by name,
@@ -824,7 +824,10 @@ export async function describeRoom(room: DungeonRoom, items: string[], firstEntr
   const told = (room.dressing ?? []).filter(d => !items.includes(d));
   const { spot, hasWho, rest, others } = spotlightOf(room.spotlight, items, creatures);
   try {
-    const ask = `You render the moment a tabletop RPG party ${firstEntry ? 'first steps into' : 'walks back into'} a room, the way a scene is lit: the spotlight gets the detail, everything else only enough to place it. ${CLEAR_PROSE}
+    const ask = `You render the moment a tabletop RPG party ${firstEntry ? 'first steps into' : 'walks back into'} a room. ${CLEAR_PROSE}
+
+${LIGHTING}
+The game has already sorted this room's details into those lights below — the spotlight gets the detail, everything else only enough to place it.
 
 Room: ${room.name}${genre ? `\nSetting: ${genre}` : ''}
 ${layout ? `Layout — the room's plan, part of the fill, never the spotlight. It adds no words of its own: fold how big it is into that one clause of where they are — never its shape: ${layout}\n` : ''}${firstEntry && room.description ? `Fill — where they are (background only — one short clause in your own words that says what kind of place this is; never its wording, never a list of what it holds): ${room.description}\n` : ''}${told.length ? `Already told to the party — do not mention again: ${told.join('; ')}\n` : ''}${spot.length ? `Spotlight — where their eyes should go. Give these the most detail, about 40% of the words${hasWho ? '; name each one here plainly, where they are' : ''}:
@@ -847,8 +850,9 @@ Return only the prose.`;
     const provider = getFeatureProvider(config, 'roomDescription');
     let out = await provider.complete(ask);
     // A place made the target of a verb ("hunts the cloister") is asked again once, named.
-    const vague = placeAsObject(out);
+    const vague = placeAsObject(out), leaked = lightLeak(out);
     if (vague.length) out = await provider.complete(`${ask}\n\nYour last answer said "${vague.join('", "')}" — a place is never hunted, stalked or lurked. Say plainly what does what, and where.`);
+    else if (leaked.length) out = await provider.complete(`${ask}\n\nYour last answer said "${leaked.join('", "')}" — the lights are how you build it, never words in it. Say what the party sees instead.`);
     return capWords(out.trim(), VDM_WORDS) || fallback;
   } catch (err) {
     logError('dungeon/runtime:describeRoom', err);

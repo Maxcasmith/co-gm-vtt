@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import type { ChatPayload, EnemyStatBlock, AttackResult, SpellAttackResult, SpellSaveResult, WorldState, WorldActor, Goal, NemesisRecord, AbilityKey } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { spotlightOf } from '@/dungeon/narrateEvents.ts';
+import { CLEAR_PROSE, LIGHTING, lightLeak } from '@/clearProse.ts';
 import { logError } from '../logger.ts';
 import { writeGoals } from '../storage.ts';
 import { partsFor } from '../combat/bodyParts.ts';
@@ -76,25 +77,34 @@ export async function generateCombatFlavour(result: AttackResult | SpellAttackRe
  * `takeFightRoom`) — one message, not the aftermath and then "You step into…" for a room they came in fighting. */
 export type AftermathRoom = { name: string; brief?: string; told: string[]; details: string[]; spotlight: string[]; creatures: string[]; things: string[]; firstEntry: boolean };
 
+const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9 ]+/g, '').replace(/\s+/g, ' ').trim();
+
 export async function generateCombatAftermath(defeatedNames: string[], adapter: StoryProviderAdapter, room?: AftermathRoom, where?: string): Promise<string | null> {
   const lit = room && spotlightOf(room.spotlight, room.details, room.creatures);
   const roomPart = room && lit ? `
 
-The party fought their way into this room and only now, with the fight over, take it in. After the fall, turn to the room in ${room.firstEntry ? '2-3' : '1-2'} more short sentences, rendered the way a scene is lit: the spotlight gets the detail, everything else only enough to place it. Clear beats clever. They came in fighting: never write that they step, walk or enter in.
+The party fought their way into this room and only now, with the fight over, take it in. After the fall, turn to the room in ${room.firstEntry ? '1-2' : '1'} more short sentence${room.firstEntry ? 's' : ''} — about 60 words in all, lit with the lights sorted below: the spotlight gets the detail, everything else only enough to place it. They came in fighting: never write that they step, walk or enter in.
 Room: ${room.name}
-${room.brief ? `Fill — where they are (background only — ${room.firstEntry ? 'one short clause in your own words that says what kind of place this is; never its wording, never a list of what it holds' : 'never quote it'}; the defeated are dead, whatever it says they were doing): ${room.brief}\n` : ''}${room.told.length ? `Already told — do not mention again: ${room.told.join('; ')}\n` : ''}${lit.spot.length ? `Spotlight — where their eyes go now; give it the most detail${lit.hasWho ? ', showing (never stating) the stance of each, plainly where they are' : ''}: ${lit.spot.join('; ')}\n` : ''}${lit.others.length ? `Also here — name each plainly where they are, showing (never stating) their stance: ${lit.others.join('; ')}\n` : ''}${lit.rest.length ? room.firstEntry ? `Edge — atmosphere: pick the one detail that best gives the room its mood and leave the rest out: ${lit.rest.join('; ')}\n` : `Details to get across — every one: ${lit.rest.join('; ')}\n` : ''}${room.things.length ? `Practicals — things here a player could use or search. Name each plainly where it stands, a few words, never spotlit — never what is or could be in it: ${room.things.join('; ')}\n` : ''}Use nothing beyond what is listed above. Never invent a person, creature, event, sound or clue.` : '';
+${room.brief ? `Fill — where they are (background only — ${room.firstEntry ? 'one short clause in your own words that says what kind of place this is; never its wording, never a list of what it holds' : 'never quote it'}; the defeated are dead, whatever it says they were doing): ${room.brief}\n` : ''}${room.told.length ? `Already told — do not mention again: ${room.told.join('; ')}\n` : ''}${lit.spot.length ? `Spotlight — where their eyes go now; give it the most detail${lit.hasWho ? ', showing (never stating) the stance of each, plainly where they are' : ''}: ${lit.spot.join('; ')}\n` : ''}${lit.others.length ? `Also here — name each plainly where they are, showing (never stating) their stance: ${lit.others.join('; ')}\n` : ''}${lit.rest.length ? room.firstEntry ? `Edge — atmosphere: pick the one detail that best gives the room its mood and leave the rest out: ${lit.rest.join('; ')}\n` : `Details to get across — every one: ${lit.rest.join('; ')}\n` : ''}${room.things.length ? `Practicals — things here a player could use or search. Name each plainly where it stands, a few words, never spotlit — never what is or could be in it: ${room.things.join('; ')}\n` : ''}Use nothing beyond what is listed above. Never invent a person, creature, event, sound or clue. Write it all as running sentences in one paragraph — never a list, never a line above copied out as it stands.` : '';
   const text = await llmText([
     {
       role: 'system',
-      content: 'You are narrating the immediate aftermath of a combat encounter that just ended in the party\'s total victory, in a tabletop RPG. Write 2-4 sentences covering ONLY the beat right after the last blow lands: the enemy falling, the immediate physical/sensory aftermath (sound, smell, the sudden quiet). End on the scene itself — never ask the players what they do, in any phrasing ("What do you do?", "What now?", ...). Do NOT recap the fight blow-by-blow, do NOT restate earlier narration, do NOT list every enemy killed, do NOT introduce new plot hooks or NPCs. This is a short beat, not a scene.',
+      content: `${CLEAR_PROSE}\n\n${LIGHTING}\n\n` + 'You are narrating the immediate aftermath of a combat encounter that just ended in the party\'s total victory, in a tabletop RPG. Write 2-4 sentences covering ONLY the beat right after the last blow lands: the enemy falling, the immediate physical/sensory aftermath (sound, smell, the sudden quiet). End on the scene itself — never ask the players what they do, in any phrasing ("What do you do?", "What now?", ...). Do NOT recap the fight blow-by-blow, do NOT restate earlier narration, do NOT list every enemy killed, do NOT introduce new plot hooks or NPCs. This is a short beat, not a scene.',
     },
     {
       role: 'user',
       content: `Defeated: ${defeatedNames.join(', ')}.${where ? `\nWhere: ${where} — the sounds and smells belong to this place; never call it something it isn't.` : ''}${roomPart}`,
     },
   ], adapter);
+  // Asked for sentences, a small model still copies the room's lines out under its prose ("A low vault…", "Stone
+  // altar.") — a line that is only one of them, as given, is cut. Then a reply that names the lights is asked once more.
+  const given = new Set(room ? [room.brief ?? '', ...room.details, ...room.things].map(norm).filter(Boolean) : []);
+  // A line made only of them, however it's joined ("A low vault…; a crack…; stone altar."), is cut whole.
+  const copied = (l: string) => { const parts = l.split(/[;.]\s*/).map(norm).filter(Boolean); return parts.length > 0 && parts.every(p => given.has(p)); };
+  let out = text?.split('\n').filter(l => !copied(l)).join('\n').trim() ?? null;
+  if (out && lightLeak(out).length) out = (await llmText([{ role: 'user', content: `Rewrite this without the words "${lightLeak(out).join('", "')}" — say what the party sees instead. Keep everything else. Return only the text.\n\n${out}` }], adapter)) ?? out;
   // The prompt forbids it, but a closing "What do you do?" still slips through — cut it.
-  return text?.replace(/\s*[^.!?]*\bwhat\b[^.!?]*\b(you|we)\b[^.!?]*\?\s*$/i, '').trim() || null;
+  return out?.replace(/\s*[^.!?]*\bwhat\b[^.!?]*\b(you|we)\b[^.!?]*\?\s*$/i, '').trim() || null;
 }
 
 export async function generateSpellSaveFlavour(result: SpellSaveResult, adapter: StoryProviderAdapter): Promise<string | null> {

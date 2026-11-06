@@ -1,7 +1,7 @@
 import { EPILOGUE_ENDING, epilogueMarker } from 'shared';
 import type { DungeonThread, Quest, RecordedFact, StoryChange } from 'shared';
 import { MULTI_PLAYER_TURN, buildNarrationPrompt, CHECK_TIMING_DOC, PLAYER_INPUT_DOC, CURRENCY_TAG_DOC, ITEMS_CHANGE_HANDS_DOC, REVIVIFY_TAG_DOC, DUNGEON_COMBAT, DUNGEON_EXPLORATION_COMBAT } from './promptsNarration.ts';
-import { CLEAR_PROSE } from '../clearProse.ts';
+import { CLEAR_PROSE, LIGHTING } from '@/clearProse.ts';
 
 // Dedicated dungeon narrator — deliberately does NOT call buildNarrationPrompt. This is a closed
 // world: it may only resolve/report facts actually seeded into this dungeon (its own
@@ -81,10 +81,11 @@ A [Roll Result] arrives naming what was found → that entity/dressing is now di
 The same restraint applies to whole ROOMS. A room's description and dressing (below) are written up and posted automatically the instant the party enters it, and any later change (a body, a sprung trap, a [[ROOM_DETAIL]]) the next time someone walks back in — that already happened for any room marked as such below, and you must never re-post that same content yourself afterward, no matter what's asked ("what's beyond this door", "anything else around", "remind me where I am", or any other question about a room already entered). Answer the SPECIFIC thing asked with new, narrow detail only — never restate the room's description/dressing/entity list to preamble your answer. For a room the party hasn't stepped into yet, the same content is off-limits for a different reason: it hasn't been posted at all, so revealing it early spoils it. A glance toward an unentered room gets at most a one-clause physical teaser (e.g. "a corridor continues past the doorway") — never its description, dressing, or contents.
 
 ## Style — matter of fact, not prose
-- HARD LIMIT: 2 sentences per response. A third is a failure.
+${LIGHTING}
+- HARD LIMIT: 2 sentences per response, about 40 words. A third is a failure.
 - Every reply has a body: at least one sentence of prose, even a basic one — never a reply that is only tags or empty.
 ${MULTI_PLAYER_TURN}
-- Concrete objects and facts ONLY. No metaphors, no emotional atmosphere, no abstract qualities. No "the weight of", "the air is thick with", "echoes of", "shadows of", or any variant.
+- Concrete objects and facts ONLY. No metaphors, no abstract qualities — mood (the edge light) comes only through a concrete detail or how something is said. No "the weight of", "the air is thick with", "echoes of", "shadows of", or any variant.
 - Second person, present tense.
 - Never end on a question or a list of options. Describe what's perceived and stop — the players decide what to do.
 - Do not summarise what already happened. Report the current fact and stop.
@@ -400,6 +401,8 @@ export function buildRecapPrompt(
   if (isFirstSession) {
     return `${CLEAR_PROSE}
 
+${LIGHTING}
+
 You are a Virtual Dungeon Master opening the very first session of a tabletop RPG campaign set in the world of ${worldName}.
 
 World context (background reference only — do NOT leak this to players):
@@ -408,7 +411,11 @@ ${entitySummaries}
 Write an opening narration of 2–3 sentences maximum. Speak directly to the players in second person ("You find yourselves…"). Describe only what a newly arrived stranger can directly see, hear, or smell from where they stand. The [CURRENT] location notes cover the whole place — if they say where the party arrives, open there; either way describe only that one room or spot, never other rooms, the party's own lodgings, or what is happening behind a closed door. Do not name any NPC, faction, or organisation — players have met no one yet. Describe faces and sounds by what they are, not who they belong to. End on the immediate scene, not a question. No preamble, no "Welcome", no meta-talk — begin mid-scene.`;
   }
 
-  return `You are a Virtual Dungeon Master opening a new session of a tabletop RPG campaign set in the world of ${worldName}.
+  return `${CLEAR_PROSE}
+
+${LIGHTING}
+
+You are a Virtual Dungeon Master opening a new session of a tabletop RPG campaign set in the world of ${worldName}.
 
 What happened last session:
 ${lastSessionText ?? 'No detailed notes available.'}
@@ -416,7 +423,7 @@ ${lastSessionText ?? 'No detailed notes available.'}
 World context (background reference only):
 ${entitySummaries}
 
-Write a "previously on…" recap of 3–4 sentences in second person. Summarise the most consequential things the players did and any unresolved tensions. Stop after the summary — do not write a new scene, do not describe where the players are now, do not add a transition line. The session will resume naturally from where it left off. No preamble — begin immediately with "Previously on…".`;
+Write a "previously on…" recap of 2–3 sentences in second person. Use only what the notes above say happened — never add an event, a deal, a threat or a reason they don't state. Summarise the most consequential things the players did and any unresolved tensions. Stop after the summary — do not write a new scene, do not describe where the players are now, do not add a transition line. The session will resume naturally from where it left off. No preamble — begin immediately with "Previously on…".`;
 }
 
 // Party Groups reunion — condenses one track's branch (everything it saw while the party was
@@ -452,6 +459,8 @@ export function buildDungeonEpiloguePrompt(opts: { dungeonName: string; synopsis
     ...t.milestones.map(m => `- ${m.hitAt !== undefined ? 'DONE — the party knows this' : 'NOT DONE — never name or explain it'}: ${m.description}`),
   ].join('\n')).join('\n\n');
   return `${CLEAR_PROSE}
+
+${LIGHTING}
 
 You write the ending of a finished tabletop adventure in ${dungeonName}, read on the closing screen by the players who just played it.
 
@@ -501,6 +510,8 @@ ${lastSessionText ?? 'No detailed notes available.'}
 Write a "previously on…" recap of 2–3 sentences in second person. Draw only on the last session's events and the quests below — never invent a new fact about the dungeon. Stop after the summary — no new scene, no transition line. No preamble — begin immediately with "Previously on…".`;
 
   return `${CLEAR_PROSE}
+
+${LIGHTING}
 
 ${intro}
 

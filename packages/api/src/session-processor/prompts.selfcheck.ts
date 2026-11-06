@@ -3,6 +3,9 @@
 // fact-gated sections appear only when their fact is on, then prints each state's rules size.
 import assert from 'node:assert';
 import { buildDMSystemPrompt, buildDungeonNarrationPrompt, withGameResults, withTurnNote, NO_FACTS, type DmFacts, type DmMode } from './prompts.ts';
+import { buildRecapPrompt, buildDungeonRecapPrompt, buildDungeonEpiloguePrompt, buildSplitBranchSummaryPrompt } from './promptsDungeon.ts';
+import { LIGHTING, lightLeak } from '@/clearProse.ts';
+import { landingPrompt } from '@/combat/battlefield.ts';
 
 const world = (mode: DmMode, facts: Partial<DmFacts> = {}) =>
   buildDMSystemPrompt('Castle Black', 'campaign', '', '', ['fantasy'], [], mode, { ...NO_FACTS, ...facts });
@@ -100,3 +103,26 @@ const talkOpen = buildDMSystemPrompt('Castle Black', 'campaign', '', '', ['fanta
 assert.ok(sharedPrefix(world('explore'), talkOpen).includes('## Strict rules'), 'walking into a talk keeps the rules every mode shares cached');
 
 console.log('prompts selfcheck OK');
+
+// The lighting rule (clearProse.ts LIGHTING) shapes every reply players read: both narrators in every mode carry it
+// in their fixed rules, ahead of any live state, and so do the recaps, the epilogue and the set-piece landing.
+{
+  for (const mode of ['explore', 'conversation', 'combat'] as const) {
+    const p = world(mode, mode === 'conversation' ? { conversationWith: 'Obed Marsh' } : {});
+    assert(p.includes(LIGHTING) && p.indexOf(LIGHTING) < p.indexOf('## What you know about this world'), `${mode}: lighting in the fixed rules`);
+  }
+  for (const d of [dungeon(), dungeon({ combatActive: true }), dungeon({ conversationWith: "Miller's Daughter" })]) {
+    assert(d.includes(LIGHTING) && d.indexOf(LIGHTING) < d.indexOf('## Active party'), 'dungeon: lighting in the fixed rules');
+  }
+  for (const first of [true, false]) {
+    has(buildRecapPrompt(null, '', 'World', first), LIGHTING);
+    has(buildDungeonRecapPrompt({ dungeonName: 'D', dungeonQuests: [], groundTruth: '', lastSessionText: null, isFirstSession: first }), LIGHTING);
+  }
+  has(buildDungeonEpiloguePrompt({ dungeonName: 'D', synopsis: '', threads: [], facts: [] }), LIGHTING);
+  lacks(buildSplitBranchSummaryPrompt('red', [], ''), LIGHTING); // a DM-only note — players never read it
+  has(landingPrompt({ name: 'Boss' } as never, { name: 'Slam' } as never, undefined), LIGHTING);
+  // A reply that names the lights is caught (narrate, room entry, aftermath ask again); plain English is not.
+  for (const t of ['The spotlight falls on a crack.', 'Prose.\nPractical: a coal fire', 'Prose.\n• **Spotlight** – the bowl', 'x\n- **Edge** – a draught']) assert(lightLeak(t).length, `leak not caught: ${t}`);
+  for (const t of ['A practical man fills a cup at the edge of the well.', 'Fill the bowl, she says.']) assert(!lightLeak(t).length, `false leak: ${t}`);
+  console.log('lighting: every player-facing prompt carries it');
+}

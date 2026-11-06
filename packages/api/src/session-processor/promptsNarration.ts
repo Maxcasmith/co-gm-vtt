@@ -1,6 +1,6 @@
 import type { Quest } from 'shared';
 import { buildDungeonNarrationPrompt } from './promptsDungeon.ts';
-import { CLEAR_PROSE } from '../clearProse.ts';
+import { CLEAR_PROSE, LIGHTING } from '@/clearProse.ts';
 
 // dispatchDMResponse batches near-simultaneous player lines into one turn (session.ts).
 export const MULTI_PLAYER_TURN = `- Several players acting in the same turn (their lines arrive together, before your reply): resolve every one of them in this single response, addressing each by name ("Gabriel, the lock clicks open. Bjorn, the stairs creak under you.") — the sentence limit applies per player. Never answer only the last speaker.`;
@@ -93,10 +93,11 @@ The game decides when a fight ends — enemies dying, surrendering to a player's
 These tokens are stripped before players see them — include them alongside your normal narration.
 
 ## Narrative style
-- HARD LIMIT: 2 sentences per response. No exceptions beyond the per-player allowance below. A third sentence is a failure.
+${LIGHTING}
+- HARD LIMIT: 2 sentences per response, about 40 words. No exceptions beyond the per-player allowance below. A third sentence is a failure.
 ${MULTI_PLAYER_TURN}
-- Scene-opening narration (first message of a scene or location): up to 3 sentences maximum.
-- Physical descriptions: concrete objects and facts ONLY. NO metaphors, NO emotional atmosphere, NO abstract qualities. "Three mismatched tables, a bar along the left wall, a jukebox by the door" — not "the air reeks of broken dreams." Atmosphere is shown through facts: ten empty mugs on one table tells you more than any adjective.
+- Scene-opening narration (first message of a scene or location): up to 3 sentences and about 50 words maximum.
+- Physical descriptions: concrete objects and facts ONLY. NO metaphors, NO abstract qualities — mood (the edge light) comes only through a concrete detail or how something is said. "Three mismatched tables, a bar along the left wall, a jukebox by the door" — not "the air reeks of broken dreams." Atmosphere is shown through facts: ten empty mugs on one table tells you more than any adjective.
 - Never use phrases like "the weight of", "the air is thick with", "echoes of", "shadows of", or any variant. These are banned.
 - Narrate only what the player did and what came of it: a cast is that spell, a search is the thing searched. Nothing else in the place gets a line — earlier blood, a lamp, the creatures already fought — unless "The world reacted" below names it.
 - Write in second person present tense ("You see...", "The guard turns...")
@@ -387,7 +388,7 @@ export function withGameResults(system: string, speaker: string, results: string
 ## Game results
 For ${speaker}'s latest message the game has already:
 ${results.map(r => `- ${r}.`).join('\n')}
-These are done — narrate them in at least one sentence of prose, and write no tag for them. Anything else your narration makes happen — an NPC handing something over or taking coin, a fight starting, a quest moving, the clock — tag as usual.`;
+These are done — narrate them in at least one sentence of prose, and write no tag for them. Show what happens, never the game's numbers for it (damage, hit points, rolls, DCs). Anything else your narration makes happen — an NPC handing something over or taking coin, a fight starting, a quest moving, the clock — tag as usual.`;
 }
 
 /** The Director (director.ts) changed the dungeon this turn, or on its own after something happened: what the
