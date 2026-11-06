@@ -1,7 +1,7 @@
-import type { AppConfig, Character, CurrencyDenomination, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
+import type { AppConfig, Character, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
 import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, castingBlocker, removeCurrency, stampWeaponKind, trackOf, trackTown } from 'shared';
 import { randomUUID } from 'crypto';
-import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, readQuestsById, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readCampaignFile, writeCampaignFile, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
+import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readCampaignFile, writeCampaignFile, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
 import { directDungeon } from './session-processor/director.ts';
 import { generateDungeon, toClientDungeon, broadcastDungeon, roomAt } from './dungeon/index.ts';
@@ -38,9 +38,10 @@ import { endRecruiting } from './recruit.ts';
 import { noteItemGone, noteItemsHeld } from './dungeon/facts.ts';
 import { broadcastWorldMap } from './socketHandlers/worldMap.ts';
 import { leaveTown, placeAtGroup, rumor, settlementOf, trackHex, travelTo } from './worldMap.ts';
-import { advancePlotArc } from './plotArcs.ts';
+import { applyQuestEffects, isQuestEffect, type QuestEffect } from '@/quests/effects.ts';
+import { linkedQuestFor, questContextFor } from '@/quests/progress.ts';
 import { namePlace } from './establishments/place.ts';
-import { parseReward, postMissives, rewardShares, takeMissive } from './missives.ts';
+import { postMissives, takeMissive } from './missives.ts';
 import { findSpell } from './routes/spells.ts';
 import { emitConversation } from '@/conversationEvent.ts';
 import { postChat, audienceTracks, groupTrack, updateScene, sceneFor, readChatContext, getPartyGroups, setTrackLocations, locationsOfTracks, toTracks, type ChatAudience } from './partyGroups.ts';
@@ -82,9 +83,6 @@ async function removeItem(cid: string, holder: string, itemName: string, quantit
   await noteItemGone(cid, char.name, item.name);
 }
 
-type QuestEffect = Extract<TagEffect, { type: 'quest_add' | 'quest_update' | 'quest_resolve' | 'quest_reward' }>;
-const isQuestEffect = (e: TagEffect): e is QuestEffect =>
-  e.type === 'quest_add' || e.type === 'quest_update' || e.type === 'quest_resolve' || e.type === 'quest_reward';
 type MissiveEffect = Extract<TagEffect, { type: 'missive_post' | 'missive_take' }>;
 const isMissiveEffect = (e: TagEffect): e is MissiveEffect => e.type === 'missive_post' || e.type === 'missive_take';
 
@@ -149,7 +147,7 @@ async function generateDungeonForTracks(
 ): Promise<void> {
   try {
     const [recentChat, characters] = await Promise.all([readChatContext(cid, audience), listCharacters(cid)]);
-    const storyContext = recentChat.slice(-10).map(m => `[${m.senderName}]: ${m.text}`).join('\n');
+    let storyContext = recentChat.slice(-10).map(m => `[${m.senderName}]: ${m.text}`).join('\n');
     const partyLevel = characters.length
       ? Math.round(characters.reduce((sum, c) => sum + (c.level ?? 1), 0) / characters.length)
       : 1;
@@ -159,12 +157,16 @@ async function generateDungeonForTracks(
     // At most one comes back (see buildDungeonQuestPrompt) — it opens the dungeon's main thread, and the manifest
     // call below decides what completes it and every thread around it.
     const dungeonId = randomUUID();
-    const predefinedQuests = await generateDungeonQuests(cid, dungeonId, effect.name, effect.dungeonType, storyContext, config);
+    // The quest the party came here for, when there is one (quests/progress.ts): it opens the main thread, and the
+    // dungeon is built around its truth — no second quest written for the same errand.
+    const linked = await linkedQuestFor(cid, await resolveLocationSlug(cid, effect.name));
+    if (linked) storyContext = `${storyContext}\n\n${await questContextFor(cid, linked)}`;
+    const predefinedQuests = linked ? [] : await generateDungeonQuests(cid, dungeonId, effect.name, effect.dungeonType, storyContext, config);
     if (predefinedQuests.length) {
       await upsertQuests(cid, predefinedQuests);
       io.to(campaignRoom(cid)).emit('quest:update', { quests: await readQuests(cid, VISIBLE_QUEST_STATUSES), act: (await readManifest(cid))?.act ?? 1, newQuests: predefinedQuests.map(q => ({ id: q.id, name: q.name })) });
     }
-    const opening = predefinedQuests.map(q => ({ id: q.id, name: q.name, description: q.description }));
+    const opening = (linked ? [linked] : predefinedQuests).map(q => ({ id: q.id, name: q.name, description: q.description }));
 
     const worldMeta = await getWorldMeta(cid);
     // The site's own lore, from the campaign's (dungeon/lore.ts): what kind of place, who made it, why it's here. Its
@@ -183,7 +185,7 @@ async function generateDungeonForTracks(
     const lore = [siteLore, digest && `## The wider world\n${digest}`].filter(Boolean).join('\n\n');
     const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partyLevel, id: dungeonId, campaignId: cid, opening, ...(worldMeta?.puzzleDifficulty ? { puzzleDifficulty: worldMeta.puzzleDifficulty } : {}), ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}), ...(lore ? { lore } : {}), worldTimeSecs: (await readManifest(cid))?.worldTimeSecs ?? 43200 }, undefined, config);
     // The campaign quest is the main thread's opening beat now, and the thread reports back to it when the dungeon ends.
-    const main = dungeon.threads?.find(t => t.opening && predefinedQuests.some(q => q.id === t.opening!.id));
+    const main = dungeon.threads?.find(t => t.opening && opening.some(q => q.id === t.opening!.id));
     if (main?.opening) {
       main.campaignQuestId = main.opening.id;
       const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
@@ -595,90 +597,6 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       console.log(`[ally] ${ally.name} learned ${effect.attackName}`);
     }
   }));
-}
-
-/** A new quest while the group has a travel event in play is that event's hook taken up: the event
- * is done, and its site (unless it's the Nemesis's doing) goes on the map as the quest's
- * destination. Returns the site's slug. */
-async function takeEventHook(cid: string, tracks: GroupColor[] | null): Promise<string | undefined> {
-  const track = await groupTrack(cid, tracks);
-  const site = await updateWorldMap(cid, map => {
-    const event = map.events?.[track];
-    if (!event) return undefined;
-    map.events = { ...map.events, [track]: undefined };
-    const place = map.locations[event.anchor];
-    if (!place) return undefined;
-    place.revealed = true;
-    return event.anchor;
-  });
-  if (site) await broadcastWorldMap(cid);
-  return site ?? undefined;
-}
-
-async function applyQuestEffects(cid: string, effects: QuestEffect[], tracks: GroupColor[] | null): Promise<TagEffect[]> {
-  // Players' quests plus any hidden hook a tag names — never the whole undiscovered pile.
-  const visible = await readQuests(cid, VISIBLE_QUEST_STATUSES);
-  const quests = [...visible, ...await readQuestsById(cid, effects.map(e => e.id).filter(id => !visible.some(q => q.id === id)))];
-  const today = new Date().toISOString().slice(0, 10);
-  // Read once for the whole batch — a live guess should never clobber a better-grounded
-  // pre-seeded relatedLocation, and there's no need to re-read per effect for that.
-  const manifest = await readManifest(cid);
-  const scene = manifest ? await sceneFor(cid, manifest, tracks) : null;
-  const newQuests: { id: string; name: string }[] = [];
-  const payouts: TagEffect[] = [];
-
-  for (const effect of effects) {
-    if (effect.type === 'quest_add') {
-      const existing = quests.find(q => q.id === effect.id);
-      const relatedNpc = existing?.relatedNpc ?? effect.relatedNpc;
-      const hookSite = existing || effect.relatedLocation ? undefined : await takeEventHook(cid, tracks);
-      const relatedLocation = existing?.relatedLocation ?? effect.relatedLocation ?? hookSite ?? scene?.currentLocation ?? undefined;
-      if (existing) {
-        existing.status = 'open';
-        if (effect.reward) existing.reward = effect.reward;
-        if (relatedNpc) existing.relatedNpc = relatedNpc;
-        if (relatedLocation) existing.relatedLocation = relatedLocation;
-      } else {
-        quests.push({
-          id: effect.id, name: effect.name, description: effect.description, status: 'open', log: [], addedAt: today,
-          ...(relatedNpc ? { relatedNpc } : {}), ...(relatedLocation ? { relatedLocation } : {}), ...(effect.reward ? { reward: effect.reward } : {}),
-        });
-        newQuests.push({ id: effect.id, name: effect.name });
-      }
-    } else if (effect.type === 'quest_update') {
-      const q = quests.find(q => q.id === effect.id);
-      if (q) q.log.push({ date: today, text: effect.entry });
-    } else if (effect.type === 'quest_reward') {
-      const q = quests.find(q => q.id === effect.id);
-      if (q && !q.reward?.paid) q.reward = parseReward(effect.reward);
-      else logTagDebug(`DROPPED quest_reward — no unpaid quest "${effect.id}"`);
-    } else if (effect.type === 'quest_resolve') {
-      const q = quests.find(q => q.id === effect.id);
-      // A dungeon thread's beat completes on its own condition (dungeon/facts.ts), and its thread is the
-      // Director's to end — a narrator marking it done would leave the thread with no beat and nobody to write one.
-      if (q?.threadId) { logTagDebug(`DROPPED quest_resolve — "${effect.id}" is a dungeon beat`); continue; }
-      if (q) q.status = 'resolved';
-      if (q?.reward?.coin && !q.reward.paid) {
-        payouts.push(...await rewardPayouts(cid, tracks, q.reward.coin));
-        q.reward.paid = true;
-      }
-      // If this quest was the live beat of a plot arc, this pushes the next beat into `quests`
-      // (or drops the finished arc) — must run before the write below picks it up.
-      await advancePlotArc(cid, effect.id, quests);
-    }
-  }
-
-  await upsertQuests(cid, quests);
-  io.to(campaignRoom(cid)).emit('quest:update', { quests: quests.filter(q => q.status !== 'undiscovered'), act: manifest?.act ?? 1, ...(newQuests.length ? { newQuests } : {}) });
-  return payouts;
-}
-
-/** A resolved quest's coin, split evenly over the living members of the group that resolved it. */
-async function rewardPayouts(cid: string, tracks: GroupColor[] | null, coin: { denom: CurrencyDenomination; amount: number }): Promise<TagEffect[]> {
-  const [chars, groups] = await Promise.all([listCharacters(cid), getPartyGroups(cid)]);
-  const paid = chars.filter(c => !c.deathState && (!tracks || tracks.includes(trackOf(groups, c.name))));
-  const shares = rewardShares(coin.amount, paid.length);
-  return paid.flatMap((c, i) => shares[i] ? [{ type: 'currency_add' as const, player: c.name, denom: coin.denom, amount: shares[i]! }] : []);
 }
 
 /**

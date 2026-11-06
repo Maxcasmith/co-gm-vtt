@@ -237,7 +237,8 @@ export async function getDungeonNarrationResponse(
   const messages = buildChatMessages(log, combatActive ? HISTORY.combat : conversation ? HISTORY.conversation : HISTORY.dungeon);
   if (messages.length === 0) return '';
 
-  const dungeonQuests = quests.filter(q => q.sourceDungeonId === dungeon.id);
+  // Its own quests, and the one the party carried in (its main thread's opening — quests/progress.ts linkedQuestFor).
+  const dungeonQuests = quests.filter(q => q.sourceDungeonId === dungeon.id || (q.threadId && dungeon.threads?.some(t => t.id === q.threadId)));
   const system = buildDungeonNarrationPrompt({
     dungeonName: dungeon.name,
     dungeonQuests,

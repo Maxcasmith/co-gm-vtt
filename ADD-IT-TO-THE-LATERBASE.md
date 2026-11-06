@@ -1210,6 +1210,7 @@ public, or starting the client move to user-account auth.
   as tube-map hubs). Settlements are still skipped as event anchors — flagged to Max whether towns
   should now get their own events, rather than building it unasked.
 
+- 2026-11-06: partly picked up. A quest the party takes is now planned in full (`api/src/quests/plan.ts`). Its leads and climax site go on the map hidden, and `[[DUNGEON_GEN]]` at that site carries the quest in as the dungeon's main thread (`quests/progress.ts` `linkedQuestFor`). A travel event's own one-line hook quest also gets planned when it's taken. Towns are still skipped, and the tables are unchanged.
 ---
 
 ### The map's place panel scans every NPC file to find who's there
@@ -3077,3 +3078,35 @@ DM already names people through NPC_BUILD reliably; one bad rename is one NPC wi
 
 **Progress log:**
 - 2026-11-05 — entry created.
+
+---
+
+### Nemesis creation is loose: Max wants a 10-check gate
+
+**What we accepted:** a nemesis is made whenever the DM emits `[[NEMESIS_CREATE]]` (`api/src/effects.ts`, the `nemesis_create` handler), capped only per target (`NEMESIS_CAP_PER_TARGET`). Max (2026-11-06): nemesis creation should run through 10 yes/no checks, and only a villain who passes all 10 becomes a nemesis. He hasn't defined the 10 checks yet. Until then, quest plans never create a nemesis: a villain who escapes a planned quest becomes an undiscovered follow-up quest instead (`quests/progress.ts` `settleQuest`).
+
+**Why deferred:** the 10 checks are Max's design and aren't written down yet.
+
+**Trigger to revisit:** Max defines the checks, or play produces a nemesis that clearly shouldn't be one.
+
+**Progress log:**
+- 2026-11-06: entry created while building quest plans. The quest loose-end path is the first caller that would use the gate.
+
+---
+
+### Quest plans: what's simplified for now
+
+**What we accepted** (`api/src/quests/`):
+- **"The town remembers" is notes, not numbers.** The giver's `NPC_REL` gets +10 per hero, and a line goes into the giver's and the town's notes. There is no settlement or faction standing that changes prices or the help people give.
+- **The haggle check isn't enforced by the engine.** `QUEST_REWARD` is capped at what the giver can pay (`capReward`), and the narrator is told the Persuasion DC needed to go above the offer (`haggleUpDc`). But the engine doesn't check that a roll passed before it accepts a higher amount.
+- **The hard choice is read after the fact.** Which way the party chose is decided from the chat log when the dungeon ends, or when a quest whose loose end needs the villain free is signed off. There's no tag for it.
+- **Walking out of a dungeon:** the quest stays at the climax stage, rewritten to say things got worse. Going back in reopens the stored dungeon, but its threads already ended as "Party abandoned mission", so the quest can only be closed with the DM's `QUEST_RESOLVE`.
+- **Quality depends on the model's effort.** On the local 20b at low effort, every probe plan passes the engine checks (12 of 12, `experiments/quest-plan/probe.ts`). About a third still have a tangled truth or a choice that's really tactics. Medium effort reads clearly better at 2–3× the time (`report.openai_gpt_oss_20b.medium.md`).
+
+**Why deferred:** each needs a design call or real play data first. The core loop (plan → leads → site → dungeon → next step → pay) works without them.
+
+**Trigger to revisit:** players ask what their reputation is somewhere; a haggle goes past the offer with no roll; a dungeon is abandoned and its quest gets stuck; or playtests show muddled quest truths often enough to raise the effort for `questGeneration`.
+
+**Progress log:**
+- 2026-11-06: entry created with the first build.
+

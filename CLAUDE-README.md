@@ -55,6 +55,37 @@ recaps, the epilogue, room entry, the room after a fight, and the boss telegraph
 DM-only text (the split-group summary, judges, classifiers) doesn't use it. `prompts.selfcheck.ts` asserts the full list;
 `experiments/lighting/probe.ts` checks it on the local model.
 
+### Quest plans: how a quest works — confirmed design, 2026-11-06
+
+A quest the party takes (`QUEST_ADD`, `MISSIVE_TAKE`, an undiscovered quest opening) is planned in the background by
+the Planning VDM (`packages/api/src/quests/plan.ts`). The plan is a five-room dungeon at world scale, written truth first:
+- **The engine decides the shape:** the size (small, medium or large), whether there's a twist (about half of medium
+  and large quests), and which nearby sites the climax could be at.
+- **Four small model calls fill it, each checked by the engine with retries:**
+  - the truth (including any twist, so nothing later contradicts it);
+  - the hook and leads;
+  - the setback (clue and hard choice);
+  - the resolution.
+
+The plan lives in `quest-plans/<id>.json`, which is DM-only and never sent to the client.
+
+The narrator sees only the current stage (`quests/progress.ts` `planBlock`):
+- **investigation:** the leads, and how to reveal a place with `RUMOR`;
+- **climax:** once the site is revealed, the way in with `DUNGEON_GEN`;
+- **resolution:** after the dungeon.
+
+`DUNGEON_GEN` at the site carries the quest in as the main thread (`linkedQuestFor`). When the dungeon ends, the
+quest becomes its next step instead of closing (`onDungeonEnded`), and a chain stops at 3 dungeons. `QUEST_REWARD` is
+capped at what the giver can pay. The sign-off pays XP once (⅛, ¼ or ½ of the level gap, per hero), writes the giver's
+and the town's memory, and leaves a follow-up hook. It never creates a nemesis: see the laterbase entry
+"Nemesis creation is loose". Things that are intended, not bugs:
+- a quest that stays open after its dungeon;
+- a small quest with no leads;
+- a villain who isn't the giver when no twist was rolled.
+
+Quality bar: `packages/api/experiments/quest-plan/benchmarks.md`. Tests: `src/quests/plan.selfcheck.ts`,
+`src/quests/plan.integration.selfcheck.ts`. The local probe is `experiments/quest-plan/probe.ts`.
+
 ### Combat system — reviewed, no open issues
 
 Full pass done on turn order, damage application, death saves, nemesis binding. Confirmed

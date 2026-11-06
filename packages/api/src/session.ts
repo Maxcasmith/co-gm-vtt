@@ -32,6 +32,7 @@ import { beginClimax, draftClimax, draftIsStale, waitForClimax } from '@/dungeon
 import { advancePhase, phaseOf } from '@/dungeon/phase.ts';
 import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups, sceneFor, type ChatAudience } from './partyGroups.ts';
 import { judgeWandTurn } from '@/wandJudge.ts';
+import { onDungeonEnded } from '@/quests/progress.ts';
 import { isPlaceholder, namePlaceholder } from '@/session-processor/npcNaming.ts';
 
 // Keyed per campaign + audience tracks, not per campaign alone — two split groups' DM turns are
@@ -97,7 +98,10 @@ dungeonEvents.on('threads_resolved', ({ cid, dungeon }) => {
       const today = new Date().toISOString().slice(0, 10);
       for (const t of reporting) {
         const q = quests.find(x => x.id === t.campaignQuestId);
-        if (q) { q.status = 'resolved'; q.log.push({ date: today, text: t.outcome ?? '' }); }
+        if (!q) continue;
+        // The dungeon's own quest ends with it. A quest the party carried in becomes its next step (quests/progress.ts).
+        if (q.sourceDungeonId === dungeon.id) { q.status = 'resolved'; q.log.push({ date: today, text: t.outcome ?? '' }); }
+        else await onDungeonEnded(cid, q, dungeon);
       }
       await upsertQuests(cid, quests);
       io.to(campaignRoom(cid)).emit('quest:update', { quests, act: (await readManifest(cid))?.act ?? 1 });

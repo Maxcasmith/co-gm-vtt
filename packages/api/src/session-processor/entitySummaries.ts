@@ -1,4 +1,6 @@
 import path from 'path';
+import { readPlan } from '@/quests/plan.ts';
+import { onSitesRevealed, planBlock } from '@/quests/progress.ts';
 import { listEntitySlugs, readEntity, writeEntityPart, resolveLocationSlug, readWorldMap, getCharacter, CAMPAIGNS_DIR, readManifest, skyOf, readQuests, readQuestsById, listQuestIds, readEntityQuestIds } from '../storage.ts';
 import { getTextStore } from '../storage/index.ts';
 import { type StoryProviderAdapter } from '../providers/index.ts';
@@ -251,9 +253,12 @@ export async function buildEntitySummaries(campaignSlug: string, audience: ChatA
     lines.push(`### Undiscovered quests (hooks at the party's current location — introduce at a natural seam, never forced)\n${section}`);
   }
   if (activeQuests.length) {
-    const section = activeQuests.map(q => {
+    // A planned quest shows the stage it's in (quests/progress.ts planBlock) — a site found since last turn moves it on first.
+    await onSitesRevealed(campaignSlug);
+    const plans = await Promise.all(activeQuests.map(q => readPlan(campaignSlug, q.id)));
+    const section = activeQuests.map((q, i) => {
       const log = q.log.length ? `\n  - ${q.log.map(e => `${e.date}: ${e.text}`).join('\n  - ')}` : '';
-      return `- ${q.id}: ${q.name} — ${q.description}${log}`;
+      return `- ${q.id}: ${q.name} — ${q.description}${log}${plans[i] ? `\n${planBlock(plans[i]!, q)}` : ''}`;
     }).join('\n');
     lines.push(`### Open quests (player is tracking these — push toward resolution)\n${section}`);
   }
