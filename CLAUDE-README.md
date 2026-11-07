@@ -365,6 +365,35 @@ Max's design; rules shared (`shared/types/shopGoods.ts`, `shopValue.ts`), server
   locks haggling with them for the day. The roll runs between two shop writes, so a reaction prompt never holds the shop.
 - **Closing:** any scene move (`updateScene`) shuts the overlay for whoever's group left the shop.
 
+### Player trades — how it works (2026-11-07)
+
+Max's design: a direct swap between two party members, no chat or classifier (the adventure log's `give` still works).
+- **Opening:** an inventory item's Trade button (InventoryTab), the palette's Trade, Space T (the calendar moved to
+  Space D), or a party member's sidebar in the Party view (straight to the trade, no picker), all only while someone else in your group (same party track) is online, a session runs and no fight is on.
+  The picker lists those members; picking one opens the trade on both screens — with one of that item on the table
+  when opened from an item, empty otherwise (`api/src/trades.ts`, `client/src/trade/`).
+- **What can go on the table:** anything carried that isn't equipped or a container, stowed items included
+  (`tradableItems`, shared — flattened; one id held loose and in a pack counts as one stack, taken loose first). Any
+  count of a stack, and coin coin for coin. Shops still take only top-level items (`looseItems`).
+- **Asking:** under the other's side you can ask for their items (Request item dropdown) and coin (`trade:request`).
+  A request is only shown to them, tagged Requested, with an Add that puts it on their own side. Whatever their table
+  covers leaves the request (`unmet`: all asked, or all held if fewer; coin by kind). A request never changes the
+  table or the accepts. Each side carries what it could put down and its purse (`carried`, `purse`, re-read on every
+  offer), so asks are capped at what they hold.
+- **Accept is 100%:** both must accept the table as it stands. Any change to either side clears both accepts. Decline
+  from either side cancels it for both, and so does either one disconnecting.
+- **On the second accept**, everything is checked again (online, same group, no fight, still held). The moved item
+  keeps its own object (name, runes, `keyFor`), and a stack the receiver already carries under the same id merges.
+  Two character writes, not one transaction (`ponytail:` note in trades.ts).
+- **NPC allies:** a recruited ally (not a summon — it would take the items with it) is a trade partner for anyone in
+  its owner's group: in the picker, the Party view sidebar, and it keeps the Trade button/menu/Space T on. `useAllies`
+  (`client/src/allies.tsx`) reads `/allies` (with each one's `owner`) on joining, and again on `party:allies:changed` — sent by
+  `savePartyAllies`, the one writer of the roster — which also toasts who joined (teal) and who left (slate). Its side is its own inventory (`inventory.json`, made on the
+  first trade). It offers nothing; on your accept it puts down everything you asked of it and accepts, so it gives
+  whatever you ask and takes whatever you give.
+- **Feedback:** one private System line (`inventoryNote`) to the two of them, done or cancelled. Nobody else sees it,
+  and nothing is narrated. The DM's history reads it as `[Inventory]`, so the DM knows who holds what.
+
 ### Missive boards — how it works (2026-10-01)
 
 The template for quests that start from nothing (Max: get this right, then reuse it elsewhere).
@@ -1567,7 +1596,7 @@ Intentional, don't re-flag: the open-world DM gets one of three prompts — **ex
 
 ## Items changing hands — ITEM_REMOVE and NPC inventories (2026-10-08)
 
-Intentional, don't re-flag: an item leaving someone's hands is `[[ITEM_REMOVE:Name|Item|qty]]` (qty defaults to 1). A give is the giver's `ITEM_REMOVE` plus the receiver's `PICKED_UP_*` in the same reply — there is no single give tag. The item is matched by name (exact, else partial: "potion" finds "Potion of Healing"); removing more than is held takes the whole stack; removing something not held moves nothing and tells the player in an `[Inventory]` line. NPCs carry items in `entities/npc/<slug>/inventory.md` (a "## Carrying" list, part of the NPC's notes the DM reads while they're in scene): a `PICKED_UP_*` naming someone who isn't a party member puts it there, and `ITEM_REMOVE` on an NPC takes it off. NPCs start with nothing; generation doesn't stock them. The rules ride with the item tags (both narrators, never in a fight). The receiver's item is rebuilt from its name like any pickup, not moved as the giver's exact object (Laterbase "A given item is rebuilt, not moved"). A pickup tag also accepts "|" after the player (`[[PICKED_UP_ITEM:Vance|horseshoes]]`): with ITEM_REMOVE's pipes beside it the DM started writing that, and the strict ":" reader silently lost the item.
+Intentional, don't re-flag: an item leaving someone's hands is `[[ITEM_REMOVE:Name|Item|qty]]` (qty defaults to 1). A give is the giver's `ITEM_REMOVE` plus the receiver's `PICKED_UP_*` in the same reply — there is no single give tag. The item is matched by name (exact, else partial: "potion" finds "Potion of Healing"); removing more than is held takes the whole stack; removing something not held moves nothing and tells the player in an `[Inventory]` line. NPCs carry items in `entities/npc/<slug>/inventory.json` — whole items and coin (`npcInventory.ts`) — and `inventory.md` is rewritten from it on every change (a "## Carrying" list plus a `Coin:` line, part of the NPC's notes the DM reads while they're in scene; an old md-only list is read as plain items): a `PICKED_UP_*` naming someone who isn't a party member puts it there (stacked by id), and `ITEM_REMOVE` on an NPC takes it off (by name). NPCs start with nothing; generation doesn't stock them. The rules ride with the item tags (both narrators, never in a fight). The receiver's item is rebuilt from its name like any pickup, not moved as the giver's exact object (Laterbase "A given item is rebuilt, not moved"). A pickup tag also accepts "|" after the player (`[[PICKED_UP_ITEM:Vance|horseshoes]]`): with ITEM_REMOVE's pipes beside it the DM started writing that, and the strict ":" reader silently lost the item.
 
 ## Two-pass DM (2026-10-08)
 

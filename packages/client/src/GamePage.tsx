@@ -15,6 +15,7 @@ import CommandPalette from './CommandPalette.tsx';
 import CharacterSheetOverlay from './CharacterSheetOverlay.tsx';
 import JournalOverlay from './JournalOverlay.tsx';
 import PartyOverlay from './PartyOverlay.tsx';
+import { AllyNotices, allyPortrait, useAllies } from './allies.tsx';
 import QuestLog from './QuestLog.tsx';
 import CombatLogOverlay from './CombatLogOverlay.tsx';
 import CombatLogWidget from './CombatLogWidget.tsx';
@@ -26,6 +27,8 @@ import DevModal, { weatherSky, type DevView } from './DevModal.tsx';
 import RestModal from './RestModal.tsx';
 import { RestChoicesOverlay } from './RestChoicesOverlay.tsx';
 import PollModal from './polls/PollModal.tsx';
+import TradePicker from './trade/TradePicker.tsx';
+import TradeModal from './trade/TradeModal.tsx';
 import CombatDock from './CombatDock.tsx';
 import FatalityMeter from './FatalityMeter.tsx';
 import type { CombatCinematicPayload } from './events.ts';
@@ -155,6 +158,20 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => { if (!sessionActive) setGroupsOpen(false); }, [sessionActive]);
   // A solo party has nothing to split: no button, no modal, no shortcut.
   const canSplitParty = Object.keys(partyCharacterIds).length > 1;
+  const { allies, notices: allyNotices } = useAllies(character.campaignId);
+  const inMyGroup = (name: string) => !partyGroups || trackOf(partyGroups, name) === myTrack;
+  // Trade partners: everyone else online in your group, and the recruited allies standing with someone in it.
+  const tradePartners = [
+    ...Object.entries(partyCharacterIds)
+      .filter(([name]) => name !== character.name && connected.includes(name) && inMyGroup(name))
+      .map(([name, id]) => ({ id, name, portrait: portraitUrls[name] })),
+    ...allies.filter(a => a.tradable && a.owner && inMyGroup(a.owner))
+      .map(a => ({ id: a.id, name: a.name, portrait: allyPortrait(a) })),
+  ];
+  // Why trading is off right now, or null when it's on.
+  const tradeOff = !sessionActive ? 'Session hasn\'t started yet' : combatActive ? 'Not during a fight' : null;
+  const tradeBlocked = tradeOff ?? (!tradePartners.length ? 'Nobody in your group is here' : null);
+  const canTradeNow = !tradeBlocked;
   const [acquisitions, setAcquisitions] = useState<Character['inventory']>([]);
   const [itemQtyOverrides, setItemQtyOverrides] = useState<Record<string, number>>({});
   // Whole-inventory snapshot from character:inventory:set (container moves, a spell burning a
@@ -534,9 +551,12 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       } else if (e.key === 'n' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         setNotesOpen(o => !o);
-      } else if (e.key === 't' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
+      } else if (e.key === 'd' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         setCalendarOpen(o => !o);
+      } else if (e.key === 't' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
+        lastSpaceRef.current = 0;
+        if (canTradeNow) dispatch('vtt:trade:pick', {});
       } else if (e.key === 'g' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         // Same gate as the HUD button — splitting and rejoining only happens in play.
@@ -557,7 +577,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [journalOpen, storyboardQueue, sessionActive, canSplitParty, generationLocked, debugMode, hasWorldMap]);
+  }, [journalOpen, storyboardQueue, sessionActive, canSplitParty, generationLocked, debugMode, hasWorldMap, canTradeNow]);
 
   const paletteItems = [
     {
@@ -586,6 +606,12 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       description: 'Every continent, and passage to them',
       onSelect: () => setWorldOpen(true),
     }] : []),
+    {
+      label: 'Trade',
+      description: tradeBlocked ?? 'Trade items and coin with someone in your group',
+      disabled: !canTradeNow,
+      onSelect: () => dispatch('vtt:trade:pick', {}),
+    },
     {
       label: 'Notes',
       description: 'Shared party notes',
@@ -790,13 +816,16 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         sessionActive={sessionActive}
         onBattleMap={showBattleMap}
         goals={goals}
+        canTrade={tradePartners.length > 0}
       />
       <JournalOverlay open={journalOpen} variant={journalVariant} onClose={() => setJournalOpen(false)} character={character} sessionActive={sessionActive} dead={selfDead} down={(playerHpState?.current ?? character.currentHp ?? 1) <= 0} dmThinking={dmThinking} typers={typers} liveSplitId={partyGroups ? activeSplit(partyGroups)?.id : undefined} />
       <QuestLog open={questLogOpen} onClose={() => setQuestLogOpen(false)} quests={quests} act={act} />
-      <PartyOverlay open={partyOpen} onClose={() => setPartyOpen(false)} campaignId={character.campaignId} roster={Object.keys(partyCharacterIds)} portraitUrls={portraitUrls} dead={deadPlayerNames} />
+      <PartyOverlay open={partyOpen} onClose={() => setPartyOpen(false)} allies={allies} roster={Object.keys(partyCharacterIds)} portraitUrls={portraitUrls} dead={deadPlayerNames} self={character.name} tradePartners={tradePartners} tradeOff={tradeOff} />
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />
       <NotesOverlay open={notesOpen} onClose={() => setNotesOpen(false)} character={character} />
       <ShopOverlay character={character} />
+      <TradePicker partners={tradePartners} />
+      <TradeModal character={liveCharacter} portraitUrls={portraitUrls} />
       <DevModal open={devModalOpen && debugMode} campaignId={character.campaignId} onClose={() => setDevModalOpen(false)} combatLogText={combatLogText} onCombatLogTextChange={setCombatLogText} forceEvents={forceEvents} onForceEventsChange={setForceEvents} view={devView} onViewChange={setDevView} liveTone={tone} sky={sky} />
       {!journalOpen && <ChatWidget />}
       {!combatActive && paletteOpens < 3 && <p className="menu-hint">Double tap Space to open Menu</p>}
@@ -844,6 +873,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
             <span className="item-notification-name">{n.name}</span>
           </div>
         ))}
+        <AllyNotices notices={allyNotices} />
         {errorNotifications.map(n => (
           <div key={n.id} className="item-notification item-notification--error">
             <span className="item-notification-name">{n.reason}</span>

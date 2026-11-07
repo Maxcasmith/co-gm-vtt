@@ -68,3 +68,11 @@
 .item-notification--quest {
   background: linear-gradient(160deg, #8b5cf6 0%, #6d28d9 100%);
 }
+
+.item-notification--ally {
+  background: linear-gradient(160deg, #14b8a6 0%, #0f766e 100%);
+}
+
+.item-notification--ally-left {
+  background: linear-gradient(160deg, #64748b 0%, #334155 100%);
+}

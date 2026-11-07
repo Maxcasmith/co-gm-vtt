@@ -6,7 +6,7 @@
 // everything — prices here are its own.
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import type { Character, Coins, CurrencyDenomination, HaggleSkill, Item, ShopProposal, ShopView } from 'shared';
-import { COIN_ABBR, DENOMINATIONS, HAGGLE_SKILLS, addCoins, changeCoins, coinText, coinsFor, coinsText, debounce, holdsCoins, isContainer, isProficientWithItem, lessCoins, purseCp } from 'shared';
+import { COIN_ABBR, DENOMINATIONS, HAGGLE_SKILLS, addCoins, changeCoins, coinText, coinsFor, coinsText, debounce, holdsCoins, isProficientWithItem, lessCoins, looseItems, purseCp } from 'shared';
 import { dispatch, on } from '../events.ts';
 import { Button } from '../components/Button/Button.tsx';
 import { Input } from '../components/Input/Input.tsx';
@@ -62,8 +62,7 @@ export default function ShopOverlay({ character }: { character: Character }) {
 
   if (!view) return null;
 
-  const equipped = new Set(Object.values(character.equipment ?? {}).filter(Boolean));
-  const pack = (character.inventory ?? []).filter(i => !equipped.has(i.id) && !isContainer(i));
+  const pack = looseItems(character);
   const line = (id: string) => view.stock.find(l => l.item.id === id);
   // Coins put down, never more of a kind than the purse holds (a trade just spent some).
   const typed: Coins = Object.fromEntries(DENOMINATIONS.map(d => [d, Math.min(coins[d] ?? 0, character[d] ?? 0)]));

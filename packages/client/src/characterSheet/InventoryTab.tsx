@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Character, Item, Weapon, Armor, Consumable } from "shared";
-import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, rankLabel, isOrb, ladderKind } from "shared";
+import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, rankLabel, isOrb, ladderKind, tradableItems } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import ItemIcon from "../ItemIcon.tsx";
@@ -146,6 +146,7 @@ export function InventoryTab({
   sessionActive,
   onBattleMap,
   onOpenDetail,
+  canTrade,
 }: {
   character: Character;
   sessionActive: boolean;
@@ -153,6 +154,8 @@ export function InventoryTab({
   onBattleMap: boolean;
   /** Opens a weapon's, cored wand's or laddered focus's own page (WeaponDetail, WandDetail, FocusDetail), which the sheet swaps in for itself. */
   onOpenDetail: (itemId: string) => void;
+  /** Someone in your group is here to trade with and no fight is on — unequipped items get a Trade button. */
+  canTrade: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [dragItem, setDragItem] = useState<DragItem | null>(null);
@@ -478,6 +481,15 @@ export function InventoryTab({
                     onClick={() => handleConsumableClick(consumable)}
                   >
                     Use
+                  </Button>
+                )}
+                {canTrade && sessionActive && tradableItems(character).some((i) => i.id === selected.id) && (
+                  <Button
+                    variant="ghost"
+                    className="sheet-spell-cast-btn"
+                    onClick={() => { dispatch("vtt:sheet:closed", {}); dispatch("vtt:trade:pick", { itemId: selected.id }); }}
+                  >
+                    Trade
                   </Button>
                 )}
               </div>

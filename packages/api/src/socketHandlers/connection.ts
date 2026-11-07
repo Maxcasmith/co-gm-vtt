@@ -6,6 +6,7 @@ import { broadcastDungeon } from '../dungeon/index.ts';
 import { io, campaignRoom, DEBUG_LOG_ROOM, connected, playerSocketIds, playerCharIds, campaignPlayers, activeSessions, dungeonsIn, dungeonOf, registerDungeon, fightOf, fightsIn, registerFight, isDungeonGeneratingFor, isFightGenerating, getStateEngine } from '../state.ts';
 import { acEffectsOf } from '@/combat/acEffects.ts';
 import { recountPolls } from '../polls.ts';
+import { declineTrade } from '../trades.ts';
 import { turnPayload } from '../combat/runtime/lifecycle.ts';
 import { cinematicState } from '../combat/finishHim.ts';
 import { broadcastRoster, isFirstSession } from '../session.ts';
@@ -203,5 +204,6 @@ export function registerDisconnectHandler(ctx: JoinContext): void {
     io.to(campaignRoom(campaignId)).emit('players:update', [...connected]);
     // Removing this player may have been the last thing an open poll (the rest vote among them) was waiting on.
     void recountPolls(campaignId);
+    void declineTrade(campaignId, charId, 'left');
   });
 }

@@ -456,10 +456,16 @@ campaignsRouter.get('/:id/party', async (req, res) => {
   res.json(chars.map(publicCharacter));
 });
 
-/** The NPCs travelling with the party (recruited, summoned) — for the Party view. */
+/** The NPCs travelling with the party (recruited, summoned) — for the Party view and trade partners. `owner`: the
+ * player whose ally it is (it stands in their group). `tradable`: a recruited one, which carries its own things (a summon
+ * doesn't — api trades.ts). */
 campaignsRouter.get('/:id/allies', async (req, res) => {
-  const allies = await loadPartyAllies(req.params.id ?? '');
-  res.json(allies.map(a => ({ id: a.id, name: a.name, ...(a.portraitSrc ? { portraitSrc: a.portraitSrc } : {}) })));
+  const slug = req.params.id ?? '';
+  const [allies, chars] = await Promise.all([loadPartyAllies(slug), listCharacters(slug)]);
+  res.json(allies.map(a => {
+    const owner = chars.find(c => c.id === a.ownerId)?.name;
+    return { id: a.id, name: a.name, ...(a.portraitSrc ? { portraitSrc: a.portraitSrc } : {}), ...(owner ? { owner } : {}), ...(!a.summonedBy && owner ? { tradable: true } : {}) };
+  }));
 });
 
 campaignsRouter.get('/:id/memorial', async (req, res) => {

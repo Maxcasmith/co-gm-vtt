@@ -6,6 +6,7 @@ import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
 import { serialized } from './dungeon/creatureCatalogue.ts';
 import { logError } from './logger.ts';
+import { io, campaignRoom } from './state.ts';
 import { outsideMirror } from './storage/mirror.ts';
 import { getTextStore, getMediaStore } from './storage/index.ts';
 import { readPlotHooks, writePlotHooks } from './storageConfig.ts';
@@ -169,8 +170,11 @@ export async function loadPartyAllies(slug: string): Promise<EnemyStatBlock[]> {
   } catch (err) { logError('storage:loadPartyAllies', err); return []; }
 }
 
+/** The one writer of the party's allies — every join and leave comes through here, so the party is told here
+ * (party:allies:changed; clients re-read /allies). */
 export async function savePartyAllies(slug: string, allies: EnemyStatBlock[]): Promise<void> {
   await getTextStore().put(path.join(CAMPAIGNS_DIR, slug, 'party-allies.json'), JSON.stringify(allies, null, 2));
+  io.to(campaignRoom(slug)).emit('party:allies:changed');
 }
 
 /** Drops one ally from the saved party roster — a summon that is gone for good. */

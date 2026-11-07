@@ -3,11 +3,11 @@
 // the deal a haggle settled (haggle.ts). Everything is checked against the shop's record and the character inside one
 // write each, so a stale screen or two players at once can't buy what's gone or spend what isn't there.
 import { randomUUID } from 'node:crypto';
-import { DENOMINATIONS, addCoins, buysItem, coinText, coinsText, holdsCoins, isArmor, isContainer, isWeapon, lessCoins, purseCp, sellPriceCp, type Character, type Coins, type Item, type ShopProposal } from 'shared';
+import { DENOMINATIONS, addCoins, buysItem, coinText, coinsText, holdsCoins, isArmor, isContainer, isWeapon, lessCoins, looseItems, purseCp, sellPriceCp, type Character, type Coins, type Item, type ShopProposal } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { io, playerSocketIds } from '@/state.ts';
 import { postChat } from '@/partyGroups.ts';
-import { packOf, sellable, shopPlace, unitBuyCp, viewOf, withShop, type ShopPlace, type ShopRecord } from './state.ts';
+import { packOf, shopPlace, unitBuyCp, viewOf, withShop, type ShopPlace, type ShopRecord } from './state.ts';
 
 /** Who has a shop open: character id → the place and who they're dealing with. In memory — a restart closes them. */
 const open = new Map<string, { cid: string; slug: string; keeper: string }>();
@@ -22,7 +22,7 @@ export function weigh(place: ShopPlace, rec: ShopRecord, char: Character, p: Sho
   const coins = (c: unknown) => !!c && typeof c === 'object' && Object.entries(c).every(([d, n]) => DENOMINATIONS.includes(d as never) && whole(n));
   if (!coins(p.giveCoins) || !coins(p.takeCoins) || ![...p.give, ...p.take].every(x => whole(x.qty) && x.qty > 0)) return 'That offer makes no sense.';
   if (!p.give.length && !p.take.length) return 'Nothing to trade.';
-  const carried = sellable(char);
+  const carried = looseItems(char);
   const giveCp = purseCp(p.giveCoins), takeCp = purseCp(p.takeCoins);
   let mine = giveCp, theirs = takeCp;
   for (const g of p.give) {

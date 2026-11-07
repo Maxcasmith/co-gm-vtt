@@ -33,6 +33,8 @@ interface Props {
   sessionActive: boolean;
   onBattleMap: boolean;
   goals: Goal[];
+  /** Someone in your group is online to trade with. */
+  canTrade: boolean;
 }
 
 // "ai", "scores" and "download" must stay last, in this order — keep any future tab additions above them.
@@ -57,6 +59,7 @@ export default function CharacterSheetOverlay({
   sessionActive,
   onBattleMap,
   goals,
+  canTrade,
 }: Props) {
   const [visible, setVisible] = useState(false);
   const [tab, setTab] = useState<SheetTab>("abilities");
@@ -458,7 +461,7 @@ export default function CharacterSheetOverlay({
             />
           )}
           {tab === "inventory" && (
-            <InventoryTab character={character} sessionActive={sessionActive} onBattleMap={onBattleMap} onOpenDetail={setDetailId} />
+            <InventoryTab character={character} sessionActive={sessionActive} onBattleMap={onBattleMap} onOpenDetail={setDetailId} canTrade={canTrade && !combatActive} />
           )}
           {tab === "goals" && <GoalsTab character={character} goals={goals} />}
           {tab === "ai" && <AITab character={character} />}

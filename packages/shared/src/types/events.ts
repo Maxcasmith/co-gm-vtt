@@ -11,6 +11,7 @@ import type { Weapon, Item } from "./items.ts";
 import type { RuneRequest } from "./runes.ts";
 import type { ShopPick, ShopProposal, ShopView } from "./shop.ts";
 import type { HaggleSkill } from "./shopValue.ts";
+import type { TradeOffer, TradeView } from "./trades.ts";
 import type { Spell, VfxElement, VfxShape } from "./spells.ts";
 import type { Condition, ActiveCondition } from "./conditions.ts";
 import type { CoverDegree } from "./cover.ts";
@@ -475,6 +476,11 @@ export interface ServerToClientEvents {
   /** Someone answered or retracted, or who's online changed. */
   "poll:update": (poll: Poll) => void;
   "poll:closed": (closed: PollClosed) => void;
+  /** A player trade (api trades.ts) opened or changed — sent to its two sides only. */
+  "trade:update": (view: TradeView) => void;
+  "trade:closed": (closed: { id: string }) => void;
+  /** An ally joined or left the party (api storageWorld savePartyAllies) — read /allies again. */
+  "party:allies:changed": () => void;
   "goals:update": (data: { characterId: string; goals: Goal[] }) => void;
   /** Answer to character:levelUp — refused with why, or applied with the HP the server rolled. */
   "character:levelUp:result": (data: { ok: true; hpGain: number; hpDie: number } | { ok: false; error: string }) => void;
@@ -664,6 +670,13 @@ export interface ClientToServerEvents {
   "poll:vote": (payload: { pollId: string; option: string; payload?: unknown }) => void;
   /** Take your answer back while the poll is still open. */
   "poll:retract": (payload: { pollId: string }) => void;
+  /** Player trades — always as the socket's own character. Open asks `withId`, starting with `itemId` on the table when opened from an item. */
+  "trade:open": (payload: { withId: string; itemId?: string }) => void;
+  "trade:offer": (payload: { tradeId: string; offer: TradeOffer }) => void;
+  /** What you ask the other side for — shown to them, never put on their side. */
+  "trade:request": (payload: { tradeId: string; request: TradeOffer }) => void;
+  "trade:accept": (payload: { tradeId: string }) => void;
+  "trade:decline": (payload: { tradeId: string }) => void;
   /** Explicit save, not live-as-you-type — nothing reaches goals.json until this fires. Omit `id` (or pass one this character doesn't already own) to create a new goal; a matching id updates it in place. */
   "goal:save": (payload: { characterId: string; id?: string; tier: GoalTier; description: string }) => void;
   "goal:delete": (payload: { characterId: string; id: string }) => void;

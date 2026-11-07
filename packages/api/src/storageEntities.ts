@@ -11,11 +11,11 @@ import { CAMPAIGNS_DIR } from './storage.ts';
  * an NPC's score per party member (`NPC_REL` tags). Each has one writer, and session triage only reads them.
  * `seal` — the starting town's alone: it's sealed, then that it isn't (worldGen.ts). Play, never
  * mirrored into the saved adventure. */
-/** `inventory` — what an NPC is carrying, a "## Carrying" list (PICKED_UP_* / ITEM_REMOVE tags aimed at them). */
+/** `inventory` — what an NPC is carrying, a "## Carrying" list for the DM to read, written from inventory.json (npcInventory.ts). */
 export const ENTITY_PARTS = ['profile', 'background', 'current-state', 'notes', 'interactions', 'relationships', 'inventory', 'seal', 'missive-board'] as const;
 export type EntityPart = typeof ENTITY_PARTS[number];
 
-const entityDir = (slug: string, type: string, entitySlug: string) => path.join(CAMPAIGNS_DIR, slug, 'entities', type, entitySlug);
+export const entityDir = (slug: string, type: string, entitySlug: string) => path.join(CAMPAIGNS_DIR, slug, 'entities', type, entitySlug);
 
 export async function listEntitySlugs(slug: string, type: string): Promise<string[]> {
   const names = await getTextStore().list(path.join(CAMPAIGNS_DIR, slug, 'entities', type));

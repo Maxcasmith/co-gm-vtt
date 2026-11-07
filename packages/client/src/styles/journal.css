@@ -372,6 +372,30 @@
   text-transform: uppercase;
 }
 
+/* A party member you can pick: lights up gold on hover; picking opens their sidebar (.party-side). */
+.party-view-pick {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 0; background: none; border: none; color: inherit; cursor: pointer;
+}
+.party-view-pick .party-view-portrait { transition: border-color 0.15s, box-shadow 0.15s; }
+.party-view-pick:hover .party-view-portrait, .party-view-pick:focus-visible .party-view-portrait {
+  border-color: var(--gold); box-shadow: 0 0 14px 2px color-mix(in srgb, var(--gold) 55%, transparent);
+}
+.party-view-pick:hover .party-view-name, .party-view-pick:focus-visible .party-view-name { color: var(--gold); }
+
+/* The picked member's sidebar: docked right over the party view, their portrait and what you can do with them. */
+.party-side {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 1; width: 280px; max-width: 100vw; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 16px; padding: 20px;
+  background: var(--surface); border-left: 1px solid var(--border);
+}
+.party-side-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.party-side-head .party-view-portrait { width: 56px; height: 56px; }
+.party-side-head .party-view-name { text-align: left; font-family: 'Cinzel', serif; font-size: 15px; }
+.party-side-actions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+button.party-side-action { width: 100%; }
+.party-side-why { margin: 6px 0 0; font-size: 12px; color: var(--text-muted); }
+
 /* The tongue an NPC's words reached you in — "(Elvish)" — beside who said it. Absent when the words were foreign to you. */
 .journal-msg-language {
   margin-left: 0.35rem;

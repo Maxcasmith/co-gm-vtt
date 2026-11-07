@@ -1,5 +1,5 @@
 import { formatWorldTime } from 'shared';
-import type { ChatPayload } from 'shared';
+import type { ChatPayload, Item } from 'shared';
 import { getConfig, readEntity, readEntityMeta, readManifest, readWorldMap, updateEntityMeta, updateEntityPart, writeEntityPart } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { planningStream } from '../planningProgress.ts';
@@ -8,6 +8,7 @@ import { parseLlmJson } from '../utils/llmJson.ts';
 import { logError } from '../logger.ts';
 import { toSlug } from '../combat/dice.ts';
 import { buildNpcDigestPrompt } from './prompts.ts';
+import { updateNpcInventory } from '../npcInventory.ts';
 
 // Planning VDM, in small bites: an NPC_MET tag (Playing VDM) queues one pass that writes this NPC's
 // entities/npc/<slug>/interactions.md from the chat log. NPC_REL tags move relationships.md. Session
@@ -63,39 +64,26 @@ export function itemNamed<T extends { name: string }>(items: T[], name: string):
     ?? items.find(i => i.name.toLowerCase().includes(want) || want.includes(i.name.trim().toLowerCase()));
 }
 
-/** inventory.md: `- Potion of Healing ×2` per item under "## Carrying". */
-export function carrying(text: string): { name: string; quantity: number }[] {
-  return text.split('\n').flatMap(line => {
-    const m = line.match(/^- (.+?)(?: ×(\d+))?$/);
-    return m ? [{ name: m[1]!.trim(), quantity: Number(m[2] ?? 1) }] : [];
-  });
-}
-const carryingText = (items: { name: string; quantity: number }[]) =>
-  `## Carrying\n${items.map(i => `- ${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ''}`).join('\n')}\n`;
-
-/** Items handed to an NPC (PICKED_UP_* aimed at them) — stacked by name. */
-export async function npcGains(cid: string, npcSlug: string, items: { name: string; quantity: number }[]): Promise<void> {
-  await updateEntityPart(cid, 'npc', npcSlug, 'inventory', cur => {
-    const held = carrying(cur);
+/** Items handed to an NPC (PICKED_UP_* aimed at them) — kept whole (npcInventory.ts), a stack of one id joined. */
+export async function npcGains(cid: string, npcSlug: string, items: Item[]): Promise<void> {
+  await updateNpcInventory(cid, npcSlug, inv => {
     for (const item of items) {
-      const same = held.find(h => h.name.toLowerCase() === item.name.toLowerCase());
-      if (same) same.quantity += item.quantity; else held.push({ ...item });
+      const same = inv.items.find(h => h.id === item.id);
+      if (same) same.quantity += item.quantity; else inv.items.push({ ...item });
     }
-    return carryingText(held);
   });
 }
 
 /** ITEM_REMOVE on an NPC: takes up to `quantity` of the named item; returns how many it had to take (0 = not carried). */
 export async function npcLoses(cid: string, npcSlug: string, itemName: string, quantity: number): Promise<number> {
-  let taken = 0;
-  await updateEntityPart(cid, 'npc', npcSlug, 'inventory', cur => {
-    const held = carrying(cur), item = itemNamed(held, itemName);
-    if (!item) return cur;
-    taken = Math.min(quantity, item.quantity);
+  return updateNpcInventory(cid, npcSlug, inv => {
+    const item = itemNamed(inv.items, itemName);
+    if (!item) return 0;
+    const taken = Math.min(quantity, item.quantity);
     item.quantity -= taken;
-    return carryingText(held.filter(h => h.quantity > 0));
+    inv.items = inv.items.filter(h => h.quantity > 0);
+    return taken;
   });
-  return taken;
 }
 
 // ponytail: debounce keeps the last audience per NPC; two split groups hitting one NPC inside 3s

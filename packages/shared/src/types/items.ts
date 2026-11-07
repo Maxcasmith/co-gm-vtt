@@ -304,6 +304,26 @@ export function flattenInventory(items: Item[]): Item[] {
   return items.flatMap(i => (isContainer(i) ? [i, ...flattenInventory(i.contents)] : [i]));
 }
 
+/** What a character can hand over in a shop or a trade: top level only (stowed items have to come out first), not
+ * equipped, not containers. */
+export function looseItems(char: { inventory?: Item[] | undefined; equipment?: Partial<Record<string, string | undefined>> | undefined }): Item[] {
+  const equipped = new Set(Object.values(char.equipment ?? {}).filter(Boolean));
+  return (char.inventory ?? []).filter(i => !equipped.has(i.id) && !isContainer(i));
+}
+
+/** What a character can put down in a trade: everything carried, stowed items included, flattened — not equipped, not
+ * containers. Stacks of one id held in more than one place (a potion loose and one in the pack) show as one, counted. */
+export function tradableItems(char: { inventory?: Item[] | undefined; equipment?: Partial<Record<string, string | undefined>> | undefined }): Item[] {
+  const equipped = new Set(Object.values(char.equipment ?? {}).filter(Boolean));
+  const byId = new Map<string, Item>();
+  for (const i of flattenInventory(char.inventory ?? [])) {
+    if (equipped.has(i.id) || isContainer(i)) continue;
+    const had = byId.get(i.id);
+    byId.set(i.id, had ? { ...had, quantity: had.quantity + i.quantity } : i);
+  }
+  return [...byId.values()];
+}
+
 /**
  * `itemId` moved (whole stack) into container `toContainerId`, or out to the top level when null.
  * Returns the new inventory, or why the move is refused. Equipped items can't be stowed — unequip first.

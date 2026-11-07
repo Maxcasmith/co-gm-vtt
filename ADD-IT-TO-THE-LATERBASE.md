@@ -496,6 +496,9 @@ latency/cost creeping up on campaigns with several long-lived recurring NPCs in 
 ---
 - 2026-10-18 — the dungeon narrator now also carries the dungeon's lore file (a crawl's `lore.md`, 8-12 entries, or a
   campaign site's, ≤5 entries) while exploring. Not truncated; kept short by its prompt.
+- 2026-11-07 — an NPC's `inventory.md` is now written from `inventory.json` (`npcInventory.ts`): still one name per
+  line, plus a `Coin:` line when it carries any. The JSON (whole items) is not an `.md` part, so it never reaches the
+  prompt. Growth unchanged — one line per kind of item carried.
 
 ### `chat.json` is a single ever-growing document per active session
 
@@ -1521,6 +1524,9 @@ giver's removed item when both are in the same reply.
 - 2026-10-08 — entry created with ITEM_REMOVE.
 - 2026-10-08 — with the two-pass DM on (CLAUDE-README "Two-pass DM"), a give the classifier catches moves the giver's
   own item object (`actions.ts`); only the DM's own `ITEM_REMOVE` + `PICKED_UP_*` pairs still rebuild it.
+- 2026-11-07 — mitigated further: player trades (CLAUDE-README "Player trades") move the exact object, player to player
+  and to/from recruited NPC allies. NPC inventories now keep whole items (`entities/npc/<slug>/inventory.json`,
+  `npcInventory.ts`), so a pickup aimed at an NPC keeps what the structuring call built instead of just its name.
 
 ---
 

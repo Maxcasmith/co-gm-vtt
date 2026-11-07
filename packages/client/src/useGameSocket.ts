@@ -412,6 +412,9 @@ useEffect(() => {
     socket.on('poll:open', poll => dispatch('vtt:poll:update', poll));
     socket.on('poll:update', poll => dispatch('vtt:poll:update', poll));
     socket.on('poll:closed', closed => dispatch('vtt:poll:closed', closed));
+    socket.on('trade:update', view => dispatch('vtt:trade:update', view));
+    socket.on('trade:closed', closed => dispatch('vtt:trade:closed', closed));
+    socket.on('party:allies:changed', () => dispatch('vtt:allies:changed', {}));
     socket.on('combat:reaction:offer', data => dispatch('vtt:combat:reaction:offer', data));
     socket.on('combat:reaction:close', data => dispatch('vtt:combat:reaction:close', data));
     socket.on('combat:alert:pause', data => dispatch('vtt:combat:alert:pause', data));
@@ -496,6 +499,13 @@ useEffect(() => {
     const unsubTurnEnd      = on('vtt:combat:turn:end', () => socket.emit('combat:turn:end'));
     const unsubPollVote     = on('vtt:poll:vote', payload => socket.emit('poll:vote', payload));
     const unsubPollRetract  = on('vtt:poll:retract', payload => socket.emit('poll:retract', payload));
+    const unsubTrade = [
+      on('vtt:trade:open', payload => socket.emit('trade:open', payload)),
+      on('vtt:trade:offer', payload => socket.emit('trade:offer', payload)),
+      on('vtt:trade:request', payload => socket.emit('trade:request', payload)),
+      on('vtt:trade:accept', payload => socket.emit('trade:accept', payload)),
+      on('vtt:trade:decline', payload => socket.emit('trade:decline', payload)),
+    ];
     const unsubRestRequest  = on('vtt:rest:request', () => socket.emit('rest:open'));
     const unsubEscape       = on('vtt:condition:escape:attempt', payload => socket.emit('combat:condition:escape', payload));
     const unsubStand        = on('vtt:combat:stand', payload => socket.emit('combat:stand', payload));
@@ -537,6 +547,7 @@ useEffect(() => {
       unsubTokenMove();
       unsubTurnEnd();
       unsubPollVote();
+      unsubTrade.forEach(u => u());
       unsubPollRetract();
       unsubRestRequest();
       unsubEscape();

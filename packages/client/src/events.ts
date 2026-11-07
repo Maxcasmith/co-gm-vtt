@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, ShopView, ShopProposal, HaggleSkill, ShopPick, RestFoodPot } from 'shared';
+import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, ShopView, ShopProposal, HaggleSkill, ShopPick, RestFoodPot, TradeOffer, TradeView } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -294,6 +294,17 @@ export interface VTTEventMap {
   'vtt:shop:trade':             { characterId: string; proposal: ShopProposal };
   'vtt:shop:haggle':            { characterId: string; proposal: ShopProposal; skill: HaggleSkill };
   'vtt:poll:closed':            PollClosed;
+  /** Player trades (trade/): the sheet's Trade button, the palette or Space T opens the picker; the server's trade:update / trade:closed; the asks. */
+  'vtt:trade:pick':             { itemId?: string };
+  'vtt:trade:update':           TradeView;
+  'vtt:trade:closed':           { id: string };
+  /** The server's party:allies:changed — an ally joined or left. */
+  'vtt:allies:changed':         Record<string, never>;
+  'vtt:trade:open':             { withId: string; itemId?: string };
+  'vtt:trade:offer':            { tradeId: string; offer: TradeOffer };
+  'vtt:trade:request':          { tradeId: string; request: TradeOffer };
+  'vtt:trade:accept':           { tradeId: string };
+  'vtt:trade:decline':          { tradeId: string };
   'vtt:poll:vote':              PollVotePayload;
   'vtt:poll:retract':           PollRetractPayload;
   'vtt:combat:state':           CombatStatePayload;

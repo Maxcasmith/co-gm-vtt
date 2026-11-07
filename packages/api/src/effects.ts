@@ -296,7 +296,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
       const char = findCharByName(chars, effect.player);
       if (!char) {
         // Not a party member: an NPC being handed something — it goes on their inventory.md.
-        await npcGains(cid, await ensureNpc(cid, effect.player), effect.items.map(i => ({ name: i.name, quantity: i.quantity })));
+        await npcGains(cid, await ensureNpc(cid, effect.player), effect.items);
         console.log(`[inventory] ${effect.player} (NPC) now carries ${effect.items.map(i => i.name).join(', ')}`);
         return;
       }

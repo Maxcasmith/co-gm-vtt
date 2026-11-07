@@ -13,6 +13,7 @@ import { registerCombatHandlers } from './combat.ts';
 import { registerInventoryHandlers } from './inventory.ts';
 import { registerRestHandlers } from './rest.ts';
 import { registerPollHandlers } from './polls.ts';
+import { registerTradeHandlers } from './trades.ts';
 import { registerGoalHandlers } from './goals.ts';
 import { registerGroupHandlers } from './groups.ts';
 import { registerLevelUpHandlers } from './levelUp.ts';
@@ -50,6 +51,7 @@ export function registerSocketHandlers(): void {
     registerInventoryHandlers(ctx);
     registerRestHandlers(ctx);
     registerPollHandlers(ctx);
+    registerTradeHandlers(ctx);
     registerGoalHandlers(ctx);
     registerGroupHandlers(ctx);
     registerLevelUpHandlers(ctx);
