@@ -2,7 +2,7 @@
 // base, name and each part's settings; right, the live rarity, cost and requirements (PointsPanel). Templates fill it with
 // an official item to start from. Prepare sends the design; the server rebuilds and checks it (api crafting.ts).
 import type { Character, ItemDesign, ItemBase, Spell, WondrousForm } from 'shared';
-import { ITEM_DCS, ITEM_TEMPLATES, SRD_ARMOR, SRD_WEAPONS, WONDROUS_FORMS, designTool, partPoints } from 'shared';
+import { ITEM_DCS, ITEM_TEMPLATES, SRD_ARMOR, SRD_WEAPONS, WONDROUS_FORMS, WONDROUS_FORM_LABELS, designTool, partPoints } from 'shared';
 import { dispatch } from '../events.ts';
 import { Button } from '../components/Button/Button.tsx';
 import { Input } from '../components/Input/Input.tsx';
@@ -15,7 +15,6 @@ export const EMPTY_DESIGN: ItemDesign = { name: '', base: { kind: 'wondrous', fo
 const WEAPONS = Object.keys(SRD_WEAPONS);
 const ARMOR = Object.keys(SRD_ARMOR);
 const FORMS = Object.keys(WONDROUS_FORMS) as WondrousForm[];
-const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 function baseOf(kind: string, prev: ItemBase): ItemBase {
   if (kind === prev.kind) return prev;
@@ -63,7 +62,7 @@ export function MagicItemBuilder({ character, design, setDesign, spells }: { cha
           </Select>
           {b.kind === 'weapon' && <Select label="Weapon" value={b.weapon} onChange={e => patch({ base: { kind: 'weapon', weapon: e.target.value } })}>{WEAPONS.map(w => <option key={w} value={w}>{w}</option>)}</Select>}
           {b.kind === 'armor' && <Select label="Armour" value={b.armor} onChange={e => patch({ base: { kind: 'armor', armor: e.target.value } })}>{ARMOR.map(a => <option key={a} value={a}>{a}</option>)}</Select>}
-          {b.kind === 'wondrous' && <Select label="Form" value={b.form} onChange={e => patch({ base: { kind: 'wondrous', form: e.target.value as WondrousForm } })}>{FORMS.map(f => <option key={f} value={f}>{cap(f)}</option>)}</Select>}
+          {b.kind === 'wondrous' && <Select label="Form" value={b.form} onChange={e => patch({ base: { kind: 'wondrous', form: e.target.value as WondrousForm } })}>{FORMS.map(f => <option key={f} value={f}>{WONDROUS_FORM_LABELS[f]}</option>)}</Select>}
         </div>
         <p className="mib-tool">Made with {designTool(design)}</p>
         <label className="form-field mib-text">

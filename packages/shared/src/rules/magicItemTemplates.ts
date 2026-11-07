@@ -5,7 +5,7 @@ import type { Rarity } from "./magicItemPoints.ts";
 
 export const ITEM_TEMPLATES: (ItemDesign & { rarity: Rarity })[] = [
   {
-    name: "Talking Doll", rarity: "Common", base: { kind: "wondrous", form: "doll" },
+    name: "Talking Doll", rarity: "Common", base: { kind: "wondrous", form: "figure" },
     description: "A stuffed doll that repeats what its owner taught it.",
     parts: [{ kind: "narrative", tier: 1, text: "Taught up to six phrases during a Short Rest, it says one aloud whenever a chosen thing happens near it." }, { kind: "attunement" }],
   },

@@ -26,10 +26,10 @@ export function CommissionPanel({ character, view }: { character: Character; vie
           ))}
         </ul>
       </section>
-      <nav className="craft-tabs" aria-label="Search commissions">
+      <div className="craft-toolbar">
         <p className="shop-col-title">{view.keeper} can make</p>
         <input className="craft-search" type="search" placeholder="Search" aria-label="Search what they make" value={search} onChange={e => setSearch(e.target.value)} />
-      </nav>
+      </div>
       <ul className="craft-list">
         {offers.length === 0 && <li className="craft-empty">They don't make anything to order.</li>}
         {offers.map(c => (

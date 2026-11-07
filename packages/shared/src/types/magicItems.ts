@@ -10,10 +10,16 @@ export const WONDROUS_FORMS = {
   ring: "Jeweler's Tools", amulet: "Jeweler's Tools", circlet: "Jeweler's Tools",
   cloak: "Weaver's Tools", robe: "Weaver's Tools",
   boots: "Leatherworker's Tools", gloves: "Leatherworker's Tools", belt: "Leatherworker's Tools", bag: "Leatherworker's Tools",
-  instrument: "Woodcarver's Tools", wand: "Woodcarver's Tools", staff: "Woodcarver's Tools", figurine: "Woodcarver's Tools", doll: "Weaver's Tools",
+  instrument: "Woodcarver's Tools", wand: "Woodcarver's Tools", staff: "Woodcarver's Tools", figure: "Woodcarver's Tools",
   trinket: "Tinker's Tools",
 } as const;
 export type WondrousForm = keyof typeof WONDROUS_FORMS;
+/** What each form covers, for the builder's picker. */
+export const WONDROUS_FORM_LABELS: Record<WondrousForm, string> = {
+  ring: "Ring", amulet: "Amulet or pendant", circlet: "Circlet or crown", cloak: "Cloak or cape", robe: "Robe or clothing",
+  boots: "Boots", gloves: "Gloves or bracers", belt: "Belt", bag: "Bag or pouch", instrument: "Musical instrument",
+  wand: "Wand or rod", staff: "Staff", figure: "Figure (doll, statuette, toy)", trinket: "Trinket or gadget",
+};
 
 export type ItemBase =
   | { kind: "weapon"; weapon: string }   // an SRD weapon kind (SRD_WEAPONS key)

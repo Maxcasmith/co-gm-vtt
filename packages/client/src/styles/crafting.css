@@ -1,5 +1,7 @@
 /* Crafting overlay (crafting/CraftingOverlay.tsx) and project lists (crafting/ProjectList.tsx) — inside the shop overlay's shell. */
-.craft-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+/* Tabs are the character sheet's (.sheet-tabs / .sheet-tab); this only spaces them from what follows. */
+.craft-tabbar { margin-bottom: 14px; }
+.craft-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .craft-search { margin-left: auto; min-width: 220px; padding: 4px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 3px; }
 .craft-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1; }
 .craft-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) 1fr 1.6fr auto; align-items: center; gap: 4px 12px; padding: 6px 4px; border-bottom: 1px solid var(--border); }

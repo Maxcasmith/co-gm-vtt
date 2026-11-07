@@ -49,10 +49,15 @@ export default function CraftingOverlay({ character }: { character: Character })
           </div>
           <Button variant="outline" color="secondary" className="sheet-close" onClick={() => setOpen(false)} aria-label="Close">×</Button>
         </header>
-        <nav className="craft-tabs" aria-label="Crafting sections">
-          {TABS.map(t => <Button key={t.key} variant={tab === t.key ? 'fill' : 'ghost'} size="sm" aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>{t.label}</Button>)}
-          {tab !== 'magic' && <input className="craft-search" type="search" placeholder="Search by name or tool" aria-label="Search recipes" value={search} onChange={e => setSearch(e.target.value)} />}
+        {/* The character sheet's tabs (styles/character-sheet-overlay.css). */}
+        <nav className="sheet-tabs craft-tabbar" aria-label="Crafting sections">
+          {TABS.map(t => <Button key={t.key} variant="ghost" className={`sheet-tab${tab === t.key ? ' sheet-tab--active' : ''}`} aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>{t.label}</Button>)}
         </nav>
+        {tab !== 'magic' && (
+          <div className="craft-toolbar">
+            <input className="craft-search" type="search" placeholder="Search by name or tool" aria-label="Search recipes" value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+        )}
         {tab === 'magic' && <MagicItemBuilder character={character} design={draft} setDesign={setDraft} spells={spells} />}
         {tab !== 'magic' && <ul className="craft-list">
           {shown.length === 0 && <li className="craft-empty">{tab === 'scrolls' ? 'No prepared spells to scribe.' : 'Nothing matches.'}</li>}

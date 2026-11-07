@@ -138,8 +138,8 @@ export default function ShopOverlay({ character }: { character: Character }) {
           <Button variant="outline" color="secondary" className="sheet-close" onClick={() => setView(null)} aria-label="Close">×</Button>
         </header>
 
-        <nav className="craft-tabs" aria-label="Shop modes">
-          {MODES.map(m => <Button key={m.key} variant={mode === m.key ? 'fill' : 'ghost'} size="sm" aria-pressed={mode === m.key} onClick={() => setMode(m.key)}>{m.label}</Button>)}
+        <nav className="sheet-tabs craft-tabbar" aria-label="Shop modes">
+          {MODES.map(m => <Button key={m.key} variant="ghost" className={`sheet-tab${mode === m.key ? ' sheet-tab--active' : ''}`} aria-pressed={mode === m.key} onClick={() => setMode(m.key)}>{m.label}</Button>)}
         </nav>
         {mode === 'projects' && <ProjectList character={character} shopTrades={view.trades as Trade[]} />}
         {mode === 'commission' && <CommissionPanel character={character} view={view} />}
