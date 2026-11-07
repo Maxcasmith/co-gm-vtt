@@ -1,5 +1,5 @@
 import type { AbilityKey, ActiveCondition, Character, CharacterStats, CombatRollEvent, EffectSpec, HookSpec, RollBreakdown, RollModifier } from 'shared';
-import { BACKGROUND_SKILLS, statMod, classLevel, jackOfAllTrades, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines } from 'shared';
+import { BACKGROUND_SKILLS, itemBonusLines, statMod, classLevel, jackOfAllTrades, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines } from 'shared';
 import { restrictionsOf } from '../conditions/restrictions.ts';
 import { getCharacter } from '../../storage.ts';
 import { fightOf, toFight, getStateEngine, STAT_FULL } from '../../state.ts';
@@ -27,7 +27,7 @@ export function saveModifiers(engine: StateEngine, ownerId: string, stats: Chara
   const lines = [abilityLine(stats, ability)];
   if (char && (CLASS_SAVING_THROWS[char.class] as readonly AbilityKey[] | undefined)?.includes(ability)) lines.push({ label: 'Proficiency', value: char.proficiencyBonus ?? 2 });
   const hooks = [...engine.getHooksOwnedBy(ownerId, 'rollModifier'), ...engine.getHooksOwnedBy(ownerId, 'rollModifierSaveOnly')] as RollModifierHook[];
-  return [...lines, ...exhaustionLine(char), ...rollAndConsumeRollMods(engine, hooks)];
+  return [...lines, ...(char ? itemBonusLines(char, 'saves') : []), ...exhaustionLine(char), ...rollAndConsumeRollMods(engine, hooks)];
 }
 
 /**

@@ -4,6 +4,7 @@
 
 import type { WandCoreKey } from "./wandCores.ts";
 import type { RuneKey } from "./runes.ts";
+import type { ItemDesign } from "./magicItems.ts";
 
 export interface ItemProps {
   id: string;
@@ -32,6 +33,9 @@ export interface ItemProps {
   runeBroken?: boolean;
   foodPoints?: number;
   scrollSpell?: string;
+  design?: ItemDesign;
+  charges?: number;
+  chargedDay?: number;
 }
 
 /** A readable item — a note, letter, handout. `style` picks how the reader page looks (client documents/documentStyles.ts);
@@ -87,6 +91,12 @@ export class Item {
   foodPoints?: number;
   /** A Spell Scroll: the spell it holds, by name — looked up when read (rules/spellScrolls.ts). */
   scrollSpell?: string;
+  /** A magic item built from parts (types/magicItems.ts, rules/magicItemPoints.ts). */
+  design?: ItemDesign;
+  /** Its charges left now; unset = full (design.charges.max). */
+  charges?: number;
+  /** The world day its dawn recharge was last counted (api combat/runtime/magicItems.ts recharged). */
+  chargedDay?: number;
 
   constructor(props: ItemProps) {
     this.id = props.id;
@@ -114,6 +124,9 @@ export class Item {
     this.runeBroken = props.runeBroken;
     this.foodPoints = props.foodPoints;
     this.scrollSpell = props.scrollSpell;
+    this.design = props.design;
+    this.charges = props.charges;
+    this.chargedDay = props.chargedDay;
   }
 }
 
@@ -300,7 +313,9 @@ export function isContainer(item: Item): item is Container {
 /** Total pounds of a stack, including everything packed inside it if it's a container. */
 export function itemWeight(item: Item): number {
   const own = (item.weight ?? 0) * item.quantity;
-  return isContainer(item) ? own + item.contents.reduce((sum, i) => sum + itemWeight(i), 0) : own;
+  // A magic container (a Bag of Holding — its design's container part) weighs the same however full.
+  const holding = item.design?.parts.some(p => p.kind === "container");
+  return isContainer(item) && !holding ? own + item.contents.reduce((sum, i) => sum + itemWeight(i), 0) : own;
 }
 
 /** Every item in an inventory, containers' contents included (depth-first). */

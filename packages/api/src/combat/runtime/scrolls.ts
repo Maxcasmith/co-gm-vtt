@@ -8,6 +8,7 @@ import { playerSocketIds, io } from '../../state.ts';
 import { findSpell } from '../../routes/spells.ts';
 import { noteItemGone } from '../../dungeon/facts.ts';
 import { rollSkillCheck } from './rolls.ts';
+import { spendCharges } from './magicItems.ts';
 import { endScrollCast, scrollCastFor, startScrollCast } from './scrollCasts.ts';
 
 /** Removes one of the scroll from wherever it's carried and tells its reader's sheet. */
@@ -60,7 +61,7 @@ export async function readScroll(cid: string, casterId: string, scrollId: string
 export async function spendScrollCast(cid: string, char: Pick<Character, 'id'>, spellName: string): Promise<boolean> {
   const cast = scrollCastFor(char.id, spellName);
   if (!cast) return false;
-  if (!cast.paid) await useUpScroll(cid, char.id, cast.itemId);
+  if (!cast.paid) await (cast.cost === undefined ? useUpScroll(cid, char.id, cast.itemId) : spendCharges(cid, char.id, cast.itemId, cast.cost));
   cast.paid = true;
   return true;
 }

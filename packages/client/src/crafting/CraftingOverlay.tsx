@@ -3,20 +3,24 @@
 // with their progress; supplies are bought in a shop of the right trade (the shop overlay's Crafting projects tab), and
 // the hours come from rests and downtime.
 import { useEffect, useMemo, useState } from 'react';
-import type { Character, CraftTab, Recipe, Spell } from 'shared';
+import type { Character, CraftTab, ItemDesign, Recipe, Spell } from 'shared';
 import { baseRecipes, craftBlocker, scrollRecipe } from 'shared';
 import { on, dispatch } from '../events.ts';
 import { Button } from '../components/Button/Button.tsx';
 import { API } from '../characterSheet/helpers.tsx';
 import { ProjectList } from './ProjectList.tsx';
+import { EMPTY_DESIGN, MagicItemBuilder } from './MagicItemBuilder.tsx';
 
-const TABS: { key: CraftTab; label: string }[] = [{ key: 'equipment', label: 'Equipment' }, { key: 'consumables', label: 'Consumables' }, { key: 'scrolls', label: 'Scrolls' }];
+type Tab = CraftTab | 'magic';
+const TABS: { key: Tab; label: string }[] = [{ key: 'equipment', label: 'Equipment' }, { key: 'consumables', label: 'Consumables' }, { key: 'scrolls', label: 'Scrolls' }, { key: 'magic', label: 'Magic Items' }];
 const BASE = baseRecipes();
 const gp = (n: number) => `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} gp`;
 
 export default function CraftingOverlay({ character }: { character: Character }) {
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<CraftTab>('equipment');
+  const [tab, setTab] = useState<Tab>('equipment');
+  // The magic item being built — kept while the overlay is shut, so closing it loses nothing.
+  const [draft, setDraft] = useState<ItemDesign>(EMPTY_DESIGN);
   const [search, setSearch] = useState('');
   const [spells, setSpells] = useState<Spell[]>([]);
   useEffect(() => on('vtt:crafting:toggle', () => setOpen(o => !o)), []);
@@ -47,9 +51,10 @@ export default function CraftingOverlay({ character }: { character: Character })
         </header>
         <nav className="craft-tabs" aria-label="Crafting sections">
           {TABS.map(t => <Button key={t.key} variant={tab === t.key ? 'fill' : 'ghost'} size="sm" aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>{t.label}</Button>)}
-          <input className="craft-search" type="search" placeholder="Search by name or tool" aria-label="Search recipes" value={search} onChange={e => setSearch(e.target.value)} />
+          {tab !== 'magic' && <input className="craft-search" type="search" placeholder="Search by name or tool" aria-label="Search recipes" value={search} onChange={e => setSearch(e.target.value)} />}
         </nav>
-        <ul className="craft-list">
+        {tab === 'magic' && <MagicItemBuilder character={character} design={draft} setDesign={setDraft} spells={spells} />}
+        {tab !== 'magic' && <ul className="craft-list">
           {shown.length === 0 && <li className="craft-empty">{tab === 'scrolls' ? 'No prepared spells to scribe.' : 'Nothing matches.'}</li>}
           {shown.map(r => {
             const blocked = craftBlocker(character, r);
@@ -66,8 +71,8 @@ export default function CraftingOverlay({ character }: { character: Character })
               </li>
             );
           })}
-        </ul>
-        <ProjectList character={character} />
+        </ul>}
+        {tab !== 'magic' && <ProjectList character={character} />}
       </div>
     </div>
   );

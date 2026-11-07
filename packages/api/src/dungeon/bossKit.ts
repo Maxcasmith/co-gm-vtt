@@ -1,5 +1,5 @@
 import type { BattlefieldAction, BodyPartSpec, BossLoot, BossWeakness, Character, EnemyAction, EnemyStatBlock, Moveset, PartyMeasure, Setback } from 'shared';
-import { BODY_PLANS, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_LIGHTS, anatomyOf, attackDamageType, bodyPlanFor } from 'shared';
+import { BODY_PLANS, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_LIGHTS, anatomyOf, attackDamageType, bodyPlanFor, DAMAGE_TYPES } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { focused, parseLlmJson } from '../utils/llmJson.ts';
 import { logError, logDebug } from '../logger.ts';
@@ -98,7 +98,6 @@ export function moveset(raw: unknown, phase: number): Moveset | undefined {
   return { roles, actions };
 }
 
-export const DAMAGE_TYPES = ['Acid', 'Bludgeoning', 'Cold', 'Fire', 'Force', 'Lightning', 'Necrotic', 'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder'];
 const WEAK_CONDITIONS = ['Frightened', 'Blinded', 'Prone', 'Restrained', 'Charmed', 'Poisoned'] as const;
 
 /** Its weakness as the engine runs it (a damage type it takes double from, a condition it saves against at Disadvantage,

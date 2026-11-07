@@ -474,7 +474,7 @@ export default function Canvas({ player, characterId, character, connected, show
   function attackEnemy(t: Extract<TargetingStartPayload, { kind: 'weapon' | 'spell' }>, enemy: EnemyStatBlock, targetPart?: string) {
     const part = targetPart ? { targetPart } : {};
     if (t.kind === 'spell') {
-      dispatch('vtt:combat:spell:attack', { casterName: player, casterId: t.casterId, targetIds: [enemy.id], spell: t.spell, slotLevel: t.slotLevel ?? t.spell.level, chosenDamageType: t.chosenDamageType, ...(t.scrollId ? { scrollId: t.scrollId } : {}), ...(t.metamagic ? { metamagic: t.metamagic } : {}), ...part });
+      dispatch('vtt:combat:spell:attack', { casterName: player, casterId: t.casterId, targetIds: [enemy.id], spell: t.spell, slotLevel: t.slotLevel ?? t.spell.level, chosenDamageType: t.chosenDamageType, ...(t.scrollId ? { scrollId: t.scrollId } : {}), ...(t.itemCast ? { itemCast: t.itemCast } : {}), ...(t.metamagic ? { metamagic: t.metamagic } : {}), ...part });
       return;
     }
     dispatch('vtt:combat:attack', { attackerName: player, attackerId: characterId, targetId: enemy.id, targetName: enemy.name, weapon: t.weapon, actionType: t.actionType === 'bonusAction' ? 'bonusAction' : 'action', ...(t.bonusSpell ? { bonusSpell: t.bonusSpell } : {}), ...(t.bonusSpellDamageType ? { bonusSpellDamageType: t.bonusSpellDamageType } : {}), ...(t.bonusSpellSlotLevel ? { bonusSpellSlotLevel: t.bonusSpellSlotLevel } : {}), ...(t.isOffhand ? { isOffhand: true } : {}), ...(t.unarmedMode ? { unarmedMode: t.unarmedMode } : {}), ...(t.cleave ? { cleave: true } : {}), ...(t.flurry ? { flurry: true } : {}), ...part });

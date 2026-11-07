@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, ladderSpellNames, RUNES, XP_THRESHOLDS, activeMastery, equippedArmor, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { CLASS_SAVING_THROWS, ladderSpellNames, needsAttunement, workingItems, RUNES, XP_THRESHOLDS, activeMastery, equippedArmor, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
@@ -73,8 +73,12 @@ export function measureHero(c: Character) {
     // Graze lands on the misses, Cleave's extra swing (no ability modifier) when a second creature stands close — both
     // put in "if every attack hit" terms, like the rest of this.
     const graze = mastery === 'Graze' ? Math.max(0, mod) * (1 - TYPICAL_HIT) / TYPICAL_HIT : 0;
-    // Each rune's dice ride every hit (RuneDamageHook) — Cleave's swing is a hit too.
-    const runes = (w.runes ?? []).reduce((sum, k) => sum + averageDamage(RUNES[k].damage), 0);
+    // Each rune's dice ride every hit (RuneDamageHook) — Cleave's swing is a hit too. So do magic items' on-hit dice
+    // (MagicItemHitHook): the weapon's own once it's attuned (or needs none), and any worn item's.
+    const ownOnHit = w.design && (!needsAttunement(w) || (c.attuned ?? []).includes(w.id)) ? w.design.parts : [];
+    const wornOnHit = workingItems(c).filter(i => i.design.base.kind === 'wondrous').flatMap(i => i.design.parts);
+    const runes = (w.runes ?? []).reduce((sum, k) => sum + averageDamage(RUNES[k].damage), 0)
+      + [...ownOnHit, ...wornOnHit].reduce((sum, p) => sum + (p.kind === 'onHit' ? averageDamage(p.dice) : 0), 0);
     const cleave = mastery === 'Cleave' && melee ? (averageDamage(w.damage) + (w.attackBonus ?? 0) + runes) * TYPICAL_HIT * CLEAVE_CHANCE : 0;
     return {
       avg: averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + runes + (dueling ? 2 : 0) + rage + graze + cleave,

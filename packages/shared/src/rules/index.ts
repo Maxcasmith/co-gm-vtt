@@ -35,3 +35,9 @@ export type { RestChoiceAnswer, RestChoiceFeature, RestChoiceTarget, RestType } 
 export { applyRestChoices, restChoiceFeatures, restChoicesError } from "./restChoices.ts";
 export * from "./spellScrolls.ts";
 export * from "./crafting.ts";
+export * from "./magicItemPoints.ts";
+export * from "./magicItemTemplates.ts";
+export * from "./magicItemEffects.ts";
+export * from "./magicItemSpells.ts";
+export * from "./magicItemDesign.ts";
+export * from "./magicItemText.ts";

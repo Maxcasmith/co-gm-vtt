@@ -1,6 +1,6 @@
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
-import { toolItem } from 'shared';
+import { ITEM_TEMPLATES, toolItem } from 'shared';
 import { getCharacter, getWorldMeta, updateCharacter, writeWorldMeta } from '@/storage.ts';
 import { resolveRest } from '@/socketHandlers/rest.ts';
 import { openDowntime, downtimeWindow } from '@/downtime.ts';
@@ -94,5 +94,18 @@ describe('Crafting and downtime', () => {
     assert.strictEqual(await swords(), before + 1);
     assert.strictEqual(views.at(-1)!.orders.length, 0);
     await writeWorldMeta(SLUG, { ...(await getWorldMeta(SLUG)), testBattle: false } as never);
+  });
+
+  check('A magic item design: refused with what is missing, then prepared as a Mystic-supplied project of its rarity', async () => {
+    const pipes = { ...ITEM_TEMPLATES.find(t => t.name === 'Pipes of Haunting')! } as Record<string, unknown>;
+    delete pipes.rarity;
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, projects: [], toolProficiencies: [], inventory: (c.inventory ?? []).filter(i => i.name !== "Woodcarver's Tools") }));
+    await emit('craft:prepare', { design: pipes });
+    assert.strictEqual(told.at(-1), "Can't craft Pipes of Haunting: Woodcarver's Tools in your pack");
+    await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, toolProficiencies: ["Woodcarver's Tools"], inventory: [...(c.inventory ?? []), toolItem("Woodcarver's Tools")] }));
+    await emit('craft:prepare', { design: { ...pipes, parts: [...(pipes.parts as unknown[]), { kind: 'onHit', dice: '99d99', damageType: 'Fire' }] } });
+    const p = (await me()).projects![0]!;
+    assert.deepStrictEqual([p.label, p.hoursNeeded, p.costGp, p.trades], ['Pipes of Haunting', 80, 200, ['mystic']]);
+    assert.strictEqual(p.item?.design?.parts.length, 2, 'the junk part was dropped');
   });
 });

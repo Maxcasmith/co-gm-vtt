@@ -38,6 +38,8 @@ export interface SpellCastPayload {
   ritual?: boolean;
   /** Read off this Spell Scroll in the caster's inventory (combat/runtime/scrolls.ts) — the socket handler's, not resolvePlayerSpellCast's. */
   scrollId?: string;
+  /** A magic item's power or spell (combat/runtime/magicItems.ts) — the socket handler's too. */
+  itemCast?: { itemId: string; part: number };
   /** A Sorcerer's Metamagic option shaping this cast (runtime/metamagic.ts) — in a fight only. */
   metamagic?: string;
 }

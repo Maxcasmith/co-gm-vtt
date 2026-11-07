@@ -3178,3 +3178,30 @@ built; a tool mapping that looks wrong at the table; or multi-day crafting feeli
 **Progress log:**
 - 2026-11-07: entry created with crafting pass 1.
 
+---
+
+### Magic items from parts: what's simplified for now
+
+**What we accepted (2026-11-07, crafting pass 2):**
+- **Part costs and the rarity bands are calibrated on 8 templates only.** A free design can find a combination that's
+  cheap for its strength (a big area plus a hard condition, for example). The cap stops the extremes.
+- **Attuning is instant.** The 2024 rule that it takes a Short Rest isn't modelled; attuning is only refused in a fight.
+- **Periapt of Wound Closure stabilizes on dropping to 0 HP.** The rules have it stabilize at the start of each dying turn.
+  The "doubles Hit Dice healing" part is a narrative part the DM plays out.
+- **A Flame Tongue's light is always on while it's working.** There's no bonus action to ignite it.
+- **Out of a fight, powers and spells only spend the charge.** The DM narrates the effect; nothing applies mechanically.
+- **Wondrous items don't use equipment slots.** Being carried loose counts as worn. The ten accessory slots on the sheet
+  are still empty placeholders.
+- **`requires` checks only the character's own tool and skill lists.** It doesn't count tools granted by class or
+  background (`fixedTools`). rules/srd.ts can't load early enough for magicItemEffects.
+- **Mystics don't sell template items, and the Planning VDM doesn't make loot from parts yet** (Max: keep it simple).
+- **A design is lost when the page reloads.** It's kept while the overlay is closed, not saved.
+
+**Why deferred:** each needs real play first, or is its own feature (accessory slots, loot from parts).
+
+**Trigger to revisit:** a player finding a broken-cheap design; attunement being swapped mid-dungeon without
+consequence; players asking Mystics for magic items; the DM wanting to drop loot built from parts.
+
+**Progress log:**
+- 2026-11-07: entry created with pass 2.
+

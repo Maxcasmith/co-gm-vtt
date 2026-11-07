@@ -62,7 +62,7 @@ export type TargetingStartPayload =
   // viaFamiliar: Pact of the Chain — the click sends combat:familiar:attack instead; `weapon` is only a stand-in for the range ring.
   // unarmedMode: Unarmed Strike's Grapple/Shove option instead of damage (2024 PHB).
   | { kind: 'weapon'; weapon: Weapon; actionType: 'action' | 'bonusAction' | 'reaction'; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; viaFamiliar?: true; unarmedMode?: UnarmedMode; /** Weapon Mastery's free Cleave swing (resolveCleave). */ cleave?: true; /** One of Flurry of Blows' Unarmed Strikes. */ flurry?: true }
-  | { kind: 'spell'; spell: Spell; casterId: string; actionType: 'action' | 'bonusAction' | 'reaction'; slotLevel?: number; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; casterLevel?: number; ritual?: true; /** A Sorcerer's Metamagic option; `spell` is already shaped by it for the map. */ metamagic?: string; /** Read off this Spell Scroll (InventoryTab's Read): the scroll pays, not a slot. */ scrollId?: string }
+  | { kind: 'spell'; spell: Spell; casterId: string; actionType: 'action' | 'bonusAction' | 'reaction'; slotLevel?: number; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; casterLevel?: number; ritual?: true; /** A Sorcerer's Metamagic option; `spell` is already shaped by it for the map. */ metamagic?: string; /** Read off this Spell Scroll (InventoryTab's Read): the scroll pays, not a slot. */ scrollId?: string; /** A magic item's power or spell: its charges pay. */ itemCast?: { itemId: string; part: number } }
   | { kind: 'ability'; abilityKey: string; label: string; casterId: string; actionCost: 'action' | 'bonusAction' | 'reaction' | 'free'; chosenAmount?: number; cureCondition?: boolean; includeSelf?: boolean }
   // A healing item drunk or given to a party member within 5 ft (InventoryTab, on the battle map) — the click sends vtt:consumable:used.
   | { kind: 'item'; item: Consumable; casterId: string; actionType: 'action' | 'bonusAction'; includeSelf: true };
@@ -70,9 +70,9 @@ export type TargetingCancelPayload = Record<string, never>;
 export interface CombatAttackPayload { attackerName: string; attackerId: string; targetId: string; targetName: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; unarmedMode?: UnarmedMode; targetPart?: string; cleave?: true; flurry?: true }
 export interface CombatAbilityUsePayload { casterId: string; casterName: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: boolean }
 export interface CombatAttackResultPayload extends AttackResult {}
-export interface CombatSpellAttackPayload { casterName: string; casterId: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string; metamagic?: string; scrollId?: string }
+export interface CombatSpellAttackPayload { casterName: string; casterId: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string; metamagic?: string; scrollId?: string; itemCast?: { itemId: string; part: number } }
 export interface CombatSpellAttackResultPayload extends SpellAttackResult {}
-export interface CombatSpellCastPayload { casterName: string; casterId: string; spell: Spell; slotLevel: number; targetIds: string[]; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; chosenFamiliar?: StoredFamiliar | undefined; originGx?: number; originGy?: number; aimGx?: number; aimGy?: number; ritual?: boolean; metamagic?: string; scrollId?: string }
+export interface CombatSpellCastPayload { casterName: string; casterId: string; spell: Spell; slotLevel: number; targetIds: string[]; chosenDamageType?: string; chosenCommand?: string; chosenSkill?: string; chosenAbility?: AbilityKey; chosenMode?: string; chosenFamiliar?: StoredFamiliar | undefined; originGx?: number; originGy?: number; aimGx?: number; aimGy?: number; ritual?: boolean; metamagic?: string; scrollId?: string; itemCast?: { itemId: string; part: number } }
 export interface CombatPreviewResultPayload { preview: AttackPreview | null }
 export interface CombatFamiliarAttackPayload { attackerId: string; targetId: string }
 export interface FamiliarDeletePayload { characterId: string; name: string }
@@ -388,11 +388,13 @@ export interface VTTEventMap {
   'vtt:downtime:check':    Record<string, never>;
   /** Crafting (api socketHandlers/crafting.ts); the toggle opens or shuts crafting/CraftingOverlay.tsx (Space F, the palette). */
   'vtt:crafting:toggle':   Record<string, never>;
-  'vtt:craft:prepare':     { characterId: string; recipeId: string; spell?: string };
+  'vtt:craft:prepare':     { characterId: string; recipeId?: string; spell?: string; design?: unknown };
   'vtt:craft:cancel':      { characterId: string; projectId: string };
   'vtt:craft:supplies':    { characterId: string; projectId: string };
   'vtt:shop:commission':   { characterId: string; recipeId: string };
   'vtt:shop:collect':      { characterId: string; orderId: string };
+  'vtt:item:attune':       { characterId: string; itemId: string; attune: boolean };
+  'vtt:item:use':          { characterId: string; itemId: string; part: number };
   /** The rest poll's food pot: what this player puts in (no picks: just resend it), and the pot as it stands. */
   'vtt:rest:food':             { picks?: ShopPick[] };
   'vtt:rest:food:update':      RestFoodPot;

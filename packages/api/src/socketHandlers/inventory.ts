@@ -1,7 +1,7 @@
-import { ITEM_NAME_MAX, scrollSpellName, learnBlocker, learnCostGp, learnProject, payCoins, useUpItem, consumableHealDice, isConsumable, isContainer, isWeapon, isArmor, moveInventoryItem, stampWeaponKind } from 'shared';
+import { ITEM_NAME_MAX, attunementLimit, flattenInventory, itemIdle, needsAttunement, scrollSpellName, learnBlocker, learnCostGp, learnProject, payCoins, useUpItem, consumableHealDice, isConsumable, isContainer, isWeapon, isArmor, moveInventoryItem, stampWeaponKind } from 'shared';
 import type { Character, Consumable, Item, Manoeuvre, RuneRequest } from 'shared';
 import { randomUUID } from 'node:crypto';
-import { getCharacter, listCharacters, updateCharacter } from '../storage.ts';
+import { getCharacter, getHouseRules, listCharacters, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, playerSocketIds, fightOf, dungeonOf, getStateEngine, positionsOf } from '../state.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
 import { rollDice, calcMaxHp } from '../combat/dice.ts';
@@ -15,6 +15,7 @@ import { trySpendAction } from './combat.ts';
 import { serviceRune } from '@/weaponRunes.ts';
 import { findSpell } from '@/routes/spells.ts';
 import { resolveSpellCast } from '@/effects.ts';
+import { chargesOf, rechargeAll, spendCharges, useBlocker } from '@/combat/runtime/magicItems.ts';
 
 // Lockpick and Trap Disarm Kit still key off the item name — no structured field for them yet.
 const LOCKPICK_NAME = /lockpick/i;
@@ -226,6 +227,48 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
       if (refusal) { refuse(refusal); return; }
       socket.emit('character:reward:update', { characterId });
       refuse(`You start copying ${spellName} into your spellbook — choose study hours when you rest.`);
+    })();
+  });
+
+  // Attuning to a magic item, or ending it (rules/magicItemPoints.ts): out of a fight, a carried item that needs it, up to
+  // the limit (house rule attunementLimit). Refusals name the reason.
+  socket.on('item:attune', ({ characterId, itemId, attune }: { characterId: string; itemId: string; attune: boolean }) => {
+    if (characterId !== ctx.charId) return;
+    void (async () => {
+      const limit = (await getHouseRules(campaignId)).attunementLimit;
+      let refusal: string | null = null;
+      const updated = await updateCharacter(campaignId, characterId, c => {
+        const item = flattenInventory(c.inventory ?? []).find(i => i.id === itemId);
+        const attuned = (c.attuned ?? []).filter(id => flattenInventory(c.inventory ?? []).some(i => i.id === id));
+        if (!attune) return { ...c, attuned: attuned.filter(id => id !== itemId) };
+        const max = attunementLimit(c, limit);
+        refusal = !item ? 'You are not carrying it.' : !needsAttunement(item) ? `${item.name} needs no attunement.`
+          : fightOf(campaignId, characterId) ? 'Not during a fight.' : attuned.includes(itemId) ? null
+          : attuned.length >= max ? `${attuned.length} of ${max} attuned — end one first.` : null;
+        return refusal || attuned.includes(itemId) ? c : { ...c, attuned: [...attuned, itemId] };
+      });
+      if (refusal) socket.emit('chat:message', { text: refusal, senderName: 'System', timestamp: Date.now() });
+      else if (updated) socket.emit('character:reward:update', { characterId });
+    })();
+  });
+
+  // A magic item's power or spell used out of a fight, or a narrative power anywhere (combat/runtime/magicItems.ts): the
+  // charges are spent here and the DM plays it from the player's own line. Refusals name the reason.
+  socket.on('item:use', ({ characterId, itemId, part }: { characterId: string; itemId: string; part: number }) => {
+    if (characterId !== ctx.charId || !inSession(ctx)) return;
+    void (async () => {
+      const tell = (text: string) => socket.emit('chat:message', { text, senderName: 'System', timestamp: Date.now() });
+      await rechargeAll(campaignId, characterId);
+      const char = await getCharacter(campaignId, characterId);
+      const item = char && flattenInventory(char.inventory ?? []).find(i => i.id === itemId);
+      const p = item?.design?.parts[part];
+      if (!char || !item?.design || !p) { tell('You are not carrying it.'); return; }
+      if (p.kind === 'narrative') { const idle = itemIdle(char, item); if (idle) tell(`${item.name}: ${idle.toLowerCase()}.`); return; }
+      const blocked = useBlocker(char, item, part);
+      if (blocked) { tell(blocked); return; }
+      const cost = p.kind === 'power' || p.kind === 'castSpell' ? p.cost : 0;
+      await spendCharges(campaignId, characterId, itemId, cost);
+      tell(`${item.name}: ${chargesOf(item) - cost} charge${chargesOf(item) - cost === 1 ? '' : 's'} left.`);
     })();
   });
 

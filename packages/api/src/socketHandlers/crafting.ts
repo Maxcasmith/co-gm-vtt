@@ -3,7 +3,7 @@
 // refusal comes back as a private System line naming what's missing.
 import { randomUUID } from 'node:crypto';
 import type { Character, Project, Recipe } from 'shared';
-import { baseRecipes, craftBlocker, craftProject, isArmor, isWeapon, payCoins, scrollRecipe, study } from 'shared';
+import { baseRecipes, craftBlocker, craftProject, designBlocker, designProject, isArmor, isWeapon, payCoins, readDesign, scrollRecipe, study } from 'shared';
 import { updateCharacter } from '../storage.ts';
 import { applyEffects } from '../effects.ts';
 import { io, playerSocketIds } from '../state.ts';
@@ -50,9 +50,25 @@ export function registerCraftingHandlers(ctx: JoinContext): void {
   const tell = (text: string) => socket.emit('chat:message', { text, senderName: 'System', timestamp: Date.now() });
   const saved = (characterId: string) => socket.emit('character:reward:update', { characterId });
 
-  socket.on('craft:prepare', ({ characterId, recipeId, spell }: { characterId: string; recipeId: string; spell?: string }) => {
+  socket.on('craft:prepare', ({ characterId, recipeId, spell, design: raw }: { characterId: string; recipeId?: string; spell?: string; design?: unknown }) => {
     if (characterId !== ctx.charId) return; // only your own character (the socket's bound identity)
     void (async () => {
+      // A magic item from the builder: its design rebuilt and every requirement checked here, never the client's word.
+      if (raw !== undefined) {
+        const design = readDesign(raw);
+        if (!design) { tell('That design has nothing to make.'); return; }
+        let refusal: string | null = null;
+        await updateCharacter(campaignId, characterId, c => {
+          refusal = designBlocker(c, design);
+          const project = refusal ? null : designProject(randomUUID(), design);
+          return project ? { ...c, projects: [...(c.projects ?? []), project] } : c;
+        });
+        if (refusal) { tell(`Can't craft ${design.name}: ${refusal}`); return; }
+        saved(characterId);
+        tell(`${design.name} is prepared — buy its supplies at a Mystic.`);
+        return;
+      }
+      if (!recipeId) return;
       const recipe = recipeFor(recipeId, spell);
       if (!recipe) { tell('No such recipe.'); return; }
       let refusal: string | null = null;

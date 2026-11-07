@@ -12,6 +12,7 @@ import { fillResolve } from '@/combat/runtime/resolve.ts';
 import type { RestOutcome } from './rest.ts';
 import { ALL_SPELLS } from './routes/spells.ts';
 import { workOn } from './socketHandlers/crafting.ts';
+import { rechargeAll } from './combat/runtime/magicItems.ts';
 
 export interface BeforeRestCtx { campaignId: string; char: Character; restType: 'short' | 'long' }
 export interface AfterRestCtx extends BeforeRestCtx { party: Character[]; choice?: RestChoice | undefined; outcome: RestOutcome }
@@ -57,6 +58,8 @@ export const AFTER_REST: ((ctx: AfterRestCtx) => Promise<void>)[] = [
     const recipients = party.filter(c => c.id !== char.id).slice(0, char.proficiencyBonus ?? 2);
     for (const ally of recipients) await fillResolve(campaignId, ally.id, 'Musician');
   },
+  // Magic items' charges (combat/runtime/magicItems.ts): dawns passed, and the rest's own recharge.
+  async ({ campaignId, char, restType }) => { await rechargeAll(campaignId, char.id, restType); },
   // Study and crafting (rules/spellScrolls.ts, rules/crafting.ts): the hours of this rest the player put into a project.
   // A finished copy is in the spellbook before the after-rest overlay below reads it, so it can be prepared straight away.
   async ({ campaignId, char, restType, choice }) => {

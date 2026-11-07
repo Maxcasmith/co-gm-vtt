@@ -318,6 +318,9 @@ export interface BattlefieldAction {
  * each of their turns, reinforcements, more attacks with its next set piece readied now, or tougher hide.
  */
 /** When a setback command acts: once as the fight turns, or every time its trigger fires. */
+/** The thirteen damage types (2024 PHB). */
+export const DAMAGE_TYPES = ["Acid", "Bludgeoning", "Cold", "Fire", "Force", "Lightning", "Necrotic", "Piercing", "Poison", "Psychic", "Radiant", "Slashing", "Thunder"];
+
 export const SETBACK_WHENS = ["now", "on_hit", "on_hit_taken", "start_of_turn", "party_turn"] as const;
 export type SetbackWhen = (typeof SETBACK_WHENS)[number];
 /** What a hero's save can leave them with — the set pieces' conditions, and "slowed" (half speed). */

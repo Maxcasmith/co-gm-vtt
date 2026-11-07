@@ -4,6 +4,7 @@ import { type AbilityKey, type Character, characterClasses, hasClassLevel, isPac
 import { deadWandBlocker } from "./wandCores.ts";
 import { wildShapeForm } from "./wildShape.ts";
 import { armorLegend, armorLegendTier } from "../rules/armorLegend.ts";
+import { itemBonusLines, itemLightFt, itemResistances } from "../rules/magicItemEffects.ts";
 
 /**
  * Every passive perception-adjacent sense the canvas lighting pipeline needs to reason about —
@@ -125,12 +126,13 @@ export function characterDamageResistances(
   character: Pick<
     Character,
     "species" | "subspecies" | "draconicAncestry" | "damageResistances"
-  >,
+  > & Partial<Pick<Character, "inventory" | "equipment" | "attuned">>,
 ): string[] {
   const draconic = draconicDamageType(character);
   return [
     ...new Set([
       ...(character.damageResistances ?? []),
+      ...itemResistances(character),
       ...(SPECIES_RESISTANCES[character.species] ?? []),
       ...(character.subspecies
         ? (SPECIES_RESISTANCES[character.subspecies] ?? [])
@@ -486,6 +488,11 @@ export function calcACBreakdown(character: Character, effects: SpellAcEffect[] =
     total += e.add;
     parts = [...parts, { label: e.source, value: e.add }];
   }
+  // Worn magic items' +N (a Cloak of Protection — rules/magicItemEffects.ts).
+  for (const line of itemBonusLines(character, "ac")) {
+    total += line.value;
+    parts = [...parts, line];
+  }
   return { total, parts };
 }
 
@@ -585,6 +592,6 @@ export function characterLightRangeFt(character: Character): number {
     .filter((i): i is NonNullable<typeof i> => !!i);
   return heldItems.reduce(
     (max, i) => Math.max(max, i.lightEmissionRangeFt ?? 0),
-    0,
+    itemLightFt(character),
   );
 }

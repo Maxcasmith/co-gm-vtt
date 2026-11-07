@@ -576,6 +576,8 @@ export interface ClientToServerEvents {
     chosenDamageType?: string;
     /** Read off this Spell Scroll in the caster's inventory instead of a slot (api combat/runtime/scrolls.ts). */
     scrollId?: string;
+    /** A magic item's power or spell, by its part (api combat/runtime/magicItems.ts) — paid by its charges. */
+    itemCast?: { itemId: string; part: number };
   }) => void;
   "combat:spell:cast": (payload: {
     casterId: string;
@@ -606,6 +608,8 @@ export interface ClientToServerEvents {
     ritual?: boolean;
     /** Read off this Spell Scroll in the caster's inventory instead of a slot (api combat/runtime/scrolls.ts). */
     scrollId?: string;
+    /** A magic item's power or spell, by its part (api combat/runtime/magicItems.ts) — paid by its charges. */
+    itemCast?: { itemId: string; part: number };
   }) => void;
   /** Generic "use ability" action (AbilityDef, abilities.ts) — Rage, Second Wind, Bardic Inspiration, ... — the counterpart to combat:attack/combat:spell:cast for class features that are neither. */
   /** Druid Wild Shape out of a fight: into a known form, or back (form null). In a fight it is combat:ability:use. */
@@ -631,10 +635,14 @@ export interface ClientToServerEvents {
   /** A Wizard starts copying a Spell Scroll into their spellbook (rules/spellScrolls.ts): pays, uses up the scroll, adds a study project. */
   "scroll:learn": (payload: { characterId: string; itemId: string }) => void;
   /** Crafting (rules/crafting.ts): take up a recipe as a project, drop one, or buy its supplies in the open shop. */
-  "craft:prepare": (payload: { characterId: string; recipeId: string; spell?: string }) => void;
+  "craft:prepare": (payload: { characterId: string; recipeId?: string; spell?: string; design?: unknown }) => void;
   "craft:cancel": (payload: { characterId: string; projectId: string }) => void;
   "craft:supplies": (payload: { characterId: string; projectId: string }) => void;
   "downtime:submit": (payload: { plan: Record<string, number> }) => void;
+  /** Attune to a magic item, or end it (rules/magicItemPoints.ts). */
+  "item:attune": (payload: { characterId: string; itemId: string; attune: boolean }) => void;
+  /** Use a magic item's part out of a fight, or a narrative one anywhere: the DM plays it (api socketHandlers/inventory.ts). */
+  "item:use": (payload: { characterId: string; itemId: string; part: number }) => void;
   /** The shop overlay's Commission tab (api shops/trade.ts): order something made, and collect it when ready. */
   "shop:commission": (payload: { characterId: string; recipeId: string }) => void;
   "shop:collect": (payload: { characterId: string; orderId: string }) => void;

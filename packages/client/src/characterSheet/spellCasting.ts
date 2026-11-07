@@ -29,6 +29,8 @@ export interface SpellChoices {
   ritual?: boolean | undefined;
   /** Read off this Spell Scroll (InventoryTab): the scroll pays, at the spell's own level — see scrollBlocked. */
   scrollId?: string | undefined;
+  /** A magic item's power or spell (crafting/MagicItemDetail.tsx): its charges pay, at `slotLevel` — gated like a scroll. */
+  itemCast?: { itemId: string; part: number } | undefined;
 }
 
 export function commandOptionsFor(spell: Spell): string[] | undefined {
@@ -205,10 +207,10 @@ export function scrollBlocked(ctx: CastContext, spell: Spell): boolean {
 
 export function castSpell(ctx: CastContext, unshaped: Spell, choices: SpellChoices) {
   // Metamagic armed on the HUD: the map and the cost read the shaped spell; the server reshapes its own copy by name. Never on a scroll.
-  const metamagic = ctx.metamagic && !choices.scrollId && !metamagicBlocker(unshaped, ctx.metamagic) ? ctx.metamagic : undefined;
+  const metamagic = ctx.metamagic && !choices.scrollId && !choices.itemCast && !metamagicBlocker(unshaped, ctx.metamagic) ? ctx.metamagic : undefined;
   const spell = metamagic ? applyMetamagic(unshaped, metamagic) : unshaped;
-  const scroll = choices.scrollId ? { scrollId: choices.scrollId } : {};
-  if (choices.scrollId ? scrollBlocked(ctx, spell) : choices.ritual ? ritualBlock(ctx, spell)?.blocked !== false : castBlocked(ctx, spell)) return;
+  const scroll = choices.scrollId ? { scrollId: choices.scrollId } : choices.itemCast ? { itemCast: choices.itemCast } : {};
+  if (choices.scrollId || choices.itemCast ? scrollBlocked(ctx, spell) : choices.ritual ? ritualBlock(ctx, spell)?.blocked !== false : castBlocked(ctx, spell)) return;
   const { character } = ctx;
   if (metamagic) ctx.onMetamagicUsed?.();
 

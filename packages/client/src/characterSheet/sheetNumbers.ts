@@ -1,7 +1,7 @@
 // The character sheet's derived numbers — read by the in-game sheet (AbilitiesTab) and the printable PDF
 // (pdf/characterSheetPdf.ts), so the two always agree.
 import type { Character, SenseKind } from "shared";
-import { characterClasses, effectiveArmorTraining, effectiveWeaponProfs, ELDRITCH_INVOCATIONS, FEATS, FIGHTING_STYLES, featuresUpTo, fixedTools, jackOfAllTrades, proficiencyBonusForLevel, RESOURCE_DEFS, resourceCurrent, resourceMax, wandCoreSkillLines } from "shared";
+import { characterClasses, itemBonusLines, effectiveArmorTraining, effectiveWeaponProfs, ELDRITCH_INVOCATIONS, FEATS, FIGHTING_STYLES, featuresUpTo, fixedTools, jackOfAllTrades, proficiencyBonusForLevel, RESOURCE_DEFS, resourceCurrent, resourceMax, wandCoreSkillLines } from "shared";
 import { BACKGROUND_FEAT, BACKGROUND_SKILLS, CLASS_SAVING_THROWS, ORIGIN_FEAT_DETAILS, SKILLS, SPECIES_FEATURES, STAT_NAMES } from "../character-creation/srd.ts";
 import { modNum } from "./helpers.tsx";
 
@@ -20,7 +20,7 @@ export function saveLines(character: Character): SaveLine[] {
   return STAT_KEYS.map((key, i) => {
     const name = STAT_NAMES[i]!;
     const proficient = proficientSaves.has(name);
-    return { key, name, proficient, bonus: modNum(character.stats[key]) + (proficient ? prof : 0) };
+    return { key, name, proficient, bonus: modNum(character.stats[key]) + (proficient ? prof : 0) + itemBonusLines(character, "saves").reduce((n, l) => n + l.value, 0) };
   });
 }
 

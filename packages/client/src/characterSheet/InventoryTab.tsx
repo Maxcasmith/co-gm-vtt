@@ -8,6 +8,7 @@ import { DocumentReader } from "../documents/DocumentReader.tsx";
 import { API } from "./helpers.tsx";
 import { castSpell, scrollBlocked } from "./spellCasting.ts";
 import type { CastContext } from "./spellCasting.ts";
+import { MagicItemDetail } from "../crafting/MagicItemDetail.tsx";
 
 const WEAPON_NAMES =
   /sword|dagger|axe|mace|staff|bow|spear|lance|rapier|club|flail|hammer|trident|whip|blade|wand/i;
@@ -171,7 +172,7 @@ export function InventoryTab({
   const [reading, setReading] = useState<Item | null>(null);
   // The catalogue, fetched once a scroll is carried: a scroll names its spell and nothing else (shared rules/spellScrolls.ts).
   const [spells, setSpells] = useState<Spell[]>([]);
-  const carriesScroll = (character.inventory ?? []).some((i) => i.scrollSpell || /scroll/i.test(i.name));
+  const carriesScroll = (character.inventory ?? []).some((i) => i.scrollSpell || /scroll/i.test(i.name) || i.design?.parts.some((p) => p.kind === "castSpell"));
   useEffect(() => {
     if (!carriesScroll || spells.length) return;
     fetch(`${API}/api/spells`).then((r) => r.json()).then((all: Spell[]) => setSpells(all)).catch(() => { });
@@ -476,6 +477,7 @@ export function InventoryTab({
                   {selected.description}
                 </p>
               )}
+              <MagicItemDetail item={selected} character={character} castCtx={castCtx} sessionActive={sessionActive} spellNamed={spellNamed} />
               <div className="sheet-inv-detail-actions">
                 {equippable && (
                   <Button

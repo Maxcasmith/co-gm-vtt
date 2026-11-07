@@ -463,6 +463,66 @@ Max's design, pass 1 (magic items built from parts come in pass 2, creating spel
   the overlay on that tab. As an optional `tab` field on `shop` instead, gpt-oss-20b caught 0 of 20 and plain shop got
   worse; as its own command it caught 20 of 20 (`experiments/shop-intent`).
 
+### Magic items built from parts — how it works (2026-11-07)
+
+Max's design, crafting pass 2. Like a boss setback is commands, an item is a **base** plus **parts**:
+- **Code:** types in `shared/types/magicItems.ts`; points, rarity, requirements and the made item in
+  `rules/magicItemPoints.ts`; templates in `magicItemTemplates.ts`; client input cleaning in `magicItemDesign.ts`
+  (`readDesign`); passives in `magicItemEffects.ts`; powers as spells in `magicItemSpells.ts`; plain-words text in
+  `magicItemText.ts`.
+- **Base:** a weapon, a piece of armour, or a wondrous form. The form sets the tool that makes it (`WONDROUS_FORMS`).
+- **Parts:**
+  - bonus (+1/+2/+3 to attack, AC or saves), resistance, condition immunity, speed, light
+  - damage on hit, damage back
+  - trigger (turn start, going down, a kill)
+  - power (an action or bonus action costing charges)
+  - casts a spell (charges)
+  - holding space
+  - narrative power (free text plus a tier; the DM plays it)
+  - limits: attunement, requires a proficiency or class. Limits subtract points.
+  - An item may also have charges (with a recharge at dawn with dice, or on a Short or Long Rest) and a save DC (13–19).
+- **Points to rarity:**
+
+| Rarity | Points (cap 30) | Level to craft (Xanathar's) | Craft cost / days (2024 DMG) |
+|---|---|---|---|
+| Common | ≤ 2 | any | 50 gp / 5 |
+| Uncommon | ≤ 6 | 3 | 200 / 10 |
+| Rare | ≤ 12 | 6 | 2,000 / 50 |
+| Very Rare | ≤ 20 | 11 | 20,000 / 125 |
+| Legendary | ≤ 30 | 17 | 100,000 / 250 |
+
+  An item is worth twice its craft cost. Part costs are calibrated so the 8 templates land at their official rarity, which
+  `magicItemPoints.selfcheck.ts` checks: Talking Doll, Bag of Holding, Cloak of Protection, Pipes of Haunting,
+  Wand of Magic Missiles, Periapt of Wound Closure, Ring of Resistance and Flame Tongue.
+- **Requirements up front:** `designChecklist` ticks each one in the builder (Arcana, the tool carried and proficiency in
+  it, the level for the rarity, charges if it has powers, every part filled in). `craft:prepare` with a design rebuilds
+  it (`readDesign`) and checks again on the server. The project buys its supplies at a Mystic.
+- **Working:** a weapon held, armour worn, any other item carried loose (not packed away), and attuned if it needs it
+  (`itemIdle`).
+- **Attunement:** `Character.attuned`, with the Attune button on the item page. The limit is 3 (RAW) or the Proficiency
+  Bonus (house rule `attunementLimit`). It's refused in a fight.
+- **Passives** feed the shared stat functions, so the sheet and the engine agree:
+  - AC: `calcACBreakdown`
+  - saves: `saveModifiers` and the sheet's `saveLines`
+  - resistances: `characterDamageResistances`
+  - speed: `speedFt`
+  - light: `characterLightRangeFt`
+  - condition immunities: a `ConditionImmunityHook` registered when the hero joins a fight
+  - A weapon's or armour's +N is its **Rank**: the made item starts at that Legend milestone.
+- **Triggers:** `MagicItemHooks.ts` brokers registered at fight join (`registerMagicItemHooks`) cover on-hit damage
+  (a weapon's own only on its own hits), damage back at melee attackers, turn start, going down and kills. A trigger's
+  self effect applies directly; one that reaches further is cast like a power, for free.
+- **Powers and spells:**
+  - **In a fight:** the item page's buttons aim them like spells (`itemCast` on `combat:spell:cast` and `:attack`).
+    The server rebuilds the spell from the item (`partCast`) and casts it through the scroll path
+    (`combat/runtime/magicItems.ts` `castFromItem`), with the charges paying and the item's DC.
+  - **Out of a fight:** `item:use` spends the charge and the player's own line goes to the DM.
+  - **Recharge:** charges come back for each dawn since they were last counted (`recharged`, which rolls the dice per
+    dawn), and on rests (an AFTER_REST hook).
+- **Bag of Holding:** a container with a container part weighs the same however full (`itemWeight`).
+- **Boss budget:** `measureHero` counts items' on-hit dice. No stored hero carries a magic item yet, so the calibration
+  hasn't moved.
+
 ### Missive boards — how it works (2026-10-01)
 
 The template for quests that start from nothing (Max: get this right, then reuse it elsewhere).

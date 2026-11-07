@@ -199,6 +199,24 @@ export default function GameSettingsPage({ campaignId }: Props) {
                 <option value="min">Take Minimum</option>
               </select>
             </div>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
+                <span className="settings-toggle-label">Attunement Limit</span>
+                <span className="settings-toggle-desc">
+                  {rules.attunementLimit === 'proficiency'
+                    ? 'A character can attune to as many magic items as their Proficiency Bonus.'
+                    : 'A character can attune to three magic items at once, as normal.'}
+                </span>
+              </div>
+              <select
+                className="settings-select"
+                value={rules.attunementLimit}
+                onChange={e => setRules(r => ({ ...r, attunementLimit: e.target.value as HouseRules['attunementLimit'] }))}
+              >
+                <option value="raw">RAW (3)</option>
+                <option value="proficiency">Scale with proficiency</option>
+              </select>
+            </div>
           </section>
           <section className="settings-section">
             <h3 className="settings-section-title">Visuals</h3>

@@ -10,3 +10,65 @@
 .craft-projects { margin-top: 16px; max-height: 38%; display: flex; flex-direction: column; min-height: 0; }
 .craft-progress { align-self: center; }
 @media (max-width: 900px) { .craft-row { grid-template-columns: 1fr auto; } .craft-meta, .craft-progress { grid-column: 1 / -1; } }
+
+/* Magic item builder (crafting/MagicItemBuilder.tsx and friends) — three panes: palette, the item, rarity and requirements. Rarity colours follow
+   the usual convention: common grey, uncommon green, rare blue, very rare purple, legendary orange. */
+.mib { --r-common: var(--text-muted); --r-uncommon: var(--sage); --r-rare: var(--electrum); --r-very-rare: var(--purple); --r-legendary: var(--orange);
+  display: grid; grid-template-columns: 240px minmax(0, 1fr) 280px; gap: 20px; flex: 1; min-height: 0; }
+.mib-palette, .mib-card, .mib-side { min-height: 0; overflow-y: auto; }
+.mib-palette { display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+.mib-group { display: flex; flex-direction: column; gap: 4px; }
+.mib-add { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 7px 10px; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 4px; cursor: pointer; transition: border-color 80ms, background 80ms; }
+.mib-add:hover:not(:disabled) { border-color: var(--gold); background: var(--surface-hover); }
+.mib-add:disabled { opacity: 0.4; cursor: default; }
+.mib-add-name { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.mib-add-hint { font-size: 11px; color: var(--text-muted); }
+.mib-pts { font-size: 11px; color: var(--gold); font-variant-numeric: tabular-nums; }
+.mib-pts--minus { color: var(--sage); }
+
+.mib-card { display: flex; flex-direction: column; gap: 12px; padding: 4px 8px 16px 4px; }
+.mib-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; align-items: end; }
+.mib-fields--head { grid-template-columns: 2fr 1fr 1fr; }
+.mib-fields--wide { grid-template-columns: 160px 1fr; }
+.mib-fields--charges { padding: 10px 12px; border: 1px dashed var(--border); border-radius: 4px; }
+.mib-text { display: flex; flex-direction: column; gap: 4px; }
+.mib-text textarea { resize: vertical; }
+.mib-tool { font-size: 12px; color: var(--text-muted); margin: -4px 0 0; }
+.mib-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.mib-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.mib-part { padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--gold); border-radius: 4px; display: flex; flex-direction: column; gap: 8px; }
+.mib-part-head { display: flex; align-items: center; gap: 10px; }
+.mib-part-name { font-family: 'Cinzel', serif; font-size: 13px; letter-spacing: 0.06em; color: var(--gold); flex: 1; }
+.mib-part-says { margin: 0; font-size: 13px; font-style: italic; color: var(--text-muted); font-family: 'Crimson Pro', Georgia, serif; }
+
+.mib-side { display: flex; flex-direction: column; gap: 12px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+.mib-rarity { display: flex; align-items: baseline; justify-content: space-between; color: var(--r, var(--text)); }
+.mib-rarity--common { --r: var(--r-common); } .mib-rarity--uncommon { --r: var(--r-uncommon); } .mib-rarity--rare { --r: var(--r-rare); }
+.mib-rarity--very-rare { --r: var(--r-very-rare); } .mib-rarity--legendary { --r: var(--r-legendary); } .mib-rarity--over { --r: var(--danger); }
+.mib-rarity-name { font-family: 'Cinzel', serif; font-size: 20px; letter-spacing: 0.08em; text-shadow: 0 0 12px color-mix(in srgb, var(--r) 40%, transparent); }
+.mib-rarity-pts { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+/* The bands: each as wide as the points it holds (2, 4, 6, 8, 10 of the 30-point cap). */
+.mib-bands { display: flex; gap: 3px; }
+.mib-band { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mib-band--common { flex: 2; --r: var(--r-common); } .mib-band--uncommon { flex: 4; --r: var(--r-uncommon); } .mib-band--rare { flex: 6; --r: var(--r-rare); }
+.mib-band--very-rare { flex: 8; --r: var(--r-very-rare); } .mib-band--legendary { flex: 10; --r: var(--r-legendary); }
+.mib-band-fill { width: 100%; height: 8px; appearance: none; border: none; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--r) 15%, var(--bg)); }
+.mib-band-fill::-webkit-progress-bar { background: color-mix(in srgb, var(--r) 15%, var(--bg)); }
+.mib-band-fill::-webkit-progress-value { background: var(--r); transition: width 160ms ease-out; }
+.mib-band-fill::-moz-progress-bar { background: var(--r); }
+.mib-band-label { font-size: 9px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mib-cost { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; }
+.mib-cost div { padding: 6px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+.mib-cost dt { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+.mib-cost dd { margin: 2px 0 0; font-size: 14px; color: var(--text); font-variant-numeric: tabular-nums; }
+.mib-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.mib-check-ok { color: var(--sage); } .mib-check-no { color: var(--danger); }
+
+@media (max-width: 1100px) { .mib { grid-template-columns: 1fr; overflow-y: auto; } .mib-palette { flex-direction: row; flex-wrap: wrap; } .mib-group { min-width: 200px; } }
+
+/* A magic item on the inventory's item page (crafting/MagicItemDetail.tsx). */
+.mid { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
+.mid-status { margin: 0; font-size: 12px; letter-spacing: 0.04em; }
+.mid-working { color: var(--sage); } .mid-idle { color: var(--text-muted); } .mid-charges { color: var(--gold); }
+.mid-parts { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--text); font-family: 'Crimson Pro', Georgia, serif; }

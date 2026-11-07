@@ -120,6 +120,8 @@ export interface HouseRules {
   noAttacksOfOpportunity: boolean;
   /** Anyone can read any Spell Scroll, not just a caster with the spell on their class list (rules/spellScrolls.ts). */
   anyoneReadsScrolls: boolean;
+  /** How many magic items a character can attune to: 3 (RAW), or their Proficiency Bonus. */
+  attunementLimit: "raw" | "proficiency";
   /** Level-ups unlock only at a Long Rest — XP earned since the last one waits for the next. Off: level up whenever the XP is there (never during combat either way). */
   levelUpOnlyAfterLongRest: boolean;
   /** How HP is determined on level-up. */
@@ -152,6 +154,7 @@ export const DEFAULT_HOUSE_RULES: HouseRules = {
   perkinsCrit: false,
   noAttacksOfOpportunity: false,
   anyoneReadsScrolls: false,
+  attunementLimit: "raw",
   levelUpOnlyAfterLongRest: false,
   levelUpHp: "roll",
   reactionTimeoutSecs: 15,

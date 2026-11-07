@@ -1,9 +1,9 @@
 import type { AbilityKey, EnemyRole, Setback, SetbackCommand, SetbackCondition, SetbackEffectSpec, SetbackLight, SetbackWhen } from 'shared';
-import { PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_CONDITIONS, SETBACK_LIGHTS, SETBACK_WHENS } from 'shared';
+import { DAMAGE_TYPES, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_CONDITIONS, SETBACK_LIGHTS, SETBACK_WHENS } from 'shared';
 import type { Creature } from '@/domain/creature.ts';
 import type { Participant } from '@/domain/encounter.ts';
 import { dungeonOf, fightOf, getStateEngine } from '@/state.ts';
-import { crSpace, DAMAGE_TYPES } from '@/dungeon/bossKit.ts';
+import { crSpace } from '@/dungeon/bossKit.ts';
 import { roomAt } from '@/dungeon/index.ts';
 import { setRoomLook } from '@/dungeon/roomLook.ts';
 import { rollDice } from './dice.ts';

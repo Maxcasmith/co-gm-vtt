@@ -397,11 +397,11 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:character:wildShape', payload => { socketRef.current?.emit('character:wildShape', payload); }), []);
   useEffect(() => on('vtt:character:magicalCunning', payload => { socketRef.current?.emit('character:magicalCunning', payload); }), []);
   useEffect(() => on('vtt:character:languages:set', payload => { socketRef.current?.emit('character:languages:set', payload); }), []);
-  useEffect(() => on('vtt:combat:spell:attack', ({ casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, targetPart, metamagic, scrollId }) => {
-    socketRef.current?.emit('combat:spell:attack', { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, ...(targetPart ? { targetPart } : {}), ...(metamagic ? { metamagic } : {}), ...(scrollId ? { scrollId } : {}) });
+  useEffect(() => on('vtt:combat:spell:attack', ({ casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, targetPart, metamagic, scrollId, itemCast }) => {
+    socketRef.current?.emit('combat:spell:attack', { casterId, casterName, targetIds, spell, slotLevel, chosenDamageType, ...(targetPart ? { targetPart } : {}), ...(metamagic ? { metamagic } : {}), ...(scrollId ? { scrollId } : {}), ...(itemCast ? { itemCast } : {}) });
   }), []);
-  useEffect(() => on('vtt:combat:spell:cast', ({ casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, chosenFamiliar, originGx, originGy, aimGx, aimGy, metamagic, scrollId }) => {
-    socketRef.current?.emit('combat:spell:cast', { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, ...(chosenFamiliar ? { chosenFamiliar } : {}), ...(originGx !== undefined ? { originGx, originGy } : {}), ...(aimGx !== undefined ? { aimGx, aimGy } : {}), ...(metamagic ? { metamagic } : {}), ...(scrollId ? { scrollId } : {}) });
+  useEffect(() => on('vtt:combat:spell:cast', ({ casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, chosenFamiliar, originGx, originGy, aimGx, aimGy, metamagic, scrollId, itemCast }) => {
+    socketRef.current?.emit('combat:spell:cast', { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, ...(chosenFamiliar ? { chosenFamiliar } : {}), ...(originGx !== undefined ? { originGx, originGy } : {}), ...(aimGx !== undefined ? { aimGx, aimGy } : {}), ...(metamagic ? { metamagic } : {}), ...(scrollId ? { scrollId } : {}), ...(itemCast ? { itemCast } : {}) });
   }), []);
   useEffect(() => on('vtt:scroll:learn', payload => { socketRef.current?.emit('scroll:learn', payload); }), []);
   useEffect(() => on('vtt:downtime:submit', payload => { socketRef.current?.emit('downtime:submit', payload); }), []);
@@ -411,6 +411,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:craft:supplies', payload => { socketRef.current?.emit('craft:supplies', payload); }), []);
   useEffect(() => on('vtt:shop:commission', payload => { socketRef.current?.emit('shop:commission', payload); }), []);
   useEffect(() => on('vtt:shop:collect', payload => { socketRef.current?.emit('shop:collect', payload); }), []);
+  useEffect(() => on('vtt:item:attune', payload => { socketRef.current?.emit('item:attune', payload); }), []);
+  useEffect(() => on('vtt:item:use', payload => { socketRef.current?.emit('item:use', payload); }), []);
   useEffect(() => on('vtt:equipment:update', payload => {
     socketRef.current?.emit('character:equipment:update', payload);
   }), []);

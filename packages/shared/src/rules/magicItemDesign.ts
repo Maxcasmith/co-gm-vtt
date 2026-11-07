@@ -1,0 +1,101 @@
+// A magic item design as it arrives from a client (the builder): rebuilt field by field from what's allowed, never trusted
+// as sent — dice strings, damage types, conditions, sizes and counts within bounds. Null when nothing usable is left.
+import type { AbilityKey } from "../types/character.ts";
+import { DAMAGE_TYPES } from "../types/combat.ts";
+import { ITEM_NAME_MAX } from "../types/items.ts";
+import { SRD_WEAPONS } from "../types/itemCatalog.ts";
+import { SRD_ARMOR } from "../types/armorCatalog.ts";
+import { ITEM_AREAS, ITEM_CONDITIONS, ITEM_TRIGGERS, WONDROUS_FORMS, type ItemBase, type ItemDesign, type ItemEffect, type ItemPart } from "../types/magicItems.ts";
+import { ITEM_DCS } from "./magicItemPoints.ts";
+
+export const MAX_PARTS = 12;
+export const NARRATIVE_MAX = 300;
+const ABILITIES: AbilityKey[] = ["str", "dex", "con", "int", "wis", "cha"];
+type Raw = Record<string, unknown>;
+const obj = (v: unknown): Raw => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : {});
+const str = (v: unknown, max = 60) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const int = (v: unknown, lo: number, hi: number, dflt: number) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : dflt);
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => list.find(x => x === v);
+/** "2d6", "1d4+2", "1d3", "3" — at most 10 dice (d2 to d20), plus up to 20. */
+const dice = (v: unknown): string | undefined => {
+  const m = typeof v === "string" ? /^(\d{1,2})d(2|3|4|6|8|10|12|20)(?:\+(\d{1,2}))?$|^(\d{1,2})$/.exec(v.replace(/\s/g, "")) : null;
+  if (!m) return undefined;
+  if (m[4]) return String(Math.min(20, Number(m[4])));
+  return `${Math.max(1, Math.min(10, Number(m[1])))}d${m[2]}${m[3] ? `+${Math.min(20, Number(m[3]))}` : ""}`;
+};
+const damageType = (v: unknown) => DAMAGE_TYPES.find(t => t === v);
+
+function readBase(v: unknown): ItemBase | null {
+  const b = obj(v);
+  if (b.kind === "weapon" && typeof b.weapon === "string" && SRD_WEAPONS[b.weapon]) return { kind: "weapon", weapon: b.weapon };
+  if (b.kind === "armor" && typeof b.armor === "string" && SRD_ARMOR[b.armor]) return { kind: "armor", armor: b.armor };
+  const form = oneOf(Object.keys(WONDROUS_FORMS) as (keyof typeof WONDROUS_FORMS)[], b.form);
+  return b.kind === "wondrous" && form ? { kind: "wondrous", form } : null;
+}
+
+export function readEffect(v: unknown): ItemEffect | null {
+  const e = obj(v);
+  const target = oneOf(["self", "touch", "ranged", "area"] as const, e.target);
+  if (!target) return null;
+  const a = obj(e.area);
+  const shape = oneOf(ITEM_AREAS, a.shape);
+  const dmg = obj(e.damage);
+  const dDice = dice(dmg.dice), dType = damageType(dmg.type);
+  const condition = oneOf(ITEM_CONDITIONS, e.condition);
+  const save = oneOf(ABILITIES, e.save);
+  const heal = dice(e.heal), tempHp = dice(e.tempHp);
+  const out: ItemEffect = {
+    target,
+    ...(target === "ranged" || (target === "area" && e.rangeFt) ? { rangeFt: int(e.rangeFt, 5, 120, 30) } : {}),
+    ...(target === "area" ? { area: { shape: shape ?? "sphere", sizeFt: int(a.sizeFt, 5, 60, 15) } } : {}),
+    ...(save ? { save } : {}),
+    ...(dDice && dType ? { damage: { dice: dDice, type: dType } } : {}),
+    ...(condition ? { condition, rounds: int(e.rounds, 1, 100, 1), ...(e.repeatSave && save ? { repeatSave: true } : {}) } : {}),
+    ...(heal ? { heal } : {}),
+    ...(tempHp ? { tempHp } : {}),
+    ...(e.stabilize ? { stabilize: true } : {}),
+  };
+  return out.damage || out.condition || out.heal || out.tempHp || out.stabilize ? out : null;
+}
+
+export function readPart(v: unknown): ItemPart | null {
+  const p = obj(v);
+  switch (p.kind) {
+    case "bonus": { const to = oneOf(["attack", "ac", "saves"] as const, p.to); return to ? { kind: "bonus", to, amount: int(p.amount, 1, 3, 1) as 1 | 2 | 3 } : null; }
+    case "resistance": { const t = damageType(p.damageType); return t ? { kind: "resistance", damageType: t } : null; }
+    case "immunity": { const c = oneOf(ITEM_CONDITIONS, p.condition); return c ? { kind: "immunity", condition: c } : null; }
+    case "speed": return { kind: "speed", ft: int(p.ft, 5, 30, 10) };
+    case "light": return { kind: "light", ft: int(p.ft, 5, 60, 20) };
+    case "onHit": case "retaliate": { const d = dice(p.dice), t = damageType(p.damageType); return d && t ? { kind: p.kind, dice: d, damageType: t } : null; }
+    case "trigger": { const when = oneOf(ITEM_TRIGGERS, p.when), effect = readEffect(p.effect); return when && effect ? { kind: "trigger", when, effect } : null; }
+    case "power": {
+      const effect = readEffect(p.effect);
+      return effect ? { kind: "power", name: str(p.name) || "Power", action: p.action === "bonusAction" ? "bonusAction" : "action", cost: int(p.cost, 1, 10, 1), effect } : null;
+    }
+    case "castSpell": { const spell = str(p.spell); return spell ? { kind: "castSpell", spell, level: int(p.level, 0, 9, 1), cost: int(p.cost, 1, 10, 1) } : null; }
+    case "container": return { kind: "container", lb: int(p.lb, 50, 1000, 500) };
+    case "narrative": { const text = str(p.text, NARRATIVE_MAX); return text ? { kind: "narrative", text, tier: int(p.tier, 1, 3, 1) as 1 | 2 | 3 } : null; }
+    case "attunement": return { kind: "attunement" };
+    case "requires": { const proficiency = str(p.proficiency), className = str(p.className); return proficiency || className ? { kind: "requires", ...(proficiency ? { proficiency } : {}), ...(className ? { className } : {}) } : null; }
+    default: return null;
+  }
+}
+
+/** A client's design, clean — or null. Attunement at most once; at most MAX_PARTS parts. */
+export function readDesign(v: unknown): ItemDesign | null {
+  const d = obj(v);
+  const base = readBase(d.base);
+  const name = str(d.name, ITEM_NAME_MAX);
+  if (!base || !name) return null;
+  const parts = (Array.isArray(d.parts) ? d.parts : []).map(readPart).filter((p): p is ItemPart => !!p)
+    .filter((p, i, all) => p.kind !== "attunement" || all.findIndex(x => x.kind === "attunement") === i).slice(0, MAX_PARTS);
+  const c = obj(d.charges);
+  const recharge = oneOf(["dawn", "short", "long"] as const, c.recharge);
+  const chargeDice = dice(c.dice);
+  return {
+    name, base, parts,
+    ...(c.max ? { charges: { max: int(c.max, 1, 20, 3), recharge: recharge ?? "dawn", ...(chargeDice ? { dice: chargeDice } : {}) } } : {}),
+    ...(ITEM_DCS.includes(Number(d.dc) as 13) ? { dc: Number(d.dc) } : {}),
+    ...(str(d.description, NARRATIVE_MAX) ? { description: str(d.description, NARRATIVE_MAX) } : {}),
+  };
+}

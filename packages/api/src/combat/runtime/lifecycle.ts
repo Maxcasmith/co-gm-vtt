@@ -1,5 +1,7 @@
-import type { Character } from 'shared';
-import { characterClasses, hasOriginFeat, wandCoreInitiativeLines, trackOf, characterDamageResistances, speedFt, requiresConcentration } from 'shared';
+import type { Character, Condition } from 'shared';
+import { ConditionImmunityHook } from '../stateEngine/hooks/ConditionImmunityHook.ts';
+import { registerMagicItemHooks } from '../stateEngine/hooks/MagicItemHooks.ts';
+import { characterClasses, hasOriginFeat, wandCoreInitiativeLines, trackOf, characterDamageResistances, itemImmunities, speedFt, requiresConcentration } from 'shared';
 import { endBrokenGrapples } from './grapple.ts';
 import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta, writeEnding } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
@@ -569,8 +571,12 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
     getStateEngine(cid).register(new WandCoreDamageHook({ id: `wand-core:damage:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new WandCoreDrainHook({ id: `wand-core:drain:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new RuneDamageHook({ id: `runes:${char.id}`, ownerId: char.id, source: 'Runes' }));
+    registerMagicItemHooks(getStateEngine(cid), char.id);
     getStateEngine(cid).register(new WardHook({ id: `wards:${char.id}`, ownerId: char.id, source: 'Wards' }));
     registerStaticDamageModifiers(cid, char.id, { ...char, damageResistances: characterDamageResistances(char) });
+    // Magic items' condition immunities (rules/magicItemEffects.ts) — attunement can't change mid-fight.
+    const immune = itemImmunities(char) as Condition[];
+    if (immune.length) getStateEngine(cid).register(new ConditionImmunityHook({ id: `item-immunity:${char.id}`, ownerId: char.id, source: 'Magic items', kind: 'conditionImmunity', immuneConditions: immune }));
     void uncannyMetabolism(cid, char, participant); // "when you roll Initiative"
   }
   return participant;

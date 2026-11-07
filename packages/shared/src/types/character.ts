@@ -134,6 +134,8 @@ export interface Character {
   pendingRestChoices?: { restType: "short" | "long"; keys: string[] };
   /** Long work done a few hours at a time on rests (rules/spellScrolls.ts STUDY_HOURS) — a Wizard copying a scroll today, crafting next. */
   projects?: Project[];
+  /** Ids of the magic items attuned to (rules/magicItemPoints.ts attunementLimit). */
+  attuned?: string[];
   spellSources?: Record<string, string>; // spell name → source label (class name or feat/species name), also picks which Magic Initiate charge a cast spends (magicInitiateKeyForSpell)
   /** Origin feat picked at creation (e.g. 'Magic Initiate (Cleric)') — drives FEAT_SPELL_GRANTS below. */
   speciesOriginFeat?: string;
