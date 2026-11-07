@@ -6,6 +6,8 @@
 //   Env: RUNS (5), TEMPERATURE (0.4), REASONING (low). Local servers only.
 // 2026-11-04, gpt-oss-20b: 14/14 scenarios, talk 35/35, false talk 0/35. Alongside: recruit-intent 104/125 recruits, 0/110 false
 // (106/125, 6/110 false without START_TALK_RULES); town-explore 169/190 (173 before — misses spread 4/5, run noise).
+// 2026-11-06, gpt-oss-20b, + two unlisted-creature cases: talk 42/45 and 39/45 on two runs, false talk 0/35; rewording
+// CLASSIFY_RULES' "other — talking to characters" line scored 37/45 and 40/45 (noise), so it was left as it was.
 import { classifierPrompt, classifierSchema, fromClassifier, type ClassifierScene } from '@/session-processor/actionClassifier.ts';
 
 const URL_ = process.env.JEV_URL ?? 'http://192.168.0.118:8008';
@@ -17,6 +19,8 @@ const REASONING = process.env.REASONING ?? 'low';
 /** 'talk' = a talk command (any other commands beside it allowed); else the exact verdict. */
 interface Case { said: string; expect: string; chat: string; talking?: string; npcs?: string[] }
 const INN = 'Virtual DM: The common room is half full. A broad-shouldered innkeeper polishes mugs; a girl carries stew between the tables; two carters argue by the fire.';
+// Someone the chat describes but the scene doesn't list, and not a plain townsperson (2026-11-06: a talk never opened).
+const FIELD = 'Virtual DM: Wagons stand in the muddy field behind the market. A great grey wyrm lies coiled beside the drinking trough, asking the drovers for salt.';
 const QUAY = 'Virtual DM: Gulls wheel over the quay. A ferryman coils rope beside his boat, and a customs officer in a blue coat checks crates with a slate.';
 
 const CASES: Case[] = [
@@ -27,6 +31,8 @@ const CASES: Case[] = [
   { chat: QUAY, said: 'I show the customs officer my papers and ask if we can pass.', expect: 'talk' },
   { chat: QUAY, said: 'Hello there!', expect: 'talk' },
   { chat: QUAY, npcs: ['harbourmaster-ilse'], said: 'Harbourmaster, a word please.', expect: 'talk' },
+  { chat: FIELD, said: 'I approach the wyrm "You after salt?"', expect: 'talk' },
+  { chat: FIELD, said: 'I walk over to the drovers and ask what the wyrm wants.', expect: 'talk' },
   // Party members: never a talk
   { chat: INN, said: 'Wren, do you want to split a room?', expect: 'other' },
   { chat: INN, said: 'I turn to Bram. "Keep an eye on the door."', expect: 'other' },
@@ -40,7 +46,7 @@ const CASES: Case[] = [
 ];
 
 const scene = (c: Case): ClassifierScene => ({
-  speaker: 'Rook', place: c.chat === INN ? 'The Grey Goose' : 'Saltmarsh Quay', ...(c.talking ? { talkingWith: c.talking } : {}),
+  speaker: 'Rook', place: c.chat === INN ? 'The Grey Goose' : c.chat === FIELD ? 'The Drovers\' Field' : 'Saltmarsh Quay', ...(c.talking ? { talkingWith: c.talking } : {}),
   here: [
     { kind: 'person', id: 'wren', name: 'Wren', party: true }, { kind: 'person', id: 'bram', name: 'Bram', party: true },
     ...(c.npcs ?? []).map(n => ({ kind: 'person' as const, id: n, name: n.split('-').map(w => w[0]!.toUpperCase() + w.slice(1)).join(' ') })),

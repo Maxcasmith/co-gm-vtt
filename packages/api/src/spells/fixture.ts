@@ -9,7 +9,7 @@ import { setTrackLocations } from '@/partyGroups.ts';
 import { httpServer, activeSessions, registerDungeon, registerFight, unregisterFight, getStateEngine, stateEngines, fightsIn, pendingWeaponBonuses } from '@/state.ts';
 import { registerSocketHandlers } from '@/socketHandlers/index.ts';
 import { issueToken } from '@/characterAuth.ts';
-import { findSpell } from '@/routes/spells.ts';
+import { ALL_SPELLS, findSpell } from '@/routes/spells.ts';
 import { Encounter, Participant, Round, PLAYERS_TEAM_ID } from '@/domain/encounter.ts';
 import { RetaliationOfferHook } from '@/combat/stateEngine/hooks/RetaliationOfferHook.ts';
 import { ReactionOfferHook } from '@/combat/stateEngine/hooks/ReactionOfferHook.ts';
@@ -37,12 +37,17 @@ export const silver = { id: 'silver', name: 'Powdered Silver', quantity: 1, cost
 export const ink = { id: 'ink', name: 'Ink', quantity: 2, cost: 10, weight: 0 }; // Illusory Script's costed, consumed material
 export const incense = { id: 'incense', name: 'Incense', quantity: 3, cost: 10, weight: 0 }; // Find Familiar's costed, consumed material
 export const diamond = { id: 'diamond', name: 'Diamond', quantity: 1, cost: 50, weight: 0 }; // Chromatic Orb's costed material
+/** `first` (in order — tests read reaction offers off it), then every other cantrip and level-1 spell in the catalogue. */
+function withAllLevel1(first: string[]): string[] {
+  return [...first, ...ALL_SPELLS.filter(sp => sp.level <= 1 && !first.includes(sp.name)).map(sp => sp.name)];
+}
 export function character(name: string): Character {
   return {
-    id: idOf(name), campaignId: SLUG, name, species: 'Human', background: 'Sage', class: 'Wizard', level: 5, proficiencyBonus: 3,
+    id: idOf(name), campaignId: SLUG, name, species: 'Human', background: 'Sage', class: 'Wizard', level: 5, proficiencyBonus: 3, spellbook: [], // a test rig that knows every spell: an explicit spellbook keeps normalizeLegacySpellbook from trimming `spells`
     stats, skillProficiencies: [], password: 'x', portraitPath: '', tokenPath: '', createdAt: new Date().toISOString(),
     currentHp: 40, maxHp: 40, xp: 0, inventory: [focus, holySymbol, diamond, rope, holyWater, incense, ink, pearl, silver, sword], equipment: { mainHand: 'longsword' },
-    spells: ['Create Bonfire', 'Infestation', 'Sword Burst', 'Dancing Lights', 'Mage Hand', 'Friends', 'Mind Sliver', 'Vicious Mockery', 'Guidance', 'True Strike', 'Minor Illusion', 'Produce Flame', 'Charm Person', 'Primal Savagery', 'Gust', 'Thorn Whip', 'Shillelagh', 'Magic Stone', 'Mold Earth', 'Control Flames', 'Prestidigitation', 'Blade Ward', 'Resistance', 'Chill Touch', 'Poison Spray', 'Sapping Sting', 'Spare the Dying', 'Toll the Dead', 'Thunderclap', 'Shocking Grasp', 'Eldritch Blast', 'Acid Splash', 'Sacred Flame', 'Fire Bolt', 'Word of Radiance', 'Lightning Lure', 'Hellish Rebuke', 'Absorb Elements', 'Shield', 'Sleep', 'Animal Friendship', 'Bane', 'Bless', 'Command', 'Compelled Duel', 'Dissonant Whispers', 'Heroism', 'Hex', 'Silvery Barbs', "Tasha's Hideous Laughter", 'Ray of Frost', 'Frostbite', 'Booming Blade', 'Green-Flame Blade', 'Arms of Hadar', 'Ensnaring Strike', 'Entangle', 'Find Familiar', 'Fog Cloud', 'Goodberry', 'Grease', 'Hail of Thorns', 'Ice Knife', "Tenser's Floating Disk", 'Unseen Servant', 'Catapult', 'Create or Destroy Water', 'Divine Favor', 'Expeditious Retreat', 'Feather Fall', 'Jump', 'Longstrider', 'Magnify Gravity', 'Purify Food and Drink', 'Zephyr Strike', 'Color Spray', 'Disguise Self', 'Distort Value', 'Illusory Script', 'Silent Image', 'Cause Fear', 'False Life', 'Inflict Wounds', 'Ray of Sickness', 'Wrathful Smite', 'Beast Bond', 'Comprehend Languages', 'Detect Evil and Good', 'Detect Magic', 'Detect Poison and Disease', 'Gift of Alacrity', "Hunter's Mark", 'Identify', 'Speak with Animals', 'Alarm', 'Ceremony'],
+    // The rig knows every cantrip and level-1 spell: a cast is refused for one that isn't in `spells` (combatSpellCast.ts).
+    spells: withAllLevel1(['Create Bonfire', 'Infestation', 'Sword Burst', 'Dancing Lights', 'Mage Hand', 'Friends', 'Mind Sliver', 'Vicious Mockery', 'Guidance', 'True Strike', 'Minor Illusion', 'Produce Flame', 'Charm Person', 'Primal Savagery', 'Gust', 'Thorn Whip', 'Shillelagh', 'Magic Stone', 'Mold Earth', 'Control Flames', 'Prestidigitation', 'Blade Ward', 'Resistance', 'Chill Touch', 'Poison Spray', 'Sapping Sting', 'Spare the Dying', 'Toll the Dead', 'Thunderclap', 'Shocking Grasp', 'Eldritch Blast', 'Acid Splash', 'Sacred Flame', 'Fire Bolt', 'Word of Radiance', 'Lightning Lure', 'Hellish Rebuke', 'Absorb Elements', 'Shield', 'Sleep', 'Animal Friendship', 'Bane', 'Bless', 'Command', 'Compelled Duel', 'Dissonant Whispers', 'Heroism', 'Hex', 'Silvery Barbs', "Tasha's Hideous Laughter", 'Ray of Frost', 'Frostbite', 'Booming Blade', 'Green-Flame Blade', 'Arms of Hadar', 'Ensnaring Strike', 'Entangle', 'Find Familiar', 'Fog Cloud', 'Goodberry', 'Grease', 'Hail of Thorns', 'Ice Knife', "Tenser's Floating Disk", 'Unseen Servant', 'Catapult', 'Create or Destroy Water', 'Divine Favor', 'Expeditious Retreat', 'Feather Fall', 'Jump', 'Longstrider', 'Magnify Gravity', 'Purify Food and Drink', 'Zephyr Strike', 'Color Spray', 'Disguise Self', 'Distort Value', 'Illusory Script', 'Silent Image', 'Cause Fear', 'False Life', 'Inflict Wounds', 'Ray of Sickness', 'Wrathful Smite', 'Beast Bond', 'Comprehend Languages', 'Detect Evil and Good', 'Detect Magic', 'Detect Poison and Disease', 'Gift of Alacrity', "Hunter's Mark", 'Identify', 'Speak with Animals', 'Alarm', 'Ceremony']),
   } as unknown as Character;
 }
 

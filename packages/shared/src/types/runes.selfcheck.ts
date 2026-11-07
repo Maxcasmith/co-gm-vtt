@@ -1,7 +1,9 @@
 // Standalone check for runes — `tsx src/types/runes.selfcheck.ts` from packages/shared.
 // Asserts: slots follow the legend tier (none at +0), a rune sets only into a free slot and comes off its stack, a
-// broken rune never sets, and taking one out returns it whole or broken while the weapon keeps the rest.
-import { Container, type Item, type Weapon } from "./items.ts";
+// broken rune never sets, and taking one out returns it whole or broken while the weapon keeps the rest. Armor holds
+// wards on its own (longer) curve, and neither kind of rune sets into the other's holder.
+import { Container, type Armor, type Item, type Weapon } from "./items.ts";
+import { ChainMail } from "./itemCatalog.ts";
 import { brokenRuneItem, extractRune, implantRune, runeItem, runeSlots } from "./runes.ts";
 
 const sword: Weapon = { id: "w", type: "weapon", name: "Longsword", description: "", quantity: 1, damage: "1d8", damageType: "slashing", attackBonus: 0, range: 5, properties: [], isFinesse: false, baseWeapon: "Longsword" };
@@ -11,7 +13,7 @@ const weaponIn = (inv: Item[] | string) => {
   return inv.find(i => i.id === "w") as Weapon;
 };
 
-if (runeSlots(sword) !== 0 || runeSlots({ legend: 250, attackBonus: 0 }) !== 1 || runeSlots({ legend: 1000, attackBonus: 0 }) !== 3) throw new Error("one slot per legend tier, none at +0, three at the top");
+if (runeSlots(sword) !== 0 || runeSlots({ ...sword, legend: 250 }) !== 1 || runeSlots({ ...sword, legend: 1000 }) !== 3) throw new Error("one slot per legend tier, none at +0, three at the top");
 if (typeof implantRune([sword, fire], "w", "r1") !== "string") throw new Error("a +0 weapon has no slot to set a rune in");
 
 const plusOne = { ...sword, legend: 250 };
@@ -39,5 +41,18 @@ if (back?.rune !== "cold" || back.runeBroken) throw new Error(`a safe removal re
 const broke = (extractRune([armed], "w", 0, "n", false) as Item[]).find(i => i.id === "n");
 if (broke?.rune !== "fire" || !broke.runeBroken) throw new Error(`a failed prying returns it broken: ${JSON.stringify(broke)}`);
 if (typeof extractRune([sword], "w", 0, "n", true) !== "string") throw new Error("an empty slot has nothing to take out");
+
+const mail: Armor = { ...new ChainMail(), id: "a", legend: 750 };
+const armorIn = (inv: Item[] | string) => {
+  if (typeof inv === "string") throw new Error(`refused: ${inv}`);
+  return inv.find(i => i.id === "a") as Armor;
+};
+if (runeSlots({ ...mail, legend: 749 }) !== 0 || runeSlots(mail) !== 1 || runeSlots({ ...mail, legend: 3000 }) !== 3) throw new Error("armor slots follow its own 750/1800/3000 curve");
+if (typeof implantRune([mail, runeItem("fire", "r4")], "a", "r4") !== "string") throw new Error("an offensive rune never sets into armor");
+if (typeof implantRune([plusOne, runeItem("fireWard", "r5")], "w", "r5") !== "string") throw new Error("a ward never sets into a weapon");
+const warded = implantRune([mail, runeItem("coldWard", "r6")], "a", "r6");
+if (JSON.stringify(armorIn(warded).runes) !== '["coldWard"]') throw new Error("a ward sets into armor");
+const unwarded = extractRune(warded as Item[], "a", 0, "n", true) as Item[];
+if (armorIn(unwarded).runes?.length || unwarded.find(i => i.id === "n")?.rune !== "coldWard") throw new Error("a ward comes out of armor whole");
 
 console.log("runes selfcheck ok");

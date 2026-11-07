@@ -327,7 +327,8 @@ describe('Level 1 evocation', () => {
     await withDice(0, () => attackAt('Witch Bolt', ['z1'], 1)); // nat 1: miss
     assert.strictEqual(hpOf(f, 'z1'), 100, 'missed');
     f.enc.rounds.push(new Round(2)); f.aria.refillResources();
-    await withDice(0, () => attackAt('Witch Bolt', ['z1'], 1));
+    // Aimed at an arm: with the dice pinned low an untargeted hit picks the first part, the head, and a headshot adds 1d4.
+    await withDice(0, () => attackAt('Witch Bolt', ['z1'], 1, { targetPart: 'right arm' }));
     assert.strictEqual(hpOf(f, 'z1'), 99, 'the follow-up needs no roll: 1d12 (1)');
     await resetSlots(); f.teardown();
   });

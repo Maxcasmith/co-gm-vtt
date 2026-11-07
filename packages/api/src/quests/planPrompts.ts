@@ -10,6 +10,10 @@ const SIZES: Record<QuestSize, string> = {
   large: 'large — the trail leads to a dangerous place, the site, where it comes to a head as a dungeon.',
 };
 
+/** What a party is for (Max, 2026-11-06): players hate pushing the world along by doing everyone's job. Shared by every
+ * prompt that writes what someone asks of the party — worldgen quests, quest plans, the live narrator. */
+export const PARTY_JOB = `The party is asked for what the one asking can't do for themselves: it is dangerous, it needs an outsider, it takes a skill or power they lack, it means facing someone they can't face or going somewhere they can't go. Never their own work or an errand: fetching, carrying, delivering, counting, measuring, keeping records, signing papers, rounding up their own neighbours, or taking messages between people. Those jobs belong to the people whose work they are.`;
+
 export interface PremiseInput {
   quest: { name: string; description: string; reward?: string };
   giver: string;
@@ -48,6 +52,7 @@ ${p.sites.map(s => `- ${s.name}: ${s.brief}`).join('\n') || '(none — invent on
 ` : ''}
 ## Rules
 - ${p.size === 'small' ? 'Keep it small and honest.' : 'The giver must NOT know the answer — otherwise the quest is over in one conversation.'}
+- ${PARTY_JOB}
 - Stakes the party can see or be told: what gets worse, for whom, if nobody acts.
 - The reward is what this giver could really pay: a poor giver offers little. "offer" is what they say first; "canPay" is the most they could ever scrape together, never more than ${p.payCapGp} gp and never more than double the offer. Write amounts as a number and a coin: "15 gp", "40 sp".
 - One clear chain: who did what, to whom, where, and why — something a player could retell in two sentences once they've solved it. No schemes inside schemes.
@@ -59,7 +64,7 @@ Return ONLY JSON:
   "truth": "3-5 sentences: what really happened, who is behind it, where the answer is",
   "giverBelieves": "1 sentence: what the giver thinks happened — wrong or incomplete, never the answer",${p.twist ? `\n  "twistWho": "the giver — or the name of the person the party will go to for help",\n  "twist": "1 sentence: what they really are or did, as told in the truth",` : ''}
   "stakes": "1 sentence",
-  "wants": "1 sentence: what the giver asks the party to do",
+  "wants": "1 sentence: what the giver asks the party to do — the part only the party can do",
   "offer": "<n> gp",
   "canPay": "<n> gp",
   ${p.size === 'large' ? '"site": { "name": "<site name>", "brief": "1-2 sentences: what is there now", "hint": "for a new site only: direction and distance from the town" },\n  ' : ''}"villain": { "name": "<name>", "what": "what they are and what they want", "canFight": true }
@@ -109,7 +114,7 @@ ${plan.size === 'small' ? '- leads: [] — a small quest needs none.' : `- leads
   - "trace": something left behind — marks, a dropped object, a record, a change in a place. Its "who" is a thing, never a person.
   - "witness": someone who saw part of it.
   - "informant": someone who knows more, and wants something for it or hides something.
-${plan.twistWho && !/giver/i.test(plan.twistWho) ? `  ${plan.twistWho} is one of the leads — the one the party will trust. What they tell the party is true, and leaves out what they hide.\n` : ''}  Each names who or what holds it, where it is (a place name — reuse one above when it fits; a witness or informant is somewhere the party can reach first${plan.site ? `, never ${plan.site.name} itself` : ''}), and what the party learns from it. Any one lead must be enough to move the party on: never one clue the whole quest hangs on.${plan.site ? ` At least two leads must lead the party to ${plan.site.name}: their "tells" is a full sentence of what the party learns, with ${plan.site.name} named inside it.` : ''}
+${plan.twistWho && !/giver/i.test(plan.twistWho) ? `  ${plan.twistWho} is one of the leads — the one the party will trust. What they tell the party is true, and leaves out what they hide.\n` : ''}  Each names who or what holds it, where it is (a place name — reuse one above when it fits; a witness or informant is somewhere the party can reach first${plan.site ? `, never ${plan.site.name} itself` : ''}), and what the party learns from it. Any one lead must be enough to move the party on: never one clue the whole quest hangs on. A lead is something the party finds out — never a task they run for someone (gather people, fetch supplies, carry word).${plan.site ? ` At least two leads must lead the party to ${plan.site.name}: their "tells" is a full sentence of what the party learns, with ${plan.site.name} named inside it.` : ''}
   "inTown" is true for a place inside ${p.townName || 'the town'}; for a place outside it, "hint" gives direction and distance from the town ("<direction>, <distance>").`}
 
 Return ONLY JSON:

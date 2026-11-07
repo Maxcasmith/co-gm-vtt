@@ -452,7 +452,7 @@ export function InventoryTab({
                     {equipped ? "Unequip" : "Equip"}
                   </Button>
                 )}
-                {(isWeapon(selected) || selected.wandCore || isOrb(selected) || ladderKind(selected)) && (
+                {(isWeapon(selected) || isArmor(selected) || selected.wandCore || isOrb(selected) || ladderKind(selected)) && (
                   <Button
                     variant="ghost"
                     className="sheet-spell-cast-btn sheet-inv-details-btn"

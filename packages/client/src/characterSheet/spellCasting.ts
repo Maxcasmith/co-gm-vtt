@@ -1,5 +1,5 @@
 import type { AbilityKey, ActionResource, Character, Spell, StoredFamiliar } from "shared";
-import { applyMetamagic, metamagicBlocker, featureSpellFor, orbForSpell, ladderChargeFor, ladderOnly, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
+import { applyMetamagic, metamagicBlocker, featureSpellFor, orbForSpell, hasClassLevel, ladderSpellNames, ladderChargeFor, ladderOnly, canCastRituals, heldWeaponBlocker, castingBlocker, isWeapon, actionCostFromCastingTime, castsOnSelf, spellRangeFeet, freeCastKeyForSpell, resourceCurrent, invocationSpell, spellComponentBlocker, castableSlotLevels, spellSlotTable, spellSlotsLeft, damageTypeChoice, damageTypeOptionsFor } from "shared";
 import { dispatch } from "../events.ts";
 
 // Shared by the character sheet's Spells tab and the combat hotbar, so both cast through the
@@ -151,7 +151,13 @@ export function componentBlockReason(ctx: CastContext, spell: Spell): string | n
     ?? (spell.level === 1 && !isFreeRecast(ctx.character, spell) ? spellComponentBlocker(ctx.character, spell) : null);
 }
 
+/** A spell the character can cast right now: castable (cantrip, always prepared, prepared grid — shared preparation.ts) or from a held crystal/rod. */
+export function isPrepared(character: Character, name: string): boolean {
+  return !!character.spells?.includes(name) || ladderSpellNames(character).includes(name) || !!orbForSpell(character, name);
+}
+
 export function castBlocked(ctx: CastContext, spell: Spell): boolean {
+  if (!featureSpellFor(spell.name) && !isPrepared(ctx.character, spell.name)) return true;
   // A feature that plays out as a spell (Divine Spark, Turn Undead): its pool, not a slot; no armor or component gate.
   const feature = featureSpellFor(spell.name);
   if (feature) return !ctx.combatActive || !ctx.isMyTurn || !ctx.resources[castCost(ctx.character, spell)] || resourceCurrent(ctx.character, feature.resourceKey) <= 0;
@@ -177,7 +183,9 @@ export function castBlocked(ctx: CastContext, spell: Spell): boolean {
  */
 export function ritualBlock(ctx: CastContext, spell: Spell): { blocked: boolean; reason: string | null } | undefined {
   if (orbForSpell(ctx.character, spell.name)) return undefined;
-  if (!spell.isRitual || ctx.combatActive || !canCastRituals(ctx.character) || !(ctx.character.spells ?? []).includes(spell.name)) return undefined;
+  // Prepared, or (Wizard Ritual Adept) anywhere in the spellbook.
+  const known = (ctx.character.spells ?? []).includes(spell.name) || (hasClassLevel(ctx.character, "Wizard") && !!ctx.character.spellbook?.includes(spell.name));
+  if (!spell.isRitual || ctx.combatActive || !canCastRituals(ctx.character) || !known) return undefined;
   const reason = castingBlocker(ctx.character) ?? spellComponentBlocker(ctx.character, spell);
   return { blocked: !!reason || !!spell.combat?.reactionTrigger, reason };
 }

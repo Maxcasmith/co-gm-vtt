@@ -25,6 +25,7 @@ import { fearBlocks } from './fear.ts';
 import { canSeeSubject } from './invisibility.ts';
 import { postChat } from '../../partyGroups.ts';
 import { offerFallReactions } from './fallReaction.ts';
+import { creditHit } from '@/weaponLegend.ts';
 
 // Dead tokens stay on the map (faded) but don't hold their cell — anyone can walk through or stop
 // on a corpse, so a body in a doorway can't wall off a corridor.
@@ -416,6 +417,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   let remainingHp: number | undefined;
   let targetDead = false;
   const damageStatBonus = reactor.isPlayer ? statBonus + magicBonus : undefined;
+  if (atkCtx.hit && target.isPlayer && targetChar) void creditHit(cid, targetChar.id); // Armor Legend, as in resolveCreatureAttack
   if (atkCtx.hit) {
     if (isCrit) ({ total: damageRoll, critRolls } = rollCritDamage(damageFormula, !!houseRules.perkinsCrit));
     else damageRoll = rollDice(damageFormula);

@@ -14,6 +14,7 @@ import { ReactionOfferHook } from '../stateEngine/hooks/ReactionOfferHook.ts';
 import { RoundExpiryHook } from '../stateEngine/hooks/ExpiryHook.ts';
 import { WandCoreDamageHook, WandCoreDrainHook } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
 import { RuneDamageHook } from '@/combat/stateEngine/hooks/RuneDamageHook.ts';
+import { WardHook } from '@/combat/stateEngine/hooks/WardHook.ts';
 import { canSee, cellOfId } from '@/combat/runtime/proximity.ts';
 import { initiativeRollMods } from '../stateEngine/hooks/RollModifierHook.ts';
 import { trackSightCondition } from './invisibility.ts';
@@ -568,6 +569,7 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
     getStateEngine(cid).register(new WandCoreDamageHook({ id: `wand-core:damage:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new WandCoreDrainHook({ id: `wand-core:drain:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new RuneDamageHook({ id: `runes:${char.id}`, ownerId: char.id, source: 'Runes' }));
+    getStateEngine(cid).register(new WardHook({ id: `wards:${char.id}`, ownerId: char.id, source: 'Wards' }));
     registerStaticDamageModifiers(cid, char.id, { ...char, damageResistances: characterDamageResistances(char) });
     void uncannyMetabolism(cid, char, participant); // "when you roll Initiative"
   }

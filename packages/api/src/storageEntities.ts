@@ -80,6 +80,9 @@ export interface EntityMeta {
   languages?: string[];
   /** The "knows Common" checklist as answered then (shared rules/languages.ts COMMON_CHECKLIST). */
   commonChecklist?: Record<string, boolean>;
+  /** Its file was first made in play, while the party was already talking with it in Common: always speaks Common, whatever
+   * `languages` says, so it never switches tongue mid-scene (Max, 2026-11-06). NPCs generated before play keep their own. */
+  speaksCommon?: boolean;
 }
 
 export async function readEntityMeta(slug: string, type: string, entitySlug: string): Promise<EntityMeta> {

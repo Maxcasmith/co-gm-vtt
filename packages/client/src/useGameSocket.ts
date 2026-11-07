@@ -115,6 +115,7 @@ useEffect(() => {
             const current = c.currentHp ?? max;
             setPartyHp(prev => ({ ...prev, [name]: { current, max } }));
             setPartyAiControlled(prev => ({ ...prev, [name]: !!c.aiControlled }));
+            if (c.pendingRestChoices) dispatch('vtt:rest:choices:waiting', { characterName: name, waiting: true });
           })
           .catch(() => {});
       });
@@ -503,6 +504,12 @@ useEffect(() => {
     const unsubRelease      = on('vtt:combat:grapple:release', payload => socket.emit('combat:grapple:release', payload));
     const unsubLevelUp      = on('vtt:character:levelUp', payload => socket.emit('character:levelUp', payload));
     socket.on('character:levelUp:result', result => dispatch('vtt:character:levelUp:result', result));
+    const unsubRestChoices  = on('vtt:rest:choices:submit', payload => socket.emit('rest:choices:submit', payload));
+    socket.on('rest:choices:waiting', data => dispatch('vtt:rest:choices:waiting', data));
+    socket.on('rest:choices:result', result => {
+      dispatch('vtt:rest:choices:result', result);
+      if (result.ok) dispatch('vtt:character:refetch', {});
+    });
     const unsubElevation    = on('vtt:combat:elevation:set', payload => socket.emit('combat:elevation:set', payload));
     const unsubDisengage    = on('vtt:combat:disengage', payload => socket.emit('combat:disengage', payload));
     const unsubStdAction    = on('vtt:combat:standardAction:used', payload => socket.emit('combat:standardAction:used', payload));
@@ -536,6 +543,7 @@ useEffect(() => {
       unsubMoveImage();
       unsubRelease();
       unsubLevelUp();
+      unsubRestChoices();
       unsubRefetch();
       unsubElevation();
       unsubDisengage();

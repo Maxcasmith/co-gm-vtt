@@ -85,6 +85,14 @@ export async function expireBoard(cid: string, slug: string, now: number): Promi
 }
 
 /** The group's town and its board place — null out in the world. */
+/** Where an address is: "the cot by the Eel Steps, Ivyrise" or "… (in Ivyrise)" is in that settlement, under its own
+ * name; anything else is in the board's town. */
+export function addressTown(map: Pick<WorldMapState, 'locations'>, address: string, here: string): { settlement: string; name: string } {
+  const m = address.match(/^(.+?)(?:,\s*|\s*\(in\s+)([^,()]+?)\)?\s*$/);
+  const there = m && Object.entries(map.locations).find(([, l]) => l.kind === 'settlement' && toSlug(l.name) === toSlug(m[2]!))?.[0];
+  return there ? { settlement: there, name: m![1]!.trim() } : { settlement: here, name: address };
+}
+
 async function townBoard(cid: string, tracks: GroupColor[] | null): Promise<{ map: WorldMapState; settlement: string; board: string } | null> {
   const map = await readWorldMap(cid);
   const settlement = map ? trackTown(map, await groupTrack(cid, tracks)) : undefined;
@@ -115,25 +123,28 @@ export async function takeMissive(cid: string, tracks: GroupColor[] | null, post
   if (!missive) { logTagDebug(`DROPPED missive take — no notice from "${poster}" on ${town.board}`); return null; }
 
   const npc = toSlug(missive.poster);
-  const address = await resolveLocationSlug(cid, missive.address);
+  // An address in another town is a place in that town — its town map, not this one's.
+  const where = addressTown(town.map, missive.address, town.settlement);
+  const address = await resolveLocationSlug(cid, where.name);
   const newPlace = !town.map.locations[address];
   if (newPlace) {
-    const hex = town.map.locations[town.settlement]!.hex;
+    const hex = town.map.locations[where.settlement]!.hex;
+    // The alias: a RUMOR naming the address as the board wrote it (", Town" and all) still finds the place.
     await updateWorldMap(cid, map => {
-      map.locations[address] ??= { name: missive.address, hex, kind: 'site', parent: town.settlement, known: false, revealed: false, concealed: true, aliases: [] };
+      map.locations[address] ??= { name: where.name, hex, kind: 'site', parent: where.settlement, known: false, revealed: false, concealed: true, aliases: where.name === missive.address ? [] : [missive.address] };
     });
   }
   const [placeMd, npcMd] = await Promise.all([readEntity(cid, 'location', address), readEntity(cid, 'npc', npc)]);
   await Promise.all([
     placeMd
       ? appendEntityNotes(cid, 'location', address, `[[${npc}]] posted a missive from here.`, '## Scene Notes')
-      : writeEntityPart(cid, 'location', address, 'profile', `# ${missive.address}\n\n## DM Notes\n**Kind:** residence | **In:** [[${town.settlement}]]\n**People here:** [[${npc}]]\n`),
+      : writeEntityPart(cid, 'location', address, 'profile', `# ${missive.address}\n\n## DM Notes\n**Kind:** residence | **In:** [[${where.settlement}]]\n**People here:** [[${npc}]]\n`),
     npcMd
       ? appendEntityNotes(cid, 'npc', npc, `Posted a missive: "${missive.text}" (Reward: ${missive.reward})`, '## Observed')
       : writeEntityPart(cid, 'npc', npc, 'profile', `# ${missive.poster}\n\n**Found at:** [[${address}]]\n**Posted a missive:** "${missive.text}" (Reward: ${missive.reward})\n`),
     writeBoard(cid, town.board, { ...board, missives: board.missives.filter(m => m !== missive) }),
   ]);
-  if (!npcMd) void fleshOutMissive(cid, town.settlement, missive, npc, address, newPlace && !placeMd);
+  if (!npcMd) void fleshOutMissive(cid, where.settlement, missive, npc, address, newPlace && !placeMd);
   return { id, name, description: missive.text, relatedNpc: npc, relatedLocation: address, reward: parseReward(missive.reward) };
 }
 

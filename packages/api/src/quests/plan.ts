@@ -37,6 +37,11 @@ const nameKey = (n: string) => n.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').repl
 const sentences = (t: string) => t.split(/[.!?]+(?:\s|$)/).filter(s => s.trim().length > 2).length;
 const vague = (texts: string[]) => texts.flatMap(placeAsObject);
 
+// ponytail: a verb list ("count", "record" left out: a noble Count, a lost record), so a fair ask using one of these
+// ("carry the relic past the wyrm") is retried, and fails the plan after 3. Widen
+// to a classifier call if retries pile up in planning-stats.
+const ERRAND = /\b(?:measure|tally|weigh|deliver|carry|fetch|haul|round up|sign the|sign a)\b[^.]*/i;
+
 export interface Premise { truth: string; giverBelieves: string; twistWho?: string; twist?: string; stakes: string; wants: string; offer: Coin; canPay: Coin; site?: { name: string; brief: string; hint: string }; villain?: QuestPlan['villain'] }
 
 /** The truth pass, checked: a real truth, a reward the giver could pay, a site for a large quest. Gaps come back as one string. */
@@ -53,6 +58,7 @@ export function checkPremise(raw: unknown, o: { size: QuestSize; payCapGp: numbe
   if (o.twist && (!twistWho || !twist)) gaps.push('This quest has a twist: "twistWho" (the giver, or the person the party will go to for help) and "twist" (what they really are or did).');
   if (!stakes) gaps.push('"stakes" is missing.');
   if (!wants) gaps.push('"wants" is missing.');
+  else if (ERRAND.test(wants)) gaps.push(`"wants" is an errand ("${wants.match(ERRAND)![0]}"): ask the party for the part only they can do — the danger, the outsider's eyes, the skill the giver lacks. The giver's people do their own work.`);
   let offer = parseReward(str(r.offer)).coin, canPay = parseReward(str(r.canPay)).coin;
   // A reward already promised (a missive's) is what they offered: the plan can only add headroom above it.
   if (o.promised) { offer = o.promised; if (!canPay || coinCp(canPay) < coinCp(offer)) canPay = offer; }

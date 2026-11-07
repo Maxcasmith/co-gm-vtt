@@ -1,13 +1,15 @@
-// Rank (Max, 2026-10-31): a weapon's or cored wand's +N is its Rank, shown on its own ("Windbreaker", Rank +2), never in
-// its name. A weapon's is its Weapon Legend tier (weaponLegend.ts), a wand's its respect tier (wandCores.ts) — -1, or
+// Rank (Max, 2026-10-31): a weapon's, armor's or cored wand's +N is its Rank, shown on its own ("Windbreaker", Rank +2), never in
+// its name. A weapon's is its Weapon Legend tier (weaponLegend.ts), armor's its Armor Legend tier (armorLegend.ts), a wand's its respect tier (wandCores.ts) — -1, or
 // dead. Read off the item every time, never stored.
-import { isContainer, isWeapon, type Item } from "../types/items.ts";
+import { isArmor, isContainer, isWeapon, type Item } from "../types/items.ts";
+import { armorLegend, armorLegendTier } from "./armorLegend.ts";
 import { wandRespect, wandTierStep } from "../types/wandCores.ts";
 import { legendTier, weaponLegend } from "./weaponLegend.ts";
 
-/** The item's Rank: 0..3 for a weapon, -1..3 for a cored wand, null for a dead wand; undefined if it has none. */
+/** The item's Rank: 0..3 for a weapon or armor, -1..3 for a cored wand, null for a dead wand; undefined if it has none. */
 export function itemRank(item: Item): number | null | undefined {
   if (isWeapon(item)) return legendTier(weaponLegend(item));
+  if (isArmor(item)) return armorLegendTier(armorLegend(item));
   if (item.wandCore) return wandTierStep(wandRespect(item));
   return undefined;
 }

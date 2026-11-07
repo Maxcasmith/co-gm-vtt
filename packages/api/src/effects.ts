@@ -8,6 +8,7 @@ import { generateDungeon, toClientDungeon, broadcastDungeon, roomAt } from './du
 import { nemesisPortraitUrl } from './dungeon/creaturePortraits.ts';
 import { buildEncounters } from '@/dungeon/encounterBuild.ts';
 import { generateDungeonQuests } from './session-processor/index.ts';
+import { firstMeeting } from './session-processor/firstMeeting.ts';
 import { applyNpcRel, ensureNpc, feelingsOf, itemNamed, npcGains, npcLoses, queueNpcDigest, seedRegard } from './session-processor/npcMemory.ts';
 import { holdingTalker, startingHostility } from './dungeon/hostility.ts';
 import { Encounter, Participant, PLAYERS_TEAM_ID } from './domain/encounter.ts';
@@ -852,7 +853,12 @@ async function applyConversation(cid: string, effects: TagEffect[], tracks: Grou
     endRecruiting(cid, current.npc);
     console.log(`[talk] conversation with ${current.npc} ended`);
   }
+  // Someone new the world's notes describe (the DM's own ENTER tag): filed under the notes' name, with a profile.
+  if (enter) enter.npcName = await firstMeeting(cid, enter.npcName, tracks, audience);
   const npcSlug = enter && await ensureNpc(cid, enter.npcName);
+  // Talking with a missive's poster means the party found them: their address lights even if nobody's RUMOR did.
+  const home = npcSlug && (await readEntity(cid, 'npc', npcSlug, ['profile']))?.match(/\*\*Found at:\*\* \[\[([^\]]+)\]\]/)?.[1];
+  if (home && await updateWorldMap(cid, map => { const l = map.locations[home]; if (!l?.concealed || l.revealed) return false; l.revealed = true; return true; })) await broadcastWorldMap(cid);
   // A dungeon creature the builder gave a first impression of the party (the Pale Count: 0) starts the talk feeling it;
   // one that can turn on the party and hasn't met them yet gets its hostility (dungeon/hostility.ts) from the feelings
   // of those here and its nature — kept on the creature from then on, across talks.

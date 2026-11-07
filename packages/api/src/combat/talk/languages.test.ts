@@ -8,6 +8,7 @@ import { applyLevelUp, characterLanguages, creationLanguages, defaultLanguages, 
 import { getCharacter, readEntityMeta, updateCharacter, updateEntityMeta, writeEntityPart } from '@/storage.ts';
 import { groupLanguageNote, historyAsHeard, sendSpeech, speechFor } from '@/speech.ts';
 import { npcLanguages } from '@/npcLanguages.ts';
+import { ensureNpc, markSpeaksCommon } from '@/session-processor/npcMemory.ts';
 import { withLanguages } from '@/session-processor/prompts.ts';
 import { io } from '@/state.ts';
 import { SLUG, aria, bootFixture, check, idOf, shutdownFixture, sleep } from '@/spells/fixture.ts';
@@ -41,12 +42,15 @@ describe('Languages', () => {
     assert.strictEqual(sharedLanguage(['Goblin'], ['Common']), undefined);
   });
 
-  check('scramble: same words, same glyphs; lengths and punctuation kept; each language its own look', async () => {
+  check('scramble: a letter cipher per language — same words, same letters; case, lengths and punctuation kept; plain ASCII', async () => {
     const a = scramble('"Turn back, now!"', 'Elvish');
     assert.strictEqual(a, scramble('"Turn back, now!"', 'Elvish'));
-    assert.match(a, /^"\S{4} \S{4}, \S{3}!"$/u);
-    assert.ok(!/[a-z]/i.test(a), 'no letters left');
+    assert.match(a, /^"[A-Z][a-z]{3} [a-z]{4}, [a-z]{3}!"$/, 'plain letters any font shows, case and punctuation kept');
+    assert.ok(![...'"Turn back, now!"'.matchAll(/[a-z]/gi)].some(m => a[m.index!]!.toLowerCase() === m[0].toLowerCase()), 'no letter left as itself');
     assert.notStrictEqual(a, scramble('"Turn back, now!"', 'Dwarvish'));
+    const vowel = (c: string) => 'aeiou'.includes(c.toLowerCase());
+    assert.ok([...'Turn back now'].every((c, i) => vowel(c) === vowel(scramble('Turn back now', 'Draconic')[i]!)), 'vowels stay vowels: it reads as words');
+    assert.strictEqual(scramble('back', 'Infernal').length, 4);
   });
 
   check('one listener: a shared tongue comes plain with its name (none for Common); none shared — only the quoted words are foreign', async () => {
@@ -93,6 +97,15 @@ describe('Languages', () => {
     await writeEntityPart(SLUG, 'npc', 'nameless-stranger', 'profile', '# Nameless Stranger\n');
     assert.deepStrictEqual(await npcLanguages(SLUG, 'Nameless Stranger'), ['Common'], 'the stub model gives no answer: Common');
     assert.strictEqual((await readEntityMeta(SLUG, 'npc', 'nameless-stranger')).languages, undefined, 'not saved — the next need tries again');
+  });
+
+  check('a file made in play, mid-talk, keeps Common even when its languages are decided without it; one made before play keeps its own', async () => {
+    await npc('Vharrow', ['Draconic']);
+    assert.deepStrictEqual(await npcLanguages(SLUG, 'Vharrow'), ['Draconic'], 'generated before play: its own tongue');
+    await markSpeaksCommon(SLUG, 'vharrow');
+    assert.deepStrictEqual(await npcLanguages(SLUG, 'Vharrow'), ['Common', 'Draconic'], 'filed in play (firstMeeting / ensureNpc): Common too');
+    await ensureNpc(SLUG, 'The Ferry Hand');
+    assert.strictEqual((await readEntityMeta(SLUG, 'npc', 'the-ferry-hand')).speaksCommon, true, 'a stub made in play is flagged');
   });
 
   check('the narrator is told when nobody in the group shares a tongue with the one they\'re talking to — and only then; the note goes last', async () => {

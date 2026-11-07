@@ -898,7 +898,7 @@ with masked keys, and `requireAdmin` on `/test` and `/test-chain`.
 
 ---
 
-### Every learned spell counts as prepared — no preparation system yet
+### Every learned spell counts as prepared — no preparation system yet (RESOLVED 2026-11-07)
 
 **What we accepted:** 2024 casters *prepare* a subset of their spells (Cleric/Druid/Paladin/Ranger
 from their whole list, Wizard from the spellbook) and re-prepare on a Long Rest. Here every spell a
@@ -914,6 +914,11 @@ data already exist (`classes/*.ts`) for when it is.
 
 **Progress log:**
 - 2026-09-28 — entry created with the level-up build.
+- 2026-11-07 — **resolved.** Preparation built: prepared grids, Wizard spellbook, Long Rest re-preparing (one swap for
+  Paladin/Ranger), Memorize Spell, Wizard cantrip swap, Hunter's Prey/Defensive Tactics/Land/Weapon Mastery/Wild Shape
+  form/Pact of the Tome swaps, Arcane Recovery pick — all on the after-rest overlay (`shared/rules/restChoices.ts`).
+  Remaining ceiling: grid slots can't hold gaps (empty slots always trail); Wizard character creation still picks 6
+  and the first 4 are prepared — creation doesn't ask which.
 
 ---
 
@@ -2732,6 +2737,12 @@ bullet" line (puzzleStage.ts), the Director's four-question PUZZLE_BYPASS text, 
 
 **Progress log:**
 - 2026-10-30 — entry created; code orphaned, all call sites gated.
+- 2026-11-06 — first world-scale silver bullet seen (test-campaign-06-11-26-16-11): a level-1 water spell offered
+  against a town's water-shortage premise. Max: silver bullets are allowed and should work, and storing them so later
+  puzzles/premises can't be bypassed the same way is the goal — but the trial stands, so nothing was logged and no
+  open-world path writes `puzzle-bypasses.json`. The narrator now lets such an ability work by its rules
+  (`HERO_ABILITIES_DOC`, promptsNarration.ts). When the trial ends with "wanted back", add an open-world bypass log
+  alongside the dungeon one and show it to world generation and quest planning, not only puzzles.
 
 ---
 
@@ -3109,4 +3120,5 @@ DM already names people through NPC_BUILD reliably; one bad rename is one NPC wi
 
 **Progress log:**
 - 2026-11-06: entry created with the first build.
+- 2026-11-06 (later): the giver's ask is checked for errands. `checkPremise` rejects a `wants` built on chore verbs (`ERRAND` in `quests/plan.ts`: measure, carry, fetch, deliver, sign the…) and retries. It is a word list, so a fair ask that uses one of those words ("carry the relic past the wyrm") is retried too, and after 3 tries the quest has no plan. **Revisit** if `planning-stats.json` shows quest premises failing, or a playtest quest turns up unplanned: swap the list for a cheap classifier call. Old worldgen quests (written before `PARTY_JOB`) are still errand-shaped, and they're the ones most likely to hit this.
 

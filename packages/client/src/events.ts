@@ -118,6 +118,8 @@ export interface GrappleReleasePayload { grapplerId: string; targetId: string }
 export type CharacterRefetchPayload = Record<string, never>;
 export interface CharacterLevelUpPayload { className: string; picks: Record<string, string[]> }
 export type CharacterLevelUpResultPayload = { ok: true; hpGain: number; hpDie: number } | { ok: false; error: string };
+export type RestChoicesSubmitPayload = { answer: Record<string, (string | null)[] | number[]> };
+export type RestChoicesResultPayload = { ok: true } | { ok: false; error: string };
 /** Origin feat Alert pause — your live pick (select) or final answer (resolve); null = nobody / Cancel. */
 export interface AlertChoicePayload { characterId: string; targetId: string | null }
 export type AlertPausePayload = AlertPause;
@@ -362,6 +364,9 @@ export interface VTTEventMap {
   'vtt:character:refetch': CharacterRefetchPayload;
   'vtt:character:levelUp': CharacterLevelUpPayload;
   'vtt:character:levelUp:result': CharacterLevelUpResultPayload;
+  'vtt:rest:choices:submit': RestChoicesSubmitPayload;
+  'vtt:rest:choices:result': RestChoicesResultPayload;
+  'vtt:rest:choices:waiting': { characterName: string; waiting: boolean };
   'vtt:combat:alert:select':    AlertChoicePayload;
   'vtt:combat:alert:resolve':   AlertChoicePayload;
   'vtt:combat:alert:pause':     AlertPausePayload;

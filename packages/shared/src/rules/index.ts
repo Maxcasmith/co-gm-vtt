@@ -19,6 +19,7 @@ export {
 export { EXHAUSTION_MAX, exhaustionPenalty, speedFt } from "./exhaustion.ts";
 export { isRation, rationCount } from "./rations.ts";
 export { itemRank, rankLabel, stripRankFromNames } from "./itemRank.ts";
+export { ARMOR_LEGEND, armorLegend, armorLegendTier, equippedArmor, withArmorLegend } from "./armorLegend.ts";
 export { WEAPON_LEGEND, refreshWeaponLegend, equippedWeapons, isMageStaff, legendTier, weaponLegend, withLegend } from "./weaponLegend.ts";
 export type { WeaponMastery } from "./weaponMastery.ts";
 export { WEAPON_MASTERIES, WEAPON_MASTERY_CLASSES, WEAPON_MASTERY_KEY, activeMastery, stampWeaponKind, weaponMasteryChoice, weaponMasteryOptions } from "./weaponMastery.ts";
@@ -28,3 +29,7 @@ export * from "./contentSources.ts";
 export * from "./srdSpells.ts";
 export * from "./languages.ts";
 export { RESOLVE_MAX, hasHeroicInspiration } from "./resolve.ts";
+export type { SpellLookup } from "./preparation.ts";
+export { gridSwaps, isAlwaysPrepared, normalizeLegacySpellbook, preparePool, preparedGrid, preparedLimit, preparingClasses, setPrepared } from "./preparation.ts";
+export type { RestChoiceAnswer, RestChoiceFeature, RestChoiceTarget, RestType } from "./restChoices.ts";
+export { applyRestChoices, restChoiceFeatures, restChoicesError } from "./restChoices.ts";

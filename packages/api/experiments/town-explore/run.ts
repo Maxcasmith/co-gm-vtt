@@ -13,6 +13,8 @@
 //   JEV_URL=http://192.168.0.118:8008 JEV_MODEL=openai/gpt-oss-20b npx tsx experiments/town-explore/run.ts
 // 2026-11-04: "setting off to look for a kind of place is travel into it" (TOWN_RULES): 158/190 → 173/190; the live
 // "look for a blacksmith" 0/5 → 5/5; "search the streets for an apothecary" stays an Investigation roll (0/5).
+// 2026-11-06: "a roll only when something could be missed" (CLASSIFY_RULES): 115/123 at RUNS=3; watchful looks 5/5 each
+// (were 4/5, 3/5); the three new no-roll lines 4/5, 3/5, 5/5.
 //   Env: RUNS (5), TEMPERATURE (0.4), REASONING (low), NOTOWN=1 (the same scene without the town flag — the baseline for
 //   lines that don't need it), ONLY (a substring of the lines to run). Local servers only.
 import { classifierPrompt, classifierSchema, fromClassifier, type ActionCommand, type ClassifierScene } from '@/session-processor/actionClassifier.ts';
@@ -76,6 +78,11 @@ const CASES: Case[] = [
   // A watchful look is still a roll
   { said: 'I look around for anyone following us', expect: [check('Perception')] },
   { said: 'I scan the crowd for pickpockets', expect: [check('Perception')] },
+  // No roll where nothing could be missed or go wrong (test-campaign 2026-11-06: looking for someone to ask, a question
+  // to someone, and fetching a thing just said to be there each came back as a roll). Held out from the rule's examples.
+  { said: 'I glance about for whoever seems to be in charge here', expect: [], also: [[EXPLORE], [TALK]] },
+  { said: 'I\'ll dig into it myself. Guard, did anyone see the cart leave?', expect: [TALK], also: [[]] },
+  { said: 'I go and fetch the bucket the guard said was by the well', expect: [], also: [[{ cmd: 'grab', thing: '' }]] },
   // Two things
   { said: 'I look around at the shops, then go into whichever smithy I see', expect: [EXPLORE, ENTER] },
   // The DM's

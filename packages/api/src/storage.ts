@@ -1,8 +1,9 @@
 import path from 'path';
 import type { Campaign, WorldMeta, Character, ChatPayload, NotePayload, CharacterStoryboard, ScenarioStoryboard, HouseRules } from 'shared';
-import { DEFAULT_HOUSE_RULES, grantComponentPouch, refreshWeaponLegend, refreshWandText, refreshOrbText, stripRankFromNames, RESOLVE_MAX } from 'shared';
+import { DEFAULT_HOUSE_RULES, grantComponentPouch, normalizeLegacySpellbook, refreshWeaponLegend, refreshWandText, refreshOrbText, stripRankFromNames, RESOLVE_MAX } from 'shared';
 import { serialized } from './dungeon/creatureCatalogue.ts';
 import { logError } from './logger.ts';
+import { findSpell } from './routes/spells.ts';
 import { mirrorDir, outsideMirror } from './storage/mirror.ts';
 import { getTextStore, getMediaStore, STORAGE_ROOT } from './storage/index.ts';
 import { migrateLegacyGenre } from './storageConfig.ts';
@@ -168,7 +169,8 @@ export async function getCharacter(slug: string, charId: string): Promise<Charac
     // enforced get an empty Component Pouch so their spells aren't suddenly blocked. Persists on
     // the next updateCharacter.
     if (raw === null) return null;
-    const char = grantComponentPouch(JSON.parse(raw) as Character, []);
+    // A Wizard from before spell preparation: spellbook split out, first Prepared-column many stay castable (rules/preparation.ts).
+    const char = normalizeLegacySpellbook(grantComponentPouch(JSON.parse(raw) as Character, []), findSpell);
     refreshWandText(char.inventory);
     refreshOrbText(char.inventory);
     refreshWeaponLegend(char.inventory);

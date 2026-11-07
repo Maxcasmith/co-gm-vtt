@@ -1,5 +1,6 @@
 import { PLOT_HOOK_TAGS, GENRE_SETTINGS, GENRE_TONES, GENRE_SETTING_DESCRIPTIONS, GENRE_TONE_DESCRIPTIONS, PASSING_PLACES, SEARCH_PLACES, playable, enabledSourceSet } from 'shared';
 import { CLEAR_PROSE } from './clearProse.ts';
+import { PARTY_JOB } from './quests/planPrompts.ts';
 
 type CampaignType = 'campaign' | 'one-shot' | 'dungeon-crawl';
 
@@ -407,13 +408,15 @@ The concept above is flavour only — it names no conflict. Invent the specific 
 
 ${LORE_INSTRUCTION}
 
+${NEEDS_RULE}
+
 Return ONLY a single valid JSON object — no markdown fences, no explanation:
 
 {
   "world": {
     "name": "string",
     "overview": "string — 2–3 paragraphs: what this world is (specific proper nouns), what is breaking down or in conflict right now, and why this is an interesting moment for outsiders to arrive",
-    "currentState": "string — the immediate pressure: one concrete thing happening now that players will meet in their first session. Name the actors and stakes.",
+    "currentState": "string — the immediate pressure: one concrete thing happening now that players will meet in their first session. Name the actors and stakes. For each one who wants something, the two sizes of need above as separate sentences: what they ask for now (amount, by when), then what would fix it for good, by its own name, and who can grant that.",
     "hooks": ["string — a situation players could stumble into", "string — another, with a named person or place", "string — a third that cuts across faction lines"]
   },
   "region": ${REGION_SHAPE},
@@ -663,13 +666,20 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 
 Requirements:
 - Exactly ${ctx.locationCount} locations — the places a visitor would hear about: somewhere to sleep, somewhere to drink, worship, trade, the seat of power, and what makes this place itself. Use the brief's notable places.
-- ${span(ctx.npcsPerLocation ?? [1, 2])} NPC${(ctx.npcsPerLocation ?? [1, 2])[1] === 1 ? '' : 's'} per location, each tied to it${ctx.cast?.length ? ' (the CAST count toward this; give every other NPC "castRole": null)' : ''}. EVERY NPC has a quest — a hook they would offer, need help with, or let slip. Quests vary in size and tone (errands, favours, mysteries, dangers); several should touch the faction or the local tension.
+- ${span(ctx.npcsPerLocation ?? [1, 2])} NPC${(ctx.npcsPerLocation ?? [1, 2])[1] === 1 ? '' : 's'} per location, each tied to it${ctx.cast?.length ? ' (the CAST count toward this; give every other NPC "castRole": null)' : ''}. EVERY NPC has a quest — a hook they would offer, need help with, or let slip. Quests vary in size and tone (favours, mysteries, dangers, feuds); several should touch the faction or the local tension. ${PARTY_JOB}
 - Quest ids are unique kebab-case slugs.
 - "missiveBoard" goes wherever this town would post public notices — a square, an inn, a shop, the seat of power.
 ${ctx.startingScene ? `- Session one opens at ${ctx.startingScene}. One location must be that place; name it in "startingLocation". Avoid the cliché of a tavern with a widow.\n` : ''}${ctx.seal ? sealRule(ctx.seal) : ''}- Every name is new. Everything is consistent with the world, region, faction and brief above.`;
 }
 
 const DESIGN_RULE = `Write design notes the way a game master writes them for themselves — the authorial intent, not flavour text. Why does this place deserve to exist in THIS world? What role does it play in the world's central conflict, and what would change if it fell? What question or theme does it embody (e.g. "can you profit from a war and stay innocent of it?")? What was it, what is it now, where is it heading if nobody intervenes? What should players feel or realise by the time they leave, and how does it contrast with its neighbours? Look for the truth under the surface — a place that seems simple should turn out to have more to it, something both the party and the world's villains could discover over time.`;
+
+// Two sizes of need (Max, 2026-11-06): a claimant's ask and the real fix written as one blurred "need" left the live DM
+// arguing one against the other in a single reply. Shared by the seed and both lore passes.
+const NEEDS_RULE = `Two sizes of need. When someone needs something, give it a size: what they ask for now — the stopgap, with an amount and a deadline — and, if it differs, what would really fix it, and who could grant that. Write them as two separate things with two different names, never one word for both, and say which one they ask the party for when they meet (e.g. a ferry crew asks travellers for two new ropes to keep crossing this week; only a rebuilt landing ends the delays, and the toll lord holds the money for it).`;
+
+// The line shape is what makes a model split the two sizes — the rule alone didn't (experiments/world-gen/needs.ts).
+const WHO_WANTS_WHAT = `**Who wants what** (one line per claimant, as the two sizes of need above: \\"<who> asks the party for <the stopgap: amount, by when>. Fixed for good only by <the fix, its own name: the one the world or region above already gives, if it gives one> — which <who> can grant.\\")`;
 
 /** Pass 2, one call per region: its design intent and how it runs. Settlements get their own call
  * (buildSettlementLorePrompt) with this as context. */
@@ -700,12 +710,14 @@ ${sites.map(s => `- ${s.name}: ${s.brief}`).join('\n') || '- none'}
 
 ${DESIGN_RULE}
 
+${NEEDS_RULE}
+
 Then reason about consequences, so the logistics follow from the design. If a city is carved into a mountain: is it a stronghold? What can't it grow, so what must it import, from whom, by which route, and who controls that route? How does the faction use the land? Who profits and who is squeezed?
 
 Return ONLY a single valid JSON object — no markdown fences, no explanation:
 
 {
-  "design": "string — markdown, no top heading, sections **Why it's here**, **Theme**, **Its story**, **What players should come away with**, **Contrast with neighbours**",
+  "design": "string — markdown, no top heading, sections **Why it's here**, **Theme**, **Its story**, **What players should come away with**, **Contrast with neighbours**, ${WHO_WANTS_WHAT}",
   "background": "string — markdown, no heading: terrain and what it means for travel and war; the faction's hold and how it uses the land; the economy (exports, imports, currency of power); trade and supply routes to named neighbours; logistics chokepoints; what would break the region"
 }
 
@@ -740,14 +752,16 @@ Other settlements in the region: ${neighbours.join(', ') || 'none'}
 
 ${DESIGN_RULE}
 
-Then the secrets: ${span(sizes.secrets)} hidden truth${sizes.secrets[1] === 1 ? '' : 's'} under the surface of this place (a failing resource, a buried crime, a quiet deal, a false creed). A secret only works at the table if particular people hold it for their own reasons, so for each one name ${span(sizes.holders)} holders across different levels of knowledge — someone who knows everything and hides it, someone who suspects, an outsider who worked it out, someone unaware who will be hurt by it — so the party can reach it by more than one road. Each holder offers the party a quest that leads toward the secret or tests the theme.
+${NEEDS_RULE}
+
+Then the secrets: ${span(sizes.secrets)} hidden truth${sizes.secrets[1] === 1 ? '' : 's'} under the surface of this place (a failing resource, a buried crime, a quiet deal, a false creed). A secret only works at the table if particular people hold it for their own reasons, so for each one name ${span(sizes.holders)} holders across different levels of knowledge — someone who knows everything and hides it, someone who suspects, an outsider who worked it out, someone unaware who will be hurt by it — so the party can reach it by more than one road. Each holder offers the party a quest that leads toward the secret or tests the theme. ${PARTY_JOB}
 
 Then the logistics, following from the design and the secrets.
 
 Return ONLY a single valid JSON object — no markdown fences, no explanation:
 
 {
-  "design": "string — markdown, no top heading, sections **Why it's here**, **Theme**, **Its story**, **What players should come away with**, **Contrast with neighbours**, **How it shows up at the table** (scenes, dilemmas, NPC types — never have an NPC explain the theme)",
+  "design": "string — markdown, no top heading, sections **Why it's here**, **Theme**, **Its story**, **What players should come away with**, **Contrast with neighbours**, ${WHO_WANTS_WHAT}, **How it shows up at the table** (scenes, dilemmas, NPC types — never have an NPC explain the theme)",
   "secrets": [
     {
       "secret": "string — the hidden truth, stated plainly for the game master",
@@ -770,7 +784,7 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
 }
 
 Requirements:
-- "additions": ${span(sizes.additions)} places and people the logistics REQUIRE and the brief lacks (a toll house on the only pass, a caravan master). Every NPC has a quest.
+- "additions": ${span(sizes.additions)} places and people the logistics REQUIRE and the brief lacks (a toll house on the only pass, a caravan master). Every NPC has a quest. ${PARTY_JOB}
 ${seal ? sealRule(seal) : ''}- Stay consistent with the brief and the region; deepen, don't contradict.`;
 }
 
@@ -830,7 +844,7 @@ Return ONLY a single valid JSON object — no markdown fences, no explanation:
   ]
 }
 
-Requirements: every site listed, each with a quest someone nearby would give or the site itself would suggest.`;
+Requirements: every site listed, each with a quest someone nearby would give or the site itself would suggest. ${PARTY_JOB}`;
 }
 
 // Dungeon crawl: no world, no factions, no NPC roster — the dungeon itself is the content.

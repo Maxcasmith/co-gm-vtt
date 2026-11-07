@@ -28,6 +28,7 @@ import { sizeOf, tokenKey } from '../ai/planEvaluator.ts';
 import { isLineObscured } from './hazards.ts';
 import { checkSanctuary } from './statusEffects.ts';
 import { postChat } from '../../partyGroups.ts';
+import { creditHit } from '@/weaponLegend.ts';
 
 /**
  * Protection Fighting Style: before an attack roll against targetKeyId is made, offers the
@@ -274,6 +275,8 @@ export async function resolveCreatureAttack(
   let remainingHp: number | undefined;
   let targetDead = false;
   const damageType = attackDamageType(atk);
+  // Armor Legend: a hit on a hero is +1 on every piece worn, whatever its damage (shared/rules/armorLegend.ts).
+  if (hit && targetCharForAttack) void creditHit(cid, targetCharForAttack.id);
 
   if (hit) {
     if (isCrit) ({ total: damageRoll, critRolls } = rollCritDamage(atk.damage, !!houseRules.perkinsCrit));

@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import { hasOriginFeat, rationCount, trySpendResource, FAST_CRAFTING_TABLE } from 'shared';
+import { applyRestChoices, rationCount, restChoiceFeatures, restChoicesError } from 'shared';
+import type { RestChoiceAnswer } from 'shared';
 import type { WorldActor, Goal, RestChoice } from 'shared';
-import { io, campaignRoom, playerSocketIds } from '../state.ts';
+import { io, campaignRoom } from '../state.ts';
 import { openPoll, openPollOf, type PollResult } from '../polls.ts';
 import { getCharacter, listCharacters, loadPartyAllies, updateCharacter, getConfig, readWorldState, writeWorldState, readCampaignFile, readGoals, writeGoals, updateWorldMap } from '../storage.ts';
 import { broadcastWorldMap, exhaustionDeath } from './worldMap.ts';
@@ -11,9 +11,9 @@ import { factionsDigest } from '../worldGen.ts';
 import { advanceClock } from '../effects.ts';
 import { applyLongRest, applyShortRest, offlineHitDiceToSpend, restDurationHours } from '../rest.ts';
 import { logError } from '../logger.ts';
-import { endWildShape } from '../combat/runtime/wildShape.ts';
 import { endSummon } from '../combat/runtime/summons.ts';
-import { fillResolve } from '@/combat/runtime/resolve.ts';
+import { AFTER_REST, BEFORE_REST } from '../restHooks.ts';
+import { ALL_SPELLS } from '../routes/spells.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 
@@ -24,6 +24,41 @@ export function registerRestHandlers(ctx: JoinContext): void {
     void openPoll(ctx.campaignId, { kind: 'rest', question: 'Rest', options: ['answer'], rule: 'all', timeoutSecs: null })
       .then(r => r.outcome === 'decided' ? resolveRest(ctx.campaignId, restChoices(r.answers)) : undefined);
   });
+
+  // The after-rest overlay: re-derive what this character may change, check every pick against it, apply, and close it.
+  ctx.socket.on('rest:choices:submit', ({ answer }) => {
+    void (async () => {
+      const refuse = (error: string) => ctx.socket.emit('rest:choices:result', { ok: false, error });
+      const char = await getCharacter(ctx.campaignId, ctx.charId);
+      const pending = char?.pendingRestChoices;
+      if (!char || !pending) return refuse('Nothing to change right now');
+      const parsed = restAnswer(answer);
+      if (!parsed) return refuse('Malformed answer');
+      const features = restChoiceFeatures(char, pending.restType, ALL_SPELLS).filter(f => pending.keys.includes(f.key));
+      const error = restChoicesError(features, parsed);
+      if (error) return refuse(error);
+      const patch = applyRestChoices(char, features, parsed, ALL_SPELLS);
+      await updateCharacter(ctx.campaignId, ctx.charId, fresh => {
+        const { pendingRestChoices: _done, ...rest } = fresh;
+        return { ...rest, ...patch };
+      });
+      ctx.socket.emit('rest:choices:result', { ok: true });
+      io.to(campaignRoom(ctx.campaignId)).emit('rest:choices:waiting', { characterName: char.name, waiting: false });
+    })();
+  });
+}
+
+/** The overlay's answer, kept to its shape — it arrived from a socket. */
+function restAnswer(raw: unknown): RestChoiceAnswer | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: RestChoiceAnswer = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!Array.isArray(value)) return null;
+    if (value.every(v => typeof v === 'number' && Number.isFinite(v))) out[key] = value as number[];
+    else if (value.every(v => typeof v === 'string' || v === null)) out[key] = value as (string | null)[];
+    else return null;
+  }
+  return out;
 }
 
 /** Each answer's form, kept to the fields a rest reads — it arrived from a socket. */
@@ -79,44 +114,11 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
       continue;
     }
 
-    // A rest outlasts Wild Shape (at most 10 hours), and Hit Dice read the druid's own Con, not a Beast's.
-    if (char.wildShape) { await endWildShape(campaignId, charId); char = (await getCharacter(campaignId, charId)) ?? char; }
-    const outcome = choice.restType === 'long' ? applyLongRest(char) : applyShortRest(char, choice.hitDiceSpent, choice.hitDiceSpentBySize);
+    for (const hook of BEFORE_REST) char = await hook({ campaignId, char, restType: choice.restType });
+    const outcome = choice.restType === 'long' ? applyLongRest(char) : applyShortRest(char, choice.hitDiceSpent, choice.hitDiceSpentBySize, false);
     await updateCharacter(campaignId, charId, fresh => ({ ...fresh, ...outcome }));
     if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
-    if (choice.restType === 'long') await resourcefulResolve(campaignId, char);
-
-    // Origin feat Crafter: Fast Crafting, Long Rest only — one item from the table, gone at the next one.
-    if (choice.restType === 'long' && choice.craftedItem && hasOriginFeat(char, 'Crafter') && (FAST_CRAFTING_TABLE as readonly string[]).includes(choice.craftedItem)) {
-      const charWithOutcome = { ...char, resourceUses: outcome.resourceUses };
-      const nextResourceUses = trySpendResource(charWithOutcome, 'fastCrafting');
-      if (nextResourceUses) {
-        const item = {
-          id: randomUUID(), type: 'consumable' as const, name: choice.craftedItem,
-          description: 'Fast-crafted with Crafter. Vanishes at your next Long Rest.',
-          quantity: 1, effect: '', actionCost: 'action' as const, expiresOnLongRest: true,
-        };
-        await updateCharacter(campaignId, charId, fresh => ({
-          ...fresh, resourceUses: nextResourceUses, inventory: [...(fresh.inventory ?? []), item],
-        }));
-        outcome.resourceUses = nextResourceUses;
-        const sid = playerSocketIds.get(charId);
-        if (sid) io.to(sid).emit('character:inventory:add', [item]);
-      }
-    }
-
-    // Origin feat Musician: once per Short or Long Rest, grant Heroic Inspiration (a full Resolve meter) to up to
-    // Proficiency Bonus other party members. ponytail: no "who's in earshot" targeting — grants
-    // to the first N other party members in roster order; upgrade if manual ally-picking matters.
-    if (choice.grantInspiration && hasOriginFeat(char, 'Musician')) {
-      const charWithOutcome = { ...char, resourceUses: outcome.resourceUses };
-      const nextResourceUses = trySpendResource(charWithOutcome, 'musicianPerformance');
-      if (nextResourceUses) {
-        outcome.resourceUses = nextResourceUses;
-        const recipients = party.filter(c => c.id !== charId).slice(0, char.proficiencyBonus ?? 2);
-        for (const ally of recipients) await fillResolve(campaignId, ally.id, 'Musician');
-      }
-    }
+    for (const hook of AFTER_REST) await hook({ campaignId, char, restType: choice.restType, party, choice, outcome });
 
     io.to(campaignRoom(campaignId)).emit('rest:result', {
       characterId: charId, characterName: char.name, resting: true, restType: choice.restType,
@@ -133,11 +135,11 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
   if (!restingEntries.length) return;
   const restType = longRestHappened ? 'long' : 'short';
   for (let char of party.filter(c => !votes.has(c.id))) {
-    if (char.wildShape) { await endWildShape(campaignId, char.id); char = (await getCharacter(campaignId, char.id)) ?? char; }
+    for (const hook of BEFORE_REST) char = await hook({ campaignId, char, restType });
     const outcome = restType === 'long' ? applyLongRest(char) : applyShortRest(char, offlineHitDiceToSpend(char));
     await updateCharacter(campaignId, char.id, fresh => ({ ...fresh, ...outcome }));
     if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
-    if (restType === 'long') await resourcefulResolve(campaignId, char);
+    for (const hook of AFTER_REST) await hook({ campaignId, char, restType, party, outcome });
     io.to(campaignRoom(campaignId)).emit('rest:result', {
       characterId: char.id, characterName: char.name, resting: true, restType,
       ...(outcome.hpGained !== undefined ? { hpGained: outcome.hpGained } : {}), currentHp: outcome.currentHp, maxHp: outcome.maxHp,
@@ -146,11 +148,6 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
       ...(restType === 'long' ? { hungry: rationCount(char) === 0, exhaustion: outcome.exhaustion ?? char.exhaustion ?? 0 } : {}),
     });
   }
-}
-
-/** Human species trait Resourceful (2024 PHB): Heroic Inspiration — a full Resolve meter — on finishing a Long Rest. */
-async function resourcefulResolve(campaignId: string, char: { id: string; species?: string | undefined }): Promise<void> {
-  if (char.species === 'Human') await fillResolve(campaignId, char.id, 'Resourceful');
 }
 
 /**

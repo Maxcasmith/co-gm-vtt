@@ -91,6 +91,7 @@ export function groupNumbers(g: Pick<Bought, 'upgrades'>, o: Option, p: PartyMea
     attacks: round > 0.3 * p.heroHp ? 2 : 1,
     actions: u.actions + (o.free ?? 0),
     actionDamage: Math.min(round * 1.25, TURN_CAP * p.heroHp),
+    wards: p.wards ?? {},
   };
 }
 export type GroupNumbers = ReturnType<typeof groupNumbers>;

@@ -125,8 +125,12 @@ export interface Character {
   resourceUses?: Record<string, number> | undefined;
   /** Resolve meter, 0–RESOLVE_MAX (rules/resolve.ts). Full = Heroic Inspiration ready; spending it empties the meter. Never shown to players. */
   resolve?: number;
-  /** Prepared spells (and cantrips) — every spell a character knows is prepared until a preparation system exists (see the Laterbase). */
+  /** Everything castable: cantrips, always-prepared spells, and each class's prepared grid (rules/preparation.ts). */
   spells?: string[];
+  /** Wizard only: every levelled spell in the spellbook, prepared or not — what the Wizard's grid prepares from. */
+  spellbook?: string[];
+  /** Set after a rest for a character with a rest-swap feature (rules/restChoices.ts); the overlay is open until it clears. */
+  pendingRestChoices?: { restType: "short" | "long"; keys: string[] };
   spellSources?: Record<string, string>; // spell name → source label (class name or feat/species name), also picks which Magic Initiate charge a cast spends (magicInitiateKeyForSpell)
   /** Origin feat picked at creation (e.g. 'Magic Initiate (Cleric)') — drives FEAT_SPELL_GRANTS below. */
   speciesOriginFeat?: string;
@@ -271,7 +275,7 @@ export function hasClassLevel(
 
 /**
  * Whether the character can cast a spell as a Ritual: Bard, Cleric and Druid (any prepared spell with the Ritual tag) and Wizard (Ritual Adept,
- * any in the spellbook). Everything a character has learned counts as prepared here, so "learned" is the test for all four.
+ * any in the spellbook, prepared or not — tryRitualCast checks `spellbook`).
  */
 export function canCastRituals(
   character: Pick<Character, "class" | "level" | "classes">,

@@ -1,5 +1,5 @@
 import type { DamageContext, Weapon, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, Condition, SpellCombatMeta } from 'shared';
-import { orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, featureSpellFor, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType } from 'shared';
+import { ladderSpellNames, orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, featureSpellFor, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -50,7 +50,11 @@ export async function resolvePlayerSpellCast(
       const caster = await getCharacter(cid, casterId);
       // Unconscious, or can't cast at all (untrained armor, a dead wand in hand): refused before anything is spent.
       // A feature that plays out as a spell (Breath Weapon, Channel Divinity) isn't spellcasting: armor and wands don't stop it.
-      const cantCast = (caster?.currentHp ?? 1) <= 0 ? `${casterName} is unconscious` : caster && !featureSpellFor(spell.name) ? castingBlocker(caster) : null;
+      // Only a spell the character has castable (cantrip, always prepared, or in the prepared grid — rules/preparation.ts), one from a held
+      // crystal/rod, or a feature that plays out as a spell. A Wizard's unprepared spellbook ritual still goes as a Ritual (Ritual Adept).
+      const unprepared = caster && !featureSpellFor(spell.name) && !caster.spells?.includes(spell.name) && !ladderSpellNames(caster).includes(spell.name)
+        && !(ritual && hasClassLevel(caster, 'Wizard') && caster.spellbook?.includes(spell.name));
+      const cantCast = (caster?.currentHp ?? 1) <= 0 ? `${casterName} is unconscious` : unprepared ? `${spell.name} isn't prepared` : caster && !featureSpellFor(spell.name) ? castingBlocker(caster) : null;
       if (cantCast) {
         const sid = playerSocketIds.get(casterId);
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: cantCast });

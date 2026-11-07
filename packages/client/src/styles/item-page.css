@@ -384,12 +384,13 @@
   left: 25%;
 }
 
+/* Weapon and Armor Legend both put their milestones at 25% / 60% / 100% of the meter. */
 .item-page-tick--2 {
-  left: 50%;
+  left: 60%;
 }
 
 .item-page-tick--3 {
-  left: 75%;
+  left: 100%;
 }
 
 .item-page-tick--reached {

@@ -1,10 +1,10 @@
 import type { BattlefieldAction, BodyPartSpec, BossLoot, BossWeakness, Character, EnemyAction, EnemyStatBlock, Moveset, PartyMeasure, Setback } from 'shared';
-import { BODY_PLANS, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_LIGHTS, anatomyOf, bodyPlanFor } from 'shared';
+import { BODY_PLANS, PICKABLE_ROLES, ROOM_AIR_KINDS, SETBACK_LIGHTS, anatomyOf, attackDamageType, bodyPlanFor } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { focused, parseLlmJson } from '../utils/llmJson.ts';
 import { logError, logDebug } from '../logger.ts';
 import { CR_XP } from '@/state.ts';
-import { budgetFor, expectFight, theirDamage, type BossNumbers } from './bossBudget.ts';
+import { budgetFor, expectFight, theirDamage, wardCut, type BossNumbers } from './bossBudget.ts';
 import { readCommands } from '@/combat/setbackCommands.ts';
 import { PARTS_RULE, bossParts } from './parts.ts';
 import { ROLE_TEMPLATES } from '../combat/ai/roleTemplates.ts';
@@ -502,12 +502,17 @@ export function fitDice(dice: string, target: number): string {
   return `${count}d${die}${bonus > 0 ? `+${bonus}` : bonus < 0 ? bonus : ''}`;
 }
 
+/** `fitDice` for one blow of `type`: what the party's wards cut off it (bossBudget measureParty) is added back, so the
+ * damage it bought still lands — wards are paid for like AC. */
+const fitBlow = (dice: string, target: number, type: string | undefined, n: BossNumbers): string =>
+  fitDice(dice, target + wardCut(n.wards, type));
+
 /** Its attacks at what it bought: its to-hit, and dice averaging its share of the round. */
 const boughtAttacks = (attacks: EnemyStatBlock['attacks'], n: BossNumbers): EnemyStatBlock['attacks'] =>
-  attacks.map(a => ({ ...a, bonus: n.hit, damage: fitDice(a.damage, n.round / n.attacks) }));
+  attacks.map(a => ({ ...a, bonus: n.hit, damage: fitBlow(a.damage, n.round / n.attacks, attackDamageType(a), n) }));
 /** An action at what it bought: an area's dice to its action damage, a save at its DC. */
 const fitAction = (a: EnemyAction, n: BossNumbers): EnemyAction =>
-  ({ ...a, ...(a.kind === 'aoe' && a.damage ? { damage: fitDice(a.damage, n.actionDamage) } : {}), ...(a.kind !== 'buff' ? { saveDC: n.dc } : {}) }) as EnemyAction;
+  ({ ...a, ...(a.kind === 'aoe' && a.damage ? { damage: fitBlow(a.damage, n.actionDamage, a.damageType, n) } : {}), ...(a.kind !== 'buff' ? { saveDC: n.dc } : {}) }) as EnemyAction;
 
 /** How many of each piece it still needs written. */
 export interface BossMissing { actions: number; setPieces: number; setbacks: number; lairActions: number }
@@ -529,7 +534,7 @@ async function writePieces(armed: EnemyStatBlock, lore: string, n: BossNumbers, 
       if (list.length < want.setPieces) return `it needs ${want.setPieces} set piece${want.setPieces === 1 ? '' : 's'}, each with name, telegraph, shape, save and damage dice.`;
       // One of its attacks again goes back; its damage and DC are what it bought.
       const wrong = list.filter(p => own.has(p.name.toLowerCase()));
-      return wrong.length ? `each set piece must be a NEW move, not one of its attacks or actions: ${wrong.map(p => p.name).join(', ')}.` : list.map(p => ({ ...p, damage: fitDice(p.damage, n.setPieceDamage), dc: n.dc }));
+      return wrong.length ? `each set piece must be a NEW move, not one of its attacks or actions: ${wrong.map(p => p.name).join(', ')}.` : list.map(p => ({ ...p, damage: fitBlow(p.damage, n.setPieceDamage, p.damageType, n), dc: n.dc }));
     }, 3) : Promise.resolve(null), // its signature moves: worth a third try rather than a boss without them
     want.setbacks ? Promise.all([composeSetbacks(armed, lore, want.setbacks, adapter, onToken), focused('movesets', adapter, onToken, movesetsPrompt(armed, lore, want.setbacks, n, hadTurns), raw => {
       const r = raw as { movesets?: unknown };
@@ -547,7 +552,7 @@ async function writePieces(armed: EnemyStatBlock, lore: string, n: BossNumbers, 
         .map(a => battlefieldAction({ shape: 'sphere', save: 'dex', damage: '1d6', ...(a && typeof a === 'object' ? a : {}) })).filter((a): a is BattlefieldAction => !!a).slice(0, want.lairActions);
       // Fewer than bought still serve: one lands a round whatever, it just cycles fewer.
       if (!list.length) return `it needs ${want.lairActions} lair action${want.lairActions === 1 ? '' : 's'}, each with a name and what the room does ("telegraphs").`;
-      return list.map(a => ({ ...a, damage: fitDice(a.damage, n.lairDamage), dc: n.dc }));
+      return list.map(a => ({ ...a, damage: fitBlow(a.damage, n.lairDamage, a.damageType, n), dc: n.dc }));
     }) : Promise.resolve(null),
     want.actions ? focused('actions', adapter, onToken, actionsPrompt(armed, lore, want.actions, n), raw => {
       const list = (Array.isArray((raw as { actions?: unknown })?.actions) ? (raw as { actions: unknown[] }).actions : []).map((a, i) => enemyAction(a, hadActions + i, 0))
@@ -698,8 +703,8 @@ export function refitBoss(boss: EnemyStatBlock, party: Character[], lair: boolea
       hp: n.hp, ac: n.ac, cr: effectiveCr(n, build.party), multiattack: n.attacks, attacks: boughtAttacks(boss.attacks, n),
       damageResistances: resist,
       ...(actions.length ? { actions: actions.map(a => fitAction(a, n)) } : {}),
-      ...(pieces.length ? { battlefieldActions: pieces.map(p => ({ ...p, damage: fitDice(p.damage, n.setPieceDamage), dc: n.dc })) } : {}),
-      ...(lairs.length ? { lairActions: lairs.map(a => ({ ...a, damage: fitDice(a.damage, n.lairDamage), dc: n.dc })) } : {}),
+      ...(pieces.length ? { battlefieldActions: pieces.map(p => ({ ...p, damage: fitBlow(p.damage, n.setPieceDamage, p.damageType, n), dc: n.dc })) } : {}),
+      ...(lairs.length ? { lairActions: lairs.map(a => ({ ...a, damage: fitBlow(a.damage, n.lairDamage, a.damageType, n), dc: n.dc })) } : {}),
       ...(setbacks.length ? { setbacks } : {}),
       ...(movesets.length ? { movesets: movesets.map(m => ({ ...m, actions: m.actions.map(a => fitAction(a, n)) })) } : {}),
       ...(n.legendary ? { legendaryActions: n.legendary } : {}),

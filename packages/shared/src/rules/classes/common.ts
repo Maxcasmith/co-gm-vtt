@@ -59,7 +59,7 @@ export interface ClassProgression {
   columns?: ClassColumn[];
   /** Cantrips known per class level (index 0 = level 1). */
   cantrips?: number[];
-  /** Prepared spells per class level — every known spell counts as prepared until a preparation system exists. */
+  /** Prepared spells per class level — the size of the class's prepared grid (rules/preparation.ts). */
   prepared?: number[];
   /** Wizard: learned spells come from the spellbook (6 at level 1, +2 per level), not the Prepared column. */
   spellbook?: boolean;

@@ -3,8 +3,8 @@
 //   LLM_STUB=1 npx tsx src/dungeon/encounterBudget.selfcheck.ts   (from packages/api)
 import assert from 'node:assert';
 import type { EncounterTier, EnemyRole, RosterVariant } from 'shared';
-import { poolFor } from './bossBudget.ts';
-import { buyEncounter, checklist, measureFight, roomTarget, TIER_BAND, type Option } from './encounterBudget.ts';
+import { poolFor, wardCut } from './bossBudget.ts';
+import { buyEncounter, checklist, groupNumbers, measureFight, roomTarget, TIER_BAND, type Option } from './encounterBudget.ts';
 import { modelled } from './modelledParty.ts';
 
 type Tier = Exclude<EncounterTier, 'none'>;
@@ -61,6 +61,10 @@ for (const [r, opts] of rosters.entries()) for (const tier of TIERS) for (let si
     prev = measureFight(groups, opts, p);
   }
 }
+// Wards are paid for like AC: a body's numbers carry the party's, and a blow of a warded type is fitted that much higher.
+const warded = groupNumbers({ upgrades: { hp: 0, ac: 0, hit: 0, dmg: 0, actions: 0 } }, options[0]!, { ...p4, wards: { fire: 2.5 } });
+assert.deepStrictEqual([wardCut(warded.wards, 'Fire'), wardCut(warded.wards, 'Slashing'), wardCut(warded.wards, undefined), wardCut(undefined, 'Fire')], [2.5, 0, 0, 0], 'only the warded type, any case');
+
 console.log(`encounter checklist: ${passed}/${total}`);
 for (const [q, n] of [...failures].sort((x, y) => y[1] - x[1]).slice(0, 15)) console.log(`  ${n}× ${q}`);
 console.log('encounterBudget selfcheck OK');

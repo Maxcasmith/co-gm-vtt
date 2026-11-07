@@ -1,5 +1,5 @@
 // Shop prices and haggling (Max, 2026-11-04). All money here is copper pieces. An item's price is its RAW cost, plus
-// its Rank at the 2024 DMG's rarity price (+1 Uncommon, +2 Rare, +3 Very Rare) and every rune set in it, moved by the
+// its Rank at the 2024 DMG's rarity price (+1 Uncommon, +2 Rare, +3 Very Rare; body armor one rarity up) and every rune set in it, moved by the
 // shop's lifestyle (Squalid −50% … Aristocratic +100%). A shop buys at half its own price.
 //
 // Haggling is a trade proposal: what the player gives (items, coin) against what they take. The gap is what the
@@ -7,11 +7,11 @@
 // a DC that grows with the gap (and falls the better the shopkeeper likes the speaker) decides it, and a failure
 // comes back as a counter-offer that closes some of the gap.
 import { itemRank } from "../rules/itemRank.ts";
-import { isWeapon, type Item } from "./items.ts";
+import { isArmor, isWeapon, type Item } from "./items.ts";
 import { RUNES } from "./runes.ts";
 
-/** 2024 DMG magic item price by rarity, by Rank. */
-const RANK_GP = [0, 400, 4000, 40000] as const;
+/** 2024 DMG magic item price by rarity: none, Uncommon, Rare, Very Rare, Legendary. */
+const RARITY_GP = [0, 400, 4000, 40000, 200000] as const;
 
 /** `maxTries`: failed haggles in a day before the shopkeeper stops hearing them (their last counter-offer stands). */
 export const HAGGLE = { maxGapPct: 0.3, buybackPct: 0.5, retryDc: 2, maxTries: 3 } as const;
@@ -21,8 +21,10 @@ export const HAGGLE_SKILLS: readonly HaggleSkill[] = ["Persuasion", "Deception",
 /** What the item is worth in gp before the shop's markup. */
 export function itemWorthGp(item: Item): number {
   const rank = itemRank(item) ?? 0;
-  const runes = isWeapon(item) ? (item.runes ?? []).reduce((n, k) => n + RUNES[k].cost, 0) : 0;
-  return (item.cost ?? 0) + (rank && rank > 0 ? RANK_GP[rank]! : 0) + runes;
+  const runes = isWeapon(item) || isArmor(item) ? (item.runes ?? []).reduce((n, k) => n + RUNES[k].cost, 0) : 0;
+  // Armor +N sits a rarity above a weapon's or shield's +N (2024 DMG: Armor +1 is Rare, Shield +1 Uncommon).
+  const rarity = rank && rank > 0 ? rank + (isArmor(item) && !item.isShield ? 1 : 0) : 0;
+  return (item.cost ?? 0) + RARITY_GP[rarity]! + runes;
 }
 
 /** One of `item` bought from a shop whose prices sit `priceModPct` off RAW, in cp. Never under 1 cp. */

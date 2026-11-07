@@ -80,26 +80,33 @@ const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).
   assert.strictEqual(applyLevelUp(c, { "fs:Fighting Style (Paladin)": ["Defense"] }).fightingStyle, "Defense");
 }
 
-// Wizard 1 → 2: Scholar Expertise (from its list, and only skills you have) + 2 spellbook spells of level 1.
+// Wizard 1 → 2: Scholar Expertise (from its list, and only skills you have) + 2 spellbook spells of level 1,
+// and one more prepared slot (Prepared column 4 → 5) filled from the book.
 {
-  const c = ctx(char([{ class: "Wizard", level: 1 }], { spells: ["Magic Missile"] }), "Wizard");
+  const c = ctx(char([{ class: "Wizard", level: 1 }], { spells: ["Magic Missile"], spellbook: ["Magic Missile", "Detect Magic"] }), "Wizard");
   const sections = levelUpSections(c, {});
-  assert.deepStrictEqual(sections.map(s => s.id), ["expertise:2:0", "spells"]);
+  assert.deepStrictEqual(sections.map(s => s.id), ["expertise:2:0", "spells", "prepare"]);
   assert.deepStrictEqual(sections[0]!.options.map(o => o.name), ["Arcana", "History"]);
   assert.strictEqual(sections[1]!.count, 2);
   assert.ok(sections[1]!.options.every(o => !o.name.includes("Misty Step")), "no 2nd-level spells for a Wizard 2");
-  assert.ok(!sections[1]!.options.some(o => o.name === "Magic Missile"), "known spells aren't offered");
-  const out = applyLevelUp(c, { "expertise:2:0": ["Arcana"], spells: ["Shield", "Sleep"] });
+  assert.ok(!sections[1]!.options.some(o => o.name === "Magic Missile" || o.name === "Detect Magic"), "spellbook spells aren't offered again");
+  assert.deepStrictEqual(sections[2]!.count, 1);
+  assert.deepStrictEqual(sections[2]!.options.map(o => o.name), ["Detect Magic"]);
+  const picks = { "expertise:2:0": ["Arcana"], spells: ["Shield", "Sleep"] };
+  assert.deepStrictEqual(levelUpSections(c, picks)[2]!.options.map(o => o.name).sort(), ["Detect Magic", "Shield", "Sleep"], "this level's book picks can be prepared");
+  const out = applyLevelUp(c, { ...picks, prepare: ["Shield"] });
   assert.deepStrictEqual(out.expertiseSkills, ["Arcana"]);
-  assert.deepStrictEqual(out.spells, ["Magic Missile", "Shield", "Sleep"]);
+  assert.deepStrictEqual(out.spells, ["Magic Missile", "Shield"]);
+  assert.deepStrictEqual(out.spellbook, ["Magic Missile", "Detect Magic", "Shield", "Sleep"]);
   assert.strictEqual(out.spellSources?.["Shield"], "Wizard");
+  assert.strictEqual(out.spellSources?.["Sleep"], undefined, "an unprepared book spell has no castable source");
 }
 
 // Multiclass into Wizard: level 1 of the new class — 3 cantrips, 6 spellbook spells, no subclass.
 {
   const c = ctx(char([{ class: "Fighter", level: 5 }]), "Wizard");
   const sections = levelUpSections(c, {});
-  assert.deepStrictEqual(sections.map(s => [s.id, s.count]), [["cantrips", 3], ["spells", 6]]);
+  assert.deepStrictEqual(sections.map(s => [s.id, s.count]), [["cantrips", 3], ["spells", 6], ["prepare", 4]]);
   assert.deepStrictEqual(applyLevelUp(c, {}).classes, [{ class: "Fighter", level: 5 }, { class: "Wizard", level: 1 }]);
 }
 

@@ -346,7 +346,8 @@ Max's design; rules shared (`shared/types/shopGoods.ts`, `shopValue.ts`), server
   each other 1 in 4, rolled on its own seed so old rolls keep every other fact). Old equipment places trade their Kind.
   A shop buys only what its trades sell (`buysItem`). Materials per trade: `MATERIAL_TRADES`; level-1 only, as
   `SPELL_MATERIALS` is.
-- **Prices:** RAW cost + Rank at 2024 DMG rarity (+1 400, +2 4,000, +3 40,000 gp) + 50 gp per rune, times the place's
+- **Prices:** RAW cost + Rank at 2024 DMG rarity (+1 400, +2 4,000, +3 40,000 gp; body armor one rarity up, +3 at
+  200,000) + 50 gp per rune or ward, times the place's
   lifestyle `PRICE_MOD` (lifestyle is rolled with the town-tier bonus). Shops buy at 50%; a pack item (20 arrows) by
   the piece, rounded down. All money server-side is cp.
 - **Stock and purse** (`shops.json` per campaign, keyed by place slug, written one at a time through
@@ -1097,8 +1098,19 @@ Decided with Max; don't re-flag:
   pure `levelUp.ts`) previews new/improving features and blocks Confirm until every pick is made.
 - **Subclasses: SRD 5.2.1 only** (one per class), Artificer none — its level-3 pick is skipped.
   Everything non-SRD carries `srd: false` so release builds can filter it (`playable`).
-- **Everything learned is prepared.** No preparation system yet (Laterbase). Wizards add 2 spells
-  a level to a spellbook that's all castable.
+- **Spell preparation (2026-11-07, `shared/rules/preparation.ts`).** `Character.spells` = everything castable
+  (cantrips, always-prepared, each class's grid). A class's grid is its own levelled spells in `spells`, in array
+  order, padded to the Prepared column — empty slots always trail, so no gaps. Always Prepared = a `spellSources`
+  label that isn't one of the character's classes (subclass list, feat, species) or a Spell Mastery/Signature pick;
+  never takes a slot. Wizards prepare from `Character.spellbook`; Cleric/Druid/Paladin/Ranger from the class list up
+  to their top slot level. A Wizard saved before this is split on read (`normalizeLegacySpellbook`, first N stay
+  prepared). Cast is refused for unprepared spells on the sheet and the server (`combatSpellCast.ts`); a Wizard's
+  unprepared spellbook ritual still casts as a Ritual (Ritual Adept).
+- **Rest hooks + after-rest choices (2026-11-07).** `api/src/restHooks.ts` BEFORE_REST/AFTER_REST run per character
+  (Wild Shape end, Resourceful, Crafter, Musician, pendingRestChoices). `shared/rules/restChoices.ts` lists every
+  2024 "change it on a rest" feature; online characters with any get `pendingRestChoices` and the
+  `RestChoicesOverlay` (Cancel = keep all; both lock until the next rest; server re-checks via `rest:choices:submit`).
+  Offline characters keep their choices and get Arcane Recovery auto-picked. Party HUD shows ⏳ while it's open.
 - **No backdating.** A character already above level 1 keeps what it has; only new levels grant.
 - **Per-level slots, max derived.** Only spent counts are stored. Existing saves read as full once.
   A pact slot is spent before a regular slot of the same level; the AI and out-of-combat casts use
@@ -2136,3 +2148,37 @@ tokens. Nothing about an NPC is decided before the narration says it. Someone ta
 shopkeeper") is renamed into the person the DM names (`session-processor/npcNaming.ts`), so there's one record, not a
 placeholder beside the named one. Don't re-add a portrait or up-front looks without asking. The `npc:conversation`
 event stays, for knowing when a talk starts and ends.
+
+### NPC languages: a file made mid-talk keeps Common; foreign speech is a letter cipher — decided 2026-11-06
+
+Intentional, don't re-flag: an NPC whose file is first made in play, while the party is already talking with it
+(`ensureNpc` making a stub, `firstMeeting` filing a lore figure), is flagged `speaksCommon` in its meta, and
+`npcLanguages` always adds Common for it — they were heard in Common before they had a file, so a profile written then
+never switches their tongue mid-scene. NPCs generated before play (world gen, dungeon creatures' stat blocks) keep the
+languages they were built with, and can share no tongue with the party.
+Words a listener doesn't understand are put through that language's letter cipher (shared `rules/languages.ts`
+`scramble`): one key per language, vowels to vowels and consonants to consonants, case and punctuation kept, plain
+ASCII so every font shows it. It's a real substitution cipher — a player could crack it, and that's fine.
+
+### First meeting reads the world's notes; heroes' abilities work by their rules — decided 2026-11-06
+
+Intentional, don't re-flag: the first time the party talks with someone who has no NPC file, one small classifier-model
+call (`session-processor/firstMeeting.ts`) reads what the DM reads of the world (world.md up to its hooks, the region,
+the town) and, only if the notes describe this one, files them under the notes' name with a short profile — "the
+dragon" becomes the named creature the lore already holds, "the bailiff" the town's existing bailiff. Someone the notes
+don't describe stays a placeholder and fills in from the narration (the 2026-11-04 rule above still holds). It runs on
+the classifier's `talk` and on the DM's `CONVERSATION:ENTER`, which now covers anyone here, named or not.
+The narrators carry `HERO_ABILITIES_DOC`: a hero's own spell, skill or tool works by its rules, the world reacts rather
+than arguing it away, an offer is answered rather than carried out, and partial cover is said in the world's words. When
+the latest player message points at one of their spells (`spellMention.ts`: a one-word name, or two words of a longer
+one), its rules text and their slots (each Long Rest, and left) are appended last as "Spells they mention".
+When that message means to use the spell on a job one casting doesn't cover, the DM's whole reply is an out-of-character
+note from the game, not narration (`longJobNote`): one small classifier call gives the per-casting amount and the job's
+size (marked "about" when estimated), and the engine works out castings, slots, slots each Long Rest, days and ritual
+hours, then asks whether they go ahead. A question about a spell, or a job one casting covers, gets no note. Silver bullets used this way are
+not logged yet (Laterbase "Puzzles: orphaned silver-bullet code").
+World generation states each need at two sizes (`NEEDS_RULE`, prompts.ts — the seed, region and settlement passes): the
+stopgap a claimant asks the party for (amount, deadline) and, if different, the real fix under its own name and who can
+grant it. The region and settlement designs carry this as a fixed **Who wants what** section (`WHO_WANTS_WHAT`), one
+line per claimant, and the seed's `currentState` asks for both sizes as separate sentences — the line shape is what
+makes the model do it (`experiments/world-gen/needs.ts`). Worlds generated before 2026-11-06 don't have it.

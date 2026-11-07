@@ -509,7 +509,10 @@ From `packages/api`:
   Mystic Arcanum / Paladin's Smite style free casts: `freeCastKeyForSpell`.
 - **Components:** still level-1 spells only — extend `SPELL_MATERIALS` and lift the gates (§3). Logged in the Laterbase.
 - **Level-up — done 2026-09-28:** picks up to each class's Prepared column (`classProgression.ts`),
-  Mystic Arcanum, subclass always-prepared lists. Everything learned counts as prepared (Laterbase).
+  Mystic Arcanum, subclass always-prepared lists.
+- **Preparation — done 2026-11-07:** prepared grids, Wizard spellbook, Long/Short Rest re-preparing, Memorize Spell,
+  Arcane Recovery pick (`shared/rules/preparation.ts`, `restChoices.ts`; CLAUDE-README "Spell preparation"). A spell
+  must be in `spells` (or a held crystal/rod, or a feature spell) to cast.
 
 ## Damage-type picks (2026-10-31)
 

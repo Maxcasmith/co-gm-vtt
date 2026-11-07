@@ -25,6 +25,7 @@ import { exitBlockedFor, leaveVote } from './dungeon/exitRoute.ts';
 import { enter, explore, frontageNote } from './establishments/place.ts';
 import { logDebug } from './logger.ts';
 import { startShopping } from './shops/trade.ts';
+import { firstMeeting } from './session-processor/firstMeeting.ts';
 
 /** The game's half of a two-pass turn: who acted, what they did, what came of it. */
 export interface TwoPassTurn { speaker: string; scene: ClassifierScene; commands: ActionCommand[]; outcome: ActionOutcome }
@@ -306,8 +307,10 @@ export async function runActions(
       say(`${speaker} takes the job on.`);
     } else if (c.cmd === 'talk') {
       // A conversation with someone not in the party: a listed person by their own name, else as the player put it
-      // ("the stable hand") — someone from now on, built on the spot if nobody knew them.
-      const who = scene.here.find(t => t.kind === 'person' && !t.party && namesPlace(c.to!, t.name))?.name ?? c.to!.trim();
+      // ("the stable hand") — someone from now on, built on the spot if nobody knew them; one the world's notes describe
+      // is talked with by the notes' name, with a profile from them (firstMeeting.ts).
+      const who = scene.here.find(t => t.kind === 'person' && !t.party && namesPlace(c.to!, t.name))?.name
+        ?? await firstMeeting(cid, c.to!.trim(), await audienceTracks(cid, audience), audience);
       await applyEffects(cid, [{ type: 'conversation_enter', npcName: who }], audience);
       scene.talkingWith = who;
       delete scene.nearby;

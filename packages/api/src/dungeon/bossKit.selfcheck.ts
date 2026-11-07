@@ -207,6 +207,16 @@ const pairN = budgetFor(party.slice(0, 2), kit.weakness, false).numbers;
 assert.deepStrictEqual([pair.boss.hp, pair.boss.battlefieldActions?.length ?? 0, pair.boss.setbacks?.length ?? 0], [pairN.hp, Math.min(pairN.setPieces, kit.battlefieldActions!.length), Math.min(pairN.setbacks, kit.setbacks!.length)], 'two heroes: its numbers theirs, only the pieces they pay for');
 const back = refitBoss(pair.boss, party, false).boss;
 assert.deepStrictEqual([back.hp, back.battlefieldActions?.map(x => x.name), back.setbacks?.map(x => x.name), back.build?.spare], [kit.hp, kit.battlefieldActions?.map(x => x.name), kit.setbacks?.map(x => x.name), undefined], 'four again: the same boss, nothing spare');
+// Wards are paid for like AC: a party each wearing two Fire Wards (5 off a fire blow) gets fire dice 5 higher, other
+// types untouched.
+const fireKit = { ...kit, attacks: [{ ...kit.attacks[0]!, damageType: 'Fire' }, { ...kit.attacks[0]!, name: 'Rake', damageType: 'Slashing' }] };
+const wardedParty = party.map(c => ({ ...c, inventory: [...c.inventory!, { id: 'cm', type: 'armor', name: 'Chain Mail', armorType: 'heavy', acBonus: 16, isShield: false, legend: 1800, runes: ['fireWard', 'fireWard'] }], equipment: { ...c.equipment, body: 'cm' } }) as Character);
+const meanOf = (dice: string) => { const m = /(\d+)d(\d+)([+-]\d+)?/.exec(dice)!; return Number(m[1]) * (Number(m[2]) + 1) / 2 + Number(m[3] ?? 0); };
+const hitsFor = (p: Character[]) => refitBoss(fireKit, p, false).boss.attacks.map(a => meanOf(a.damage));
+const [plainHits, wardedHits] = [hitsFor(party), hitsFor(wardedParty)];
+assert.ok(Math.abs(wardedHits[0]! - plainHits[0]! - 5) <= 1, `fire blows fitted 5 higher against two Fire Wards: ${plainHits} vs ${wardedHits}`);
+assert.ok(Math.abs(wardedHits[1]! - plainHits[1]!) <= 1, `slashing blows untouched: ${plainHits} vs ${wardedHits}`);
+
 const strong = refitBoss(kit, tenth, false);
 assert.ok(strong.missing.setPieces + strong.missing.setbacks + strong.missing.actions > 0, 'four level 10s buy pieces it never had written');
 const more = adapter({

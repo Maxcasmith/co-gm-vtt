@@ -3,7 +3,7 @@ import { groupLanguageNote } from '../speech.ts';
 import { readChatLog, listEntitySlugs, readEntity, archiveChatLog, getWorldMeta, writeWorldMeta, readManifest, writeManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, readCampaignFile, readGoals, writeGoals, listVisitedDungeons, loadPartyAllies, readNemeses } from '../storage.ts';
 import { withUsageTags } from '../usage.ts';
 import { getConfig } from '../storage.ts';
-import { getFeatureProvider, type ChatMessage, type StoryProviderAdapter } from '../providers/index.ts';
+import { getFeatureProvider, getFeatureProviderOr, type ChatMessage, type StoryProviderAdapter } from '../providers/index.ts';
 import { toSlug } from '../combat/dice.ts';
 import { feelingsOf } from './npcMemory.ts';
 import { holdingTalker, hostilityOf } from '../dungeon/hostility.ts';
@@ -11,7 +11,7 @@ import { readDungeonLore } from '../dungeon/lore.ts';
 import { toldBy } from '@/dungeon/facts.ts';
 import { puzzleBlock } from '../dungeon/puzzle.ts';
 import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
-import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, withLanguages, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
+import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, withLanguages, withSpells, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
 import { PLOT_HOOK_TAGS, stripDmTags } from 'shared';
 import { lightLeak } from '@/clearProse.ts';
 import type { ChatPayload, Dungeon, Quest, Goal, PlotHookTag, DungeonStory } from 'shared';
@@ -19,6 +19,7 @@ import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
 import { ENTITY_TYPES, type TriageEntity, parseTriageYaml, parseSessionNotesYaml, getPartyCharacters, getCharacterNames, summarizeParty, getCharacterSummaries, summarizeEntity, canonicalizeLocation, resolveEntity, mentionedPlaces, buildEntitySummaries } from './entitySummaries.ts';
 import { ensureSessionQuests, generateDungeonQuests } from './sessionQuests.ts';
+import { longJobNote, spellNote } from './spellMention.ts';
 
 /** The dungeon's story as the narrator may use it (DM eyes only): what is true here — hidden truths flagged — and
  * what the things that matter are and where they are now. Never force intents: those are the Director's to act on. */
@@ -204,7 +205,12 @@ export async function getDMResponse(campaignSlug: string, audience: ChatAudience
     },
   );
 
-  const prompt = withLanguages(twoPassPrompt(system, game), conversation ? await groupLanguageNote(campaignSlug, conversation.npc, audience) : undefined);
+  const langs = withLanguages(twoPassPrompt(system, game), conversation ? await groupLanguageNote(campaignSlug, conversation.npc, audience) : undefined);
+  const party = await getPartyCharacters(campaignSlug);
+  // A spell offered for a job that takes many castings: the game's own out-of-character sums, not narration (spellMention.ts).
+  const plan = !combatActive && !game?.results ? await longJobNote(log, party, getFeatureProviderOr(config, 'actionClassifier', getFeatureProvider(config, 'dmChatResponse'))) : undefined;
+  if (plan) return plan;
+  const prompt = withSpells(langs, spellNote(log, party));
   return withUsageTags({ campaign: campaignSlug, kind: `dm-${mode}${game?.results ? '-results' : ''}` }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), prompt, messages, game?.fallback));
 }
 
@@ -257,7 +263,10 @@ export async function getDungeonNarrationResponse(
   });
 
   const kind = `${combatActive ? 'dm-dungeon-combat' : conversation ? 'dm-dungeon-conversation' : 'dm-dungeon'}${game?.results ? '-results' : ''}${game?.world?.length ? '-world' : ''}`;
-  const prompt = withLanguages(twoPassPrompt(system, game), conversation ? await groupLanguageNote(campaignSlug, conversation.npc, audience, dungeon) : undefined);
+  const langs = withLanguages(twoPassPrompt(system, game), conversation ? await groupLanguageNote(campaignSlug, conversation.npc, audience, dungeon) : undefined);
+  const plan = !combatActive && !game?.results ? await longJobNote(log, party, getFeatureProviderOr(config, 'actionClassifier', getFeatureProvider(config, 'dmChatResponse'))) : undefined;
+  if (plan) return plan;
+  const prompt = withSpells(langs, spellNote(log, party));
   return withUsageTags({ campaign: campaignSlug, kind }, () => narrate(getFeatureProvider(config, 'dmChatResponse'), prompt, messages, game?.fallback));
 }
 

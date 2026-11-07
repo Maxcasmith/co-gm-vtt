@@ -25,7 +25,11 @@ export function npcLanguages(cid: string, npcName: string): Promise<string[]> {
 
 async function decide(cid: string, slug: string, name: string): Promise<string[]> {
   const meta = await readEntityMeta(cid, 'npc', slug);
-  if (meta.languages) return meta.languages;
+  // Someone whose file was made in play keeps the Common they were already heard in: a profile written later
+  // (firstMeeting) never takes it away (Max, 2026-11-06: a creature answered in Common, then switched tongue once its
+  // profile landed). NPCs generated before play keep the languages they were built with.
+  const withCommon = (langs: string[]) => meta.speaksCommon && !langs.includes('Common') ? ['Common', ...langs] : langs;
+  if (meta.languages) return withCommon(meta.languages);
   const known = (await readEntity(cid, 'npc', slug, ['profile', 'background'])) ?? `# ${name}`;
   try {
     const config = await getConfig();
@@ -36,7 +40,7 @@ async function decide(cid: string, slug: string, name: string): Promise<string[]
     const checklist: CommonChecklist = Object.fromEntries(COMMON_CHECKLIST.map(q => [q.id, parsed[q.id] === true]));
     const languages = [...new Set([...(knowsCommon(checklist) ? ['Common'] : []), ...own])];
     await updateEntityMeta(cid, 'npc', slug, m => { m.languages = languages; m.commonChecklist = checklist; });
-    return languages;
+    return withCommon(languages);
   } catch (err) {
     logError('npcLanguages', err);
     return ['Common'];

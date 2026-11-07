@@ -63,13 +63,10 @@ export function sharedLanguage(speaker: readonly string[], listener: readonly st
   return speaker.find(l => listener.includes(l));
 }
 
-// Each language's look on the page when it isn't understood — the same word always comes out the same.
-const GLYPHS: Record<string, string> = {
-  Elvish: "ᚨᚩᚪᚫᚬᚭᚮᚯᚰᚱᚲᚳᚴᚵᚶᚷᚸᚹᚺᚻᚼᚽᚾᚿ", Dwarvish: "ᚠᚢᚦᚩᚱᚳᚷᚹᚻᚾᛁᛄᛇᛈᛉᛋᛏᛒᛖᛗᛚᛝᛟᛞ", Sylvan: "ᚁᚂᚃᚄᚅᚆᚇᚈᚉᚊᚋᚌᚍᚎᚏᚐᚑᚒᚓᚔ",
-  Draconic: "ꕢꕣꕤꕥꕦꕧꕨꕩꕪꕫꕬꕭꕮꕯꕰꕱꕲꕳꕴꕵ", Infernal: "ʘʬʭʮʯ҂ҋҍҏґғҕҗҙқҝҟҡ", Abyssal: "ꙮꙭꙬꙫꙪꙩꙨꙧꙦꙥꙤꙣꙢꙡꙠ",
-  Celestial: "⟡⟢⟣⟤⟥⟦⟧⟨⟩⟪⟫⟬⟭⟮⟯", "Deep Speech": "⍜⍝⍞⍟⍠⍡⍢⍣⍤⍥⍦⍧⍨⍩⍪⍫", Primordial: "♁♂♃♄♅♆♇☉☽☾☿",
-};
-const FALLBACK_GLYPHS = "ꔀꔁꔂꔃꔄꔅꔆꔇꔈꔉꔊꔋꔌꔍꔎꔏꔐꔑꔒꔓ";
+// Each language's look on the page when it isn't understood: a letter cipher, one key per language — vowels swap for
+// vowels and consonants for consonants, so it reads as words in plain letters any font can show (the old glyph
+// alphabets came out as boxes without the right font — Max, 2026-11-06). The same word always comes out the same.
+const VOWELS = "aeiou", CONSONANTS = "bcdfghjklmnpqrstvwxyz", DIGITS = "0123456789";
 
 function hash(s: string): number {
   let h = 2166136261;
@@ -77,13 +74,41 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
-/** `text` as someone who doesn't know `language` sees it: each word turned to that language's glyphs, its length and punctuation kept. */
+/** `set` shuffled by `seed` (Fisher–Yates on a hash stream), never leaving a letter in its own place. */
+function shuffled(set: string, seed: string): string {
+  const out = [...set];
+  let h = hash(seed);
+  for (let i = out.length - 1; i > 0; i--) {
+    h = Math.imul(h ^ (h >>> 13), 2246822507) >>> 0;
+    const j = h % i; // j < i: a derangement (Sattolo), so no letter maps to itself
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out.join("");
+}
+
+const keys = new Map<string, Map<string, string>>();
+function cipherKey(language: string): Map<string, string> {
+  let key = keys.get(language);
+  if (!key) {
+    key = new Map();
+    for (const set of [VOWELS, CONSONANTS, DIGITS]) {
+      const to = shuffled(set, `${language}:${set}`);
+      [...set].forEach((c, i) => key!.set(c, to[i]!));
+    }
+    keys.set(language, key);
+  }
+  return key;
+}
+
+/** `text` as someone who doesn't know `language` sees it: every letter and digit put through that language's cipher,
+ * case, length, spacing and punctuation kept. */
 export function scramble(text: string, language: string): string {
-  const glyphs = [...(GLYPHS[language] ?? FALLBACK_GLYPHS)];
-  return text.replace(/[\p{L}\p{N}']+/gu, word => {
-    let h = hash(`${language}:${word.toLowerCase()}`);
-    return [...word].map(() => { h = Math.imul(h ^ (h >>> 13), 2246822507) >>> 0; return glyphs[h % glyphs.length]; }).join("");
-  });
+  const key = cipherKey(language);
+  return [...text].map(ch => {
+    const to = key.get(ch.toLowerCase());
+    if (!to) return ch;
+    return ch === ch.toLowerCase() ? to : to.toUpperCase();
+  }).join("");
 }
 
 /** Every language a character knows: Common, what they picked, and what their classes grant. */

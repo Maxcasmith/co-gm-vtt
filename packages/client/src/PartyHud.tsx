@@ -13,6 +13,8 @@ interface Props {
   hp: Record<string, { current: number; max: number }>;
   /** This session's dead party members — skull over the portrait until they're revived or buried. */
   dead: Set<string>;
+  /** Party members still on the after-rest choices overlay (RestChoicesOverlay) — an hourglass on their card. */
+  waiting: Set<string>;
   selfTempHp?: number;
   onSelectMember: (characterId: string) => void;
   /** Your current Party Groups track — tints the groups button beside your portrait. */
@@ -22,7 +24,7 @@ interface Props {
   groups?: { enabled: boolean; onOpen: () => void } | undefined;
 }
 
-export default function PartyHud({ roster, connected, aiControlled, portraitUrls, characterIds, self, hp, dead, selfTempHp, onSelectMember, selfTrack, groups }: Props) {
+export default function PartyHud({ roster, connected, aiControlled, portraitUrls, characterIds, self, hp, dead, waiting, selfTempHp, onSelectMember, selfTrack, groups }: Props) {
   if (!roster.length) return null;
 
   const connectedSet = new Set(connected);
@@ -54,6 +56,7 @@ export default function PartyHud({ roster, connected, aiControlled, portraitUrls
                 : null}
               {dead.has(name) && <span className="party-hud-skull" aria-label="Dead">💀</span>}
               {aiControlled[name] && <span className="party-hud-ai-pip" />}
+              {waiting.has(name) && <span className="party-hud-waiting sheet-ac-tooltip" data-tooltip="Choosing after-rest options" aria-label="Choosing after-rest options">⏳</span>}
               {!!tempHp && tempHp > 0 && <span className="party-hud-temp-hp">+{tempHp}</span>}
             </div>
             {stats && stats.max > 0 && (

@@ -386,6 +386,9 @@ export interface PartyMeasure {
   dpr: number;
   /** Share of that damage by type (Slashing 0.6, Fire 0.4) — what a resistance or vulnerability is worth against them. */
   damageTypes: Record<string, number>;
+  /** What the average hero's worn wards cut off one blow, by lowercase damage type (fire 2.5) — a boss's dice of that type
+   * are fitted that much higher (api dungeon/bossKit.ts). Unset on builds saved before wards. */
+  wards?: Record<string, number>;
 }
 
 /** A boss's point-buy: its pool, what its weakness gave back, and how many of each brick it bought. */

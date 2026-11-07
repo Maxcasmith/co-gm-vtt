@@ -74,7 +74,8 @@ function spentHitDice(char: Character): number[] {
   });
 }
 
-export function applyShortRest(char: Character, hitDiceSpent: number, bySize?: Record<string, number>): RestOutcome {
+/** `autoArcaneRecovery`: an offline Wizard's slots are picked for them (highest first); an online one picks on the after-rest overlay (rules/restChoices.ts). */
+export function applyShortRest(char: Character, hitDiceSpent: number, bySize?: Record<string, number>, autoArcaneRecovery = true): RestOutcome {
   const conMod = statMod(char.stats.con);
   const maxHp = calcMaxHp(char);
   const current = char.currentHp ?? maxHp;
@@ -101,7 +102,7 @@ export function applyShortRest(char: Character, hitDiceSpent: number, bySize?: R
 
   // Arcane Recovery: once per Long Rest, finishing a Short Rest recovers expended slots whose
   // levels total up to half the Wizard level (rounded up), none of 6th level or higher.
-  if (hasClassLevel(char, 'Wizard') && resourceCurrent(char, 'arcaneRecovery') > 0 && spellSlotsUsed.slice(0, 5).some(n => n > 0)) {
+  if (autoArcaneRecovery && hasClassLevel(char, 'Wizard') && resourceCurrent(char, 'arcaneRecovery') > 0 && spellSlotsUsed.slice(0, 5).some(n => n > 0)) {
     spellSlotsUsed = arcaneRecovery(spellSlotsUsed, Math.ceil(classLevel(char, 'Wizard') / 2));
     resourceUses = trySpendResource({ ...char, resourceUses }, 'arcaneRecovery') ?? resourceUses;
   }

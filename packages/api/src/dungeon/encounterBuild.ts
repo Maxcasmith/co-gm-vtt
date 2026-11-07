@@ -1,8 +1,8 @@
-import type { Character, Dungeon, DungeonEntity, DungeonRoom, EnemyAction, EnemyStatBlock, Manoeuvre, RosterKit, RosterVariant } from 'shared';
+import { attackDamageType, type Character, type Dungeon, type DungeonEntity, type DungeonRoom, type EnemyAction, type EnemyStatBlock, type Manoeuvre, type RosterKit, type RosterVariant } from 'shared';
 import { CR_XP } from '@/state.ts';
 import { randomUUID } from 'node:crypto';
 import { tacticsForRole } from '@/combat/ai/roleTemplates.ts';
-import { measureParty, poolFor } from './bossBudget.ts';
+import { measureParty, poolFor, wardCut } from './bossBudget.ts';
 import { buyEncounter, groupNumbers, roomTarget, type Bought, type GroupNumbers, type Option } from './encounterBudget.ts';
 import { crSpace, fitDice } from './bossKit.ts';
 import { castsIn, weightsOf } from './rosterStage.ts';
@@ -63,11 +63,12 @@ const CASTS = (): Manoeuvre[] => tacticsForRole('Boss').filter(m => m.id === 'bo
 /** One group's stat block: its base (the catalogue block), its kit at what it bought, the engine's numbers. */
 function compose(base: EnemyStatBlock, who: Pick<RosterVariant, 'name' | 'appearance' | 'side' | 'temperament'>, role: Option['role'], kit: RosterKit, g: Bought, n: GroupNumbers): EnemyStatBlock {
   const fit = (a: EnemyAction): EnemyAction =>
-    a.kind === 'aoe' ? { ...a, damage: fitTo(a.damage, n.actionDamage), saveDC: n.dc }
+    a.kind === 'aoe' ? { ...a, damage: fitTo(a.damage, n.actionDamage + wardCut(n.wards, a.damageType)), saveDC: n.dc }
       : a.kind === 'debuff' ? { ...a, saveDC: n.dc }
         : a.kind === 'heal' ? { ...a, healFormula: fitTo(a.healFormula, n.actionDamage) } : a;
   const actions = [...kit.actions, ...kit.ladder.slice(0, g.upgrades.actions)].map(fit);
-  const attacks = kit.attacks.map(a => ({ ...a, bonus: n.hit, damage: fitTo(a.damage, n.round / n.attacks) }));
+  // Each blow fitted with what the party's wards cut off its type added back (wardCut), as a boss's are.
+  const attacks = kit.attacks.map(a => ({ ...a, bonus: n.hit, damage: fitTo(a.damage, n.round / n.attacks + wardCut(n.wards, attackDamageType(a))) }));
   const { multiattack: _m, actions: _a, tactics: _t, meets: _me, regard: _r, temperament: _te, ...rest } = base;
   return {
     ...rest, name: who.name, appearance: who.appearance, role, side: who.side, ...(who.temperament ? { temperament: who.temperament } : {}),

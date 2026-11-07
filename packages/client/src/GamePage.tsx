@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import type { Character, Player, EnemyStatBlock, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart, SpellAcEffect, CampaignGenre, GenreTone } from 'shared';
-import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, heatAt, skyAt, skyWith, speedFt, trackTown, findRoomAt, inRoom, RESOLVE_MAX } from 'shared';
+import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, MARCH_STEP_MS, heatAt, skyAt, skyWith, speedFt, trackTown, findRoomAt, inRoom, RESOLVE_MAX } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
 import type { Login } from './login.ts';
@@ -24,6 +24,7 @@ import ShortcutsOverlay from './ShortcutsOverlay.tsx';
 import CalendarOverlay from './CalendarOverlay.tsx';
 import DevModal, { weatherSky, type DevView } from './DevModal.tsx';
 import RestModal from './RestModal.tsx';
+import { RestChoicesOverlay } from './RestChoicesOverlay.tsx';
 import PollModal from './polls/PollModal.tsx';
 import CombatDock from './CombatDock.tsx';
 import FatalityMeter from './FatalityMeter.tsx';
@@ -106,6 +107,13 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   // This session's dead party members (skull on the HUD) — outlives any one fight; the server
   // resends it on join (party:dead) and clears it when the session ends and they're buried.
   const [deadPlayerNames, setDeadPlayerNames] = useState<Set<string>>(new Set());
+  // Party members on the after-rest choices overlay (rest:choices:waiting) — the party HUD's hourglass.
+  const [restWaiting, setRestWaiting] = useState<Set<string>>(new Set());
+  useEffect(() => on('vtt:rest:choices:waiting', ({ characterName, waiting }) => setRestWaiting(prev => {
+    const next = new Set(prev);
+    if (waiting) next.add(characterName); else next.delete(characterName);
+    return next;
+  })), []);
   // Your character fell in a split group's wipe — the defeat screen leads back to the lobby.
   const [permadead, setPermadead] = useState(false);
   function leaveForLobby() {
@@ -488,6 +496,19 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     }
   }, [dungeon]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Arriving at a town on the world map: the town opens once the party's walk there has finished drawing,
+  // not the moment the server says they're in (the march is replayed a step per MARCH_STEP_MS).
+  const march = myTrack ? worldMap?.marches?.[myTrack] : undefined;
+  const marchEnds = march?.walked.length ? march.startedAt + march.walked.length * MARCH_STEP_MS : 0;
+  const [walking, setWalking] = useState(false);
+  useEffect(() => {
+    const wait = marchEnds - Date.now();
+    setWalking(wait > 0);
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWalking(false), wait);
+    return () => clearTimeout(t);
+  }, [marchEnds]);
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.repeat) return;
@@ -646,7 +667,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   return (
     <>
       {isTestBattleRun(character.campaignId) && !combatActive && <TestBattleOverlay campaignId={character.campaignId} characterId={character.id} />}
-      {!showBattleMap && townState.town && (
+      {!showBattleMap && townState.town && !walking && (
         <TownMapCanvas
           player={character.name}
           tone={devView.tone ?? tone}
@@ -660,7 +681,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           weather={skyVfx}
         />
       )}
-      {!showBattleMap && !townState.town && worldMap && worldMapInfo && (
+      {!showBattleMap && (!townState.town || walking) && worldMap && worldMapInfo && (
         <WorldMapCanvas
           map={worldMap}
           info={worldMapInfo}
@@ -731,6 +752,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         self={character.name}
         hp={partyHp}
         dead={deadPlayerNames}
+        waiting={liveCharacter.pendingRestChoices ? new Set([...restWaiting, character.name]) : restWaiting}
         selfTempHp={playerHpState?.temp}
         onSelectMember={setViewingMemberId}
         selfTrack={partyGroups ? trackOf(partyGroups, character.name) : undefined}
@@ -800,6 +822,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} worldMap={hasWorldMap} />
       {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={shownTime} sky={sky} unit={houseRules.temperatureUnit} theme={houseRules.calendarTheme} />}
       <RestModal character={liveCharacter} />
+      <RestChoicesOverlay character={liveCharacter} />
       <PollModal characterId={liveCharacter.id} />
       <div className="item-notifications">
         {itemNotifications.map(n => (

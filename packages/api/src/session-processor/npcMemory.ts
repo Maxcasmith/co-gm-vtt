@@ -20,9 +20,15 @@ const DEFAULT_SCORE = 50;
 /** Creates the NPC's folder with a stub profile when it has none yet; returns its slug. */
 export async function ensureNpc(cid: string, npcName: string): Promise<string> {
   const slug = toSlug(npcName);
-  if (!(await readEntity(cid, 'npc', slug))) await writeEntityPart(cid, 'npc', slug, 'profile', `# ${npcName}\n`);
+  if (!(await readEntity(cid, 'npc', slug))) {
+    await writeEntityPart(cid, 'npc', slug, 'profile', `# ${npcName}\n`);
+    await markSpeaksCommon(cid, slug);
+  }
   return slug;
 }
+
+/** Its file made in play, mid-talk: speaks Common from now on (npcLanguages.ts, EntityMeta.speaksCommon). */
+export const markSpeaksCommon = (cid: string, slug: string) => updateEntityMeta(cid, 'npc', slug, m => { m.speaksCommon = true; });
 
 /** relationships.md read back: each character's score. Absent = neutral (50). */
 export async function feelingsOf(cid: string, npcSlug: string): Promise<Record<string, number>> {

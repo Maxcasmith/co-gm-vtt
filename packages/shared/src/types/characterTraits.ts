@@ -3,6 +3,7 @@ import { isWeapon, isArmor } from "./items.ts";
 import { type AbilityKey, type Character, characterClasses, hasClassLevel, isPactWeapon } from './character.ts';
 import { deadWandBlocker } from "./wandCores.ts";
 import { wildShapeForm } from "./wildShape.ts";
+import { armorLegend, armorLegendTier } from "../rules/armorLegend.ts";
 
 /**
  * Every passive perception-adjacent sense the canvas lighting pipeline needs to reason about —
@@ -506,10 +507,13 @@ function armorAC(character: Character): ACBreakdown {
   ) as Armor | undefined;
   // 2024 PHB: a Shield you lack training with gives no AC — still listed, at 0, so the sheet shows why.
   const shieldTrained = effectiveArmorTraining(character).includes("shield");
-  const shieldAc = shield && shieldTrained ? (shield as Armor).acBonus : 0;
+  // Armor Legend (rules/armorLegend.ts): each piece's tier is +N to AC — a Shield's rides its own part, so an untrained
+  // one still gives nothing and an AC-setting spell (Mage Armor) carries it along with the shield.
+  const shieldRank = shield ? armorLegendTier(armorLegend(shield)) : 0;
+  const shieldAc = shield && shieldTrained ? (shield as Armor).acBonus + shieldRank : 0;
 
   const parts: ACBreakdownPart[] = [];
-  if (shield) parts.push({ label: shieldTrained ? `Shield (${shield.name})` : `Shield (${shield.name}, untrained)`, value: shieldAc });
+  if (shield) parts.push({ label: `Shield (${shield.name}${shieldRank ? ` +${shieldRank}` : ""}${shieldTrained ? "" : ", untrained"})`, value: shieldAc });
 
   if (!bodyArmor) {
     // Unarmored — class special cases. Checked against every class the character has levels
@@ -540,8 +544,9 @@ function armorAC(character: Character): ACBreakdown {
     return { total: 10 + dex + shieldAc, parts };
   }
 
-  const base = (bodyArmor as Armor).acBonus;
-  parts.unshift({ label: `Armor (${bodyArmor.name})`, value: base });
+  const rank = armorLegendTier(armorLegend(bodyArmor));
+  const base = (bodyArmor as Armor).acBonus + rank;
+  parts.unshift({ label: `Armor (${bodyArmor.name}${rank ? ` +${rank}` : ""})`, value: base });
   // Fighting Style: Defense — +1 AC while wearing armor. Mirrors AcModifierHook's requiresArmor
   // check (combat/stateEngine/passiveClassHooks.ts), which applies this same bonus live in combat.
   const defenseBonus = character.fightingStyle === "Defense" ? 1 : 0;

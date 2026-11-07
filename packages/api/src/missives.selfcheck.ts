@@ -5,7 +5,7 @@ import assert from 'node:assert';
 import { hiddenAt, unrevealedAround, type MapLocation, type WorldMapState } from 'shared';
 import { processVdmResponse } from './tag-processor.ts';
 import { stubAdapter } from './providers/stub.ts';
-import { BOARD_TTL_SECS, isStale, parseBoard, parseReward, pickBoardPlace, renderBoard, rewardShares } from './missives.ts';
+import { addressTown, BOARD_TTL_SECS, isStale, parseBoard, parseReward, pickBoardPlace, renderBoard, rewardShares } from './missives.ts';
 
 const jane = { poster: 'Jane Bloggs', address: '1 Copperdale Court Road', reward: '10sp', text: 'Help wanted — a thief stole my family heirloom.' };
 const board = { postedAt: 5000, missives: [jane, { poster: 'Old Tam', address: 'The Mill', reward: 'a favour', text: 'Rats. Big ones.' }] };
@@ -48,3 +48,11 @@ assert.deepStrictEqual(effects, [
 ], 'the three missive tags parse (a colon inside a notice included)');
 
 console.log('missives selfcheck ok');
+
+// An address in another town lands in that town's map, under its own name — not the board's town.
+const towns = { locations: { reedcross: { name: 'Reedcross', kind: 'settlement' }, 'ivy-rise': { name: 'Ivy Rise', kind: 'settlement' } } } as unknown as Parameters<typeof addressTown>[0];
+assert.deepStrictEqual(addressTown(towns, 'the cot by the steps, Ivy Rise', 'reedcross'), { settlement: 'ivy-rise', name: 'the cot by the steps' });
+assert.deepStrictEqual(addressTown(towns, 'the cot by the steps (in Ivy Rise)', 'reedcross'), { settlement: 'ivy-rise', name: 'the cot by the steps' });
+assert.deepStrictEqual(addressTown(towns, '1 Copperdale Court Road', 'reedcross'), { settlement: 'reedcross', name: '1 Copperdale Court Road' });
+assert.deepStrictEqual(addressTown(towns, 'Smith, Baker and Sons', 'reedcross'), { settlement: 'reedcross', name: 'Smith, Baker and Sons' });
+console.log('missives address ok');

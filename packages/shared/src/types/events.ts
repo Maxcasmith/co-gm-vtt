@@ -464,6 +464,10 @@ export interface ServerToClientEvents {
   /** `calendar` rides only the join-time update — the date is derived from it and the clock. */
   "clock:update": (data: { worldTimeSecs: number; calendar?: CalendarStart }) => void;
   "rest:result": (payload: RestResultBroadcast) => void;
+  /** Answer to rest:choices:submit — refused with why (the overlay stays open), or applied. */
+  "rest:choices:result": (data: { ok: true } | { ok: false; error: string }) => void;
+  /** A party member opened (waiting: true) or closed the after-rest overlay — the party HUD's waiting icon. */
+  "rest:choices:waiting": (data: { characterName: string; waiting: boolean }) => void;
   /** A party poll opened (api/src/polls.ts) — the rest vote is one (`kind: "rest"`). */
   "poll:open": (poll: Poll) => void;
   /** Someone answered or retracted, or who's online changed. */
@@ -650,6 +654,8 @@ export interface ClientToServerEvents {
   "combat:unlock:use": (payload: { actorId: string; action: string }) => void;
   /** Asks the party to rest: opens the rest poll, unless one is already open. */
   "rest:open": () => void;
+  /** The after-rest overlay's answer for the socket's own character (rules/restChoices.ts). An empty answer is Cancel: keep everything. Either way pendingRestChoices clears. */
+  "rest:choices:submit": (payload: { answer: Record<string, (string | null)[] | number[]> }) => void;
   /** Answer a poll as the socket's own character. `payload` is the kind's form (a rest vote's RestChoice). */
   "poll:vote": (payload: { pollId: string; option: string; payload?: unknown }) => void;
   /** Take your answer back while the poll is still open. */

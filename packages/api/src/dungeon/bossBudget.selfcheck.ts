@@ -44,6 +44,13 @@ const runed = { ...gia, inventory: [{ ...gia.inventory![0]!, attackBonus: 1, leg
 const r = measureHero(runed);
 assert.deepStrictEqual([r.hit, r.dpr], [7, 4.5 + 4 + 2 + 1 + 2.5], 'a runed +1 longsword: +1 and 1d4 fire on the swing');
 
+// Wards worn are counted per blow and type: two Fire Wards cut 5 (2 x 1d4), averaged over the party; one in the pack, none.
+const warded = { ...gia, inventory: [...gia.inventory!, { id: 'cm', type: 'armor', name: 'Chain Mail', armorType: 'heavy', acBonus: 16, isShield: false, legend: 1800, runes: ['fireWard', 'fireWard'] }, { id: 'sp', type: 'armor', name: 'Shield', armorType: 'none', acBonus: 2, isShield: true, legend: 750, runes: ['coldWard'] }], equipment: { ...gia.equipment, body: 'cm' } } as Character;
+assert.deepStrictEqual(measureHero(warded).wards, { fire: 5 }, 'worn wards by type; a shield in the pack counts nothing');
+const pair = measureParty([warded, gia]);
+assert.deepStrictEqual(pair.wards, { fire: 2.5 }, 'the average hero: one warded, one not');
+assert.deepStrictEqual(toNumbers(buy(poolFor([1, 1]), 2), pair).wards, { fire: 2.5 }, 'the numbers carry them to the dice fitting');
+
 // Its weakness gives back what it's worth against them: weak to their own damage type is a big refund, to one they
 // never deal nothing; a condition only if one of them can lay it (Prone: anyone can shove); never past a quarter.
 assert.strictEqual(refundFor({ kind: 'vulnerability', damageType: 'Slashing', lore: '' }, [gia], 1200), 210, 'all their damage: 1200 x 1.0 x 0.35 (its stat share) x 0.5');

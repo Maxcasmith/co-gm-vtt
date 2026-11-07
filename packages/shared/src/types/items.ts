@@ -167,18 +167,26 @@ export class Armor extends Item {
   acBonus: number;
   isShield: boolean;
   slot?: "head" | "body" | "gloves" | "boots";
+  /** Its Armor Legend meter, 0..3000 — its tier is +N to AC (shared/rules/armorLegend.ts). Unset = 0. */
+  legend?: number;
+  /** The defensive runes (wards) set in its slots, in order (runes.ts) — never more than its legend tier. */
+  runes?: RuneKey[];
 
   constructor(props: Omit<ItemProps, "type"> & {
     armorType: "light" | "medium" | "heavy" | "none";
     acBonus: number;
     isShield: boolean;
     slot?: "head" | "body" | "gloves" | "boots";
+    legend?: number;
+    runes?: RuneKey[];
   }) {
     super({ ...props, type: "armor" as const });
     this.armorType = props.armorType;
     this.acBonus = props.acBonus;
     this.isShield = props.isShield;
     this.slot = props.slot;
+    this.legend = props.legend;
+    this.runes = props.runes;
   }
 }
 

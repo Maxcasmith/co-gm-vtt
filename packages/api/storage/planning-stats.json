@@ -40,8 +40,8 @@
     "secs": 33
   },
   "fleshOutMissive": {
-    "chars": 6243,
-    "secs": 54
+    "chars": 5380,
+    "secs": 48
   },
   "dungeonPremise": {
     "chars": 632,
@@ -56,7 +56,7 @@
     "secs": 9
   },
   "npcDigest": {
-    "chars": 529,
+    "chars": 724,
     "secs": 3
   },
   "dungeonLore": {
@@ -74,5 +74,9 @@
   "dungeonStory": {
     "chars": 19523,
     "secs": 78
+  },
+  "questPlan": {
+    "chars": 928,
+    "secs": 18
   }
 }

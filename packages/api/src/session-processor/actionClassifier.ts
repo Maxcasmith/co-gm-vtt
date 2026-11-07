@@ -98,6 +98,9 @@ Rules:
 - A question to the game master is "ask", even if it mentions an action or a skill — except a request to roll: "I want to make an X check", "make me roll X", "can I roll X on him?" is "act", roll X.
 - Setting off somewhere with a question tacked on ("heading to X — you know it?") is "act", travel: the going is the act, the question is talk.
 - When in doubt: "other". A wrong "act" is worse than handing the line to the game master.
+- A roll only when something could be missed or could go wrong. Watching for a threat or something hidden (a tail, a thief, an ambush, a trap) is a Perception roll. But looking about for someone to talk to or ask, or going to get a thing someone just said is there, is "other" — nothing is hidden.
+- A question or request put to someone in the story is talk ("other"), even with "search", "look" or "investigate" in it.
+- Explaining a roll already made (the game master just asked what it was for) is "other" — never a new roll.
 - One command for each physical thing the message does, in the order said — at most ${MAX_COMMANDS}. Never a step they didn't state. Shouting, asking or talking alongside them is not a command.
 - Only the player's own items, and only the ones the message names.
 
@@ -106,6 +109,10 @@ Examples (other wording than you'll see):
 - "what does the plaque say?" → ask
 - "anything else in here?" → ask
 - "I search under the bed" → act, roll Investigation
+- "I look around for someone who might know the way" → other
+- "I keep an eye out for an ambush" → act, roll Perception
+- "I'll ask around. Who else was there that night?" → other
+- (the game master asked what a roll was for) "I was trying to read him" → other
 - "I kick out the rotten beam holding the grate" (a barred way here) → act, roll Athletics at that barred way
 - "I help Shifter lift the gate" / "I'll give Cress a hand with that" / "I help her" (a party member) → act, help them
 - "Cress should help me" / "can you help me with this?" / "can someone help?" → other (asking for help isn't helping; only the helper's own line is help)
@@ -164,7 +171,9 @@ Examples (other wording than you'll see):
 - "Hold my lantern and wait by the stair" → act, give the lantern to them
 - "Go back to your family, we'll manage" (not travelling with the party) → other — they go, the speaker stays
 - "Head to the smithy and wait for us there" → other — never the speaker's travel
-- "You'll haul our packs. Up, or the chains go back on." → act, recruit by Intimidation`;
+- "You'll haul our packs. Up, or the chains go back on." → act, recruit by Intimidation
+- "Can a few of you walk down to the forge and see this for yourselves?" → other — coming along to see or help with one thing is not joining the party
+- Asking someone else nearby, not the one being talked with, is never recruit: other`;
 
 /** Added only in a town, outside a conversation (`town`, the same turns the schema offers explore and travel `into`):
  * every other scene's prompt stays exactly as it was. The town's ordinary buildings are rolled by the game

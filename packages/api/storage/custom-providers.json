@@ -19,7 +19,7 @@
     "id": "e7608846-46a3-494d-ae6e-aa6d92797cc0",
     "name": "Local LLMs",
     "type": "text",
-    "baseUrl": "http://192.168.0.118:3000/v1",
+    "baseUrl": "http://192.168.0.118:8008/v1",
     "apiKey": "local",
     "models": [
       "qwen/qwen3.8-37b",

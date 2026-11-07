@@ -47,6 +47,7 @@ export interface LevelUpContext {
 export const ABILITIES_ID = "abilities";
 const FEAT_ID = "feat";
 const SWAP_OUT_ID = "swapOut";
+const PREPARE_ID = "prepare";
 export const ABILITY_NAMES: Record<AbilityKey, string> = { str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom", cha: "Charisma" };
 
 /** The class level being taken, and its subclass (existing, or picked on this screen). */
@@ -67,7 +68,7 @@ function spellOption(s: Spell): ChoiceOption {
 
 function knownSpells(ctx: LevelUpContext, picks: Picks): Set<string> {
   const swappedOut = picks[SWAP_OUT_ID] ?? [];
-  return new Set((ctx.character.spells ?? []).filter(s => !swappedOut.includes(s)));
+  return new Set([...(ctx.character.spells ?? []), ...(ctx.character.spellbook ?? [])].filter(s => !swappedOut.includes(s)));
 }
 
 /** Every fighting style the character has already — the Fighter pick, any extra, any taken as a feat. */
@@ -163,7 +164,7 @@ function spellChoiceSection(ctx: LevelUpContext, picks: Picks, choice: Extract<L
   // mark a spell you already have (Spell Mastery, Signature Spells) come from your own spells.
   const options = choice.prepare
     ? spellPool(ctx, picks, { classes: choice.fromClasses ?? [ctx.className], minLevel, maxLevel, school: choice.school })
-    : ctx.allSpells.filter(s => ctx.character.spells?.includes(s.name) && s.level >= minLevel && s.level <= maxLevel).map(spellOption);
+    : ctx.allSpells.filter(s => (ctx.character.spells?.includes(s.name) || ctx.character.spellbook?.includes(s.name)) && s.level >= minLevel && s.level <= maxLevel).map(spellOption);
   return { id: `spell:${choice.key}`, title: choice.label, count: choice.count, options, ...(choice.prepare ? { spellSource: choice.key } : {}) };
 }
 
@@ -215,6 +216,14 @@ export function levelUpSections(ctx: LevelUpContext, picks: Picks): PickSection[
       const title = CLASS_PROGRESSION[ctx.className]?.spellbook ? "Add to Your Spellbook" : "New Prepared Spells";
       sections.push({ id: "spells", title, count: spellCount, spellSource: ctx.className, options: spellPool(ctx, picks, { classes: lists, minLevel: 1, maxLevel: top }) });
     }
+    // Wizard: the spellbook grows by its own count; the grid grows by the Prepared column, filled from the book.
+    const prep = CLASS_PROGRESSION[ctx.className];
+    const newSlots = prep?.spellbook ? (prep.prepared?.[level - 1] ?? 0) - (from > 0 ? prep.prepared?.[from - 1] ?? 0 : 0) : 0;
+    if (newSlots > 0) {
+      const book = new Set([...(ctx.character.spellbook ?? []), ...(picks["spells"] ?? [])]);
+      const options = ctx.allSpells.filter(s => book.has(s.name) && !ctx.character.spells?.includes(s.name)).map(spellOption);
+      sections.push({ id: PREPARE_ID, title: "Prepare Spells", count: newSlots, spellSource: ctx.className, options });
+    }
   }
   return sections;
 }
@@ -240,7 +249,7 @@ function statsAfter(stats: CharacterStats, increases: string[], cap: number): Ch
  * The character after this level: classes (with any subclass), ability scores, feats, feature
  * picks, skills, invocations, and spells with their sources. HP is added by the caller.
  */
-export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character, "classes" | "stats" | "feats" | "featureChoices" | "fightingStyle" | "expertiseSkills" | "skillProficiencies" | "invocations" | "spells" | "spellSources" | "languages"> {
+export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character, "classes" | "stats" | "feats" | "featureChoices" | "fightingStyle" | "expertiseSkills" | "skillProficiencies" | "invocations" | "spells" | "spellSources" | "languages" | "spellbook"> {
   const c = ctx.character;
   const { level, subclass } = taking(ctx, picks);
   const existing = ctx.classes.some(x => x.class === ctx.className);
@@ -280,7 +289,11 @@ export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character,
   const add = (names: string[], source: string) => {
     for (const n of names) { spellSources[n] ??= source; learned.push(n); }
   };
-  for (const s of sections) if (s.spellSource) add(picks[s.id] ?? [], s.spellSource);
+  // A Wizard's new spells go in the spellbook; only the ones picked under "Prepare Spells" become castable.
+  const toBook = CLASS_PROGRESSION[ctx.className]?.spellbook ? picks["spells"] ?? [] : [];
+  for (const s of sections) if (s.spellSource && !(toBook.length && s.id === "spells")) add(picks[s.id] ?? [], s.spellSource);
+  // Picks that mark a spell you have (Spell Mastery, Signature Spells) make it castable if it was only in the book — always prepared (preparation.ts).
+  for (const s of sections) if (s.id.startsWith("spell:") && !s.spellSource) add((picks[s.id] ?? []).filter(n => !c.spells?.includes(n)), ctx.className);
   const newInvocations = picks["invocations"] ?? [];
   for (const inv of newInvocations) { const grant = INVOCATION_SPELLS[inv]; if (grant) add([grant.spell], inv); }
   for (const g of levelGains(ctx.className, level, subclass, featureChoices).spells) add([g.name], g.source);
@@ -298,6 +311,7 @@ export function applyLevelUp(ctx: LevelUpContext, picks: Picks): Pick<Character,
     invocations: [...(c.invocations ?? []), ...newInvocations],
     spells,
     spellSources,
+    ...(toBook.length ? { spellbook: [...new Set([...(c.spellbook ?? []), ...toBook])] } : {}),
   };
 }
 

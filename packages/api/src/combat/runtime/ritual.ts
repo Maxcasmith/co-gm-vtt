@@ -1,5 +1,5 @@
 import type { Character, Spell } from 'shared';
-import { canCastRituals, ritualTimeSecs, spellComponentBlocker, castingBlocker } from 'shared';
+import { canCastRituals, hasClassLevel, ritualTimeSecs, spellComponentBlocker, castingBlocker } from 'shared';
 import { advanceClock } from '../../effects.ts';
 import { burnSpellMaterial } from './resources.ts';
 import { postChat } from '../../partyGroups.ts';
@@ -12,7 +12,8 @@ import { postChat } from '../../partyGroups.ts';
 export async function tryRitualCast(cid: string, charId: string, char: Character, spell: Spell): Promise<string | null> {
   if (!spell.isRitual) return `${spell.name} isn't a ritual`;
   if (!canCastRituals(char)) return 'Only a Bard, Cleric, Druid or Wizard can cast a spell as a ritual';
-  if (!char.spells?.includes(spell.name)) return `${spell.name} isn't one of your spells`;
+  // Prepared, or (Wizard Ritual Adept) anywhere in the spellbook.
+  if (!char.spells?.includes(spell.name) && !(hasClassLevel(char, 'Wizard') && char.spellbook?.includes(spell.name))) return `${spell.name} isn't prepared`;
   const blocker = castingBlocker(char) ?? (spell.level === 1 ? spellComponentBlocker(char, spell) : null);
   if (blocker) return blocker;
   await burnSpellMaterial(cid, charId, char, spell.name);

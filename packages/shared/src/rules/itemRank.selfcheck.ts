@@ -8,7 +8,7 @@ const check = (ok: boolean, what: string) => { if (!ok) throw new Error(what); }
 const sword = (name: string, extra: Partial<Weapon> = {}): Weapon => ({ id: name, type: "weapon", name, description: "", quantity: 1, damage: "1d8", damageType: "slashing", attackBonus: 0, range: 5, properties: [], isFinesse: false, ...extra });
 const wand = (name: string, respect: number): Item => ({ id: name, type: "item", name, description: "", quantity: 1, wandCore: "dragon", respect });
 
-check(itemRank(sword("a", { legend: 520 })) === 2 && rankLabel(sword("a", { legend: 520 })) === "+2", "a weapon's Rank is its legend tier");
+check(itemRank(sword("a", { legend: 600 })) === 2 && rankLabel(sword("a", { legend: 600 })) === "+2", "a weapon's Rank is its legend tier");
 check(rankLabel(sword("a")) === undefined, "+0 shows nothing");
 check(rankLabel(wand("w", 120)) === "+1" && rankLabel(wand("w", 30)) === "−1" && rankLabel(wand("w", 0)) === "Dead" && rankLabel(wand("w", 60)) === undefined, "a wand's Rank is its respect tier");
 check(rankLabel({ id: "x", name: "Rope", description: "", quantity: 1 }) === undefined, "an ordinary item has no Rank");

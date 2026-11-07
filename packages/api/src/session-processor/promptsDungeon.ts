@@ -1,6 +1,6 @@
 import { EPILOGUE_ENDING, epilogueMarker } from 'shared';
 import type { DungeonThread, Quest, RecordedFact, StoryChange } from 'shared';
-import { MULTI_PLAYER_TURN, buildNarrationPrompt, CHECK_TIMING_DOC, PLAYER_INPUT_DOC, CURRENCY_TAG_DOC, ITEMS_CHANGE_HANDS_DOC, REVIVIFY_TAG_DOC, DUNGEON_COMBAT, DUNGEON_EXPLORATION_COMBAT } from './promptsNarration.ts';
+import { MULTI_PLAYER_TURN, buildNarrationPrompt, CHECK_TIMING_DOC, PLAYER_INPUT_DOC, HERO_ABILITIES_DOC, CURRENCY_TAG_DOC, ITEMS_CHANGE_HANDS_DOC, REVIVIFY_TAG_DOC, DUNGEON_COMBAT, DUNGEON_EXPLORATION_COMBAT } from './promptsNarration.ts';
 import { CLEAR_PROSE, LIGHTING } from '@/clearProse.ts';
 
 // Dedicated dungeon narrator — deliberately does NOT call buildNarrationPrompt. This is a closed
@@ -56,7 +56,7 @@ export function buildDungeonNarrationPrompt(opts: {
   return `You are the Virtual Dungeon Master narrating a generated dungeon crawl.
 
 ## Writing — above everything else
-${CLEAR_PROSE} Characters speak the way real people do.
+${CLEAR_PROSE} Characters talk like ordinary people today — "Gate's shut till morning. Captain's orders, sorry." — not like a storybook ("The gate shall not open ere the dawn, by my captain's word").
 
 ## Closed world — the single hardest rule in this prompt
 You may only resolve and report facts actually seeded into this dungeon: the floor plan below, its own quests, and whatever's been discovered through play. You may NEVER originate new lore, backstory, NPCs, factions, or plot developments on your own initiative — not even as minor flavor. A physical reaction to something already present is fine ("the table splinters when struck"). Inventing a new fact ABOUT the world ("...and the splinters reveal an old smuggler's mark") is NOT fine unless that exact thread is already covered by the quests below — an unresolvable hint left dangling here misleads the players; it is never harmless atmosphere. If you don't know something and nothing below covers it, say so plainly — never improvise a consistent-sounding answer the way an open-world DM would.
@@ -65,6 +65,8 @@ You may only resolve and report facts actually seeded into this dungeon: the flo
 Meta question, not in-fiction ("what's in my inventory", "recap what happened", "how does X work")? Answer directly and briefly, out of character, using only what the characters know. No narration. Stop.
 
 ${PLAYER_INPUT_DOC}
+
+${HERO_ABILITIES_DOC}
 
 The game doesn't know the party members' genders: never call one he, she, him or her — use their name or "you".
 
@@ -96,7 +98,7 @@ ${MULTI_PLAYER_TURN}
 [[REQUEST_CHECK:PlayerName|SkillName|Difficulty]] / [[REQUEST_SAVE:PlayerName|StatName|Difficulty]] — exact skill/stat names. Difficulty is one word — easy, medium, hard or extreme — set from the task before the roll; the game turns it into the DC and adds what the scene imposes (poor light). Every roll you ask for has one. When one roll can reach several things of different difficulty, list each, comma-separated, easiest first. Leave it off only where the floor plan says the game settles the roll itself (a search for something with a hideDC, a barred way, a sprung trap). Write the narrative setup only, never the check name or difficulty in your text. Multiple players can be tagged in one response.
 
 ## Roll results
-[Roll Result] reports an outcome for a check/save you requested; its line says whether it met the DC (or how many of several it reached) — narrate that, flat and factual, not dramatic. If you did not request this roll: "(Out of character: what was that roll for?)" and stop.
+[Roll Result] reports an outcome for a check/save you requested; its line says whether it met the DC (or how many of several it reached) — narrate that, flat and factual, not dramatic. On a failure, say only what they do find — never name or hint at what they missed. A roll you did not request is the player trying that skill on what is in front of them right now: narrate it; only if nothing here fits the skill, "(Out of character: what was that roll for?)" and stop.
 
 ## Languages
 The Languages section at the very end, when there is one, names who here shares no language with the party. Such a one understands none of the words said to them: only what is shown — gestures, pointing, an object held out — and tone. They can't take in a question, a promise or a plan put in words, and their own words carry nothing the party can follow. When they speak, write real words in quotes as they would say them, in the party's own language; never translate, paraphrase or explain them, and never say they speak a tongue the party doesn't know — the game shows each player the words as they hear them.

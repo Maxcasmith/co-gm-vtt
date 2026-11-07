@@ -59,6 +59,13 @@ const SEEDS: Seed[] = [
     sites: [{ name: 'Redwater Ford', brief: 'A shallow crossing where smugglers camp.' }, { name: 'The Broken Tower', brief: 'A ruined watchtower on a hill across the river.' }],
     size: 'large', twist: false,
   },
+  {
+    // A clerical seed: its "wants" must still be the part only the party can do, never the giver's own bookwork.
+    quest: { name: 'The Short Tolls', description: 'The bridge-warden wants to know why the toll chest comes up lighter than the tally every week.' },
+    giver: '# Warden Osric Lane\n**Role:** keeper of the Kingsbridge toll | **Personality:** fussy, honest, frightened of the magistrate\n',
+    town: '# Kingsbridge\nA market town at a stone bridge; the toll pays for the bridge\'s upkeep and the magistrate audits it at midsummer.\n', townName: 'Kingsbridge',
+    known: ['The Toll House (a place)', 'The Ferryman\'s Rest (a place)', 'clerk dunstan (a person)'], sites: [], size: 'medium', twist: true,
+  },
 ];
 
 const pick = process.argv.slice(2).map(Number);

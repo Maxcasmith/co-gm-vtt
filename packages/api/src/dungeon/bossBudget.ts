@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, ladderSpellNames, RUNES, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { CLASS_SAVING_THROWS, ladderSpellNames, RUNES, XP_THRESHOLDS, activeMastery, equippedArmor, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
@@ -102,8 +102,21 @@ export function measureHero(c: Character) {
   if (real !== undefined && (c.turnsTaken ?? 0) >= REAL_DPR_TURNS) dpr = (dpr + real / TYPICAL_HIT) / 2;
   const saves: readonly string[] = CLASS_SAVING_THROWS[classes[0]?.class ?? c.class] ?? [];
   const save = (['dex', 'con', 'wis'] as const).reduce((t, k) => t + statMod(c.stats[k]) + (saves.includes(k) ? prof : 0), 0) / 3;
-  return { hp: c.maxHp ?? calcMaxHp(c), ac: calcACBreakdown(c, dayLongAc(c)).total, hit: best.hit, save, dpr, type: best.type };
+  // Wards worn (WardHook): each cuts its dice off every blow of its type.
+  const wards: Record<string, number> = {};
+  for (const key of equippedArmor(c).flatMap(a => a.runes ?? [])) {
+    const ward = RUNES[key];
+    if (ward.tag !== 'defensive') continue;
+    const type = ward.damageType.toLowerCase();
+    wards[type] = (wards[type] ?? 0) + averageDamage(ward.damage);
+  }
+  return { hp: c.maxHp ?? calcMaxHp(c), ac: calcACBreakdown(c, dayLongAc(c)).total, hit: best.hit, save, dpr, type: best.type, wards };
 }
+
+/** What the party's wards cut off one blow of `type` (WardHook) — added to a blow's dice when they're fitted, so wards
+ * are paid for like AC, by bosses (bossKit) and every other fight (encounterBuild). */
+export const wardCut = (wards: Record<string, number> | undefined, type: string | undefined): number =>
+  (type && wards?.[type.toLowerCase()]) || 0;
 
 /** The party that reached the boss, measured: totals for HP and damage, averages for the rest. */
 export function measureParty(chars: Character[]): PartyMeasure {
@@ -113,7 +126,10 @@ export function measureParty(chars: Character[]): PartyMeasure {
   const dpr = heroes.reduce((t, h) => t + h.dpr, 0);
   const damageTypes: Record<string, number> = {};
   for (const h of heroes) damageTypes[h.type] = (damageTypes[h.type] ?? 0) + (dpr ? h.dpr / dpr : 1 / n);
-  return { size: heroes.length, hp: avg('hp') * n, heroHp: avg('hp'), ac: avg('ac'), hit: avg('hit'), save: avg('save'), dpr, damageTypes };
+  // The average hero's ward against each type: a blow lands on one hero, whoever it is.
+  const wards: Record<string, number> = {};
+  for (const [type, cut] of heroes.flatMap(h => Object.entries(h.wards))) wards[type] = (wards[type] ?? 0) + cut / n;
+  return { size: heroes.length, hp: avg('hp') * n, heroHp: avg('hp'), ac: avg('ac'), hit: avg('hit'), save: avg('save'), dpr, damageTypes, wards };
 }
 
 // ── The pool ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -217,6 +233,7 @@ export function toNumbers(got: Record<Brick, number>, p: PartyMeasure) {
     // Its room lands at once, every round, untelegraphed — a nudge, not a second set piece (as D&D's lair actions are
     // mostly control): a tenth of a hero's HP.
     lairDamage: Math.min(round * 0.3, 0.1 * p.heroHp),
+    wards: p.wards ?? {},
   };
 }
 export type BossNumbers = ReturnType<typeof toNumbers>;

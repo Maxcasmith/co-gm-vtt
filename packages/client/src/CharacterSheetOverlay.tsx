@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Character, CharacterClassLevel, CharacterStoryboard, Goal, HouseRules, StoryboardQueuePayload, WorldMeta, Picks, SpellAcEffect } from "shared";
-import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel, exhaustionPenalty, EXHAUSTION_MAX, flattenInventory, isWeapon, isOrb, ladderKind, hasHeroicInspiration } from "shared";
+import { HIT_DICE, calcACBreakdown, characterClasses, DEFAULT_HOUSE_RULES, classLabel, XP_THRESHOLDS, proficiencyBonusForLevel, exhaustionPenalty, EXHAUSTION_MAX, flattenInventory, isArmor, isWeapon, isOrb, ladderKind, hasHeroicInspiration } from "shared";
 import { on, dispatch } from "./events.ts";
 import { Button } from "./components/Button/Button.tsx";
 import ItemIcon from "./ItemIcon.tsx";
@@ -16,6 +16,7 @@ import { GoalsTab } from "./characterSheet/GoalsTab.tsx";
 import StoryboardOverlay from "./StoryboardOverlay.tsx";
 import { LevelUpScreen } from "./characterSheet/LevelUpScreen.tsx";
 import { WeaponDetail } from "./characterSheet/WeaponDetail.tsx";
+import { ArmorDetail } from "./characterSheet/ArmorDetail.tsx";
 import { WandDetail } from "./characterSheet/WandDetail.tsx";
 import { FocusDetail } from "./characterSheet/FocusDetail.tsx";
 import { CharacterDownloads } from "./characterSheet/CharacterDownloads.tsx";
@@ -234,6 +235,17 @@ export default function CharacterSheetOverlay({
     return (
       <WeaponDetail
         weapon={detail}
+        inventory={character.inventory ?? []}
+        characterId={character.id}
+        canEdit={sessionActive}
+        onBack={() => setDetailId(null)}
+      />
+    );
+  }
+  if (detail && isArmor(detail)) {
+    return (
+      <ArmorDetail
+        armor={detail}
         inventory={character.inventory ?? []}
         characterId={character.id}
         canEdit={sessionActive}

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Character, Spell } from "shared";
-import { focusAttackLines, orbLegend, orbSpellNames, orbForSpell, crystalDcPenalty, ladderFocusFor, ladderKind, ladderSpellNames, FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft, damageTypeChoice } from "shared";
+import { focusAttackLines, orbLegend, orbSpellNames, orbForSpell, crystalDcPenalty, ladderFocusFor, ladderKind, ladderSpellNames, FEAT_SPELL_GRANTS, spellSlotTable, spellSlotsLeft, damageTypeChoice, isAlwaysPrepared } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { API, ActionCostDot } from "./helpers.tsx";
 import { BACKGROUND_FEAT } from "../character-creation/srd.ts";
-import { castBlocked, castSpell, componentBlockReason, defaultSpellChoices, isBundledSmite, ritualBlock, spellActionCost } from "./spellCasting.ts";
+import { castBlocked, castSpell, isPrepared, componentBlockReason, defaultSpellChoices, isBundledSmite, ritualBlock, spellActionCost } from "./spellCasting.ts";
 import type { CastContext, SpellChoices } from "./spellCasting.ts";
 import { SpellOptions } from "./SpellOptions.tsx";
 import { FindFamiliarModal } from "./FindFamiliarModal.tsx";
@@ -39,8 +39,16 @@ export function SpellsTab({
   bonusActionAvailable: boolean;
   reactionAvailable: boolean;
 }) {
-  const learnedNames = [...new Set([...(character.spells ?? []), ...orbSpellNames(character), ...ladderSpellNames(character)])];
-  const [spells, setSpells] = useState<Spell[]>([]);
+  const [allSpells, setAllSpells] = useState<Spell[]>([]);
+  // The list is what can be cast (prepared, always prepared, cantrips, a held orb/crystal/rod's). A Wizard's spellbook
+  // spells that aren't prepared sit apart under "Learned Spells" — Wizards are the only class that learns spells.
+  const byName = useMemo(() => new Map(allSpells.map(s => [s.name, s])), [allSpells]);
+  const lookup = (n: string) => byName.get(n);
+  const unpreparedBook = (character.spellbook ?? []).filter(n => !character.spells?.includes(n));
+  const learnedNames = [...new Set([...(character.spells ?? []), ...orbSpellNames(character), ...ladderSpellNames(character), ...unpreparedBook])];
+  const learnedKey = learnedNames.join(",");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const spells = useMemo(() => allSpells.filter(s => learnedNames.includes(s.name)), [allSpells, learnedKey]);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Spell | null>(null);
   const [choices, setChoices] = useState<SpellChoices>({});
@@ -98,23 +106,21 @@ export function SpellsTab({
   }, [selected?.name]);
 
   useEffect(() => {
-    if (!learnedNames.length) { setSpells([]); return; }
-    // Not class-filtered: feat and lineage spells (Tiefling's Thaumaturgy) can come from any class
-    // list, and learnedNames is already the exact set to show.
+    // Not class-filtered: feat and lineage spells (Tiefling's Thaumaturgy) can come from any class list,
+    // and a Cleric's grid prepares from the whole Cleric list.
     fetch(`${API}/api/spells`)
       .then((r) => r.json())
-      .then((all: Spell[]) =>
-        setSpells(all.filter((s) => learnedNames.includes(s.name))),
-      )
+      .then((all: Spell[]) => setAllSpells(all))
       .catch(() => { });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [learnedNames.join(",")]);
+  }, []);
 
+  const castable = useMemo(() => spells.filter(s => !unpreparedBook.includes(s.name)), [spells, unpreparedBook.join(",")]);
+  const learnedOnly = useMemo(() => spells.filter(s => unpreparedBook.includes(s.name) && s.name.toLowerCase().includes(search.trim().toLowerCase())), [spells, unpreparedBook.join(","), search]);
   const filtered = useMemo(() => {
-    if (!search.trim()) return spells;
+    if (!search.trim()) return castable;
     const q = search.toLowerCase();
-    return spells.filter((s) => s.name.toLowerCase().includes(q));
-  }, [spells, search]);
+    return castable.filter((s) => s.name.toLowerCase().includes(q));
+  }, [castable, search]);
 
   const byLevel = useMemo(() => {
     const map = new Map<number, Spell[]>();
@@ -145,6 +151,7 @@ export function SpellsTab({
             {spell.isRitual && (
               <span className="sheet-spell-ritual">R</span>
             )}
+            <PrepBadge character={character} spell={spell} lookup={lookup} tip="end" />
           </div>
         </div>
         <p className="sheet-inv-desc">
@@ -185,6 +192,7 @@ export function SpellsTab({
                 {selected.levelLabel} · {selected.school}
                 {selected.isRitual ? " · Ritual" : ""}
               </span>
+              <PrepBadge character={character} spell={selected} lookup={lookup} tip="start" />
             </div>
             <Button
               variant="ghost"
@@ -253,6 +261,7 @@ export function SpellsTab({
                 )}
                 {ritual?.reason && <p className="sheet-empty-hint">{ritual.reason}</p>}
                 {componentReason && <p className="sheet-empty-hint">{componentReason}</p>}
+                {!isPrepared(character, selected.name) && <p className="sheet-empty-hint">Not prepared. You can change your prepared spells when you finish a Long Rest.</p>}
               </>
             );
           })()}
@@ -308,8 +317,24 @@ export function SpellsTab({
           </div>
         );
       })}
+      {learnedOnly.length > 0 && (
+        <div className="sheet-inv-section">
+          <p className="sheet-inv-section-title">Learned Spells</p>
+          <p className="sheet-inv-desc">In your spellbook but not prepared. You can change your prepared spells when you finish a Long Rest.</p>
+          <div className="sheet-inventory">{learnedOnly.map(spellCard)}</div>
+        </div>
+      )}
     </>
   );
+}
+
+/** "Prepared" or "Always Prepared" on a levelled spell the character can cast — the name shows on hover. Cantrips and unprepared spells get none. */
+/** `tip`: which edge the tooltip lines up with — "start" opens rightward (badge near a left edge), "end" leftward (near a right edge). */
+function PrepBadge({ character, spell, lookup, tip }: { character: Character; spell: Spell; lookup: (n: string) => Spell | undefined; tip: "start" | "end" }) {
+  if (spell.level === 0 || !character.spells?.includes(spell.name)) return null;
+  const always = isAlwaysPrepared(character, spell.name, lookup);
+  const label = always ? "Always Prepared\nNever uses a prepared slot, and can't be swapped out." : "Prepared";
+  return <span className={`sheet-spell-prep sheet-ac-tooltip sheet-spell-prep--tip-${tip}${always ? " sheet-spell-prep--always" : ""}`} data-tooltip={label} aria-label={label}>{always ? "★" : "✓"}</span>;
 }
 
 function SlotPips({ max, left, label }: { max: number; left: number; label?: string }) {

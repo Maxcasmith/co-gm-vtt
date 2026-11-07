@@ -64,7 +64,7 @@ export const druid: ClassProgression = {
 };
 
 // Circle of the Land: always-prepared spells follow the land picked at level 3. Only that land's
-// lists are granted (at 3/5/7/9); RAW lets you re-pick on every Long Rest — not modelled yet.
+// lists are granted (at 3/5/7/9); re-picked on a Long Rest via the after-rest overlay (rules/restChoices.ts).
 const LAND_SPELLS: Record<string, Record<number, string[]>> = {
   Arid: { 3: ["Blur", "Burning Hands", "Fire Bolt"], 5: ["Fireball"], 7: ["Blight"], 9: ["Wall of Stone"] },
   Polar: { 3: ["Fog Cloud", "Hold Person", "Ray of Frost"], 5: ["Sleet Storm"], 7: ["Ice Storm"], 9: ["Cone of Cold"] },
