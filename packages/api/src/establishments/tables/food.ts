@@ -1,6 +1,7 @@
-// Food and drink makers: bakery, butcher, brewery, cafe. Shape and price tokens: see EstablishmentType (shared.ts).
+// Food and drink makers: bakery, butcher, brewery, cafe (and grocer, foodMore.ts). Shape and price tokens: see EstablishmentType (shared.ts).
 import { table as t } from '@/establishments/roll.ts';
 import type { EstablishmentType } from './shared.ts';
+import { FOOD_MORE } from './foodMore.ts';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -795,4 +796,5 @@ export const FOOD: EstablishmentType[] = [
       ]),
     ],
   },
+  ...FOOD_MORE,
 ];

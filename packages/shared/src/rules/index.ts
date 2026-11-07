@@ -17,7 +17,7 @@ export {
   fixedTools, toolProficient,
 } from "./srd.ts";
 export { EXHAUSTION_MAX, exhaustionPenalty, speedFt } from "./exhaustion.ts";
-export { isRation, rationCount } from "./rations.ts";
+export { FOOD_ITEMS, eatFood, foodItem, foodPointsOf, foodPoints, pickFood } from "./food.ts";
 export { itemRank, rankLabel, stripRankFromNames } from "./itemRank.ts";
 export { ARMOR_LEGEND, armorLegend, armorLegendTier, equippedArmor, withArmorLegend } from "./armorLegend.ts";
 export { WEAPON_LEGEND, refreshWeaponLegend, equippedWeapons, isMageStaff, legendTier, weaponLegend, withLegend } from "./weaponLegend.ts";

@@ -142,6 +142,8 @@ export interface HouseRules {
   calendarTheme?: string;
   /** How long (seconds) a party poll stays open before it cancels (api/src/polls.ts). The rest vote never times out. */
   pollTimeoutSecs: number;
+  /** Food points each resting hero adds to a Long Rest's target (shared rules/food.ts). */
+  foodPerHead: number;
 }
 
 export const DEFAULT_HOUSE_RULES: HouseRules = {
@@ -158,6 +160,7 @@ export const DEFAULT_HOUSE_RULES: HouseRules = {
   dice3d: true,
   temperatureUnit: "C",
   pollTimeoutSecs: 120,
+  foodPerHead: 20,
 };
 
 export interface Quest {

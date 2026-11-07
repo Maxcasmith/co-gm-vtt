@@ -1,5 +1,5 @@
 import type { Character, InventoryItem } from 'shared';
-import { EXHAUSTION_MAX, classLevel, hasClassLevel, hitDiceLeft, hitDicePool, isRation, statMod, applyResourceRestRegain, resourceCurrent, trySpendResource } from 'shared';
+import { EXHAUSTION_MAX, classLevel, hasClassLevel, hitDiceLeft, hitDicePool, statMod, applyResourceRestRegain, resourceCurrent, trySpendResource } from 'shared';
 import { calcMaxHp } from './combat/dice.ts';
 
 // Elves have Trance — a 4-hour long rest instead of the usual 8. Short rest is always 1 hour.
@@ -21,13 +21,14 @@ export interface RestOutcome {
   xpAtLastLongRest?: number;
   /** Exhaustion level after the rest — omitted when the rest didn't change it. */
   exhaustion?: number;
-  /** Always present after a Long Rest (it eats a ration and drops expired items) — omitted on a Short Rest so its spread never touches inventory. */
+  /** Always present after a Long Rest (it drops expired items) — omitted on a Short Rest so its spread never touches inventory. */
   inventory?: InventoryItem[];
   /** Going hungry to a sixth Exhaustion level kills. */
   deathState?: 'dead';
 }
 
-export function applyLongRest(char: Character): RestOutcome {
+/** `fed`: the party's food pot met its target (rules/food.ts) — the caller takes the food out of packs. */
+export function applyLongRest(char: Character, fed: boolean): RestOutcome {
   const maxHp = calcMaxHp(char);
   // RAW: HP fully restored, but Hit Dice only regain half your total (min 1), not all of them.
   const totalHitDice = char.level ?? 1;
@@ -40,13 +41,8 @@ export function applyLongRest(char: Character): RestOutcome {
   const resourceUses = applyResourceRestRegain(char, 'long');
   // Tinker's Magic items vanish the moment their owner finishes a Long Rest.
   // A crystal's or rod's spent spells come back (shared rules/orbLegend.ts).
-  const kept = (char.inventory ?? []).filter(i => !i.expiresOnLongRest).map(i => (i.focusSpent ? { ...i, focusSpent: [] } : i));
-  // Each Long Rest eats a day's rations (shared rules/rations.ts).
-  const ration = kept.find(isRation);
-  const inventory = ration
-    ? kept.flatMap(i => (i !== ration ? [i] : i.quantity > 1 ? [{ ...i, quantity: i.quantity - 1 }] : []))
-    : kept;
-  if (!ration) {
+  const inventory = (char.inventory ?? []).filter(i => !i.expiresOnLongRest).map(i => (i.focusSpent ? { ...i, focusSpent: [] } : i));
+  if (!fed) {
     // Hungry: no level comes off, and one goes on. The sixth level kills (2024 PHB).
     const level = Math.min(EXHAUSTION_MAX, (char.exhaustion ?? 0) + 1);
     return {

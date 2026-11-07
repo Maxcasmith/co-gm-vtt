@@ -8,7 +8,7 @@ export const TRADE: EstablishmentType[] = [
   {
     type: 'general-store',
     category: 'trade',
-    keywords: /general store|general goods|provision|dry goods|mercantile|trading post|\bstore\b|\bshop\b|grocer/i,
+    keywords: /general store|general goods|provision|dry goods|mercantile|trading post|\bstore\b|\bshop\b/i,
     weight: 6,
     hours: [8, 19],
     busy: [-6, -4, 2, 1, 1, -6],

@@ -506,6 +506,8 @@ useEffect(() => {
     socket.on('character:levelUp:result', result => dispatch('vtt:character:levelUp:result', result));
     const unsubRestChoices  = on('vtt:rest:choices:submit', payload => socket.emit('rest:choices:submit', payload));
     socket.on('rest:choices:waiting', data => dispatch('vtt:rest:choices:waiting', data));
+    const unsubRestFood     = on('vtt:rest:food', payload => socket.emit('rest:food', payload));
+    socket.on('rest:food', pot => dispatch('vtt:rest:food:update', pot));
     socket.on('rest:choices:result', result => {
       dispatch('vtt:rest:choices:result', result);
       if (result.ok) dispatch('vtt:character:refetch', {});
@@ -544,6 +546,7 @@ useEffect(() => {
       unsubRelease();
       unsubLevelUp();
       unsubRestChoices();
+      unsubRestFood();
       unsubRefetch();
       unsubElevation();
       unsubDisengage();

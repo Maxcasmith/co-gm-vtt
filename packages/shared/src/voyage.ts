@@ -2,9 +2,9 @@ import { hexDistance, hexSpace, isPort, type Hex, type WorldMapState } from "./w
 import { continentAt, type Landmass } from "./landmass.ts";
 
 // Voyages between continents: a point crawl. Book passage from a port (ship) or a capital or city
-// (airship), pay the fare, and the days pass one by one — each a Long Rest that eats rations, each
-// a roll for something happening on the way (api voyage.ts). Shared so the client quotes the same
-// days, fares and rations the server charges.
+// (airship), pay the fare, and the days pass one by one — each a Long Rest fed from the party's food
+// (rules/food.ts), each a roll for something happening on the way (api voyage.ts). Shared so the
+// client quotes the same days and fares the server charges.
 
 export type VoyageMode = "ship" | "airship";
 
@@ -37,8 +37,6 @@ export interface VoyageQuote {
   days: number;
   /** Per traveller, in copper pieces. */
   fareCp: number;
-  /** Per traveller: one a day (each day ends in a Long Rest). */
-  rations: number;
 }
 
 /** Sea or sky miles from a hex to a continent: to its near shore, not its centre (one hex = 3 miles). */
@@ -53,7 +51,7 @@ export function voyageMiles(land: Landmass, from: Hex, to: string): number {
 export function voyageQuote(land: Landmass, from: Hex, to: string, mode: VoyageMode): VoyageQuote {
   const miles = voyageMiles(land, from, to);
   const days = Math.max(1, Math.ceil(miles / VOYAGE_RULES[mode].milesPerDay));
-  return { mode, miles, days, fareCp: miles * VOYAGE_RULES[mode].cpPerMile, rations: days };
+  return { mode, miles, days, fareCp: miles * VOYAGE_RULES[mode].cpPerMile };
 }
 
 /** "12 gp 5 sp" — a fare for display. */

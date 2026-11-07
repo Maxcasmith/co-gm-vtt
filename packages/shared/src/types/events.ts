@@ -1,7 +1,7 @@
 import type { CheckRequest, RollResult, RollBreakdown, EnemyStatBlock, TokenPosition, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, CombatVictory } from "./combat.ts";
 import type { Dungeon, DungeonEntity } from "./dungeon.ts";
 import type { Quest } from "./world.ts";
-import type { Poll, PollClosed } from "./polls.ts";
+import type { Poll, PollClosed, RestFoodPot } from "./polls.ts";
 import type { StoryEnding } from "./threads.ts";
 import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
 import type { TownState } from "../townMap.ts";
@@ -9,7 +9,7 @@ import type { CalendarStart } from "../calendar.ts";
 import type { VoyageMode } from "../voyage.ts";
 import type { Weapon, Item } from "./items.ts";
 import type { RuneRequest } from "./runes.ts";
-import type { ShopProposal, ShopView } from "./shop.ts";
+import type { ShopPick, ShopProposal, ShopView } from "./shop.ts";
 import type { HaggleSkill } from "./shopValue.ts";
 import type { Spell, VfxElement, VfxShape } from "./spells.ts";
 import type { Condition, ActiveCondition } from "./conditions.ts";
@@ -157,7 +157,7 @@ export interface RestResultBroadcast {
   pactSlotsUsed?: number;
   resourceUses?: Record<string, number>;
   worldEvents?: string;
-  /** A Long Rest with no rations: no Exhaustion came off, one went on. */
+  /** A Long Rest whose food pot fell short: no Exhaustion came off, one went on. */
   hungry?: boolean;
   /** Exhaustion level after the rest. */
   exhaustion?: number;
@@ -464,6 +464,8 @@ export interface ServerToClientEvents {
   /** `calendar` rides only the join-time update — the date is derived from it and the clock. */
   "clock:update": (data: { worldTimeSecs: number; calendar?: CalendarStart }) => void;
   "rest:result": (payload: RestResultBroadcast) => void;
+  /** The open rest poll's food pot, after anyone changes what they put in. */
+  "rest:food": (pot: RestFoodPot) => void;
   /** Answer to rest:choices:submit — refused with why (the overlay stays open), or applied. */
   "rest:choices:result": (data: { ok: true } | { ok: false; error: string }) => void;
   /** A party member opened (waiting: true) or closed the after-rest overlay — the party HUD's waiting icon. */
@@ -654,6 +656,8 @@ export interface ClientToServerEvents {
   "combat:unlock:use": (payload: { actorId: string; action: string }) => void;
   /** Asks the party to rest: opens the rest poll, unless one is already open. */
   "rest:open": () => void;
+  /** What the socket's character puts in the open rest poll's food pot — replaces their last pick. No picks: just resend the pot. */
+  "rest:food": (payload: { picks?: ShopPick[] }) => void;
   /** The after-rest overlay's answer for the socket's own character (rules/restChoices.ts). An empty answer is Cancel: keep everything. Either way pendingRestChoices clears. */
   "rest:choices:submit": (payload: { answer: Record<string, (string | null)[] | number[]> }) => void;
   /** Answer a poll as the socket's own character. `payload` is the kind's form (a rest vote's RestChoice). */

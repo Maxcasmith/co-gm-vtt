@@ -376,7 +376,7 @@ export interface SpellCombatMeta {
     reusable?: boolean;
     /** The casting ability modifier is added to damage as well as the attack (Magic Stone); Produce Flame's isn't. */
     addsModToDamage?: boolean };
-  grantsItem?: { name: string; quantity: number; description: string; effect: string; actionCost: "action" | "bonusAction" };
+  grantsItem?: { name: string; quantity: number; description: string; effect: string; actionCost: "action" | "bonusAction"; foodPoints?: number };
   /**
    * Every other living creature within this many feet of the resolved target also rolls the
    * same save against the same gated damage effects (Hail of Thorns' "target and each creature

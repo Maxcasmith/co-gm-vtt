@@ -133,6 +133,7 @@
       "name": "Goodberry",
       "quantity": 10,
       "description": "A magic berry. Eating it (Bonus Action) restores 1 HP and provides a day's nourishment.",
+      "foodPoints": 20,
       "effect": "Restores 1 HP and sustains you for one day.",
       "actionCost": "bonusAction"
     }

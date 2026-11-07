@@ -260,9 +260,117 @@
   color: #6fba6f;
   margin: 0;
 }
-/* A long rest eats a day's rations; none left means going hungry. */
-.rest-rations { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
-.rest-rations--none { color: var(--dmg-fire); }
+/* The Long Rest's shared food pot (RestFoodPot.tsx). */
+.rest-food {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.rest-food-head { display: flex; justify-content: space-between; align-items: baseline; }
+.rest-food-title {
+  font-family: 'Cinzel', serif;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.rest-food-total { font-family: 'Crimson Pro', Georgia, serif; }
+.rest-food-total-value { font-size: 22px; color: var(--dmg-fire); line-height: 1; }
+.rest-food-total-value--fed { color: var(--sage); }
+.rest-food-total-of { font-size: 12px; color: var(--text-muted); }
+
+.rest-food-meter {
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  border: none;
+  border-radius: 3px;
+  background: var(--border);
+}
+.rest-food-meter::-webkit-meter-bar { background: var(--border); border: none; border-radius: 3px; height: 6px; }
+.rest-food-meter::-webkit-meter-optimum-value,
+.rest-food-meter::-webkit-meter-suboptimum-value,
+.rest-food-meter::-webkit-meter-even-less-good-value { background: var(--gold); border-radius: 3px; transition: inline-size 0.3s ease; }
+.rest-food-meter::-moz-meter-bar { background: var(--gold); border-radius: 3px; }
+.rest-food-meter--fed::-webkit-meter-optimum-value,
+.rest-food-meter--fed::-webkit-meter-suboptimum-value,
+.rest-food-meter--fed::-webkit-meter-even-less-good-value { background: var(--sage); }
+.rest-food-meter--fed::-moz-meter-bar { background: var(--sage); }
+
+.rest-food-shares { display: flex; flex-wrap: wrap; gap: 6px; }
+.rest-food-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 12px;
+  color: var(--text);
+}
+.rest-food-share-pts {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--gold);
+  font-size: 11px;
+}
+
+.rest-food-list { display: flex; flex-direction: column; gap: 4px; }
+.rest-food-empty {
+  margin: 0;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+.rest-food-item {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.02);
+  transition: border-color 80ms, background 80ms;
+}
+.rest-food-item--in { border-color: rgba(201, 168, 76, 0.35); background: rgba(201, 168, 76, 0.06); }
+.rest-food-item-name {
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 14px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rest-food-item-pts { font-size: 11px; letter-spacing: 0.05em; color: var(--text-muted); }
+.rest-food-stepper { display: flex; align-items: center; gap: 6px; }
+.rest-food-stepper .rest-hitdice-btn:disabled { opacity: 0.35; cursor: default; }
+.rest-food-qty {
+  min-width: 34px;
+  text-align: center;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 15px;
+  color: var(--text);
+}
+.rest-food-qty-of { font-size: 11px; color: var(--text-muted); }
+
+.rest-food-status {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 2px solid;
+  border-radius: 4px;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.rest-food-status--short { border-color: var(--dmg-fire); background: rgba(255, 146, 110, 0.06); color: var(--dmg-fire); }
+.rest-food-status--fed { border-color: var(--sage); background: rgba(143, 169, 122, 0.08); color: var(--sage); }
+
 .rest-world-events {
   margin-top: 10px;
   padding: 12px 16px;

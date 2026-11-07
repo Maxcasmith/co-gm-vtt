@@ -4,13 +4,13 @@
 //
 // Covers: booking is refused from the wrong kind of town and when someone can't pay; a continent
 // built in play lands on its own landmass with a port, its landing town stocked, then the rest; a
-// voyage takes the fares, passes its days (clock, a Long Rest a day eating rations, going hungry)
+// voyage takes the fares, passes its days (clock, a Long Rest a day fed from the party's pooled food, going hungry)
 // and lands the party in the far shore's port, in town; a day's event pauses it, the DM is briefed
 // (players never see it) and it carries on; a voyage to a shore still generating waits offshore
 // and puts in once it's ready.
 import assert from 'node:assert';
 import type { Character, Hex, WorldGenFailure, WorldMapState } from 'shared';
-import { continentAt, hexKey, hexNeighbours, isPort, landmassOf, playerWorldMap, purseCp, rationCount, voyageQuote } from 'shared';
+import { continentAt, hexKey, hexNeighbours, isPort, landmassOf, playerWorldMap, foodPoints, purseCp, voyageQuote } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import { deleteCampaign, emptyManifest, getCharacter, listCharacters, readCampaignFile, readManifest, readWorldMap, updateCharacter, updateWorldMap, writeCampaignFile, writeCharacter, writeManifest, writeWorldMap } from './storage.ts';
@@ -164,11 +164,13 @@ async function main(): Promise<void> {
     assert.ok(town && isPort(m.locations[town]!) && continentAt(m, m.locations[town]!.hex) === 'c1', `in the far port: ${town}`);
     assert.deepStrictEqual(m.groupHexes.blue, m.locations[town]!.hex, 'standing in it');
     assert.strictEqual((await readManifest(SLUG))!.worldTimeSecs, START + quote.days * 86400, 'a day on the clock per day at sea');
+    // Each carries two days' rations, pooled: the party eats a day's worth a head each day until it runs out.
+    const pooled = (await Promise.all(before.map(c => getCharacter(SLUG, c.id)))).reduce((n, c) => n + foodPoints(c!), 0);
+    assert.strictEqual(pooled, Math.max(0, 2 - quote.days) * 20 * before.length, 'the party ate a day a head per day');
     for (const c of before) {
       const after = (await getCharacter(SLUG, c.id))!;
       assert.strictEqual(purseCp(c) - purseCp(after), quote.fareCp, `${c.name} paid the fare`);
-      assert.strictEqual(rationCount(after), Math.max(0, 2 - quote.days), `${c.name} ate a ration a day`);
-      // Hungry every night after the last ration; the sixth level kills.
+      // Hungry every night after the food ran out; the sixth level kills.
       assert.strictEqual(after.exhaustion ?? 0, Math.min(6, Math.max(0, quote.days - 2)), `${c.name} went hungry the nights after`);
       if (quote.days - 2 >= 6) assert.ok(after.deathState === 'dead' || after.deathState === 'permadead', `${c.name} starved at sea`);
     }

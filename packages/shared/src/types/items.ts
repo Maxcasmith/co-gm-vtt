@@ -30,6 +30,7 @@ export interface ItemProps {
   document?: ItemDocument;
   rune?: RuneKey;
   runeBroken?: boolean;
+  foodPoints?: number;
 }
 
 /** A readable item — a note, letter, handout. `style` picks how the reader page looks (client documents/documentStyles.ts);
@@ -81,6 +82,8 @@ export class Item {
   rune?: RuneKey;
   /** A rune a failed prying broke — it sets into nothing. */
   runeBroken?: boolean;
+  /** What it adds to a Long Rest's food pot (rules/food.ts). Unset: looked up by name in FOOD_ITEMS. */
+  foodPoints?: number;
 
   constructor(props: ItemProps) {
     this.id = props.id;
@@ -106,6 +109,7 @@ export class Item {
     this.document = props.document;
     this.rune = props.rune;
     this.runeBroken = props.runeBroken;
+    this.foodPoints = props.foodPoints;
   }
 }
 

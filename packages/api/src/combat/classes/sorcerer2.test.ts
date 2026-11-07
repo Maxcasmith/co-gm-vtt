@@ -66,7 +66,7 @@ describe('Sorcerer 2', () => {
     assert.strictEqual(c.resourceUses?.['sorceryPoints'], 0);
     assert.strictEqual(spellSlotsLeft(c).slots[0], 3 + 1, 'four level 1 slots now');
     assert.strictEqual(f.aria.bonusActionsRemaining, 0);
-    assert.deepStrictEqual(applyLongRest(c).spellSlotsUsed, [], 'the made slot goes at the Long Rest');
+    assert.deepStrictEqual(applyLongRest(c, true).spellSlotsUsed, [], 'the made slot goes at the Long Rest');
     f.aria.refillResources();
     await asSorcerer(2);
     blocked.length = 0;

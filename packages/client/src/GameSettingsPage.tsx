@@ -333,6 +333,22 @@ export default function GameSettingsPage({ campaignId }: Props) {
             </div>
             <div className="settings-toggle-row">
               <div className="settings-toggle-text">
+                <span className="settings-toggle-label">Long Rest Food</span>
+                <span className="settings-toggle-desc">
+                  Food points each resting hero adds to a Long Rest's target. Short of it, nobody eats and everyone gains a level of Exhaustion.
+                </span>
+              </div>
+              <input
+                className="modal-input settings-number-input"
+                type="number"
+                min={0}
+                max={200}
+                value={rules.foodPerHead}
+                onChange={e => setRules(r => ({ ...r, foodPerHead: Math.max(0, Number(e.target.value) || 0) }))}
+              />
+            </div>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
                 <span className="settings-toggle-label">Show Condition Details</span>
                 <span className="settings-toggle-desc">
                   Shows each reaction's roll/AC math (e.g. what an enemy rolled) by default, instead of just the prompt.

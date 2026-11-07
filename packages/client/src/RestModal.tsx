@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Character, Poll, RestChoice } from 'shared';
-import { hitDicePool, hitDiceLeft, hasOriginFeat, hasSpellSlots, rationCount, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
+import { hitDicePool, hitDiceLeft, hasOriginFeat, hasSpellSlots, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
 import { slotSummary } from './characterSheet/spellCasting.ts';
 import { on, dispatch } from './events.ts';
 import type { RestResultPayload } from './events.ts';
 import { Button } from './components/Button/Button.tsx';
 import { narrate } from './narration.ts';
+import RestFoodPot from './RestFoodPot.tsx';
 
 const API = `http://${window.location.hostname}:3001`;
 
@@ -82,6 +83,11 @@ export default function RestModal({ character }: Props) {
     dispatch('vtt:poll:vote', { pollId: poll.id, option: 'answer', payload: choice });
   }
 
+  // Off a Long Rest: your food comes back out of the shared pot (only Long Rests eat).
+  function leaveFoodPot() {
+    if (poll) dispatch('vtt:rest:food', { picks: [] });
+  }
+
   function handleCancel() {
     setWaiting(false);
     if (poll) dispatch('vtt:poll:retract', { pollId: poll.id });
@@ -114,7 +120,7 @@ export default function RestModal({ character }: Props) {
             <p className="rest-result-gained">All resources refreshed</p>
           )}
           {result.hungry && (
-            <p className="rest-rations rest-rations--none">No rations — you went hungry. Exhaustion is now {result.exhaustion ?? 0}.</p>
+            <p className="rest-food-status rest-food-status--short">Not enough food. The party went hungry, and your Exhaustion is now {result.exhaustion ?? 0}.</p>
           )}
           {result.spellSlotsUsed && hasSpellSlots(character) && (
             <p className="rest-result-gained">
@@ -168,10 +174,10 @@ export default function RestModal({ character }: Props) {
                   <div className="rest-controls">
                     <div className="rest-toggle-group">
                       <Button variant="ghost" className={`rest-toggle${resting ? ' rest-toggle--active' : ''}`} onClick={() => setResting(true)}>On</Button>
-                      <Button variant="ghost" className={`rest-toggle${!resting ? ' rest-toggle--active' : ''}`} onClick={() => setResting(false)}>Off</Button>
+                      <Button variant="ghost" className={`rest-toggle${!resting ? ' rest-toggle--active' : ''}`} onClick={() => { setResting(false); leaveFoodPot(); }}>Off</Button>
                     </div>
                     <div className="rest-toggle-group">
-                      <Button variant="ghost" className={`rest-toggle${resting && restType === 'short' ? ' rest-toggle--active' : ''}`} onClick={() => setRestType('short')} disabled={!resting}>Short</Button>
+                      <Button variant="ghost" className={`rest-toggle${resting && restType === 'short' ? ' rest-toggle--active' : ''}`} onClick={() => { setRestType('short'); leaveFoodPot(); }} disabled={!resting}>Short</Button>
                       <Button variant="ghost" className={`rest-toggle${resting && restType === 'long' ? ' rest-toggle--active' : ''}`} onClick={() => setRestType('long')} disabled={!resting}>Long</Button>
                     </div>
                   </div>
@@ -198,14 +204,6 @@ export default function RestModal({ character }: Props) {
                       );
                     })}
                   </div>
-                )}
-
-                {isSelf && resting && restType === 'long' && (
-                  <p className={rationCount(character) ? 'rest-rations' : 'rest-rations rest-rations--none'}>
-                    {rationCount(character)
-                      ? `Eats a day's rations (${rationCount(character)} left)`
-                      : 'No rations — you go hungry: no Exhaustion comes off, and you gain a level'}
-                  </p>
                 )}
 
                 {isSelf && resting && restType === 'long' && hasOriginFeat(character, 'Crafter') && resourceCurrent(character, 'fastCrafting') > 0 && (
@@ -236,6 +234,8 @@ export default function RestModal({ character }: Props) {
           );
         })}
       </div>
+
+      {poll && resting && restType === 'long' && <RestFoodPot character={character} locked={waiting} />}
 
       <div className="rest-footer">
         <Button onClick={handleStart} disabled={waiting}>

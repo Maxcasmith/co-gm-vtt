@@ -1,10 +1,10 @@
 import type { Character, GroupColor, MapLocation, VoyageEvent, VoyageMode, WorldMapState } from 'shared';
 import {
   PERMANENT_GROUP_TRACKS, activeSplit, arrivalFor, coinText, continentAt, isPort, landmassOf, payCoins,
-  rationCount, trackOf, trackTown, voyageQuote, type VoyageQuote,
+  eatFood, pickFood, trackOf, trackTown, voyageQuote, type VoyageQuote,
 } from 'shared';
 import { io, playerSocketIds } from './state.ts';
-import { listCharacters, readManifest, readWorldMap, updateCharacter, updateWorldMap } from './storage.ts';
+import { getHouseRules, listCharacters, readManifest, readWorldMap, updateCharacter, updateWorldMap } from './storage.ts';
 import { advanceClock } from './effects.ts';
 import { getPartyGroups, postChat, updateScene } from './partyGroups.ts';
 import { applyLongRest } from './rest.ts';
@@ -116,18 +116,22 @@ export function sailOn(cid: string, force = false): Promise<void> {
 }
 
 /** Days pass until something happens or the voyage arrives. Each day: a day on the clock, a Long
- * Rest for everyone (eating a ration), a roll for an event. */
+ * Rest for everyone (fed from the whole party's packs, smallest food first — rules/food.ts), a roll for an event. */
 async function sail(cid: string, force: boolean): Promise<void> {
   const start = (await readWorldMap(cid))?.voyage;
   if (!start || start.paused || start.landing) return;
-  const hungry = new Map<string, number>();
+  const { foodPerHead } = await getHouseRules(cid);
+  let hungry = 0;
   let day = start.day, event: VoyageEvent | null = null;
   while (day < start.days && !event) {
     day++;
     await advanceClock(cid, 24 * 3600);
-    for (const c of await travellers(cid)) {
-      if (!rationCount(c)) hungry.set(c.name, (hungry.get(c.name) ?? 0) + 1);
-      const outcome = applyLongRest(c);
+    const aboard = await travellers(cid);
+    const eaten = pickFood(aboard.flatMap(c => (c.inventory ?? []).map(item => ({ item, charId: c.id }))), foodPerHead * aboard.length);
+    if (!eaten) hungry++;
+    for (const c of aboard) {
+      const picks = (eaten ?? []).filter(e => e.entry.charId === c.id).map(e => ({ itemId: e.entry.item.id, qty: e.qty }));
+      const outcome = applyLongRest({ ...c, inventory: eatFood(c.inventory ?? [], picks) }, !!eaten);
       await updateCharacter(cid, c.id, fresh => ({ ...fresh, ...outcome }));
       await exhaustionDeath(cid, { ...c, ...outcome });
       const sid = playerSocketIds.get(c.id);
@@ -145,11 +149,11 @@ async function sail(cid: string, force: boolean): Promise<void> {
   if (!map?.voyage) return;
   const worldEvents = await tickWorldForRest(cid, passed * 24);
   const where = start.mode === 'ship' ? 'at sea' : 'in the air';
-  const hungryText = [...hungry].map(([name, n]) => `${name} went hungry ${n === 1 ? 'one night' : `${n} nights`}`).join('; ');
+  const hungryText = hungry ? `The party went hungry ${hungry === 1 ? 'one night' : `${hungry} nights`}.` : '';
   const lines = [
     passed > (event ? 1 : 0) ? `${event ? passed - 1 : passed} quiet day${passed - (event ? 1 : 0) === 1 ? '' : 's'} pass ${where}.` : '',
     event ? `Day ${day} of ${start.days}: something happens.` : '',
-    hungryText ? `No rations: ${hungryText}.` : '',
+    hungryText ? `Not enough food: ${hungryText}` : '',
     worldEvents ? `Meanwhile: ${worldEvents}` : '',
   ].filter(Boolean);
   if (lines.length) await postChat(cid, { text: lines.join(' '), senderName: 'Virtual DM', timestamp: Date.now(), mapNote: true }, 'all');

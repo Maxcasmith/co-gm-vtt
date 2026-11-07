@@ -168,6 +168,8 @@ export async function grantItem(cid: string, casterId: string, spec: NonNullable
     id: randomUUID(), type: 'consumable' as const,
     name: spec.name, description: spec.description, quantity: spec.quantity,
     effect: spec.effect, actionCost: spec.actionCost,
+    // What it adds to a Long Rest's food pot (Goodberry: a day's nourishment a berry).
+    ...(spec.foodPoints !== undefined ? { foodPoints: spec.foodPoints } : {}),
     ...(expiresAtSecs !== undefined ? { expiresAtSecs } : {}),
   };
   await updateCharacter(cid, casterId, c => ({ ...c, inventory: [...(c.inventory ?? []), item] }));

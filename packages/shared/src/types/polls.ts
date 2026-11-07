@@ -1,5 +1,6 @@
 // A party poll (api/src/polls.ts): the game asks, online party members answer. Opened only by the server — the DM's
 // call, or a system that needs the party's say (the rest vote).
+import type { ShopPick } from "./shop.ts";
 
 export type PollRule =
   /** Decided once one option holds more than half the online party. A tie decides nothing. */
@@ -42,4 +43,11 @@ export interface RestChoice {
   craftedItem?: string;
   /** Origin feat Musician — play an instrument to grant Heroic Inspiration. */
   grantInspiration?: boolean;
+}
+
+/** A Long Rest's shared food pot as everyone sees it while the rest poll is open (rules/food.ts). */
+export interface RestFoodPot {
+  byCharacter: Array<{ characterId: string; name: string; points: number; picks: ShopPick[] }>;
+  total: number;
+  target: number;
 }

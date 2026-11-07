@@ -2,12 +2,13 @@
 // smithy / armourer / bowyer (its `**Trades:**` line), every other shop is its own Kind. A shop buys only what its
 // trades sell — a smithy won't take a potion. Prices here are RAW gp; the shop's lifestyle moves them (shopValue.ts).
 import { CORED_WANDS, Crystal, DruidicFocus, HEALING_POTIONS, HealersKit, HolySymbol, Lockpick, Orb, Rod, SRD_WEAPONS, Staff, Torch, TrapDisarmKit, Arrow, Bolt, SlingBullet, Needle, FirearmBullet } from "./itemCatalog.ts";
-import { Armor, Weapon, consumableHealDice, isArmor, isWeapon, type Item } from "./items.ts";
+import { Armor, Item, Weapon, consumableHealDice, isArmor, isWeapon } from "./items.ts";
 import { SRD_ARMOR } from "./armorCatalog.ts";
 import { RUNE_KEYS, runeItem } from "./runes.ts";
 import { SPELL_MATERIALS } from "./spellComponents.ts";
+import { FOOD_ITEMS, foodItem } from "../rules/food.ts";
 
-export const TRADES = ["smithy", "armourer", "bowyer", "apothecary", "herbalist", "mystic", "jeweller", "temple", "shrine", "bookseller", "general-store"] as const;
+export const TRADES = ["smithy", "armourer", "bowyer", "apothecary", "herbalist", "mystic", "jeweller", "temple", "shrine", "bookseller", "general-store", "grocer", "bakery", "butcher"] as const;
 export type Trade = typeof TRADES[number];
 export const isTrade = (kind: string | undefined): kind is Trade => TRADES.includes(kind as Trade);
 /** The trades an equipment shop can mix. */
@@ -68,7 +69,10 @@ const GOODS: Record<Trade, () => Item[]> = {
   temple: () => [new HolySymbol()],
   shrine: () => [new HolySymbol()],
   bookseller: () => [],
-  "general-store": () => [new Torch(), new HealersKit(), new Lockpick(), new TrapDisarmKit()],
+  "general-store": () => [new Torch(), new HealersKit(), new Lockpick(), new TrapDisarmKit(), new Item(foodItem("rations"))],
+  grocer: () => FOOD_ITEMS.map(f => new Item({ ...f })),
+  bakery: () => [new Item(foodItem("bread")), new Item(foodItem("meat-pie"))],
+  butcher: () => [new Item(foodItem("salted-meat")), new Item(foodItem("smoked-fish"))],
 };
 
 /** The spell materials `trades` stock for spells the party knows (`spellNames`), priced. */
@@ -105,5 +109,6 @@ export function buysItem(trades: readonly Trade[], item: Item): boolean {
   if (item.type === "ammunition") return has("bowyer");
   if (isArmor(item)) return has("armourer");
   if (consumableHealDice(item)) return has("apothecary");
-  return GOODS["general-store"]().some(g => g.name === item.name) && has("general-store");
+  // Plain goods (food included): any of its trades that sells one by that name.
+  return trades.some(t => GOODS[t]().some(g => g.name === item.name));
 }

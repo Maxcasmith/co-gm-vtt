@@ -1,7 +1,7 @@
 import type { VoyageMode } from 'shared';
 import { VOYAGE_RULES, coinText } from 'shared';
 import { fightOf, locationOf } from '../state.ts';
-import { getCharacter, readWorldMap } from '../storage.ts';
+import { getCharacter, getHouseRules, readWorldMap } from '../storage.ts';
 import { openPoll, openPollOf } from '../polls.ts';
 import { carryOn, landIfReady, listenForLandfall, setSail, voyageCheck } from '../voyage.ts';
 import { logError } from '../logger.ts';
@@ -30,9 +30,10 @@ export function registerVoyageHandlers(ctx: JoinContext): void {
       const dest = map?.world?.continents.find(c => c.id === to)?.name ?? 'the far shore';
       const { quote } = check;
       const me = (await getCharacter(campaignId, charId))?.name ?? player;
+      const food = quote.days * (await getHouseRules(campaignId)).foodPerHead;
       const r = await openPoll(campaignId, {
         kind: 'voyage', options: ['Yes', 'No'], rule: 'majority',
-        question: `${me} wants to book passage to ${dest} by ${VOYAGE_RULES[mode as VoyageMode].label.toLowerCase()}: ${quote.days} day${quote.days === 1 ? '' : 's'}, ${coinText(quote.fareCp)} each, and ${quote.rations} day${quote.rations === 1 ? '' : 's'} of rations each. Go?`,
+        question: `${me} wants to book passage to ${dest} by ${VOYAGE_RULES[mode as VoyageMode].label.toLowerCase()}: ${quote.days} day${quote.days === 1 ? '' : 's'}, ${coinText(quote.fareCp)} each, and ${food} pts of food each (a day's worth a day). Go?`,
       });
       if (r.outcome !== 'decided' || r.winner !== 'Yes') return;
       const refusal = await setSail(campaignId, player, to, mode as VoyageMode);

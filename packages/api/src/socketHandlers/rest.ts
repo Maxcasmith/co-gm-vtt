@@ -1,9 +1,9 @@
-import { applyRestChoices, rationCount, restChoiceFeatures, restChoicesError } from 'shared';
-import type { RestChoiceAnswer } from 'shared';
+import { applyRestChoices, eatFood, foodPointsOf, restChoiceFeatures, restChoicesError } from 'shared';
+import type { Character, RestChoiceAnswer, RestFoodPot, ShopPick } from 'shared';
 import type { WorldActor, Goal, RestChoice } from 'shared';
 import { io, campaignRoom } from '../state.ts';
 import { openPoll, openPollOf, type PollResult } from '../polls.ts';
-import { getCharacter, listCharacters, loadPartyAllies, updateCharacter, getConfig, readWorldState, writeWorldState, readCampaignFile, readGoals, writeGoals, updateWorldMap } from '../storage.ts';
+import { getCharacter, listCharacters, loadPartyAllies, updateCharacter, getConfig, getHouseRules, readWorldState, writeWorldState, readCampaignFile, readGoals, writeGoals, updateWorldMap } from '../storage.ts';
 import { broadcastWorldMap, exhaustionDeath } from './worldMap.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { generateWorldState, tickWorldNarrative } from '../session-processor/imagePrompts.ts';
@@ -21,8 +21,27 @@ export function registerRestHandlers(ctx: JoinContext): void {
   // A rest is a party poll (polls.ts): everyone online answers with their own choices, and it waits for all of them.
   ctx.socket.on('rest:open', () => {
     if (!inSession(ctx) || openPollOf(ctx.campaignId, 'rest')) return;
-    void openPoll(ctx.campaignId, { kind: 'rest', question: 'Rest', options: ['answer'], rule: 'all', timeoutSecs: null })
-      .then(r => r.outcome === 'decided' ? resolveRest(ctx.campaignId, restChoices(r.answers)) : undefined);
+    const cid = ctx.campaignId;
+    pots.set(cid, new Map());
+    void openPoll(cid, { kind: 'rest', question: 'Rest', options: ['answer'], rule: 'all', timeoutSecs: null })
+      .then(r => r.outcome === 'decided' ? resolveRest(cid, restChoices(r.answers)) : undefined)
+      .finally(() => pots.delete(cid));
+  });
+
+  // The Long Rest's food pot: each player's picks from their own pack, shown to everyone live. Locked once they've answered.
+  ctx.socket.on('rest:food', ({ picks }) => {
+    void (async () => {
+      const poll = openPollOf(ctx.campaignId, 'rest');
+      const pot = pots.get(ctx.campaignId);
+      if (!poll || !pot) return;
+      // No picks: just asking where the pot stands (the modal opening).
+      if (picks !== undefined) {
+        const char = await getCharacter(ctx.campaignId, ctx.charId);
+        if (!char || poll.voters.includes(ctx.charId) || !Array.isArray(picks)) return;
+        pot.set(ctx.charId, ownFood(char, picks));
+      }
+      io.to(campaignRoom(ctx.campaignId)).emit('rest:food', await potView(ctx.campaignId, poll.eligible.length));
+    })();
   });
 
   // The after-rest overlay: re-derive what this character may change, check every pick against it, apply, and close it.
@@ -46,6 +65,34 @@ export function registerRestHandlers(ctx: JoinContext): void {
       io.to(campaignRoom(ctx.campaignId)).emit('rest:choices:waiting', { characterName: char.name, waiting: false });
     })();
   });
+}
+
+/** Each open rest poll's food pot: character id → what they put in. */
+const pots = new Map<string, Map<string, ShopPick[]>>();
+
+/** `picks` kept to food the character carries, at most what they carry — it arrived from a socket. */
+function ownFood(char: Character, picks: ShopPick[]): ShopPick[] {
+  return picks.flatMap(p => {
+    const item = char.inventory?.find(i => i.id === p?.itemId);
+    const qty = Math.min(Math.floor(Number(p?.qty) || 0), item?.quantity ?? 1);
+    return item && qty > 0 && foodPointsOf(item) > 0 ? [{ itemId: item.id, qty }] : [];
+  });
+}
+
+/** Points `picks` are worth from `char`'s pack — what isn't there anymore counts nothing. */
+const pickPoints = (char: Character, picks: ShopPick[]) =>
+  picks.reduce((n, p) => { const item = char.inventory?.find(i => i.id === p.itemId); return n + (item ? foodPointsOf(item) * p.qty : 0); }, 0);
+
+/** The pot as everyone sees it, against a target of `heads` resters. Re-read from packs, so food since dropped stops counting. */
+async function potView(cid: string, heads: number): Promise<RestFoodPot> {
+  const party = await listCharacters(cid);
+  const byCharacter = [...pots.get(cid) ?? []].flatMap(([id, picks]) => {
+    const c = party.find(p => p.id === id);
+    const own = c ? ownFood(c, picks) : [];
+    const points = c ? pickPoints(c, own) : 0;
+    return c && points ? [{ characterId: id, name: c.name, points, picks: own }] : [];
+  });
+  return { byCharacter, total: byCharacter.reduce((n, b) => n + b.points, 0), target: heads * (await getHouseRules(cid)).foodPerHead };
 }
 
 /** The overlay's answer, kept to its shape — it arrived from a socket. */
@@ -81,7 +128,7 @@ function restChoices(answers: PollResult['answers']): Map<string, RestChoice> {
 
 /** Applies a rest every online party member answered. */
 export async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): Promise<void> {
-  const party = await listCharacters(campaignId);
+  let party = await listCharacters(campaignId);
 
   const restingEntries = [...votes.entries()].filter(([, v]) => v.resting);
   const hours = restingEntries.length === 0 ? 0 : Math.max(...restingEntries.map(([id, v]) => {
@@ -105,6 +152,21 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
     await broadcastWorldMap(campaignId);
   }
 
+  // The food pot (rules/food.ts): only online Long Resters count as heads; at or over target, everything in it is eaten.
+  let fed = true;
+  if (longRestHappened) {
+    // Only Long Resters' food counts — someone who switched to a Short Rest (or no rest) keeps theirs.
+    const longResters = restingEntries.filter(([, v]) => v.restType === 'long').map(([id]) => id);
+    const pot = pots.get(campaignId) ?? new Map<string, ShopPick[]>();
+    for (const id of pot.keys()) if (!longResters.includes(id)) pot.delete(id);
+    const { total, target } = await potView(campaignId, longResters.length);
+    fed = total >= target;
+    if (fed) {
+      for (const [id, picks] of pot) await updateCharacter(campaignId, id, fresh => ({ ...fresh, inventory: eatFood(fresh.inventory ?? [], ownFood(fresh, picks)) }));
+      party = await listCharacters(campaignId);
+    }
+  }
+
   for (const [charId, choice] of votes) {
     let char = party.find(c => c.id === charId);
     if (!char) continue;
@@ -115,7 +177,7 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
     }
 
     for (const hook of BEFORE_REST) char = await hook({ campaignId, char, restType: choice.restType });
-    const outcome = choice.restType === 'long' ? applyLongRest(char) : applyShortRest(char, choice.hitDiceSpent, choice.hitDiceSpentBySize, false);
+    const outcome = choice.restType === 'long' ? applyLongRest(char, fed) : applyShortRest(char, choice.hitDiceSpent, choice.hitDiceSpentBySize, false);
     await updateCharacter(campaignId, charId, fresh => ({ ...fresh, ...outcome }));
     if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
     for (const hook of AFTER_REST) await hook({ campaignId, char, restType: choice.restType, party, choice, outcome });
@@ -126,7 +188,7 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
       spellSlotsUsed: outcome.spellSlotsUsed, pactSlotsUsed: outcome.pactSlotsUsed,
       resourceUses: outcome.resourceUses,
       worldEvents,
-      ...(choice.restType === 'long' ? { hungry: rationCount(char) === 0, exhaustion: outcome.exhaustion ?? char.exhaustion ?? 0 } : {}),
+      ...(choice.restType === 'long' ? { hungry: !fed, exhaustion: outcome.exhaustion ?? char.exhaustion ?? 0 } : {}),
     });
   }
 
@@ -136,7 +198,7 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
   const restType = longRestHappened ? 'long' : 'short';
   for (let char of party.filter(c => !votes.has(c.id))) {
     for (const hook of BEFORE_REST) char = await hook({ campaignId, char, restType });
-    const outcome = restType === 'long' ? applyLongRest(char) : applyShortRest(char, offlineHitDiceToSpend(char));
+    const outcome = restType === 'long' ? applyLongRest(char, fed) : applyShortRest(char, offlineHitDiceToSpend(char));
     await updateCharacter(campaignId, char.id, fresh => ({ ...fresh, ...outcome }));
     if (!char.deathState) await exhaustionDeath(campaignId, { ...char, ...outcome });
     for (const hook of AFTER_REST) await hook({ campaignId, char, restType, party, outcome });
@@ -145,7 +207,7 @@ export async function resolveRest(campaignId: string, votes: Map<string, RestCho
       ...(outcome.hpGained !== undefined ? { hpGained: outcome.hpGained } : {}), currentHp: outcome.currentHp, maxHp: outcome.maxHp,
       spellSlotsUsed: outcome.spellSlotsUsed, pactSlotsUsed: outcome.pactSlotsUsed,
       resourceUses: outcome.resourceUses,
-      ...(restType === 'long' ? { hungry: rationCount(char) === 0, exhaustion: outcome.exhaustion ?? char.exhaustion ?? 0 } : {}),
+      ...(restType === 'long' ? { hungry: !fed, exhaustion: outcome.exhaustion ?? char.exhaustion ?? 0 } : {}),
     });
   }
 }

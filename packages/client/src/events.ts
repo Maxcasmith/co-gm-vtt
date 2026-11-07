@@ -1,4 +1,4 @@
-import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, ShopView, ShopProposal, HaggleSkill } from 'shared';
+import type { AbilityKey, Hex, RollBreakdown, CombatRollEvent, EnemyStatBlock, TokenPosition, Weapon, Spell, Consumable, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, SpellSaveOutcome, CombatVictory, CheckRequest, RollResult, Dungeon, ReactionOffer, Condition, Manoeuvre, GoalTier, GroupColor, AlertPause, StoredFamiliar, AudioFeature, UnarmedMode, CoverDegree, SpellVfxPayload, AttackPreview, AttackPreviewRequest, CursorPos, Poll, PollClosed, RuneRequest, NpcConversation, ShopView, ShopProposal, HaggleSkill, ShopPick, RestFoodPot } from 'shared';
 
 // ── Payload types ─────────────────────────────────────────────────────────────
 //
@@ -367,6 +367,9 @@ export interface VTTEventMap {
   'vtt:rest:choices:submit': RestChoicesSubmitPayload;
   'vtt:rest:choices:result': RestChoicesResultPayload;
   'vtt:rest:choices:waiting': { characterName: string; waiting: boolean };
+  /** The rest poll's food pot: what this player puts in (no picks: just resend it), and the pot as it stands. */
+  'vtt:rest:food':             { picks?: ShopPick[] };
+  'vtt:rest:food:update':      RestFoodPot;
   'vtt:combat:alert:select':    AlertChoicePayload;
   'vtt:combat:alert:resolve':   AlertChoicePayload;
   'vtt:combat:alert:pause':     AlertPausePayload;

@@ -20,7 +20,7 @@ try {
   const second = applyShortRest({ ...char, ...first }, 0, { 8: 99, 10: -2, 12: 99 });
   assert.equal(second.hitDiceUsed, 4, 'selection capped by available size');
   assert.deepEqual(hitDiceLeft({ ...char, ...second }), [10, 10]);
-  const restored = applyLongRest({ ...char, ...second });
+  const restored = applyLongRest({ ...char, ...second }, true);
   assert.equal(restored.hitDiceUsed, 1);
   assert.deepEqual(hitDiceLeft({ ...char, ...restored }), [10, 10, 8, 8, 8], 'long rest restores per-size counts');
   const legacy = applyShortRest({ ...char, hitDiceUsed: 1 }, 1);

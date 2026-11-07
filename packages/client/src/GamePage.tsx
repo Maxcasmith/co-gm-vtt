@@ -708,6 +708,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         <VoyageDock
           map={worldMap}
           character={liveCharacter}
+          foodPerHead={houseRules.foodPerHead}
           myTrack={myTrack}
           sessionActive={sessionActive}
           onBook={(to, mode) => socketRef.current?.emit('voyage:book', { to, mode })}

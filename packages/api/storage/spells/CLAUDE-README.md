@@ -242,7 +242,7 @@ one offer per reactor too. A new reaction at an existing moment joins that momen
 | `placesIllusion` | `placeIllusionMarker` — static labelled object | Silent Image |
 | `followingObject` | `placeFollowingObject` / `updateFollowingObjects` (`followsId` is the token key `token:move` uses — a player's *name*; expires with the spell via `sweepGameTimeExpiries`) | Tenser's Floating Disk |
 | `grantsCompanion` | `grantCompanion` (party-ally pipeline) stamps `summonedBy` + `expiresAtSecs`; Find Familiar's animal shape (`FAMILIAR_FORMS`) and spirit kind via `companionFor` + `FindFamiliarModal`; `commanded` / `leashFt` for a servant; ends via `runtime/summons.ts` (0 HP, leash, `expireSpellCreations`) | Find Familiar, Unseen Servant |
-| `grantsItem` | `grantItem` → inventory Consumable with `expiresAtSecs` (the spell's duration), swept by `expireSpellCreations` | Goodberry |
+| `grantsItem` | `grantItem` → inventory Consumable with `expiresAtSecs` (the spell's duration), swept by `expireSpellCreations`; optional `foodPoints` puts it in a Long Rest's food pot (shared `rules/food.ts`) | Goodberry |
 | push/pull | `resolveForcedMovement` (`shared/types/dungeon.ts`) | Thunderwave, Thunderous Smite |
 | visuals `auraColor`/`impactColor`/`auraStyle`/`impactStyle` | `impactVisualFor`, pending weapon bonus aura | smites, Faerie Fire, Tasha's Caustic Brew |
 
