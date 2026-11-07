@@ -7,6 +7,8 @@ import { applyHealingToPlayer } from './damage.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import { offerReaction } from '../stateEngine/reactionPrompt.ts';
 import { findSpell } from '../../routes/spells.ts';
+import { spendScrollCast } from './scrolls.ts';
+import { scrollCastFor } from './scrollCasts.ts';
 
 /**
  * Origin feat Lucky, offensive half: spends a Luck Point for `char` if they asked for one and
@@ -62,6 +64,8 @@ export async function offerLuckAttackReroll(
 export async function trySpendSpellCast(cid: string, charId: string, char: Character, slotLevel: number, spellName: string): Promise<string | null> {
   const armorBlock = castingBlocker(char); // every spell, cantrips too (armor, a dead wand) — before the free-cantrip return
   if (armorBlock) return armorBlock;
+  // A Spell Scroll being read (scrolls.ts) is the whole price: no slot, no Material components, cantrips included.
+  if (await spendScrollCast(cid, char, spellName)) return null;
   if (slotLevel <= 0) return null;
   const spell = findSpell(spellName);
   if (spell && slotLevel < spell.level) return `${spellName} needs at least a level ${spell.level} slot`;
@@ -94,7 +98,7 @@ export async function burnSpellMaterial(cid: string, charId: string, char: Chara
 export function spellCastBlocker(char: Character, slotLevel: number, spellName: string): string | null {
   const armorBlock = castingBlocker(char);
   if (armorBlock) return armorBlock;
-  if (slotLevel <= 0) return null;
+  if (slotLevel <= 0 || scrollCastFor(char.id, spellName)) return null;
   const spell = findSpell(spellName);
   if (spell && slotLevel < spell.level) return `${spellName} needs at least a level ${spell.level} slot`;
   const blocker = spell?.level === 1 ? spellComponentBlocker(char, spell) : null;

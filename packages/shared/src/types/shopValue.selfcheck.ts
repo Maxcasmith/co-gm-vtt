@@ -1,6 +1,7 @@
 // Runnable check for shop prices and haggling: `npx tsx src/types/shopValue.selfcheck.ts` from packages/shared.
 const assert = { ok(v: unknown, m = "assertion failed") { if (!v) throw new Error(m); }, equal(a: unknown, b: unknown) { if (a !== b) throw new Error(`${String(a)} !== ${String(b)}`); }, deepEqual(a: unknown, b: unknown) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} !== ${JSON.stringify(b)}`); } };
-import { Weapon } from "./items.ts";
+import { Weapon, type Item } from "./items.ts";
+import { spellScroll, stampScroll } from "../rules/spellScrolls.ts";
 import { srdWeapon } from "./itemCatalog.ts";
 import { buyPriceCp, counterOfferCp, haggleDc, itemWorthGp, sellPriceCp } from "./shopValue.ts";
 import { buysItem, tradeGoods } from "./shopGoods.ts";
@@ -33,6 +34,11 @@ assert.ok(!buysItem(["smithy"], HEALING_POTIONS[0]!));
 assert.ok(buysItem(["apothecary"], HEALING_POTIONS[1]!));
 assert.ok(tradeGoods(["bowyer"], []).some(i => i.name === "Arrow"));
 assert.ok(tradeGoods(["armourer"], []).some(i => i.name === "Plate Armour"));
+// Spell Scrolls: a Mystic buys them back (a looted one is worth its scroll price); a bookseller sells Calligrapher's Supplies.
+const scrollItem = spellScroll({ name: "Fireball", level: 3, classes: ["Wizard"], castingTime: "Action" });
+assert.ok(buysItem(["mystic"], scrollItem) && !buysItem(["smithy"], scrollItem));
+assert.ok(buysItem(["mystic"], stampScroll({ id: "x", name: "Scroll of Fireball", description: "", quantity: 1 } as Item, n => (n === "Fireball" ? { name: "Fireball", level: 3, classes: ["Wizard"], castingTime: "Action" } : undefined))));
+assert.ok(tradeGoods(["bookseller"], []).some(i => i.name === "Calligrapher's Supplies"));
 // Materials only for spells the party knows, at the trade that sells them.
 assert.ok(tradeGoods(["jeweller"], ["Identify"]).some(i => i.name === "Pearl"));
 assert.ok(!tradeGoods(["jeweller"], []).some(i => i.name === "Pearl"));

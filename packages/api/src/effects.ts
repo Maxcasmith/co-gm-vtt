@@ -1,5 +1,5 @@
 import type { AppConfig, Character, Dungeon, EnemyStatBlock, GroupColor } from 'shared';
-import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, castingBlocker, removeCurrency, stampWeaponKind, trackOf, trackTown } from 'shared';
+import { addCurrency, castableSlotLevels, daylightAt, heldWeaponBlocker, castingBlocker, removeCurrency, stampScroll, stampWeaponKind, trackOf, trackTown } from 'shared';
 import { randomUUID } from 'crypto';
 import { updateCharacter, listCharacters, readEntity, writeEntityPart, appendEntityNotes, readManifest, writeManifest, emptyManifest, parseEntityLinks, clearDungeon, getConfig, saveDungeon, saveDungeonAscii, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, loadPartyAllies, savePartyAllies, readNemeses, writeNemeses, getWorldMeta, findVisitedDungeonByName, readCampaignFile, writeCampaignFile, readLocationArena, resolveLocationSlug, updateWorldMap, updateWorldMeta, readWorldMap } from './storage.ts';
 import { getFeatureProvider, getFeatureProviderOr, hasFeatureProvider } from './providers/index.ts';
@@ -44,6 +44,7 @@ import { linkedQuestFor, questContextFor } from '@/quests/progress.ts';
 import { namePlace } from './establishments/place.ts';
 import { postMissives, takeMissive } from './missives.ts';
 import { findSpell } from './routes/spells.ts';
+import { readScroll } from './combat/runtime/scrolls.ts';
 import { emitConversation } from '@/conversationEvent.ts';
 import { postChat, audienceTracks, groupTrack, updateScene, sceneFor, readChatContext, getPartyGroups, setTrackLocations, locationsOfTracks, toTracks, type ChatAudience } from './partyGroups.ts';
 
@@ -300,8 +301,9 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
         console.log(`[inventory] ${effect.player} (NPC) now carries ${effect.items.map(i => i.name).join(', ')}`);
         return;
       }
-      // A weapon is set to the SRD kind it is (and so its Mastery property) by the engine, not the model.
-      const items = effect.items.map(stampWeaponKind);
+      // A weapon is set to the SRD kind it is (and so its Mastery property) by the engine, not the model; a "Scroll of Sleep"
+      // becomes a real Spell Scroll that names its spell (rules/spellScrolls.ts).
+      const items = effect.items.map(i => stampScroll(stampWeaponKind(i), findSpell));
       // DM-made ids come from the name (potion-of-healing), so a second one collides with the first:
       // add to that stack's count rather than append a second entry under the same id.
       let merged = false;
@@ -608,7 +610,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
  * Anything else only pays: cantrips are free, a leveled spell goes through trySpendSpellCast (components, then a
  * slot). A refusal goes to the caster privately and comes back as `reason`, for the narrator.
  */
-export async function resolveSpellCast(cid: string, playerName: string, spellName: string, targetName?: string): Promise<{ ok: boolean; charId?: string; reason?: string; alreadyActive?: true }> {
+export async function resolveSpellCast(cid: string, playerName: string, spellName: string, targetName?: string, scrollId?: string): Promise<{ ok: boolean; charId?: string; reason?: string; alreadyActive?: true }> {
   const chars = await listCharacters(cid);
   const char = findCharByName(chars, playerName);
   if (!char) { console.warn(`[spell_cast] no character named "${playerName}"`); return { ok: false }; }
@@ -627,33 +629,44 @@ export async function resolveSpellCast(cid: string, playerName: string, spellNam
     console.log(`[spell_cast] ${char.name}'s ${spell.name} is already active — not cast again`);
     return { ok: true, charId: char.id, alreadyActive: true };
   }
+  const caster = char;
+  // Private to the caster, not persisted — matches checkTrapAt's alert-only message, the
+  // one other "blocked" style notice outside combat's own combat:attack:blocked convention.
+  const refuse = (reason: string) => {
+    const sid = playerSocketIds.get(char.id);
+    if (sid) io.to(sid).emit('chat:message', { text: reason, senderName: 'System', timestamp: Date.now() });
+    return { ok: false, charId: char.id, reason };
+  };
+  // Read off a Spell Scroll (combat/runtime/scrolls.ts): the same cast, at the spell's own level, paid by the scroll.
+  if (scrollId) {
+    if (!spell) return refuse(`No spell called ${spellName}`);
+    let result: Awaited<ReturnType<typeof resolveSpellCast>> = { ok: false, charId: char.id };
+    const refused = await readScroll(cid, char.id, scrollId, spell, async () => { result = await castPaid(spell.level); });
+    return refused ? refuse(refused) : result;
+  }
   // Unknown spell name — treat as free rather than blocking a real cast over a lookup miss. A
   // leveled spell goes in the lowest free slot that fits (no upcast picker out of combat); with
   // none free it asks at its own level so trySpendSpellCast refuses or spends Magic Initiate.
-  const slotLevel = !spell || spell.level === 0 ? 0 : castableSlotLevels(char, spell.level)[0] ?? spell.level;
-  const applies = !!spell?.combat?.explorationCastable && !fightOf(cid, char.id);
-  // Checked without paying when the sheet's path pays below.
-  const castRefusal = applies ? spellCastBlocker(char, slotLevel, spell!.name) ?? heldWeaponBlocker(char, spell!)
-    : slotLevel === 0 ? castingBlocker(char) : await trySpendSpellCast(cid, char.id, char, slotLevel, spell?.name ?? spellName);
-  if (castRefusal) {
-    const sid = playerSocketIds.get(char.id);
-    // Private to the caster, not persisted — matches checkTrapAt's alert-only message, the
-    // one other "blocked" style notice outside combat's own combat:attack:blocked convention.
-    const reason = castRefusal === 'No spell slots left' ? `No spell slots left to cast ${spellName}.` : castRefusal;
-    if (sid) io.to(sid).emit('chat:message', { text: reason, senderName: 'System', timestamp: Date.now() });
-    return { ok: false, charId: char.id, reason };
+  return castPaid(!spell || spell.level === 0 ? 0 : castableSlotLevels(char, spell.level)[0] ?? spell.level);
+
+  async function castPaid(slotLevel: number): Promise<{ ok: boolean; charId?: string; reason?: string }> {
+    const applies = !!spell?.combat?.explorationCastable && !fightOf(cid, caster.id);
+    // Checked without paying when the sheet's path pays below. A scroll's cantrip still goes through the paying gate.
+    const castRefusal = applies ? spellCastBlocker(caster, slotLevel, spell!.name) ?? heldWeaponBlocker(caster, spell!)
+      : slotLevel === 0 && !scrollId ? castingBlocker(caster) : await trySpendSpellCast(cid, caster.id, caster, slotLevel, spell?.name ?? spellName);
+    if (castRefusal) return refuse(castRefusal === 'No spell slots left' ? `No spell slots left to cast ${spellName}.` : castRefusal);
+    // The sheet's path grants the wand core's cast perk itself; a cast that only pays gets it here.
+    if (!applies) await grantWandCoreCastTempHp(cid, caster, spell?.school);
+    if (applies) {
+      const target = targetName ? findCharByName(chars, targetName) : undefined;
+      const at = positionsOf(cid, caster.name)[caster.name];
+      await resolvePlayerSpellCast(cid, {
+        casterId: caster.id, casterName: caster.name, spell: spell!, slotLevel, targetIds: [target?.id ?? caster.id],
+        ...(at ? { originGx: at.gx, originGy: at.gy } : {}),
+      });
+    }
+    return { ok: true, charId: caster.id };
   }
-  // The sheet's path grants the wand core's cast perk itself; a cast that only pays gets it here.
-  if (!applies) await grantWandCoreCastTempHp(cid, char, spell?.school);
-  if (applies) {
-    const target = targetName ? findCharByName(chars, targetName) : undefined;
-    const at = positionsOf(cid, char.name)[char.name];
-    await resolvePlayerSpellCast(cid, {
-      casterId: char.id, casterName: char.name, spell: spell!, slotLevel, targetIds: [target?.id ?? char.id],
-      ...(at ? { originGx: at.gx, originGy: at.gy } : {}),
-    });
-  }
-  return { ok: true, charId: char.id };
 }
 
 function buildAdminEffect(tagType: string, name: string, detail: string, player: string): TagEffect | null {

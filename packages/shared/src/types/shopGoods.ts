@@ -1,7 +1,7 @@
 // What each trade sells and buys (Max, 2026-11-04). A shop's trades come off its place: an equipment shop has any mix of
 // smithy / armourer / bowyer (its `**Trades:**` line), every other shop is its own Kind. A shop buys only what its
 // trades sell — a smithy won't take a potion. Prices here are RAW gp; the shop's lifestyle moves them (shopValue.ts).
-import { CORED_WANDS, Crystal, DruidicFocus, HEALING_POTIONS, HealersKit, HolySymbol, Lockpick, Orb, Rod, SRD_WEAPONS, Staff, Torch, TrapDisarmKit, Arrow, Bolt, SlingBullet, Needle, FirearmBullet } from "./itemCatalog.ts";
+import { CORED_WANDS, Crystal, DruidicFocus, calligraphersSupplies, HEALING_POTIONS, HealersKit, HolySymbol, Lockpick, Orb, Rod, SRD_WEAPONS, Staff, Torch, TrapDisarmKit, Arrow, Bolt, SlingBullet, Needle, FirearmBullet } from "./itemCatalog.ts";
 import { Armor, Item, Weapon, consumableHealDice, isArmor, isWeapon } from "./items.ts";
 import { SRD_ARMOR } from "./armorCatalog.ts";
 import { RUNE_KEYS, runeItem } from "./runes.ts";
@@ -68,7 +68,7 @@ const GOODS: Record<Trade, () => Item[]> = {
   jeweller: () => [],
   temple: () => [new HolySymbol()],
   shrine: () => [new HolySymbol()],
-  bookseller: () => [],
+  bookseller: () => [calligraphersSupplies()],
   "general-store": () => [new Torch(), new HealersKit(), new Lockpick(), new TrapDisarmKit(), new Item(foodItem("rations"))],
   grocer: () => FOOD_ITEMS.map(f => new Item({ ...f })),
   bakery: () => [new Item(foodItem("bread")), new Item(foodItem("meat-pie"))],
@@ -99,7 +99,7 @@ export function buysItem(trades: readonly Trade[], item: Item): boolean {
   if (item.runeBroken || item.keyFor || item.document || !(item.cost && item.cost > 0)) return false;
   const has = (t: Trade) => trades.includes(t);
   if (item.type === "spellMaterial") return MATERIAL_TRADES[item.name]?.trades.some(has) ?? false;
-  if (item.rune) return has("mystic");
+  if (item.rune || item.scrollSpell) return has("mystic");
   if (item.spellcastingFocus) {
     if (item.name === "Holy Symbol") return has("temple") || has("shrine");
     if (item.name === "Druidic Focus" && has("herbalist")) return true;

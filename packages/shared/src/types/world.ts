@@ -118,6 +118,8 @@ export interface HouseRules {
   perkinsCrit: boolean;
   /** Disables Opportunity Attacks entirely. */
   noAttacksOfOpportunity: boolean;
+  /** Anyone can read any Spell Scroll, not just a caster with the spell on their class list (rules/spellScrolls.ts). */
+  anyoneReadsScrolls: boolean;
   /** Level-ups unlock only at a Long Rest — XP earned since the last one waits for the next. Off: level up whenever the XP is there (never during combat either way). */
   levelUpOnlyAfterLongRest: boolean;
   /** How HP is determined on level-up. */
@@ -149,6 +151,7 @@ export interface HouseRules {
 export const DEFAULT_HOUSE_RULES: HouseRules = {
   perkinsCrit: false,
   noAttacksOfOpportunity: false,
+  anyoneReadsScrolls: false,
   levelUpOnlyAfterLongRest: false,
   levelUpHp: "roll",
   reactionTimeoutSecs: 15,

@@ -12,6 +12,7 @@ import { adv, dis, keptDie, reconcile, rollDice, fmtMod, rollApplicableDamage, r
 import { applyDamageToCreature, applyDamageToPlayer, applyHealingToPlayer, applyHealingToCreature, grantTempHpToPlayer, endHostilityCharms } from '../combat/runtime/damage.ts';
 import { tryRitualCast } from '../combat/runtime/ritual.ts';
 import { trySpendSpellCast, spellCastBlocker } from '../combat/runtime/resources.ts';
+import { scrollCastFor } from '../combat/runtime/scrollCasts.ts';
 import { emitResources, emitSpellVfx } from '../combat/runtime/shared.ts';
 import { compelledWalk } from '../combat/runtime/forcedMove.ts';
 import { applyCondition, breakSanctuaryOn, revealHidden, effectiveSpeedFor } from '../combat/runtime/statusEffects.ts';
@@ -52,7 +53,7 @@ export async function resolvePlayerSpellCast(
       // A feature that plays out as a spell (Breath Weapon, Channel Divinity) isn't spellcasting: armor and wands don't stop it.
       // Only a spell the character has castable (cantrip, always prepared, or in the prepared grid — rules/preparation.ts), one from a held
       // crystal/rod, or a feature that plays out as a spell. A Wizard's unprepared spellbook ritual still goes as a Ritual (Ritual Adept).
-      const unprepared = caster && !featureSpellFor(spell.name) && !caster.spells?.includes(spell.name) && !ladderSpellNames(caster).includes(spell.name)
+      const unprepared = caster && !featureSpellFor(spell.name) && !caster.spells?.includes(spell.name) && !ladderSpellNames(caster).includes(spell.name) && !scrollCastFor(casterId, spell.name)
         && !(ritual && hasClassLevel(caster, 'Wizard') && caster.spellbook?.includes(spell.name));
       const cantCast = (caster?.currentHp ?? 1) <= 0 ? `${casterName} is unconscious` : unprepared ? `${spell.name} isn't prepared` : caster && !featureSpellFor(spell.name) ? castingBlocker(caster) : null;
       if (cantCast) {
@@ -354,7 +355,9 @@ export async function resolvePlayerSpellCast(
       const free = spentFavoredEnemy || alreadySustaining || !!feature;
       // A smite or strike waiting on your next hit is paid for by that hit: now it only has to be affordable.
       const paidOnHit = armsOnNextHit(spell) && targetIds.length === 1 && targetIds[0] === casterId;
-      const castRefusal = free ? null : paidOnHit ? spellCastBlocker(char, slotLevel, spell.name) : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
+      // Paid on a later hit, after the scroll's cast is over: a scroll can't stand in for it (combat/runtime/scrolls.ts).
+      const castRefusal = paidOnHit && scrollCastFor(casterId, spell.name) ? `${spell.name} can't be read from a scroll`
+        : free ? null : paidOnHit ? spellCastBlocker(char, slotLevel, spell.name) : await trySpendSpellCast(cid, casterId, char, slotLevel, spell.name);
       if (castRefusal) {
         const sid = playerSocketIds.get(casterId);
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: castRefusal });

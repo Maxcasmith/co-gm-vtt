@@ -121,6 +121,7 @@ function restChoices(answers: PollResult['answers']): Map<string, RestChoice> {
           .map(([size, count]) => [size, Math.max(0, Math.floor(count))])) } : {}),
       ...(typeof p.craftedItem === 'string' && p.craftedItem ? { craftedItem: p.craftedItem } : {}),
       ...(p.grantInspiration ? { grantInspiration: true } : {}),
+      ...(p.study && typeof p.study.projectId === 'string' && Number.isFinite(p.study.hours) ? { study: { projectId: p.study.projectId, hours: Number(p.study.hours) } } : {}),
     });
   }
   return out;

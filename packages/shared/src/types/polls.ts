@@ -43,6 +43,8 @@ export interface RestChoice {
   craftedItem?: string;
   /** Origin feat Musician — play an instrument to grant Heroic Inspiration. */
   grantInspiration?: boolean;
+  /** Hours of this rest put into one of the character's projects (rules/spellScrolls.ts study, capped by STUDY_HOURS). */
+  study?: { projectId: string; hours: number };
 }
 
 /** A Long Rest's shared food pot as everyone sees it while the rest poll is open (rules/food.ts). */

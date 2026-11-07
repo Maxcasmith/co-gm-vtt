@@ -121,6 +121,7 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
           chosenDamageType: targetingNow.chosenDamageType,
           originGx: ring.gx, originGy: ring.gy,
           ...(targetingNow.ritual ? { ritual: true } : {}),
+          ...(targetingNow.scrollId ? { scrollId: targetingNow.scrollId } : {}),
         });
       };
     }
@@ -222,7 +223,7 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
             trapCell = { originGx: ring.gx, originGy: ring.gy };
           }
           e.preventDefault();
-          return () => dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel: targetingNow.slotLevel ?? targetingNow.spell.level, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenAbility: targetingNow.chosenAbility, chosenMode: targetingNow.chosenMode, ...trapCell, aimGx: origin.dirGx, aimGy: origin.dirGy, ...(targetingNow.metamagic ? { metamagic: targetingNow.metamagic } : {}) });
+          return () => dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel: targetingNow.slotLevel ?? targetingNow.spell.level, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenAbility: targetingNow.chosenAbility, chosenMode: targetingNow.chosenMode, ...trapCell, aimGx: origin.dirGx, aimGy: origin.dirGy, ...(targetingNow.scrollId ? { scrollId: targetingNow.scrollId } : {}), ...(targetingNow.metamagic ? { metamagic: targetingNow.metamagic } : {}) });
         }
 
         // Discrete multi-target casts (Magic Missile darts, Bless/Aid allies, Spellfire
@@ -246,9 +247,9 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
           multiTargetsRef.current = [];
           setMultiTargetsPicked(0);
           if (targetingNow.spell.combat?.resolution === 'attack') {
-            dispatch('vtt:combat:spell:attack', { casterName: player, casterId: targetingNow.casterId, targetIds, spell: targetingNow.spell, slotLevel, chosenDamageType: targetingNow.chosenDamageType, ...(targetingNow.metamagic ? { metamagic: targetingNow.metamagic } : {}) });
+            dispatch('vtt:combat:spell:attack', { casterName: player, casterId: targetingNow.casterId, targetIds, spell: targetingNow.spell, slotLevel, chosenDamageType: targetingNow.chosenDamageType, ...(targetingNow.scrollId ? { scrollId: targetingNow.scrollId } : {}), ...(targetingNow.metamagic ? { metamagic: targetingNow.metamagic } : {}) });
           } else {
-            dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenAbility: targetingNow.chosenAbility, chosenMode: targetingNow.chosenMode, ...(targetingNow.metamagic ? { metamagic: targetingNow.metamagic } : {}) });
+            dispatch('vtt:combat:spell:cast', { casterName: player, casterId: targetingNow.casterId, spell: targetingNow.spell, slotLevel, targetIds, chosenDamageType: targetingNow.chosenDamageType, chosenCommand: targetingNow.chosenCommand, chosenSkill: targetingNow.chosenSkill, chosenAbility: targetingNow.chosenAbility, chosenMode: targetingNow.chosenMode, ...(targetingNow.scrollId ? { scrollId: targetingNow.scrollId } : {}), ...(targetingNow.metamagic ? { metamagic: targetingNow.metamagic } : {}) });
           }
           return true;
         }

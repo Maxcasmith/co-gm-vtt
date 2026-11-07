@@ -31,6 +31,7 @@ export interface ItemProps {
   rune?: RuneKey;
   runeBroken?: boolean;
   foodPoints?: number;
+  scrollSpell?: string;
 }
 
 /** A readable item — a note, letter, handout. `style` picks how the reader page looks (client documents/documentStyles.ts);
@@ -84,6 +85,8 @@ export class Item {
   runeBroken?: boolean;
   /** What it adds to a Long Rest's food pot (rules/food.ts). Unset: looked up by name in FOOD_ITEMS. */
   foodPoints?: number;
+  /** A Spell Scroll: the spell it holds, by name — looked up when read (rules/spellScrolls.ts). */
+  scrollSpell?: string;
 
   constructor(props: ItemProps) {
     this.id = props.id;
@@ -110,6 +113,7 @@ export class Item {
     this.rune = props.rune;
     this.runeBroken = props.runeBroken;
     this.foodPoints = props.foodPoints;
+    this.scrollSpell = props.scrollSpell;
   }
 }
 

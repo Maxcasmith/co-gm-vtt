@@ -13,6 +13,7 @@ import { applyDamageToCreature, bladeWardPenalty, endHostilityCharms } from '../
 import { findPart, partStruck } from '../combat/bodyParts.ts';
 import { finaleTells } from '../combat/finishHim.ts';
 import { trySpendSpellCast } from '../combat/runtime/resources.ts';
+import { scrollCastFor } from '../combat/runtime/scrollCasts.ts';
 import { emitSpellVfx } from '../combat/runtime/shared.ts';
 import { breakSanctuaryOn, revealHidden } from '../combat/runtime/statusEffects.ts';
 import { startConcentrating, concentrationLinkOf, breakConcentration } from '../combat/runtime/concentration.ts';
@@ -35,6 +36,8 @@ export interface SpellCastPayload {
   originGx?: number; originGy?: number; aimGx?: number; aimGy?: number;
   /** Cast as a Ritual (chat: /ritual): out of a fight only, no slot, 10 extra minutes. */
   ritual?: boolean;
+  /** Read off this Spell Scroll in the caster's inventory (combat/runtime/scrolls.ts) — the socket handler's, not resolvePlayerSpellCast's. */
+  scrollId?: string;
   /** A Sorcerer's Metamagic option shaping this cast (runtime/metamagic.ts) — in a fight only. */
   metamagic?: string;
 }
@@ -146,7 +149,9 @@ export async function resolvePlayerSpellAttack(
       // Bless/Bane — rerolled fresh against every attack, not fixed at cast time (see RollModifierHook).
       // Caster-side, so the same for every target in a chain (Chaos Bolt/Chromatic Orb); Blade
       // Ward is target-side instead and gets added per-target below, inside the loop.
-      const baseToHitLines: RollModifier[] = [
+      // Read off a Spell Scroll: the scroll's own attack bonus (SCROLL_TIERS) stands in for the reader's ability and proficiency.
+      const scroll = scrollCastFor(casterId, spell.name);
+      const baseToHitLines: RollModifier[] = scroll ? [{ label: 'Spell Scroll', value: scroll.attack }, ...attackRollMods(getStateEngine(cid), casterId), ...exhaustionLine(char)] : [
         { label: STAT_FULL[spellAbility.toUpperCase()] ?? spellAbility, value: abilityMod },
         { label: 'Proficiency', value: charProf },
         ...attackRollMods(getStateEngine(cid), casterId),

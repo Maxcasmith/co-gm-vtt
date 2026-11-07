@@ -568,6 +568,8 @@ export interface ClientToServerEvents {
     slotLevel: number;
     /** Caster's pick when the spell's onHit damage declares damageTypeOptions (Chromatic Orb). Chaos Bolt derives its type from the roll instead, see rollChainableDamage. */
     chosenDamageType?: string;
+    /** Read off this Spell Scroll in the caster's inventory instead of a slot (api combat/runtime/scrolls.ts). */
+    scrollId?: string;
   }) => void;
   "combat:spell:cast": (payload: {
     casterId: string;
@@ -596,6 +598,8 @@ export interface ClientToServerEvents {
     aimGy?: number;
     /** Cast as a Ritual (out of a fight only): no spell slot, the casting time plus 10 minutes. */
     ritual?: boolean;
+    /** Read off this Spell Scroll in the caster's inventory instead of a slot (api combat/runtime/scrolls.ts). */
+    scrollId?: string;
   }) => void;
   /** Generic "use ability" action (AbilityDef, abilities.ts) — Rage, Second Wind, Bardic Inspiration, ... — the counterpart to combat:attack/combat:spell:cast for class features that are neither. */
   /** Druid Wild Shape out of a fight: into a known form, or back (form null). In a fight it is combat:ability:use. */
@@ -618,6 +622,8 @@ export interface ClientToServerEvents {
   }) => void;
   /** targetName: a healing item given to a party member within 5 ft instead of drunk (resolvePlayerItemUse). */
   "consumable:used": (payload: { characterId: string; itemId: string; targetName?: string }) => void;
+  /** A Wizard starts copying a Spell Scroll into their spellbook (rules/spellScrolls.ts): pays, uses up the scroll, adds a study project. */
+  "scroll:learn": (payload: { characterId: string; itemId: string }) => void;
   /** Drag an item into a container (`toContainerId`) or back out to the top-level inventory (null). */
   "character:inventory:move": (payload: { characterId: string; itemId: string; toContainerId: string | null }) => void;
   /** Rename one of your weapons (its detail page) — 1..ITEM_NAME_MAX characters; the owner gets the inventory back. */

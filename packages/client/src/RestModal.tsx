@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Character, Poll, RestChoice } from 'shared';
-import { hitDicePool, hitDiceLeft, hasOriginFeat, hasSpellSlots, resourceCurrent, FAST_CRAFTING_TABLE } from 'shared';
+import { hitDicePool, hitDiceLeft, hasOriginFeat, hasSpellSlots, resourceCurrent, FAST_CRAFTING_TABLE, STUDY_HOURS } from 'shared';
 import { slotSummary } from './characterSheet/spellCasting.ts';
 import { on, dispatch } from './events.ts';
 import type { RestResultPayload } from './events.ts';
@@ -25,6 +25,10 @@ export default function RestModal({ character }: Props) {
   const [hitDiceSpentBySize, setHitDiceSpentBySize] = useState<Record<string, number>>({});
   const [craftedItem, setCraftedItem] = useState('');
   const [grantInspiration, setGrantInspiration] = useState(false);
+  // Study (shared rules/spellScrolls.ts): one project a rest, every hour the rest allows unless turned down — so a copy
+  // keeps going rest after rest without asking.
+  const [studyId, setStudyId] = useState('');
+  const [studyHours, setStudyHours] = useState<number | null>(null);
   const [brokenTokens, setBrokenTokens] = useState<Set<string>>(new Set());
   const [waiting, setWaiting]           = useState(false);
   const [poll, setPoll]                 = useState<Poll | null>(null);
@@ -60,6 +64,8 @@ export default function RestModal({ character }: Props) {
     setHitDiceSpentBySize({});
     setCraftedItem('');
     setGrantInspiration(false);
+    setStudyId('');
+    setStudyHours(null);
     setResult(null);
     setWaiting(false);
     fetch(`${API}/api/campaigns/${character.campaignId}/party`)
@@ -67,6 +73,10 @@ export default function RestModal({ character }: Props) {
       .then(setParty)
       .catch(() => {});
   }, [open, character.campaignId]);
+
+  const projects = character.projects ?? [];
+  const studying = projects.find(p => p.id === studyId) ?? projects[0];
+  const hours = Math.min(studyHours ?? STUDY_HOURS[restType], STUDY_HOURS[restType], studying ? studying.hoursNeeded - studying.hoursDone : 0);
 
   function handleStart() {
     if (!resting) {
@@ -79,6 +89,7 @@ export default function RestModal({ character }: Props) {
       hitDiceSpent: Object.values(hitDiceSpentBySize).reduce((sum, count) => sum + count, 0),
       ...(resting && restType === 'long' && craftedItem ? { craftedItem } : {}),
       ...(resting && grantInspiration ? { grantInspiration: true } : {}),
+      ...(resting && studying && hours > 0 ? { study: { projectId: studying.id, hours } } : {}),
     };
     dispatch('vtt:poll:vote', { pollId: poll.id, option: 'answer', payload: choice });
   }
@@ -213,6 +224,27 @@ export default function RestModal({ character }: Props) {
                       <option value="">— none —</option>
                       {FAST_CRAFTING_TABLE.map(name => <option key={name} value={name}>{name}</option>)}
                     </select>
+                  </div>
+                )}
+
+                {isSelf && resting && studying && (
+                  <div className="rest-study">
+                    <div className="rest-hitdice">
+                      <span className="rest-hitdice-label">Study</span>
+                      {projects.length > 1 ? (
+                        <select className="rest-feat-select" value={studying.id} onChange={e => setStudyId(e.target.value)}>
+                          {projects.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                        </select>
+                      ) : <span className="rest-study-label">{studying.label}</span>}
+                      <div className="rest-hitdice-controls">
+                        <Button variant="ghost" className="rest-hitdice-btn" aria-label="Study fewer hours" disabled={hours === 0} onClick={() => setStudyHours(hours - 1)}>−</Button>
+                        <span className="rest-hitdice-count">{hours}h</span>
+                        <Button variant="ghost" className="rest-hitdice-btn" aria-label="Study more hours" disabled={hours >= Math.min(STUDY_HOURS[restType], studying.hoursNeeded - studying.hoursDone)} onClick={() => setStudyHours(hours + 1)}>+</Button>
+                        <span className="rest-hitdice-max">/ {STUDY_HOURS[restType]}h</span>
+                      </div>
+                    </div>
+                    <progress className="rest-study-progress" value={studying.hoursDone} max={studying.hoursNeeded} aria-label={`${studying.label}: ${studying.hoursDone} of ${studying.hoursNeeded} hours`} />
+                    <span className="rest-hitdice-max">{studying.hoursDone} / {studying.hoursNeeded} hours done</span>
                   </div>
                 )}
 

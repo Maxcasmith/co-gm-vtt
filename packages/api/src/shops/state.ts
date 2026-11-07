@@ -1,7 +1,7 @@
 // A shop's own state (Max, 2026-11-04): its stock (limited, restocked weekly), its purse (finite, refilled daily) and
 // where haggling stands with each player today. Kept in shops.json per campaign, keyed by place slug; rolled lazily the
 // first time anyone opens the shop. Rules — goods, prices, haggling — are shared (shopGoods.ts, shopValue.ts).
-import { TRADES, buyPriceCp, buysItem, isTrade, looseItems, seededRandom, sellPriceCp, tradeGoods, type Character, type Item, type ShopProposal, type ShopView, type Trade, type TownTier } from 'shared';
+import { TRADES, buyPriceCp, buysItem, enabledSourceSet, isTrade, looseItems, seededRandom, sellPriceCp, spellEnabled, spellScroll, tradeGoods, type Character, type Item, type ShopProposal, type ShopView, type Trade, type TownTier } from 'shared';
 import { listCharacters, readEntity, readManifest, readWorldMap, writeCampaignFile } from '@/storage.ts';
 import { outsideMirror } from '@/storage/mirror.ts';
 import { campaignWriteQueue, readCampaignFile } from '@/storageWorld.ts';
@@ -9,6 +9,8 @@ import { entityField, townTier } from '@/townMap.ts';
 import { insideSlug } from '@/establishments/place.ts';
 import { LIFESTYLES, PRICE_MOD, type Lifestyle } from '@/establishments/tables/shared.ts';
 import { isTestBattle } from '@/testBattle/session.ts';
+import { ALL_SPELLS } from '@/routes/spells.ts';
+import { getConfig } from '@/storageConfig.ts';
 
 const FILE = 'shops.json';
 const DAY = 86400;
@@ -73,11 +75,25 @@ function rollQty(item: Item, place: ShopPlace, week: number): number {
 
 const partySpells = async (cid: string) => (await listCharacters(cid)).flatMap(c => c.spells ?? []);
 
+/** A Mystic's Spell Scrolls this week: a few of the spells the engine casts (a combat entry, not a reaction) from the enabled
+ * content sources, more and higher in a bigger town — rollQty then makes the dear ones rare. The test counter has them all. */
+async function mysticScrolls(place: ShopPlace, week: number): Promise<Item[]> {
+  if (!place.trades.includes('mystic')) return [];
+  const enabled = enabledSourceSet((await getConfig()).enabledSources);
+  const pool = ALL_SPELLS.filter(s => s.combat && !s.combat.reactionTrigger && spellEnabled(s, enabled));
+  if (place.everything) return pool.map(spellScroll);
+  const rand = seededRandom(`${place.seed}:${week}:scrolls`);
+  const t = place.tier === 'capital' ? 2 : place.tier === 'city' ? 1 : 0;
+  const count = 4 + 3 * t;
+  const top = [3, 5, 9][t]!; // a town's Mystic has nothing above level 3, a city's above 5
+  return pool.filter(s => s.level <= top).map(s => ({ s, r: rand() })).sort((a, b) => a.r - b.r).slice(0, count).map(({ s }) => spellScroll(s));
+}
+
 /** Brings a record up to today: the purse refilled, a new week's stock (what was sold in stays), a material a party
  * member's new spell needs added, yesterday's haggling forgotten. */
 async function freshen(cid: string, place: ShopPlace, rec: ShopRecord | undefined): Promise<ShopRecord> {
   const day = await today(cid), week = Math.floor(day / 7);
-  const goods = tradeGoods(place.trades, await partySpells(cid));
+  const goods = [...tradeGoods(place.trades, await partySpells(cid)), ...await mysticScrolls(place, week)];
   const catalog = new Set(goods.map(g => g.id));
   const out: ShopRecord = rec ?? { purseCp: 0, purseDay: -1, stockWeek: week, stock: [], haggle: {} };
   if (out.purseDay !== day) {
@@ -86,7 +102,8 @@ async function freshen(cid: string, place: ShopPlace, rec: ShopRecord | undefine
     out.haggle = {};
   }
   if (out.stockWeek !== week) {
-    out.stock = out.stock.filter(l => !catalog.has(l.item.id) && l.qty > 0);
+    // ponytail: last week's scrolls go with the week, a scroll a player sold in too — a stock line doesn't say which it was.
+    out.stock = out.stock.filter(l => !catalog.has(l.item.id) && !l.item.scrollSpell && l.qty > 0);
     out.stockWeek = week;
   }
   for (const g of goods) if (!out.stock.some(l => l.item.id === g.id)) out.stock.push({ item: g, qty: rollQty(g, place, week) });

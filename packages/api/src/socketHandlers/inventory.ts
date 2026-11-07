@@ -1,5 +1,6 @@
-import { ITEM_NAME_MAX, consumableHealDice, isConsumable, isContainer, isWeapon, isArmor, moveInventoryItem, stampWeaponKind } from 'shared';
+import { ITEM_NAME_MAX, scrollSpellName, learnBlocker, learnCostGp, learnProject, payCoins, useUpItem, consumableHealDice, isConsumable, isContainer, isWeapon, isArmor, moveInventoryItem, stampWeaponKind } from 'shared';
 import type { Character, Consumable, Item, Manoeuvre, RuneRequest } from 'shared';
+import { randomUUID } from 'node:crypto';
 import { getCharacter, listCharacters, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, playerSocketIds, fightOf, dungeonOf, getStateEngine, positionsOf } from '../state.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
@@ -12,6 +13,8 @@ import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
 import { trySpendAction } from './combat.ts';
 import { serviceRune } from '@/weaponRunes.ts';
+import { findSpell } from '@/routes/spells.ts';
+import { resolveSpellCast } from '@/effects.ts';
 
 // Lockpick and Trap Disarm Kit still key off the item name — no structured field for them yet.
 const LOCKPICK_NAME = /lockpick/i;
@@ -41,6 +44,13 @@ export async function resolvePlayerItemUse(
 ): Promise<string | undefined> {
   const char = await getCharacter(campaignId, characterId);
   const item = char?.inventory?.find(i => i.id === itemId);
+  // A Spell Scroll is read, not drunk: its spell is cast, paid by the scroll (combat/runtime/scrolls.ts). Before, using one
+  // only threw it away, and the DM's cast of its spell spent the reader's own slot.
+  const scrollSpell = item && scrollSpellName(item, findSpell);
+  if (char && scrollSpell) {
+    const cast = await resolveSpellCast(campaignId, char.name, scrollSpell, targetName, itemId);
+    return cast.ok ? undefined : cast.reason ?? `${char.name} can't read it.`;
+  }
   // At 0 HP nobody drinks their own potion — someone has to heal them.
   if (!char || !item || !isConsumable(item) || char.deathState || (char.currentHp ?? 1) <= 0) return;
   const healDice = consumableHealDice(item);
@@ -192,6 +202,30 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
           : isContainer(i) ? { ...i, contents: rename(i.contents) } : i);
       const updated = await updateCharacter(campaignId, characterId, c => ({ ...c, inventory: rename(c.inventory ?? []) }));
       if (updated) socket.emit('character:inventory:set', { characterId, inventory: updated.inventory ?? [] });
+    })();
+  });
+
+  // A Wizard copying a Spell Scroll into their spellbook (shared rules/spellScrolls.ts): the gold is paid and the scroll used
+  // up now; the copying is a study project filled on rests (restHooks.ts). Every refusal names what's missing.
+  socket.on('scroll:learn', ({ characterId, itemId }: { characterId: string; itemId: string }) => {
+    if (characterId !== ctx.charId) return; // only your own character (the socket's bound identity)
+    void (async () => {
+      const refuse = (text: string) => socket.emit('chat:message', { text, senderName: 'System', timestamp: Date.now() });
+      let refusal: string | null = 'No such scroll';
+      let spellName = '';
+      await updateCharacter(campaignId, characterId, c => {
+        const item = (c.inventory ?? []).find(i => i.id === itemId);
+        const spell = item && findSpell(scrollSpellName(item, findSpell) ?? '');
+        if (!spell) return c;
+        spellName = spell.name;
+        refusal = learnBlocker(c, spell, !!fightOf(campaignId, characterId));
+        const purse = !refusal && payCoins(c, learnCostGp(spell) * 100);
+        if (refusal || !purse) return c;
+        return { ...c, ...purse, inventory: useUpItem(c.inventory ?? [], itemId), projects: [...(c.projects ?? []), learnProject(randomUUID(), spell)] };
+      });
+      if (refusal) { refuse(refusal); return; }
+      socket.emit('character:reward:update', { characterId });
+      refuse(`You start copying ${spellName} into your spellbook — choose study hours when you rest.`);
     })();
   });
 

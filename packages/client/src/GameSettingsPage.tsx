@@ -145,6 +145,24 @@ export default function GameSettingsPage({ campaignId }: Props) {
             </div>
             <div className="settings-toggle-row">
               <div className="settings-toggle-text">
+                <span className="settings-toggle-label">Anyone Reads Scrolls</span>
+                <span className="settings-toggle-desc">
+                  {rules.anyoneReadsScrolls
+                    ? 'Anyone can read any Spell Scroll. A spell above their slots still needs an Arcana check.'
+                    : "Off — a Spell Scroll is readable only if its spell is on the reader's class list, as normal."}
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                className={`settings-toggle ${rules.anyoneReadsScrolls ? 'settings-toggle--on' : ''}`}
+                onClick={() => setRules(r => ({ ...r, anyoneReadsScrolls: !r.anyoneReadsScrolls }))}
+                aria-pressed={rules.anyoneReadsScrolls}
+              >
+                <span className="settings-toggle-thumb" />
+              </Button>
+            </div>
+            <div className="settings-toggle-row">
+              <div className="settings-toggle-text">
                 <span className="settings-toggle-label">Level Up After a Long Rest</span>
                 <span className="settings-toggle-desc">
                   {rules.levelUpOnlyAfterLongRest

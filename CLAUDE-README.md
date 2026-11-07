@@ -394,6 +394,37 @@ Max's design: a direct swap between two party members, no chat or classifier (th
 - **Feedback:** one private System line (`inventoryNote`) to the two of them, done or cancelled. Nobody else sees it,
   and nothing is narrated. The DM's history reads it as `[Inventory]`, so the DM knows who holds what.
 
+### Spell scrolls — how it works (2026-11-07)
+
+Max's design. The rules are shared (`shared/rules/spellScrolls.ts`), the server side is `api/combat/runtime/scrolls.ts`, and the
+Read and Learn buttons are in the inventory (`client/characterSheet/InventoryTab.tsx`).
+- **A scroll names its spell and nothing else** (`Item.scrollSpell`). Loot named "Scroll of X", "Spell Scroll (X)",
+  "Spell Scroll of X" or "X Scroll", where X is a spell in the catalogue, is turned into a scroll on pickup (`stampScroll`
+  in `inventory_add`, beside `stampWeaponKind`). Its price is the 2024 DMG rarity price, halved as for any consumable. A scroll
+  that never got stamped still works, because its spell is read off its name.
+- **Reading one is the ordinary cast.** `readScroll` checks four things: the scroll is carried, the spell is on the reader's
+  class list (or the house rule `anyoneReadsScrolls` is on, or the reader is a Rogue of level 13+), the Arcana check when the
+  spell is above every slot the reader has (DC 10 + level, failing it crumbles the scroll), and that the spell isn't a
+  reaction spell. Then it runs the normal cast with the scroll standing in for the slot. `trySpendSpellCast` takes the scroll,
+  cantrips included, with no Material components. `spellSaveDc` and the spell attack's to-hit use the scroll's DC and attack
+  bonus (`SCROLL_TIERS`). A cast refused before it's paid for (out of range, no action left) keeps the scroll.
+- **The three ways in:**
+  - **Inventory Read:** in a fight, or for a spell that works out of a fight, it's the Spells tab's cast with `scrollId`.
+    Otherwise it posts "I read the …" in chat for the DM.
+  - **Chat and the DM:** the classifier's `use` and the DM's `ITEM_USED` both reach `resolvePlayerItemUse`, which sends a
+    scroll to `resolveSpellCast(…, scrollId)`. Before this, using a scroll only threw it away, and the DM's cast of its spell
+    spent the reader's own slot.
+- **Learn (Wizards).** Copying a scroll into the spellbook needs the Wizard to be able to prepare that level, the spell to
+  be a Wizard spell of level 1 or higher, Calligrapher's Supplies carried, 50 gp per spell level, and no fight going on. Each
+  refusal says what's missing. Starting it pays the gold and uses up the scroll straight away, and adds a study project
+  (`Character.projects`) that needs 2 hours per spell level.
+- **Study projects** fill on rests. The RestModal has a study row with an hours picker and a progress bar. It defaults to
+  every hour the rest allows, so a copy carries on rest after rest without asking. The cap is 1 hour on a Short Rest and 2 on
+  a Long Rest (the 2024 rules' light activity). The `restHooks.ts` hook writes the spell into the spellbook when the project
+  finishes. Crafting is meant to reuse projects.
+- **Shops:** a Mystic stocks a few scrolls a week and buys them back. A town's Mystic has nothing above level 3, a city's
+  nothing above level 5. Booksellers sell Calligrapher's Supplies.
+
 ### Missive boards — how it works (2026-10-01)
 
 The template for quests that start from nothing (Max: get this right, then reuse it elsewhere).

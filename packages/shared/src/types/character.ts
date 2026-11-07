@@ -131,6 +131,8 @@ export interface Character {
   spellbook?: string[];
   /** Set after a rest for a character with a rest-swap feature (rules/restChoices.ts); the overlay is open until it clears. */
   pendingRestChoices?: { restType: "short" | "long"; keys: string[] };
+  /** Long work done a few hours at a time on rests (rules/spellScrolls.ts STUDY_HOURS) — a Wizard copying a scroll today, crafting next. */
+  projects?: Project[];
   spellSources?: Record<string, string>; // spell name → source label (class name or feat/species name), also picks which Magic Initiate charge a cast spends (magicInitiateKeyForSpell)
   /** Origin feat picked at creation (e.g. 'Magic Initiate (Cleric)') — drives FEAT_SPELL_GRANTS below. */
   speciesOriginFeat?: string;
@@ -217,6 +219,16 @@ export function setTempHp(
 }
 
 /** Every class the character has levels in — falls back to a single-class breakdown from `class`/`level` for characters with no `classes` array yet (i.e. every character predating multiclassing). */
+/** A long piece of work filled on rests. `learn`: copying `spell` off a (spent) scroll into the spellbook. */
+export interface Project {
+  id: string;
+  kind: "learn";
+  label: string;
+  spell: string;
+  hoursDone: number;
+  hoursNeeded: number;
+}
+
 export function characterClasses(
   character: Pick<Character, "class" | "level" | "classes">,
 ): CharacterClassLevel[] {

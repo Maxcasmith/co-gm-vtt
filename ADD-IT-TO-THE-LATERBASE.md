@@ -3128,3 +3128,29 @@ DM already names people through NPC_BUILD reliably; one bad rename is one NPC wi
 - 2026-11-06: entry created with the first build.
 - 2026-11-06 (later): the giver's ask is checked for errands. `checkPremise` rejects a `wants` built on chore verbs (`ERRAND` in `quests/plan.ts`: measure, carry, fetch, deliver, sign the…) and retries. It is a word list, so a fair ask that uses one of those words ("carry the relic past the wyrm") is retried too, and after 3 tries the quest has no plan. **Revisit** if `planning-stats.json` shows quest premises failing, or a playtest quest turns up unplanned: swap the list for a cheap classifier call. Old worldgen quests (written before `PARTY_JOB`) are still errand-shaped, and they're the ones most likely to hit this.
 
+---
+
+### Spell scrolls: what's simplified for now
+
+**What we accepted (2026-11-07):**
+- **The scroll's DC and attack bonus only last for the cast itself** (`readScroll`). A sustained spell's later turns, such
+  as Witch Bolt's arc, use the reader's own numbers. Saves the hooks repeat use the DC captured when the spell was cast, so
+  they're right.
+- **Smites and other spells paid on the next hit can't be read from a scroll.** Their slot is spent after the scroll's
+  cast is over.
+- **Mystics stock any spell with combat metadata.** Above level 1, a spell may be only partly wired in the engine, so a
+  scroll of it can cast less than its text says.
+- **Reading a scroll out of a fight by chat spends no action**, the same as a cast typed in chat.
+- **Last week's scrolls go when the week turns,** including one a player sold in, because a stock line doesn't record where
+  it came from.
+- **Character creation doesn't hand out Calligrapher's Supplies,** even to the Scribe or Sage backgrounds, which are
+  proficient with them. They have to buy a set.
+
+**Why deferred:** each is a corner of a working first pass, and play hasn't shown any of them mattering yet.
+
+**Trigger to revisit:** a scroll-cast concentration spell visibly using the wrong DC; players wanting smite scrolls;
+a scroll of a level 2+ spell doing nothing; or a Scribe asking where their supplies went.
+
+**Progress log:**
+- 2026-11-07: entry created with the scroll build.
+

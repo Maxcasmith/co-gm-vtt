@@ -37,6 +37,8 @@ import { resolvePlayerAbilityUse } from './combatAbility.ts';
 import { resolveCleave, previewPlayerAttack, resolvePlayerAttack } from './combatAttack.ts';
 import { resolvePlayerSpellAttack } from './combatSpellAttack.ts';
 import { resolvePlayerSpellCast } from './combatSpellCast.ts';
+import { readScroll } from '../combat/runtime/scrolls.ts';
+import { findSpell } from '../routes/spells.ts';
 
 export function registerCombatHandlers(ctx: JoinContext): void {
   const { socket, campaignId, charId } = ctx;
@@ -445,17 +447,29 @@ export function registerCombatHandlers(ctx: JoinContext): void {
   // One attack roll per entry in targetIds — most spells send a single entry (spellTargetCount
   // defaults to {min:1,max:1}), darts/blasts send one per accumulated target, and Chaos
   // Bolt/Chromatic Orb's dice-triggered leap pushes extra entries onto the queue mid-resolution.
-  socket.on('combat:spell:attack', (payload: { casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string; metamagic?: string }) => {
+  socket.on('combat:spell:attack', (payload: { casterId: string; casterName: string; targetIds: string[]; spell: Spell; slotLevel: number; chosenDamageType?: string; targetPart?: string; metamagic?: string; scrollId?: string }) => {
     if (payload.casterId !== charId || payload.casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
-    void resolvePlayerSpellAttack(campaignId, payload);
+    const { scrollId, metamagic: _m, ...cast } = payload;
+    if (!scrollId) { void resolvePlayerSpellAttack(campaignId, payload); return; }
+    void castFromScroll(scrollId, cast.spell.name, spell => resolvePlayerSpellAttack(campaignId, { ...cast, spell, slotLevel: spell.level }));
   });
 
   socket.on('combat:spell:cast', payload => {
     if (payload.casterId !== charId || payload.casterName !== ctx.player) return; // the socket's own character only (socketHandlers/index.ts)
     if (!inSession(ctx)) return;
-    void resolvePlayerSpellCast(campaignId, payload);
+    const { scrollId, ritual: _r, metamagic: _m, ...cast } = payload;
+    if (!scrollId) { void resolvePlayerSpellCast(campaignId, payload); return; }
+    void castFromScroll(scrollId, cast.spell.name, spell => resolvePlayerSpellCast(campaignId, { ...cast, spell, slotLevel: spell.level }));
   });
+
+  /** A spell read off a Spell Scroll (runtime/scrolls.ts): the catalogue's spell at its own level — never upcast, a
+   * ritual or shaped by Metamagic — paid by the scroll. A refusal goes back like any blocked cast. */
+  async function castFromScroll(scrollId: string, spellName: string, run: (spell: Spell) => Promise<unknown>): Promise<void> {
+    const spell = findSpell(spellName);
+    const reason = spell ? await readScroll(campaignId, charId, scrollId, spell, () => run(spell)) : `No spell called ${spellName}`;
+    if (reason) socket.emit('combat:attack:blocked', { reason });
+  }
 
   // Generic "use ability" action — see resolvePlayerAbilityUse.
   socket.on('combat:ability:use', ({ casterId, casterName, abilityKey, targetId, chosenItem, chosenAmount, cureCondition }: { casterId: string; casterName: string; abilityKey: string; targetId?: string; chosenItem?: string; chosenAmount?: number; cureCondition?: boolean }) => {

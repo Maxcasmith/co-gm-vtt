@@ -461,7 +461,8 @@ export default function CharacterSheetOverlay({
             />
           )}
           {tab === "inventory" && (
-            <InventoryTab character={character} sessionActive={sessionActive} onBattleMap={onBattleMap} onOpenDetail={setDetailId} canTrade={canTrade && !combatActive} />
+            <InventoryTab character={character} sessionActive={sessionActive} onBattleMap={onBattleMap} onOpenDetail={setDetailId} canTrade={canTrade && !combatActive}
+              castCtx={{ character, combatActive, isMyTurn, resources: { action: Number(actionAvailable), bonusAction: Number(bonusActionAvailable), reaction: Number(reactionAvailable) } }} />
           )}
           {tab === "goals" && <GoalsTab character={character} goals={goals} />}
           {tab === "ai" && <AITab character={character} />}

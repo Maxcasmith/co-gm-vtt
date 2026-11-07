@@ -1,10 +1,13 @@
-import { useMemo, useState } from "react";
-import type { Character, Item, Weapon, Armor, Consumable } from "shared";
-import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, rankLabel, isOrb, ladderKind, tradableItems } from "shared";
+import { useEffect, useMemo, useState } from "react";
+import type { Character, Item, Weapon, Armor, Consumable, Spell } from "shared";
+import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, rankLabel, isOrb, ladderKind, tradableItems, scrollSpellName, hasClassLevel, learnBlocker, learnCostGp, learnHours } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 import ItemIcon from "../ItemIcon.tsx";
 import { DocumentReader } from "../documents/DocumentReader.tsx";
+import { API } from "./helpers.tsx";
+import { castSpell, scrollBlocked } from "./spellCasting.ts";
+import type { CastContext } from "./spellCasting.ts";
 
 const WEAPON_NAMES =
   /sword|dagger|axe|mace|staff|bow|spear|lance|rapier|club|flail|hammer|trident|whip|blade|wand/i;
@@ -147,6 +150,7 @@ export function InventoryTab({
   onBattleMap,
   onOpenDetail,
   canTrade,
+  castCtx,
 }: {
   character: Character;
   sessionActive: boolean;
@@ -156,6 +160,8 @@ export function InventoryTab({
   onOpenDetail: (itemId: string) => void;
   /** Someone in your group is here to trade with and no fight is on — unequipped items get a Trade button. */
   canTrade: boolean;
+  /** The turn and action economy a Spell Scroll is read with (spellCasting.ts scrollBlocked). */
+  castCtx: CastContext;
 }) {
   const [search, setSearch] = useState("");
   const [dragItem, setDragItem] = useState<DragItem | null>(null);
@@ -163,6 +169,14 @@ export function InventoryTab({
     Item | Weapon | Armor | Consumable | null
   >(null);
   const [reading, setReading] = useState<Item | null>(null);
+  // The catalogue, fetched once a scroll is carried: a scroll names its spell and nothing else (shared rules/spellScrolls.ts).
+  const [spells, setSpells] = useState<Spell[]>([]);
+  const carriesScroll = (character.inventory ?? []).some((i) => i.scrollSpell || /scroll/i.test(i.name));
+  useEffect(() => {
+    if (!carriesScroll || spells.length) return;
+    fetch(`${API}/api/spells`).then((r) => r.json()).then((all: Spell[]) => setSpells(all)).catch(() => { });
+  }, [carriesScroll, spells.length]);
+  const spellNamed = (name: string) => spells.find((sp) => sp.name.toLowerCase() === name.toLowerCase());
   const items = useMemo(() => {
     const all = character.inventory ?? [];
     if (!search.trim()) return all;
@@ -183,6 +197,17 @@ export function InventoryTab({
     }
     dispatch("vtt:consumable:used", { item, characterId: character.id });
     // Server resolves the rest — action cost, heal/lockpick/trap effect (resolvePlayerItemUse).
+  }
+
+  /** Read a Spell Scroll: in a fight (or a spell that works out of one) it's cast like the Spells tab's, paid by the scroll;
+   * anything else out of a fight is said in chat, and the DM's `use` casts it off the scroll (api socketHandlers/inventory.ts). */
+  function handleReadScroll(item: Item, spell: Spell) {
+    if (!castCtx.combatActive && !spell.combat?.explorationCastable) {
+      dispatch("vtt:sheet:closed", {});
+      dispatch("vtt:chat:message-sent", { text: `I read the ${item.name}.`, senderName: character.name, timestamp: Date.now() });
+      return;
+    }
+    castSpell(castCtx, spell, { scrollId: item.id });
   }
 
   function handleEquipDrop(slot: EquipSlotName) {
@@ -399,6 +424,13 @@ export function InventoryTab({
           // Stowed in a container: nothing but a drag back out works on it (see Container).
           const stowed = !(character.inventory ?? []).some((i) => i.id === selected.id);
           const equippable = !stowed && (weapon || armor || selected.spellcastingFocus);
+          const scrollOf = scrollSpellName(selected, spellNamed);
+          const scroll = scrollOf ? spellNamed(scrollOf) : undefined;
+          // Out of a fight a spell with no effect out here goes to the DM (handleReadScroll), so only a fight can block it.
+          const readBlocked = !sessionActive || !scroll || ((castCtx.combatActive || !!scroll.combat?.explorationCastable) && scrollBlocked(castCtx, scroll));
+          // A Wizard can copy it into their spellbook instead (shared rules/spellScrolls.ts); the server checks the same again.
+          const learnable = !!scroll && hasClassLevel(character, "Wizard");
+          const learnReason = learnable && !stowed ? learnBlocker(character, scroll, castCtx.combatActive) : null;
           return (
             <div className="sheet-spell-detail">
               <div className="sheet-spell-detail-header">
@@ -473,7 +505,30 @@ export function InventoryTab({
                     Read
                   </Button>
                 )}
-                {consumable && !stowed && (
+                {scrollOf && !stowed && (
+                  <Button
+                    variant="ghost"
+                    className={`sheet-spell-cast-btn${readBlocked ? " sheet-spell-cast-btn--disabled" : ""}`}
+                    disabled={readBlocked}
+                    onClick={() => scroll && handleReadScroll(selected, scroll)}
+                  >
+                    Read
+                  </Button>
+                )}
+                {learnable && !stowed && (
+                  <Button
+                    variant="ghost"
+                    className={`sheet-spell-cast-btn${learnReason ? " sheet-spell-cast-btn--disabled" : ""}`}
+                    disabled={!!learnReason}
+                    onClick={() => {
+                      if (!window.confirm(`Copy ${scroll.name} into your spellbook? It costs ${learnCostGp(scroll)} gp now and uses up the scroll; then ${learnHours(scroll)} hours of study, a little each rest.`)) return;
+                      dispatch("vtt:scroll:learn", { characterId: character.id, itemId: selected.id });
+                    }}
+                  >
+                    Learn
+                  </Button>
+                )}
+                {consumable && !stowed && !scrollOf && (
                   <Button
                     variant="ghost"
                     className={`sheet-spell-cast-btn${!sessionActive ? " sheet-spell-cast-btn--disabled" : ""}`}
@@ -493,6 +548,7 @@ export function InventoryTab({
                   </Button>
                 )}
               </div>
+              {learnReason && <p className="sheet-spell-detail-sub">Learn: {learnReason}</p>}
             </div>
           );
         })()}

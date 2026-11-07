@@ -27,6 +27,8 @@ export interface SpellChoices {
   slotLevel?: number | undefined;
   /** Cast as a Ritual: no slot, 10 extra minutes (see ritualBlock). */
   ritual?: boolean | undefined;
+  /** Read off this Spell Scroll (InventoryTab): the scroll pays, at the spell's own level — see scrollBlocked. */
+  scrollId?: string | undefined;
 }
 
 export function commandOptionsFor(spell: Spell): string[] | undefined {
@@ -190,11 +192,23 @@ export function ritualBlock(ctx: CastContext, spell: Spell): { blocked: boolean;
   return { blocked: !!reason || !!spell.combat?.reactionTrigger, reason };
 }
 
+/**
+ * Whether reading this Spell Scroll is blocked here and now: it needs no slot, preparation or Material component (the
+ * scroll pays), only a turn and the action in a fight, or an effect that works outside one. A spell waiting on a trigger or
+ * the next hit can't be read. Who may read it is the server's call (api combat/runtime/scrolls.ts).
+ */
+export function scrollBlocked(ctx: CastContext, spell: Spell): boolean {
+  const explorationCast = spell.combat?.explorationCastable && !ctx.combatActive;
+  return !!spell.combat?.reactionTrigger || isBundledSmite(spell) || !!castingBlocker(ctx.character)
+    || (!explorationCast && (!ctx.combatActive || !ctx.isMyTurn || !ctx.resources[castCost(ctx.character, spell)]));
+}
+
 export function castSpell(ctx: CastContext, unshaped: Spell, choices: SpellChoices) {
-  // Metamagic armed on the HUD: the map and the cost read the shaped spell; the server reshapes its own copy by name.
-  const metamagic = ctx.metamagic && !metamagicBlocker(unshaped, ctx.metamagic) ? ctx.metamagic : undefined;
+  // Metamagic armed on the HUD: the map and the cost read the shaped spell; the server reshapes its own copy by name. Never on a scroll.
+  const metamagic = ctx.metamagic && !choices.scrollId && !metamagicBlocker(unshaped, ctx.metamagic) ? ctx.metamagic : undefined;
   const spell = metamagic ? applyMetamagic(unshaped, metamagic) : unshaped;
-  if (choices.ritual ? ritualBlock(ctx, spell)?.blocked !== false : castBlocked(ctx, spell)) return;
+  const scroll = choices.scrollId ? { scrollId: choices.scrollId } : {};
+  if (choices.scrollId ? scrollBlocked(ctx, spell) : choices.ritual ? ritualBlock(ctx, spell)?.blocked !== false : castBlocked(ctx, spell)) return;
   const { character } = ctx;
   if (metamagic) ctx.onMetamagicUsed?.();
 
@@ -215,7 +229,7 @@ export function castSpell(ctx: CastContext, unshaped: Spell, choices: SpellChoic
 
   dispatch("vtt:sheet:closed", {});
   // Out of slots but castable anyway (Magic Initiate charge) — ask at the spell's own level.
-  const slotLevel = choices.slotLevel ?? upcastOptionsFor(character, spell)[0] ?? spell.level;
+  const slotLevel = choices.scrollId ? spell.level : choices.slotLevel ?? upcastOptionsFor(character, spell)[0] ?? spell.level;
 
   // Nothing to pick on the map, so resolve immediately on the caster: self-range buffs/utility,
   // Armor of Shadows' self-only Mage Armor (despite its Touch range), summons (Find Familiar), and
@@ -234,6 +248,7 @@ export function castSpell(ctx: CastContext, unshaped: Spell, choices: SpellChoic
       chosenFamiliar: choices.familiar,
       ...(metamagic ? { metamagic } : {}),
       ...(choices.ritual ? { ritual: true } : {}),
+      ...scroll,
     });
     return;
   }
@@ -251,5 +266,6 @@ export function castSpell(ctx: CastContext, unshaped: Spell, choices: SpellChoic
     casterLevel: character.level,
     ...(choices.ritual ? { ritual: true as const } : {}),
     ...(metamagic ? { metamagic } : {}),
+    ...scroll,
   });
 }
