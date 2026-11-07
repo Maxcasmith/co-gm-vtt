@@ -316,11 +316,11 @@ export async function runActions(
       delete scene.nearby;
       out.results.push(`${speaker} is now talking with ${who} — play ${who}'s answer`);
       say(`${who} turns to ${speaker}.`);
-    } else if (c.cmd === 'shop' && me) {
+    } else if ((c.cmd === 'shop' || c.cmd === 'commission') && me) {
       // The shop overlay opens for the speaker (shops/trade.ts); the DM only plays the shopkeeper — whoever they're
       // talking with, else the one behind the counter.
       const keeper = (!scene.nearby && scene.talkingWith) || 'the shopkeeper';
-      const line = await startShopping(cid, me, keeper);
+      const line = await startShopping(cid, me, keeper, c.cmd === 'commission' ? 'commission' : undefined);
       out.results.push(line ?? `${speaker} asks to trade, but this is no shop — narrate the answer`);
       say(`${keeper[0]!.toUpperCase()}${keeper.slice(1)} shows ${speaker} what's for sale.`);
     } else if (c.cmd === 'recruit' && scene.talkingWith) {

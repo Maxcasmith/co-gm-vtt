@@ -4,6 +4,7 @@ import type { ActiveCondition } from "./conditions.ts";
 import type { Manoeuvre } from "./tactics.ts";
 import type { CharacterMark } from "./threads.ts";
 import type { WildShapeState } from "./wildShape.ts";
+import type { Trade } from "./shopGoods.ts";
 import { RESOURCE_DEFS, magicInitiateKeyForSpell, resourceCurrent } from './characterResources.ts';
 import { DRACONIC_ANCESTRIES, CLASS_SPELLCASTING_ABILITY, CLASS_WEAPON_PROFS, classOrderOf } from './characterTraits.ts';
 
@@ -219,14 +220,23 @@ export function setTempHp(
 }
 
 /** Every class the character has levels in — falls back to a single-class breakdown from `class`/`level` for characters with no `classes` array yet (i.e. every character predating multiclassing). */
-/** A long piece of work filled on rests. `learn`: copying `spell` off a (spent) scroll into the spellbook. */
+/** A long piece of work filled on rests and downtime. `learn`: copying `spell` off a (spent) scroll into the spellbook.
+ * `craft` (rules/crafting.ts): making `item`, which waits on its supplies — bought at a shop of one of `trades`. */
 export interface Project {
   id: string;
-  kind: "learn";
+  kind: "learn" | "craft";
   label: string;
-  spell: string;
+  /** learn: the spell being copied. craft: a scroll's spell, if it's one. */
+  spell?: string;
   hoursDone: number;
   hoursNeeded: number;
+  /** craft: what comes out. */
+  item?: Item;
+  /** craft: shops that sell its supplies, and what they cost (gp). */
+  trades?: Trade[];
+  costGp?: number;
+  /** craft: supplies bought — no hours count before. */
+  supplied?: boolean;
 }
 
 export function characterClasses(

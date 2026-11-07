@@ -3154,3 +3154,27 @@ a scroll of a level 2+ spell doing nothing; or a Scribe asking where their suppl
 **Progress log:**
 - 2026-11-07: entry created with the scroll build.
 
+---
+
+### Crafting pass 1: what's simplified for now
+
+**What we accepted (2026-11-07):**
+- **Commissions can't be haggled.** They're paid at the shop's sell price.
+- **Booksellers don't take commissions for Spell Scrolls.** Only the recipes in the catalogue can be ordered.
+- **Alchemist's Fire, Antitoxin, Acid and poisons aren't craftable.** The engine applies no effect for them yet, so making
+  them would hand out items that do nothing.
+- **The tool-to-item mapping is from memory of the 2024 PHB's Craft lists, not checked against the book.** Every tool is
+  made with Tinker's Tools, and the Shield with Smith's Tools.
+- **Supplies show their base price in the Crafting overlay.** The shop charges its lifestyle price.
+- **A town with no matching shop has nowhere to buy supplies.** This is intended (Max), not a gap.
+- **Downtime runs only to 22:00 of the same day.** Several days in a row means taking Day repeatedly, with Long Rests between.
+
+**Why deferred:** pass 1 is the loop of prepare, buy supplies, work, and collect. Each of these needs its own design or
+real play first.
+
+**Trigger to revisit:** players wanting to haggle on orders; a scroll commission asked for; a potion effect system being
+built; a tool mapping that looks wrong at the table; or multi-day crafting feeling like a chore.
+
+**Progress log:**
+- 2026-11-07: entry created with crafting pass 1.
+

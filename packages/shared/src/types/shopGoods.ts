@@ -1,11 +1,12 @@
 // What each trade sells and buys (Max, 2026-11-04). A shop's trades come off its place: an equipment shop has any mix of
 // smithy / armourer / bowyer (its `**Trades:**` line), every other shop is its own Kind. A shop buys only what its
 // trades sell — a smithy won't take a potion. Prices here are RAW gp; the shop's lifestyle moves them (shopValue.ts).
-import { CORED_WANDS, Crystal, DruidicFocus, calligraphersSupplies, HEALING_POTIONS, HealersKit, HolySymbol, Lockpick, Orb, Rod, SRD_WEAPONS, Staff, Torch, TrapDisarmKit, Arrow, Bolt, SlingBullet, Needle, FirearmBullet } from "./itemCatalog.ts";
+import { CORED_WANDS, Crystal, DruidicFocus, HEALING_POTIONS, HealersKit, HolySymbol, Lockpick, Orb, Rod, SRD_WEAPONS, Staff, Torch, TrapDisarmKit, Arrow, Bolt, SlingBullet, Needle, FirearmBullet } from "./itemCatalog.ts";
 import { Armor, Item, Weapon, consumableHealDice, isArmor, isWeapon } from "./items.ts";
 import { SRD_ARMOR } from "./armorCatalog.ts";
 import { RUNE_KEYS, runeItem } from "./runes.ts";
 import { SPELL_MATERIALS } from "./spellComponents.ts";
+import { toolItem, toolItems } from "./toolCatalog.ts";
 import { FOOD_ITEMS, foodItem } from "../rules/food.ts";
 
 export const TRADES = ["smithy", "armourer", "bowyer", "apothecary", "herbalist", "mystic", "jeweller", "temple", "shrine", "bookseller", "general-store", "grocer", "bakery", "butcher"] as const;
@@ -68,8 +69,8 @@ const GOODS: Record<Trade, () => Item[]> = {
   jeweller: () => [],
   temple: () => [new HolySymbol()],
   shrine: () => [new HolySymbol()],
-  bookseller: () => [calligraphersSupplies()],
-  "general-store": () => [new Torch(), new HealersKit(), new Lockpick(), new TrapDisarmKit(), new Item(foodItem("rations"))],
+  bookseller: () => [toolItem("Calligrapher's Supplies")],
+  "general-store": () => [new Torch(), new HealersKit(), new Lockpick(), new TrapDisarmKit(), new Item(foodItem("rations")), ...toolItems()],
   grocer: () => FOOD_ITEMS.map(f => new Item({ ...f })),
   bakery: () => [new Item(foodItem("bread")), new Item(foodItem("meat-pie"))],
   butcher: () => [new Item(foodItem("salted-meat")), new Item(foodItem("smoked-fish"))],

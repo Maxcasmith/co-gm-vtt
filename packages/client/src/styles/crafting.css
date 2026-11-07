@@ -1,0 +1,12 @@
+/* Crafting overlay (crafting/CraftingOverlay.tsx) and project lists (crafting/ProjectList.tsx) — inside the shop overlay's shell. */
+.craft-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.craft-search { margin-left: auto; min-width: 220px; padding: 4px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 3px; }
+.craft-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1; }
+.craft-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) 1fr 1.6fr auto; align-items: center; gap: 4px 12px; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+.craft-name { color: var(--text); font-size: 14px; }
+.craft-meta { color: var(--text-muted); font-size: 12px; }
+.craft-why { grid-column: 1 / -1; color: var(--text-muted); font-size: 11px; font-style: italic; }
+.craft-empty { color: var(--text-muted); font-size: 13px; padding: 8px 4px; }
+.craft-projects { margin-top: 16px; max-height: 38%; display: flex; flex-direction: column; min-height: 0; }
+.craft-progress { align-self: center; }
+@media (max-width: 900px) { .craft-row { grid-template-columns: 1fr auto; } .craft-meta, .craft-progress { grid-column: 1 / -1; } }

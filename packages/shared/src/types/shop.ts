@@ -33,6 +33,11 @@ export interface ShopProposal { give: ShopPick[]; giveCoins: Coins; take: ShopPi
 
 /** A shop as one player sees it: the stock, the shopkeeper's purse, what they'd pay for each of the player's carried
  * items, and where haggling stands with them today. */
+/** Something this shop can make to order (rules/crafting.ts recipes in its trades): its shop price, and the days it takes. */
+export interface ShopCommission { recipeId: string; name: string; priceCp: number; days: number }
+/** A commission of yours here: ready once the world clock reaches it. */
+export interface ShopOrder { id: string; label: string; readyAtSecs: number; ready: boolean }
+
 export interface ShopView {
   placeSlug: string;
   placeName: string;
@@ -43,6 +48,11 @@ export interface ShopView {
   stock: ShopStockLine[];
   /** Top-level inventory item id → what the shop pays for one unit of it (one arrow, not a pack). Missing = they don't want it. */
   buys: Record<string, number>;
+  /** What they'll make to order, and this player's orders here. */
+  commissions: ShopCommission[];
+  orders: ShopOrder[];
+  /** Opened asking for something made (the classifier's shop with tab "commission"): start on that tab. */
+  openTab?: "commission";
   haggle: {
     /** Retries today (each one raises the DC). */
     retries: number;

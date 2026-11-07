@@ -480,6 +480,10 @@ useEffect(() => {
     socket.on('shop:open', v => dispatch('vtt:shop:open', v));
     socket.on('shop:update', v => dispatch('vtt:shop:update', v));
     socket.on('shop:close', () => dispatch('vtt:shop:close', {}));
+    socket.on('downtime:open', d => dispatch('vtt:downtime:open', d));
+    socket.on('downtime:close', () => dispatch('vtt:downtime:close', {}));
+    socket.on('downtime:refused', d => dispatch('vtt:downtime:refused', d));
+    socket.on('downtime:status', d => dispatch('vtt:downtime:status', d));
     socket.on('map:state', setWorldMap);
     socket.on('town:state', setTownState);
     socket.on('map:route:preview', preview => setRoutePreviews(prev => ({ ...prev, [preview.player]: preview })));

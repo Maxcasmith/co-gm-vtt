@@ -425,6 +425,44 @@ Read and Learn buttons are in the inventory (`client/characterSheet/InventoryTab
 - **Shops:** a Mystic stocks a few scrolls a week and buys them back. A town's Mystic has nothing above level 3, a city's
   nothing above level 5. Booksellers sell Calligrapher's Supplies.
 
+### Crafting, downtime and commissions — how it works (2026-11-07)
+
+Max's design, pass 1 (magic items built from parts come in pass 2, creating spells in pass 3). The rules are shared
+(`shared/rules/crafting.ts`, with tools as items in `shared/types/toolCatalog.ts`). The server side is
+`api/socketHandlers/crafting.ts`, `api/downtime.ts` and `api/shops/trade.ts` (commission/collect). The client side is
+`client/crafting/`, `client/DowntimeOverlay.tsx`, and the shop overlay's tabs.
+- **Recipes** come from the existing catalogues (weapons, armour, torch, tools, Potion of Healing, ammunition, Healer's Kit,
+  Lockpick, Trap Disarm Kit, rations):
+  - **Supplies** cost half the item's price.
+  - **Hours** are price ÷ 10 days × 8 hours, at least 1. A Longsword is 12 hours; Plate is 1,200.
+  - **Tool:** each recipe names the 2024 tool that makes it.
+  - **Shop:** each recipe names where its supplies are sold. Weapons at the smithy, armour at the armourer, bows and
+    ammunition at the bowyer, potions at the apothecary or herbalist, scrolls at the bookseller, and gear and tools at the
+    general store.
+  - **Scrolls** are scribed from the hero's prepared spells at the 2024 PHB scribing table.
+- **Guards** (`craftBlocker`): you must carry the tool and be proficient with it (`toolProficient`). A scroll also needs
+  Arcana proficiency and the spell prepared.
+- **Projects** (`Character.projects`, shared with Learn from scrolls):
+  - Prepared anywhere from the Crafting overlay (Space F, or the palette).
+  - The shop overlay's **Crafting projects** tab buys the supplies, in a shop whose trades match, at its lifestyle price;
+    the money goes into the shop's purse.
+  - A project takes no hours until its supplies are bought (`workable`).
+  - Hours come from the rest study row (1 on a Short Rest, 2 on a Long) and from downtime.
+  - `workOn` hands over whatever finishes. A finished weapon or armour is its own item; everything else stacks.
+- **Downtime ("Day")** is a third choice in the rest vote, shown only in a town.
+  - If every answer is Day, `resolveRest` opens downtime instead of a rest. Anyone who picked Day while others rested
+    just stays on watch.
+  - `downtimeBlocker` refuses it if anyone in the party isn't in a town, or if it's after 22:00.
+  - Each player splits the hours until 22:00 across their projects, with no cap per project, in `DowntimeOverlay`.
+  - Once everyone online has sent their split, the hours are worked and the clock moves to 22:00. A player who drops out
+    is skipped (`finishIfReady`, also called on disconnect).
+  - A Day restores nothing.
+- **Commissions:** the shop overlay's **Commission** tab lists every recipe whose supplies this shop sells, at the shop's
+  sell price. Ordering pays now and saves the order in `shops.json` (`orders`), ready after ceil(hours ÷ 8) days of world
+  time. **Collect** is refused until then. The classifier's `commission` command (in `SHOP_RULES`, offered only in a shop) catches "make me…" lines and opens
+  the overlay on that tab. As an optional `tab` field on `shop` instead, gpt-oss-20b caught 0 of 20 and plain shop got
+  worse; as its own command it caught 20 of 20 (`experiments/shop-intent`).
+
 ### Missive boards — how it works (2026-10-01)
 
 The template for quests that start from nothing (Max: get this right, then reuse it elsewhere).

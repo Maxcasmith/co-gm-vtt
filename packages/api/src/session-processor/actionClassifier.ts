@@ -196,12 +196,15 @@ Examples (other wording than you'll see):
  * shows its wares and prices (shops/), so a wish to buy, sell or barter opens them instead of the DM making up stock. */
 export const SHOP_RULES = `This place is a shop. Here, also:
   shop  anything about its goods: asking what they sell, whether they have a thing, or what something costs; looking over or browsing their goods; offering to buy, sell, trade or barter
+  commission  asking them to make something to order — forge, brew, sew or craft it, to collect later
 - A question about their goods or prices is "act", shop — never "ask": the game answers it by showing the wares.
 - Looking over their goods is shop, never a Perception or Investigation roll.
 - Handing something to them, giving it back or telling them to keep it, with no price asked, is give (or other) — never shop. Shop is only for buying, selling, prices or looking over their goods.
 {"cmd": "shop"}
+{"cmd": "commission"}
 Examples (other wording than you'll see):
 - "Got any rope?" / "What's the price on the lantern?" → act, shop
+- "Could you put together a pair of boots for me?" → act, commission
 - "Let me have a browse" → act, shop
 - "What would you give me for this old cloak?" → act, shop
 - "Any news from the road?" → other — talk, not trade`;
@@ -304,7 +307,7 @@ export function classifierSchema(scene: ClassifierScene) {
         ...(scene.talkingWith ? variant('recruit', { approach: [...APPROACHES] }) : []),
         ...variant('dismiss', { ally: ids('ally') }),
         ...(scene.dungeon ? [] : [{ type: 'object', properties: { cmd: { const: 'talk' }, to: { type: 'string' } }, required: ['cmd', 'to'], additionalProperties: false }]),
-        ...(scene.shop ? [{ type: 'object', properties: { cmd: { const: 'shop' } }, required: ['cmd'], additionalProperties: false }] : []),
+        ...(scene.shop ? ['shop', 'commission'].map(cmd => ({ type: 'object', properties: { cmd: { const: cmd } }, required: ['cmd'], additionalProperties: false })) : []),
         ...(scene.dungeon || (scene.town && !talking(scene)) ? [{ type: 'object', properties: { cmd: { const: 'leave' } }, required: ['cmd'], additionalProperties: false }] : []),
         ...(scene.town && !talking(scene) ? [
           { type: 'object', properties: { cmd: { const: 'explore' } }, required: ['cmd'], additionalProperties: false },
@@ -378,7 +381,7 @@ export function fromClassifier(scene: ClassifierScene, answer: { intent?: string
     && (c.cmd !== 'leave' || !!scene.dungeon || (!!scene.town && !talking(scene) && (said === undefined || leavesTown(said))))
     && (c.cmd !== 'explore' && !c.into || (!!scene.town && !talking(scene)))
     && (!['answer', 'hint', 'reveal'].includes(c.cmd) || !!scene.puzzle)
-    && (c.cmd !== 'shop' || !!scene.shop)
+    && ((c.cmd !== 'shop' && c.cmd !== 'commission') || !!scene.shop)
     && (c.cmd !== 'talk' || (!scene.dungeon && !talksToParty(scene, c.to ?? '')))
     && (c.cmd !== 'cast' && c.cmd !== 'use' || !c.on || c.on === 'self' || scene.here.some(t => t.id === c.on && t.kind === 'person' && t.party)));
   // Mid-talk a question is the NPC's to answer, not "nothing new found": gpt-oss-20b kept calling "do you know where the

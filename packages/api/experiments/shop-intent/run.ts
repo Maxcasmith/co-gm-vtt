@@ -6,6 +6,9 @@
 //   Env: RUNS (5), TEMPERATURE (0.4), REASONING (low). Local servers only.
 // 2026-11-04, gpt-oss-20b: first rules 10/15 (shop 22/40 — questions came back "ask", browsing a Perception roll);
 // with the question and browsing rules 13/15, shop 39/40, false shop 0/35.
+// 2026-11-07: commission cases ("make me…" → commission) added. As a `tab` on shop: 0/20 caught and plain shop fell
+// to 49/55; as its own listed command (SHOP_RULES `commission`): commission 20/20, shop+commission caught 73/75,
+// false shop 1/70 ("Which hills do these come from?" once), give misses came back "other".
 // 2026-11-04: give-back cases added (a live run opened the shop on "take it back"); before the give rule false shop
 // 1/65, after 0/60 and shop still 55/55 — the two give misses came back "other", which the DM handles fine.
 import { classifierPrompt, classifierSchema, fromClassifier, type ClassifierScene } from '@/session-processor/actionClassifier.ts';
@@ -48,6 +51,13 @@ const CASES: Case[] = [
   { chat: FORGE, shop: true, said: 'How much is the breastplate?', expect: 'shop' },
   { chat: STALL, shop: true, said: 'I browse the jars on the shelf.', expect: 'shop' },
   { chat: STALL, shop: true, said: 'I head back out to the street.', expect: 'other' },
+  // Asking for something made to order: shop, on the Commission tab
+  { keeper: 'Smith', chat: FORGE, shop: true, said: 'Could you forge me a longsword? I can wait a few days.', expect: 'commission' },
+  { keeper: 'Herb-seller', chat: STALL, shop: true, said: 'Can you brew me a healing potion I can pick up later?', expect: 'commission' },
+  { keeper: 'Smith', chat: FORGE, shop: true, said: "I'd like to order a shield, made to my size.", expect: 'commission' },
+  { chat: FORGE, shop: true, said: "Make me a batch of crossbow bolts, I'll come back for them.", expect: 'commission' },
+  { keeper: 'Smith', chat: FORGE, shop: true, said: 'How long did it take you to learn smithing?', expect: 'other' },
+  { keeper: 'Verger', chat: CHAPEL, shop: false, said: 'Could you make me a candle?', expect: 'other' },
   // No shop here: never `shop`
   { keeper: 'Verger', chat: CHAPEL, shop: false, said: 'What do you sell?', expect: 'other' },
   { keeper: 'Verger', chat: CHAPEL, shop: false, said: 'How much for a candle?', expect: 'other' },
@@ -85,7 +95,7 @@ for (const c of CASES) {
   for (let n = 0; n < RUNS; n++) got.push(await classify(c));
   const good = got.filter(g => g === c.expect).length;
   if (good === RUNS) pass++;
-  if (c.expect === 'shop') { wanted += RUNS; hits += good; } else falseShop += got.filter(g => g.includes('shop')).length;
+  if (c.expect === 'shop' || c.expect === 'commission') { wanted += RUNS; hits += good; } else falseShop += got.filter(g => g.includes('shop') || g.includes('commission')).length;
   console.log(`${good === RUNS ? 'ok  ' : 'MISS'} ${good}/${RUNS} [${c.expect}] "${c.said}" → ${got.join(' | ')}`);
 }
-console.log(`\nscenarios ${pass}/${CASES.length}; shop caught ${hits}/${wanted}; false shop ${falseShop}/${(CASES.length - CASES.filter(c => c.expect === 'shop').length) * RUNS}`);
+console.log(`\nscenarios ${pass}/${CASES.length}; shop caught ${hits}/${wanted}; false shop ${falseShop}/${(CASES.length - CASES.filter(c => c.expect === 'shop' || c.expect === 'commission').length) * RUNS}`);

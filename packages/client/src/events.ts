@@ -379,6 +379,20 @@ export interface VTTEventMap {
   'vtt:rest:choices:submit': RestChoicesSubmitPayload;
   'vtt:rest:choices:result': RestChoicesResultPayload;
   'vtt:rest:choices:waiting': { characterName: string; waiting: boolean };
+  /** Downtime (api downtime.ts): the server's open / close / refusal / whether Day can be picked, and the two asks. */
+  'vtt:downtime:open':     { hours: number; untilSecs: number };
+  'vtt:downtime:close':    Record<string, never>;
+  'vtt:downtime:refused':  { error: string };
+  'vtt:downtime:status':   { blocked: string | null };
+  'vtt:downtime:submit':   { plan: Record<string, number> };
+  'vtt:downtime:check':    Record<string, never>;
+  /** Crafting (api socketHandlers/crafting.ts); the toggle opens or shuts crafting/CraftingOverlay.tsx (Space F, the palette). */
+  'vtt:crafting:toggle':   Record<string, never>;
+  'vtt:craft:prepare':     { characterId: string; recipeId: string; spell?: string };
+  'vtt:craft:cancel':      { characterId: string; projectId: string };
+  'vtt:craft:supplies':    { characterId: string; projectId: string };
+  'vtt:shop:commission':   { characterId: string; recipeId: string };
+  'vtt:shop:collect':      { characterId: string; orderId: string };
   /** The rest poll's food pot: what this player puts in (no picks: just resend it), and the pot as it stands. */
   'vtt:rest:food':             { picks?: ShopPick[] };
   'vtt:rest:food:update':      RestFoodPot;

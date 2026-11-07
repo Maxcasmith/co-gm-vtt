@@ -34,3 +34,4 @@ export { gridSwaps, isAlwaysPrepared, normalizeLegacySpellbook, preparePool, pre
 export type { RestChoiceAnswer, RestChoiceFeature, RestChoiceTarget, RestType } from "./restChoices.ts";
 export { applyRestChoices, restChoiceFeatures, restChoicesError } from "./restChoices.ts";
 export * from "./spellScrolls.ts";
+export * from "./crafting.ts";

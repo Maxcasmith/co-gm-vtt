@@ -4,14 +4,14 @@
 // in resolveRest. Offline party members run these too, with no `choice`.
 import { randomUUID } from 'node:crypto';
 import type { Character, RestChoice } from 'shared';
-import { hasOriginFeat, restChoiceFeatures, trySpendResource, study, FAST_CRAFTING_TABLE } from 'shared';
+import { hasOriginFeat, restChoiceFeatures, trySpendResource, FAST_CRAFTING_TABLE } from 'shared';
 import { io, campaignRoom, playerSocketIds } from './state.ts';
 import { getCharacter, updateCharacter } from './storage.ts';
 import { endWildShape } from './combat/runtime/wildShape.ts';
 import { fillResolve } from '@/combat/runtime/resolve.ts';
 import type { RestOutcome } from './rest.ts';
 import { ALL_SPELLS } from './routes/spells.ts';
-import { postChat } from './partyGroups.ts';
+import { workOn } from './socketHandlers/crafting.ts';
 
 export interface BeforeRestCtx { campaignId: string; char: Character; restType: 'short' | 'long' }
 export interface AfterRestCtx extends BeforeRestCtx { party: Character[]; choice?: RestChoice | undefined; outcome: RestOutcome }
@@ -57,20 +57,10 @@ export const AFTER_REST: ((ctx: AfterRestCtx) => Promise<void>)[] = [
     const recipients = party.filter(c => c.id !== char.id).slice(0, char.proficiencyBonus ?? 2);
     for (const ally of recipients) await fillResolve(campaignId, ally.id, 'Musician');
   },
-  // Study (rules/spellScrolls.ts): the hours of this rest the player put into a project — a Wizard copying a scroll. A
-  // finished copy is in the spellbook before the after-rest overlay below reads it, so it can be prepared straight away.
+  // Study and crafting (rules/spellScrolls.ts, rules/crafting.ts): the hours of this rest the player put into a project.
+  // A finished copy is in the spellbook before the after-rest overlay below reads it, so it can be prepared straight away.
   async ({ campaignId, char, restType, choice }) => {
-    if (!choice?.study) return;
-    const { projectId, hours } = choice.study;
-    let finished: string | undefined;
-    await updateCharacter(campaignId, char.id, fresh => {
-      const { finished: done, ...next } = study(fresh, projectId, hours, restType);
-      finished = done?.spell;
-      return { ...fresh, ...next };
-    });
-    const sid = playerSocketIds.get(char.id);
-    if (sid) io.to(sid).emit('character:reward:update', { characterId: char.id });
-    if (finished) void postChat(campaignId, { text: `${finished} is copied into ${char.name}'s spellbook.`, senderName: 'System', timestamp: Date.now() }, [char.id]);
+    if (choice?.study) await workOn(campaignId, char, choice.study.projectId, choice.study.hours, restType);
   },
   // Last: an online character with something to change on this rest (rules/restChoices.ts) gets the after-rest
   // overlay — it stays open until they Cancel or Confirm (rest:choices:submit). Offline ones keep what they had.

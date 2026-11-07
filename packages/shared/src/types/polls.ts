@@ -36,7 +36,8 @@ export interface PollClosed {
 /** A rest vote's answer — each player's own form (the rest poll, api/src/socketHandlers/rest.ts). */
 export interface RestChoice {
   resting: boolean;
-  restType: "short" | "long";
+  /** "day": downtime until 22:00, in a town, only when every answer picks it (api downtime.ts). */
+  restType: "short" | "long" | "day";
   hitDiceSpent: number;
   hitDiceSpentBySize?: Record<string, number>;
   /** Origin feat Crafter — one FAST_CRAFTING_TABLE name, only honored on a Long Rest. */

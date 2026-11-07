@@ -15,6 +15,7 @@ import { trackSightCondition } from '../combat/runtime/invisibility.ts';
 import { chatHistoryFor, getPartyGroups, setTrackLocations } from '../partyGroups.ts';
 import type { JoinContext } from './context.ts';
 import { logDebug } from '../logger.ts';
+import { finishIfReady } from '../downtime.ts';
 import { conversationFor } from '@/conversationEvent.ts';
 
 // Campaigns whose persisted fights have been reloaded into memory this process — see registerJoin.
@@ -205,5 +206,6 @@ export function registerDisconnectHandler(ctx: JoinContext): void {
     // Removing this player may have been the last thing an open poll (the rest vote among them) was waiting on.
     void recountPolls(campaignId);
     void declineTrade(campaignId, charId, 'left');
+    void finishIfReady(campaignId); // an open downtime day may have been waiting only on them
   });
 }

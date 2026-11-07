@@ -239,13 +239,6 @@ export class Torch extends Weapon {
   constructor(overrides: Partial<WeaponProps> = {}) { super({ ...Torch.DEFAULTS, ...overrides }); }
 }
 
-/** 2024 PHB artisan's tools, 10 GP, 5 lb. What a Wizard needs to copy a Spell Scroll into a spellbook (rules/spellScrolls.ts). */
-export const calligraphersSupplies = (): Item => new Item({
-  id: "calligraphers-supplies", name: "Calligrapher's Supplies", type: "item",
-  description: "Inks, quills and fine paper. A Wizard needs them to copy a Spell Scroll into their spellbook.",
-  quantity: 1, cost: 10, weight: 5,
-});
-
 export class HealersKit extends Consumable {
   static readonly DEFAULTS: ConsumableProps = {
     id: "healers-kit", name: "Healer's Kit", description: "Origin feat Healer: tend a creature within 5ft for HP (batch of 10 uses).",

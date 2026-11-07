@@ -20,6 +20,7 @@ import { registerLevelUpHandlers } from './levelUp.ts';
 import { registerWorldMapHandlers } from './worldMap.ts';
 import { registerVoyageHandlers } from './voyage.ts';
 import { registerShopHandlers } from './shop.ts';
+import { registerCraftingHandlers } from './crafting.ts';
 import type { JoinContext } from './context.ts';
 
 /** What a game socket must present in its handshake (`io(url, { auth })`) — issued by POST /party/auth or creation. */
@@ -58,6 +59,7 @@ export function registerSocketHandlers(): void {
     registerWorldMapHandlers(ctx);
     registerVoyageHandlers(ctx);
     registerShopHandlers(ctx);
+    registerCraftingHandlers(ctx);
     registerDisconnectHandler(ctx);
   });
 }

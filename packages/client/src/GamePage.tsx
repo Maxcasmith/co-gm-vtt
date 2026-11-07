@@ -25,6 +25,8 @@ import ShortcutsOverlay from './ShortcutsOverlay.tsx';
 import CalendarOverlay from './CalendarOverlay.tsx';
 import DevModal, { weatherSky, type DevView } from './DevModal.tsx';
 import RestModal from './RestModal.tsx';
+import DowntimeOverlay from './DowntimeOverlay.tsx';
+import CraftingOverlay from './crafting/CraftingOverlay.tsx';
 import { RestChoicesOverlay } from './RestChoicesOverlay.tsx';
 import PollModal from './polls/PollModal.tsx';
 import TradePicker from './trade/TradePicker.tsx';
@@ -402,6 +404,13 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     socketRef.current?.emit('combat:spell:cast', { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, ...(chosenFamiliar ? { chosenFamiliar } : {}), ...(originGx !== undefined ? { originGx, originGy } : {}), ...(aimGx !== undefined ? { aimGx, aimGy } : {}), ...(metamagic ? { metamagic } : {}), ...(scrollId ? { scrollId } : {}) });
   }), []);
   useEffect(() => on('vtt:scroll:learn', payload => { socketRef.current?.emit('scroll:learn', payload); }), []);
+  useEffect(() => on('vtt:downtime:submit', payload => { socketRef.current?.emit('downtime:submit', payload); }), []);
+  useEffect(() => on('vtt:downtime:check', () => { socketRef.current?.emit('downtime:check'); }), []);
+  useEffect(() => on('vtt:craft:prepare', payload => { socketRef.current?.emit('craft:prepare', payload); }), []);
+  useEffect(() => on('vtt:craft:cancel', payload => { socketRef.current?.emit('craft:cancel', payload); }), []);
+  useEffect(() => on('vtt:craft:supplies', payload => { socketRef.current?.emit('craft:supplies', payload); }), []);
+  useEffect(() => on('vtt:shop:commission', payload => { socketRef.current?.emit('shop:commission', payload); }), []);
+  useEffect(() => on('vtt:shop:collect', payload => { socketRef.current?.emit('shop:collect', payload); }), []);
   useEffect(() => on('vtt:equipment:update', payload => {
     socketRef.current?.emit('character:equipment:update', payload);
   }), []);
@@ -558,6 +567,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       } else if (e.key === 't' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         if (canTradeNow) dispatch('vtt:trade:pick', {});
+      } else if (e.key === 'f' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
+        lastSpaceRef.current = 0;
+        dispatch('vtt:crafting:toggle', {});
       } else if (e.key === 'g' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         // Same gate as the HUD button — splitting and rejoining only happens in play.
@@ -613,6 +625,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       disabled: !canTradeNow,
       onSelect: () => dispatch('vtt:trade:pick', {}),
     },
+    { label: 'Crafting', description: 'Prepare items to craft and follow your projects', onSelect: () => dispatch('vtt:crafting:toggle', {}) },
     {
       label: 'Notes',
       description: 'Shared party notes',
@@ -852,7 +865,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       />
       <ShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} worldMap={hasWorldMap} />
       {calendar && sky && <CalendarOverlay open={calendarOpen} onClose={() => setCalendarOpen(false)} calendar={calendar} worldTimeSecs={shownTime} sky={sky} unit={houseRules.temperatureUnit} theme={houseRules.calendarTheme} />}
-      <RestModal character={liveCharacter} />
+      <RestModal character={liveCharacter} inTown={inTown} />
+      <DowntimeOverlay character={liveCharacter} />
+      <CraftingOverlay character={liveCharacter} />
       <RestChoicesOverlay character={liveCharacter} />
       <PollModal characterId={liveCharacter.id} />
       <div className="item-notifications">

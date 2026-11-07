@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Character, Poll, RestChoice } from 'shared';
-import { hitDicePool, hitDiceLeft, hasOriginFeat, hasSpellSlots, resourceCurrent, FAST_CRAFTING_TABLE, STUDY_HOURS } from 'shared';
+import { hitDicePool, hitDiceLeft, hasOriginFeat, hasSpellSlots, resourceCurrent, workable, FAST_CRAFTING_TABLE, STUDY_HOURS } from 'shared';
 import { slotSummary } from './characterSheet/spellCasting.ts';
 import { on, dispatch } from './events.ts';
 import type { RestResultPayload } from './events.ts';
@@ -12,12 +12,16 @@ const API = `http://${window.location.hostname}:3001`;
 
 function modNum(score: number) { return Math.floor((score - 10) / 2); }
 
-type RestType = 'short' | 'long';
+type RestType = 'short' | 'long' | 'day';
 type PartyMember = Omit<Character, 'password'>;
 
-interface Props { character: Character }
+interface Props {
+  character: Character;
+  /** The group stands in a town — the only place a downtime Day is offered. */
+  inTown: boolean;
+}
 
-export default function RestModal({ character }: Props) {
+export default function RestModal({ character, inTown }: Props) {
   const [open, setOpen]                 = useState(false);
   const [party, setParty]               = useState<PartyMember[]>([]);
   const [resting, setResting]           = useState(true);
@@ -25,10 +29,15 @@ export default function RestModal({ character }: Props) {
   const [hitDiceSpentBySize, setHitDiceSpentBySize] = useState<Record<string, number>>({});
   const [craftedItem, setCraftedItem] = useState('');
   const [grantInspiration, setGrantInspiration] = useState(false);
-  // Study (shared rules/spellScrolls.ts): one project a rest, every hour the rest allows unless turned down — so a copy
+  // Study and crafting (shared rules/spellScrolls.ts, crafting.ts): one project a rest, every hour the rest allows unless turned down — so a copy
   // keeps going rest after rest without asking.
   const [studyId, setStudyId] = useState('');
   const [studyHours, setStudyHours] = useState<number | null>(null);
+  // Why Day can't be picked right now (api downtime.ts downtimeBlocker), asked when the modal opens.
+  const [dayBlocked, setDayBlocked] = useState<string | null>(null);
+  useEffect(() => on('vtt:downtime:status', ({ blocked }) => setDayBlocked(blocked)), []);
+  // A Day everyone agreed to opens the downtime overlay instead of a rest result.
+  useEffect(() => on('vtt:downtime:open', () => setOpen(false)), []);
   const [brokenTokens, setBrokenTokens] = useState<Set<string>>(new Set());
   const [waiting, setWaiting]           = useState(false);
   const [poll, setPoll]                 = useState<Poll | null>(null);
@@ -66,17 +75,20 @@ export default function RestModal({ character }: Props) {
     setGrantInspiration(false);
     setStudyId('');
     setStudyHours(null);
+    if (inTown) dispatch('vtt:downtime:check', {});
     setResult(null);
     setWaiting(false);
     fetch(`${API}/api/campaigns/${character.campaignId}/party`)
       .then(r => r.json() as Promise<PartyMember[]>)
       .then(setParty)
       .catch(() => {});
-  }, [open, character.campaignId]);
+  }, [open, character.campaignId, inTown]);
 
-  const projects = character.projects ?? [];
+  // Only work that can take hours now: a copy, or a craft whose supplies are bought.
+  const projects = (character.projects ?? []).filter(workable);
   const studying = projects.find(p => p.id === studyId) ?? projects[0];
-  const hours = Math.min(studyHours ?? STUDY_HOURS[restType], STUDY_HOURS[restType], studying ? studying.hoursNeeded - studying.hoursDone : 0);
+  const cap = restType === 'day' ? 0 : STUDY_HOURS[restType];
+  const hours = Math.min(studyHours ?? cap, cap, studying ? studying.hoursNeeded - studying.hoursDone : 0);
 
   function handleStart() {
     if (!resting) {
@@ -89,7 +101,7 @@ export default function RestModal({ character }: Props) {
       hitDiceSpent: Object.values(hitDiceSpentBySize).reduce((sum, count) => sum + count, 0),
       ...(resting && restType === 'long' && craftedItem ? { craftedItem } : {}),
       ...(resting && grantInspiration ? { grantInspiration: true } : {}),
-      ...(resting && studying && hours > 0 ? { study: { projectId: studying.id, hours } } : {}),
+      ...(resting && restType !== 'day' && studying && hours > 0 ? { study: { projectId: studying.id, hours } } : {}),
     };
     dispatch('vtt:poll:vote', { pollId: poll.id, option: 'answer', payload: choice });
   }
@@ -190,6 +202,9 @@ export default function RestModal({ character }: Props) {
                     <div className="rest-toggle-group">
                       <Button variant="ghost" className={`rest-toggle${resting && restType === 'short' ? ' rest-toggle--active' : ''}`} onClick={() => { setRestType('short'); leaveFoodPot(); }} disabled={!resting}>Short</Button>
                       <Button variant="ghost" className={`rest-toggle${resting && restType === 'long' ? ' rest-toggle--active' : ''}`} onClick={() => setRestType('long')} disabled={!resting}>Long</Button>
+                      {inTown && (
+                        <Button variant="ghost" className={`rest-toggle${resting && restType === 'day' ? ' rest-toggle--active' : ''}`} onClick={() => { setRestType('day'); leaveFoodPot(); }} disabled={!resting || !!dayBlocked} title={dayBlocked ?? undefined}>Day</Button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -227,7 +242,12 @@ export default function RestModal({ character }: Props) {
                   </div>
                 )}
 
-                {isSelf && resting && studying && (
+                {isSelf && resting && restType === 'day' && (
+                  <p className="rest-day-note">Downtime: spend the hours until 22:00 working on your projects. Everyone must pick Day; you'll split the hours once they have.</p>
+                )}
+                {isSelf && resting && dayBlocked && inTown && restType !== 'day' && <p className="rest-day-note">Day: {dayBlocked}</p>}
+
+                {isSelf && resting && restType !== 'day' && studying && (
                   <div className="rest-study">
                     <div className="rest-hitdice">
                       <span className="rest-hitdice-label">Study</span>
@@ -239,8 +259,8 @@ export default function RestModal({ character }: Props) {
                       <div className="rest-hitdice-controls">
                         <Button variant="ghost" className="rest-hitdice-btn" aria-label="Study fewer hours" disabled={hours === 0} onClick={() => setStudyHours(hours - 1)}>−</Button>
                         <span className="rest-hitdice-count">{hours}h</span>
-                        <Button variant="ghost" className="rest-hitdice-btn" aria-label="Study more hours" disabled={hours >= Math.min(STUDY_HOURS[restType], studying.hoursNeeded - studying.hoursDone)} onClick={() => setStudyHours(hours + 1)}>+</Button>
-                        <span className="rest-hitdice-max">/ {STUDY_HOURS[restType]}h</span>
+                        <Button variant="ghost" className="rest-hitdice-btn" aria-label="Study more hours" disabled={hours >= Math.min(cap, studying.hoursNeeded - studying.hoursDone)} onClick={() => setStudyHours(hours + 1)}>+</Button>
+                        <span className="rest-hitdice-max">/ {cap}h</span>
                       </div>
                     </div>
                     <progress className="rest-study-progress" value={studying.hoursDone} max={studying.hoursNeeded} aria-label={`${studying.label}: ${studying.hoursDone} of ${studying.hoursNeeded} hours`} />

@@ -3,11 +3,13 @@
 // the deal a haggle settled (haggle.ts). Everything is checked against the shop's record and the character inside one
 // write each, so a stale screen or two players at once can't buy what's gone or spend what isn't there.
 import { randomUUID } from 'node:crypto';
-import { DENOMINATIONS, addCoins, buysItem, coinText, coinsText, holdsCoins, isArmor, isContainer, isWeapon, lessCoins, looseItems, purseCp, sellPriceCp, type Character, type Coins, type Item, type ShopProposal } from 'shared';
+import { DENOMINATIONS, addCoins, payCoins, buysItem, coinText, coinsText, holdsCoins, isArmor, isContainer, isWeapon, lessCoins, looseItems, purseCp, sellPriceCp, type Character, type Coins, type Item, type ShopProposal } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { io, playerSocketIds } from '@/state.ts';
 import { postChat } from '@/partyGroups.ts';
-import { packOf, shopPlace, unitBuyCp, viewOf, withShop, type ShopPlace, type ShopRecord } from './state.ts';
+import { commissionsAt, packOf, shopPlace, unitBuyCp, viewOf, withShop, type ShopPlace, type ShopRecord } from './state.ts';
+import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
+import { applyEffects } from '@/effects.ts';
 
 /** Who has a shop open: character id → the place and who they're dealing with. In memory — a restart closes them. */
 const open = new Map<string, { cid: string; slug: string; keeper: string }>();
@@ -112,7 +114,7 @@ export async function refreshViewers(cid: string, place: ShopPlace, rec: ShopRec
     if (o.cid !== cid || o.slug !== place.slug) continue;
     const char = await getCharacter(cid, charId);
     const sid = playerSocketIds.get(charId);
-    if (char && sid) io.to(sid).emit('shop:update', viewOf(place, rec, char, o.keeper));
+    if (char && sid) io.to(sid).emit('shop:update', viewOf(place, rec, char, o.keeper, await getWorldTimeSecs(cid)));
   }
 }
 
@@ -127,11 +129,12 @@ export async function openShop(cid: string, charId: string): Promise<{ place: Sh
 
 /** The classifier's `shop`: opens the shop the speaker's group is in. Returns a line for the DM, or null when it's
  * no shop. */
-export async function startShopping(cid: string, char: Character, keeper: string): Promise<string | null> {
+export async function startShopping(cid: string, char: Character, keeper: string, openTab?: 'commission'): Promise<string | null> {
   const place = await shopPlace(cid, char.name);
   if (!place) return null;
   open.set(char.id, { cid, slug: place.slug, keeper });
-  const view = await withShop(cid, place, async rec => viewOf(place, rec, char, keeper));
+  const now = await getWorldTimeSecs(cid);
+  const view = await withShop(cid, place, async rec => ({ ...viewOf(place, rec, char, keeper, now), ...(openTab ? { openTab } : {}) }));
   const sid = playerSocketIds.get(char.id);
   if (sid) io.to(sid).emit('shop:open', view);
   return `${char.name} looks over what ${keeper} has for sale — the game shows them the wares and prices, so don't list stock or name prices`;
@@ -158,5 +161,48 @@ export async function trade(cid: string, charId: string, p: ShopProposal): Promi
     if (!refused && h) delete h.counter;
     await refreshViewers(cid, at.place, rec);
     return refused;
+  });
+}
+
+/** A commission (the shop overlay's Commission tab): pay the shop's price now; it's ready after the recipe's days of the
+ * shopkeeper's work (8 hours a day) on the world clock, collected here. */
+export async function commission(cid: string, charId: string, recipeId: string): Promise<string | null> {
+  const at = await openShop(cid, charId);
+  if (!at) return 'You are not in a shop.';
+  const offer = commissionsAt(at.place).find(c => c.recipeId === recipeId);
+  if (!offer) return `${at.keeper} doesn't make that.`;
+  const now = await getWorldTimeSecs(cid);
+  return withShop(cid, at.place, async rec => {
+    let paid = false;
+    await updateCharacter(cid, charId, c => {
+      const purse = payCoins(c, offer.priceCp);
+      paid = !!purse;
+      return purse ? { ...c, ...purse } : c;
+    });
+    if (!paid) return `Not enough coin — ${offer.name} costs ${coinText(offer.priceCp)}.`;
+    rec.purseCp += offer.priceCp;
+    (rec.orders ??= []).push({ id: randomUUID(), charId, label: offer.name, item: offer.recipe.make(), readyAtSecs: now + offer.days * 86400 });
+    const sid = playerSocketIds.get(charId);
+    if (sid) io.to(sid).emit('character:reward:update', { characterId: charId });
+    await postChat(cid, { text: `${at.char.name} commissions ${offer.name} from ${at.keeper} — ready in ${offer.days} day${offer.days === 1 ? '' : 's'}.`, senderName: 'System', timestamp: Date.now() }, [at.char.name]);
+    await refreshViewers(cid, at.place, rec);
+    return null;
+  });
+}
+
+/** Collecting a finished commission: into the pack (a weapon or armour as its own item). */
+export async function collect(cid: string, charId: string, orderId: string): Promise<string | null> {
+  const at = await openShop(cid, charId);
+  if (!at) return 'You are not in a shop.';
+  const now = await getWorldTimeSecs(cid);
+  return withShop(cid, at.place, async rec => {
+    const order = rec.orders?.find(o => o.id === orderId && o.charId === charId);
+    if (!order) return 'No such order here.';
+    if (order.readyAtSecs > now) return `${order.label} isn't ready yet.`;
+    rec.orders = rec.orders!.filter(o => o !== order);
+    const item = isWeapon(order.item) || isArmor(order.item) ? { ...order.item, id: randomUUID() } : order.item;
+    await applyEffects(cid, [{ type: 'inventory_add', player: at.char.name, items: [item] }], [at.char.name]);
+    await refreshViewers(cid, at.place, rec);
+    return null;
   });
 }

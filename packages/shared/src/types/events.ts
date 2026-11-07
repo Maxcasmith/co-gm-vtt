@@ -471,6 +471,12 @@ export interface ServerToClientEvents {
   "rest:choices:result": (data: { ok: true } | { ok: false; error: string }) => void;
   /** A party member opened (waiting: true) or closed the after-rest overlay — the party HUD's waiting icon. */
   "rest:choices:waiting": (data: { characterName: string; waiting: boolean }) => void;
+  /** Downtime (api downtime.ts): the day opens with the hours to split until 22:00, refuses a split, or closes for everyone. */
+  "downtime:open": (data: { hours: number; untilSecs: number }) => void;
+  "downtime:refused": (data: { error: string }) => void;
+  "downtime:close": () => void;
+  /** Whether Day can be picked now (null) or why not. */
+  "downtime:status": (data: { blocked: string | null }) => void;
   /** A party poll opened (api/src/polls.ts) — the rest vote is one (`kind: "rest"`). */
   "poll:open": (poll: Poll) => void;
   /** Someone answered or retracted, or who's online changed. */
@@ -624,6 +630,15 @@ export interface ClientToServerEvents {
   "consumable:used": (payload: { characterId: string; itemId: string; targetName?: string }) => void;
   /** A Wizard starts copying a Spell Scroll into their spellbook (rules/spellScrolls.ts): pays, uses up the scroll, adds a study project. */
   "scroll:learn": (payload: { characterId: string; itemId: string }) => void;
+  /** Crafting (rules/crafting.ts): take up a recipe as a project, drop one, or buy its supplies in the open shop. */
+  "craft:prepare": (payload: { characterId: string; recipeId: string; spell?: string }) => void;
+  "craft:cancel": (payload: { characterId: string; projectId: string }) => void;
+  "craft:supplies": (payload: { characterId: string; projectId: string }) => void;
+  "downtime:submit": (payload: { plan: Record<string, number> }) => void;
+  /** The shop overlay's Commission tab (api shops/trade.ts): order something made, and collect it when ready. */
+  "shop:commission": (payload: { characterId: string; recipeId: string }) => void;
+  "shop:collect": (payload: { characterId: string; orderId: string }) => void;
+  "downtime:check": () => void;
   /** Drag an item into a container (`toContainerId`) or back out to the top-level inventory (null). */
   "character:inventory:move": (payload: { characterId: string; itemId: string; toContainerId: string | null }) => void;
   /** Rename one of your weapons (its detail page) — 1..ITEM_NAME_MAX characters; the owner gets the inventory back. */

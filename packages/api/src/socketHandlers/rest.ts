@@ -13,6 +13,7 @@ import { applyLongRest, applyShortRest, offlineHitDiceToSpend, restDurationHours
 import { logError } from '../logger.ts';
 import { endSummon } from '../combat/runtime/summons.ts';
 import { AFTER_REST, BEFORE_REST } from '../restHooks.ts';
+import { downtimeBlocker, startDowntime, submitDowntime } from '../downtime.ts';
 import { ALL_SPELLS } from '../routes/spells.ts';
 import type { JoinContext } from './context.ts';
 import { inSession } from './context.ts';
@@ -26,6 +27,15 @@ export function registerRestHandlers(ctx: JoinContext): void {
     void openPoll(cid, { kind: 'rest', question: 'Rest', options: ['answer'], rule: 'all', timeoutSecs: null })
       .then(r => r.outcome === 'decided' ? resolveRest(cid, restChoices(r.answers)) : undefined)
       .finally(() => pots.delete(cid));
+  });
+
+  // Downtime (downtime.ts): this player's split of the day's hours across their projects.
+  ctx.socket.on('downtime:submit', ({ plan }: { plan: Record<string, number> }) => {
+    void submitDowntime(ctx.campaignId, ctx.charId, plan).then(error => { if (error) ctx.socket.emit('downtime:refused', { error }); });
+  });
+  // Whether Day can be picked right now — the rest modal asks when it opens.
+  ctx.socket.on('downtime:check', () => {
+    void downtimeBlocker(ctx.campaignId).then(blocked => ctx.socket.emit('downtime:status', { blocked }));
   });
 
   // The Long Rest's food pot: each player's picks from their own pack, shown to everyone live. Locked once they've answered.
@@ -114,7 +124,7 @@ function restChoices(answers: PollResult['answers']): Map<string, RestChoice> {
   for (const [id, { payload }] of answers) {
     const p = (payload ?? {}) as Partial<RestChoice>;
     out.set(id, {
-      resting: !!p.resting, restType: p.restType === 'long' ? 'long' : 'short', hitDiceSpent: Math.max(0, Math.floor(Number(p.hitDiceSpent) || 0)),
+      resting: !!p.resting, restType: p.restType === 'long' || p.restType === 'day' ? p.restType : 'short', hitDiceSpent: Math.max(0, Math.floor(Number(p.hitDiceSpent) || 0)),
       ...(p.hitDiceSpentBySize && typeof p.hitDiceSpentBySize === 'object' && !Array.isArray(p.hitDiceSpentBySize)
         ? { hitDiceSpentBySize: Object.fromEntries(Object.entries(p.hitDiceSpentBySize)
           .filter(([size, count]) => ['6', '8', '10', '12'].includes(size) && typeof count === 'number' && Number.isFinite(count))
@@ -128,7 +138,13 @@ function restChoices(answers: PollResult['answers']): Map<string, RestChoice> {
 }
 
 /** Applies a rest every online party member answered. */
-export async function resolveRest(campaignId: string, votes: Map<string, RestChoice>): Promise<void> {
+export async function resolveRest(campaignId: string, allVotes: Map<string, RestChoice>): Promise<void> {
+  // A Day is everyone's or no one's: all online picking it opens downtime instead of a rest; anyone who picked it while
+  // others rested just stays on watch.
+  const answers = [...allVotes.values()];
+  if (answers.length && answers.every(v => v.resting && v.restType === 'day')) { await startDowntime(campaignId, [...allVotes.keys()]); return; }
+  const votes = new Map([...allVotes].map(([id, v]): [string, RestChoice & { restType: 'short' | 'long' }] =>
+    [id, v.restType === 'day' ? { ...v, resting: false, restType: 'short' } : { ...v, restType: v.restType }]));
   let party = await listCharacters(campaignId);
 
   const restingEntries = [...votes.entries()].filter(([, v]) => v.resting);

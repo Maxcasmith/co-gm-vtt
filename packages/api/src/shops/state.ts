@@ -1,7 +1,7 @@
 // A shop's own state (Max, 2026-11-04): its stock (limited, restocked weekly), its purse (finite, refilled daily) and
 // where haggling stands with each player today. Kept in shops.json per campaign, keyed by place slug; rolled lazily the
 // first time anyone opens the shop. Rules — goods, prices, haggling — are shared (shopGoods.ts, shopValue.ts).
-import { TRADES, buyPriceCp, buysItem, enabledSourceSet, isTrade, looseItems, seededRandom, sellPriceCp, spellEnabled, spellScroll, tradeGoods, type Character, type Item, type ShopProposal, type ShopView, type Trade, type TownTier } from 'shared';
+import { TRADES, baseRecipes, buyPriceCp, buysItem, enabledSourceSet, isTrade, looseItems, seededRandom, sellPriceCp, spellEnabled, spellScroll, tradeGoods, type Character, type Item, type ShopProposal, type ShopView, type Trade, type TownTier } from 'shared';
 import { listCharacters, readEntity, readManifest, readWorldMap, writeCampaignFile } from '@/storage.ts';
 import { outsideMirror } from '@/storage/mirror.ts';
 import { campaignWriteQueue, readCampaignFile } from '@/storageWorld.ts';
@@ -23,6 +23,8 @@ export interface ShopRecord {
   stock: { item: Item; qty: number }[];
   /** By character name. Reset each day. */
   haggle: Record<string, HaggleState>;
+  /** Commissions being made here (rules/crafting.ts recipes), each collected by whoever ordered it. */
+  orders?: { id: string; charId: string; label: string; item: Item; readyAtSecs: number }[];
 }
 
 /** Where a shop is and what it trades — read off its place's profile. */
@@ -130,14 +132,21 @@ export const packOf = (i: Item) => PACKS.get(i.id) ?? 1;
 /** What the shop pays for one unit of a carried item — a pack item by the piece, rounded down. */
 export const unitBuyCp = (place: ShopPlace, i: Item) => Math.floor(buyPriceCp(i, place.priceModPct) / packOf(i));
 
-/** The shop as `char` sees it. */
-export function viewOf(place: ShopPlace, rec: ShopRecord, char: Character, keeper: string): ShopView {
+const RECIPES = baseRecipes();
+/** What a shop makes to order: every recipe whose supplies its trades sell, at its shop price, one day per 8 hours. */
+export const commissionsAt = (place: ShopPlace) => RECIPES.filter(r => r.trades.some(t => place.trades.includes(t)))
+  .map(r => ({ recipe: r, recipeId: r.id, name: r.name, priceCp: sellPriceCp(r.make(), place.priceModPct), days: Math.ceil(r.hours / 8) }));
+
+/** The shop as `char` sees it, at world time `nowSecs`. */
+export function viewOf(place: ShopPlace, rec: ShopRecord, char: Character, keeper: string, nowSecs: number): ShopView {
   const h = rec.haggle[char.name];
   return {
     placeSlug: place.slug, placeName: place.name, keeper, trades: place.trades, priceModPct: place.priceModPct,
     purseCp: rec.purseCp,
     stock: rec.stock.filter(l => l.qty > 0).map(l => ({ item: l.item, qty: l.qty, priceCp: sellPriceCp(l.item, place.priceModPct) })),
     buys: Object.fromEntries(looseItems(char).filter(i => buysItem(place.trades, i)).map(i => [i.id, unitBuyCp(place, i)])),
+    commissions: commissionsAt(place).map(({ recipeId, name, priceCp, days }) => ({ recipeId, name, priceCp, days })),
+    orders: (rec.orders ?? []).filter(o => o.charId === char.id).map(o => ({ id: o.id, label: o.label, readyAtSecs: o.readyAtSecs, ready: o.readyAtSecs <= nowSecs })),
     haggle: { retries: h?.retries ?? 0, locked: h?.locked ?? false, ...(h?.counter?.giveCoins ? { counter: h.counter } : {}) /* one saved as a cp total, before coins were exact, lapses */, ...(h?.last ? { last: h.last } : {}), ...(h?.tradedAt ? { tradedAt: h.tradedAt } : {}) },
   };
 }

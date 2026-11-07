@@ -14,6 +14,7 @@ const SHORTCUTS: { keys: string; description: string }[] = [
   { keys: 'Space J',      description: 'Toggle adventure log' },
   { keys: 'Space N',      description: 'Toggle notes' },
   { keys: 'Space T',      description: 'Trade with someone in your group' },
+  { keys: 'Space F',      description: 'Crafting' },
   { keys: 'Space D',      description: 'Toggle calendar' },
   { keys: 'Space G',      description: 'Toggle party groups' },
   { keys: 'Space C',      description: 'Toggle mini combat log' },

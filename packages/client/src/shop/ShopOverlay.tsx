@@ -5,7 +5,7 @@
 // puts the deal to them as it stands on a Charisma check. Below 900px the columns become tabs. The server checks
 // everything — prices here are its own.
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import type { Character, Coins, CurrencyDenomination, HaggleSkill, Item, ShopProposal, ShopView } from 'shared';
+import type { Character, Coins, CurrencyDenomination, HaggleSkill, Item, ShopProposal, ShopView, Trade } from 'shared';
 import { COIN_ABBR, DENOMINATIONS, HAGGLE_SKILLS, addCoins, changeCoins, coinText, coinsFor, coinsText, debounce, holdsCoins, isProficientWithItem, lessCoins, looseItems, purseCp } from 'shared';
 import { dispatch, on } from '../events.ts';
 import { Button } from '../components/Button/Button.tsx';
@@ -14,9 +14,14 @@ import { Select } from '../components/Select/Select.tsx';
 import ItemIcon from '../ItemIcon.tsx';
 import { ShopItemCard } from './ShopItemCard.tsx';
 import ShopBrowser from './ShopBrowser.tsx';
+import { CommissionPanel } from './CommissionPanel.tsx';
+import { ProjectList } from '../crafting/ProjectList.tsx';
 
 type Picks = Record<string, number>;
 type Tab = 'pack' | 'deal' | 'wares';
+/** The shop's three sections: trading, your crafting projects' supplies, and commissions. */
+type Mode = 'trade' | 'projects' | 'commission';
+const MODES: { key: Mode; label: string }[] = [{ key: 'trade', label: 'Trade' }, { key: 'projects', label: 'Crafting projects' }, { key: 'commission', label: 'Commission' }];
 const TABS: { key: Tab; label: string }[] = [{ key: 'pack', label: 'Your pack' }, { key: 'deal', label: 'The deal' }, { key: 'wares', label: 'Their wares' }];
 /** A card dragged into the deal: which side it joins and which item. */
 const DRAG_TYPE = 'application/x-shop-pick';
@@ -34,6 +39,7 @@ export default function ShopOverlay({ character }: { character: Character }) {
   const [coins, setCoins] = useState<Coins>({});
   const [skill, setSkill] = useState<HaggleSkill>('Persuasion');
   const [tab, setTab] = useState<Tab>('wares');
+  const [mode, setMode] = useState<Mode>('trade');
   const [dragOver, setDragOver] = useState(false);
   const send = useMemo(() => ({
     trade: debounce((p: ShopProposal) => dispatch('vtt:shop:trade', { characterId: character.id, proposal: p }), CLICK_MS),
@@ -41,7 +47,7 @@ export default function ShopOverlay({ character }: { character: Character }) {
   }), [character.id]);
 
   const clear = () => { setGive({}); setTake({}); setCoins({}); };
-  useEffect(() => on('vtt:shop:open', v => { setView(v); clear(); setTab('wares'); }), []);
+  useEffect(() => on('vtt:shop:open', v => { setView(v); clear(); setTab('wares'); setMode(v.openTab ?? 'trade'); }), []);
   useEffect(() => on('vtt:shop:update', v => {
     setView(prev => prev && prev.placeSlug === v.placeSlug ? v : prev);
     // Whatever was traded away is gone from the deal; a refused deal stays to be revised.
@@ -132,6 +138,13 @@ export default function ShopOverlay({ character }: { character: Character }) {
           <Button variant="outline" color="secondary" className="sheet-close" onClick={() => setView(null)} aria-label="Close">×</Button>
         </header>
 
+        <nav className="craft-tabs" aria-label="Shop modes">
+          {MODES.map(m => <Button key={m.key} variant={mode === m.key ? 'fill' : 'ghost'} size="sm" aria-pressed={mode === m.key} onClick={() => setMode(m.key)}>{m.label}</Button>)}
+        </nav>
+        {mode === 'projects' && <ProjectList character={character} shopTrades={view.trades as Trade[]} />}
+        {mode === 'commission' && <CommissionPanel character={character} view={view} />}
+
+        {mode === 'trade' && <>
         <nav className="shop-ov-tabs" aria-label="Shop sections">
           {TABS.map(t => <Button key={t.key} variant={tab === t.key ? 'fill' : 'ghost'} size="sm" aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>{t.label}</Button>)}
         </nav>
@@ -254,6 +267,7 @@ export default function ShopOverlay({ character }: { character: Character }) {
               )} />
           </section>
         </div>
+        </>}
       </div>
     </div>
   );

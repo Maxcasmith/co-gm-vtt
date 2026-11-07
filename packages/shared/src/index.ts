@@ -1,5 +1,6 @@
 export * from "./types/items.ts";
 export * from "./types/itemCatalog.ts";
+export * from "./types/toolCatalog.ts";
 export * from "./types/armorCatalog.ts";
 export * from "./types/shop.ts";
 export * from "./types/shopGoods.ts";

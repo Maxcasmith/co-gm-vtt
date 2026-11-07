@@ -133,16 +133,20 @@ export function useUpItem(inventory: Item[], id: string): Item[] {
 export const learnProject = (id: string, spell: Pick<Spell, "name" | "level">): Project =>
   ({ id, kind: "learn", label: `Copying ${spell.name}`, spell: spell.name, hoursDone: 0, hoursNeeded: learnHours(spell) });
 
-/** `hours` of a rest put into project `projectId`, capped by the rest (STUDY_HOURS) and what's left. A finished project
- * leaves the list and, copying a spell, writes it into the spellbook; `finished` names it. Unchanged when there's no such project. */
+/** `hours` of a rest or a downtime day put into project `projectId`, capped by a rest (STUDY_HOURS) and what's left. A
+ * finished project leaves the list and, copying a spell, writes it into the spellbook; `finished` is it (a craft's item is
+ * the caller's to hand over). Unchanged when there's no such project, or a craft whose supplies aren't bought. */
 export function study(
-  char: Pick<Character, "projects" | "spellbook">, projectId: string, hours: number, restType: keyof typeof STUDY_HOURS,
+  char: Pick<Character, "projects" | "spellbook">, projectId: string, hours: number, restType: keyof typeof STUDY_HOURS | "downtime",
 ): { projects: Project[]; spellbook: string[]; finished?: Project } {
   const projects = char.projects ?? [], spellbook = char.spellbook ?? [];
   const p = projects.find(x => x.id === projectId);
-  const put = Math.max(0, Math.min(Math.floor(hours) || 0, STUDY_HOURS[restType]));
-  if (!p || !put) return { projects, spellbook };
+  // A rest caps the hours (STUDY_HOURS); a downtime day doesn't — its total is the caller's.
+  const put = Math.max(0, Math.min(Math.floor(hours) || 0, restType === "downtime" ? Infinity : STUDY_HOURS[restType]));
+  // A craft waits on its supplies (rules/crafting.ts workable).
+  if (!p || !put || (p.kind === "craft" && !p.supplied)) return { projects, spellbook };
   const next = { ...p, hoursDone: Math.min(p.hoursNeeded, p.hoursDone + put) };
   if (next.hoursDone < next.hoursNeeded) return { projects: projects.map(x => (x.id === p.id ? next : x)), spellbook };
-  return { projects: projects.filter(x => x.id !== p.id), spellbook: spellbook.includes(p.spell) ? spellbook : [...spellbook, p.spell], finished: next };
+  const copied = p.kind === "learn" && p.spell && !spellbook.includes(p.spell) ? [...spellbook, p.spell] : spellbook;
+  return { projects: projects.filter(x => x.id !== p.id), spellbook: copied, finished: next };
 }
