@@ -10,6 +10,23 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Town grid: shops and services read the group's place, not a lone player's door
+
+**What we accepted:** on the town grid (`townZones.ts`), a group is inside a building only once all of its connected players
+stand on that door. Shops, services and `insideKind` read the group's place, so a lone player who walks to the smithy can't
+trade until the rest of the group joins. A few buildings boxed in by their neighbours can also end up with an unreachable
+door (`townGrid.selfcheck.ts` allows ≤2%).
+
+**Why deferred:** pass 1 of the town grid (Max, 2026-11-07) — get walking working first.
+
+**Trigger to revisit:** players split up inside one group to shop separately and hit the wall, or someone reports a
+building they can't reach.
+
+**Progress log:**
+- 2026-11-07 — entry created with the town grid.
+
+---
+
 ### Wand cores: Djinni Sand's perk waits on attacking summons
 
 **What we accepted:** every cored wand (`shared/types/wandCores.ts`) gives +1 to attack rolls and DC on its school and −1 on

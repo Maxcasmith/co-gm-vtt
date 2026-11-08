@@ -42,6 +42,7 @@ import { leaveTown, placeAtGroup, rumor, settlementOf, trackHex, travelTo } from
 import { applyQuestEffects, isQuestEffect, type QuestEffect } from '@/quests/effects.ts';
 import { linkedQuestFor, questContextFor } from '@/quests/progress.ts';
 import { namePlace } from './establishments/place.ts';
+import { clearTownTokens, walkGroupTo } from './townZones.ts';
 import { postMissives, takeMissive } from './missives.ts';
 import { findSpell } from './routes/spells.ts';
 import { readScroll } from './combat/runtime/scrolls.ts';
@@ -902,6 +903,9 @@ async function applyConversation(cid: string, effects: TagEffect[], tracks: Grou
 async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupColor[] | null): Promise<void> {
   const track = await groupTrack(cid, tracks);
   const now = (await readManifest(cid))?.worldTimeSecs ?? 43200;
+  const before = await readWorldMap(cid);
+  const wasIn = before && trackTown(before, track);
+  let walkTo: string | null = null;
   // Backstop for a turn that got past triesToLeaveSealedTown: the way out is dropped.
   const blocked = new Set(await sealBlocks(cid, effects, track));
   for (const effect of effects) {
@@ -928,9 +932,16 @@ async function applyMapEffects(cid: string, effects: MapEffect[], tracks: GroupC
       }
     } else if (await updateWorldMap(cid, map => travelTo(map, track, slug, now))) {
       await updateScene(cid, tracks, scene => { scene.currentLocation = slug; scene.npcs = []; scene.factions = []; scene.connectedZones = []; });
+      walkTo = slug;
     } else {
       logTagDebug(`DROPPED travel — "${effect.locationName}" isn't on the map`);
     }
   }
+  // The town's grid follows: out of a town, the group's tokens come off it; to a place in the same town, they walk to
+  // its door — after the broadcast, which gives a place new to the town its building.
+  const map = await readWorldMap(cid);
+  const nowIn = map && trackTown(map, track);
+  if (wasIn && wasIn !== nowIn) await clearTownTokens(cid, wasIn, track);
   await broadcastWorldMap(cid);
+  if (walkTo && nowIn && wasIn === nowIn) await walkGroupTo(cid, track, walkTo);
 }

@@ -16,13 +16,15 @@ interface Props {
   onClose: () => void;
   onSelect: (slug: string) => void;
   onAddNote: (text: string) => void;
+  /** Title only — nothing known to show (the town map's undiscovered buildings). */
+  bare?: boolean | undefined;
 }
 
 const KIND_LABEL: Record<LocationDetail['kind'], string> = { region: 'Region', settlement: 'Settlement', site: 'Site' };
 
 /** The world map's side panel — the clicked hex and what the party knows about the place (or
- * region) on it. */
-export default function LocationPanel({ detail, fallbackTitle, region, children, notes, onClose, onSelect, onAddNote }: Props) {
+ * region) on it. The town map opens it for a clicked building. */
+export default function LocationPanel({ detail, fallbackTitle, region, children, notes, onClose, onSelect, onAddNote, bare }: Props) {
   const [note, setNote] = useState('');
   // The region is in the header, so the trail leaves it out.
   const trail = [detail?.region, detail?.parent].filter(p => p !== undefined).filter(p => p.slug !== region?.slug);
@@ -46,7 +48,7 @@ export default function LocationPanel({ detail, fallbackTitle, region, children,
       <div className="place-panel-header">
         <div>
           <h2 className="place-panel-title">{detail === null ? '…' : detail?.name ?? fallbackTitle}</h2>
-          {region ? (
+          {bare ? null : region ? (
             <Button variant="ghost" color="secondary" size="sm" className="place-panel-region" onClick={() => onSelect(region.slug)}>{region.name}</Button>
           ) : detail !== null && detail?.kind !== 'region' && (
             <p className="place-panel-region">Uncharted wilds — no known region</p>
@@ -60,7 +62,7 @@ export default function LocationPanel({ detail, fallbackTitle, region, children,
         <Button variant="outline" color="secondary" className="sheet-close" onClick={onClose} aria-label="Close">×</Button>
       </div>
 
-      {(children || detail !== null) && (
+      {!bare && (children || detail !== null) && (
         <div className="place-panel-body">
           {children}
           {detail && <>

@@ -2,7 +2,7 @@
 // party looks around a town or walks into a building nobody generated. Run by the two-pass `explore` / travel `into`
 // commands (actions.ts), before the narration, so the DM narrates what was rolled.
 import { seededRandom, trackOf, trackTown, type GroupColor, type WorldMapState } from 'shared';
-import { readEntity, readManifest, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from '@/storage.ts';
+import { readEntity, readManifest, readTownMap, readWorldMap, resolveLocationSlug, updateTownMap, updateWorldMap, writeEntityPart } from '@/storage.ts';
 import { getPartyGroups, groupTrack, sceneFor } from '@/partyGroups.ts';
 import { entityField, hubOf, townTier } from '@/townMap.ts';
 import { labelOf, randomType, renderProfile, rollEstablishment, typeOf, vibeAt, typeById } from './index.ts';
@@ -89,11 +89,32 @@ export async function enter(cid: string, tracks: GroupColor[] | null, what: stri
   return { name, line: `${name} is rolled on the establishment tables — its notes are the [CURRENT] place once they're inside. Describe stepping in and what the notes and its vibe right now say, nothing they contradict. It has no name yet: give it one in the narration and emit [[PLACE_NAME:the name]] once` };
 }
 
+/** A building of the town walked into on the town grid (townZones.ts): the place it already is, else one rolled on
+ * the establishment tables for it — seeded by the building, so the same door always rolls the same — and moved in. */
+export async function enterBuilding(cid: string, tracks: GroupColor[] | null, building: number): Promise<string | null> {
+  const w = await where(cid, tracks);
+  if (!w) return null;
+  const had = (await readTownMap(cid, w.town))?.buildings[building];
+  if (!had) return null;
+  if (had.place && w.map.locations[had.place]) return had.place;
+  const slug = await establish(cid, w, undefined, `b${building}`);
+  await updateTownMap(cid, w.town, async town => {
+    const b = town?.buildings[building];
+    if (b) b.place = slug;
+    return town;
+  });
+  return slug;
+}
+
 /** PLACE_NAME: the group's current place takes the DM's name if it's a stand-in. The old name stays an alias. */
 export async function namePlace(cid: string, tracks: GroupColor[] | null, name: string): Promise<boolean> {
   const manifest = await readManifest(cid);
   const at = manifest && (await sceneFor(cid, manifest, tracks)).currentLocation;
-  if (!at) return false;
+  return !!at && renamePlace(cid, at, name);
+}
+
+/** A stand-in place takes its real name; the old one stays an alias. False when it already had one. */
+export async function renamePlace(cid: string, at: string, name: string): Promise<boolean> {
   const old = await updateWorldMap(cid, map => {
     const l = map.locations[at];
     if (!l?.unnamed) return null;

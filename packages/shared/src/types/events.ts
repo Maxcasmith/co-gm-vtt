@@ -193,6 +193,8 @@ export interface ServerToClientEvents {
   "map:state": (map: PlayerWorldMap) => void;
   /** This socket's group's town map (null out in the world) — on join and after every map change. */
   "town:state": (state: TownState) => void;
+  /** A character's token moved on a town's grid (townGrid.ts) — clients draw the walk along findPath's route. */
+  "town:moved": (move: { town: string; name: string; gx: number; gy: number }) => void;
   /** A groupmate's proposed route (hours already checked server-side); empty hexes = withdrawn. */
   "map:route:preview": (preview: RoutePreview) => void;
   /** Reply to map:location:get — never sent for a place the players can't see. */
@@ -527,6 +529,8 @@ export interface ClientToServerEvents {
   "session:start": (payload: { campaignId: string }) => void;
   "session:end": (payload: { campaignId: string }) => void;
   "token:move": (pos: TokenPosition) => void;
+  /** Walk my own token to a cell of my group's town grid (shared townGrid.ts). */
+  "town:move": (cell: { gx: number; gy: number }) => void;
   /** Toggles a door open/closed — a no-op server-side if it's locked or the requester isn't within 5ft of it. See toggleDoor. */
   "door:toggle": (payload: { campaignId: string; doorId: string; characterName: string }) => void;
   /** Warps the requester to the paired stairs entity's coordinates — a no-op server-side if the requester isn't within 5ft of it. See useStairs. */

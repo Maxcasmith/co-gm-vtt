@@ -12,6 +12,7 @@ import {
 import { noticeTrouble, type Watcher } from '../travelEvents.ts';
 import { claimBuilding, entityField, hubOf, layoutTown, playerTownMap, townGates, townEntrance, townHubs, townRivers, townTier } from '../townMap.ts';
 import { rollCheck } from '../combat/runtime/rolls.ts';
+import { seatTokens } from '../townZones.ts';
 import { keptDie } from '../combat/dice.ts';
 import { dispatchDMResponse } from '../session.ts';
 import { logError } from '../logger.ts';
@@ -39,6 +40,7 @@ export async function broadcastWorldMap(cid: string): Promise<void> {
  * the town has places), with any place added since moved into a building near where the group is.
  * Null town out in the world, or while the town's places are still being generated. */
 async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, location: string | null): Promise<TownState> {
+  const groups = await getPartyGroups(cid);
   const settlement = trackTown(map, track);
   const hubs = settlement ? townHubs(map, settlement) : [];
   if (!settlement || !map.locations[settlement] || !hubs.length) return { town: null, hub: null };
@@ -52,9 +54,10 @@ async function townStateFor(cid: string, map: WorldMapState, track: GroupColor, 
     });
     const near = t.buildings.find(b => hub && b.place === hub) ?? { x: 0, y: 0 };
     for (const h of hubs) claimBuilding(t, h, near);
+    seatTokens(cid, t, (await listCharacters(cid)).map(c => c.name).filter(name => trackOf(groups, name) === track), hub, townEntrance(t, map, track));
     return t;
   });
-  return { town: town && playerTownMap(town, map), hub, entrance: town ? townEntrance(town, map, track) : null };
+  return { town: town && playerTownMap(town, map), hub };
 }
 
 /** A visible place's (or region's) panel — null for anything hidden, so nothing about an unseen

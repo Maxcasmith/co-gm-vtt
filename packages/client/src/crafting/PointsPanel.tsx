@@ -1,13 +1,15 @@
 // The builder's live readout: points filling the rarity bands up to the cap, what crafting it costs and takes, and every
 // requirement ticked or crossed — so nobody prepares what they can't make.
 import type { Character, ItemDesign } from 'shared';
-import { POINT_CAP, RARITIES, RARITY_CRAFT, RARITY_POINTS, designChecklist, readDesign } from 'shared';
+import { POINT_CAP, RARITIES, RARITY_POINTS, designChecklist, designCraft, readDesign } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 
 const slug = (r: string) => r.toLowerCase().replace(/\s+/g, '-');
 
 export function PointsPanel({ character, design, onPrepare }: { character: Character; design: ItemDesign; onPrepare: () => void }) {
   const { points, rarity, checks } = designChecklist(character, design);
+  // Rarity's gp plus the base weapon's or armour's own price (Plate costs more to enchant than Leather).
+  const craft = designCraft(design);
   // Parts the server would drop (a dice string it can't read, an empty story): flagged here, not lost there.
   const clean = readDesign(design);
   const complete = !!clean && clean.parts.length === design.parts.length;
@@ -31,11 +33,11 @@ export function PointsPanel({ character, design, onPrepare }: { character: Chara
           );
         })}
       </div>
-      {rarity && (
+      {craft && (
         <dl className="mib-cost">
-          <div><dt>Supplies</dt><dd>{RARITY_CRAFT[rarity].gp.toLocaleString()} gp</dd></div>
-          <div><dt>Work</dt><dd>{RARITY_CRAFT[rarity].days} days</dd></div>
-          <div><dt>Worth</dt><dd>{(RARITY_CRAFT[rarity].gp * 2).toLocaleString()} gp</dd></div>
+          <div><dt>Supplies</dt><dd>{craft.gp.toLocaleString()} gp</dd></div>
+          <div><dt>Work</dt><dd>{craft.days} days</dd></div>
+          <div><dt>Worth</dt><dd>{craft.worth.toLocaleString()} gp</dd></div>
         </dl>
       )}
       <p className="shop-col-title">To craft it</p>

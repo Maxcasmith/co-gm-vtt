@@ -118,6 +118,21 @@ export function designBlocker(char: Parameters<typeof designChecklist>[0], d: It
   return designChecklist(char, d).checks.find(c => !c.ok)?.label ?? null;
 }
 
+/** What the base item itself costs: an SRD weapon's or armour's price; a wondrous form is the magic alone. */
+export function basePriceGp(d: Pick<ItemDesign, "base">): number {
+  const b = d.base;
+  return b.kind === "weapon" ? SRD_WEAPONS[b.weapon]?.cost ?? 0 : b.kind === "armor" ? SRD_ARMOR[b.armor]?.cost ?? 0 : 0;
+}
+
+/** Crafting a design (2024 DMG): its rarity's gp and days, plus the base item's price — a Staff of Cure Wounds is 5 gp of
+ * staff and 200 of magic — and what the finished item is worth (twice the magic, plus the base). Undefined past the cap. */
+export function designCraft(d: ItemDesign): { gp: number; days: number; worth: number } | undefined {
+  const rarity = rarityOf(designPoints(d));
+  if (!rarity) return undefined;
+  const base = basePriceGp(d);
+  return { gp: RARITY_CRAFT[rarity].gp + base, days: RARITY_CRAFT[rarity].days, worth: RARITY_CRAFT[rarity].gp * 2 + base };
+}
+
 /** The finished item of a design: its base made, named, carrying the design, charges full. */
 export function itemFromDesign(d: ItemDesign, id: string): Item {
   const common = { id, name: d.name, description: d.description ?? "", quantity: 1, design: d, ...(d.charges ? { charges: d.charges.max } : {}) };
@@ -142,7 +157,7 @@ export const needsAttunement = (item: Pick<Item, "design">) => !!item.design?.pa
 
 /** The craft project making a design (rules/crafting.ts projects): supplies at a Mystic for its rarity's gp, its days of work. */
 export function designProject(id: string, d: ItemDesign): Project | null {
-  const rarity = rarityOf(designPoints(d));
-  if (!rarity) return null;
-  return { id, kind: "craft", label: d.name, hoursDone: 0, hoursNeeded: RARITY_CRAFT[rarity].days * 8, item: itemFromDesign(d, id), trades: ["mystic"], costGp: RARITY_CRAFT[rarity].gp, supplied: false };
+  const craft = designCraft(d);
+  if (!craft) return null;
+  return { id, kind: "craft", label: d.name, hoursDone: 0, hoursNeeded: craft.days * 8, item: itemFromDesign(d, id), trades: ["mystic"], costGp: craft.gp, supplied: false };
 }

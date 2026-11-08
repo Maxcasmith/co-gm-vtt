@@ -55,6 +55,8 @@ export interface TownMap {
    * ending at the shore where the town meets the water. Cities and capitals only. */
   walls?: TownPoint[][];
   gates: TownGate[];
+  /** Where each character's token stands on the town's grid (townGrid.ts), by character name. */
+  positions?: Record<string, { gx: number; gy: number }>;
 }
 
 /** What a player's browser gets: no seed, no hub junctions, and a building's `place` only when
@@ -72,6 +74,4 @@ export interface PlayerTownMap extends Omit<TownMap, "seed" | "hubs"> {
 export interface TownState {
   town: PlayerTownMap | null;
   hub: string | null;
-  /** Entrance road used by this group when no building is selected. */
-  entrance?: TownPoint | null | undefined;
 }

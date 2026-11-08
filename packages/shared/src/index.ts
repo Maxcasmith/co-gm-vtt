@@ -44,6 +44,7 @@ export * from "./landmass.ts";
 export * from "./rivers.ts";
 export * from "./voyage.ts";
 export * from "./townMap.ts";
+export * from "./townGrid.ts";
 export * from "./rooms.ts";
 export * from "./lights.ts";
 export * from "./calendar.ts";

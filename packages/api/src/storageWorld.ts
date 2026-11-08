@@ -434,6 +434,11 @@ const townMapFile = (town: string) => `town-maps/${town}.json`;
 
 /** Read-modify-write of one settlement's town map, one at a time per town. Writes only when the
  * result differs (it's read on every map broadcast). `mutate` gets null before the first layout. */
+export async function readTownMap(slug: string, town: string): Promise<TownMap | null> {
+  const raw = await readCampaignFile(slug, townMapFile(town));
+  return raw === null ? null : (JSON.parse(raw) as TownMap);
+}
+
 export async function updateTownMap(slug: string, town: string, mutate: (current: TownMap | null) => Promise<TownMap | null>): Promise<TownMap | null> {
   return campaignWriteQueue(slug, townMapFile(town))(async () => {
     const raw = await readCampaignFile(slug, townMapFile(town));

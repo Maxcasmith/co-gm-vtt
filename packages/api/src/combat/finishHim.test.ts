@@ -154,7 +154,9 @@ describe('Finish Him', () => {
     await applyEffects(SLUG, [{ type: 'inventory_add', player: 'Bex', items: [{ id: 'guess', type: 'item', name: 'Tithe Drinker', description: '', quantity: 1 }] }], ['Bex']);
     const won = (await getCharacter(SLUG, idOf('Bex')))!.inventory?.find(i => i.name === 'Tithe-Drinker') as { attackBonus?: number } | undefined;
     assert.ok(won && (won.attackBonus ?? 0) > 0, 'the killer takes the built weapon');
-    assert.ok(!remains!.prepared!.length, 'and it is gone from the body');
+    assert.ok(!remains!.prepared!.some(i => i.name === 'Tithe-Drinker'), 'and it is gone from the body');
+    // The rune every boss carries (awardBossLoot) stays on the body for its own pickup.
+    assert.deepStrictEqual(remains!.prepared!.map(i => !!i.rune), [true], 'only its rune is left');
     dungeon.entities.splice(dungeon.entities.indexOf(remains!), 1);
     f.teardown();
   });

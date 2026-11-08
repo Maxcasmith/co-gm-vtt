@@ -5,7 +5,7 @@ const assert = {
 import type { Character } from '../types/character.ts';
 import { toolItem } from '../types/toolCatalog.ts';
 import { itemWeight, type Item } from '../types/items.ts';
-import { attunementLimit, designBlocker, designPoints, diceAverage, itemFromDesign, rarityOf } from './magicItemPoints.ts';
+import { attunementLimit, designCraft, designBlocker, designPoints, diceAverage, itemFromDesign, rarityOf } from './magicItemPoints.ts';
 import { ITEM_TEMPLATES } from './magicItemTemplates.ts';
 import { readDesign } from './magicItemDesign.ts';
 import { itemBonusLines, itemIdle, itemResistances, itemSpeedFt } from './magicItemEffects.ts';
@@ -59,4 +59,9 @@ for (const t of ITEM_TEMPLATES) { const { rarity: _r, ...d } = t; assert.equal(J
 const junk = readDesign({ name: 'X', base: { kind: 'wondrous', form: 'ring' }, parts: [{ kind: 'onHit', dice: '99d100', damageType: 'Fire' }, { kind: 'resistance', damageType: 'Love' }, { kind: 'speed', ft: 500 }, { kind: 'attunement' }, { kind: 'attunement' }] });
 assert.equal(JSON.stringify(junk?.parts), JSON.stringify([{ kind: 'speed', ft: 30 }, { kind: 'attunement' }]));
 assert.equal(readDesign({ name: '', base: { kind: 'wondrous', form: 'ring' }, parts: [] }), null);
+// The base item's price counts: +1 Plate costs its 1,500 gp more than +1 Leather to make, and is worth that more.
+const plus1 = (armor: string) => designCraft({ name: 'A', base: { kind: 'armor', armor }, parts: [{ kind: 'bonus', to: 'ac', amount: 1 }] })!;
+assert.equal(plus1('Plate Armour').gp - plus1('Leather Armour').gp, 1490);
+assert.equal(plus1('Plate Armour').worth, 4000 + 1500);
+assert.equal(designCraft(tpl('Flame Tongue'))!.gp, 2000 + 15, 'Rare magic plus a 15 gp longsword');
 console.log('magicItemPoints selfcheck ok');

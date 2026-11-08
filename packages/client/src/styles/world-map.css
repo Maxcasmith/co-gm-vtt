@@ -17,6 +17,10 @@
   touch-action: none;
 }
 .world-map-canvas:active { cursor: grabbing; }
+.town-map-canvas, .town-map-canvas:active { cursor: default; }
+.town-map-canvas--pointer, .town-map-canvas--pointer:active { cursor: pointer; }
+.town-map-canvas--grab, .town-map-canvas--grab:active { cursor: grab; }
+.town-map-canvas--grabbing, .town-map-canvas--grabbing:active { cursor: grabbing; }
 .world-map-canvas:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 
 .world-map-route {

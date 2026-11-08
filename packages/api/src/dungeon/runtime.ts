@@ -817,7 +817,10 @@ dungeonEvents.on('room_entered', ({ cid, room, characterName, items, firstEntry,
 
 // Stances are shown, never stated: "Elsbeth Hale, a captive and not hostile, is inside" read as the game talking
 // (Castle Black, 2026-10-19).
-export async function describeRoom(room: DungeonRoom, items: string[], firstEntry: boolean, genre?: string, creatures: string[] = [], things: string[] = [], layout?: string): Promise<string | null> {
+/** What describeRoom reads of a room — a town's place (townZones.ts) passes the same shape. */
+export type DescribedRoom = Pick<DungeonRoom, 'name' | 'description' | 'dressing' | 'spotlight'>;
+
+export async function describeRoom(room: DescribedRoom, items: string[], firstEntry: boolean, genre?: string, creatures: string[] = [], things: string[] = [], layout?: string, ending = ''): Promise<string | null> {
   const fallback = fallbackRoomText(room, [...items, ...creatures], firstEntry);
   const config = await getConfig();
   if (!fallback || !hasFeatureProvider(config, 'roomDescription')) return fallback;
@@ -846,7 +849,7 @@ How to write it:
 - A body, corpse, or remains in the details means that creature is dead — nothing in the brief about it moving, humming, or watching still holds.
 - No questions, no prompts to act, no game terms or numbers.
 
-Return only the prose.`;
+${ending || 'Return only the prose.'}`;
     const provider = getFeatureProvider(config, 'roomDescription');
     let out = await provider.complete(ask);
     // A place made the target of a verb ("hunts the cloister") is asked again once, named.

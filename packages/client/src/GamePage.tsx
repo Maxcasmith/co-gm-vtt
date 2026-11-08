@@ -716,7 +716,11 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           hour={(shownTime % 86400) / 3600}
           town={townState.town}
           hub={townState.hub}
-          entrance={townState.entrance}
+          onMove={cell => socketRef.current?.emit('town:move', cell)}
+          selected={selectedPlace}
+          detail={placeDetail}
+          onSelect={setSelectedPlace}
+          onAddNote={text => selectedPlace && dispatch('vtt:note:add', { text, authorName: character.name, locationSlug: selectedPlace })}
           myTrack={myTrack}
           party={[...new Set([character.name, ...mapAllyNames])].filter(n => !partyGroups || trackOf(partyGroups, n) === myTrack)}
           tokenUrls={tokenUrls}
@@ -902,7 +906,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         <div className="modal-overlay" onClick={() => setShowLeaveConfirm(false)}>
           <dialog className="modal" open onClick={e => e.stopPropagation()}>
             <h2 className="modal-title">Adventure still ongoing</h2>
-            <p className="modal-hint">Your adventure is still ongoing, would you like to end the session and leave?</p>
+            <p className="modal-body-text">Your adventure is still ongoing. End the session and leave?</p>
             <div className="modal-actions">
               <Button variant="outline" color="secondary" onClick={() => setShowLeaveConfirm(false)}>Cancel</Button>
               <Button onClick={() => {

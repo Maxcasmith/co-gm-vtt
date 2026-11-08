@@ -54,7 +54,7 @@ export function spotlightOf(flagged: string[] | undefined, items: string[], crea
 
 // The no-model room text, one per line: the spotlit details, the stored description (first entry only), then the
 // rest — the caller adds who's in the room the same way. Null = nothing to say, so the caller stays silent.
-export function fallbackRoomText(room: DungeonRoom, items: string[], firstEntry: boolean): string | null {
+export function fallbackRoomText(room: Pick<DungeonRoom, 'description' | 'spotlight'>, items: string[], firstEntry: boolean): string | null {
   const spot = items.filter(i => room.spotlight?.includes(i));
   const lines = [...spot, ...(firstEntry && room.description ? [room.description] : []), ...items.filter(i => !spot.includes(i))];
   return lines.length ? lines.join('\n') : null;

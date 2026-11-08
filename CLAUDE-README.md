@@ -491,7 +491,9 @@ Max's design, crafting pass 2. Like a boss setback is commands, an item is a **b
 | Very Rare | ≤ 20 | 11 | 20,000 / 125 |
 | Legendary | ≤ 30 | 17 | 100,000 / 250 |
 
-  An item is worth twice its craft cost. Part costs are calibrated so the 8 templates land at their official rarity, which
+  A weapon or armour base adds its own price to the craft cost (`designCraft`, as the DMG's Staff of Cure Wounds is 5 gp of
+  staff + 200 of magic), so +1 Plate costs 1,490 gp more than +1 Leather. An item is worth twice the magic's cost, plus
+  the base. Part costs are calibrated so the 8 templates land at their official rarity, which
   `magicItemPoints.selfcheck.ts` checks: Talking Doll, Bag of Holding, Cloak of Protection, Pipes of Haunting,
   Wand of Magic Missiles, Periapt of Wound Closure, Ring of Resistance and Flame Tongue.
 - **Requirements up front:** `designChecklist` ticks each one in the builder (Arcana, the tool carried and proficiency in
@@ -2340,3 +2342,17 @@ stopgap a claimant asks the party for (amount, deadline) and, if different, the 
 grant it. The region and settlement designs carry this as a fixed **Who wants what** section (`WHO_WANTS_WHAT`), one
 line per claimant, and the seed's `currentState` asks for both sizes as separate sentences — the line shape is what
 makes the model do it (`experiments/world-gen/needs.ts`). Worlds generated before 2026-11-06 don't have it.
+
+### Town grid: a group's place follows its tokens — decided 2026-11-07
+
+Towns are walked on a hex grid (`shared/townGrid.ts`, pointy-top hexes ~3 m across — hexes, not squares, because 8-way
+squares zig-zag; worked out from the saved town map, nothing stored but `TownMap.positions`). One token per character,
+dragged like a dungeon token (`town:move`, `townZones.ts`); every walk costs clock time at walking pace, each step counted
+as 30 ft (`TOWN_STEP_FT` — triple the drawn hex, so crossing a town takes town-like minutes). A drop anywhere
+on a house walks to its door — that's how you go in. Doors and gates are the zones. **Intentional, not bugs:**
+- The group's current place becomes a building only once **every connected player of the group** stands on its door;
+  any one of them stepping off takes the group back out to the town. A lone player at a shop door is not "inside".
+- Only whoever reaches a door first hears the place described, once, on its first visit — return visits are silent.
+- The whole group must stand on gate cells to leave town; a sealed starting town says the gates are shut.
+- "I go to X" in the Adventure Log still works: the group's tokens walk to X's door (`walkGroupTo`).
+- Fights in town are unchanged (pass 1) — the grid is for walking only.

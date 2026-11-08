@@ -486,6 +486,11 @@ useEffect(() => {
     socket.on('downtime:status', d => dispatch('vtt:downtime:status', d));
     socket.on('map:state', setWorldMap);
     socket.on('town:state', setTownState);
+    socket.on('town:moved', ({ town, name, gx, gy }) => setTownState(s => {
+      const t = s.town;
+      if (!t || t.slug !== town) return s;
+      return { ...s, town: { ...t, positions: { ...t.positions, [name]: { gx, gy } } } };
+    }));
     socket.on('map:route:preview', preview => setRoutePreviews(prev => ({ ...prev, [preview.player]: preview })));
     socket.on('map:location', setPlaceDetail);
     // A note written about the open place — refresh its panel so the note shows there too.
