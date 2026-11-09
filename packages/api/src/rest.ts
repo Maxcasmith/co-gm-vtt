@@ -17,8 +17,6 @@ export interface RestOutcome {
   hitDiceUsed: number;
   hitDiceUsedBySize: Record<string, number>;
   resourceUses: Record<string, number>;
-  /** A Long Rest only — the XP banked for the "level up after a Long Rest" house rule. */
-  xpAtLastLongRest?: number;
   /** Exhaustion level after the rest — omitted when the rest didn't change it. */
   exhaustion?: number;
   /** Always present after a Long Rest (it drops expired items) — omitted on a Short Rest so its spread never touches inventory. */
@@ -47,12 +45,12 @@ export function applyLongRest(char: Character, fed: boolean): RestOutcome {
     const level = Math.min(EXHAUSTION_MAX, (char.exhaustion ?? 0) + 1);
     return {
       currentHp: level >= EXHAUSTION_MAX ? 0 : maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, hitDiceUsedBySize, resourceUses, inventory,
-      xpAtLastLongRest: char.xp ?? 0, exhaustion: level, ...(level >= EXHAUSTION_MAX ? { deathState: 'dead' as const } : {}),
+      exhaustion: level, ...(level >= EXHAUSTION_MAX ? { deathState: 'dead' as const } : {}),
     };
   }
   // 2024 PHB: finishing a Long Rest removes 1 Exhaustion level.
   const exhaustion = char.exhaustion ? { exhaustion: char.exhaustion - 1 } : {};
-  return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, hitDiceUsedBySize, resourceUses, inventory, xpAtLastLongRest: char.xp ?? 0, ...exhaustion };
+  return { currentHp: maxHp, maxHp, spellSlotsUsed: [], pactSlotsUsed: 0, hitDiceUsed, hitDiceUsedBySize, resourceUses, inventory, ...exhaustion };
 }
 
 function countDice(dice: number[]): Record<string, number> {

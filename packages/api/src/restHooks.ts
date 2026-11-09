@@ -27,6 +27,10 @@ export const BEFORE_REST: ((ctx: BeforeRestCtx) => Promise<Character>)[] = [
 ];
 
 export const AFTER_REST: ((ctx: AfterRestCtx) => Promise<void>)[] = [
+  // The "level up only after a Long Rest" house rule (socketHandlers/levelUp.ts) counts the XP banked here.
+  async ({ campaignId, char, restType }) => {
+    if (restType === 'long') await updateCharacter(campaignId, char.id, fresh => ({ ...fresh, xpAtLastLongRest: fresh.xp ?? 0 }));
+  },
   // Human species trait Resourceful (2024 PHB): Heroic Inspiration — a full Resolve meter — on finishing a Long Rest.
   async ({ campaignId, char, restType }) => {
     if (restType === 'long' && char.species === 'Human') await fillResolve(campaignId, char.id, 'Resourceful');
