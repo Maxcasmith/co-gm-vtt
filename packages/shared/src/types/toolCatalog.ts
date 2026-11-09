@@ -19,5 +19,11 @@ export function toolItem(name: string): Item {
   return new Item({ id: name.toLowerCase().replace(/'/g, "").replace(/[^a-z0-9]+/g, "-"), name, type: "item", description: `A set of ${name}.`, quantity: 1, cost: gp, weight: lb });
 }
 
+/** Our own tool (homebrew, not the PHB's): carving runes. Kept out of TOOL_NAMES, so no class or background offers it;
+ * Arcana proficiency counts as proficiency with it (rules/srd.ts toolProficient). A Mystic sells it. */
+export const RUNECARVERS_TOOLS = "Runecarver's Tools";
+export const runecarversTools = (): Item =>
+  new Item({ id: "runecarvers-tools", name: RUNECARVERS_TOOLS, type: "item", description: "Fine chisels and inks for cutting runes. Anyone trained in Arcana can use them.", quantity: 1, cost: 25, weight: 3 });
+
 /** Every tool, one of each — what a general store stocks. */
 export const toolItems = (): Item[] => TOOL_NAMES.map(toolItem);

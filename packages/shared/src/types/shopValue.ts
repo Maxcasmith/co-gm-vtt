@@ -8,7 +8,7 @@
 // comes back as a counter-offer that closes some of the gap.
 import { itemRank } from "../rules/itemRank.ts";
 import { isArmor, isWeapon, type Item } from "./items.ts";
-import { RUNES } from "./runes.ts";
+import { runeItemOf } from "./runes.ts";
 
 /** 2024 DMG magic item price by rarity: none, Uncommon, Rare, Very Rare, Legendary. */
 const RARITY_GP = [0, 400, 4000, 40000, 200000] as const;
@@ -21,7 +21,7 @@ export const HAGGLE_SKILLS: readonly HaggleSkill[] = ["Persuasion", "Deception",
 /** What the item is worth in gp before the shop's markup. */
 export function itemWorthGp(item: Item): number {
   const rank = itemRank(item) ?? 0;
-  const runes = isWeapon(item) || isArmor(item) ? (item.runes ?? []).reduce((n, k) => n + RUNES[k].cost, 0) : 0;
+  const runes = isWeapon(item) || isArmor(item) ? (item.runes ?? []).reduce((n, r) => n + (runeItemOf(r).cost ?? 0), 0) : 0;
   // Armor +N sits a rarity above a weapon's or shield's +N (2024 DMG: Armor +1 is Rare, Shield +1 Uncommon).
   const rarity = rank && rank > 0 ? rank + (isArmor(item) && !item.isShield ? 1 : 0) : 0;
   return (item.cost ?? 0) + RARITY_GP[rarity]! + runes;

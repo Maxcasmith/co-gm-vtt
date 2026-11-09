@@ -1,6 +1,6 @@
 // One part's card in the magic item builder: its settings, its points, what it does in plain words, and Remove.
 import type { AbilityKey, ItemDesign, ItemEffect, ItemPart } from 'shared';
-import { DAMAGE_TYPES, ITEM_AREAS, ITEM_CONDITIONS, ITEM_TRIGGERS, describePart, partPoints } from 'shared';
+import { DAMAGE_TYPES, ITEM_AREAS, ITEM_CONDITIONS, ITEM_TRIGGERS, RUNE_TRIGGERS, describePart, partPoints } from 'shared';
 import { Button } from '../components/Button/Button.tsx';
 import { Input } from '../components/Input/Input.tsx';
 import { Select } from '../components/Select/Select.tsx';
@@ -48,7 +48,7 @@ function EffectFields({ effect, set }: { effect: ItemEffect; set: (e: ItemEffect
   );
 }
 
-function Fields({ part, set }: { part: ItemPart; set: (p: ItemPart) => void }) {
+function Fields({ part, design, set }: { part: ItemPart; design: ItemDesign; set: (p: ItemPart) => void }) {
   switch (part.kind) {
     case 'bonus': return (
       <div className="mib-fields">
@@ -59,7 +59,7 @@ function Fields({ part, set }: { part: ItemPart; set: (p: ItemPart) => void }) {
     case 'resistance': return <div className="mib-fields"><Select label="Damage type" value={part.damageType} onChange={e => set({ ...part, damageType: e.target.value })}><Options list={DAMAGE_TYPES} /></Select></div>;
     case 'immunity': return <div className="mib-fields"><Select label="Condition" value={part.condition} onChange={e => set({ ...part, condition: e.target.value as typeof part.condition })}><Options list={ITEM_CONDITIONS} /></Select></div>;
     case 'speed': case 'light': return <div className="mib-fields"><Input label="Feet" type="number" min={5} max={part.kind === 'speed' ? 30 : 60} step={5} value={part.ft} onChange={e => set({ ...part, ft: num(e.target.value, 5, part.kind === 'speed' ? 30 : 60) })} /></div>;
-    case 'onHit': case 'retaliate': return (
+    case 'onHit': case 'retaliate': case 'ward': return (
       <div className="mib-fields">
         <Input label="Dice" value={part.dice} onChange={e => set({ ...part, dice: e.target.value })} />
         <Select label="Damage type" value={part.damageType} onChange={e => set({ ...part, damageType: e.target.value })}><Options list={DAMAGE_TYPES} /></Select>
@@ -95,7 +95,7 @@ function Fields({ part, set }: { part: ItemPart; set: (p: ItemPart) => void }) {
     );
     case 'trigger': return (
       <>
-        <div className="mib-fields"><Select label="When" value={part.when} onChange={e => set({ ...part, when: e.target.value as typeof part.when })}>{ITEM_TRIGGERS.map(t => <option key={t} value={t}>{TRIGGER_LABEL[t]}</option>)}</Select></div>
+        <div className="mib-fields"><Select label="When" value={part.when} onChange={e => set({ ...part, when: e.target.value as typeof part.when })}>{(design.base.kind === 'rune' ? RUNE_TRIGGERS[design.base.tag] : ITEM_TRIGGERS).map(t => <option key={t} value={t}>{TRIGGER_LABEL[t]}</option>)}</Select></div>
         <EffectFields effect={part.effect} set={effect => set({ ...part, effect })} />
       </>
     );
@@ -104,7 +104,7 @@ function Fields({ part, set }: { part: ItemPart; set: (p: ItemPart) => void }) {
 }
 
 export function PartEditor({ part, design, set, remove }: { part: ItemPart; design: ItemDesign; set: (p: ItemPart) => void; remove: () => void }) {
-  const pts = partPoints(part, design);
+  const pts = partPoints(part);
   return (
     <li className="mib-part">
       <header className="mib-part-head">
@@ -112,7 +112,7 @@ export function PartEditor({ part, design, set, remove }: { part: ItemPart; desi
         <span className={`mib-pts${pts < 0 ? ' mib-pts--minus' : ''}`}>{pts > 0 ? '+' : ''}{pts} pt{Math.abs(pts) === 1 ? '' : 's'}</span>
         <Button variant="ghost" size="sm" color="danger" aria-label={`Remove ${LABEL[part.kind]}`} onClick={remove}>×</Button>
       </header>
-      <Fields part={part} set={set} />
+      <Fields part={part} design={design} set={set} />
       <p className="mib-part-says">{describePart(part, design) || 'Describe what it does.'}</p>
     </li>
   );

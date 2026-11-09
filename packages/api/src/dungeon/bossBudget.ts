@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, ladderSpellNames, needsAttunement, workingItems, RUNES, XP_THRESHOLDS, activeMastery, equippedArmor, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { CLASS_SAVING_THROWS, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
@@ -73,12 +73,12 @@ export function measureHero(c: Character) {
     // Graze lands on the misses, Cleave's extra swing (no ability modifier) when a second creature stands close — both
     // put in "if every attack hit" terms, like the rest of this.
     const graze = mastery === 'Graze' ? Math.max(0, mod) * (1 - TYPICAL_HIT) / TYPICAL_HIT : 0;
-    // Each rune's dice ride every hit (RuneDamageHook) — Cleave's swing is a hit too. So do magic items' on-hit dice
-    // (MagicItemHitHook): the weapon's own once it's attuned (or needs none), and any worn item's.
-    const ownOnHit = w.design && (!needsAttunement(w) || (c.attuned ?? []).includes(w.id)) ? w.design.parts : [];
-    const wornOnHit = workingItems(c).filter(i => i.design.base.kind === 'wondrous').flatMap(i => i.design.parts);
-    const runes = (w.runes ?? []).reduce((sum, k) => sum + averageDamage(RUNES[k].damage), 0)
-      + [...ownOnHit, ...wornOnHit].reduce((sum, p) => sum + (p.kind === 'onHit' ? averageDamage(p.dice) : 0), 0);
+    // Each rune's on-hit dice ride every hit (RuneDamageHook) — Cleave's swing is a hit too — once the weapon's attuned if
+    // the rune asks (counted for every weapon carried: the best one is the one they'd swing). So do worn magic items'
+    // (MagicItemHitHook).
+    const ownOnHit = (w.runes ?? []).map(entryDesign).filter(d => d && (!d.parts.some(p => p.kind === 'attunement') || (c.attuned ?? []).includes(w.id))).flatMap(d => d!.parts);
+    const wornOnHit = workingDesigns(c).filter(d => d.slot === undefined).flatMap(d => d.design.parts);
+    const runes = [...ownOnHit, ...wornOnHit].reduce((sum, p) => sum + (p.kind === 'onHit' ? averageDamage(p.dice) : 0), 0);
     const cleave = mastery === 'Cleave' && melee ? (averageDamage(w.damage) + (w.attackBonus ?? 0) + runes) * TYPICAL_HIT * CLEAVE_CHANCE : 0;
     return {
       avg: averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + runes + (dueling ? 2 : 0) + rage + graze + cleave,
@@ -108,11 +108,9 @@ export function measureHero(c: Character) {
   const save = (['dex', 'con', 'wis'] as const).reduce((t, k) => t + statMod(c.stats[k]) + (saves.includes(k) ? prof : 0), 0) / 3;
   // Wards worn (WardHook): each cuts its dice off every blow of its type.
   const wards: Record<string, number> = {};
-  for (const key of equippedArmor(c).flatMap(a => a.runes ?? [])) {
-    const ward = RUNES[key];
-    if (ward.tag !== 'defensive') continue;
+  for (const ward of itemWards(c)) {
     const type = ward.damageType.toLowerCase();
-    wards[type] = (wards[type] ?? 0) + averageDamage(ward.damage);
+    wards[type] = (wards[type] ?? 0) + averageDamage(ward.dice);
   }
   return { hp: c.maxHp ?? calcMaxHp(c), ac: calcACBreakdown(c, dayLongAc(c)).total, hit: best.hit, save, dpr, type: best.type, wards };
 }

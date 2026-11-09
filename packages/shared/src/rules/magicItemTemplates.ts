@@ -2,6 +2,7 @@
 // calibrated against (each must land at its official rarity — magicItemPoints.selfcheck.ts).
 import type { ItemDesign } from "../types/magicItems.ts";
 import type { Rarity } from "./magicItemPoints.ts";
+import { RUNE_DESIGNS } from "../types/runeDesigns.ts";
 
 export const ITEM_TEMPLATES: (ItemDesign & { rarity: Rarity })[] = [
   {
@@ -43,8 +44,7 @@ export const ITEM_TEMPLATES: (ItemDesign & { rarity: Rarity })[] = [
     name: "Ring of Resistance", rarity: "Rare", base: { kind: "wondrous", form: "ring" },
     parts: [{ kind: "resistance", damageType: "Fire" }, { kind: "attunement" }],
   },
-  {
-    name: "Flame Tongue", rarity: "Rare", base: { kind: "weapon", weapon: "Longsword" },
-    parts: [{ kind: "onHit", dice: "2d6", damageType: "Fire" }, { kind: "light", ft: 40 }, { kind: "attunement" }],
-  },
+  // A rune and a ward to start from (all ten built-in ones are RUNE_DESIGNS: loot's and a Mystic's).
+  { ...RUNE_DESIGNS.fire, rarity: "Uncommon" },
+  { ...RUNE_DESIGNS.fireWard, rarity: "Uncommon" },
 ];

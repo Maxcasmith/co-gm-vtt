@@ -1,5 +1,5 @@
-import type { Item, RuneHolder, RuneRequest } from "shared";
-import { RUNES, RUNE_FEES, RUNE_REMOVE_DC, flattenInventory, runeEffect, runeSlots, runeTagFor } from "shared";
+import type { Item, ItemDesign, RuneHolder, RuneRequest } from "shared";
+import { RUNE_FEES, RUNE_REMOVE_DC, describePart, flattenInventory, runeDesignOf, runeItemOf, runeSlots, runeTagFor } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { dispatch } from "../events.ts";
 
@@ -38,6 +38,14 @@ export function LegendMeter({ label, legend, tier, curve, hint }: {
   );
 }
 
+/** A rune's colour modifier on `cls`: the damage type of its first part that has one (a Fire Rune's fire), else plain. */
+const tint = (cls: string, d: ItemDesign | undefined) => {
+  const typed = d?.parts.find(p => "damageType" in p);
+  return typed && "damageType" in typed ? `${cls} ${cls}--${typed.damageType.toLowerCase()}` : cls;
+};
+/** What a rune does, in a line: its parts in plain words. */
+const says = (d: ItemDesign | undefined) => (d?.parts ?? []).map(p => describePart(p, d)).join(" ");
+
 /** A weapon's or armor's rune sockets (shared/types/runes.ts), and the loose runes of its kind in the pack that can be
  * set. Rune work is checked by the server (a Mystic's, gold, no fight); refusals land in chat. */
 export function RuneCard({ item, inventory, characterId, canEdit, maxSlots }: {
@@ -52,7 +60,7 @@ export function RuneCard({ item, inventory, characterId, canEdit, maxSlots }: {
   const slots = runeSlots(item);
   const set = item.runes ?? [];
   const tag = runeTagFor(item);
-  const loose = flattenInventory(inventory).filter((i) => i.rune && !i.runeBroken && RUNES[i.rune].tag === tag);
+  const loose = flattenInventory(inventory).filter((i) => !i.runeBroken && runeDesignOf(i)?.base.tag === tag);
   const rune = (req: RuneRequest) => dispatch("vtt:rune", { characterId, ...req });
   const noun = tag === "offensive" ? "Runes" : "Wards";
 
@@ -63,7 +71,7 @@ export function RuneCard({ item, inventory, characterId, canEdit, maxSlots }: {
       </h3>
       <div className="item-page-sockets">
         {Array.from({ length: maxSlots }, (_, n) => {
-          const key = set[n];
+          const entry = set[n];
           if (n >= slots) {
             return (
               <div key={n} className="item-page-socket item-page-socket--locked">
@@ -73,7 +81,7 @@ export function RuneCard({ item, inventory, characterId, canEdit, maxSlots }: {
               </div>
             );
           }
-          if (!key) {
+          if (!entry) {
             return (
               <div key={n} className="item-page-socket item-page-socket--empty">
                 <span className="item-page-gem" aria-hidden />
@@ -82,12 +90,12 @@ export function RuneCard({ item, inventory, characterId, canEdit, maxSlots }: {
               </div>
             );
           }
-          const r = RUNES[key];
+          const r = runeItemOf(entry);
           return (
-            <div key={n} className={`item-page-socket item-page-socket--${r.damageType.toLowerCase()}`}>
+            <div key={n} className={tint("item-page-socket", r.design)}>
               <span className="item-page-gem" aria-hidden />
               <span className="item-page-socket-name">{r.name}</span>
-              <span className="item-page-socket-sub">{runeEffect(key)}</span>
+              <span className="item-page-socket-sub">{says(r.design)}</span>
               {canEdit && (
                 <div className="item-page-socket-actions">
                   <Button variant="ghost" size="sm" onClick={() => rune({ kind: "remove", itemId: item.id, index: n, safe: true })}>
@@ -108,7 +116,7 @@ export function RuneCard({ item, inventory, characterId, canEdit, maxSlots }: {
           <h4 className="item-page-label item-page-pack-title">In your pack</h4>
           <ul className="item-page-pack">
             {loose.map((r) => (
-              <li key={r.id} className={`item-page-pack-rune item-page-pack-rune--${RUNES[r.rune!].damageType.toLowerCase()}`}>
+              <li key={r.id} className={tint("item-page-pack-rune", runeDesignOf(r))}>
                 <span className="item-page-gem item-page-gem--small" aria-hidden />
                 <span className="item-page-pack-name">
                   {r.name}{r.quantity > 1 && <span className="item-page-pack-qty"> ×{r.quantity}</span>}

@@ -3,13 +3,10 @@
 // (official items, built from parts) land at their official rarity: magicItemPoints.selfcheck.ts holds them to it.
 import type { Character, Project } from "../types/character.ts";
 import type { Item } from "../types/items.ts";
-import { Armor, Container, Item as ItemClass, Weapon } from "../types/items.ts";
+import { Container, Item as ItemClass } from "../types/items.ts";
 import type { ItemDesign, ItemEffect, ItemPart } from "../types/magicItems.ts";
 import { WONDROUS_FORMS } from "../types/magicItems.ts";
-import { SRD_WEAPONS } from "../types/itemCatalog.ts";
-import { WEAPON_LEGEND } from "./weaponLegend.ts";
-import { ARMOR_LEGEND } from "./armorLegend.ts";
-import { SRD_ARMOR } from "../types/armorCatalog.ts";
+import { RUNECARVERS_TOOLS } from "../types/toolCatalog.ts";
 // classProgression before srd: srd's class tables read it at load.
 import "./classProgression.ts";
 import { BACKGROUND_SKILLS, toolProficient } from "./srd.ts";
@@ -47,14 +44,11 @@ export function effectPoints(e: ItemEffect): number {
   return reach + damage + Math.max(0, lasting) + mend;
 }
 
-/** One part's points, on this base. Limits are negative. */
-export function partPoints(p: ItemPart, design: Pick<ItemDesign, "base">): number {
+/** One part's points. Limits are negative. */
+export function partPoints(p: ItemPart): number {
   switch (p.kind) {
-    case "bonus":
-      // Armour's AC sits a rarity up (2024 DMG: Armor +1 is Rare, Shield +1 Uncommon).
-      if (p.to === "ac" && design.base.kind === "armor" && design.base.armor !== "Shield") return [0, 7, 13, 21][p.amount]!;
-      if (p.to === "attack") return [0, 4, 9, 16][p.amount]!;
-      return [0, 3, 8, 14][p.amount]!;
+    case "bonus": return (p.to === "attack" ? [0, 4, 9, 16] : [0, 3, 8, 14])[p.amount]!;
+    case "ward": return Math.ceil(diceAverage(p.dice));
     case "resistance": return 8;
     case "immunity": return 5;
     case "speed": return Math.ceil(p.ft / 10) * 2;
@@ -73,7 +67,7 @@ export function partPoints(p: ItemPart, design: Pick<ItemDesign, "base">): numbe
 
 /** The points of a whole design: its parts, its charges (more charges, more uses) and its DC. Never below 0. */
 export function designPoints(d: ItemDesign): number {
-  const parts = d.parts.reduce((n, p) => n + partPoints(p, d), 0);
+  const parts = d.parts.reduce((n, p) => n + partPoints(p), 0);
   const charges = d.charges ? Math.ceil(d.charges.max / 3) + (d.charges.recharge === "short" ? 1 : 0) : 0;
   const dc = d.parts.some(p => (p.kind === "power" || p.kind === "trigger") && p.effect.save) ? ITEM_DCS.indexOf((d.dc ?? 13) as 13) : 0;
   return Math.max(0, parts + charges + Math.max(0, dc));
@@ -82,16 +76,8 @@ export function designPoints(d: ItemDesign): number {
 /** The rarity a total lands in; undefined past the cap. */
 export const rarityOf = (points: number): Rarity | undefined => RARITIES.find(r => points <= RARITY_POINTS[r]);
 
-/** The tool that makes this base (a weapon or armour's by its material, a wondrous form's own). */
-export function designTool(d: Pick<ItemDesign, "base">): string {
-  const b = d.base;
-  if (b.kind === "wondrous") return WONDROUS_FORMS[b.form];
-  if (b.kind === "armor") return /padded/i.test(b.armor) ? "Weaver's Tools" : /leather|hide/i.test(b.armor) ? "Leatherworker's Tools" : "Smith's Tools";
-  const w = SRD_WEAPONS[b.weapon];
-  if (!w) return "Smith's Tools";
-  if (["Club", "Greatclub", "Quarterstaff"].includes(b.weapon) || w.properties.includes("ammunition")) return "Woodcarver's Tools";
-  return ["Sling", "Whip"].includes(b.weapon) ? "Leatherworker's Tools" : "Smith's Tools";
-}
+/** The tool that makes this base: a wondrous form's own, Runecarver's Tools for a rune. */
+export const designTool = (d: Pick<ItemDesign, "base">): string => d.base.kind === "wondrous" ? WONDROUS_FORMS[d.base.form] : RUNECARVERS_TOOLS;
 
 export interface DesignCheck { label: string; ok: boolean }
 /** Everything crafting this design asks for, each ticked or not — shown up front so nobody wastes their time. */
@@ -118,42 +104,25 @@ export function designBlocker(char: Parameters<typeof designChecklist>[0], d: It
   return designChecklist(char, d).checks.find(c => !c.ok)?.label ?? null;
 }
 
-/** What the base item itself costs: an SRD weapon's or armour's price; a wondrous form is the magic alone. */
-export function basePriceGp(d: Pick<ItemDesign, "base">): number {
-  const b = d.base;
-  return b.kind === "weapon" ? SRD_WEAPONS[b.weapon]?.cost ?? 0 : b.kind === "armor" ? SRD_ARMOR[b.armor]?.cost ?? 0 : 0;
-}
-
-/** Crafting a design (2024 DMG): its rarity's gp and days, plus the base item's price — a Staff of Cure Wounds is 5 gp of
- * staff and 200 of magic — and what the finished item is worth (twice the magic, plus the base). Undefined past the cap. */
+/** Crafting a design (2024 DMG): its rarity's gp and days, and what it's worth — twice that. Undefined past the cap. */
 export function designCraft(d: ItemDesign): { gp: number; days: number; worth: number } | undefined {
   const rarity = rarityOf(designPoints(d));
   if (!rarity) return undefined;
-  const base = basePriceGp(d);
-  return { gp: RARITY_CRAFT[rarity].gp + base, days: RARITY_CRAFT[rarity].days, worth: RARITY_CRAFT[rarity].gp * 2 + base };
+  return { gp: RARITY_CRAFT[rarity].gp, days: RARITY_CRAFT[rarity].days, worth: RARITY_CRAFT[rarity].gp * 2 };
 }
 
-/** The finished item of a design: its base made, named, carrying the design, charges full. */
+/** The finished item of a design, charges full: a wondrous item or a loose rune, carrying the design. */
 export function itemFromDesign(d: ItemDesign, id: string): Item {
-  const common = { id, name: d.name, description: d.description ?? "", quantity: 1, design: d, ...(d.charges ? { charges: d.charges.max } : {}) };
-  const price = rarityOf(designPoints(d));
-  const cost = price ? RARITY_CRAFT[price].gp * 2 : 0; // what it's worth: twice its crafting cost (the DMG's price by rarity)
-  // A weapon's or armour's +N is its Rank (itemRank.ts): it starts at that Legend milestone.
-  const plus = (to: "attack" | "ac") => d.parts.reduce((n, p) => (p.kind === "bonus" && p.to === to ? Math.max(n, p.amount) : n), 0);
-  if (d.base.kind === "weapon") {
-    const n = plus("attack");
-    return new Weapon({ ...SRD_WEAPONS[d.base.weapon]!, ...common, baseWeapon: d.base.weapon, cost: (SRD_WEAPONS[d.base.weapon]?.cost ?? 0) + cost, attackBonus: n, legend: WEAPON_LEGEND.milestones[n] });
-  }
-  if (d.base.kind === "armor") return new Armor({ ...SRD_ARMOR[d.base.armor]!, ...common, cost: (SRD_ARMOR[d.base.armor]?.cost ?? 0) + cost, legend: ARMOR_LEGEND.milestones[plus("ac")] });
+  const common = { id, name: d.name, description: d.description ?? "", quantity: 1, design: d, cost: designCraft(d)?.worth ?? 0, ...(d.charges ? { charges: d.charges.max } : {}) };
+  if (d.base.kind === "rune") return new ItemClass({ ...common, type: "item", weight: 0 });
   const lb = d.parts.find(p => p.kind === "container");
-  if (lb?.kind === "container") return new Container({ ...common, cost, weight: 15, maxWeight: lb.lb });
-  return new ItemClass({ ...common, type: "item", cost, weight: 1 });
+  if (lb?.kind === "container") return new Container({ ...common, weight: 15, maxWeight: lb.lb });
+  return new ItemClass({ ...common, type: "item", weight: 1 });
 }
 
 /** 2024 PHB: three attuned items; the house rule makes it the proficiency bonus. */
 export const attunementLimit = (char: Pick<Character, "proficiencyBonus">, rule: "raw" | "proficiency") =>
   rule === "proficiency" ? char.proficiencyBonus ?? 2 : 3;
-export const needsAttunement = (item: Pick<Item, "design">) => !!item.design?.parts.some(p => p.kind === "attunement");
 
 /** The craft project making a design (rules/crafting.ts projects): supplies at a Mystic for its rarity's gp, its days of work. */
 export function designProject(id: string, d: ItemDesign): Project | null {

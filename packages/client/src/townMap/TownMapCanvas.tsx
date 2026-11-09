@@ -26,6 +26,8 @@ interface Props {
   party: string[];
   /** Ask the server to walk my token to a cell (it checks the route and moves everyone's view). */
   onMove: (cell: Cell) => void;
+  /** False outside a session: my token can't be picked up (the server refuses the move anyway). */
+  canMove: boolean;
   /** Character name → portrait URL. */
   tokenUrls: Record<string, string>;
   /** The campaign's sky (shared climate.ts skyAt), drawn over the whole map. */
@@ -42,7 +44,7 @@ interface Props {
 /** The town map — shown instead of the world map while my group is in a town. Every character stands on the town's
  * grid (shared townGrid.ts); drag your own token to walk it, or tell the Adventure Log where you're going. Right-drag the
  * map to pan, wheel or +/− to zoom. */
-export default function TownMapCanvas({ player, town, hub, myTrack, party, onMove, tokenUrls, weather, tone, hour, selected, detail, onSelect, onAddNote }: Props) {
+export default function TownMapCanvas({ player, town, hub, myTrack, party, onMove, canMove, tokenUrls, weather, tone, hour, selected, detail, onSelect, onAddNote }: Props) {
   const probeRef = useRef<HTMLSpanElement>(null);
   // `party` is a fresh array every GamePage render — key effects on its contents, not its identity.
   const partyKey = party.join('|');
@@ -159,10 +161,10 @@ export default function TownMapCanvas({ player, town, hub, myTrack, party, onMov
     const rect = canvasRef.current!.getBoundingClientRect(), { w, h } = size();
     return toWorld(camRef.current, w, h, e.clientX - rect.left, e.clientY - rect.top);
   };
-  /** A press on my token itself, as drawn — not the hex it stands on, nor beside it. */
+  /** A press on my token itself, as drawn — not the hex it stands on, nor beside it. Never while it can't move. */
   const overMe = (e: React.PointerEvent) => {
     const me = drawnRef.current.tokens[player], rect = canvasRef.current!.getBoundingClientRect();
-    return !!mine && !!me && Math.hypot(e.clientX - rect.left - me.x, e.clientY - rect.top - me.y) <= me.r;
+    return canMove && !!mine && !!me && Math.hypot(e.clientX - rect.left - me.x, e.clientY - rect.top - me.y) <= me.r;
   };
   /** The building under the pointer: a place's name first (names sit over other roofs), then a roof. -1 for none. */
   function buildingAt(e: React.PointerEvent): number {

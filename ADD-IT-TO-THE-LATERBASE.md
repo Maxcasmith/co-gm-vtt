@@ -2880,6 +2880,9 @@ a player who can't afford a fee in gold but has platinum.
 - 2026-11-04 — trigger hit and mostly resolved: the shop system exists (CLAUDE-README "Shops"). A Mystic sells and buys
   runes (50 gp, lifestyle-scaled) and arcane/druidic focuses and cored wands. Still open: setting/removal fees are paid
   from gold only (weaponRunes.ts) — `payCoins` not yet used there.
+- 2026-11-09 — runes are magic item designs now (CLAUDE-README "Magic items built from parts"). The ten built-in runes
+  cost 400 gp (Uncommon), crafted runes are any price, and Mystics make rune templates to order. The Mystic table's
+  Services row was updated to 400 gp. Fees are still gold only.
 
 ---
 

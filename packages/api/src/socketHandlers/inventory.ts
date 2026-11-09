@@ -15,7 +15,7 @@ import { trySpendAction } from './combat.ts';
 import { serviceRune } from '@/weaponRunes.ts';
 import { findSpell } from '@/routes/spells.ts';
 import { resolveSpellCast } from '@/effects.ts';
-import { chargesOf, rechargeAll, spendCharges, useBlocker } from '@/combat/runtime/magicItems.ts';
+import { chargesOf, findMagicItem, rechargeAll, spendCharges, useBlocker } from '@/combat/runtime/magicItems.ts';
 
 // Lockpick and Trap Disarm Kit still key off the item name — no structured field for them yet.
 const LOCKPICK_NAME = /lockpick/i;
@@ -260,11 +260,12 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
       const tell = (text: string) => socket.emit('chat:message', { text, senderName: 'System', timestamp: Date.now() });
       await rechargeAll(campaignId, characterId);
       const char = await getCharacter(campaignId, characterId);
-      const item = char && flattenInventory(char.inventory ?? []).find(i => i.id === itemId);
+      const found = char ? findMagicItem(char, itemId) : undefined;
+      const item = found?.item;
       const p = item?.design?.parts[part];
       if (!char || !item?.design || !p) { tell('You are not carrying it.'); return; }
       if (p.kind === 'narrative') { const idle = itemIdle(char, item); if (idle) tell(`${item.name}: ${idle.toLowerCase()}.`); return; }
-      const blocked = useBlocker(char, item, part);
+      const blocked = useBlocker(char, found, part);
       if (blocked) { tell(blocked); return; }
       const cost = p.kind === 'power' || p.kind === 'castSpell' ? p.cost : 0;
       await spendCharges(campaignId, characterId, itemId, cost);

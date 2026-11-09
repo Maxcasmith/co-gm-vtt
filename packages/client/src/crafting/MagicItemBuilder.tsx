@@ -1,8 +1,8 @@
 // The Crafting overlay's Magic Items tab: build an item from parts. Left, the palette of parts; centre, the item — its
 // base, name and each part's settings; right, the live rarity, cost and requirements (PointsPanel). Templates fill it with
 // an official item to start from. Prepare sends the design; the server rebuilds and checks it (api crafting.ts).
-import type { Character, ItemDesign, ItemBase, Spell, WondrousForm } from 'shared';
-import { ITEM_DCS, ITEM_TEMPLATES, SRD_ARMOR, SRD_WEAPONS, WONDROUS_FORMS, WONDROUS_FORM_LABELS, designTool, partPoints } from 'shared';
+import type { Character, ItemDesign, ItemBase, ItemPart, RuneTag, Spell, WondrousForm } from 'shared';
+import { ITEM_DCS, ITEM_TEMPLATES, RUNE_TRIGGERS, WONDROUS_FORM_GROUPS, WONDROUS_FORM_LABELS, designTool, partAllowed, partPoints } from 'shared';
 import { dispatch } from '../events.ts';
 import { Button } from '../components/Button/Button.tsx';
 import { Input } from '../components/Input/Input.tsx';
@@ -12,13 +12,10 @@ import { PartEditor } from './PartEditor.tsx';
 import { PointsPanel } from './PointsPanel.tsx';
 
 export const EMPTY_DESIGN: ItemDesign = { name: '', base: { kind: 'wondrous', form: 'ring' }, parts: [] };
-const WEAPONS = Object.keys(SRD_WEAPONS);
-const ARMOR = Object.keys(SRD_ARMOR);
-const FORMS = Object.keys(WONDROUS_FORMS) as WondrousForm[];
-
-function baseOf(kind: string, prev: ItemBase): ItemBase {
-  if (kind === prev.kind) return prev;
-  return kind === 'weapon' ? { kind: 'weapon', weapon: 'Longsword' } : kind === 'armor' ? { kind: 'armor', armor: 'Chain Mail' } : { kind: 'wondrous', form: 'ring' };
+/** A part as it fits this base: a rune's trigger moved to a moment that kind of rune can fire on. */
+function fitted(base: ItemBase, part: ItemPart): ItemPart {
+  if (base.kind !== 'rune' || part.kind !== 'trigger' || RUNE_TRIGGERS[base.tag].includes(part.when)) return part;
+  return { ...part, when: RUNE_TRIGGERS[base.tag][0]! }; // every rune kind has a trigger moment
 }
 
 export function MagicItemBuilder({ character, design, setDesign, spells }: { character: Character; design: ItemDesign; setDesign: (d: ItemDesign) => void; spells: Spell[] }) {
@@ -26,6 +23,8 @@ export function MagicItemBuilder({ character, design, setDesign, spells }: { cha
   const charged = design.parts.some(p => p.kind === 'power' || p.kind === 'castSpell');
   const saves = design.parts.some(p => (p.kind === 'power' || p.kind === 'trigger') && p.effect.save);
   const b = design.base;
+  // A new base keeps only the parts it allows (a rune: its kind's — runes.ts RUNE_PARTS).
+  const rebase = (base: ItemBase) => patch({ base, parts: design.parts.filter(p => partAllowed(base, p)).map(p => fitted(base, p)) });
 
   return (
     <div className="mib">
@@ -37,14 +36,14 @@ export function MagicItemBuilder({ character, design, setDesign, spells }: { cha
           <option value="">Choose…</option>
           {ITEM_TEMPLATES.map(t => <option key={t.name} value={t.name}>{t.name} ({t.rarity})</option>)}
         </Select>
-        {PALETTE.map(g => (
+        {PALETTE.map(g => ({ ...g, entries: g.entries.filter(e => partAllowed(b, { kind: e.kind })) })).filter(g => g.entries.length).map(g => (
           <section key={g.group} className="mib-group">
             <p className="shop-col-title">{g.group}</p>
             {g.entries.map(e => {
               const taken = e.kind === 'attunement' && design.parts.some(p => p.kind === 'attunement');
-              const pts = partPoints(e.make(), design);
+              const pts = partPoints(e.make());
               return (
-                <button key={e.kind} type="button" className="mib-add" disabled={taken} onClick={() => patch({ parts: [...design.parts, e.make()] })}>
+                <button key={e.kind} type="button" className="mib-add" disabled={taken} onClick={() => patch({ parts: [...design.parts, fitted(b, e.make())] })}>
                   <span className="mib-add-name">{e.label}<span className={`mib-pts${pts < 0 ? ' mib-pts--minus' : ''}`}>{pts > 0 ? '+' : ''}{pts}</span></span>
                   <span className="mib-add-hint">{e.hint}</span>
                 </button>
@@ -57,12 +56,16 @@ export function MagicItemBuilder({ character, design, setDesign, spells }: { cha
       <section className="mib-card" aria-label="The item">
         <div className="mib-fields mib-fields--head">
           <Input label="Name" maxLength={60} placeholder="Name your item" value={design.name} onChange={e => patch({ name: e.target.value })} />
-          <Select label="It is" value={b.kind} onChange={e => patch({ base: baseOf(e.target.value, b) })}>
-            <option value="wondrous">A wondrous item</option><option value="weapon">A weapon</option><option value="armor">Armour</option>
+          {/* Weapons and armour get their magic from a rune (types/runes.ts), so the forms end with Rune. */}
+          <Select label="Form" value={b.kind === 'rune' ? 'rune' : b.form} onChange={e => rebase(e.target.value === 'rune' ? { kind: 'rune', tag: 'offensive' } : { kind: 'wondrous', form: e.target.value as WondrousForm })}>
+            {WONDROUS_FORM_GROUPS.map(g => <optgroup key={g.label} label={g.label}>{g.forms.map(f => <option key={f} value={f}>{WONDROUS_FORM_LABELS[f]}</option>)}</optgroup>)}
+            <optgroup label="Rune"><option value="rune">Rune (set into a weapon or armour)</option></optgroup>
           </Select>
-          {b.kind === 'weapon' && <Select label="Weapon" value={b.weapon} onChange={e => patch({ base: { kind: 'weapon', weapon: e.target.value } })}>{WEAPONS.map(w => <option key={w} value={w}>{w}</option>)}</Select>}
-          {b.kind === 'armor' && <Select label="Armour" value={b.armor} onChange={e => patch({ base: { kind: 'armor', armor: e.target.value } })}>{ARMOR.map(a => <option key={a} value={a}>{a}</option>)}</Select>}
-          {b.kind === 'wondrous' && <Select label="Form" value={b.form} onChange={e => patch({ base: { kind: 'wondrous', form: e.target.value as WondrousForm } })}>{FORMS.map(f => <option key={f} value={f}>{WONDROUS_FORM_LABELS[f]}</option>)}</Select>}
+          {b.kind === 'rune' && (
+            <Select label="For" value={b.tag} onChange={e => rebase({ kind: 'rune', tag: e.target.value as RuneTag })}>
+              <option value="offensive">Weapons (offensive)</option><option value="defensive">Armour and shields (defensive)</option>
+            </Select>
+          )}
         </div>
         <p className="mib-tool">Made with {designTool(design)}</p>
         <label className="form-field mib-text">

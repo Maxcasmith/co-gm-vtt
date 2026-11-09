@@ -347,7 +347,7 @@ Max's design; rules shared (`shared/types/shopGoods.ts`, `shopValue.ts`), server
   A shop buys only what its trades sell (`buysItem`). Materials per trade: `MATERIAL_TRADES`; level-1 only, as
   `SPELL_MATERIALS` is.
 - **Prices:** RAW cost + Rank at 2024 DMG rarity (+1 400, +2 4,000, +3 40,000 gp; body armor one rarity up, +3 at
-  200,000) + 50 gp per rune or ward, times the place's
+  200,000) + each rune or ward set in it at its own worth (a built-in one 400 gp, 2026-11-09), times the place's
   lifestyle `PRICE_MOD` (lifestyle is rolled with the town-tier bonus). Shops buy at 50%; a pack item (20 arrows) by
   the piece, rounded down. All money server-side is cp.
 - **Stock and purse** (`shops.json` per campaign, keyed by place slug, written one at a time through
@@ -470,7 +470,25 @@ Max's design, crafting pass 2. Like a boss setback is commands, an item is a **b
   `rules/magicItemPoints.ts`; templates in `magicItemTemplates.ts`; client input cleaning in `magicItemDesign.ts`
   (`readDesign`); passives in `magicItemEffects.ts`; powers as spells in `magicItemSpells.ts`; plain-words text in
   `magicItemText.ts`.
-- **Base:** a weapon, a piece of armour, or a wondrous form. The form sets the tool that makes it (`WONDROUS_FORMS`).
+- **Base:** a wondrous form or a **rune** (2026-11-09). Weapons and armour aren't built here: their magic is a rune set
+  into a Legend slot (`shared/types/runes.ts`). The builder's Form picker groups the wondrous forms as the character sheet
+  does (`WONDROUS_FORM_GROUPS`: Accessory, Worn, Held), and each form sets the tool that makes it (`WONDROUS_FORMS`).
+- **Runes:** offensive (for weapons) or defensive (for armour and shields). Each kind takes only its own parts
+  (`RUNE_PARTS`, `RUNE_TRIGGERS`, checked by `partAllowed` in the builder and in `readDesign`):
+  - offensive: damage on hit, light, speed, a trigger on a kill, power, casts a spell, plus the limits
+  - defensive: ward, resistance, condition immunity, speed, damage back, triggers at turn start or on going down, power,
+    casts a spell, plus the limits
+  - never a +N (Legend gives that), holding space or a narrative power
+
+  They're made with **Runecarver's Tools** (homebrew, 25 gp at a Mystic, outside `TOOL_NAMES`; Arcana proficiency counts as
+  proficiency with them in `toolProficient`). Crafting makes a **loose rune**; setting it into a Legend slot is still a
+  Mystic's job (`api/weaponRunes.ts`), never the crafting screen. A magic weapon like a Flame
+  Tongue is a +1 weapon with such a rune set. The ten built-in runes are designs too (`RUNE_DESIGNS`, in
+  `runeDesigns.ts`, which stays free of `srd.ts` for the stat functions), priced as Uncommon items (400 gp, up from 50).
+  A Mystic stocks all ten and makes the rune templates (Fire Rune, Fire Ward) to order (`RUNE_RECIPES` in `shops/state.ts`).
+- **Set runes are items:** `Weapon/Armor.runes` holds the rune Items themselves, charges included, each with its own id
+  (`holder~rune`). A saved key (`"fire"`), on a holder or a loose rune's `rune` field, reads as its built-in design
+  (`runeItemOf`, `entryDesign`, `runeDesignOf`), so old saves need no migration. Taking a rune out returns the same item.
 - **Parts:**
   - bonus (+1/+2/+3 to attack, AC or saves), resistance, condition immunity, speed, light
   - damage on hit, damage back
@@ -491,16 +509,18 @@ Max's design, crafting pass 2. Like a boss setback is commands, an item is a **b
 | Very Rare | ≤ 20 | 11 | 20,000 / 125 |
 | Legendary | ≤ 30 | 17 | 100,000 / 250 |
 
-  A weapon or armour base adds its own price to the craft cost (`designCraft`, as the DMG's Staff of Cure Wounds is 5 gp of
-  staff + 200 of magic), so +1 Plate costs 1,490 gp more than +1 Leather. An item is worth twice the magic's cost, plus
-  the base. Part costs are calibrated so the 8 templates land at their official rarity, which
-  `magicItemPoints.selfcheck.ts` checks: Talking Doll, Bag of Holding, Cloak of Protection, Pipes of Haunting,
-  Wand of Magic Missiles, Periapt of Wound Closure, Ring of Resistance and Flame Tongue.
+  An item is worth twice its craft cost (`designCraft`). A weapon or armour with runes set is worth its own price, its +N
+  and each rune's worth (`itemWorthGp`). Part costs are calibrated so the templates land at their official rarity, which
+  `magicItemPoints.selfcheck.ts` checks: Talking Doll, Bag of Holding, Cloak of Protection, Pipes of Haunting, Wand of
+  Magic Missiles, Periapt of Wound Closure, Ring of Resistance, Fire Rune and Fire Ward. Templates stay few (Max).
 - **Requirements up front:** `designChecklist` ticks each one in the builder (Arcana, the tool carried and proficiency in
   it, the level for the rarity, charges if it has powers, every part filled in). `craft:prepare` with a design rebuilds
   it (`readDesign`) and checks again on the server. The project buys its supplies at a Mystic.
-- **Working:** a weapon held, armour worn, any other item carried loose (not packed away), and attuned if it needs it
-  (`itemIdle`).
+- **Working:** `workingDesigns` lists every working design, and every stat function and hook reads from it:
+  - a wondrous item carried loose (not packed away), attuned if it needs it (`itemIdle`)
+  - a rune set in a weapon held or armour worn. A rune that asks for attunement works once the weapon or armour is
+    attuned. Attuning to it attunes to all its runes and counts once (`needsAttunement` looks at the runes too).
+  - A loose rune does nothing.
 - **Attunement:** `Character.attuned`, with the Attune button on the item page. The limit is 3 (RAW) or the Proficiency
   Bonus (house rule `attunementLimit`). It's refused in a fight.
 - **Passives** feed the shared stat functions, so the sheet and the engine agree:
@@ -510,20 +530,24 @@ Max's design, crafting pass 2. Like a boss setback is commands, an item is a **b
   - speed: `speedFt`
   - light: `characterLightRangeFt`
   - condition immunities: a `ConditionImmunityHook` registered when the hero joins a fight
-  - A weapon's or armour's +N is its **Rank**: the made item starts at that Legend milestone.
+  - A weapon's or armour's +N is its **Rank** (its Legend), which sets how many rune slots it has.
+  - wards: `itemWards`, read by `WardHook`
 - **Triggers:** `MagicItemHooks.ts` brokers registered at fight join (`registerMagicItemHooks`) cover on-hit damage
-  (a weapon's own only on its own hits), damage back at melee attackers, turn start, going down and kills. A trigger's
+  from worn items, damage back at melee attackers, turn start, going down and kills. A rune's on-hit dice are
+  `RuneDamageHook`'s, only on hits by the weapon it's set in. A trigger's
   self effect applies directly; one that reaches further is cast like a power, for free.
 - **Powers and spells:**
   - **In a fight:** the item page's buttons aim them like spells (`itemCast` on `combat:spell:cast` and `:attack`).
     The server rebuilds the spell from the item (`partCast`) and casts it through the scroll path
-    (`combat/runtime/magicItems.ts` `castFromItem`), with the charges paying and the item's DC.
+    (`combat/runtime/magicItems.ts` `castFromItem`), with the charges paying and the item's DC. A rune's buttons are on
+    its weapon's or armour's item page; `findMagicItem` finds it inside its holder by its id, and its charges come off
+    the rune in its slot.
   - **Out of a fight:** `item:use` spends the charge and the player's own line goes to the DM.
   - **Recharge:** charges come back for each dawn since they were last counted (`recharged`, which rolls the dice per
     dawn), and on rests (an AFTER_REST hook).
 - **Bag of Holding:** a container with a container part weighs the same however full (`itemWeight`).
-- **Boss budget:** `measureHero` counts items' on-hit dice. No stored hero carries a magic item yet, so the calibration
-  hasn't moved.
+- **Boss budget:** `measureHero` counts the on-hit dice of each weapon's runes (attuned if they ask) and of worn items,
+  and wards from `itemWards`. The calibration output was identical before and after runes became designs (2026-11-09).
 
 ### Missive boards — how it works (2026-10-01)
 

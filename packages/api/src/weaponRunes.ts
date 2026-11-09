@@ -3,7 +3,7 @@
 // fight, and a failure breaks it. The owner gets their inventory back and a line in chat; a refusal is told the same way.
 import { randomUUID } from 'node:crypto';
 import { runRoll } from './combat/runtime/rollPipeline.ts';
-import { RUNE_FEES, RUNE_REMOVE_DC, RUNES, extractRune, flattenInventory, implantRune, isRuneHolder, type Character, type Item, type RuneRequest } from 'shared';
+import { RUNE_FEES, RUNE_REMOVE_DC, extractRune, runeItemOf, flattenInventory, implantRune, isRuneHolder, type Character, type Item, type RuneRequest } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { io, fightOf, getStateEngine, playerSocketIds } from '@/state.ts';
 import { postChat } from '@/partyGroups.ts';
@@ -46,9 +46,9 @@ export async function serviceRune(cid: string, charId: string, req: RuneRequest)
     return null;
   }
 
-  const key = holder.runes?.[req.index];
-  if (!key) return `${holder.name} has no rune there.`;
-  const name = RUNES[key].name;
+  const entry = holder.runes?.[req.index];
+  if (!entry) return `${holder.name} has no rune there.`;
+  const name = runeItemOf(entry).name;
   if (req.safe) {
     const next = extractRune(inventory, req.itemId, req.index, randomUUID(), true);
     if (typeof next === 'string') return next;

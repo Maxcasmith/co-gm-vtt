@@ -1,48 +1,25 @@
 // Runes (Max, 2026-10-31): set into a weapon's rune slots — one per Weapon Legend milestone (rules/weaponLegend.ts), so
-// a +0 weapon has none and a +3 has three. Each rune works on its own: a Fire Rune is +1d4 fire on every hit the weapon
-// lands, two are +2d4. Hits only — a staff's runes never touch its spells. Each rune is offensive or defensive
-// (2026-11-06): weapons take offensive runes, body armor and shields (rules/armorLegend.ts, same slot per milestone)
-// take defensive ones — wards, each cutting 1d4 off any damage of its type the wearer takes (WardHook). A Mystic sets one for a fee and takes one out
-// safely for a fee; a holder can pry one out themself on an Arcana check, and a failure breaks it (it stays, broken and
-// useless). Runes are homebrew, not SRD. The server side is api/weaponRunes.ts.
+// a +0 weapon has none and a +3 has three. Each rune is offensive or defensive (2026-11-06): weapons take offensive runes,
+// body armor and shields (rules/armorLegend.ts, same slot per milestone) take defensive ones. A Mystic sets one for a fee
+// and takes one out safely for a fee; a holder can pry one out themself on an Arcana check, and a failure breaks it (it
+// stays, broken and useless). Runes are homebrew, not SRD. The server side is api/weaponRunes.ts.
+// Since 2026-11-09 a rune is a magic item design (types/magicItems.ts, rune base): its parts are what it does — a Fire
+// Rune is +1d4 fire on each hit, a Fire Ward cuts 1d4 off fire damage taken — so runes are crafted, priced and played like
+// any magic item, and a set rune keeps its own charges. The built-in ten are RUNE_DESIGNS; a weapon or armor saved before
+// holds their keys, and a loose rune from then its `rune` key — both read as these designs.
 import { legendTier, weaponLegend } from "../rules/weaponLegend.ts";
 import { armorLegend, armorLegendTier } from "../rules/armorLegend.ts";
+import { itemFromDesign } from "../rules/magicItemPoints.ts";
 import { flattenInventory, isArmor, isContainer, isWeapon, type Armor, type Item, type Weapon } from "./items.ts";
+import { RUNE_DESIGNS, RUNE_KEYS, runeDesignOf, type RuneEntry, type RuneItem, type RuneKey, type RuneTag } from "./runeDesigns.ts";
+export * from "./runeDesigns.ts";
 
-export type RuneKey = "fire" | "cold" | "lightning" | "acid" | "thunder" | "fireWard" | "coldWard" | "lightningWard" | "acidWard" | "thunderWard";
+/** A built-in rune, ready to set. */
+export const runeItem = (key: RuneKey, id: string): RuneItem => itemFromDesign(RUNE_DESIGNS[key], id) as RuneItem;
 
-/** Offensive runes go in weapons, defensive ones (wards) in armor and shields. */
-export type RuneTag = "offensive" | "defensive";
-
-export interface Rune {
-  name: string;
-  tag: RuneTag;
-  /** Offensive: rolled on every hit the weapon lands, in `damageType`. Defensive: cut from any `damageType` damage the wearer takes. */
-  damage: string;
-  damageType: string;
-  /** What a Mystic sells it for, in gp. */
-  cost: number;
-  /** Our own material — a rune is never SRD. */
-  source: "homebrew";
-}
-
-const elemental = (name: string, damageType: string): Rune => ({ name: `${name} Rune`, tag: "offensive", damage: "1d4", damageType, cost: 50, source: "homebrew" });
-const ward = (name: string, damageType: string): Rune => ({ name: `${name} Ward`, tag: "defensive", damage: "1d4", damageType, cost: 50, source: "homebrew" });
-
-export const RUNES: Record<RuneKey, Rune> = {
-  fire: elemental("Fire", "Fire"),
-  cold: elemental("Frost", "Cold"),
-  lightning: elemental("Storm", "Lightning"),
-  acid: elemental("Acid", "Acid"),
-  thunder: elemental("Thunder", "Thunder"),
-  fireWard: ward("Fire", "Fire"),
-  coldWard: ward("Frost", "Cold"),
-  lightningWard: ward("Storm", "Lightning"),
-  acidWard: ward("Acid", "Acid"),
-  thunderWard: ward("Thunder", "Thunder"),
-};
-
-export const RUNE_KEYS = Object.keys(RUNES) as RuneKey[];
+/** A set rune as an item — a saved key becomes its built-in rune. */
+export const runeItemOf = (entry: RuneEntry, id = typeof entry === "string" ? `rune-${entry}` : entry.id): RuneItem =>
+  typeof entry === "string" ? runeItem(entry, id) : entry.design?.base.kind === "rune" ? (entry as RuneItem) : runeItem(entry.rune ?? "fire", id);
 
 /** What a player asks of a weapon's or armor's runes: set one from the pack (a Mystic's service), or take slot `index`'s
  * out — `safe` by a Mystic for a fee, else pried out on an Arcana check. */
@@ -73,23 +50,10 @@ export const runeSlots = (item: RuneHolder): number =>
 /** The kind of rune the item takes: offensive in a weapon, defensive in armor. */
 export const runeTagFor = (item: RuneHolder): RuneTag => (isWeapon(item) ? "offensive" : "defensive");
 
-/** What a rune does, in a line. */
-export const runeEffect = (key: RuneKey): string => {
-  const r = RUNES[key];
-  const type = r.damageType.toLowerCase();
-  return r.tag === "offensive" ? `+${r.damage} ${type} damage on every hit it lands` : `${r.damage} less ${type} damage taken`;
-};
-
-/** A loose rune, ready to set. */
-export function runeItem(key: RuneKey, id: string): Item {
-  const r = RUNES[key];
-  const into = r.tag === "offensive" ? "a weapon's" : "armor's or a shield's";
-  return { id, type: "item", name: r.name, description: `Set into ${into} rune slot: ${runeEffect(key)}.`, quantity: 1, cost: r.cost, weight: 0, rune: key };
-}
-
 /** What's left of a rune a failed prying broke — kept, worth nothing, sets into nothing. */
-export function brokenRuneItem(key: RuneKey, id: string): Item {
-  return { id, type: "item", name: `Broken ${RUNES[key].name}`, description: "Cracked through. Its power is gone.", quantity: 1, cost: 0, weight: 0, rune: key, runeBroken: true };
+export function brokenRuneItem(rune: Item, id: string): Item {
+  const { rune: _key, design: _design, charges: _charges, ...rest } = runeItemOf(rune, id);
+  return { ...rest, id, quantity: 1, name: `Broken ${rest.name}`, description: "Cracked through. Its power is gone.", cost: 0, runeBroken: true };
 }
 
 /** `runeItemId` (a whole rune from the inventory, one off its stack) set into `itemId`'s next free slot. Returns the
@@ -99,9 +63,10 @@ export function implantRune(inventory: Item[], itemId: string, runeItemId: strin
   const holder = inventory.find(i => i.id === itemId);
   const rune = flattenInventory(inventory).find(i => i.id === runeItemId);
   if (!holder || !isRuneHolder(holder)) return "No such weapon or armor.";
-  if (!rune?.rune) return "No such rune.";
-  if (rune.runeBroken) return `The ${rune.name} is broken. It won't take.`;
-  if (RUNES[rune.rune].tag !== runeTagFor(holder))
+  if (rune?.runeBroken) return `The ${rune.name} is broken. It won't take.`;
+  const design = rune && runeDesignOf(rune);
+  if (!rune || !design) return "No such rune.";
+  if (design.base.tag !== runeTagFor(holder))
     return isWeapon(holder) ? `A ${rune.name} is a ward. It only sets into armor or a shield.` : `A ${rune.name} is for weapons. Armor takes wards.`;
   if ((holder.runes ?? []).length >= runeSlots(holder)) return `${holder.name} has no free rune slot.`;
   const take = (items: Item[]): Item[] =>
@@ -109,19 +74,22 @@ export function implantRune(inventory: Item[], itemId: string, runeItemId: strin
       if (i.id === runeItemId) return i.quantity > 1 ? [{ ...i, quantity: i.quantity - 1 }] : [];
       return isContainer(i) ? [{ ...i, contents: take(i.contents) }] : [i];
     });
-  return take(inventory).map(i => (i.id === itemId ? { ...i, runes: [...(holder.runes ?? []), rune.rune!] } : i)); // rune.rune checked above
+  // Its own id in the slot (`holder~rune`), so a stack left in the pack is never mistaken for it.
+  const taken = new Set((holder.runes ?? []).map(r => (typeof r === "string" ? r : r.id)));
+  let id = `${holder.id}~${runeItemId}`;
+  for (let n = 2; taken.has(id); n++) id = `${holder.id}~${runeItemId}~${n}`;
+  const set: Item = { ...runeItemOf(rune), id, quantity: 1 };
+  return take(inventory).map(i => (i.id === itemId ? { ...i, runes: [...(holder.runes ?? []), set] } : i));
 }
 
-/** The rune in `itemId`'s slot `index` taken out — back into the inventory as `newItemId`, whole or broken. Returns
- * the new inventory, or why it can't be done. */
+/** The rune in `itemId`'s slot `index` taken out — back into the inventory as `newItemId`, whole (charges and all) or
+ * broken. Returns the new inventory, or why it can't be done. */
 export function extractRune(inventory: Item[], itemId: string, index: number, newItemId: string, intact: boolean): Item[] | string {
   const holder = inventory.find(i => i.id === itemId);
   if (!holder || !isRuneHolder(holder)) return "No such weapon or armor.";
-  const key = holder.runes?.[index];
-  if (!key) return `${holder.name} has no rune there.`;
-  const runes = holder.runes!.filter((_, n) => n !== index); // key found above
-  return [
-    ...inventory.map(i => (i.id === itemId ? { ...i, runes } : i)),
-    intact ? runeItem(key, newItemId) : brokenRuneItem(key, newItemId),
-  ];
+  const entry = holder.runes?.[index];
+  if (!entry) return `${holder.name} has no rune there.`;
+  const runes = holder.runes!.filter((_, n) => n !== index); // entry found above
+  const rune = { ...runeItemOf(entry), id: newItemId };
+  return [...inventory.map(i => (i.id === itemId ? { ...i, runes } : i)), intact ? rune : brokenRuneItem(rune, newItemId)];
 }

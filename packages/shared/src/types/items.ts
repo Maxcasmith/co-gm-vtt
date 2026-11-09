@@ -3,7 +3,7 @@
 // so instances serialize cleanly to/from JSON without custom toJSON logic.
 
 import type { WandCoreKey } from "./wandCores.ts";
-import type { RuneKey } from "./runes.ts";
+import type { RuneEntry, RuneKey } from "./runeDesigns.ts";
 import type { ItemDesign } from "./magicItems.ts";
 
 export interface ItemProps {
@@ -83,7 +83,8 @@ export class Item {
   keyFor?: string;
   /** Text a player can read from the inventory's Files section. Set when picked up (dungeon/runtime.ts stampDocuments). */
   document?: ItemDocument;
-  /** A loose rune, ready to set into a weapon's slot (runes.ts). */
+  /** A loose rune from before runes were designs (runes.ts RUNE_DESIGNS) — read as that key's design. New runes carry a
+   * `design` with a rune base instead. */
   rune?: RuneKey;
   /** A rune a failed prying broke — it sets into nothing. */
   runeBroken?: boolean;
@@ -147,8 +148,8 @@ export class Weapon extends Item {
   ammoSlug?: string;
   /** Its Weapon Legend meter, 0..1000 — attackBonus is always its tier (shared/rules/weaponLegend.ts). Unset = its +N's milestone. */
   legend?: number;
-  /** The runes set in its slots, in order (runes.ts) — never more than its legend tier. */
-  runes?: RuneKey[];
+  /** The runes set in its slots, in order (runes.ts) — never more than its legend tier. A saved key is a built-in rune. */
+  runes?: RuneEntry[];
 
   constructor(props: Omit<ItemProps, "type"> & {
     damage: string;
@@ -163,7 +164,7 @@ export class Weapon extends Item {
     twoHanded?: boolean;
     ammoSlug?: string;
     legend?: number;
-    runes?: RuneKey[];
+    runes?: RuneEntry[];
   }) {
     super({ ...props, type: "weapon" as const });
     this.damage = props.damage;
@@ -191,7 +192,7 @@ export class Armor extends Item {
   /** Its Armor Legend meter, 0..3000 — its tier is +N to AC (shared/rules/armorLegend.ts). Unset = 0. */
   legend?: number;
   /** The defensive runes (wards) set in its slots, in order (runes.ts) — never more than its legend tier. */
-  runes?: RuneKey[];
+  runes?: RuneEntry[];
 
   constructor(props: Omit<ItemProps, "type"> & {
     armorType: "light" | "medium" | "heavy" | "none";
@@ -199,7 +200,7 @@ export class Armor extends Item {
     isShield: boolean;
     slot?: "head" | "body" | "gloves" | "boots";
     legend?: number;
-    runes?: RuneKey[];
+    runes?: RuneEntry[];
   }) {
     super({ ...props, type: "armor" as const });
     this.armorType = props.armorType;

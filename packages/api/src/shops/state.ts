@@ -1,7 +1,7 @@
 // A shop's own state (Max, 2026-11-04): its stock (limited, restocked weekly), its purse (finite, refilled daily) and
 // where haggling stands with each player today. Kept in shops.json per campaign, keyed by place slug; rolled lazily the
 // first time anyone opens the shop. Rules — goods, prices, haggling — are shared (shopGoods.ts, shopValue.ts).
-import { TRADES, baseRecipes, buyPriceCp, buysItem, enabledSourceSet, isTrade, looseItems, seededRandom, sellPriceCp, spellEnabled, spellScroll, tradeGoods, type Character, type Item, type ShopProposal, type ShopView, type Trade, type TownTier } from 'shared';
+import { ITEM_TEMPLATES, TRADES, baseRecipes, buyPriceCp, designCraft, designTool, itemFromDesign, type Recipe, buysItem, enabledSourceSet, isTrade, looseItems, seededRandom, sellPriceCp, spellEnabled, spellScroll, tradeGoods, type Character, type Item, type ShopProposal, type ShopView, type Trade, type TownTier } from 'shared';
 import { listCharacters, readEntity, readManifest, readWorldMap, writeCampaignFile } from '@/storage.ts';
 import { outsideMirror } from '@/storage/mirror.ts';
 import { campaignWriteQueue, readCampaignFile } from '@/storageWorld.ts';
@@ -132,7 +132,13 @@ export const packOf = (i: Item) => PACKS.get(i.id) ?? 1;
 /** What the shop pays for one unit of a carried item — a pack item by the piece, rounded down. */
 export const unitBuyCp = (place: ShopPlace, i: Item) => Math.floor(buyPriceCp(i, place.priceModPct) / packOf(i));
 
-const RECIPES = baseRecipes();
+/** The rune templates as recipes (a Flame Tongue, a Fire Rune): a Mystic makes them to order, as a smithy does its weapons. */
+const RUNE_RECIPES: Recipe[] = ITEM_TEMPLATES.filter(t => t.base.kind === 'rune').map(t => {
+  const id = `design-${t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  const craft = designCraft(t)!; // every template is within the cap (magicItemPoints.selfcheck.ts)
+  return { id, tab: 'equipment', name: t.name, tool: designTool(t), trades: ['mystic'], costGp: craft.gp, hours: craft.days * 8, make: () => itemFromDesign(t, id) };
+});
+const RECIPES = [...baseRecipes(), ...RUNE_RECIPES];
 /** What a shop makes to order: every recipe whose supplies its trades sell, at its shop price, one day per 8 hours. */
 export const commissionsAt = (place: ShopPlace) => RECIPES.filter(r => r.trades.some(t => place.trades.includes(t)))
   .map(r => ({ recipe: r, recipeId: r.id, name: r.name, priceCp: sellPriceCp(r.make(), place.priceModPct), days: Math.ceil(r.hours / 8) }));

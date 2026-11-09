@@ -29,6 +29,7 @@ export function describePart(p: ItemPart, d?: Pick<ItemDesign, "dc">): string {
     case "speed": return `+${p.ft} ft speed.`;
     case "light": return `Sheds bright light for ${p.ft} ft.`;
     case "onHit": return `Weapon hits deal an extra ${p.dice} ${p.damageType}.`;
+    case "ward": return `${p.damageType} damage you take is cut by ${p.dice}.`;
     case "retaliate": return `A creature that hits you in melee takes ${p.dice} ${p.damageType}.`;
     case "trigger": return `${TRIGGER[p.when]}: ${describeEffect(p.effect, d?.dc)}`;
     case "power": return `${p.name} (${p.action === "bonusAction" ? "Bonus Action" : "Action"}, ${plural(p.cost, "charge")}): ${describeEffect(p.effect, d?.dc)}`;

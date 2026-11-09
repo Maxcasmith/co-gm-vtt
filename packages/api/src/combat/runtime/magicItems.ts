@@ -3,7 +3,7 @@
 // the scroll, at the item's own DC. Triggers that reach past their wearer cast the same way, for free.
 import { randomUUID } from 'node:crypto';
 import type { Character, Item, ItemDesign, ItemEffect, Spell } from 'shared';
-import { effectSpell, flattenInventory, itemDc, itemIdle, meetsRequirement, powerSpell } from 'shared';
+import { effectSpell, flattenInventory, isRuneHolder, itemDc, itemIdle, meetsRequirement, powerSpell, workingDesigns } from 'shared';
 import { getCharacter, updateCharacter } from '../../storage.ts';
 import { fightOf, io, playerSocketIds, positionsOf } from '../../state.ts';
 import { findSpell } from '../../routes/spells.ts';
@@ -26,17 +26,38 @@ export function recharged(i: Item, day: number, rest?: 'short' | 'long'): Item {
   return { ...i, charges, chargedDay: day };
 }
 
-/** Every charged item a character carries, brought up to date (at use, and on a rest). */
-export async function rechargeAll(cid: string, charId: string, rest?: 'short' | 'long'): Promise<void> {
-  const day = Math.floor(await getWorldTimeSecs(cid) / DAY);
-  const walk = (items: Item[]): Item[] => items.map(i => i.design?.charges ? recharged(i, day, rest) : 'contents' in i && Array.isArray(i.contents) ? { ...i, contents: walk(i.contents as Item[]) } as Item : i);
-  await updateCharacter(cid, charId, c => ({ ...c, inventory: walk(c.inventory ?? []) }));
+/** `items` with `fix` applied to every item that's carried — in a container, or a rune set in a weapon or armour, too. */
+function mapCarried(items: Item[], fix: (i: Item) => Item): Item[] {
+  return items.map(i => {
+    const own = fix(i);
+    if ('contents' in own && Array.isArray(own.contents)) return { ...own, contents: mapCarried(own.contents as Item[], fix) } as Item;
+    if (isRuneHolder(own) && own.runes?.some(r => typeof r !== 'string')) return { ...own, runes: own.runes.map(r => (typeof r === 'string' ? r : fix(r))) };
+    return own;
+  });
 }
 
-/** Takes `cost` charges off the item and tells its holder's sheet. */
+/** A magic item a character has, by id: carried loose or packed, or a rune set in a weapon or armour (with that holder and slot). */
+export function findMagicItem(char: Pick<Character, 'inventory'>, id: string): { item: Item; holder?: Item; slot?: number } | undefined {
+  const inv = char.inventory ?? [];
+  const loose = flattenInventory(inv).find(i => i.id === id);
+  if (loose) return { item: loose };
+  for (const holder of inv) {
+    const slot = isRuneHolder(holder) ? (holder.runes ?? []).findIndex(r => typeof r !== 'string' && r.id === id) : -1;
+    if (slot >= 0) return { item: (holder as { runes: Item[] }).runes[slot]!, holder, slot }; // found just above
+  }
+  return undefined;
+}
+
+/** Every charged item a character carries, set runes included, brought up to date (at use, and on a rest). */
+export async function rechargeAll(cid: string, charId: string, rest?: 'short' | 'long'): Promise<void> {
+  const day = Math.floor(await getWorldTimeSecs(cid) / DAY);
+  await updateCharacter(cid, charId, c => ({ ...c, inventory: mapCarried(c.inventory ?? [], i => (i.design?.charges ? recharged(i, day, rest) : i)) }));
+}
+
+/** Takes `cost` charges off the item (a set rune's own too) and tells its holder's sheet. */
 export async function spendCharges(cid: string, charId: string, itemId: string, cost: number): Promise<void> {
   if (cost <= 0) return;
-  const updated = await updateCharacter(cid, charId, c => ({ ...c, inventory: (c.inventory ?? []).map(i => (i.id === itemId ? { ...i, charges: Math.max(0, chargesOf(i) - cost) } : i)) }));
+  const updated = await updateCharacter(cid, charId, c => ({ ...c, inventory: mapCarried(c.inventory ?? [], i => (i.id === itemId ? { ...i, charges: Math.max(0, chargesOf(i) - cost) } : i)) }));
   const sid = playerSocketIds.get(charId);
   if (sid && updated) io.to(sid).emit('character:inventory:set', { characterId: charId, inventory: updated.inventory ?? [] });
 }
@@ -52,11 +73,19 @@ export function partCast(item: Item & { design: ItemDesign }, part: number): { s
   return 'That part has nothing to use';
 }
 
-/** Why `char` can't use this part of this item now, or null: carried and working, its requirements met, the charges there. */
-export function useBlocker(char: Character, item: Item | undefined, part: number): string | null {
-  if (!item?.design) return 'You are not carrying it.';
-  const idle = itemIdle(char, item);
-  if (idle) return `${item.name}: ${idle.toLowerCase()}.`;
+/** Why `char` can't use this part of this item now, or null: carried and working (a rune: its weapon or armour equipped,
+ * attuned if it asks), its requirements met, the charges there. */
+export function useBlocker(char: Character, found: ReturnType<typeof findMagicItem>, part: number): string | null {
+  const item = found?.item;
+  if (!found || !item?.design) return 'You are not carrying it.';
+  const holder = found.holder;
+  if (holder) {
+    const works = workingDesigns(char).some(w => w.item.id === holder.id && w.slot === found.slot);
+    if (!works) return `${item.name}: ${Object.values(char.equipment ?? {}).includes(holder.id) ? `attune to ${holder.name} first` : `${holder.name} isn't equipped`}.`;
+  } else {
+    const idle = itemIdle(char, item);
+    if (idle) return `${item.name}: ${idle.toLowerCase()}.`;
+  }
   const unmet = item.design.parts.find(p => p.kind === 'requires' && !meetsRequirement(char, p));
   if (unmet?.kind === 'requires') return `${item.name} needs ${unmet.className ?? `proficiency with ${unmet.proficiency}`}.`;
   const cast = partCast(item as Item & { design: ItemDesign }, part);
@@ -70,8 +99,9 @@ export async function castFromItem(cid: string, charId: string, itemId: string, 
   await rechargeAll(cid, charId);
   const char = await getCharacter(cid, charId);
   if (!char) return 'No such character';
-  const item = flattenInventory(char.inventory ?? []).find(i => i.id === itemId);
-  const blocked = useBlocker(char, item, part);
+  const found = findMagicItem(char, itemId);
+  const blocked = useBlocker(char, found, part);
+  const item = found?.item;
   if (blocked || !item?.design) return blocked;
   const cast = partCast(item as Item & { design: ItemDesign }, part) as Exclude<ReturnType<typeof partCast>, string>;
   const dc = itemDc(item.design);

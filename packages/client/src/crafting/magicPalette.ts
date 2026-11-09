@@ -1,4 +1,5 @@
-// The magic item builder's palette: every part a design can take, grouped, each with the settings it starts at.
+// The magic item builder's palette: every part a design can take, grouped, each with the settings it starts at. The
+// builder shows only what the base allows (shared partAllowed: a rune its kind's parts, a wondrous item no ward).
 import type { ItemPart } from 'shared';
 
 export interface PaletteEntry { kind: ItemPart['kind']; label: string; hint: string; make: () => ItemPart }
@@ -13,6 +14,7 @@ export const PALETTE: { group: string; entries: PaletteEntry[] }[] = [
       { kind: 'speed', label: 'Speed', hint: 'More feet of movement', make: () => ({ kind: 'speed', ft: 10 }) },
       { kind: 'light', label: 'Light', hint: 'Sheds bright light', make: () => ({ kind: 'light', ft: 20 }) },
       { kind: 'onHit', label: 'Damage on hit', hint: 'Extra dice on weapon hits', make: () => ({ kind: 'onHit', dice: '1d6', damageType: 'Fire' }) },
+      { kind: 'ward', label: 'Ward', hint: 'Cuts damage of one type you take', make: () => ({ kind: 'ward', dice: '1d4', damageType: 'Fire' }) },
       { kind: 'retaliate', label: 'Damage back', hint: 'Hurts whoever hits you in melee', make: () => ({ kind: 'retaliate', dice: '1d6', damageType: 'Cold' }) },
       { kind: 'container', label: 'Holding space', hint: 'Holds more than it weighs', make: () => ({ kind: 'container', lb: 250 }) },
     ],

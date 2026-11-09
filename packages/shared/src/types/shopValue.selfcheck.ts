@@ -7,12 +7,12 @@ import { buyPriceCp, counterOfferCp, haggleDc, itemWorthGp, sellPriceCp } from "
 import { buysItem, tradeGoods } from "./shopGoods.ts";
 import { HEALING_POTIONS } from "./itemCatalog.ts";
 
-// Max's example: a +1 Greatsword with a Fire Rune is 50 + 400 + 50 gp.
+// A +1 Greatsword with a Fire Rune is 50 + 400 (+1, Uncommon) + 400 gp (the rune, an Uncommon design — 2026-11-09).
 const sword = new Weapon({ ...srdWeapon("Greatsword"), attackBonus: 1, runes: ["fire"] });
-assert.equal(itemWorthGp(sword), 500);
-assert.equal(sellPriceCp(sword, 0), 50000);
-assert.equal(sellPriceCp(sword, 100), 100000);
-assert.equal(buyPriceCp(sword, 0), 25000);
+assert.equal(itemWorthGp(sword), 850);
+assert.equal(sellPriceCp(sword, 0), 85000);
+assert.equal(sellPriceCp(sword, 100), 170000);
+assert.equal(buyPriceCp(sword, 0), 42500);
 assert.equal(sellPriceCp({ id: "x", name: "x", description: "", quantity: 1, cost: 0.001 }, -50), 1); // never under 1 cp
 
 const even = { greed: 0.5, bargaining: 0.5, relationship: 50 };

@@ -4,17 +4,25 @@
 // the hours come from rests and downtime.
 import { useEffect, useMemo, useState } from 'react';
 import type { Character, CraftTab, ItemDesign, Recipe, Spell } from 'shared';
-import { baseRecipes, craftBlocker, scrollRecipe } from 'shared';
+import { TOOL_NAMES, baseRecipes, craftBlocker, scrollRecipe } from 'shared';
 import { on, dispatch } from '../events.ts';
 import { Button } from '../components/Button/Button.tsx';
 import { API } from '../characterSheet/helpers.tsx';
-import { ProjectList } from './ProjectList.tsx';
+import { ProjectList, supplyCoins } from './ProjectList.tsx';
 import { EMPTY_DESIGN, MagicItemBuilder } from './MagicItemBuilder.tsx';
+import ItemIcon from '../ItemIcon.tsx';
+import { CATEGORY_LABELS, categoryOf } from '../shop/ShopItemCard.tsx';
 
 type Tab = CraftTab | 'magic';
 const TABS: { key: Tab; label: string }[] = [{ key: 'equipment', label: 'Equipment' }, { key: 'consumables', label: 'Consumables' }, { key: 'scrolls', label: 'Scrolls' }, { key: 'magic', label: 'Magic Items' }];
 const BASE = baseRecipes();
-const gp = (n: number) => `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} gp`;
+
+/** The heading a recipe sits under: the shop's categories, tools their own, scrolls by spell level. */
+function groupOf(r: Recipe, level?: number): string {
+  if (r.spell) return level ? `Level ${level}` : 'Cantrips';
+  if (TOOL_NAMES.includes(r.name)) return 'Tools';
+  return CATEGORY_LABELS[categoryOf(r.make())] ?? 'Gear';
+}
 
 export default function CraftingOverlay({ character }: { character: Character }) {
   const [open, setOpen] = useState(false);
@@ -37,6 +45,15 @@ export default function CraftingOverlay({ character }: { character: Character })
   }, [tab, spells, character.spells]);
   const q = search.trim().toLowerCase();
   const shown = q ? recipes.filter(r => r.name.toLowerCase().includes(q) || r.tool.toLowerCase().includes(q)) : recipes;
+  const levels = useMemo(() => new Map(spells.map(s => [s.name, s.level])), [spells]);
+  const grouped = new Map<string, Recipe[]>();
+  for (const r of shown) {
+    const key = groupOf(r, r.spell ? levels.get(r.spell) : undefined);
+    grouped.set(key, [...(grouped.get(key) ?? []), r]);
+  }
+  // Everything this hero can prepare right now, first — left out when there's nothing.
+  const ready = shown.filter(r => !craftBlocker(character, r));
+  const groups: [string, Recipe[]][] = [...(ready.length ? [['Ready to craft', ready] as [string, Recipe[]]] : []), ...grouped];
 
   if (!open) return null;
   return (
@@ -59,24 +76,35 @@ export default function CraftingOverlay({ character }: { character: Character })
           </div>
         )}
         {tab === 'magic' && <MagicItemBuilder character={character} design={draft} setDesign={setDraft} spells={spells} />}
-        {tab !== 'magic' && <ul className="craft-list">
-          {shown.length === 0 && <li className="craft-empty">{tab === 'scrolls' ? 'No prepared spells to scribe.' : 'Nothing matches.'}</li>}
-          {shown.map(r => {
-            const blocked = craftBlocker(character, r);
-            return (
-              <li key={r.id} className="craft-row">
-                <span className="craft-name">{r.name}</span>
-                <span className="craft-meta">{r.tool}{r.spell ? ' · Arcana' : ''}</span>
-                <span className="craft-meta">{gp(r.costGp)} supplies · {r.hours}h · {r.trades.join(' / ')}</span>
-                <Button size="sm" variant="ghost" disabled={!!blocked} title={blocked ?? undefined}
-                  onClick={() => dispatch('vtt:craft:prepare', { characterId: character.id, recipeId: r.id, ...(r.spell ? { spell: r.spell } : {}) })}>
-                  Prepare
-                </Button>
-                {blocked && <span className="craft-why">{blocked}</span>}
-              </li>
-            );
-          })}
-        </ul>}
+        {tab !== 'magic' && <div className="shop-scroll craft-recipes">
+          {groups.length === 0 && <p className="craft-empty">{tab === 'scrolls' ? 'No prepared spells to scribe.' : 'Nothing matches.'}</p>}
+          {groups.map(([label, rs]) => (
+            <section key={label} className="shop-category-group">
+              <p className="shop-category-title">{label}</p>
+              {rs.map(r => {
+                const blocked = craftBlocker(character, r);
+                return (
+                  <button key={r.id} type="button" className="shop-item craft-card" disabled={!!blocked}
+                    title={blocked ? `Can't prepare: ${blocked}` : `Prepare ${r.name}`}
+                    onClick={() => dispatch('vtt:craft:prepare', { characterId: character.id, recipeId: r.id, ...(r.spell ? { spell: r.spell } : {}) })}>
+                    <ItemIcon className="shop-item-icon" name={r.spell ? 'Spell Scroll' : r.name} />
+                    <span className="shop-item-info">
+                      <span className="shop-item-name">{r.name}</span>
+                      <span className="shop-item-stats">
+                        <span className="shop-stat shop-stat--ability">{r.tool}</span>
+                        {r.spell && <span className="shop-stat">Arcana</span>}
+                        <span className="shop-stat">{r.hours}h</span>
+                        {r.trades.map(t => <span key={t} className="shop-stat shop-stat--tag">{t.replace(/-/g, ' ')}</span>)}
+                      </span>
+                      {blocked && <span className="craft-why">{blocked}</span>}
+                    </span>
+                    <span className="shop-item-right"><span className="shop-item-cost">{supplyCoins(r.costGp)}</span><span className="craft-cost-note">supplies</span></span>
+                  </button>
+                );
+              })}
+            </section>
+          ))}
+        </div>}
         {tab !== 'magic' && <ProjectList character={character} />}
       </div>
     </div>

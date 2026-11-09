@@ -2,8 +2,11 @@
 // (what it does, when, and its limits). Points per part add up to a rarity, which sets price and crafting time
 // (rules/magicItemPoints.ts). Passive parts feed the shared stat functions, triggers a fight-time broker hook, powers a
 // one-off spell cast through the spell engine; narrative powers are the DM's to play.
+// Weapons and armour aren't built here (Max, 2026-11-09): their magic is a rune (types/runes.ts), crafted loose and set
+// into a Legend slot by a Mystic or by hand.
 import type { AbilityKey } from "./character.ts";
 import type { Condition } from "./conditions.ts";
+import type { RuneTag } from "./runeDesigns.ts";
 
 /** Wondrous forms and the tool that makes each (2024 PHB tool Craft lists, by material). */
 export const WONDROUS_FORMS = {
@@ -14,6 +17,12 @@ export const WONDROUS_FORMS = {
   trinket: "Tinker's Tools",
 } as const;
 export type WondrousForm = keyof typeof WONDROUS_FORMS;
+/** The Form picker's headings, matching the character sheet: accessory slots, a worn slot of its own, a hand. */
+export const WONDROUS_FORM_GROUPS: { label: string; forms: WondrousForm[] }[] = [
+  { label: "Accessory", forms: ["ring", "amulet", "belt", "bag", "figure", "trinket"] },
+  { label: "Worn", forms: ["circlet", "cloak", "robe", "gloves", "boots"] },
+  { label: "Held", forms: ["wand", "staff", "instrument"] },
+];
 /** What each form covers, for the builder's picker. */
 export const WONDROUS_FORM_LABELS: Record<WondrousForm, string> = {
   ring: "Ring", amulet: "Amulet or pendant", circlet: "Circlet or crown", cloak: "Cloak or cape", robe: "Robe or clothing",
@@ -22,9 +31,9 @@ export const WONDROUS_FORM_LABELS: Record<WondrousForm, string> = {
 };
 
 export type ItemBase =
-  | { kind: "weapon"; weapon: string }   // an SRD weapon kind (SRD_WEAPONS key)
-  | { kind: "armor"; armor: string }     // an SRD armour (SRD_ARMOR key), Shield included
-  | { kind: "wondrous"; form: WondrousForm };
+  | { kind: "wondrous"; form: WondrousForm }
+  /** For a weapon (offensive) or armour and shields (defensive). */
+  | { kind: "rune"; tag: RuneTag };
 
 /** Conditions an item's effect may leave — the ones the engine plays out. */
 export const ITEM_CONDITIONS = ["Blinded", "Charmed", "Deafened", "Frightened", "Poisoned", "Prone", "Restrained", "Stunned", "Paralyzed", "Incapacitated"] as const satisfies readonly Condition[];
@@ -63,6 +72,8 @@ export type ItemPart =
   | { kind: "light"; ft: number }
   /** Extra damage on each of its wielder's weapon hits. */
   | { kind: "onHit"; dice: string; damageType: string }
+  /** Damage of `damageType` its wearer takes cut by `dice` (a ward rune). */
+  | { kind: "ward"; dice: string; damageType: string }
   /** Damage back at whoever hits its wearer in melee. */
   | { kind: "retaliate"; dice: string; damageType: string }
   | { kind: "trigger"; when: ItemTrigger; effect: ItemEffect }
@@ -78,6 +89,19 @@ export type ItemPart =
   /** Only someone proficient with this (a skill, tool or "wind instruments"), or of this class, can use it. */
   | { kind: "requires"; proficiency?: string; className?: string };
 export type ItemPartKind = ItemPart["kind"];
+
+/** What each kind of rune may carry — never a +N (Legend gives that), a holding space or a story power. */
+export const RUNE_PARTS: Record<RuneTag, readonly ItemPartKind[]> = {
+  offensive: ["onHit", "light", "speed", "trigger", "power", "castSpell", "attunement", "requires"],
+  defensive: ["ward", "resistance", "immunity", "speed", "retaliate", "trigger", "power", "castSpell", "attunement", "requires"],
+};
+/** When each kind of rune's triggers may fire. */
+export const RUNE_TRIGGERS: Record<RuneTag, readonly ItemTrigger[]> = { offensive: ["onKill"], defensive: ["turnStart", "onDown"] };
+/** Whether a part fits this base: anything on a wondrous item, a rune only what its kind carries. */
+export function partAllowed(base: ItemBase, p: Pick<ItemPart, "kind"> & { when?: ItemTrigger }): boolean {
+  if (base.kind !== "rune") return p.kind !== "ward";
+  return RUNE_PARTS[base.tag].includes(p.kind) && (p.kind !== "trigger" || !p.when || RUNE_TRIGGERS[base.tag].includes(p.when));
+}
 
 export interface ItemCharges {
   max: number;

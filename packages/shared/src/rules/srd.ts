@@ -3,6 +3,7 @@ import type { AbilityKey } from "../types/character.ts";
 import { FEATS } from "./feats.ts";
 import type { ChoiceOption } from "./classes/common.ts";
 import { DRACONIC_ANCESTRIES } from "../types/characterTraits.ts";
+import { RUNECARVERS_TOOLS } from "../types/toolCatalog.ts";
 
 // Game content lists and pickers shared by the client (creation, level-up screen) and the server
 // (level-up validation). Content outside SRD 5.2.1 stays fully defined (existing characters keep
@@ -711,7 +712,9 @@ export function fixedTools(cls: string, background: string): Record<string, stri
 }
 
 /** Proficient with a tool — picked at creation, or granted by class/background (covers characters saved before tools were tracked). */
-export function toolProficient(char: { class: string; background: string; toolProficiencies?: string[] | undefined }, tool: string): boolean {
+export function toolProficient(char: { class: string; background: string; toolProficiencies?: string[] | undefined; skillProficiencies?: string[] | undefined }, tool: string): boolean {
+  // Runecarver's Tools (homebrew, toolCatalog.ts): Arcana is the training.
+  if (tool === RUNECARVERS_TOOLS) return !!char.skillProficiencies?.includes("Arcana") || (BACKGROUND_SKILLS[char.background] ?? []).includes("Arcana");
   return !!char.toolProficiencies?.includes(tool) || tool in fixedTools(char.class, char.background);
 }
 

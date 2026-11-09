@@ -5,7 +5,7 @@
 //   LLM_STUB=1 npx vitest run src/combat/finishHim.test.ts   (from packages/api)
 import { describe, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert';
-import type { BossLoot, EnemyStatBlock } from 'shared';
+import { isRuneItem, type BossLoot, type EnemyStatBlock } from 'shared';
 import { Creature } from '@/domain/creature.ts';
 import { applyDamageToCreature } from '@/combat/runtime/damage.ts';
 import { advanceTurn } from '@/combat/runtime/lifecycle.ts';
@@ -156,7 +156,7 @@ describe('Finish Him', () => {
     assert.ok(won && (won.attackBonus ?? 0) > 0, 'the killer takes the built weapon');
     assert.ok(!remains!.prepared!.some(i => i.name === 'Tithe-Drinker'), 'and it is gone from the body');
     // The rune every boss carries (awardBossLoot) stays on the body for its own pickup.
-    assert.deepStrictEqual(remains!.prepared!.map(i => !!i.rune), [true], 'only its rune is left');
+    assert.deepStrictEqual(remains!.prepared!.map(i => isRuneItem(i)), [true], 'only its rune is left');
     dungeon.entities.splice(dungeon.entities.indexOf(remains!), 1);
     f.teardown();
   });

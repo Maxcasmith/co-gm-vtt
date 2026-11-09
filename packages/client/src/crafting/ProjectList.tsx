@@ -1,8 +1,12 @@
 // A hero's projects (Character.projects): progress, and whether a craft still needs its supplies. Shown in the Crafting
 // overlay (with Cancel) and the shop overlay's Crafting projects tab (with Buy supplies where this shop sells them).
 import type { Character, Project, Trade } from 'shared';
+import { coinText } from 'shared';
 import { dispatch } from '../events.ts';
 import { Button } from '../components/Button/Button.tsx';
+
+/** Supplies in coins ("5 sp", not "0.5 gp"), rounded to the copper as the shop charges them (api crafting suppliesCp). */
+export const supplyCoins = (gp: number) => coinText(Math.max(1, Math.round(gp * 100)));
 
 export function ProjectList({ character, shopTrades }: { character: Character; /** In a shop: Buy supplies for projects it sells supplies for. */ shopTrades?: readonly Trade[] }) {
   const all = character.projects ?? [];
@@ -32,5 +36,5 @@ export function ProjectList({ character, shopTrades }: { character: Character; /
 function status(p: Project): string {
   const hours = `${p.hoursDone} / ${p.hoursNeeded}h`;
   if (p.kind === 'learn') return `Copying into your spellbook · ${hours}`;
-  return p.supplied ? `Supplies bought · ${hours}` : `Needs supplies (${p.costGp ?? 0} gp at a ${p.trades?.join(' or ')}) · ${hours}`;
+  return p.supplied ? `Supplies bought · ${hours}` : `Needs supplies (${supplyCoins(p.costGp ?? 0)} at a ${p.trades?.join(' or ')}) · ${hours}`;
 }

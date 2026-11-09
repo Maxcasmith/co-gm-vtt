@@ -5,7 +5,7 @@ import {  } from './specialtyShared.ts';
 export const SPECIALTY_MORE: EstablishmentType[] = [
   // ───────────────────────── Mystic ─────────────────────────
   // Sets runes into weapons and wards into armor, and takes them out (shared/types/runes.ts, api/weaponRunes.ts). Its fees are the engine's
-  // (RUNE_FEES, RUNES) — written plainly here so the DM quotes what the game charges.
+  // (RUNE_FEES, RUNE_DESIGNS priced as Uncommon magic items) — written plainly here so the DM quotes what the game charges.
   {
     type: 'mystic',
     category: 'trade',
@@ -40,9 +40,9 @@ export const SPECIALTY_MORE: EstablishmentType[] = [
         [12, 12, 'A tower room above the street, the setting-table under a skylight'],
       ]),
       t('Services', '2d6', [
-        [2, 4, 'Sets a rune into a free slot for 25 gp and takes one out whole for 25 gp; loose runes for weapons (Fire, Frost, Storm, Acid, Thunder) and wards for armor and shields (the same five) 50 gp each. A setting takes an hour'],
-        [5, 9, 'Sets a rune into a free slot for 25 gp and takes one out whole for 25 gp; loose runes for weapons (Fire, Frost, Storm, Acid, Thunder) and wards for armor and shields (the same five) 50 gp each. Done while you wait'],
-        [10, 12, 'Sets a rune into a free slot for 25 gp and takes one out whole for 25 gp; loose runes for weapons (Fire, Frost, Storm, Acid, Thunder) and wards for armor and shields (the same five) 50 gp each. Done while you wait, tea included'],
+        [2, 4, 'Sets a rune into a free slot for 25 gp and takes one out whole for 25 gp; loose runes for weapons (Fire, Frost, Storm, Acid, Thunder) and wards for armor and shields (the same five) 400 gp each; rune-carving tools 25 gp, and runes made to order. A setting takes an hour'],
+        [5, 9, 'Sets a rune into a free slot for 25 gp and takes one out whole for 25 gp; loose runes for weapons (Fire, Frost, Storm, Acid, Thunder) and wards for armor and shields (the same five) 400 gp each; rune-carving tools 25 gp, and runes made to order. Done while you wait'],
+        [10, 12, 'Sets a rune into a free slot for 25 gp and takes one out whole for 25 gp; loose runes for weapons (Fire, Frost, Storm, Acid, Thunder) and wards for armor and shields (the same five) 400 gp each; rune-carving tools 25 gp, and runes made to order. Done while you wait, tea included'],
       ]),
       t('The mystic', '2d4', [
         [2, 2, 'An old dwarf with scarred, steady hands who says little'],

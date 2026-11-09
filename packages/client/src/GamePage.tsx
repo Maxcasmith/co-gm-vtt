@@ -717,6 +717,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           town={townState.town}
           hub={townState.hub}
           onMove={cell => socketRef.current?.emit('town:move', cell)}
+          canMove={sessionActive}
           selected={selectedPlace}
           detail={placeDetail}
           onSelect={setSelectedPlace}

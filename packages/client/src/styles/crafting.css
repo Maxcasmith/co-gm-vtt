@@ -8,6 +8,18 @@
 .craft-name { color: var(--text); font-size: 14px; }
 .craft-meta { color: var(--text-muted); font-size: 12px; }
 .craft-why { grid-column: 1 / -1; color: var(--text-muted); font-size: 11px; font-style: italic; }
+/* Recipe cards: the shop's item card (.shop-item, styles/shop.css) as one button — gold edge on hover, faded when it can't be prepared. */
+.craft-recipes { padding-right: 4px; }
+button.craft-card { width: 100%; text-align: left; font: inherit; color: var(--text); cursor: pointer; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; }
+button.craft-card .shop-item-name, button.craft-card .craft-why { display: block; }
+button.craft-card .shop-stat { cursor: inherit; }
+button.craft-card:hover:not(:disabled) { border-color: color-mix(in srgb, var(--gold) 70%, var(--border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 25%, transparent), 0 4px 14px rgba(0, 0, 0, 0.35); }
+button.craft-card:hover:not(:disabled) .shop-item-icon { border-color: var(--gold); }
+button.craft-card:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+button.craft-card:disabled { opacity: 0.5; cursor: not-allowed; filter: saturate(0.6); }
+button.craft-card:disabled:hover { transform: none; }
+.craft-card .craft-why { margin-top: 5px; color: var(--rose); font-style: normal; }
+.craft-cost-note { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
 .craft-empty { color: var(--text-muted); font-size: 13px; padding: 8px 4px; }
 .craft-projects { margin-top: 16px; max-height: 38%; display: flex; flex-direction: column; min-height: 0; }
 .craft-progress { align-self: center; }
@@ -73,4 +85,6 @@
 .mid { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
 .mid-status { margin: 0; font-size: 12px; letter-spacing: 0.04em; }
 .mid-working { color: var(--sage); } .mid-idle { color: var(--text-muted); } .mid-charges { color: var(--gold); }
+.mid-source + .mid-source { padding-top: 8px; border-top: 1px solid var(--border); }
+.mid-source-name { font-family: 'Cinzel', serif; color: var(--gold); }
 .mid-parts { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--text); font-family: 'Crimson Pro', Georgia, serif; }

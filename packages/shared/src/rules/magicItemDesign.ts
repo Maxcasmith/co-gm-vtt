@@ -3,9 +3,7 @@
 import type { AbilityKey } from "../types/character.ts";
 import { DAMAGE_TYPES } from "../types/combat.ts";
 import { ITEM_NAME_MAX } from "../types/items.ts";
-import { SRD_WEAPONS } from "../types/itemCatalog.ts";
-import { SRD_ARMOR } from "../types/armorCatalog.ts";
-import { ITEM_AREAS, ITEM_CONDITIONS, ITEM_TRIGGERS, WONDROUS_FORMS, type ItemBase, type ItemDesign, type ItemEffect, type ItemPart } from "../types/magicItems.ts";
+import { ITEM_AREAS, ITEM_CONDITIONS, ITEM_TRIGGERS, WONDROUS_FORMS, partAllowed, type ItemBase, type ItemDesign, type ItemEffect, type ItemPart } from "../types/magicItems.ts";
 import { ITEM_DCS } from "./magicItemPoints.ts";
 
 export const MAX_PARTS = 12;
@@ -27,8 +25,8 @@ const damageType = (v: unknown) => DAMAGE_TYPES.find(t => t === v);
 
 function readBase(v: unknown): ItemBase | null {
   const b = obj(v);
-  if (b.kind === "weapon" && typeof b.weapon === "string" && SRD_WEAPONS[b.weapon]) return { kind: "weapon", weapon: b.weapon };
-  if (b.kind === "armor" && typeof b.armor === "string" && SRD_ARMOR[b.armor]) return { kind: "armor", armor: b.armor };
+  const tag = oneOf(["offensive", "defensive"] as const, b.tag);
+  if (b.kind === "rune") return tag ? { kind: "rune", tag } : null;
   const form = oneOf(Object.keys(WONDROUS_FORMS) as (keyof typeof WONDROUS_FORMS)[], b.form);
   return b.kind === "wondrous" && form ? { kind: "wondrous", form } : null;
 }
@@ -66,7 +64,7 @@ export function readPart(v: unknown): ItemPart | null {
     case "immunity": { const c = oneOf(ITEM_CONDITIONS, p.condition); return c ? { kind: "immunity", condition: c } : null; }
     case "speed": return { kind: "speed", ft: int(p.ft, 5, 30, 10) };
     case "light": return { kind: "light", ft: int(p.ft, 5, 60, 20) };
-    case "onHit": case "retaliate": { const d = dice(p.dice), t = damageType(p.damageType); return d && t ? { kind: p.kind, dice: d, damageType: t } : null; }
+    case "onHit": case "retaliate": case "ward": { const d = dice(p.dice), t = damageType(p.damageType); return d && t ? { kind: p.kind, dice: d, damageType: t } : null; }
     case "trigger": { const when = oneOf(ITEM_TRIGGERS, p.when), effect = readEffect(p.effect); return when && effect ? { kind: "trigger", when, effect } : null; }
     case "power": {
       const effect = readEffect(p.effect);
@@ -81,13 +79,13 @@ export function readPart(v: unknown): ItemPart | null {
   }
 }
 
-/** A client's design, clean — or null. Attunement at most once; at most MAX_PARTS parts. */
+/** A client's design, clean — or null. Only parts its base allows (partAllowed); attunement at most once; at most MAX_PARTS parts. */
 export function readDesign(v: unknown): ItemDesign | null {
   const d = obj(v);
   const base = readBase(d.base);
   const name = str(d.name, ITEM_NAME_MAX);
   if (!base || !name) return null;
-  const parts = (Array.isArray(d.parts) ? d.parts : []).map(readPart).filter((p): p is ItemPart => !!p)
+  const parts = (Array.isArray(d.parts) ? d.parts : []).map(readPart).filter((p): p is ItemPart => !!p && partAllowed(base, p))
     .filter((p, i, all) => p.kind !== "attunement" || all.findIndex(x => x.kind === "attunement") === i).slice(0, MAX_PARTS);
   const c = obj(d.charges);
   const recharge = oneOf(["dawn", "short", "long"] as const, c.recharge);

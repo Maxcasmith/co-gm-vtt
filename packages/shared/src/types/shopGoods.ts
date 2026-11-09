@@ -4,9 +4,9 @@
 import { CORED_WANDS, Crystal, DruidicFocus, HEALING_POTIONS, HealersKit, HolySymbol, Lockpick, Orb, Rod, SRD_WEAPONS, Staff, Torch, TrapDisarmKit, Arrow, Bolt, SlingBullet, Needle, FirearmBullet } from "./itemCatalog.ts";
 import { Armor, Item, Weapon, consumableHealDice, isArmor, isWeapon } from "./items.ts";
 import { SRD_ARMOR } from "./armorCatalog.ts";
-import { RUNE_KEYS, runeItem } from "./runes.ts";
+import { RUNE_KEYS, isRuneItem, runeItem } from "./runes.ts";
 import { SPELL_MATERIALS } from "./spellComponents.ts";
-import { toolItem, toolItems } from "./toolCatalog.ts";
+import { runecarversTools, toolItem, toolItems } from "./toolCatalog.ts";
 import { FOOD_ITEMS, foodItem } from "../rules/food.ts";
 
 export const TRADES = ["smithy", "armourer", "bowyer", "apothecary", "herbalist", "mystic", "jeweller", "temple", "shrine", "bookseller", "general-store", "grocer", "bakery", "butcher"] as const;
@@ -65,7 +65,7 @@ const GOODS: Record<Trade, () => Item[]> = {
   bowyer: () => [...weapons().filter(isRanged), ...AMMO()],
   apothecary: () => HEALING_POTIONS.map(p => ({ ...p })),
   herbalist: () => [new DruidicFocus()],
-  mystic: () => [...RUNE_KEYS.map(k => runeItem(k, `rune-${k}`)), new Orb(), new Crystal(), new Rod(), new Staff(), new DruidicFocus(), ...CORED_WANDS.map(w => ({ ...w }))],
+  mystic: () => [...RUNE_KEYS.map(k => runeItem(k, `rune-${k}`)), runecarversTools(), new Orb(), new Crystal(), new Rod(), new Staff(), new DruidicFocus(), ...CORED_WANDS.map(w => ({ ...w }))],
   jeweller: () => [],
   temple: () => [new HolySymbol()],
   shrine: () => [new HolySymbol()],
@@ -100,7 +100,7 @@ export function buysItem(trades: readonly Trade[], item: Item): boolean {
   if (item.runeBroken || item.keyFor || item.document || !(item.cost && item.cost > 0)) return false;
   const has = (t: Trade) => trades.includes(t);
   if (item.type === "spellMaterial") return MATERIAL_TRADES[item.name]?.trades.some(has) ?? false;
-  if (item.rune || item.scrollSpell) return has("mystic");
+  if (isRuneItem(item) || item.scrollSpell) return has("mystic");
   if (item.spellcastingFocus) {
     if (item.name === "Holy Symbol") return has("temple") || has("shrine");
     if (item.name === "Druidic Focus" && has("herbalist")) return true;
