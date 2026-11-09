@@ -2,7 +2,7 @@
 // on the local model, over neutral seeds of every size, with and without a twist. Read the plans against
 // experiments/quest-plan/benchmarks.md. The engine's checks run as in the game: each pass gets one retry naming its gaps.
 // Seeds are made up for this probe and resemble neither benchmark.
-//   npx tsx experiments/quest-plan/probe.ts [seed-index…]   (from packages/api)   RUNS=2 for repeats; EFFORT=low|medium
+//   npx tsx experiments/quest-plan/probe.ts [seed-index…]   (from packages/api)   RUNS=2 for repeats; EFFORT=low|medium; TAG=x names the report
 process.env.LLM_STUB = '1';
 import { writeFileSync } from 'node:fs';
 import { buildAdapter } from '@/providers/index.ts';
@@ -66,6 +66,26 @@ const SEEDS: Seed[] = [
     town: '# Kingsbridge\nA market town at a stone bridge; the toll pays for the bridge\'s upkeep and the magistrate audits it at midsummer.\n', townName: 'Kingsbridge',
     known: ['The Toll House (a place)', 'The Ferryman\'s Rest (a place)', 'clerk dunstan (a person)'], sites: [], size: 'medium', twist: true,
   },
+  // Shape seeds (2026-11-09): quests that read as escort, recover and defend, so each shape's rules get exercised.
+  {
+    quest: { name: 'The Healer\'s Crossing', description: 'The herbwife needs her apprentice and a chest of fever-cures brought safely over the marsh road to a quarantined village.' },
+    giver: '# Mother Hesk\n**Role:** herbwife of Fenwick | **Personality:** brisk, anxious, sharp-tongued\n**Motivation:** the fever will kill the village before the roads dry.\n',
+    town: '# Fenwick\nA reed-thatched village on stilts at the edge of a great marsh.\n', townName: 'Fenwick',
+    known: ['The Drying Sheds (a place)', 'apprentice tamsin (a person)'], sites: [], size: 'medium', twist: false,
+  },
+  {
+    quest: { name: 'The Stolen Bell', description: 'The temple\'s silver bell was taken from its tower in the night, and the priest wants it back before the feast.' },
+    giver: '# Father Ambrose\n**Role:** priest of the Lantern Chapel | **Personality:** gentle, stubborn, poor\n',
+    town: '# Hollin\nA hill town of goat farms and one stone chapel.\n', townName: 'Hollin',
+    known: ['The Lantern Chapel (a place)', 'The Goat and Thistle (a place)'],
+    sites: [{ name: 'Crowfoot Caves', brief: 'Limestone caves above the goat pastures.' }], size: 'large', twist: true,
+  },
+  {
+    quest: { name: 'Before the Raiders Come', description: 'Scouts saw raiders burning farms two valleys over; the headwoman asks the party to help the village hold when they arrive.' },
+    giver: '# Headwoman Ysolde\n**Role:** headwoman of Brackmoor | **Personality:** calm, practical, grieving a son\n',
+    town: '# Brackmoor\nA walled farming village with a single gate and a millpond.\n', townName: 'Brackmoor',
+    known: ['The Gatehouse (a place)', 'The Millpond (a place)', 'smith gerran (a person)'], sites: [], size: 'small', twist: false,
+  },
 ];
 
 const pick = process.argv.slice(2).map(Number);
@@ -75,7 +95,7 @@ for (const [i, seed] of SEEDS.entries()) {
   for (let run = 1; run <= RUNS; run++) {
     const before = calls, started = Date.now();
     const got = await writePasses(llm, { level: 3, ...seed }).catch(err => { console.error(err); return null; });
-    const head = `## ${i}. ${seed.quest.name} — ${seed.size}${seed.twist ? ' + twist' : ''} #${run} (${calls - before} calls, ${Math.round((Date.now() - started) / 1000)}s)`;
+    const head = `## ${i}. ${seed.quest.name} — ${got?.premise.shape ?? '?'}, ${seed.size}${seed.twist ? ' + twist' : ''} #${run} (${calls - before} calls, ${Math.round((Date.now() - started) / 1000)}s)`;
     if (!got) { out.push(`${head}\n**FAILED** — unusable after retries\n`); console.log(`${head} FAILED`); continue; }
     const { premise: p, phases: f } = got;
     const text = [head,
@@ -92,6 +112,6 @@ for (const [i, seed] of SEEDS.entries()) {
     console.log(`\n${text}`);
   }
 }
-const file = new URL(`./report.${MODEL.replace(/\W+/g, '_')}.md`, import.meta.url);
+const file = new URL(`./report.${MODEL.replace(/\W+/g, '_')}${process.env.TAG ? `.${process.env.TAG}` : ''}.md`, import.meta.url);
 writeFileSync(file, out.join('\n'));
 console.log(`\n→ ${file.pathname}`);

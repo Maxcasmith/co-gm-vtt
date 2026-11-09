@@ -16,7 +16,7 @@ import { groupTrack } from '@/partyGroups.ts';
 import { logError } from '@/logger.ts';
 import { toSlug } from '@/combat/dice.ts';
 import { premisePrompt, phasesPrompt, type PhasesInput } from './planPrompts.ts';
-import { LEAD_KINDS, PAY_CAP_GP_PER_LEVEL, candidateSites, coinCp, sizeFor, twistFor, type Coin, type LeadKind, type QuestLead, type QuestPlan, type QuestSize } from './planTypes.ts';
+import { LEAD_KINDS, PAY_CAP_GP_PER_LEVEL, QUEST_SHAPES, type QuestShape, candidateSites, coinCp, sizeFor, twistFor, type Coin, type LeadKind, type QuestLead, type QuestPlan, type QuestSize } from './planTypes.ts';
 
 const planFile = (id: string) => `quest-plans/${id}.json`;
 
@@ -31,18 +31,27 @@ export const writePlan = (cid: string, plan: QuestPlan) => writeCampaignFile(cid
 // A small model sometimes answers a text field as a list of sentences — read it as the text it meant.
 const str = (x: unknown): string => (typeof x === 'string' ? x.trim() : Array.isArray(x) && x.every(y => typeof y === 'string') ? x.join(' ').trim() : '');
 /** Words that say what someone is, not who — never enough on their own to call two people the same. */
-const TITLES = new Set(['captain', 'abbot', 'master', 'mistress', 'foreman', 'farmer', 'old', 'sir', 'lady', 'lord', 'brother', 'sister', 'mother', 'father', 'reeve', 'mayor', 'the', 'widow', 'goodwife', 'elder', 'sergeant', 'steward', 'priest', 'young']);
+const TITLES = new Set(['captain', 'abbot', 'master', 'mistress', 'foreman', 'farmer', 'old', 'sir', 'lady', 'lord', 'brother', 'sister', 'mother', 'father', 'reeve', 'mayor', 'the', 'widow', 'goodwife', 'elder', 'sergeant', 'steward', 'priest', 'young', 'warden', 'headwoman', 'headman', 'herbwife', 'healer', 'chief']);
 /** A place name as matched: no leading article, no punctuation ("The Old Mill" ~ "old mill"). */
 const nameKey = (n: string) => n.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/^\s*the\s+/, '').replace(/\s+/g, ' ').trim();
+/** The words of someone's name that say who they are — "Mother Hesk" → ["hesk"]. */
+const personKey = (n: string) => nameKey(n).split(' ').filter(w => w.length > 2 && !TITLES.has(w));
+const samePerson = (key: string[], other: string) => key.length > 0 && key.some(w => nameKey(other).split(' ').includes(w));
 const sentences = (t: string) => t.split(/[.!?]+(?:\s|$)/).filter(s => s.trim().length > 2).length;
 const vague = (texts: string[]) => texts.flatMap(placeAsObject);
 
 // ponytail: a verb list ("count", "record" left out: a noble Count, a lost record), so a fair ask using one of these
-// ("carry the relic past the wyrm") is retried, and fails the plan after 3. Widen
-// to a classifier call if retries pile up in planning-stats.
+// ("carry the relic past the wyrm") is retried, and fails the plan after 3 — skipped for escort and recover quests,
+// where carrying or fetching through danger is the job. Widen to a classifier call if retries pile up in planning-stats.
 const ERRAND = /\b(?:measure|tally|weigh|deliver|carry|fetch|haul|round up|sign the|sign a)\b[^.]*/i;
 
-export interface Premise { truth: string; giverBelieves: string; twistWho?: string; twist?: string; stakes: string; wants: string; offer: Coin; canPay: Coin; site?: { name: string; brief: string; hint: string }; villain?: QuestPlan['villain'] }
+// ponytail: a word list — an escort or defend truth that says one of these has slid back into a crime already done
+// (the truth pass is written around one). Misses a theft told in other words; widen if planning-stats shows it.
+// Past tense only: "plans to steal the chest" and "has taken up camp" are the danger ahead, and pass ("has taken the
+// bridge" is caught too — a retry costs one call).
+const ALREADY_DONE = /\b(?:stole|stolen|seized|snatched|robbed|kidnapped|abducted|taken from|took (?:it|them|the [\w-]+) from|(?:has|have|had) (?:already )?(?:taken|captured) (?:her|his|their|its|the)\b|taken (?:[\w'’-]+ ){1,3}hostage)/i;
+
+export interface Premise { shape: QuestShape; truth: string; giverBelieves: string; twistWho?: string; twist?: string; stakes: string; wants: string; offer: Coin; canPay: Coin; site?: { name: string; brief: string; hint: string }; villain?: QuestPlan['villain'] }
 
 /** The truth pass, checked: a real truth, a reward the giver could pay, a site for a large quest. Gaps come back as one string. */
 export function checkPremise(raw: unknown, o: { size: QuestSize; payCapGp: number; promised?: Coin; twist?: boolean; giverName?: string }): Premise | string {
@@ -50,15 +59,19 @@ export function checkPremise(raw: unknown, o: { size: QuestSize; payCapGp: numbe
   const gaps: string[] = [];
   const truth = str(r.truth), stakes = str(r.stakes), wants = str(r.wants);
   const believes = str(r.giverBelieves);
+  const shape = str(r.shape).toLowerCase() as QuestShape;
+  if (!QUEST_SHAPES.includes(shape)) gaps.push(`"shape" must be one of: ${QUEST_SHAPES.join(', ')}.`);
+  else if ((shape === 'escort' || shape === 'defend') && ALREADY_DONE.test(`${truth} ${believes}`)) gaps.push(`This is a ${shape} quest, so it looks ahead: nothing has been stolen or taken yet ("${`${truth} ${believes}`.match(ALREADY_DONE)![0]}"). Write "truth" as the danger still to come — who or what ${shape === 'escort' ? 'waits on the way' : 'is coming'}, why, and where — and "giverBelieves" as what the giver wrongly thinks that danger is.`);
   if (sentences(truth) < 2) gaps.push('"truth" must be 3-5 sentences saying what really happened.');
   if (sentences(truth) > 6) gaps.push('"truth" is too tangled: 3-5 sentences, one clear chain of who did what and why.');
   if (o.size !== 'small' && !believes) gaps.push('"giverBelieves" is missing: what the giver thinks happened.');
   // The twist is part of the truth — written with it, so nothing later can contradict it.
-  const twistWho = str(r.twistWho), twist = str(r.twist);
+  // The giver by name is still the giver — said so, so the leads don't make them their own informant.
+  const twistWho = samePerson(personKey(o.giverName ?? ''), str(r.twistWho)) ? 'the giver' : str(r.twistWho), twist = str(r.twist);
   if (o.twist && (!twistWho || !twist)) gaps.push('This quest has a twist: "twistWho" (the giver, or the person the party will go to for help) and "twist" (what they really are or did).');
   if (!stakes) gaps.push('"stakes" is missing.');
   if (!wants) gaps.push('"wants" is missing.');
-  else if (ERRAND.test(wants)) gaps.push(`"wants" is an errand ("${wants.match(ERRAND)![0]}"): ask the party for the part only they can do — the danger, the outsider's eyes, the skill the giver lacks. The giver's people do their own work.`);
+  else if (shape !== 'escort' && shape !== 'recover' && ERRAND.test(wants)) gaps.push(`"wants" is an errand ("${wants.match(ERRAND)![0]}"): ask the party for the part only they can do — the danger, the outsider's eyes, the skill the giver lacks. The giver's people do their own work.`);
   let offer = parseReward(str(r.offer)).coin, canPay = parseReward(str(r.canPay)).coin;
   // A reward already promised (a missive's) is what they offered: the plan can only add headroom above it.
   if (o.promised) { offer = o.promised; if (!canPay || coinCp(canPay) < coinCp(offer)) canPay = offer; }
@@ -75,16 +88,15 @@ export function checkPremise(raw: unknown, o: { size: QuestSize; payCapGp: numbe
   const v = (r.villain ?? null) as Record<string, unknown> | null;
   const villain = v && str(v.name) ? { name: str(v.name), what: str(v.what), canFight: v.canFight !== false } : undefined;
   // No twist rolled: the one who asks is not the one behind it (that's a twist, and a twist is the engine's call).
-  const giverKey = nameKey(o.giverName ?? '').split(' ').filter(w => w.length > 2 && !TITLES.has(w));
-  if (!o.twist && villain && giverKey.length && giverKey.some(w => nameKey(villain.name).split(' ').includes(w))) gaps.push('No twist in this quest: the giver is not the one behind it.');
+  if (!o.twist && villain && samePerson(personKey(o.giverName ?? ''), villain.name)) gaps.push('No twist in this quest: the giver is not the one behind it.');
   const bad = vague([truth, believes, stakes, wants, site?.brief ?? '', villain?.what ?? '']);
   if (bad.length) gaps.push(`Say plainly who does what, and where — never "${bad.join('", "')}".`);
   if (gaps.length) return gaps.join(' ');
-  return { truth, giverBelieves: believes, ...(o.twist ? { twistWho, twist } : {}), stakes, wants, offer: offer!, canPay: canPay!, ...(site ? { site } : {}), ...(villain ? { villain } : {}) };
+  return { shape, truth, giverBelieves: believes, ...(o.twist ? { twistWho, twist } : {}), stakes, wants, offer: offer!, canPay: canPay!, ...(site ? { site } : {}), ...(villain ? { villain } : {}) };
 }
 
 export interface Phases { hook: string; leads: Array<QuestLead & { inTown: boolean; hint: string }>; setback?: QuestPlan['setback']; resolution: QuestPlan['resolution'] }
-type PhaseRules = { size: QuestSize; twist: boolean; site?: { name: string }; questName: string; twistWho?: string; twistText?: string };
+type PhaseRules = { size: QuestSize; twist: boolean; site?: { name: string }; questName: string; giverName?: string; twistWho?: string; twistText?: string };
 type Checked<T> = T | string;
 
 /** The hook and leads, checked: leads of different kinds so no single clue holds the quest up, the site reachable by
@@ -103,6 +115,9 @@ export function checkLeads(raw: unknown, p: PhaseRules): Checked<Pick<Phases, 'h
     if (leads.some(l => !LEAD_KINDS.includes(l.kind))) gaps.push('Every lead\'s "kind" is "trace", "witness" or "informant".');
     if (leads.length < 2) gaps.push(`Write 2 or 3 leads, each a different kind (got ${leads.length}).`);
     if (leads.some(l => l.tells && (l.tells.split(/\s+/).length < 3 || [l.where, p.site?.name ?? ''].some(n => n && nameKey(l.tells) === nameKey(n))))) gaps.push('Every lead\'s "tells" is a sentence: what the party learns from it, not just a place name.');
+    // The giver already told the party what they know: a lead is someone else.
+    const giver = personKey(p.giverName ?? '');
+    if (leads.some(l => l.kind !== 'trace' && samePerson(giver, l.who))) gaps.push(`${p.giverName} is the giver, who has already told the party all they know — every witness and informant is someone else.`);
     if (leads.some(l => !l.who || !l.where || !l.tells || /^(n\/?a|none|nothing|unknown)$/i.test(l.who))) gaps.push('Every lead needs "who", "where" and "tells" — a real person or thing, never "N/A".');
     // The twist's person is someone the party goes to for help: one of the leads.
     const tw = nameKey(p.twistWho ?? '');
@@ -235,9 +250,9 @@ export async function writePasses(a: StoryProviderAdapter, i: PassInput): Promis
   if (!premise) return null;
   const input: PhasesInput = {
     quest: i.quest, townName: i.townName, known: i.known, giverName,
-    plan: { size: i.size, twist: i.twist, ...(premise.twistWho ? { twistWho: premise.twistWho, twistText: premise.twist! } : {}), truth: premise.truth, stakes: premise.stakes, wants: premise.wants, ...(premise.site ? { site: { slug: '', ...premise.site } } : {}), ...(premise.villain ? { villain: premise.villain } : {}) },
+    plan: { size: i.size, shape: premise.shape, twist: i.twist, ...(premise.twistWho ? { twistWho: premise.twistWho, twistText: premise.twist! } : {}), truth: premise.truth, stakes: premise.stakes, wants: premise.wants, ...(premise.site ? { site: { slug: '', ...premise.site } } : {}), ...(premise.villain ? { villain: premise.villain } : {}) },
   };
-  const rules: PhaseRules = { size: i.size, twist: i.twist, questName: i.quest.name, ...(premise.site ? { site: premise.site } : {}), ...(premise.twistWho ? { twistWho: premise.twistWho, twistText: premise.twist! } : {}) };
+  const rules: PhaseRules = { size: i.size, twist: i.twist, questName: i.quest.name, giverName, ...(premise.site ? { site: premise.site } : {}), ...(premise.twistWho ? { twistWho: premise.twistWho, twistText: premise.twist! } : {}) };
   const leads = await focused('quest leads', a, () => {}, phasesPrompt(input, 'leads'), raw => checkLeads(raw, rules), 3);
   if (!leads) return null;
   const setback = i.size === 'small' ? undefined : await focused('quest setback', a, () => {}, phasesPrompt(input, 'setback', { leads: leads.leads }), raw => checkSetback(raw, rules) ?? null, 3);
@@ -286,7 +301,7 @@ export async function planQuest(cid: string, questId: string, tracks: GroupColor
     if (!passes) return null;
     const { premise, phases } = passes;
     const plan: QuestPlan = {
-      questId, size, twist, level: g.level, ...(g.town ? { town: g.town } : {}), ...(quest.relatedNpc ? { giver: quest.relatedNpc } : {}),
+      questId, size, shape: premise.shape, twist, level: g.level, ...(g.town ? { town: g.town } : {}), ...(quest.relatedNpc ? { giver: quest.relatedNpc } : {}),
       truth: premise.truth, ...(premise.giverBelieves ? { giverBelieves: premise.giverBelieves } : {}), hook: phases.hook, stakes: premise.stakes, wants: premise.wants, offer: premise.offer, canPay: premise.canPay,
       ...(premise.villain ? { villain: premise.villain } : {}), leads: [], ...(phases.setback ? { setback: phases.setback } : {}),
       resolution: phases.resolution, stage: size === 'small' ? 'resolution' : 'investigation', chain: 0,
@@ -301,7 +316,7 @@ export async function planQuest(cid: string, questId: string, tracks: GroupColor
       const [fresh] = await readQuestsById(cid, [questId]);
       if (fresh && !fresh.reward) await upsertQuests(cid, [{ ...fresh, reward: { text: `${plan.offer.amount} ${plan.offer.denom}`, coin: plan.offer } }]);
     }
-    console.log(`[quest-plan] ${quest.name}: ${size}${twist ? ' + twist' : ''}, ${plan.leads.length} leads${plan.site ? `, site ${plan.site.name}` : ''}`);
+    console.log(`[quest-plan] ${quest.name}: ${premise.shape}, ${size}${twist ? ' + twist' : ''}, ${plan.leads.length} leads${plan.site ? `, site ${plan.site.name}` : ''}`);
     return plan;
   } catch (err) {
     logError('quests/plan', err);

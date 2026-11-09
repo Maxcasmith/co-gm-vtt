@@ -12,6 +12,9 @@ export type QuestSize = 'small' | 'medium' | 'large';
 export type QuestStage = 'investigation' | 'climax' | 'resolution';
 export const LEAD_KINDS = ['trace', 'witness', 'informant'] as const;
 export type LeadKind = (typeof LEAD_KINDS)[number];
+/** What kind of quest it is — the rough shape every later pass stays inside (Max, 2026-11-09). Independent of size. */
+export const QUEST_SHAPES = ['hunt', 'rescue', 'recover', 'escort', 'mystery', 'defend', 'settle'] as const;
+export type QuestShape = (typeof QUEST_SHAPES)[number];
 export type Coin = { denom: CurrencyDenomination; amount: number };
 
 /** One way to the answer: something left behind (trace), someone who saw (witness), someone who knows (informant). */
@@ -32,6 +35,8 @@ export interface QuestLead {
 export interface QuestPlan {
   questId: string;
   size: QuestSize;
+  /** Absent on plans written before shapes. */
+  shape?: QuestShape;
   twist: boolean;
   /** Party level when it was taken: XP is paid against it (quests/progress.ts questXp). */
   level: number;

@@ -55,6 +55,7 @@ function scripted(answers: { premise?: unknown[]; phases?: unknown[]; outcome?: 
 }
 
 const PREMISE = {
+  shape: 'rescue',
   truth: 'A cattle thief named Garrow has been driving the village herd into the Sunken Barrow at night. He sells them to drovers on the far road. The shepherd who saw him is held in the barrow.',
   giverBelieves: 'The reeve thinks wolves scattered the herd into the hills.',
   twistWho: 'the giver', twist: 'The reeve sold Garrow the gate key.',
@@ -96,6 +97,8 @@ async function main(): Promise<void> {
   assert.ok(plan, 'planned');
   assert.ok(s1.asked[1]!.includes('Your last answer was unusable') && s1.asked[1]!.includes('at most 600 gp'), 'the retry names the gap');
   assert.strictEqual(plan!.size, 'large', 'a wilderness site makes it large');
+  assert.strictEqual(plan!.shape, 'rescue', 'the shape the truth picked is kept');
+  assert.ok(s1.asked[0]!.includes('## Shape') && s1.asked[2]!.includes('rescue — bring back'), 'every shape is offered, and the parts are told the one picked');
   assert.strictEqual(plan!.site?.slug, 'the-sunken-barrow', 'the existing site, not a new one');
   assert.strictEqual(plan!.stage, 'investigation');
   assert.ok(s1.asked[0]!.includes('The Sunken Barrow') && s1.asked[0]!.includes('Reeve Maud'), 'the truth is written from the site and the giver');
