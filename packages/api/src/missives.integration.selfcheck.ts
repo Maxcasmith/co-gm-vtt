@@ -10,7 +10,7 @@ import assert from 'node:assert';
 import type { Character } from 'shared';
 import { isVisibleLocation } from 'shared';
 import { LLM_STUB } from './providers/stub.ts';
-import { deleteCampaign, emptyManifest, getCharacter, readEntity, readQuest, readWorldMap, updateWorldMap, writeCharacter, writeManifest, writeWorldMap, writeEntityPart } from './storage.ts';
+import { deleteCampaign, emptyManifest, getCharacter, readEntity, readManifest, readQuest, readQuestline, readWorldMap, updateWorldMap, writeCharacter, writeManifest, writeWorldMap, writeEntityPart } from './storage.ts';
 import { applyEffects } from './effects.ts';
 import { processVdmResponse } from './tag-processor.ts';
 import { stubAdapter } from './providers/stub.ts';
@@ -62,7 +62,7 @@ async function main(): Promise<void> {
   assert.strictEqual(quest?.status, 'open', 'quest is open');
   assert.strictEqual(quest.relatedNpc, 'jane-bloggs');
   assert.strictEqual(quest.relatedLocation, '1-copperdale-court-road');
-  assert.deepStrictEqual(quest.reward, { text: '10sp', coin: { denom: 'silver', amount: 10 } });
+  assert.deepStrictEqual((await readQuestline(SLUG, quest.questlineId))?.reward, { text: '10sp', coin: { denom: 'silver', amount: 10 } }, 'the notice\'s reward is what its questline pays');
   assert.deepStrictEqual((await board()).missives.map(m => m.poster), ['Old Tam'], 'the taken notice comes down');
   let addr = (await readWorldMap(SLUG))!.locations['1-copperdale-court-road']!;
   assert.ok(addr.parent === 'saundersfoot' && addr.concealed && !isVisibleLocation(addr), 'address is in town, hidden');
@@ -86,13 +86,21 @@ async function main(): Promise<void> {
   addr = (await readWorldMap(SLUG))!.locations['1-copperdale-court-road']!;
   assert.ok(isVisibleLocation(addr), 'told where it is: lit');
 
-  // Haggle, resolve, paid once.
+  // Haggle, done, handed in to the poster: paid once (docs/QUESTLINES.md — the hand-in pays, not the quest's end).
   await turn('"Fine, fifteen."[[QUEST_REWARD:the-stolen-heirloom|15sp]]');
-  await turn('She weeps with joy.[[QUEST_RESOLVE:the-stolen-heirloom]]');
-  await turn('[[QUEST_RESOLVE:the-stolen-heirloom]]');
+  await turn('You find it in the pawnshop.[[QUEST_RESOLVE:the-stolen-heirloom]]');
+  const lineId = (await readQuest(SLUG, 'the-stolen-heirloom'))!.questlineId;
+  for (const until = Date.now() + 5000; (await readQuestline(SLUG, lineId))?.status !== 'complete';) {
+    if (Date.now() > until) throw new Error('timed out waiting for the job to be done');
+    await new Promise(r => setTimeout(r, 50));
+  }
+  const m = (await readManifest(SLUG))!;
+  await writeManifest(SLUG, { ...m, npcs: [...m.npcs, 'jane-bloggs'] });
+  await turn('She weeps with joy.[[QUEST_HANDIN:the-stolen-heirloom]]');
+  await turn('[[QUEST_HANDIN:the-stolen-heirloom]]');
   const [aria, bex] = await Promise.all([getCharacter(SLUG, 'fixture-aria'), getCharacter(SLUG, 'fixture-bex')]);
   assert.deepStrictEqual([aria?.silver, bex?.silver], [8, 7], 'haggled reward split, remainder to the first, paid once');
-  assert.strictEqual((await readQuest(SLUG, 'the-stolen-heirloom'))?.reward?.paid, true);
+  assert.strictEqual((await readQuestline(SLUG, lineId))?.reward?.paid, true);
 
   // A game day after the first notices went up, the board is cleared for fresh ones.
   await turn('[[MISSIVE:Wren|The Smithy|5gp|Lost cat.]]');

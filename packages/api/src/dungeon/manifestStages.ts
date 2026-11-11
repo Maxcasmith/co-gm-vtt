@@ -12,13 +12,15 @@
 //                 roster kinds are there (the bodies are bought for the party at session start, encounterBuild.ts)
 //   E per room  — prose (description, dressing), contents (creatures, traps, loot), furnishing (props, air) — in parallel
 //   F look      — theme, light and every room's floor material, seen whole so textures are reused
-//   G facts     — what marks each milestone and opening met, against the names actually placed
+//   G facts     — what marks each goal and opening met, and what brings each waiting creature in, against the
+//                 names actually placed
 // Every prompt opens with the same block (stageContext) so a provider's prefix cache can reuse it.
 import { CRAWL_COMBAT_SHARE, ENCOUNTER_TIERS, MATERIAL_CATEGORIES, type CrawlCombat, type EncounterTier, type PuzzleDifficulty, type RosterVariant } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { focused } from '../utils/llmJson.ts';
 import { FLOOR_PROP_CATEGORIES } from './propDressing.ts';
 import { CLEAR_PROSE, placeAsObject } from '../clearProse.ts';
+import { GOAL_RULES, goalGaps, readGoal } from '@/quests/goalRules.ts';
 import {
   BOSS_RULE, CREATURE_FIELDS, cleanFact, dropUnreachableLocks,
   type DoorState, type ManifestRoom, type OpeningQuest, type PlacedNames, type RawCreatureConcept,
@@ -45,9 +47,12 @@ export interface StageContext {
   themeFallback: string;
 }
 
+/** A strand as the skeleton writes it (it becomes a DungeonQuestline). Goals only — what must be true for it to be
+ * settled; how the party gets there is never written ahead (docs/QUESTLINES.md). */
 export interface SkeletonThread {
   id: string; name: string; premise: string; stakes: string; revealed: boolean;
-  milestones: { id: string; description: string }[];
+  /** `description` is the state the game measures; `task` how the party is shown it. */
+  goals: { id: string; description: string; task: string }[];
   opening?: OpeningQuest;
 }
 export type CastCreature = RawCreatureConcept & { id: string; thread?: string };
@@ -91,7 +96,8 @@ export interface RoomProse { description: string; spotlight?: string[]; dressing
 export interface RoomContents { traps?: unknown[]; loot?: { name?: unknown; hideDC?: unknown; contents?: unknown }[] }
 export interface RoomFurnishing { propCategories?: unknown; environmentVfx?: unknown }
 export interface Look { theme?: unknown; illumination?: unknown; rooms: Record<string, { material?: unknown; materialDescription?: unknown; materialCategory?: unknown; materialReuse?: unknown }> }
-export interface Facts { milestones: Record<string, unknown>; openings: Record<string, unknown> }
+/** G's answer: the fact marking each goal and opening met, and the one that brings each waiting creature (by name) in. */
+export interface Facts { goals: Record<string, unknown>; openings: Record<string, unknown>; arrivals: Record<string, unknown> }
 
 export type Progress = (stage: string) => void;
 export const str = (v: unknown) => typeof v === 'string' ? v.trim() : '';
@@ -145,19 +151,23 @@ Return ONLY JSON:
     "premise": "2-3 sentences: what is really going on in this strand — who wants what, what is hidden, what happens if no one interferes. Never shown to players; the game's Director reads it to make the place react.",
     "stakes": "1-2 sentences: what becomes of this place, its people or the world beyond if the party leaves this unresolved — never only what the party itself loses.",
     "revealed": "boolean — true ONLY for the one strand the party arrives knowing about (why they came). Every other strand starts hidden and surfaces in play.",
-    "milestones": [{ "id": "kebab-slug, unique across everything", "description": "one sentence — something that CAN happen in this strand (found, freed, destroyed, learned, killed, struck a bargain)" }],
+    "goals": [{ "id": "kebab-slug, unique across everything", "state": "what must be true for this strand to be settled — a state of the world, never how ('the captive is free of the cellars', 'the ritual is broken')", "task": "the same goal as the party would be told it — a short instruction" }],
     "opening": { "id": "kebab-slug", "name": "short quest title", "description": "2-3 short lines, each starting with '- ' — what the party sets out to do first" }
   }],
   "creatures": [${CREATURE_FIELDS.replace('"isBoss"', '"thread": "the id of the thread this creature belongs to",\n        "isBoss"')}],
   "things": [{ "id": "kebab-slug, unique", "item": "the object itself in a few words, as it would be listed when found", "thread": "thread id", "why": "one sentence — what it does in the story (what it proves, opens, ends or protects)" }]
 }
 
-Threads (${threads}): the story as strands of what is at stake — NEVER steps in an order. The party may do anything in any order, or leave at any time; a strand ends however their choices end it (won, lost, fled, made moot). Strands touch each other — the ritual and its master, the captive and the record that names them, the weapon the master fears — so what the party does in one changes another. Never generic filler ("explore the place", "find the exit"). Exactly one strand is revealed and has an "opening".${opening}
+Threads (${threads}): the story as strands of what is at stake — NEVER steps in an order. Each strand has 1-3 goals: what must be true for it to be settled. Never the way there — how the party gets there is theirs.
+${GOAL_RULES}
+ The party may do anything in any order, or leave at any time; a strand ends however their choices end it (won, lost, fled, made moot). Strands touch each other — the ritual and its master, the captive and the record that names them, the weapon the master fears — so what the party does in one changes another. Never generic filler ("explore the place", "find the exit"). Exactly one strand is revealed and has an "opening".${opening}
 
 Creatures: ONLY the ones the story needs by name — its villain, a captive, someone who talks, a guardian the story turns on. Ordinary monsters and guards come from the place's roster, written after you; don't list them. A captive or anyone on the party's side gets "side" naming the party's side. ${BOSS_RULE}
 
 Things: what the threads turn on — a relic to destroy, a record that names someone, a weapon the villain fears, an object to bring back — and the written things (a letter, a journal, a map) through which the party will hear of the hidden strands. Each one concrete and specific enough to recognise when found, and small enough to pick up and carry off — something fixed in place is part of a room, never a thing. No keys: doors are another member's job.`;
 }
+
+const NOT_ARRIVING = /^(?:nowhere|none|never|no|n\/?a|null|here|always|from the start|at the start|present|already here|-)\.?$/i;
 
 function checkSkeleton(c: StageContext) {
   return (raw: unknown): Skeleton | string => {
@@ -173,24 +183,27 @@ function checkSkeleton(c: StageContext) {
       const opening = str(o.id) && str(o.name) && str(o.description) ? { id: str(o.id), name: str(o.name), description: str(o.description) } : undefined;
       const revealed = t.revealed === true && !revealedSeen;
       if (revealed) revealedSeen = true;
-      return { id: own(str(t.id), `thread-${i + 1}`), name: str(t.name), premise: str(t.premise), stakes: str(t.stakes), revealed, milestones: list<Record<string, unknown>>(t.milestones).filter(m => str(m.description)).map((m, j) => ({ id: own(str(m.id), `milestone-${i + 1}-${j + 1}`), description: str(m.description) })), ...(opening ? { opening } : {}) };
+      const goals = list<Record<string, unknown>>(t.goals).map(g => ({ id: str(g.id), ...readGoal(g) })).filter(g => g.text).map((g, j) => ({ id: own(g.id, `goal-${i + 1}-${j + 1}`), description: g.text, task: g.task }));
+      return { id: own(str(t.id), `thread-${i + 1}`), name: str(t.name), premise: str(t.premise), stakes: str(t.stakes), revealed, goals, ...(opening ? { opening } : {}) };
     });
     if (threads.length && !revealedSeen) threads[0]!.revealed = true;
     const [min, max] = c.crawl ? [3, 5] : [1, 3];
     if (threads.length < min || threads.length > max) found.push(`Write ${min}-${max} threads (you wrote ${threads.length}).`);
     for (const t of threads) {
       if (!t.name || !t.premise) found.push(`Thread "${t.id}" needs a name and a premise.`);
-      if (!t.milestones.length) found.push(`Thread "${t.id}" has no milestones.`);
+      if (t.goals.length < 1 || t.goals.length > 3) found.push(`Thread "${t.id}" needs 1-3 goals (it has ${t.goals.length}).`);
+      found.push(...goalGaps(`thread "${t.id}" goals`, t.goals.map(g => g.description), []));
     }
     // An opening quest given beforehand becomes the revealed thread's opening by itself (parseThreads).
     if (!c.opening.length && threads.some(t => t.revealed && !t.opening)) found.push('The revealed thread needs its "opening".');
-    const milestones = new Set(threads.flatMap(t => t.milestones.map(m => m.id)));
     let bossSeen = false;
     const creatures = list<CastCreature>(r.creatures).filter(x => str(x.name)).map((x, i) => {
       const { appears, isBoss, ...rest } = x;
       const boss = !!isBoss && !bossSeen;
       if (boss) bossSeen = true;
-      return { ...rest, id: own(str(x.id), `creature-${i + 1}`), name: str(x.name), ...(boss ? { isBoss: true } : {}), ...(typeof appears === 'string' && milestones.has(appears) ? { appears } : {}) };
+      // "appears" is what brings it in, in words — a "nowhere", "none" or "from the start" (20b, 2026-11-10) means it's here.
+      const arrives = typeof appears === 'string' && appears.trim() && !NOT_ARRIVING.test(appears.trim()) ? appears.trim() : '';
+      return { ...rest, id: own(str(x.id), `creature-${i + 1}`), name: str(x.name), ...(boss ? { isBoss: true } : {}), ...(arrives ? { appears: arrives } : {}) };
     });
     const things = list<Record<string, unknown>>(r.things).filter(x => str(x.item)).map((x, i) => ({ id: own(str(x.id), `thing-${i + 1}`), item: str(x.item), thread: str(x.thread), why: str(x.why) }));
     return gaps(found) ?? { threads, creatures, things, leads: [] };
@@ -212,7 +225,7 @@ ${s.threads.map(t => `- ${t.id} — ${t.name}${t.revealed ? ' (the party arrives
 Who and what the story has (id: what it is) — the only ids you may use:
 ${castLines(s)}
 
-YOUR JOB: the leads — how the party HEARS of each strand before reaching it. A lead is carried by a written thing found, by someone who talks, or shown by a close search of a room. A lead never resolves anything; a milestone does.
+YOUR JOB: the leads — how the party HEARS of each strand before reaching it. A lead is carried by a written thing found, by someone who talks, or shown by a close search of a room. A lead never settles anything; it only tells.
 
 Return ONLY JSON:
 { "leads": [{
@@ -223,7 +236,7 @@ Return ONLY JSON:
   "pointsTo": "the id above of the creature or thing it points toward"
 }] }
 
-1-3 leads per thread, most of all for the hidden ones — every hidden thread needs at least one. "carrier" and "pointsTo" are ids from the list above (or "search" as carrier), never a milestone, never two of the same.`;
+1-3 leads per thread, most of all for the hidden ones — every hidden thread needs at least one. "carrier" and "pointsTo" are ids from the list above (or "search" as carrier), never a goal, never two of the same.`;
 }
 
 function checkLeads(s: Skeleton, keep: (l: CastLead[]) => void) {
@@ -270,7 +283,7 @@ export async function writeLeads(c: StageContext, s: Skeleton, a: StoryProviderA
 /** The cast as later stages are shown it — one line each, by id. */
 export function castLines(s: Skeleton): string {
   return [
-    ...s.creatures.map(x => `- ${x.id}: ${x.name}${x.isBoss ? ' (the boss)' : ''} — ${str(x.appearance)}${x.appears ? ` [arrives when milestone ${x.appears} is met]` : ''}`),
+    ...s.creatures.map(x => `- ${x.id}: ${x.name}${x.isBoss ? ' (the boss)' : ''} — ${str(x.appearance)}${x.appears ? ` [not here at first — arrives ${x.appears}]` : ''}`),
     ...s.things.map(x => `- ${x.id}: ${x.item} — ${x.why ?? ''}`),
   ].join('\n');
 }
@@ -816,25 +829,26 @@ export async function writeLook(c: StageContext, rooms: PlanRoom[], a: StoryProv
 
 function factsPrompt(c: StageContext, s: Skeleton, rooms: ManifestRoom[]): string {
   const placed = rooms.flatMap(r => [
-    ...(r.creatures ?? []).map(x => `- creature "${x.name}" in ${r.name}${(x as { appears?: string }).appears ? ` (arrives at milestone ${(x as { appears?: string }).appears})` : ''}`),
+    ...(r.creatures ?? []).map(x => `- creature "${x.name}" in ${r.name}${x.appears ? ` (NOT there at first — arrives ${x.appears})` : ''}`),
     ...(r.loot ?? []).map(l => `- loot "${l.name}" in ${r.name}, holding: ${(l.contents ?? []).join('; ')}`),
     ...(r.traps ?? []).map(t => `- trap "${t.name}" in ${r.name}`),
   ]);
   return `${stageContext(c)}
 The threads:
-${s.threads.map(t => `- ${t.id} — ${t.name}: ${t.premise}\n  milestones:\n${t.milestones.map(m => `  - ${m.id}: ${m.description}`).join('\n')}${t.opening ? `\n  opening quest: ${t.opening.name} — ${t.opening.description.replace(/\n/g, ' ')}` : ''}`).join('\n')}
+${s.threads.map(t => `- ${t.id} — ${t.name}: ${t.premise}\n  goals:\n${t.goals.map(g => `  - ${g.id}: ${g.description}`).join('\n')}${t.opening ? `\n  opening quest: ${t.opening.name} — ${t.opening.description.replace(/\n/g, ' ')}` : ''}`).join('\n')}
 The rooms: ${rooms.map(r => `"${r.name}"`).join(', ')}
 What is placed in them:
 ${placed.join('\n')}
 
-YOUR JOB: for each milestone, and each opening quest, the one game event that marks it met — named from the lists above, word for word.
+YOUR JOB: for each goal, and each opening quest, the one game event that marks it met — and, for each creature that is not there at first, the one game event that brings it in. Named from the lists above, word for word.
 
 Return ONLY JSON:
-{ "milestones": { "<milestone id>": <a fact, or null> }, "openings": { "<thread id>": <a fact> } }
+{ "goals": { "<goal id>": <a fact, or null> }, "openings": { "<thread id>": <a fact> }, "arrivals": { "<creature name>": <a fact, or null> } }
 
-A fact is {"fact": "room_entered|entity_discovered|creature_dead|npc_left|loot_taken|item_held|item_gone|trap_sprung|party_exit", "name": "...", "item": "..."}.
+A fact is {"fact": "room_entered|entity_discovered|creature_dead|npc_left|loot_taken|item_held|item_gone|trap_sprung|party_exit|goal_met", "name": "...", "item": "..."}.
+goal_met: "name" is a goal id above — something arrives when that goal comes true.
 "name" is the EXACT name of a room (room_entered) or of a placed creature, loot or trap (entity_discovered; creature_dead; npc_left — a creature the party gets out; loot_taken; trap_sprung). "item" (item_held — someone picks it up; item_gone — used up, destroyed or given away) is a word or two naming something a loot entry holds. party_exit names nothing.
-A milestone is null only when no game event could show it (learning a secret, striking a bargain) — the Director judges those. Every opening needs a fact: the first thing the party sets out to do, done.`;
+A goal is null only when no game event could show it (a secret learned, a bargain struck) — the Director judges those. An arrival is null only when nothing the party does could bring it — the Director brings those in. Every opening needs a fact: the first thing the party sets out to do, done.`;
 }
 
 /** A fact as the model meant it: a room named as discovered is entered; a held thing named instead of its container is
@@ -855,34 +869,41 @@ function checkFacts(s: Skeleton, rooms: ManifestRoom[], placed: PlacedNames, kee
   return (raw: unknown): Facts | string => {
     const r = obj(raw);
     const found: string[] = [];
-    const milestones: Record<string, unknown> = {}, openings: Record<string, unknown> = {};
+    const goals: Record<string, unknown> = {}, openings: Record<string, unknown> = {}, arrivals: Record<string, unknown> = {};
     for (const t of s.threads) {
-      for (const m of t.milestones) {
-        const f = obj(r.milestones)[m.id];
+      for (const g of t.goals) {
+        const f = obj(r.goals)[g.id];
         if (!f) continue;
         const fixed = repairFact(f, rooms, placed);
-        if (cleanFact(fixed, placed)) milestones[m.id] = fixed;
-        else found.push(`Milestone "${m.id}": ${JSON.stringify(f)} names nothing placed — use an exact name from the lists, or null.`);
+        if (cleanFact(fixed, placed)) goals[g.id] = fixed;
+        else found.push(`Goal "${g.id}": ${JSON.stringify(f)} names nothing placed — use an exact name from the lists, or null.`);
       }
       if (!t.opening) continue;
       const fixed = repairFact(obj(r.openings)[t.id], rooms, placed);
       if (cleanFact(fixed, placed)) openings[t.id] = fixed;
       else found.push(`Thread "${t.id}"'s opening needs a fact naming something placed.`);
     }
-    keep({ milestones, openings });
-    return gaps(found) ?? { milestones, openings };
+    for (const c of rooms.flatMap(x => x.creatures ?? []).filter(x => x.appears)) {
+      const f = obj(r.arrivals)[c.name];
+      if (!f) continue;
+      const fixed = repairFact(f, rooms, placed);
+      if (cleanFact(fixed, placed)) arrivals[c.name] = fixed;
+      else found.push(`Arrival of "${c.name}": ${JSON.stringify(f)} names nothing placed — use an exact name from the lists, or null.`);
+    }
+    keep({ goals, openings, arrivals });
+    return gaps(found) ?? { goals, openings, arrivals };
   };
 }
 
 /** The facts. Never fatal: when every try has gaps, the good facts of the last try are kept — the rest are judged. */
 export async function writeFacts(c: StageContext, s: Skeleton, rooms: ManifestRoom[], placed: PlacedNames, a: StoryProviderAdapter, onToken: (t: string) => void, progress: Progress): Promise<Facts> {
   progress('Tying the story to the rooms…');
-  const count = (f: Facts) => Object.keys(f.milestones).length + Object.keys(f.openings).length;
-  // One member per thread, side by side: each sees only its own milestones.
+  const count = (f: Facts) => Object.keys(f.goals).length + Object.keys(f.openings).length + Object.keys(f.arrivals).length;
+  // One member per thread, side by side: each sees only its own goals (and every arrival — a creature isn't a strand's).
   const each = await Promise.all(s.threads.map(t => {
     const one: Skeleton = { ...s, threads: [t] };
-    let best: Facts = { milestones: {}, openings: {} };
+    let best: Facts = { goals: {}, openings: {}, arrivals: {} };
     return focused(`manifest facts (${t.id})`, a, onToken, factsPrompt(c, one, rooms), checkFacts(one, rooms, placed, f => { if (count(f) >= count(best)) best = f; })).then(x => x ?? best);
   }));
-  return { milestones: Object.assign({}, ...each.map(f => f.milestones)), openings: Object.assign({}, ...each.map(f => f.openings)) };
+  return { goals: Object.assign({}, ...each.map(f => f.goals)), openings: Object.assign({}, ...each.map(f => f.openings)), arrivals: Object.assign({}, ...each.map(f => f.arrivals)) };
 }

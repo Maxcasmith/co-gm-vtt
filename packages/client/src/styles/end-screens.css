@@ -238,12 +238,12 @@
   margin: 0 0 16px;
 }
 
-.congrats-thread {
+.congrats-strand {
   border-bottom: 1px solid rgba(212, 175, 55, 0.15);
   text-align: left;
 }
 
-.congrats-thread-summary {
+.congrats-strand-summary {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -255,17 +255,17 @@
   font-size: 16px;
   color: rgba(255, 255, 255, 0.85);
 }
-.congrats-thread-summary::-webkit-details-marker { display: none; }
-.congrats-thread-summary::before {
+.congrats-strand-summary::-webkit-details-marker { display: none; }
+.congrats-strand-summary::before {
   content: '▸';
   color: rgba(212, 175, 55, 0.7);
   transition: transform 0.2s;
 }
-.congrats-thread[open] > .congrats-thread-summary::before { transform: rotate(90deg); }
-.congrats-thread-summary:hover { color: #d4af37; }
+.congrats-strand[open] > .congrats-strand-summary::before { transform: rotate(90deg); }
+.congrats-strand-summary:hover { color: #d4af37; }
 
 /* Outcomes are whole sentences — under the strand's name, not squeezing it. */
-.congrats-thread-outcome {
+.congrats-strand-outcome {
   flex-basis: 100%;
   padding-left: 22px;
   font-family: 'Crimson Pro', Georgia, serif;
@@ -274,7 +274,7 @@
   color: rgba(255, 255, 255, 0.55);
 }
 
-.congrats-thread .congrats-epilogue { padding: 0 4px 16px 22px; }
+.congrats-strand .congrats-epilogue { padding: 0 4px 16px 22px; }
 
 .congrats-epilogue {
   margin: 0;
@@ -378,12 +378,12 @@
 
 .congrats-page--failed .congrats-subtitle,
 .congrats-page--failed .congrats-section-title,
-.congrats-page--failed .congrats-thread-outcome,
+.congrats-page--failed .congrats-strand-outcome,
 .congrats-page--failed .scores-table th,
 .congrats-page--failed .scores-value { color: var(--memorial-bone); opacity: 0.6; }
 
 .congrats-page--failed .congrats-epilogue,
-.congrats-page--failed .congrats-thread-summary,
+.congrats-page--failed .congrats-strand-summary,
 .congrats-page--failed .scores-player { color: var(--memorial-bone); }
 
 .congrats-epilogue--failed { font-style: italic; text-align: center; }
@@ -391,12 +391,12 @@
 .congrats-page--failed .congrats-quests-section,
 .congrats-page--failed .scores-table-wrap { border-top-color: var(--memorial-stone-edge); }
 
-.congrats-page--failed .congrats-thread,
+.congrats-page--failed .congrats-strand,
 .congrats-page--failed .scores-table td { border-color: var(--memorial-stone); }
 
 /* Unfinished strands don't fold open — no arrow, no hover. */
-.congrats-page--failed .congrats-thread-summary { cursor: default; margin: 0; }
-.congrats-page--failed .congrats-thread-summary::before { content: none; }
+.congrats-page--failed .congrats-strand-summary { cursor: default; margin: 0; }
+.congrats-page--failed .congrats-strand-summary::before { content: none; }
 
 .congrats-page--failed .scores-value--best { color: var(--memorial-candle); opacity: 1; }
 

@@ -397,12 +397,12 @@ export function endCombatDefeated(cid: string, encounter?: Encounter): void {
  * Kept as a failed ending: the crawl is finished, and its Hall of Fame shows only how the threads were left. */
 async function emitFailedEnding(cid: string): Promise<void> {
   if ((await getWorldMeta(cid))?.type !== 'dungeon-crawl') return;
-  const dungeon = dungeonsIn(cid).find(d => d.threads?.length) ?? dungeonsIn(cid)[0];
+  const dungeon = dungeonsIn(cid).find(d => d.questlines?.length) ?? dungeonsIn(cid)[0];
   if (!dungeon) return;
   const ending = {
     dungeonName: dungeon.name,
     ...(dungeon.theme ? { theme: dungeon.theme } : {}),
-    threads: (dungeon.threads ?? []).map(t => ({ name: t.name, outcome: t.outcome ?? '' })),
+    questlines: (dungeon.questlines ?? []).map(t => ({ name: t.name, outcome: t.outcome ?? '' })),
     failed: true as const,
   };
   io.to(campaignRoom(cid)).emit('game:complete', ending);

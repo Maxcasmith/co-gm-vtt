@@ -32,24 +32,3 @@ export interface PlotHook {
   createdAt: string;
   usedIn: Array<{ campaignId: string; usedAt: string }>;
 }
-
-// One beat of an ActivePlotArc, already reflavored into this specific campaign's concrete vehicle
-// (real names, not the skeleton's bare function) — this is what actually becomes a Quest object
-// when its turn comes, verbatim.
-export interface PlotArcBeatInstance {
-  order: number;
-  questId: string;
-  name: string;
-  description: string;
-}
-
-// A plot hook committed to one campaign, mid-play. Only `beats[currentBeatIndex]` is ever exposed
-// as an actual quest — every later beat stays here, unseen by any prompt or player, until the
-// current one resolves (see plotArcs.ts's advancePlotArc). This is what makes the sequence spoiler-
-// safe: the beats aren't "hidden but present" in the quest list, they don't exist as quests yet.
-export interface ActivePlotArc {
-  plotHookId: string;
-  beats: PlotArcBeatInstance[];
-  currentBeatIndex: number;
-  startedAt: string;
-}

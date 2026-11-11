@@ -152,11 +152,11 @@ async function engine() {
   const crypt = { id: 'd3', name: 'Castle Black', cells: [[1, 1]], positions: { 'Fixture Vance': { gx: 0, gy: 0 } },
     rooms: [{ id: 'crypt', name: 'Crypt', x: 0, y: 0, width: 2, height: 1 }],
     entities: [{ id: 'coffin', type: 'loot', x: 1, y: 0, name: "The Count's Coffin", discovered: true, contents: ['a black onyx pendant resting in the soil'] }],
-    threads: [{ id: 'count', name: 'Count', premise: '', stakes: '', revealed: true, status: 'open', milestones: [{ id: 'anchor', description: 'broken', condition: { fact: 'item_gone', item: 'onyx pendant' } }] }] } as unknown as Dungeon;
+    questlines: [{ id: 'count', name: 'Count', premise: '', stakes: '', revealed: true, status: 'active', source: 'dungeon', questIds: [], goals: [{ id: 'anchor', text: 'broken', status: 'open', condition: { fact: 'item_gone', item: 'onyx pendant' } }, { id: 'ended', text: 'The Count is ended', status: 'open' }] }] } as unknown as Dungeon;
   const smashed = await runActions(SLUG, 'all', scene, [{ cmd: 'break', thing: 'onyx pendant' }], stubAdapter, crypt);
   assert.match(smashed.results[0]!, /destroyed onyx pendant/);
   assert.deepStrictEqual(crypt.entities[0]!.contents, [], 'out of the coffin');
-  assert.notStrictEqual(crypt.threads![0]!.milestones[0]!.hitAt, undefined, 'the milestone waiting on it is met');
+  assert.strictEqual(crypt.questlines![0]!.goals[0]!.status, 'met', 'the goal waiting on it is met');
 
   await runActions(SLUG, 'all', scene, [{ cmd: 'give', item: 'potion-of-healing', to: 'fixture-vega' }], stubAdapter, dungeon);
   const vega = await getCharacter(SLUG, 'fixture-vega');

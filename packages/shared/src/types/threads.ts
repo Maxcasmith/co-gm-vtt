@@ -1,5 +1,6 @@
 // Adaptive dungeon threads (docs/DUNGEON-TOOLKIT.md). The Planning VDM writes a dungeon's threads — what is at
 import type { Condition } from "./conditions.ts";
+import type { Questline } from "./questlines.ts";
 // stake, never an order to do things in. The engine records facts as play happens; a milestone or a beat (a
 // quest-log entry) is met when a fact matching its condition exists, whenever that fact arrived. The Director (an
 // isolated Playing-VDM pass) answers with DirectorCommands: how the dungeon reacts, the next beat, a thread's end.
@@ -32,8 +33,8 @@ export type DungeonFact =
   | { kind: "party_exit"; by: string }
   /** Someone who carries a lead (ThreadLead) told it to the party — the Director's LEAD, read off the chat. */
   | { kind: "lead_told"; leadId: string }
-  /** A judged milestone the Director ticked (knowledge, intent) — the same fact an engine-met one leaves. */
-  | { kind: "milestone"; threadId: string; milestoneId: string; evidence: string }
+  /** A goal the Director judged met (knowledge, intent) — the same fact an engine-met one leaves. */
+  | { kind: "goal_met"; questlineId: string; goalId: string; evidence: string }
   /** Something the story should remember that no game event shows (the Director's RECORD): "Gunthor survived
    * drinking the dawn's silver". `involves` names story ids, entity ids or player names. */
   | { kind: "happened"; text: string; involves: string[] };
@@ -52,21 +53,6 @@ export type FactPattern = {
 
 export type FactCondition = FactPattern | { all: FactCondition[] } | { any: FactCondition[] };
 
-export interface ThreadMilestone {
-  id: string;
-  description: string;
-  /** Met by the engine when a fact matches. Absent = a judged milestone, ticked by the Director's MILESTONE. */
-  condition?: FactCondition;
-  /** World time it was met. */
-  hitAt?: number;
-  /** Can no longer happen (she died; the thing it needs is gone) — by the engine when a fact proves it, or the
-   * Director's MILESTONE_LOST. A thread with nothing left to reach gets settled. */
-  lost?: { at: number; why: string };
-  /** Added in play (the Director's MILESTONE_ADD): a new path for a question whose old one is gone. Judged. Dropped
-   * when the campaign is saved as an adventure. */
-  fromPlay?: boolean;
-}
-
 /** Something in the dungeon that tells of a strand before the party reaches it — a book in the library, a carving,
  * a prisoner's words. Found (its condition met), its note goes into the strand's quest-log entry; a hidden strand
  * surfaces with it. So the weapon is heard of before it is held, not discovered and settled in the same moment.
@@ -75,36 +61,39 @@ export interface ThreadMilestone {
 export interface ThreadLead { id: string; note: string; condition: FactCondition; hitAt?: number }
 
 /**
- * One strand of a dungeon's story — "Rescue the miller's daughter", "The blood rite". Never shown to players
- * (the quest log shows its beats). The dungeon ends when every thread is resolved, and any reasonable outcome
- * resolves one: killed the Count, fled with him still feeding, struck a bargain.
+ * One strand of a dungeon's story — "Rescue the miller's daughter", "The blood rite" — as a questline
+ * (docs/QUESTLINES.md): the same type the world's questlines use, kept in the dungeon file (the engine changes it on
+ * every fact, and a saved adventure resets it with the dungeon). Never shown to players: they see its quests (beats).
+ * Its goals are what must be true for the strand to be settled — met by a fact (a goal's `condition`) or judged by the
+ * Director; one that can never be met loses it. The dungeon's story ends when every strand is closed.
+ * `id` is short (a slug) — its quests name it as `<dungeonId>:<id>` (dungeonQuestlineId).
  */
-export interface DungeonThread {
-  id: string;
-  name: string;
+export interface DungeonQuestline extends Questline {
+  source: "dungeon";
   /** What this strand is about, for the Director. */
   premise: string;
   /** What is at risk, and what happens if it is left unresolved — the epilogue's material. */
   stakes: string;
-  milestones: ThreadMilestone[];
   /** What can tell the party of this strand (ThreadLead) — the engine writes each into the quest log as it is found. */
   leads?: ThreadLead[];
-  /** Surfaced to the party yet (its first beat written). A hidden thread can still have milestones met. */
+  /** Surfaced to the party yet (its first quest written). A hidden strand's goals can still be met. */
   revealed: boolean;
-  status: "open" | "resolved";
-  /** How it ended, in a sentence — set with status 'resolved' ("Party abandoned mission" when they walk out). */
-  outcome?: string;
-  /** Campaign dungeons only: the campaign quest this thread reports its outcome to when the dungeon ends. */
-  campaignQuestId?: string;
-  /** A thread known from the start: its first quest-log beat. Kept here so a new game (or a saved adventure's
-   * reset) can always post it fresh — beats written in play are the Director's. */
+  /** Campaign dungeons only: the campaign quest that brought the party here — it resolves or fails with this strand. */
+  parentQuestId?: string;
+  /** A strand known from the start: its first quest. Kept here so a new game (or a saved adventure's reset) can
+   * always post it fresh — quests written in play are the Director's. */
   opening?: { id: string; name: string; description: string; condition: FactCondition };
-  /** The question this strand asks, as it now stands ("Can the Count be ended, now the dawn lives in Gunthor?") —
-   * the adaptation pass reframes it when the world changes what it means. Absent = its name. */
+  /** The question this strand asks, as it now stands — the adaptation pass reframes it when the world changes what it
+   * means. Absent = its name. */
   ask?: string;
   /** The story truths it rests on (DungeonStory) — how a change to the world reaches it. */
   truths?: string[];
 }
+
+/** The id a dungeon strand's quests carry: `<dungeonId>:<strand id>`. */
+export const dungeonQuestlineId = (dungeonId: string, lineId: string) => `${dungeonId}:${lineId}`;
+/** Open: neither complete nor lost. */
+export const isOpenLine = (l: Pick<Questline, "status">) => l.status === "active" || l.status === "dormant";
 
 /** The five-room-dungeon phases a dungeon is designed to and played through (api dungeon/manifestStages.ts PHASES,
  * dungeon/phase.ts): the way in past its guardian, the challenge, the setback, the climax, the reward and resolution. */
@@ -200,13 +189,13 @@ export type DirectorCommand =
   | { cmd: "BLOCK"; roomId: string; near: string; what: string }
   | { cmd: "CLEAR"; entityId: string }
   | { cmd: "DETAIL"; roomId: string; text: string }
-  | { cmd: "MILESTONE"; threadId: string; milestoneId: string; evidence: string }
+  /** A goal judged met: the chat or facts plainly show it. */
+  | { cmd: "GOAL"; questlineId: string; goalId: string; evidence: string }
   /** A lead someone carries has been told: the chat shows them saying it. */
   | { cmd: "LEAD"; leadId: string; evidence: string }
-  | { cmd: "MILESTONE_LOST"; threadId: string; milestoneId: string; why: string }
-  | { cmd: "MILESTONE_ADD"; threadId: string; description: string }
-  | { cmd: "BEAT"; threadId: string; name: string; description: string; condition: FactCondition; replaces?: string }
-  | { cmd: "THREAD_RESOLVE"; threadId: string; outcome: string; evidence: string }
+  /** A goal that can never be met now — its strand is lost. */
+  | { cmd: "BLOCKED"; questlineId: string; goalId: string; why: string }
+  | { cmd: "BEAT"; questlineId: string; name: string; description: string; condition: FactCondition; replaces?: string }
   | { cmd: "RECORD"; text: string; involves: string[] }
   | { cmd: "MARK"; who: string; name: string; effect: string }
   | { cmd: "DAMAGE"; who: string; amount: number; type: string; lethal?: boolean }
@@ -223,11 +212,12 @@ export type DirectorCommand =
   | { cmd: "EXIT"; roomId: string; how: string }
   /** Challenge and setback: the story has built to its peak — the climax begins. */
   | { cmd: "CLIMAX"; why: string }
-  /** Reward: a thread is answered, and its answer opens a new question that carries on past the dungeon. */
-  | { cmd: "THREAD_CHANGE"; threadId: string; outcome: string; evidence: string; next: { name: string; description: string } };
+  /** Reward: a strand is answered, and its answer opens a new question that carries on past the dungeon — a questline
+   * of the world's. */
+  | { cmd: "CARRY_ON"; questlineId: string; outcome: string; evidence: string; next: { name: string; description: string } };
 
 /** The epilogue (session.ts, the Congrats screen) comes back in marked sections: the ending first, then one per
- * thread by name. Anything before the first marker — a model thinking aloud — is never shown. */
+ * strand by name. Anything before the first marker — a model thinking aloud — is never shown. */
 export const EPILOGUE_ENDING = "THE ENDING";
 export const epilogueMarker = (title: string) => `=== ${title} ===`;
 
@@ -235,7 +225,7 @@ export const epilogueMarker = (title: string) => `=== ${title} ===`;
 export interface StoryEnding {
   dungeonName: string;
   theme?: string;
-  threads: { name: string; outcome: string }[];
+  questlines: { name: string; outcome: string }[];
   /** The epilogue as written, in its marked sections (parseEpilogue). Empty if it failed. */
   epilogue: string;
   endedAt: string;
@@ -243,7 +233,7 @@ export interface StoryEnding {
   failed?: true;
 }
 
-/** The streamed epilogue so far, split into its sections by title (EPILOGUE_ENDING, or a thread's name). */
+/** The streamed epilogue so far, split into its sections by title (EPILOGUE_ENDING, or a strand's name). */
 export function parseEpilogue(text: string): Map<string, string> {
   const sections = new Map<string, string>();
   const parts = text.split(/^=== (.+?) ===[ \t]*$/m);

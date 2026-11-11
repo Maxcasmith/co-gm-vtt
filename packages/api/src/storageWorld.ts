@@ -1,6 +1,6 @@
 import path from 'path';
 import { randomUUID } from 'crypto';
-import type { Character, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NemesisRecord, ActivePlotArc, Goal, PartyGroups, TownMap, WorldMapState, StoryEnding } from 'shared';
+import type { Character, BattleMap, WorldState, WorldActor, EnemyStatBlock, Dungeon, SessionManifest, Quest, NewQuest, Questline, QuestlineStatus, NemesisRecord, Goal, PartyGroups, TownMap, WorldMapState, StoryEnding } from 'shared';
 import { heatAt, slugifyTheme, randomCalendarStart, seededRandom, skyAt, type CalendarStart, type Sky } from 'shared';
 import { Encounter } from './domain/encounter.ts';
 import { renderDungeonAscii } from './dungeon/index.ts';
@@ -148,7 +148,7 @@ export async function readCampaignFile(slug: string, filename: string): Promise<
   } catch (err) { logError('storage:readCampaignFile', err); return null; }
 }
 
-/** How a finished dungeon crawl ended (session.ts threads_resolved) — the Hall of Fame reads it. Null until it has. */
+/** How a finished dungeon crawl ended (session.ts questlines_closed) — the Hall of Fame reads it. Null until it has. */
 export async function readEnding(slug: string): Promise<StoryEnding | null> {
   const raw = await readCampaignFile(slug, 'ending.json');
   return raw ? JSON.parse(raw) as StoryEnding : null;
@@ -326,9 +326,9 @@ export async function writePartyGroups(slug: string, groups: PartyGroups): Promi
 // undiscovered hooks, so nothing reads them wholesale — the DM gets the ones hooked on the scene's
 // location and NPCs (entity quests.json), and players only ever see open and resolved ones.
 
-export const QUEST_STATUSES: readonly Quest['status'][] = ['undiscovered', 'open', 'resolved'];
+export const QUEST_STATUSES: readonly Quest['status'][] = ['undiscovered', 'open', 'resolved', 'failed'];
 /** What players can see — the quest log, toasts and map panels. */
-export const VISIBLE_QUEST_STATUSES: readonly Quest['status'][] = ['open', 'resolved'];
+export const VISIBLE_QUEST_STATUSES: readonly Quest['status'][] = ['open', 'resolved', 'failed'];
 
 const questKey = (slug: string, status: Quest['status'], id: string) => path.join(campaignDir(slug), 'quests', status, `${id}.json`);
 
@@ -338,10 +338,16 @@ export async function listQuestIds(slug: string, status: Quest['status']): Promi
   return names.filter(n => n.endsWith('.json')).map(n => n.slice(0, -5));
 }
 
+/** A quest as built: with its questline (its own, unless it is a dungeon beat) and goals, if it came without. Every
+ * place that makes a quest builds it through this; upsertQuests then writes the questline it names. */
+export const newQuest = (q: NewQuest): Quest => ({ ...q, questlineId: q.questlineId ?? questlineIdFor(q), goals: q.goals ?? [] });
+/** A quest file as read — one written before questlines (2026-11-09) gets the questline it would have had. */
+const asQuest = (raw: string): Quest => newQuest(JSON.parse(raw) as NewQuest);
+
 export async function readQuest(slug: string, id: string): Promise<Quest | null> {
   for (const status of QUEST_STATUSES) {
     const raw = await getTextStore().get(questKey(slug, status, id));
-    if (raw !== null) return JSON.parse(raw) as Quest;
+    if (raw !== null) return asQuest(raw);
   }
   return null;
 }
@@ -356,22 +362,67 @@ export async function readQuests(slug: string, statuses: readonly Quest['status'
     const perStatus = await Promise.all(statuses.map(async status => {
       const ids = await listQuestIds(slug, status);
       const raws = await Promise.all(ids.map(id => getTextStore().get(questKey(slug, status, id))));
-      return raws.filter(r => r !== null).map(r => JSON.parse(r) as Quest);
+      return raws.filter(r => r !== null).map(asQuest);
     }));
     return perStatus.flat().sort((a, b) => a.addedAt.localeCompare(b.addedAt));
   } catch (err) { logError('storage:readQuests', err); return []; }
 }
 
+/** The questline a quest without one belongs to: a one-quest questline of its own. (A dungeon strand's quests always
+ * come with theirs, `<dungeonId>:<strand>` — dungeonQuestlineId.) */
+export function questlineIdFor(q: Pick<NewQuest, 'id'>): string {
+  return `ql-${q.id}`;
+}
+
 /** Writes each quest to its status folder, moving it out of any other (a status change is a move),
  * and hooks a new one onto its related NPC and location so the DM can find it from the scene.
+ * The one door every quest comes through: one without a questline gets one here — its own, dormant, unless it is a
+ * dungeon beat (whose questline lives in its dungeon) — and a questline learns of each quest it holds.
  * Upsert only — a quest not passed is left alone. */
-export async function upsertQuests(slug: string, quests: Quest[]): Promise<void> {
+export async function upsertQuests(slug: string, input: Array<Quest | NewQuest>): Promise<void> {
+  const quests = input.map(newQuest);
+  await Promise.all(quests.filter(q => !q.questlineId.includes(':')).map(q => campaignWriteQueue(slug, `questline:${q.questlineId}`)(async () => {
+    const line = await readQuestline(slug, q.questlineId);
+    if (line?.questIds.includes(q.id)) return;
+    await writeQuestline(slug, line ? { ...line, questIds: [...line.questIds, q.id] } : {
+      id: q.questlineId, name: q.name, status: 'dormant', goals: [], questIds: [q.id], source: 'generated',
+      ...(q.relatedNpc ? { resolver: { kind: 'npc' as const, id: q.relatedNpc } } : {}),
+    });
+  })));
   await Promise.all(quests.map(q => campaignWriteQueue(slug, `quest:${q.id}`)(async () => {
     await getTextStore().put(questKey(slug, q.status, q.id), JSON.stringify(q, null, 2));
     await Promise.all(QUEST_STATUSES.filter(s => s !== q.status).map(s => getTextStore().delete(questKey(slug, s, q.id))));
     if (q.relatedNpc) await addEntityQuestId(slug, 'npc', q.relatedNpc, q.id);
     if (q.relatedLocation) await addEntityQuestId(slug, 'location', q.relatedLocation, q.id);
   })));
+}
+
+// ── Questlines ─────────────────────────────────────────────────────────────────
+// One file per questline: questlines/<id>.json (docs/QUESTLINES.md). A dungeon's questlines live in its dungeon file.
+
+const questlineKey = (slug: string, id: string) => path.join(campaignDir(slug), 'questlines', `${id}.json`);
+const writeQuestline = (slug: string, line: Questline) => getTextStore().put(questlineKey(slug, line.id), JSON.stringify(line, null, 2));
+
+export async function readQuestline(slug: string, id: string): Promise<Questline | null> {
+  const raw = await getTextStore().get(questlineKey(slug, id));
+  return raw === null ? null : JSON.parse(raw) as Questline;
+}
+
+/** The questlines with these ids that exist — a quest from before questlines names one nobody wrote. */
+export async function readQuestlinesById(slug: string, ids: string[]): Promise<Questline[]> {
+  return (await Promise.all([...new Set(ids)].map(id => readQuestline(slug, id)))).filter(l => l !== null);
+}
+
+/** Every questline, or those in the given states. */
+export async function readQuestlines(slug: string, statuses?: readonly QuestlineStatus[]): Promise<Questline[]> {
+  const names = await getTextStore().list(path.join(campaignDir(slug), 'questlines'));
+  const lines = await readQuestlinesById(slug, names.filter(n => n.endsWith('.json')).map(n => n.slice(0, -5)));
+  return statuses ? lines.filter(l => statuses.includes(l.status)) : lines;
+}
+
+/** Writes each questline whole, one at a time per id. */
+export async function upsertQuestlines(slug: string, lines: Questline[]): Promise<void> {
+  await Promise.all(lines.map(l => campaignWriteQueue(slug, `questline:${l.id}`)(() => writeQuestline(slug, l))));
 }
 
 // ── World map (map.json) ─────────────────────────────────────────────────────
@@ -473,19 +524,6 @@ export async function resolveLocationSlug(slug: string, name: string): Promise<s
   const byMap = Object.entries(map?.locations ?? {})
     .find(([, l]) => [l.name, ...l.aliases].some(n => placeNameKey(n) === key));
   return byMap?.[0] ?? exact;
-}
-
-// A campaign's in-progress plot hooks — only the current beat of each is ever exposed as a real
-// quest (see plotArcs.ts's advancePlotArc); the rest live only here until their turn comes.
-export async function readPlotArcs(slug: string): Promise<ActivePlotArc[]> {
-  try {
-    const raw = await getTextStore().get(path.join(campaignDir(slug), 'plot-arcs.json'));
-    return raw === null ? [] : (JSON.parse(raw) as ActivePlotArc[]);
-  } catch (err) { logError('storage:readPlotArcs', err); return []; }
-}
-
-export async function writePlotArcs(slug: string, arcs: ActivePlotArc[]): Promise<void> {
-  await writeCampaignFile(slug, 'plot-arcs.json', JSON.stringify(arcs, null, 2));
 }
 
 // Records that a pool hook has been committed to a campaign — checked at selection time so the

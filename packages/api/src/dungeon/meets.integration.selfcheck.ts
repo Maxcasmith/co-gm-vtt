@@ -18,7 +18,7 @@ import { pendingSpawnEntity } from './placer.ts';
 import { checkDungeonProximity, conversationOf, conversationTurn, scoreTalkLine } from './runtime.ts';
 import { roomAt } from './index.ts';
 
-const SAVED = new URL('../../storage/saved-adventures/castle-black/dungeons/3afd2268-6fc7-46c1-bd9d-776b04bcd6d6.json', import.meta.url);
+const SAVED = new URL('./fixtures/castle-black.json', import.meta.url);
 const judge = (category: string): StoryProviderAdapter => ({ complete: async () => '', stream: async () => '', validateKey: async () => true, chat: async () => JSON.stringify({ category, why: 'scripted' }) });
 const events: string[] = [];
 dungeonEvents.on('talker_hails', ({ entity, by }) => events.push(`hail ${entity.name}→${by}`));

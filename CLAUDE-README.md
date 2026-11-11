@@ -1769,20 +1769,22 @@ Intentional, don't re-flag: room text (`dungeon/runtime.ts` `tellRoom`) never po
 
 The game is played over the LAN (`http://192.168.x.x:5173`, vite `host: true`) — not a secure context, so `crypto.randomUUID` (and any other secure-context-only browser API: clipboard write, etc.) is undefined there. Every toast handler in `GamePage.tsx` called it, threw, and showed nothing, while the chat line (no id needed) still arrived — "no toasts" on the Kimi runs, toasts on a localhost run. Client ids come from `genId` (`client/src/genId.ts`) only. Toasts now cover: items picked up (a pickup that stacks onto a held item too — `character:inventory:set`'s `received`), currency gained/spent, a new quest, a quest completed and a quest log entry (both diffed in the `quest:update` handler). Item removal deliberately has no toast.
 
-## Dungeon threads and the Director (2026-10-09)
+## Dungeon threads and the Director (2026-10-09; strands became questlines 2026-11-10 — docs/QUESTLINES.md)
 
 Intentional, don't re-flag:
-- **No linear chain.** A dungeon's story is a set of threads (`shared/src/types/threads.ts`, written by the manifest
-  call, the Planning VDM). Each has a premise, stakes and milestones. Players never see threads; the quest log shows
-  their beats.
+- **No linear chain.** A dungeon's story is a set of strands — questlines (`DungeonQuestline`,
+  `shared/src/types/threads.ts`), written by the manifest call, the Planning VDM, kept in the dungeon file. Each has a
+  premise, stakes and goals (what must be true for it to be settled — never the way there). Players never see
+  strands; the quest log shows their quests.
 - **Facts are order-free.** The engine records facts in `dungeon/facts.ts`, wherever a game event already happens.
-  Milestones and beats (quests with a `condition`) are met against every fact so far, so something found before it
-  mattered still counts. A beat completes itself. The narrator can't add or close quests inside a dungeon, and a
-  `QUEST_RESOLVE` on a beat is dropped.
+  Goals and quests (a quest's goal with a `condition`) are met against every fact so far, so something found before it
+  mattered still counts. A quest completes itself. Every goal met completes a strand; one that can never be met loses
+  it (`settleGoals`). The narrator can't add, close or fail quests inside a dungeon, and a `QUEST_RESOLVE`/`QUEST_FAIL`
+  on a strand's quest — or on the campaign quest that opened a live strand — is dropped.
 - **The Director** (`session-processor/director.ts`, model slot "Dungeon Director") is its own pass. It answers
   with toolkit commands (`dungeon/toolkit.ts`, `docs/DUNGEON-TOOLKIT.md`), never prose. It runs:
   - after two-pass on a dungeon turn that recorded a fact or went to the DM;
-  - on its own after an engine event: a trap sprung, an item gone, a milestone met, the boss down
+  - on its own after an engine event: a trap sprung, an item gone, a goal met, the boss down
     (debounced 1.5s, never mid-fight).
 
   The narrator tells its world changes as "The world reacted", in the same reply on a turn and in a reply of its
@@ -1794,15 +1796,17 @@ Intentional, don't re-flag:
   them as having left it. There is no following any more (Max, 2026-10-09).
 - **Civilians** (`Civilian` role) have one tactic: disengage and run from any enemy within 10ft. Enemies can still
   attack them.
-- **Endings.** The last group walking out resolves every open thread as "Party abandoned mission"
-  (`toolkit.ts` `leaveDungeon`). All threads resolved means the story is over (`threads_resolved`):
-  - in a crawl, the Congrats screen shows each thread's outcome and a streamed epilogue (model slot
-    "Dungeon Epilogue"), built only from outcomes, milestones and deaths. It streams in marked sections
-    (`parseEpilogue`, shared): the ending first, then each thread folded into a dropdown, and nothing before the first
+- **Endings.** The last group walking out blocks every open strand's open goals — lost, "Party abandoned mission"
+  (`toolkit.ts` `leaveDungeon`, Max 2026-11-09). Every strand closed means the story is over (`questlines_closed`):
+  - in a crawl, the Congrats screen shows each strand's outcome and a streamed epilogue (model slot
+    "Dungeon Epilogue"), built only from outcomes, goals and deaths. It streams in marked sections
+    (`parseEpilogue`, shared): the ending first, then each strand folded into a dropdown, and nothing before the first
     marker is ever shown. It never spoils: what the party missed is only hinted at;
-  - in a campaign dungeon, the main thread reports its outcome to the campaign quest it opened from.
-- **Held creatures** wait for a milestone (`PendingSpawn.milestoneId`), not a stage. The Pale Count rises when his
-  anchor breaks. The Director can also `SPAWN` one, or commission a new creature, always with a combat role.
+  - in a campaign dungeon, the main strand's `parentQuestId` (the campaign quest that brought the party in) resolves
+    or fails with it, and that quest's own questline checker runs (`quests/progress.ts onDungeonEnded`).
+- **Held creatures** wait for a fact (`PendingSpawn.when`, stage G writes it from what the skeleton says brings them),
+  not a stage. The Pale Count rises when his anchor breaks. One with no fact waits for the Director's `SPAWN`, which can
+  also commission a new creature, always with a combat role.
 - **Selfchecks:** `dungeon/facts`, `dungeon/toolkit`, `session-processor/director`, `dungeon/manifest.threads`,
   `dungeon/spawns`.
 - **Leads and the party's notes (Max, 2026-10-10).** A thread can carry `leads` (`ThreadLead`): something placed that
@@ -1810,13 +1814,13 @@ Intentional, don't re-flag:
   them, each naming a placed thing in a different room from what it points to. A lead a room shows (the portrait, the
   hall's scratched names) is found when someone rolls Perception/Investigation in that room (`room_searched`, read out
   like a find by `runtime.ts` `checkDungeonHiddenReveal`), not on walking in (2026-10-12). The engine (`facts.ts`
-  `noteInQuestLog`) writes into the thread's open quest:
+  `noteInQuestLog`) writes into the strand's open quest:
   - every lead found;
-  - every milestone met.
+  - every goal met.
 
-  A thread with no open quest gets one: its name, the note, and its remaining engine milestones as what completes it.
-  That is how a hidden thread surfaces, through a lead before its milestone or, failing that, at the milestone (the
-  mace taken and an empty quest log was the bug). A thread has one open quest. A Director `BEAT` without `replaces`
+  A strand with no open quest gets one: its name, the note, and the strand's open goals as its own. That is how a
+  hidden strand surfaces, through a lead before its goal or, failing that, at the goal (the mace taken and an empty
+  quest log was the bug). A strand has one open quest. A Director `BEAT` without `replaces`
   rewrites that quest in place and moves its old aim into the notes, instead of adding a second quest.
 - **An ally parting ways inside a dungeon stays there.** The Director's `PARTY_LEAVE` (told to wait, hide or go no
   further) puts the ally back on the map beside their owner, with the same stat block and id (`recruit.ts`
@@ -1889,9 +1893,10 @@ Intentional, don't re-flag (full design + test findings: `docs/ADAPTIVE-DUNGEON.
   `recruit.ts`. Adaptation reframes asks, moves forces, changes the world, and marks players.
 - **It runs between turns**, queued per dungeon and deferred while a turn is in flight (`session.ts`), then the
   Director wakes so the narrator tells what changed. "Party abandoned mission" doesn't trigger it.
-- **Lost milestones.** A fact that proves a milestone impossible marks it lost (`neverMet`); the Director judges the
-  rest (`MILESTONE_LOST`) and settles a thread with nothing left to reach, or adds a new path (`MILESTONE_ADD`).
-  Thread ids from models resolve loosely (`threadOf`): 20b copies the scene's label.
+- **Blocked goals.** A fact that proves a goal impossible blocks it (`neverMet`), and the strand is lost; the Director
+  judges the rest (`BLOCKED`). Nothing reopens a lost strand — its goals were what it was for. A quest that can't go on
+  while its goals still can is replaced by a new `BEAT` (Max, 2026-11-09). Strand ids from models resolve loosely
+  (`lineOf`): 20b copies the scene's label.
 - **Facts carry accounts** (`accountForTurn`): the specifics adaptation and the epilogue read.
 - Selfcheck: `session-processor/adaptation.selfcheck.ts`. Harness (local model only):
   `experiments/adaptive-dungeon/adapt.ts` — it forces `LLM_STUB=1` so nothing paid fires (a SPAWN otherwise
@@ -1975,7 +1980,7 @@ Intentional, don't re-flag:
   the async calls (`dungeon/events.ts` `reacting`, an AsyncLocalStorage): `'world'` inside a `wakeDirector` run
   (adaptation + Director) or a world turn's tags — those facts never wake the Director or queue an adaptation;
   `'turn'` for a player's turn (its two-pass action, its Director run, its narration's tags) and authored story
-  triggers — those may queue an adaptation (the turn's end wakes for it) but only a milestone, beat or lost milestone
+  triggers — those may queue an adaptation (the turn's end wakes for it) but only a goal met or blocked, or a quest done,
   wakes the Director again. A fight never carries either (`startDungeonCombat` exits it). Before, the Director's
   HAPPENED queued an adaptation, whose facts the Director then reacted to, every ~2 minutes with the player idle; and a
   turn's own ROOM_DETAIL/DETAIL woke a second Director run that told the open coffin again a minute later. A world turn
@@ -2133,9 +2138,9 @@ Intentional, don't re-flag:
   `explorationCastable`.
 - **Reactions are offered only when they can be cast**: `spellCastBlocker` (slot, components — a free hand for
   Somatic) gates Shield, Silvery Barbs, Hellish Rebuke and Feather Fall; Shield is never offered on a natural 20.
-- **The last group out gets the Director's last look** (`leaveDungeon`'s `judge`), then a strand with every milestone
-  reached or overtaken (one reached) resolves won with its last milestone's text; only the rest are "Party abandoned
-  mission". The miller's daughter, walked out as her last milestone, had shown as abandoned.
+- **The last group out gets the Director's last look** (`leaveDungeon`'s `judge`); a strand whose goals were all met on
+  the way out (the miller's daughter, walked out as her last goal) is already complete, and only the strands still open
+  are lost as "Party abandoned mission".
 - **A room lead isn't told twice**: a lead the room's found hidden dressing already said (≥40% shared words) is still
   noted in the quest log but not repeated in the search result (`checkDungeonHiddenReveal`).
 - **Room and aftermath text show stances, never state them** ("not hostile"), and the aftermath is told where the fight
@@ -2239,7 +2244,7 @@ don't re-flag:
 Max's call, after the boss kit split worked: "start with the most calls and focus then we'll progressively dial it in".
 `fetchManifest` (dungeon/manifest.ts) runs the stages in `dungeon/manifestStages.ts`, each a `focused()` call
 (utils/llmJson.ts) checked by the engine and retried once naming every gap. Intentional, don't re-flag:
-- **Story first, rooms after.** The skeleton writes threads, milestones, the named cast and things, and leads (who
+- **Story first, rooms after.** The skeleton writes threads (each with its goals, never the way there — 2026-11-10), the named cast and things, and leads (who
   carries each, what it points to) before any room exists; the floor plan is drawn to hold them.
 - **The five-room-dungeon phases come next** (Max, 2026-10-23, roleplayingtips.com/5-room-dungeons): entrance and
   guardian, challenge, setback, climax, reward — one call each, in order, each seeing the ones before. They are phases
@@ -2257,7 +2262,7 @@ Max's call, after the boss kit split worked: "start with the most calls and focu
   contents call writes creatures only to that slot and may not make a boss or a held creature — only the skeleton can.
 - **Failures:** skeleton or floor plan fails → GENERIC_ROOMS as before; doors fails → no doors; placement fails → the
   engine spreads the cast (boss in the last room, no fights); one room's call fails → that part of that room is left out;
-  facts fails → milestones judged by the Director.
+  facts fails → goals judged by the Director, and waiting creatures brought in only by its `SPAWN`.
 - **The boss needn't have a room.** A held boss (`appears`) is spawned by the Director anywhere, and its lair is the
   room it stands in when fought (`bossBuild.ts` lairOf).
 - **Five-room-dungeon pass, 2026-10-30 (Max, after The Heist):** the phases are no longer all "met in any order".
@@ -2288,10 +2293,10 @@ Max's call, after the boss kit split worked: "start with the most calls and focu
     each phase change and every 6 facts; when the climax begins, the latest lead-up is told at once and the climax is
     compiled; a turn that comes first waits behind a loading screen (`climax:pending`/`climax:ready`). The Director is
     shown the climax, then the resolution, while each phase lasts.
-  - **A held boss is the climax's** (Max, 2026-10-30): in a dungeon with phases, the milestone a boss is held for
+  - **A held boss is the climax's** (Max, 2026-10-30): in a dungeon with phases, the fact a boss is held for
     begins the climax instead of spawning it (`facts.ts`, `spawnPending` holdBack); the boss arrives as the climax
     opens, built for the party behind the loading screen (`climax.ts` compileClimax), and both climax prompts are told
-    so. Others held for the same milestone still come at once.
+    so. Others held for the same fact still come at once.
   - **Phase toolkits**: docs/DUNGEON-TOOLKIT.md "Phase toolkits". Granular commands only — never a scripted scene.
   - Deliberate simplifications: Laterbase "Dungeon phases: what's deliberately simple".
 - Every stage prompt opens with the same `stageContext` block (prefix cache); the old manifest examples that echoed a

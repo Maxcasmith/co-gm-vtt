@@ -33,7 +33,8 @@ const json = <T>(raw: string): Partial<T> => { try { return parseLlmJson<T>(raw)
 const secs = (t0: number) => Math.round((Date.now() - t0) / 1000);
 const timed = async <T>(log: string[], label: string, fn: () => Promise<T>): Promise<T> => { const t0 = Date.now(); const out = await fn(); log.push(`${label}: ${secs(t0)}s`); return out; };
 
-const saved = JSON.parse(readFileSync(`${CB}/dungeons/${cbGen.dungeonId}.json`, 'utf8')) as Dungeon;
+// The saved one in today's shape (strands as questlines): the test fixture.
+const saved = JSON.parse(readFileSync('src/dungeon/fixtures/castle-black.json', 'utf8')) as Dungeon;
 if (!process.env.ONLY || process.env.ONLY === 'castle') console.log(report('Castle Black (saved)', await score(saved, localJudge)));
 
 for (const s of SCENARIOS) {
@@ -60,7 +61,7 @@ for (const s of SCENARIOS) {
   writeFileSync(`${OUT}-${s.key}.json`, JSON.stringify(d, null, 2));
   writeFileSync(`${OUT}-${s.key}.md`, [`# ${s.name} — ${answers.filter(a => a.pass).length}/50, ${total}s`, '', ...times.map(x => `- ${x}`), '', '## Checklist', ...answers.map(a => `- ${a.pass ? '✓' : '✗'} ${a.n}. ${a.question}${a.why ? ` — ${a.why}` : ''}`), '', '## Rooms',
     ...d.rooms.map(r => `### ${r.name}\n${r.description ?? '_no description_'}\n- details: ${(r.dressing ?? []).join(' · ')}\n- hidden: ${(r.hiddenDressing ?? []).map(h => h.text).join(' · ')}`),
-    '', '## Threads', ...(d.threads ?? []).map(t => `- **${t.name}**${t.revealed ? ' (revealed)' : ''}: ${t.premise} — stakes: ${t.stakes}\n  - leads: ${(t.leads ?? []).map(l => l.note).join(' | ')}`),
+    '', '## Threads', ...(d.questlines ?? []).map(t => `- **${t.name}**${t.revealed ? ' (revealed)' : ''}: ${t.premise} — stakes: ${t.stakes}\n  - leads: ${(t.leads ?? []).map(l => l.note).join(' | ')}`),
     '', '## Story', d.story ? `${d.story.core}\n- truths: ${d.story.truths.map(t => t.statement).join(' | ')}\n- triggers: ${d.story.triggers.map(t => `${t.note}${t.setback ? ' (setback)' : ''}`).join(' | ')}` : '_none_'].join('\n'));
   console.log(`  written: ${OUT}-${s.key}.md`);
 }

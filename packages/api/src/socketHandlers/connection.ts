@@ -1,7 +1,7 @@
 import { daylightAt, trackOf } from 'shared';
 import { historyAsHeard } from '../speech.ts';
 import { computeLightSources } from '../combat/runtime/environment.ts';
-import { readNotes, readQuests, VISIBLE_QUEST_STATUSES, readManifest, calendarOf, listCharacters, loadDungeons, loadEncounters, getCharacter } from '../storage.ts';
+import { readNotes, readManifest, calendarOf, listCharacters, loadDungeons, loadEncounters, getCharacter } from '../storage.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
 import { io, campaignRoom, DEBUG_LOG_ROOM, connected, playerSocketIds, playerCharIds, campaignPlayers, activeSessions, dungeonsIn, dungeonOf, registerDungeon, fightOf, fightsIn, registerFight, isDungeonGeneratingFor, isFightGenerating, getStateEngine } from '../state.ts';
 import { acEffectsOf } from '@/combat/acEffects.ts';
@@ -17,6 +17,7 @@ import type { JoinContext } from './context.ts';
 import { logDebug } from '../logger.ts';
 import { finishIfReady } from '../downtime.ts';
 import { conversationFor } from '@/conversationEvent.ts';
+import { questLogUpdate } from '@/quests/questLog.ts';
 
 // Campaigns whose persisted fights have been reloaded into memory this process — see registerJoin.
 const restoredFights = new Set<string>();
@@ -50,8 +51,8 @@ export function registerJoin(ctx: JoinContext): void {
   socket.emit('combat:state', !!fightOf(campaignId, player));
   // Spells holding their AC up from before they (re)joined — a Mage Armor cast an hour ago.
   socket.emit('character:acEffects', { characterId: charId, effects: acEffectsOf(getStateEngine(campaignId), charId) });
-  void Promise.all([readQuests(campaignId, VISIBLE_QUEST_STATUSES), readManifest(campaignId)]).then(([quests, manifest]) => {
-    socket.emit('quest:update', { quests, act: manifest?.act ?? 1 });
+  void Promise.all([questLogUpdate(campaignId), readManifest(campaignId)]).then(([log, manifest]) => {
+    socket.emit('quest:update', log);
     socket.emit('clock:update', { worldTimeSecs: manifest?.worldTimeSecs ?? 43200, calendar: calendarOf(campaignId, manifest) });
   });
 

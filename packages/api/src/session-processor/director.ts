@@ -1,10 +1,10 @@
-// The Director (Playing VDM, its own pass — docs/DUNGEON-TOOLKIT.md): reads a dungeon's hidden threads and what has
-// just happened, and answers with toolkit commands — how the dungeon reacts, the next beat of a thread's story, a
-// thread's end. It never narrates; its world changes reach the narrator as "The world reacted" (prompts.ts), so the
+// The Director (Playing VDM, its own pass — docs/DUNGEON-TOOLKIT.md): reads a dungeon's strands (its questlines,
+// hidden ones too) and what has just happened, and answers with toolkit commands — how the dungeon reacts, a strand's
+// next quest, which of its goals are now true or can never be. It never narrates; its world changes reach the narrator as "The world reacted" (prompts.ts), so the
 // table hears one reply. It runs on a dungeon player turn that recorded facts or wasn't a plain roll or question, and
 // on its own after an engine event (session.ts). Things are named by short refs (r3, c4) that map back to real ids.
 import type { ChatPayload, DirectorCommand, Dungeon, DungeonEntity, DungeonPhase, EnemyStatBlock, FactCondition, Quest, RecordedFact } from 'shared';
-import { PICKABLE_ROLES, CREATURE_SIZES, CREATURE_TYPES, CONDITIONS, bypassQuestions } from 'shared';
+import { PICKABLE_ROLES, CREATURE_SIZES, CREATURE_TYPES, CONDITIONS, bypassQuestions, dungeonQuestlineId, isOpenLine } from 'shared';
 import { SILVER_BULLETS_ON } from '../dungeon/puzzleBypass.ts';
 import type { ChatMessage, StoryProviderAdapter } from '../providers/index.ts';
 import { loadPartyAllies, readQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
@@ -21,7 +21,7 @@ import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { logDebug, logError } from '../logger.ts';
 import { CLEAR_PROSE } from '../clearProse.ts';
 import { phaseOf } from '@/dungeon/phase.ts';
-import { toldBy } from '@/dungeon/facts.ts';
+import { questsOf, toldBy } from '@/dungeon/facts.ts';
 
 // What a ref'd thing is, by its prefix — the schema offers each command only the kinds it acts on.
 const PREFIX: Partial<Record<DungeonEntity['type'], string>> = { creature: 'c', loot: 'l', trap: 't', door: 'd', object: 'o' };
@@ -32,8 +32,8 @@ export interface DirectorScene {
   ids: Map<string, string>;
   refsOf: { room: string[]; creature: string[]; loot: string[]; trap: string[]; door: string[]; object: string[]; held: string[]; ally: string[]; any: string[] };
   players: string[];
-  threads: string[];
-  milestones: string[];
+  questlines: string[];
+  goals: string[];
   beats: string[];
 }
 
@@ -55,7 +55,7 @@ export const describeFact = (f: RecordedFact, name: (id: string) => string): str
     case 'player_dead': return `${f.name} died`;
     case 'party_exit': return `${f.by}'s group left the dungeon`;
     case 'lead_told': return `lead ${f.leadId} was told to the party`;
-    case 'milestone': return `milestone ${f.threadId}/${f.milestoneId} judged met (${f.evidence})`;
+    case 'goal_met': return `goal ${f.questlineId}/${f.goalId} met (${f.evidence})`;
     case 'happened': return f.text;
   }
 };
@@ -67,13 +67,13 @@ function describeCondition(c: FactCondition, name: (id: string) => string): stri
   return `${c.fact}${fields.length ? ` (${fields.join(', ')})` : ''}`;
 }
 
-/** The scene the Director reads: where everyone is, what is where, what is held back, every thread (hidden ones
+/** The scene the Director reads: where everyone is, what is where, what is held back, every strand (hidden ones
  * too), the open beats, what happened since its last run, and the last few chat lines. */
 /** The climax or resolution as written (dungeon/climax.ts), while its phase lasts. */
 function climaxLine(d: Dungeon): string {
   const phase = phaseOf(d), draft = d.climax?.drafts.at(-1);
   if (phase === 'climax' && draft) return `THE CLIMAX, as written for this story: ${draft.concept}`;
-  if (phase === 'reward') { const r = d.climax?.compiled?.resolution ?? draft?.resolution; return r ? `THE RESOLUTION, as written for this story — settle the threads by it: ${r}` : ''; }
+  if (phase === 'reward') { const r = d.climax?.compiled?.resolution ?? draft?.resolution; return r ? `THE RESOLUTION, as written for this story — settle the strands by it: ${r}` : ''; }
   return '';
 }
 
@@ -107,21 +107,23 @@ export function buildDirectorScene(dungeon: Dungeon, players: string[], beats: Q
     });
     return here.length ? `${name(room.id)}: ${here.join(' | ')}` : `${name(room.id)}`;
   });
-  const held = (dungeon.pendingSpawns ?? []).map(p => `${p.statBlock.name} [${refOf.get(p.statBlock.id)}] — waits in ${name(p.roomId)}${p.milestoneId ? `, comes on its own when milestone ${p.milestoneId} is met` : ''}`);
+  const held = (dungeon.pendingSpawns ?? []).map(p => `${p.statBlock.name} [${refOf.get(p.statBlock.id)}] — waits in ${name(p.roomId)}${p.when ? `, comes on its own when ${describeCondition(p.when, name)}` : ', comes only when you SPAWN it'}`);
 
-  const threads = (dungeon.threads ?? []).map(t => [
-    `- ${t.id} "${t.name}" — ${t.status === 'resolved' ? `RESOLVED: ${t.outcome}` : t.revealed ? 'open, known to the party' : 'open, HIDDEN from the party'}`,
+  const threads = (dungeon.questlines ?? []).map(t => [
+    `- ${t.id} "${t.name}" — ${!isOpenLine(t) ? `${t.status.toUpperCase()}: ${t.outcome}` : t.revealed ? 'open, known to the party' : 'open, HIDDEN from the party'}`,
     `  premise: ${t.premise}`,
     `  stakes: ${t.stakes}`,
-    ...(t.ask && t.status === 'open' ? [`  the story now asks: ${t.ask} (play changed it — beats follow this)`] : []),
-    ...t.milestones.map(m => m.lost ? `  [✗] ${m.id}: ${m.description} — NO LONGER POSSIBLE: ${m.lost.why}` : `  [${m.hitAt !== undefined ? 'x' : ' '}] ${m.id}: ${m.description}${m.condition ? ` (engine: ${describeCondition(m.condition, name)})` : ' (judged — you mark it)'}`),
+    ...(t.ask && isOpenLine(t) ? [`  the story now asks: ${t.ask} (play changed it — beats follow this)`] : []),
+    ...t.goals.map(g => g.status === 'blocked' ? `  [✗] goal ${g.id}: ${g.text} — CAN NEVER BE: ${g.evidence ?? ''}` : `  [${g.status === 'met' ? 'x' : ' '}] goal ${g.id}: ${g.text}${g.status === 'met' ? '' : g.condition ? ` (engine: ${describeCondition(g.condition, name)})` : ' (judged — you mark it)'}`),
     ...(t.leads ?? []).map(l => {
       const teller = toldBy(dungeon, l);
       const state = l.hitAt !== undefined ? '(found — in the quest log)' : teller ? `[${l.id}] (${teller} knows this — not told yet; LEAD it once the chat shows ${teller} telling the party)` : `(not found yet: ${describeCondition(l.condition, name)})`;
       return `  lead ${state}: ${l.note}`;
     }),
-    ...(t.status === 'open' && t.milestones.some(m => m.lost) && !t.milestones.some(m => m.hitAt === undefined && !m.lost) ? ['  NOTHING LEFT TO REACH — settle this thread now (rule 5)'] : []),
-    ...beats.filter(b => b.threadId === t.id && b.status === 'open').map(b => `  open beat [${b.id}] "${b.name}" — completes on ${b.condition ? describeCondition(b.condition, name) : 'nothing (no condition)'}`),
+    ...beats.filter(b => b.questlineId === dungeonQuestlineId(dungeon.id, t.id) && b.status === 'open').map(b => {
+      const done = b.goals.find(g => g.condition)?.condition;
+      return `  open quest [${b.id}] "${b.name}" — completes on ${done ? describeCondition(done, name) : 'its strand closing (no fact of its own)'}`;
+    }),
   ].join('\n'));
 
   const story = dungeon.story;
@@ -134,17 +136,17 @@ export function buildDirectorScene(dungeon: Dungeon, players: string[], beats: Q
     talkingWith ? conversationLine(dungeon, talkingWith, feelings, refOf) : '',
     `Rooms and what is in them:\n${byRoom.map(l => `- ${l}`).join('\n')}`,
     held.length ? `Held back, not on the map yet:\n${held.map(l => `- ${l}`).join('\n')}` : '',
-    `Threads:\n${threads.join('\n')}`,
+    `Strands:\n${threads.join('\n')}`,
     puzzleLines(dungeon),
     `What just happened:\n${newFacts.map(f => `- ${describeFact(f, name)}`).join('\n') || '- (nothing the engine saw — read the chat)'}`,
     `Recent chat:\n${chat.slice(-8).map(m => `${m.senderName}: ${m.text.replace(/\[\[[^\]]*\]\]/g, '').replace(/\s+/g, ' ').slice(0, 300)}`).join('\n')}`,
   ].filter(Boolean).join('\n\n');
 
-  const allThreads = (dungeon.threads ?? []).filter(t => t.status === 'open');
+  const open = (dungeon.questlines ?? []).filter(isOpenLine);
   return {
     text, ids, refsOf, players,
-    threads: allThreads.map(t => t.id),
-    milestones: allThreads.flatMap(t => t.milestones.filter(m => m.hitAt === undefined && !m.condition).map(m => m.id)),
+    questlines: open.map(t => t.id),
+    goals: open.flatMap(t => t.goals.filter(g => g.status === 'open' && !g.condition).map(g => g.id)),
     beats: beats.filter(b => b.status === 'open').map(b => b.id),
   };
 }
@@ -161,7 +163,7 @@ function conversationLine(dungeon: Dungeon, talkingWith: string, feelings: Recor
 
 export type DirectorState = 'explore' | 'conversation';
 
-const STORY = ['MILESTONE', 'LEAD', 'MILESTONE_LOST', 'MILESTONE_ADD', 'BEAT', 'THREAD_RESOLVE', 'RECORD'] as const;
+const STORY = ['GOAL', 'LEAD', 'BLOCKED', 'BEAT', 'RECORD'] as const;
 /** Which commands each state may use. A conversation is about people: who joins, who leaves, what is handed over. */
 export const TOOLKITS: Record<DirectorState, ReadonlySet<DirectorCommand['cmd']>> = {
   explore: new Set(['DOOR', 'SPAWN', 'MOVE', 'STANCE', 'LEAVE', 'REVEAL', 'LOOT', 'TRAP', 'DISARM', 'BLOCK', 'CLEAR', 'DETAIL', 'PARTY_LEAVE', 'DAMAGE', 'CONDITION', 'MARK', ...STORY]),
@@ -189,7 +191,7 @@ export const PHASE_TOOLS: Record<DungeonPhase, readonly DirectorCommand['cmd'][]
   challenge: ['HINT', 'PUZZLE_BYPASS', 'CLIMAX'],
   setback: ['ROOM', 'EXIT', 'CLIMAX'],
   climax: [],
-  reward: ['THREAD_CHANGE'],
+  reward: ['CARRY_ON'],
 };
 const ROOM_TOOLS = new Set<DirectorCommand['cmd']>(['ROOM', 'EXIT', 'PUZZLE_BYPASS']);
 
@@ -205,7 +207,7 @@ const PHASE_BRIEFS: Record<DungeonPhase, string> = {
   challenge: 'THIS PHASE — THE PLACE IS OPEN: the party is past the way in, and what they came for lies behind the puzzle. HINT when the story hands a player its next clue — someone who knows tells them, something catches their eye — never the answer, and only after they have tried. CLIMAX only when the story has built to its peak.',
   setback: 'THIS PHASE — THE SETBACK: something went wrong right after a win, and the same rooms now play another way. Show it by changing them: ROOM (a room\'s light, tint or air), doors, who is where. EXIT when a new way out opens in the fiction. CLIMAX when the story has built to its peak.',
   climax: 'THIS PHASE — THE CLIMAX: everything the party has done comes to a head. Keep it short and hard; add nothing that delays it.',
-  reward: 'THIS PHASE — THE RESOLUTION: the climax is over. Settle each thread. THREAD_CHANGE when a thread\'s answer opens a new question that carries on past this place — the story moves on from where it was, never just ends.',
+  reward: 'THIS PHASE — THE RESOLUTION: the climax is over. Mark what is now true of each strand\'s goals. CARRY_ON when a strand\'s answer opens a new question that carries on past this place — the story moves on from where it was, never just ends.',
 };
 
 const SHAPES: Record<DirectorCommand['cmd'], string> = {
@@ -223,12 +225,10 @@ const SHAPES: Record<DirectorCommand['cmd'], string> = {
   CLEAR: '{"cmd": "CLEAR", "entityId": "<o ref>"}',
   DETAIL: `{"cmd": "DETAIL", "roomId": "<r ref>", "text": "${DETAIL_TEXT}"}`,
   PARTY_LEAVE: '{"cmd": "PARTY_LEAVE", "allyId": "<a ref>"}',
-  MILESTONE: '{"cmd": "MILESTONE", "threadId": "<thread>", "milestoneId": "<judged milestone>", "evidence": "..."}',
+  GOAL: '{"cmd": "GOAL", "questlineId": "<strand>", "goalId": "<judged goal>", "evidence": "..."}',
   LEAD: '{"cmd": "LEAD", "leadId": "<untold lead id>", "evidence": "what they said, quoted from the chat"}',
-  MILESTONE_LOST: '{"cmd": "MILESTONE_LOST", "threadId": "<thread>", "milestoneId": "<unmet milestone>", "why": "what made it impossible"}',
-  MILESTONE_ADD: '{"cmd": "MILESTONE_ADD", "threadId": "<thread>", "description": "the new way the question can still be answered, one sentence"}',
-  BEAT: `{"cmd": "BEAT", "threadId": "<thread>", "name": "2-6 word quest title", "description": "${BEAT_TEXT}", "condition": <condition>, "replaces": "<open beat id, optional>"}`,
-  THREAD_RESOLVE: '{"cmd": "THREAD_RESOLVE", "threadId": "<thread>", "outcome": "one sentence", "evidence": "..."}',
+  BLOCKED: '{"cmd": "BLOCKED", "questlineId": "<strand>", "goalId": "<open goal>", "why": "what made it impossible"}',
+  BEAT: `{"cmd": "BEAT", "questlineId": "<strand>", "name": "2-6 word quest title", "description": "${BEAT_TEXT}", "condition": <condition>, "replaces": "<open quest id, optional>"}`,
   RECORD: '{"cmd": "RECORD", "text": "one sentence the story must remember that no game event shows", "involves": ["<refs or player names>"]}',
   MARK: '{"cmd": "MARK", "who": "<player name>", "name": "short name", "effect": "exactly what it does in play — who, when, a die or (dis)advantage or damage type"}',
   DAMAGE: '{"cmd": "DAMAGE", "who": "<player name>", "amount": 6, "type": "fire", "lethal": false} — "lethal": true kills outright, and only while a deadly puzzle is unsolved and its danger was shown',
@@ -241,7 +241,7 @@ const SHAPES: Record<DirectorCommand['cmd'], string> = {
   ROOM: '{"cmd": "ROOM", "roomId": "<r ref>", "light": "dark|dim|bright", "tint": "#rrggbb", "air": "fog|embers|motes|clear"} — any of light, tint, air',
   EXIT: '{"cmd": "EXIT", "roomId": "<r ref>", "how": "the new way out, one sentence"}',
   CLIMAX: '{"cmd": "CLIMAX", "why": "what has brought the story to its peak, one sentence"}',
-  THREAD_CHANGE: '{"cmd": "THREAD_CHANGE", "threadId": "<thread>", "outcome": "one sentence", "evidence": "...", "next": {"name": "2-6 word quest title", "description": "the new question, one or two lines"}}',
+  CARRY_ON: '{"cmd": "CARRY_ON", "questlineId": "<strand>", "outcome": "one sentence", "evidence": "...", "next": {"name": "2-6 word quest title", "description": "the new question, one or two lines"}}',
   CONDITION: `{"cmd": "CONDITION", "who": "<player name>", "condition": "${CONDITIONS.filter(x => x !== 'Concentrating' && x !== 'Flying').join('|')}", "remove": false} — a condition the story puts on a player (fumes that blind, a dread that frightens), or "remove": true to lift one`,
 };
 
@@ -252,16 +252,16 @@ export function directorRules(state: DirectorState, pacing?: { dungeon: Dungeon;
   const people = state === 'conversation'
     ? `6. This is a conversation — your tools are about people. Joining the party is never yours: the game decides it from the player's ask, by its rules. PARTY_LEAVE when an ally parts ways of their own accord (home reached, betrayed — or one cowed into joining who sees a chance); a player telling them to wait or go is the game's, already done. LEAVE takes someone off the map who goes on their own (runs for the exit, flees).`
     : `6. People: LEAVE takes someone off the map when they go on their own — run for the exit, flee the dungeon. PARTY_LEAVE when an ally travelling with the party parts ways of their own accord: inside the dungeon they stay on the map where they parted, out of the party's fights, and come along again when asked. A player telling them to wait, hide or go no further is the game's, already done — never PARTY_LEAVE for it. Nobody joins the party outside a conversation.
-7. The world: reactions fit the threads' premises. SPAWN only when the story calls for it (the master answering an insult, guards drawn by noise); a held creature comes by its ref, a new one is a concept with one of the roles — never a new one by the name of someone already here (bring them by MOVE). MOVE brings someone already here to another room — seen, it is told. Never repeat a reaction already made (read the facts and chat).\n8. Things: something a beat asks the party to take, read or use is placed first with LOOT, then named by the beat — never only in a DETAIL.${pacing ? `\n${pacingLine(pacing.dungeon, pacing.ctx)}` : ''}`;
+7. The world: reactions fit the strands' premises. SPAWN only when the story calls for it (the master answering an insult, guards drawn by noise); a held creature comes by its ref, a new one is a concept with one of the roles — never a new one by the name of someone already here (bring them by MOVE). MOVE brings someone already here to another room — seen, it is told. Never repeat a reaction already made (read the facts and chat).\n8. Things: something a beat asks the party to take, read or use is placed first with LOOT, then named by the beat — never only in a DETAIL.${pacing ? `\n${pacingLine(pacing.dungeon, pacing.ctx)}` : ''}`;
   return `You are the Director of a tabletop dungeon. You never narrate and never speak to the players. You decide how the dungeon reacts to what just happened, and you keep the party's quest log telling the dungeon's story.
 
-The story is a set of THREADS — what is at stake here, never an order to do things in. The party may do anything, in any order, or leave. Each thread has milestones; the engine marks the ones with a condition itself. Your job:
+The story is a set of STRANDS — what is at stake here, never an order to do things in. The party may do anything, in any order, or leave. Each strand has goals: what must be true for it to be settled. The engine marks the ones with a fact itself. Your job:
 
-1. React, in proportion. Most turns need NOTHING — answer {"commands": []}. Act when something that matters happened: a milestone met, a beat completed, something important taken or destroyed, a captive freed, a trap sprung, the boss fallen, someone here agreeing to something.
-2. Keep each open thread's quest moving. A thread the party knows about has one open beat (a quest). When its beat completes or a milestone is met, write the NEXT beat (BEAT) from where the story now stands — what the party knows, has and can do next — not a fixed step. A beat names real things by ref, and its condition is the fact that completes it, in the engine's terms below. Never write a beat that is already met.
-3. The engine keeps the party's notes: a lead found or a milestone met goes into its thread's open quest, and a thread with none open — a hidden one surfacing — gets one by itself. Sharpen that quest with a BEAT that "replaces" it when you can say better where the story now points. A lead someone knows is found only by their words: LEAD it when the chat shows them saying it (the gist, not every word) — never before, and never write it into a BEAT before it has been told. A hidden thread the party learns of in a way the engine can't see (someone's words, a guess) surfaces by your BEAT; give the world a way to show it (a DETAIL, someone's words in the chat, a LOOT note).
-4. MILESTONE only for a judged milestone (no engine condition), and only when the chat or facts plainly show it — quote the evidence. MILESTONE_LOST for one that can no longer happen in this story (the one it needs is dead, the thing is destroyed).
-5. THREAD_RESOLVE when a thread's story is over in any reasonable way: won, lost, abandoned, made moot. Quote the evidence. A thread whose every milestone is met is over. A thread with NOTHING LEFT TO REACH must be settled now: THREAD_RESOLVE with the outcome its stakes give — or, only if its question can still be answered another way, MILESTONE_ADD that way. Do not resolve a thread just to end the game.
+1. React, in proportion. Most turns need NOTHING — answer {"commands": []}. Act when something that matters happened: a goal met, a quest completed, something important taken or destroyed, a captive freed, a trap sprung, the boss fallen, someone here agreeing to something.
+2. Keep each open strand's quest moving. A strand the party knows about has one open quest. When it completes or a goal is met, write the NEXT quest (BEAT) from where the story now stands — what the party knows, has and can do next — not a fixed step. A quest names real things by ref, and its condition is the fact that completes it, in the engine's terms below. Never write one that is already met.
+3. The engine keeps the party's notes: a lead found or a goal met goes into its strand's open quest, and a strand with none open — a hidden one surfacing — gets one by itself. Sharpen that quest with a BEAT that "replaces" it when you can say better where the story now points. A lead someone knows is found only by their words: LEAD it when the chat shows them saying it (the gist, not every word) — never before, and never write it into a BEAT before it has been told. A hidden thread the party learns of in a way the engine can't see (someone's words, a guess) surfaces by your BEAT; give the world a way to show it (a DETAIL, someone's words in the chat, a LOOT note).
+4. GOAL only for a judged goal (no engine fact), and only when the chat or facts plainly show it is true — however it came about, whoever made it so. Quote the evidence. BLOCKED for a goal that can never be true now in this story (the one it needs is dead, the thing is destroyed) — that loses its strand; never for one that has only become harder. A goal that something stays as it is (unbroken, sealed, alive) is met once the threat to it has passed — mark it then, quoting why.
+5. A quest that can no longer go the way it was going, while its strand's goals still can be met, is replaced: a new BEAT that "replaces" it — another way at the same goal. A strand closes by itself when every goal is met or one is blocked; never block a goal just to end the game.
 ${people}
 ${phase ? `\n${PHASE_BRIEFS[phase]}\n` : ''}
 ${NO_PRONOUNS} ${CLEAR_PROSE}
@@ -271,7 +271,7 @@ Answer with one JSON object and nothing else — no prose, no markdown:
 Commands (refs in [brackets] from the scene) — these and no others:
 ${[...toolkitOf(state, phase)].filter(c => !locked.has(c)).map(c => SHAPES[c]).join('\n')}
 A condition is one fact, or {"any": [facts]} / {"all": [facts]}. Facts:
-{"fact": "room_entered", "roomId": "<r>"} · {"fact": "entity_discovered", "entityId": "<ref>"} · {"fact": "loot_taken", "lootId": "<l>"} · {"fact": "item_held", "item": "item name"} · {"fact": "item_gone", "item": "item name"} · {"fact": "creature_dead", "entityId": "<c or h>"} · {"fact": "creature_stance", "entityId": "<c>", "stance": "..."} · {"fact": "npc_joined", "entityId": "<c>"} · {"fact": "npc_left", "entityId": "<c or a>"} · {"fact": "door_state", "doorId": "<d>", "state": "open"} · {"fact": "trap_sprung", "trapId": "<t>"} · {"fact": "party_exit"} · {"fact": "milestone", "threadId": "...", "milestoneId": "..."}`;
+{"fact": "room_entered", "roomId": "<r>"} · {"fact": "entity_discovered", "entityId": "<ref>"} · {"fact": "loot_taken", "lootId": "<l>"} · {"fact": "item_held", "item": "item name"} · {"fact": "item_gone", "item": "item name"} · {"fact": "creature_dead", "entityId": "<c or h>"} · {"fact": "creature_stance", "entityId": "<c>", "stance": "..."} · {"fact": "npc_joined", "entityId": "<c>"} · {"fact": "npc_left", "entityId": "<c or a>"} · {"fact": "door_state", "doorId": "<d>", "state": "open"} · {"fact": "trap_sprung", "trapId": "<t>"} · {"fact": "party_exit"} · {"fact": "goal_met", "goalId": "..."}`;
 }
 
 /** Refs back to real ids, anywhere in a command (a condition's nested facts included). A ref may come back bare
@@ -306,7 +306,7 @@ const seen = new Map<string, number>();
  * leaves) instead of the exploring one.
  */
 export async function directDungeon(cid: string, dungeon: Dungeon, players: string[], chat: ChatPayload[], provider: StoryProviderAdapter, force = false, talkingWith?: string): Promise<string[]> {
-  if (!dungeon.threads?.some(t => t.status === 'open')) return [];
+  if (!dungeon.questlines?.some(isOpenLine)) return [];
   const key = `${cid}:${dungeon.id}`;
   const prev = running.get(key) ?? Promise.resolve();
   const run = prev.catch(() => undefined).then(async () => {
@@ -315,7 +315,7 @@ export async function directDungeon(cid: string, dungeon: Dungeon, players: stri
     const newFacts = facts.slice(from);
     if (!newFacts.length && !force) return [];
     seen.set(key, facts.length);
-    const beats = (await readQuests(cid, VISIBLE_QUEST_STATUSES)).filter(q => q.sourceDungeonId === dungeon.id && q.threadId);
+    const beats = questsOf(dungeon, await readQuests(cid, VISIBLE_QUEST_STATUSES));
     const state: DirectorState = talkingWith ? 'conversation' : 'explore';
     const scene = buildDirectorScene(dungeon, players, beats, newFacts, chat, await loadPartyAllies(cid), talkingWith, talkingWith ? await feelingsOf(cid, toSlug(talkingWith)) : {});
     // No forced schema: strict json_schema (OpenAI, Kimi, LM Studio) needs every field of every command and nested

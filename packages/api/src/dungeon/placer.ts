@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import type { CreatureSize, Dungeon, DungeonRoom, DungeonEntity, EnemyStatBlock, PendingSpawn, PropSpec, PropZone, RoomProp, TrapEffect } from 'shared';
 import { RUNE_CHEST_CHANCE, SIZE_CELLS, footprint, inRoom, pickRune, runeItem } from 'shared';
-import type { DungeonManifest, ManifestTrap } from './manifest.ts';
+import type { DungeonManifest, ManifestFact, ManifestTrap } from './manifest.ts';
 
 // Every AI-authored dungeon trap not otherwise given one gets this Thieves' Tools disarm DC — a
 // hard guarantee, not something the model can skip by omission (same pattern as manifest.ts's
@@ -182,17 +182,17 @@ export function placeRoomProps(
 }
 
 /**
- * The creatures placeEntities skipped because they `appears` with a thread milestone — stored on
- * the dungeon and placed in their room when that milestone is met (facts.ts recordFact). Same
- * entrance/stairwell exclusion as placeEntities, so a held creature can't land somewhere a placed
- * one never could.
+ * The creatures placeEntities skipped because the story brings them in (`appears`) — stored on the dungeon and placed in
+ * their room when the fact they wait on is recorded (facts.ts recordFact), or when the Director brings them. Same
+ * entrance/stairwell exclusion as placeEntities, so a held creature can't land somewhere a placed one never could.
+ * `whenFact` is the manifest's fact, by name — dungeon/index.ts resolves it to ids once everything is placed.
  */
-export function collectPendingSpawns(rooms: DungeonRoom[], manifest: DungeonManifest): PendingSpawn[] {
+export function collectPendingSpawns(rooms: DungeonRoom[], manifest: DungeonManifest): Array<PendingSpawn & { whenFact?: ManifestFact }> {
   const startRoom = rooms.find(r => r.role === 'entrance') ?? rooms[0];
   return rooms.flatMap(room => {
     if (room.id === startRoom?.id || room.isStairwell) return [];
     const creatures = manifest.rooms.find(mr => mr.name === room.name)?.creatures ?? [];
-    return creatures.flatMap(({ appears, ...creature }) => appears ? [{ milestoneId: appears, roomId: room.id, statBlock: { ...creature, id: randomUUID() } }] : []);
+    return creatures.flatMap(({ appears, when, ...creature }) => appears ? [{ roomId: room.id, statBlock: { ...creature, id: randomUUID() }, ...(when ? { whenFact: when } : {}) }] : []);
   });
 }
 
@@ -202,12 +202,6 @@ export function pendingSpawnEntity(spawn: PendingSpawn, x = 0, y = 0): DungeonEn
   return { id: spawn.statBlock.id, type: 'creature', x, y, name: spawn.statBlock.name, discovered: false, statBlock: spawn.statBlock };
 }
 
-/**
- * Brings every creature held for milestone `milestoneId` onto the map, each on the free floor cell nearest its
- * room's centre — clear of every entity footprint and every token standing there. Mutates the
- * dungeon (entities in, pendingSpawns out) and returns what it placed. A room with no free cell
- * keeps its creature pending rather than dropping it.
- */
 /** Every cell an entity footprint or a standing token covers — what a newly placed thing must avoid. */
 export function occupiedCells(dungeon: Dungeon, except?: DungeonEntity): Set<string> {
   const occupied = new Set<string>();
@@ -224,13 +218,17 @@ export function occupiedCells(dungeon: Dungeon, except?: DungeonEntity): Set<str
   return occupied;
 }
 
-export function spawnPending(dungeon: Dungeon, milestoneId: string, holdBack: (spawn: PendingSpawn) => boolean = () => false): DungeonEntity[] {
+/** Brings every held creature whose fact `met` says has come onto the map, each on the free floor cell nearest its
+ * room's centre — clear of every entity footprint and every token standing there. `holdBack` keeps one waiting anyway
+ * (a boss is the climax's). Mutates the dungeon (entities in, pendingSpawns out) and returns what it placed; a room with
+ * no free cell keeps its creature pending rather than dropping it. */
+export function spawnPending(dungeon: Dungeon, met: (when: NonNullable<PendingSpawn['when']>) => boolean, holdBack: (spawn: PendingSpawn) => boolean = () => false): DungeonEntity[] {
   const occupied = occupiedCells(dungeon);
 
   const spawned: DungeonEntity[] = [];
   const kept: PendingSpawn[] = [];
   for (const spawn of dungeon.pendingSpawns ?? []) {
-    const room = spawn.milestoneId === milestoneId && !holdBack(spawn) ? dungeon.rooms.find(r => r.id === spawn.roomId) : undefined;
+    const room = spawn.when && met(spawn.when) && !holdBack(spawn) ? dungeon.rooms.find(r => r.id === spawn.roomId) : undefined;
     const cell = room && findFreeCell(room, room.x + Math.floor(room.width / 2), room.y + Math.floor(room.height / 2), occupied, dungeon.cells, spawn.statBlock.size);
     if (!cell) { kept.push(spawn); continue; }
     for (const c of footprint({ gx: cell.x, gy: cell.y }, spawn.statBlock.size)) occupied.add(key(c.gx, c.gy));

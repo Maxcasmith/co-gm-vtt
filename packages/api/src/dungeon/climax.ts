@@ -44,7 +44,7 @@ function storySoFar(d: Dungeon): string {
   return [
     `The dungeon "${d.name}":\n${inventory(d)}`,
     story ? `The story beneath it: ${story.core}\nWho wants what, now: ${story.forces.map(f => `${f.name} — ${f.intent ?? f.acts}`).join(' | ')}\nThings that matter, now: ${story.assets.map(a => `${a.name}${a.holder ? ` (${a.form ? `${a.form}, ` : ''}${a.holder})` : ''}`).join(' | ')}${story.changes.length ? `\nHow it has bent: ${story.changes.map(c => c.summary).join(' | ')}` : ''}` : '',
-    `Threads:\n${(d.threads ?? []).map(t => `- ${t.name}${t.revealed ? ' (why the party came)' : ''} [${t.status}${t.outcome ? `: ${t.outcome}` : ''}]: ${t.premise} Reached: ${t.milestones.filter(m => m.hitAt !== undefined).map(m => m.description).join('; ') || 'nothing yet'}`).join('\n')}`,
+    `Strands:\n${(d.questlines ?? []).map(t => `- ${t.name}${t.revealed ? ' (why the party came)' : ''} [${t.status}${t.outcome ? `: ${t.outcome}` : ''}]: ${t.premise} True now: ${t.goals.filter(g => g.status === 'met').map(g => g.text).join('; ') || 'nothing yet'}${t.goals.some(g => g.status === 'blocked') ? ` Can never be: ${t.goals.filter(g => g.status === 'blocked').map(g => g.text).join('; ')}` : ''}`).join('\n')}`,
     `What has happened, in order:\n${happened.join('\n') || '- nothing yet'}`,
   ].filter(Boolean).join('\n\n');
 }

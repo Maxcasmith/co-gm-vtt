@@ -1,7 +1,7 @@
 import type { Character, Hex, Quest, WorldMapState } from 'shared';
 import {
   addEntityQuestId, appendEntityNotes, getConfig, getWorldMeta, listCharacters, listEntitySlugs, readCampaignFile, readEntity,
-  readManifest, readQuestsById, readWorldMap, updateCharacter, updateWorldMap, upsertQuests, writeEntityPart,
+  readManifest, readQuestsById, readWorldMap, updateCharacter, updateWorldMap, newQuest, upsertQuests, writeEntityPart,
 } from './storage.ts';
 import { addPlacesInside, hintedHex, insideSettlement, settlementOf } from './worldMap.ts';
 import { buildBackstoryExtractPrompt } from './prompts.ts';
@@ -115,7 +115,7 @@ async function applyPlan(slug: string, character: Character, plan: Plan, fallbac
   const known = new Set((await readQuestsById(slug, plan.quests.map(q => q.id))).map(q => q.id));
   const today = new Date().toISOString().slice(0, 10);
   const fresh: Quest[] = plan.quests.filter(q => !known.has(q.id))
-    .map(q => ({ id: q.id, name: q.name, description: q.description, status: 'undiscovered', log: [], addedAt: today, ...(q.relatedNpc ? { relatedNpc: q.relatedNpc } : {}), relatedLocation: q.relatedLocation }));
+    .map(q => newQuest({ id: q.id, name: q.name, description: q.description, status: 'undiscovered', log: [], addedAt: today, ...(q.relatedNpc ? { relatedNpc: q.relatedNpc } : {}), relatedLocation: q.relatedLocation }));
   await upsertQuests(slug, fresh);
   for (const q of plan.quests) {
     if (known.has(q.id)) {

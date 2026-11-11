@@ -23,8 +23,8 @@ dungeon to match.
 taken from the turn that caused them. The Director can also `RECORD` a story fact the engine can't see.
 
 ## The adaptation pass
-`session-processor/adaptation.ts` (model slot "Dungeon Adaptation"). It runs when a milestone is met, a thread is
-resolved (not by abandoning), or a fact is **pivotal** (`isPivotal`: a story asset taken or gone, a force's entity
+`session-processor/adaptation.ts` (model slot "Dungeon Adaptation"). It runs when a goal is met, a strand closes
+(not by abandoning), or a fact is **pivotal** (`isPivotal`: a story asset taken or gone, a force's entity
 killed/gone/turned, a `RECORD`ed happening). Three focused calls with the engine doing the bookkeeping between them,
 because a small model forgets and skips what it has to find for itself:
 
@@ -61,12 +61,13 @@ because a small model forgets and skips what it has to find for itself:
 bend sees it); every change is logged with its cause (`story.changes`); no question is left unanswerable.
 
 ## Milestones that can no longer happen
-A thread's milestones can become impossible (the daughter killed: she'll never walk out). The engine marks the ones a
-fact proves (`neverMet` in `dungeon/facts.ts`: something only the living do, asked of the dead; dying, asked of one
-who left) and wakes the Director. The Director judges the rest with `MILESTONE_LOST`. The scene shows them as `[✗]`,
-and a thread with nothing left to reach is flagged: the Director settles it from its stakes, or — only if the question
-can still be answered another way — opens a new judged path with `MILESTONE_ADD`. Tested: daughter killed → rescue
-settled 3/3; mace drunk → the priest thread left open 3/3 (the dawn can still strike, through Gunthor).
+A strand's goals can become impossible (the daughter killed: she'll never walk out). The engine blocks the ones a fact
+proves (`neverMet` in `dungeon/facts.ts`: something only the living do, asked of the dead; dying, asked of one who
+left), the strand is lost, and the Director wakes. The Director judges the rest with `BLOCKED`. The scene shows them
+as `[✗]`. A lost strand is never reopened — its goals were what it was for (docs/QUESTLINES.md). A quest that can't go
+on while its strand's goals still can is replaced with a new `BEAT`: the mace drunk leaves "the dawn's light has struck
+the Count" open, and the next quest is another way at it, through Gunthor. (Before 2026-11-10 this was milestones,
+`MILESTONE_LOST` and `MILESTONE_ADD`; tested then: daughter killed → rescue settled 3/3; mace drunk → priest open 3/3.)
 
 ## Authored triggers
 `DungeonStory.triggers`: "when this happens, that acts" — a fact condition and toolkit commands, written by the story

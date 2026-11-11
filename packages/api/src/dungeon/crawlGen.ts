@@ -4,8 +4,9 @@
 // restart carries on from the step that hadn't finished, its half-written files cleared first.
 import { randomUUID } from 'crypto';
 import type { FactCondition, Quest, WorldConcept } from 'shared';
+import { dungeonQuestlineId } from 'shared';
 import {
-  emptyManifest, getConfig, getWorldMeta, listCampaigns, readCampaignFile, readManifest, saveDungeon, saveDungeonAscii, updateWorldMeta, upsertQuests, writeCampaignFile, writeManifest,
+  emptyManifest, getConfig, getWorldMeta, listCampaigns, readCampaignFile, readManifest, saveDungeon, saveDungeonAscii, updateWorldMeta, newQuest, upsertQuests, writeCampaignFile, writeManifest,
 } from '../storage.ts';
 import { getFeatureProvider, type StoryProviderAdapter } from '../providers/index.ts';
 import { buildDungeonCrawlPremisePrompt, buildDungeonLorePrompt, buildDungeonScenarioGoalPrompt, buildDungeonScenarioSynopsisPrompt } from '../prompts.ts';
@@ -31,7 +32,7 @@ interface CrawlGenState {
   lore?: boolean;
   /** The opening goal derived from the synopsis — empty when that call failed (the manifest invents one). */
   /** The crawl's goal (the goal step), then every revealed thread's opening beat (the dungeon step). */
-  opening?: Array<{ id: string; name: string; description: string; threadId?: string; condition?: FactCondition }>;
+  opening?: Array<{ id: string; name: string; description: string; questlineId?: string; condition?: FactCondition }>;
   dungeonId?: string;
   quests?: boolean;
   storyboard?: boolean;
@@ -166,16 +167,21 @@ async function crawlGen(slug: string): Promise<void> {
         () => {},
         config,
       );
+      // Every revealed strand's opening becomes a visible quest now — the goal above (kept verbatim) among them. The
+      // rest of the story surfaces in play, as the Director writes each strand's next quest (session-processor/director.ts).
+      st.opening = (dungeon.questlines ?? []).flatMap(t => t.revealed && t.opening ? [{ ...t.opening, questlineId: dungeonQuestlineId(id, t.id) }] : []);
+      for (const t of dungeon.questlines ?? []) if (t.revealed && t.opening) t.questIds.push(t.opening.id);
       await saveDungeon(slug, dungeon);
       await saveDungeonAscii(slug, dungeon);
       st.dungeonId = id;
-      // Every revealed thread's opening becomes a visible quest now — the goal above (kept verbatim) among them. The
-      // rest of the story surfaces in play, as the Director writes each thread's next beat (session-processor/director.ts).
-      st.opening = (dungeon.threads ?? []).flatMap(t => t.revealed && t.opening ? [{ ...t.opening, threadId: t.id }] : []);
     });
 
     await step('quests', async () => {
-      const quests: Quest[] = (st.opening ?? []).map(o => ({ ...o, status: 'open', log: [], addedAt: new Date().toISOString().slice(0, 10), sourceDungeonId: st.dungeonId! }));
+      // An opening is done when its fact comes: that fact is its one goal.
+      const quests: Quest[] = (st.opening ?? []).map(({ condition, ...o }) => newQuest({
+        ...o, status: 'open', log: [], addedAt: new Date().toISOString().slice(0, 10), sourceDungeonId: st.dungeonId!,
+        ...(condition ? { goals: [{ id: 'g1', text: o.name, task: o.name, status: 'open' as const, condition }] } : {}),
+      }));
       await upsertQuests(slug, quests);
       st.quests = true;
     });

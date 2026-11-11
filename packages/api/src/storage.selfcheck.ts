@@ -101,7 +101,7 @@ async function main() {
 
   // --- quests ---
   const quest = (id: string, status: Quest['status'], extra: Partial<Quest> = {}): Quest =>
-    ({ id, name: id, description: '', status, log: [], addedAt: '2026-01-01', ...extra });
+    ({ id, name: id, description: '', status, log: [], addedAt: '2026-01-01', questlineId: `ql-${id}`, goals: [], ...extra });
   await upsertQuests(SLUG, [quest('q1', 'open'), quest('q2', 'undiscovered', { relatedNpc: 'fixture-npc', relatedLocation: 'fixture-inn' })]);
   assert((await readQuests(SLUG, VISIBLE_QUEST_STATUSES)).map(q => q.id).join() === 'q1', 'visible read must skip undiscovered');
   assert((await listQuestIds(SLUG, 'undiscovered')).join() === 'q2', 'undiscovered quest filed under its status');

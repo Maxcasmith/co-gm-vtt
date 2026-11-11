@@ -1,6 +1,7 @@
 import type { CheckRequest, RollResult, RollBreakdown, EnemyStatBlock, TokenPosition, TurnOrderEntry, AttackResult, SpellAttackResult, SpellSaveResult, CombatVictory } from "./combat.ts";
 import type { Dungeon, DungeonEntity } from "./dungeon.ts";
 import type { Quest } from "./world.ts";
+import type { QuestLogUpdate } from "./questlines.ts";
 import type { Poll, PollClosed, RestFoodPot } from "./polls.ts";
 import type { StoryEnding } from "./threads.ts";
 import type { Hex, LocationDetail, PlayerWorldMap, RoutePreview } from "../worldMap.ts";
@@ -454,8 +455,10 @@ export interface ServerToClientEvents {
   "dungeon:failed": () => void;
   "dungeon:loaded": (dungeon: Dungeon) => void;
   "dungeon:cleared": () => void;
-  /** `newQuests` is set only when this update added brand-new quests (not reopens/log entries/resolves) — the client toasts off it. */
-  "quest:update": (data: { quests: Quest[]; act: number; newQuests?: { id: string; name: string }[] }) => void;
+  /** The quest log (api quests/questLog.ts): the visible quests and the questlines they belong to — never a
+   * questline's goals. `newQuests` is set only when this update added brand-new quests (not reopens/log entries/
+   * resolves) — the client toasts off it. */
+  "quest:update": (data: QuestLogUpdate) => void;
   /** A dungeon crawl's story is over — every thread resolved (by play, or "Party abandoned mission" when the last group
    * walked out). Never sent for a campaign. `threads` is each strand of the story with how it ended. `failed`: the whole
    * party fell instead — no epilogue follows. */

@@ -59,7 +59,7 @@ export function dungeonText(d: Dungeon, sees: Sees = 'all'): string {
     ...(sees === 'loot' ? rooms(d).flatMap(x => x.loot.map(l => `In ${x.room.name}, the container "${l.name}" holds: ${(l.contents ?? []).join('; ')}`)) : []),
     ...(prose ? shown.map(x => `ROOM ${x.room.name}${x.room.id === entrance(d)?.id ? ' (entrance)' : ''}\n  read-aloud description: ${x.room.description ?? '(none)'}\n  visible details: ${(x.room.dressing ?? []).join(' | ')}\n  found by searching: ${(x.room.hiddenDressing ?? []).map(h => h.text).join(' | ')}${sees === 'all' || sees === 'entrance' ? `\n  (game data, not text the players read) creatures: ${x.creatures.map(c => `${c.name}${c.statBlock?.isBoss ? ' (boss)' : ''}${c.held ? ' (arrives later)' : ''}${c.statBlock?.meets === 'talks' ? ' (talks first)' : ''}`).join(', ') || 'none'}; traps: ${x.traps.map(t => t.name).join(' | ') || 'none'}; loot: ${x.loot.map(l => `${l.name} holding ${(l.contents ?? []).join('; ')}`).join(' | ') || 'none'}` : ''}`) : []),
     ...(story ? [
-    ...(d.threads ?? []).map(t => `THREAD ${t.name}${t.revealed ? ' (the party knows it)' : ' (hidden)'}: ${t.premise} Stakes: ${t.stakes}\n  milestones: ${t.milestones.map(m => m.description).join(' | ')}\n  leads: ${(t.leads ?? []).map(l => l.note).join(' | ')}${t.opening ? `\n  opening quest: ${t.opening.name} — ${t.opening.description}` : ''}`),
+    ...(d.questlines ?? []).map(t => `STRAND ${t.name}${t.revealed ? ' (the party knows it)' : ' (hidden)'}: ${t.premise} Stakes: ${t.stakes}\n  goals: ${t.goals.map(g => g.text).join(' | ')}\n  leads: ${(t.leads ?? []).map(l => l.note).join(' | ')}${t.opening ? `\n  opening quest: ${t.opening.name} — ${t.opening.description}` : ''}`),
     d.story ? `STORY core: ${d.story.core}\n  truths: ${d.story.truths.map(t => `${t.statement}${t.known ? '' : ' (hidden)'}`).join(' | ')}\n  triggers: ${d.story.triggers.map(t => `${t.note}${t.setback ? ' (setback)' : ''}`).join(' | ')}` : 'STORY: none'] : []),
   ].join('\n');
 }
@@ -94,14 +94,14 @@ export const CHECKS: Check[] = [
   { q: 'At least half the traps are obstacles (seal) rather than damage.', engine: d => { const t = d.entities.filter(e => e.type === 'trap'); return t.length > 0 && t.filter(e => e.trap?.kind === 'seal').length >= t.length / 2; } },
   { q: 'Every loot entry says what is inside it.', engine: d => d.entities.filter(e => e.type === 'loot').every(e => (e.contents ?? []).length > 0) },
   // The story
-  { q: 'The dungeon has at least three threads.', engine: d => (d.threads?.length ?? 0) >= 3 },
-  { q: 'Exactly one thread is known to the party at the start.', engine: d => (d.threads ?? []).filter(t => t.revealed).length === 1 },
-  { q: 'Every hidden thread has at least one lead that tells of it.', engine: d => (d.threads ?? []).filter(t => !t.revealed).every(t => (t.leads?.length ?? 0) > 0) },
-  { q: 'At least 70% of milestones are marked met by the game itself (have a condition).', engine: d => { const m = (d.threads ?? []).flatMap(t => t.milestones); return [m.length > 0 && m.filter(x => x.condition).length >= m.length * 0.7, `${m.filter(x => x.condition).length}/${m.length}`]; } },
+  { q: 'The dungeon has at least three threads.', engine: d => (d.questlines?.length ?? 0) >= 3 },
+  { q: 'Exactly one thread is known to the party at the start.', engine: d => (d.questlines ?? []).filter(t => t.revealed).length === 1 },
+  { q: 'Every hidden thread has at least one lead that tells of it.', engine: d => (d.questlines ?? []).filter(t => !t.revealed).every(t => (t.leads?.length ?? 0) > 0) },
+  { q: 'At least 70% of goals are marked met by the game itself (have a condition).', engine: d => { const m = (d.questlines ?? []).flatMap(t => t.goals); return [m.length > 0 && m.filter(x => x.condition).length >= m.length * 0.7, `${m.filter(x => x.condition).length}/${m.length}`]; } },
   { q: 'The story beneath it has a core and at least four truths.', engine: d => !!d.story?.core && (d.story.truths.length >= 4) },
   { q: 'The story has a setback trigger.', engine: d => !!d.story?.triggers.some(t => t.setback) },
   { q: 'At least one truth starts hidden from the party.', engine: d => !!d.story?.truths.some(t => !t.known) },
-  { q: 'At least two threads rest on a shared truth, so they touch.', engine: d => { const t = (d.threads ?? []).map(x => new Set(x.truths ?? [])); return t.some((a, i) => t.some((b, j) => j > i && [...a].some(x => b.has(x)))); } },
+  { q: 'At least two threads rest on a shared truth, so they touch.', engine: d => { const t = (d.questlines ?? []).map(x => new Set(x.truths ?? [])); return t.some((a, i) => t.some((b, j) => j > i && [...a].some(x => b.has(x)))); } },
   // Repetition
   { q: 'No always-visible detail is repeated word for word across rooms.', engine: d => { const all = d.rooms.flatMap(r => (r.dressing ?? []).map(x => x.toLowerCase().trim())); return new Set(all).size === all.length; } },
   { q: 'No four-word phrase recurs in the text of three or more rooms.', engine: d => { const r = [...repeatedPhrases(d.rooms.map(x => [x.description ?? '', ...(x.dressing ?? []), ...(x.hiddenDressing ?? []).map(h => h.text)])).keys()]; return [!r.length, r.slice(0, 5).join(' / ')]; } },
@@ -154,9 +154,8 @@ export const report = (label: string, a: Answer[]) => `${label}: ${a.filter(x =>
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { readFileSync } = await import('fs');
   const { localJudge } = await import('./local.ts');
-  const cb = 'storage/saved-adventures/castle-black';
-  const gen = JSON.parse(readFileSync(`${cb}/crawlgen.json`, 'utf8')) as { dungeonId: string };
-  const d = JSON.parse(readFileSync(`${cb}/dungeons/${gen.dungeonId}.json`, 'utf8')) as Dungeon;
+  // Its dungeon in today's shape (strands as questlines) — the test fixture.
+  const d = JSON.parse(readFileSync('src/dungeon/fixtures/castle-black.json', 'utf8')) as Dungeon;
   console.log(report('Castle Black (saved)', await score(d, localJudge)));
   process.exit(0);
 }

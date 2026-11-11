@@ -1,5 +1,5 @@
-// The adaptation pass (docs/ADAPTIVE-DUNGEON.md) — the Playing VDM bending a dungeon when its story moves: a thread
-// resolved, a milestone met, a story asset or force touched. Three focused model calls with the engine doing the
+// The adaptation pass (docs/ADAPTIVE-DUNGEON.md) — the Playing VDM bending a dungeon when its story moves: a strand
+// closed, a goal met, a story asset or force touched. Three focused model calls with the engine doing the
 // bookkeeping between them, because a small model forgets and skips what it has to find for itself (tested on
 // gpt-oss-20b, experiments/adaptive-dungeon):
 //   1. TRACE — where each touched thing's nature now lives, and the one new truth.
@@ -10,7 +10,8 @@
 //      beats: 20b answered threads on "now possible" and wrote beats completed by the wrong events (a coffin's death).
 //      The Director settles threads and posts beats each turn, reading the reframed ask.
 // The engine resolves every name the model gives to real ids and runs the result through the Director's toolkit.
-import type { Character, DirectorCommand, Dungeon, DungeonStory, DungeonThread, RecordedFact, StoryAsset, StoryForce } from 'shared';
+import { isOpenLine } from 'shared';
+import type { Character, DirectorCommand, Dungeon, DungeonStory, DungeonQuestline, RecordedFact, StoryAsset, StoryForce } from 'shared';
 import type { ChatMessage, StoryProviderAdapter } from '../providers/index.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { listCharacters, saveDungeon } from '../storage.ts';
@@ -68,18 +69,18 @@ const BEND_SCHEMA = S({
   summary: str,
 });
 
-const askOf = (t: DungeonThread) => t.ask ?? t.name;
+const askOf = (t: DungeonQuestline) => t.ask ?? t.name;
 const marksOf = (c: Character) => c.marks?.length ? ` — bears ${c.marks.map(m => `${m.name} (${m.effect})`).join('; ')}` : '';
 
 /** The story as the passes read it. */
 export function storyText(d: Dungeon, story: DungeonStory, party: Character[]): string {
-  const threads = d.threads ?? [];
+  const threads = d.questlines ?? [];
   return [
     `CORE: ${story.core}`,
     `TRUTHS:\n${story.truths.map(t => `- ${t.id}${t.known ? '' : ' (party does not know)'}: ${t.statement} [links: ${t.links.join(', ')}]`).join('\n')}`,
     `FORCES:\n${story.forces.map(f => `- ${f.id} — ${f.name} (${f.where}): wants ${f.wants}; acts ${f.acts}${f.intent ? `; NOW: ${f.intent}` : ''}`).join('\n')}`,
     `ASSETS:\n${story.assets.map(a => `- ${a.id} — ${a.name}: ${a.nature}${a.holder ? ` [now: ${a.form ? `${a.form}, ` : ''}in ${a.holder}]` : ''}`).join('\n')}`,
-    `THREADS:\n${threads.map(t => `- ${t.id} [${t.status === 'resolved' ? `answered: ${t.outcome}` : 'open'}]: ${askOf(t)} — ${t.stakes}`).join('\n')}`,
+    `THREADS:\n${threads.map(t => `- ${t.id} [${isOpenLine(t) ? 'open' : `answered: ${t.outcome}`}]: ${askOf(t)} — ${t.stakes}`).join('\n')}`,
     `PLACES: ${d.rooms.map(r => r.name).join(', ')}`,
     `ON THE MAP (who is where — the only creatures a force can move or send): ${onMap(d).join('; ') || 'nobody'}`,
     `HELD BACK (not on the map yet): ${(d.pendingSpawns ?? []).map(p => p.statBlock.name).join(', ') || 'nobody'}`,
@@ -128,7 +129,7 @@ export function walk(d: Dungeon, story: DungeonStory, touched: string[], newTrut
   };
   for (const t of story.truths.filter(x => truthIds.has(x.id))) {
     for (const id of t.links) { const what = describe(id); if (what && !touched.includes(id)) out.set(id, { id, what, via: `${t.id}: ${t.statement}` }); }
-    for (const th of (d.threads ?? []).filter(x => x.status === 'open' && x.truths?.includes(t.id))) out.set(th.id, { id: th.id, what: `thread — ${askOf(th)} (${th.stakes})`, via: `${t.id}: ${t.statement}` });
+    for (const th of (d.questlines ?? []).filter(x => isOpenLine(x) && x.truths?.includes(t.id))) out.set(th.id, { id: th.id, what: `thread — ${askOf(th)} (${th.stakes})`, via: `${t.id}: ${t.statement}` });
   }
   // Every force gets asked, linked or not: whether they'd learn of it is the question. Linked-only walking never asked
   // the Count about his tithe being killed in his own cellar (her truth links the ledger, not him).
@@ -279,7 +280,7 @@ export async function adaptDungeon(cid: string, dungeon: Dungeon, cause: string,
       if (who && !commands.some(c => c.cmd === 'MARK' && c.who === who.name)) commands.push({ cmd: 'MARK', who: who.name, name: `${asset.name}, within`, effect: asset.nature });
     }
     for (const t of bent.threads ?? []) {
-      const thread = dungeon.threads?.find(x => x.id === t.id && x.status === 'open');
+      const thread = dungeon.questlines?.find(x => x.id === t.id && isOpenLine(x));
       if (!thread || !t.text?.trim()) continue;
       if (t.change === 'reframed') thread.ask = t.text;
     }
@@ -319,7 +320,7 @@ export function isPivotal(story: DungeonStory | undefined, f: RecordedFact): boo
   switch (f.kind) {
     case 'item_held': case 'item_gone': return !!assetFor(story, f.item);
     case 'creature_dead': case 'npc_left': case 'npc_joined': case 'creature_stance': return forceEntity(f.entityId);
-    case 'milestone': case 'happened': return true;
+    case 'goal_met': case 'happened': return true;
     default: return false;
   }
 }

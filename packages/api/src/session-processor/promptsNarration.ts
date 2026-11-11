@@ -317,12 +317,19 @@ Use the quest IDs from the undiscovered quests section in World entities. If cre
 **Log progress** (when something meaningful happens that advances an open quest):
 [[QUEST_UPDATE:quest-id|What just happened — one sentence, player-facing]]
 
-**Resolve a quest** (when the quest's goal is fully achieved):
+**Resolve a quest** (when what the quest needed is true — its goals, listed under it, are met):
 [[QUEST_RESOLVE:quest-id]]
+
+**Fail a quest** (it can no longer be done the way it was going — the one they needed is dead or gone, the trail is lost, they gave it up):
+[[QUEST_FAIL:quest-id|what happened, one sentence]]
+A failed quest isn't the end of what it was for — the next step comes on its own if there still is one.
+
+**Hand in a finished job** (under "Ready to hand in": the party is back with the one who settles up, and tells them it's done):
+[[QUEST_HANDIN:questline-id]]
 
 Emit quest tags alongside your narration. Only open a quest when the player has genuinely engaged with the hook — not just overheard it passively. A player agreeing to do what someone asked of them ("I'll look into it", "leave it with me", "I'll find someone for you") HAS taken it on: open the quest in that same reply, with a fresh id if it isn't listed. Update when a meaningful milestone is reached, not for every small action.
 
-**Set or haggle a reward** (a quest-giver names a price, or the party talks it up or down — the agreed figure is paid to the party automatically on QUEST_RESOLVE):
+**Set or haggle a reward** (a quest-giver names a price, or the party talks it up or down — the agreed figure is paid to the party automatically when the job is handed in, QUEST_HANDIN):
 [[QUEST_REWARD:quest-id|15sp]]
 Write coin as a number and pp/gp/ep/sp/cp ("15sp") or "15 silver coins". Anything that isn't coin ("a favour", "the deed to the mill") is noted but not paid — hand it over yourself when the time comes.
 `)}${when(explore && facts.townBoard, `

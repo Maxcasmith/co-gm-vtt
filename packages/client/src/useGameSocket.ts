@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { io } from 'socket.io-client';
-import type { ChatPayload, Character, EnemyStatBlock, TokenPosition, Dungeon, Quest, StoryboardQueuePayload, Goal, PartyGroups, CurrencyDenomination, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, CalendarStart } from 'shared';
+import type { ChatPayload, Character, EnemyStatBlock, TokenPosition, Dungeon, Quest, QuestlineSummary, QuestLogUpdate, StoryboardQueuePayload, Goal, PartyGroups, CurrencyDenomination, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, CalendarStart } from 'shared';
 import type { Manoeuvre, Item, Weapon, Armor, Consumable, Ammunition, StoredFamiliar, ActiveCondition, CombatVictory, SpellAcEffect } from 'shared';
 import { HIT_DICE, stripDmTags } from 'shared';
 import type { Login } from './login.ts';
@@ -10,7 +10,7 @@ import { genId } from './genId.ts';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 import { API, signOutToLobby } from './GamePage.tsx';
 
-export function useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }: {
+export function useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setQuestlines, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }: {
   login: Login;
   socketRef: RefObject<ReturnType<typeof io> | null>;
   character: Character;
@@ -64,10 +64,11 @@ export function useGameSocket({ login, socketRef, character, onCharacterUpdateRe
   dungeonRef: RefObject<Dungeon | null>;
   setDungeon: Dispatch<SetStateAction<Dungeon | null>>;
   setQuests: Dispatch<SetStateAction<Quest[]>>;
+  setQuestlines: Dispatch<SetStateAction<QuestlineSummary[]>>;
   setAct: Dispatch<SetStateAction<number>>;
   lastQuestsRef: RefObject<Quest[] | null>;
   setQuestNotifications: Dispatch<SetStateAction<{ id: string; name: string; label: string; }[]>>;
-  setCongrats: Dispatch<SetStateAction<{ dungeonName: string; theme?: string; threads: { name: string; outcome: string; }[]; roster: Character[]; failed?: true; } | null>>;
+  setCongrats: Dispatch<SetStateAction<{ dungeonName: string; theme?: string; questlines: { name: string; outcome: string; }[]; roster: Character[]; failed?: true; } | null>>;
   setEpilogue: Dispatch<SetStateAction<{ text: string; done: boolean; }>>;
   requestLeave: () => void;
   setWorldTimeSecs: Dispatch<SetStateAction<number>>;
@@ -445,8 +446,9 @@ useEffect(() => {
       loadRuntimeTilesets();
     });
     socket.on('dungeon:cleared', () => { dungeonRef.current = null; setDungeon(null); setTokenPositions({}); setMapLoading(false); });
-    socket.on('quest:update', ({ quests: q, act: a, newQuests }: { quests: Quest[]; act: number; newQuests?: { id: string; name: string }[] }) => {
+    socket.on('quest:update', ({ quests: q, questlines, act: a, newQuests }: QuestLogUpdate) => {
       setQuests(q);
+      setQuestlines(questlines);
       setAct(a);
       // Every quest change toasts: new ones (the server names them), and — diffed against the last
       // list this socket saw — ones completed or given a new log entry. The join-time list only seeds.
@@ -458,6 +460,7 @@ useEffect(() => {
           const old = before.find(o => o.id === nq.id);
           if (!old) return [];
           if (nq.status === 'resolved' && old.status !== 'resolved') return [{ id: genId(), name: nq.name, label: 'Quest complete' }];
+          if (nq.status === 'failed' && old.status !== 'failed') return [{ id: genId(), name: nq.name, label: 'Quest failed' }];
           if (nq.log.length > old.log.length) return [{ id: genId(), name: nq.name, label: 'Quest updated' }];
           return [];
         }) : []),
@@ -465,8 +468,8 @@ useEffect(() => {
       setQuestNotifications(prev => [...prev, ...notifs]);
       notifs.forEach(n => setTimeout(() => setQuestNotifications(prev => prev.filter(x => x.id !== n.id)), 8500));
     });
-    socket.on('game:complete', ({ dungeonName, theme, threads, failed }) => {
-      const show = (roster: Character[]) => setCongrats({ dungeonName, ...(theme ? { theme } : {}), threads, roster, ...(failed ? { failed } : {}) });
+    socket.on('game:complete', ({ dungeonName, theme, questlines, failed }) => {
+      const show = (roster: Character[]) => setCongrats({ dungeonName, ...(theme ? { theme } : {}), questlines, roster, ...(failed ? { failed } : {}) });
       fetch(`${API}/api/campaigns/${character.campaignId}/party${failed ? '?dead=1' : ''}`)
         .then(r => r.json())
         .then(show)

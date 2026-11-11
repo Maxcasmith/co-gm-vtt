@@ -4,7 +4,7 @@
 // stored here), and MISSIVE_TAKE turns one into an open quest, its poster (an NPC) and the poster's
 // address — a place in the town nobody can see until someone tells them where it is (`concealed`,
 // lit by RUMOR). The Planning VDM then fleshes out who the poster really is in the background.
-import type { CurrencyDenomination, GroupColor, Quest, WorldMapState } from 'shared';
+import type { CurrencyDenomination, GroupColor, QuestReward, WorldMapState } from 'shared';
 import { trackTown } from 'shared';
 import { appendEntityNotes, getConfig, readEntity, readWorldMap, resolveLocationSlug, updateWorldMap, writeEntityPart } from './storage.ts';
 import { entityField, townHubs } from './townMap.ts';
@@ -43,8 +43,8 @@ export const isStale = (b: Board, now: number) => b.postedAt !== null && now - b
 
 const ABBREV: Record<string, CurrencyDenomination> = { pp: 'platinum', gp: 'gold', ep: 'electrum', sp: 'silver', cp: 'bronze', bp: 'bronze' };
 
-/** "10sp", "12 gold coins" → coin paid on resolve; anything else ("a favour") stays text only. */
-export function parseReward(text: string): NonNullable<Quest['reward']> {
+/** "10sp", "12 gold coins" → coin paid on the hand-in; anything else ("a favour") stays text only. */
+export function parseReward(text: string): QuestReward {
   const abbrev = text.trim().match(/^(\d+)\s*(pp|gp|ep|sp|cp|bp)$/i);
   const coin = abbrev ? { denom: ABBREV[abbrev[2]!.toLowerCase()]!, amount: Number(abbrev[1]) } : coinPickup(text);
   return { text: text.trim(), ...(coin && coin.amount > 0 ? { coin } : {}) };
@@ -110,7 +110,7 @@ export async function postMissives(cid: string, tracks: GroupColor[] | null, pos
   await writeBoard(cid, town.board, { postedAt: keep.length ? current.postedAt : now, missives: [...keep, ...fresh] });
 }
 
-export interface TakenMissive { id: string; name: string; description: string; relatedNpc: string; relatedLocation: string; reward: NonNullable<Quest['reward']> }
+export interface TakenMissive { id: string; name: string; description: string; relatedNpc: string; relatedLocation: string; reward: QuestReward }
 
 /** MISSIVE_TAKE: the party is interested — the poster, their address (hidden in the town unless it's
  * a place already on the map) and the quest come into being, the notice comes down, and the Planning

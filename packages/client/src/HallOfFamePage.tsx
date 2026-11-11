@@ -48,17 +48,17 @@ export default function HallOfFamePage({ campaignId }: Props) {
           <h2 className="hall-of-fame-heading">How it ended</h2>
           {failed && <p className="congrats-epilogue congrats-epilogue--failed">{FAILED_ENDING_LINE}</p>}
           {sections.get(EPILOGUE_ENDING)?.split(/\n\s*\n/).map((para, i) => <p key={i} className="congrats-epilogue">{para}</p>)}
-          {failed && ending.threads.length > 0 && <h2 className="hall-of-fame-heading">Left unfinished</h2>}
-          {failed ? ending.threads.map(t => (
-            <p key={t.name} className="congrats-thread congrats-thread-summary">
+          {failed && ending.questlines.length > 0 && <h2 className="hall-of-fame-heading">Left unfinished</h2>}
+          {failed ? ending.questlines.map(t => (
+            <p key={t.name} className="congrats-strand congrats-strand-summary">
               {t.name}
-              {t.outcome && <span className="congrats-thread-outcome">{t.outcome}</span>}
+              {t.outcome && <span className="congrats-strand-outcome">{t.outcome}</span>}
             </p>
-          )) : ending.threads.map(t => (
-            <details key={t.name} className="congrats-thread">
-              <summary className="congrats-thread-summary">
+          )) : ending.questlines.map(t => (
+            <details key={t.name} className="congrats-strand">
+              <summary className="congrats-strand-summary">
                 {t.name}
-                <span className="congrats-thread-outcome">{t.outcome}</span>
+                <span className="congrats-strand-outcome">{t.outcome}</span>
               </summary>
               <p className="congrats-epilogue">{sections.get(t.name) ?? ''}</p>
             </details>

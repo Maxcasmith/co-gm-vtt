@@ -1,5 +1,5 @@
 import type { CreatureSize, CreatureType, EnemyAction, EnemyRole, EnemyStatBlock, Temperament } from "./combat.ts";
-import type { DungeonClimax, DungeonPhase, DungeonStory, DungeonThread, RecordedFact } from "./threads.ts";
+import type { DungeonClimax, DungeonPhase, DungeonStory, DungeonQuestline, FactCondition, RecordedFact } from "./threads.ts";
 import type { EffectSpec, HookSpec } from "./spells.ts";
 import type { AbilityKey } from "./character.ts";
 import type { Condition } from "./conditions.ts";
@@ -518,7 +518,8 @@ export interface ObstacleEffect {
  * milestone only the Director brings it in. The Pale Count waits here until his anchor breaks.
  */
 export interface PendingSpawn {
-  milestoneId?: string;
+  /** What brings it onto the map: the fact it waits on. Absent: only the Director or the climax brings it. */
+  when?: FactCondition;
   roomId: string;
   statBlock: EnemyStatBlock;
 }
@@ -627,8 +628,8 @@ export interface Dungeon {
   pendingSpawns?: PendingSpawn[];
   /** The kinds of enemy this place fields — server-only, stripped by toClientDungeon. See RosterVariant. */
   roster?: RosterVariant[];
-  /** The dungeon's story strands — server-only (players see their beats as quests), stripped by toClientDungeon. See DungeonThread. */
-  threads?: DungeonThread[];
+  /** The dungeon's story strands, as questlines — server-only (players see their quests), stripped by toClientDungeon. */
+  questlines?: DungeonQuestline[];
   /** What has happened here, in order — server-only. Milestones and beats are met against these (dungeon/facts.ts). */
   facts?: RecordedFact[];
   /** The story beneath the threads — server-only, stripped by toClientDungeon. See DungeonStory. */

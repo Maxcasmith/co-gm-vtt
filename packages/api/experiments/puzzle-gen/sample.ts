@@ -18,8 +18,8 @@ interface Sample { label: string; story: string; threads: unknown[]; creatures: 
 const samples: Sample[] = [
   {
     label: "Saint Hesper's Abbey", story: 'The abbey sank into the marsh a generation ago. Its last prior still keeps it, and a novice from the village is held in the cell beneath the chapel.',
-    threads: [{ id: 'held', name: 'The Held Novice', premise: 'Brother Aldo, a village novice, is held in the cell beneath the chapel; the prior means to give him to the marsh at the next tide.', stakes: 'The village loses its last healer.', revealed: true, milestones: [] },
-      { id: 'thing', name: 'The Drowned Reliquary', premise: 'The founding relic, a tide-glass, keeps the marsh from the village; the prior hoards it.', stakes: 'The marsh takes the village.', revealed: false, milestones: [] }],
+    threads: [{ id: 'held', name: 'The Held Novice', premise: 'Brother Aldo, a village novice, is held in the cell beneath the chapel; the prior means to give him to the marsh at the next tide.', stakes: 'The village loses its last healer.', revealed: true, goals: [] },
+      { id: 'thing', name: 'The Drowned Reliquary', premise: 'The founding relic, a tide-glass, keeps the marsh from the village; the prior hoards it.', stakes: 'The marsh takes the village.', revealed: false, goals: [] }],
     creatures: [{ id: 'captive', name: 'Brother Aldo', thread: 'held' }, { id: 'boss', name: 'Prior Maelis', thread: 'thing', isBoss: true }, { id: 'beast', name: 'the cloister eel' }],
     things: [{ id: 'relic', item: 'the tide-glass', thread: 'thing' }],
     plan: [P('Flooded Narthex', 'the way in', ['Cloister'], { role: 'entrance' }), P('Cloister', 'a sunken garden walk', ['Scriptorium', 'Refectory', 'Chapel']), P('Scriptorium', 'where the records were copied', []), P('Refectory', 'the long dining hall', []), P('Chapel', "the prior's chapel", ['Novice Cell'], { phase: 'climax' }), P('Novice Cell', 'a cell below the chapel', [])],
@@ -28,8 +28,8 @@ const samples: Sample[] = [
   },
   {
     label: 'The Gearwright Foundry', story: 'A foundry that never stops running. Its overseer has locked a runaway apprentice in the casting vault for knowing too much.',
-    threads: [{ id: 'held', name: 'The Locked Apprentice', premise: 'Pell, an apprentice who saw the overseer falsify the safety ledger, is locked in the casting vault.', stakes: 'The next pour kills the crew.', revealed: true, milestones: [] },
-      { id: 'thing', name: 'The True Ledger', premise: 'The real safety ledger proves the furnaces will burst; the overseer keeps it.', stakes: 'The district burns.', revealed: false, milestones: [] }],
+    threads: [{ id: 'held', name: 'The Locked Apprentice', premise: 'Pell, an apprentice who saw the overseer falsify the safety ledger, is locked in the casting vault.', stakes: 'The next pour kills the crew.', revealed: true, goals: [] },
+      { id: 'thing', name: 'The True Ledger', premise: 'The real safety ledger proves the furnaces will burst; the overseer keeps it.', stakes: 'The district burns.', revealed: false, goals: [] }],
     creatures: [{ id: 'captive', name: 'Pell', thread: 'held' }, { id: 'boss', name: 'Overseer Grane', thread: 'thing', isBoss: true }, { id: 'beast', name: 'a clockwork hound' }],
     things: [{ id: 'relic', item: 'the true safety ledger', thread: 'thing' }],
     plan: [P('Loading Yard', 'the way in', ['Furnace Floor'], { role: 'entrance' }), P('Furnace Floor', 'the roaring heart of the works', ['Foreman Office', 'Pattern Shop', 'Overseer Gallery']), P('Foreman Office', 'a cramped office of rotas and keys', []), P('Pattern Shop', 'where wooden moulds are carved', []), P('Overseer Gallery', 'a walkway above the floor', ['Casting Vault'], { phase: 'climax' }), P('Casting Vault', 'a sealed vault where castings cool', [])],
@@ -38,8 +38,8 @@ const samples: Sample[] = [
   },
   {
     label: 'The Derelict Meridian', story: 'A drifting cargo ship whose warden drone has turned on the crew. One survivor sleeps in a locked stasis bay.',
-    threads: [{ id: 'held', name: 'The Last Sleeper', premise: 'Engineer Osei is in stasis in the locked bay; the warden drone means to vent the bay.', stakes: 'The only one who can fly the ship dies.', revealed: true, milestones: [] },
-      { id: 'thing', name: 'The Nav Core', premise: 'The nav core holds the way home; the drone has hidden it.', stakes: 'No one gets home.', revealed: false, milestones: [] }],
+    threads: [{ id: 'held', name: 'The Last Sleeper', premise: 'Engineer Osei is in stasis in the locked bay; the warden drone means to vent the bay.', stakes: 'The only one who can fly the ship dies.', revealed: true, goals: [] },
+      { id: 'thing', name: 'The Nav Core', premise: 'The nav core holds the way home; the drone has hidden it.', stakes: 'No one gets home.', revealed: false, goals: [] }],
     creatures: [{ id: 'captive', name: 'Engineer Osei', thread: 'held' }, { id: 'boss', name: 'the warden drone', thread: 'thing', isBoss: true }, { id: 'beast', name: 'a maintenance crawler' }],
     things: [{ id: 'relic', item: 'the nav core', thread: 'thing' }],
     plan: [P('Airlock', 'the way in', ['Spine Corridor'], { role: 'entrance' }), P('Spine Corridor', 'the ship’s long central passage', ['Quartermaster Office', 'Mess', 'Bridge']), P('Quartermaster Office', 'stores and requisitions', []), P('Mess', 'the crew mess', []), P('Bridge', 'the command deck', ['Stasis Bay'], { phase: 'climax' }), P('Stasis Bay', 'a sealed bay of sleep pods', [])],

@@ -27,7 +27,7 @@ const P = (name: string, connectsTo: string[], extra: Partial<PlanRoom> = {}): P
 const plan: PlanRoom[] = [P('Gate', ['Hall'], { role: 'entrance' }), P('Hall', ['Cellar', 'Library', 'Den']), P('Cellar', ['Cell']), P('Cell', []), P('Library', []), P('Den', [])];
 const doors: DoorPlan[] = [{ between: ['Cellar', 'Cell'], state: 'locked', key: { item: 'an iron key', room: 'Cellar' } }];
 const skeleton = {
-  threads: [{ id: 'rescue', name: 'The Captive', premise: 'A captive waits in the cell.', stakes: '', revealed: true, milestones: [] }],
+  threads: [{ id: 'rescue', name: 'The Captive', premise: 'A captive waits in the cell.', stakes: '', revealed: true, goals: [] }],
   creatures: [{ id: 'captive', name: 'the captive', thread: 'rescue' }, { id: 'warden', name: 'the warden' }],
   things: [{ id: 'ledger', item: 'a ledger', thread: 'rescue' }],
   leads: [],
@@ -47,7 +47,7 @@ const room0 = site.nodeRooms[0]!;
 assert.notStrictEqual(room0, 'Cellar', 'the earlier puzzle stands in another room');
 assert.deepStrictEqual(site.holders.map(h => h.id), ['warden']);
 // The thread the party came for outranks the kind: its thing before a hidden thread's door key.
-const twoThreads = { ...skeleton, threads: [{ ...skeleton.threads[0]!, revealed: false }, { id: 'proof', name: 'The Proof', premise: 'p', stakes: '', revealed: true, milestones: [] }], things: [{ id: 'ledger', item: 'a ledger', thread: 'proof' }] } as Skeleton;
+const twoThreads = { ...skeleton, threads: [{ ...skeleton.threads[0]!, revealed: false }, { id: 'proof', name: 'The Proof', premise: 'p', stakes: '', revealed: true, goals: [] }], things: [{ id: 'ledger', item: 'a ledger', thread: 'proof' }] } as Skeleton;
 assert.strictEqual(pickAnchor(twoThreads, plan, doors, placement)!.thread.id, 'proof', 'the main thread\'s thing beats a hidden thread\'s key');
 // The challenge phase's cast holds the key first.
 const twoHolders = { ...skeleton, creatures: [...skeleton.creatures, { id: 'clerk', name: 'the clerk' }] } as Skeleton;

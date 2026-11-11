@@ -1,52 +1,57 @@
-// A planned quest in play (quests/planTypes.ts): what the narrator is shown of it, how it moves on — the site found
-// (investigation → climax), the dungeon over (climax → resolution, the quest becoming its next step) — and what its
-// sign-off pays beyond the coin: XP against the quest's level, the town's memory, and the loose end it leaves.
-import type { Dungeon, GroupColor, Quest } from 'shared';
-import { COIN_VALUE_CP, XP_THRESHOLDS, haggleDc, trackOf } from 'shared';
-import { appendEntityNotes, getConfig, listCharacters, readQuests, readQuestsById, readWorldMap, resolveLocationSlug, updateCharacter, updateWorldMap, upsertQuests, VISIBLE_QUEST_STATUSES, writeEntityPart, readEntity, readManifest } from '@/storage.ts';
-import { getFeatureProvider, type StoryProviderAdapter } from '@/providers/index.ts';
-import { focused } from '@/utils/llmJson.ts';
-import { placeAsObject } from '@/clearProse.ts';
-import { hintedHex } from '@/worldMap.ts';
-import { getPartyGroups, postChat, readChatContext } from '@/partyGroups.ts';
+// A planned quest in play (quests/planTypes.ts) and the questline it belongs to (docs/QUESTLINES.md): what the narrator
+// is shown of it, how it moves on (the site found: investigation → climax), how it ends — resolved, failed, or the
+// dungeon it was carried into over, each sending it to the checker (quests/checker.ts) — and what is paid: XP for each
+// quest done, then the coin, the giver's memory, the town's and the loose end at the hand-in.
+import type { Dungeon, GroupColor, Quest, Questline, QuestGoal, QuestReward, SessionManifest } from 'shared';
+import { COIN_VALUE_CP, XP_THRESHOLDS, haggleDc, isDungeonQuest, trackOf } from 'shared';
+import { appendEntityNotes, listCharacters, readQuest, readQuests, readQuestsById, readWorldMap, updateCharacter, upsertQuestlines, upsertQuests } from '@/storage.ts';
+import type { StoryProviderAdapter } from '@/providers/index.ts';
+import type { TagEffect } from '@/tag-processor.ts';
+import { getPartyGroups, postChat } from '@/partyGroups.ts';
+import { rewardShares } from '@/missives.ts';
 import { applyNpcRel } from '@/session-processor/npcMemory.ts';
-import { io, campaignRoom, playerSocketIds } from '@/state.ts';
+import { io, playerSocketIds } from '@/state.ts';
 import { logError } from '@/logger.ts';
 import { toSlug } from '@/combat/dice.ts';
+import { emitQuests } from '@/quests/questLog.ts';
 import { readPlan, writePlan } from './plan.ts';
-import { outcomePrompt } from './planPrompts.ts';
-import { MAX_CHAIN, XP_SHARE, coinCp, type Coin, type QuestPlan } from './planTypes.ts';
+import { runChecker } from './checker.ts';
+import { XP_SHARE, coinCp, type Coin, type QuestPlan, type QuestSize } from './planTypes.ts';
 
-const ABANDONED = 'Party abandoned mission';
+import { ABANDONED } from '@/dungeon/toolkit.ts';
 
-/** XP each hero earns for it: a share of the gap between the quest's level and the next, by size. */
-export function questXp(plan: Pick<QuestPlan, 'size' | 'level'>): number {
+/** XP each hero earns for a quest done: a share of the gap between its level and the next, by size. */
+export function questXp(plan: { size: QuestSize; level: number }): number {
   const level = Math.min(Math.max(1, plan.level), 20);
   const gap = (XP_THRESHOLDS[level] ?? XP_THRESHOLDS[19]! + 50000) - XP_THRESHOLDS[level - 1]!;
   return Math.round(gap * XP_SHARE[plan.size]);
 }
 
 /** A haggled reward never past what the giver could pay. Converted into the asked coin when it fits whole, else theirs. */
-export function capReward(plan: Pick<QuestPlan, 'canPay'>, asked: Coin): { coin: Coin; capped: boolean } {
-  if (coinCp(asked) <= coinCp(plan.canPay)) return { coin: asked, capped: false };
-  const whole = Math.floor(coinCp(plan.canPay) / COIN_VALUE_CP[asked.denom]);
-  return { coin: whole > 0 && whole * COIN_VALUE_CP[asked.denom] === coinCp(plan.canPay) ? { denom: asked.denom, amount: whole } : plan.canPay, capped: true };
+export function capReward(cap: { canPay: Coin }, asked: Coin): { coin: Coin; capped: boolean } {
+  if (coinCp(asked) <= coinCp(cap.canPay)) return { coin: asked, capped: false };
+  const whole = Math.floor(coinCp(cap.canPay) / COIN_VALUE_CP[asked.denom]);
+  return { coin: whole > 0 && whole * COIN_VALUE_CP[asked.denom] === coinCp(cap.canPay) ? { denom: asked.denom, amount: whole } : cap.canPay, capped: true };
 }
 
 /** The Persuasion DC to talk the giver from their offer up to the most they could pay (the shops' haggle formula). */
-export const haggleUpDc = (plan: Pick<QuestPlan, 'offer' | 'canPay'>) =>
-  haggleDc(coinCp(plan.canPay) - coinCp(plan.offer), coinCp(plan.canPay), { greed: 0.5, bargaining: 0.5, relationship: 50 }, 0).dc ?? 20;
+export const haggleUpDc = (offer: Coin, canPay: Coin) =>
+  haggleDc(coinCp(canPay) - coinCp(offer), coinCp(canPay), { greed: 0.5, bargaining: 0.5, relationship: 50 }, 0).dc ?? 20;
 
 const coinText = (c: Coin) => `${c.amount} ${c.denom}`;
+const goalList = (goals: QuestGoal[]) => goals.map(g => `${g.status === 'met' ? '✓' : g.status === 'blocked' ? '✗' : '○'} ${g.text}`).join(' · ');
 
-/** What the narrator sees of a quest's plan: the stage it's in, never what comes after (Max, 2026-11-06, F). */
-export function planBlock(plan: QuestPlan, quest: Quest): string {
+/** What the narrator sees of a planned quest: its questline's goals, its own, the stage it's in — never what comes
+ * after (Max, 2026-11-06, F) — and how it ends: done, or failed. */
+export function planBlock(plan: QuestPlan, quest: Quest, line: Questline | null): string {
   const lines = ['  Plan (DM eyes only — the party finds this out through play, never from you outright):'];
-  if (!quest.reward?.paid) {
-    const dc = haggleUpDc(plan);
-    lines.push(coinCp(plan.canPay) > coinCp(plan.offer)
-      ? `  Reward: they offer ${coinText(plan.offer)}. Asked for more, they go up to ${coinText(plan.canPay)} at most, and only on a Persuasion check, DC ${dc}. Never more than ${coinText(plan.canPay)}.`
-      : `  Reward: ${coinText(plan.offer)} — all they have. They can't go higher.`);
+  if (line?.goals.length && line.questIds.length > 1) lines.push(`  Part of "${line.name}", done when: ${goalList(line.goals)}`);
+  if (quest.goals.length) lines.push(`  This quest is done when: ${goalList(quest.goals)}`);
+  const offer = line?.reward?.coin, canPay = line?.canPay;
+  if (offer && canPay && !line.reward?.paid) {
+    lines.push(coinCp(canPay) > coinCp(offer)
+      ? `  Reward, paid when the whole job is handed in: they offer ${coinText(offer)}. Asked for more, they go up to ${coinText(canPay)} at most, and only on a Persuasion check, DC ${haggleUpDc(offer, canPay)}. Never more than ${coinText(canPay)}.`
+      : `  Reward, paid when the whole job is handed in: ${coinText(offer)} — all they have. They can't go higher.`);
   }
   if (plan.stage === 'investigation') {
     lines.push(`  Now: finding out what is going on. What shows something is wrong: ${plan.hook}`);
@@ -56,18 +61,19 @@ export function planBlock(plan: QuestPlan, quest: Quest): string {
     }
     if (plan.setback?.twist) lines.push(`  The twist — play it only once they are close, never before: ${plan.setback.twist} A clue they can find first: ${plan.setback.clue}`);
     if (plan.setback && !plan.choice) lines.push(`  The hard choice, when it comes: ${plan.setback.choice.question} ${plan.setback.choice.options.map(o => `${o.choice} (costs: ${o.cost})`).join(' / ')}`);
-    if (plan.size === 'medium') lines.push(`  When it is settled: [[QUEST_RESOLVE:${quest.id}]] — the giver pays then.`);
   } else if (plan.stage === 'climax' && plan.site) {
-    lines.push(plan.abandoned
-      ? `  Now: they left ${plan.site.name} before it was done. It is still there, and worse. When it is settled: [[QUEST_RESOLVE:${quest.id}]].`
-      : `  Now: they know where it comes to a head — ${plan.site.name}. Going inside is [[DUNGEON_GEN:${plan.site.name}:<genre>]].`);
+    lines.push(`  Now: they know where it comes to a head — ${plan.site.name}. Going inside is [[DUNGEON_GEN:${plan.site.name}:<genre>]].`);
     if (plan.setback && !plan.choice) lines.push(`  The hard choice, if it hasn't come yet: ${plan.setback.choice.question} ${plan.setback.choice.options.map(o => `${o.choice} (costs: ${o.cost})`).join(' / ')}`);
-  } else {
-    lines.push(plan.size === 'small'
-      ? `  Now: ${plan.wants} When it's done: [[QUEST_RESOLVE:${quest.id}]] — the giver pays then.`
-      : `  Now: ${quest.name} — ${quest.description} When it's done: [[QUEST_RESOLVE:${quest.id}]] — the giver pays then.`);
-  }
+  } else lines.push(`  Now: ${plan.wants}`);
+  lines.push(`  When this quest's goals are met: [[QUEST_RESOLVE:${quest.id}]]. If it can no longer be done the way it is going — the one they needed is dead or gone, the trail is lost, they gave up: [[QUEST_FAIL:${quest.id}|what happened, one sentence]].`);
   return lines.join('\n');
+}
+
+/** A complete questline waiting to be handed in — what the narrator is shown, and whether its resolver is here. */
+export function handInBlock(line: Questline, resolverHere: boolean): string {
+  const who = line.resolver?.id.replace(/-/g, ' ') ?? 'whoever asked';
+  const pay = line.reward && !line.reward.paid ? ` They pay ${line.reward.text} then.` : '';
+  return `- ${line.id}: "${line.name}" — the job is done; it is handed in to ${who}.${pay}${resolverHere ? ` ${who} is here: when the party tells them it's done, [[QUEST_HANDIN:${line.id}]].` : ' Not here — they have to go back.'}`;
 }
 
 /** Open quests and their plans, together. */
@@ -92,13 +98,13 @@ export async function onSitesRevealed(cid: string): Promise<void> {
   }
   if (!moved.length) return;
   await upsertQuests(cid, moved);
-  io.to(campaignRoom(cid)).emit('quest:update', { quests: await readQuests(cid, VISIBLE_QUEST_STATUSES), act: (await readManifest(cid))?.act ?? 1 });
+  await emitQuests(cid);
 }
 
 /** The open quest a dungeon at `site` is for: the one planned to come to a head there, else one tied to that place.
  * Null — the dungeon writes its own quest, as it always has. */
 export async function linkedQuestFor(cid: string, site: string): Promise<Quest | null> {
-  const open = (await readQuests(cid, ['open'])).filter(q => !q.threadId && !q.sourceDungeonId);
+  const open = (await readQuests(cid, ['open'])).filter(q => !isDungeonQuest(q) && !q.sourceDungeonId);
   for (const q of open) {
     const plan = await readPlan(cid, q.id);
     if (plan?.site?.slug === site && plan.stage !== 'resolution') return q;
@@ -115,108 +121,86 @@ export async function questContextFor(cid: string, quest: Quest): Promise<string
     plan?.setback && !plan.choice && `A hard choice that may come here: ${plan.setback.choice.question}`].filter(Boolean).join('\n');
 }
 
-interface Outcome { name: string; description: string; log: string; choice?: string; villainEscaped?: boolean; goTo?: { name: string; hint: string; brief: string } }
-
-export function checkOutcome(raw: unknown, choices: string[]): Outcome | string {
-  const r = (raw ?? {}) as Record<string, unknown>;
-  const s = (x: unknown) => (typeof x === 'string' ? x.trim() : '');
-  const out: Outcome = { name: s(r.name), description: s(r.description), log: s(r.log) };
-  const gaps: string[] = [];
-  if (!out.name || !out.description || !out.log) gaps.push('"name", "description" and "log" are all needed.');
-  const choice = s(r.choice);
-  if (choice) {
-    const hit = choices.find(c => c.toLowerCase() === choice.toLowerCase()) ?? choices.find(c => choice.toLowerCase().includes(c.toLowerCase()) || c.toLowerCase().includes(choice.toLowerCase()));
-    if (hit) out.choice = hit; else if (choices.length) gaps.push(`"choice" must be one of the options word for word: ${choices.map(c => `"${c}"`).join(', ')} — or null.`);
-  }
-  if (typeof r.villainEscaped === 'boolean') out.villainEscaped = r.villainEscaped;
-  const g = (r.goTo ?? null) as Record<string, unknown> | null;
-  if (g && s(g.name)) out.goTo = { name: s(g.name), hint: s(g.hint), brief: s(g.brief) };
-  const bad = [out.name, out.description, out.log].flatMap(placeAsObject);
-  if (bad.length) gaps.push(`Say plainly who does what, and where — never "${bad.join('", "')}".`);
-  return gaps.length ? gaps.join(' ') : out;
-}
-
-async function readOutcome(cid: string, quest: Quest, plan: QuestPlan, threads: Array<{ name: string; outcome: string }>, abandoned: boolean, adapter?: StoryProviderAdapter): Promise<Outcome | null> {
-  const chat = (await readChatContext(cid, 'all')).slice(-40).map(m => `[${m.senderName}]: ${m.text}`).join('\n').slice(-6000);
-  const a = adapter ?? getFeatureProvider(await getConfig(), 'questGeneration');
-  return focused('quest outcome', a, () => {}, outcomePrompt({ quest, plan, threads, abandoned, chat, canChain: plan.chain < MAX_CHAIN }),
-    raw => checkOutcome(raw, plan.setback?.choice.options.map(o => o.choice) ?? []));
-}
-
-/** The dungeon a quest was carried into is over. The quest doesn't end — it becomes its next step, read from how
- * it actually went (Max: "your princess is in another castle"), or, walked out of, what's worse now. Mutates and
- * returns `quest`; the caller writes it. */
+/** The dungeon a quest was carried into is over: the strand it opened lost (walked out of, or a goal that can never be)
+ * fails the quest; otherwise it is done. Either way the checker reads how it went and decides what the questline does
+ * next. */
 export async function onDungeonEnded(cid: string, quest: Quest, dungeon: Dungeon, adapter?: StoryProviderAdapter): Promise<Quest> {
   const today = new Date().toISOString().slice(0, 10);
-  const threads = (dungeon.threads ?? []).map(t => ({ name: t.name, outcome: t.outcome ?? '' }));
-  const mine = dungeon.threads?.find(t => t.campaignQuestId === quest.id);
-  const abandoned = mine?.outcome === ABANDONED;
-  delete quest.threadId;
-  delete quest.condition;
-  const plan = await readPlan(cid, quest.id);
-  if (!plan) { quest.log.push({ date: today, text: mine?.outcome || `Came out of ${dungeon.name}.` }); return quest; }
-  plan.chain += 1;
-  const got = await readOutcome(cid, quest, plan, threads, abandoned, adapter).catch(err => { logError('quests/progress:outcome', err); return null; });
-  quest.log.push({ date: today, text: got?.log || mine?.outcome || `Came out of ${dungeon.name}.` });
-  if (got?.choice) plan.choice = got.choice;
-  if (got?.villainEscaped !== undefined) plan.villainEscaped = got.villainEscaped;
-  if (abandoned) {
-    plan.abandoned = true;
-    plan.stage = 'climax';
-    if (got) quest.description = got.description;
-  } else {
-    const next = got ?? { name: plan.resolution.next.name, description: plan.resolution.next.description };
-    quest.name = next.name;
-    quest.description = next.description;
-    plan.stage = 'resolution';
-    // It carries on somewhere else: that place goes on the map, known (the dungeon just told them), as the next climax.
-    if (got?.goTo && plan.chain < MAX_CHAIN) {
-      const slug = await resolveLocationSlug(cid, got.goTo.name);
-      const from = plan.site?.slug;
-      await updateWorldMap(cid, map => {
-        if (!map.locations[slug]) map.locations[slug] = { name: got.goTo!.name, hex: hintedHex(map, (from && map.locations[from]?.hex) || { q: 0, r: 0 }, got.goTo!.hint || undefined, slug), kind: 'site', known: false, revealed: true, addedInPlay: true, aliases: [] };
-        else map.locations[slug]!.revealed = true;
-      });
-      if (!(await readEntity(cid, 'location', slug))) await writeEntityPart(cid, 'location', slug, 'profile', `# ${got.goTo.name}\n\n## DM Notes\n**Kind:** site\n${got.goTo.brief}\n`);
-      plan.site = { slug, name: got.goTo.name, brief: got.goTo.brief };
-      plan.stage = 'climax';
-    }
-  }
-  await writePlan(cid, plan);
+  const strands = (dungeon.questlines ?? []).map(t => ({ name: t.name, outcome: t.outcome ?? '' }));
+  const mine = dungeon.questlines?.find(t => t.parentQuestId === quest.id);
+  const failed = mine?.status === 'lost';
+  const how = mine?.outcome === ABANDONED ? `They left ${dungeon.name} before it was done.` : mine?.outcome || `Came out of ${dungeon.name}.`;
+  quest.log.push({ date: today, text: how });
+  quest.status = failed ? 'failed' : 'resolved';
+  await upsertQuests(cid, [quest]);
+  if (!failed) await payQuestXp(cid, quest, null);
+  void runChecker(cid, quest.id, { failed, how, strands }, adapter);
   return quest;
 }
 
-/** The sign-off, after the coin is paid (quests/effects.ts): XP for each hero who saw it through, the giver's and
- * the town's memory of it, and the loose end it leaves as a hook for later. Once per quest. */
-export async function settleQuest(cid: string, quest: Quest, tracks: GroupColor[] | null, adapter?: StoryProviderAdapter): Promise<void> {
+/** XP for a quest done, to each hero who saw it through — once per quest. A quest nobody planned is small, at the
+ * party's level. */
+export async function payQuestXp(cid: string, quest: Quest, tracks: GroupColor[] | null): Promise<void> {
   try {
     const plan = await readPlan(cid, quest.id);
     if (plan?.settled) return;
-    const [chars, groups] = await Promise.all([listCharacters(cid), getPartyGroups(cid)]);
-    const heroes = chars.filter(c => !c.deathState && (!tracks || tracks.includes(trackOf(groups, c.name))));
+    const heroes = await heroesOf(cid, tracks);
     const level = plan?.level ?? (heroes.length ? Math.round(heroes.reduce((n, c) => n + (c.level ?? 1), 0) / heroes.length) : 1);
     const xp = questXp({ size: plan?.size ?? 'small', level });
-    if (plan) { plan.settled = true; await writePlan(cid, plan); }
+    if (plan) await writePlan(cid, { ...plan, settled: true });
     await Promise.all(heroes.map(c => updateCharacter(cid, c.id, ch => ({ ...ch, xp: (ch.xp ?? 0) + xp }))));
     for (const c of heroes) { const sid = playerSocketIds.get(c.id); if (sid) io.to(sid).emit('character:reward:update', { characterId: c.id }); }
     if (heroes.length) await postChat(cid, { text: `Quest complete: ${quest.name}. ${heroes.length > 1 ? 'Each of you gains' : 'You gain'} ${xp} XP.`, senderName: 'System', timestamp: Date.now() }, heroes.map(c => c.name));
-    if (!plan) return;
-    const giver = plan.giver;
-    if (giver) {
-      for (const c of heroes) await applyNpcRel(cid, giver, c.name, 10, `saw "${quest.name}" through`);
-      await appendEntityNotes(cid, 'npc', giver, `${heroes.map(c => c.name).join(', ')} saw "${quest.name}" through.`, '## Observed');
+  } catch (err) { logError('quests/progress:xp', err); }
+}
+
+async function heroesOf(cid: string, tracks: GroupColor[] | null) {
+  const [chars, groups] = await Promise.all([listCharacters(cid), getPartyGroups(cid)]);
+  return chars.filter(c => !c.deathState && (!tracks || tracks.includes(trackOf(groups, c.name))));
+}
+
+/** A reward's coin, split evenly over the living members of the group being paid. */
+export async function rewardPayouts(cid: string, tracks: GroupColor[] | null, coin: NonNullable<QuestReward['coin']>): Promise<TagEffect[]> {
+  const paid = await heroesOf(cid, tracks);
+  const shares = rewardShares(coin.amount, paid.length);
+  return paid.flatMap((c, i) => shares[i] ? [{ type: 'currency_add' as const, player: c.name, denom: coin.denom, amount: shares[i]! }] : []);
+}
+
+/** Is the questline's resolver where the party is — in the scene, or the one they're talking to? */
+export function resolverHere(line: Questline, scene: Pick<SessionManifest, 'npcs' | 'currentLocation' | 'conversation'> | null): boolean {
+  if (!line.resolver) return true;
+  if (!scene) return false;
+  return line.resolver.kind === 'npc' ? scene.npcs.includes(line.resolver.id) || scene.conversation?.npc === line.resolver.id : scene.currentLocation === line.resolver.id;
+}
+
+/** The hand-in: a complete questline, its resolver here, pays — the coin to the group, the giver's warmth and memory,
+ * the town's memory of it, and the loose end its last quest left (only if the one behind it went free, when it needs
+ * that). Resolved; never twice. Returns the coin to pay, as effects. */
+export async function handIn(cid: string, line: Questline, tracks: GroupColor[] | null): Promise<TagEffect[]> {
+  const payouts = line.reward?.coin && !line.reward.paid ? await rewardPayouts(cid, tracks, line.reward.coin) : [];
+  const heroes = await heroesOf(cid, tracks);
+  await upsertQuestlines(cid, [{ ...line, status: 'resolved', ...(line.reward ? { reward: { ...line.reward, paid: true } } : {}) }]);
+  try {
+    if (line.resolver?.kind === 'npc') {
+      for (const c of heroes) await applyNpcRel(cid, line.resolver.id, c.name, 10, `saw "${line.name}" through`);
+      await appendEntityNotes(cid, 'npc', line.resolver.id, `${heroes.map(c => c.name).join(', ')} saw "${line.name}" through.`, '## Observed');
     }
-    if (plan.town) await appendEntityNotes(cid, 'location', plan.town, `Remembered: ${plan.resolution.remembered}`, '## Scene Notes');
-    // The loose end: one that needs the villain free only follows if they got away — asked of the play when unknown.
-    const le = plan.resolution.looseEnd;
-    let free = plan.villainEscaped;
-    if (le.needsVillainFree && plan.villain && free === undefined) free = (await readOutcome(cid, quest, plan, [], false, adapter))?.villainEscaped;
-    if (le.needsVillainFree && free !== true) return;
-    const id = `${quest.id}-after`;
-    if ((await readQuestsById(cid, [id])).length) return;
-    await upsertQuests(cid, [{
-      id, name: le.name, description: le.description, status: 'undiscovered', log: [], addedAt: new Date().toISOString().slice(0, 10),
-      ...(plan.town ? { relatedLocation: plan.town } : {}), ...(plan.villain && free ? { relatedNpc: toSlug(plan.villain.name) } : {}),
-    }]);
-  } catch (err) { logError('quests/progress:settle', err); }
+    const quests = await readQuestsById(cid, line.questIds);
+    const last = [...quests].reverse().find(q => q.status === 'resolved');
+    const plan = last ? await readPlan(cid, last.id) : null;
+    if (plan?.town) await appendEntityNotes(cid, 'location', plan.town, `Remembered: ${plan.resolution.remembered}`, '## Scene Notes');
+    const le = plan?.resolution.looseEnd;
+    if (plan && le && (!le.needsVillainFree || plan.villainEscaped === true)) {
+      const id = `${plan.questId}-after`;
+      if (!(await readQuest(cid, id))) {
+        await upsertQuestlines(cid, [{ id: `ql-${id}`, name: le.name, status: 'dormant', goals: [], questIds: [id], source: 'loose-end', ...(plan.villain && plan.villainEscaped ? { resolver: { kind: 'npc' as const, id: toSlug(plan.villain.name) } } : line.resolver ? { resolver: line.resolver } : {}) }]);
+        await upsertQuests(cid, [{
+          id, name: le.name, description: le.description, status: 'undiscovered', log: [], addedAt: new Date().toISOString().slice(0, 10), questlineId: `ql-${id}`, goals: [],
+          ...(plan.town ? { relatedLocation: plan.town } : {}), ...(plan.villain && plan.villainEscaped ? { relatedNpc: toSlug(plan.villain.name) } : {}),
+        }]);
+      }
+    }
+  } catch (err) { logError('quests/progress:handIn', err); }
+  if (heroes.length) await postChat(cid, { text: `"${line.name}" is handed in.`, senderName: 'System', timestamp: Date.now() }, heroes.map(c => c.name));
+  return payouts;
 }

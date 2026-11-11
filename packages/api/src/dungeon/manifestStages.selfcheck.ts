@@ -19,7 +19,7 @@ function canned(...replies: unknown[]) {
 const quiet = () => {};
 
 // Skeleton: too few threads is a gap; a repeated id, a second boss and a bad "appears" are fixed, not retried.
-const thread = (id: string, revealed: boolean) => ({ id, name: id, premise: 'p', stakes: 's', revealed, milestones: [{ id: `${id}-m`, description: 'd' }], ...(revealed ? { opening: { id: `${id}-o`, name: 'n', description: '- d' } } : {}) });
+const thread = (id: string, revealed: boolean) => ({ id, name: id, premise: 'p', stakes: 's', revealed, goals: [{ id: `${id}-g`, state: `The ${id} are no longer a threat`, task: `Stop the ${id}` }], ...(revealed ? { opening: { id: `${id}-o`, name: 'n', description: '- d' } } : {}) });
 const good = { threads: [thread('wreckers', true), thread('keeper', false)], creatures: [{ id: 'boss', name: 'Mara Kell', isBoss: true }, { id: 'boss', name: 'Second Mate', isBoss: true, appears: 'nowhere' }], things: [{ id: 'log', item: 'a salt-stained logbook' }] };
 let run = canned({ ...good, threads: [] }, good);
 const skeleton = (await writeSkeleton(ctx, run.adapter, quiet, quiet))!;

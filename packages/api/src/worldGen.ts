@@ -21,7 +21,7 @@ import type { Quest, WorldConcept, WorldGenFailure } from 'shared';
 import { hexDistance, landmassOf, type ContinentInfo } from 'shared';
 import {
   getConfig, getWorldMeta, listCampaigns, listEntitySlugs, readCampaignFile, readManifest,
-  readEntity, readWorldMap, readWorldVariables, updateCampaignFile, updateWorldMap, updateWorldMeta, updateWorldVariables, upsertQuests, writeCampaignFile, writeEntityPart,
+  readEntity, readWorldMap, readWorldVariables, updateCampaignFile, updateWorldMap, updateWorldMeta, updateWorldVariables, newQuest, upsertQuests, writeCampaignFile, writeEntityPart,
   writeManifest, emptyManifest, writeWorldMap, writeWorldState,
 } from './storage.ts';
 import type { StoryProviderAdapter } from './providers/index.ts';
@@ -659,7 +659,7 @@ async function seedSites(slug: string, st: WorldGenState, region: PlannedRegion,
       await writeEntityPart(slug, 'location', site.slug, 'profile',
         `# ${site.name}\n\n${s.description ?? ''}\n\n## DM Notes\n**Kind:** ${site.type ?? 'site'} | **Region:** [[${region.slug}]]\n${site.brief}\n${s.hidden ?? ''}\n`);
       if (s.quest?.name && s.quest.description) {
-        quests.push({ id: books.quest.claim(s.quest.id || s.quest.name, site.slug), name: s.quest.name, description: s.quest.description, status: 'undiscovered', log: [], addedAt: today(), relatedLocation: site.slug });
+        quests.push(newQuest({ id: books.quest.claim(s.quest.id || s.quest.name, site.slug), name: s.quest.name, description: s.quest.description, status: 'undiscovered', log: [], addedAt: today(), relatedLocation: site.slug }));
       }
     }));
     await upsertQuests(slug, quests);

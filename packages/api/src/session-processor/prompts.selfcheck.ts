@@ -81,7 +81,7 @@ assert(dungeon({ worldLore: '- **Saint Alibaster**' }).includes("This place's lo
 // the per-turn tail differs. Walking into a talk keeps the lore file cached too: only the talk's rules on change.
 const turn = (n: number, talk = true) => dungeon({
   ...(talk ? { conversationWith: 'Nell', conversationHostility: n, conversationFeelings: { Vance: 40 + n } } : {}),
-  dungeonQuests: [{ id: 'q', name: 'Find Nell', description: 'Find her.', status: n ? 'open' : 'undiscovered', log: [], addedAt: '2026-10-18' }],
+  dungeonQuests: [{ id: 'q', name: 'Find Nell', description: 'Find her.', status: n ? 'open' : 'undiscovered', log: [], addedAt: '2026-10-18', questlineId: 'ql-q', goals: [] }],
   characterSummaries: `Vance: ${n} gold`, groundTruth: `Vance at ${n},${n}`, storyLore: `- the ledger is in ${n ? 'the crypt' : 'the chapel'}`,
   worldLore: 'Castle Black was raised by the first count.',
 });

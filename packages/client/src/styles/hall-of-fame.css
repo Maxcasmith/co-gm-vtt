@@ -16,10 +16,10 @@
 .hall-of-fame .memorial-niche img { filter: none; }
 
 /* Unfinished strands don't fold open — no arrow, no hover. */
-.hall-of-fame--failed .congrats-thread-summary { cursor: default; margin: 0; }
-.hall-of-fame--failed .congrats-thread-summary::before { content: none; }
-.hall-of-fame--failed .congrats-thread-summary,
-.hall-of-fame--failed .congrats-thread-summary:hover { color: var(--memorial-bone); }
+.hall-of-fame--failed .congrats-strand-summary { cursor: default; margin: 0; }
+.hall-of-fame--failed .congrats-strand-summary::before { content: none; }
+.hall-of-fame--failed .congrats-strand-summary,
+.hall-of-fame--failed .congrats-strand-summary:hover { color: var(--memorial-bone); }
 
 .hall-of-fame-story {
   position: relative;

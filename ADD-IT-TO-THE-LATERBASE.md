@@ -3225,3 +3225,25 @@ consequence; players asking Mystics for magic items; the DM wanting to drop loot
 **Progress log:**
 - 2026-11-07: entry created with pass 2.
 
+
+### Questline goals: what a small model's judge can't hold (2026-11-10)
+
+**Accepted:** goals are checked by word lists (orders, the party as actor, pay, feelings — `quests/goalRules.ts`) and,
+for a quest just taken, one small judge call (`quests/plan.ts writeGoals`: part of the job? checkable? not settling
+up?). On gpt-oss-20b that leaves about 1 run in 4 with one goal a bit broad ("the feast proceeds without
+interruption", "future discrepancies are prevented"). The checker's next-quest goals and the dungeon generator's
+strand goals get the word lists only — no judge — to keep a call off every quest's end and every dungeon. After three
+judge rounds, the last goals that passed the word lists stand rather than leaving the quest unplanned.
+
+**Why deferred:** a stronger model for the goals pass and judge is a cost decision; the broad goals that slip through
+still work for the checker (it can tell whether they came true).
+
+**Trigger to revisit:** players seeing questlines that never complete because a goal reached past the job; a judge
+`never passed` line showing up often in the debug log; the dungeon probe's strand goals reading as means, not ends.
+
+**Progress log:**
+- 2026-11-10: entry created with stage 3 (docs/QUESTLINES.md). 20b probe: 19/20 plans built, 14/19 with clean goals.
+- 2026-11-11: stage 5 tuning. The checker's met/blocked confirmation is one extra call per questline goal it claims
+  settled (up to three check rounds when one is sent back). Left on 20b, about 1 ending in 30 is still misread (a
+  villain let go read as the questline done; a lost questline read as nothing) — the suites (`experiments/questlines/`)
+  are where to watch it. "known to <someone>" goals now lose the "to …" instead of going back.

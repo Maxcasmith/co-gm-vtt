@@ -1,18 +1,19 @@
-// The engine's half of adaptive dungeon threads (docs/DUNGEON-TOOLKIT.md Part 1): every story-relevant thing that
-// happens in a dungeon is recorded as a fact, and milestones and beats are met against the whole record — so
-// something found before anyone knew it mattered still counts (Castle Black: the coffin and the mace were found
+// The engine's half of a dungeon's strands — its questlines (docs/DUNGEON-TOOLKIT.md Part 1, docs/QUESTLINES.md): every
+// story-relevant thing that happens in a dungeon is recorded as a fact, and goals and quests are met against the whole
+// record — so something found before anyone knew it mattered still counts (Castle Black: the coffin and the mace were found
 // before the old linear quest chain reached them, and the party had to ask for them to be marked).
-import type { Dungeon, DungeonFact, DungeonRoom, DungeonThread, FactCondition, FactPattern, Quest, RecordedFact, ThreadLead } from 'shared';
-import { inRoom } from 'shared';
-import { readManifest, readQuests, saveDungeon, upsertQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
-import { io, campaignRoom, dungeonOf } from '../state.ts';
+import type { Dungeon, DungeonFact, DungeonQuestline, DungeonRoom, FactCondition, FactPattern, Quest, RecordedFact, ThreadLead } from 'shared';
+import { dungeonQuestlineId, inRoom, isOpenLine } from 'shared';
+import { readQuests, saveDungeon, newQuest, upsertQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
+import { dungeonOf } from '../state.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { broadcastDungeon, roomAt } from './index.ts';
 import { spawnPending } from './placer.ts';
 import { buildSpawnedBosses } from './bossBuild.ts';
-import { dungeonEvents } from './events.ts';
+import { dungeonEvents, type GoalRef } from './events.ts';
 import { advancePhase, phaseAfter, phaseOf } from './phase.ts';
 import { logDebug } from '../logger.ts';
+import { emitQuests } from '@/quests/questLog.ts';
 
 // An item matches by name, loosely: "onyx pendant" finds "Black Onyx Pendant" and "a black onyx pendant
 // resting in the soil" — names are the DM's or the item formatter's, never ids.
@@ -56,48 +57,92 @@ function alreadyKnown(facts: readonly DungeonFact[], fact: DungeonFact): boolean
   return false;
 }
 
-/** What one new fact moved: milestones met, beats (quests) completed, held creatures brought in. */
-export interface FactOutcome { fact: RecordedFact; milestones: { threadId: string; milestoneId: string }[]; beats: Quest[]; lost: { threadId: string; milestoneId: string }[] }
+/** What one new fact moved: goals met or blocked, quests completed, held creatures brought in. */
+export interface FactOutcome { fact: RecordedFact; goals: GoalRef[]; beats: Quest[]; blocked: GoalRef[] }
 
 /**
- * Records a fact against the dungeon and settles everything it meets: open threads' milestones (a held creature
- * waiting on one arrives), and open beats — quests with a condition — which resolve themselves. Emits
- * `story_fact` for the Director (session-processor/director.ts). No-op for a dungeon with no threads (arenas,
- * dungeons generated before them). Mutates and saves the dungeon.
+ * A strand's goals against the facts: a goal whose fact has come is met (and leaves a goal_met fact of its own, so what
+ * waits on it fires); one whose fact can never come now is blocked. Then each strand is settled: a goal blocked loses
+ * it, every goal met completes it (docs/QUESTLINES.md). Mutates the questlines and `facts`; returns what moved.
+ */
+export function settleGoals(dungeon: Dungeon, at: number, judged?: GoalRef & { evidence: string }): { met: GoalRef[]; blocked: GoalRef[]; closed: DungeonQuestline[] } {
+  const facts = dungeon.facts ??= [];
+  const met: GoalRef[] = [], blocked: GoalRef[] = [], closed: DungeonQuestline[] = [];
+  // Met goals can meet others (a goal waiting on one): round until nothing moves.
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const line of dungeon.questlines ?? []) {
+      if (!isOpenLine(line)) continue;
+      for (const g of line.goals) {
+        if (g.status !== 'open') continue;
+        const isJudged = judged?.questlineId === line.id && judged.goalId === g.id;
+        if (!isJudged && !(g.condition && conditionMet(g.condition, facts))) continue;
+        Object.assign(g, { status: 'met', at, ...(isJudged ? { evidence: judged.evidence } : {}) });
+        met.push({ questlineId: line.id, goalId: g.id });
+        if (!isJudged) facts.push({ kind: 'goal_met', questlineId: line.id, goalId: g.id, evidence: 'its fact came', at });
+        moved = true;
+      }
+    }
+  }
+  for (const line of dungeon.questlines ?? []) {
+    if (!isOpenLine(line)) continue;
+    for (const g of line.goals) {
+      if (g.status !== 'open' || !g.condition || !neverMet(g.condition, facts)) continue;
+      Object.assign(g, { status: 'blocked', at, evidence: 'what it needs can no longer happen' });
+      blocked.push({ questlineId: line.id, goalId: g.id });
+    }
+    const lost = line.goals.some(g => g.status === 'blocked'), done = line.goals.length > 0 && line.goals.every(g => g.status === 'met');
+    if (!lost && !done) continue;
+    line.status = lost ? 'lost' : 'complete';
+    line.outcome ??= lost ? `Lost: ${line.goals.find(g => g.status === 'blocked')!.text} can no longer be.` : line.goals.at(-1)!.text;
+    closed.push(line);
+  }
+  return { met, blocked, closed };
+}
+
+/** Strands that just closed: each told to the story (questline_closed), and the dungeon's story over when none is open. */
+export function announceClosed(cid: string, dungeon: Dungeon, closed: DungeonQuestline[]): void {
+  for (const questline of closed) {
+    logDebug(`[questlines] ${questline.id} ${questline.status}: ${questline.outcome}`);
+    dungeonEvents.emit('questline_closed', { cid, dungeon, questline });
+  }
+  if (closed.length && !(dungeon.questlines ?? []).some(isOpenLine)) dungeonEvents.emit('questlines_closed', { cid, dungeon });
+}
+
+/** The open quests of strands that just closed close with them: done if the strand is complete, failed if lost. */
+export async function closeQuestsOf(cid: string, dungeon: Dungeon, closed: DungeonQuestline[]): Promise<void> {
+  if (!closed.length) return;
+  const ids = new Set(closed.map(l => dungeonQuestlineId(dungeon.id, l.id)));
+  const quests = (await readQuests(cid, VISIBLE_QUEST_STATUSES)).filter(q => ids.has(q.questlineId) && q.status === 'open');
+  for (const q of quests) q.status = lineOfQuest(dungeon, q)?.status === 'lost' ? 'failed' : 'resolved';
+  if (quests.length) { await upsertQuests(cid, quests); await emitQuests(cid); }
+}
+
+/** The strand a dungeon quest belongs to. */
+export const lineOfQuest = (dungeon: Dungeon, q: Pick<Quest, 'questlineId'>) => dungeon.questlines?.find(l => dungeonQuestlineId(dungeon.id, l.id) === q.questlineId);
+/** This dungeon's quests among `quests`. */
+export const questsOf = (dungeon: Dungeon, quests: Quest[]) => quests.filter(q => q.questlineId.startsWith(`${dungeon.id}:`));
+
+/**
+ * Records a fact against the dungeon and settles everything it meets: its strands' goals (a held creature waiting on a
+ * fact arrives), and its open quests — whose goals' facts complete them. Emits `story_fact` for the Director
+ * (session-processor/director.ts). No-op for a dungeon with no strands (arenas, dungeons generated before them).
+ * Mutates and saves the dungeon.
  */
 export async function recordFact(cid: string, dungeon: Dungeon, fact: DungeonFact): Promise<FactOutcome | null> {
-  if (!dungeon.threads?.length) return null;
+  if (!dungeon.questlines?.length) return null;
   const facts = dungeon.facts ??= [];
   if (alreadyKnown(facts, fact)) return null;
   const recorded: RecordedFact = { ...fact, at: await getWorldTimeSecs(cid) };
   facts.push(recorded);
-
-  const milestones: FactOutcome['milestones'] = [];
-  for (const thread of dungeon.threads) {
-    if (thread.status !== 'open') continue;
-    for (const m of thread.milestones) {
-      const judged = recorded.kind === 'milestone' && recorded.threadId === thread.id && recorded.milestoneId === m.id;
-      if (m.hitAt !== undefined || m.lost || !(judged || (m.condition && conditionMet(m.condition, facts)))) continue;
-      m.hitAt = recorded.at;
-      milestones.push({ threadId: thread.id, milestoneId: m.id });
-    }
-  }
-  // Milestones this fact made impossible (she died, so she can never walk out) — the Director settles a thread that
-  // has nothing left to reach.
-  const lost: FactOutcome['lost'] = [];
-  for (const thread of dungeon.threads) {
-    if (thread.status !== 'open') continue;
-    for (const m of thread.milestones) {
-      if (m.hitAt !== undefined || m.lost || !m.condition || !neverMet(m.condition, facts)) continue;
-      m.lost = { at: recorded.at, why: 'what it needs can no longer happen' };
-      lost.push({ threadId: thread.id, milestoneId: m.id });
-    }
-  }
-  // In a dungeon with phases, a boss held back for a milestone is the climax's (Max, 2026-10-30): the milestone begins
-  // it, and the boss arrives as it opens, after its lead-up (climax.ts) — never on the milestone itself.
+  const judged = recorded.kind === 'goal_met' ? { questlineId: recorded.questlineId, goalId: recorded.goalId, evidence: recorded.evidence } : undefined;
+  const { met, blocked, closed } = settleGoals(dungeon, recorded.at, judged);
+  // In a dungeon with phases, a boss held back is the climax's (Max, 2026-10-30): what brings it begins the climax, and
+  // the boss arrives as it opens, after its lead-up (climax.ts) — never on the fact itself.
   const phased = !!phaseOf(dungeon);
-  const bossDue = phased && (dungeon.pendingSpawns ?? []).some(p => p.statBlock.isBoss && milestones.some(m => m.milestoneId === p.milestoneId));
-  const spawned = milestones.flatMap(m => spawnPending(dungeon, m.milestoneId, p => phased && !!p.statBlock.isBoss));
+  const arrived = (when: FactCondition) => conditionMet(when, facts);
+  const bossDue = phased && (dungeon.pendingSpawns ?? []).some(p => p.statBlock.isBoss && p.when && arrived(p.when));
+  const spawned = spawnPending(dungeon, arrived, p => phased && !!p.statBlock.isBoss);
   // A boss the story just brought on is built now, for whoever is here (dungeon/bossBuild.ts).
   if (spawned.length) void buildSpawnedBosses(cid, dungeon, spawned);
   // Authored "when this happens, that acts" (DungeonStory.triggers) — the engine fires them, never a model. They run
@@ -108,30 +153,35 @@ export async function recordFact(cid: string, dungeon: Dungeon, fact: DungeonFac
   if (phase) advancePhase(cid, dungeon, phase);
 
   const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
-  const surfaced = noteInQuestLog(dungeon, quests, [...leadsFound(dungeon, recorded.at), ...milestones.map(m => {
-    const thread = dungeon.threads!.find(t => t.id === m.threadId)!;
-    return { thread, text: thread.milestones.find(x => x.id === m.milestoneId)!.description };
-  })]);
-  const beats = quests.filter(q => q.status === 'open' && q.sourceDungeonId === dungeon.id && q.condition && conditionMet(q.condition, facts));
-  for (const beat of beats) beat.status = 'resolved';
-  if (beats.length || surfaced.changed) {
+  const goalNote = (r: GoalRef) => { const line = dungeon.questlines!.find(l => l.id === r.questlineId)!; return { line, text: line.goals.find(g => g.id === r.goalId)!.text }; };
+  const surfaced = noteInQuestLog(dungeon, quests, [...leadsFound(dungeon, recorded.at), ...met.map(goalNote)]);
+  // A quest is done when every goal of its with a fact has had it; a strand closed closes its open quests with it.
+  const beats: Quest[] = [];
+  for (const q of questsOf(dungeon, quests).filter(q => q.status === 'open')) {
+    for (const g of q.goals) if (g.status === 'open' && g.condition && conditionMet(g.condition, facts)) Object.assign(g, { status: 'met', at: recorded.at });
+    const line = lineOfQuest(dungeon, q);
+    const done = q.goals.some(g => g.condition) && q.goals.every(g => g.status === 'met' || !g.condition);
+    if (done || (line && !isOpenLine(line))) { q.status = line?.status === 'lost' ? 'failed' : 'resolved'; beats.push(q); }
+  }
+  if (beats.length || surfaced.changed || met.length) {
     await upsertQuests(cid, quests);
-    io.to(campaignRoom(cid)).emit('quest:update', { quests, act: (await readManifest(cid))?.act ?? 1, ...(surfaced.added.length ? { newQuests: surfaced.added } : {}) });
+    await emitQuests(cid, surfaced.added);
   }
 
   await saveDungeon(cid, dungeon);
   if (spawned.length) {
-    logDebug(`[threads] ${spawned.map(e => e.name).join(', ')} brought in by ${milestones.map(m => m.milestoneId).join(', ')}`);
+    logDebug(`[questlines] ${spawned.map(e => e.name).join(', ')} brought in by ${recorded.kind}`);
     broadcastDungeon(cid, dungeon);
     dungeonEvents.emit('creatures_spawned', { cid, dungeon, spawned });
   }
-  if (milestones.length || beats.length) logDebug(`[threads] ${recorded.kind}: milestones ${milestones.map(m => `${m.threadId}/${m.milestoneId}`).join(', ') || '—'}; beats done ${beats.map(b => b.id).join(', ') || '—'}`);
-  const outcome = { fact: recorded, milestones, beats, lost };
+  if (met.length || beats.length || blocked.length) logDebug(`[questlines] ${recorded.kind}: goals met ${met.map(m => `${m.questlineId}/${m.goalId}`).join(', ') || '—'}; blocked ${blocked.map(m => `${m.questlineId}/${m.goalId}`).join(', ') || '—'}; quests done ${beats.map(b => b.id).join(', ') || '—'}`);
+  const outcome = { fact: recorded, goals: met, beats, blocked };
   if (triggered.length) {
     logDebug(`[story] triggers fired by ${recorded.kind}: ${triggered.map(t => t.id).join(', ')}`);
     dungeonEvents.emit('story_triggers', { cid, dungeon, triggers: triggered });
   }
   dungeonEvents.emit('story_fact', { cid, dungeon, ...outcome });
+  announceClosed(cid, dungeon, closed);
   return outcome;
 }
 
@@ -145,35 +195,41 @@ export function toldBy(dungeon: Dungeon, lead: ThreadLead): string | undefined {
 }
 
 /** Leads (ThreadLead) the facts now find, marked found — each a note for its strand's quest log. */
-function leadsFound(dungeon: Dungeon, at: number): { thread: DungeonThread; text: string }[] {
+function leadsFound(dungeon: Dungeon, at: number): { line: DungeonQuestline; text: string }[] {
   const facts = dungeon.facts ?? [];
-  return (dungeon.threads ?? []).filter(t => t.status === 'open').flatMap(thread => (thread.leads ?? []).flatMap(l => {
+  return (dungeon.questlines ?? []).filter(isOpenLine).flatMap(line => (line.leads ?? []).flatMap(l => {
     const met = toldBy(dungeon, l) ? facts.some(f => f.kind === 'lead_told' && f.leadId === l.id) : conditionMet(l.condition, facts);
     if (l.hitAt !== undefined || !met) return [];
     l.hitAt = at;
-    return [{ thread, text: l.note }];
+    return [{ line, text: l.note }];
   }));
 }
 
 /**
- * The party's notes as they go (Max, 2026-10-10): a lead found or a milestone met is written into its strand's open
- * quest-log entry. A strand with none open gets one — the thread's name and the note — and a hidden strand surfaces
- * that way: heard of through a lead before its milestone is reached, or, with no lead found first, at its milestone (Castle Black: the mace taken, and nothing
- * in the quest log). Mutates `quests` and the threads; says what changed.
+ * The party's notes as they go (Max, 2026-10-10): a lead found or a goal met is written into its strand's open quest.
+ * A strand with none open gets one — the strand's name and the note, its goals the strand's still open — and a hidden
+ * strand surfaces that way: heard of through a lead before its goal is reached, or, with no lead found first, at its goal
+ * (Castle Black: the mace taken, and nothing in the quest log). Mutates `quests` and the strands; says what changed.
  */
-export function noteInQuestLog(dungeon: Dungeon, quests: Quest[], notes: { thread: DungeonThread; text: string }[]): { changed: boolean; added: { id: string; name: string }[] } {
+export function noteInQuestLog(dungeon: Dungeon, quests: Quest[], notes: { line: DungeonQuestline; text: string }[]): { changed: boolean; added: { id: string; name: string }[] } {
   const date = new Date().toISOString().slice(0, 10);
   const added: { id: string; name: string }[] = [];
-  for (const { thread, text } of notes) {
-    const open = quests.find(q => q.threadId === thread.id && q.sourceDungeonId === dungeon.id && q.status === 'open');
+  for (const { line, text } of notes) {
+    const lineId = dungeonQuestlineId(dungeon.id, line.id);
+    const open = quests.find(q => q.questlineId === lineId && q.status === 'open');
     if (open) { if (!open.log.some(e => e.text === text)) open.log.push({ date, text }); continue; }
-    // No condition of its own: it stays open, gathering notes, until a Director beat takes its place or the thread
-    // ends. Closing on the thread's next milestone ended it at the first one and opened a second by the same name
-    // with the next note (Castle Black test 2: two "The Tithe"s, and nothing open for the rescue after she was found).
-    const id = quests.some(q => q.id === thread.id) ? `${thread.id}-${quests.length + 1}` : thread.id;
-    quests.push({ id, name: thread.name, description: `- ${text}`, status: 'open', log: [], addedAt: date, sourceDungeonId: dungeon.id, threadId: thread.id });
-    thread.revealed = true;
-    added.push({ id, name: thread.name });
+    if (!isOpenLine(line)) continue;
+    // It stays open, gathering notes, until a Director quest takes its place or the strand closes. Closing on the
+    // strand's next goal ended it at the first one and opened a second by the same name with the next note (Castle
+    // Black test 2: two "The Tithe"s, and nothing open for the rescue after she was found).
+    const id = quests.some(q => q.id === line.id) ? `${line.id}-${quests.length + 1}` : line.id;
+    quests.push(newQuest({
+      id, name: line.name, description: `- ${text}`, status: 'open', log: [], addedAt: date, sourceDungeonId: dungeon.id, questlineId: lineId,
+      goals: line.goals.filter(g => g.status === 'open').map(({ id: gid, text: t, task }) => ({ id: gid, text: t, ...(task ? { task } : {}), status: 'open' as const })),
+    }));
+    line.questIds.push(id);
+    line.revealed = true;
+    added.push({ id, name: line.name });
   }
   return { changed: notes.length > 0, added };
 }

@@ -1,6 +1,9 @@
 import { EventEmitter } from 'events';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Dungeon, DungeonEntity, DungeonPhase, DungeonRoom, DungeonThread, Quest, RecordedFact, StoryTrigger } from 'shared';
+import type { Dungeon, DungeonEntity, DungeonPhase, DungeonQuestline, DungeonRoom, Quest, RecordedFact, StoryTrigger } from 'shared';
+
+/** A strand's goal, by ids. */
+export interface GoalRef { questlineId: string; goalId: string }
 
 // Dungeon-scoped event map. Add new event types here as dungeon features need them
 // (e.g. enemy_discovered, trap_triggered) — each gets a payload shape and an emit call
@@ -21,12 +24,13 @@ export interface DungeonEventMap {
   talk_left: { cid: string; by: string; npc: string; fought: boolean };
   /** Authored story triggers whose condition a new fact met (facts.ts) — session.ts runs their commands. */
   story_triggers: { cid: string; dungeon: Dungeon; triggers: StoryTrigger[] };
-  /** A thread was answered (toolkit.ts THREAD_RESOLVE) — the story moved; the adaptation pass bends the rest to it. */
-  thread_resolved: { cid: string; dungeon: Dungeon; thread: DungeonThread };
-  /** The Director resolved the last open thread (toolkit.ts THREAD_RESOLVE) — the dungeon's story is over. */
-  threads_resolved: { cid: string; dungeon: Dungeon };
-  /** A fact was recorded against a dungeon with threads, with what it met (facts.ts recordFact) — wakes the Director. */
-  story_fact: { cid: string; dungeon: Dungeon; fact: RecordedFact; milestones: { threadId: string; milestoneId: string }[]; beats: Quest[]; lost: { threadId: string; milestoneId: string }[] };
+  /** A strand closed — every goal met, or one blocked (facts.ts settleLines) — the story moved; the adaptation pass
+   * bends the rest to it. */
+  questline_closed: { cid: string; dungeon: Dungeon; questline: DungeonQuestline };
+  /** The last open strand closed — the dungeon's story is over. */
+  questlines_closed: { cid: string; dungeon: Dungeon };
+  /** A fact was recorded against a dungeon with strands, with what it met (facts.ts recordFact) — wakes the Director. */
+  story_fact: { cid: string; dungeon: Dungeon; fact: RecordedFact; goals: GoalRef[]; beats: Quest[]; blocked: GoalRef[] };
   /** The dungeon moved on to the next phase of its story (phase.ts). */
   phase_changed: { cid: string; dungeon: Dungeon; from: DungeonPhase; to: DungeonPhase };
   /** The climax is written and its opening commands ran (climax.ts) — `lines` tell what they changed. */

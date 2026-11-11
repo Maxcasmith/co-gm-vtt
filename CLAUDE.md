@@ -5,6 +5,8 @@ don't get re-flagged.
 The VDM has two roles — Planning VDM (generation + post-session hydration) and Playing VDM
 (live improv). See `docs/VDM-ROLES.md` before designing any VDM-side system.
 
+Story-system vocabulary (questline, quest plan, stage, thread, beat, milestone, loose end…): `docs/GLOSSARY.md`.
+
 Model choice, prices and benchmark scores per provider: `docs/MODEL-CHOICE.md`. Check its "Last researched" date
 before researching models again — under a month old, use it.
 

@@ -88,7 +88,7 @@ Creatures: ${[...new Set([...creatures, ...held])].join('; ')}
 Loot: ${loot.join(' | ')}
 Traps: ${traps.join('; ')}
 Doors: ${d.entities.filter(e => e.type === 'door').map(e => e.name).join('; ')}
-Threads (the questions the story asks): ${(d.threads ?? []).map(t => `${t.id} — ${t.name}: ${t.premise} Stakes: ${t.stakes}`).join(' | ')}
+Strands (the questions the story asks): ${(d.questlines ?? []).map(t => `${t.id} — ${t.name}: ${t.premise} Stakes: ${t.stakes}`).join(' | ')}
 ${weakness}
 Return ONLY one JSON object:
 {
@@ -121,7 +121,7 @@ export function parseStory(d: Dungeon, raw: Raw): DungeonStory | null {
   const story: DungeonStory = { core: raw.core.trim(), truths, forces, assets, triggers: [], changes: [] };
   for (const t of raw.threads ?? []) {
     // 20b writes "thread_rescue" for "rescue".
-    const thread = d.threads?.find(x => x.id === t.id) ?? d.threads?.find(x => id(t.id).replace(/^thread-/, '') === x.id);
+    const thread = d.questlines?.find(x => x.id === t.id) ?? d.questlines?.find(x => id(t.id).replace(/^thread-/, '') === x.id);
     if (thread) thread.truths = (t.truths ?? []).map(id).filter(x => truths.some(tr => tr.id === x));
   }
   for (const t of raw.triggers ?? []) {
@@ -159,7 +159,7 @@ export async function writeDungeonStory(d: Dungeon, scenario: string, provider: 
       const got = parseStory(d, raw as Raw);
       if (!got) return 'Write the "core" and the rest of the story.';
       best = got;
-      const sets = (d.threads ?? []).map(t => new Set(t.truths ?? []));
+      const sets = (d.questlines ?? []).map(t => new Set(t.truths ?? []));
       const gaps = [
         got.triggers.some(t => t.setback && t.then.length < 2) && SETBACK_THIN,
         !got.triggers.some(t => t.setback) && 'No trigger is the SETBACK ("setback": true) — add one that names real things above, using only DOOR, SPAWN, MOVE, STANCE, ROOM and EXIT.',

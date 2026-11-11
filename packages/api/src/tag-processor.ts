@@ -1,4 +1,4 @@
-import type { Item, Weapon, Consumable, Ammunition, EnemyStatBlock, CheckRequest, CurrencyDenomination, Quest, HealingPotionTier } from 'shared';
+import type { Item, Weapon, Consumable, Ammunition, EnemyStatBlock, CheckRequest, CurrencyDenomination, QuestReward, HealingPotionTier } from 'shared';
 import { HEALING_POTION_TIERS, SRD_WEAPONS } from 'shared';
 import type { StoryProviderAdapter } from './providers/index.ts';
 import { logError, logTagDebug } from './logger.ts';
@@ -28,12 +28,16 @@ export type TagEffect =
   | { type: 'room_detail'; characterName: string; detail: string }
   | { type: 'item_used'; characterName: string; itemName: string }
   | { type: 'item_remove'; holder: string; itemName: string; quantity: number }
-  | { type: 'quest_add'; id: string; name: string; description: string; relatedNpc?: string; relatedLocation?: string; reward?: NonNullable<Quest['reward']> }
+  | { type: 'quest_add'; id: string; name: string; description: string; relatedNpc?: string; relatedLocation?: string; reward?: QuestReward }
   | { type: 'quest_reward'; id: string; reward: string }
   | { type: 'missive_post'; poster: string; address: string; reward: string; text: string }
   | { type: 'missive_take'; poster: string; id: string; name: string }
   | { type: 'quest_update'; id: string; entry: string }
   | { type: 'quest_resolve'; id: string }
+  /** It can't be done the way it was going — the checker decides what that means for its questline. */
+  | { type: 'quest_fail'; id: string; why: string }
+  /** The party is back with the one who settles up: a complete questline pays (quests/effects.ts). */
+  | { type: 'quest_handin'; id: string }
   | { type: 'clock'; secs: number }
   | { type: 'rumor'; locationName: string; hint?: string }
   | { type: 'travel'; locationName: string }
@@ -312,6 +316,15 @@ export async function processVdmResponse(
       console.log(`[tag] QUEST_RESOLVE: ${id}`);
       effects.push({ type: 'quest_resolve', id });
     }
+  }
+
+  for (const [, id, why] of text.matchAll(/\[\[QUEST_FAIL:([^|[\]]+)\|([^\]]+)\]\]/g)) {
+    console.log(`[tag] QUEST_FAIL: ${id!.trim()} — ${why!.trim()}`);
+    effects.push({ type: 'quest_fail', id: id!.trim(), why: why!.trim() });
+  }
+  for (const [, id] of text.matchAll(/\[\[QUEST_HANDIN:([^\]]+)\]\]/g)) {
+    console.log(`[tag] QUEST_HANDIN: ${id!.trim()}`);
+    effects.push({ type: 'quest_handin', id: id!.trim() });
   }
 
   for (const [, id, reward] of text.matchAll(/\[\[QUEST_REWARD:([^|[\]]+)\|([^\]]+)\]\]/g)) {

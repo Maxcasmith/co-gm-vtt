@@ -47,29 +47,31 @@ export interface ManifestTrap {
 /** 'none' is no door at all — an open way through; the rest become a Door entity in that state. */
 export type DoorState = 'none' | 'open' | 'closed' | 'locked';
 
-/** A room's creature. `appears` names the thread milestone whose meeting brings it onto the map — the room
- * it's listed under is where it appears. Omitted = there from the beginning. */
-export type ManifestCreature = EnemyStatBlock & { appears?: string };
+/** A room's creature. `appears` says in words what brings it onto the map ("when its master's anchor breaks") — the
+ * room it's listed under is where it appears; `when` is the fact that does (stage G), absent if only the Director
+ * can bring it. Neither = there from the beginning. */
+export type ManifestCreature = EnemyStatBlock & { appears?: string; when?: ManifestFact };
 
-/** A milestone's or an opening beat's completion as the manifest writes it — by name. dungeon/index.ts resolves
+/** A goal's, an opening beat's or an arrival's fact as the manifest writes it — by name. dungeon/index.ts resolves
  * names to ids once everything is placed (resolveThreads), the same way a locked door's keyName is resolved. */
 export interface ManifestFact {
-  fact: 'room_entered' | 'entity_discovered' | 'creature_dead' | 'npc_left' | 'loot_taken' | 'item_held' | 'item_gone' | 'trap_sprung' | 'party_exit';
-  /** A room's name (room_entered), or a placed creature/loot/trap's (the rest but the item facts and party_exit). */
+  fact: 'room_entered' | 'entity_discovered' | 'creature_dead' | 'npc_left' | 'loot_taken' | 'item_held' | 'item_gone' | 'trap_sprung' | 'party_exit' | 'goal_met';
+  /** A room's name (room_entered), a placed creature/loot/trap's (the rest but the item facts and party_exit), or a
+   * goal's id (goal_met). */
   name?: string;
   /** item_held / item_gone — a word or two naming the item ("onyx pendant"), matched loosely. */
   item?: string;
 }
 
-/** One strand of the dungeon's story as the manifest writes it (see DungeonThread). */
+/** One strand of the dungeon's story as the manifest writes it — it becomes a DungeonQuestline (dungeon/index.ts). */
 export interface ManifestThread {
   id: string;
   name: string;
   premise: string;
   stakes: string;
   revealed: boolean;
-  /** `when` absent = a judged milestone, ticked by the Director. */
-  milestones: { id: string; description: string; when?: ManifestFact }[];
+  /** What must be true for the strand to be settled. `when` absent = judged by the Director. */
+  goals: { id: string; description: string; task: string; when?: ManifestFact }[];
   /** Revealed threads only — the first quest-log beat. */
   opening?: { id: string; name: string; description: string; when: ManifestFact };
   /** What tells of the strand before it is reached (ThreadLead) — each names a placed thing. */
@@ -274,10 +276,10 @@ export const CREATURE_FIELDS = `{
         "temperament": ${TEMPERAMENT_FIELD}
         "meets": "attacks|talks — how it meets the party. attacks: on sight (beasts, the mindless, guards, most monsters — and a boss that is only a horror). talks: it holds and speaks first, and turns on them when the talk gives it cause — a master, a schemer, a captor with terms, a boss with something to say; captives and the frightened talk too.",
         "regard": "number 0-100 — how it feels about the party when they first meet: 50 neutral, 0 wants them dead, 100 overjoyed (a captive praying for rescue). Matters for those who talk.",
-        "appears": "string — omit for a creature that is here from the start. Otherwise the EXACT \"id\" of a thread milestone below: the creature is NOT on the map until that milestone is met, then appears in this room. Use it for threats the story brings in — a master who rises when his anchor breaks, guards who come when the alarm sounds.",
+        "appears": "string — omit for a creature that is here from the start. Otherwise what happens in the story that brings it here, one short line ('when the alarm bell is rung'): the creature is NOT on the map until then, then appears in this room. Use it for threats the story brings in — a master who rises when his anchor breaks, guards who come when the alarm sounds.",
         "isBoss": "boolean — omit for all but at most one creature: the boss (see the boss rule below)",
         "lairs": "boolean — the boss only: true when this place is its own home, where it lives and rules; false when it is only here — raiding it, visiting, holding it for someone else",
-        "outmatched": "boolean — omit unless this creature \"appears\" and the scenario means the party to RUN from it, not fight it (the chase in a survival-horror beat). true puts it far beyond the party (CR at least party level + ${OUTMATCHED_CR_ABOVE_LEVEL}), ignoring the party-scaling rule below. Its milestone's thread must make fleeing the clear call."
+        "outmatched": "boolean — omit unless this creature \"appears\" and the scenario means the party to RUN from it, not fight it (the chase in a survival-horror beat). true puts it far beyond the party (CR at least party level + ${OUTMATCHED_CR_ABOVE_LEVEL}), ignoring the party-scaling rule below. What brings it must make fleeing the clear call."
       }`;
 
 /** Who the boss is — the same rule wherever a boss is conceived. */
@@ -286,7 +288,7 @@ export const BOSS_RULE = `At most ONE creature in the entire dungeon may have "i
 export function toConcept(raw: RawCreatureConcept, id: string, partyLevel: number, partySize = 4): CreatureConcept {
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Creature';
   const targetCr = typeof raw.targetCr === 'number' && Number.isFinite(raw.targetCr) && raw.targetCr >= 0 ? raw.targetCr : 0.25;
-  // Only a creature a milestone brings in can be outmatched — one sitting there from the start would
+  // Only a creature the story brings in can be outmatched — one sitting there from the start would
   // just be an unwinnable room.
   const outmatched = raw.outmatched === true && typeof raw.appears === 'string';
   // The boss's role is the game's; any other is the model's pick if it names a real one, else Infantry by default.
@@ -557,9 +559,9 @@ export async function fetchManifest(
     // The model only conceived the creatures; the numbers come from the catalogue resolve step (creatureResolve.ts).
     const resolved = await resolveRoomCreatures(draftRooms, genre, partyLevel, `a party of level ${partyLevel} player characters`, adapter, storyContext, onToken, campaignId, early?.creatures);
     const lockedRooms = dropUnreachableLocks(resolveStairLinks(resolveDoorLocks(resolved)));
-    const placed = namesIn(lockedRooms);
+    const placed = namesIn(lockedRooms, skeleton.threads.flatMap(t => t.goals.map(g => g.id)));
 
-    // G: what marks each milestone met, named from what is really there. Leads are the engine's: whatever carries one
+    // G: what marks each goal met and brings each waiting creature in, named from what is really there. Leads are the engine's: whatever carries one
     // is found, and the lead with it.
     const facts = await writeFacts(ctx, skeleton, lockedRooms, placed, adapter, onToken, progress);
     const creatureName = new Map(skeleton.creatures.map(x => [x.id, x.name]));
@@ -574,12 +576,12 @@ export async function fetchManifest(
     };
     const threads = parseThreads(skeleton.threads.map(t => ({
       ...t,
-      milestones: t.milestones.map(m => ({ ...m, when: facts.milestones[m.id] })),
+      goals: t.goals.map(g => ({ ...g, when: facts.goals[g.id] })),
       // An opening with no fact still opens the thread: it completes on leaving, the one fact sure to come.
       ...(t.opening ? { opening: { ...t.opening, when: facts.openings[t.id] ?? { fact: 'party_exit' } } } : {}),
       leads: skeleton.leads.filter(l => l.thread === t.id).map(l => ({ id: l.id, note: l.note, when: leadFact(l) })),
     })), opening, placed);
-    const spawnedRooms = resolveHolds(lockedRooms, threads);
+    const spawnedRooms = resolveHolds(lockedRooms, facts.arrivals, placed);
     const theme = themeOf(look);
     const illumination = typeof look?.illumination === 'number' && Number.isFinite(look.illumination) ? Math.max(0, Math.min(1, look.illumination)) : 1;
     return { rooms: assignKeys(spawnedRooms), structureType: 'building', theme, threads, illumination, materials: collectDungeonMaterials(spawnedRooms), ...(phases.length ? { phases: phasesForStory(phases) } : {}), ...(roster.length ? { roster } : {}), ...(puzzle ? { puzzle } : {}) };
@@ -603,10 +605,12 @@ function sideOf(c: { name?: unknown; side?: unknown }, sides: string[]): string 
 }
 
 /** What a fact may name: placed rooms, creatures, loot and traps, by exact name. */
-export interface PlacedNames { room: Set<string>; creature: Set<string>; loot: Set<string>; trap: Set<string> }
-const emptyNames = (): PlacedNames => ({ room: new Set(), creature: new Set(), loot: new Set(), trap: new Set() });
-export function namesIn(rooms: ManifestRoom[]): PlacedNames {
+export interface PlacedNames { room: Set<string>; creature: Set<string>; loot: Set<string>; trap: Set<string>; goal: Set<string> }
+const emptyNames = (): PlacedNames => ({ room: new Set(), creature: new Set(), loot: new Set(), trap: new Set(), goal: new Set() });
+/** `goals`: the strands' goal ids, for a fact that waits on one (goal_met). */
+export function namesIn(rooms: ManifestRoom[], goals: string[] = []): PlacedNames {
   return {
+    goal: new Set(goals),
     room: new Set(rooms.map(r => r.name)),
     creature: new Set(rooms.flatMap(r => (r.creatures ?? []).map(c => c.name))),
     loot: new Set(rooms.flatMap(r => (r.loot ?? []).map(l => l.name))),
@@ -614,7 +618,7 @@ export function namesIn(rooms: ManifestRoom[]): PlacedNames {
   };
 }
 
-const FACTS: readonly ManifestFact['fact'][] = ['room_entered', 'entity_discovered', 'creature_dead', 'npc_left', 'loot_taken', 'item_held', 'item_gone', 'trap_sprung', 'party_exit'];
+const FACTS: readonly ManifestFact['fact'][] = ['room_entered', 'entity_discovered', 'creature_dead', 'npc_left', 'loot_taken', 'item_held', 'item_gone', 'trap_sprung', 'party_exit', 'goal_met'];
 const str = (v: unknown) => typeof v === 'string' ? v.trim() : '';
 
 /** A fact that names something actually placed, or undefined. */
@@ -630,13 +634,14 @@ export function cleanFact(raw: unknown, placed: PlacedNames): ManifestFact | und
     case 'loot_taken': return placed.loot.has(name) ? { fact, name } : undefined;
     case 'trap_sprung': return placed.trap.has(name) ? { fact, name } : undefined;
     case 'entity_discovered': return placed.creature.has(name) || placed.loot.has(name) || placed.trap.has(name) ? { fact, name } : undefined;
+    case 'goal_met': return placed.goal.has(name) ? { fact, name } : undefined;
     default: return undefined;
   }
 }
 
 /**
- * The model's threads, checked against what it actually placed in this same response. A milestone whose fact names
- * nothing real becomes a judged one (the Director ticks it) rather than being dropped; a thread with no id, name or
+ * The model's threads, checked against what it actually placed in this same response. A goal whose fact names
+ * nothing real becomes a judged one (the Director marks it) rather than being dropped; a thread with no id, name or
  * premise is dropped. An opening quest given (`opening`) is authoritative: it becomes the opening of the revealed
  * thread that carries its id — or the first revealed thread, or a thread of its own — with the model's "when" if it
  * named something real, else leaving the dungeon (the one fact that always comes). A revealed thread with no opening
@@ -649,12 +654,12 @@ export function parseThreads(raw: unknown, opening: OpeningQuest[], placed: Plac
     const id = str(t.id), name = str(t.name), premise = str(t.premise);
     if (!id || !name || !premise || seen.has(id)) continue;
     seen.add(id);
-    const milestones = (Array.isArray(t.milestones) ? t.milestones as Record<string, unknown>[] : []).flatMap(m => {
-      const mid = str(m.id), description = str(m.description);
-      if (!mid || !description || seen.has(mid)) return [];
-      seen.add(mid);
-      const when = cleanFact(m.when, placed);
-      return [{ id: mid, description, ...(when ? { when } : {}) }];
+    const goals = (Array.isArray(t.goals) ? t.goals as Record<string, unknown>[] : []).flatMap(g => {
+      const gid = str(g.id), description = str(g.description);
+      if (!gid || !description || seen.has(gid)) return [];
+      seen.add(gid);
+      const when = cleanFact(g.when, placed);
+      return [{ id: gid, description, task: str(g.task) || description, ...(when ? { when } : {}) }];
     });
     const o = (t.opening ?? {}) as Record<string, unknown>;
     const openingWhen = cleanFact(o.when, placed);
@@ -666,14 +671,14 @@ export function parseThreads(raw: unknown, opening: OpeningQuest[], placed: Plac
       seen.add(lid);
       return [{ id: lid, note, when }];
     });
-    threads.push({ id, name, premise, stakes: str(t.stakes), revealed: t.revealed === true && !!parsedOpening, milestones, ...(parsedOpening ? { opening: parsedOpening } : {}), ...(leads.length ? { leads } : {}) });
+    threads.push({ id, name, premise, stakes: str(t.stakes), revealed: t.revealed === true && !!parsedOpening, goals, ...(parsedOpening ? { opening: parsedOpening } : {}), ...(leads.length ? { leads } : {}) });
   }
   const seed = opening[0];
   if (!seed) return threads;
   const host = threads.find(t => t.opening?.id === seed.id) ?? threads.find(t => t.revealed) ?? threads[0];
   const fixed = { ...seed, when: host?.opening?.when ?? { fact: 'party_exit' as const } };
   if (host) return threads.map(t => t === host ? { ...t, revealed: true, opening: fixed } : t);
-  return [{ id: seed.id, name: seed.name, premise: seed.description, stakes: '', revealed: true, milestones: [], opening: fixed }];
+  return [{ id: seed.id, name: seed.name, premise: seed.description, stakes: '', revealed: true, goals: [], opening: fixed }];
 }
 
 const VALID_DOOR_STATES: readonly DoorState[] = ['none', 'open', 'closed', 'locked'];
@@ -804,12 +809,15 @@ export function dropUnreachableLocks(rooms: ManifestRoom[]): ManifestRoom[] {
   }
 }
 
-/** Settles every creature's `appears` against the threads: a milestone id holds it off the map until that milestone
- * is met; anything else (no such milestone) and it is simply there from the start. */
-export function resolveHolds(rooms: ManifestRoom[], threads: ManifestThread[]): ManifestRoom[] {
-  const milestones = new Set(threads.flatMap(t => t.milestones.map(m => m.id)));
+/** Settles every waiting creature (`appears`) against stage G's arrivals: the fact that brings it in, by its name — or,
+ * with none, held for the Director to bring. */
+export function resolveHolds(rooms: ManifestRoom[], arrivals: Record<string, unknown>, placed: PlacedNames): ManifestRoom[] {
   return rooms.map(r => !r.creatures?.length ? r : {
     ...r,
-    creatures: r.creatures.map(({ appears, ...c }) => typeof appears === 'string' && milestones.has(appears) ? { ...c, appears } : c),
+    creatures: r.creatures.map(c => {
+      if (!c.appears) return c;
+      const when = cleanFact(arrivals[c.name], placed);
+      return { ...c, ...(when ? { when } : {}) };
+    }),
   });
 }

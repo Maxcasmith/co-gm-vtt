@@ -1,0 +1,7 @@
+{
+  "followup": { "mean": 0.90, "worst": 0 },
+  "quality": { "mean": 0.88, "worst": 0 },
+  "variance": { "mean": 0.80, "worst": 0 },
+  "start": { "mean": 0.88, "worst": 0 },
+  "strands": { "mean": 0.88, "worst": 0 }
+}

@@ -21,7 +21,7 @@ import { applyEffects, triesToLeaveSealedTown } from './effects.ts';
 import { dropRepeats, playerTurn, twoPassAction } from './actions.ts';
 import { accountForTurn } from './dungeon/facts.ts';
 import { adaptDungeon, isPivotal } from './session-processor/adaptation.ts';
-import { runDirectorCommands } from './dungeon/toolkit.ts';
+import { ABANDONED, runDirectorCommands } from './dungeon/toolkit.ts';
 import { conversationTurn, lockedDoorNear, roomTold, scoreTalkLine } from './dungeon/runtime.ts';
 import { dungeonEvents, reacting } from './dungeon/events.ts';
 import { pendingOf } from './dungeon/narrateEvents.ts';
@@ -34,6 +34,7 @@ import { audienceTracks, toTracks, tagForSplit, readChatContext, getPartyGroups,
 import { judgeWandTurn } from '@/wandJudge.ts';
 import { onDungeonEnded } from '@/quests/progress.ts';
 import { isPlaceholder, namePlaceholder } from '@/session-processor/npcNaming.ts';
+import { emitQuests } from '@/quests/questLog.ts';
 
 // Keyed per campaign + audience tracks, not per campaign alone — two split groups' DM turns are
 // independent and shouldn't wait on each other; same-track turns still serialize.
@@ -72,8 +73,7 @@ export function endSession(cid: string): void {
       ? 'Session ended — no chat to process.'
       : `Session ended — notes updated: ${names.join(', ') || 'nothing new'}`;
     io.to(campaignRoom(cid)).emit('chat:message', { text, senderName: 'System', timestamp: Date.now() });
-    const [quests, manifest] = await Promise.all([readQuests(cid, VISIBLE_QUEST_STATUSES), readManifest(cid)]);
-    io.to(campaignRoom(cid)).emit('quest:update', { quests, act: manifest?.act ?? 1 });
+    await emitQuests(cid);
 
     for (const noteText of result.notes ?? []) {
       try {
@@ -85,39 +85,33 @@ export function endSession(cid: string): void {
   });
 }
 
-// A dungeon's story is over: every thread resolved (the Director's THREAD_RESOLVE, or "Party abandoned mission" when
-// the last group walked out — toolkit.ts leaveDungeon). A thread that came from a campaign quest reports its outcome
-// there. A dungeon crawl IS the game: everyone gets the Congrats screen with each thread's outcome, the session ends
+// A dungeon's story is over: every strand closed — its goals all met, or one that can never be (facts.ts settleGoals),
+// or "Party abandoned mission" when the last group walked out (toolkit.ts leaveDungeon). A strand a campaign quest
+// opened ends that quest. A dungeon crawl IS the game: everyone gets the Congrats screen with each strand's outcome, the session ends
 // (same processing as the menu's End Session), and the epilogue streams onto the screen as it's written.
-dungeonEvents.on('threads_resolved', ({ cid, dungeon }) => {
+dungeonEvents.on('questlines_closed', ({ cid, dungeon }) => {
   void (async () => {
-    const threads = dungeon.threads ?? [];
-    const reporting = threads.filter(t => t.campaignQuestId);
-    if (reporting.length) {
-      const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
-      const today = new Date().toISOString().slice(0, 10);
-      for (const t of reporting) {
-        const q = quests.find(x => x.id === t.campaignQuestId);
-        if (!q) continue;
-        // The dungeon's own quest ends with it. A quest the party carried in becomes its next step (quests/progress.ts).
-        if (q.sourceDungeonId === dungeon.id) { q.status = 'resolved'; q.log.push({ date: today, text: t.outcome ?? '' }); }
-        else await onDungeonEnded(cid, q, dungeon);
-      }
-      await upsertQuests(cid, quests);
-      io.to(campaignRoom(cid)).emit('quest:update', { quests, act: (await readManifest(cid))?.act ?? 1 });
+    const lines = dungeon.questlines ?? [];
+    // The quest that opened a strand ends with it — done, or failed if the strand was lost — and its own questline's
+    // checker reads how it went (quests/progress.ts onDungeonEnded).
+    const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
+    for (const t of lines.filter(x => x.parentQuestId)) {
+      const q = quests.find(x => x.id === t.parentQuestId && x.status === 'open');
+      if (q) await onDungeonEnded(cid, q, dungeon);
     }
+    await emitQuests(cid);
     const meta = await getWorldMeta(cid);
     if (meta?.type !== 'dungeon-crawl') return;
     const ending = {
       dungeonName: dungeon.name,
       ...(dungeon.theme ? { theme: dungeon.theme } : {}),
-      threads: threads.map(t => ({ name: t.name, outcome: t.outcome ?? '' })),
+      questlines: lines.map(t => ({ name: t.name, outcome: t.outcome ?? '' })),
     };
     io.to(campaignRoom(cid)).emit('game:complete', ending);
     endSession(cid);
     const config = await getConfig();
     const provider = getFeatureProviderOr(config, 'dungeonEpilogue', getFeatureProvider(config, 'dmChatResponse'));
-    const prompt = buildDungeonEpiloguePrompt({ dungeonName: dungeon.name, synopsis: meta.scenarioSynopsis ?? '', threads, facts: dungeon.facts ?? [], changes: dungeon.story?.changes ?? [] });
+    const prompt = buildDungeonEpiloguePrompt({ dungeonName: dungeon.name, synopsis: meta.scenarioSynopsis ?? '', threads: lines, facts: dungeon.facts ?? [], changes: dungeon.story?.changes ?? [] });
     let epilogue = '';
     try {
       epilogue = await withUsageTags({ campaign: cid, kind: 'epilogue' }, () => provider.stream(prompt, token => { io.to(campaignRoom(cid)).emit('game:epilogue', { token }); }));
@@ -127,7 +121,7 @@ dungeonEvents.on('threads_resolved', ({ cid, dungeon }) => {
     io.to(campaignRoom(cid)).emit('game:epilogue', { done: true });
     // Kept for the Hall of Fame — the closing screen was the only place it ever lived.
     await writeEnding(cid, { ...ending, epilogue, endedAt: new Date().toISOString() });
-  })().catch(err => logError('session:threads_resolved', err));
+  })().catch(err => logError('session:questlines_closed', err));
 });
 
 // The Director on its own: something the engine recorded outside a player's turn — a trap sprung, the anchor
@@ -199,20 +193,20 @@ function queueAdaptation(cid: string, dungeonId: string, cause: string, fact?: R
 // standing still. A player's turn ('turn') may queue an adaptation, but its own facts — the narrator's ROOM_DETAIL, its
 // Director's DETAIL — never wake the Director again: that turn's reply already told them, and test 4's second run,
 // a minute later, told the open coffin again.
-dungeonEvents.on('story_fact', ({ cid, dungeon, fact, milestones, beats, lost }) => {
+dungeonEvents.on('story_fact', ({ cid, dungeon, fact, goals, beats, blocked }) => {
   if (draftIsStale(dungeon)) void draftClimax(cid, dungeon);
   const by = reacting.getStore();
   if (by === 'world') return;
-  if (milestones.length || isPivotal(dungeon.story, fact)) queueAdaptation(cid, dungeon.id, milestones.length ? `milestone ${milestones.map(m => `${m.threadId}/${m.milestoneId}`).join(', ')}` : fact.kind, fact);
-  if (by === 'turn' && !milestones.length && !beats.length && !lost.length) return;
-  if (milestones.length || beats.length || lost.length || WAKES.has(fact.kind) || (fact.kind === 'creature_dead' && fact.boss) || pendingAdapt.has(`${cid}:${dungeon.id}`)) wakeDirector(cid, dungeon.id);
+  if (goals.length || isPivotal(dungeon.story, fact)) queueAdaptation(cid, dungeon.id, goals.length ? `goal ${goals.map(m => `${m.questlineId}/${m.goalId}`).join(', ')}` : fact.kind, fact);
+  if (by === 'turn' && !goals.length && !beats.length && !blocked.length) return;
+  if (goals.length || beats.length || blocked.length || WAKES.has(fact.kind) || (fact.kind === 'creature_dead' && fact.boss) || pendingAdapt.has(`${cid}:${dungeon.id}`)) wakeDirector(cid, dungeon.id);
 });
-dungeonEvents.on('thread_resolved', ({ cid, dungeon, thread }) => {
-  // The thread the party came for answered inside the climax: it is over, whatever its own end was.
-  if (thread.revealed && phaseOf(dungeon) === 'climax') advancePhase(cid, dungeon, 'reward');
-  // Walking out ends every thread at once — the story is over, nothing left to bend.
-  if (thread.outcome === 'Party abandoned mission') return;
-  queueAdaptation(cid, dungeon.id, `thread "${thread.ask ?? thread.name}" answered: ${thread.outcome}`);
+dungeonEvents.on('questline_closed', ({ cid, dungeon, questline }) => {
+  // The strand the party came for closed inside the climax: it is over, whatever its own end was.
+  if (questline.revealed && phaseOf(dungeon) === 'climax') advancePhase(cid, dungeon, 'reward');
+  // Walking out closes every strand at once — the story is over, nothing left to bend.
+  if (questline.outcome === ABANDONED) return;
+  queueAdaptation(cid, dungeon.id, `strand "${questline.ask ?? questline.name}" ${questline.status}: ${questline.outcome}`);
   wakeDirector(cid, dungeon.id);
 });
 // Authored story triggers (DungeonStory.triggers) whose moment came: the engine runs their commands now — the

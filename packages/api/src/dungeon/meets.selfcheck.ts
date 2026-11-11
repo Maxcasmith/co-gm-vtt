@@ -18,7 +18,7 @@ import { buildDirectorScene, directDungeon } from '../session-processor/director
 import type { StoryProviderAdapter } from '../providers/index.ts';
 
 const SLUG = '__selfcheck-meets__';
-const d = JSON.parse(readFileSync(new URL('../../storage/saved-adventures/castle-black/dungeons/3afd2268-6fc7-46c1-bd9d-776b04bcd6d6.json', import.meta.url), 'utf-8')) as Dungeon;
+const d = JSON.parse(readFileSync(new URL('./fixtures/castle-black.json', import.meta.url), 'utf-8')) as Dungeon;
 
 try {
   await deleteCampaign(SLUG);

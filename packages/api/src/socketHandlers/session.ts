@@ -1,4 +1,4 @@
-import { readQuests, readManifest, getConfig, VISIBLE_QUEST_STATUSES, getWorldMeta, readWorldStatus, writeWorldMeta } from '../storage.ts';
+import { getConfig, getWorldMeta, readWorldStatus, writeWorldMeta } from '../storage.ts';
 import { postChat } from '../partyGroups.ts';
 import { ensureSessionQuests } from '../session-processor/index.ts';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +9,7 @@ import { getStoryboardQueue } from '../dungeon/storyboard.ts';
 import { confirmSealNote } from '../worldGen.ts';
 import { logError } from '../logger.ts';
 import type { JoinContext } from './context.ts';
+import { emitQuests } from '@/quests/questLog.ts';
 
 export function registerSessionHandlers(ctx: JoinContext): void {
   const { socket } = ctx;
@@ -53,8 +54,7 @@ export function registerSessionHandlers(ctx: JoinContext): void {
         await ensureSessionQuests(cid);
         // Before the DM's first word: the starting town's seal note is there and current.
         await confirmSealNote(cid);
-        const [quests, manifest] = await Promise.all([readQuests(cid, VISIBLE_QUEST_STATUSES), readManifest(cid)]);
-        io.to(campaignRoom(cid)).emit('quest:update', { quests, act: manifest?.act ?? 1 });
+        await emitQuests(cid);
 
         const { text } = await runRecap(cid);
         await postChat(cid, { text, senderName: 'Virtual DM', timestamp: Date.now() }, 'all',

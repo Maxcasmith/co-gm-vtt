@@ -1,5 +1,5 @@
 import type { Character, Dungeon, DungeonEntity, DungeonRoom, EnemyStatBlock, ItemDocument, RollModifier } from 'shared';
-import { hasLineOfSight, closedDoorCells, toolProficient, inRoom } from 'shared';
+import { hasLineOfSight, closedDoorCells, toolProficient, inRoom, isOpenLine } from 'shared';
 import { randomUUID } from 'crypto';
 import { saveDungeon, saveEncounter, getConfig, listCharacters, updateCharacter, getCharacter, readManifest, getWorldMeta } from '../storage.ts';
 import { rollD20, withModifiers, dexLine, exhaustionLine } from '../combat/dice.ts';
@@ -366,8 +366,8 @@ export async function checkDungeonHiddenReveal(cid: string, characterName: strin
     const words = (t: string) => t.toLowerCase().match(/[a-z]{4,}/g) ?? [];
     const seen = (playerRoom.hiddenDressing ?? []).filter(h => h.discovered).map(h => new Set(words(h.text)));
     const alreadyTold = (note: string) => seen.some(s => words(note).filter(w => s.has(w)).length >= words(note).length * 0.4);
-    for (const thread of dungeon.threads ?? []) {
-      if (thread.status !== 'open') continue;
+    for (const thread of dungeon.questlines ?? []) {
+      if (!isOpenLine(thread)) continue;
       for (const l of thread.leads ?? []) {
         if (l.hitAt === undefined && 'fact' in l.condition && l.condition.fact === 'room_searched' && l.condition.roomId === playerRoom.id && !alreadyTold(l.note) && fits(wordsOf(l.note))) found.push({ id: l.id, text: l.note.charAt(0).toLowerCase() + l.note.slice(1), hideDC: 0, discovered: true });
       }

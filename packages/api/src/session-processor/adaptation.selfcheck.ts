@@ -11,13 +11,13 @@ import type { StoryProviderAdapter } from '../providers/index.ts';
 import { deleteCampaign, writeCharacter } from '../storage.ts';
 import { accountForTurn, recordFact } from '../dungeon/facts.ts';
 import { dungeonEvents } from '../dungeon/events.ts';
-import { runDirectorCommands, threadOf } from '../dungeon/toolkit.ts';
+import { lineOf, runDirectorCommands } from '../dungeon/toolkit.ts';
 import { buildDirectorScene } from './director.ts';
 import { parseStory } from '../dungeon/story.ts';
 import { adaptDungeon, isPivotal, toToolkit, walk } from './adaptation.ts';
 
 const SLUG = '__selfcheck-adaptation__';
-const load = () => JSON.parse(readFileSync(new URL('../../storage/saved-adventures/castle-black/dungeons/3afd2268-6fc7-46c1-bd9d-776b04bcd6d6.json', import.meta.url), 'utf-8')) as Dungeon;
+const load = () => JSON.parse(readFileSync(new URL('../dungeon/fixtures/castle-black.json', import.meta.url), 'utf-8')) as Dungeon;
 const roomId = (d: Dungeon, name: string) => d.rooms.find(r => r.name === name)!.id;
 const DAUGHTER = '6255fdcf-5fe2-4966-a9c7-6c636eb2fd36', ATTENDANT = '2ed46538-b0c2-49d6-93e4-d7efcab322f1';
 
@@ -54,7 +54,7 @@ function pure() {
   });
   assert(parsed);
   assert.strictEqual(parsed.forces[0]!.entityId, DAUGHTER);
-  assert.deepStrictEqual(fresh.threads!.find(t => t.id === 'count')!.truths, ['anchor'], 'unknown truth ids dropped');
+  assert.deepStrictEqual(fresh.questlines!.find(t => t.id === 'count')!.truths, ['anchor'], 'unknown truth ids dropped');
   assert.deepStrictEqual(parsed.triggers.map(t => t.id), ['rises'], 'a trigger naming nothing real is dropped');
   assert.strictEqual(parsed.triggers[0]!.then[0]!.cmd, 'SPAWN');
 }
@@ -77,24 +77,23 @@ async function triggersAndAccounts() {
   } finally { dungeonEvents.off('story_triggers', on); }
 }
 
-// She dies: the engine proves "she walks out" lost; the Director judges the rest; the scene says settle it.
-async function lostMilestones() {
+// She dies: the engine proves "she walks out alive" can never be — the strand is lost; a judged goal the Director
+// blocks loses its strand too. Nothing reopens a lost strand: its goals were what it was for (docs/QUESTLINES.md).
+async function lostGoals() {
   const d = load();
   d.facts = [];
-  assert.strictEqual(threadOf(d, "rescue 'The Miller's Daughter'")?.id, 'rescue', 'the scene label as an id');
-  assert.strictEqual(threadOf(d, "The Miller's Daughter")?.id, 'rescue');
+  assert.strictEqual(lineOf(d, "rescue 'The Miller's Daughter'")?.id, 'rescue', 'the scene label as an id');
+  assert.strictEqual(lineOf(d, "The Miller's Daughter")?.id, 'rescue');
   await recordFact(SLUG, d, { kind: 'entity_discovered', entityId: DAUGHTER });
   const out = await recordFact(SLUG, d, { kind: 'creature_dead', entityId: DAUGHTER });
-  const rescue = d.threads!.find(t => t.id === 'rescue')!;
-  assert.deepStrictEqual(out!.lost, [{ threadId: 'rescue', milestoneId: 'safe' }]);
-  assert(!rescue.milestones.find(m => m.id === 'freed')!.lost, 'a gate can still open — that one is the Director\'s to judge');
+  const rescue = d.questlines!.find(t => t.id === 'rescue')!;
+  assert.deepStrictEqual(out!.blocked, [{ questlineId: 'rescue', goalId: 'safe' }]);
+  assert.strictEqual(rescue.status, 'lost', 'she can never leave alive: the strand is lost');
   const scene = () => buildDirectorScene(d, ['Cress'], [], [], []).text;
-  assert(!scene().includes('NOTHING LEFT TO REACH'));
-  await runDirectorCommands(SLUG, d, [{ cmd: 'MILESTONE_LOST', threadId: 'rescue', milestoneId: 'freed', why: 'she is dead' }]);
-  assert(scene().includes('[✗] freed') && scene().includes('NOTHING LEFT TO REACH'));
-  await runDirectorCommands(SLUG, d, [{ cmd: 'MILESTONE_ADD', threadId: "rescue 'The Miller's Daughter'", description: 'Her body is carried home to the mill.' }]);
-  assert(rescue.milestones.at(-1)!.fromPlay);
-  assert(!scene().includes('NOTHING LEFT TO REACH'), 'a new path reopens it');
+  assert(scene().includes('[✗] goal safe') && scene().includes('LOST'), 'the Director sees it lost');
+  await runDirectorCommands(SLUG, d, [{ cmd: 'BLOCKED', questlineId: "tithe 'The Tithe'", goalId: 'broken', why: 'the candles burned with the solar' }]);
+  assert.strictEqual(d.questlines!.find(t => t.id === 'tithe')!.status, 'lost', 'a judged goal blocked loses its strand');
+  assert.strictEqual(d.questlines!.find(t => t.id === 'count')!.status, 'active', 'the others go on');
 }
 
 async function adaptation() {
@@ -133,8 +132,8 @@ async function adaptation() {
   assert(!out.commands.some(c => c.cmd === 'LEAVE'), 'a force never leaves by adaptation');
   assert(!out.commands.some(c => c.cmd === 'MARK' && c.who === 'Cress'), 'no mark on a player nothing happened to — breaking or burning a thing in your hands is not taking it in');
   assert(out.commands.some(c => c.cmd === 'DETAIL'));
-  const priest = d.threads!.find(t => t.id === 'priest')!;
-  assert.strictEqual(priest.status, 'open', 'adaptation never answers a thread');
+  const priest = d.questlines!.find(t => t.id === 'priest')!;
+  assert.strictEqual(priest.status, 'active', 'adaptation never settles a strand');
   assert.strictEqual(priest.ask, "Can the light in Gunthor's blood end the Count?");
   assert.strictEqual(story.changes.length, 1);
 }
@@ -143,7 +142,7 @@ try {
   await deleteCampaign(SLUG);
   pure();
   await triggersAndAccounts();
-  await lostMilestones();
+  await lostGoals();
   await adaptation();
   console.log('adaptation selfcheck: ok');
 } finally {

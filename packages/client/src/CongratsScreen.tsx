@@ -9,7 +9,7 @@ import './app.css';
 interface Props {
   dungeonName: string;
   theme?: string;
-  threads: { name: string; outcome: string }[];
+  questlines: { name: string; outcome: string }[];
   /** The ending, as much of it as has streamed in (game:epilogue). */
   epilogue: string;
   epilogueDone: boolean;
@@ -25,7 +25,7 @@ export const FAILED_ENDING_LINE = 'The party fell before the tale was done. What
 // A finished dungeon crawl (game:complete): the ending as it is written, then each strand of the story folded away
 // beneath it, then on to everyone's scores. The epilogue streams in marked sections (parseEpilogue) — only sections
 // are ever shown, so a model thinking aloud before the first one never reaches the screen.
-export default function CongratsScreen({ dungeonName, theme, threads, epilogue, epilogueDone, roster, failed, onBackToLobby }: Props) {
+export default function CongratsScreen({ dungeonName, theme, questlines, epilogue, epilogueDone, roster, failed, onBackToLobby }: Props) {
   const [showScores, setShowScores] = useState(false);
   if (showScores) return <ScoresScreen roster={roster} failed={failed} onBackToLobby={onBackToLobby} />;
   const sections = parseEpilogue(epilogue);
@@ -49,19 +49,19 @@ export default function CongratsScreen({ dungeonName, theme, threads, epilogue, 
           </div>
         )}
 
-        {threads.length > 0 && (
+        {questlines.length > 0 && (
           <div className="congrats-quests-section">
             <h2 className="congrats-section-title">{failed ? 'Left Unfinished' : 'The Threads of the Tale'}</h2>
-            {failed ? threads.map(t => (
-              <p key={t.name} className="congrats-thread congrats-thread-summary">
+            {failed ? questlines.map(t => (
+              <p key={t.name} className="congrats-strand congrats-strand-summary">
                 {t.name}
-                {t.outcome && <span className="congrats-thread-outcome">{t.outcome}</span>}
+                {t.outcome && <span className="congrats-strand-outcome">{t.outcome}</span>}
               </p>
-            )) : threads.map(t => (
-              <details key={t.name} className="congrats-thread">
-                <summary className="congrats-thread-summary">
+            )) : questlines.map(t => (
+              <details key={t.name} className="congrats-strand">
+                <summary className="congrats-strand-summary">
                   {t.name}
-                  <span className="congrats-thread-outcome">{t.outcome}</span>
+                  <span className="congrats-strand-outcome">{t.outcome}</span>
                 </summary>
                 <p className="congrats-epilogue">{sections.get(t.name) ?? (epilogueDone ? '' : '…')}</p>
               </details>

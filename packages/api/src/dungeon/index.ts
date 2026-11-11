@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import type { AppConfig, Dungeon, DungeonEntity, DungeonMaterialSpec, DungeonRoom, DungeonThread, EnemyStatBlock, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents, CrawlCombat, PuzzleDifficulty } from 'shared';
+import type { AppConfig, Dungeon, DungeonEntity, DungeonMaterialSpec, DungeonRoom, DungeonQuestline, EnemyStatBlock, PendingSpawn, CampaignGenre, ClientToServerEvents, FactCondition, ServerToClientEvents, CrawlCombat, PuzzleDifficulty } from 'shared';
 import type { Socket } from 'socket.io';
 import { toDungeon, occupantsOf, PLAYER_SIGHT_RADIUS, type Audience } from '../state.ts';
 import { slugifyTheme, hasLineOfSight, closedDoorCells, daylightAt, findRoomAt, inRoom } from 'shared';
@@ -104,10 +104,12 @@ export async function generateDungeon(
   // Everything except props. Props go last (pass 3, below), because the layout call has to be shown
   // which cells creatures, loot, traps, stairs and doors already hold.
   const entities = placeEntities(rooms, manifest, cells);
-  const pendingSpawns = collectPendingSpawns(rooms, manifest);
+  const held = collectPendingSpawns(rooms, manifest);
   // Held creatures get their portraits now, with everyone else's — by the time they spawn mid-play
   // there is no generation step left to draw them.
-  const withHeld = [...entities, ...pendingSpawns.map(p => pendingSpawnEntity(p))];
+  const withHeld = [...entities, ...held.map(p => pendingSpawnEntity(p))];
+  // What each waits on, by id now that everything is placed.
+  const pendingSpawns: PendingSpawn[] = held.map(({ whenFact, ...p }) => { const when = whenFact && toCondition(whenFact, withHeld, rooms); return { ...p, ...(when ? { when } : {}) }; });
   // Multi-floor building layouts only — already fully resolved (id + reciprocal linkTo) by
   // generateBuildingLayout's stitching step, nothing left to look up here (unlike doors' keyName,
   // stairs pairing never depends on placeEntities' output).
@@ -148,7 +150,7 @@ export async function generateDungeon(
     cells,
     rooms,
     entities,
-    threads: resolveThreads(manifest.threads, withHeld, rooms),
+    questlines: resolveQuestlines(manifest.threads, withHeld, rooms),
     facts: [],
     ...(pendingSpawns.length ? { pendingSpawns } : {}),
     ...(manifest.roster?.length ? { roster: manifest.roster } : {}),
@@ -161,11 +163,11 @@ export async function generateDungeon(
     ...(opts?.worldTimeSecs !== undefined ? { daylight: daylightAt(opts.worldTimeSecs) } : {}),
   };
 
-  // The story beneath the threads (Planning VDM) — what lets the dungeon bend to whatever the party does. It needs
+  // The story beneath the strands (Planning VDM) — what lets the dungeon bend to whatever the party does. It needs
   // only what is placed (doors included), not the props, so it is written while the rooms are furnished. Text only,
   // so it runs without a config too (the local probes); every real caller passes one.
   const storyStart = Date.now();
-  const story = dungeon.threads?.length
+  const story = dungeon.questlines?.length
     ? writeDungeonStory(dungeon, `${storyContext || name}${manifest.phases ?? ''}`, provider('dungeonStory', 'Writing the story beneath it'), onToken, opts?.lore)
       .then(() => logDebug(`dungeon "${name}": story ${((Date.now() - storyStart) / 1000).toFixed(1)}s`))
     : Promise.resolve();
@@ -209,9 +211,10 @@ export async function generateDungeon(
 }
 
 /** A manifest fact's names → the ids of what was placed (held creatures included). A name several things share
- * (two Grave Sentinels) is met by any of them; a name nothing carries leaves the milestone judged. */
+ * (two Grave Sentinels) is met by any of them; a name nothing carries leaves the goal judged. */
 function toCondition(f: ManifestFact, entities: DungeonEntity[], rooms: DungeonRoom[]): FactCondition | undefined {
   if (f.fact === 'party_exit') return { fact: 'party_exit' };
+  if (f.fact === 'goal_met') return f.name ? { fact: 'goal_met', goalId: f.name } : undefined;
   if (f.fact === 'item_held' || f.fact === 'item_gone') return f.item ? { fact: f.fact, item: f.item } : undefined;
   if (f.fact === 'room_entered') { const room = rooms.find(r => r.name === f.name); return room && { fact: 'room_entered', roomId: room.id }; }
   const ids = entities.filter(e => e.name === f.name).map(e => e.id);
@@ -221,14 +224,14 @@ function toCondition(f: ManifestFact, entities: DungeonEntity[], rooms: DungeonR
   return ids.length > 1 ? { any: ids.map(one) } : ids.length ? one(ids[0]!) : undefined;
 }
 
-/** The manifest's threads with real ids, ready to play: open, nothing met yet. */
-export function resolveThreads(threads: ManifestThread[], entities: DungeonEntity[], rooms: DungeonRoom[]): DungeonThread[] {
+/** The manifest's strands as questlines with real ids, ready to play: active, nothing met yet (docs/QUESTLINES.md). */
+export function resolveQuestlines(threads: ManifestThread[], entities: DungeonEntity[], rooms: DungeonRoom[]): DungeonQuestline[] {
   return threads.map(t => {
     const opening = t.opening && toCondition(t.opening.when, entities, rooms);
     return {
-      id: t.id, name: t.name, premise: t.premise, stakes: t.stakes, status: 'open',
+      id: t.id, name: t.name, premise: t.premise, stakes: t.stakes, status: 'active', source: 'dungeon', questIds: [],
       revealed: t.revealed && !!opening,
-      milestones: t.milestones.map(m => { const condition = m.when && toCondition(m.when, entities, rooms); return { id: m.id, description: m.description, ...(condition ? { condition } : {}) }; }),
+      goals: t.goals.map(g => { const condition = g.when && toCondition(g.when, entities, rooms); return { id: g.id, text: g.description, ...(g.task !== g.description ? { task: g.task } : {}), status: 'open' as const, ...(condition ? { condition } : {}) }; }),
       ...(t.opening && opening ? { opening: { id: t.opening.id, name: t.opening.name, description: t.opening.description, condition: opening } } : {}),
       // A lead a room shows is read when someone searches it, not the moment they walk in (Castle Black: the hall's
       // scratched names were in the quest log before anyone looked at the table).
@@ -329,9 +332,9 @@ export function broadcastDungeon(cid: string, dungeon: Dungeon, audience: Audien
 
 export function toClientDungeon(dungeon: Dungeon): Dungeon {
   // Party-placed traps skip the discovered gate — you always know where your own trap is.
-  // pendingSpawns, threads, facts, the story, the phase and climax, the pacing, the roster, the documents' text, the puzzle and each room's fight and
+  // pendingSpawns, questlines, facts, the story, the phase and climax, the pacing, the roster, the documents' text, the puzzle and each room's fight and
   // phase are spoiler data (who's coming, what the story is) — never sent.
-  const { pendingSpawns: _pendingSpawns, threads: _threads, facts: _facts, story: _story, phase: _phase, climax: _climax, pacing: _pacing, roster: _roster, documents: _documents, puzzle: _puzzle, ...visible } = dungeon;
+  const { pendingSpawns: _pendingSpawns, questlines: _questlines, facts: _facts, story: _story, phase: _phase, climax: _climax, pacing: _pacing, roster: _roster, documents: _documents, puzzle: _puzzle, ...visible } = dungeon;
   const rooms = dungeon.rooms.map(({ encounter: _encounter, phase: _roomPhase, ...room }) => room);
   // An illusion's DC is the caster's secret — only who has seen through it (and whether it can be moved) goes out.
   const entities = dungeon.entities.filter(e => e.discovered || e.placedBy).map(e => e.illusion ? { ...e, illusion: { seenBy: e.illusion.seenBy, moveRangeFt: e.illusion.moveRangeFt } } : e);

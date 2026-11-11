@@ -1,7 +1,7 @@
 import path from 'path';
 import { readPlan } from '@/quests/plan.ts';
-import { onSitesRevealed, planBlock } from '@/quests/progress.ts';
-import { listEntitySlugs, readEntity, writeEntityPart, resolveLocationSlug, readWorldMap, getCharacter, CAMPAIGNS_DIR, readManifest, skyOf, readQuests, readQuestsById, listQuestIds, readEntityQuestIds } from '../storage.ts';
+import { handInBlock, onSitesRevealed, planBlock, resolverHere } from '@/quests/progress.ts';
+import { listEntitySlugs, readEntity, writeEntityPart, resolveLocationSlug, readWorldMap, getCharacter, CAMPAIGNS_DIR, readManifest, skyOf, readQuests, readQuestsById, listQuestIds, readEntityQuestIds, readQuestlines, readQuestlinesById } from '../storage.ts';
 import { getTextStore } from '../storage/index.ts';
 import { type StoryProviderAdapter } from '../providers/index.ts';
 import { sceneFor, audienceTracks, groupTrack, type ChatAudience } from '../partyGroups.ts';
@@ -255,13 +255,16 @@ export async function buildEntitySummaries(campaignSlug: string, audience: ChatA
   if (activeQuests.length) {
     // A planned quest shows the stage it's in (quests/progress.ts planBlock) — a site found since last turn moves it on first.
     await onSitesRevealed(campaignSlug);
-    const plans = await Promise.all(activeQuests.map(q => readPlan(campaignSlug, q.id)));
+    const [plans, questlines] = await Promise.all([Promise.all(activeQuests.map(q => readPlan(campaignSlug, q.id))), readQuestlinesById(campaignSlug, activeQuests.map(q => q.questlineId))]);
     const section = activeQuests.map((q, i) => {
       const log = q.log.length ? `\n  - ${q.log.map(e => `${e.date}: ${e.text}`).join('\n  - ')}` : '';
-      return `- ${q.id}: ${q.name} — ${q.description}${log}${plans[i] ? `\n${planBlock(plans[i]!, q)}` : ''}`;
+      return `- ${q.id}: ${q.name} — ${q.description}${log}${plans[i] ? `\n${planBlock(plans[i]!, q, questlines.find(l => l.id === q.questlineId) ?? null)}` : ''}`;
     }).join('\n');
     lines.push(`### Open quests (player is tracking these — push toward resolution)\n${section}`);
   }
+  // Questlines whose every goal is met, waiting for the party to go back to whoever settles up (docs/QUESTLINES.md).
+  const complete = await readQuestlines(campaignSlug, ['complete']);
+  if (complete.length) lines.push(`### Ready to hand in\n${complete.map(l => handInBlock(l, resolverHere(l, here))).join('\n')}`);
 
   if (!manifest || !here) return lines.join('\n\n') || '(no entity notes yet)';
 

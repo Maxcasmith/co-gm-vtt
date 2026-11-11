@@ -15,7 +15,7 @@ const d = {
     { id: 'door-hall', type: 'door', name: 'Hall door', x: 4, y: 1, discovered: true, doorState: 'closed' },
     { id: 'c-warden', type: 'creature', name: 'Warden', x: 6, y: 1, discovered: true, statBlock: { id: 'c-warden', name: 'Warden' } },
   ],
-  threads: [{ id: 't', name: 'The Oath', premise: 'An oath binds the keep.', stakes: '', revealed: true, status: 'open', milestones: [] }],
+  questlines: [{ id: 't', name: 'The Oath', premise: 'An oath binds the keep.', stakes: '', revealed: true, status: 'active', source: 'dungeon', questIds: [], goals: [{ id: 'kept', text: 'The oath is kept', status: 'open' }] }],
   facts: [{ kind: 'room_entered', roomId: 'r-hall', by: 'Ash', at: 0 }],
   phase: 'setback',
 } as unknown as Dungeon;
@@ -53,7 +53,7 @@ async function main() {
   await waitForClimax(SLUG, d);
 
   // A boss held back for the climax arrives as it opens — even when its compile failed — and both prompts say so.
-  const held = { ...d, id: 'd2', phase: 'climax', climax: undefined, entities: [...d.entities], pendingSpawns: [{ roomId: 'r-hall', milestoneId: 'm', statBlock: { id: 'b-count', name: 'The Count', isBoss: true, size: 'Medium' } }] } as unknown as Dungeon;
+  const held = { ...d, id: 'd2', phase: 'climax', climax: undefined, entities: [...d.entities], pendingSpawns: [{ roomId: 'r-hall', when: { fact: 'goal_met', goalId: 'kept' }, statBlock: { id: 'b-count', name: 'The Count', isBoss: true, size: 'Medium' } }] } as unknown as Dungeon;
   held.cells = Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => 1));
   assert.match(draftPrompt(held), /The Count is held back for the climax/);
   await waitForClimax(SLUG, held);

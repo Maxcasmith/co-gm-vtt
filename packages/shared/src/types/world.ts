@@ -1,7 +1,7 @@
 import type { EnemyStatBlock } from "./combat.ts";
 import type { PlotHookTag } from "./plotHooks.ts";
 import type { CurrencyDenomination } from "./character.ts";
-import type { FactCondition } from "./threads.ts";
+import type { QuestGoal } from "./questlines.ts";
 import type { CalendarStart } from "../calendar.ts";
 import type { TempUnit } from "../climate.ts";
 import type { PuzzleDifficulty } from "./puzzles.ts";
@@ -173,7 +173,12 @@ export interface Quest {
   id: string;
   name: string;
   description: string;
-  status: "undiscovered" | "open" | "resolved";
+  /** `failed`: it ended without its goals met (docs/QUESTLINES.md). */
+  status: "undiscovered" | "open" | "resolved" | "failed";
+  /** The questline it belongs to — every quest has one (api storageWorld.ts upsertQuests gives it). */
+  questlineId: string;
+  /** What must be true for it to be done — states of the world, smaller in scope than its questline's. */
+  goals: QuestGoal[];
   log: Array<{ date: string; text: string }>;
   addedAt: string;
   /** Set when this quest was seeded by a dungeon's own goals (buildDungeonQuests) — scopes it to that dungeon's closed-world narration instead of the full campaign quest list. */
@@ -184,13 +189,7 @@ export interface Quest {
   relatedLocation?: string;
   /** Goal.id(s) this quest was generated to serve, when it came from the session-end goal review pass — a single quest can intersect more than one party member's goal. */
   relatedGoalId?: string[];
-  /** What the quest-giver pays on QUEST_RESOLVE — haggled with QUEST_REWARD. Only `coin` is paid
-   * automatically; anything else is the DM's to hand over with item tags. */
-  reward?: { text: string; coin?: { denom: CurrencyDenomination; amount: number }; paid?: boolean };
-  /** A dungeon thread's beat (DungeonThread): the thread it tells. */
-  threadId?: string;
-  /** A beat's completion — met by the engine against the dungeon's facts (dungeon/facts.ts), never ticked by hand. */
-  condition?: FactCondition;
+
 }
 
 export interface SessionManifest {

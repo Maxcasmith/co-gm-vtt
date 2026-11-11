@@ -7,8 +7,9 @@ import type { CurrencyDenomination, Quest } from 'shared';
 import { COIN_VALUE_CP, seededRandom, type WorldMapState, hexDistance } from 'shared';
 
 export type QuestSize = 'small' | 'medium' | 'large';
-/** Where the party is in it. Small quests go straight to resolution; medium ones never leave investigation until
- * the sign-off; large ones climb investigation → climax (the site is known) → resolution (the dungeon is over). */
+/** Where the party is in it. Small quests start at `resolution` — the task is in front of them; medium ones stay in
+ * investigation until done; large ones climb investigation → climax (the site is known). When its goals are met the
+ * quest resolves, and its questline's checker decides what comes next (quests/checker.ts). */
 export type QuestStage = 'investigation' | 'climax' | 'resolution';
 export const LEAD_KINDS = ['trace', 'witness', 'informant'] as const;
 export type LeadKind = (typeof LEAD_KINDS)[number];
@@ -69,23 +70,17 @@ export interface QuestPlan {
     choice: { question: string; options: Array<{ choice: string; cost: string }> };
   };
   resolution: {
-    next: { name: string; description: string };
     remembered: string;
     looseEnd: { name: string; description: string; needsVillainFree: boolean };
   };
   stage: QuestStage;
-  /** Dungeons it has led into — a chain stops at MAX_CHAIN. */
-  chain: number;
-  /** Which way the hard choice went, once it's known. */
+  /** Which way the hard choice went, once it's known (the checker). */
   choice?: string;
   villainEscaped?: boolean;
-  /** The party walked out of the climax before it was done. */
-  abandoned?: boolean;
-  /** Its sign-off has paid XP and left its loose end — never twice. */
+  /** Its XP has been paid — never twice. */
   settled?: boolean;
 }
 
-export const MAX_CHAIN = 3;
 /** Share of the XP between the quest's level and the next that each hero earns (Max, 2026-11-06). */
 export const XP_SHARE: Record<QuestSize, number> = { small: 1 / 8, medium: 1 / 4, large: 1 / 2 };
 /** The most a giver can pay, per party level, by size — a plan asking more is sent back (quests/plan.ts). */
@@ -96,15 +91,17 @@ export const coinCp = (c: Coin) => c.amount * COIN_VALUE_CP[c.denom];
 /** A place inside a settlement — a wilderness site's parent is its region (world generation), not a town. */
 const inTown = (map: WorldMapState, l: { parent?: string }) => !!l.parent && map.locations[l.parent]?.kind === 'settlement';
 
-/** How big a quest is — decided here, not by the model, so the shape is steady and a big quest isn't a coin-flip
- * on the model's mood. A wilderness site is always large (it's a dungeon waiting); a quest with a posted reward
- * (a missive) leans medium; anyone's favour leans small. Seeded by the quest, so a retry decides the same. */
-export function sizeFor(quest: Quest, map: WorldMapState | null, seed: string): QuestSize {
+/** What reaching a quest's goals takes (the goals pass, quests/plan.ts) — which is its size. */
+export const QUEST_NEEDS = ['a scene', 'a trail', 'a dangerous place'] as const;
+export type QuestNeeds = (typeof QUEST_NEEDS)[number];
+const SIZE_OF: Record<QuestNeeds, QuestSize> = { 'a scene': 'small', 'a trail': 'medium', 'a dangerous place': 'large' };
+
+/** How big a quest is: what its goals need (Max, 2026-11-09 — size comes from the goals, never a dice roll). A quest
+ * tied to a wilderness site is always large: it's a dungeon waiting. */
+export function sizeFor(quest: Quest, map: WorldMapState | null, needs: QuestNeeds): QuestSize {
   const at = quest.relatedLocation ? map?.locations[quest.relatedLocation] : undefined;
   if (at?.kind === 'site' && !inTown(map!, at) && !at.concealed) return 'large';
-  const r = seededRandom(`${seed}:size`)();
-  const [small, medium] = quest.reward ? [0.2, 0.8] : [0.5, 0.85];
-  return r < small ? 'small' : r < medium ? 'medium' : 'large';
+  return SIZE_OF[needs];
 }
 
 /** Half of medium and large quests turn on a twist — rolled, so players can't learn to expect one. */

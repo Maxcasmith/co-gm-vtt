@@ -1,10 +1,10 @@
 import path from 'path';
-import { listEntitySlugs, writeEntityPart, appendEntityNotes, resolveLocationSlug, getWorldMeta, readManifest, readQuests, listQuestIds, upsertQuests, QUEST_STATUSES, VISIBLE_QUEST_STATUSES, readCampaignFile, readPlotHooks, readPlotArcs, writePlotArcs, markPlotHookUsed } from '../storage.ts';
+import { listEntitySlugs, writeEntityPart, appendEntityNotes, resolveLocationSlug, getWorldMeta, readManifest, readQuests, listQuestIds, newQuest, upsertQuests, QUEST_STATUSES, VISIBLE_QUEST_STATUSES, readCampaignFile, readPlotHooks, markPlotHookUsed, upsertQuestlines } from '../storage.ts';
 import { getConfig } from '../storage.ts';
 import { getFeatureProvider } from '../providers/index.ts';
 import { toSlug } from '../combat/dice.ts';
 import { buildDmBriefPrompt, buildSessionQuestsPrompt, buildPlotHookCandidatePrompt, buildDungeonQuestPrompt } from './prompts.ts';
-import type { AppConfig, Dungeon, Quest, PlotHook, ActivePlotArc } from 'shared';
+import type { AppConfig, Dungeon, Quest, PlotHook } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
 import { buildEntitySummaries } from './entitySummaries.ts';
@@ -152,18 +152,23 @@ export async function ensureSessionQuests(campaignSlug: string): Promise<void> {
         const seeded = await seedNamedEntities(campaignSlug, chosenHook.title, parsed.poolCandidate.entities ?? []);
         const relatedNpc = seeded.find(e => e.type === 'npc')?.slug;
         const relatedLocation = seeded.find(e => e.type === 'location')?.slug;
-        newQuests.push({
-          id: first.questId, name: first.name, description: first.description, status: 'undiscovered', log: [], addedAt: today,
+        // The hook's first beat is the questline's first quest; the rest is the outline each next quest follows, bent
+        // by how play goes (quests/checker.ts) — never written up front as quests (docs/QUESTLINES.md).
+        const questlineId = `ql-${first.questId}`;
+        await upsertQuestlines(campaignSlug, [{
+          id: questlineId, name: first.name, status: 'dormant', goals: [], questIds: [first.questId], source: 'plot-hook',
+          hook: { plotHookId: chosenHook.id, outline: arcBeats.map(b => `${b.name}: ${b.description}`) },
+          ...(relatedNpc ? { resolver: { kind: 'npc' as const, id: relatedNpc } } : {}),
+        }]);
+        newQuests.push(newQuest({
+          id: first.questId, name: first.name, description: first.description, status: 'undiscovered', log: [], addedAt: today, questlineId,
           ...(relatedNpc ? { relatedNpc } : {}), ...(relatedLocation ? { relatedLocation } : {}),
-        });
-
-        const arc: ActivePlotArc = { plotHookId: chosenHook.id, beats: arcBeats, currentBeatIndex: 0, startedAt: new Date().toISOString() };
-        await writePlotArcs(campaignSlug, [...await readPlotArcs(campaignSlug), arc]);
+        }));
         await markPlotHookUsed(chosenHook.id, campaignSlug);
-        console.log(`[session-quests] plot hook "${chosenHook.title}" selected (score ${parsed.poolCandidate.score} vs invented ${parsed.inventedCandidate.score}) — started arc with ${arcBeats.length} beat(s)`);
+        console.log(`[session-quests] plot hook "${chosenHook.title}" selected (score ${parsed.poolCandidate.score} vs invented ${parsed.inventedCandidate.score}) — a questline following ${arcBeats.length} beat(s)`);
       } else {
         const c = parsed.inventedCandidate;
-        newQuests.push({ id: c.id, name: c.name, description: c.description, status: 'undiscovered', log: [], addedAt: today });
+        newQuests.push(newQuest({ id: c.id, name: c.name, description: c.description, status: 'undiscovered', log: [], addedAt: today }));
       }
       remainingNeeded -= 1;
     }
@@ -201,10 +206,10 @@ export async function ensureSessionQuests(campaignSlug: string): Promise<void> {
         const relatedNpc = seeded.find(e => e.type === 'npc')?.slug;
         const relatedLocation = seeded.find(e => e.type === 'location')?.slug;
 
-        newQuests.push({
+        newQuests.push(newQuest({
           id: q.id, name: q.name, description: q.description, status: 'undiscovered', log: [], addedAt: today,
           ...(relatedNpc ? { relatedNpc } : {}), ...(relatedLocation ? { relatedLocation } : {}),
-        });
+        }));
       }
     }
 
@@ -235,7 +240,7 @@ export async function generateDungeonQuests(
     const today = new Date().toISOString().slice(0, 10);
     return generated
       .filter(q => q.id && q.name && !existingIds.includes(q.id))
-      .map(q => ({ id: q.id, name: q.name, description: q.description, status: 'open' as const, log: [], addedAt: today, sourceDungeonId: dungeonId }));
+      .map(q => newQuest({ id: q.id, name: q.name, description: q.description, status: 'open' as const, log: [], addedAt: today, sourceDungeonId: dungeonId }));
   } catch (err) {
     logError('session-processor/index:generateDungeonQuests', err);
     return [];

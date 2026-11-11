@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import type { Character, Player, EnemyStatBlock, Dungeon, Quest, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart, SpellAcEffect, CampaignGenre, GenreTone } from 'shared';
+import type { Character, Player, EnemyStatBlock, Dungeon, Quest, QuestlineSummary, TurnOrderEntry, StoryboardQueuePayload, HouseRules, Goal, PartyGroups, CurrencyDenomination, Hex, LocationDetail, NotePayload, PlayerWorldMap, RoutePreview, TownState, StoryEnding, AttackPreview, CalendarStart, SpellAcEffect, CampaignGenre, GenreTone } from 'shared';
 import { HIT_DICE, DEFAULT_HOUSE_RULES, trackOf, activeSplit, dragCostMultiplier, grapplerOf, formatWorldTime, formatCalendarDate, formatClockTime, MARCH_STEP_MS, heatAt, skyAt, skyWith, speedFt, trackTown, findRoomAt, inRoom, RESOLVE_MAX } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import { clearLogin, readLogin } from './login.ts';
@@ -242,9 +242,10 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   generationLockedRef.current = generationLocked;
   const [questLogOpen, setQuestLogOpen] = useState(false);
   const [quests, setQuests] = useState<Quest[]>([]);
+  const [questlines, setQuestlines] = useState<QuestlineSummary[]>([]);
   // Set when a dungeon crawl's story ends (game:complete) — the full page Congrats -> Scores screens.
   // Cleared by navigating away (Back to Lobby). The epilogue streams in after it (game:epilogue).
-  const [congrats, setCongrats] = useState<{ dungeonName: string; theme?: string; threads: { name: string; outcome: string }[]; roster: Character[]; failed?: true } | null>(null);
+  const [congrats, setCongrats] = useState<{ dungeonName: string; theme?: string; questlines: { name: string; outcome: string }[]; roster: Character[]; failed?: true } | null>(null);
   const [epilogue, setEpilogue] = useState({ text: '', done: false });
   const [act, setAct] = useState(1);
   const [worldTimeSecs, setWorldTimeSecs] = useState(43200);
@@ -354,7 +355,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     if (feature) narrate(msg.text, feature);
   }), []);
 
-  useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }); // eslint-disable-line react-hooks/exhaustive-deps
+  useGameSocket({ login, socketRef, character, onCharacterUpdateRef, setEquipment, setTactics, setAiControlled, setConnected, setPartyCharacterIds, setTokenUrls, setPortraitUrls, setPartyHp, setPartyAiControlled, partyCharacterIdsRef, setItemNotifications, setAcquisitions, setGoals, setItemQtyOverrides, setInventoryOverride, setResourceOverrides, setFamiliars, setPactWeapon, setInspirationOverride, setAcEffects, setCurrencyNotifications, setEncounter, setLiveConditions, setElevations, applyMovement, setErrorNotifications, setTypers, setHexNotes, setSessionActive, setFirstSession, setIntroDone, setStoryboardQueue, setDmThinking, setCombatActive, setPlayerHpState, setDownPlayerNames, setSlotOverrides, setDeadPlayerNames, setDeadCreatureIds, setDefeated, leaveForLobby, setPermadead, setVictory, setTokenPositions, setDungeonGenerating, setMapLoading, dungeonRef, setDungeon, setQuests, setQuestlines, setAct, lastQuestsRef, setQuestNotifications, setCongrats, setEpilogue, requestLeave, setWorldTimeSecs, setCalendar, setPartyGroups, setWorldMap, setTownState, setRoutePreviews, setPlaceDetail, selectedPlaceRef, generationLockedRef }); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => on('vtt:rest:open', () => {
     setJournalOpen(o => o && journalVariant === 'side' ? false : o);
@@ -840,7 +841,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
         canTrade={tradePartners.length > 0}
       />
       <JournalOverlay open={journalOpen} variant={journalVariant} onClose={() => setJournalOpen(false)} character={character} sessionActive={sessionActive} dead={selfDead} down={(playerHpState?.current ?? character.currentHp ?? 1) <= 0} dmThinking={dmThinking} typers={typers} liveSplitId={partyGroups ? activeSplit(partyGroups)?.id : undefined} />
-      <QuestLog open={questLogOpen} onClose={() => setQuestLogOpen(false)} quests={quests} act={act} />
+      <QuestLog open={questLogOpen} onClose={() => setQuestLogOpen(false)} quests={quests} questlines={questlines} act={act} />
       <PartyOverlay open={partyOpen} onClose={() => setPartyOpen(false)} allies={allies} roster={Object.keys(partyCharacterIds)} portraitUrls={portraitUrls} dead={deadPlayerNames} self={character.name} tradePartners={tradePartners} tradeOff={tradeOff} />
       <CombatLogOverlay open={combatLogOpen} onClose={() => setCombatLogOpen(false)} showText={combatLogText} />
       <NotesOverlay open={notesOpen} onClose={() => setNotesOpen(false)} character={character} />
@@ -858,7 +859,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
           {...(congrats.failed ? { failed: true } : {})}
           dungeonName={congrats.dungeonName}
           {...(congrats.theme ? { theme: congrats.theme } : {})}
-          threads={congrats.threads}
+          questlines={congrats.questlines}
           epilogue={epilogue.text}
           epilogueDone={epilogue.done}
           roster={congrats.roster}
@@ -956,7 +957,7 @@ export default function GamePage({ campaignId }: { campaignId: string }) {
         {...(ending.failed ? { failed: true } : {})}
         dungeonName={ending.dungeonName}
         {...(ending.theme ? { theme: ending.theme } : {})}
-        threads={ending.threads}
+        questlines={ending.questlines}
         epilogue={ending.epilogue}
         epilogueDone
         roster={heroes}

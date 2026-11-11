@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import path from 'path';
 import type { SavedAdventureMeta, WorldMeta, Dungeon, Quest, ScenarioStoryboard } from 'shared';
-import { PUZZLE_DIFFICULTY } from 'shared';
+import { PUZZLE_DIFFICULTY, isDungeonQuest } from 'shared';
 import { campaignDir, emptyManifest, QUEST_STATUSES } from '../storage.ts';
 import { getTextStore, getMediaStore } from '../storage/index.ts';
 import { scenarioSlideUrl } from '../dungeon/storyboard.ts';
@@ -73,7 +73,7 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
   const openings = new Set<string>();
   for (const key of await dungeonKeys()) {
     const raw = await textStore.get(key);
-    if (raw !== null) for (const t of (JSON.parse(raw) as Dungeon).threads ?? []) if (t.opening) openings.add(t.opening.id);
+    if (raw !== null) for (const t of (JSON.parse(raw) as Dungeon).questlines ?? []) if (t.opening) openings.add(t.opening.id);
   }
 
   // Quests/dungeon reset to a fresh starting state — a template is replayed from scratch every
@@ -82,7 +82,7 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
   // to 'open' at dungeon-generation time and the dungeon's closed-world narration never fires a
   // QUEST_ADD to un-hide it, so resetting it to 'undiscovered' would hide it forever. Only
   // campaign-level narrative quests (no sourceDungeonId — discovered mid-session via QUEST_ADD)
-  // reset to 'undiscovered'. A thread beat the Director wrote in play is dropped — only openings start a story.
+  // reset to 'undiscovered'. A strand's quest the Director wrote in play is dropped — only openings start a story.
   // Quests are filed by status (quests/<status>/<id>.json), so a reset is a move between folders.
   try {
     const questsDir = path.join(dstDir, 'quests');
@@ -92,8 +92,8 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
         const raw = await textStore.get(key);
         if (raw === null) continue;
         const quest = JSON.parse(raw) as Quest;
-        if (quest.threadId && !openings.has(quest.id)) { await textStore.delete(key); continue; }
-        const reset: Quest = { ...quest, status: quest.sourceDungeonId ? 'open' : 'undiscovered', log: [] };
+        if (isDungeonQuest(quest) && !openings.has(quest.id)) { await textStore.delete(key); continue; }
+        const reset: Quest = { ...quest, status: quest.sourceDungeonId ? 'open' : 'undiscovered', log: [], goals: quest.goals.map(({ evidence: _e, at: _a, ...g }) => ({ ...g, status: 'open' as const })) };
         await textStore.put(path.join(questsDir, reset.status, file), JSON.stringify(reset, null, 2));
         if (reset.status !== status) await textStore.delete(key);
       }
@@ -114,9 +114,13 @@ export async function saveCampaignAsAdventure(campaignSlug: string, adventureSlu
       // furniture isn't something a search reveals. Resetting them too left every prop invisible in
       // any campaign cloned from a template.
       dungeon.entities = dungeon.entities.map(e => e.hideDC === undefined ? e : { ...e, discovered: false });
-      // The story starts over: nothing has happened, nothing is met, only the threads with an opening are known.
+      // The story starts over: nothing has happened, no goal is met, only the strands with an opening (or a parent) are known.
       dungeon.facts = [];
-      if (dungeon.threads) dungeon.threads = dungeon.threads.map(({ outcome: _outcome, ask: _ask, ...t }) => ({ ...t, status: 'open', revealed: !!t.opening, milestones: t.milestones.filter(m => !m.fromPlay).map(({ hitAt: _hitAt, lost: _lost, ...m }) => m), ...(t.leads ? { leads: t.leads.map(({ hitAt: _hitAt, ...l }) => l) } : {}) }));
+      if (dungeon.questlines) dungeon.questlines = dungeon.questlines.map(({ outcome: _outcome, ask: _ask, ...t }) => ({
+        ...t, status: 'active', revealed: !!t.opening || !!t.parentQuestId, questIds: t.opening ? [t.opening.id] : [],
+        goals: t.goals.map(({ evidence: _e, at: _a, ...g }) => ({ ...g, status: 'open' as const })),
+        ...(t.leads ? { leads: t.leads.map(({ hitAt: _hitAt, ...l }) => l) } : {}),
+      }));
       // The story beneath, as written: nothing bent, nothing triggered, everything back where it started.
       if (dungeon.story) {
         const s = dungeon.story;

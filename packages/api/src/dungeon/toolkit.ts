@@ -1,21 +1,21 @@
 // The Director's toolkit (docs/DUNGEON-TOOLKIT.md Part 2): one handler per DirectorCommand, each acting on the live
 // dungeon through the paths the game already has and answering one plain line for the narrator's "Game results"
-// (prompts.ts withGameResults) — the table hears one reply. Story commands (MILESTONE, THREAD_RESOLVE)
+// (prompts.ts withGameResults) — the table hears one reply. Story commands (GOAL, BLOCKED, BEAT)
 // change no world, so they answer nothing. A command naming something that isn't there is dropped and logged.
 import { randomUUID } from 'crypto';
-import type { CampaignGenre, DirectorCommand, Dungeon, DungeonEntity, DungeonRoom, DungeonThread, FactCondition, Quest } from 'shared';
-import { hasLineOfSight, closedDoorCells, CONDITIONS } from 'shared';
+import type { CampaignGenre, DirectorCommand, Dungeon, DungeonEntity, DungeonQuestline, DungeonRoom, FactCondition } from 'shared';
+import { hasLineOfSight, closedDoorCells, CONDITIONS, dungeonQuestlineId, isOpenLine } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
-import { getConfig, getWorldMeta, listCharacters, loadPartyAllies, readManifest, readQuests, removePartyAlly, saveDungeon, savePartyAllies, updateCharacter, upsertQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
+import { getConfig, getWorldMeta, listCharacters, loadPartyAllies, readQuests, removePartyAlly, saveDungeon, savePartyAllies, updateCharacter, newQuest, upsertQuests, VISIBLE_QUEST_STATUSES } from '../storage.ts';
 import { allyWaits } from '../recruit.ts';
-import { io, campaignRoom, occupantsOf, playerSocketIds, PLAYER_SIGHT_RADIUS } from '../state.ts';
+import { io, occupantsOf, playerSocketIds, PLAYER_SIGHT_RADIUS } from '../state.ts';
 import { toSlug } from '../combat/dice.ts';
 import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { household, HOSTILITY_MAX } from './hostility.ts';
 import { broadcastDungeon, resolveRoom, roomAt } from './index.ts';
 import { findFreeCell, occupiedCells, pendingSpawnEntity, trapEffectFor } from './placer.ts';
 import { addRoomDetail, isPartySide } from './narrateEvents.ts';
-import { conditionMet, recordFact, sameItem, toldBy } from './facts.ts';
+import { announceClosed, closeQuestsOf, conditionMet, recordFact, sameItem, settleGoals, toldBy } from './facts.ts';
 import { dungeonEvents, reacting } from './events.ts';
 import { resolveCreatures } from './creatureResolve.ts';
 import { generateCreaturePortraits } from './creaturePortraits.ts';
@@ -26,6 +26,7 @@ import { setRoomLook } from './roomLook.ts';
 import { advancePhase } from './phase.ts';
 import { readChecks } from './puzzleBypass.ts';
 import { applyCondition, clearCondition } from '../combat/runtime/statusEffects.ts';
+import { emitQuests } from '@/quests/questLog.ts';
 
 /** A deadly puzzle layer the party hasn't got past yet — the only time the Director's DAMAGE may kill. */
 const deadlyPuzzleOpen = (d: Dungeon) => !!d.puzzle?.layers.some(l => l.stakes === 'lethal' && !l.solved);
@@ -102,12 +103,13 @@ async function spawn(cid: string, d: Dungeon, c: Cmd<'SPAWN'>, adapter?: StoryPr
   return `${placed.length > 1 ? `${placed.length} creatures (${names})` : names} arrived in the ${room.name}${c.stance && c.stance !== 'hostile' ? `, ${c.stance === 'party' ? 'on the party\'s side' : c.stance}` : ''}`;
 }
 
-/** A thread by however a model named it: its id, the scene's whole label ("rescue 'The Miller's Daughter'" — 20b
- * copied it 2 runs in 3 and the resolve was dropped), or its name. */
-export function threadOf(d: Dungeon, named: string): DungeonThread | undefined {
+/** A strand by however a model named it: its id, the scene's whole label ("rescue 'The Miller's Daughter'" — 20b
+ * copied it 2 runs in 3 and the command was dropped), or its name. */
+export function lineOf(d: Dungeon, named: string): DungeonQuestline | undefined {
   const n = named.trim().toLowerCase();
   const head = n.split(/[\s'"]/)[0];
-  return d.threads?.find(t => t.id === named) ?? d.threads?.find(t => t.id === head) ?? d.threads?.find(t => n.includes(t.name.toLowerCase()));
+  const lines = d.questlines ?? [];
+  return lines.find(t => t.id === named) ?? lines.find(t => t.id === head) ?? lines.find(t => n.includes(t.name.toLowerCase()));
 }
 
 /**
@@ -135,12 +137,13 @@ export function beatProblem(d: Dungeon, c: FactCondition, partyRooms: ReadonlySe
   return undefined;
 }
 
+/** BEAT: the strand's next quest, from where the story now stands — its goal the fact that completes it. */
 async function beat(cid: string, d: Dungeon, c: Cmd<'BEAT'>): Promise<void> {
-  const thread = threadOf(d, c.threadId);
-  if (thread?.status !== 'open') return;
+  const line = lineOf(d, c.questlineId);
+  if (!line || !isOpenLine(line)) return;
   const unknown = unknownIds(d, c.condition, new Set((await loadPartyAllies(cid)).map(a => a.id)));
-  if (!thread || unknown.length) { if (unknown.length) logDebug(`[toolkit] BEAT "${c.name}" names unknown ids ${unknown.join(', ')} — dropped`); return; }
-  // A beat already met would resolve the moment it's written — that's a milestone to mark, not a quest to post.
+  if (unknown.length) { logDebug(`[toolkit] BEAT "${c.name}" names unknown ids ${unknown.join(', ')} — dropped`); return; }
+  // A beat already met would resolve the moment it's written — that's a goal to mark, not a quest to post.
   if (conditionMet(c.condition, d.facts ?? [])) return;
   const party = await listCharacters(cid);
   const partyRooms = new Set(party.flatMap(ch => { const at = d.positions?.[ch.name]; const room = at && roomAt(d, at.gx, at.gy); return room ? [room.id] : []; }));
@@ -149,45 +152,30 @@ async function beat(cid: string, d: Dungeon, c: Cmd<'BEAT'>): Promise<void> {
   const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
   // A beat that "replaces" one takes its place below — the old aim moves into its notes. It never shows as done:
   // marking it resolved read as the quest finishing for no reason (Castle Black test 2, "The Tithe").
-  // One open quest per thread: the one already open (the engine's notes — facts.ts noteInQuestLog — or a beat
+  // One open quest per strand: the one already open (the engine's notes — facts.ts noteInQuestLog — or a beat
   // nothing replaced) becomes this beat, its notes kept, its old aim moved into them.
-  const open = quests.find(q => q.threadId === thread.id && q.sourceDungeonId === d.id && q.status === 'open');
+  const lineId = dungeonQuestlineId(d.id, line.id);
+  const goal = { id: 'g1', text: c.name, task: c.name, status: 'open' as const, condition: c.condition };
+  const open = quests.find(q => q.questlineId === lineId && q.status === 'open');
+  line.revealed = true;
   if (open) {
     open.log.unshift({ date: new Date().toISOString().slice(0, 10), text: open.description.replace(/^- /gm, '').replace(/\s+/g, ' ').trim() });
-    Object.assign(open, { name: c.name, description: c.description, condition: c.condition });
-    thread.revealed = true;
+    Object.assign(open, { name: c.name, description: c.description, goals: [goal] });
     await upsertQuests(cid, quests);
-    io.to(campaignRoom(cid)).emit('quest:update', { quests, act: (await readManifest(cid))?.act ?? 1 });
+    await saveDungeon(cid, d);
+    await emitQuests(cid);
     return;
   }
   const base = toSlug(c.name) || 'beat';
   const id = quests.some(q => q.id === base) ? `${base}-${quests.length + 1}` : base;
-  const quest: Quest = {
+  quests.push(newQuest({
     id, name: c.name, description: c.description, status: 'open', log: [], addedAt: new Date().toISOString().slice(0, 10),
-    sourceDungeonId: d.id, threadId: thread.id, condition: c.condition,
-  };
-  quests.push(quest);
-  thread.revealed = true;
+    sourceDungeonId: d.id, questlineId: lineId, goals: [goal],
+  }));
+  line.questIds.push(id);
   await upsertQuests(cid, quests);
-  io.to(campaignRoom(cid)).emit('quest:update', { quests, act: (await readManifest(cid))?.act ?? 1, newQuests: [{ id, name: c.name }] });
-}
-
-async function resolveThread(cid: string, d: Dungeon, c: Cmd<'THREAD_RESOLVE'>): Promise<void> {
-  const thread = threadOf(d, c.threadId);
-  if (thread?.status !== 'open') return;
-  thread.status = 'resolved';
-  thread.outcome = c.outcome;
-  logDebug(`[threads] ${thread.id} resolved: ${c.outcome} (${c.evidence})`);
-  // Its open beats go with it — the story they were telling is over.
-  const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
-  const open = quests.filter(q => q.threadId === thread.id && q.sourceDungeonId === d.id && q.status === 'open');
-  for (const q of open) q.status = 'resolved';
-  if (open.length) {
-    await upsertQuests(cid, quests);
-    io.to(campaignRoom(cid)).emit('quest:update', { quests, act: (await readManifest(cid))?.act ?? 1 });
-  }
-  dungeonEvents.emit('thread_resolved', { cid, dungeon: d, thread });
-  if (d.threads!.every(t => t.status === 'resolved')) dungeonEvents.emit('threads_resolved', { cid, dungeon: d });
+  await saveDungeon(cid, d);
+  await emitQuests(cid, [{ id, name: c.name }]);
 }
 
 /** One command. Returns its line for the narrator, or null (nothing to tell, or nothing done). */
@@ -325,31 +313,28 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
       await recordFact(cid, d, { kind: 'room_changed', roomId: room.id, detail: c.text });
       return here && reacting.getStore() !== 'world' ? `in the ${room.name}: ${c.text}` : null;
     }
-    case 'MILESTONE_LOST': {
-      const m = threadOf(d, c.threadId)?.milestones.find(x => x.id === c.milestoneId);
-      if (!m || m.hitAt !== undefined || m.lost) return null;
-      m.lost = { at: await getWorldTimeSecs(cid), why: c.why };
+    case 'BLOCKED': {
+      // A goal that can never be met now: its strand is lost (docs/QUESTLINES.md) — the engine settles it.
+      const line = lineOf(d, c.questlineId);
+      const g = line && isOpenLine(line) ? line.goals.find(x => x.id === c.goalId) : undefined;
+      if (!line || !g || g.status !== 'open') return null;
+      Object.assign(g, { status: 'blocked', at: await getWorldTimeSecs(cid), evidence: c.why });
+      const { closed } = settleGoals(d, g.at!);
+      await closeQuestsOf(cid, d, closed);
       await saveDungeon(cid, d);
+      announceClosed(cid, d, closed);
       return null;
     }
-    case 'MILESTONE_ADD': {
-      const thread = threadOf(d, c.threadId);
-      if (thread?.status !== 'open' || !c.description.trim()) return null;
-      const base = toSlug(c.description).slice(0, 32) || 'milestone';
-      thread.milestones.push({ id: thread.milestones.some(m => m.id === base) ? `${base}-${thread.milestones.length + 1}` : base, description: c.description.trim(), fromPlay: true });
-      await saveDungeon(cid, d);
-      return null;
-    }
-    case 'MILESTONE': {
-      const thread = threadOf(d, c.threadId);
-      const m = thread?.milestones.find(x => x.id === c.milestoneId);
-      if (!thread || !m || m.hitAt !== undefined) return null;
-      await recordFact(cid, d, { kind: 'milestone', threadId: thread.id, milestoneId: c.milestoneId, evidence: c.evidence });
+    case 'GOAL': {
+      const line = lineOf(d, c.questlineId);
+      const g = line?.goals.find(x => x.id === c.goalId);
+      if (!line || !isOpenLine(line) || !g || g.status !== 'open') return null;
+      await recordFact(cid, d, { kind: 'goal_met', questlineId: line.id, goalId: g.id, evidence: c.evidence });
       return null;
     }
     case 'LEAD': {
       // Only a lead someone carries, still untold, in a strand still open — its note reaches the quest log by recordFact.
-      const lead = d.threads?.filter(t => t.status === 'open').flatMap(t => t.leads ?? []).find(l => l.id === c.leadId);
+      const lead = d.questlines?.filter(isOpenLine).flatMap(t => t.leads ?? []).find(l => l.id === c.leadId);
       if (!lead || lead.hitAt !== undefined || !toldBy(d, lead)) return null;
       await recordFact(cid, d, { kind: 'lead_told', leadId: lead.id });
       return null;
@@ -357,7 +342,6 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
     // The quest log shows it (with a toast); told, its notes came out as narration — stale, and things unseen
     // (Castle Black test 4: "the key is in Boobarian's hand" after the gate was open).
     case 'BEAT': await beat(cid, d, c); return null;
-    case 'THREAD_RESOLVE': await resolveThread(cid, d, c); return null;
     case 'RECORD': {
       // The story's memory of something no game event shows — read by the adaptation pass and the epilogue.
       await recordFact(cid, d, { kind: 'happened', text: c.text, involves: c.involves ?? [] });
@@ -415,18 +399,23 @@ async function run(cid: string, d: Dungeon, c: DirectorCommand, adapter?: StoryP
     }
     case 'CLIMAX':
       return advancePhase(cid, d, 'climax') ? `the story reaches its peak: ${c.why}` : null;
-    case 'THREAD_CHANGE': {
-      // The answer opens a new question that outlives the dungeon: a campaign quest of its own, posted before the
-      // thread resolves (its last one ends the dungeon's story).
-      const thread = threadOf(d, c.threadId);
-      if (thread?.status !== 'open' || !c.next?.name) return null;
+    case 'CARRY_ON': {
+      // The strand is answered, and the answer opens a new question that outlives the dungeon: a questline of the
+      // world's, its first quest open and planned like any other (quests/plan.ts) — before the strand closes (its
+      // last one ends the dungeon's story).
+      const line = lineOf(d, c.questlineId);
+      if (!line || !isOpenLine(line) || !c.next?.name) return null;
       const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
-      const base = toSlug(c.next.name) || 'thread';
+      const base = toSlug(c.next.name) || 'carry-on';
       const id = quests.some(q => q.id === base) ? `${base}-${quests.length + 1}` : base;
-      quests.push({ id, name: c.next.name, description: c.next.description, status: 'open', log: [{ date: new Date().toISOString().slice(0, 10), text: c.outcome }], addedAt: new Date().toISOString().slice(0, 10) });
-      await upsertQuests(cid, quests);
-      io.to(campaignRoom(cid)).emit('quest:update', { quests, act: (await readManifest(cid))?.act ?? 1, newQuests: [{ id, name: c.next.name }] });
-      await resolveThread(cid, d, { cmd: 'THREAD_RESOLVE', threadId: c.threadId, outcome: c.outcome, evidence: c.evidence });
+      await upsertQuests(cid, [newQuest({ id, name: c.next.name, description: c.next.description, status: 'open', log: [{ date: new Date().toISOString().slice(0, 10), text: c.outcome }], addedAt: new Date().toISOString().slice(0, 10) })]);
+      // Loaded when needed: the quest planner reaches back into the dungeon code through storage.
+      void import('@/quests/plan.ts').then(m => m.planQuest(cid, id, null));
+      Object.assign(line, { status: 'complete', outcome: c.outcome });
+      await closeQuestsOf(cid, d, [line]);
+      await saveDungeon(cid, d);
+      await emitQuests(cid, [{ id, name: c.next.name }]);
+      announceClosed(cid, d, [line]);
       return null;
     }
     case 'CONDITION': {
@@ -458,11 +447,15 @@ export async function runDirectorCommands(cid: string, dungeon: Dungeon, command
   return lines;
 }
 
+/** What a strand walked out of says as its outcome — the campaign quest it was for fails with it (quests/progress.ts). */
+export const ABANDONED = 'Party abandoned mission';
+
 /**
  * A group walks out ([[DUNGEON_EXIT]]): the allies who joined them here leave with them (the freed captive is escorted
  * out — npc_left — and stays in the party until a PARTY_LEAVE), and their leaving is recorded. When it's the last
- * group out the story is over: every thread still open resolves as "Party abandoned mission" — the epilogue reads
- * what was and wasn't done from the milestones — and the last THREAD_RESOLVE ends the dungeon (threads_resolved).
+ * group out the story is over: every strand still open has its open goals blocked — lost, "Party abandoned mission"
+ * (Max, 2026-11-09) — and the epilogue reads what was and wasn't done from the goals; the last one closing ends the
+ * dungeon (questlines_closed).
  */
 export async function leaveDungeon(cid: string, dungeon: Dungeon, leavers: string[], last: boolean, judge?: () => Promise<unknown>): Promise<void> {
   const allies = new Set((await loadPartyAllies(cid)).map(a => a.id));
@@ -476,12 +469,13 @@ export async function leaveDungeon(cid: string, dungeon: Dungeon, leavers: strin
   if (!last) return;
   // The Director's last look first: a strand won on the way out (the mace carried into daylight) is judged, not abandoned.
   await judge?.();
-  // A strand with every milestone reached or overtaken, one of them reached, is won: Castle Black 2026-10-19's miller's
-  // daughter, walked out of the gate as her last milestone, came up "abandoned" on the congratulations screen.
-  const open = (dungeon.threads ?? []).filter(t => t.status === 'open');
-  await runDirectorCommands(cid, dungeon, open.map(t => {
-    const hit = t.milestones.filter(m => m.hitAt !== undefined);
-    const won = hit.length > 0 && t.milestones.every(m => m.hitAt !== undefined || m.lost);
-    return { cmd: 'THREAD_RESOLVE', threadId: t.id, outcome: won ? hit.at(-1)!.description : 'Party abandoned mission', evidence: won ? 'every milestone reached' : 'the party left the dungeon' };
-  }));
+  const at = await getWorldTimeSecs(cid);
+  const open = (dungeon.questlines ?? []).filter(isOpenLine);
+  for (const line of open) {
+    for (const g of line.goals) if (g.status === 'open') Object.assign(g, { status: 'blocked', at, evidence: 'the party left before it was done' });
+    Object.assign(line, { status: 'lost', outcome: ABANDONED });
+  }
+  await closeQuestsOf(cid, dungeon, open);
+  await saveDungeon(cid, dungeon);
+  announceClosed(cid, dungeon, open);
 }

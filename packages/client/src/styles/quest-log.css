@@ -181,6 +181,19 @@
   text-decoration-color: rgba(74, 59, 43, 0.4);
   color: var(--ink-faint);
 }
+/* A failed quest: faded, not struck through — it wasn't done. */
+.quest-book-entry--failed .quest-book-entry-name { color: var(--ink-faint); font-style: italic; }
+
+/* A questline of several quests: its name, its quests beneath it. */
+.quest-book-line + .quest-book-line, .quest-book-line + li, li + .quest-book-line { margin-top: 6px; }
+.quest-book-line-name {
+  display: block;
+  font-family: 'Cinzel', serif;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--rubric);
+}
+.quest-book-line-quests { padding-left: 14px; }
 
 .quest-book-entry-name { flex: 0 1 auto; }
 .quest-book-entry-leader {
@@ -226,6 +239,16 @@
   font-weight: 600;
   line-height: 1.25;
   color: var(--ink);
+}
+
+/* The questline a quest is part of, above its name. */
+.quest-book-quest-line {
+  margin: 0 0 2px;
+  font-family: 'Cinzel', serif;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--rubric);
 }
 
 .quest-book-rule {
@@ -545,3 +568,23 @@
   max-height: 180px;
 }
 
+
+/* A quest's goals: what must be true for it to be done. */
+.quest-book-goals {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.quest-book-goal { font-size: 16px; line-height: 1.45; color: var(--ink); }
+.quest-book-goal-mark { display: inline-block; width: 22px; color: var(--rubric); }
+.quest-book-goal--met { color: var(--ink-faint); }
+.quest-book-goal--blocked { color: var(--ink-faint); text-decoration: line-through; text-decoration-color: rgba(74, 59, 43, 0.4); }
+
+/* A failed quest's seal: ash, not wax. */
+.quest-book-seal--failed { background: radial-gradient(circle at 35% 30%, #77706a, #57514b 60%, #3c3833); box-shadow: 0 0 0 4px rgba(60, 56, 51, 0.3), 0 3px 6px rgba(0, 0, 0, 0.3); }
+
+/* A questline whose every goal is met: who to go back to. */
+.quest-book-return { margin: 0 0 16px; font-style: italic; font-size: 16px; color: var(--rubric); }

@@ -1,6 +1,6 @@
 // HARNESS — the adaptive dungeon end to end on the production code (docs/ADAPTIVE-DUNGEON.md): Castle Black's saved
 // adventure dungeon in a throwaway campaign, each scenario's facts recorded through the real recordFact (so authored
-// triggers, milestones, beats and pivotal detection all run), then the real adaptation pass (adaptDungeon). Prints
+// triggers, goals, beats and pivotal detection all run), then the real adaptation pass (adaptDungeon). Prints
 // what the dungeon became. `story` instead runs the Planning story pass (writeDungeonStory) on a story-less copy.
 // Local model only (Max):
 //   ADAPT_URL=http://192.168.0.118:8008 ADAPT_MODEL=openai/gpt-oss-20b ADAPT_RUNS=3 npx tsx experiments/adaptive-dungeon/adapt.ts [scenario-id|story]
@@ -25,7 +25,8 @@ const MODEL = process.env.ADAPT_MODEL ?? 'openai/gpt-oss-20b';
 const RUNS = Number(process.env.ADAPT_RUNS ?? 1);
 const SLUG = '__adapt-harness__';
 const SAVED = new URL('../../storage/saved-adventures/castle-black/', import.meta.url);
-const loadDungeon = () => JSON.parse(readFileSync(new URL('dungeons/3afd2268-6fc7-46c1-bd9d-776b04bcd6d6.json', SAVED), 'utf-8')) as Dungeon;
+// Its dungeon in today's shape (strands as questlines) — the test fixture; the saved adventure keeps its lore.
+const loadDungeon = () => JSON.parse(readFileSync(new URL('../../src/dungeon/fixtures/castle-black.json', import.meta.url), 'utf-8')) as Dungeon;
 
 /** The local server as a provider adapter: chat with a forced schema where asked, complete/stream as one call. */
 async function post(messages: (ChatMessage | { role: 'system'; content: string })[], json?: JsonFormat): Promise<string> {
@@ -104,8 +105,8 @@ async function run(sc: Scenario): Promise<string> {
     const out = await recordFact(SLUG, dungeon, fact as DungeonFact);
     await accountForTurn(SLUG, dungeon, from, account);
     if (!out) continue;
-    if (out.milestones.length) causes.push(`milestone ${out.milestones.map(m => `${m.threadId}/${m.milestoneId}`).join(', ')}`);
-    if (out.milestones.length || isPivotal(dungeon.story, out.fact)) pivotal.push(out.fact);
+    if (out.goals.length) causes.push(`goal ${out.goals.map(m => `${m.questlineId}/${m.goalId}`).join(', ')}`);
+    if (out.goals.length || isPivotal(dungeon.story, out.fact)) pivotal.push(out.fact);
   }
   await Promise.all(triggerRuns);
   const cause = causes.join('; ') || `${pivotal.at(-1)?.kind ?? 'nothing pivotal'}`;
@@ -126,8 +127,8 @@ async function run(sc: Scenario): Promise<string> {
     `**New truth:** ${story.truths.filter(t => t.fromPlay).map(t => `${t.statement} [links: ${t.links.join(', ')}]`).join(' | ') || 'none'}`,
     `**Things now:** ${story.assets.filter(a => a.form).map(a => `${a.name} → ${a.form} (nature in: ${a.holder})`).join(' | ') || 'unchanged'}`,
     `**Forces now:**\n${story.forces.map(f => `- ${f.name} (${f.where})${f.intent ? `: ${f.intent}` : ' — unchanged'}`).join('\n')}`,
-    `**Threads:**\n${(dungeon.threads ?? []).map(t => `- ${t.id} [${t.status}${t.outcome ? `: ${t.outcome}` : ''}]${t.ask ? ` — now asks: ${t.ask}` : ''}`).join('\n')}`,
-    `**Beats posted:**\n${quests.map(q => `- [${q.status}] ${q.name} — ${q.description.replace(/\n/g, ' ')}${q.condition ? ` (when ${JSON.stringify(q.condition)})` : ''}`).join('\n') || '- none'}`,
+    `**Strands:**\n${(dungeon.questlines ?? []).map(t => `- ${t.id} [${t.status}${t.outcome ? `: ${t.outcome}` : ''}]${t.ask ? ` — now asks: ${t.ask}` : ''}`).join('\n')}`,
+    `**Beats posted:**\n${quests.map(q => `- [${q.status}] ${q.name} — ${q.description.replace(/\n/g, ' ')}${q.goals[0]?.condition ? ` (when ${JSON.stringify(q.goals[0].condition)})` : ''}`).join('\n') || '- none'}`,
     `**Marks:** ${party.filter(c => c.marks?.length).map(c => `${c.name}: ${c.marks!.map(m => `${m.name} — ${m.effect}`).join('; ')}`).join(' | ') || 'none'}`,
     `**Commands run:** \`${JSON.stringify(adapted.commands)}\``,
     `**Told to the narrator:**\n${adapted.lines.map(l => `- ${l}`).join('\n') || '- nothing'}`,
@@ -139,7 +140,7 @@ async function run(sc: Scenario): Promise<string> {
 async function storyRun(): Promise<string> {
   const d = loadDungeon();
   delete d.story;
-  for (const t of d.threads ?? []) delete t.truths;
+  for (const t of d.questlines ?? []) delete t.truths;
   const started = performance.now();
   const ok = await writeDungeonStory(d, readFileSync(new URL('world.md', SAVED), 'utf-8'), local);
   const secs = ((performance.now() - started) / 1000).toFixed(0);
@@ -151,7 +152,7 @@ async function storyRun(): Promise<string> {
     `**Truths:**\n${s.truths.map(t => `- ${t.id}: ${t.statement} [${t.links.join(', ')}]`).join('\n')}`,
     `**Forces:**\n${s.forces.map(f => `- ${f.name}${f.entityId ? ' (bound)' : ''} @ ${f.where}: wants ${f.wants}; acts ${f.acts}`).join('\n')}`,
     `**Assets:**\n${s.assets.map(a => `- ${a.name}${a.entityId ? ' (bound)' : ''}: ${a.nature}`).join('\n')}`,
-    `**Threads rest on:** ${(d.threads ?? []).map(t => `${t.id} → ${t.truths?.join(', ') || 'none'}`).join(' | ')}`,
+    `**Strands rest on:** ${(d.questlines ?? []).map(t => `${t.id} → ${t.truths?.join(', ') || 'none'}`).join(' | ')}`,
     `**Triggers:**\n${s.triggers.map(t => `- ${t.id}: ${t.note} — when \`${JSON.stringify(t.when)}\` then \`${JSON.stringify(t.then)}\``).join('\n') || '- none'}`,
   ].join('\n\n');
 }

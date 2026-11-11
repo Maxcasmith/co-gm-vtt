@@ -102,7 +102,7 @@ const AI_FEATURES: { id: AiFeature; label: string; description: string; group: s
   },
   {
     id: 'dungeonStory', label: 'Dungeon Story', group: 'World',
-    description: 'Writes a new dungeon’s story beneath its threads — the central force, how its world works, who wants what, the natures of the things that matter, and what happens when key things change. Once per generated dungeon, streamed.',
+    description: 'Writes a new dungeon’s story beneath its strands — the central force, how its world works, who wants what, the natures of the things that matter, and what happens when key things change. Once per generated dungeon, streamed.',
   },
   {
     id: 'dungeonEpilogue', label: 'Dungeon Epilogue', group: 'Narrative',

@@ -48,6 +48,7 @@ import { findSpell } from './routes/spells.ts';
 import { readScroll } from './combat/runtime/scrolls.ts';
 import { emitConversation } from '@/conversationEvent.ts';
 import { postChat, audienceTracks, groupTrack, updateScene, sceneFor, readChatContext, getPartyGroups, setTrackLocations, locationsOfTracks, toTracks, type ChatAudience } from './partyGroups.ts';
+import { emitQuests } from '@/quests/questLog.ts';
 
 // A player name in a tag comes from the model's narration, not a dropdown — it's never going to
 // reproduce a stored name's exact casing/whitespace byte-for-byte (a character sheet with a
@@ -167,7 +168,7 @@ async function generateDungeonForTracks(
     const predefinedQuests = linked ? [] : await generateDungeonQuests(cid, dungeonId, effect.name, effect.dungeonType, storyContext, config);
     if (predefinedQuests.length) {
       await upsertQuests(cid, predefinedQuests);
-      io.to(campaignRoom(cid)).emit('quest:update', { quests: await readQuests(cid, VISIBLE_QUEST_STATUSES), act: (await readManifest(cid))?.act ?? 1, newQuests: predefinedQuests.map(q => ({ id: q.id, name: q.name })) });
+      await emitQuests(cid, predefinedQuests.map(q => ({ id: q.id, name: q.name })));
     }
     const opening = (linked ? [linked] : predefinedQuests).map(q => ({ id: q.id, name: q.name, description: q.description }));
 
@@ -187,14 +188,10 @@ async function generateDungeonForTracks(
     } catch (err) { logError('effects:dungeon_gen:siteLore', err); }
     const lore = [siteLore, digest && `## The wider world\n${digest}`].filter(Boolean).join('\n\n');
     const dungeon = await generateDungeon(effect.name, effect.dungeonType, getFeatureProvider(config, 'dungeonGeneration'), storyContext, { partyLevel, id: dungeonId, campaignId: cid, opening, ...(worldMeta?.puzzleDifficulty ? { puzzleDifficulty: worldMeta.puzzleDifficulty } : {}), ...(worldMeta?.genre ? { genre: worldMeta.genre } : {}), ...(lore ? { lore } : {}), worldTimeSecs: (await readManifest(cid))?.worldTimeSecs ?? 43200 }, undefined, config);
-    // The campaign quest is the main thread's opening beat now, and the thread reports back to it when the dungeon ends.
-    const main = dungeon.threads?.find(t => t.opening && opening.some(q => q.id === t.opening!.id));
-    if (main?.opening) {
-      main.campaignQuestId = main.opening.id;
-      const quests = await readQuests(cid, VISIBLE_QUEST_STATUSES);
-      const q = quests.find(x => x.id === main.opening!.id);
-      if (q) { q.threadId = main.id; q.condition = main.opening.condition; await upsertQuests(cid, quests); }
-    }
+    // The quest that brought the party here is the main strand's opening: the strand points back to it, resolving or
+    // failing it when the dungeon ends (quests/progress.ts onDungeonEnded) — and posts no opening quest of its own.
+    const main = dungeon.questlines?.find(t => t.opening && opening.some(q => q.id === t.opening!.id));
+    if (main?.opening) { main.parentQuestId = main.opening.id; delete main.opening; }
     // Its fights bought for the party now walking in, before anyone sees the place (their kinds' portraits are drawing).
     buildEncounters(dungeon, characters);
     registerDungeon(cid, dungeon);
@@ -459,7 +456,7 @@ export async function applyEffects(cid: string, effects: TagEffect[], audience: 
             getFeatureProviderOr(config, 'dungeonDirector', getFeatureProvider(config, 'dmChatResponse')), true);
         };
         await leaveDungeon(cid, dungeon, leavers, last, judge);
-        if (crawl) { if (!last || !dungeon.threads?.length) leaving.emit('game:left'); continue; }
+        if (crawl) { if (!last || !dungeon.questlines?.length) leaving.emit('game:left'); continue; }
         await setTrackLocations(cid, tracks, undefined);
         leaving.emit('dungeon:cleared');
         // Kept loaded while another group is still inside it; unloaded once the last one leaves.

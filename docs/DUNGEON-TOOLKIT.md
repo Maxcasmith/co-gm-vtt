@@ -22,8 +22,8 @@ Shape rules for every command:
 
 A fact is `{ kind, ids…, at: worldTimeSecs }`, appended to `Dungeon.facts`. Facts are only ever
 added, never removed, so a condition can be checked against them in any order — that is the fix for
-"found the coffin before its stage opened". Conditions in milestones and beats are written in this
-vocabulary.
+"found the coffin before its stage opened". Conditions in goals, quests and held creatures are written in this
+vocabulary. (Since 2026-11-10 a dungeon's strands are questlines — docs/QUESTLINES.md: their goals were milestones.)
 
 | Fact kind | Recorded at (existing call site) | Notes |
 |---|---|---|
@@ -39,24 +39,25 @@ vocabulary.
 | `trap_sprung` `{trapId, by, saved?}` | `combat/runtime/traps.ts` `checkTrapAt` | Also wakes the Director (Part 3). |
 | `door_state` `{doorId, state}` | `toggleDoor`, `unlockDoorNear`, toolkit `DOOR` | |
 | `room_changed` `{roomId, detail}` | `[[ROOM_DETAIL]]` / `addDetailWhereStanding` | The "smashed the coffin" kind of change. |
-| `player_dead` `{name}` | `deathSaves.ts` `markPlayerDead` | So a death can become a thread outcome. |
+| `player_dead` `{name}` | `deathSaves.ts` `markPlayerDead` | So a death can become a strand's outcome. |
 | `party_exit` `{by}` | `effects.ts:373` `dungeon_exit` | Ends the dungeon (Step 8). |
-| `milestone` `{milestoneId, evidence}` | toolkit `MILESTONE` | The judged kind — see below. |
+| `goal_met` `{questlineId, goalId, evidence}` | toolkit `GOAL`; the engine, for a goal its fact met | A goal can wait on another (`{fact: goal_met, goalId}`) — see below. |
 
-**Two kinds of milestone.** Some are mechanical and the engine ticks them itself from a condition
-(`creature_dead: count`, `item_gone: black onyx pendant`, `npc_left: millers-daughter`). Others are
-knowledge or intent — "learn the pendant is the Count's anchor" (an Arcana roll and a DM answer) —
-which no event can see. Those carry no condition and are ticked by the Director's `MILESTONE`
-command, which must quote its evidence (the chat line or fact). Both land as the same fact.
+**Two kinds of goal.** Some are mechanical and the engine marks them itself from a condition
+(`creature_dead: count`, `npc_left: millers-daughter`) — and blocks them when the condition can never come
+(`neverMet`: she died, so she can never walk out). Others are knowledge or intent — "the pendant's secret is known" —
+which no event can see. Those carry no condition and are marked by the Director's `GOAL` command, which must quote its
+evidence (the chat line or fact), or `BLOCKED` when they can never be. Both land as the same fact. Every goal of a
+strand met completes it; one blocked loses it (`facts.ts settleGoals`).
 
-**Conditions** (milestones and beats): one fact pattern, or `all`/`any` of them.
+**Conditions** (goals, quests and held creatures): one fact pattern, or `all`/`any` of them.
 `{ "fact": "item_gone", "item": "black onyx pendant" }`,
 `{ "any": [ { "fact": "creature_dead", "entityId": "…count" }, { "fact": "npc_left", "entityId": "…count" } ] }`.
 
-**Leads** (`DungeonThread.leads`, 2026-10-10): conditions on facts as well, written by the manifest. Each names
-something placed that tells of a thread before it's reached: a diary in the library, a portrait, a captive's words.
-When the facts meet a lead, its note goes into the thread's open quest, and so does each milestone met
-(`facts.ts` `noteInQuestLog`). A thread with no open quest gets one, which is how a hidden thread surfaces. The party
+**Leads** (`DungeonQuestline.leads`, 2026-10-10): conditions on facts as well, written by the manifest. Each names
+something placed that tells of a strand before it's reached: a diary in the library, a portrait, a captive's words.
+When the facts meet a lead, its note goes into the strand's open quest, and so does each goal met
+(`facts.ts` `noteInQuestLog`). A strand with no open quest gets one, which is how a hidden strand surfaces. The party
 hears of the mace before they lift it.
 
 ## Part 2 — Commands (what the Director can do)
@@ -81,11 +82,9 @@ hears of the mace before they lift it.
 
 | Command | Does |
 |---|---|
-| `MILESTONE {threadId, milestoneId, evidence}` | Ticks a judged milestone (Part 1). |
-| `BEAT {threadId, name, description, condition, replaces?}` | Writes the thread's next quest-log entry (Step 6). `condition` uses only ids that exist, or that a `SPAWN`/`LOOT`/`REVEAL` in the same reply creates. The engine completes it. |
-| `THREAD_RESOLVE {threadId, outcome, evidence}` | Hard-resolves a thread ("Killed the Count", "Fled with him still feeding"). Must cite milestones or facts. All resolved = the dungeon ends. |
-| `MILESTONE_LOST {threadId, milestoneId, why}` | A milestone that can no longer happen. The engine marks the provable ones itself; a thread with nothing left to reach is flagged for settling. |
-| `MILESTONE_ADD {threadId, description}` | A new judged milestone — a different way a still-open question can be answered. Dropped when saved as an adventure. |
+| `GOAL {questlineId, goalId, evidence}` | Marks a judged goal met (Part 1). |
+| `BLOCKED {questlineId, goalId, why}` | A goal that can never be met now — its strand is lost. The engine blocks the provable ones itself. Never for one that has only become harder. |
+| `BEAT {questlineId, name, description, condition, replaces?}` | Writes the strand's next quest (Step 6) — or, replacing one that can't go on, another way at the same goals. `condition` uses only ids that exist, or that a `SPAWN`/`LOOT`/`REVEAL` in the same reply creates; it is the quest's goal, and the engine completes it. |
 | `RECORD {text, involves[]}` | Records a `happened` fact — something the engine can't see ("Gunthor drank the molten mace and lived"). Pivotal: it triggers the adaptation pass (`docs/ADAPTIVE-DUNGEON.md`). |
 | `MARK {who, name, effect}` | A lasting change on a player character (`Character.marks`, shown in every prompt's character summary). Not enforced mechanically. Explore and conversation toolkits. |
 | `DAMAGE {who, amount, type, lethal?}` | Hurts a player out of a fight (the molten silver going down). Floors at 1 HP — never kills, except `lethal: true` while a deadly puzzle is unsolved (2026-10-29): dead outright. Explore toolkit. |
@@ -122,7 +121,7 @@ tools (`ROOM`, `EXIT`, `PUZZLE_BYPASS`). A dungeon from before phases keeps `PUZ
 | challenge | `HINT`, `PUZZLE_BYPASS`, `CLIMAX {why}` |
 | setback | `ROOM {roomId, light?, tint?, air?}` (`dungeon/roomLook.ts`, shared with boss setbacks); `EXIT {roomId, how}` (`room.wayOut` — leaving routes to it, `exitRoute.ts`); `CLIMAX` |
 | climax | none — the compiled climax runs (`dungeon/climax.ts`) |
-| reward | `THREAD_CHANGE {threadId, outcome, evidence, next}` — resolves the thread and posts `next` as a campaign quest |
+| reward | `CARRY_ON {questlineId, outcome, evidence, next}` — completes the strand and opens `next` as a questline of the world's, its first quest planned like any other |
 
 `ROOM` and `HINT` have a 10-minute cooldown (`pacing.ts`). The setback trigger may use `ROOM` and `EXIT` too
 (`story.ts`); no other trigger may.
@@ -135,10 +134,10 @@ NPC attitude, quest offer, rumour — reuse the handler map shape, not the dunge
 Not every turn. It wakes on:
 - a player turn whose engine half recorded a new fact (after `twoPassAction`, `session.ts:371`);
 - an engine event with no player message: `trap_sprung`, `creature_dead` (boss, or a creature a
-  thread names), `npc_left`, `party_exit`, a beat completed by its condition;
+  strand names), `npc_left`, `party_exit`, a goal met or blocked, a quest completed by its fact;
 - a DM-path turn that recorded facts through `effects.ts` (pickups, `ITEM_REMOVE`, `ROOM_DETAIL`).
 
-It reads: every thread (hidden ones too) with milestones hit and not hit, the open beats, the facts
+It reads: every strand (hidden ones too) with its goals met, open and blocked, the open quests, the facts
 since its last run, the speaker's room and who's in it, and the last few chat lines. It answers with
 zero or more commands — "nothing changes" is the common answer.
 
@@ -149,6 +148,6 @@ zero or more commands — "nothing changes" is the common answer.
    narrator reliably emits it is a prompt check, not a toolkit one.
 2. **`use` on non-consumables** (two-pass) burned the item — a key or a torch. Fixed ahead of Step 1:
    `resolvePlayerItemUse` only ever uses up consumables, and the classifier's `use` offers only them.
-3. **Knowledge milestones** depend on the Director reading chat well. Evidence-quoting keeps it
-   honest; a wrong tick costs a beat, not the game.
+3. **Knowledge goals** depend on the Director reading chat well. Evidence-quoting keeps it
+   honest; a wrong mark costs a quest, not the game.
 4. **Light** has no per-room field (see `LIGHT`). Kept; built after the threads work.

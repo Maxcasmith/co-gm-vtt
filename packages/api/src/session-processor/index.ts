@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { groupLanguageNote } from '../speech.ts';
-import { readChatLog, listEntitySlugs, readEntity, archiveChatLog, getWorldMeta, writeWorldMeta, readManifest, writeManifest, readQuests, upsertQuests, VISIBLE_QUEST_STATUSES, readCampaignFile, readGoals, writeGoals, listVisitedDungeons, loadPartyAllies, readNemeses } from '../storage.ts';
+import { readChatLog, listEntitySlugs, readEntity, archiveChatLog, getWorldMeta, writeWorldMeta, readManifest, writeManifest, readQuests, newQuest, upsertQuests, VISIBLE_QUEST_STATUSES, readCampaignFile, readGoals, writeGoals, listVisitedDungeons, loadPartyAllies, readNemeses } from '../storage.ts';
 import { withUsageTags } from '../usage.ts';
 import { getConfig } from '../storage.ts';
 import { getFeatureProvider, getFeatureProviderOr, type ChatMessage, type StoryProviderAdapter } from '../providers/index.ts';
@@ -12,7 +12,7 @@ import { toldBy } from '@/dungeon/facts.ts';
 import { puzzleBlock } from '../dungeon/puzzle.ts';
 import { readChatContext, sceneFor, audienceTracks, describeOtherGroups, type ChatAudience } from '../partyGroups.ts';
 import { buildTriagePrompt, buildDMSystemPrompt, buildDungeonNarrationPrompt, buildStoryTagsPrompt, buildSessionNotesPrompt, buildGoalReviewPrompt, withGameResults, withTurnNote, withWorldChanges, withLanguages, withSpells, type DmMode, type EntityType, type ExistingEntitySummary } from './prompts.ts';
-import { PLOT_HOOK_TAGS, stripDmTags } from 'shared';
+import { PLOT_HOOK_TAGS, isOpenLine, stripDmTags } from 'shared';
 import { lightLeak } from '@/clearProse.ts';
 import type { ChatPayload, Dungeon, Quest, Goal, PlotHookTag, DungeonStory } from 'shared';
 import { logError } from '../logger.ts';
@@ -32,7 +32,7 @@ export function conversationBrief(dungeon: Dungeon, npcName: string): string {
   const force = dungeon.story?.forces.find(f => (entity && f.entityId === entity.id) || f.name.toLowerCase().replace(/^the /, '') === name.replace(/^the /, ''));
   const done = (dungeon.facts ?? []).filter(f => f.account).slice(-8).map(f => `- ${f.account}`);
   // What they know and haven't told yet (their leads) — it reaches the quest log once they say it (the Director's LEAD).
-  const knows = (dungeon.threads ?? []).filter(t => t.status === 'open').flatMap(t => t.leads ?? [])
+  const knows = (dungeon.questlines ?? []).filter(isOpenLine).flatMap(t => t.leads ?? [])
     .filter(l => l.hitAt === undefined && toldBy(dungeon, l)?.toLowerCase() === name).map(l => `- ${l.note}`);
   return [
     force ? `${npcName} in this story: wants ${force.wants}; acts ${force.acts}${force.intent ? `; now: ${force.intent}` : ''}.` : '',
@@ -243,8 +243,8 @@ export async function getDungeonNarrationResponse(
   const messages = buildChatMessages(log, combatActive ? HISTORY.combat : conversation ? HISTORY.conversation : HISTORY.dungeon);
   if (messages.length === 0) return '';
 
-  // Its own quests, and the one the party carried in (its main thread's opening — quests/progress.ts linkedQuestFor).
-  const dungeonQuests = quests.filter(q => q.sourceDungeonId === dungeon.id || (q.threadId && dungeon.threads?.some(t => t.id === q.threadId)));
+  // Its own quests, and the one the party carried in (its main strand's parent — quests/progress.ts linkedQuestFor).
+  const dungeonQuests = quests.filter(q => q.sourceDungeonId === dungeon.id || q.questlineId.startsWith(`${dungeon.id}:`) || dungeon.questlines?.some(t => t.parentQuestId === q.id));
   const system = buildDungeonNarrationPrompt({
     dungeonName: dungeon.name,
     dungeonQuests,
@@ -310,7 +310,7 @@ export function applyGoalReview(goals: Goal[], result: GoalReviewResult): { goal
   // rather than write a Quest nothing can ever trace back to.
   const newQuests: Quest[] = result.quests
     .filter(q => q.goalIds.length > 0 && q.goalIds.every(id => goals.some(g => g.id === id && g.ownerType === 'player')))
-    .map(q => ({
+    .map(q => newQuest({
       id: randomUUID(), name: q.name, description: q.description, status: 'open', log: [], addedAt: now.slice(0, 10),
       ...(q.relatedNpc ? { relatedNpc: q.relatedNpc } : {}),
       ...(q.relatedLocation ? { relatedLocation: q.relatedLocation } : {}),

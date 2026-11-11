@@ -1,5 +1,5 @@
 import { EPILOGUE_ENDING, epilogueMarker } from 'shared';
-import type { DungeonThread, Quest, RecordedFact, StoryChange } from 'shared';
+import type { DungeonQuestline, Quest, RecordedFact, StoryChange } from 'shared';
 import { MULTI_PLAYER_TURN, buildNarrationPrompt, CHECK_TIMING_DOC, PLAYER_INPUT_DOC, HERO_ABILITIES_DOC, CURRENCY_TAG_DOC, ITEMS_CHANGE_HANDS_DOC, REVIVIFY_TAG_DOC, DUNGEON_COMBAT, DUNGEON_EXPLORATION_COMBAT } from './promptsNarration.ts';
 import { CLEAR_PROSE, LIGHTING } from '@/clearProse.ts';
 
@@ -140,7 +140,7 @@ ${REVIVIFY_TAG_DOC}
 `)}
 ${when(calm, `
 ## Quest tags
-[[QUEST_UPDATE:quest-id|what just happened]] — a line in an open quest's log; quest-id must be one of the ids listed below under "This dungeon's quests". The quests themselves are the game's: each completes on its own the moment what it asks for happens, and new ones arrive as the story moves — never add or close one here (QUEST_ADD and QUEST_RESOLVE do nothing inside a dungeon). The statuses listed there are live — trust them, and never tell a player the system did something (closed a quest, unlocked a door, moved them) that you can't see there or in the floor plan. If a player asks whether a quest is done and it's still [open], say so plainly, and what it still needs, from its description.
+[[QUEST_UPDATE:quest-id|what just happened]] — a line in an open quest's log; quest-id must be one of the ids listed below under "This dungeon's quests". The quests themselves are the game's: each completes on its own the moment what it asks for happens, and new ones arrive as the story moves — never add, close or fail one here (QUEST_ADD, QUEST_RESOLVE and QUEST_FAIL do nothing inside a dungeon). The statuses listed there are live — trust them, and never tell a player the system did something (closed a quest, unlocked a door, moved them) that you can't see there or in the floor plan. If a player asks whether a quest is done and it's still [open], say so plainly, and what it still needs, from its description.
 `)}
 ${when(calm, `
 ## Dungeon exit tag
@@ -446,9 +446,9 @@ Write 2–4 sentences in plain past tense, third person, naming the characters. 
 
 /** The Congrats screen's ending (session.ts, once every thread is resolved): how the tale ends, then how each strand
  * resolved — in marked sections (epilogueMarker) the screen lays out, so nothing before the first marker is ever
- * shown. Built only from thread outcomes, milestones and deaths, never the minor events of play; and only what the
+ * shown. Built only from strand outcomes, goals and deaths, never the minor events of play; and only what the
  * party saw or did is told plainly — what they missed stays a mystery (Max, 2026-10-09: the first one spoiled them). */
-export function buildDungeonEpiloguePrompt(opts: { dungeonName: string; synopsis: string; threads: DungeonThread[]; facts: RecordedFact[]; changes?: StoryChange[] }): string {
+export function buildDungeonEpiloguePrompt(opts: { dungeonName: string; synopsis: string; threads: DungeonQuestline[]; facts: RecordedFact[]; changes?: StoryChange[] }): string {
   const { dungeonName, synopsis, threads, facts, changes = [] } = opts;
   // How it actually went, in the turns' own words — the epilogue tells THIS party's story, not a generic one.
   const told = [...new Set(facts.flatMap(f => f.account ? [f.account] : f.kind === 'happened' ? [f.text] : []))].slice(-14);
@@ -458,7 +458,7 @@ export function buildDungeonEpiloguePrompt(opts: { dungeonName: string; synopsis
     `What it was about (SECRET unless the party learned it): ${t.premise}`,
     `What was at stake: ${t.stakes}`,
     `Outcome: ${t.outcome ?? 'unresolved'}`,
-    ...t.milestones.map(m => `- ${m.hitAt !== undefined ? 'DONE — the party knows this' : 'NOT DONE — never name or explain it'}: ${m.description}`),
+    ...t.goals.map(g => `- ${g.status === 'met' ? 'TRUE NOW — the party knows this' : g.status === 'blocked' ? 'CAN NEVER BE NOW — say so plainly, as what was lost' : 'NOT DONE — never name or explain it'}: ${g.text}`),
   ].join('\n')).join('\n\n');
   return `${CLEAR_PROSE}
 
@@ -481,7 +481,7 @@ ${epilogueMarker(EPILOGUE_ENDING)}
 two or three paragraphs: what becomes of this place and the people it touched, because of everything together — what was saved, what was lost, what still waits. Bittersweet where it was; triumphant only if earned.
 ${threads.map(t => `${epilogueMarker(t.name)}\none short paragraph: how this strand resolved, by the rules above.`).join('\n')}
 
-Never invent events that contradict the outcomes, never mention dice, rules, milestones, strands or game terms. Plain text only — no markdown.`;
+Never invent events that contradict the outcomes, never mention dice, rules, goals, strands or game terms. Plain text only — no markdown.`;
 }
 
 // Dungeon-crawl session open, closed-world — mirrors buildDungeonNarrationPrompt's constraints
