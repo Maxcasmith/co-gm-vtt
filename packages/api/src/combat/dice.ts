@@ -83,6 +83,8 @@ export function resolveHit(d20: number, attackBonus: number, ac: number): boolea
 }
 
 export function rollDice(formula: string): number {
+  // A flat number ("10" — a design's dice field takes one: Heroism's temporary HP) is itself, not the 1 below.
+  if (/^\d+$/.test(formula.trim())) return parseInt(formula);
   const m = formula.match(/^(\d+)d(\d+)([+-]\d+)?$/i);
   if (!m) return 1;
   let total = parseInt(m[3] ?? '0');

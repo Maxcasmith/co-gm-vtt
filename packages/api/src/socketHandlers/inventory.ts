@@ -1,11 +1,12 @@
-import { ITEM_NAME_MAX, attunementLimit, flattenInventory, itemIdle, needsAttunement, scrollSpellName, learnBlocker, learnCostGp, learnProject, payCoins, useUpItem, consumableHealDice, isConsumable, isContainer, isWeapon, isArmor, moveInventoryItem, stampWeaponKind } from 'shared';
+import { COATED_AMMO, ITEM_NAME_MAX, attunementLimit, coatable, coatInInventory, isAmmunition, poisonCoating, flattenInventory, itemIdle, needsAttunement, scrollSpellName, learnBlocker, learnCostGp, learnProject, payCoins, useUpItem, consumableHealDice, isConsumable, isContainer, isWeapon, isArmor, moveInventoryItem, stampWeaponKind } from 'shared';
 import type { Character, Consumable, Item, Manoeuvre, RuneRequest } from 'shared';
 import { randomUUID } from 'node:crypto';
 import { getCharacter, getHouseRules, listCharacters, updateCharacter } from '../storage.ts';
 import { io, campaignRoom, playerSocketIds, fightOf, dungeonOf, getStateEngine, positionsOf } from '../state.ts';
 import type { WeaponAttackOverrideHook } from '../combat/stateEngine/hooks/WeaponAttackOverrideHook.ts';
 import { rollDice, calcMaxHp } from '../combat/dice.ts';
-import { recomputeLightSources } from '../combat/runtime/environment.ts';
+import { getWorldTimeSecs, recomputeLightSources } from '../combat/runtime/environment.ts';
+import { postChat } from '@/partyGroups.ts';
 import { healingBlocked } from '../combat/runtime/damage.ts';
 import { resolveLockpickAttempt, resolveTrapDisarmAttempt } from '../dungeon/runtime.ts';
 import { noteItemGone } from '../dungeon/facts.ts';
@@ -16,6 +17,8 @@ import { serviceRune } from '@/weaponRunes.ts';
 import { findSpell } from '@/routes/spells.ts';
 import { resolveSpellCast } from '@/effects.ts';
 import { chargesOf, findMagicItem, rechargeAll, spendCharges, useBlocker } from '@/combat/runtime/magicItems.ts';
+import { drinkPotion, isPotion } from '@/combat/runtime/potions.ts';
+import { heightApart } from '@/combat/runtime/proximity.ts';
 
 // Lockpick and Trap Disarm Kit still key off the item name — no structured field for them yet.
 const LOCKPICK_NAME = /lockpick/i;
@@ -56,14 +59,15 @@ export async function resolvePlayerItemUse(
   if (!char || !item || !isConsumable(item) || char.deathState || (char.currentHp ?? 1) <= 0) return;
   const healDice = consumableHealDice(item);
   const norm = (n: string) => n.trim().toLowerCase();
-  const target = healDice && targetName && norm(targetName) !== norm(char.name)
+  // A healing item or any Alchemy potion can be given to someone else (2024: administering a potion is the same Bonus Action).
+  const target = (healDice || isPotion(item)) && targetName && norm(targetName) !== norm(char.name)
     ? (await listCharacters(campaignId)).find(c => norm(c.name) === norm(targetName))
     : char;
   if (!target || target.deathState) return `${targetName} can't be given ${item.name}.`;
   if (target !== char) {
     const positions = positionsOf(campaignId, char.name);
     const from = positions[char.name], to = positions[target.name];
-    if ((from || to) && (!from || !to || Math.max(Math.abs(from.gx - to.gx), Math.abs(from.gy - to.gy)) > 1)) {
+    if ((from || to) && (!from || !to || Math.max(Math.abs(from.gx - to.gx), Math.abs(from.gy - to.gy)) > 1 || heightApart(campaignId, char.id, target.id) > 5)) {
       return `${target.name} is out of reach — ${char.name} must be within 5 ft to give them ${item.name}.`;
     }
   }
@@ -97,8 +101,33 @@ export async function resolvePlayerItemUse(
     }
     io.to(campaignRoom(campaignId)).emit('consumable:heal:result', { characterId: target.id, characterName: target.name, healAmount, currentHp, maxHp });
   }
+  if (isPotion(item)) await drinkPotion(campaignId, target, item);
   if (LOCKPICK_NAME.test(item.name)) await resolveLockpickAttempt(campaignId, characterId, characterName);
   else if (TRAP_DISARM_KIT_NAME.test(item.name)) await resolveTrapDisarmAttempt(campaignId, characterId, characterName);
+}
+
+/**
+ * Puts a poison (an Alchemy potion with a harmful drink — shared rules/poisonCoating.ts) on a weapon or up to three pieces
+ * of ammunition, as a Bonus Action in a fight (2024 Basic Poison), using up one dose. Its first hit lands it
+ * (combat/runtime/potions.ts landCoating); unused, it keeps a minute. Returns why not, for the caller to say.
+ */
+export async function coatWith(campaignId: string, { characterId, poisonId, targetId }: { characterId: string; poisonId: string; targetId: string }): Promise<string | undefined> {
+  const char = await getCharacter(campaignId, characterId);
+  const poison = char?.inventory?.find(i => i.id === poisonId);
+  const target = char?.inventory?.find(i => i.id === targetId);
+  if (!char || !poison || !isConsumable(poison)) return;
+  const coating = poisonCoating(poison.design, await getWorldTimeSecs(campaignId));
+  if (!coating) return `${poison.name} isn't a poison to put on a weapon.`;
+  if (!target || !coatable(target)) return 'Only a weapon or ammunition can be coated.';
+  if (!spendItemCost(campaignId, characterId, { ...poison, actionCost: 'bonusAction' })) return;
+  await updateCharacter(campaignId, characterId, c => {
+    const inv = (c.inventory ?? []).flatMap(i => i.id !== poisonId ? [i] : i.quantity > 1 ? [{ ...i, quantity: i.quantity - 1 }] : []);
+    return { ...c, inventory: coatInInventory(inv, targetId, coating) };
+  });
+  const sid = playerSocketIds.get(characterId);
+  if (sid) io.to(sid).emit('character:reward:update', { characterId });
+  void postChat(campaignId, { text: `${char.name} coats ${isAmmunition(target) ? `${Math.min(COATED_AMMO, target.quantity)} ${target.name}` : target.name} with ${poison.name}.`, senderName: 'System', timestamp: Date.now() }, 'all');
+  return undefined;
 }
 
 type EquipSlot = 'head' | 'body' | 'gloves' | 'boots' | 'mainHand' | 'offHand';
@@ -187,6 +216,14 @@ export function registerInventoryHandlers(ctx: JoinContext): void {
       const refused = char && await resolvePlayerItemUse(campaignId, { characterId, characterName: char.name, itemId, targetName });
       if (refused) socket.emit('chat:message', { text: refused, senderName: 'System', timestamp: Date.now() });
     })();
+  });
+
+  socket.on('potion:coat', ({ characterId, poisonId, targetId }: { characterId: string; poisonId: string; targetId: string }) => {
+    if (characterId !== ctx.charId) return; // only your own character (the socket's bound identity)
+    if (!inSession(ctx)) return;
+    void coatWith(campaignId, { characterId, poisonId, targetId }).then(refused => {
+      if (refused) socket.emit('chat:message', { text: refused, senderName: 'System', timestamp: Date.now() });
+    });
   });
 
   // A weapon's new name, from its detail page. Its kind is pinned first (stampWeaponKind) so a weapon from before

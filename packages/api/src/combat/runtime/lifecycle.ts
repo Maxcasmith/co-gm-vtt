@@ -1,7 +1,8 @@
 import type { Character, Condition } from 'shared';
 import { ConditionImmunityHook } from '../stateEngine/hooks/ConditionImmunityHook.ts';
 import { registerMagicItemHooks } from '../stateEngine/hooks/MagicItemHooks.ts';
-import { characterClasses, hasOriginFeat, wandCoreInitiativeLines, trackOf, characterDamageResistances, itemImmunities, speedFt, requiresConcentration } from 'shared';
+import { registerActivePotions } from './potions.ts';
+import { characterClasses, hasOriginFeat, itemInitiativeLines, wandCoreInitiativeLines, trackOf, characterDamageResistances, itemImmunities, speedFt, requiresConcentration } from 'shared';
 import { endBrokenGrapples } from './grapple.ts';
 import { getCharacter, updateCharacter, readChatLog, saveEncounter, clearEncounter, saveDungeon, listCharacters, loadPartyAllies, readNemeses, getConfig, getHouseRules, getWorldMeta, writeEnding } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
@@ -550,6 +551,7 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
     ...(char.initiativeBonus ? [{ label: 'Initiative bonus', value: char.initiativeBonus }] : []),
     ...(hasOriginFeat(char, 'Alert') ? [{ label: 'Alert', value: char.proficiencyBonus ?? 2 }] : []),
     ...wandCoreInitiativeLines(char),
+    ...itemInitiativeLines(char),
     ...exhaustionLine(char),
     ...initiativeRollMods(getStateEngine(cid), char.id),
   ] : [];
@@ -572,10 +574,13 @@ function buildPlayerParticipant(cid: string, name: string, char: Character | und
     getStateEngine(cid).register(new WandCoreDrainHook({ id: `wand-core:drain:${char.id}`, ownerId: char.id, source: 'Wand core' }));
     getStateEngine(cid).register(new RuneDamageHook({ id: `runes:${char.id}`, ownerId: char.id, source: 'Runes' }));
     registerMagicItemHooks(getStateEngine(cid), char.id);
+    registerActivePotions(cid, char); // their hooks don't outlive a server restart; the potions themselves do
     getStateEngine(cid).register(new WardHook({ id: `wards:${char.id}`, ownerId: char.id, source: 'Wards' }));
-    registerStaticDamageModifiers(cid, char.id, { ...char, damageResistances: characterDamageResistances(char) });
+    // Potions are left out: their resistances and immunities are hooks of their own that end with them (runtime/potions.ts).
+    const kept = { ...char, activePotions: undefined };
+    registerStaticDamageModifiers(cid, char.id, { ...char, damageResistances: characterDamageResistances(kept) });
     // Magic items' condition immunities (rules/magicItemEffects.ts) — attunement can't change mid-fight.
-    const immune = itemImmunities(char) as Condition[];
+    const immune = itemImmunities(kept) as Condition[];
     if (immune.length) getStateEngine(cid).register(new ConditionImmunityHook({ id: `item-immunity:${char.id}`, ownerId: char.id, source: 'Magic items', kind: 'conditionImmunity', immuneConditions: immune }));
     void uncannyMetabolism(cid, char, participant); // "when you roll Initiative"
   }

@@ -6,7 +6,7 @@
 import type { Character, Project } from "../types/character.ts";
 import type { Item } from "../types/items.ts";
 import { Armor, Item as ItemClass, Weapon } from "../types/items.ts";
-import { Arrow, Bolt, FirearmBullet, HEALING_POTIONS, HealersKit, Lockpick, Needle, SRD_WEAPONS, SlingBullet, Torch, TrapDisarmKit } from "../types/itemCatalog.ts";
+import { Arrow, Bolt, FirearmBullet, HealersKit, Lockpick, Needle, SRD_WEAPONS, SlingBullet, Torch, TrapDisarmKit } from "../types/itemCatalog.ts";
 import { SRD_ARMOR } from "../types/armorCatalog.ts";
 import type { Trade } from "../types/shopGoods.ts";
 import type { Spell } from "../types/spells.ts";
@@ -56,7 +56,8 @@ function armorTool(a: Armor): string {
   return "Smith's Tools";
 }
 
-/** Every recipe that doesn't depend on who's crafting: weapons, armour, gear, tools, potions, ammunition. */
+/** Every recipe that doesn't depend on who's crafting: weapons, armour, gear, tools, ammunition. Potions are Alchemy designs
+ * (rules/potionTemplates.ts). */
 export function baseRecipes(): Recipe[] {
   const weapons = Object.values(SRD_WEAPONS).map(w => new Weapon(w));
   return [
@@ -64,7 +65,6 @@ export function baseRecipes(): Recipe[] {
     ...Object.values(SRD_ARMOR).map(a => new Armor(a)).map(a => recipe("equipment", a, armorTool(a), ["armourer"])),
     recipe("equipment", new Torch(), "Carpenter's Tools", ["general-store"]),
     ...TOOL_NAMES.map(t => recipe("equipment", toolItem(t), "Tinker's Tools", ["general-store"])),
-    recipe("consumables", { ...HEALING_POTIONS[0]! }, "Herbalism Kit", ["apothecary", "herbalist"]),
     ...[new Arrow(), new Bolt(), new Needle()].map(a => recipe("consumables", a, "Woodcarver's Tools", ["bowyer"])),
     ...[new SlingBullet(), new FirearmBullet()].map(a => recipe("consumables", a, "Smith's Tools", ["bowyer"])),
     recipe("consumables", new HealersKit(), "Herbalism Kit", ["general-store"]),

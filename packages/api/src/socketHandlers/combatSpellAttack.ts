@@ -1,4 +1,5 @@
 import type { DamageContext, StoredFamiliar, Spell, SpellAttackResult, RollBreakdown, RollModifier, AttackContext, AbilityKey } from 'shared';
+import { feetApart } from '@/combat/runtime/proximity.ts';
 import { focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
 import { getCharacter, listCharacters, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -104,7 +105,7 @@ export async function resolvePlayerSpellAttack(
         const positions = positionsOf(cid, casterName);
         const from = positions[casterName] ?? positions[casterId];
         const to = positions[targetIds[0]!];
-        const distFt = from && to ? Math.max(Math.abs(to.gx - from.gx), Math.abs(to.gy - from.gy)) * 5 : 0;
+        const distFt = feetApart(cid, casterId, targetIds[0]!) ?? (from && to ? Math.max(Math.abs(to.gx - from.gx), Math.abs(to.gy - from.gy)) * 5 : 0); // height counts (a flyer)
         if ((encounter.currentRound?.number ?? 1) <= (link.startedRound ?? 0)) { refuse(`${spell.name}'s arc can only be used on a later turn`); return; }
         if (distFt > spellRangeFeet(spell, char.level) || coverFrom(cid, casterName, targetIds[0]!) === 'total') {
           await breakConcentration(cid, casterId);

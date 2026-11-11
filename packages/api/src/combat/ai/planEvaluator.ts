@@ -1,4 +1,4 @@
-import { gapFt, type CreatureSize, type EnemyAction } from 'shared';
+import { gap3dFt, gapFt, type CreatureSize, type EnemyAction } from 'shared';
 import type { Creature } from '../../domain/creature.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import { charmerIds } from '../runtime/statusEffects.ts';
@@ -82,11 +82,12 @@ export function sizeOf(p: Participant): CreatureSize {
 
 /**
  * Feet between two participants as the table counts it — nearest cell to nearest cell, so a Large creature is in reach
- * from any side of its 2x2 (shared gapFt). Infinity when either has no token.
+ * from any side of its 2x2, and height as a third grid axis (shared gap3dFt). Infinity when either has no token.
  */
 export function gapBetween(ctx: TacticalContext, a: Participant, b: Participant): number {
   const pa = posOf(ctx, a), pb = posOf(ctx, b);
-  return pa && pb ? gapFt(pa, sizeOf(a), pb, sizeOf(b)) : Infinity;
+  // Height counts (a flyer): an enemy that can't fly never closes the gap to one high enough above it.
+  return pa && pb ? gap3dFt(pa, sizeOf(a), a.elevationFt, pb, sizeOf(b), b.elevationFt) : Infinity;
 }
 
 /** Chebyshev distance in feet between two cells — how far one token moved; between two creatures use gapBetween. */
@@ -163,7 +164,7 @@ function aoeFraction(action: Extract<EnemyAction, { kind: 'aoe' }>, target: Part
   return livingOpposing(ctx)
     .filter(p => {
       const q = posOf(ctx, p);
-      return q !== undefined && gapFt(centre, 'Medium', q, sizeOf(p)) <= action.radius;
+      return q !== undefined && gap3dFt(centre, 'Medium', target.elevationFt, q, sizeOf(p), p.elevationFt) <= action.radius; // a blast where the target is
     })
     .reduce((sum, p) => sum + damageFraction(expected, p, pool), 0);
 }

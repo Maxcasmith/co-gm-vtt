@@ -1,4 +1,5 @@
 import type { DamageContext, Spell, SpellSaveResult, CreatureType, AbilityKey, HookSpec } from 'shared';
+import { feetApart } from '@/combat/runtime/proximity.ts';
 import { spellcastingAbilityFor, effectApplies, spellRangeFeet, castableSlotLevels } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
@@ -61,7 +62,7 @@ export class RetaliationOfferHook extends Hook<'afterDamage'> {
     const inRange = (spell: Spell): boolean => {
       const range = spellRangeFeet(spell, char.level);
       if (range <= 0 || range === Infinity || !ownerPos || !attackerPos) return true;
-      const dist = Math.max(Math.abs(attackerPos.gx - ownerPos.gx), Math.abs(attackerPos.gy - ownerPos.gy)) * 5;
+      const dist = feetApart(cid, attacker.id, this.ownerId) ?? Math.max(Math.abs(attackerPos.gx - ownerPos.gx), Math.abs(attackerPos.gy - ownerPos.gy)) * 5; // height counts
       return dist <= range;
     };
 

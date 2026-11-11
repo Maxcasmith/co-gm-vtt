@@ -1,4 +1,5 @@
 import type { AttackResult, Character, DamageContext, Weapon } from 'shared';
+import { feetApart, heightApart } from '@/combat/runtime/proximity.ts';
 import { attackRollStages } from './rollPipeline.ts';
 import { COVER_BONUS, attackDamageType, gapFt, calcAC, grappleAttackSources, grapplerOf, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, listCharacters, getConfig, getHouseRules } from '../../storage.ts';
@@ -53,7 +54,7 @@ async function offerProtectionReaction(
     if (!p.isPlayer || p.id === targetKeyId || !p.hasResource('reaction')) continue;
     const ppos = positions[p.name];
     if (!ppos) continue;
-    if (Math.max(Math.abs(ppos.gx - targetPos.gx), Math.abs(ppos.gy - targetPos.gy)) > 1) continue; // 5ft
+    if (Math.max(Math.abs(ppos.gx - targetPos.gx), Math.abs(ppos.gy - targetPos.gy)) > 1 || heightApart(cid, p.id, targetKeyId) > 5) continue; // 5ft, height too
     const char = await getCharacter(cid, p.id);
     if (!char || char.fightingStyle !== 'Protection') continue;
     const hasShield = [char.equipment?.mainHand, char.equipment?.offHand]
@@ -179,6 +180,9 @@ export async function resolveCreatureAttack(
 ): Promise<void> {
   const encounter = fightOf(cid, actor.id);
   if (!encounter) return;
+  // A flyer above its reach (height counts — proximity.ts): the swing never lands. Flat reach is the tactics' (they only
+  // offer a swing in reach — gapBetween); a creature's attack never comes from a client, so this is only the height floor.
+  if (heightApart(cid, actor.id, targetParticipant.id) > (atk.range ?? 5)) { console.log(`[ai] ${actor.name} can't reach ${targetParticipant.name} — too high`); return; }
   let targetAc: number;
   let targetCharForAttack: Awaited<ReturnType<typeof listCharacters>>[number] | undefined;
 
@@ -221,7 +225,7 @@ export async function resolveCreatureAttack(
   const from = positions[tokenKey(actor)];
   const obscured = !!(from && targetPos && isLineObscured(cid, tokenKey(actor), from.gx, from.gy, targetPos.gx, targetPos.gy));
   let breakdown = withModifiers(rollD20([
-    ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant, positions[tokenKey(actor)] && targetPos ? gapFt(positions[tokenKey(actor)]!, sizeOf(actor), targetPos, sizeOf(targetParticipant)) : undefined),
+    ...conditionModeSources(creature, 'attack'), ...targetModeSources(targetHolder ?? {}, targetParticipant, positions[tokenKey(actor)] && targetPos ? feetApart(cid, actor.id, targetParticipant.id) ?? gapFt(positions[tokenKey(actor)]!, sizeOf(actor), targetPos, sizeOf(targetParticipant)) : undefined),
     ...grappleAttackSources({ id: actor.id, conditions: creature.conditions }, { id: targetKeyId, conditions: targetHolder?.conditions }),
     wardedAgainst && dis('Protection from Evil and Good'), protectedAgainst && dis('Protection Fighting Style'),
     luckDisadvantage && dis('Luck Point'), ...hookAttackModeSources(engine, actor.id, targetKeyId, 'weapon'),

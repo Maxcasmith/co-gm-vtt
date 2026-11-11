@@ -1,4 +1,5 @@
 import { spellRangeFeet, type Spell } from 'shared';
+import { feetApart } from './proximity.ts';
 import { fightOf, getStateEngine, positionsOf } from '../../state.ts';
 import { getCharacter } from '../../storage.ts';
 import { findSpell } from '../../routes/spells.ts';
@@ -38,7 +39,7 @@ export async function offerFallReactions(cid: string, faller: Participant, fellF
       if (spellCastBlocker(char, spell.level, spell.name)) return false; // offered only when it can be cast: a slot, its components
       const range = spellRangeFeet(spell, char.level);
       return !(range > 0 && range !== Infinity && fallerPos && reactorPos
-        && Math.max(Math.abs(fallerPos.gx - reactorPos.gx), Math.abs(fallerPos.gy - reactorPos.gy)) * 5 > range);
+        && (feetApart(cid, reactor.id, faller.id) ?? Math.max(Math.abs(fallerPos.gx - reactorPos.gx), Math.abs(fallerPos.gy - reactorPos.gy)) * 5) > range); // from where it starts to fall
     });
     if (!spells.length) continue;
 

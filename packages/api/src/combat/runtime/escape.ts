@@ -1,4 +1,5 @@
 import type { Condition } from 'shared';
+import { heightApart } from './proximity.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import { io, fightOf, getStateEngine, positionsOf, playerSocketIds, toFightOf } from '../../state.ts';
 import { postChat } from '../../partyGroups.ts';
@@ -34,7 +35,7 @@ export async function resolveHoldEscape(cid: string, rollerId: string, targetId:
     if (!hook.escapeHelpers) return refuse(`${target.name} has to free itself`);
     const here = positionsOf(cid, tokenKey(roller))[tokenKey(roller)];
     const there = positionsOf(cid, tokenKey(target))[tokenKey(target)];
-    if (!here || !there || Math.max(Math.abs(here.gx - there.gx), Math.abs(here.gy - there.gy)) * 5 > REACH_FT) return refuse(`${target.name} is out of reach`);
+    if (!here || !there || Math.max(Math.abs(here.gx - there.gx), Math.abs(here.gy - there.gy)) * 5 > REACH_FT || heightApart(cid, roller.id, target.id) > REACH_FT) return refuse(`${target.name} is out of reach`);
   }
   if (!trySpendAction(cid, rollerId, 'action')) return false;
 

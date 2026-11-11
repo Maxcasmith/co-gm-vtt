@@ -1,4 +1,4 @@
-import { SIZE_CELLS, gapFt, type CreatureSize } from 'shared';
+import { SIZE_CELLS, gap3dFt, type CreatureSize } from 'shared';
 
 /** Cells a side a token covers — 1 for a hero or a Medium creature, 2 for a Large one (shared SIZE_CELLS). */
 export function sizeCells(size: CreatureSize | undefined): number {
@@ -11,7 +11,8 @@ export function tokenCentre(pos: { gx: number; gy: number }, size: CreatureSize 
   return { x: (pos.gx + half) * cellSz, y: (pos.gy + half) * cellSz };
 }
 
-/** Cells from a hero to a creature, nearest cell to nearest cell — range for a big target counts to its edge. */
-export function cellsTo(from: { gx: number; gy: number }, to: { gx: number; gy: number }, size: CreatureSize | undefined): number {
-  return gapFt(from, 'Medium', to, size) / 5;
+/** Cells from a hero to a creature, nearest cell to nearest cell — range for a big target counts to its edge — and height
+ * (a flyer: shared gap3dFt, the same the server checks). */
+export function cellsTo(from: { gx: number; gy: number }, to: { gx: number; gy: number }, size: CreatureSize | undefined, fromElevFt = 0, toElevFt = 0): number {
+  return gap3dFt(from, 'Medium', fromElevFt, to, size, toElevFt) / 5;
 }

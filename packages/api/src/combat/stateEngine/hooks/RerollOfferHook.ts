@@ -1,4 +1,5 @@
 import type { AttackContext, SaveContext, Spell, ReactionOfferOption } from 'shared';
+import { feetApart } from '@/combat/runtime/proximity.ts';
 import { spellRangeFeet, hasLineOfSight, closedDoorCells } from 'shared';
 import { Hook, type HookProps } from '../Hook.ts';
 import type { StateEngine } from '../StateEngine.ts';
@@ -48,7 +49,7 @@ export async function rerollOffer(
     const p = fight.findParticipant(id);
     const at = p && positions[tokenKey(p)];
     if (!p || !at || !here) return true; // best-effort like the other reaction brokers: only a confirmed miss blocks
-    if (Math.max(Math.abs(at.gx - here.gx), Math.abs(at.gy - here.gy)) * 5 > range) return false;
+    if ((feetApart(cid, ownerId, id) ?? Math.max(Math.abs(at.gx - here.gx), Math.abs(at.gy - here.gy)) * 5) > range) return false; // height counts
     return !dungeon || hasLineOfSight(dungeon.cells, here.gx, here.gy, at.gx, at.gy, closedDoorCells(dungeon));
   };
   if (!sees(subject.rollerId)) return undefined;

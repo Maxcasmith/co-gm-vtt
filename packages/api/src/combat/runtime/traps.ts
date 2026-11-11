@@ -27,6 +27,7 @@ const DEFAULT_TRAP_EFFECT: TrapEffect = { effects: [] };
  * removed from the dungeon the instant it springs, matching Snare and the "trap springs" trope.
  */
 export async function checkTrapAt(cid: string, gx: number, gy: number, triggerId: string, triggerName: string, isPlayer: boolean): Promise<void> {
+  if ((fightOf(cid, triggerId)?.findParticipant(triggerId)?.elevationFt ?? 0) > 0) return; // a flyer passes over it
   const dungeon = dungeonOf(cid, isPlayer ? triggerName : triggerId);
   const entity = dungeon?.entities.find(e => {
     if (e.type !== 'trap' || e.trap?.sprung) return false;

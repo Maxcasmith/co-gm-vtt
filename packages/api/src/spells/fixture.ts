@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
 import type { AttackResult, Character, Dungeon, Spell, SpellVfxPayload } from 'shared';
-import { Longsword } from 'shared';
+import { Longsword, SRD_WEAPONS, Weapon } from 'shared';
 import { LLM_STUB } from '@/providers/stub.ts';
 import { deleteCampaign, writeCharacter, updateCharacter, loadPartyAllies } from '@/storage.ts';
 import { setTrackLocations } from '@/partyGroups.ts';
@@ -117,8 +117,10 @@ export const cast = async (spell: string, targetIds: string[], extra: Record<str
 };
 
 /** A weapon swing that carries a cantrip — what the client sends for Booming Blade / Green-Flame Blade. */
-export const bladeSwing = async (spell: string, targetId: string) => {
-  aria.emit('combat:attack', { attackerId: idOf('Aria'), attackerName: 'Aria', targetId, weapon: sword, bonusSpell: spellOf(spell), actionType: 'action' });
+/** A reach weapon (10 ft) — for a melee swing with something between, now that the server checks reach. */
+export const glaive = { ...new Weapon(SRD_WEAPONS.Glaive!), id: 'glaive' };
+export const bladeSwing = async (spell: string, targetId: string, weapon: { id: string } = sword) => {
+  aria.emit('combat:attack', { attackerId: idOf('Aria'), attackerName: 'Aria', targetId, weapon, bonusSpell: spellOf(spell), actionType: 'action' });
   await sleep(1500);
   return swings[swings.length - 1]!;
 };

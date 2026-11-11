@@ -356,6 +356,7 @@ export interface VTTEventMap {
   'vtt:combat:player:dead':     PlayerDeadPayload;
   'vtt:consumable:used':        ConsumableUsedPayload;
   'vtt:scroll:learn':           { characterId: string; itemId: string };
+  'vtt:potion:coat':            { characterId: string; poisonId: string; targetId: string };
   'vtt:consumable:heal:result': ConsumableHealResultPayload;
   'vtt:equipment:update':       EquipmentUpdatePayload;
   'vtt:inventory:move':         InventoryMovePayload;

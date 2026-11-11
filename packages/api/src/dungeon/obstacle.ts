@@ -6,7 +6,7 @@
 // settles the roll and changes the map itself, and the narrator tells what it posted — Castle Black test 3's
 // narrator opened the chapel doors on a failed roll while the map kept them locked.
 import type { ChatPayload, Character, Dungeon, DungeonEntity, ObstacleEffect } from 'shared';
-import { getSenses, illuminationAt, stripDmTags } from 'shared';
+import { characterSenses, illuminationAt, stripDmTags } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { listCharacters, saveDungeon } from '../storage.ts';
 import { broadcastDungeon } from './index.ts';
@@ -54,13 +54,13 @@ export function obstacleDc(e: DungeonEntity, light: Light, tool: Tool): { dc: nu
 
 /** How well the roller sees a spot (an obstacle, or where they stand): lit by a light that reaches it, or by the place's
  * own light; in darkness, darkvision that reaches it sees it as dim (2024 PHB). Same thresholds as the canvas and darkness in combat. */
-export function lightFor(dungeon: Dungeon, e: { x: number; y: number; width?: number; height?: number }, roller: Pick<Character, 'name' | 'species'>): Light {
+export function lightFor(dungeon: Dungeon, e: { x: number; y: number; width?: number; height?: number }, roller: Pick<Character, 'name' | 'species' | 'inventory' | 'equipment' | 'attuned' | 'activePotions'>): Light {
   if (litAt(dungeon, dungeon.positions ?? {}, e.x, e.y)) return 'bright';
   const illumination = illuminationAt(dungeon, e.x, e.y);
   if (illumination > DARKVISION_THRESHOLD) return illumination >= 0.7 ? 'bright' : 'dim';
   const at = dungeon.positions?.[roller.name];
   const dist = at ? feetToEntity(at, e) : Infinity;
-  return getSenses(roller.species).some(s => s.rangeFt >= dist) ? 'dim' : 'dark';
+  return characterSenses(roller).some(s => s.rangeFt >= dist) ? 'dim' : 'dark';
 }
 
 /** The obstacles within 5ft of a character. */

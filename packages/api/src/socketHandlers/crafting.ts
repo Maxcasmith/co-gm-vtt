@@ -65,7 +65,7 @@ export function registerCraftingHandlers(ctx: JoinContext): void {
         });
         if (refusal) { tell(`Can't craft ${design.name}: ${refusal}`); return; }
         saved(characterId);
-        tell(`${design.name} is prepared — buy its supplies at a Mystic.`);
+        tell(`${design.name} is prepared — buy its supplies at ${design.base.kind === 'potion' ? 'an Apothecary or Herbalist' : 'a Mystic'}.`);
         return;
       }
       if (!recipeId) return;

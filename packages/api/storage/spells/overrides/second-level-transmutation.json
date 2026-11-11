@@ -36,7 +36,16 @@
     ]
   },
   "Darkvision": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "explorationCastable": true,
+    "grantsLasting": [
+      {
+        "kind": "darkvision",
+        "ft": 150
+      }
+    ]
   },
   "Dragon's Breath": {
     "resolution": "save",

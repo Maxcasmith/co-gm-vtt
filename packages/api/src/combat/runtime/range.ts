@@ -1,6 +1,6 @@
-import { spellRangeFeet, type Spell } from 'shared';
+import { heightGapFt, spellRangeFeet, type Spell } from 'shared';
 import type { Encounter } from '../../domain/encounter.ts';
-import { cellOfId } from './proximity.ts';
+import { cellOfId, elevationOf, feetApart } from './proximity.ts';
 
 /**
  * Why this cast can't reach (refused before anything is spent), or undefined if it can. "Range" is the
@@ -15,15 +15,17 @@ export function spellRangeBlocker(
   if (!(rangeFt > 0) || !Number.isFinite(rangeFt) || spell.combat?.launchesObject) return undefined; // a thrown object has its own range check
   const from = cellOfId(cid, casterId);
   if (!from) return undefined;
-  const feet = (to: { gx: number; gy: number }) => Math.max(Math.abs(to.gx - from.gx), Math.abs(to.gy - from.gy)) * 5;
+  // A point is on the ground; a flying caster is that much farther from it (height as a third grid axis — shared gap3dFt).
+  const up = heightGapFt(elevationOf(cid, casterId), 'Medium', 0, 'Medium');
+  const feet = (to: { gx: number; gy: number }) => Math.max(Math.max(Math.abs(to.gx - from.gx), Math.abs(to.gy - from.gy)) * 5, up);
   if (spell.combat?.area?.origin === 'point' && point) {
     const away = feet({ gx: Math.floor(point.gx), gy: Math.floor(point.gy) });
     return away > rangeFt ? `${spell.name} reaches ${rangeFt} ft — that point is ${away} ft away` : undefined;
   }
   for (const id of targetIds) {
     const p = encounter.findParticipant(id);
-    const at = p && p.id !== casterId ? cellOfId(cid, p.id) : undefined;
-    if (p && at && feet(at) > rangeFt) return `${p.name} is out of range — ${spell.name} reaches ${rangeFt} ft, ${feet(at)} ft away`;
+    const away = p && p.id !== casterId ? feetApart(cid, casterId, p.id) : undefined;
+    if (p && away !== undefined && away > rangeFt) return `${p.name} is out of range — ${spell.name} reaches ${rangeFt} ft, ${away} ft away`;
   }
   return undefined;
 }

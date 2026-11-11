@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto';
 import type { EnemyAction, EnemyStatBlock } from 'shared';
+import { gap3dFt } from 'shared';
+import { sizeOf } from './planEvaluator.ts';
 import type { Creature } from '../../domain/creature.ts';
 import type { Participant } from '../../domain/encounter.ts';
 import { campaignRoom, fightOf, toFight, toDungeonOf, positionsOf, getStateEngine } from '../../state.ts';
@@ -57,7 +59,7 @@ async function executeAoe(cid: string, actor: Participant, action: Extract<Enemy
     const key = p.isPlayer ? p.name : p.id;
     const pos = positions[key];
     if (!pos) continue;
-    if (Math.max(Math.abs(pos.gx - center.gx), Math.abs(pos.gy - center.gy)) * 5 > action.radius) continue;
+    if (gap3dFt(center, 'Medium', target.elevationFt, pos, sizeOf(p), p.elevationFt) > action.radius) continue; // a blast where the target is, height counted
 
     let damage = rollDice(action.damage);
     if (action.saveAbility && action.saveDC !== undefined) {

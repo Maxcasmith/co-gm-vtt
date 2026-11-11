@@ -34,6 +34,7 @@ import { getWorldTimeSecs } from '../combat/runtime/environment.ts';
 import { stabilizeParticipant, stabilizeBlocker, revivifyBlocker, reviveCharacter } from '../combat/runtime/deathSaves.ts';
 import { legendaryResists } from '../combat/legendary.ts';
 import { postChat } from '../partyGroups.ts';
+import { grantSpellLasting } from '@/combat/runtime/potions.ts';
 import { sleep, cellsOfId, expiryOf, grantItem, grantWeapon, sanitizeFamiliar, companionFor, rememberFamiliar, grantCompanion, effectOriginCell, pendingBonusFor, dashFtFor, trySpendAction, impactVisualFor, placeTrapSpell, placeFollowingObject, placeHazardCells, clearHazardCells, targetsInArea } from './combatHelpers.ts';
 import { empowerDice, metamagicSpell, spendMetamagic } from '../combat/runtime/metamagic.ts';
 import { runRoll } from '../combat/runtime/rollPipeline.ts';
@@ -175,10 +176,14 @@ export async function resolvePlayerSpellCast(
           await rememberFamiliar(cid, casterId, familiar);
         }
         if (spell.combat.followingObject) await placeFollowingObject(cid, casterId, casterName, spell.combat.followingObject, spell);
+        // A Self spell (Disguise Self) buffs the caster; one with a range (Longstrider's touch) buffs the creatures
+        // picked, as many as the slot buys.
+        const owners = spellRangeFeet(spell) > 0 && targetIds.length ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : [casterId];
+        if (spell.combat.grantsLasting?.length) {
+          heldOn = owners;
+          await grantSpellLasting(cid, casterId, spell, owners);
+        }
         if (spell.combat.hooks?.length) {
-          // A Self spell (Disguise Self) buffs the caster; one with a range (Longstrider's touch) buffs the creatures
-          // picked, as many as the slot buys.
-          const owners = spellRangeFeet(spell) > 0 && targetIds.length ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : [casterId];
           heldOn = owners;
           for (const ownerId of owners) {
             await registerSpellHooks(getStateEngine(cid), spell.combat.hooks, spell.name, {
@@ -261,7 +266,7 @@ export async function resolvePlayerSpellCast(
       const clusterReason = targetClusterBlocker(spell, targetIds.flatMap(id => {
         const p = encounter.findParticipant(id);
         const at = p ? positionsOf(cid, casterName)[p.isPlayer ? p.name : p.id] : undefined;
-        return p && at ? [{ name: p.name, ...at }] : [];
+        return p && at ? [{ name: p.name, ...at, elevFt: p.elevationFt }] : [];
       }));
       if (clusterReason) {
         const sid = playerSocketIds.get(casterId);
@@ -313,7 +318,7 @@ export async function resolvePlayerSpellCast(
         spell = rebuilt;
       }
       // An area spell lands on who is really inside its template, not whoever the client listed.
-      if (spell.combat?.area) targetIds = targetsInArea(cid, casterName, spell, targetIds, aimGx, aimGy);
+      if (spell.combat?.area) targetIds = targetsInArea(cid, casterName, spell, targetIds, aimGx, aimGy, originGx !== undefined && originGy !== undefined ? { gx: originGx, gy: originGy } : undefined);
       // "Another creature" (Divine Spark): a single-target spell that can't be aimed at its caster. Refused before anything is spent.
       if (spell.combat?.excludesCaster && !spell.combat.area && (targetIds.includes(casterId) || targetIds.includes(casterName))) {
         const sid = playerSocketIds.get(casterId);
@@ -374,6 +379,15 @@ export async function resolvePlayerSpellCast(
       await revealHidden(cid, casterId); // attacking or casting ends a Hide
 
       const combat = spell.combat;
+
+      // Lasting effects (Fly, Darkvision): laid on the creatures picked, as many as the slot buys, held by concentration if it has one.
+      if (combat?.grantsLasting?.length) {
+        const owners = targetIds.length ? targetIds.slice(0, spellTargetCount(spell, slotLevel, char.level ?? 1).max) : [casterId];
+        await grantSpellLasting(cid, casterId, spell, owners);
+        if (requiresConcentration(spell)) await startConcentrating(cid, casterId, spell.name, owners, [], undefined, concentrationSecsAt(spell, slotLevel));
+        void postChat(cid, { text: `${casterName} casts ${spell.name}.`, senderName: 'System', timestamp: Date.now() }, [casterId]);
+        return;
+      }
 
       // Utility spells with a menu of effects (Mold Earth, Control Flames): the picked mode acts on the
       // cube at the cast point. Modes with no entry in modeEffects are narrative — the cast still costs what it costs.

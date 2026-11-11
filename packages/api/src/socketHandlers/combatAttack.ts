@@ -1,5 +1,7 @@
 import type { DamageContext, Weapon, WeaponMastery, Spell, RollModifier, CreatureType, Character, AbilityKey, UnarmedMode, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating } from 'shared';
+import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
+import { landCoating } from '@/combat/runtime/potions.ts';
 import { getCharacter, updateCharacter, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateCombatFlavour } from '../session-processor/imagePrompts.ts';
@@ -30,7 +32,7 @@ import { endTethersOnCasterTargets } from '../combat/runtime/tether.ts';
 import { resolveUnarmedSpecial, tryPunchAndGrab } from '../combat/runtime/grapple.ts';
 import { postChat } from '../partyGroups.ts';
 import { attackRollStages } from '../combat/runtime/rollPipeline.ts';
-import { withinFt } from '../combat/runtime/proximity.ts';
+import { feetApart, heightApart, withinFt } from '../combat/runtime/proximity.ts';
 import { cellsOfId, hasHostileWithinMeleeRange, hasHelpfulAllyWithinMeleeRange, resolveSplashAoE, isRangedWeapon, pendingBonusFor, trySpendAction, pickChainTarget, targetBeyondAttackerVisionInDarkness } from './combatHelpers.ts';
 
 /** A weapon attack's fixed to-hit lines (stat, proficiency, magic +N, Archery) and the stat behind them — the dice (Bless, Bane, Blade Ward) are the caller's, rolled or averaged. */
@@ -74,13 +76,14 @@ function weaponToHit(cid: string, char: Character, attackerId: string, weapon: W
 }
 
 type GridPos = { gx: number; gy: number } | undefined;
-const feetApart = (a: GridPos, b: GridPos) => a && b ? Math.max(Math.abs(b.gx - a.gx), Math.abs(b.gy - a.gy)) * 5 : undefined;
+/** Feet between attacker and target for the roll's modes (Long range, a hostile nearby): height included when both are in the fight. */
+const feetApartFor = (cid: string, aId: string, bId: string, a: GridPos, b: GridPos) =>
+  feetApart(cid, aId, bId) ?? (a && b ? Math.max(Math.abs(b.gx - a.gx), Math.abs(b.gy - a.gy)) * 5 : undefined);
 
 /** Every Advantage/Disadvantage on a player's weapon attack. rollD20 cancels the two sides itself, so these are only the raw sources. */
 function weaponModeSources(cid: string, char: Character, attackerId: string, attackerName: string, targetId: string, creature: Creature, weapon: Weapon, ability: AbilityKey, attackerPos: GridPos, targetPos: GridPos): RollModeSource[] {
   const isMelee = weapon.range <= 10;
-  const inExtendedRange = !!(weapon.extendedRange && attackerPos && targetPos &&
-    Math.max(Math.abs(targetPos.gx - attackerPos.gx), Math.abs(targetPos.gy - attackerPos.gy)) > Math.floor(weapon.range / 5));
+  const inExtendedRange = !!(weapon.extendedRange && attackerPos && targetPos && (feetApartFor(cid, attackerId, targetId, attackerPos, targetPos) ?? 0) > weapon.range);
   // Faerie Fire's outline, Guiding Bolt's guiding light — advantage on attacks against this
   // target has to be decided before the die is rolled, too early for the hook trigger chain.
   const obscured = !!(attackerPos && targetPos && isLineObscured(cid, attackerName, attackerPos.gx, attackerPos.gy, targetPos.gx, targetPos.gy));
@@ -91,7 +94,7 @@ function weaponModeSources(cid: string, char: Character, attackerId: string, att
   // no senses data, so there's nothing to gate on (see targetBeyondAttackerVisionInDarkness).
   const inDarkness = !!attackerPos && !!targetPos && targetBeyondAttackerVisionInDarkness(cid, char, attackerPos.gx, attackerPos.gy, targetPos.gx, targetPos.gy);
   return [
-    ...conditionModeSources(char, 'attack', ability), ...targetModeSources(creature, fightOf(cid, attackerId)?.findParticipant(targetId), feetApart(attackerPos, targetPos)),
+    ...conditionModeSources(char, 'attack', ability), ...targetModeSources(creature, fightOf(cid, attackerId)?.findParticipant(targetId), feetApartFor(cid, attackerId, targetId, attackerPos, targetPos)),
     ...(inExtendedRange ? [dis('Long range')] : []), ...(obscured ? [dis('Obscured')] : []), ...(rangedThreatened ? [dis('Hostile within 5 ft')] : []),
     ...(inDarkness ? [dis("Can't see target")] : []), ...hookAttackModeSources(getStateEngine(cid), attackerId, targetId, 'weapon'),
     ...recklessModeSources(fightOf(cid, attackerId)?.findParticipant(attackerId), ability),
@@ -103,7 +106,7 @@ function weaponModeSources(cid: string, char: Character, attackerId: string, att
 export function spellModeSources(cid: string, char: Character, casterId: string, casterName: string, targetId: string, creature: Creature, casterPos: GridPos, targetPos: GridPos): RollModeSource[] {
   const obscured = !!(casterPos && targetPos && isLineObscured(cid, casterName, casterPos.gx, casterPos.gy, targetPos.gx, targetPos.gy));
   return [
-    ...conditionModeSources(char, 'attack'), ...targetModeSources(creature, fightOf(cid, casterId)?.findParticipant(targetId), feetApart(casterPos, targetPos)),
+    ...conditionModeSources(char, 'attack'), ...targetModeSources(creature, fightOf(cid, casterId)?.findParticipant(targetId), feetApartFor(cid, casterId, targetId, casterPos, targetPos)),
     ...(obscured ? [dis('Obscured')] : []), ...hookAttackModeSources(getStateEngine(cid), casterId, targetId, 'spell'),
   ];
 }
@@ -303,6 +306,17 @@ export async function resolvePlayerAttack(
         if (sid) io.to(sid).emit('combat:attack:blocked', { reason: `${creature.name} has total cover` });
         return;
       }
+      // Reach and range, height included (combat/runtime/proximity.ts feetApart): as far as the weapon's long range, which
+      // is Disadvantage (weaponModeSources); past it, refused before anything is spent. No position to measure from (a
+      // token not placed yet) isn't refused. A cleave's second swing was measured when it was picked (cleaveTargets).
+      const apart = cleave ? undefined : feetApart(cid, attackerId, targetId);
+      const weaponReach = Math.max(weapon.range, weapon.extendedRange ?? 0);
+      if (apart !== undefined && apart > weaponReach) {
+        const up = heightApart(cid, attackerId, targetId);
+        const sid = playerSocketIds.get(attackerId);
+        if (sid) io.to(sid).emit('combat:attack:blocked', { reason: up > weaponReach ? `${creature.name} is out of reach — ${up} ft up or down, and ${weapon.name} reaches ${weaponReach} ft` : `${creature.name} is out of reach — ${apart} ft away, and ${weapon.name} reaches ${weaponReach} ft` });
+        return;
+      }
       const part = findPart(creature.parts, targetPart);
       const creatureAc = creature.ac + COVER_BONUS[cover] + (part?.acMod ?? 0);
       if (charmerIds(cid, attackerId).includes(targetId)) {
@@ -355,6 +369,11 @@ export async function resolvePlayerAttack(
       // smite is a Bonus Action spell, so it adds one on top.
       if (bonusSpell && actionCostFromCastingTime(bonusSpell.castingTime) === 'bonusAction' && !trySpendAction(cid, attackerId, 'bonusAction')) return;
 
+      // A poison on what strikes (rules/poisonCoating.ts): the ammunition fired — coated stacks sit first, so they go
+      // first — or the weapon itself. It lands on a hit (landCoating, below).
+      const nowSecs = await getWorldTimeSecs(cid);
+      let coating = weapon.ammoSlug ? undefined : liveCoating(char.inventory?.find(i => i.id === weapon.id), nowSecs);
+      const coatedWeaponId = coating ? weapon.id : undefined;
       if (weapon.ammoSlug) {
         const ammo = char.inventory?.find(i => isAmmunition(i) && i.usableBySlug === weapon.ammoSlug && i.quantity > 0);
         if (!ammo) {
@@ -362,6 +381,7 @@ export async function resolvePlayerAttack(
           if (sid) io.to(sid).emit('combat:attack:blocked', { reason: 'No arrows left' });
           return;
         }
+        coating = liveCoating(ammo, nowSecs);
         const quantity = ammo.quantity - 1;
         await updateCharacter(cid, attackerId, c => ({
           ...c,
@@ -707,6 +727,7 @@ export async function resolvePlayerAttack(
             : { spellName: 'Headshot', damageType: dmgCtx.damageType, total: headshot };
         }
         await engine.trigger('afterDamage', dmgCtx);
+        if (coating) await landCoating(cid, attackerId, coating, targetId, coatedWeaponId);
 
         // Tavern Brawler: once per turn, push the target 5 feet on an Unarmed Strike hit.
         if (weapon.id === 'unarmed-strike' && hasOriginFeat(char, 'Tavern Brawler') && !attackerParticipant?.tavernBrawlerPushUsed) {

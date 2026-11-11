@@ -54,6 +54,7 @@ export class MovementDamageHook extends Hook<'onMove'> {
     const cid = engine.campaignId;
     const participant = fightOf(cid, this.ownerId)?.findParticipant(this.ownerId);
     if (!participant || participant.isDead()) return;
+    if (participant.elevationFt > 0) return; // Spike Growth's thorns are on the ground: a flyer aloft moves over them
 
     const dice = resolveSpellDamageDice(this.scaling, this.casterLevel, this.slotLevel) ?? this.scaling.base;
     const dmgCtx = await engine.trigger('beforeDamage', {

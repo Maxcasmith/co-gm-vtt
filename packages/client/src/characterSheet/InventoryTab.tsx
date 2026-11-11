@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Character, Item, Weapon, Armor, Consumable, Spell } from "shared";
-import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, rankLabel, isOrb, ladderKind, tradableItems, scrollSpellName, hasClassLevel, learnBlocker, learnCostGp, learnHours } from "shared";
+import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, rankLabel, isOrb, ladderKind, tradableItems, scrollSpellName, hasClassLevel, learnBlocker, learnCostGp, learnHours, potionSummary, poisonCoating, coatable, formatClockTime } from "shared";
 import { Button } from "../components/Button/Button.tsx";
+import { Select } from "../components/Select/Select.tsx";
 import { dispatch } from "../events.ts";
 import ItemIcon from "../ItemIcon.tsx";
 import { DocumentReader } from "../documents/DocumentReader.tsx";
@@ -307,6 +308,7 @@ export function InventoryTab({
         {item.description && (
           <p className="sheet-inv-desc">{item.description}</p>
         )}
+        {item.coating && <p className="sheet-inv-desc">Coated with {item.coating.name} until {formatClockTime(item.coating.expiresAtSecs)}</p>}
       </div>
     );
   }
@@ -341,6 +343,13 @@ export function InventoryTab({
             <span className="sheet-inv-value">{character.bronze || 0} bp</span>
           </div>
         </div>
+      )}
+      {/* Lasting effects working on them now — potions, and spells like Fly (api runtime/potions.ts) — each with what it does and when it ends. */}
+      {(character.activePotions ?? []).length > 0 && (
+        <section aria-label="Lasting effects">
+          <p className="shop-category-title">Lasting effects</p>
+          {(character.activePotions ?? []).map(p => <p key={p.id} className="sheet-inv-desc">{potionSummary([p])}</p>)}
+        </section>
       )}
       {(character.inventory ?? []).length > 0 && (
         <input
@@ -539,6 +548,13 @@ export function InventoryTab({
                   >
                     Use
                   </Button>
+                )}
+                {/* A poison can go on a weapon or up to three pieces of ammunition instead (shared rules/poisonCoating.ts). */}
+                {consumable && !stowed && sessionActive && poisonCoating(consumable.design, 0) && (
+                  <Select label="Coat" value="" onChange={e => e.target.value && dispatch("vtt:potion:coat", { characterId: character.id, poisonId: consumable.id, targetId: e.target.value })}>
+                    <option value="">A weapon or ammunition…</option>
+                    {(character.inventory ?? []).filter(coatable).map(i => <option key={i.id} value={i.id}>{i.name}{isAmmunition(i) ? ` (×${i.quantity})` : ""}</option>)}
+                  </Select>
                 )}
                 {canTrade && sessionActive && tradableItems(character).some((i) => i.id === selected.id) && (
                   <Button

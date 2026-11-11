@@ -97,13 +97,16 @@ export default function Canvas({ player, characterId, character, connected, show
   useEffect(() => { movementRef.current = movementRemaining; },   [movementRemaining]);
   const moveCostRef = useRef(moveCostMultiplier);
   useEffect(() => { moveCostRef.current = moveCostMultiplier; }, [moveCostMultiplier]);
+  // Aloft (flying), the ground's Difficult Terrain costs nothing extra.
+  const aloftRef = useRef(false);
+  useEffect(() => { aloftRef.current = (elevations[characterId] ?? 0) > 0; }, [elevations, characterId]);
   useEffect(() => { dungeonRef.current = dungeon; },              [dungeon]);
   useEffect(() => { showBattleMapRef.current = showBattleMap; },  [showBattleMap]);
   useEffect(() => { visibleCellsRef.current = visibleCells; },    [visibleCells]);
 
   const {
     dungeonPanRef, dungeonZoomRef, isPanningRef, panStartRef, dragRef, dragOffset, reachableRef, dragTick, sizeTick, armStairsRecenter,
-  } = useCanvasPointerControls(ref, player, tokenPositions, dungeon, playerRef, tokenPositionsRef, movementRef, dungeonRef, showBattleMapRef, visibleCellsRef, moveCostRef);
+  } = useCanvasPointerControls(ref, player, tokenPositions, dungeon, playerRef, tokenPositionsRef, movementRef, dungeonRef, showBattleMapRef, visibleCellsRef, moveCostRef, aloftRef);
   // Before the draw effect below: a drop's commit reads the drag point that effect noted on the last move.
   const { drawPos, noteDrag } = useTokenLerp(tokenPositions, dungeon, () => scheduleDraw());
 
@@ -444,7 +447,7 @@ export default function Canvas({ player, characterId, character, connected, show
     return encounter?.find(enemy => {
       const epos = tokenPositions?.[enemy.id];
       if (deadCreatureIds?.has(enemy.id) || invisible[enemy.id] || !epos) return false;
-      if (cellsTo(playerPos, epos, enemy.size) > maxRangeCells) return false;
+      if (cellsTo(playerPos, epos, enemy.size, elevations[characterId] ?? 0, elevations[enemy.id] ?? 0) > maxRangeCells) return false;
       const c = tokenCentre(epos, enemy.size, cellSz);
       return Math.hypot(mx - c.x, my - c.y) <= TOKEN_R * sizeCells(enemy.size);
     });
@@ -494,7 +497,7 @@ export default function Canvas({ player, characterId, character, connected, show
    * What a press on the board does. Panning, the part menu and token drags start straight away; anything else
    * (attack, cast, door, stairs, cancel targeting...) comes back as the action to run once the click completes.
    */
-  const pressAction = makePressAction({ partMenu, targetingRef, sessionActive, encounter, isMyTurnRef, aimsAtParts, enemyAt, dungeonPanRef, reachCells, setPartMenu, setPartHover, isPanningRef, panStartRef, dungeon, tokenPositions, dungeonZoomRef, allyAt, player, aoeMouseRef, movingIllusionRef, characterId, armStairsRecenter, connected, multiTargetsRef, setMultiTargetsPicked, deadCreatureIds, invisible, attackEnemy, reachableRef, speed, visibleCells, combatReachableRef, movementRemaining, moveCostMultiplier, dragRef, dragOffset, companions });
+  const pressAction = makePressAction({ elevations, partMenu, targetingRef, sessionActive, encounter, isMyTurnRef, aimsAtParts, enemyAt, dungeonPanRef, reachCells, setPartMenu, setPartHover, isPanningRef, panStartRef, dungeon, tokenPositions, dungeonZoomRef, allyAt, player, aoeMouseRef, movingIllusionRef, characterId, armStairsRecenter, connected, multiTargetsRef, setMultiTargetsPicked, deadCreatureIds, invisible, attackEnemy, reachableRef, speed, visibleCells, combatReachableRef, movementRemaining, moveCostMultiplier, dragRef, dragOffset, companions });
 
   function handleDoubleClick(e: React.MouseEvent<HTMLCanvasElement>) {
     if (!tokenPositions) return;
@@ -513,7 +516,7 @@ export default function Canvas({ player, characterId, character, connected, show
     }
   }
 
-  const handleMouseMove = makeHandleMouseMove({ presence, dragRef, dungeon, encounter, targetingRef, showBattleMap, tokenPositions, dungeonPanRef, dungeonZoomRef, player, setMultiTargetCursor, aoeMouseRef, setAoeTick, clearHitChance, allyAt, reachCells, hoveredTokenKey, setHoveredTokenKey, deadCreatureIds, invisible, hoverAtRef, previewAskedRef, previewRef, setHoverHitChance, chanceAt, visibleCells, connected, companions });
+  const handleMouseMove = makeHandleMouseMove({ elevations, characterId, presence, dragRef, dungeon, encounter, targetingRef, showBattleMap, tokenPositions, dungeonPanRef, dungeonZoomRef, player, setMultiTargetCursor, aoeMouseRef, setAoeTick, clearHitChance, allyAt, reachCells, hoveredTokenKey, setHoveredTokenKey, deadCreatureIds, invisible, hoverAtRef, previewAskedRef, previewRef, setHoverHitChance, chanceAt, visibleCells, connected, companions });
 
   return (
     <>

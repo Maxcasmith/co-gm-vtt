@@ -1,7 +1,7 @@
 // A shop's own state (Max, 2026-11-04): its stock (limited, restocked weekly), its purse (finite, refilled daily) and
 // where haggling stands with each player today. Kept in shops.json per campaign, keyed by place slug; rolled lazily the
 // first time anyone opens the shop. Rules — goods, prices, haggling — are shared (shopGoods.ts, shopValue.ts).
-import { ITEM_TEMPLATES, TRADES, baseRecipes, buyPriceCp, designCraft, designTool, itemFromDesign, type Recipe, buysItem, enabledSourceSet, isTrade, looseItems, seededRandom, sellPriceCp, spellEnabled, spellScroll, tradeGoods, type Character, type Item, type ShopProposal, type ShopView, type Trade, type TownTier } from 'shared';
+import { ITEM_TEMPLATES, POTION_TEMPLATES, TRADES, baseRecipes, buyPriceCp, designCraft, designTool, itemFromDesign, type Recipe, buysItem, enabledSourceSet, isTrade, looseItems, seededRandom, sellPriceCp, spellEnabled, spellScroll, tradeGoods, type Character, type Item, type ShopProposal, type ShopView, type Trade, type TownTier } from 'shared';
 import { listCharacters, readEntity, readManifest, readWorldMap, writeCampaignFile } from '@/storage.ts';
 import { outsideMirror } from '@/storage/mirror.ts';
 import { campaignWriteQueue, readCampaignFile } from '@/storageWorld.ts';
@@ -95,7 +95,7 @@ async function mysticScrolls(place: ShopPlace, week: number): Promise<Item[]> {
  * member's new spell needs added, yesterday's haggling forgotten. */
 async function freshen(cid: string, place: ShopPlace, rec: ShopRecord | undefined): Promise<ShopRecord> {
   const day = await today(cid), week = Math.floor(day / 7);
-  const goods = [...tradeGoods(place.trades, await partySpells(cid)), ...await mysticScrolls(place, week)];
+  const goods = [...tradeGoods(place.trades, await partySpells(cid)), ...await mysticScrolls(place, week), ...apothecaryPotions(place)];
   const catalog = new Set(goods.map(g => g.id));
   const out: ShopRecord = rec ?? { purseCp: 0, purseDay: -1, stockWeek: week, stock: [], haggle: {} };
   if (out.purseDay !== day) {
@@ -132,13 +132,25 @@ export const packOf = (i: Item) => PACKS.get(i.id) ?? 1;
 /** What the shop pays for one unit of a carried item — a pack item by the piece, rounded down. */
 export const unitBuyCp = (place: ShopPlace, i: Item) => Math.floor(buyPriceCp(i, place.priceModPct) / packOf(i));
 
+const slugId = (prefix: string, name: string) => `${prefix}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 /** The rune templates as recipes (a Flame Tongue, a Fire Rune): a Mystic makes them to order, as a smithy does its weapons. */
 const RUNE_RECIPES: Recipe[] = ITEM_TEMPLATES.filter(t => t.base.kind === 'rune').map(t => {
-  const id = `design-${t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  const id = slugId('design', t.name);
   const craft = designCraft(t)!; // every template is within the cap (magicItemPoints.selfcheck.ts)
   return { id, tab: 'equipment', name: t.name, tool: designTool(t), trades: ['mystic'], costGp: craft.gp, hours: craft.days * 8, make: () => itemFromDesign(t, id) };
 });
-const RECIPES = [...baseRecipes(), ...RUNE_RECIPES];
+/** The Alchemy templates an Apothecary or Herbalist brews to order — never a poison, which nobody brews over the counter. */
+const POTION_RECIPES: Recipe[] = POTION_TEMPLATES.filter(t => t.group !== 'Poisons').map(t => {
+  const id = slugId('potion', t.name);
+  const craft = designCraft(t)!; // every template is within the cap (potionTemplates.selfcheck.ts)
+  return { id, tab: 'consumables', name: t.name, tool: designTool(t), trades: ['apothecary', 'herbalist'], costGp: craft.gp, hours: craft.days * 8, make: () => itemFromDesign(t, id) };
+});
+/** What an Apothecary keeps on the shelf beside its healing potions: the Common and Uncommon templates that aren't healing
+ * (the catalog's healing potions are) or poison. */
+const apothecaryPotions = (place: ShopPlace): Item[] => !place.trades.includes('apothecary') ? [] : POTION_RECIPES
+  .filter(r => { const t = POTION_TEMPLATES.find(x => x.name === r.name)!; return t.group !== 'Healing' && (t.rarity === 'Common' || t.rarity === 'Uncommon'); })
+  .map(r => r.make());
+const RECIPES = [...baseRecipes(), ...RUNE_RECIPES, ...POTION_RECIPES];
 /** What a shop makes to order: every recipe whose supplies its trades sell, at its shop price, one day per 8 hours. */
 export const commissionsAt = (place: ShopPlace) => RECIPES.filter(r => r.trades.some(t => place.trades.includes(t)))
   .map(r => ({ recipe: r, recipeId: r.id, name: r.name, priceCp: sellPriceCp(r.make(), place.priceModPct), days: Math.ceil(r.hours / 8) }));

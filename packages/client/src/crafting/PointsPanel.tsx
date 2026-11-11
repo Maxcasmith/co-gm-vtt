@@ -45,7 +45,7 @@ export function PointsPanel({ character, design, onPrepare }: { character: Chara
         {all.map(c => <li key={c.label} className={c.ok ? 'mib-check-ok' : 'mib-check-no'}><span aria-hidden="true">{c.ok ? '✓' : '✗'}</span> {c.label}</li>)}
       </ul>
       <Button disabled={!ready} onClick={onPrepare}>Prepare project</Button>
-      {!ready && <p className="craft-why">Supplies are bought at a Mystic once it's prepared.</p>}
+      {!ready && <p className="craft-why">Supplies are bought at {design.base.kind === 'potion' ? 'an Apothecary or Herbalist' : 'a Mystic'} once it's prepared.</p>}
     </aside>
   );
 }

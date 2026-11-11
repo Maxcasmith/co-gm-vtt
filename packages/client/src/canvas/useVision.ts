@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Character, Dungeon } from 'shared';
-import { hasLineOfSight, getSenses, closedDoorCells, emitters } from 'shared';
+import { hasLineOfSight, characterSenses, closedDoorCells, emitters } from 'shared';
 import { SIGHT_RADIUS } from './constants.ts';
 import { computeVisibilityPolygon } from './geometry.ts';
 import type { SenseCells, LightSourceCells } from './types.ts';
@@ -98,7 +98,7 @@ export function useVision(
   // persisted subspecies field, see getSenses.
   const senses = useMemo(() => {
     if (!dungeon || !myPos || !character) return null;
-    const granted = getSenses(character.species);
+    const granted = characterSenses(character);
     if (!granted.length) return null;
     const result: SenseCells = {};
     for (const sense of granted) {

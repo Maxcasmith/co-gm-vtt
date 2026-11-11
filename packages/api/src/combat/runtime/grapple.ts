@@ -1,4 +1,5 @@
 import type { Character, UnarmedMode } from 'shared';
+import { heightApart } from './proximity.ts';
 import {
   SIZE_CELLS, characterSize, closedDoorCells, gapFt, grapplerOf, hasFeat, hasFreeHand, resolveForcedMovement, statMod, unarmedSaveAbility, unarmedSaveDc, withinGrappleSize,
 } from 'shared';
@@ -81,7 +82,7 @@ function unarmedBlocker(cid: string, char: Character, target: Participant, mode:
   const positions = positionsOf(cid, target.id);
   const a = positions[char.name];
   const b = positions[target.id];
-  if (!a || !b || gapFt(a, characterSize(char), b, sizeOf(target)) > REACH_FT) return `${target.name} is out of reach`;
+  if (!a || !b || gapFt(a, characterSize(char), b, sizeOf(target)) > REACH_FT || heightApart(cid, char.id, target.id) > REACH_FT) return `${target.name} is out of reach`;
   if (!withinGrappleSize(characterSize(char), creature.size)) return `${target.name} is too large to ${mode === 'grapple' ? 'grapple' : 'shove'}`;
   if (mode === 'grapple' && !hasFreeHand(char)) return 'You need a free hand to grapple';
   if (mode === 'grapple' && grapplerOf(creature.conditions) === char.id) return `You're already grappling ${target.name}`;
@@ -133,7 +134,7 @@ export async function endBrokenGrapples(cid: string, encounter: Encounter): Prom
     const b = positions[held.id];
     const lost = !grappler || grappler.isDown()
       || restrictionsOf(holder?.conditions).noActions /* 2024: the Incapacitated family drops the hold */
-      || !a || !b || gapFt(a, sizeOf(grappler), b, sizeOf(held)) > REACH_FT;
+      || !a || !b || gapFt(a, sizeOf(grappler), b, sizeOf(held)) > REACH_FT || heightApart(cid, grapplerId, held.id) > REACH_FT;
     if (lost) await releaseGrapple(cid, held.id);
   }
 }

@@ -7,7 +7,10 @@ import type { TargetingStartPayload } from './events.ts';
 import { CELL, TOKEN_R, DOOR_BUTTON_R } from './canvas/constants.ts';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 
-export function makeHandleMouseMove({ presence, dragRef, dungeon, encounter, targetingRef, showBattleMap, tokenPositions, dungeonPanRef, dungeonZoomRef, player, setMultiTargetCursor, aoeMouseRef, setAoeTick, clearHitChance, allyAt, reachCells, hoveredTokenKey, setHoveredTokenKey, deadCreatureIds, invisible, hoverAtRef, previewAskedRef, previewRef, setHoverHitChance, chanceAt, visibleCells, connected, companions }: {
+export function makeHandleMouseMove({ elevations, characterId, presence, dragRef, dungeon, encounter, targetingRef, showBattleMap, tokenPositions, dungeonPanRef, dungeonZoomRef, player, setMultiTargetCursor, aoeMouseRef, setAoeTick, clearHitChance, allyAt, reachCells, hoveredTokenKey, setHoveredTokenKey, deadCreatureIds, invisible, hoverAtRef, previewAskedRef, previewRef, setHoverHitChance, chanceAt, visibleCells, connected, companions }: {
+  /** Height off the ground by participant id (combat:elevation:update) — height counts in range. */
+  elevations: Record<string, number>;
+  characterId: string;
   presence: { layerRef: RefObject<HTMLCanvasElement | null>; move: (clientX: number, clientY: number) => void; leave: () => void; press: (e: { button: number; clientX: number; clientY: number; }) => void; pingedRef: RefObject<boolean>; };
   dragRef: RefObject<{ id: string; x: number; y: number; } | null>;
   dungeon: Dungeon | undefined;
@@ -88,7 +91,7 @@ function handleMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
         for (const enemy of encounter ?? []) {
           if (deadCreatureIds?.has(enemy.id) || invisible[enemy.id]) continue;
           const epos = tokenPositions[enemy.id];
-          if (!epos || cellsTo(playerPos, epos, enemy.size) > maxRangeCells) continue;
+          if (!epos || cellsTo(playerPos, epos, enemy.size, elevations[characterId] ?? 0, elevations[enemy.id] ?? 0) > maxRangeCells) continue;
           const { x: ex, y: ey } = tokenCentre(epos, enemy.size, mmCellSz);
           if (Math.hypot(mx - ex, my - ey) <= TOKEN_R * sizeCells(enemy.size)) {
             e.currentTarget.style.cursor = 'crosshair';

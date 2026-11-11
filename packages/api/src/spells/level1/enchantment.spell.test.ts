@@ -337,7 +337,7 @@ describe('Level 1 enchantment', () => {
 
 
   check('Compelled Duel ends: an ally damages it, you attack or cast on someone else, or you end a turn 30+ ft from it — but not when you hurt it yourself', async () => {
-    const f = fight({ z1: { gx: 4, gy: 5 }, z2: { gx: 4, gy: 6 } }, true); startRound(f);
+    const f = fight({ z1: { gx: 3, gy: 5 }, z2: { gx: 3, gy: 4 } }, true); startRound(f); // both beside Aria: her sword reaches
     const duel = async () => { await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, conditions: [] })); f.aria.refillResources(); await withDice(0, () => cast('Compelled Duel', ['z1'])); return () => getStateEngine(SLUG).getHooksOwnedBy('z1', 'tether').length; };
     const duelling = async () => !!(await getCharacter(SLUG, idOf('Aria')))!.conditions?.find(c => c.name === 'Concentrating');
     let held = await duel();
@@ -388,7 +388,7 @@ describe('Level 1 enchantment', () => {
 
 
   check('Bless: +1d4 on the blessed creatures\' attack rolls and saves; three at 1st level, one more per slot level; it ends with the concentration', async () => {
-    const f = fight({ a1: { gx: 3, gy: 4 }, a2: { gx: 3, gy: 7 }, z1: { gx: 6, gy: 5 } }, true, {}, { allies: ['a1', 'a2'] }); startRound(f);
+    const f = fight({ a1: { gx: 3, gy: 4 }, a2: { gx: 3, gy: 7 }, z1: { gx: 3, gy: 5 } }, true, {}, { allies: ['a1', 'a2'] }); startRound(f); // z1 beside Aria: her sword reaches
     await castAt('Bless', [idOf('Aria'), idOf('Bex'), 'a1', 'a2'], 1);
     const blessed = (id: string) => getStateEngine(SLUG).getHooksOwnedBy(id, 'rollModifier').length;
     assert.deepStrictEqual([idOf('Aria'), idOf('Bex'), 'a1', 'a2'].map(blessed), [1, 1, 1, 0], 'a 1st-level slot: three');

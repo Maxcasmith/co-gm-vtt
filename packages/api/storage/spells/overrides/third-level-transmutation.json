@@ -42,7 +42,17 @@
     ]
   },
   "Fly": {
-    "resolution": "none"
+    "resolution": "none",
+    "targetsMin": 1,
+    "targetsMax": 1,
+    "targetsScaleWithSlot": true,
+    "explorationCastable": true,
+    "grantsLasting": [
+      {
+        "kind": "movement",
+        "mode": "fly"
+      }
+    ]
   },
   "Gaseous Form": {
     "resolution": "save",

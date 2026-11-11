@@ -109,6 +109,7 @@ export function buysItem(trades: readonly Trade[], item: Item): boolean {
   if (isWeapon(item)) return has(isRanged(item) ? "bowyer" : "smithy");
   if (item.type === "ammunition") return has("bowyer");
   if (isArmor(item)) return has("armourer");
+  if (item.design?.base.kind === "potion") return has("apothecary") || has("herbalist");
   if (consumableHealDice(item)) return has("apothecary");
   // Plain goods (food included): any of its trades that sells one by that name.
   return trades.some(t => GOODS[t]().some(g => g.name === item.name));

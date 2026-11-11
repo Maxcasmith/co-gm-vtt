@@ -7,7 +7,7 @@ import type { SanctuaryWardHook } from '../stateEngine/hooks/SanctuaryWardHook.t
 import type { SpeedModifierHook } from '../stateEngine/hooks/SpeedModifierHook.ts';
 import type { ConditionImmunityHook } from '../stateEngine/hooks/ConditionImmunityHook.ts';
 import { breakConcentration } from './concentration.ts';
-import { canMove } from './movement.ts';
+import { applyElevationChange, canMove } from './movement.ts';
 import { conditionSourcesOf } from './fear.ts';
 import { trackSightCondition } from './invisibility.ts';
 import { rollSavingThrow, rollSkillCheck, emitCombatRoll } from './rolls.ts';
@@ -155,6 +155,8 @@ export async function clearCondition(cid: string, targetId: string, name: Condit
   if (name === 'Invisible') io.to(campaignRoom(cid)).emit('combat:invisible', { targetId, targetName: label, active: false });
   const msg = { text: `${label} is no longer ${name}.`, senderName: 'System', timestamp: Date.now() };
   void postChat(cid, msg, [targetId]);
+  // Flight ending in the air is a fall (2024 Fly: "the target falls if it is still aloft") — fall damage and all.
+  if (name === 'Flying' && (fightOf(cid, targetId)?.findParticipant(targetId)?.elevationFt ?? 0) > 0) await applyElevationChange(cid, targetId, 0);
 }
 
 /**

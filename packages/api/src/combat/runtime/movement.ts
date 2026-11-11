@@ -1,6 +1,6 @@
 import type { AbilityKey, Character, ActiveCondition, CreatureSize, DamageContext, RollModifier } from 'shared';
 import { attackRollStages } from './rollPipeline.ts';
-import { COVER_BONUS, SIZE_CELLS, attackDamageType, covers, footprint, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
+import { COVER_BONUS, SIZE_CELLS, attackDamageType, covers, footprint, gap3dFt, gapFt, statMod, calcAC, effectiveWeaponProfs, findPath, hasLineOfSight, isWeapon, isMonkWeapon, closedDoorCells, unarmedStrikeFor, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType } from 'shared';
 import { getCharacter, listCharacters, getHouseRules, saveDungeon } from '../../storage.ts';
 import { broadcastDungeon } from '../../dungeon/index.ts';
 import { Participant, type Encounter } from '../../domain/encounter.ts';
@@ -240,6 +240,7 @@ export async function checkMovementTriggers(
  */
 async function checkOpportunityAttacks(
   cid: string, mover: Participant, fromGx: number, fromGy: number, toGx: number, toGy: number,
+  fromElevFt = mover.elevationFt, toElevFt = mover.elevationFt,
 ): Promise<void> {
   if (mover.disengaging || mover.isDead()) return;
   if (getStateEngine(cid).hasHookOwnedBy(mover.id, 'provokeImmunity')) return; // Zephyr Strike: "your movement doesn't provoke"
@@ -265,9 +266,10 @@ async function checkOpportunityAttacks(
     if (!reactorPos) continue;
 
     const reach = await reactorReachFt(cid, reactor);
-    // Reach runs nearest cell to nearest cell: a Large mover is still in reach while any of its space is.
-    const wasInReach = gapFt(reactorPos, sizeOf(reactor), { gx: fromGx, gy: fromGy }, sizeOf(mover)) <= reach;
-    const stillInReach = gapFt(reactorPos, sizeOf(reactor), { gx: toGx, gy: toGy }, sizeOf(mover)) <= reach;
+    // Reach runs nearest cell to nearest cell: a Large mover is still in reach while any of its space is. Height counts
+    // (shared gap3dFt): a flyer rising out of reach provokes like one walking out of it.
+    const wasInReach = gap3dFt(reactorPos, sizeOf(reactor), reactor.elevationFt, { gx: fromGx, gy: fromGy }, sizeOf(mover), fromElevFt) <= reach;
+    const stillInReach = gap3dFt(reactorPos, sizeOf(reactor), reactor.elevationFt, { gx: toGx, gy: toGy }, sizeOf(mover), toElevFt) <= reach;
     if (!wasInReach || stillInReach) continue;
     if (dungeon && !hasLineOfSight(dungeon.cells, reactorPos.gx, reactorPos.gy, fromGx, fromGy, sightBlocked)) continue;
     if (!canSeeSubject(cid, reactor.id, mover.id)) continue; // "a creature that you can see": an Invisible mover, or a Blinded reactor
@@ -378,7 +380,7 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
 
   const reactPos = positionsOf(cid, target.id)[tokenKey(reactor)];
   const tgtPos = positionsOf(cid, target.id)[tokenKey(target)];
-  const reactorTargetDistanceFt = reactPos && tgtPos ? Math.max(Math.abs(reactPos.gx - tgtPos.gx), Math.abs(reactPos.gy - tgtPos.gy)) * 5 : undefined;
+  const reactorTargetDistanceFt = reactPos && tgtPos ? gap3dFt(reactPos, sizeOf(reactor), reactor.elevationFt, tgtPos, sizeOf(target), target.elevationFt) : undefined;
 
   // Lucky — offered pre-roll same as runEnemyAI's attack path; opportunity attacks are a
   // separate resolution function so they need their own offer, not shared plumbing.
@@ -464,14 +466,24 @@ export async function applyElevationChange(cid: string, targetId: string, elevat
   if (!participant) return;
 
   const clamped = Math.max(0, elevationFt);
-  const fellFt = participant.elevationFt - clamped;
+  const was = participant.elevationFt;
+  const fellFt = was - clamped;
+  const holder = await conditionsHolder(cid, targetId);
+  const flying = !!holder?.conditions?.some(c => c.name === 'Flying');
+  // Flying up or down is moving: leaving an enemy's reach that way provokes (a fall doesn't — it isn't a move).
+  const at = positionsOf(cid, tokenKey(participant))[tokenKey(participant)];
+  if (flying && at && clamped !== was) await checkOpportunityAttacks(cid, participant, at.gx, at.gy, at.gx, at.gy, was, clamped);
   participant.elevationFt = clamped;
   toFightOf(cid, targetId).emit('combat:elevation:update', { targetId, elevationFt: clamped });
+  // Coming down onto the ground is entering what's there: a hazard's save, a trap (they passed over both while aloft).
+  if (was > 0 && clamped === 0 && at) {
+    await triggerHazards(cid, participant, at, 'enter');
+    await checkTrapAt(cid, at.gx, at.gy, tokenKey(participant), participant.name, participant.isPlayer);
+  }
   if (fellFt < 10) return;
 
   // Flying is a controlled descent, not a fall — no damage regardless of how far it drops.
-  const holder = await conditionsHolder(cid, targetId);
-  if (holder?.conditions?.some(c => c.name === 'Flying')) return;
+  if (flying) return;
 
   await offerFallReactions(cid, participant, fellFt); // Feather Fall: a Reaction cast as the fall begins
   const dice = Math.min(20, Math.floor(fellFt / 10));

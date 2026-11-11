@@ -1,6 +1,6 @@
 import type { Character } from "shared";
 import { LanguagesRow } from "./LanguagesRow.tsx";
-import { getSenses, characterDamageResistances } from "shared";
+import { characterSenses, characterDamageResistances } from "shared";
 import { dispatch } from "../events.ts";
 import { PipCounter } from "../components/PipCounter/PipCounter.tsx";
 import { STAT_NAMES } from "../character-creation/srd.ts";
@@ -115,7 +115,7 @@ export function AbilitiesTab({ character }: { character: Character }) {
               <span className="sheet-proficiency-label">Senses</span>
               <span className="sheet-proficiency-value sheet-proficiency-value--list">
                 {[
-                  ...getSenses(character.species).map(
+                  ...characterSenses(character).map(
                     (s) => `${SENSE_LABEL[s.kind]} ${s.rangeFt}ft`,
                   ),
                   // 2024 PHB: a passive score is 10 + the skill's own check bonus.

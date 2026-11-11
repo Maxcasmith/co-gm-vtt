@@ -557,13 +557,13 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             // template — abilities (Bardic Inspiration) target allies only, so enemies never ring for them.
             if (targeting && targeting.kind !== 'ability' && targeting.kind !== 'item' && playerPos && !isDead) {
               if (spellArea && aoeOrigin) {
-                if (creatureInArea(spellArea, aoeOrigin.originGx, aoeOrigin.originGy, aoeOrigin.dirGx, aoeOrigin.dirGy, pos, enemy.size, aoeOrigin.isSelf)) {
+                if (creatureInArea(spellArea, aoeOrigin.originGx, aoeOrigin.originGy, aoeOrigin.dirGx, aoeOrigin.dirGy, pos, enemy.size, aoeOrigin.isSelf, { originElevFt: aoeOrigin.isSelf ? elevations[characterId] ?? 0 : 0, elevFt: elevations[enemy.id] ?? 0 })) {
                   drawTargetRing(ctx, x, y, enemyR);
                 }
               } else if (!spellArea) {
                 const range = targeting.kind === 'weapon' ? targeting.weapon.range : spellRangeFeet(targeting.spell, targeting.casterLevel);
                 const extendedRange = targeting.kind === 'weapon' ? targeting.weapon.extendedRange : undefined;
-                const dist = cellsTo(playerPos, pos, enemy.size);
+                const dist = cellsTo(playerPos, pos, enemy.size, elevations[characterId] ?? 0, elevations[enemy.id] ?? 0);
                 const inNormal = dist <= Math.floor(range / 5);
                 const inExtended = !inNormal && !!extendedRange && dist <= Math.floor(extendedRange / 5);
                 if (inNormal) {

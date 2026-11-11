@@ -4,7 +4,7 @@
 
 import type { WandCoreKey } from "./wandCores.ts";
 import type { RuneEntry, RuneKey } from "./runeDesigns.ts";
-import type { ItemDesign } from "./magicItems.ts";
+import type { Coating, ItemDesign } from "./magicItems.ts";
 
 export interface ItemProps {
   id: string;
@@ -36,6 +36,7 @@ export interface ItemProps {
   design?: ItemDesign;
   charges?: number;
   chargedDay?: number;
+  coating?: Coating;
 }
 
 /** A readable item — a note, letter, handout. `style` picks how the reader page looks (client documents/documentStyles.ts);
@@ -98,6 +99,8 @@ export class Item {
   charges?: number;
   /** The world day its dawn recharge was last counted (api combat/runtime/magicItems.ts recharged). */
   chargedDay?: number;
+  /** A poison on a weapon or ammunition (rules/poisonCoating.ts): spent on its first hit, or gone when its minute is up. */
+  coating?: Coating;
 
   constructor(props: ItemProps) {
     this.id = props.id;
@@ -128,6 +131,7 @@ export class Item {
     this.design = props.design;
     this.charges = props.charges;
     this.chargedDay = props.chargedDay;
+    this.coating = props.coating;
   }
 }
 

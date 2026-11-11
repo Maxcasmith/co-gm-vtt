@@ -45,7 +45,7 @@ function placementFor(
   const inside = ctx.allParticipants.filter(p => {
     if (p.isDown()) return false;
     const pos = posOf(ctx, p);
-    if (!pos || !creatureInArea(area, o.originGx, o.originGy, o.dirGx, o.dirGy, pos, sizeOf(p), o.isSelf)) return false;
+    if (!pos || !creatureInArea(area, o.originGx, o.originGy, o.dirGx, o.dirGy, pos, sizeOf(p), o.isSelf, { originElevFt: o.isSelf ? ctx.actor.elevationFt : 0, elevFt: p.elevationFt })) return false;
     return !dungeon || hasLineOfSight(dungeon.cells, cell.gx, cell.gy, pos.gx, pos.gy, doors);
   });
   let net = 0, hostiles = 0, friends = 0;

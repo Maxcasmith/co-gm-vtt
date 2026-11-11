@@ -1,8 +1,9 @@
 import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellSaveOutcome, CreatureType, Character, ActionResource, DungeonEntity, EffectSpec, AbilityKey, SpellCombatMeta, Dungeon } from 'shared';
-import { SIZE_CELLS, gapFt, type CreatureSize, creatureInArea, inArea, spellRangeFeet, type SpellArea, spellcastingAbilityFor, isWeapon, statMod, resolveSpellDamageDice, getSenses, illuminationAt, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, speedFt, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD } from 'shared';
+import { heightApart } from '@/combat/runtime/proximity.ts';
+import { SIZE_CELLS, gap3dFt, gapFt, type CreatureSize, creatureInArea, inArea, spellRangeFeet, type SpellArea, spellcastingAbilityFor, isWeapon, statMod, resolveSpellDamageDice, characterSenses, illuminationAt, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, speedFt, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, saveDungeon, loadPartyAllies } from '../storage.ts';
-import { type Encounter } from '../domain/encounter.ts';
+import { type Encounter, type Participant } from '../domain/encounter.ts';
 import { logDebug } from '../logger.ts';
 import { io, fightOf, toFight, positionsOf, dungeonOf, fightDungeon, playerSocketIds, type PendingWeaponBonus, getStateEngine, toDungeonOf } from '../state.ts';
 import { broadcastDungeon } from '../dungeon/index.ts';
@@ -45,7 +46,7 @@ export function participantsNearPoint(cid: string, encounter: Encounter, gx: num
       if (!pos) return false;
       // Any of its cells will do: a Large creature is near a point its far side touches. A point that is itself a creature's
       // place (pointSize) counts from that creature's whole space.
-      return gapFt({ gx, gy }, pointSize, pos, sizeOf(p)) <= radiusFt;
+      return gap3dFt({ gx, gy }, pointSize, 0, pos, sizeOf(p), p.elevationFt) <= radiusFt; // the point is on the ground; a flyer above it may be out of reach
     })
     .map(p => p.id);
 }
@@ -521,7 +522,7 @@ export function targetBeyondAttackerVisionInDarkness(
   if (dungeon && litAt(dungeon, positionsOf(cid, char.name), targetGx, targetGy)) return false;
 
   const distFt = Math.max(Math.abs(attackerGx - targetGx), Math.abs(attackerGy - targetGy)) * 5;
-  return !getSenses(char.species).some(s => s.rangeFt >= distFt);
+  return !characterSenses(char).some(s => s.rangeFt >= distFt);
 }
 
 /**
@@ -539,7 +540,7 @@ export async function resolveShake(cid: string, actorId: string, targetId: strin
   if (!holds.length) return refuse(`${target.name} isn't under anything a shake would end`);
   const here = positionsOf(cid, tokenKey(actor))[tokenKey(actor)];
   const there = positionsOf(cid, tokenKey(target))[tokenKey(target)];
-  if (!here || !there || Math.max(Math.abs(here.gx - there.gx), Math.abs(here.gy - there.gy)) * 5 > 5) return refuse(`${target.name} is out of reach`);
+  if (!here || !there || Math.max(Math.abs(here.gx - there.gx), Math.abs(here.gy - there.gy)) * 5 > 5 || heightApart(cid, actorId, targetId) > 5) return refuse(`${target.name} is out of reach`);
   if (!trySpendAction(cid, actorId, 'action')) return false;
   for (const hook of holds) await endSpellEarly(cid, hook);
   void postChat(cid, { text: `${actor.name} shakes ${target.name} awake.`, senderName: 'System', timestamp: Date.now() }, [actorId]);
@@ -552,18 +553,30 @@ export async function resolveShake(cid: string, actorId: string, targetId: strin
  * ponytail: placed areas aren't checked — the client sends a continuous point, older callers a grid cell; see the
  * Laterbase "Placed area targets trust the client" entry.
  */
-export function targetsInArea(cid: string, casterName: string, spell: Spell, targetIds: string[], aimGx: number | undefined, aimGy: number | undefined): string[] {
+export function targetsInArea(cid: string, casterName: string, spell: Spell, targetIds: string[], aimGx: number | undefined, aimGy: number | undefined, point?: { gx: number; gy: number }): string[] {
   const area = spell.combat?.area;
   const encounter = fightOf(cid, casterName);
   const positions = positionsOf(cid, casterName);
   const casterPos = positions[casterName];
   if (!area || spell.combat?.placesTrap || !encounter || !casterPos) return targetIds;
-  if (area.origin !== 'self' && spellRangeFeet(spell) > 0) return targetIds;
+  const at = (p: Participant) => positions[p.isPlayer ? p.name : p.id];
+  // A point's area sits on the ground: the client picked who is in it across the map, and only height is checked again
+  // here (shared creatureInArea) — a flyer high over a Fireball's point is out of it.
+  if (area.origin !== 'self' && spellRangeFeet(spell) > 0) {
+    if (!point) return targetIds;
+    return targetIds.filter(id => {
+      const p = encounter.findParticipant(id);
+      const pos = p && at(p);
+      return !p || !pos || !p.elevationFt || creatureInArea(area, point.gx, point.gy, point.gx, point.gy, pos, sizeOf(p), false, { originElevFt: 0, elevFt: p.elevationFt });
+    });
+  }
+  const caster = encounter.findParticipant(casterName);
   const origin = { gx: casterPos.gx + 0.5, gy: casterPos.gy + 0.5 };
   const aim = { gx: aimGx ?? origin.gx + 1, gy: aimGy ?? origin.gy };
   return targetIds.filter(id => {
     const p = encounter.findParticipant(id);
-    const at = p ? positions[p.isPlayer ? p.name : p.id] : undefined;
-    return !!p && !!at && creatureInArea(area, origin.gx, origin.gy, aim.gx, aim.gy, at, sizeOf(p), true);
+    const pos = p && at(p);
+    // A shape from the caster starts at their height.
+    return !!p && !!pos && creatureInArea(area, origin.gx, origin.gy, aim.gx, aim.gy, pos, sizeOf(p), true, { originElevFt: caster?.elevationFt ?? 0, elevFt: p.elevationFt });
   });
 }

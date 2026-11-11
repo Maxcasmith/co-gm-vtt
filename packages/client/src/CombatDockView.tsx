@@ -133,7 +133,8 @@ return (
 
       <div className="combat-dock-pips">
         <span className="combat-dock-speed" title="Movement remaining">{movementRemaining}ft</span>
-        {elevationFt > 0 && (
+        {/* Flying: the height controls show from the ground up, so a flyer can take off. */}
+        {(elevationFt > 0 || isFlying) && (
           <span className="combat-dock-elevation" title="Height off the ground">
             {isFlying && <Button variant="ghost" onClick={() => handleElevationChange(-10)} disabled={elevationFt <= 0}>-</Button>}
             {elevationFt}ft ↑

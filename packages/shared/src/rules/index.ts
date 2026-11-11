@@ -37,6 +37,8 @@ export * from "./spellScrolls.ts";
 export * from "./crafting.ts";
 export * from "./magicItemPoints.ts";
 export * from "./magicItemTemplates.ts";
+export * from "./potionTemplates.ts";
+export * from "./poisonCoating.ts";
 export * from "./magicItemEffects.ts";
 export * from "./magicItemSpells.ts";
 export * from "./magicItemDesign.ts";

@@ -1,5 +1,5 @@
 import type { SpellCombatMeta } from "./spells.ts";
-import { footprint, type CreatureSize } from "./combat.ts";
+import { footprint, heightGapFt, type CreatureSize } from "./combat.ts";
 
 export type SpellArea = NonNullable<SpellCombatMeta["area"]>;
 
@@ -113,13 +113,25 @@ export function straightLine(x0: number, y0: number, x1: number, y1: number, max
   return Array.from({ length: maxCells }, (_, i) => ({ gx: Math.round(x0 + (dx * (i + 1)) / n), gy: Math.round(y0 + (dy * (i + 1)) / n) }));
 }
 
-/** Whether a creature is caught: any cell of its space inside the template (a Large creature clipped at one corner is in). */
+/**
+ * Whether a creature is caught: any cell of its space inside the template (a Large creature clipped at one corner is in).
+ * `height` (Max, 2026-11-11: height counts) is the area's origin height — the ground for a point, the caster's for a shape
+ * from themself — and the creature's. A sphere is round up and down too: its reach across shrinks with the height between.
+ * Every other shape reaches as high as it is big (a cone 15 ft, a line its width).
+ * ponytail: shapes other than the sphere are a column, not true 3D — a cone doesn't widen with height; upgrade if aiming up matters.
+ */
 export function creatureInArea(
   area: SpellArea,
   originGx: number, originGy: number,
   dirGx: number, dirGy: number,
   at: { gx: number; gy: number }, size: CreatureSize | undefined,
   isSelf: boolean,
+  height?: { originElevFt: number; elevFt: number },
 ): boolean {
-  return footprint(at, size).some(c => inArea(area, originGx, originGy, dirGx, dirGy, c.gx + 0.5, c.gy + 0.5, isSelf));
+  const up = height ? heightGapFt(height.originElevFt, "Medium", height.elevFt, size) : 0;
+  const tall = area.shape === "line" ? area.width ?? 5 : area.size;
+  if (up > tall) return false;
+  // A sphere: what's left of its radius at that height (gap 0 keeps the whole radius).
+  const shape = area.shape === "sphere" && up > 0 ? { ...area, size: Math.sqrt(area.size ** 2 - up ** 2) } : area;
+  return footprint(at, size).some(c => inArea(shape, originGx, originGy, dirGx, dirGy, c.gx + 0.5, c.gy + 0.5, isSelf));
 }

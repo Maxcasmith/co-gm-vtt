@@ -1,8 +1,9 @@
 import type { AbilityKey, Character } from "./character.ts";
 import type { CreatureSize, CreatureType, EnemyStatBlock } from "./combat.ts";
-import { CREATURE_SIZES } from "./combat.ts";
+import { CREATURE_SIZES, gap3dFt } from "./combat.ts";
 import type { HookDuration, ReactionTrigger } from "./combat-hooks.ts";
 import type { Condition } from "./conditions.ts";
+import type { ItemPart } from "./magicItems.ts";
 
 // One tier of a scaling progression, e.g. { atLevel: 5, value: '2d10' }
 export interface ScalingTier {
@@ -377,6 +378,9 @@ export interface SpellCombatMeta {
     /** The casting ability modifier is added to damage as well as the attack (Magic Stone); Produce Flame's isn't. */
     addsModToDamage?: boolean };
   grantsItem?: { name: string; quantity: number; description: string; effect: string; actionCost: "action" | "bonusAction"; foodPoints?: number };
+  /** Lasting effects laid on each creature it reaches, as an Alchemy potion's are (api runtime/potions.ts addLasting): Fly's
+   * fly Speed (the Flying condition), Darkvision's sight. They last the spell's duration, and its concentration if it has one. */
+  grantsLasting?: ItemPart[];
   /**
    * Every other living creature within this many feet of the resolved target also rolls the
    * same save against the same gated damage effects (Hail of Thorns' "target and each creature
@@ -579,11 +583,11 @@ export function targetTypeBlocker(spell: Pick<Spell, "combat">, targets: { name:
 }
 
 /** The reason chosen targets break a "within N feet of each other" rule (`targetsWithinFt`), or undefined. Positions are grid cells, 5 ft each. */
-export function targetClusterBlocker(spell: Pick<Spell, "name" | "combat">, targets: { name: string; gx: number; gy: number }[]): string | undefined {
+export function targetClusterBlocker(spell: Pick<Spell, "name" | "combat">, targets: { name: string; gx: number; gy: number; elevFt?: number }[]): string | undefined {
   const limit = spell.combat?.targetsWithinFt;
   if (limit === undefined) return undefined;
   for (const a of targets) for (const b of targets) {
-    if (Math.max(Math.abs(a.gx - b.gx), Math.abs(a.gy - b.gy)) * 5 > limit) return `${spell.name}: ${a.name} and ${b.name} are more than ${limit} feet apart`;
+    if (gap3dFt(a, "Medium", a.elevFt ?? 0, b, "Medium", b.elevFt ?? 0) > limit) return `${spell.name}: ${a.name} and ${b.name} are more than ${limit} feet apart`;
   }
   return undefined;
 }

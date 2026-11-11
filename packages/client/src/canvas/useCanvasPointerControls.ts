@@ -30,6 +30,8 @@ export function useCanvasPointerControls(
   visibleCellsRef: RefObject<Set<string> | null>,
   /** Multiplies every step's cost — 2 while dragging a grappled creature. */
   moveCostRef: RefObject<number>,
+  /** Flying above the ground: Difficult Terrain doesn't slow them. */
+  aloftRef: RefObject<boolean>,
 ) {
   // Pan + zoom state for dungeon navigation
   const dungeonPanRef  = useRef({ x: 0, y: 0 });
@@ -182,7 +184,7 @@ export function useCanvasPointerControls(
           // hazard cell — costed per-step against the path findPath already chose, not factored
           // into route selection itself (a cheaper detour around a hazard isn't considered).
           const hazards = dungeonRef.current?.hazardCells;
-          const costOf = (cx: number, cy: number) => 5 * moveCostRef.current * (hazards?.find(h => h.gx === cx && h.gy === cy)?.multiplier ?? 1);
+          const costOf = (cx: number, cy: number) => 5 * moveCostRef.current * (aloftRef.current ? 1 : hazards?.find(h => h.gx === cx && h.gy === cy)?.multiplier ?? 1);
           const visible = visibleCellsRef.current;
           let steps = 0;
           let spentFt = 0;

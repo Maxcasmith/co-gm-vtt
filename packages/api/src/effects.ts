@@ -27,6 +27,7 @@ import { rollPlayerInitiatives, addToTurnOrder, syncFight } from './combat/runti
 import { sweepGameTimeExpiries } from './combat/runtime/environment.ts';
 import { expireConcentration, isConcentratingOn } from './combat/runtime/concentration.ts';
 import { expireSpellCreations, summonOf } from './combat/runtime/summons.ts';
+import { expirePotions } from './combat/runtime/potions.ts';
 import { grantWandCoreCastTempHp } from '@/combat/stateEngine/hooks/WandCoreHook.ts';
 import { spellCastBlocker, trySpendSpellCast } from './combat/runtime/resources.ts';
 import { resolvePlayerSpellCast } from './socketHandlers/combat.ts';
@@ -812,6 +813,7 @@ export async function advanceClock(cid: string, secs: number): Promise<number> {
   }
   await expireConcentration(cid, manifest.worldTimeSecs);
   await expireSpellCreations(cid, manifest.worldTimeSecs);
+  await expirePotions(cid, manifest.worldTimeSecs);
   return manifest.worldTimeSecs;
 }
 

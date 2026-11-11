@@ -1,5 +1,7 @@
 // A magic item's parts in plain words — the builder's part cards and the item page say the same thing.
-import type { ItemDesign, ItemEffect, ItemPart } from "../types/magicItems.ts";
+import type { ActivePotion, ItemDesign, ItemEffect, ItemPart } from "../types/magicItems.ts";
+import { DM_POTION_PARTS } from "../types/magicItems.ts";
+import { formatWorldTime } from "../types/world.ts";
 
 const ABILITY: Record<string, string> = { str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom", cha: "Charisma" };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -24,7 +26,7 @@ const TRIGGER: Record<string, string> = { turnStart: "At the start of your turn"
 export function describePart(p: ItemPart, d?: Pick<ItemDesign, "dc">): string {
   switch (p.kind) {
     case "bonus": return `+${p.amount} to ${p.to === "attack" ? "attack and damage rolls" : p.to === "ac" ? "AC" : "every saving throw"}.`;
-    case "resistance": return `Resistance to ${p.damageType} damage.`;
+    case "resistance": return p.damageType === "All" ? "Resistance to all damage." : `Resistance to ${p.damageType} damage.`;
     case "immunity": return `Can't be ${p.condition}.`;
     case "speed": return `+${p.ft} ft speed.`;
     case "light": return `Sheds bright light for ${p.ft} ft.`;
@@ -38,6 +40,17 @@ export function describePart(p: ItemPart, d?: Pick<ItemDesign, "dc">): string {
     case "narrative": return p.text;
     case "attunement": return "Requires attunement.";
     case "requires": return `Only usable by ${p.className ?? `someone proficient with ${p.proficiency}`}.`;
+    case "drink": return describeEffect(p.effect, d?.dc);
+    case "cure": return `Ends ${p.conditions.join(", ")}.`;
+    case "rollBonus": return `+1d${p.die} to attack rolls and saving throws.`;
+    case "advantage": return `Advantage on ${ABILITY[p.ability]} checks.`;
+    case "acFloor": return `AC can't be lower than ${p.ac}.`;
+    case "initiative": return `+${p.amount} to Initiative.`;
+    case "invisible": return "Invisible — until you attack, deal damage or cast a spell.";
+    case "movement": return `A ${p.mode} Speed equal to your Speed.`;
+    case "darkvision": return `Darkvision out to ${p.ft} ft.`;
+    case "waterBreathing": return "Can breathe underwater.";
+    case "abilityScore": return `${ABILITY[p.ability]} becomes ${p.score}, unless it's already higher.`;
   }
 }
 
@@ -46,4 +59,15 @@ export function describeCharges(d: Pick<ItemDesign, "charges">): string | null {
   if (!c) return null;
   const back = c.recharge === "dawn" ? `regains ${c.dice ?? "all"} at dawn` : `regains all on a ${c.recharge === "short" ? "Short or Long" : "Long"} Rest`;
   return `${plural(c.max, "charge")}; ${back}.`;
+}
+
+/** The potions a hero is under, for the DM and the sheet: each one's lasting parts — the ones no engine plays first — and
+ * when it ends. Empty when there are none. */
+export function potionSummary(potions: ActivePotion[] | undefined): string {
+  return (potions ?? []).map(p => {
+    const until = p.untilLongRest ? "until a Long Rest" : p.expiresAtSecs !== undefined ? `until ${formatWorldTime(p.expiresAtSecs)}` : "for now";
+    const parts = p.design.parts.filter(x => x.kind !== "drink" && x.kind !== "cure")
+      .sort((a, b) => Number(DM_POTION_PARTS.includes(b.kind)) - Number(DM_POTION_PARTS.includes(a.kind)));
+    return `${p.name} (${until}): ${parts.map(x => describePart(x, p.design)).join(" ")}`;
+  }).join("; ");
 }

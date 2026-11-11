@@ -7,7 +7,7 @@
 // To restyle: colours and fonts are the constants below; each block is its own function.
 import type { Character, Item, Spell } from "shared";
 import {
-  characterClasses, characterDamageResistances, characterLanguages, classLabel, flattenInventory, getSenses, HIT_DICE, isContainer, isWeapon,
+  characterClasses, characterDamageResistances, characterLanguages, classLabel, flattenInventory, characterSenses, HIT_DICE, isContainer, isWeapon,
   speedFt, spellSlotTable, weaponPropertyLabels,
 } from "shared";
 import { STAT_NAMES } from "../character-creation/srd.ts";
@@ -143,7 +143,7 @@ function combat(doc: Doc, c: Character, ac: number, x: number, y: number, w: num
 
   // Senses.
   const senses = [
-    ...getSenses(c.species).map((s) => `${SENSE_LABEL[s.kind]} ${s.rangeFt} ft`),
+    ...characterSenses(c).map((s) => `${SENSE_LABEL[s.kind]} ${s.rangeFt} ft`),
     `Passive Perception ${passiveScore(skillLines(c), "Perception")}`,
     `Passive Insight ${passiveScore(skillLines(c), "Insight")}`,
   ];

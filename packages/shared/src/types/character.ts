@@ -3,6 +3,7 @@ import { isWeapon, isArmor, isMonkWeapon } from "./items.ts";
 import type { ActiveCondition } from "./conditions.ts";
 import type { Manoeuvre } from "./tactics.ts";
 import type { CharacterMark } from "./threads.ts";
+import type { ActivePotion } from "./magicItems.ts";
 import type { WildShapeState } from "./wildShape.ts";
 import type { Trade } from "./shopGoods.ts";
 import { RESOURCE_DEFS, magicInitiateKeyForSpell, resourceCurrent } from './characterResources.ts';
@@ -174,6 +175,8 @@ export interface Character {
   conditions?: ActiveCondition[] | undefined;
   /** Lasting changes the story gave this character (the Director's MARK — dungeon/toolkit.ts): the dawn's light in their blood. Read by the narrators. */
   marks?: CharacterMark[] | undefined;
+  /** Potions working on them now (rules/potions.ts) — their lasting parts count like a worn item's, until they run out. */
+  activePotions?: ActivePotion[] | undefined;
   // Lifetime combat tallies — accumulated in-memory per encounter (runtime.ts combatScores)
   // and flushed onto the character sheet once, in endCombat.
   enemiesKilled?: number;
@@ -727,5 +730,5 @@ export function hpBonusPerLevel(
 
 export { RESOURCE_DEFS, FAST_CRAFTING_TABLE, magicInitiateResourceKey, magicInitiateKeyForSpell, freeCastKeyForSpell, resourceMax, resourceCurrent, trySpendResource, trySpendResourceAmount, applyResourceRestRegain } from './characterResources.ts';
 export type { ResourceDef } from './characterResources.ts';
-export { SPECIES_SENSES, getSenses, DRACONIC_ANCESTRIES, draconicDamageType, speciesSaveAdvantage, characterDamageResistances, CLASS_SPELLCASTING_ABILITY, CLASS_SAVING_THROWS, CLASS_WEAPON_PROFS, CLASS_ARMOR_TRAINING, MULTICLASS_WEAPON_PROFS, MULTICLASS_ARMOR_TRAINING, CLASS_ORDER_KEY, classOrderOf, effectiveWeaponProfs, effectiveArmorTraining, isProficientWithItem, untrainedArmorWorn, untrainedArmorCastBlocker, castingBlocker, currencyAmount, addCurrency, removeCurrency, COIN_VALUE_CP, purseCp, payCoins, DENOMINATIONS, COIN_ABBR, addCoins, lessCoins, holdsCoins, coinsText, changeCoins, coinsFor, statMod, calcACBreakdown, calcAC, characterLightRangeFt } from './characterTraits.ts';
+export { SPECIES_SENSES, getSenses, characterSenses, DRACONIC_ANCESTRIES, draconicDamageType, speciesSaveAdvantage, characterDamageResistances, CLASS_SPELLCASTING_ABILITY, CLASS_SAVING_THROWS, CLASS_WEAPON_PROFS, CLASS_ARMOR_TRAINING, MULTICLASS_WEAPON_PROFS, MULTICLASS_ARMOR_TRAINING, CLASS_ORDER_KEY, classOrderOf, effectiveWeaponProfs, effectiveArmorTraining, isProficientWithItem, untrainedArmorWorn, untrainedArmorCastBlocker, castingBlocker, currencyAmount, addCurrency, removeCurrency, COIN_VALUE_CP, purseCp, payCoins, DENOMINATIONS, COIN_ABBR, addCoins, lessCoins, holdsCoins, coinsText, changeCoins, coinsFor, statMod, calcACBreakdown, calcAC, characterLightRangeFt } from './characterTraits.ts';
 export type { SenseKind, Sense, WeaponProficiency, ArmorTraining, CurrencyDenomination, Coins, ACBreakdownPart, ACBreakdown, SpellAcEffect } from './characterTraits.ts';

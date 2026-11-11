@@ -6,7 +6,7 @@ import { runEnemyAI } from '@/combat/runtime/ai.ts';
 import { tickBurningObjects } from '@/combat/runtime/objects.ts';
 import { applyCondition } from '@/combat/runtime/statusEffects.ts';
 import { autoStandUp } from '@/combat/runtime/prone.ts';
-import { SLUG, aria, bladeSwing, bootFixture, cast, castAttack, check, clearWall, dungeon, fight, idOf, prop, setLevel, shutdownFixture, sleep, spent, swings, swingsSpell, withDice, withWall } from '@/spells/fixture.ts';
+import { SLUG, aria, bladeSwing, bootFixture, glaive, hold, sword, cast, castAttack, check, clearWall, dungeon, fight, idOf, prop, setLevel, shutdownFixture, sleep, spent, swings, swingsSpell, withDice, withWall } from '@/spells/fixture.ts';
 
 describe('Cantrips: general', () => {
   beforeAll(async () => {
@@ -16,33 +16,37 @@ describe('Cantrips: general', () => {
   check('Cover: a creature in the way gives Half Cover (+2 AC) to a weapon attack', async () => {
     await setLevel(5);
     const f = fight({ z1: { gx: 3, gy: 5 }, z2: { gx: 4, gy: 5 } });
-    await withDice(0.5, () => bladeSwing('Booming Blade', 'z2')); // d20 = 11 + 0 attack bonus: AC 8 + 2 = 10 still hit
+    await hold(glaive); // 10 ft reach: z2 is two squares off, z1 between
+    await withDice(0.5, () => bladeSwing('Booming Blade', 'z2', glaive)); // d20 = 11 + 0 attack bonus: AC 8 + 2 = 10 still hit
     assert.strictEqual(swings.at(-1)!.ac, 10, 'AC 8 + Half Cover');
     assert.strictEqual(swings.at(-1)!.cover, 'half', 'the result card says why, for the combat log');
+    await hold(sword);
     f.teardown();
   });
 
 
   check('Cover: props shelter the target by height (a crate, a statue, a rug) — and a destroyed one stops', async () => {
-    const f = fight({ z1: { gx: 5, gy: 5 } });
+    const f = fight({ z1: { gx: 4, gy: 5 } }); // two squares off, the prop between: a glaive's reach
+    await hold(glaive);
     dungeon.entities = [{ id: 'crate9', type: 'object', name: 'Pine Crate', x: 3, y: 5, discovered: true, width: 1, height: 1 } as never];
-    await withDice(0.5, () => bladeSwing('Booming Blade', 'z1'));
+    await withDice(0.5, () => bladeSwing('Booming Blade', 'z1', glaive));
     assert.strictEqual(swings.at(-1)!.ac, 8 + 2, 'a crate is waist-high: Half Cover');
     assert.strictEqual(swings.at(-1)!.cover, 'half');
     // The same footprint as a statue stands over a person; as a rug it hides nothing. An authored cover beats the name.
     dungeon.entities = [{ id: 'statue9', type: 'object', name: 'Marble Statue', x: 3, y: 5, discovered: true, width: 1, height: 1 } as never];
     f.aria.refillResources();
-    await withDice(0.5, () => bladeSwing('Booming Blade', 'z1'));
+    await withDice(0.5, () => bladeSwing('Booming Blade', 'z1', glaive));
     assert.strictEqual(swings.at(-1)!.cover, 'threeQuarters', 'a statue is tall');
     dungeon.entities = [{ id: 'rug9', type: 'object', name: 'Wool Rug', x: 3, y: 5, discovered: true, width: 1, height: 1 } as never];
     f.aria.refillResources();
-    await withDice(0.5, () => bladeSwing('Booming Blade', 'z1'));
+    await withDice(0.5, () => bladeSwing('Booming Blade', 'z1', glaive));
     assert.strictEqual(swings.at(-1)!.cover, undefined, 'a rug is flat');
     dungeon.entities = [{ id: 'rug8', type: 'object', name: 'Wool Rug', cover: 'threeQuarters', x: 3, y: 5, discovered: true, width: 1, height: 1 } as never];
     f.aria.refillResources();
-    await withDice(0.5, () => bladeSwing('Booming Blade', 'z1'));
+    await withDice(0.5, () => bladeSwing('Booming Blade', 'z1', glaive));
     assert.strictEqual(swings.at(-1)!.cover, 'threeQuarters', 'authored cover wins over the name');
     dungeon.entities = [];
+    await hold(sword);
     f.teardown();
   });
 

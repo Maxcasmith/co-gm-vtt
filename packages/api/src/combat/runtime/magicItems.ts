@@ -115,7 +115,10 @@ export async function castItemEffect(cid: string, ownerId: string, item: Item & 
   const char = await getCharacter(cid, ownerId);
   const fight = fightOf(cid, ownerId);
   if (!char || !fight) return;
-  const spell = effectSpell(item.name, `${item.name} ${randomUUID().slice(0, 4)}`, effect);
+  const made = effectSpell(item.name, `${item.name} ${randomUUID().slice(0, 4)}`, effect);
+  // Free means no action too: a trigger fires on its own, a poison rides a hit the attack already paid for. The cast
+  // handler skips the action economy only for a reaction.
+  const spell = { ...made, combat: { ...made.combat!, actionCostOverride: 'reaction' as const } };
   const at = positionsOf(cid, char.name)[char.name];
   const everyone = [...fight.players, ...fight.enemies].filter(p => p.id !== ownerId && !p.isDead()).map(p => p.id);
   const dc = itemDc(item.design);

@@ -3,7 +3,7 @@
 import type { AbilityKey } from "../types/character.ts";
 import { DAMAGE_TYPES } from "../types/combat.ts";
 import { ITEM_NAME_MAX } from "../types/items.ts";
-import { ITEM_AREAS, ITEM_CONDITIONS, ITEM_TRIGGERS, WONDROUS_FORMS, partAllowed, type ItemBase, type ItemDesign, type ItemEffect, type ItemPart } from "../types/magicItems.ts";
+import { ITEM_AREAS, ITEM_CONDITIONS, ITEM_TRIGGERS, POTION_DURATIONS, POTION_MOVES, WONDROUS_FORMS, partAllowed, type ItemBase, type ItemDesign, type ItemEffect, type ItemPart } from "../types/magicItems.ts";
 import { ITEM_DCS } from "./magicItemPoints.ts";
 
 export const MAX_PARTS = 12;
@@ -27,6 +27,7 @@ function readBase(v: unknown): ItemBase | null {
   const b = obj(v);
   const tag = oneOf(["offensive", "defensive"] as const, b.tag);
   if (b.kind === "rune") return tag ? { kind: "rune", tag } : null;
+  if (b.kind === "potion") return { kind: "potion" };
   const form = oneOf(Object.keys(WONDROUS_FORMS) as (keyof typeof WONDROUS_FORMS)[], b.form);
   return b.kind === "wondrous" && form ? { kind: "wondrous", form } : null;
 }
@@ -60,7 +61,7 @@ export function readPart(v: unknown): ItemPart | null {
   const p = obj(v);
   switch (p.kind) {
     case "bonus": { const to = oneOf(["attack", "ac", "saves"] as const, p.to); return to ? { kind: "bonus", to, amount: int(p.amount, 1, 3, 1) as 1 | 2 | 3 } : null; }
-    case "resistance": { const t = damageType(p.damageType); return t ? { kind: "resistance", damageType: t } : null; }
+    case "resistance": { const t = p.damageType === "All" ? "All" : damageType(p.damageType); return t ? { kind: "resistance", damageType: t } : null; }
     case "immunity": { const c = oneOf(ITEM_CONDITIONS, p.condition); return c ? { kind: "immunity", condition: c } : null; }
     case "speed": return { kind: "speed", ft: int(p.ft, 5, 30, 10) };
     case "light": return { kind: "light", ft: int(p.ft, 5, 60, 20) };
@@ -73,6 +74,26 @@ export function readPart(v: unknown): ItemPart | null {
     case "castSpell": { const spell = str(p.spell); return spell ? { kind: "castSpell", spell, level: int(p.level, 0, 9, 1), cost: int(p.cost, 1, 10, 1) } : null; }
     case "container": return { kind: "container", lb: int(p.lb, 50, 1000, 500) };
     case "narrative": { const text = str(p.text, NARRATIVE_MAX); return text ? { kind: "narrative", text, tier: int(p.tier, 1, 3, 1) as 1 | 2 | 3 } : null; }
+    case "drink": {
+      // Its condition lasts the potion's duration, not rounds of its own.
+      const effect = readEffect({ ...obj(p.effect), target: "self" });
+      if (!effect) return null;
+      const { rounds: _r, repeatSave: _s, ...rest } = effect;
+      return { kind: "drink", effect: rest };
+    }
+    case "cure": {
+      const conditions = (Array.isArray(p.conditions) ? p.conditions : []).map(c => oneOf(ITEM_CONDITIONS, c)).filter((c): c is NonNullable<typeof c> => !!c);
+      return conditions.length ? { kind: "cure", conditions: [...new Set(conditions)] } : null;
+    }
+    case "rollBonus": { const die = oneOf(["4", "6", "8"] as const, String(p.die)); return die ? { kind: "rollBonus", die: Number(die) as 4 | 6 | 8 } : null; }
+    case "advantage": { const ability = oneOf(ABILITIES, p.ability); return ability ? { kind: "advantage", ability } : null; }
+    case "acFloor": return { kind: "acFloor", ac: int(p.ac, 12, 20, 16) };
+    case "initiative": return { kind: "initiative", amount: int(p.amount, 1, 10, 5) };
+    case "invisible": return { kind: "invisible" };
+    case "movement": { const mode = oneOf(POTION_MOVES, p.mode); return mode ? { kind: "movement", mode } : null; }
+    case "darkvision": return { kind: "darkvision", ft: int(p.ft, 30, 120, 60) };
+    case "waterBreathing": return { kind: "waterBreathing" };
+    case "abilityScore": { const ability = oneOf(ABILITIES, p.ability); return ability ? { kind: "abilityScore", ability, score: int(p.score, 19, 30, 21) } : null; }
     case "attunement": return { kind: "attunement" };
     case "requires": { const proficiency = str(p.proficiency), className = str(p.className); return proficiency || className ? { kind: "requires", ...(proficiency ? { proficiency } : {}), ...(className ? { className } : {}) } : null; }
     default: return null;
@@ -85,14 +106,18 @@ export function readDesign(v: unknown): ItemDesign | null {
   const base = readBase(d.base);
   const name = str(d.name, ITEM_NAME_MAX);
   if (!base || !name) return null;
-  const parts = (Array.isArray(d.parts) ? d.parts : []).map(readPart).filter((p): p is ItemPart => !!p && partAllowed(base, p))
+  const parts = (Array.isArray(d.parts) ? d.parts : []).map(readPart)
+    .filter((p): p is ItemPart => !!p && partAllowed(base, p) && (base.kind === "potion" || p.kind !== "resistance" || p.damageType !== "All"))
     .filter((p, i, all) => p.kind !== "attunement" || all.findIndex(x => x.kind === "attunement") === i).slice(0, MAX_PARTS);
   const c = obj(d.charges);
   const recharge = oneOf(["dawn", "short", "long"] as const, c.recharge);
   const chargeDice = dice(c.dice);
+  // A potion has no charges; everything else no duration.
+  const duration = base.kind === "potion" ? oneOf(POTION_DURATIONS, d.duration) : undefined;
   return {
     name, base, parts,
-    ...(c.max ? { charges: { max: int(c.max, 1, 20, 3), recharge: recharge ?? "dawn", ...(chargeDice ? { dice: chargeDice } : {}) } } : {}),
+    ...(duration ? { duration } : {}),
+    ...(base.kind !== "potion" && c.max ? { charges: { max: int(c.max, 1, 20, 3), recharge: recharge ?? "dawn", ...(chargeDice ? { dice: chargeDice } : {}) } } : {}),
     ...(ITEM_DCS.includes(Number(d.dc) as 13) ? { dc: Number(d.dc) } : {}),
     ...(str(d.description, NARRATIVE_MAX) ? { description: str(d.description, NARRATIVE_MAX) } : {}),
   };

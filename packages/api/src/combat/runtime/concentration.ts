@@ -8,6 +8,7 @@ import { removeCondition } from '../conditions/rollModeFor.ts';
 import { rollSavingThrow, emitCombatRoll } from './rolls.ts';
 import { applyCondition, clearCondition, conditionsHolder } from './statusEffects.ts';
 import { postChat } from '../../partyGroups.ts';
+import { endLastingFrom } from './potions.ts';
 import { clearHazardsOf } from './hazards.ts';
 import { clearIllusionsOf } from './illusions.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
@@ -29,6 +30,7 @@ export async function breakConcentration(cid: string, targetId: string): Promise
     engine.unregisterBySource(ownerId, link.spellName);
   }
   for (const { targetId: heldId, name } of link.conditions ?? []) await clearCondition(cid, heldId, name);
+  await endLastingFrom(cid, link.targetIds, targetId, link.spellName); // a spell's lasting effects (Fly) end with it
   clearHazardsOf(cid, targetId, link.spellName); // damaging ground (Create Bonfire) ends with the concentration
   clearIllusionsOf(cid, targetId, link.spellName); // so does a placed image (Silent Image)
   const conditions = await holder.update(c => removeCondition(c, 'Concentrating'));

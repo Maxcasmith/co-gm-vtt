@@ -3071,6 +3071,7 @@ haggle feeling the same; a DM line naming stock or prices the overlay contradict
 
 **Progress log:**
 - 2026-11-04 — entry created with shop pass 1.
+- 2026-11-11: Alchemy (CLAUDE-README "Alchemy — potions built from parts") wires non-healing potion effects. Apothecaries now stock the Common and Uncommon potion templates and brew the rest to order. Poisons aren't sold.
 
 
 ### NPC naming: a placeholder takes the first new name its reply notes
@@ -3197,6 +3198,7 @@ built; a tool mapping that looks wrong at the table; or multi-day crafting feeli
 
 **Progress log:**
 - 2026-11-07: entry created with crafting pass 1.
+- 2026-11-11: Potion of Healing moved out of Consumables into the Alchemy tab. Alchemy can make ingested poisons now; Alchemist's Fire, Acid and Antitoxin as thrown or coated items still can't be made (no throw path; laterbase "Alchemy potions").
 
 ---
 
@@ -3247,3 +3249,47 @@ still work for the checker (it can tell whether they came true).
   settled (up to three check rounds when one is sent back). Left on 20b, about 1 ending in 30 is still misread (a
   villain let go read as the questline done; a lost questline read as nothing) — the suites (`experiments/questlines/`)
   are where to watch it. "known to <someone>" goals now lose the "to …" instead of going back.
+
+
+### Alchemy potions: what's simplified for now (2026-11-11)
+
+**What we accepted:**
+- **Potion effects with no engine yet:** climb and swim Speed, water breathing, and setting an ability score (Giant
+  Strength) are recorded on the drinker and shown to the DM in the party summary, but nothing in the engine reads them
+  (no Strength 21 on attack rolls). The same goes for the narrative parts (Growth's enlarge, Speed's haste action).
+  Max: "get them in, log it, we'll get to it." Flying and darkvision are wired (2026-11-11).
+- **Height is geometry now (2026-11-11), with these corners:**
+  - Areas other than a sphere are a column, not true 3D: a cone doesn't widen as it rises.
+  - Changing height on the dock costs no movement.
+  - Ally targeting on the client is flat (allies are keyed by name); the server catches it.
+  - Enemies can't fly.
+- **A spell's lasting effect only lands on party members.** Fly or Darkvision cast on a creature or summon does nothing
+  (the effect lives on the character sheet).
+- **No throwing or splash (BG3), and no non-poison oils.** A poison can be drunk, given to a party member, or put on a
+  weapon or ammunition. Slipping one into an NPC's drink is the DM's to narrate, with no engine roll.
+- **Coatings ride the attack handler's hits only.** They don't ride Opportunity Attacks, and coating from chat
+  ("I coat my blade") or by NPCs isn't wired. There's no choosing plain arrows over coated ones: coated fire first.
+- **Invisibility doesn't end on attacking or casting.** It ends at its hour, the same as the Invisibility spell today.
+- **Out of a fight, a poison can't drop anyone below 1 HP** (dying needs a fight's death saves). Its damage out of a
+  fight also ignores the drinker's resistances.
+- **Advantage parts cover ability checks only**, not saving throws (that needs a save-mode hook).
+- **Potion hooks don't survive a server restart until the hero next joins a fight.** This is like spell buffs, but the
+  potion entry itself persists. Out of a fight after a restart, a Bless die and check advantage are missing until then.
+- **Crafted potions don't stack** in the pack: each project's potion has its own id.
+
+**Why deferred:** each needs its own system (movement modes, senses, ability overrides, a thrown-item path) and pass 1
+was the potion system itself.
+
+**Trigger to revisit:** a player flying or seeing in the dark and the grid or lights not agreeing; players wanting to
+throw or coat; a poison plot that needs an NPC to drink.
+
+**Progress log:**
+- 2026-11-11: entry created with the Alchemy tab (CLAUDE-README "Alchemy — potions built from parts").
+- 2026-11-11: the server checks a player's weapon reach and range in full (flat and height, out to long range). A
+  creature's attack keeps only the height floor: its flat reach is the tactics', and it never comes from a client.
+- 2026-11-11: height counts for reach, range, Opportunity Attacks, areas, ground hazards and the AI (CLAUDE-README
+  "Height counts in reach and range"); remaining corners listed above.
+- 2026-11-11: flying (Flying condition, take off, fall on ending) and darkvision (`characterSenses`) wired for potions,
+  wondrous items and the Fly and Darkvision spells; height-as-geometry and creature targets logged above.
+- 2026-11-11: poisons can now coat weapons and ammunition (one hit, or dry after a minute); the coating limits above
+  replace "drink only".

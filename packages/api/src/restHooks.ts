@@ -13,6 +13,8 @@ import type { RestOutcome } from './rest.ts';
 import { ALL_SPELLS } from './routes/spells.ts';
 import { workOn } from './socketHandlers/crafting.ts';
 import { rechargeAll } from './combat/runtime/magicItems.ts';
+import { expirePotions } from './combat/runtime/potions.ts';
+import { getWorldTimeSecs } from './combat/runtime/environment.ts';
 
 export interface BeforeRestCtx { campaignId: string; char: Character; restType: 'short' | 'long' }
 export interface AfterRestCtx extends BeforeRestCtx { party: Character[]; choice?: RestChoice | undefined; outcome: RestOutcome }
@@ -27,6 +29,10 @@ export const BEFORE_REST: ((ctx: BeforeRestCtx) => Promise<Character>)[] = [
 ];
 
 export const AFTER_REST: ((ctx: AfterRestCtx) => Promise<void>)[] = [
+  // An elixir lasts until a Long Rest (Alchemy, combat/runtime/potions.ts); the rest's own hours ran the clock on the rest.
+  async ({ campaignId, char, restType }) => {
+    if (restType === 'long') await expirePotions(campaignId, await getWorldTimeSecs(campaignId), [char.id]);
+  },
   // The "level up only after a Long Rest" house rule (socketHandlers/levelUp.ts) counts the XP banked here.
   async ({ campaignId, char, restType }) => {
     if (restType === 'long') await updateCharacter(campaignId, char.id, fresh => ({ ...fresh, xpAtLastLongRest: fresh.xp ?? 0 }));

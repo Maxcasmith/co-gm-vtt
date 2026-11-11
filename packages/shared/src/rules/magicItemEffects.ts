@@ -8,10 +8,11 @@ import type { Item } from "../types/items.ts";
 import { isArmor, isWeapon } from "../types/items.ts";
 import type { ItemDesign, ItemPart } from "../types/magicItems.ts";
 import { entryDesign, type RuneEntry } from "../types/runeDesigns.ts";
+import { DAMAGE_TYPES } from "../types/combat.ts";
 
 const isRuneHolder = (i: Item) => isWeapon(i) || isArmor(i);
 
-type Holder = Pick<Character, "inventory" | "equipment" | "attuned">;
+type Holder = Pick<Character, "inventory" | "equipment" | "attuned"> & Partial<Pick<Character, "activePotions">>;
 
 const WIND = ["Bagpipes", "Flute", "Horn", "Pan Flute", "Shawm"];
 /** Whether `char` meets a "requires" part — a proficiency (skill, tool, "wind instruments") or a class. */
@@ -28,6 +29,7 @@ export function itemIdle(char: Holder, item: Item): string | null {
   const d = item.design;
   if (!d) return "Not a magic item";
   if (d.base.kind === "rune") return "Not set in a weapon or armour";
+  if (d.base.kind === "potion") return "Drink it to use it";
   if (!(char.inventory ?? []).some(i => i.id === item.id)) return "Packed away";
   if (needsAttunement(item) && !(char.attuned ?? []).includes(item.id)) return "Not attuned";
   return null;
@@ -41,13 +43,15 @@ export const needsAttunement = (item: Pick<Item, "design"> & { runes?: RuneEntry
 /** One design working for a hero: a wondrous item's own, or a rune's — `item` is the weapon or armour it's set in, `slot` its place there. */
 export interface WorkingDesign { item: Item; design: ItemDesign; slot?: number }
 
-/** Every design working for this hero now: wondrous items not idle, and the runes of an equipped weapon or worn armour
- * (each rune that asks for attunement only once the weapon or armour is attuned). */
+/** Every design working for this hero now: wondrous items not idle, the runes of an equipped weapon or worn armour
+ * (each rune that asks for attunement only once the weapon or armour is attuned), and the potions they're under — `item`
+ * a stand-in named for the potion. Pruned when they run out (api runtime/potions.ts). */
 export function workingDesigns(char: Holder): WorkingDesign[] {
   const inv = char.inventory ?? [];
   const equipped = new Set(Object.values(char.equipment ?? {}));
   const attuned = new Set(char.attuned ?? []);
-  return inv.flatMap((item): WorkingDesign[] => {
+  const potions = (char.activePotions ?? []).map((p): WorkingDesign => ({ item: { id: p.id, name: p.name, type: "consumable", quantity: 1, description: "" } as Item, design: p.design }));
+  return [...potions, ...inv.flatMap((item): WorkingDesign[] => {
     if (item.design && !itemIdle(char, item)) return [{ item, design: item.design }];
     if (!isRuneHolder(item) || !equipped.has(item.id)) return [];
     return (item.runes ?? []).flatMap((entry, slot) => {
@@ -55,7 +59,7 @@ export function workingDesigns(char: Holder): WorkingDesign[] {
       if (!design || (design.parts.some(p => p.kind === "attunement") && !attuned.has(item.id))) return [];
       return [{ item, design, slot }];
     });
-  });
+  })];
 }
 
 const partsOf = <K extends ItemPart["kind"]>(char: Holder, kind: K) =>
@@ -65,8 +69,16 @@ const partsOf = <K extends ItemPart["kind"]>(char: Holder, kind: K) =>
 export function itemBonusLines(char: Holder, to: "ac" | "saves"): { label: string; value: number }[] {
   return partsOf(char, "bonus").filter(({ part }) => part.to === to).map(({ item, part }) => ({ label: item.name, value: part.amount }));
 }
-export const itemResistances = (char: Holder): string[] => partsOf(char, "resistance").map(({ part }) => part.damageType);
+export const itemResistances = (char: Holder): string[] =>
+  partsOf(char, "resistance").flatMap(({ part }) => part.damageType === "All" ? [...DAMAGE_TYPES] : [part.damageType]);
+/** A potion's "AC can't be lower than" (Barkskin): the highest, with what gives it. */
+export const itemAcFloor = (char: Holder): { label: string; value: number } | undefined =>
+  partsOf(char, "acFloor").map(({ item, part }) => ({ label: item.name, value: part.ac })).sort((a, b) => b.value - a.value)[0];
+export const itemInitiativeLines = (char: Holder): { label: string; value: number }[] =>
+  partsOf(char, "initiative").map(({ item, part }) => ({ label: item.name, value: part.amount }));
 export const itemImmunities = (char: Holder): string[] => partsOf(char, "immunity").map(({ part }) => part.condition);
+/** The farthest darkvision a worn item or a potion gives (Goggles of Night, Elixir of Darkvision, the Darkvision spell's entry). */
+export const itemDarkvisionFt = (char: Holder): number => partsOf(char, "darkvision").reduce((n, { part }) => Math.max(n, part.ft), 0);
 export const itemSpeedFt = (char: Holder): number => partsOf(char, "speed").reduce((n, { part }) => n + part.ft, 0);
 export const itemLightFt = (char: Holder): number => partsOf(char, "light").reduce((n, { part }) => Math.max(n, part.ft), 0);
 /** Ward runes on worn armour: dice cut off each hit of their damage type. */

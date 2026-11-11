@@ -639,6 +639,8 @@ export interface ClientToServerEvents {
   }) => void;
   /** targetName: a healing item given to a party member within 5 ft instead of drunk (resolvePlayerItemUse). */
   "consumable:used": (payload: { characterId: string; itemId: string; targetName?: string }) => void;
+  /** A poison put on a weapon or ammunition (api inventory.ts coatWith). */
+  "potion:coat": (payload: { characterId: string; poisonId: string; targetId: string }) => void;
   /** A Wizard starts copying a Spell Scroll into their spellbook (rules/spellScrolls.ts): pays, uses up the scroll, adds a study project. */
   "scroll:learn": (payload: { characterId: string; itemId: string }) => void;
   /** Crafting (rules/crafting.ts): take up a recipe as a project, drop one, or buy its supplies in the open shop. */

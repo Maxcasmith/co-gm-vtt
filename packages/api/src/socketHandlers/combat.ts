@@ -1,4 +1,5 @@
 import type { Weapon, Spell, UnarmedMode } from 'shared';
+import { heightApart } from '@/combat/runtime/proximity.ts';
 import { hitDiceLeft, hitDicePool, isWeapon, findPath, hasOriginFeat, hasLineOfSight, closedDoorCells, PACT_WEAPON_CHOICES, PACT_WEAPON_DAMAGE_TYPES, grapplerOf, speedFt, spellTargetCount, ABILITY_DEFS, ownsAbility, knownWildShapeForms, trySpendResource, spellSlotTable, resourceMax, creationLanguages } from 'shared';
 import { applyWildShape } from '../combat/runtime/wildShape.ts';
 import { advanceClock } from '../effects.ts';
@@ -432,7 +433,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       const positions = positionsOf(cid, attackerId);
       const fpos = positions[familiar.id];
       const tpos = positions[target.isPlayer ? target.name : target.id];
-      if (!fpos || !tpos || Math.max(Math.abs(fpos.gx - tpos.gx), Math.abs(fpos.gy - tpos.gy)) > 1) {
+      if (!fpos || !tpos || Math.max(Math.abs(fpos.gx - tpos.gx), Math.abs(fpos.gy - tpos.gy)) > 1 || heightApart(campaignId, familiar.id, target.id) > 5) {
         return block(`${familiar.name} must be within 5 ft of ${target.name}`);
       }
       if (!familiar.hasResource('reaction')) return block(`${familiar.name} has already used its Reaction`);
@@ -581,7 +582,7 @@ export function registerCombatHandlers(ctx: JoinContext): void {
       const positions = positionsOf(cid, casterId);
       const casterPos = positions[casterParticipant.name] ?? positions[casterId];
       const targetPos = positions[targetParticipant.name] ?? positions[targetId];
-      if (!casterPos || !targetPos || Math.max(Math.abs(casterPos.gx - targetPos.gx), Math.abs(casterPos.gy - targetPos.gy)) > 1) return;
+      if (!casterPos || !targetPos || Math.max(Math.abs(casterPos.gx - targetPos.gx), Math.abs(casterPos.gy - targetPos.gy)) > 1 || heightApart(cid, casterId, targetId) > 5) return;
 
       const targetChar = await getCharacter(cid, targetId);
       if (!targetChar) return;

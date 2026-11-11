@@ -33,7 +33,7 @@ function effectsAt(dungeon: Dungeon, cell: Cell): SaveEffect[] {
  */
 export async function triggerHazards(cid: string, participant: Participant, cell: Cell, when: 'enter' | 'end'): Promise<void> {
   const dungeon = dungeonOf(cid, tokenKey(participant));
-  if (!dungeon) return;
+  if (!dungeon || participant.elevationFt > 0) return; // ground hazards don't reach a flyer aloft (it lands into them: movement.ts)
   for (const hazard of effectsAt(dungeon, cell)) {
     if (when === 'enter' && hazard.oncePerTurn) {
       if (participant.hazardsHitThisTurn.has(hazard.id)) continue;

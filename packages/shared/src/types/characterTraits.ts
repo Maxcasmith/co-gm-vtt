@@ -4,7 +4,7 @@ import { type AbilityKey, type Character, characterClasses, hasClassLevel, isPac
 import { deadWandBlocker } from "./wandCores.ts";
 import { wildShapeForm } from "./wildShape.ts";
 import { armorLegend, armorLegendTier } from "../rules/armorLegend.ts";
-import { itemBonusLines, itemLightFt, itemResistances } from "../rules/magicItemEffects.ts";
+import { itemAcFloor, itemBonusLines, itemDarkvisionFt, itemLightFt, itemResistances } from "../rules/magicItemEffects.ts";
 
 /**
  * Every passive perception-adjacent sense the canvas lighting pipeline needs to reason about —
@@ -36,6 +36,15 @@ export const SPECIES_SENSES: Record<string, Sense[]> = {
 
 export function getSenses(species: string): Sense[] {
   return SPECIES_SENSES[species] ?? [];
+}
+
+/** Every sense a character has now: their species', and darkvision from a worn item, a potion or a spell's lasting effect
+ * (rules/magicItemEffects.ts). Senses of one kind don't add up — the longest range counts (2024 PHB). */
+export function characterSenses(char: Pick<Character, "species" | "inventory" | "equipment" | "attuned" | "activePotions">): Sense[] {
+  const all = [...getSenses(char.species), ...(itemDarkvisionFt(char) ? [{ kind: "darkvision" as const, rangeFt: itemDarkvisionFt(char) }] : [])];
+  const best = new Map<SenseKind, number>();
+  for (const s of all) best.set(s.kind, Math.max(best.get(s.kind) ?? 0, s.rangeFt));
+  return [...best].map(([kind, rangeFt]) => ({ kind, rangeFt }));
 }
 
 /** Dragonborn lineage → dragon → the damage type its Breath Weapon and Damage Resistance use. */
@@ -493,6 +502,9 @@ export function calcACBreakdown(character: Character, effects: SpellAcEffect[] =
     total += line.value;
     parts = [...parts, line];
   }
+  // A potion's "AC can't be lower than" (Barkskin) — a floor, not a bonus.
+  const floor = itemAcFloor(character);
+  if (floor && floor.value > total) return { total: floor.value, parts: [{ label: `${floor.label} (minimum)`, value: floor.value }] };
   return { total, parts };
 }
 

@@ -183,6 +183,7 @@ describe('Level 1 evocation', () => {
     assert.strictEqual(dungeon.lightSources?.z1, 10, 'it sheds light');
     assert.ok(!engine.hasHookOwnedBy('z2', 'grantAdvantage'), 'one that was not in the cube is not outlined');
     f.aria.refillResources();
+    dungeon.positions!.z1 = { gx: 3, gy: 5 }; // it closes in: Aria's sword reaches it
     const before = swings.length;
     const hit = await withDice(0.5, () => plainSwing('z1'));
     assert.strictEqual(swings.length, before + 1, 'the swing happened');
@@ -208,6 +209,7 @@ describe('Level 1 evocation', () => {
     await withDice(0.5, () => attackAt('Guiding Bolt', ['z1'], 3));
     assert.strictEqual(hpOf(f, 'z1'), 100 - 24, 'level 3: 6d6, every die 4');
     f.aria.refillResources();
+    dungeon.positions!.z1 = { gx: 3, gy: 5 }; // it closes in: Aria's sword reaches it
     const first = await withDice(0.5, () => plainSwing('z1'));
     assert.strictEqual(first.breakdown.mode, 'advantage');
     f.aria.refillResources();

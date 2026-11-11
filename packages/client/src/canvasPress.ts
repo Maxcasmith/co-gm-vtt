@@ -7,7 +7,9 @@ import { bfsReachable } from './canvas/geometry.ts';
 import { inArea, resolveAoeOrigin, nearestRingCell } from './canvas/aoe.ts';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 
-export function makePressAction({ partMenu, targetingRef, sessionActive, encounter, isMyTurnRef, aimsAtParts, enemyAt, dungeonPanRef, reachCells, setPartMenu, setPartHover, isPanningRef, panStartRef, dungeon, tokenPositions, dungeonZoomRef, allyAt, player, aoeMouseRef, movingIllusionRef, characterId, armStairsRecenter, connected, multiTargetsRef, setMultiTargetsPicked, deadCreatureIds, invisible, attackEnemy, reachableRef, speed, visibleCells, combatReachableRef, movementRemaining, moveCostMultiplier, dragRef, dragOffset, companions }: {
+export function makePressAction({ elevations, partMenu, targetingRef, sessionActive, encounter, isMyTurnRef, aimsAtParts, enemyAt, dungeonPanRef, reachCells, setPartMenu, setPartHover, isPanningRef, panStartRef, dungeon, tokenPositions, dungeonZoomRef, allyAt, player, aoeMouseRef, movingIllusionRef, characterId, armStairsRecenter, connected, multiTargetsRef, setMultiTargetsPicked, deadCreatureIds, invisible, attackEnemy, reachableRef, speed, visibleCells, combatReachableRef, movementRemaining, moveCostMultiplier, dragRef, dragOffset, companions }: {
+  /** Height off the ground by participant id (combat:elevation:update) — height counts in range and areas. */
+  elevations: Record<string, number>;
   partMenu: { x: number; y: number; enemy: EnemyStatBlock; parts: string[]; } | null;
   targetingRef: RefObject<TargetingStartPayload | null>;
   sessionActive: boolean;
@@ -207,7 +209,8 @@ function pressAction(e: React.MouseEvent<HTMLCanvasElement>): (() => void) | und
           if (!targetingNow.spell.combat.placesTrap) {
             for (const enemy of encounter!) {
               const epos = tokenPositions[enemy.id];
-              if (epos && creatureInArea(area, origin.originGx, origin.originGy, origin.dirGx, origin.dirGy, epos, enemy.size, origin.isSelf)) targetIds.push(enemy.id);
+              // Height counts (shared creatureInArea): a point's area is on the ground, a shape from you starts at your height.
+              if (epos && creatureInArea(area, origin.originGx, origin.originGy, origin.dirGx, origin.dirGy, epos, enemy.size, origin.isSelf, { originElevFt: origin.isSelf ? elevations[characterId] ?? 0 : 0, elevFt: elevations[enemy.id] ?? 0 })) targetIds.push(enemy.id);
             }
             for (const name of connected) {
               const ppos = tokenPositions[name];

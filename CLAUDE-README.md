@@ -549,6 +549,104 @@ Max's design, crafting pass 2. Like a boss setback is commands, an item is a **b
 - **Boss budget:** `measureHero` counts the on-hit dice of each weapon's runes (attuned if they ask) and of worn items,
   and wards from `itemWards`. The calibration output was identical before and after runes became designs (2026-11-09).
 
+### Alchemy — potions built from parts (2026-11-11)
+
+Max's design: the Crafting overlay's **Alchemy** tab builds potions the way Magic Items builds items. Potion of Healing
+left the Consumables tab; all potions are made here now.
+- **Code:** a potion is an `ItemDesign` with base `{ kind: "potion" }` and a `duration` (1 min, 10 min, 1 h, or
+  `longRest`, an elixir). Its parts are `POTION_PARTS` (`shared/types/magicItems.ts`; `partAllowed` and `readDesign` enforce
+  them). There are no charges, attunement, triggers or powers.
+- **Parts:**
+  - Instant (`INSTANT_POTION_PARTS`): **drink**, which is heal, temp HP, or a poison's damage and condition behind a save
+    at its DC, and **cure** (it ends conditions).
+  - Lasting, played by the engine: resistance (or **All**, a potion's only), condition immunity, speed, light, +AC or
+    +saves, a Bless die (`rollBonus`), Advantage on one ability's checks, an AC floor (Barkskin), initiative, Invisible.
+  - Lasting, played by the DM (`DM_POTION_PARTS`): climb, swim or fly Speed, Darkvision, water breathing, an ability score
+    set high (Giant Strength), narrative. They're logged in the laterbase.
+- **Points:** potions have their own costs (`potionPartPoints` in `magicItemPoints.ts`). Lasting parts are priced at 1 hour,
+  and the duration moves them: 1 min −2, 10 min −1, 1 h 0, elixir +2. `designPartPoints` picks the right table for a base.
+  The 32 templates in `rules/potionTemplates.ts` (healing tiers, 2024 DMG potions, BG3-style elixirs, everyday brews,
+  ingested poisons) land at their rarity; `potionTemplates.selfcheck.ts` checks them.
+- **Crafting:** magic-item rules with cost halved (Max: consumables cost half). A Common potion is 25 gp of supplies, worth
+  50, and takes 5 days. Made with **Alchemist's Supplies**, or a Herbalism Kit for a potion that only heals or cures
+  (`designTools`). Supplies are bought at an Apothecary or Herbalist.
+- **Shops:** an Apothecary stocks the Common and Uncommon templates beside its catalog healing potions, and Apothecaries
+  and Herbalists brew any non-poison template to order (`POTION_RECIPES`, `shops/state.ts`). Both buy potions.
+- **The item:** `itemFromDesign` makes a Bonus Action `Consumable` with `healDice` from its drink, so the heal path, the
+  tactics scorer and give-to-an-ally treat it like any healing potion. Carried, it does nothing (`itemIdle`: "Drink it to
+  use it").
+- **Drinking** (`api/combat/runtime/potions.ts` `drinkPotion`, from `resolvePlayerItemUse`):
+  - Instant parts happen at once. Lasting ones become a `Character.activePotions` entry, which `workingDesigns` lists like a
+    worn item, so AC, saves, speed, light and the sheet's resistances read it.
+  - A fight takes resistances and immunities from the sheet when someone joins, so the join leaves potions out
+    (`lifecycle.ts`). Potions register their own resistance, immunity, Bless-die and check-advantage hooks
+    (`registerPotionHooks`, re-laid on fight join in case of a restart).
+  - Any potion can be given to a party member within 5 ft.
+  - The same potion again starts its duration over; a new elixir ends the old one.
+- **Ending:** `expirePotions` runs on every clock advance (fight rounds are 6 s each, so a 1-minute potion lasts 10
+  rounds) and, for elixirs, on a Long Rest (`restHooks.ts`). It removes the hooks and the conditions the potion laid
+  (Invisible, a poison's Poisoned).
+- **The DM sees it** in the party summary (`entitySummaries.ts`: "under Potion of Flying (until Day 2, 3:00 PM): …"),
+  with the parts it has to play listed first. The sheet's Inventory tab lists the same.
+- **Tests:** `api/src/spells/potions.spell.test.ts` (resistance and expiry, carry vs drink, elixirs, Heroism, Invisibility,
+  poison and antidote, resistance drunk mid-fight).
+- **One Effect part (UI):** the Alchemy palette shows When drunk (Draught, Cure), one **Effect** entry and Narrative. The
+  Effect card's select (`EFFECT_CHOICES` in `client/crafting/magicPalette.ts`, the kinds in `LASTING_POTION_PARTS`)
+  switches between every lasting effect. Stored parts are unchanged. Magic Items keeps its own palette.
+- **Poisons on weapons and ammunition** (2026-11-11, `rules/poisonCoating.ts`; 2024 Basic Poison):
+  - Any potion whose drink harms (damage or a condition) can coat instead of being drunk. It's a Bonus Action in a fight
+    and uses one dose (`coatWith` in `socketHandlers/inventory.ts`, `potion:coat`; the inventory's Coat select).
+  - A weapon carries `Item.coating`. Ammunition splits up to three pieces into their own stack, "Arrow (Basic Poison)",
+    with id `arrows~basic-poison`. It's placed before the plain stack, so the attack fires it first.
+  - On a hit, `combatAttack.ts` hands the coating to `landCoating` (`runtime/potions.ts`), which casts the poison's effect
+    at the creature hit through `castItemEffect`: its save at the poison's DC, the creature's own Poison resistance or
+    immunity, and the condition for the potion's duration in rounds. A weapon's coating is spent by the hit.
+  - Unused, a coating keeps for a minute. `expirePotions` dries it off, and coated ammunition rejoins its plain stack
+    (`uncoatInInventory`).
+  - New template: Basic Poison (1d4 Poison, Common).
+- **Flying and darkvision wired** (2026-11-11):
+  - **Senses:** `characterSenses(char)` (`characterTraits.ts`) is species senses plus darkvision from any working design: a
+    potion, a worn wondrous item (the darkvision part is allowed on wondrous items too, 3 or 4 points, so Goggles of Night
+    is Uncommon), or a spell's lasting effect. The best range per kind counts, never the sum. The canvas (`useVision.ts`),
+    darkness Disadvantage (`combatHelpers.ts`), obstacle light (`obstacle.ts`), the sheet and the PDF all read it.
+  - **Flight:** a fly `movement` part lays **Flying** (`LAID_BY` in `runtime/potions.ts`), and the entry's end clears it.
+    `clearCondition('Flying')` on someone above the ground is a fall (`applyElevationChange` to 0, fall damage).
+    The dock's height ± shows whenever you're Flying, so you can take off from 0 ft.
+  - **Spells:** Fly and Darkvision use `combat.grantsLasting` (spells README 4.7). `addLasting` is the one place a lasting
+    effect is laid, for potions and spells alike. The sheet's list is headed "Lasting effects".
+- **Height counts in reach and range** (2026-11-11, Max): height is a third grid axis (`heightGapFt` and `gap3dFt` in
+  `shared/types/combat.ts`). A creature stands in a column of 5-ft cells from its elevation, as tall as it is wide. A
+  creature next to a flyer 5 ft up is 5 ft away; 10 ft up, 10 ft. `feetApart`, `heightApart` and `withinFt` in
+  `combat/runtime/proximity.ts` read `Participant.elevationFt`.
+  - **Weapon attacks:** the server checks a player's reach and range in full (`combatAttack.ts`, before anything is spent):
+    farther than the weapon's long range, flat or up, is refused ("out of reach — 10 ft away", or "10 ft up or down").
+    Before 2026-11-11 the server trusted the canvas for flat reach. A Cleave's second swing isn't re-measured, and
+    neither is a token with no position. Long range and the hostile-nearby check count height too. Spell tests that
+    swung a sword from across the room now stand next to their target, and the Cover tests use a glaive (`glaive` in
+    `spells/fixture.ts`).
+  - **Spell range:** a creature target's distance includes height, and a point is on the ground, so a high caster is
+    farther from it (`spellRangeBlocker`). The same goes for Witch Bolt's arc, a cluster rule, and reaction ranges.
+  - **Opportunity Attacks:** a Flying creature changing height (`applyElevationChange`) is checked like a move. Rising out
+    of reach provokes; a fall doesn't.
+  - **Touch:** grapple, its hold, escape, shove and Help, the healer's touch, a familiar's attack, and handing over a potion.
+  - **Areas** (`creatureInArea`'s `height`): a point's area is on the ground, and a shape from the caster starts at the
+    caster's height. A sphere is round up and down; every other shape reaches as high as it is big (a line its width).
+    The server re-checks a point area's targets for height only, since the client picks them across the map.
+  - **Ground hazards:** hazard saves, traps and Spike Growth don't touch a creature aloft, and landing (going to 0 ft)
+    triggers them. On the client, Difficult Terrain costs nothing extra aloft.
+  - **AI:** `gapBetween` is 3D, so an out-of-reach flyer is never an eligible melee target. The enemy follows its
+    directives' other options or does nothing (Max). `resolveCreatureAttack` refuses a swing that can't reach that high
+    as a floor (flat reach is the tactics'; a creature's attack never comes from a client), and the legendary strike
+    checks height too.
+  - **Client:** `cellsTo` and the area previews read `elevations` (the caster's own height and enemies'). Allies are keyed
+    by name there, so ally targeting is still flat; the server refuses what's out of range.
+  - Fear, tether and summon-leash distances stay flat: they're about where you walk.
+  - Tests: `api/src/spells/height.spell.test.ts`; `shared/src/types/height.selfcheck.ts`.
+- `castItemEffect` is free of the action economy now (the cast is marked as a reaction). Before, an item trigger's effect,
+  and a coating, spent the hero's Action.
+- `rollDice` reads a flat number ("10") as itself. It used to return 1.
+- Boss setbacks and `measureHero` are unchanged: potions add no new hook types and no lasting damage.
+
 ### Missive boards — how it works (2026-10-01)
 
 The template for quests that start from nothing (Max: get this right, then reuse it elsewhere).

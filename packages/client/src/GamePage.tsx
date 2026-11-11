@@ -405,6 +405,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
     socketRef.current?.emit('combat:spell:cast', { casterId, casterName, spell, slotLevel, targetIds, chosenDamageType, chosenCommand, chosenSkill, chosenAbility, chosenMode, ...(chosenFamiliar ? { chosenFamiliar } : {}), ...(originGx !== undefined ? { originGx, originGy } : {}), ...(aimGx !== undefined ? { aimGx, aimGy } : {}), ...(metamagic ? { metamagic } : {}), ...(scrollId ? { scrollId } : {}), ...(itemCast ? { itemCast } : {}) });
   }), []);
   useEffect(() => on('vtt:scroll:learn', payload => { socketRef.current?.emit('scroll:learn', payload); }), []);
+  useEffect(() => on('vtt:potion:coat', payload => { socketRef.current?.emit('potion:coat', payload); }), []);
   useEffect(() => on('vtt:downtime:submit', payload => { socketRef.current?.emit('downtime:submit', payload); }), []);
   useEffect(() => on('vtt:downtime:check', () => { socketRef.current?.emit('downtime:check'); }), []);
   useEffect(() => on('vtt:craft:prepare', payload => { socketRef.current?.emit('craft:prepare', payload); }), []);

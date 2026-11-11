@@ -125,6 +125,22 @@ export function gapFt(a: { gx: number; gy: number }, aSize: CreatureSize | undef
   return Math.max(dx, dy) * 5;
 }
 
+/**
+ * Feet between two creatures up and down (Max, 2026-11-11: height counts as a third grid axis). Each stands in a column of
+ * 5-ft cells from its elevation, as tall as it is wide (Medium 5 ft, Large 10 ft): gap counted the same way as gapFt. A
+ * creature next to a flyer 5 ft up is 5 ft from it; 10 ft up, 10 ft.
+ */
+export function heightGapFt(aElevFt: number, aSize: CreatureSize | undefined, bElevFt: number, bSize: CreatureSize | undefined): number {
+  const a = Math.floor(Math.max(0, aElevFt) / 5), b = Math.floor(Math.max(0, bElevFt) / 5);
+  const an = SIZE_CELLS[aSize ?? "Medium"], bn = SIZE_CELLS[bSize ?? "Medium"];
+  return Math.max(0, a - (b + bn - 1), b - (a + an - 1)) * 5;
+}
+
+/** Feet between two creatures on the grid and in height — the farther of the two (gapFt, heightGapFt). */
+export function gap3dFt(a: { gx: number; gy: number }, aSize: CreatureSize | undefined, aElevFt: number, b: { gx: number; gy: number }, bSize: CreatureSize | undefined, bElevFt: number): number {
+  return Math.max(gapFt(a, aSize, b, bSize), heightGapFt(aElevFt, aSize, bElevFt, bSize));
+}
+
 // Combat-role templates (Infantry/Brute/etc) — drive the tactical AI's decision layer
 // (packages/api/src/combat/ai/) instead of every enemy running the same nearest-target/
 // random-attack loop. Optional: old saved encounters/nemeses predate this and fall back

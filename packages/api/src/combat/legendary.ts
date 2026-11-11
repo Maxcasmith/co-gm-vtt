@@ -1,3 +1,4 @@
+import { heightApart } from '@/combat/runtime/proximity.ts';
 import type { Creature } from '@/domain/creature.ts';
 import type { Participant } from '@/domain/encounter.ts';
 import { fightOf, getStateEngine, positionsOf } from '@/state.ts';
@@ -56,7 +57,7 @@ export async function legendaryTurn(cid: string, actor: Participant): Promise<vo
   // Strike: its best attack, on the weakest hero it can reach.
   const attack = [...c.attacks].sort((a, b) => b.bonus - a.bonus)[0];
   const reach = (attack?.range ?? 5) / 5;
-  const inReach = foes.filter(p => cells(me, at(p)) <= reach).sort((a, b) => a.currentHp - b.currentHp);
+  const inReach = foes.filter(p => cells(me, at(p)) <= reach && heightApart(cid, actor.id, p.id) <= reach * 5).sort((a, b) => a.currentHp - b.currentHp);
   if (attack && inReach[0] && !c.legendary.used.has('strike')) {
     spend('strike');
     await say(cid, actor, `${name} lashes out between turns (legendary action).`);

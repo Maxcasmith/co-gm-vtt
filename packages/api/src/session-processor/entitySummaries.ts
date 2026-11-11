@@ -11,7 +11,7 @@ import { ensureBoard, expireBoard } from '../missives.ts';
 import { factionsDigest } from '../worldGen.ts';
 import { looksLines } from '../prompts.ts';
 import { buildResolvePrompt, type EntityType } from './prompts.ts';
-import { formatWorldTime, heatAt, regionAt, skyLine, timeOfDay, trackTown } from 'shared';
+import { formatWorldTime, heatAt, potionSummary, regionAt, skyLine, timeOfDay, trackTown } from 'shared';
 import type { ChatPayload, Hex, WorldMapState, Character, CurrencyDenomination } from 'shared';
 import { logError } from '../logger.ts';
 import { planningStream } from '../planningProgress.ts';
@@ -103,9 +103,11 @@ function formatCharacterSummary(char: Character): string {
   const exhaustion = char.exhaustion ? `; Exhaustion level ${char.exhaustion} (−${char.exhaustion * 2} to d20 tests, applied automatically)` : '';
   // What the story gave them (the Director's MARK) — every narrator plays it.
   const marks = char.marks?.length ? `; bears ${char.marks.map(m => `${m.name} (${m.effect})`).join('; ')}` : '';
+  // Potions they're under (combat/runtime/potions.ts) — some parts (flying, darkvision) only the narrator plays.
+  const potions = char.activePotions?.length ? `; under ${potionSummary(char.activePotions)}` : '';
   // Gender and the player's appearance text so narration gets pronouns and looks right.
   const looks = looksLines(char).trim().split('\n').filter(Boolean).join('; ');
-  return `- ${char.name}${looks ? ` (${looks})` : ''}: inventory — ${items.length ? items.join(', ') : 'nothing'}; currency — ${coins.length ? coins.join(', ') : 'none'}${exhaustion}${marks}`;
+  return `- ${char.name}${looks ? ` (${looks})` : ''}: inventory — ${items.length ? items.join(', ') : 'nothing'}; currency — ${coins.length ? coins.join(', ') : 'none'}${exhaustion}${marks}${potions}`;
 }
 
 export const summarizeParty = (chars: Character[]) => chars.length ? chars.map(formatCharacterSummary).join('\n') : '(no party members yet)';
