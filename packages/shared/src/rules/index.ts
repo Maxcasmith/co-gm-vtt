@@ -6,6 +6,7 @@ export {
   levelGains, maxSpellLevel, spellcastingAbilityFor, spellPicks, subclassesFor,
 } from "./classProgression.ts";
 export type { Feat } from "./feats.ts";
+export { DC_TIERS, type Difficulty } from "./dcTiers.ts";
 export { ASI_FEAT, FEATS, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";
 export type { LevelUpContext, Picks, PickSection } from "./levelUp.ts";
 export { ABILITIES_ID, ABILITY_NAMES, applyLevelUp, levelUpComplete, levelUpHitPoints, levelUpPicksError, levelUpSections, proficiencyBonusForLevel } from "./levelUp.ts";

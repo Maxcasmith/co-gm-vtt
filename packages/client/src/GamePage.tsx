@@ -377,8 +377,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
   useEffect(() => on('vtt:combat:turn:order', ({ entries }) => {
     setCompanions(entries.filter(e => e.teamId === 'players' && (!e.isPlayer || !connected.includes(e.name))));
   }), [connected]);
-  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, unarmedMode, targetPart, cleave, flurry }) => {
-    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(bonusSpellDamageType ? { bonusSpellDamageType } : {}), ...(bonusSpellSlotLevel ? { bonusSpellSlotLevel } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(unarmedMode ? { unarmedMode } : {}), ...(targetPart ? { targetPart } : {}), ...(cleave ? { cleave } : {}), ...(flurry ? { flurry } : {}) });
+  useEffect(() => on('vtt:combat:attack', ({ attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, unarmedMode, targetPart, cleave, flurry, ammoId }) => {
+    socketRef.current?.emit('combat:attack', { attackerId, attackerName, targetId, weapon, ...(bonusSpell ? { bonusSpell } : {}), ...(bonusSpellDamageType ? { bonusSpellDamageType } : {}), ...(bonusSpellSlotLevel ? { bonusSpellSlotLevel } : {}), ...(isOffhand ? { isOffhand } : {}), ...(actionType ? { actionType } : {}), ...(unarmedMode ? { unarmedMode } : {}), ...(targetPart ? { targetPart } : {}), ...(cleave ? { cleave } : {}), ...(flurry ? { flurry } : {}), ...(ammoId ? { ammoId } : {}) });
   }), []);
   useEffect(() => on('vtt:combat:preview', payload => {
     socketRef.current?.emit('combat:attack:preview', payload, (preview: AttackPreview | null) => dispatch('vtt:combat:preview:result', { preview }));
@@ -584,6 +584,9 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       } else if (e.key === 'c' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         setCombatLogWidgetOpen(o => !o);
+      } else if (e.key === 'i' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
+        lastSpaceRef.current = 0;
+        setShortcutsOpen(o => !o);
       } else if (e.key === 'm' && now - lastSpaceRef.current < DOUBLE_TAP_MS) {
         lastSpaceRef.current = 0;
         // Campaigns with continents only — a dungeon crawl has no world map.
@@ -651,8 +654,8 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       onSelect: () => setCombatLogOpen(true),
     },
     {
-      label: 'Shortcuts',
-      description: 'View keyboard shortcuts',
+      label: 'Shortcuts and Info',
+      description: 'Keyboard shortcuts and how the game works',
       onSelect: () => setShortcutsOpen(true),
     },
     sessionActive

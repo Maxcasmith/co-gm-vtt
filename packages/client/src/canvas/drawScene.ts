@@ -5,7 +5,7 @@ import { cellsTo, sizeCells, tokenCentre } from './tokenSpace.ts';
 import type { TargetingStartPayload } from '../events.ts';
 import { getTextureLoadVersion } from '../dungeonThemes.ts';
 import { CELL, TOKEN_R, DUNGEON_ENTITY_R, FLOAT_DUR, DUNGEON_BG, FOG_OF_WAR_COLOR, DOOR_AWARENESS_RADIUS, DOOR_BUTTON_R } from './constants.ts';
-import { inArea, resolveAoeOrigin, drawAoeShape, nearestRingCell } from './aoe.ts';
+import { inArea, resolveAoeOrigin, drawAoeShape, nearestRingCell, inSplash, drawSplashOutline } from './aoe.ts';
 import { drawToken, flushNameplates, drawTurnGlow, drawHitFlash, drawTargetRing, drawDeadMarker, drawDeadSkull, drawTokenEffect, drawConcentrationLabel } from './drawToken.ts';
 import { drawTokenIconStack, markIconFor, type TokenIconKey } from './tokenIcons.ts';
 import { drawDoorMarker } from './drawDoor.ts';
@@ -469,6 +469,14 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
           }
         }
 
+        // Splash selector (Ice Knife, a special ammunition burst): the single-target cursor as ever, plus — on the creature
+        // under it — the blast's edge, and a ring on everyone it would catch in place of the range rings.
+        const splashFt = targeting?.kind === 'weapon' ? targeting.splashFt ?? 0
+          : targeting?.kind === 'spell' && targeting.spell.combat?.resolution === 'attack' ? targeting.spell.combat.splashRadiusFt ?? 0 : 0;
+        const splashAt = splashFt && hoveredTokenKey ? tokenPositions[hoveredTokenKey] : undefined;
+        const splashSize = splashAt ? encounter?.find(e => e.id === hoveredTokenKey)?.size : undefined;
+        const caught = (key: string, pos: { gx: number; gy: number }, size?: EnemyStatBlock['size']) => !!splashAt && inSplash(splashAt, splashSize, splashFt, pos, size, elevations[key] ?? 0);
+
         // A token is only worth an effect (ring/flash/aura/dead-marker) if its own cell is
         // actually visible — matches the fog-of-war paint below, which otherwise buries a token's
         // sprite; without this gate a hidden token's effects would still show since they're drawn
@@ -504,6 +512,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             if (spellArea && aoeOrigin && inArea(spellArea, aoeOrigin.originGx, aoeOrigin.originGy, aoeOrigin.dirGx, aoeOrigin.dirGy, pos.gx + 0.5, pos.gy + 0.5, aoeOrigin.isSelf)) {
               drawTargetRing(ctx, x, y, tokenR);
             }
+            if (caught(name, pos)) drawTargetRing(ctx, x, y, tokenR);
             // Ally in range of a non-attack point-target spell (Bless, Aid, ...) — every valid
             // target in range rings at once, same treatment as enemies get for weapon/attack-spell
             // targeting. An ally-target ability (Bardic Inspiration, Lay on Hands) only rings the
@@ -560,6 +569,8 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
                 if (creatureInArea(spellArea, aoeOrigin.originGx, aoeOrigin.originGy, aoeOrigin.dirGx, aoeOrigin.dirGy, pos, enemy.size, aoeOrigin.isSelf, { originElevFt: aoeOrigin.isSelf ? elevations[characterId] ?? 0 : 0, elevFt: elevations[enemy.id] ?? 0 })) {
                   drawTargetRing(ctx, x, y, enemyR);
                 }
+              } else if (splashAt) {
+                if (caught(enemy.id, pos, enemy.size)) drawTargetRing(ctx, x, y, enemyR);
               } else if (!spellArea) {
                 const range = targeting.kind === 'weapon' ? targeting.weapon.range : spellRangeFeet(targeting.spell, targeting.casterLevel);
                 const extendedRange = targeting.kind === 'weapon' ? targeting.weapon.extendedRange : undefined;
@@ -667,6 +678,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         if (spellArea && aoeOrigin) {
           drawAoeShape(ctx, spellArea, aoeOrigin.originGx, aoeOrigin.originGy, aoeOrigin.dirGx, aoeOrigin.dirGy, aoeOrigin.isSelf, cellSz, panX, panY);
         }
+        if (splashAt) drawSplashOutline(ctx, splashAt, splashSize, splashFt, cellSz, panX, panY);
 
         // Own token — drawn on top of fog so it's never obscured, even mid-drag into an unrevealed
         // cell, and always full brightness/color: the only token exempt from lighting/darkvision.
@@ -696,6 +708,7 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
             if (spellArea && aoeOrigin && inArea(spellArea, aoeOrigin.originGx, aoeOrigin.originGy, aoeOrigin.dirGx, aoeOrigin.dirGy, playerPos.gx + 0.5, playerPos.gy + 0.5, aoeOrigin.isSelf)) {
               drawTargetRing(ctx, x, y, tokenR);
             }
+            if (caught(player, playerPos)) drawTargetRing(ctx, x, y, tokenR);
             // Self as a valid target of a non-attack point-target spell (Bless, Aid, ...) — you're
             // always in range of yourself, no distance check needed. An ability that opts into
             // self-targeting (Lay on Hands) only rings while the cursor is actually over your own

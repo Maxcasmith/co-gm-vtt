@@ -33,7 +33,7 @@ import type { Hook } from './stateEngine/Hook.ts';
 
 const ABILITIES: AbilityKey[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 /** The ability a bare condition is resisted with, when a model gives the condition but no save. */
-const SAVE_FOR: Record<SetbackCondition, AbilityKey> = { prone: 'str', restrained: 'str', blinded: 'con', poisoned: 'con', frightened: 'wis', slowed: 'dex' };
+const SAVE_FOR: Record<SetbackCondition, AbilityKey> = { prone: 'str', restrained: 'str', blinded: 'con', poisoned: 'con', frightened: 'wis', slowed: 'dex', wet: 'dex' };
 const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
   typeof v === 'string' ? list.find(x => x.toLowerCase() === v.trim().toLowerCase()) : undefined;
 const damageType = (v: unknown) => pick(DAMAGE_TYPES, typeof v === 'object' && v ? (v as { type?: unknown }).type : v);
@@ -160,8 +160,8 @@ async function saveAgainst(cid: string, boss: Creature, source: string, hero: Pa
   }
   const name = `${save.condition[0]!.toUpperCase()}${save.condition.slice(1)}` as 'Prone';
   await applyCondition(cid, hero.id, name, boss.id);
-  // Prone lasts until they stand; the rest wear off at the next round, as a set piece's do.
-  if (name !== 'Prone') engine.register(new RoundExpiryHook({ ownerId: hero.id, source, targetHookIds: [], expiresOnRound: round + 1, clearCondition: { ownerId: hero.id, name } }));
+  // Prone lasts until they stand; Wet keeps its own two rounds (wet.ts); the rest wear off at the next round, as a set piece's do.
+  if (name !== 'Prone' && name !== 'Wet') engine.register(new RoundExpiryHook({ ownerId: hero.id, source, targetHookIds: [], expiresOnRound: round + 1, clearCondition: { ownerId: hero.id, name } }));
 }
 
 /**

@@ -3,7 +3,7 @@
 // refusal comes back as a private System line naming what's missing.
 import { randomUUID } from 'node:crypto';
 import type { Character, Project, Recipe } from 'shared';
-import { baseRecipes, craftBlocker, craftProject, designBlocker, designProject, isArmor, isWeapon, payCoins, readDesign, scrollRecipe, study } from 'shared';
+import { baseRecipes, craftBlocker, enabledSourceSet, recipeEnabled, craftProject, designBlocker, designProject, isArmor, isWeapon, payCoins, readDesign, scrollRecipe, study } from 'shared';
 import { updateCharacter } from '../storage.ts';
 import { applyEffects } from '../effects.ts';
 import { io, playerSocketIds } from '../state.ts';
@@ -12,6 +12,7 @@ import { findSpell } from '../routes/spells.ts';
 import { openShop, refreshViewers } from '../shops/trade.ts';
 import { withShop } from '../shops/state.ts';
 import type { JoinContext } from './context.ts';
+import { getConfig } from '../storageConfig.ts';
 
 const BASE = new Map(baseRecipes().map(r => [r.id, r]));
 
@@ -70,7 +71,7 @@ export function registerCraftingHandlers(ctx: JoinContext): void {
       }
       if (!recipeId) return;
       const recipe = recipeFor(recipeId, spell);
-      if (!recipe) { tell('No such recipe.'); return; }
+      if (!recipe || !recipeEnabled(recipe, enabledSourceSet((await getConfig()).enabledSources))) { tell('No such recipe.'); return; }
       let refusal: string | null = null;
       await updateCharacter(campaignId, characterId, c => {
         refusal = craftBlocker(c, recipe);

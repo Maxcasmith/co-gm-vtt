@@ -13,6 +13,8 @@ import { postChat } from '../partyGroups.ts';
 import { claimVictory } from './runtime/damage.ts';
 import { syncFight } from './runtime/lifecycle.ts';
 import { rollSavingThrow, rollSkillCheck } from './runtime/rolls.ts';
+import { charmerIds } from './runtime/statusEffects.ts';
+import { adv } from './dice.ts';
 import { recordFact } from '../dungeon/facts.ts';
 import type { ImprovisedActionResult } from '../session-processor/imagePrompts.ts';
 
@@ -260,7 +262,8 @@ export async function resolveParley(cid: string, fight: Encounter, char: Charact
   const refuse = read.refuseLine?.trim() || `${leader.name} answers with steel.`;
   if (verdict === 'refuse') { await say(refuse); return; }
   if (verdict === 'roll') {
-    const roll = await rollSkillCheck(cid, char.id, approach, dc);
+    // 2024 PHB Charmed: the charmer has Advantage on ability checks to interact with the charmed creature socially.
+    const roll = await rollSkillCheck(cid, char.id, approach, dc, charmerIds(cid, leader.id).includes(char.id) ? [adv(`${leader.name} is Charmed`)] : []);
     await say(`${char.name} rolls ${approach}: ${roll.total} vs DC ${dc} — ${roll.succeeded ? 'SUCCESS' : 'FAILS'}.`, 'System', roll.breakdown ? { breakdown: roll.breakdown } : {});
     if (!roll.succeeded) { await say(refuse); return; }
   }

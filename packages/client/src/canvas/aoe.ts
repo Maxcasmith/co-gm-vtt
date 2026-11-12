@@ -1,6 +1,7 @@
 import type { SpellArea } from './types.ts';
 
-import { ft2cells, inArea, resolveAoeOrigin } from 'shared';
+import type { CreatureSize } from 'shared';
+import { ft2cells, gap3dFt, inArea, resolveAoeOrigin, SIZE_CELLS } from 'shared';
 
 export { ft2cells, inArea, resolveAoeOrigin };
 
@@ -102,5 +103,24 @@ export function drawAoeShape(
   }
   ctx.fill();
   ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * A splash around the creature aimed at (Ice Knife's shard, a special ammunition head's burst): whether a token at `pos` is
+ * caught — the server's own rule (api nearbyParticipantIds: within `ft` of any of the aimed creature's cells, the point on
+ * the ground).
+ */
+export const inSplash = (at: { gx: number; gy: number }, atSize: CreatureSize | undefined, ft: number, pos: { gx: number; gy: number }, size: CreatureSize | undefined, elevFt: number) =>
+  gap3dFt(at, atSize, 0, pos, size, elevFt) <= ft;
+
+/** The splash's edge: a white outline, unfilled so the single target's ring stays clear — `ft` past the aimed creature's square. */
+export function drawSplashOutline(ctx: CanvasRenderingContext2D, at: { gx: number; gy: number }, atSize: CreatureSize | undefined, ft: number, cellSz: number, panX: number, panY: number) {
+  const reach = ft2cells(ft);
+  const side = (SIZE_CELLS[atSize ?? 'Medium'] + reach * 2) * cellSz;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect((at.gx - reach) * cellSz + panX, (at.gy - reach) * cellSz + panY, side, side);
   ctx.restore();
 }

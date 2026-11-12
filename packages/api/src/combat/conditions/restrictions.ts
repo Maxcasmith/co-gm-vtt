@@ -55,3 +55,16 @@ export function effectiveSpeedFt(
   const mult = mods.reduce((prod, m) => prod * m.multiplier, 1);
   return Math.max(0, Math.floor((baseFt + bonus) * mult));
 }
+
+/** 2024 PHB: Paralyzed, Petrified, Stunned and Unconscious fail Strength and Dexterity saves outright. */
+const FAILS_STR_DEX = new Set<ConditionName>(['Paralyzed', 'Petrified', 'Stunned', 'Unconscious']);
+export const failsSaveOutright = (conditions: ActiveCondition[] | undefined, ability: string): boolean =>
+  (ability === 'str' || ability === 'dex') && !!conditions?.some(c => FAILS_STR_DEX.has(c.name));
+
+/** 2024 PHB Paralyzed, Unconscious: an attack roll that hits from within 5 ft is a Critical Hit. */
+const CRIT_FROM_CLOSE = new Set<ConditionName>(['Paralyzed', 'Unconscious']);
+export const critsFromClose = (conditions: ActiveCondition[] | undefined, distanceFt: number | undefined): boolean =>
+  distanceFt !== undefined && distanceFt <= 5 && !!conditions?.some(c => CRIT_FROM_CLOSE.has(c.name));
+
+/** 2024 PHB: attack rolls against a Paralyzed, Petrified, Stunned or Unconscious creature have Advantage. */
+export const HELPLESS = ['Paralyzed', 'Petrified', 'Stunned', 'Unconscious'] as const satisfies readonly ConditionName[];

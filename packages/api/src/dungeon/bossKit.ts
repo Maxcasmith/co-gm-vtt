@@ -291,7 +291,7 @@ const SETBACK_CAN = `Build them only from what the game can change in a fight �
 - it acts more often, between the heroes' turns (a legendary action)
 - it heals, or gains temporary hit points
 - its hits deal extra damage of a type; whoever hits it takes damage back
-- the heroes must make a saving throw or take damage, perhaps knocked prone, restrained, blinded, poisoned, frightened or slowed
+- the heroes must make a saving throw or take damage, perhaps knocked prone, restrained, blinded, poisoned, frightened, slowed or soaked wet (wet: fire hurts them less, cold freezes them, lightning hurts them more)
 - creatures join the fight
 - its room changes: the light goes dark, dim or bright, takes on a colour, or the air fills with fog, smoke, embers or drifting motes
 It never moves the heroes, never teleports, never kills or raises anyone outright.`;
@@ -350,7 +350,7 @@ With a trigger, the effect happens each time it fires, for the rest of the fight
 One command per change: "two allies appear" is one spawn, not two.
 "effect" — any of these, together if the idea needs them:
 - on the boss: "multiattack_count" (attacks a turn), "ac_add", "resistance_add" (a list of damage types), "speed_add" (feet), "advantage": true (on its attacks), "legendary": true (it acts again between the heroes' turns), "heal", "tmp_hp", "bonus_damage": {"type": damage type} (on its hits), "retaliate": {"type": damage type} (on whoever hits it)
-- on the heroes: "save": {"ability": "str|dex|con|int|wis|cha", "damage_type": type, "condition": one of prone, restrained, blinded, poisoned, frightened, slowed — optional}
+- on the heroes: "save": {"ability": "str|dex|con|int|wis|cha", "damage_type": type, "condition": one of prone, restrained, blinded, poisoned, frightened, slowed, wet — optional}
 - creatures arrive: "spawn": {"kind": "${SETBACK_ROLES.join('|')}"}
 - on the room: "light": "${SETBACK_LIGHTS.join('|')}", "tint": "#rrggbb" (the colour its light turns), "air": {"kind": "${ROOM_AIR_KINDS.join('|')}" (fog is any mist, smoke or steam), "color": "#rrggbb" — optional}
 Damage types: ${DAMAGE_TYPES.join(', ')}. Numbers are the game's — never write any.

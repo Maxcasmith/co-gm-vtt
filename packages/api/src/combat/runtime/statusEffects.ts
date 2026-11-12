@@ -1,11 +1,12 @@
 import type { Condition as ConditionName, ActiveCondition } from 'shared';
+import { DAMAGE_TYPES } from 'shared';
 import { getCharacter, updateCharacter, saveEncounter } from '../../storage.ts';
 import { logDebug } from '../../logger.ts';
 import { io, campaignRoom, fightOf, getStateEngine } from '../../state.ts';
 import { addCondition, removeCondition } from '../conditions/rollModeFor.ts';
 import type { SanctuaryWardHook } from '../stateEngine/hooks/SanctuaryWardHook.ts';
 import type { SpeedModifierHook } from '../stateEngine/hooks/SpeedModifierHook.ts';
-import type { ConditionImmunityHook } from '../stateEngine/hooks/ConditionImmunityHook.ts';
+import { ConditionImmunityHook } from '../stateEngine/hooks/ConditionImmunityHook.ts';
 import { breakConcentration } from './concentration.ts';
 import { applyElevationChange, canMove } from './movement.ts';
 import { conditionSourcesOf } from './fear.ts';
@@ -18,7 +19,9 @@ import { endWildShape } from './wildShape.ts';
 import { emitResources } from './shared.ts';
 import { RecurringDamageHook } from '../stateEngine/hooks/RecurringDamageHook.ts';
 import { ForcedTurnHook } from '../stateEngine/hooks/ForcedTurnHook.ts';
+import { DamageResistanceHook } from '../stateEngine/hooks/DamageResistanceHook.ts';
 import { ensureBurningHook } from './burning.ts';
+import { dropWetHooks, isWet, onWet } from './wet.ts';
 import { chargeConditionResolve } from '@/combat/stateEngine/hooks/ResolveHook.ts';
 
 /**
@@ -78,6 +81,7 @@ export async function applyCondition(cid: string, targetId: string, name: Condit
   const immune = (getStateEngine(cid).getHooksOwnedBy(targetId, 'conditionImmunity') as ConditionImmunityHook[])
     .some(h => h.immuneConditions.includes(name));
   if (immune) return;
+  if (name === 'Burning' && await isWet(cid, targetId)) return; // a Wet creature won't catch (wet.ts)
 
   const label = await setCondition(cid, targetId, name, addCondition);
   if (!label) return;
@@ -94,6 +98,21 @@ export async function applyCondition(cid: string, targetId: string, name: Condit
   if (restrictionsOf([{ name }]).noActions) await endWildShape(cid, targetId);
   await enforceActionLocks(cid, targetId);
   if (name === 'Burning') ensureBurningHook(cid, targetId);
+  if (name === 'Wet') await onWet(cid, targetId);
+  if (name === 'Petrified') onPetrified(cid, targetId);
+  if (name === 'Unconscious') await applyCondition(cid, targetId, 'Prone', sourceId); // 2024 PHB: "you have the Prone condition"
+}
+
+/** 2024 PHB Petrified: resistance to all damage, immunity to Poison damage and the Poisoned condition — hooks for as long as
+ * the condition lasts (clearCondition takes them off). */
+const petrifiedIds = (targetId: string) => [...DAMAGE_TYPES.map(t => `petrified:${targetId}:${t}`), `petrified:${targetId}:poisoned`];
+function onPetrified(cid: string, targetId: string): void {
+  const engine = getStateEngine(cid);
+  for (const id of petrifiedIds(targetId)) engine.unregister(id);
+  for (const t of DAMAGE_TYPES) {
+    engine.register(new DamageResistanceHook({ id: `petrified:${targetId}:${t}`, ownerId: targetId, source: 'Petrified', kind: 'damageResistance', damageType: t, mode: t === 'Poison' ? 'immunity' : 'resistance' }));
+  }
+  engine.register(new ConditionImmunityHook({ id: `petrified:${targetId}:poisoned`, ownerId: targetId, source: 'Petrified', kind: 'conditionImmunity', immuneConditions: ['Poisoned'] }));
 }
 
 /**
@@ -147,6 +166,8 @@ export async function clearCondition(cid: string, targetId: string, name: Condit
   if (name === 'Concentrating') return breakConcentration(cid, targetId);
 
   // Spells clear every condition they might have left (Sleep's two stages); one that isn't there is nothing to announce.
+  if (name === 'Wet') dropWetHooks(cid, targetId);
+  if (name === 'Petrified') for (const id of petrifiedIds(targetId)) getStateEngine(cid).unregister(id);
   if (!(await conditionsHolder(cid, targetId))?.conditions?.some(c => c.name === name)) return;
   const label = await setCondition(cid, targetId, name, removeCondition);
   if (!label) return;

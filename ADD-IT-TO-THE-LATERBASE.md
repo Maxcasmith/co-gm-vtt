@@ -3293,3 +3293,56 @@ throw or coat; a poison plot that needs an NPC to drink.
   wondrous items and the Fly and Darkvision spells; height-as-geometry and creature targets logged above.
 - 2026-11-11: poisons can now coat weapons and ammunition (one hit, or dry after a minute); the coating limits above
   replace "drink only".
+- 2026-11-12: an attack can now name the ammunition stack it fires (`ammoId`, special heads' inventory Fire button).
+  Coated stacks still fire first by default; picking plain over coated can reuse `ammoId` when wanted.
+
+### Special ammunition heads and Wet: what's simplified for now (2026-11-12)
+
+**What was accepted:**
+- **Lightning arcs only from a Lightning head.** Wet adds +1d4 to any Lightning hit, but the "arcs to every Wet creature
+  within 10 ft" part is the head's own; Shocking Grasp, Witch Bolt and the rest don't arc.
+- **No water on the ground.** Wet lives on creatures only: Rain soaks who is in the cube, nothing puddles, and a Water
+  head leaves no surface. A creature walking into rain later isn't soaked.
+- **Wet is combat-only in practice.** Its 2-round timer runs on fight rounds; Wet ends with the fight, and a Rain cast
+  out of a fight wets nobody.
+- **Create water (the container mode) doesn't soak anyone** — only Rain does (RAW: the container mode fills a container).
+- **Burning ground from a Fire head is a save-on-entry hazard** (Dex 13 or 1d4 Fire), not the Burning condition itself.
+- **No ammunition recovery** after a fight, for any ammunition; special heads would never be recoverable anyway.
+- **Shop stock odds and counts for heads** (`SPECIAL_ODDS`/`SPECIAL_MOST` in api shops/state.ts) are a first guess.
+- **Boss setbacks can soak heroes Wet.** `setback-pool.ts` (2026-11-12, 50 bosses): "wet" picked once in 95 setbacks,
+  by a frost boss for its slippery ice (where prone would read truer); commands 90/95 first try, nothing broken.
+
+**Why deferred:** each is its own system (water cells, spell-by-spell arcs, ammunition recovery); pass 1 was the heads
+and the condition.
+
+**Trigger to revisit:** players asking why their Shocking Grasp didn't arc; a water-heavy dungeon; the setback pool
+showing models misuse "wet"; shops feeling too generous or too stingy with heads.
+
+**Progress log:**
+- 2026-11-12: entry created with the special heads (shared `types/ammoHeads.ts`, api `runtime/ammoHeads.ts`, `runtime/wet.ts`).
+- 2026-11-12: setback pool re-run on gpt-oss-20b with Wet in the vocabulary (result above).
+
+### Conditions: the parts the engine doesn't apply yet (2026-11-12)
+
+**What was accepted:** writing the Info overlay's condition list (shared `types/conditionInfo.ts`) turned these up; each is
+said in its "Here:" line rather than built now.
+- **Paralyzed, Stunned, Unconscious, Petrified:** no automatic failure on Strength and Dexterity saves; no Advantage on
+  attacks against them (`targetModeSources` only knows Prone, Restrained, Blinded, Dodging); no automatic Critical Hit
+  from within 5 ft (Paralyzed, Unconscious). Petrified's resistance to all damage and Poison immunity aren't there either.
+- **Incapacitated:** can't speak, and Disadvantage on Initiative, aren't enforced.
+- **Charmed:** the charmer's Advantage on social checks is left to the table.
+
+**Why deferred:** found while describing the conditions, outside the Info pass; each is a small engine change (a save
+gate in `rollSavingThrow`, a line in `targetModeSources`, a crit check in the attack paths).
+
+**Trigger to revisit:** Hold Person, Sleep or a Stun landing in play and the fight not feeling the condition; a player
+reading the Info line and asking why.
+
+**Progress log:**
+- 2026-11-12: entry created with the Shortcuts and Info overlay.
+- 2026-11-12: fixed the same day, at Max's ask. Str/Dex saves fail outright (`failsSaveOutright`, in `rollSavingThrow`
+  and the spell-save loop); Advantage against the four (`targetModeSources`); a 5 ft hit on Paralyzed/Unconscious crits
+  (`critsFromClose`, player weapon/spell, creature attack, Opportunity Attack); Petrified resists all damage and is
+  immune to Poison and Poisoned; Unconscious adds Prone; Incapacitated rolls Initiative with Disadvantage and can't cast
+  Verbal spells; a charmer's parley roll has Advantage. Left: an Unconscious creature keeps what it holds, and Charmed's
+  social Advantage outside a fight is the DM's. Test: `api/src/combat/conditions.test.ts`.

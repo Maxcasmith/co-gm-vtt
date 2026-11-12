@@ -1,6 +1,6 @@
 import type { AbilityKey, ActiveCondition, Character, CharacterStats, CombatRollEvent, EffectSpec, HookSpec, RollBreakdown, RollModifier } from 'shared';
 import { BACKGROUND_SKILLS, itemBonusLines, statMod, classLevel, jackOfAllTrades, CLASS_SAVING_THROWS, SKILL_ABILITY, speciesSaveAdvantage, wandCoreSkillLines } from 'shared';
-import { restrictionsOf } from '../conditions/restrictions.ts';
+import { failsSaveOutright, restrictionsOf } from '../conditions/restrictions.ts';
 import { getCharacter } from '../../storage.ts';
 import { fightOf, toFight, getStateEngine, STAT_FULL } from '../../state.ts';
 import { rollD20, withModifiers, keptDie, exhaustionLine, dis } from '../dice.ts';
@@ -107,8 +107,10 @@ export async function rollSavingThrow(
   const { breakdown } = await runRoll(cid, { rollerId: targetId, rollerName: participant?.name ?? char?.name ?? targetId, kind: 'save', label: `${STAT_FULL[ability.toUpperCase()] ?? ability} save`, ability, dcs: [dc] },
     () => rollSave(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, [...extraSources, ...weak], againstConditions));
   const roll = keptDie(breakdown);
-  // A boss may turn a failed save that would lay a condition into a success (combat/legendary.ts).
-  const saved = breakdown.total >= dc || await legendaryResists(cid, creature, againstConditions.length > 0);
+  // Paralyzed, Petrified, Stunned, Unconscious: a Strength or Dexterity save fails outright (the roll still shows). A boss
+  // may still turn a failed save that would lay a condition into a success (combat/legendary.ts).
+  const outright = failsSaveOutright((creature ?? char)?.conditions, ability);
+  const saved = (!outright && breakdown.total >= dc) || await legendaryResists(cid, creature, againstConditions.length > 0);
   return { saved, roll, bonus: breakdown.total - roll, total: breakdown.total, breakdown };
 }
 
@@ -120,7 +122,7 @@ export async function rollSavingThrow(
  * rolls flat ability mod, same fallback rollSavingThrow uses for class-save proficiency.
  */
 export async function rollSkillCheck(
-  cid: string, targetId: string, skill: string, dc: number,
+  cid: string, targetId: string, skill: string, dc: number, extraSources: Parameters<typeof rollD20>[0] = [],
 ): Promise<{ succeeded: boolean; roll: number; bonus: number; total: number; breakdown: RollBreakdown | undefined }> {
   const ability = SKILL_ABILITY[skill];
   if (!ability) return { succeeded: true, roll: 0, bonus: 0, total: 0, breakdown: undefined };
@@ -133,7 +135,7 @@ export async function rollSkillCheck(
 
   // Through the roll stages (rollPipeline.ts) — where Tactical Mind and the like see it against its DC.
   const { breakdown } = await runRoll(cid, { rollerId: targetId, rollerName: participant?.name ?? char?.name ?? targetId, kind: 'check', label: skill, skill, ability, dcs: [dc] },
-    () => rollCheck(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, skill));
+    () => rollCheck(getStateEngine(cid), targetId, stats, creature ?? char ?? {}, char, ability, skill, extraSources));
   const roll = keptDie(breakdown);
   return { succeeded: breakdown.total >= dc, roll, bonus: breakdown.total - roll, total: breakdown.total, breakdown };
 }

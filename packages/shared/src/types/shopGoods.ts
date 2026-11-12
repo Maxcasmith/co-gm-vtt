@@ -8,6 +8,7 @@ import { RUNE_KEYS, isRuneItem, runeItem } from "./runes.ts";
 import { SPELL_MATERIALS } from "./spellComponents.ts";
 import { runecarversTools, toolItem, toolItems } from "./toolCatalog.ts";
 import { FOOD_ITEMS, foodItem } from "../rules/food.ts";
+import { specialAmmo } from "./ammoHeads.ts";
 
 export const TRADES = ["smithy", "armourer", "bowyer", "apothecary", "herbalist", "mystic", "jeweller", "temple", "shrine", "bookseller", "general-store", "grocer", "bakery", "butcher"] as const;
 export type Trade = typeof TRADES[number];
@@ -62,7 +63,8 @@ const weapons = () => Object.values(SRD_WEAPONS).map(w => new Weapon(w));
 const GOODS: Record<Trade, () => Item[]> = {
   smithy: () => weapons().filter(w => !isRanged(w)),
   armourer: () => Object.values(SRD_ARMOR).map(a => new Armor(a)),
-  bowyer: () => [...weapons().filter(isRanged), ...AMMO()],
+  // Special heads sit in the catalog always; a shop stocks them only with Homebrew on (api shops/state.ts).
+  bowyer: () => [...weapons().filter(isRanged), ...AMMO(), ...specialAmmo()],
   apothecary: () => HEALING_POTIONS.map(p => ({ ...p })),
   herbalist: () => [new DruidicFocus()],
   mystic: () => [...RUNE_KEYS.map(k => runeItem(k, `rune-${k}`)), runecarversTools(), new Orb(), new Crystal(), new Rod(), new Staff(), new DruidicFocus(), ...CORED_WANDS.map(w => ({ ...w }))],

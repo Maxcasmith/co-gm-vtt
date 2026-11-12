@@ -1,7 +1,8 @@
-import type { DamageContext, Weapon, WeaponMastery, Spell, RollModifier, CreatureType, Character, AbilityKey, UnarmedMode, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating } from 'shared';
+import type { Ammunition, AmmoHeadKey, Item, DamageContext, Weapon, WeaponMastery, Spell, RollModifier, CreatureType, Character, AbilityKey, UnarmedMode, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS } from 'shared';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
 import { landCoating } from '@/combat/runtime/potions.ts';
+import { resolveAmmoHead } from '@/combat/runtime/ammoHeads.ts';
 import { getCharacter, updateCharacter, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
 import { generateCombatFlavour } from '../session-processor/imagePrompts.ts';
@@ -33,7 +34,8 @@ import { resolveUnarmedSpecial, tryPunchAndGrab } from '../combat/runtime/grappl
 import { postChat } from '../partyGroups.ts';
 import { attackRollStages } from '../combat/runtime/rollPipeline.ts';
 import { feetApart, heightApart, withinFt } from '../combat/runtime/proximity.ts';
-import { cellsOfId, hasHostileWithinMeleeRange, hasHelpfulAllyWithinMeleeRange, resolveSplashAoE, isRangedWeapon, pendingBonusFor, trySpendAction, pickChainTarget, targetBeyondAttackerVisionInDarkness } from './combatHelpers.ts';
+import { critsFromClose } from '../combat/conditions/restrictions.ts';
+import { pushFrom, cellsOfId, hasHostileWithinMeleeRange, hasHelpfulAllyWithinMeleeRange, resolveSplashAoE, isRangedWeapon, pendingBonusFor, trySpendAction, pickChainTarget, targetBeyondAttackerVisionInDarkness } from './combatHelpers.ts';
 
 /** A weapon attack's fixed to-hit lines (stat, proficiency, magic +N, Archery) and the stat behind them — the dice (Bless, Bane, Blade Ward) are the caller's, rolled or averaged. */
 function weaponToHit(cid: string, char: Character, attackerId: string, weapon: Weapon, bonusSpell: Spell | undefined) {
@@ -118,17 +120,8 @@ export function spellModeSources(cid: string, char: Character, casterId: string,
  */
 /** Shoves `targetId` `ft` feet straight away from the attacker, stopping at walls, shut doors and creatures (Tavern Brawler, Push). */
 function pushAway(cid: string, attackerName: string, targetId: string, ft: number): void {
-  const positions = positionsOf(cid, attackerName);
-  const from = positions[attackerName], at = positions[targetId];
-  if (!from || !at) return;
-  const dungeon = dungeonOf(cid, attackerName);
-  const moved = resolveForcedMovement(
-    dungeon?.cells, takenCells(fightOf(cid, targetId), positions, targetId), at.gx, at.gy, from.gx, from.gy, ft, 'push',
-    dungeon ? closedDoorCells(dungeon, { forMovement: true }) : undefined, cellsOfId(cid, targetId),
-  );
-  if (moved.gx === at.gx && moved.gy === at.gy) return;
-  positions[targetId] = moved;
-  toDungeonOf(cid, targetId).emit('token:moved', { tokenId: targetId, gx: moved.gx, gy: moved.gy });
+  const from = positionsOf(cid, attackerName)[attackerName];
+  if (from) pushFrom(cid, attackerName, from, targetId, ft);
 }
 
 /** Nick (Weapon Mastery): the off-hand swing is part of the Attack action when either hand's weapon is a mastered Nick weapon. */
@@ -265,8 +258,10 @@ export async function previewPlayerAttack(cid: string, attackerId: string, attac
 
 export async function resolvePlayerAttack(
   campaignId: string,
-  { attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, unarmedMode, targetPart, flurry }: {
+  { attackerId, attackerName, targetId, weapon, bonusSpell, bonusSpellDamageType, bonusSpellSlotLevel, isOffhand, actionType, unarmedMode, targetPart, flurry, ammoId }: {
     attackerId: string; attackerName: string; targetId: string; weapon: Weapon; bonusSpell?: Spell; bonusSpellDamageType?: string; bonusSpellSlotLevel?: number; isOffhand?: boolean; actionType?: 'action' | 'bonusAction'; unarmedMode?: UnarmedMode;
+    /** The ammunition stack to fire (a special head, fired from the inventory). Unset, the first plain stack that fits. */
+    ammoId?: string | undefined;
     /** One of Flurry of Blows' two Unarmed Strikes — paid for by the Focus Point, not another Bonus Action (Participant.flurryLeft). */
     flurry?: boolean | undefined;
     /** A targeted attack's body part (combat/bodyParts.ts): harder to hit by the part's AC modifier, and the damage runs it down too. */
@@ -374,14 +369,19 @@ export async function resolvePlayerAttack(
       const nowSecs = await getWorldTimeSecs(cid);
       let coating = weapon.ammoSlug ? undefined : liveCoating(char.inventory?.find(i => i.id === weapon.id), nowSecs);
       const coatedWeaponId = coating ? weapon.id : undefined;
+      let head: AmmoHeadKey | undefined; // the special ammunition fired, resolved where it lands (ammoHeads.ts)
       if (weapon.ammoSlug) {
-        const ammo = char.inventory?.find(i => isAmmunition(i) && i.usableBySlug === weapon.ammoSlug && i.quantity > 0);
+        // A special head only flies when picked (ammoId) — never as the default, an AI-run hero's shot included.
+        const fits = (i: Item): i is Ammunition => isAmmunition(i) && i.usableBySlug === weapon.ammoSlug && i.quantity > 0;
+        const picked = ammoId ? char.inventory?.find(i => i.id === ammoId) : undefined;
+        const ammo = picked && fits(picked) ? picked : char.inventory?.filter(fits).find(i => !i.head);
         if (!ammo) {
           const sid = playerSocketIds.get(attackerId);
           if (sid) io.to(sid).emit('combat:attack:blocked', { reason: 'No arrows left' });
           return;
         }
         coating = liveCoating(ammo, nowSecs);
+        head = ammo.head;
         const quantity = ammo.quantity - 1;
         await updateCharacter(cid, attackerId, c => ({
           ...c,
@@ -467,6 +467,8 @@ export async function resolvePlayerAttack(
           isCrit = rerolled === 20;
         }
       }
+      // Paralyzed, Unconscious: a hit from within 5 ft is a Critical Hit.
+      if (hit && critsFromClose(creature.conditions, feetApart(cid, attackerId, targetId))) isCrit = true;
       // An untargeted hit still lands somewhere: a random part takes the damage alongside the body, and the prose names it.
       const struck = hit ? partStruck(creature.parts, part) : part;
       const wasBroken = struck?.broken ?? false; // so the flavour line can tell a hit that breaks it from one that doesn't
@@ -739,6 +741,16 @@ export async function resolvePlayerAttack(
         if (mastery) cleaveTo = await masteryOnHit(cid, { char, attackerId, attackerName, targetId, creature, weapon, mastery, statBonus, charProf, damage, isMelee, cleave, autoCleave });
       } else if (mastery === 'Graze' && statBonus > 0) {
         await graze(cid, char, attackerId, targetId, creature.name, weapon, statBonus);
+      }
+
+      // A special head: its burst goes off where the shot lands, hit or miss; its extra damage only on the hit.
+      if (head) {
+        const extra = await resolveAmmoHead(cid, { attackerId, attackerName, targetId, head, sourceName: AMMO_HEADS[head].label, hit, isCrit });
+        if (extra) {
+          damage = (damage ?? 0) + extra.total;
+          const label = `${AMMO_HEADS[head].label} head`;
+          bonus = bonus ? { spellName: `${bonus.spellName} + ${label}`, damageType: bonus.damageType, total: bonus.total + extra.total } : { spellName: label, damageType: extra.damageType, total: extra.total };
+        }
       }
 
       engine.spendAttackBound(attackerId);

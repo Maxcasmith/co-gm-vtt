@@ -1,7 +1,7 @@
 // A shop's own state (Max, 2026-11-04): its stock (limited, restocked weekly), its purse (finite, refilled daily) and
 // where haggling stands with each player today. Kept in shops.json per campaign, keyed by place slug; rolled lazily the
 // first time anyone opens the shop. Rules — goods, prices, haggling — are shared (shopGoods.ts, shopValue.ts).
-import { ITEM_TEMPLATES, POTION_TEMPLATES, TRADES, baseRecipes, buyPriceCp, designCraft, designTool, itemFromDesign, type Recipe, buysItem, enabledSourceSet, isTrade, looseItems, seededRandom, sellPriceCp, spellEnabled, spellScroll, tradeGoods, type Character, type Item, type ShopProposal, type ShopView, type Trade, type TownTier } from 'shared';
+import { ITEM_TEMPLATES, POTION_TEMPLATES, TRADES, baseRecipes, buyPriceCp, isSpecialAmmo, designCraft, designTool, itemFromDesign, type Recipe, buysItem, enabledSourceSet, isTrade, looseItems, seededRandom, sellPriceCp, spellEnabled, spellScroll, tradeGoods, type Character, type Item, type ShopProposal, type ShopView, type Trade, type TownTier } from 'shared';
 import { listCharacters, readEntity, readManifest, readWorldMap, writeCampaignFile } from '@/storage.ts';
 import { outsideMirror } from '@/storage/mirror.ts';
 import { campaignWriteQueue, readCampaignFile } from '@/storageWorld.ts';
@@ -29,14 +29,15 @@ export interface ShopRecord {
 
 /** Where a shop is and what it trades — read off its place's profile. */
 /** `everything`: every line on the shelf, plenty of each (the Test Battle shop). */
-export interface ShopPlace { slug: string; name: string; trades: Trade[]; lifestyle: Lifestyle; priceModPct: number; tier: TownTier; seed: string; everything?: true }
+/** `homebrew`: the Homebrew content source is on, so it carries our own lines (special ammunition) too. */
+export interface ShopPlace { slug: string; name: string; trades: Trade[]; lifestyle: Lifestyle; priceModPct: number; tier: TownTier; seed: string; everything?: true; homebrew?: boolean }
 
 /** The purse a shop starts each day with, in gp, by lifestyle; a city doubles it, a capital quadruples it. */
 const PURSE_GP: Record<Lifestyle, number> = { Squalid: 20, Poor: 50, Modest: 150, Comfortable: 400, Wealthy: 1000, Aristocratic: 3000 };
 const TIER_MULT: Record<TownTier, number> = { town: 1, city: 2, capital: 4 };
 
 /** Admin Test Battle's shop (its stage's Shop button): every trade, every line, wherever the hero stands. */
-const TEST_SHOP: ShopPlace = { slug: 'test-shop', name: 'The Test Counter', trades: [...TRADES], lifestyle: 'Aristocratic', priceModPct: 0, tier: 'capital', seed: 'test-shop', everything: true };
+const TEST_SHOP: ShopPlace = { slug: 'test-shop', name: 'The Test Counter', trades: [...TRADES], lifestyle: 'Aristocratic', priceModPct: 0, tier: 'capital', seed: 'test-shop', everything: true, homebrew: true };
 
 /** The shop the character's group is standing in, or null when it's no shop. Old equipment places with no Trades
  * line trade their Kind. */
@@ -52,7 +53,8 @@ export async function shopPlace(cid: string, characterName: string): Promise<Sho
   const word = entityField(md, 'Lifestyle')?.split(' ')[0] as Lifestyle | undefined;
   const lifestyle = word && LIFESTYLES.includes(word) ? word : 'Modest';
   const tier = loc.parent ? townTier(map, loc.parent, await readEntity(cid, 'location', loc.parent)) : 'town';
-  return { slug, name: loc.name, trades, lifestyle, priceModPct: PRICE_MOD[lifestyle], tier, seed: `${map.seed}:shop:${slug}` };
+  const homebrew = enabledSourceSet((await getConfig()).enabledSources).has('homebrew');
+  return { slug, name: loc.name, trades, lifestyle, priceModPct: PRICE_MOD[lifestyle], tier, seed: `${map.seed}:shop:${slug}`, homebrew };
 }
 
 /** A place profile's trades: its Trades line, else its Kind when that's a trade. */
@@ -63,10 +65,21 @@ export const shopTrades = async (cid: string, slug: string): Promise<Trade[]> =>
 
 const today = async (cid: string) => Math.floor(((await readManifest(cid))?.worldTimeSecs ?? 43200) / DAY);
 
+/** Special ammunition by how fancy the bowyer is: a Squalid or Poor one rarely has a given head and then a piece or
+ * two; a Wealthy or Aristocratic one always has it, by the dozen in a capital. */
+const SPECIAL_ODDS: Record<Lifestyle, number> = { Squalid: 0.2, Poor: 0.3, Modest: 0.5, Comfortable: 0.75, Wealthy: 1, Aristocratic: 1 };
+const SPECIAL_MOST: Record<Lifestyle, number> = { Squalid: 1, Poor: 2, Modest: 3, Comfortable: 6, Wealthy: 10, Aristocratic: 15 };
+function specialAmmoQty(rand: () => number, place: ShopPlace): number {
+  if (rand() >= SPECIAL_ODDS[place.lifestyle]) return 0;
+  const most = SPECIAL_MOST[place.lifestyle] + (place.tier === 'capital' ? 6 : place.tier === 'city' ? 3 : 0);
+  return 1 + Math.floor(rand() * most);
+}
+
 /** How many of a catalog line a shop has this week: dear things are rarer, and a bigger town has more of everything. */
 function rollQty(item: Item, place: ShopPlace, week: number): number {
   if (place.everything) return 99;
   const rand = seededRandom(`${place.seed}:${week}:${item.id}`);
+  if (isSpecialAmmo(item)) return specialAmmoQty(rand, place);
   const gp = item.cost ?? 0;
   const odds = gp >= 1000 ? [0.2, 0.4, 0.7] : gp >= 200 ? [0.5, 0.7, 0.9] : [1, 1, 1];
   const t = place.tier === 'capital' ? 2 : place.tier === 'city' ? 1 : 0;
@@ -95,7 +108,7 @@ async function mysticScrolls(place: ShopPlace, week: number): Promise<Item[]> {
  * member's new spell needs added, yesterday's haggling forgotten. */
 async function freshen(cid: string, place: ShopPlace, rec: ShopRecord | undefined): Promise<ShopRecord> {
   const day = await today(cid), week = Math.floor(day / 7);
-  const goods = [...tradeGoods(place.trades, await partySpells(cid)), ...await mysticScrolls(place, week), ...apothecaryPotions(place)];
+  const goods = [...tradeGoods(place.trades, await partySpells(cid)).filter(g => place.homebrew || !isSpecialAmmo(g)), ...await mysticScrolls(place, week), ...apothecaryPotions(place)];
   const catalog = new Set(goods.map(g => g.id));
   const out: ShopRecord = rec ?? { purseCp: 0, purseDay: -1, stockWeek: week, stock: [], haggle: {} };
   if (out.purseDay !== day) {
@@ -152,7 +165,7 @@ const apothecaryPotions = (place: ShopPlace): Item[] => !place.trades.includes('
   .map(r => r.make());
 const RECIPES = [...baseRecipes(), ...RUNE_RECIPES, ...POTION_RECIPES];
 /** What a shop makes to order: every recipe whose supplies its trades sell, at its shop price, one day per 8 hours. */
-export const commissionsAt = (place: ShopPlace) => RECIPES.filter(r => r.trades.some(t => place.trades.includes(t)))
+export const commissionsAt = (place: ShopPlace) => RECIPES.filter(r => r.trades.some(t => place.trades.includes(t)) && (!r.source || (r.source === 'homebrew' && place.homebrew)))
   .map(r => ({ recipe: r, recipeId: r.id, name: r.name, priceCp: sellPriceCp(r.make(), place.priceModPct), days: Math.ceil(r.hours / 8) }));
 
 /** The shop as `char` sees it, at world time `nowSecs`. */

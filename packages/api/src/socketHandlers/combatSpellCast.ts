@@ -1,4 +1,5 @@
 import type { DamageContext, Weapon, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, Condition, SpellCombatMeta } from 'shared';
+import { failsSaveOutright } from '../combat/conditions/restrictions.ts';
 import { ladderSpellNames, offSheetSpells, orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, featureSpellFor, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig } from '../storage.ts';
@@ -402,7 +403,7 @@ export async function resolvePlayerSpellCast(
           if (mode.clearsDifficultTerrain) clearHazardCells(cid, modeOrigin, modeArea, encounter);
           if (mode.clearsObscurement) clearHazardCells(cid, modeOrigin, modeArea, encounter, 'obscurement');
           if (mode.difficultTerrain) placeHazardCells(cid, modeOrigin, modeArea, mode.difficultTerrain, encounter, { casterId, name: spell.name }, combat.hazardVisual);
-          if (mode.extinguishes) await extinguishArea(cid, encounter, at, sizeFt);
+          if (mode.extinguishes || mode.wets) await extinguishArea(cid, encounter, at, sizeFt, !!mode.wets);
         }
         void postChat(cid, { text: `${casterName} casts ${spell.name}${chosenMode ? ` (${chosenMode})` : ''}.`, senderName: 'System', timestamp: Date.now() }, [casterId]);
         return;
@@ -748,7 +749,9 @@ export async function resolvePlayerSpellCast(
         const total = saveCtx.total;
         if (autoSaveReason) console.log(`[spell-save] ${participant.name} automatically succeeds against ${spell.name} — ${autoSaveReason}`);
         // A boss may turn a failed save that would lay a condition into a success (combat/legendary.ts).
-        const saved = careful.has(targetId) || saveCtx.saved || !!autoSaveReason || await legendaryResists(cid, participant.creature, effectConditions(effectiveOnHit, effectiveHooks).length > 0);
+        // Paralyzed, Petrified, Stunned, Unconscious: a Strength or Dexterity save fails outright.
+        const outright = failsSaveOutright(participant.isPlayer ? targetChar?.conditions : participant.creature?.conditions, saveAbility);
+        const saved = careful.has(targetId) || (saveCtx.saved && !outright) || !!autoSaveReason || await legendaryResists(cid, participant.creature, effectConditions(effectiveOnHit, effectiveHooks).length > 0);
         console.log(`[spell-save] ${participant.name} vs ${spell.name} DC${saveCtx.dc}: d20=${roll}${fmtMod(saveCtx.saveBonus)}=${total} — ${saved ? 'SAVE' : 'FAIL'}`);
 
         // What was commanded, and whether it took.
@@ -799,7 +802,7 @@ export async function resolvePlayerSpellCast(
           const dmgCtx = await engine.trigger('beforeDamage', {
             sourceId: casterId, targetId, targetName: participant.name,
             amount: saved ? Math.floor(rolledDamage.total / 2) : rolledDamage.total,
-            damageType: rolledDamage.damageType, sourceName: spell.name,
+            damageType: rolledDamage.damageType, sourceName: spell.name, saved,
           });
           damage = Math.max(0, dmgCtx.amount);
           resistances = dmgCtx.resistances;

@@ -12,7 +12,7 @@ import { rollSkillCheck } from '@/combat/runtime/rolls.ts';
 import { attackRollStages } from '@/combat/runtime/rollPipeline.ts';
 import { checkDcs, dcOutcome, rememberCheckRequests, saveDcs } from '@/rollDcs.ts';
 import { skillAndDcs } from '@/tag-processor.ts';
-import { DC_TIERS } from '@/inferDifficulty.ts';
+import { DC_TIERS } from 'shared';
 import { OBSTACLE_VALUES } from '@/dungeon/obstacle.ts';
 import { SLUG, aria, bootFixture, check, dungeon, fight, idOf, plainSwing, shutdownFixture, sleep } from '@/spells/fixture.ts';
 

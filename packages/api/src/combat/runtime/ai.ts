@@ -1,5 +1,6 @@
 import type { AttackResult, Character, DamageContext, Weapon } from 'shared';
 import { feetApart, heightApart } from '@/combat/runtime/proximity.ts';
+import { critsFromClose } from '@/combat/conditions/restrictions.ts';
 import { attackRollStages } from './rollPipeline.ts';
 import { COVER_BONUS, attackDamageType, gapFt, calcAC, grappleAttackSources, grapplerOf, hasOriginFeat, isWeapon, isArmor, trySpendResource, resourceCurrent, unarmedStrikeFor } from 'shared';
 import { getCharacter, updateCharacter, listCharacters, getConfig, getHouseRules } from '../../storage.ts';
@@ -258,7 +259,7 @@ export async function resolveCreatureAttack(
   atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
   atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);
   breakdown = reconcile(breakdown, atkCtx.d20, atkCtx.attackBonus);
-  const isCrit = atkCtx.d20 === 20;
+  let isCrit = atkCtx.d20 === 20;
   const houseRules = await getHouseRules(cid);
 
   // Sanctuary — only worth checking on a roll that would otherwise land; a miss doesn't
@@ -269,6 +270,8 @@ export async function resolveCreatureAttack(
     console.log(`[ai] ${actor.name}'s attack on ${targetParticipant.name} fails — Sanctuary`);
   }
 
+  // Paralyzed, Unconscious: a hit from within 5 ft is a Critical Hit.
+  if (atkCtx.hit && critsFromClose(targetHolder?.conditions, feetApart(cid, actor.id, targetParticipant.id))) isCrit = true;
   const total = atkCtx.total;
   const hit = atkCtx.hit;
   targetAc = atkCtx.ac;

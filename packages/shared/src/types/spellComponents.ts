@@ -103,7 +103,8 @@ export function freeOfMaterial(char: Partial<Pick<Character, "spellSources">>, s
 /** Why this caster can't cast the spell right now (V: Silenced, S: no free hand or held focus, M: material/focus missing), or null if they can. */
 export function spellComponentBlocker(char: CasterView, spell: Pick<Spell, "name" | "components">): string | null {
   const { v, s, m } = parseComponents(spell.components);
-  if (v && char.conditions?.some(c => c.name === "Silenced")) return `${spell.name} has a Verbal component — you can't speak while Silenced.`;
+  const mute = char.conditions?.find(c => c.name === "Silenced" || c.name === "Incapacitated"); // 2024 Incapacitated: "you can't speak"
+  if (v && mute) return `${spell.name} has a Verbal component — you can't speak while ${mute.name}.`;
 
   if (s) {
     const held = [char.equipment?.mainHand, char.equipment?.offHand];

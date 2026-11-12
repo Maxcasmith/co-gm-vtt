@@ -1,6 +1,6 @@
 import type { DamageContext, StoredFamiliar, Weapon, Spell, SpellSaveOutcome, CreatureType, Character, ActionResource, DungeonEntity, EffectSpec, AbilityKey, SpellCombatMeta, Dungeon } from 'shared';
 import { heightApart } from '@/combat/runtime/proximity.ts';
-import { SIZE_CELLS, gap3dFt, gapFt, type CreatureSize, creatureInArea, inArea, spellRangeFeet, type SpellArea, spellcastingAbilityFor, isWeapon, statMod, resolveSpellDamageDice, characterSenses, illuminationAt, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, speedFt, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD } from 'shared';
+import { closedDoorCells, resolveForcedMovement, SIZE_CELLS, gap3dFt, gapFt, type CreatureSize, creatureInArea, inArea, spellRangeFeet, type SpellArea, spellcastingAbilityFor, isWeapon, statMod, resolveSpellDamageDice, characterSenses, illuminationAt, PACT_FAMILIAR_FORMS, FAMILIAR_FORMS, FAMILIAR_KINDS, speedFt, spellDurationSecs, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, saveDungeon, loadPartyAllies } from '../storage.ts';
 import { type Encounter, type Participant } from '../domain/encounter.ts';
@@ -17,6 +17,7 @@ import { commitEquipment } from './inventory.ts';
 import { effectiveSpeedFor } from '../combat/runtime/statusEffects.ts';
 import { rollSavingThrow, effectConditions } from '../combat/runtime/rolls.ts';
 import { checkTrapAt } from '../combat/runtime/traps.ts';
+import { takenCells } from '../combat/runtime/movement.ts';
 import { sizeOf } from '../combat/ai/planEvaluator.ts';
 import { endSpellEarly } from '../combat/runtime/spellEnd.ts';
 import { tokenKey } from '../combat/ai/planEvaluator.ts';
@@ -90,7 +91,7 @@ export async function hasHelpfulAllyWithinMeleeRange(cid: string, actorId: strin
 }
 
 /** Every living participant within radiusFt of centerId's own token, centerId included — see participantsNearPoint for the underlying distance rule. */
-function nearbyParticipantIds(cid: string, centerId: string, radiusFt: number): string[] {
+export function nearbyParticipantIds(cid: string, centerId: string, radiusFt: number): string[] {
   const encounter = fightOf(cid, centerId);
   if (!encounter) return [];
   const positions = positionsOf(cid, centerId);
@@ -98,7 +99,8 @@ function nearbyParticipantIds(cid: string, centerId: string, radiusFt: number): 
   const center = all.find(p => p.id === centerId);
   const centerPos = center ? (positions[center.id] ?? positions[center.name]) : undefined;
   if (!centerPos) return center && !center.isDead() ? [centerId] : [];
-  const rest = participantsNearPoint(cid, encounter, centerPos.gx, centerPos.gy, radiusFt, new Set([centerId]));
+  // Measured from the whole of the centre creature's space, so a Large target's splash reaches as far on every side (client canvas/aoe.ts inSplash).
+  const rest = participantsNearPoint(cid, encounter, centerPos.gx, centerPos.gy, radiusFt, new Set([centerId]), center ? sizeOf(center) : 'Medium');
   return center?.isDead() ? rest : [centerId, ...rest];
 }
 
@@ -113,13 +115,23 @@ export async function resolveSplashAoE(
   cid: string, casterId: string, casterName: string, spellName: string,
   centerId: string, radiusFt: number, effects: EffectSpec[], saveAbility: AbilityKey, halfOnSave: boolean, dc: number,
   casterLevel: number, slotLevel: number, excludeIds: Set<string> = new Set(),
-): Promise<void> {
-  const encounter = fightOf(cid, centerId);
-  if (!encounter) return;
+): Promise<SpellSaveOutcome[]> {
+  const ids = nearbyParticipantIds(cid, centerId, radiusFt).filter(id => !excludeIds.has(id));
+  return resolveSaveDamage(cid, casterId, casterName, spellName, ids, effects, saveAbility, halfOnSave, dc, casterLevel, slotLevel);
+}
+
+/** The save-and-damage of resolveSplashAoE on a given set of creatures (a Lightning head's arc picks its own). Returns each one's outcome. */
+export async function resolveSaveDamage(
+  cid: string, casterId: string, casterName: string, spellName: string,
+  targetIds: string[], effects: EffectSpec[], saveAbility: AbilityKey, halfOnSave: boolean, dc: number,
+  casterLevel: number, slotLevel: number,
+): Promise<SpellSaveOutcome[]> {
+  const encounter = targetIds[0] ? fightOf(cid, targetIds[0]) : undefined;
+  if (!encounter) return [];
   const engine = getStateEngine(cid);
   const outcomes: SpellSaveOutcome[] = [];
 
-  for (const targetId of nearbyParticipantIds(cid, centerId, radiusFt).filter(id => !excludeIds.has(id))) {
+  for (const targetId of targetIds) {
     const participant = encounter.findParticipant(targetId);
     if (!participant || participant.isDead()) continue;
 
@@ -133,7 +145,7 @@ export async function resolveSplashAoE(
       const dmgCtx = await engine.trigger('beforeDamage', {
         sourceId: casterId, targetId, targetName: participant.name,
         amount: saved ? Math.floor(rolledDamage.total / 2) : rolledDamage.total,
-        damageType: rolledDamage.damageType, sourceName: spellName,
+        damageType: rolledDamage.damageType, sourceName: spellName, saved,
       });
       damage = Math.max(0, dmgCtx.amount);
       resistances = dmgCtx.resistances;
@@ -153,6 +165,7 @@ export async function resolveSplashAoE(
   if (outcomes.length) {
     toFight(encounter).emit('combat:spell:save:result', { casterName, spellName, dc, saveAbility, slotLevel, outcomes });
   }
+  return outcomes;
 }
 
 /** When a spell that lasts a fixed time runs out on the world clock — undefined for one that doesn't (Instantaneous, Until dispelled). */
@@ -579,4 +592,22 @@ export function targetsInArea(cid: string, casterName: string, spell: Spell, tar
     // A shape from the caster starts at their height.
     return !!p && !!pos && creatureInArea(area, origin.gx, origin.gy, aim.gx, aim.gy, pos, sizeOf(p), true, { originElevFt: caster?.elevationFt ?? 0, elevFt: p.elevationFt });
   });
+}
+
+/** Shoves `targetId` `ft` feet straight away from the cell `from`, stopping at walls, shut doors and creatures. `refKey` is any
+ * token in the same dungeon (whose map the positions are read from). */
+export function pushFrom(cid: string, refKey: string, from: { gx: number; gy: number }, targetId: string, ft: number): void {
+  const positions = positionsOf(cid, refKey);
+  const target = fightOf(cid, targetId)?.findParticipant(targetId);
+  const key = target ? tokenKey(target) : targetId;
+  const at = positions[key];
+  if (!at) return;
+  const dungeon = dungeonOf(cid, refKey);
+  const moved = resolveForcedMovement(
+    dungeon?.cells, takenCells(fightOf(cid, targetId), positions, targetId), at.gx, at.gy, from.gx, from.gy, ft, 'push',
+    dungeon ? closedDoorCells(dungeon, { forMovement: true }) : undefined, cellsOfId(cid, targetId),
+  );
+  if (moved.gx === at.gx && moved.gy === at.gy) return;
+  positions[key] = moved;
+  toDungeonOf(cid, targetId).emit('token:moved', { tokenId: targetId, gx: moved.gx, gy: moved.gy });
 }

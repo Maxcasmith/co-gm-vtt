@@ -40,23 +40,33 @@
 }
 
 /* ── shortcuts overlay ── */
+/* Full page, like the Calendar (calendar.css .calendar-panel) — on top of journal.css's .journal-panel. */
 .shortcuts-panel {
-  width: 400px;
-  padding: 28px 32px;
+  max-width: none;
+  width: calc(100vw - 64px);
+  height: calc(100vh - 48px);
+  margin: 24px auto;
+  gap: 16px;
 }
 
-.shortcuts-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 24px;
+/* Shortcuts left, Info right; stacked on a narrow screen. Each column scrolls on its own. */
+.shortcuts-columns {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  flex: 1;
+  gap: 32px;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.shortcuts-title {
-  font-family: 'Cinzel', serif;
-  font-size: 16px;
-  color: var(--gold);
-  letter-spacing: 0.04em;
+.shortcuts-columns > * {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+@media (max-width: 800px) {
+  .shortcuts-columns { grid-template-columns: 1fr; overflow-y: auto; }
+  .shortcuts-columns > * { overflow-y: visible; }
 }
 
 .shortcuts-list {
@@ -90,6 +100,64 @@
 .shortcuts-desc {
   font-size: 14px;
   color: var(--text-muted);
+}
+
+/* Info column: one <details> per group, summary styled like the party split's (party-groups.css .split-block). */
+.info-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.info-group {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.info-group-summary {
+  cursor: pointer;
+  font-family: 'Cinzel', serif;
+  font-size: 14px;
+  color: var(--gold);
+  letter-spacing: 0.03em;
+}
+
+.info-entries {
+  list-style: none;
+  margin: 10px 0 4px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.info-entry-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+
+.info-entry-here {
+  color: var(--text);
+  font-style: italic;
+}
+
+.info-empty {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.info-attribution {
+  margin-top: 8px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  opacity: 0.7;
 }
 
 /* ── menu hint (where quick chat used to sit) ── */

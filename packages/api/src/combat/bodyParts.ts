@@ -1,5 +1,5 @@
 import type { BodyPartKind, EnemyStatBlock } from 'shared';
-import { partSpecsFor } from 'shared';
+import { PART_KIND_RULES, partSpecsFor } from 'shared';
 
 /**
  * Body parts — a targeted attack ("I swing at the goblin's sword arm") hits a part and the body together: the part's
@@ -9,28 +9,6 @@ import { partSpecsFor } from 'shared';
  * Everything numeric comes from the kind, never from a stat block: a model only names parts and says which abilities
  * they carry (a boss's eye stalk holds its Petrifying Ray). Pure — no engine, safe for Creature to import.
  */
-export interface PartKindRules {
-  /** Share of the creature's max HP the part has. */
-  hpShare: number;
-  /** Added to AC for an attack aimed at it — a small fast target is harder to hit. */
-  acMod: number;
-  /** Whole-creature AC change once broken (a crippled creature is easier to hit everywhere). */
-  acOnBreak: number;
-  /** Speed multiplier once broken; absent = speed untouched. */
-  speedOnBreak?: number;
-  /** Disadvantage once broken: 'attacks' on every attack roll, 'weapon' on weapon attacks only. */
-  disadvantageOnBreak?: 'attacks' | 'weapon';
-}
-
-export const PART_KIND_RULES: Record<BodyPartKind, PartKindRules> = {
-  head:      { hpShare: 0.25, acMod: 5, acOnBreak: -2, disadvantageOnBreak: 'attacks' },
-  arm:       { hpShare: 0.25, acMod: 2, acOnBreak: -1, disadvantageOnBreak: 'weapon' },
-  leg:       { hpShare: 0.3,  acMod: 1, acOnBreak: -1, speedOnBreak: 0.5 },
-  wing:      { hpShare: 0.25, acMod: 2, acOnBreak: -1, speedOnBreak: 0.5 },
-  tail:      { hpShare: 0.2,  acMod: 2, acOnBreak: -1 },
-  appendage: { hpShare: 0.15, acMod: 3, acOnBreak: 0 },
-};
-
 export interface BodyPart {
   name: string;
   kind: BodyPartKind;

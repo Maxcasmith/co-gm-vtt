@@ -70,7 +70,9 @@ export function exhaustionLine(holder: { exhaustion?: number | undefined } | und
 export function rollInitiative(holder: { conditions?: ActiveCondition[] | undefined; species?: string | undefined }, modifiers: RollModifier[], extraSources: RollModeSource[] = []): RollBreakdown {
   // 2024 PHB Invisible (Surprise): "If you're Invisible when you roll Initiative, you have Advantage on the roll."
   const invisible = (holder.conditions ?? []).some(c => c.name === 'Invisible') ? [adv('Invisible')] : [];
-  return withModifiers(rollD20([...conditionModeSources(holder, 'check', 'dex'), ...invisible, ...extraSources], holder), modifiers);
+  // 2024 PHB Incapacitated: "you have Disadvantage on Initiative rolls."
+  const incapacitated = (holder.conditions ?? []).some(c => c.name === 'Incapacitated') ? [dis('Incapacitated')] : [];
+  return withModifiers(rollD20([...conditionModeSources(holder, 'check', 'dex'), ...invisible, ...incapacitated, ...extraSources], holder), modifiers);
 }
 
 export function fmtMod(n: number) { return n >= 0 ? `+${n}` : `${n}`; }

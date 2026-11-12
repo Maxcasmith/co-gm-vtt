@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Character, Item, Weapon, Armor, Consumable, Spell } from "shared";
-import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, rankLabel, isOrb, ladderKind, tradableItems, scrollSpellName, hasClassLevel, learnBlocker, learnCostGp, learnHours, potionSummary, poisonCoating, coatable, formatClockTime } from "shared";
+import { isWeapon, isArmor, isConsumable, isAmmunition, isContainer, itemWeight, consumableHealDice, rankLabel, isOrb, ladderKind, tradableItems, scrollSpellName, hasClassLevel, learnBlocker, learnCostGp, learnHours, potionSummary, poisonCoating, coatable, formatClockTime, isSpecialAmmo, ammoSplashFt } from "shared";
 import { Button } from "../components/Button/Button.tsx";
 import { Select } from "../components/Select/Select.tsx";
 import { dispatch } from "../events.ts";
@@ -199,6 +199,18 @@ export function InventoryTab({
     }
     dispatch("vtt:consumable:used", { item, characterId: character.id });
     // Server resolves the rest — action cost, heal/lockpick/trap effect (resolvePlayerItemUse).
+  }
+
+  /** The held weapon that fires this ammunition, if any. */
+  function launcherFor(ammo: Item): Weapon | undefined {
+    const held = [character.equipment?.mainHand, character.equipment?.offHand].map((id) => character.inventory?.find((i) => i.id === id));
+    return held.find((w): w is Weapon => !!w && isWeapon(w) && isAmmunition(ammo) && w.ammoSlug === ammo.usableBySlug);
+  }
+
+  /** Fire a special head (shared types/ammoHeads.ts): an attack with the held launcher, this stack picked. */
+  function handleFire(ammo: Item, weapon: Weapon) {
+    dispatch("vtt:sheet:closed", {});
+    dispatch("vtt:targeting:start", { kind: "weapon", weapon, actionType: "action", ammoId: ammo.id, splashFt: ammoSplashFt(isAmmunition(ammo) ? ammo.head : undefined) });
   }
 
   /** Read a Spell Scroll: in a fight (or a spell that works out of one) it's cast like the Spells tab's, paid by the scroll;
@@ -549,6 +561,21 @@ export function InventoryTab({
                     Use
                   </Button>
                 )}
+                {isSpecialAmmo(selected) && !stowed && (() => {
+                  const launcher = launcherFor(selected);
+                  const why = !castCtx.combatActive ? "Only in a fight" : !launcher ? "Equip a weapon that fires it" : !castCtx.isMyTurn ? "Not your turn" : null;
+                  return (
+                    <Button
+                      variant="ghost"
+                      className={`sheet-spell-cast-btn${why ? " sheet-spell-cast-btn--disabled" : ""}`}
+                      disabled={!!why}
+                      title={why ?? `Fire with your ${launcher?.name}`}
+                      onClick={() => launcher && handleFire(selected, launcher)}
+                    >
+                      Fire
+                    </Button>
+                  );
+                })()}
                 {/* A poison can go on a weapon or up to three pieces of ammunition instead (shared rules/poisonCoating.ts). */}
                 {consumable && !stowed && sessionActive && poisonCoating(consumable.design, 0) && (
                   <Select label="Coat" value="" onChange={e => e.target.value && dispatch("vtt:potion:coat", { characterId: character.id, poisonId: consumable.id, targetId: e.target.value })}>

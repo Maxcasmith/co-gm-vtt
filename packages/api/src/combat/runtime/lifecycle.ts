@@ -32,7 +32,7 @@ import { applyEffects, advanceClock } from '../../effects.ts';
 import { endSession } from '../../session.ts';
 import { findOpenAdjacent } from '../ai/executor.ts';
 import { runEnemyAI, runPlayerTactics } from './ai.ts';
-import { enforceActionLocks, restrictionsFor, effectiveSpeedFor, revealHidden } from './statusEffects.ts';
+import { enforceActionLocks, restrictionsFor, effectiveSpeedFor, revealHidden, clearCondition } from './statusEffects.ts';
 import { endTethersAtTurnEnd } from './tether.ts';
 import { breakConcentration, isConcentratingOn } from './concentration.ts';
 import { applyDamageToCreature, bumpScore } from './damage.ts';
@@ -284,6 +284,9 @@ export async function endCombat(cid: string, encounter: Encounter): Promise<void
     // Recruited allies step back out of sight with the fight over — only summons keep a token while exploring.
     for (const p of encounter.players) if (!p.isPlayer && p.ownerId && !p.summon) delete positions[p.id];
   }
+
+  // Wet dries with the fight: its round timer has no rounds to run against after it.
+  for (const p of encounter.players) if (p.isPlayer) await clearCondition(cid, p.id, 'Wet');
 
   // A creature's Concentrating (an ally's, an enemy's) lives on the fight's own copy of it and ends with the fight —
   // its icon goes too. A character's outlasts the fight (concentration.ts), so the client keeps those.

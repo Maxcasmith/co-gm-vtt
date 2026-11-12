@@ -9,6 +9,8 @@ import { Armor, Item as ItemClass, Weapon } from "../types/items.ts";
 import { Arrow, Bolt, FirearmBullet, HealersKit, Lockpick, Needle, SRD_WEAPONS, SlingBullet, Torch, TrapDisarmKit } from "../types/itemCatalog.ts";
 import { SRD_ARMOR } from "../types/armorCatalog.ts";
 import type { Trade } from "../types/shopGoods.ts";
+import { ammoTool, specialAmmo } from "../types/ammoHeads.ts";
+import type { SourceId } from "./contentSources.ts";
 import type { Spell } from "../types/spells.ts";
 import { TOOL_NAMES, toolItem } from "../types/toolCatalog.ts";
 // spellScrolls (and through it classProgression) before srd: srd's class tables read it at load.
@@ -24,6 +26,10 @@ export interface Recipe {
   tab: CraftTab;
   name: string;
   tool: string;
+  /** A second tool it needs too (a special ammunition head: Alchemist's Supplies). */
+  extraTool?: string;
+  /** Content source it comes from, when not the SRD — offered only with that source on. */
+  source?: SourceId;
   /** Shops that sell its supplies. */
   trades: Trade[];
   /** Supplies, in gp. */
@@ -67,12 +73,18 @@ export function baseRecipes(): Recipe[] {
     ...TOOL_NAMES.map(t => recipe("equipment", toolItem(t), "Tinker's Tools", ["general-store"])),
     ...[new Arrow(), new Bolt(), new Needle()].map(a => recipe("consumables", a, "Woodcarver's Tools", ["bowyer"])),
     ...[new SlingBullet(), new FirearmBullet()].map(a => recipe("consumables", a, "Smith's Tools", ["bowyer"])),
+    ...specialAmmo().map(a => ({ ...recipe("consumables", a, ammoTool(a.usableBySlug), ["bowyer"]), extraTool: ALCHEMISTS_SUPPLIES, source: "homebrew" as const })),
     recipe("consumables", new HealersKit(), "Herbalism Kit", ["general-store"]),
     recipe("consumables", new Lockpick(), "Tinker's Tools", ["general-store"]),
     recipe("consumables", new TrapDisarmKit(), "Tinker's Tools", ["general-store"]),
     recipe("consumables", new ItemClass(foodItem("rations")), "Cook's Utensils", ["general-store"]),
   ];
 }
+
+const ALCHEMISTS_SUPPLIES = "Alchemist's Supplies";
+
+/** Whether `recipe` is offered with these content sources on. */
+export const recipeEnabled = (recipe: Pick<Recipe, "source">, enabled: ReadonlySet<SourceId>) => !recipe.source || enabled.has(recipe.source);
 
 /** 2024 PHB, scribing a Spell Scroll: days and gp by spell level (cantrip first). */
 export const SCRIBE_TABLE: readonly [days: number, gp: number][] = [
@@ -93,6 +105,8 @@ const proficientIn = (char: Pick<Character, "skillProficiencies" | "background">
 export function craftBlocker(char: Pick<Character, "class" | "background" | "toolProficiencies" | "inventory" | "skillProficiencies" | "spells">, recipe: Recipe): string | null {
   if (!(char.inventory ?? []).some(i => i.name === recipe.tool)) return `No ${recipe.tool}`;
   if (!toolProficient(char, recipe.tool)) return `Not proficient with ${recipe.tool}`;
+  if (recipe.extraTool && !(char.inventory ?? []).some(i => i.name === recipe.extraTool)) return `No ${recipe.extraTool}`;
+  if (recipe.extraTool && !toolProficient(char, recipe.extraTool)) return `Not proficient with ${recipe.extraTool}`;
   if (recipe.spell && !proficientIn(char, "Arcana")) return "Needs Arcana proficiency";
   if (recipe.spell && !(char.spells ?? []).includes(recipe.spell)) return `${recipe.spell} isn't prepared`;
   return null;

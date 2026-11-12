@@ -1,14 +1,11 @@
 import type { Character } from 'shared';
-import { stripDmTags } from 'shared';
+import { DC_TIERS, stripDmTags, type Difficulty } from 'shared';
 import { getConfig } from './storage.ts';
 import { getFeatureProvider, getFeatureProviderOr } from './providers/index.ts';
 import { readChatContext } from './partyGroups.ts';
 import { parseLlmJson } from './utils/llmJson.ts';
 import { logError } from './logger.ts';
 
-/** The base DC table (Max, 2026-11-05). Every roll is against one of these, then the situation's terms (light). */
-export const DC_TIERS = { easy: 8, medium: 13, hard: 18, extreme: 23 } as const;
-export type Difficulty = keyof typeof DC_TIERS;
 const TIERS = Object.keys(DC_TIERS) as Difficulty[];
 
 /** A tier word ("hard") as its DC, or a number the model wrote anyway as its nearest tier's. */

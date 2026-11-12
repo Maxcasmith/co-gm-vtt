@@ -6,6 +6,7 @@ import { Concentrating } from './Concentrating.ts';
 import { Restrained } from './Restrained.ts';
 import { Prone } from './Prone.ts';
 import { Blinded } from './Blinded.ts';
+import { HELPLESS } from './restrictions.ts';
 
 // New Condition subclass → register it here. Conditions with no entry are tracked (can be
 // applied/persisted) but have no mechanical effect yet — that's the "structure first" point.
@@ -57,6 +58,7 @@ export function targetModeSources(
       : []),
     ...((target.conditions ?? []).some(c => c.name === 'Restrained') ? [{ label: 'Target Restrained', sign: 1 as const }] : []),
     ...((target.conditions ?? []).some(c => c.name === 'Blinded') ? [{ label: 'Target Blinded', sign: 1 as const }] : []),
+    ...HELPLESS.filter(h => (target.conditions ?? []).some(c => c.name === h)).slice(0, 1).map(h => ({ label: `Target ${h}`, sign: 1 as const })),
     ...(participant?.activeEffects.includes('Dodging') ? [{ label: 'Target Dodging', sign: -1 as const }] : []),
     ...(participant?.activeEffects.includes(RECKLESS) ? [{ label: 'Target attacking recklessly', sign: 1 as const }] : []),
   ];

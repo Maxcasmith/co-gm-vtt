@@ -90,6 +90,8 @@ export interface DamageContext {
   damageType?: string | undefined;
   /** Display name of the weapon, spell, or effect dealing the damage. */
   sourceName: string;
+  /** The damage comes from a saving throw the target made (half damage) — a Wet creature that saved against Cold doesn't freeze. */
+  saved?: boolean | undefined;
   // Weapon-shape flags, set only on a weapon-attack hit (resolvePlayerAttack) — the Dueling
   // Fighting Style's "one-handed Melee weapon, no other weapon" gate needs to see the weapon's
   // hands and the attacker's other hand; nothing else reads these today.

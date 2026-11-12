@@ -1,5 +1,6 @@
 export * from "./types/items.ts";
 export * from "./types/itemCatalog.ts";
+export * from "./types/ammoHeads.ts";
 export * from "./types/toolCatalog.ts";
 export * from "./types/magicItems.ts";
 export * from "./types/armorCatalog.ts";
@@ -10,6 +11,7 @@ export * from "./types/character.ts";
 export * from "./types/combat.ts";
 export * from "./types/combat-hooks.ts";
 export * from "./types/conditions.ts";
+export * from "./types/conditionInfo.ts";
 export * from "./types/cover.ts";
 export * from "./types/objects.ts";
 export * from "./types/areas.ts";

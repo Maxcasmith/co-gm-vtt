@@ -4,7 +4,8 @@
 // the hours come from rests and downtime.
 import { useEffect, useMemo, useState } from 'react';
 import type { Character, CraftTab, ItemDesign, Recipe, Spell } from 'shared';
-import { TOOL_NAMES, baseRecipes, craftBlocker, scrollRecipe } from 'shared';
+import { TOOL_NAMES, baseRecipes, craftBlocker, recipeEnabled, scrollRecipe } from 'shared';
+import { useAppMeta } from '../AppMetaContext.tsx';
 import { on, dispatch } from '../events.ts';
 import { Button } from '../components/Button/Button.tsx';
 import { API } from '../characterSheet/helpers.tsx';
@@ -34,6 +35,7 @@ export default function CraftingOverlay({ character }: { character: Character })
   const [potion, setPotion] = useState<ItemDesign>(EMPTY_POTION);
   const [search, setSearch] = useState('');
   const [spells, setSpells] = useState<Spell[]>([]);
+  const { enabledSources } = useAppMeta();
   useEffect(() => on('vtt:crafting:toggle', () => setOpen(o => !o)), []);
   useEffect(() => {
     if (!open || spells.length) return;
@@ -43,10 +45,10 @@ export default function CraftingOverlay({ character }: { character: Character })
   // Scrolls: one recipe per spell the hero has prepared (castable now).
   const recipes = useMemo((): Recipe[] => {
     if (builds(tab)) return [];
-    if (tab !== 'scrolls') return BASE.filter(r => r.tab === tab);
+    if (tab !== 'scrolls') return BASE.filter(r => r.tab === tab && recipeEnabled(r, enabledSources));
     const mine = new Set(character.spells ?? []);
     return spells.filter(s => mine.has(s.name)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name)).map(scrollRecipe);
-  }, [tab, spells, character.spells]);
+  }, [tab, spells, character.spells, enabledSources]);
   const q = search.trim().toLowerCase();
   const shown = q ? recipes.filter(r => r.name.toLowerCase().includes(q) || r.tool.toLowerCase().includes(q)) : recipes;
   const levels = useMemo(() => new Map(spells.map(s => [s.name, s.level])), [spells]);
@@ -97,6 +99,7 @@ export default function CraftingOverlay({ character }: { character: Character })
                       <span className="shop-item-name">{r.name}</span>
                       <span className="shop-item-stats">
                         <span className="shop-stat shop-stat--ability">{r.tool}</span>
+                        {r.extraTool && <span className="shop-stat shop-stat--ability">{r.extraTool}</span>}
                         {r.spell && <span className="shop-stat">Arcana</span>}
                         <span className="shop-stat">{r.hours}h</span>
                         {r.trades.map(t => <span key={t} className="shop-stat shop-stat--tag">{t.replace(/-/g, ' ')}</span>)}

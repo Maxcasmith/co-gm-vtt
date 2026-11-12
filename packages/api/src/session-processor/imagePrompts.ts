@@ -37,7 +37,7 @@ async function llmText(messages: { role: string; content: string }[], adapter: S
 // "improvised action" stub weapon carries no real prop, so the flavour LLM would otherwise
 // invent one out of thin air — grounding it in what was actually typed stops it hallucinating
 // gear the character doesn't own, like a bottle when their weapon is a dagger).
-/** What a broken part looks like as it goes — the same effects the engine applies (combat/bodyParts.ts PART_KIND_RULES). */
+/** What a broken part looks like as it goes — the same effects the engine applies (shared types/combat.ts PART_KIND_RULES). */
 function breakShown(part: string): string {
   const p = part.toLowerCase();
   if (/leg/.test(p)) return 'the leg gives way under it, dropping it to a knee for a moment, and it moves slower from now on';

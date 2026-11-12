@@ -49,14 +49,15 @@
     ],
     "modeEffects": {
       "Rain": {
-        "extinguishes": true
+        "extinguishes": true,
+        "wets": true
       },
       "Destroy fog": {
         "clearsObscurement": true
       }
     },
     "areaGrowthPerSlotFt": 5,
-    "todo": "Rain puts out nonmagical Burning props and creatures in the cube and Destroy fog clears every fog cell in it (the cube grows 5 ft per slot level above 1). Filling or emptying an open container (10 gallons, +10 per level) is narrative: there is no water or container state to change. Rain does not wet the ground or douse a magical fire."
+    "todo": "Rain puts out nonmagical Burning props in the cube and leaves every creature in it Wet (which puts out and keeps off Burning) and Destroy fog clears every fog cell in it (the cube grows 5 ft per slot level above 1). Filling or emptying an open container (10 gallons, +10 per level) is narrative: there is no water or container state to change. Rain does not wet the ground (no water cells) or douse a magical fire on a prop."
   },
   "Divine Favor": {
     "resolution": "none",

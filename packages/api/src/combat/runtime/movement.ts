@@ -18,7 +18,7 @@ import { triggerHazards, isLineObscured } from './hazards.ts';
 import { coverFrom } from './cover.ts';
 import { hookAttackModeSources } from '../stateEngine/attackModeSources.ts';
 import { conditionsHolder, effectiveSpeedFor } from './statusEffects.ts';
-import { restrictionsOf } from '../conditions/restrictions.ts';
+import { critsFromClose, restrictionsOf } from '../conditions/restrictions.ts';
 import { checkTrapAt } from './traps.ts';
 import { tetherBlocks } from './tether.ts';
 import { fearBlocks } from './fear.ts';
@@ -409,7 +409,8 @@ async function resolveOpportunityAttack(cid: string, reactor: Participant, targe
   atkCtx.total = atkCtx.d20 + atkCtx.attackBonus;
   atkCtx.hit = resolveHit(atkCtx.d20, atkCtx.attackBonus, atkCtx.ac);
   breakdown = reconcile(breakdown, atkCtx.d20, atkCtx.attackBonus);
-  const isCrit = atkCtx.d20 === 20;
+  // Paralyzed, Unconscious: a hit from within 5 ft is a Critical Hit.
+  const isCrit = atkCtx.d20 === 20 || (atkCtx.hit && critsFromClose((targetChar ?? target.creature)?.conditions, reactorTargetDistanceFt));
   const houseRules = await getHouseRules(cid);
 
   let damage: number | undefined;

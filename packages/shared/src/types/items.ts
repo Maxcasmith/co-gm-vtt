@@ -5,6 +5,7 @@
 import type { WandCoreKey } from "./wandCores.ts";
 import type { RuneEntry, RuneKey } from "./runeDesigns.ts";
 import type { Coating, ItemDesign } from "./magicItems.ts";
+import type { AmmoHeadKey } from "./ammoHeads.ts";
 
 export interface ItemProps {
   id: string;
@@ -238,12 +239,16 @@ export class Consumable extends Item {
 export class Ammunition extends Item {
   declare type: "ammunition";
   usableBySlug: string;
+  /** A special head (types/ammoHeads.ts): one piece, spent on firing, its effect resolved where it lands. */
+  head?: AmmoHeadKey;
 
   constructor(props: Omit<ItemProps, "type"> & {
     usableBySlug: string;
+    head?: AmmoHeadKey;
   }) {
     super({ ...props, type: "ammunition" as const });
     this.usableBySlug = props.usableBySlug;
+    if (props.head) this.head = props.head;
   }
 }
 

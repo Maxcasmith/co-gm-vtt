@@ -5,6 +5,7 @@ import { broadcastDungeon } from '../../dungeon/index.ts';
 import { dungeonsIn, fightDungeon, getStateEngine, toFightOf } from '../../state.ts';
 import type { Encounter } from '../../domain/encounter.ts';
 import { extinguishBurning } from './burning.ts';
+import { applyCondition } from './statusEffects.ts';
 import { saveDungeon } from '../../storage.ts';
 import { postChat } from '../../partyGroups.ts';
 import { keptDie, resolveHit, rollApplicableDamage, rollD20, rollDice, sumModifiers, withModifiers } from '../dice.ts';
@@ -124,7 +125,7 @@ export async function resolveSpellAttackOnObject(args: {
  * footprint touches the cube, and every creature standing in it with the standard Burning hazard, is
  * put out. Magical flame (a spell's own hook, Searing Smite) is not "nonmagical flame" and is left alone.
  */
-export async function extinguishArea(cid: string, fight: Encounter, at: { gx: number; gy: number }, sizeFt: number): Promise<void> {
+export async function extinguishArea(cid: string, fight: Encounter, at: { gx: number; gy: number }, sizeFt: number, wets = false): Promise<void> {
   const half = Math.floor(sizeFt / 5 / 2);
   const inCube = (gx: number, gy: number) => Math.abs(gx - at.gx) <= half && Math.abs(gy - at.gy) <= half;
   const dungeon = fightDungeon(cid, fight);
@@ -138,7 +139,7 @@ export async function extinguishArea(cid: string, fight: Encounter, at: { gx: nu
     if (changed) await persist(cid, dungeon);
     for (const p of fight.turnOrder) {
       const pos = dungeon.positions?.[p.isPlayer ? p.name : p.id];
-      if (pos && inCube(pos.gx, pos.gy)) await extinguishBurning(cid, p.id);
+      if (pos && inCube(pos.gx, pos.gy)) await (wets ? applyCondition(cid, p.id, 'Wet', undefined) : extinguishBurning(cid, p.id)); // Wet puts it out too
     }
   }
 }

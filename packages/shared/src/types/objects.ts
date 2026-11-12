@@ -54,6 +54,13 @@ export function isTargetableObject(entity: Pick<DungeonEntity, "type" | "follows
 export const BURNING_DICE = "1d4";
 export const BURNING_TYPE = "Fire";
 
+/** Wet (our own, Max 2026-11-12): soaked by Create or Destroy Water's rain or a Water head, for 2 rounds. Douses and blocks
+ * Burning; Fire damage is halved and dries it; a Wet creature failing a Cold save freezes (Restrained to the end of its next
+ * turn); Lightning on it deals WET_LIGHTNING_DICE more and arcs to every Wet creature within WET_ARC_FT. */
+export const WET_ROUNDS = 2;
+export const WET_LIGHTNING_DICE = "1d4";
+export const WET_ARC_FT = 10;
+
 /** Words in a prop's name that say what cover it gives. First tier with a match wins; nothing matching is `half`. */
 const COVER_WORDS: [PropCover, RegExp][] = [
   ["none", /\b(rug|carpet|mat|puddle|stain|rubble|debris|blood|bones?|remains|corpse|hay|straw|bedroll|trapdoor|hatch|drain|grate|pit|circle|sigil|rune|map|poster|sign|papers?|spill|slick|web|moss|ashes|embers|fire|campfire|brazier|torch|candle)\b/i],

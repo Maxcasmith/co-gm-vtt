@@ -237,13 +237,35 @@ export function cleanTemperament(raw: unknown): Temperament | undefined {
   return Object.keys(out).length === TEMPERAMENT_TRAITS.length ? (out as Temperament) : undefined;
 }
 
-// Body parts (api/combat/bodyParts.ts): every creature can be struck in a named part through a targeted attack.
+// Body parts (api/combat/bodyParts.ts; the kind table PART_KIND_RULES below, shared so the Info screen reads it): every creature can be struck in a named part through a targeted attack.
 // A part's HP, AC modifier and what breaking it does all come from its kind — never written per creature —
 // so a model only ever names parts and says which abilities they carry.
 export const BODY_PLANS = ["biped", "quadruped", "winged", "serpent", "amorphous"] as const;
 export type BodyPlan = (typeof BODY_PLANS)[number];
 export const BODY_PART_KINDS = ["head", "arm", "leg", "wing", "tail", "appendage"] as const;
 export type BodyPartKind = (typeof BODY_PART_KINDS)[number];
+export interface PartKindRules {
+  /** Share of the creature"s max HP the part has. */
+  hpShare: number;
+  /** Added to AC for an attack aimed at it — a small fast target is harder to hit. */
+  acMod: number;
+  /** Whole-creature AC change once broken (a crippled creature is easier to hit everywhere). */
+  acOnBreak: number;
+  /** Speed multiplier once broken; absent = speed untouched. */
+  speedOnBreak?: number;
+  /** Disadvantage once broken: "attacks" on every attack roll, "weapon" on weapon attacks only. */
+  disadvantageOnBreak?: "attacks" | "weapon";
+}
+
+export const PART_KIND_RULES: Record<BodyPartKind, PartKindRules> = {
+  head:      { hpShare: 0.25, acMod: 5, acOnBreak: -2, disadvantageOnBreak: "attacks" },
+  arm:       { hpShare: 0.25, acMod: 2, acOnBreak: -1, disadvantageOnBreak: "weapon" },
+  leg:       { hpShare: 0.3,  acMod: 1, acOnBreak: -1, speedOnBreak: 0.5 },
+  wing:      { hpShare: 0.25, acMod: 2, acOnBreak: -1, speedOnBreak: 0.5 },
+  tail:      { hpShare: 0.2,  acMod: 2, acOnBreak: -1 },
+  appendage: { hpShare: 0.15, acMod: 3, acOnBreak: 0 },
+};
+
 /** One part a boss's stat block adds to its anatomy, or overrides by name ("right arm"). */
 export interface BodyPartSpec {
   name: string;
@@ -340,7 +362,7 @@ export const DAMAGE_TYPES = ["Acid", "Bludgeoning", "Cold", "Fire", "Force", "Li
 export const SETBACK_WHENS = ["now", "on_hit", "on_hit_taken", "start_of_turn", "party_turn"] as const;
 export type SetbackWhen = (typeof SETBACK_WHENS)[number];
 /** What a hero's save can leave them with — the set pieces' conditions, and "slowed" (half speed). */
-export const SETBACK_CONDITIONS = ["prone", "restrained", "blinded", "poisoned", "frightened", "slowed"] as const;
+export const SETBACK_CONDITIONS = ["prone", "restrained", "blinded", "poisoned", "frightened", "slowed", "wet"] as const;
 export type SetbackCondition = (typeof SETBACK_CONDITIONS)[number];
 /** What a setback can do to its room's light — how bright each is lives in api/combat/setbackCommands.ts. */
 export const SETBACK_LIGHTS = ["dark", "dim", "bright"] as const;

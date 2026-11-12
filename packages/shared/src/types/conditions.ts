@@ -19,6 +19,7 @@ export const CONDITIONS = [
   "Silenced",
   "Stunned",
   "Unconscious",
+  "Wet",
 ] as const;
 export type Condition = (typeof CONDITIONS)[number];
 

@@ -2483,3 +2483,24 @@ on a house walks to its door — that's how you go in. Doors and gates are the z
 - The whole group must stand on gate cells to leave town; a sealed starting town says the gates are shut.
 - "I go to X" in the Adventure Log still works: the group's tokens walk to X's door (`walkGroupTo`).
 - Fights in town are unchanged (pass 1) — the grid is for walking only.
+
+### Special ammunition heads and Wet — decided 2026-11-12
+Heads (shared `types/ammoHeads.ts`, api `runtime/ammoHeads.ts`) and the Wet condition (`runtime/wet.ts`). **Intentional, not bugs:**
+- A head is fired only from the inventory's Fire button (`ammoId`). Every other shot, an AI-run hero's included, takes
+  the first *plain* stack that fits, even when a head stack sits first.
+- The burst goes off hit or miss; the weapon's damage and the head's on-hit extra (Radiant, Necrotic) and rider only on a hit.
+- Heads cost 10 gp a piece and come one at a time — our own price, not the DMG's consumable pricing. Shops stock and
+  recipes offer them only with the Homebrew content source on; Wet itself is always on.
+- Wet: Fire is halved and dries it; Cold that lands freezes it (Restrained to the end of its next turn), unless the Cold
+  came from a save it made — a Ray of Frost *hit* freezes too; Lightning +1d4. Wet ends when the fight does.
+- A splash (Ice Knife, a head's burst) is measured from the target's whole space, so a Large target's reaches as far
+  on every side; the client's white outline is a square because the grid's distance rule is.
+
+### Shortcuts and Info overlay — decided 2026-11-12
+Space I (or the palette) opens Shortcuts and Info (`client/src/ShortcutsOverlay.tsx`): shortcuts left, how the game works
+right (`client/src/info/gameInfo.ts`), one search box filtering both. **Keep it true to the engine:**
+- Numbers are read from the game's own tables (`DC_TIERS`, `PART_KIND_RULES`, `WEAPON_MASTERIES`, `AMMO_HEADS`) — never
+  type one into the text.
+- `CONDITION_INFO` (shared `types/conditionInfo.ts`) is keyed by every `Condition`: a new condition fails typecheck until it
+  is described. Its "Here:" lines say what the engine doesn't do yet — change them when a condition's rules change.
+- Text is the 2024 SRD in short, plus "Here:" where this game differs; the SRD 5.2.1 CC-BY notice sits at its foot.

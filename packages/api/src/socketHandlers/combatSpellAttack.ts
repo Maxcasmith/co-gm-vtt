@@ -1,5 +1,6 @@
 import type { DamageContext, StoredFamiliar, Spell, SpellAttackResult, RollBreakdown, RollModifier, AttackContext, AbilityKey } from 'shared';
 import { feetApart } from '@/combat/runtime/proximity.ts';
+import { critsFromClose } from '@/combat/conditions/restrictions.ts';
 import { focusAttackLines, COVER_BONUS, castingBlocker, withWandDamageType, wandCoreAttackLines, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, closedDoorCells, spellTargetCount } from 'shared';
 import { getCharacter, listCharacters, getConfig, getHouseRules } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -263,7 +264,8 @@ export async function resolvePlayerSpellAttack(
           breakdown = reconcile(breakdown, atkCtx.d20, atkCtx.attackBonus);
         }
 
-        const isCrit = atkCtx.d20 === 20;
+        // Paralyzed, Unconscious: a hit from within 5 ft is a Critical Hit.
+        const isCrit = atkCtx.d20 === 20 || (hit && critsFromClose(creature.conditions, feetApart(cid, casterId, targetId)));
         const struck = hit ? partStruck(creature.parts, part) : part; // as resolvePlayerAttack: an untargeted hit lands on a random part
         const wasBroken = struck?.broken ?? false;
         const rollSpellDamage = () => beam && free
