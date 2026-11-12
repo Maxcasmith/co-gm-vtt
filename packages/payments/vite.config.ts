@@ -20,6 +20,9 @@ export default defineConfig({
   },
   server: {
     port: 5175,
+    // Let the payments server answer CORS (incl. preflights). Vite's own CORS replies to
+    // OPTIONS itself, without Allow-Credentials, so web's cookie POSTs fail as a NetworkError.
+    cors: false,
     // Trailing slashes matter: "/api" alone would also catch the module file /api.ts.
     proxy: { "/api/": "http://localhost:3002", "/webhooks/": "http://localhost:3002" },
   },

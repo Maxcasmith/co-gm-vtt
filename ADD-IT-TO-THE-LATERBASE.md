@@ -10,6 +10,44 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Payments: paused / cancelled subscriptions lose access by an hourly check
+
+**What we accepted:** a paused or cancelled Cloud subscription keeps access until its paid month ends
+(`subscriptions.paid_until`). Stripe doesn't report that moment for a paused subscription, so
+`expireLapsedSubscriptions` (payments `index.ts`) runs hourly and removes access afterwards. Access can outlast the
+paid month by up to an hour, and the check runs on the one payments instance.
+
+**Why deferred:** an hour of extra access costs nothing; a scheduler or a paid-until check on every access read is
+more moving parts (2026-11-12).
+
+**Trigger to revisit:** payments runs on more than one instance (each would run the check; harmless but wasteful),
+or access needs to end to the minute.
+
+**Progress log:**
+- 2026-11-12: built with pause / resume.
+- 2026-11-12: the same hourly run now also applies booked price changes (`applyDuePriceChanges`), so a new price can
+  start up to an hour after its date. Same trigger applies.
+
+---
+
+### Payments: price-change notices are recorded, not emailed
+
+**What we accepted:** booking a price change writes a `price_change_notices` row per live subscriber, but nothing is
+sent: there's no email provider yet. `sendPriceChangeNotices` (payments `pricing.ts`) only logs how many are waiting,
+and the web Prices page shows "0 of N subscribers told". Cancelling a booking deletes its unsent notices; a notice
+already sent (once email exists) would need a "never mind" email, which isn't built.
+
+**Why deferred:** choosing an email provider is its own decision (2026-11-12). The 30-day minimum for rises gives
+time to tell subscribers by hand meanwhile.
+
+**Trigger to revisit:** before the first real price rise on Cloud, or when any email sending (receipts, newsletters)
+is added.
+
+**Progress log:**
+- 2026-11-12: built with scheduled price changes.
+
+---
+
 ### Login: a refresh cut off mid-flight logs the user out everywhere (mitigated)
 
 **What we accepted:** refresh tokens rotate, and reusing an old one revokes every session for the account (theft

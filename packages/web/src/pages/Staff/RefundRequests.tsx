@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatDate, formatPrice, REFUND_REASON_LABELS, type AdminRefundRequest } from 'shared';
-import { ParchmentLayout } from '../../components/ParchmentLayout/ParchmentLayout';
-import { SignedInHeader } from '../../components/SignedInHeader/SignedInHeader';
+import { Seal, Tome } from '../../components/Tome/Tome';
+import { REFUND_SEAL } from './refundSeal';
 import { Button } from '../../components/Button/Button';
 import { readUserSession } from '../../api/userSession';
 import api from '../../api/client';
@@ -22,15 +22,12 @@ export function RefundRequests() {
   useEffect(load, []);
 
   return (
-    <ParchmentLayout header={<SignedInHeader />} skeleton={<section className="staff--body parchment-container" />}>
-      <section className="staff--body parchment-container">
-        <h1 className="staff--title">Refund requests</h1>
-        {error && <p className="staff--error" role="alert">{error}</p>}
-        {!requests && !error && <p className="staff--muted">Loading…</p>}
-        {requests?.length === 0 && <p className="staff--muted">No refund requests.</p>}
-        {requests?.map(r => <RequestCard key={r.id} request={r} canDecide={canDecide} onDecided={load} />)}
-      </section>
-    </ParchmentLayout>
+    <Tome title="Refund requests">
+      {error && <p className="staff--error" role="alert">{error}</p>}
+      {!requests && !error && <p className="staff--muted">Loading…</p>}
+      {requests?.length === 0 && <p className="staff--muted">No refund requests.</p>}
+      {requests?.map(r => <RequestCard key={r.id} request={r} canDecide={canDecide} onDecided={load} />)}
+    </Tome>
   );
 }
 
@@ -56,7 +53,7 @@ function RequestCard({ request, canDecide, onDecided }: { request: AdminRefundRe
     <article className="staff--card" data-testid="refund-request">
       <div className="staff--row">
         <strong>{payment.email}</strong>
-        <span className={`staff--status staff--status--${request.status}`}>{request.status}</span>
+        <Seal {...REFUND_SEAL[request.status]} />
       </div>
       <p>
         {payment.productName} · {formatPrice(payment.amountCents, payment.currency)} · paid {formatDate(payment.createdAt)} ·

@@ -7,18 +7,21 @@ interface RequireAuthProps {
   children: ReactNode;
 }
 
-// Optimistic like the rest of the app's auth UI: renders immediately if the signed-in cookie exists,
-// validates /users/me in the background (skipped if already cached this session) and only
-// bounces to /login if that check actually fails.
+// Optimistic like the rest of the app's auth UI: renders immediately if the signed-in cookie exists and
+// /users/me is already cached this session; bounces to /login only if that check actually fails.
+// With no cached copy yet (first page after logging in) it waits for /users/me before rendering, so the
+// page reads the account's real permissions on mount (tabs, staff buttons) instead of an empty cache.
 export function RequireAuth({ children }: RequireAuthProps) {
   const hasToken = isSignedIn();
   const [invalid, setInvalid] = useState(false);
+  const [known, setKnown] = useState(() => readUserSession() !== null);
 
   useEffect(() => {
-    if (!hasToken || readUserSession()) return;
-    api.auth.me().catch(() => setInvalid(true));
-  }, [hasToken]);
+    if (!hasToken || known) return;
+    api.auth.me().then(() => setKnown(true), () => setInvalid(true));
+  }, [hasToken, known]);
 
   if (!hasToken || invalid) return <Navigate to="/login" replace />;
+  if (!known) return null;
   return <>{children}</>;
 }

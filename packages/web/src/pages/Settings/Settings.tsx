@@ -3,8 +3,7 @@ import { Form, useFormContext } from '../../components/Form/Form';
 import { Input } from '../../components/Input/Input';
 import { Submit } from '../../components/Button/Submit/Submit';
 import { Button } from '../../components/Button/Button';
-import { ParchmentLayout } from '../../components/ParchmentLayout/ParchmentLayout';
-import { SignedInHeader } from '../../components/SignedInHeader/SignedInHeader';
+import { Tome } from '../../components/Tome/Tome';
 import api from '../../api/client';
 import './Settings.css';
 
@@ -37,8 +36,8 @@ function ChangePasswordSection() {
   }
 
   return (
-    <section className="settings--section">
-      <h2 className="settings--section-title">Change Password</h2>
+    <section className="tome--section">
+      <h2 className="tome--heading">Change password</h2>
       <Form defaultFormObject={defaultPasswordForm} submitAction={submit}>
         <PasswordFields error={error} success={success} />
       </Form>
@@ -94,8 +93,9 @@ function SessionsSection() {
   }
 
   return (
-    <section className="settings--section">
-      <h2 className="settings--section-title">Current Sessions</h2>
+    <section className="tome--section">
+      <h2 className="tome--heading">Signed-in devices</h2>
+      <p className="tome--text">Every place this account is signed in. Sign one out if you don't recognise it.</p>
       {sessions === null && <p className="settings--sessions-empty">Loading…</p>}
       {sessions !== null && sessions.length === 0 && <p className="settings--sessions-empty">No open sessions.</p>}
       {sessions !== null && sessions.length > 0 && (
@@ -112,7 +112,7 @@ function SessionsSection() {
                 disabled={revokingId === s.id}
                 onClick={() => revoke(s.id)}
               >
-                Delete
+                Sign out
               </Button>
             </li>
           ))}
@@ -124,16 +124,9 @@ function SessionsSection() {
 
 export function Settings() {
   return (
-    <ParchmentLayout
-      header={<SignedInHeader />}
-      skeleton={<section className="settings--body" />}
-    >
-      <section className="settings--body parchment-container">
-        <h1 className="settings--title">Settings</h1>
-        <ChangePasswordSection />
-        <hr className="settings--divider" />
-        <SessionsSection />
-      </section>
-    </ParchmentLayout>
+    <Tome title="Settings">
+      <ChangePasswordSection />
+      <SessionsSection />
+    </Tome>
   );
 }

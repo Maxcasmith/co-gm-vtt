@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { formatPriceWithTerm } from "shared";
 import { Button } from "@web/components/Button/Button";
-import { api, ApiError, WEB_URL, type ConsentKey, type Product } from "@/ui/api";
+import { api, ApiError, WEB_URL, type AppliedDiscount, type ConsentKey, type Product } from "@/ui/api";
 import { SignInPrompt } from "@/ui/SignInPrompt";
 import { useLoad } from "@/ui/useLoad";
 
@@ -45,17 +45,25 @@ export function PurchasePage() {
   return <Checkout product={selected} />;
 }
 
-function Checkout({ product }: { product: Product }) {
+function Checkout({ product: base }: { product: Product }) {
   const [ticked, setTicked] = useState<Partial<Record<ConsentKey, boolean>>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // With a code applied, the server rewords the disclosure and consents — show (and agree to) those.
+  const [applied, setApplied] = useState<{ product: Product; discount: AppliedDiscount } | null>(null);
+  const product = applied?.product ?? base;
   const allTicked = product.consents.every(c => ticked[c.key] === true);
+
+  function changeTerms(next: typeof applied) {
+    setApplied(next);
+    setTicked({}); // the wording changed, so the boxes must be ticked again for the new text
+  }
 
   async function pay() {
     setBusy(true);
     setError(null);
     try {
-      const { url } = await api.checkout(product.code, ticked);
+      const { url } = await api.checkout(product.code, ticked, applied?.discount.code ?? null);
       window.location.assign(url);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Something went wrong.");
@@ -66,10 +74,11 @@ function Checkout({ product }: { product: Product }) {
   return (
     <section className="pay--card">
       <h1 className="pay--title">{product.name}</h1>
-      <p className="pay--price">{formatPriceWithTerm(product)}</p>
+      <p className="pay--price">{applied ? applied.discount.priceInWords : formatPriceWithTerm(product)}</p>
       <ul className="pay--disclosure">
         {product.disclosure.map(line => <li key={line}>{line}</li>)}
       </ul>
+      <PromoCode productCode={base.code} applied={applied?.discount ?? null} onChange={changeTerms} />
       <div className="pay--consents">
         {product.consents.map(c => (
           <label key={c.key} className="pay--consent">
@@ -88,5 +97,48 @@ function Checkout({ product }: { product: Product }) {
         {busy ? "Opening secure checkout…" : `Continue to secure checkout`}
       </Button>
     </section>
+  );
+}
+
+/** "Have a code?" — checked by the server on Apply, and again when the checkout starts. */
+function PromoCode({ productCode, applied, onChange }: {
+  productCode: Product["code"];
+  applied: AppliedDiscount | null;
+  onChange: (next: { product: Product; discount: AppliedDiscount } | null) => void;
+}) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function apply(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await api.previewDiscount(productCode, code));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (applied) {
+    return (
+      <p className="pay--promo-applied">
+        Code <strong>{applied.code}</strong> applied.{" "}
+        <button type="button" className="pay--link" onClick={() => { setCode(""); onChange(null); }}>Remove</button>
+      </p>
+    );
+  }
+  return (
+    <form className="pay--promo" onSubmit={apply}>
+      <label className="pay--field">
+        <span>Have a code?</span>
+        <input name="promo" value={code} onChange={e => setCode(e.target.value)} autoComplete="off" maxLength={20} />
+      </label>
+      <Button type="submit" variant="outline" disabled={!code.trim() || busy}>{busy ? "Checking…" : "Apply"}</Button>
+      {error && <p className="pay--error" role="alert">{error}</p>}
+    </form>
   );
 }

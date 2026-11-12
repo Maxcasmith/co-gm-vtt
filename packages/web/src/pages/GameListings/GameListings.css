@@ -1,39 +1,8 @@
-/* ── body layout ── */
-.listings--body {
+/* Inside the tome (components/Tome): the page gives the title; this is the row under it. */
+.listings--top {
   display: flex;
-  align-items: flex-start;
-  gap: 40px;
-  padding-top: 32px;
-  padding-bottom: 64px;
-}
-
-/* ── main ── */
-.listings--main {
-  flex: 1;
-  min-width: 0;
-}
-
-.listings--main--header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 22px;
-}
-
-.listings--title {
-  font-family: 'Playfair Display', serif;
-  font-size: 30px;
-  font-weight: 700;
-  margin: 0 0 6px;
-  color: var(--ink);
-}
-
-.listings--subtitle {
-  font-family: 'Crimson Pro', Georgia, serif;
-  font-size: 15px;
-  color: var(--ink-muted);
-  margin: 0;
+  justify-content: flex-start;
+  margin: -8px 0 22px;
 }
 
 .listings--empty {
@@ -158,6 +127,28 @@
   box-shadow: inset 0 -30px 40px -20px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.1);
 }
 
+img.game-card--cover {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+}
+
+/* No cover art yet: the app's placeholder — a metal-tone gradient picked by campaign id, plus the
+   game's first letter. Same colours as the client home page (packages/client/src/styles/home.css). */
+.game-card--cover--fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Cinzel', serif;
+  font-size: 32px;
+  color: #f1dfbe;
+}
+.game-card--cover--g0 { background: linear-gradient(155deg, #c9a84c 0%, #cf9587 100%); }
+.game-card--cover--g1 { background: linear-gradient(155deg, #939dee 0%, #17141e 100%); }
+.game-card--cover--g2 { background: linear-gradient(155deg, #4fd1e0 0%, #0e0c10 100%); }
+.game-card--cover--g3 { background: linear-gradient(155deg, #cf9587 0%, #0e0c10 100%); }
+.game-card--cover--g4 { background: linear-gradient(155deg, #b1cbcf 0%, #17141e 100%); }
+
 .game-card--body {
   flex: 1;
   display: flex;
@@ -267,19 +258,4 @@
 
 @media (max-width: 960px) {
   .listings--grid--grid { grid-template-columns: repeat(2, 1fr); }
-}
-
-/* ── skeleton ── */
-.listings--skeleton--title { width: 220px; height: 30px; margin-bottom: 8px; }
-.listings--skeleton--subtitle { width: 320px; height: 15px; }
-.listings--skeleton--cta { width: 168px; height: 40px; }
-.listings--skeleton--search { flex: 1; max-width: 320px; height: 36px; }
-.listings--skeleton--toggle { width: 72px; height: 36px; }
-.listings--skeleton--card-title { width: 70%; height: 17px; }
-.listings--skeleton--card-line { width: 100%; height: 13px; }
-
-@media (max-width: 640px) {
-  .listings--grid--grid { grid-template-columns: 1fr; }
-  .listings--controls { flex-wrap: wrap; }
-  .listings--grid--list .game-card { grid-template-columns: 1fr; }
 }

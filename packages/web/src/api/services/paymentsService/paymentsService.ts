@@ -1,11 +1,17 @@
 import {
   AccountResponse,
   AccountsResponse,
+  AdminDiscountsResponse,
   AdminPaymentsResponse,
+  AdminProductsResponse,
   AdminRefundsResponse,
   BillingResponse,
+  CreatedResponse,
   RedirectResponse,
   RolesResponse,
+  SubscriptionResponse,
+  type NewDiscount,
+  type SubscriptionAction,
 } from "shared";
 import { PAYMENTS_URL } from "../../../data/products";
 import type { AuthService } from "../authService/authService";
@@ -49,7 +55,12 @@ export class PaymentsService {
     return BillingResponse.parse(await this.call("GET", "billing"));
   }
 
-  /** URL of the processor's page where the customer manages or cancels their subscription. */
+  /** Pause / resume / cancel / keep the customer's subscription. Returns it as it is afterwards. */
+  async changeSubscription(action: SubscriptionAction) {
+    return SubscriptionResponse.parse(await this.call("POST", "billing/subscription", { action })).subscription;
+  }
+
+  /** URL of the processor's page where the customer updates their payment card. */
   async manageSubscription() {
     return RedirectResponse.parse(await this.call("POST", "billing/manage")).url;
   }
@@ -76,5 +87,31 @@ export class PaymentsService {
 
   async changeRole(accountId: string, action: "grant" | "revoke", roleCode: string) {
     return AccountResponse.parse(await this.call("POST", `admin/accounts/${accountId}/roles`, { action, roleCode })).account;
+  }
+
+  /** Every product, plus booked / past price changes (products.manage). */
+  async products() {
+    return AdminProductsResponse.parse(await this.call("GET", "admin/products"));
+  }
+
+  /** Book a price change for a date. Nothing changes until then. */
+  async schedulePriceChange(productCode: string, priceCents: number, effectiveAt: string) {
+    return CreatedResponse.parse(await this.call("POST", `admin/products/${productCode}/price-changes`, { priceCents, effectiveAt })).id;
+  }
+
+  async cancelPriceChange(changeId: string) {
+    await this.call("POST", `admin/price-changes/${changeId}/cancel`);
+  }
+
+  async discounts() {
+    return AdminDiscountsResponse.parse(await this.call("GET", "admin/discounts")).discounts;
+  }
+
+  async createDiscount(discount: NewDiscount) {
+    return CreatedResponse.parse(await this.call("POST", "admin/discounts", discount)).id;
+  }
+
+  async deactivateDiscount(discountId: string) {
+    await this.call("POST", `admin/discounts/${discountId}/deactivate`);
   }
 }

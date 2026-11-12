@@ -1,34 +1,32 @@
-/* Billing and the staff pages (refund requests, payment logs, roles). */
-.staff--body {
-  min-height: 60vh;
-  padding-top: 40px;
-  padding-bottom: 60px;
-  max-width: 960px;
-  color: var(--ink);
-  font-family: 'Crimson Pro', Georgia, serif;
-  font-size: 17px;
-}
-
-.staff--title {
-  font-family: 'Playfair Display', serif;
-  font-size: 28px;
-  margin: 0 0 20px;
-  color: var(--ink);
-}
-
+/* Billing and the staff pages, inside the tome (components/Tome). Entries are written on the page,
+   not boxed: a rule above each, like entries in a journal. Tables are ruled in red ink, like a ledger. */
 .staff--card {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 20px 24px;
-  margin-bottom: 18px;
-  border: 1px solid var(--parchment-line);
-  border-radius: 8px;
-  background: var(--parchment-deep);
+  padding: 18px 0 20px;
+  border-top: 1px solid var(--parchment-line);
   /* Parchment is light: keep native controls (select option lists) light in dark-mode browsers. */
   color-scheme: light;
 }
+.staff--card:first-of-type { border-top: 0; padding-top: 0; }
 .staff--card p { margin: 0; }
+.staff--card strong { font-weight: 600; }
+
+/* A form written as its own entry: a faint wash so the inputs read as one group. */
+.staff--form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 14px 18px;
+  align-items: end;
+  padding: 18px 20px;
+  margin: 0 0 28px;
+  border: 1px solid var(--parchment-line);
+  border-radius: 4px;
+  background: rgba(230, 206, 158, 0.45);
+  color-scheme: light;
+}
+.staff--form .staff--wide { grid-column: 1 / -1; }
 
 .staff--row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .staff--search { display: flex; flex-direction: row; align-items: flex-end; gap: 16px; }
@@ -39,27 +37,36 @@
 .staff--error { color: var(--maroon); font-weight: 600; margin: 0 0 12px; }
 
 .staff--field { display: flex; flex-direction: column; gap: 6px; }
+.staff--field > span { font-size: 16px; color: var(--ink-muted); }
 .staff--field input,
 .staff--field select {
   font: inherit;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border: 1px solid var(--parchment-line);
-  border-radius: 6px;
-  background: var(--parchment);
+  border-radius: 3px;
+  background: rgba(241, 223, 190, 0.85);
   color: var(--ink);
 }
+.staff--field input:focus-visible,
+.staff--field select:focus-visible { outline: 2px solid var(--maroon); outline-offset: 1px; }
 .staff--field option { background: var(--parchment); color: var(--ink); }
 
-.staff--table { width: 100%; border-collapse: collapse; }
+.staff--table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .staff--table th,
-.staff--table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--parchment-line); vertical-align: top; }
-.staff--table th { font-family: 'Playfair Display', serif; font-weight: 600; }
-.staff--body a { color: var(--maroon); }
+.staff--table td { text-align: left; padding: 9px 10px 9px 0; border-bottom: 1px solid rgba(122, 32, 32, 0.22); vertical-align: top; }
+.staff--table th {
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  border-bottom: 2px double rgba(122, 32, 32, 0.45);
+}
+.staff--table .staff--num { text-align: right; }
+.staff--scroll { overflow-x: auto; }
+/* Plain inline links only: buttons and tabs that are <a> keep their own colours. */
+.tome a:not([class]) { color: var(--maroon); }
 
 .staff--status { text-transform: capitalize; }
-.staff--status--pending { color: var(--ink-muted); }
-.staff--status--approved { color: #2f6b2f; }
-.staff--status--denied { color: var(--maroon); }
 
 .staff--chips { justify-content: flex-start; }
 .staff--chip {
@@ -69,5 +76,11 @@
   padding: 2px 4px 2px 12px;
   border: 1px solid var(--parchment-line);
   border-radius: 999px;
-  background: var(--parchment);
+  background: rgba(241, 223, 190, 0.85);
 }
+
+.staff--actions { display: flex; gap: 12px; flex-wrap: wrap; }
+
+/* A small seal set inline in a line of text (a refund request's status in a table cell). */
+.staff--seal-small { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; }
+.staff--seal-small::after { inset: 4px; border-width: 1px; }

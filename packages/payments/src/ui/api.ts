@@ -53,8 +53,16 @@ export interface Product {
   priceCents: number;
   currency: string;
   billingInterval: "month" | null;
+  /** A booked price change (ISO date), already worded into disclosure + consents. */
+  scheduledChange: { priceCents: number; effectiveAt: string } | null;
   disclosure: string[];
   consents: { key: ConsentKey; text: string }[];
+}
+
+export interface AppliedDiscount {
+  code: string;
+  /** e.g. "$15.96 for the first month, then $19.95/month". */
+  priceInWords: string;
 }
 
 export interface Me {
@@ -68,8 +76,11 @@ export interface Me {
 export const api = {
   products: () => call<{ products: Product[]; refundReasons: string[] }>("GET", "/api/products"),
   me: () => call<Me>("GET", "/api/me"),
-  checkout: (productCode: ProductCode, consents: Partial<Record<ConsentKey, boolean>>) =>
-    call<{ url: string }>("POST", "/api/checkout", { productCode, consents }),
+  checkout: (productCode: ProductCode, consents: Partial<Record<ConsentKey, boolean>>, discountCode: string | null) =>
+    call<{ url: string }>("POST", "/api/checkout", { productCode, consents, discountCode }),
+  /** The product's wording redone with a promo code; ApiError with the reason if it can't be used. */
+  previewDiscount: (productCode: ProductCode, code: string) =>
+    call<{ product: Product; discount: AppliedDiscount }>("POST", "/api/discounts/preview", { productCode, code }),
   /** Used by the refund page to find the payment being refunded. Shape: shared BillingResponse. */
   billing: () => call<{ canManageSubscription: boolean; payments: BillingPayment[] }>("GET", "/api/billing"),
   requestRefund: (paymentLogId: string, reason: string, details: string) =>

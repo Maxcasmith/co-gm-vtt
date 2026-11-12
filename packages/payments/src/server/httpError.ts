@@ -8,9 +8,9 @@ export class HttpError extends Error {
 }
 
 /** Turn a failed rule into a 4xx the page can show. 409 for "conflicts with the current state". */
-export function assertRule(result: RuleResult): void {
+export function assertRule<R extends RuleResult>(result: R): asserts result is Extract<R, { ok: true }> {
   if (result.ok) return;
-  const conflict = ["already_owned", "already_requested", "already_refunded", "already_decided"].includes(result.code);
+  const conflict = ["already_owned", "already_requested", "already_refunded", "already_decided", "already_scheduled", "code_taken", "change_closed"].includes(result.code);
   const status = result.code === "not_found" || result.code === "unknown_product" ? 404 : conflict ? 409 : 400;
   throw new HttpError(status, result.code, result.message);
 }

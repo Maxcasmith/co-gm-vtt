@@ -15,7 +15,10 @@ no network, no real money, and a "Pay (fake)" page you can click through.
 | `src/server/rules.ts` | **Start here.** Every legal and money rule, as plain functions. |
 | `src/server/purchases.ts` | Starting a checkout, and what each Stripe webhook does (log + grant/remove access). |
 | `src/server/refunds.ts` | Customer refund requests, and staff approve/deny. |
+| `src/server/subscriptions.ts` | Pause / resume / cancel / keep, and the hourly check that ends access after the paid month. |
 | `src/server/roles.ts` | Granting / revoking roles on accounts. |
+| `src/server/pricing.ts` | Price changes booked for a date: notices to subscribers, and moving everyone on the day. |
+| `src/server/discounts.ts` | Creating / deactivating promo codes (applying one at checkout is in `purchases.ts`). |
 | `src/server/db.ts` | Every SQL statement the service runs. |
 | `src/server/app.ts` | HTTP routes and which permission guards each one. |
 | `src/server/gateway.ts` | The contract with the card processor. |
@@ -37,6 +40,27 @@ no network, no real money, and a "Pay (fake)" page you can click through.
 
 Monthly renewals arrive as webhooks and are logged as `renewal`. Cancelling via **Manage subscription** (Stripe's
 Customer Portal) stops future charges. Access ends when Stripe reports the subscription ended.
+
+## Subscriptions: pause, resume, cancel
+
+Cloud is billed monthly. Its state lives in the `subscriptions` table (`status`, `paid_until`); the
+customer changes it from web Billing, which shows the status and only the buttons that apply:
+
+| Status | Shown as | Buttons |
+|---|---|---|
+| active | "Active — renews on 12 Dec" | Pause, Cancel |
+| paused | "Paused — … access until 12 Dec", then "Paused since …" | Resume, Cancel |
+| cancelling | "Cancelled — … access until 12 Dec" | Keep my subscription (until 12 Dec) |
+| ended | "Ended" | — (buy again from Products) |
+
+- **Pause** and **Cancel** both stop all future charges and keep the month already paid for. Pause keeps
+  the subscription (and saved card) so Resume is one click; Cancel ends it when the month runs out.
+- **Resume within the paid month:** nothing charged, renews on the usual date.
+  **Resume after it:** charged straight away, then monthly from that day (Stripe: billing cycle reset, no proration).
+- **Keep** undoes a cancellation, only while the paid month lasts.
+- Every button shows exactly what it will do before the customer confirms (wording from `subscriptionActionText`).
+- Stripe doesn't report "a paused subscription's paid month ran out", so an **hourly check**
+  (`expireLapsedSubscriptions`) removes access from paused / cancelling subscriptions once `paid_until` passes.
 
 ## How a refund works
 
@@ -66,14 +90,36 @@ On the **web site** (`packages/web`), using this service's API with the shared l
 | `/profile/staff/refunds` | `payments.refunds.view` (Approve / Deny need `payments.refunds.decide`). |
 | `/profile/staff/payments` | `payments.logs.view`: every payment, refund and renewal. |
 | `/profile/staff/roles` | `roles.manage`: find accounts by email, grant/revoke roles. |
+| `/profile/staff/products` | `products.manage`: book a price change for a date, cancel one, price history. |
+| `/profile/staff/discounts` | `discounts.manage`: create promo codes, deactivate them, see uses. |
 
-Staff reach these from the Staff section on their Profile, shown only for the permissions they hold. The API
+Staff reach these from the Staff tab on their account pages, which lists only the pages their permissions allow. The API
 answers the web site with credentialed CORS (`WEB_URL`); any other website gets none and its POSTs are refused.
 
 Roles and permissions live in MySQL (`permissions`, `roles`, `role_permissions`, `user_roles`), seeded with
 `superadmin` (everything) and `support` (can view, can't refund). Grant and revoke roles at web `/profile/staff/roles`
 (on the web site; logic in `src/server/roles.ts`). Changes take effect on the account's next request. You can't remove your own
 superadmin, and the last superadmin can't be removed. Which permissions a role grants is set in the seeds, not the page.
+
+## Prices and promo codes
+
+**Prices are never changed on the spot.** A superadmin books a new price for a date (web Prices page). Until then:
+- buyers see the change in the disclosure and the renewal consent ("From 12 Jan 2027 the price changes to …"), so
+  anyone who subscribes in the meantime has agreed to it;
+- every live subscriber gets a row in `price_change_notices`. **No email is sent yet.** `sendPriceChangeNotices` in
+  `pricing.ts` is the hook for an email provider, and the Prices page shows "0 of N subscribers told".
+
+On the date, the hourly job (`applyDuePriceChanges`) moves every live subscription to the new price, effective from its
+next renewal with no proration, and then sets the product's price. Rises and drops are handled the same way. A rise on a
+subscription must be booked at least 30 days ahead (`PRICE_RISE_NOTICE_DAYS`, in `shared`). There can be one booking
+per product at a time, and a booking can be cancelled until its date.
+
+**Promo codes** are typed on the Purchase page. A code can be percent or amount off, for every product or just one. On
+subscriptions it lasts the first payment, N months, or every payment. It can have an expiry date and a use limit. The
+code is checked when the buyer presses Apply, and again when the checkout starts. Each code has a matching Stripe
+coupon (made when the code is created) with the same expiry and use limit, so Stripe enforces them too. Deactivating
+a code deletes its coupon. Subscriptions already using it keep their discount for its duration. Purchases record which
+code was used (`payment_logs.discount_code`), and a refund is always of the amount actually paid.
 
 ## Legal coverage
 
@@ -88,6 +134,9 @@ What each rule protects against. Every row has a test.
 | Cancel online, as easy as signing up; access kept until the paid period ends | Billing → Manage subscription |
 | Prices shown tax-inclusive; Stripe Tax computes VAT/GST/sales tax | `tax_behavior: inclusive`, `automatic_tax` |
 | Price charged = our DB price, never the browser's | `startCheckout` |
+| Advance notice (30 days) before a subscription's renewal price rises; buyers told of a booked change | `checkPriceChange`, `scheduledPriceText` |
+| A discounted price states what it costs after the discount ends | `priceInWords` |
+| A promo code is re-checked server-side at checkout (expired / used up / wrong product refused) | `checkDiscountUsable`, `purchaseTerms` |
 | Never charge twice for the same thing; an accidental double payment is refunded automatically | `checkCanPurchase`, `handlePurchase` |
 | Refunds for faults at any time (Australian Consumer Law / NZ CGA) | `checkRefundRequest` |
 | Refund never exceeds what was paid; approving twice pays once | `refundableCents`, idempotency key, row locks |
@@ -119,10 +168,12 @@ The e2e test runs its own stack on :3101, :3102 and :5274, so the dev servers ca
 
 1. Create a Stripe account and get the secret key (Developers → API keys).
 2. Turn on **Stripe Tax** and register where you collect tax (Settings → Tax).
-3. Turn on **Customer Portal**, with cancellation set to "at end of billing period" (Settings → Billing → Customer portal).
+3. Turn on **Customer Portal** (Settings → Billing → Customer portal) for updating the card. Pause / resume /
+   cancel are on our own Billing page; if you leave cancelling on in the portal too, set it to "at end of
+   billing period" — a portal cancel arrives as `customer.subscription.updated` and shows as Cancelled.
 4. Add a webhook endpoint `https://payments.<domain>/webhooks/stripe` for these events:
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
-   `customer.subscription.deleted`, `refund.created`. Copy its signing secret.
+   `customer.subscription.updated`, `customer.subscription.deleted`, `refund.created`. Copy its signing secret.
 5. Turn on customer emails for successful payments and refunds (Settings → Emails).
 6. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, remove `PAYMENTS_FAKE`, and set `NODE_ENV=production`
    (forces https).
@@ -138,6 +189,17 @@ These come from Stripe's documentation and SDK types (stripe-node v23, API 2026-
 - Checkout's `subscription_data.description` (500 chars) and the one-time invoice footer (5000 chars) appear on what
   Stripe emails the customer. That emailed copy is our "durable medium" record of the EU waiver. **Have a lawyer
   confirm this is enough, and review the consent wording in `rules.ts`.**
+- Pausing uses `pause_collection: { behavior: "void" }`: invoices that come due while paused are voided, never charged.
+- Resuming after the paid month sets `billing_cycle_anchor: { type: "now" }` (object form in API 2026-10-28) with
+  `proration_behavior: "none"`; Stripe then invoices and charges at once, and that invoice arrives as `invoice.paid`
+  with `billing_reason: "subscription_update"` (logged as a renewal). Its `lines.data[0].period.end` is taken as the
+  new paid-until date.
 - Stripe Tax with `tax_behavior: "inclusive"` keeps the customer's total at exactly the listed price in every region.
+- Deleting a coupon (`coupons.del`) stops new checkouts using it but leaves existing subscriptions' discounts in place.
+- Percent coupons round the discount to the nearest cent the way `discountedCents` does (10% of $19.95 = $2.00 off).
+- Checkout accepts a 100%-off coupon (a $0 checkout) in both payment and subscription mode. Free codes are allowed.
+- Changing a subscription's item with `price_data` + the item's existing `product` and `proration_behavior: "none"`
+  charges the new price from the next renewal and nothing today. Its `customer.subscription.updated` webhook is
+  read as status only.
 - The Terms of Service text in the web signup is still a placeholder (`TermsStep.tsx`). It needs real terms,
   including the refund policy above, before launch.

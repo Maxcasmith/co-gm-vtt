@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS products (
   code VARCHAR(32) NOT NULL UNIQUE,
   name VARCHAR(100) NOT NULL,
   -- Prices live here so the web site, the payments service and Stripe all agree on one number.
-  -- Integer cents (1499 = $14.99) — never store money as a float. TAX-INCLUSIVE: the customer pays
+  -- Integer cents (1995 = $19.95) — never store money as a float. TAX-INCLUSIVE: the customer pays
   -- exactly this; Stripe Tax carves VAT/GST out of it. NULL until set (seed) — the payments service
   -- refuses to sell an unpriced product.
   price_cents INT UNSIGNED NULL,

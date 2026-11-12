@@ -1,0 +1,224 @@
+/* The adventurer's tome: a leather cover, one parchment page, index tabs on the page's fore-edge.
+   Wraps every signed-in account page (Profile, My Games, Settings, Billing, Staff). */
+:root {
+  --leather: #3a2417;
+  --leather-dark: #221409;
+  --brass: #b8923f;
+  --wax-good: #4a6a34;
+  --wax-waiting: #4a5874;
+  --wax-warning: #a06a1c;
+  --wax-over: #2c2013;
+}
+
+.tome {
+  max-width: 1120px;
+  margin: 28px auto 72px;
+  padding: 0 20px;
+  color: var(--ink);
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+/* ── cover: tooled leather with brass stitching; thicker on the spine (left) ── */
+.tome--cover {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 20px 0 20px 34px;
+  border-radius: 10px 18px 18px 10px;
+  background:
+    radial-gradient(ellipse 70% 60% at 30% 20%, rgba(255, 220, 170, 0.1), transparent 70%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0, rgba(0, 0, 0, 0.1) 22px, rgba(255, 255, 255, 0.05) 26px, transparent 34px),
+    url("/textures/paper-noise.jpg") center / 300px repeat,
+    var(--leather);
+  background-blend-mode: normal, normal, multiply, normal;
+  box-shadow:
+    0 28px 40px -18px rgba(20, 10, 2, 0.75),
+    0 2px 0 var(--leather-dark),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.5),
+    inset 0 0 60px rgba(0, 0, 0, 0.45);
+}
+.tome--cover::before {
+  content: '';
+  position: absolute;
+  inset: 9px 9px 9px 24px;
+  border: 2px dashed rgba(184, 146, 63, 0.55);
+  border-radius: 6px 12px 12px 6px;
+  pointer-events: none;
+}
+
+/* ── the page: binding shadow on the left, a red margin rule, stacked page edges on the right ── */
+.tome--page {
+  position: relative;
+  z-index: 1;
+  min-height: 70vh;
+  min-width: 0;
+  padding: 44px 56px 64px 76px;
+  border-radius: 3px 8px 8px 3px;
+  --margin-rule: 52px;
+  background:
+    linear-gradient(90deg, transparent var(--margin-rule), rgba(122, 32, 32, 0.32) var(--margin-rule), rgba(122, 32, 32, 0.32) calc(var(--margin-rule) + 1px), transparent calc(var(--margin-rule) + 1px)),
+    url("/textures/coffee-stain-new-soft.jpg") center / cover no-repeat,
+    url("/textures/paper-noise.jpg") center / 420px 594px repeat,
+    var(--parchment);
+  background-blend-mode: normal, multiply, multiply, normal;
+  box-shadow:
+    inset 28px 0 32px -22px rgba(60, 35, 15, 0.55),
+    inset 0 0 40px rgba(120, 72, 30, 0.22),
+    2px 0 0 #e8d3a8, 3px 0 0 #c7aa77, 5px 0 0 #e8d3a8, 6px 0 0 #c7aa77, 8px 0 0 #e2cb9b;
+}
+
+.tome--head { margin-bottom: 30px; }
+.tome--title {
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 34px;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  margin: 0;
+  color: var(--ink);
+}
+/* An inked flourish under every page title. */
+.tome--title::after {
+  content: '';
+  display: block;
+  width: 240px;
+  height: 18px;
+  margin-top: 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='18' viewBox='0 0 240 18'%3E%3Cpath d='M2 9H92c10 0 14-6 21-6 6 0 8 6 6 9-3 4-10 2-8-3 2-4 9-4 15 0s11 0 18 0h146' fill='none' stroke='%237a2020' stroke-width='1.4' stroke-linecap='round'/%3E%3Ccircle cx='160' cy='9' r='1.8' fill='%237a2020'/%3E%3C/svg%3E") left center / contain no-repeat;
+}
+.tome--subtitle {
+  margin: 8px 0 0;
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+/* ── index tabs on the fore-edge; the open one is page-coloured and joins the page ── */
+.tome--tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 64px;
+  margin-left: -2px;
+}
+.tome--tab {
+  position: relative;
+  padding: 10px 20px 10px 18px;
+  border-radius: 0 9px 9px 0;
+  font-family: 'Cinzel', serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--ink);
+  background: linear-gradient(90deg, #b99a64, #d6bc88 30%, #cdb07a);
+  box-shadow: 2px 3px 5px rgba(20, 10, 2, 0.45), inset -1px 0 0 rgba(0, 0, 0, 0.15);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.tome--tab:hover { transform: translateX(3px); }
+.tome--tab.active {
+  z-index: 2;
+  margin-left: -10px;
+  padding-left: 28px;
+  color: var(--maroon);
+  background: var(--parchment);
+  box-shadow: 2px 3px 5px rgba(20, 10, 2, 0.35);
+}
+.tome--tab:focus-visible,
+.tome--staff-link:focus-visible {
+  outline: 2px solid var(--maroon);
+  outline-offset: 2px;
+}
+
+/* Staff pages: a row of inked links under the title. */
+.tome--staff-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: -12px 0 28px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--parchment-line);
+}
+.tome--staff-link {
+  color: var(--ink-muted);
+  text-decoration: none;
+  font-size: 17px;
+}
+.tome--staff-link:hover { color: var(--ink); }
+.tome--staff-link.active { color: var(--maroon); text-decoration: underline; text-underline-offset: 4px; }
+
+/* ── sections: a fleuron marks where each starts ── */
+.tome--section { margin: 0 0 40px; }
+.tome--section:last-child { margin-bottom: 0; }
+.tome--heading {
+  font-family: 'Cinzel', serif;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: 0.02em;
+  margin: 0 0 14px;
+  color: var(--ink);
+}
+.tome--heading::before {
+  content: '❦';
+  margin-right: 10px;
+  color: var(--maroon);
+  font-family: Georgia, serif;
+}
+.tome--text { margin: 0 0 14px; color: var(--ink-muted); max-width: 62ch; }
+.tome--actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* ── ledger: label ········ value ── */
+.ledger { margin: 0 0 18px; max-width: 560px; }
+.ledger--row { display: flex; align-items: baseline; padding: 3px 0; }
+.ledger--label { color: var(--ink-muted); }
+.ledger--leader { flex: 1; min-width: 24px; margin: 0 8px; border-bottom: 2px dotted rgba(108, 90, 61, 0.45); }
+.ledger--value { margin: 0; text-align: right; }
+
+/* ── wax seals: an uneven disc of wax, lit from the top left, colour = meaning ── */
+.seal-status { display: inline-flex; align-items: center; gap: 10px; }
+.seal-status--label { font-family: 'Cinzel', serif; font-weight: 600; font-size: 15px; letter-spacing: 0.03em; }
+.seal {
+  position: relative;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50% 46% 53% 48% / 48% 53% 46% 51%;
+  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.35), transparent 38%), var(--seal, var(--wax-over));
+  box-shadow:
+    0 2px 3px rgba(20, 10, 2, 0.45),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.35),
+    inset 0 0 0 4px rgba(0, 0, 0, 0.12);
+}
+/* The pressed ring of the stamp. */
+.seal::after {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(0, 0, 0, 0.28);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.seal--good { --seal: var(--wax-good); }
+.seal--waiting { --seal: var(--wax-waiting); }
+.seal--warning { --seal: var(--wax-warning); }
+.seal--over { --seal: var(--wax-over); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tome--tab { transition: none; }
+  .tome--tab:hover { transform: none; }
+}
+
+/* ── narrow screens: tabs move above the page, as a scrolling row ── */
+@media (max-width: 760px) {
+  .tome { padding: 0 8px; margin-top: 16px; }
+  .tome--cover { grid-template-columns: minmax(0, 1fr); padding: 12px 10px 14px 18px; }
+  .tome--cover::before { inset: 5px 5px 5px 12px; }
+  .tome--tabs { order: -1; flex-direction: row; overflow-x: auto; padding: 0 0 0 4px; margin: 0; gap: 4px; }
+  .tome--tab { border-radius: 8px 8px 0 0; padding: 8px 14px; font-size: 14px; }
+  .tome--tab:hover { transform: none; }
+  .tome--tab.active { margin-left: 0; padding-left: 14px; }
+  .tome--page { padding: 28px 20px 40px 36px; border-radius: 3px; --margin-rule: 22px; }
+  .tome--title { font-size: 26px; }
+}

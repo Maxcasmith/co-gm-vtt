@@ -86,3 +86,10 @@
 .pay--page a:not(.btn),
 .parchment-nav--brand { color: var(--maroon); text-decoration: none; }
 .pay--page a:not(.btn):hover { text-decoration: underline; }
+
+/* Promo code: field + Apply on one row; the error wraps under them. */
+.pay--promo { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.pay--promo .pay--field { flex: 1; min-width: 180px; }
+.pay--promo .pay--error { flex-basis: 100%; }
+.pay--promo-applied { margin: 0; }
+.pay--link { background: none; border: 0; padding: 0; color: var(--maroon); text-decoration: underline; cursor: pointer; font: inherit; }

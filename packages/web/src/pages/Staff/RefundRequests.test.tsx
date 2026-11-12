@@ -9,7 +9,7 @@ import { RefundRequests } from './RefundRequests';
 const request: AdminRefundRequest = {
   id: 'req-1', status: 'pending', reason: 'changed_mind', details: 'Prefer the browser version.', decisionNote: null,
   createdAt: '2026-11-13T12:00:00.000Z',
-  payment: { id: 'pay-1', email: 'buyer@example.com', productName: 'Desktop', event: 'purchase', amountCents: 6999, currency: 'usd', createdAt: '2026-11-12T12:00:00.000Z' },
+  payment: { id: 'pay-1', email: 'buyer@example.com', productName: 'Desktop', event: 'purchase', amountCents: 6995, currency: 'usd', createdAt: '2026-11-12T12:00:00.000Z' },
 };
 const signedInWith = (permissions: string[]) =>
   writeUserSession({ firstName: 'Ada', lastName: 'Admin', email: 'ada@example.com', products: [], permissions });

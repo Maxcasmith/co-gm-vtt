@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Account, RoleInfo } from 'shared';
-import { ParchmentLayout } from '../../components/ParchmentLayout/ParchmentLayout';
-import { SignedInHeader } from '../../components/SignedInHeader/SignedInHeader';
+import { Tome } from '../../components/Tome/Tome';
 import { Button } from '../../components/Button/Button';
 import api from '../../api/client';
 import './Staff.css';
@@ -35,32 +34,29 @@ export function Roles() {
   }
 
   return (
-    <ParchmentLayout header={<SignedInHeader />} skeleton={<section className="staff--body parchment-container" />}>
-      <section className="staff--body parchment-container">
-        <h1 className="staff--title">Roles</h1>
-        {error && <p className="staff--error" role="alert">{error}</p>}
-        {roles && (
-          <div className="staff--card">
-            {roles.map(r => (
-              <p key={r.code}>
-                <strong>{r.name}</strong> <span className="staff--muted">({r.code})</span>: {r.permissions.join(', ') || 'no permissions'}
-              </p>
-            ))}
-          </div>
-        )}
+    <Tome title="Roles">
+      {error && <p className="staff--error" role="alert">{error}</p>}
+      {roles && (
+        <div className="staff--card">
+          {roles.map(r => (
+            <p key={r.code}>
+              <strong>{r.name}</strong> <span className="staff--muted">({r.code})</span>: {r.permissions.join(', ') || 'no permissions'}
+            </p>
+          ))}
+        </div>
+      )}
 
-        <form className="staff--card staff--search" onSubmit={search}>
-          <label className="staff--field staff--grow">
-            <span>Find an account by email</span>
-            <input name="email" value={query} onChange={e => setQuery(e.target.value)} placeholder="name@example.com" />
-          </label>
-          <Button type="submit" disabled={query.trim().length < 2}>Search</Button>
-        </form>
+      <form className="staff--card staff--search" onSubmit={search}>
+        <label className="staff--field staff--grow">
+          <span>Find an account by email</span>
+          <input name="email" value={query} onChange={e => setQuery(e.target.value)} placeholder="name@example.com" />
+        </label>
+        <Button type="submit" disabled={query.trim().length < 2}>Search</Button>
+      </form>
 
-        {accounts?.length === 0 && <p className="staff--muted">No accounts match.</p>}
-        {roles && accounts?.map(a => <AccountCard key={a.id} account={a} roles={roles} onChanged={replaceAccount} />)}
-      </section>
-    </ParchmentLayout>
+      {accounts?.length === 0 && <p className="staff--muted">No accounts match.</p>}
+      {roles && accounts?.map(a => <AccountCard key={a.id} account={a} roles={roles} onChanged={replaceAccount} />)}
+    </Tome>
   );
 }
 

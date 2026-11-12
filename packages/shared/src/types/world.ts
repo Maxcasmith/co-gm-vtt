@@ -58,6 +58,14 @@ export interface Campaign {
   hasCover?: true;
 }
 
+/** Which of the 5 placeholder cover gradients a game without cover art gets — stable per campaign
+ * id, so a card keeps its colour. Used by the client home page and web My Games. */
+export function coverGradientIndex(id: string): number {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(hash) % 5;
+}
+
 /** A dungeon crawl's combat setting, chosen at creation: the share of its rooms that hold a fight. */
 export const CRAWL_COMBAT_SHARE = { none: 0, light: 0.25, medium: 0.5, heavy: 0.75, maximum: 1 } as const;
 export type CrawlCombat = keyof typeof CRAWL_COMBAT_SHARE;

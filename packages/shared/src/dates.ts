@@ -26,6 +26,21 @@ export function addDays(date: DateInput, days: number): Date {
   return new Date(toDate(date).getTime() + days * DAY_MS);
 }
 
+/**
+ * Calendar months, as a monthly subscription counts them: 12 Nov + 1 = 12 Dec. When the target month
+ * is shorter, the last day of that month is used (31 Jan + 1 = 28 or 29 Feb), never spilling into
+ * the month after. Works in UTC so the answer doesn't depend on the server's time zone.
+ */
+export function addMonths(date: DateInput, months: number): Date {
+  const from = toDate(date);
+  const result = new Date(from.getTime());
+  result.setUTCDate(1);
+  result.setUTCMonth(from.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)).getUTCDate();
+  result.setUTCDate(Math.min(from.getUTCDate(), lastDay));
+  return result;
+}
+
 /** Is `date` strictly later than `than`? */
 export function isAfter(date: DateInput, than: DateInput): boolean {
   return toDate(date).getTime() > toDate(than).getTime();

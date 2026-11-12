@@ -12,7 +12,11 @@ import type { Config } from "./config.ts";
 import type { GatewayEvent, PaymentGateway } from "./gateway.ts";
 import type { Identity } from "./identity.ts";
 import { HttpError, assertRule } from "./httpError.ts";
-import { checkCanPurchase, checkConsents, consentText, requiredConsents, TERMS_VERSION } from "./rules.ts";
+import {
+  checkCanPurchase, checkConsents, checkDiscountUsable, consentText, requiredConsents, TERMS_VERSION,
+  type Discount, type ProductForSale, type PurchaseTerms,
+} from "./rules.ts";
+import { addMonths } from "shared";
 
 export interface Deps {
   pool: mysql.Pool;
@@ -31,7 +35,25 @@ export interface Deps {
 const openCheckouts = new Map<string, { url: string; expiresAt: number }>();
 const REUSE_CHECKOUT_MS = 25 * 60 * 1000;
 
-export async function startCheckout(deps: Deps, user: Identity, body: { productCode?: unknown; consents?: unknown }): Promise<{ url: string }> {
+/**
+ * Everything that changes what a buyer is told and charged: a promo code they typed (checked here —
+ * throws a 400 with the reason if it can't be used) and a price change already booked.
+ */
+export async function purchaseTerms(
+  deps: Deps,
+  product: ProductForSale,
+  discountCode: unknown,
+): Promise<PurchaseTerms & { discount: Discount | null }> {
+  const pending = await db.getPendingPriceChange(deps.pool, product.id);
+  const scheduled = pending ? { priceCents: pending.priceCents, effectiveAt: pending.effectiveAt } : null;
+  if (typeof discountCode !== "string" || discountCode.trim() === "") return { discount: null, scheduled };
+  const discount = await db.getDiscountByCode(deps.pool, discountCode);
+  const uses = discount ? await db.countDiscountUses(deps.pool, discount.id) : 0;
+  assertRule(checkDiscountUsable(discount, product, deps.now(), uses));
+  return { discount, scheduled };
+}
+
+export async function startCheckout(deps: Deps, user: Identity, body: { productCode?: unknown; consents?: unknown; discountCode?: unknown }): Promise<{ url: string }> {
   const product = typeof body.productCode === "string" ? await db.getProductByCode(deps.pool, body.productCode) : null;
   // Ownership comes from our DB, not from anything the browser sent.
   assertRule(checkCanPurchase(product, await db.ownedProductCodes(deps.pool, user.id)));
@@ -39,12 +61,16 @@ export async function startCheckout(deps: Deps, user: Identity, body: { productC
   // product! is safe: checkCanPurchase above throws for a null product.
   assertRule(checkConsents(product!, consents));
   const forSale = product!;
+  // The code is checked again here, server-side: whatever the Purchase page showed is display only.
+  const terms = await purchaseTerms(deps, forSale, body.discountCode);
+  const { discount } = terms;
 
-  const key = `${user.id}:${forSale.code}`;
+  // Keyed by code too: applying a code after a first click must give a new page with the discount.
+  const key = `${user.id}:${forSale.code}:${discount?.id ?? ""}`;
   const open = openCheckouts.get(key);
   if (open && open.expiresAt > deps.now().getTime()) return { url: open.url };
 
-  const texts = consentText(forSale);
+  const texts = consentText(forSale, terms);
   const { url } = await deps.gateway.createCheckout({
     userId: user.id,
     email: user.email,
@@ -56,6 +82,7 @@ export async function startCheckout(deps: Deps, user: Identity, body: { productC
       currency: forSale.currency,
       billingInterval: forSale.billingInterval,
     },
+    discount: discount ? { id: discount.id, code: discount.code, couponId: discount.stripeCouponId } : null,
     consent: {
       termsVersion: TERMS_VERSION,
       text: requiredConsents(forSale).map(k => texts[k]),
@@ -82,6 +109,7 @@ export async function handleGatewayEvent(deps: Deps, event: GatewayEvent): Promi
     case "purchase": return handlePurchase(deps, event);
     case "renewal": return handleRenewal(deps, event);
     case "subscription_ended": return handleSubscriptionEnded(deps, event);
+    case "subscription_updated": return handleSubscriptionUpdated(deps, event);
     case "refunded": return handleRefunded(deps, event);
     case "ignored": return "ignored";
   }
@@ -90,6 +118,7 @@ export async function handleGatewayEvent(deps: Deps, event: GatewayEvent): Promi
 async function handlePurchase(deps: Deps, event: Extract<GatewayEvent, { kind: "purchase" }>): Promise<EventOutcome> {
   const product = await db.getProductByCode(deps.pool, event.productCode);
   if (!product) throw new Error(`Paid for unknown product ${event.productCode}`);
+  const discount = event.discountId ? await db.getDiscount(deps.pool, event.discountId) : null;
 
   const result = await db.withTransaction(deps.pool, async (conn) => {
     // One purchase per account at a time (see lockUser). A deleted account can still have paid —
@@ -110,6 +139,7 @@ async function handlePurchase(deps: Deps, event: Extract<GatewayEvent, { kind: "
       stripeEventId: event.eventId,
       stripePaymentRef: event.paymentRef,
       stripeSubscriptionId: event.subscriptionId,
+      discount: discount ? { id: discount.id, code: discount.code } : null,
     });
     if (log.status === "duplicate") return { outcome: "duplicate" as const };
 
@@ -119,6 +149,10 @@ async function handlePurchase(deps: Deps, event: Extract<GatewayEvent, { kind: "
 
     await db.grantProduct(conn, event.userId, product.id);
     if (product.code === "desktop") await db.createLicenseIfMissing(conn, user.name, user.email);
+    if (event.subscriptionId) {
+      // First month is paid from now. (Renewals then move paid_until on from the processor's invoice.)
+      await db.insertSubscription(conn, { userId: event.userId, productId: product.id, stripeSubscriptionId: event.subscriptionId, paidUntil: addMonths(deps.now(), 1) });
+    }
     return { outcome: "processed" as const };
   });
 
@@ -132,35 +166,56 @@ async function handlePurchase(deps: Deps, event: Extract<GatewayEvent, { kind: "
 async function handleRenewal(deps: Deps, event: Extract<GatewayEvent, { kind: "renewal" }>): Promise<EventOutcome> {
   const purchase = await db.getSubscriptionPurchase(deps.pool, event.subscriptionId);
   if (!purchase) return "unmatched";
-  const log = await db.insertPaymentLog(deps.pool, {
-    userId: purchase.userId,
-    email: purchase.email,
-    productId: purchase.productId,
-    event: "renewal",
-    amountCents: event.amountCents,
-    taxCents: event.taxCents,
-    currency: event.currency,
-    refundOfId: null,
-    stripeEventId: event.eventId,
-    stripePaymentRef: event.paymentRef,
-    stripeSubscriptionId: event.subscriptionId,
+  return db.withTransaction(deps.pool, async (conn) => {
+    const log = await db.insertPaymentLog(conn, {
+      userId: purchase.userId,
+      email: purchase.email,
+      productId: purchase.productId,
+      event: "renewal",
+      amountCents: event.amountCents,
+      taxCents: event.taxCents,
+      currency: event.currency,
+      refundOfId: null,
+      stripeEventId: event.eventId,
+      stripePaymentRef: event.paymentRef,
+      stripeSubscriptionId: event.subscriptionId,
+    });
+    if (log.status === "duplicate") return "duplicate";
+    // Paid for another month: extend it, and give access back if a lapsed pause was just resumed.
+    const sub = await db.getSubscriptionByStripeId(conn, event.subscriptionId, { lock: true });
+    if (sub) await db.updateSubscription(conn, sub.id, { paidUntil: new Date(event.paidUntil) });
+    if (purchase.userId) await db.grantProduct(conn, purchase.userId, purchase.productId);
+    return "processed";
   });
-  return log.status === "duplicate" ? "duplicate" : "processed";
 }
 
 /**
- * A subscription ended (cancelled at period end, failed payments, or cancelled by a refund).
- * Access goes only if this was the customer's current subscription — ending an old or duplicate
- * one must not cut off the one they're paying for.
+ * A subscription has ended (cancelled when its paid month ran out, payments finally failed, or ended by
+ * a refund). Only subscriptions we granted have a row — an accidental duplicate (refunded and ended)
+ * has none, so ending it can't cut off the one the customer pays for.
  */
 async function handleSubscriptionEnded(deps: Deps, event: Extract<GatewayEvent, { kind: "subscription_ended" }>): Promise<EventOutcome> {
-  const purchase = await db.getSubscriptionPurchase(deps.pool, event.subscriptionId);
-  if (!purchase?.userId) return "unmatched";
-  const current = await db.currentSubscriptionId(deps.pool, purchase.userId);
-  if (current === null || current === event.subscriptionId) {
-    await db.revokeProduct(deps.pool, purchase.userId, purchase.productId);
-  }
-  return "processed";
+  return db.withTransaction(deps.pool, async (conn) => {
+    const sub = await db.getSubscriptionByStripeId(conn, event.subscriptionId, { lock: true });
+    if (!sub) return "unmatched";
+    await db.updateSubscription(conn, sub.id, { status: "ended" });
+    if (sub.userId) await db.revokeProduct(conn, sub.userId, sub.productId);
+    return "processed";
+  });
+}
+
+/** State changed at the processor — including outside our pages (e.g. cancelled in Stripe's portal). */
+async function handleSubscriptionUpdated(deps: Deps, event: Extract<GatewayEvent, { kind: "subscription_updated" }>): Promise<EventOutcome> {
+  return db.withTransaction(deps.pool, async (conn) => {
+    const sub = await db.getSubscriptionByStripeId(conn, event.subscriptionId, { lock: true });
+    if (!sub) return "unmatched";
+    if (sub.status === "ended" || sub.status === event.status) return "processed";
+    await db.updateSubscription(conn, sub.id, {
+      status: event.status,
+      pausedAt: event.status === "paused" ? (sub.pausedAt ?? deps.now()) : null,
+    });
+    return "processed";
+  });
 }
 
 async function handleRefunded(deps: Deps, event: Extract<GatewayEvent, { kind: "refunded" }>): Promise<EventOutcome> {
@@ -215,7 +270,11 @@ export async function recordRefund(
  * (it's a processor call) and is safe to repeat.
  */
 export async function afterRefund(deps: Deps, payment: db.PaymentLog): Promise<void> {
-  if (payment.stripeSubscriptionId) await deps.gateway.cancelSubscriptionNow(payment.stripeSubscriptionId);
+  if (!payment.stripeSubscriptionId) return;
+  await deps.gateway.cancelSubscriptionNow(payment.stripeSubscriptionId);
+  // Record it as ended now rather than waiting for the processor's webhook, so Billing is right at once.
+  const sub = await db.getSubscriptionByStripeId(deps.pool, payment.stripeSubscriptionId);
+  if (sub) await db.updateSubscription(deps.pool, sub.id, { status: "ended" });
 }
 
 /**

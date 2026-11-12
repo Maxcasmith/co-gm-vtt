@@ -62,9 +62,16 @@ export async function createUser(pool: mysql.Pool, roles: string[] = []): Promis
 
 /** Wipe everything tests created (payments rows first: they reference users). */
 export async function cleanup(pool: mysql.Pool): Promise<void> {
+  await pool.query("DELETE FROM price_change_notices");
+  await pool.query("DELETE FROM price_changes");
+  // Price-change tests apply new prices: put the seeded ones back.
+  await pool.query("UPDATE products SET price_cents = 1995 WHERE code = 'cloud'");
+  await pool.query("UPDATE products SET price_cents = 6995 WHERE code = 'desktop'");
+  await pool.query("DELETE FROM subscriptions");
   await pool.query("DELETE FROM refund_requests");
   await pool.query("DELETE FROM payment_logs WHERE refund_of_id IS NOT NULL");
   await pool.query("DELETE FROM payment_logs");
+  await pool.query("DELETE FROM discounts");
   await pool.query("DELETE FROM licenses WHERE email_address LIKE 'pay-%@test.local'");
   await pool.query("DELETE FROM users WHERE email LIKE 'pay-%@test.local'");
 }

@@ -5,7 +5,7 @@
 //
 // Card details never touch our servers: customers type them into Stripe's hosted Checkout page.
 import Stripe from "stripe";
-import type { CheckoutRequest, GatewayEvent, PaymentGateway, RefundArgs } from "./gateway.ts";
+import type { CheckoutRequest, CouponArgs, GatewayEvent, NewSubscriptionPrice, PaymentGateway, RefundArgs } from "./gateway.ts";
 
 export class StripeGateway implements PaymentGateway {
   private readonly stripe: Stripe;
@@ -49,6 +49,63 @@ export class StripeGateway implements PaymentGateway {
     await this.stripe.subscriptions.cancel(subscriptionId);
   }
 
+  async pauseSubscription(subscriptionId: string): Promise<void> {
+    // "void": invoices that come due while paused are voided — the customer is never charged for them.
+    await this.stripe.subscriptions.update(subscriptionId, { pause_collection: { behavior: "void" }, cancel_at_period_end: false });
+  }
+
+  async resumeSubscription(subscriptionId: string, options: { chargeNow: boolean }): Promise<void> {
+    const params: Stripe.SubscriptionUpdateParams = { pause_collection: "" }; // "" clears the pause
+    if (options.chargeNow) {
+      // Paid month ran out: restart the cycle today. Stripe invoices and charges immediately, and renews
+      // monthly from today. No proration: a full month for the full price.
+      params.billing_cycle_anchor = { type: "now" }; // an object in API 2026-10-28 ("now" as a plain string in older versions)
+      params.proration_behavior = "none";
+    }
+    await this.stripe.subscriptions.update(subscriptionId, params);
+  }
+
+  async cancelSubscriptionAtPeriodEnd(subscriptionId: string): Promise<void> {
+    await this.stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: true, pause_collection: "" });
+  }
+
+  async keepSubscription(subscriptionId: string): Promise<void> {
+    await this.stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: false });
+  }
+
+  async createCoupon(args: CouponArgs): Promise<{ couponId: string }> {
+    const coupon = await this.stripe.coupons.create(buildCouponParams(args));
+    return { couponId: coupon.id };
+  }
+
+  async deactivateCoupon(couponId: string): Promise<void> {
+    // Deleting a coupon stops new checkouts using it; subscriptions already discounted keep it (Stripe docs).
+    await this.stripe.coupons.del(couponId);
+  }
+
+  async changeSubscriptionPrice(subscriptionId: string, price: NewSubscriptionPrice): Promise<void> {
+    // Our checkouts use inline price_data, so each subscription has one item with its own price. Swap
+    // that item's price; "none" = no proration and no charge today — the new price starts at renewal.
+    const subscription = await this.stripe.subscriptions.retrieve(subscriptionId);
+    if (subscription.status === "canceled") return;
+    const item = subscription.items.data[0];
+    if (!item) throw new Error(`Subscription ${subscriptionId} has no items`);
+    const product = typeof item.price.product === "string" ? item.price.product : item.price.product.id;
+    await this.stripe.subscriptions.update(subscriptionId, {
+      items: [{
+        id: item.id,
+        price_data: {
+          currency: price.currency,
+          unit_amount: price.priceCents,
+          tax_behavior: "inclusive",
+          product,
+          recurring: { interval: price.billingInterval },
+        },
+      }],
+      proration_behavior: "none",
+    });
+  }
+
   async createManageSubscriptionPage(args: { subscriptionId: string; returnUrl: string }): Promise<{ url: string }> {
     // Stripe's hosted Customer Portal: update card, see invoices, cancel. Cancel-at-period-end is
     // set in the Stripe dashboard (Settings → Billing → Customer portal).
@@ -82,6 +139,7 @@ export function buildCheckoutParams(request: CheckoutRequest): Stripe.Checkout.S
     productCode: product.code,
     termsVersion: request.consent.termsVersion,
     consentedAt: request.consent.consentedAt,
+    ...(request.discount ? { discountId: request.discount.id, discountCode: request.discount.code } : {}),
   };
   // The consent sentences, as a durable record the customer also receives (receipt/invoice).
   // Stripe caps descriptions at 500 characters and invoice footers at 5000.
@@ -104,6 +162,9 @@ export function buildCheckoutParams(request: CheckoutRequest): Stripe.Checkout.S
       },
     }],
     automatic_tax: { enabled: true },
+    // Our own promo code, already checked by us; Stripe applies the matching coupon (and re-checks its
+    // expiry / use limit). Customers can't type Stripe codes themselves: we don't allow_promotion_codes.
+    ...(request.discount ? { discounts: [{ coupon: request.discount.couponId }] } : {}),
     metadata,
     // The page stops working after 30 minutes (Stripe's minimum). Within that time purchases.ts hands
     // the same page back if the customer clicks "buy" again, so one checkout can't be paid twice.
@@ -118,6 +179,19 @@ export function buildCheckoutParams(request: CheckoutRequest): Stripe.Checkout.S
         // proper invoice email with the consent record in its footer.
         invoice_creation: { enabled: true, invoice_data: { metadata, footer: consentRecord.slice(0, 5000) } },
       }),
+  };
+}
+
+/** The Stripe coupon behind a promo code. Exported for a unit test. */
+export function buildCouponParams(args: CouponArgs): Stripe.CouponCreateParams {
+  return {
+    name: args.code,
+    ...(args.kind === "percent" ? { percent_off: args.value } : { amount_off: args.value, currency: args.currency! }), // amount codes always have a currency (rules.ts)
+    duration: args.duration,
+    ...(args.duration === "repeating" ? { duration_in_months: args.durationMonths! } : {}), // repeating always has months (rules.ts)
+    ...(args.expiresAt ? { redeem_by: Math.floor(args.expiresAt.getTime() / 1000) } : {}),
+    ...(args.maxUses ? { max_redemptions: args.maxUses } : {}),
+    metadata: { code: args.code },
   };
 }
 
@@ -150,14 +224,18 @@ export function translateEvent(event: Stripe.Event): GatewayEvent {
         currency: session.currency ?? "usd",
         paymentRef,
         subscriptionId,
+        discountId: session.metadata?.discountId ?? null,
       };
     }
 
-    // Money taken for a subscription. Only monthly renewals count here — the first payment is
-    // already logged as the purchase by checkout.session.completed.
+    // Money taken for a subscription: a monthly renewal, or the charge when a lapsed subscription is
+    // resumed (we restart its cycle, which Stripe bills as a "subscription_update"). The first payment
+    // is already logged as the purchase by checkout.session.completed.
     case "invoice.paid": {
       const invoice = event.data.object;
-      if (invoice.billing_reason !== "subscription_cycle") return { kind: "ignored", eventId: event.id, type: `invoice.paid:${invoice.billing_reason}` };
+      if (invoice.billing_reason !== "subscription_cycle" && invoice.billing_reason !== "subscription_update") {
+        return { kind: "ignored", eventId: event.id, type: `invoice.paid:${invoice.billing_reason}` };
+      }
       const subscriptionId = idOf(invoice.parent?.subscription_details?.subscription ?? null);
       if (!subscriptionId) throw new Error(`Renewal invoice ${invoice.id} has no subscription`);
       return {
@@ -168,7 +246,16 @@ export function translateEvent(event: Stripe.Event): GatewayEvent {
         taxCents: (invoice.total_taxes ?? []).reduce((sum, t) => sum + t.amount, 0),
         currency: invoice.currency,
         paymentRef: invoice.id,
+        paidUntil: new Date((invoice.lines.data[0]?.period.end ?? invoice.period_end) * 1000).toISOString(),
       };
+    }
+
+    // State changes, including ones made outside our pages (the Stripe portal, the dashboard).
+    case "customer.subscription.updated": {
+      const subscription = event.data.object;
+      if (subscription.status === "canceled") return { kind: "ignored", eventId: event.id, type: "customer.subscription.updated:canceled" };
+      const status = subscription.pause_collection ? "paused" : subscription.cancel_at_period_end ? "cancelling" : "active";
+      return { kind: "subscription_updated", eventId: event.id, subscriptionId: subscription.id, status };
     }
 
     case "customer.subscription.deleted":

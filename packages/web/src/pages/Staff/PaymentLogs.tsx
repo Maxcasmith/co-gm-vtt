@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatDateTime, formatPrice, type AdminPayment } from 'shared';
-import { ParchmentLayout } from '../../components/ParchmentLayout/ParchmentLayout';
-import { SignedInHeader } from '../../components/SignedInHeader/SignedInHeader';
+import { Tome } from '../../components/Tome/Tome';
 import api from '../../api/client';
 import './Staff.css';
 
@@ -17,15 +16,14 @@ export function PaymentLogs() {
   }, []);
 
   return (
-    <ParchmentLayout header={<SignedInHeader />} skeleton={<section className="staff--body parchment-container" />}>
-      <section className="staff--body parchment-container">
-        <h1 className="staff--title">Payment logs</h1>
-        {error && <p className="staff--error" role="alert">{error}</p>}
-        {!payments && !error && <p className="staff--muted">Loading…</p>}
-        {payments && (
+    <Tome title="Payment logs">
+      {error && <p className="staff--error" role="alert">{error}</p>}
+      {!payments && !error && <p className="staff--muted">Loading…</p>}
+      {payments && (
+        <div className="staff--scroll">
           <table className="staff--table">
             <thead>
-              <tr><th>When</th><th>Customer</th><th>Item</th><th>Type</th><th>Amount</th><th>Tax</th></tr>
+              <tr><th>When</th><th>Customer</th><th>Item</th><th>Type</th><th>Code</th><th className="staff--num">Amount</th><th className="staff--num">Tax</th></tr>
             </thead>
             <tbody>
               {payments.map(p => (
@@ -34,14 +32,15 @@ export function PaymentLogs() {
                   <td>{p.email}</td>
                   <td>{p.productName}</td>
                   <td>{p.event}</td>
-                  <td>{p.event === 'refund' ? '−' : ''}{formatPrice(p.amountCents, p.currency)}</td>
-                  <td>{formatPrice(p.taxCents, p.currency)}</td>
+                  <td>{p.discountCode ?? ''}</td>
+                  <td className="staff--num">{p.event === 'refund' ? '−' : ''}{formatPrice(p.amountCents, p.currency)}</td>
+                  <td className="staff--num">{formatPrice(p.taxCents, p.currency)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        )}
-      </section>
-    </ParchmentLayout>
+        </div>
+      )}
+    </Tome>
   );
 }

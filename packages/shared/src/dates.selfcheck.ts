@@ -1,11 +1,16 @@
 // Check the shared date helpers — `npx tsx src/dates.selfcheck.ts` from packages/shared.
-import { addDays, addMinutes, addSeconds, formatDate, formatDateTime, formatDuration, isAfter, secondsBetween } from "./dates.ts";
+import { addDays, addMinutes, addMonths, addSeconds, formatDate, formatDateTime, formatDuration, isAfter, secondsBetween } from "./dates.ts";
 
 const equal = (a: unknown, b: unknown, m: string) => { if (a !== b) throw new Error(`${m}: ${String(a)} !== ${String(b)}`); };
 const noon = "2026-11-12T12:00:00.000Z"; // midday UTC: the same calendar day in every time zone from UTC-11 to UTC+11
 
 equal(addDays(noon, 14).toISOString(), "2026-11-26T12:00:00.000Z", "addDays adds whole 24h days");
 equal(addDays("2026-03-28T12:00:00Z", 2).getTime() - new Date("2026-03-28T12:00:00Z").getTime(), 2 * 86_400_000, "addDays ignores daylight-saving changes");
+equal(addMonths(noon, 1).toISOString(), "2026-12-12T12:00:00.000Z", "addMonths: same day next month, same time");
+equal(addMonths("2026-01-31T09:00:00Z", 1).toISOString(), "2026-02-28T09:00:00.000Z", "addMonths: 31 Jan + 1 = 28 Feb");
+equal(addMonths("2028-01-31T09:00:00Z", 1).toISOString(), "2028-02-29T09:00:00.000Z", "addMonths: leap year");
+equal(addMonths("2026-12-15T00:00:00Z", 1).toISOString(), "2027-01-15T00:00:00.000Z", "addMonths: across the year");
+equal(addMonths("2026-03-31T00:00:00Z", -1).toISOString(), "2026-02-28T00:00:00.000Z", "addMonths: backwards");
 equal(addMinutes(noon, 90).toISOString(), "2026-11-12T13:30:00.000Z", "addMinutes");
 equal(addSeconds(new Date(noon), -30).toISOString(), "2026-11-12T11:59:30.000Z", "addSeconds (negative)");
 equal(isAfter(addSeconds(noon, 1), noon), true, "a later moment is after");

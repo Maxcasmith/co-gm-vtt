@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { allLogins, clearLogin } from './login.ts';
-import type { Campaign } from 'shared';
+import { coverGradientIndex, type Campaign } from 'shared';
 import { useAppMeta } from './AppMetaContext.tsx';
 import { Button } from './components/Button/Button.tsx';
 import Badge from './create-campaign/Badge.tsx';
@@ -24,7 +24,6 @@ interface Game {
 }
 
 const API = `http://${window.location.hostname}:3001`;
-const COVER_GRADIENTS = 5;
 
 function campaignToGame(c: Campaign): Game {
   return {
@@ -38,12 +37,6 @@ function campaignToGame(c: Campaign): Game {
     finished: c.finished,
     hasCover: c.hasCover,
   };
-}
-
-function coverGradientClass(id: string): string {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
-  return `game-card-cover--g${Math.abs(hash) % COVER_GRADIENTS}`;
 }
 
 const GAMES_PER_PAGE = 6;
@@ -126,7 +119,7 @@ export default function HomePage() {
                   <StatusDot status={game.worldStatus} />
                   {game.hasCover
                     ? <img className="game-card-cover" src={`${API}/api/campaigns/${game.id}/cover`} alt="" />
-                    : <div className={`game-card-cover game-card-cover--fallback ${coverGradientClass(game.id)}`}>
+                    : <div className={`game-card-cover game-card-cover--fallback game-card-cover--g${coverGradientIndex(game.id)}`}>
                         {game.name[0]?.toUpperCase()}
                       </div>}
                   <div className="game-card-body">

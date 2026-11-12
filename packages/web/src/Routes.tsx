@@ -13,6 +13,8 @@ import { Billing } from "./pages/Billing/Billing";
 import { RefundRequests } from "./pages/Staff/RefundRequests";
 import { PaymentLogs } from "./pages/Staff/PaymentLogs";
 import { Roles } from "./pages/Staff/Roles";
+import { Products as StaffProducts } from "./pages/Staff/Products";
+import { Discounts } from "./pages/Staff/Discounts";
 
 export function Router() {
   return (
@@ -33,6 +35,8 @@ export function Router() {
           <Route path="profile/staff/refunds" element={<RequireAuth><RefundRequests /></RequireAuth>} />
           <Route path="profile/staff/payments" element={<RequireAuth><PaymentLogs /></RequireAuth>} />
           <Route path="profile/staff/roles" element={<RequireAuth><Roles /></RequireAuth>} />
+          <Route path="profile/staff/products" element={<RequireAuth><StaffProducts /></RequireAuth>} />
+          <Route path="profile/staff/discounts" element={<RequireAuth><Discounts /></RequireAuth>} />
         </Route>
       </Routes>
     </BrowserRouter>
