@@ -6,7 +6,7 @@ import type { Character } from 'shared';
 import { getCharacter, updateCharacter } from '@/storage.ts';
 import { Round } from '@/domain/encounter.ts';
 import { runManoeuvres } from '@/combat/tactics/executionLoop.ts';
-import { SLUG, aria, bootFixture, check, dungeon, fight, granted, hasCondition, idOf, shutdownFixture, sleep, swingAt, withDice } from '@/spells/fixture.ts';
+import { SLUG, aria, bootFixture, check, dungeon, fight, granted, hasCondition, idOf, shutdownFixture, sleep, swingAt, bow, withDice } from '@/spells/fixture.ts';
 
 const ARIA = idOf('Aria');
 const blocked: string[] = [];
@@ -51,7 +51,8 @@ describe('Rogue 2', () => {
     await withDice(0.999, () => use('cunningHide'));
     assert.ok(await hasCondition(ARIA, 'Invisible'), 'hidden (20 + Dex 3 + Stealth 2)');
     assert.strictEqual(f.aria.actionsRemaining, 1, 'Action kept');
-    await withDice(0.5, () => swingAt('z1'));
+    // A shot, not a sword: z1 is 20 ft off, and the server refuses a melee swing out of reach (checked since 2026-11-11).
+    await withDice(0.5, () => swingAt('z1', bow));
     assert.ok(!(await hasCondition(ARIA, 'Invisible')), 'attacking reveals her');
     f.teardown();
     await asRogue(2);
