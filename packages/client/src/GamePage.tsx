@@ -831,7 +831,7 @@ function GameCanvas({ character, login, onCharacterUpdate }: { character: Charac
       <EncounterLoadingOverlay onActiveChange={setCombatLoading} />
       <DungeonLoadingOverlay visible={mapLoading} generating={dungeonGenerating} />
       <DungeonLoadingOverlay visible={climaxPending} message="The story builds to its peak…" />
-      {firstSession && !curtainUp && <IntroCurtain sessionActive={sessionActive} lifting={introDone && !storyboardQueue} onLifted={() => setCurtainUp(true)} />}
+      {firstSession && !curtainUp && <IntroCurtain sessionActive={sessionActive} lifting={introDone && !storyboardQueue} onLifted={() => setCurtainUp(true)} worldMap={hasWorldMap} />}
       {storyboardQueue && <StoryboardOverlay queue={storyboardQueue} onDone={() => { setStoryboardQueue(null); setIntroDone(true); }} skippable={false} />}
       <PartyMemberOverlay characterId={viewingMemberId} campaignId={character.campaignId} onClose={() => setViewingMemberId(null)} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} header={<span className="palette-clock">{calendar ? `${formatCalendarDate(calendar, shownTime)}  •  ${formatClockTime(shownTime)}` : formatWorldTime(shownTime, '  •  ')}</span>} />
