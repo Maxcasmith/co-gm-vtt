@@ -105,14 +105,14 @@ describe('Level 1 enchantment', () => {
     assert.strictEqual(f.z.z1!.actionsRemaining, 0, 'no actions');
     assert.strictEqual(await effectiveSpeedFor(SLUG, 'z1', 30), 30, '2024 Incapacitated takes actions and reactions, not Speed');
     await withDice(0, () => endTurn('z1'));
-    assert.deepStrictEqual(conditionsOf(f, 'z1'), ['Unconscious'], 'it failed the second save: Unconscious, no longer merely Incapacitated');
+    assert.deepStrictEqual(conditionsOf(f, 'z1'), ['Unconscious', 'Prone'], 'it failed the second save: Unconscious (and so Prone), no longer merely Incapacitated');
     assert.strictEqual(await effectiveSpeedFor(SLUG, 'z1', 30), 0, 'Unconscious: Speed 0');
     f.z.z1!.refillResources();
     await runEnemyAI(SLUG, f.z.z1!);
     assert.deepStrictEqual(dungeon.positions!.z1, { gx: 8, gy: 5 }, 'an Unconscious zombie does not walk');
     assert.strictEqual(f.aria.currentHp, 40, 'nor attack');
     await withDice(0.999, () => endTurn('z1', 2));
-    assert.deepStrictEqual(conditionsOf(f, 'z1'), ['Unconscious'], 'there is no third save: it lasts the duration');
+    assert.deepStrictEqual(conditionsOf(f, 'z1'), ['Unconscious', 'Prone'], 'there is no third save: it lasts the duration');
     // Passing the second save ends it.
     await updateCharacter(SLUG, idOf('Aria'), c => ({ ...c, conditions: [] })); f.aria.refillResources();
     await withDice(0, () => cast('Sleep', ['z2'], { originGx: 8, originGy: 7 }));
@@ -129,17 +129,17 @@ describe('Level 1 enchantment', () => {
     await withDice(0, () => cast('Sleep', ['z1', 'z2'], { originGx: 3, originGy: 5 }));
     assert.deepStrictEqual([conditionsOf(f, 'z1'), conditionsOf(f, 'z2')], [['Incapacitated'], ['Incapacitated']], 'both in the 5 ft sphere');
     await withDice(0, () => endTurn('z1')); await withDice(0, () => endTurn('z2'));
-    assert.deepStrictEqual([conditionsOf(f, 'z1'), conditionsOf(f, 'z2')], [['Unconscious'], ['Unconscious']]);
+    assert.deepStrictEqual([conditionsOf(f, 'z1'), conditionsOf(f, 'z2')], [['Unconscious', 'Prone'], ['Unconscious', 'Prone']]);
     await applyDamageToCreature(SLUG, 'z1', 1, { sourceId: idOf('Aria') });
     await sleep(300);
-    assert.deepStrictEqual(conditionsOf(f, 'z1'), [], 'damage ends it on that creature');
-    assert.deepStrictEqual(conditionsOf(f, 'z2'), ['Unconscious'], 'and not on the other');
+    assert.deepStrictEqual(conditionsOf(f, 'z1'), ['Prone'], 'damage ends it on that creature — it wakes Prone (2024 Unconscious)');
+    assert.deepStrictEqual(conditionsOf(f, 'z2'), ['Unconscious', 'Prone'], 'and not on the other');
     const link = () => getCharacter(SLUG, idOf('Aria')).then(c => c!.conditions?.find(x => x.name === 'Concentrating')?.concentration);
     assert.ok(await link(), 'one creature still sleeps, so Aria still concentrates');
     // Bex is within 5 ft of z2: shaking it awake costs her action.
     const bex = f.bex!; bex.refillResources();
     assert.strictEqual(await resolveShake(SLUG, idOf('Bex'), 'z2'), true);
-    assert.deepStrictEqual(conditionsOf(f, 'z2'), [], 'shaken awake');
+    assert.deepStrictEqual(conditionsOf(f, 'z2'), ['Prone'], 'shaken awake, still on the ground');
     assert.strictEqual(bex.actionsRemaining, 0, 'it cost her action');
     assert.strictEqual(await link(), undefined, 'nobody sleeps any more: the spell is over');
     // Out of reach and nothing-to-wake are refused without spending anything.
