@@ -177,37 +177,6 @@
   width: 100%;
 }
 
-/* ── express payment buttons (step 3) ── */
-.journey--pay-buttons {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.journey--pay-btn {
-  width: 100%;
-  justify-content: flex-start;
-  padding-left: 18px;
-}
-
-.journey--pay-btn--icon {
-  width: 18px;
-  height: 18px;
-}
-
-.journey--pay-btn--paypal { --btn-color: #0070ba; --btn-color-strong: #003087; --btn-color-contrast: #ffffff; }
-.journey--pay-btn--apple { --btn-color: #000000; --btn-color-strong: #262626; --btn-color-contrast: #ffffff; }
-.journey--pay-btn--google { --btn-color: #4285f4; --btn-color-strong: #3367d6; --btn-color-contrast: #ffffff; }
-.journey--pay-btn--amazon { --btn-color: #ff9900; --btn-color-strong: #e88a00; --btn-color-contrast: #111111; }
-
-.journey--powered-by {
-  font-family: 'Crimson Pro', Georgia, serif;
-  font-size: 12px;
-  color: var(--ink-muted);
-  text-align: center;
-  margin: 4px 0 0;
-}
-
 /* ── step 1: product selection ── */
 .journey--product-layout {
   display: flex;

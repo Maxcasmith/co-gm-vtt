@@ -5,8 +5,9 @@ import { SignedInHeader } from '../../components/SignedInHeader/SignedInHeader';
 import { DesktopCampaignModal } from '../../components/DesktopCampaignModal/DesktopCampaignModal';
 import { LicenseModal } from '../../components/LicenseModal/LicenseModal';
 import { Button } from '../../components/Button/Button';
-import { CLIENT_URL } from '../../createCampaignHandoff';
+import { CLIENT_URL, redirectToClientCreate } from '../../createCampaignHandoff';
 import { PRODUCTS } from '../../data/products';
+import { consumePendingCampaignTags, writePendingCampaignTags } from '../Signup/journeySession';
 import { readUserSession } from '../../api/userSession';
 import api from '../../api/client';
 import './Profile.css';
@@ -28,16 +29,34 @@ export function Profile() {
   const state = location.state as ProfileLocationState | null;
   const [desktopModalTags, setDesktopModalTags] = useState<string[] | null>(state?.desktopCampaignTags ?? null);
   const [licenseModalOpen, setLicenseModalOpen] = useState(false);
-  const [products, setProducts] = useState<string[] | null>(readUserSession()?.products ?? null);
+  const [me, setMe] = useState(readUserSession());
+  const products = me?.products ?? null;
+  const canReviewRefunds = me?.permissions?.includes('payments.refunds.view') ?? false;
+  const canManageRoles = me?.permissions?.includes('roles.manage') ?? false;
+  const canViewLogs = me?.permissions?.includes('payments.logs.view') ?? false;
 
+  // "Create Campaign" clicked before signing up: once they've paid (payments sends them back
+  // here), continue into the campaign flow for whichever product they now own.
+  function continuePendingCampaign(owned: string[]) {
+    const tags = consumePendingCampaignTags();
+    if (!tags.length) return;
+    if (owned.includes('cloud')) redirectToClientCreate(tags);
+    else if (owned.includes('desktop')) setDesktopModalTags(tags);
+    else writePendingCampaignTags(tags); // not paid yet — keep them for later
+  }
+
+  // Always re-fetch here (the cached copy may predate a purchase made on the payments site).
   useEffect(() => {
-    if (products !== null) return;
-    api.auth.me().then(user => setProducts(user.products)).catch(() => setProducts([]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    api.auth.me()
+      .then(user => {
+        setMe(user);
+        continuePendingCampaign(user.products);
+      })
+      .catch(() => setMe({ firstName: '', lastName: '', email: '', products: [], permissions: [] }));
   }, []);
 
-  function logOut() {
-    api.auth.revokeTokens();
+  async function logOut() {
+    await api.auth.logout().catch(() => {});
     navigate('/login');
   }
 
@@ -53,6 +72,24 @@ export function Profile() {
             <p className="profile--section-body">{planDescription(products)}</p>
             <Link className="btn btn--outline btn--primary btn--md" to="/products">Change Plan</Link>
           </section>
+
+          <section className="profile--section">
+            <h1 className="profile--section-title">Billing</h1>
+            <p className="profile--section-body">See your payments, request a refund, or manage your subscription.</p>
+            <Link className="btn btn--outline btn--primary btn--md" to="/profile/billing">Billing</Link>
+          </section>
+
+          {(canReviewRefunds || canViewLogs || canManageRoles) && (
+            <section className="profile--section">
+              <h1 className="profile--section-title">Staff</h1>
+              <p className="profile--section-body">Staff tools for refunds, payments and account roles.</p>
+              <div className="profile--section-actions">
+                {canReviewRefunds && <Link className="btn btn--outline btn--primary btn--md" to="/profile/staff/refunds">Refund Requests</Link>}
+                {canViewLogs && <Link className="btn btn--outline btn--primary btn--md" to="/profile/staff/payments">Payment Logs</Link>}
+                {canManageRoles && <Link className="btn btn--outline btn--primary btn--md" to="/profile/staff/roles">Roles</Link>}
+              </div>
+            </section>
+          )}
 
           <section className="profile--section">
             <h1 className="profile--section-title">Play</h1>

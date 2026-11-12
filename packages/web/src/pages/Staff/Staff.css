@@ -1,0 +1,73 @@
+/* Billing and the staff pages (refund requests, payment logs, roles). */
+.staff--body {
+  min-height: 60vh;
+  padding-top: 40px;
+  padding-bottom: 60px;
+  max-width: 960px;
+  color: var(--ink);
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 17px;
+}
+
+.staff--title {
+  font-family: 'Playfair Display', serif;
+  font-size: 28px;
+  margin: 0 0 20px;
+  color: var(--ink);
+}
+
+.staff--card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 24px;
+  margin-bottom: 18px;
+  border: 1px solid var(--parchment-line);
+  border-radius: 8px;
+  background: var(--parchment-deep);
+  /* Parchment is light: keep native controls (select option lists) light in dark-mode browsers. */
+  color-scheme: light;
+}
+.staff--card p { margin: 0; }
+
+.staff--row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.staff--search { display: flex; flex-direction: row; align-items: flex-end; gap: 16px; }
+.staff--grow { flex: 1; }
+.staff--stack { display: flex; flex-direction: column; gap: 4px; }
+
+.staff--muted { color: var(--ink-muted); margin: 0; }
+.staff--error { color: var(--maroon); font-weight: 600; margin: 0 0 12px; }
+
+.staff--field { display: flex; flex-direction: column; gap: 6px; }
+.staff--field input,
+.staff--field select {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--parchment-line);
+  border-radius: 6px;
+  background: var(--parchment);
+  color: var(--ink);
+}
+.staff--field option { background: var(--parchment); color: var(--ink); }
+
+.staff--table { width: 100%; border-collapse: collapse; }
+.staff--table th,
+.staff--table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--parchment-line); vertical-align: top; }
+.staff--table th { font-family: 'Playfair Display', serif; font-weight: 600; }
+.staff--body a { color: var(--maroon); }
+
+.staff--status { text-transform: capitalize; }
+.staff--status--pending { color: var(--ink-muted); }
+.staff--status--approved { color: #2f6b2f; }
+.staff--status--denied { color: var(--maroon); }
+
+.staff--chips { justify-content: flex-start; }
+.staff--chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 12px;
+  border: 1px solid var(--parchment-line);
+  border-radius: 999px;
+  background: var(--parchment);
+}

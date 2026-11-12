@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createLicense, redeemLicense, findLicenseByEmail } from '../licenses/repository.ts';
+import { redeemLicense, findLicenseByEmail } from '../licenses/repository.ts';
 import { redeemLicenseCode, checkStoredLicense } from '../licenses/licenseFile.ts';
 import { jwtMiddleware, type AuthenticatedRequest } from '../presentation/middleware/AuthMiddleware/AuthMiddleware.ts';
 
@@ -28,15 +28,6 @@ licensesRouter.post('/check', async (req, res) => {
     return;
   }
   res.json({ valid: await redeemLicenseCode(licenseCode) });
-});
-
-licensesRouter.post('/', async (req, res) => {
-  const { name, emailAddress } = req.body as { name?: string; emailAddress?: string };
-  if (!name || !emailAddress) {
-    res.status(400).json({ error: 'name and emailAddress are required' });
-    return;
-  }
-  res.json(await createLicense(name, emailAddress));
 });
 
 licensesRouter.post('/redeem', async (req, res) => {

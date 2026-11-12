@@ -525,6 +525,23 @@
   border-bottom-color: var(--gold);
 }
 
+/* Generated cover art (coverArt.ts) — shown whole at its native 1024x640, so the painted title is never cropped. */
+.lobby-cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.lobby-cover-btn { display: block; width: 100%; padding: 0; border: 0; cursor: zoom-in; }
+
+/* The lobby cover at full size, over a dimmed page. */
+.cover-dialog { padding: 0; border: 0; background: none; margin: auto; max-width: 95vw; max-height: 95vh; cursor: zoom-out; }
+.cover-dialog::backdrop { background: rgba(0, 0, 0, 0.85); }
+.cover-dialog img { display: block; max-width: 95vw; max-height: 95vh; object-fit: contain; border-radius: 6px; }
+
 .lobby-synopsis {
   font-size: 14px;
   line-height: 1.6;

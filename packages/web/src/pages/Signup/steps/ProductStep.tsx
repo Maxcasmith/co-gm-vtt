@@ -1,6 +1,8 @@
 import { useFormContext } from '../../../components/Form/Form';
 import { CheckIcon } from '../../../components/icons/Icons';
 import { PRODUCTS } from '../../../data/products';
+import { useProductPrices } from '../../../data/useProductPrices';
+import { PlanPrice } from '../../../components/PlanPrice/PlanPrice';
 import type { SignupForm } from '../journeyForm';
 
 export function ProductStep() {
@@ -9,6 +11,7 @@ export function ProductStep() {
     | undefined;
   const selected = formContext?.form.productId;
   const selectedPlan = PRODUCTS.find(plan => plan.id === selected);
+  const prices = useProductPrices();
 
   return (
     <div className="journey--product-layout">
@@ -24,7 +27,7 @@ export function ProductStep() {
             <plan.icon className="journey--product-card--icon" />
             <h3 className="journey--product-card--title">{plan.title}</h3>
             <p className="journey--product-card--tagline">{plan.tagline}</p>
-            <p className="journey--product-card--price">{plan.price}<span>{plan.priceSuffix}</span></p>
+            <PlanPrice className="journey--product-card--price" product={prices?.[plan.id]} />
           </button>
         ))}
       </div>
@@ -35,7 +38,7 @@ export function ProductStep() {
           <selectedPlan.icon className="journey--product-info--icon" />
           <h3 className="journey--product-info--title">{selectedPlan.title}</h3>
           <p className="journey--product-info--tagline">{selectedPlan.tagline}</p>
-          <p className="journey--product-info--price">{selectedPlan.price}<span>{selectedPlan.priceSuffix}</span></p>
+          <PlanPrice className="journey--product-info--price" product={prices?.[selectedPlan.id]} />
           <ul className="journey--product-info--features">
             {selectedPlan.features.map(f => (
               <li key={f}><CheckIcon className="journey--product-info--check" /> {f}</li>

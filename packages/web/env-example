@@ -1,2 +1,3 @@
 VITE_API_URL=http://localhost:3001
 VITE_GOOGLE_CLIENT_ID=<your-client-id-here>
+VITE_PAYMENTS_URL=http://localhost:5175

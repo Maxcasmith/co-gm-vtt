@@ -20,6 +20,7 @@ import { deleteUnusedResources, type ResourceCleanupRequest } from '../resourceU
 import { classifyCampaignGenre } from '../dungeon/genreTiles.ts';
 import { nemesisPortraitDir } from '../dungeon/creaturePortraits.ts';
 import { generateCharacterStoryboard, SLIDE_COUNT, SCENARIO_SLIDE_COUNT } from '../dungeon/storyboard.ts';
+import { COVER_FILE, coverArtBlocker, generateCoverArt } from '@/coverArt.ts';
 import { calcMaxHp } from '../combat/dice.ts';
 import { buildChainAdapter, getFeatureProvider, getFeatureProviderOr } from '../providers/index.ts';
 import { copyCompendiumToCampaign, loadCompendiumMeta } from '../compendium/storage.ts';
@@ -698,6 +699,28 @@ campaignsRouter.get('/:id/scenario-storyboard', async (req, res) => {
   const storyboard = await getScenarioStoryboard(id);
   if (!storyboard) { res.status(404).json({ error: 'No scenario storyboard generated for this campaign' }); return; }
   res.json(storyboard);
+});
+
+// Development only: the lobby's Generate Cover button, for a game whose cover failed or predates the toggle.
+campaignsRouter.post('/:id/cover', async (req, res) => {
+  const slug = req.params.id ?? '';
+  const meta = await getWorldMeta(slug);
+  if (!meta) { res.status(404).json({ error: 'Campaign not found' }); return; }
+  const config = await getConfig();
+  const blocker = coverArtBlocker(config);
+  if (blocker) { res.status(400).json({ error: blocker }); return; }
+  const worldgen = await readCampaignFile(slug, 'worldgen.json');
+  const overview = worldgen ? (JSON.parse(worldgen) as { world?: { overview?: string } }).world?.overview : undefined;
+  const synopsis = meta.scenarioSynopsis || overview || meta.concept?.description || '';
+  if (!await generateCoverArt(slug, synopsis, config)) { res.status(500).json({ error: 'Cover art generation failed — see the API log.' }); return; }
+  res.json({ ok: true });
+});
+
+campaignsRouter.get('/:id/cover', async (req, res) => {
+  const { id } = req.params as { id: string };
+  const data = await getMediaStore().get(path.join(CAMPAIGNS_DIR, id, COVER_FILE));
+  if (!data) { res.status(404).json({ error: 'No cover art generated for this campaign' }); return; }
+  res.type('.png').send(data);
 });
 
 campaignsRouter.get('/:id/scenario-storyboard/:n', async (req, res) => {

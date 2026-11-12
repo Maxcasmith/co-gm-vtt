@@ -27,7 +27,8 @@ down/20260910143000_create_users_table.sql
 - `down` must fully revert `up` — no partial revert.
 - One logical change per migration pair (one table, one column, one index — not a batch of unrelated changes).
 - Every table's `id` column is a UUID (`CHAR(36)`), never an auto-increment int or a natural/slug key.
-- Never edit an already-committed migration file. New change = new pair, new timestamp.
+- **Pre-production (now):** keep migrations as clean `CREATE`s — change a table by editing its create migration, never by adding an `ALTER` pair. Existing local/dev databases are then altered by hand to match (and any `migrations` rows for deleted files removed). `pnpm migrate:fresh` rebuilds from the clean creates.
+- **Once in production:** never edit an applied migration file. New change = new pair, new timestamp.
 - Migrations run in timestamp order.
 
 ## Migrations table

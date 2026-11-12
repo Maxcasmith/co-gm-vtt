@@ -20,6 +20,7 @@ interface Game {
   worldStatus?: Campaign['worldStatus'];
   testWorld?: boolean;
   finished?: boolean;
+  hasCover?: boolean;
 }
 
 const API = `http://${window.location.hostname}:3001`;
@@ -35,6 +36,7 @@ function campaignToGame(c: Campaign): Game {
     worldStatus: c.worldStatus,
     testWorld: c.testWorld,
     finished: c.finished,
+    hasCover: c.hasCover,
   };
 }
 
@@ -64,6 +66,14 @@ export default function HomePage() {
   }
 
   useEffect(() => { fetchCampaigns(); }, []);
+
+  // While any game is still generating, check back — its status dot and cover art (coverArt.ts) land in the background.
+  const generating = games?.some(g => g.worldStatus === 'pending' || g.worldStatus === 'building') ?? false;
+  useEffect(() => {
+    if (!generating) return;
+    const timer = setInterval(fetchCampaigns, 15000);
+    return () => clearInterval(timer);
+  }, [generating]);
 
   function forgetLogin(campaignId: string) {
     clearLogin(campaignId);
@@ -107,16 +117,18 @@ export default function HomePage() {
         )}
 
         {games !== null && games.length > 0 && (
-          <Paginated key={games.length} fetchPage={fetchGamesPage} pageSize={GAMES_PER_PAGE}>
+          <Paginated key={games.length} fetchPage={fetchGamesPage} pageSize={GAMES_PER_PAGE} reloadKey={games}>
             {pageGames => (
           <ul className="game-grid">
             {pageGames.map(game => (
               <li key={game.id} className="game-card">
                 <a className="game-card-link" href={`/${game.id}/lobby`}>
                   <StatusDot status={game.worldStatus} />
-                  <div className={`game-card-cover game-card-cover--fallback ${coverGradientClass(game.id)}`}>
-                    {game.name[0]?.toUpperCase()}
-                  </div>
+                  {game.hasCover
+                    ? <img className="game-card-cover" src={`${API}/api/campaigns/${game.id}/cover`} alt="" />
+                    : <div className={`game-card-cover game-card-cover--fallback ${coverGradientClass(game.id)}`}>
+                        {game.name[0]?.toUpperCase()}
+                      </div>}
                   <div className="game-card-body">
                     <span className="game-name">{game.name}</span>
                     {game.synopsis && <p className="game-card-synopsis">{truncate(game.synopsis, 120)}</p>}

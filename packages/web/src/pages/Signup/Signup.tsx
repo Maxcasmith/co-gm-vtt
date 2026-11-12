@@ -6,11 +6,10 @@ import { Form, useFormContext } from '../../components/Form/Form';
 import { Modal } from '../../components/Modal/Modal';
 import { ProductStep } from './steps/ProductStep';
 import { InfoStep } from './steps/InfoStep';
-import { PaymentStep } from './steps/PaymentStep';
 import { TermsStep } from './steps/TermsStep';
 import { STEPS, defaultSignupForm, type SignupForm, type StepId } from './journeyForm';
-import { consumeJourneySelection, consumePendingCampaignTags } from './journeySession';
-import { redirectToClientCreate } from '../../createCampaignHandoff';
+import { consumeJourneySelection } from './journeySession';
+import { purchaseUrl } from '../../data/products';
 import api from '../../api/client';
 import '../../styles/parchment.css';
 import './Signup.css';
@@ -21,7 +20,6 @@ export function Signup() {
   async function submit(form: SignupForm) {
     try {
       await api.auth.signup({
-        productId: form.productId || undefined,
         ...(form.googleCode
           ? { googleCode: form.googleCode, scope: '' }
           : {
@@ -32,13 +30,9 @@ export function Signup() {
           }),
       });
 
-      const pendingTags = consumePendingCampaignTags();
-      if (pendingTags.length && form.productId === 'cloud') {
-        redirectToClientCreate(pendingTags);
-        return;
-      }
-      if (pendingTags.length && form.productId === 'desktop') {
-        navigate('/profile', { state: { desktopCampaignTags: pendingTags } });
+      // Account made — now pay. Products are granted by the payments site once payment clears.
+      if (form.productId) {
+        window.location.assign(purchaseUrl(form.productId));
         return;
       }
       navigate('/profile');
@@ -126,7 +120,6 @@ function SignupJourney() {
           <h1 className="journey--title">{step.label}</h1>
           {step.id === 'product' && <ProductStep />}
           {step.id === 'info' && <InfoStep />}
-          {step.id === 'payment' && <PaymentStep />}
           {step.id === 'terms' && <TermsStep />}
         </div>
 
@@ -167,8 +160,5 @@ function canAdvanceStep(id: StepId, form: SignupForm) {
     : id === 'info'
     ? form.firstName.trim() !== '' && form.lastName.trim() !== '' && form.email.trim() !== ''
       && (form.googleCode !== '' || (form.password !== '' && form.password === form.confirmPassword))
-    : id === 'payment'
-    ? form.cardholderName.trim() !== '' && form.cardNumber.trim() !== ''
-      && form.expiry.trim() !== '' && form.cvc.trim() !== ''
     : form.acceptedTerms;
 }

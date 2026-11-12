@@ -16,11 +16,11 @@ import { debugPerfRouter } from './routes/debugPerf.ts';
 import { debugResolveRouter } from './routes/debugResolve.ts';
 import { licensesRouter } from './routes/licenses.ts';
 import { modelsRouter } from './routes/models.ts';
+import { productsRouter } from './routes/products.ts';
 import { narrationRouter } from './routes/narration.ts';
 import { npcFacesRouter } from './routes/npcFaces.ts';
 import authRouter from './presentation/routes/AuthRoutes.ts';
 import userRouter from './presentation/routes/UserRoutes.ts';
-import { initLicensesTable } from './licenses/db.ts';
 import { app, httpServer } from './state.ts';
 import { registerSocketHandlers } from './socketHandlers/index.ts';
 import { logError } from './logger.ts';
@@ -48,6 +48,7 @@ app.use('/api/debug/resolve', debugResolveRouter);
 app.get('/api/debug/mode', (_req, res) => { res.json({ debugMode: process.env.DEBUG_MODE === 'true' }); });
 app.use('/api/licenses', licensesRouter);
 app.use('/api/models', modelsRouter);
+app.use('/api/products', productsRouter);
 app.use('/api/narration', narrationRouter);
 app.use('/api/npc-faces', npcFacesRouter);
 app.use('/api', authRouter);
@@ -57,7 +58,6 @@ registerSocketHandlers();
 
 const PORT = 3001;
 // The app-wide unlock gate runs off the licenses.json file check, not this table — don't block boot on MySQL.
-initLicensesTable().catch(err => logError('index:initLicensesTable', err));
 httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`api listening on :${PORT}`);
   // Says plainly which mode this server is in — a test run that expects the stub but silently

@@ -136,4 +136,6 @@ export interface AppConfig {
   devTestWorlds: boolean;
   /** Development only: finishing a character skips the backstory-to-world-lore pass (no LLM call). The API ignores it outside NODE_ENV=development. */
   devSkipBackstoryIntegration: boolean;
+  /** Development only: new campaigns and dungeon crawls get one AI cover image (coverArt.ts) once their world and synopsis exist. The API ignores it outside NODE_ENV=development. */
+  devCoverArt: boolean;
 }

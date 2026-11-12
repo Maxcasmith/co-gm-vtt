@@ -6,7 +6,6 @@ export const AuthSSOGoogleRequest = z.object({
 });
 
 export const AuthSignupRequest = z.object({
-  productId: z.string().optional(),
   firstName: z.string().optional(),
   lastName: z.string().optional(),
   email: z.string().optional(),
@@ -25,17 +24,16 @@ export const ChangePasswordRequest = z.object({
   newPassword: z.string(),
 });
 
-export const AuthSSOGoogleResponse = z.object({
-  access_token: z.string(),
-  refresh_token: z.string(),
-  token_type: z.string(),
+// What login/signup/Google sign-in/refresh reply with. The tokens themselves are set as httpOnly
+// cookies and are deliberately NOT in the body (see packages/api/src/presentation/authCookies.ts).
+export const AuthSignedInResponse = z.object({
   expires_in: z.number(),
 });
 
 export const AuthTokenResponse = z.object({
   access_token: z.string(),
   refresh_token: z.string(),
-  token_type: z.literal("Bearer"),
+  token_type: z.string(),
   expires_in: z.number(),
 });
 
@@ -49,6 +47,9 @@ export const FindUserResponse = z.object({
   createdAt: z.string().nullable().optional(),
   updatedAt: z.string().nullable().optional(),
   products: z.array(z.string()),
+  // Permission codes from the user's roles (e.g. 'payments.refunds.decide'). For hiding UI only —
+  // the server always re-checks before doing anything.
+  permissions: z.array(z.string()),
 });
 
 // One row per open login chain (root through however many refresh rotations) — see

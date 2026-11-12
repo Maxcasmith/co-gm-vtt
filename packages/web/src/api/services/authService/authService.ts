@@ -1,7 +1,7 @@
 import type z from "zod";
 import type { IAPIClient } from "../../client";
 import {
-  AuthSSOGoogleResponse,
+  AuthSignedInResponse,
   FindUserResponse,
   GetSessionsResponse,
   type AuthSSOGoogleRequest,
@@ -11,11 +11,13 @@ import {
 } from "shared";
 import { writeUserSession, clearUserSession } from "../../userSession";
 
-const ACCESS_TOKEN = "access_token";
-const REFRESH_TOKEN = "refresh_token";
-
+// Login tokens live in httpOnly cookies set by the api — this code never sees them. After any
+// sign-in/out we only drop the cached /users/me copy, since the account may have changed.
 export class AuthService {
   private readonly client: IAPIClient;
+  // One refresh at a time: refresh tokens rotate, and the api treats a second use of the old one as
+  // theft (revoking every session). Requests that expire together all wait on the same refresh.
+  private refreshing: Promise<z.infer<typeof AuthSignedInResponse>> | null = null;
 
   constructor(client: IAPIClient) {
     this.client = client;
@@ -25,8 +27,8 @@ export class AuthService {
     const endpoint = "auth/google/signin";
     const res = await this.client.post(endpoint, payload);
 
-    const data = AuthSSOGoogleResponse.parse(res);
-    this.setTokens(data);
+    const data = AuthSignedInResponse.parse(res);
+    clearUserSession();
 
     return data;
   }
@@ -35,8 +37,8 @@ export class AuthService {
     const endpoint = "auth/signup";
     const res = await this.client.post(endpoint, payload);
 
-    const data = AuthSSOGoogleResponse.parse(res);
-    this.setTokens(data);
+    const data = AuthSignedInResponse.parse(res);
+    clearUserSession();
 
     return data;
   }
@@ -45,21 +47,18 @@ export class AuthService {
     const endpoint = "auth/login";
     const res = await this.client.post(endpoint, payload);
 
-    const data = AuthSSOGoogleResponse.parse(res);
-    this.setTokens(data);
+    const data = AuthSignedInResponse.parse(res);
+    clearUserSession();
 
     return data;
   }
 
-  async refreshToken() {
-    const endpoint = "auth/refresh";
-    const refresh_token = localStorage.getItem(REFRESH_TOKEN);
-
-    const res = await this.client.post(endpoint, { refresh_token });
-    const data = AuthSSOGoogleResponse.parse(res);
-    this.setTokens(data);
-
-    return data;
+  refreshToken() {
+    // The refresh token travels in its own httpOnly cookie; same account, so the cached user stays valid.
+    this.refreshing ??= this.client.post("auth/refresh", {})
+      .then(res => AuthSignedInResponse.parse(res))
+      .finally(() => { this.refreshing = null; });
+    return this.refreshing;
   }
 
   async me() {
@@ -88,19 +87,17 @@ export class AuthService {
     await this.client.post(endpoint, payload);
   }
 
-  setTokens(tokens: { access_token: string; refresh_token: string }) {
-    const { access_token, refresh_token } = tokens;
-    localStorage.setItem(ACCESS_TOKEN, access_token);
-    localStorage.setItem(REFRESH_TOKEN, refresh_token);
-    this.client.setAccessToken(access_token);
-    // New tokens can mean a different account in the same tab — drop any cached identity.
-    clearUserSession();
+  // Server-side logout: revokes this browser's session and clears the cookies.
+  async logout() {
+    try {
+      await this.client.post("auth/logout", {});
+    } finally {
+      this.forgetSession();
+    }
   }
 
-  revokeTokens() {
-    localStorage.removeItem(ACCESS_TOKEN);
-    localStorage.removeItem(REFRESH_TOKEN);
-    this.client.revokeAccessToken();
+  // Local-only: forget the cached user (used when a refresh fails — the api already cleared the cookies).
+  forgetSession() {
     clearUserSession();
   }
 }

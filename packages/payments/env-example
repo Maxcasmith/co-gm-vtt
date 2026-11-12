@@ -1,0 +1,32 @@
+# ── Payments service (packages/payments) ─────────────────────────────────────────
+# Copy to .env and fill in. See README.md "Running it" and "Switching to real Stripe".
+
+# 1 = fake processor: no Stripe account, no real money (dev + tests). Remove in production.
+PAYMENTS_FAKE=1
+PAYMENTS_PORT=3002
+# production = PAYMENTS_PUBLIC_URL must be https.
+NODE_ENV=development
+
+# Where browsers reach this service (production: https://payments.domain.com).
+# The api's AUTH_ORIGINS (packages/api/.env) must include this, or logins won't reach payments.
+PAYMENTS_PUBLIC_URL=http://localhost:5175
+# The api that owns logins (we ask it who a cookie belongs to).
+API_URL=http://localhost:3001
+# The web site: "back to your account" links, where Stripe's portal returns, and the one other
+# origin allowed to call this API (it shows Billing and the staff pages).
+WEB_URL=http://localhost:5174
+
+# Real Stripe (required unless PAYMENTS_FAKE=1). Dashboard → Developers → API keys / Webhooks.
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+
+# Same MySQL database as the api — copy the MYSQL_* values from packages/api/.env.
+MYSQL_HOST=localhost
+MYSQL_PORT=3306
+MYSQL_USER=root
+MYSQL_PASSWORD=
+MYSQL_DATABASE=co_gm_vtt
+
+# Pages (read by Vite at dev/build time). Same values as API_URL / WEB_URL above.
+VITE_API_URL=http://localhost:3001
+VITE_WEB_URL=http://localhost:5174

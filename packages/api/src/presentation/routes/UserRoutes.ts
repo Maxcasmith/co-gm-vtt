@@ -20,9 +20,12 @@ router.get("/users/me", jwtMiddleware, async (req: AuthenticatedRequest, res) =>
     return;
   }
 
-  const products = await Container.auth.userProductRepository.findCodesByUserId(req.user.sub);
+  const [products, permissions] = await Promise.all([
+    Container.auth.userProductRepository.findCodesByUserId(req.user.sub),
+    Container.auth.userPermissionRepository.findCodesByUserId(req.user.sub),
+  ]);
 
-  res.json({ ...user.present(), products });
+  res.json({ ...user.present(), products, permissions });
 });
 
 export default router;

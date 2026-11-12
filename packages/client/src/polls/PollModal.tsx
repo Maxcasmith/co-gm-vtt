@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { differenceInSeconds } from 'date-fns';
+import { secondsBetween } from 'shared';
 import type { Poll } from 'shared';
 import { on, dispatch } from '../events.ts';
 import { Button } from '../components/Button/Button.tsx';
@@ -27,7 +27,7 @@ export default function PollModal({ characterId }: { characterId: string }) {
 
   if (!poll) return null;
   const voted = poll.voters.includes(characterId);
-  const left = poll.expiresAt ? Math.max(0, differenceInSeconds(poll.expiresAt, now)) : null;
+  const left = poll.expiresAt ? Math.max(0, secondsBetween(poll.expiresAt, now)) : null;
 
   return (
     <div className="rest-modal poll-modal">

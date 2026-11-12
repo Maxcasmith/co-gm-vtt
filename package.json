@@ -6,6 +6,7 @@
     "api": "pnpm --filter api dev",
     "client": "pnpm --filter client dev",
     "web": "pnpm --filter web dev",
+    "payments": "pnpm --filter payments dev",
     "migrate": "pnpm --filter api migrate",
     "migrate:down": "pnpm --filter api migrate:down",
     "migrate:rollback": "pnpm --filter api migrate:rollback",

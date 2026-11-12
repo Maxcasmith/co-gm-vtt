@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Campaign, Character, PlanningEvent, ScenarioStoryboard, StoryboardQueuePayload, WorldGenFailure } from 'shared';
 import StoryboardOverlay from './StoryboardOverlay.tsx';
 import DeleteResourcesModal from './DeleteResourcesModal.tsx';
@@ -23,6 +23,10 @@ export default function GameLobbyPage({ campaignId }: Props) {
   // routes/campaigns.ts's dungeon-crawl branch); every other type falls back to its concept
   // description, the same text GameListings already shows on the grid card.
   const [synopsis, setSynopsis] = useState('');
+  const [hasCover, setHasCover] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverError, setCoverError] = useState('');
+  const coverDialogRef = useRef<HTMLDialogElement>(null);
   // Also dungeon-crawl only, and only present once generation finished (see generateScenarioStoryboard) —
   // its mere presence is the "was this generated" check, same as PartyMemberOverlay does for a character's own.
   const [scenarioStoryboard, setScenarioStoryboard] = useState<ScenarioStoryboard | null>(null);
@@ -108,11 +112,12 @@ export default function GameLobbyPage({ campaignId }: Props) {
   const loadMeta = useCallback(() => {
     fetch(`${API}/api/campaigns/${campaignId}`)
       .then(r => r.json())
-      .then((c: { name?: string; scenarioSynopsis?: string; concept?: { name: string; description: string }; worldStatus?: Campaign['worldStatus']; generating?: { error?: string }; testWorld?: boolean }) => {
+      .then((c: { name?: string; scenarioSynopsis?: string; concept?: { name: string; description: string }; worldStatus?: Campaign['worldStatus']; generating?: { error?: string }; testWorld?: boolean; cover?: true }) => {
         setCampaignName(c.name ?? campaignId);
         setWorldStatus(c.worldStatus);
         setGenerationError(c.generating?.error ?? '');
         setTestWorld(c.testWorld === true);
+        setHasCover(c.cover === true);
         setSynopsis(c.scenarioSynopsis ?? c.concept?.description ?? '');
       })
       .catch(() => setCampaignName(campaignId));
@@ -134,6 +139,16 @@ export default function GameLobbyPage({ campaignId }: Props) {
       .then((data: ScenarioStoryboard | null) => setScenarioStoryboard(data))
       .catch(() => {});
   }, [campaignId, notPlayable]);
+
+  // Development only: one cover for a game that has none (coverArt.ts). Waits for the image (~a minute).
+  async function generateCover() {
+    setCoverBusy(true);
+    setCoverError('');
+    const r = await fetch(`${API}/api/campaigns/${campaignId}/cover`, { method: 'POST' }).catch(() => null);
+    if (!r?.ok) setCoverError(((await r?.json().catch(() => ({}))) as { error?: string } | undefined)?.error ?? 'Cover art generation failed.');
+    setCoverBusy(false);
+    loadMeta();
+  }
 
   async function retryGeneration() {
     setRetrying(true);
@@ -288,6 +303,23 @@ export default function GameLobbyPage({ campaignId }: Props) {
             <div className="modal-form">
               <p className="modal-error">Generation stopped: {generationError}</p>
               <Button variant="outline" onClick={() => void retryGeneration()} disabled={retrying}>Retry from where it stopped</Button>
+            </div>
+          )}
+          {hasCover && (<>
+            <Button variant="ghost" className="lobby-cover-btn" onClick={() => coverDialogRef.current?.showModal()} aria-label="View cover full size">
+              <img className="lobby-cover" src={`${API}/api/campaigns/${campaignId}/cover`} alt={campaignName} />
+            </Button>
+            {/* Clicking the image or the backdrop closes it; Escape does natively. */}
+            <dialog ref={coverDialogRef} className="cover-dialog" onClick={() => coverDialogRef.current?.close()}>
+              <img src={`${API}/api/campaigns/${campaignId}/cover`} alt={campaignName} />
+            </dialog>
+          </>)}
+          {isDev && !hasCover && (
+            <div className="modal-form">
+              <Button variant="outline" className="lobby-synopsis-play" onClick={() => void generateCover()} disabled={coverBusy}>
+                {coverBusy ? 'Generating cover…' : 'Generate Cover'}
+              </Button>
+              {coverError && <p className="modal-error">{coverError}</p>}
             </div>
           )}
           {synopsis && <p className="lobby-synopsis">{synopsis}</p>}

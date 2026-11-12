@@ -23,3 +23,7 @@ packages/addons/calendar-themes/*/
 
 # Licensed source books (SRD PDF and future context modules) — local only
 context-modules/
+
+# Playwright output (payments e2e)
+packages/payments/test-results/
+packages/payments/playwright-report/

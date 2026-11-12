@@ -3,14 +3,23 @@ import { Button } from '../../components/Button/Button';
 import { CheckIcon } from '../../components/icons/Icons';
 import { ParchmentLayout } from '../../components/ParchmentLayout/ParchmentLayout';
 import { PageHeader } from '../../components/PageHeader/PageHeader';
-import { PRODUCTS } from '../../data/products';
+import { PRODUCTS, purchaseUrl } from '../../data/products';
+import { useProductPrices } from '../../data/useProductPrices';
+import { PlanPrice } from '../../components/PlanPrice/PlanPrice';
+import { isSignedIn } from '../../api/userSession';
 import { writeJourneySelection } from '../Signup/journeySession';
 import './Products.css';
 
 export function Products() {
   const navigate = useNavigate();
+  const prices = useProductPrices();
 
+  // Logged in: go straight to buying. Otherwise sign up first (signup then hands over to payments).
   function choosePlan(id: (typeof PRODUCTS)[number]['id']) {
+    if (isSignedIn()) {
+      window.location.assign(purchaseUrl(id));
+      return;
+    }
     writeJourneySelection({ productId: id });
     navigate('/signup');
   }
@@ -56,7 +65,7 @@ export function Products() {
             <plan.icon className="products--card--icon" />
             <h2 className="products--card--title">{plan.title}</h2>
             <p className="products--card--tagline">{plan.tagline}</p>
-            <p className="products--card--price">{plan.price}<span>{plan.priceSuffix}</span></p>
+            <PlanPrice className="products--card--price" product={prices?.[plan.id]} />
             <ul className="products--card--features">
               {plan.features.map(f => (
                 <li key={f}><CheckIcon className="products--card--check" /> {f}</li>

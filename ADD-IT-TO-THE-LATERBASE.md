@@ -10,6 +10,78 @@ CLAUDE.md's "Laterbase" section for the standing instruction to keep this curren
 
 ---
 
+### Login: a refresh cut off mid-flight logs the user out everywhere (mitigated)
+
+**What we accepted:** refresh tokens rotate, and reusing an old one revokes every session for the account (theft
+detection, `RefreshTokenCommandHandler`). If a page starts a refresh and the user navigates away before the reply
+lands, the api has rotated the token but the browser never stored the new cookie. The next refresh sends the old one,
+and every session for that account is revoked. Both sites run one refresh at a time per page (2026-11-12), but a
+refresh can't survive leaving the page.
+
+**Why deferred:** needs a short grace window for the previous token (accept it once within a few seconds of
+rotation), which changes how strict the theft detection is. That's a security-policy call for Max.
+
+**Trigger to revisit:** reports of being "randomly logged out", especially right after clicking around during a
+slow load, or `TOKEN_REUSE_DETECTED` showing up in api logs without real theft.
+
+**Progress log:**
+- 2026-11-12: found by the payments e2e (navigating mid-refresh). Test fixed to wait; product behaviour unchanged.
+- 2026-11-12: **mitigated.** 30-second grace window added (`REFRESH_REUSE_GRACE_SECONDS`, `RefreshTokenCommandHandler`):
+  the previous token, reused within 30s while its successor is still unused, gets that same successor back. Reuse
+  after 30s, or after the successor was used, or after logout still revokes. Remaining edge: two tabs refreshing the
+  *same active* token at the same instant can still fork the chain (both rotate); revisit if that shows up.
+
+---
+
+### Payments: "clicked buy twice" protection lives in server memory
+
+**What we accepted:** `startCheckout` (`packages/payments/src/server/purchases.ts`) hands the same Stripe checkout page
+back for 25 minutes per customer + product, from an in-memory Map. A restart forgets it, and two payments instances
+wouldn't share it. If a double payment still gets through, the webhook logs it, grants nothing twice and refunds it
+automatically (tested), so the customer is never out of pocket, but they do see a charge and a refund.
+
+**Why deferred:** payments runs as one instance (2026-11-12); a DB table for open checkouts is more moving parts for a
+rare case that already self-heals.
+
+**Trigger to revisit:** more than one payments instance, or `duplicate_purchase_refunded` webhook outcomes showing up in logs.
+
+**Progress log:**
+- 2026-11-12: built with the payments package.
+
+---
+
+### Payments: dashboard refunds of a subscription payment aren't matched
+
+**What we accepted:** refunds made with our Approve button are always logged and remove access. A refund made by hand in
+the Stripe dashboard is matched by its PaymentIntent, which works for Desktop (one-time) payments. For a Cloud
+subscription payment we store the invoice id, not the PaymentIntent, so a hand-made dashboard refund of one comes back
+`unmatched`. Stripe has the money moved, but our `payment_logs` misses the refund row and access isn't removed.
+
+**Why deferred:** refunds are meant to go through the review queue; looking up an invoice's PaymentIntent needs a
+Stripe API call inside the webhook (2026-11-12).
+
+**Trigger to revisit:** anyone refunds subscriptions from the Stripe dashboard, or the logs show `unmatched` refund webhooks.
+
+**Progress log:**
+- 2026-11-12: noted at build time.
+
+---
+
+### Payments: Stripe is called while a payment row is locked
+
+**What we accepted:** approving a refund calls Stripe while holding a DB row lock on that payment
+(`refundInFull`, `purchases.ts`). That keeps two refunds of one payment from both going out, at the cost of holding the
+lock for the length of a Stripe call (normally under a second).
+
+**Why deferred:** a handful of refunds a day; correctness beats throughput here (2026-11-12).
+
+**Trigger to revisit:** refund approvals timing out, or lock-wait errors in the payments logs.
+
+**Progress log:**
+- 2026-11-12: built with the payments package.
+
+---
+
 ### Town grid: shops and services read the group's place, not a lone player's door
 
 **What we accepted:** on the town grid (`townZones.ts`), a group is inside a building only once all of its connected players

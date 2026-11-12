@@ -6,6 +6,7 @@ import { UserRepository } from "@repositories/UserRepository/UserRepository";
 import { UserAuthProviderRepository } from "@repositories/UserAuthProviderRepository/UserAuthProviderRepository";
 import { RefreshTokenRepository } from "@repositories/RefreshTokenRepository/RefreshTokenRepository";
 import { UserProductRepository } from "@repositories/UserProductRepository/UserProductRepository";
+import { UserPermissionRepository } from "@repositories/UserPermissionRepository/UserPermissionRepository";
 import { GoogleSigninCommandHandler } from "@commands/Auth/GoogleSigninCommand/GoogleSigninCommandHandler";
 import { RefreshTokenCommandHandler } from "@commands/Auth/RefreshTokenCommand/RefreshTokenCommandHandler";
 import { CreateUserCommandHandler } from "@commands/Auth/CreateUserCommand/CreateUserCommandHandler";
@@ -18,6 +19,7 @@ export interface IAuthContainer {
   userAuthProviderRepository: UserAuthProviderRepository;
   refreshTokenRepository: RefreshTokenRepository;
   userProductRepository: UserProductRepository;
+  userPermissionRepository: UserPermissionRepository;
   googleSigninHandler: GoogleSigninCommandHandler;
   refreshTokenHandler: RefreshTokenCommandHandler;
   createUserHandler: CreateUserCommandHandler;
@@ -31,6 +33,7 @@ export class AuthContainer implements IAuthContainer {
   private _userAuthProviderRepository!: UserAuthProviderRepository;
   private _refreshTokenRepository!: RefreshTokenRepository;
   private _userProductRepository!: UserProductRepository;
+  private _userPermissionRepository!: UserPermissionRepository;
   private _googleSigninHandler!: GoogleSigninCommandHandler;
   private _refreshTokenHandler!: RefreshTokenCommandHandler;
   private _createUserHandler!: CreateUserCommandHandler;
@@ -72,6 +75,13 @@ export class AuthContainer implements IAuthContainer {
     return this._userProductRepository;
   }
 
+  get userPermissionRepository(): UserPermissionRepository {
+    if (!this._userPermissionRepository) {
+      this._userPermissionRepository = new UserPermissionRepository();
+    }
+    return this._userPermissionRepository;
+  }
+
   get googleSigninHandler(): GoogleSigninCommandHandler {
     if (!this._googleSigninHandler) {
       this._googleSigninHandler = new GoogleSigninCommandHandler(
@@ -101,7 +111,6 @@ export class AuthContainer implements IAuthContainer {
         this.userRepository,
         this.refreshTokenRepository,
         this.authService,
-        this.userProductRepository,
         this.googleSigninHandler,
       );
     }

@@ -1,5 +1,4 @@
 export interface CreateUserCommand {
-  productId?: string;
   // password path
   firstName?: string;
   lastName?: string;

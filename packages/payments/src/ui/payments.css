@@ -1,0 +1,88 @@
+/* Payments pages. Colours and fonts come from the web package (tokens.css / parchment.css). */
+
+/* Parchment is a light design. Without this, web's `color-scheme: light dark` makes Firefox (in dark
+   mode) draw native controls — e.g. a <select>'s option list — dark, under our dark ink text. */
+.parchment-shell { color-scheme: light; }
+.pay--page {
+  min-height: 60vh;
+  padding-top: 40px;
+  padding-bottom: 60px;
+  max-width: 880px;
+  color: var(--ink);
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 18px;
+}
+
+.pay--title {
+  font-family: 'Playfair Display', serif;
+  font-size: 28px;
+  margin: 0 0 16px;
+  color: var(--ink);
+}
+
+.pay--card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  margin-bottom: 20px;
+  border: 1px solid var(--parchment-line);
+  border-radius: 8px;
+  background: var(--parchment-deep);
+}
+
+.pay--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.pay--choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 20px;
+}
+
+.pay--choice {
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.pay--choice:hover { border-color: var(--maroon); }
+.pay--choice-name { font-family: 'Playfair Display', serif; font-size: 22px; }
+
+.pay--price { font-size: 26px; font-weight: 600; color: var(--maroon); margin: 0; }
+.pay--muted { color: var(--ink-muted); margin: 0; }
+.pay--error { color: var(--maroon); font-weight: 600; margin: 0; }
+
+.pay--disclosure { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+
+.pay--consents { display: flex; flex-direction: column; gap: 12px; }
+.pay--consent { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.pay--consent input { margin-top: 6px; width: 18px; height: 18px; flex-shrink: 0; }
+
+.pay--field { display: flex; flex-direction: column; gap: 6px; }
+.pay--field option { background: var(--parchment); color: var(--ink); }
+
+.pay--field select,
+.pay--field textarea,
+.pay--field input {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--parchment-line);
+  border-radius: 6px;
+  background: var(--parchment);
+  color: var(--ink);
+}
+
+.pay--fake { border-style: dashed; }
+.pay--fake-banner { margin: 0; font-weight: 700; letter-spacing: 0.05em; color: var(--maroon); }
+
+.pay--footer { margin-top: 40px; font-size: 15px; color: var(--ink-muted); }
+
+.pay--page a:not(.btn),
+.parchment-nav--brand { color: var(--maroon); text-decoration: none; }
+.pay--page a:not(.btn):hover { text-decoration: underline; }

@@ -38,6 +38,7 @@ import { logError } from './logger.ts';
 import { mirrorGeneration, outsideMirror } from './storage/mirror.ts';
 import { genStep, rollBackUnfinished } from './storage/genSteps.ts';
 import { classifyCampaignGenre } from './dungeon/genreTiles.ts';
+import { generateCoverArt } from './coverArt.ts';
 import { finishSavedAdventure, isSavedAdventureBuilding } from './adventures/storage.ts';
 
 import {
@@ -160,6 +161,8 @@ async function runPass1(slug: string, existing: WorldGenState | null, p: WorldGe
     st = seeded.st!;
   }
   const state = st;
+  // Development only, never throws: the cover art, once the world and its genre exist.
+  void getConfig().then(config => generateCoverArt(slug, state.world.overview, config)).catch(err => logError('worldGen:coverArt', err));
   const step = stepper(slug, state, saver(slug, state));
   const region = state.regions[0]!; // pass 1 wrote exactly one region: the starting one
   const start = region.settlements.find(s => s.slug === state.startSlug)!;

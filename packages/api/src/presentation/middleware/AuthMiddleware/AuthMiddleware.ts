@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import type { DecodedToken } from "@/services/AuthService/AuthService";
 import { Container } from "@/presentation/containers";
 import { checkStoredLicense } from "@/licenses/licenseFile";
+import { ACCESS_COOKIE } from "@/presentation/authCookies";
 
 export interface AuthenticatedRequest extends Request {
   user?: DecodedToken;
@@ -22,32 +23,40 @@ export async function licenseMiddleware(
   next();
 }
 
-async function verifyBearerToken(req: AuthenticatedRequest): Promise<boolean> {
+// The access token arrives in the httpOnly cookie (browsers — see presentation/authCookies.ts) or,
+// for non-browser callers, an "Authorization: Bearer <token>" header.
+function accessTokenFrom(req: AuthenticatedRequest): string | null {
+  const fromCookie = req.cookies?.[ACCESS_COOKIE];
+  if (typeof fromCookie === "string" && fromCookie) return fromCookie;
   const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith("Bearer ")) return false;
+  return authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
+}
+
+async function verifyAccessToken(req: AuthenticatedRequest): Promise<boolean> {
+  const token = accessTokenFrom(req);
+  if (!token) return false;
 
   try {
-    req.user = await Container.auth.authService.verifyAccessToken(authHeader.substring(7));
+    req.user = await Container.auth.authService.verifyAccessToken(token);
     return true;
   } catch {
     return false;
   }
 }
 
-// Web app auth — verifies the Bearer access token and attaches the decoded user. Gates routes
+// Web app auth — verifies the access token (cookie or Bearer) and attaches the decoded user. Gates routes
 // only the web app ever calls (account/session management — no desktop equivalent).
 export async function jwtMiddleware(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
-  const authHeader = req.headers.authorization;
-  if (!authHeader) {
+  if (!accessTokenFrom(req)) {
     res.status(401).json({ error: "No token provided" });
     return;
   }
 
-  if (await verifyBearerToken(req)) {
+  if (await verifyAccessToken(req)) {
     next();
     return;
   }
@@ -68,7 +77,7 @@ export async function licenseOrJwtMiddleware(
     return;
   }
 
-  if (await verifyBearerToken(req)) {
+  if (await verifyAccessToken(req)) {
     next();
     return;
   }

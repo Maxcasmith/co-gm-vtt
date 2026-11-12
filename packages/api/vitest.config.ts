@@ -6,12 +6,23 @@ import { defineConfig } from 'vitest/config';
 // `*.selfcheck.ts` scripts are not vitest files and are not picked up.
 export default defineConfig({
   test: {
-    include: ['src/spells/**/*.spell.test.ts', 'src/combat/**/*.test.ts'],
+    include: ['src/spells/**/*.spell.test.ts', 'src/combat/**/*.test.ts', 'src/presentation/**/*.test.ts'],
     env: { LLM_STUB: '1' },
     pool: 'forks',
     fileParallelism: false,
     testTimeout: 180_000,
     hookTimeout: 120_000,
   },
-  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  resolve: {
+    alias: {
+      '@repositories': fileURLToPath(new URL('./src/repositories', import.meta.url)),
+      '@commands': fileURLToPath(new URL('./src/application/commands', import.meta.url)),
+      '@queries': fileURLToPath(new URL('./src/application/queries', import.meta.url)),
+      '@controllers': fileURLToPath(new URL('./src/presentation/controllers', import.meta.url)),
+      '@middleware': fileURLToPath(new URL('./src/presentation/middleware', import.meta.url)),
+      '@containers': fileURLToPath(new URL('./src/presentation/containers', import.meta.url)),
+      '@entities': fileURLToPath(new URL('./src/domain/entities', import.meta.url)),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
 });

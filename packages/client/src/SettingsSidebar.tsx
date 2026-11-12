@@ -21,6 +21,7 @@ const DEFAULT_CONFIG: AppConfig = {
   devSkipSessionProcessing: false,
   devTestWorlds: false,
   devSkipBackstoryIntegration: false,
+  devCoverArt: false,
 };
 
 const API = `http://${window.location.hostname}:3001`;
@@ -277,6 +278,24 @@ export default function SettingsSidebar({ open, password, onClose, onPasswordCha
                   className={`settings-toggle ${config.devSkipBackstoryIntegration ? 'settings-toggle--on' : ''}`}
                   onClick={() => setConfig(c => ({ ...c, devSkipBackstoryIntegration: !c.devSkipBackstoryIntegration }))}
                   aria-pressed={config.devSkipBackstoryIntegration}
+                >
+                  <span className="settings-toggle-thumb" />
+                </Button>
+              </div>
+              <div className="settings-toggle-row">
+                <div className="settings-toggle-text">
+                  <span className="settings-toggle-label">Generate cover art</span>
+                  <span className="settings-toggle-desc">
+                    {config.devCoverArt
+                      ? 'New campaigns and dungeon crawls get one AI cover image (title and theme) once their world and synopsis exist, shown on the game list and in the lobby.'
+                      : 'Game cards and lobbies show the gradient placeholder — no cover image is generated.'}
+                  </span>
+                </div>
+                <Button
+                  variant="ghost"
+                  className={`settings-toggle ${config.devCoverArt ? 'settings-toggle--on' : ''}`}
+                  onClick={() => setConfig(c => ({ ...c, devCoverArt: !c.devCoverArt }))}
+                  aria-pressed={config.devCoverArt}
                 >
                   <span className="settings-toggle-thumb" />
                 </Button>

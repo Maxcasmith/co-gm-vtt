@@ -1,6 +1,6 @@
 import type { NavigateFunction } from 'react-router-dom';
 import api from './api/client';
-import { readUserSession } from './api/userSession';
+import { isSignedIn, readUserSession } from './api/userSession';
 import { writePendingCampaignTags } from './pages/Signup/journeySession';
 
 // Client runs as a separate app/origin (own port in dev) — a plain sessionStorage write
@@ -20,7 +20,7 @@ export function redirectToClientCreate(tags: string[]) {
  * - logged in, desktop only                    -> caller shows the copy/paste instructions modal
  */
 export async function resolveCampaignRoute(): Promise<'cloud' | 'desktop' | 'signup'> {
-  if (!localStorage.getItem('access_token')) return 'signup';
+  if (!isSignedIn()) return 'signup';
 
   try {
     const me = readUserSession() ?? await api.auth.me();

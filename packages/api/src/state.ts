@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import type { ServerToClientEvents, ClientToServerEvents, Player, Dungeon, EffectSpec, HookSpec, AbilityKey, PartyGroups, NemesisRecord, CreatureSize } from 'shared';
@@ -11,9 +12,12 @@ import type { PendingBatch } from './utils/batchWindow.ts';
 import type { ChatAudience } from './partyGroups.ts';
 import type { SocketIdentity } from './socketHandlers/context.ts';
 import type { OpenPoll } from './polls.ts';
+import { corsOptions, cookieOriginGuard } from './presentation/authCookies.ts';
 
 export const app = express();
-app.use(cors());
+app.use(cors(corsOptions));
+app.use(cookieParser());
+app.use(cookieOriginGuard);
 app.use(express.json({ limit: '15mb' }));
 
 export const httpServer = createServer(app);

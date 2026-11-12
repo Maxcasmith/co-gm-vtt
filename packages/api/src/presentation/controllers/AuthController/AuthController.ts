@@ -1,6 +1,14 @@
 import type { Request, Response } from "express";
 import type { IAuthContainer } from "@containers/AuthContainer";
 import type { AuthenticatedRequest } from "@/presentation/middleware/AuthMiddleware/AuthMiddleware";
+import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from "@/presentation/authCookies";
+
+// Tokens go into httpOnly cookies and never into the JSON body — page JavaScript must not be able
+// to read them (see presentation/authCookies.ts). The body only says how long the access token lasts.
+function sendSignedIn(res: Response, tokens: { access_token: string; refresh_token: string; expires_in: number }): void {
+  setAuthCookies(res, tokens);
+  res.json({ expires_in: tokens.expires_in });
+}
 
 export class AuthController {
   constructor(private readonly authContainer: IAuthContainer) { }
@@ -19,7 +27,7 @@ export class AuthController {
         scope,
       });
 
-      res.json(tokens);
+      sendSignedIn(res, tokens);
     } catch (error) {
       const errorMessage = (error as Error).message;
 
@@ -34,8 +42,7 @@ export class AuthController {
 
   async signup(req: Request, res: Response): Promise<void> {
     try {
-      const { firstName, lastName, email, password, googleCode, scope, productId } =
-        req.body;
+      const { firstName, lastName, email, password, googleCode, scope } = req.body;
 
       if (!googleCode && (!firstName || !lastName || !email || !password)) {
         res.status(400).json({
@@ -51,10 +58,9 @@ export class AuthController {
         password,
         googleCode,
         scope,
-        productId,
       });
 
-      res.json(tokens);
+      sendSignedIn(res, tokens);
     } catch (error) {
       const errorMessage = (error as Error).message;
 
@@ -83,7 +89,7 @@ export class AuthController {
         password,
       });
 
-      res.json(tokens);
+      sendSignedIn(res, tokens);
     } catch (error) {
       const errorMessage = (error as Error).message;
 
@@ -98,10 +104,10 @@ export class AuthController {
 
   async refreshToken(req: Request, res: Response): Promise<void> {
     try {
-      const { refresh_token } = req.body;
+      const refresh_token = req.cookies?.[REFRESH_COOKIE];
 
       if (!refresh_token) {
-        res.status(400).json({ error: "refresh_token is required" });
+        res.status(401).json({ error: "Not signed in", code: "INVALID_REFRESH_TOKEN" });
         return;
       }
 
@@ -109,9 +115,10 @@ export class AuthController {
         refreshToken: refresh_token,
       });
 
-      res.json(tokens);
+      sendSignedIn(res, tokens);
     } catch (error) {
       const errorMessage = (error as Error).message;
+      clearAuthCookies(res);
 
       if (errorMessage === "INVALID_REFRESH_TOKEN") {
         res.status(401).json({
@@ -133,6 +140,22 @@ export class AuthController {
         res.status(500).json({ error: "Failed to refresh token" });
       }
     }
+  }
+
+  // Ends this browser's session: revokes its refresh-token chain server-side (so a copied cookie
+  // stops working too) and clears the cookies. Always succeeds — logging out twice is fine.
+  async logout(req: Request, res: Response): Promise<void> {
+    try {
+      const refreshToken = req.cookies?.[REFRESH_COOKIE];
+      const stored = refreshToken
+        ? await this.authContainer.refreshTokenRepository.findByToken(refreshToken)
+        : null;
+      if (stored?.id) await this.authContainer.refreshTokenRepository.revokeTokenChain(stored.id);
+    } catch (error) {
+      console.error("Logout revoke error:", error);
+    }
+    clearAuthCookies(res);
+    res.json({ message: "Logged out" });
   }
 
   async getCurrentUser(

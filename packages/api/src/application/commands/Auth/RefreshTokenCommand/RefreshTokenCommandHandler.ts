@@ -7,12 +7,21 @@ import {
   REFRESH_TOKEN_EXPIRE_DAYS,
   REFRESH_TOKEN_EXPIRE_TIME_IN_SECONDS,
 } from "@/services/AuthService/AuthService";
-import type { AuthSSOGoogleResponse } from "shared";
+import { addSeconds, isAfter, type AuthTokenResponse } from "shared";
 import type z from "zod";
+
+/**
+ * How long after a rotation the previous refresh token is still accepted. A page that starts a
+ * refresh and is navigated away before the reply lands never stores the new cookie, and sends the
+ * old token next time — that's a lost response, not theft. Within this window it gets the same
+ * successor again (nothing new is minted, the chain doesn't fork). After it, reuse still means
+ * theft and revokes every session in the chain.
+ */
+export const REFRESH_REUSE_GRACE_SECONDS = 30;
 
 export class RefreshTokenCommandHandler implements CommandHandler<
   RefreshTokenCommand,
-  z.infer<typeof AuthSSOGoogleResponse>
+  z.infer<typeof AuthTokenResponse>
 > {
   constructor(
     private readonly refreshTokenRepository: IRefreshTokenRepository,
@@ -22,7 +31,7 @@ export class RefreshTokenCommandHandler implements CommandHandler<
 
   async handle(
     command: RefreshTokenCommand,
-  ): Promise<z.infer<typeof AuthSSOGoogleResponse>> {
+  ): Promise<z.infer<typeof AuthTokenResponse>> {
     const storedToken = await this.refreshTokenRepository.findByToken(
       command.refreshToken,
     );
@@ -32,6 +41,8 @@ export class RefreshTokenCommandHandler implements CommandHandler<
     }
 
     if (storedToken.inactive) {
+      const graceSuccessor = await this.successorWithinGrace(storedToken.id!, storedToken.updatedAt);
+      if (graceSuccessor) return this.reissue(graceSuccessor);
       await this.refreshTokenRepository.revokeTokenChain(storedToken.id!);
       throw new Error("TOKEN_REUSE_DETECTED");
     }
@@ -84,6 +95,28 @@ export class RefreshTokenCommandHandler implements CommandHandler<
     return {
       access_token: newAccessToken,
       refresh_token: newRefreshToken,
+      token_type: "Bearer",
+      expires_in: REFRESH_TOKEN_EXPIRE_TIME_IN_SECONDS,
+    };
+  }
+
+  /**
+   * The successor of a token rotated less than REFRESH_REUSE_GRACE_SECONDS ago — but only while that
+   * successor is still unused and unrevoked. If it's been used (the chain moved on) or revoked
+   * (logout / delete session removes the whole chain), there is no grace: it's treated as reuse.
+   */
+  private async successorWithinGrace(tokenId: string, rotatedAt: Date | undefined) {
+    if (!rotatedAt || isAfter(new Date(), addSeconds(rotatedAt, REFRESH_REUSE_GRACE_SECONDS))) return null;
+    return this.refreshTokenRepository.findActiveSuccessor(tokenId);
+  }
+
+  /** Re-send the reply the client lost: the existing successor refresh token + a fresh access token. */
+  private async reissue(successor: { userId: string; refreshToken: string }): Promise<z.infer<typeof AuthTokenResponse>> {
+    const user = await this.userRepository.findById(successor.userId);
+    if (!user) throw new Error("User not found");
+    return {
+      access_token: this.authService.generateAccessToken(user),
+      refresh_token: successor.refreshToken,
       token_type: "Bearer",
       expires_in: REFRESH_TOKEN_EXPIRE_TIME_IN_SECONDS,
     };

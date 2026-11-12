@@ -8,12 +8,12 @@ import {
   REFRESH_TOKEN_EXPIRE_DAYS,
   REFRESH_TOKEN_EXPIRE_TIME_IN_SECONDS,
 } from "@/services/AuthService/AuthService";
-import type { AuthSSOGoogleResponse } from "shared";
+import type { AuthTokenResponse } from "shared";
 import type z from "zod";
 
 export class LoginCommandHandler implements CommandHandler<
   LoginCommand,
-  z.infer<typeof AuthSSOGoogleResponse>
+  z.infer<typeof AuthTokenResponse>
 > {
   constructor(
     private readonly userRepository: IUserRepository,
@@ -23,7 +23,7 @@ export class LoginCommandHandler implements CommandHandler<
 
   async handle(
     command: LoginCommand,
-  ): Promise<z.infer<typeof AuthSSOGoogleResponse>> {
+  ): Promise<z.infer<typeof AuthTokenResponse>> {
     const user = await this.userRepository.findByEmail(command.email);
 
     if (!user || !user.password) {

@@ -7,10 +7,6 @@ export interface SignupForm {
   confirmPassword: string;
   /** OAuth code from "Continue with Google" — non-empty means password auth is skipped. */
   googleCode: string;
-  cardholderName: string;
-  cardNumber: string;
-  expiry: string;
-  cvc: string;
   acceptedTerms: boolean;
 }
 
@@ -22,17 +18,12 @@ export const defaultSignupForm: SignupForm = {
   password: '',
   confirmPassword: '',
   googleCode: '',
-  cardholderName: '',
-  cardNumber: '',
-  expiry: '',
-  cvc: '',
   acceptedTerms: false,
 };
 
 export const STEPS = [
   { id: 'product', label: 'Choose Plan' },
   { id: 'info', label: 'Your Info' },
-  { id: 'payment', label: 'Payment Information' },
   { id: 'terms', label: 'Terms of Service' },
 ] as const;
 

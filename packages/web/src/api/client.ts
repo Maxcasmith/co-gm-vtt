@@ -2,6 +2,8 @@ import type { FormDataValue } from "../helpers/apiTypes";
 import { AuthService } from "./services/authService/authService";
 import { OnboardingService } from "./services/onboardingService/onboardingService";
 import { LicenseService } from "./services/licenseService/licenseService";
+import { ProductService } from "./services/productService/productService";
+import { PaymentsService } from "./services/paymentsService/paymentsService";
 
 interface APIClientProps {
   base: string;
@@ -10,8 +12,6 @@ interface APIClientProps {
 export interface IAPIClient {
   get(endpoint: string): Promise<Response>;
   post(endpoint: string, body: object): Promise<Response>;
-  setAccessToken(access: string): void;
-  revokeAccessToken(): void;
 }
 
 interface ApiError {
@@ -22,18 +22,15 @@ interface ApiError {
 
 class APIClient implements IAPIClient {
   private readonly _base: string;
-  private readonly _headers: Headers;
 
   private _auth!: AuthService;
   private _onboarding!: OnboardingService;
   private _licenses!: LicenseService;
+  private _products!: ProductService;
+  private _payments!: PaymentsService;
 
   constructor(props: APIClientProps) {
     this._base = props.base;
-    this._headers = new Headers();
-
-    if (localStorage.getItem("access_token"))
-      this.setAccessToken(localStorage.getItem("access_token") as string);
   }
 
   get auth() {
@@ -51,13 +48,15 @@ class APIClient implements IAPIClient {
     return this._licenses;
   }
 
-  // Tokens and functions
-  setAccessToken(access: string): void {
-    this._headers.set("Authorization", "Bearer " + access);
+  get products() {
+    if (!this._products) this._products = new ProductService(this);
+    return this._products;
   }
 
-  revokeAccessToken() {
-    this._headers.delete("Authorization");
+  // Billing + staff data, served by the payments service (see PaymentsService).
+  get payments() {
+    if (!this._payments) this._payments = new PaymentsService(this.auth);
+    return this._payments;
   }
 
   private async handleTokenExpired<T>(
@@ -72,16 +71,15 @@ class APIClient implements IAPIClient {
       await this.auth.refreshToken();
       return await retry();
     } catch (refreshError) {
-      this.auth.revokeTokens();
+      this.auth.forgetSession();
       throw refreshError;
     }
   }
 
   async get(endpoint: string) {
     const execute = async () => {
-      const res = await fetch(`${this._base}/api/` + endpoint, {
-        headers: this._headers,
-      });
+      // credentials: "include" sends the httpOnly login cookies to the api (a different port/subdomain).
+      const res = await fetch(`${this._base}/api/` + endpoint, { credentials: "include" });
 
       if (!res.ok) {
         const errorBody = await res.json().catch(() => ({}));
@@ -104,12 +102,10 @@ class APIClient implements IAPIClient {
 
   async post(endpoint: string, body: Record<string, FormDataValue>) {
     const execute = async () => {
-      const headers = new Headers(this._headers);
-      headers.set("Content-Type", "application/json");
-
       const res = await fetch(`${this._base}/api/` + endpoint, {
         method: "POST",
-        headers,
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
 

@@ -42,6 +42,7 @@ const DEFAULT_CONFIG: AppConfig = {
   devSkipSessionProcessing: false,
   devTestWorlds: false,
   devSkipBackstoryIntegration: false,
+  devCoverArt: false,
 };
 
 // Legacy config.json (pre-workflows) used `tiers`/`tasks` instead of `workflows`.

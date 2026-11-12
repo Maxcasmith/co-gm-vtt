@@ -54,6 +54,8 @@ export interface Campaign {
   testWorld?: boolean;
   /** A dungeon crawl whose story has ended (ending.json): its lobby leads to the Hall of Fame, not back into play. */
   finished?: boolean;
+  /** Has generated cover art (WorldMeta.cover), served at GET /api/campaigns/:id/cover. */
+  hasCover?: true;
 }
 
 /** A dungeon crawl's combat setting, chosen at creation: the share of its rooms that hold a fight. */
@@ -93,6 +95,11 @@ export interface WorldMeta {
   savedAdventure?: string;
   /** Generated as a small test world (AppConfig.devTestWorlds) — shows a "Test" badge. */
   testWorld?: boolean;
+  /** cover.png was generated (coverArt.ts, AppConfig.devCoverArt) — shown on the game card and in the lobby. */
+  cover?: true;
+  /** A game started from a saved adventure: that adventure's own title, before the new game was renamed.
+   * Cover art (coverArt.ts) paints this one, so every copy carries the adventure's title. */
+  originalName?: string;
   /** Admin Test Battle (development only) — a throwaway skeleton campaign (api/src/testBattle/): no generation, no model calls to set a fight up. */
   testBattle?: true;
   /** Grown from actual play (session-end classification), not set at creation — what this campaign's

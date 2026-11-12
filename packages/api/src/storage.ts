@@ -118,6 +118,7 @@ export async function listCampaigns(): Promise<Campaign[]> {
       if (meta.tags !== undefined) campaign.tags = meta.tags;
       if (meta.scenarioSynopsis !== undefined) campaign.scenarioSynopsis = meta.scenarioSynopsis;
       if (meta.testWorld) campaign.testWorld = true;
+      if (meta.cover) campaign.hasCover = true;
       const worldStatus = await readWorldStatus(name, meta);
       if (worldStatus) campaign.worldStatus = worldStatus;
       if (meta.type === 'dungeon-crawl' && await readCampaignFile(name, 'ending.json')) campaign.finished = true;

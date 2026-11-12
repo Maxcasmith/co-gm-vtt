@@ -23,6 +23,10 @@ router.post("/auth/refresh", (req, res) =>
   authController.refreshToken(req, res),
 );
 
+router.post("/auth/logout", (req, res) =>
+  authController.logout(req, res),
+);
+
 // PROTECTED routes (require valid access token)
 router.get("/auth/me", jwtMiddleware, (req, res) =>
   authController.getCurrentUser(req, res),

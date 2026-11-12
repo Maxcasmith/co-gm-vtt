@@ -19,6 +19,7 @@ import { finishSavedAdventure } from '../adventures/storage.ts';
 import { serialized } from './creatureCatalogue.ts';
 import { classifyCampaignGenre } from './genreTiles.ts';
 import { generateScenarioStoryboard } from './storyboard.ts';
+import { generateCoverArt } from '@/coverArt.ts';
 import { generateDungeon } from './index.ts';
 import { LORE_FILE, stripFence } from './lore.ts';
 
@@ -137,6 +138,9 @@ async function crawlGen(slug: string): Promise<void> {
     st.lore = true;
   });
   const lore = await readCampaignFile(slug, LORE_FILE) ?? undefined;
+
+  // Development only, never throws: the cover art, once the synopsis and genre exist.
+  void generateCoverArt(slug, synopsis, config);
 
   // The storyboard runs alongside the goal and the dungeon, and never throws.
   const storyboard = step('storyboard', async () => {

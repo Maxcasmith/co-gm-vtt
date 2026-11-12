@@ -30,3 +30,10 @@ export function clearUserSession() {
     // nothing to clear
   }
 }
+
+// The api sets a readable `signed_in=1` cookie next to the httpOnly login cookies. It holds no
+// secret: it only lets the UI decide whether to show logged-in chrome without a round trip.
+// Anything that matters is still checked by the api.
+export function isSignedIn(): boolean {
+  return document.cookie.split('; ').includes('signed_in=1');
+}

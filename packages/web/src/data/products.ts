@@ -6,23 +6,19 @@ export interface ProductPlan {
   icon: ComponentType<{ className?: string }>;
   title: string;
   tagline: string;
-  price: string;
-  priceSuffix: string;
   features: string[];
   cta: string;
   ctaVariant: 'fill' | 'outline';
 }
 
-// Shared by the Products page and the signup journey's product-selection step —
-// keep both in sync from one source instead of duplicating copy/pricing.
+// Marketing copy shared by the Products page and the signup journey's product-selection step.
+// Prices are NOT here: they come from the database via useProductPrices().
 export const PRODUCTS: ProductPlan[] = [
   {
     id: 'cloud',
     icon: CloudIcon,
     title: 'Web & Cloud',
     tagline: 'Subscription · play anywhere',
-    price: '$19',
-    priceSuffix: '/month',
     features: [
       'Play instantly in any browser, nothing to install',
       'Campaigns and characters saved to the cloud',
@@ -37,8 +33,6 @@ export const PRODUCTS: ProductPlan[] = [
     icon: DownloadIcon,
     title: 'Desktop',
     tagline: 'One-time license · own it forever',
-    price: '$79',
-    priceSuffix: ' once',
     features: [
       'One-time purchase, yours to keep',
       'Play fully offline, no account required',
@@ -49,3 +43,10 @@ export const PRODUCTS: ProductPlan[] = [
     ctaVariant: 'outline',
   },
 ];
+
+// The payments site (payments.domain.com in production). Purchases happen there, not here.
+export const PAYMENTS_URL: string = import.meta.env.VITE_PAYMENTS_URL ?? `http://${window.location.hostname}:5175`;
+
+export function purchaseUrl(productId: ProductPlan['id']): string {
+  return `${PAYMENTS_URL}/purchase?product=${productId}`;
+}

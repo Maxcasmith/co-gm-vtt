@@ -1,6 +1,5 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { format } from 'date-fns';
-import { faceLineages, isSrdPeople, playable, type NpcFaceGender, type NpcFaceMap, type NpcFaceSet } from 'shared';
+import { faceLineages, formatDate, isSrdPeople, playable, type NpcFaceGender, type NpcFaceMap, type NpcFaceSet } from 'shared';
 import { Button } from './components/Button/Button.tsx';
 import AdminPageShell from './AdminPageShell.tsx';
 import { useAppMeta } from './AppMetaContext.tsx';
@@ -137,7 +136,7 @@ export default function AdminFacesPage({ password, onHome }: Props) {
                 <div key={set.id} className="faces-set-row">
                   <Button variant="ghost" className="faces-row" aria-pressed={selected?.setId === set.id} onClick={() => setSelected({ gender, setId: set.id })}>
                     <span>Set {i + 1}</span>
-                    <span className="admin-module-counts">{set.faces.length} faces · {format(set.createdAt, 'd MMM yyyy')}</span>
+                    <span className="admin-module-counts">{set.faces.length} faces · {formatDate(set.createdAt)}</span>
                   </Button>
                   <Button size="sm" variant="ghost" color="danger" aria-label={`Delete ${gender} set ${i + 1}`} onClick={() => erase(gender, set.id)}>✕</Button>
                 </div>

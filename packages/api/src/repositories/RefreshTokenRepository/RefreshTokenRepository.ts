@@ -13,6 +13,7 @@ export interface IRefreshTokenRepository extends Repository<RefreshToken> {
   findByToken(token: string): Promise<RefreshToken | null>;
   findActiveByUserId(userId: string): Promise<RefreshToken[]>;
   findTokenChain(tokenId: string): Promise<RefreshToken[]>;
+  findActiveSuccessor(tokenId: string): Promise<RefreshToken | null>;
   revokeTokenChain(tokenId: string): Promise<void>;
   cleanupExpired(): Promise<void>;
 }
@@ -151,6 +152,16 @@ export class RefreshTokenRepository implements IRefreshTokenRepository {
     }
 
     return RefreshTokenFactory.create(tokens[0]);
+  }
+
+  // The token that replaced this one at its rotation, if it hasn't itself been used or revoked yet.
+  async findActiveSuccessor(tokenId: string): Promise<RefreshToken | null> {
+    const [rows] = await getDatabase().execute(
+      "SELECT * FROM refresh_tokens WHERE predecessorId = ? AND inactive = FALSE AND expiresAt > NOW() LIMIT 1",
+      [tokenId],
+    );
+    const tokens = rows as any[];
+    return tokens.length ? RefreshTokenFactory.create(tokens[0]) : null;
   }
 
   async findActiveByUserId(userId: string): Promise<RefreshToken[]> {
