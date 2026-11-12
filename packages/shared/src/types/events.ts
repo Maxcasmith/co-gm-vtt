@@ -57,8 +57,9 @@ export interface ChatPayload {
 /** DM chat text is stored and sent with its [[TAG:...]] effect tags intact, so the DM's next prompt
  * sees what it already triggered — strip them only for display. */
 export function stripDmTags(text: string): string {
-  if (!text.includes('[[')) return text;
-  const stripped = text.replace(/\[\[[A-Z_]+[^\]]*\]\]/g, '').replace(/\s{2,}/g, ' ').trim();
+  if (!text.includes('[[') && !text.includes('((')) return text;
+  // "((CAST_SPELL))" too: a model once wrote a tag's name in round brackets, and it reached the player.
+  const stripped = text.replace(/\[\[[A-Z_]+[^\]]*\]\]|\(\([A-Z_]+\)\)/g, '').replace(/\s{2,}/g, ' ').trim();
   // A tag at the end of a sentence usually carries its period inside it ("...a med kit[[PICKED_UP_HEALING:...]].")
   // or after it — either way stripping can leave the sentence unterminated.
   return stripped && !/[.!?'"]$/.test(stripped) ? `${stripped}.` : stripped;

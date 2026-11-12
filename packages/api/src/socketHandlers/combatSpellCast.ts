@@ -1,5 +1,5 @@
 import type { DamageContext, Weapon, SpellSaveOutcome, SpellSaveResult, CreatureType, Character, Condition, SpellCombatMeta } from 'shared';
-import { ladderSpellNames, orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, featureSpellFor, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType } from 'shared';
+import { ladderSpellNames, offSheetSpells, orbForSpell, orbDay, orbSpellAvailable, castsOnSelf, concentrationSecsAt, targetTypeBlocker, targetClusterBlocker, armsOnNextHit, setTempHp, spellcastingAbilityFor, statMod, spellRangeFeet, resolveForcedMovement, effectApplies, actionCostFromCastingTime, requiresConcentration, resolveSpellDamageDice, hasClassLevel, trySpendResource, closedDoorCells, randomForcedStep, featureSpellFor, invocationSpell, speedFt, characterSize, heldWeaponBlocker, spellTargetCount, wandCorePerk, castingBlocker, withWandDamageType } from 'shared';
 import { randomUUID } from 'crypto';
 import { getCharacter, updateCharacter, listCharacters, getConfig } from '../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../providers/index.ts';
@@ -54,7 +54,8 @@ export async function resolvePlayerSpellCast(
       // A feature that plays out as a spell (Breath Weapon, Channel Divinity) isn't spellcasting: armor and wands don't stop it.
       // Only a spell the character has castable (cantrip, always prepared, or in the prepared grid — rules/preparation.ts), one from a held
       // crystal/rod, or a feature that plays out as a spell. A Wizard's unprepared spellbook ritual still goes as a Ritual (Ritual Adept).
-      const unprepared = caster && !featureSpellFor(spell.name) && !caster.spells?.includes(spell.name) && !ladderSpellNames(caster).includes(spell.name) && !scrollCastFor(casterId, spell.name)
+      // Always prepared off the list (Favored Enemy's Hunter's Mark — rules/preparation.ts offSheetSpells) is prepared too.
+      const unprepared = caster && !featureSpellFor(spell.name) && !caster.spells?.includes(spell.name) && !offSheetSpells(caster).includes(spell.name) && !ladderSpellNames(caster).includes(spell.name) && !scrollCastFor(casterId, spell.name)
         && !(ritual && hasClassLevel(caster, 'Wizard') && caster.spellbook?.includes(spell.name));
       const cantCast = (caster?.currentHp ?? 1) <= 0 ? `${casterName} is unconscious` : unprepared ? `${spell.name} isn't prepared` : caster && !featureSpellFor(spell.name) ? castingBlocker(caster) : null;
       if (cantCast) {

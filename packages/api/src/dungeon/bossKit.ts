@@ -69,10 +69,17 @@ export function bossLoot(raw: unknown): BossLoot | undefined {
   return { name, base, damage, damageType, range, properties: [...new Set(properties)], description, extras, found };
 }
 
+/** A move's name is what it does in the fight, not something said: a debuff named as the boss's threat ("…and Your
+ * Friend Drowns") read as a captive in the room, and the finale wrote one in. */
+const MOVE_NAME = `"name": "2-4 words naming what it does with its body, weapon or power, as one would call a move ('Hamstring Slash', 'Choking Ash') — never a line it says, a threat, or anyone or anything not in the fight"`;
+const SPOKEN = /\b(?:you|your|yours|i|me|my|we|us|our)\b|[!?"“”]/i;
+/** A name the engine keeps: a short call of the move, never speech. */
+export const moveName = (name: string | undefined) => name && name.split(/\s+/).length <= 5 && !SPOKEN.test(name) ? name : undefined;
+
 /** One action as the engine can run it (combat/ai/executor.ts) — aoe, debuff or buff with what each needs — or undefined. */
 export function enemyAction(raw: unknown, i: number, phase: number): EnemyAction | undefined {
   const a = raw as Partial<Record<string, unknown>> | null;
-  const name = text(a?.name);
+  const name = moveName(text(a?.name));
   if (!a || !name) return undefined;
   const id = `phase${phase}-${i}`;
   const range = clampFt(a.range, 5, 120);
@@ -129,7 +136,7 @@ export function bossClues(raw: unknown, rooms: string[]): BossClue[] {
 /** Its own signature attacks as the engine runs them: a name, a to-hit bonus, real dice. */
 export function bossAttacks(raw: unknown): EnemyStatBlock['attacks'] {
   return (Array.isArray(raw) ? raw : []).flatMap((a: Partial<Record<string, unknown>> | null) => {
-    const name = text(a?.name);
+    const name = moveName(text(a?.name));
     const damage = dice(a?.damage);
     const bonus = typeof a!.bonus === 'number' ? a!.bonus : typeof a!.bonus === 'string' ? parseInt(a!.bonus, 10) : NaN;
     if (!name || !DICE.test(damage) || !Number.isFinite(bonus)) return [];
@@ -240,13 +247,13 @@ Your job: its OWN signature attacks${n.actions ? ' and actions' : ''}, and its a
 ${numbersLine(n)}
 ${n.resistances ? `It may resist ${n.resistances === 1 ? 'one damage type' : `up to ${n.resistances} damage types`} that fit it${notResist.length ? ` — never ${notResist.join(' or ')}` : ''}.` : 'It resists nothing.'}
 ${INT_KEY}
-Return ONLY JSON: {"speed": feet, "stats": {"str", "dex", "con", "int", "wis", "cha"}, ${n.resistances ? '"damageResistances": [types], ' : ''}"damageVulnerabilities": [types, optional — never one of its own attacks' types], "attacks": [1-3 of {"name", "damage": dice, "damageType", "range": feet, only for a ranged attack}]${n.actions ? `, "actions": [exactly ${n.actions} of {"name", "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice averaging about ${Math.round(n.actionDamage)}, "damageType", "saveAbility"; for debuff "durationRounds", "saveAbility", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4)}]` : ''}}`;
+Return ONLY JSON: {"speed": feet, "stats": {"str", "dex", "con", "int", "wis", "cha"}, ${n.resistances ? '"damageResistances": [types], ' : ''}"damageVulnerabilities": [types, optional — never one of its own attacks' types], "attacks": [1-3 of {${MOVE_NAME}, "damage": dice, "damageType", "range": feet, only for a ranged attack}]${n.actions ? `, "actions": [exactly ${n.actions} of {${MOVE_NAME}, "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice averaging about ${Math.round(n.actionDamage)}, "damageType", "saveAbility"; for debuff "durationRounds", "saveAbility", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4)}]` : ''}}`;
 
 /** More actions of its own, for a party that bought more than it has (fillBoss). */
 const actionsPrompt = (boss: EnemyStatBlock, lore: string, count: number, n: BossNumbers) => `${about(boss, lore)}Its own attacks and actions: ${abilityList(boss)}.
 
 Your job: ${count === 1 ? '1 more action' : `${count} more actions`} of its own — new ones, never its attacks or actions above again, made from who it is above.
-Return ONLY JSON: {"actions": [exactly ${count} of {"name", "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice averaging about ${Math.round(n.actionDamage)}, "damageType", "saveAbility"; for debuff "durationRounds", "saveAbility", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4)}]}`;
+Return ONLY JSON: {"actions": [exactly ${count} of {${MOVE_NAME}, "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice averaging about ${Math.round(n.actionDamage)}, "damageType", "saveAbility"; for debuff "durationRounds", "saveAbility", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4)}]}`;
 
 const partsPrompt = (boss: EnemyStatBlock, lore: string) => `${about(boss, lore)}
 Your job: its body. ${PARTS_RULE}
@@ -270,7 +277,7 @@ Return ONLY JSON: {"lairActions": [...]}`;
 const movesetsPrompt = (boss: EnemyStatBlock, lore: string, count: number, n: BossNumbers, from = 0) => `${about(boss, lore)}Its own attacks and actions: ${abilityList(boss)}.
 
 Your job: how it fights after each of its ${from ? `next ${count} turn${count === 1 ? '' : 's'} in the fight (it already has ${from}, before these)` : `${count} turn${count === 1 ? '' : 's'} in the fight`} as its HP falls, in order.
-"movesets": exactly ${count}, one for each turn, in order — what it ADDS from then on. It keeps everything it had; each phase gives it new, more dangerous tricks on top: a brute, once wounded, might start hurling bolts from its mist; a caster driven to fury might start tearing in with its claws too. Each {"roles": 1-2 of ${PICKABLE_ROLES.join('|')} whose tactics it adds (Artillery casts; Brute strikes hard; Cavalry picks off the isolated; Ranged shoots; Commander rallies its side), "actions": 1-3 new actions, each {"name", "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice averaging about ${Math.round(n.actionDamage)}, "damageType", "saveAbility"; for debuff "durationRounds", "saveAbility", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4); optional "recharge": 5}}. An aoe or debuff an Artillery phase casts needs range 30+.
+"movesets": exactly ${count}, one for each turn, in order — what it ADDS from then on. It keeps everything it had; each phase gives it new, more dangerous tricks on top: a brute, once wounded, might start hurling bolts from its mist; a caster driven to fury might start tearing in with its claws too. Each {"roles": 1-2 of ${PICKABLE_ROLES.join('|')} whose tactics it adds (Artillery casts; Brute strikes hard; Cavalry picks off the isolated; Ranged shoots; Commander rallies its side), "actions": 1-3 new actions, each {${MOVE_NAME}, "kind": aoe|debuff|buff, "range": feet, and for aoe "radius", "damage": dice averaging about ${Math.round(n.actionDamage)}, "damageType", "saveAbility"; for debuff "durationRounds", "saveAbility", and "rollPenaltyDie" (4-8) or "acPenalty" (1-4); for buff "durationRounds", and "rollBonusDie" (4-8) or "acBonus" (1-4); optional "recharge": 5}}. An aoe or debuff an Artillery phase casts needs range 30+.
 Return ONLY JSON: {"movesets": [...]}`;
 
 /** The kinds of fighter a boss can be built from for its setbacks — every role with an archetype (not Commander,

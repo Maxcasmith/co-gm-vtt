@@ -685,7 +685,7 @@ ${b.trap ? 'A trap guards something here — write one.' : 'No trap here.'}
 Return ONLY JSON:
 {
   "traps": [{
-    "name": "pure sensory description of the trap — NEVER a DC, a skill or how to beat it ('a swollen door with a rusted latch', never 'a swollen door (DC 14 Athletics)')",
+    "name": "a few words naming the trap as one sees it — NEVER a DC, a skill or how to beat it ('a swollen door with a rusted latch', never 'a swollen door (DC 14 Athletics)')",
     "hideDC": 14,
     "kind": "damage|seal — damage hurts whoever sets it off (a blade, darts, a fall). seal deals no damage: a door slams shut, a passage collapses, an alarm sounds — worked around, not survived.",
     "saveAbility": "str|dex|con|int|wis|cha — damage only", "dc": "number — damage only, the save DC", "damageFormula": "e.g. '2d10' — damage only, scaled to the party's level", "damageType": "e.g. Piercing — damage only",
@@ -714,6 +714,9 @@ function checkContents(b: RoomBrief) {
     // ("Brass Bell Frame Directly Above the Iron Gates…: Dawn Bell above the front gates", Fame 2026-10-28).
     const wordy = loot.filter(l => str(l.name).split(/\s+/).length > 5).map(l => `"${str(l.name)}"`);
     if (wordy.length) found.push(`Name each loot entry by what holds it in 1-4 words ('Writing Desk', 'Loose Floorboard'), never a sentence about where it sits: ${wordy.join(', ')}.`);
+    // A trap's name is told as "X triggers <name>!" — a whole sentence there read as nonsense.
+    const longTraps = list<Record<string, unknown>>(r.traps).filter(t => str(t.name).split(/\s+/).length > 8).map(t => `"${str(t.name)}"`);
+    if (longTraps.length) found.push(`Name each trap in a few words, as one sees it ('a swollen door with a rusted latch'), never a sentence: ${longTraps.join(', ')}.`);
     return found.length ? gaps(found)! : contentsAsWritten(b, raw);
   };
 }

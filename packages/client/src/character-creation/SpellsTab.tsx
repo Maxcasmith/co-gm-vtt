@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { CLASS_FEATURES, PACT_OF_THE_TOME, spellEnabled } from "shared";
+import { CLASS_FEATURES, PACT_OF_THE_TOME, offSheetSpells, spellEnabled } from "shared";
 import { useAppMeta } from '../AppMetaContext.tsx';
 import type { Spell } from 'shared';
 import { useCharacter } from './CharacterContext.tsx';
@@ -94,7 +94,8 @@ export default function SpellsTab() {
     setLoading(true);
     fetch(`${API}/api/spells?level=0&level=1`)
       .then(r => r.json())
-      .then((data: Spell[]) => setAllSpells(data.filter(s => spellEnabled(s, enabledSources) && (
+      // Favored Enemy's Hunter's Mark is always prepared through the feature — never one of the picks.
+      .then((data: Spell[]) => setAllSpells(data.filter(s => spellEnabled(s, enabledSources) && !offSheetSpells({ class: c.characterClass, level: 1 }).includes(s.name) && (
         s.classes.includes(c.characterClass) || featSources.some(fs => s.classes.includes(fs.grant.forClass)) || lineageEligible(s) || tomeEligible(s)))))
       .catch(() => setAllSpells([]))
       .finally(() => setLoading(false));

@@ -1,6 +1,7 @@
 import type { AbilityKey, Character, CharacterClassLevel, CharacterStats } from "../types/character.ts";
 import { INVOCATION_SPELLS, SKILL_ABILITY } from "../types/character.ts";
 import type { Spell } from "../types/spells.ts";
+import { offSheetSpells } from "./preparation.ts";
 import type { HouseRules } from "../types/world.ts";
 import { hpBonusPerLevel, statMod } from "../types/character.ts";
 import type { ChoiceOption, LevelChoice } from "./classProgression.ts";
@@ -68,7 +69,7 @@ function spellOption(s: Spell): ChoiceOption {
 
 function knownSpells(ctx: LevelUpContext, picks: Picks): Set<string> {
   const swappedOut = picks[SWAP_OUT_ID] ?? [];
-  return new Set([...(ctx.character.spells ?? []), ...(ctx.character.spellbook ?? [])].filter(s => !swappedOut.includes(s)));
+  return new Set([...(ctx.character.spells ?? []), ...(ctx.character.spellbook ?? []), ...offSheetSpells(ctx.character)].filter(s => !swappedOut.includes(s)));
 }
 
 /** Every fighting style the character has already — the Fighter pick, any extra, any taken as a feat. */

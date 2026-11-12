@@ -134,7 +134,9 @@ function emitPrompted(encounter: Encounter): void {
 export async function heroKit(cid: string, p: Participant): Promise<HeroKit> {
   const char = await getCharacter(cid, p.id);
   const held = new Set(Object.values(char?.equipment ?? {}));
-  const gear = (char?.inventory ?? []).filter(i => i.quantity > 0).map(i => `${i.name}${held.has(i.id) ? ' (equipped)' : ''}`).slice(0, 15);
+  // A renamed weapon keeps what it is: "Witch Killer" alone read as no whip at all.
+  const kind = (i: { name: string; baseWeapon?: string }) => i.baseWeapon && !i.name.toLowerCase().includes(i.baseWeapon.toLowerCase()) ? ` ${i.baseWeapon.toLowerCase()}` : '';
+  const gear = (char?.inventory ?? []).filter(i => i.quantity > 0).map(i => `${i.name}${kind(i)}${held.has(i.id) ? ' (equipped)' : ''}`).slice(0, 15);
   return { name: p.name, spells: char?.spells ?? [], gear };
 }
 
@@ -475,11 +477,11 @@ async function beatPrompt(cid: string, c: Cinematic, beat: Beat): Promise<string
   const spent = before.length ? ` It has already used these — never one again, nor the same part of the hero's body: ${before.join('; ')}.` : '';
   // Desperation climbs with every reply; a creature that can talk says so to their faces.
   const voice = c.speaks
-    ? ` ${c.bossName} speaks to them — one short line in quotes, in its own voice — and it is ${desperation(c)}. Everything else is told about it ("he", "his"), never in its voice.`
+    ? ` ${c.bossName} speaks to them — one short line in quotes, in its own voice — and it is ${desperation(c)}. Everything else is told about it, never in its voice — "he", "she" or "it" as its description says.`
     : ` ${c.bossName} cannot speak; it is ${desperation(c)}, and it shows in how it moves and the sounds it makes.`;
   const head = `You are the DM narrating the finale of a boss fight in D&D. ${c.bossName} (${c.appearance}) has been brought down, and this is its last stand — and any moment of it could be a hero's last.${voice} Present tense, second person to the hero ("You…"), vivid and fast, 2-3 short sentences. Never ask a question — the game asks it. Never repeat the player's words back; show what their move does. Write only this one new beat, grown from what has happened so far.
 This is a desperate struggle for survival on both sides: it is cornered and fighting for its life, and it fights dirty — it grabs, shoves, drags and slams the hero into what is around them, and turns the place itself against them.
-The scene: ${c.scene ?? "open ground"}. Nothing else is there — never add an object, piece of furniture or feature it doesn't list; its floor and walls, and anything listed, are there to be used. A prop is only what it really is: what one can lift may be thrown or swung, anything heavier only shoved, toppled or slammed into, and a prop never does anything by itself or carries a power. Never say a hero is trapped, pinned, held or hurt somewhere unless this beat shows it happening.${done}${now}${used}`;
+The scene: ${c.scene ?? "open ground"}. Nothing else is there — never add a person, object, piece of furniture or feature it doesn't list; its floor and walls, and anything listed, are there to be used. A prop is only what it really is: what one can lift may be thrown or swung, anything heavier only shoved, toppled or slammed into, and a prop never does anything by itself or carries a power. Never say a hero is trapped, pinned, held or hurt somewhere unless this beat shows it happening.${done}${now}${used}`;
   // A danger runs two beats at most: one carried on and made worse, then a different one of its own moves — one threat
   // kept up beat after beat (its fist, its fist again) read one-note; a new one every beat lost the player.
   const carryOn = c.dangers.length % 2 === 1;
@@ -497,7 +499,7 @@ The scene: ${c.scene ?? "open ground"}. Nothing else is there — never add an o
     case 'fail': return `${head}\n${beat.from.name} answers: ${said}. Your first sentence MUST show ${beat.from.name} doing exactly that, and the next show it falling short${beat.why ? ` — for this reason (a critic's note: show it happening in the story, never quote it or talk rules): ${beat.why}` : ''}. Never skip their move. Then the danger they were in lands, and it hurts${beat.hurt ? ` — badly` : ''}; show the wound. ${peril(beat.to)}${toNote}`;
     case 'deflect': return `${head}\n${beat.from.name} answers: ${said} — going for the kill too soon. Begin with them trying exactly that; at the last instant ${c.bossName} slips it, turns it or catches it, and punishes them for it: the danger lands and it hurts. ${peril(beat.to)}${toNote}`;
     // Not a beat: a plain answer, then the same moment handed back — no line from the boss, nothing moves.
-    case 'answer': return `You are the DM of a D&D boss fight's finale. ${beat.from.name} asks a question about it: ${said}.\nThe scene: ${c.scene ?? "open ground"}.${now}\nYou are the DM: answer it clearly in two to four plain sentences, second person ("You…") — paint exactly where everyone is and what is happening to them right now: who holds what, what is pressing on them, what is about to hit. If the moment left it unclear, decide what is true — consistent with it and the scene — and say it plainly; never answer that it hasn't been described. Nothing new happens, ${c.bossName} says nothing. Never ask a question.`;
+    case 'answer': return `You are the DM of a D&D boss fight's finale against ${c.bossName} (${c.appearance}). ${beat.from.name} asks a question about it: ${said}.\nThe scene: ${c.scene ?? "open ground"}.${now}\nYou are the DM: answer it clearly in two to four plain sentences, second person ("You…") — paint exactly where everyone is and what is happening to them right now: who holds what, what is pressing on them, what is about to hit. If the moment left it unclear, decide what is true — consistent with it and the scene — and say it plainly; never answer that it hasn't been described. Nothing new happens, ${c.bossName} says nothing. Never ask a question.`;
     case 'finale': return `${head}\n${beat.from.name} answers: ${said}. It breaks ${c.bossName}, but leaves it alive and at ${beat.to.name}'s mercy: first show what they see — where it lies and what is broken — then its line. The killing blow is ${beat.to.name}'s to choose.`;
     case 'fallen': return `${head}\n${c.bossName}'s last stand fails: it falls again, broken and alive, at ${beat.to.name}'s mercy. The killing blow is ${beat.to.name}'s to choose.`;
     case 'kill': return `${head}\n${beat.from.name} delivers the final blow: ${said}. In 3-4 sentences: open on that blow landing exactly as they made it, then the end of ${c.bossName} — it says nothing more — and the moment after.${beat.fightGoesOn ? ' Then the battle around them crashes back in — it isn\'t over yet.' : ''} No danger now: this is the hero's moment.`;
@@ -632,7 +634,14 @@ function sceneOf(cid: string, encounter: Encounter, bossId: string): string {
   const place = !room ? 'a narrow way between two rooms, walls close on both sides'
     : `${room.isHallway ? 'a passage' : 'a room'}${floor ? ` of ${floor}` : ''}${room.exposure === 'open' ? ', open to the sky' : ', walled'}`;
   const shows = (room?.dressing ?? []).slice(0, 3);
-  return [place, ...(props.length ? [`around them: ${props.join(', ')}`] : []), ...(shows.length ? [`what the room shows: ${shows.join(' ')}`] : [])].join('; ');
+  // Who else is there, so nobody is made up: a boss whose moves threatened captives held in the next room had the hero's
+  // "bound friend" at the basin beside them.
+  const others = [...new Set([
+    ...encounter.turnOrder.filter(p => p.id !== bossId && !p.isPlayer && !p.isDown()).map(p => p.name),
+    ...(room ? dungeon.entities.filter(e => e.type === 'creature' && e.id !== bossId && !encounter.findParticipant(e.id) && roomAt(dungeon, e.x, e.y)?.id === room.id).map(e => e.name) : []),
+  ])];
+  const who = `who is here: the heroes and the boss${others.length ? `, and ${others.join(', ')}` : ' — no one else'}`;
+  return [place, who, ...(props.length ? [`around them: ${props.join(', ')}`] : []), ...(shows.length ? [`what the room shows: ${shows.join(' ')}`] : [])].join('; ');
 }
 
 /**

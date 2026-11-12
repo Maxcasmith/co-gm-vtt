@@ -6,7 +6,7 @@ import type { TargetingStartPayload } from '../events.ts';
 import { getTextureLoadVersion } from '../dungeonThemes.ts';
 import { CELL, TOKEN_R, DUNGEON_ENTITY_R, FLOAT_DUR, DUNGEON_BG, FOG_OF_WAR_COLOR, DOOR_AWARENESS_RADIUS, DOOR_BUTTON_R } from './constants.ts';
 import { inArea, resolveAoeOrigin, drawAoeShape, nearestRingCell } from './aoe.ts';
-import { drawToken, drawTurnGlow, drawHitFlash, drawTargetRing, drawDeadMarker, drawDeadSkull, drawTokenEffect, drawConcentrationLabel } from './drawToken.ts';
+import { drawToken, flushNameplates, drawTurnGlow, drawHitFlash, drawTargetRing, drawDeadMarker, drawDeadSkull, drawTokenEffect, drawConcentrationLabel } from './drawToken.ts';
 import { drawTokenIconStack, markIconFor, type TokenIconKey } from './tokenIcons.ts';
 import { drawDoorMarker } from './drawDoor.ts';
 import { drawStairsMarker } from './drawStairs.ts';
@@ -739,6 +739,9 @@ export function drawScene(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext
         // buries it, and always full brightness/color: every token's dimming above is applied via
         // drawToken's own clipped overlay (see drawToken.ts), never ctx.filter, so there's nothing
         // for text drawn from here on to inherit.
+
+        // The hovered token's nameplate, above the fog — only if its own cell is in sight.
+        flushNameplates(ctx, (x, y) => inSight(Math.floor((x - panX) / cellSz), Math.floor((y - panY) / cellSz)));
 
         // Elevation badges (Feather Fall, falling damage) — one small label per token currently
         // off the ground.

@@ -104,7 +104,17 @@ export function drawToken(
   if (dim) applyTokenDim(ctx, x, y, tokenR, dim);
   ctx.restore();
 
-  if (hovered) {
+  // Queued, not drawn: the scene paints nameplates in its text layer, above the fog (flushNameplates) — drawn here, a
+  // token at the edge of sight had its name buried by the fog under it.
+  if (hovered) plates.push({ name, x, y, tokenR, zoom });
+}
+
+const plates: { name: string; x: number; y: number; tokenR: number; zoom: number }[] = [];
+
+/** Paints the hovered token's nameplate queued by drawToken — `show` decides whether its token can be seen at all. */
+export function flushNameplates(ctx: CanvasRenderingContext2D, show: (x: number, y: number) => boolean = () => true) {
+  for (const { name, x, y, tokenR, zoom } of plates.splice(0)) {
+    if (!show(x, y)) continue;
     // Sized off zoom, not tokenR/TOKEN_R — a trap's marker circle (DUNGEON_ENTITY_R) is smaller
     // than a player token's (TOKEN_R), but its hover nameplate should read at the exact same
     // pixel size as hovering a player token at the same zoom, not scaled down with the circle.

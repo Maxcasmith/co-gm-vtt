@@ -17,6 +17,12 @@ function sourceOf(char: PrepChar, name: string): string {
   return char.spellSources?.[name] ?? char.class;
 }
 
+/** Spells a class feature keeps always prepared but off the sheet's list — cast through the feature (Favored Enemy's
+ * Hunter's Mark button), never picked or prepared. */
+const OFF_SHEET_SPELLS: Record<string, string[]> = { Ranger: ["Hunter's Mark"] };
+export const offSheetSpells = (char: Pick<Character, "class" | "level" | "classes">): string[] =>
+  characterClasses(char).flatMap(c => OFF_SHEET_SPELLS[c.class] ?? []);
+
 /** Spells-with-slots per class level: the class's Prepared Spells column. 0 for a class that doesn't prepare. */
 export function preparedLimit(char: PrepChar, cls: string): number {
   const lvl = classLevel(char, cls);
@@ -43,7 +49,7 @@ export function preparedGrid(char: PrepChar, cls: string, lookup: SpellLookup): 
 
 /** Spells the class could put in its grid but hasn't: the spellbook (Wizard) or the class list up to its top slot level. */
 export function preparePool(char: PrepChar, cls: string, allSpells: Pick<Spell, "name" | "level" | "classes">[]): string[] {
-  const castable = new Set(char.spells ?? []);
+  const castable = new Set([...(char.spells ?? []), ...offSheetSpells(char)]);
   if (CLASS_PROGRESSION[cls]?.spellbook) return (char.spellbook ?? []).filter(n => !castable.has(n));
   const top = maxSpellLevel(cls, classLevel(char, cls));
   return allSpells.filter(s => s.level >= 1 && s.level <= top && s.classes.includes(cls) && !castable.has(s.name)).map(s => s.name);

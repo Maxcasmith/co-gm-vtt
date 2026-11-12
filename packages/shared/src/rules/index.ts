@@ -30,7 +30,7 @@ export * from "./srdSpells.ts";
 export * from "./languages.ts";
 export { RESOLVE_MAX, hasHeroicInspiration } from "./resolve.ts";
 export type { SpellLookup } from "./preparation.ts";
-export { gridSwaps, isAlwaysPrepared, normalizeLegacySpellbook, preparePool, preparedGrid, preparedLimit, preparingClasses, setPrepared } from "./preparation.ts";
+export { gridSwaps, isAlwaysPrepared, normalizeLegacySpellbook, offSheetSpells, preparePool, preparedGrid, preparedLimit, preparingClasses, setPrepared } from "./preparation.ts";
 export type { RestChoiceAnswer, RestChoiceFeature, RestChoiceTarget, RestType } from "./restChoices.ts";
 export { applyRestChoices, restChoiceFeatures, restChoicesError } from "./restChoices.ts";
 export * from "./spellScrolls.ts";

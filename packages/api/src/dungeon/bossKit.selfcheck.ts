@@ -5,7 +5,7 @@ import assert from 'node:assert';
 import type { Character, EnemyStatBlock } from 'shared';
 import type { StoryProviderAdapter } from '../providers/index.ts';
 import { getTextStore } from '../storage/index.ts';
-import { battlefieldAction, effectiveCr, fallbackSetback, fillBoss, fitDice, moveset, readSetbackConcepts, refitBoss, settle, theIfNoun, writeBossKit } from './bossKit.ts';
+import { battlefieldAction, effectiveCr, fallbackSetback, fillBoss, fitDice, moveName, moveset, readSetbackConcepts, refitBoss, settle, theIfNoun, writeBossKit } from './bossKit.ts';
 import { budgetFor } from './bossBudget.ts';
 import { readCommands } from '../combat/setbackCommands.ts';
 import { bossParts, partName } from './parts.ts';
@@ -242,6 +242,11 @@ assert.deepStrictEqual(refitBoss(away.boss, tenth, true).boss.lairActions?.map(x
 const calls = more.asked.length;
 await fillBoss(filled, tenth, more);
 assert.strictEqual(more.asked.length, calls, 'the same purchase is never written twice');
+
+// A move is named for what it does, never a line of speech or a threat about someone else.
+assert.equal(moveName('Hamstring Slash'), 'Hamstring Slash');
+assert.equal(moveName('Step Closer and Your Friend Burns'), undefined, 'a threat is not a move');
+assert.equal(moveName('A Long Sweeping Arc Of Burning Oil'), undefined, 'a sentence is not a name');
 
 console.log('bossKit selfcheck OK');
 process.exit(0);

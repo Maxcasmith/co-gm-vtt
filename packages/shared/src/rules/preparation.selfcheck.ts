@@ -1,7 +1,7 @@
 const assert = {
   deepEqual(actual: unknown, expected: unknown) { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${JSON.stringify(actual)} !== ${JSON.stringify(expected)}`); },
 };
-import { gridSwaps, isAlwaysPrepared, normalizeLegacySpellbook, preparePool, preparedGrid, setPrepared } from './preparation.ts';
+import { gridSwaps, isAlwaysPrepared, normalizeLegacySpellbook, offSheetSpells, preparePool, preparedGrid, setPrepared } from './preparation.ts';
 
 const LEVELS: Record<string, number> = { 'Fire Bolt': 0, 'Magic Missile': 1, Shield: 1, Sleep: 1, 'Burning Hands': 1, 'Mage Armor': 1, 'Chromatic Orb': 1, Bless: 1, 'Cure Wounds': 1 };
 const lookup = (n: string) => (n in LEVELS ? { level: LEVELS[n]!, classes: n === 'Bless' || n === 'Cure Wounds' ? ['Cleric'] : ['Wizard'] } : undefined);
@@ -32,4 +32,11 @@ assert.deepEqual(swapped.spellSources?.['Mage Armor'], 'Wizard');
 const cleric = { class: 'Cleric', level: 1, spells: ['Bless'], spellSources: { Bless: 'Cleric' } };
 assert.deepEqual(preparePool(cleric, 'Cleric', Object.keys(LEVELS).map(name => ({ name, ...lookup(name)! }))), ['Cure Wounds']);
 assert.deepEqual(preparedGrid(cleric, 'Cleric', lookup), ['Bless', null, null, null]);
+// Favored Enemy's Hunter's Mark is always prepared off the list: never offered to prepare.
+const rangerPool = preparePool({ class: 'Ranger', level: 1, spells: ['Cure Wounds'] }, 'Ranger', [
+  { name: "Hunter's Mark", level: 1, classes: ['Ranger'] }, { name: 'Entangle', level: 1, classes: ['Ranger', 'Druid'] },
+]);
+assert.deepEqual(rangerPool, ['Entangle']);
+assert.deepEqual(offSheetSpells({ class: 'Wizard', level: 3 }), []);
+
 console.log('preparation selfcheck OK');

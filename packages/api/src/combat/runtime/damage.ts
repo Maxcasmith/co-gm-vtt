@@ -1,10 +1,10 @@
-import type { Condition, RollModifier } from 'shared';
+import type { Condition, DungeonRoom, RollModifier } from 'shared';
 import { resourceMax, trySpendResource } from 'shared';
 import { getCharacter, updateCharacter, saveEncounter, clearDungeon, saveDungeon, listCharacters, getConfig, removePartyAlly } from '../../storage.ts';
 import { getFeatureProvider, hasFeatureProvider } from '../../providers/index.ts';
 import { generateCombatAftermath } from '../../session-processor/imagePrompts.ts';
 import { takeFightRoom } from '../../dungeon/runtime.ts';
-import { toClientDungeon, broadcastDungeon, roomAt } from '../../dungeon/index.ts';
+import { toClientDungeon, broadcastDungeon, roomAt, resolveRoom } from '../../dungeon/index.ts';
 import { addRoomDetail } from '../../dungeon/narrateEvents.ts';
 import { recordFact } from '../../dungeon/facts.ts';
 import { dungeonEvents } from '../../dungeon/events.ts';
@@ -455,6 +455,8 @@ export function claimVictory(cid: string, encounter: Encounter): void {
   // Captured before teardown — once the fight ends, an arena is no longer anyone's location.
   const fightMap = fightDungeon(cid, encounter);
   const liveDungeon = fightMap;
+  // Where the last one fell — the aftermath is told there, whichever room the party is in.
+  let fellIn: DungeonRoom | undefined;
   if (liveDungeon) {
     const killedIds = new Set(dead.map(e => e.id));
     // The body stays part of the room's dressing, and it overrides anything the room's brief says the creature was
@@ -464,6 +466,8 @@ export function claimVictory(cid: string, encounter: Encounter): void {
       const pos = liveDungeon.positions?.[e.id] ?? { gx: e.x, gy: e.y };
       const room = roomAt(liveDungeon, pos.gx, pos.gy);
       if (room) addRoomDetail(room, `the body of ${e.name}`, true);
+      // A doorway or passage cell is no room's: the nearest one stands in.
+      fellIn = resolveRoom(liveDungeon, pos.gx, pos.gy).room ?? fellIn;
     }
     liveDungeon.entities = liveDungeon.entities.filter(e => !(e.type === 'creature' && goneIds.has(e.id)));
     for (const e of liveDungeon.entities) if (surrenderedIds.has(e.id)) e.surrendered = true;
@@ -502,10 +506,12 @@ export function claimVictory(cid: string, encounter: Encounter): void {
 
     const kills = outcomes;
     // Where the fight ended, so the quiet after it belongs there — "the hush of the chamber" was in the open courtyard.
+    // The room it fell in (else the party's), snapped to the nearest from a doorway, with what it's built of: told
+    // only the party's doorway, a rat in a wooden hut fell on "the stone floor".
     const here = (d: typeof fightMap, names: string[]) => {
       const at = d && !d.arena ? d.positions?.[names[0] ?? ''] : undefined;
-      const room = at && roomAt(d!, at.gx, at.gy);
-      return room ? `${room.name}${room.exposure === 'open' ? ' (open air, under the sky)' : ''}` : undefined;
+      const room = d && !d.arena ? fellIn ?? (at && resolveRoom(d, at.gx, at.gy).room) : undefined;
+      return room ? `${room.name}${room.material ? `, ${room.material.replace(/[-_]+/g, ' ')}` : ''}${room.exposure === 'open' ? ' (open air, under the sky)' : ''}` : undefined;
     };
     void (async () => {
       const config = await getConfig();

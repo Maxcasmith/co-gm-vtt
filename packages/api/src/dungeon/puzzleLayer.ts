@@ -144,6 +144,9 @@ export function checkMechanism(plan: Frame['layers'][number], s: Skeleton, link?
       plan.shape === 'match' && m.options.some(o => m.partners.some(p => tagsOf(o, m.options).some(w => tagsOf(p, m.partners).includes(w)))) && 'No option may share a mark or word with a partner — which goes with which is the builder\'s secret, never obvious from the names.',
       plan.shape === 'code' && (m.parts.length < 3 || m.parts.length > 4) && 'Give 3-4 "parts", each saying what its number stands for.',
       plan.shape === 'use-key' && !link && (!m.key?.item || !m.key.holder) && 'Its "key" needs an "item" and a "holder" from the list.',
+      // What the party sees at a glance never says who holds the key — that's the hint ladder's last rung, and a lock
+      // seen in one room named a holder standing in another as if they were there.
+      m.key?.holder && (() => { const who = s.creatures.find(x => x.id === m.key!.holder)?.name?.toLowerCase(); return !!who && who.split(/\s+/).some(w => w.length > 2 && new RegExp(`\\b${w}\\b`).test(m.spotlight.toLowerCase())); })() && 'The "spotlight" is only what is in front of the party — never who holds the key or where it is.',
       // Its key is never the guarded thing — that lies in the last lock (20b gave the vault key to the first gate).
       guarded && m.key?.item && guardedIn(m.key.item, guarded) && `Its key can't be ${guarded} — that lies in the last lock only. Name a different key.`,
       m.stakes === 'lethal' && !m.telegraph && 'It is lethal: write its "telegraph".',

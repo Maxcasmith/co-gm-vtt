@@ -2,7 +2,7 @@
 // leaving only portrait, name, password and the Info step. Each step is one classifier call over lists this
 // file builds from the creator's own tables (the server only chooses among them); attributes are deterministic.
 // Every reply is applied the moment it lands, so the build fills in step by step.
-import { CLASS_FEATURES, DIVINE_ORDERS, DRACONIC_ANCESTRIES, ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME, PRIMAL_ORDERS, WEAPON_MASTERY_CLASSES, fixedTools, invocationPrerequisiteMet, isArmor, isProficientWithItem, isWeapon, playable, spellEnabled, weaponMasteryOptions, PEOPLE_LANGUAGES, STANDARD_LANGUAGES } from 'shared';
+import { CLASS_FEATURES, DIVINE_ORDERS, DRACONIC_ANCESTRIES, ELDRITCH_INVOCATIONS, PACT_OF_THE_TOME, PRIMAL_ORDERS, WEAPON_MASTERY_CLASSES, fixedTools, invocationPrerequisiteMet, isArmor, isProficientWithItem, isWeapon, offSheetSpells, playable, spellEnabled, weaponMasteryOptions, PEOPLE_LANGUAGES, STANDARD_LANGUAGES } from 'shared';
 import type { AttributeGenerationMethods, Item, SourceId, Spell } from 'shared';
 import { gamePasswordFor } from '../login.ts';
 import type { CharacterDraft, ConceptOption, useCharacter } from './CharacterContext.tsx';
@@ -189,7 +189,7 @@ export async function autoBuild(c: ReturnType<typeof useCharacter>, opt: Concept
   const tome = d.invocations.includes(PACT_OF_THE_TOME.label);
   const spellDecisions: Decision[] = [];
   if (allowance || featPools.length > 0 || tome) {
-    const spells = (await fetch(`${API}/api/spells?level=0&level=1`).then(r => r.json() as Promise<Spell[]>)).filter(s => spellEnabled(s, ctx.enabledSources));
+    const spells = (await fetch(`${API}/api/spells?level=0&level=1`).then(r => r.json() as Promise<Spell[]>)).filter(s => spellEnabled(s, ctx.enabledSources) && !offSheetSpells({ class: opt.class, level: 1 }).includes(s.name));
     const known = new Set(Object.keys(d.learnedSpells));
     const pool = (key: string, title: string, count: number, fits: (s: Spell) => boolean): Decision => ({
       key, title, count,
