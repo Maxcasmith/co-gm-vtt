@@ -94,7 +94,7 @@ export function steps<T>(...runs: [T, number][]): T[] {
 export const ASI_LEVEL: ProgressionLevel = {
   features: [{
     name: "Ability Score Improvement",
-    description: "You gain the Ability Score Improvement feat or another General feat of your choice for which you qualify.",
+    description: "You gain the Ability Score Improvement feat or another feat of your choice for which you qualify — a General feat, an Origin feat, or (with the Fighting Style feature) a Fighting Style feat.",
   }],
   choices: [{ kind: "feat", categories: ["general"] }],
 };

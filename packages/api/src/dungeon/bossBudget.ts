@@ -1,5 +1,5 @@
 import type { BossBuild, BossWeakness, Character, PartyMeasure, Spell } from 'shared';
-import { CLASS_SAVING_THROWS, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, critThreshold, hasFeature, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
+import { CLASS_SAVING_THROWS, ladderSpellNames, entryDesign, itemWards, workingDesigns, XP_THRESHOLDS, activeMastery, averageDpr, calcACBreakdown, characterClasses, critThreshold, hasFeature, hasFightingStyle, huntersPrey, isWeapon, martialArtsDie, monkLevel, monkMartialArtsActive, resolveSpellDamageDice, resourceMax, knownMetamagic, statMod, wandCorePerk, wandCoreSpellBonus } from 'shared';
 import { findSpell } from '@/routes/spells.ts';
 import { calcMaxHp } from '@/combat/dice.ts';
 import { averageDamage } from '@/combat/ai/planEvaluator.ts';
@@ -67,7 +67,7 @@ export function measureHero(c: Character) {
   const swings = weapons.map(w => {
     const melee = w.range <= 10;
     const mod = !melee || w.isFinesse ? Math.max(str, dex) : str;
-    const dueling = c.fightingStyle === 'Dueling' && melee && !(offHand && isWeapon(offHand));
+    const dueling = hasFightingStyle(c, 'Dueling') && melee && !(offHand && isWeapon(offHand));
     const rage = levelIn('Barbarian') && melee && mod === str ? rageDamage(levelIn('Barbarian')) : 0;
     const mastery = activeMastery(c, w);
     // Graze lands on the misses, Cleave's extra swing (no ability modifier) when a second creature stands close — both
@@ -86,7 +86,7 @@ export function measureHero(c: Character) {
     return {
       avg: averageDamage(w.damage) + mod + (w.attackBonus ?? 0) + runes + (dueling ? 2 : 0) + rage + graze + cleave + wideCrit,
       // Sacred Weapon (Devotion): Charisma on a Melee weapon's attack rolls for the fight (a Channel Divinity use).
-      hit: mod + prof + (w.attackBonus ?? 0) + (c.fightingStyle === 'Archery' && !melee ? 2 : 0) + (melee && hasFeature(c, 'Sacred Weapon') ? Math.max(1, statMod(c.stats.cha)) : 0),
+      hit: mod + prof + (w.attackBonus ?? 0) + (hasFightingStyle(c, 'Archery') && !melee ? 2 : 0) + (melee && hasFeature(c, 'Sacred Weapon') ? Math.max(1, statMod(c.stats.cha)) : 0),
       type: w.damageType ?? 'Bludgeoning', sneaky: !melee || !!w.isFinesse, strong: melee && mod === str,
     };
   });

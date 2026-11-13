@@ -1,4 +1,4 @@
-import { wandCoreSpellBonus, ABILITY_DEFS, aiCastRoute, consumableHealDice, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, spellSlotsLeft, statMod } from 'shared';
+import { wandCoreSpellBonus, ABILITY_DEFS, aiCastRoute, consumableHealDice, spellcastingAbilityFor, calcAC, effectiveWeaponProfs, isPactWeapon, offhandAttackFor, resolveSpellDamageDice, castableSlotLevels, hasFightingStyle, spellSlotsLeft, statMod } from 'shared';
 import type { AbilityKey, Character, Directive, RollModeSource, Spell, Weapon } from 'shared';
 import type { Participant } from '../../domain/encounter.ts';
 import type { TacticalContext } from '../ai/types.ts';
@@ -112,7 +112,7 @@ function weaponValue(character: Character, weapon: Weapon, addStat: boolean, tar
   const statBonus = useCha ? statMod(character.stats.cha) : useDex ? dexMod : strMod;
   const proficient = pact || weapon.properties?.some(p => effectiveWeaponProfs(character).includes(p as 'simple' | 'martial'));
   const toHit = statBonus + (proficient ? (character.proficiencyBonus ?? 2) : 0) + (weapon.attackBonus ?? 0)
-    + (character.fightingStyle === 'Archery' && !isMelee ? 2 : 0);
+    + (hasFightingStyle(character, 'Archery') && !isMelee ? 2 : 0);
   const mode = attackMode(character, target, ctx, !isMelee, weapon.range, 'weapon', useCha ? 'cha' : useDex ? 'dex' : 'str');
   const avg = averageDamage(weapon.damage) + (addStat ? statBonus : 0);
   return damageValue(avg, hitChance(toHit, target.creature?.ac ?? FALLBACK_AC, mode), target, calcAC(character));
@@ -194,7 +194,7 @@ export function scoreDirective(
       if (!target) return 0;
       const offhand = directive.kind === 'attackWithOffhand' ? offhandAttackFor(character) : undefined;
       const weapon = offhand?.weapon ?? weaponFor(character);
-      const addStat = !offhand?.isOffhand || character.fightingStyle === 'Two-Weapon Fighting';
+      const addStat = !offhand?.isOffhand || hasFightingStyle(character, 'Two-Weapon Fighting');
       return weaponValue(character, weapon, addStat, target, ctx);
     }
     case 'useFeature': {

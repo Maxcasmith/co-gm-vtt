@@ -27,10 +27,10 @@ function char(classes: CharacterClassLevel[], extra: Partial<Character> = {}): C
 const ctx = (character: Character, className: string): LevelUpContext => ({ character, classes: character.classes!, className, allSpells: SPELLS, enabledSources: ALL_SOURCES });
 const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).map(s => s.id);
 
-// Fighter 3 → 4: Ability Score Improvement, and a fourth Weapon Mastery. ASI is +2 total, the same score twice allowed.
+// Fighter 3 → 4: Ability Score Improvement, a fourth Weapon Mastery, and the optional Fighting Style swap. ASI is +2 total, the same score twice allowed.
 {
   const c = ctx(char([{ class: "Fighter", level: 3, subclass: "Champion" }], { fightingStyle: "Defense", featureChoices: { "Weapon Mastery": ["Longsword", "Dagger", "Shortbow"] } }), "Fighter");
-  assert.deepStrictEqual(ids(c), ["feat", "option:Weapon Mastery"]);
+  assert.deepStrictEqual(ids(c), ["feat", "option:Weapon Mastery", "replace:Fighting Style"]);
   const masteryOptions = levelUpSections(c, {})[1]!.options.map(o => o.name);
   assert.ok(masteryOptions.includes("Greatsword") && !masteryOptions.includes("Longsword"), "a kind you've mastered isn't offered again");
   const featOptions = levelUpSections(c, {})[0]!.options.map(o => o.name);
@@ -38,7 +38,7 @@ const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).
   assert.ok(!featOptions.includes("Defense"), "a style you have isn't offered again");
   assert.ok(!featOptions.includes("Boon of Fate"), "Epic Boons wait for 19");
   const picks: Picks = { feat: ["Ability Score Improvement"] };
-  assert.deepStrictEqual(ids(c, picks), ["feat", ABILITIES_ID, "option:Weapon Mastery"]);
+  assert.deepStrictEqual(ids(c, picks), ["feat", ABILITIES_ID, "option:Weapon Mastery", "replace:Fighting Style"]);
   assert.ok(!levelUpComplete(levelUpSections(c, picks), picks));
   const done = { ...picks, [ABILITIES_ID]: ["str", "str"], "option:Weapon Mastery": ["Greatsword"] };
   assert.ok(levelUpComplete(levelUpSections(c, done), done));
@@ -114,14 +114,14 @@ const ids = (c: LevelUpContext, picks: Picks = {}) => levelUpSections(c, picks).
 {
   const c = ctx(char([{ class: "Warlock", level: 1 }], { invocations: ["Pact of the Chain"], spells: ["Hex", "Eldritch Blast"], spellSources: { Hex: "Warlock", "Eldritch Blast": "Warlock" } }), "Warlock");
   const sections = levelUpSections(c, {});
-  assert.deepStrictEqual(sections.map(s => s.id), ["invocations", "swapOut", "spells"]);
+  assert.deepStrictEqual(sections.map(s => s.id), ["invocations", "swapOut", "spells", "replace:cantrip", "replace:invocation"]);
   const inv = sections[0]!;
   assert.strictEqual(inv.count, 2);
   assert.ok(!inv.options.some(o => o.name === "Pact of the Chain"));
   assert.ok(inv.options.find(o => o.name === "Thirsting Blade")?.disabledReason, "level 5 invocation locked at 2");
   assert.ok(!inv.options.find(o => o.name === "Agonizing Blast")?.disabledReason, "level 2 invocation open at 2");
   const tome: Picks = { invocations: ["Pact of the Tome", "Devil's Sight"] };
-  assert.deepStrictEqual(ids(c, tome), ["invocations", "tome:cantrips", "tome:spells", "swapOut", "spells"]);
+  assert.deepStrictEqual(ids(c, tome), ["invocations", "tome:cantrips", "tome:spells", "swapOut", "spells", "replace:cantrip", "replace:invocation"]);
   assert.ok(levelUpSections(c, tome)[2]!.options.every(o => ["Detect Magic", "Find Familiar"].includes(o.name)), "rituals only");
   // Swapping Hex out opens one more pick, and Hex leaves the list.
   const swap: Picks = { ...tome, swapOut: ["Hex"] };

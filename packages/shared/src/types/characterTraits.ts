@@ -4,7 +4,7 @@ import { type AbilityKey, type Character, characterClasses, hasClassLevel, isPac
 import { deadWandBlocker } from "./wandCores.ts";
 import { wildShapeForm } from "./wildShape.ts";
 import { armorLegend, armorLegendTier } from "../rules/armorLegend.ts";
-import { hasFeature } from "../rules/features.ts";
+import { hasFeature, hasFightingStyle } from "../rules/features.ts";
 import { itemAcFloor, itemBonusLines, itemDarkvisionFt, itemLightFt, itemResistances } from "../rules/magicItemEffects.ts";
 
 /**
@@ -563,7 +563,7 @@ function armorAC(character: Character): ACBreakdown {
   parts.unshift({ label: `Armor (${bodyArmor.name}${rank ? ` +${rank}` : ""})`, value: base });
   // Fighting Style: Defense — +1 AC while wearing armor. Mirrors AcModifierHook's requiresArmor
   // check (combat/stateEngine/passiveClassHooks.ts), which applies this same bonus live in combat.
-  const defenseBonus = character.fightingStyle === "Defense" ? 1 : 0;
+  const defenseBonus = hasFightingStyle(character, "Defense") ? 1 : 0;
   if (defenseBonus)
     parts.push({ label: "Fighting Style: Defense", value: defenseBonus });
   switch ((bodyArmor as Armor).armorType) {

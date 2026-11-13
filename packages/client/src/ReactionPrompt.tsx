@@ -14,6 +14,7 @@ const DECLINE_LABEL: Record<ReactionOfferOption['kind'], string> = {
   luckReroll: 'Accept the miss',
   reroll: 'Let it stand',
   fall: 'Let it fall',
+  slowFall: 'Just fall',
   boost: 'Keep the roll',
   heroicReroll: 'Keep the roll',
   cuttingWords: 'Let it stand',
@@ -116,6 +117,10 @@ export default function ReactionPrompt({ onRespond, showDetailsByDefault }: Prop
             ) : option.kind === 'fall' ? (
               <p className="reaction-detail">
                 {option.targetName} is plunging {option.sourceName}. Slow the descent so the landing is harmless?
+              </p>
+            ) : option.kind === 'slowFall' ? (
+              <p className="reaction-detail">
+                You're about to drop {option.sourceName}. Use your Reaction to take {option.attackTotal} off the falling damage?
               </p>
             ) : option.kind === 'protect' ? (
               <p className="reaction-detail">

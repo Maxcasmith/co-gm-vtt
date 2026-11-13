@@ -318,14 +318,15 @@ async function main(): Promise<void> {
 
   await check('level-up: Ava takes Wizard 2 (Scholar Expertise + 2 spellbook spells, more HP)', async () => {
     const before = await fresh(AVA.id);
-    const r = await levelUp(sa, ava, 'Wizard', { 'expertise:2:0': ['Arcana'], spells: ['Shield', 'Thunderwave'] });
+    const r = await levelUp(sa, ava, 'Wizard', { 'expertise:2:0': ['Arcana'], spells: ['Shield', 'Thunderwave'], prepare: ['Shield'] });
     assert.ok(r.ok, r.error);
     const after = await fresh(AVA.id);
     assert.deepEqual(after.classes, [{ class: 'Wizard', level: 2 }]);
     assert.equal(after.level, 2);
     assert.ok((after.maxHp ?? 0) > (before.maxHp ?? 0));
     assert.deepEqual(after.expertiseSkills, ['Arcana']);
-    assert.ok(after.spells?.includes('Shield') && after.spells.includes('Thunderwave'));
+    assert.ok(after.spellbook?.includes('Shield') && after.spellbook.includes('Thunderwave'), 'both into the book');
+    assert.ok(after.spells?.includes('Shield') && !after.spells.includes('Thunderwave'), 'the one prepared');
     assert.equal(after.spellSources?.['Shield'], 'Wizard');
   });
 

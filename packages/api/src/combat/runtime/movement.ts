@@ -497,12 +497,14 @@ export async function applyElevationChange(cid: string, targetId: string, elevat
   // Flying is a controlled descent, not a fall — no damage regardless of how far it drops.
   if (flying) return;
 
-  await offerFallReactions(cid, participant, fellFt); // Feather Fall: a Reaction cast as the fall begins
+  // Feather Fall: a Reaction cast as the fall begins. Slow Fall takes its reduction off the roll (before Resistance, which
+  // applies after every other modifier — 2024 PHB).
+  const slowFall = await offerFallReactions(cid, participant, fellFt);
   const dice = Math.min(20, Math.floor(fellFt / 10));
   const engine = getStateEngine(cid);
   const dmgCtx = await engine.trigger('beforeDamage', {
     sourceId: targetId, targetId, targetName: participant.name,
-    amount: rollDice(`${dice}d6`), damageType: 'Bludgeoning', sourceName: 'Falling',
+    amount: Math.max(0, rollDice(`${dice}d6`) - slowFall), damageType: 'Bludgeoning', sourceName: 'Falling',
   });
   const damage = Math.max(0, dmgCtx.amount);
   if (damage > 0) {

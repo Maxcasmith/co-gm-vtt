@@ -1,6 +1,7 @@
 import type { Character, CharacterClassLevel } from "../types/character.ts";
 import { characterClasses } from "../types/character.ts";
 import { featuresUpTo } from "./classProgression.ts";
+import { FIGHTING_STYLES } from "./srd.ts";
 
 /**
  * The class entry (class, its level, subclass) whose table grants `name` — class or subclass, any
@@ -33,4 +34,18 @@ export function featureHitPoints(character: Pick<Character, "class" | "level" | 
 
 export function hasFeature(character: Pick<Character, "class" | "level" | "classes">, name: string): boolean {
   return !!featureSource(character, name);
+}
+
+/** Every Fighting Style the character has: the first pick (`fightingStyle`), a later class's (featureChoices "Fighting
+ * Style…" keys — a Paladin's after a Fighter's), and any taken as a feat at an Ability Score Improvement. Includes the
+ * class-only stand-ins (Blessed Warrior, Druidic Warrior) a style key may hold. */
+export function fightingStyles(character: Pick<Character, "fightingStyle" | "featureChoices" | "feats">): string[] {
+  const styleKeys = Object.entries(character.featureChoices ?? {}).filter(([k]) => k.startsWith("Fighting Style") || k === "Additional Fighting Style");
+  const asFeats = (character.feats ?? []).filter(f => FIGHTING_STYLES.some(s => s.name === f));
+  return [...new Set([character.fightingStyle, ...styleKeys.flatMap(([, v]) => v), ...asFeats].filter((s): s is string => !!s))];
+}
+
+/** Whether the character has this Fighting Style, however it got it — every style mechanic reads this, never `fightingStyle` alone. */
+export function hasFightingStyle(character: Pick<Character, "fightingStyle" | "featureChoices" | "feats"> | undefined, name: string): boolean {
+  return !!character && fightingStyles(character).includes(name);
 }

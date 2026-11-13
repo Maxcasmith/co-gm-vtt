@@ -57,7 +57,7 @@ export function registerLevelUpHandlers(ctx: JoinContext): void {
       if (error) return refuse(error);
 
       const changes = applyLevelUp(levelCtx, picks);
-      const { die, gain } = levelUpHitPoints(houseRules.levelUpHp, HIT_DICE[className] ?? 8, char, undefined, { ...char, level: level + 1, ...(changes.classes ? { classes: changes.classes } : {}) });
+      const { die, gain } = levelUpHitPoints(houseRules.levelUpHp, HIT_DICE[className] ?? 8, char, undefined, { ...char, ...changes, level: level + 1 });
       const maxHp = calcMaxHp(char);
       const newLevel = level + 1;
       await updateCharacter(campaignId, charId, c => ({

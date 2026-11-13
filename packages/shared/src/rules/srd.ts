@@ -728,3 +728,83 @@ export function faceLineages(species: string, enabled: ReadonlySet<SourceId>): {
     ? subs.flatMap((family) => Object.keys(DRACONIC_ANCESTRIES[family] ?? {}).map((name) => ({ name, srd: isSrdPeople(family) })))
     : subs.map((name) => ({ name, srd: isSrdPeople(name) }));
 }
+
+export interface BackgroundFeat {
+  name: string;
+  description: string;
+}
+
+// ── Origin Feats (Human Versatile + chooseable) ───────────────────────────────
+
+export const ORIGIN_FEAT_DETAILS: Record<string, BackgroundFeat> = {
+  Alert: {
+    name: "Alert",
+    description:
+      "You can add your Proficiency Bonus to Initiative rolls. Immediately after you roll Initiative, you can swap it with a willing ally's in the same combat (neither of you can be Incapacitated).",
+  },
+  Crafter: {
+    name: "Crafter",
+    description:
+      "You gain proficiency with three Artisan's Tools of your choice, receive a 20% discount when purchasing nonmagical items, and can craft one item from the Fast Crafting table when you finish a Long Rest (if you're proficient with the tool it requires). The item lasts until you finish another Long Rest, then falls apart.",
+  },
+  Healer: {
+    name: "Healer",
+    description:
+      "As a Utilize action, expend a use of a Healer's Kit to tend a creature within 5 feet. That creature spends one of its Hit Point Dice, which you roll — it regains HP equal to the roll plus your Proficiency Bonus. Any die rolled to restore HP this way or with a spell can be rerolled once if it comes up 1.",
+  },
+  Lucky: {
+    name: "Lucky",
+    description:
+      "You have a number of Luck Points equal to your Proficiency Bonus. Spend one when you roll a d20 for a D20 Test to give yourself Advantage on it, or when a creature makes an attack roll against you to impose Disadvantage on it. Luck Points refresh on a Long Rest.",
+  },
+  "Magic Initiate (Cleric)": {
+    name: "Magic Initiate (Cleric)",
+    description:
+      "You learn two Cleric cantrips and one 1st-level Cleric spell, castable once per Long Rest without a spell slot. Wisdom is your spellcasting ability.",
+  },
+  "Magic Initiate (Druid)": {
+    name: "Magic Initiate (Druid)",
+    description:
+      "You learn two Druid cantrips and one 1st-level Druid spell, castable once per Long Rest without a spell slot. Wisdom is your spellcasting ability.",
+  },
+  "Magic Initiate (Wizard)": {
+    name: "Magic Initiate (Wizard)",
+    description:
+      "You learn two Wizard cantrips and one 1st-level Wizard spell, castable once per Long Rest without a spell slot. Intelligence is your spellcasting ability.",
+  },
+  Musician: {
+    name: "Musician",
+    description:
+      "You gain proficiency with three Musical Instruments. As you finish a Short or Long Rest, you can play one and give Heroic Inspiration to a number of allies who hear it equal to your Proficiency Bonus.",
+  },
+  "Savage Attacker": {
+    name: "Savage Attacker",
+    description:
+      "Once per turn when you hit with a weapon, roll the damage dice twice and use either total.",
+  },
+  Skilled: {
+    name: "Skilled",
+    description:
+      "You gain proficiency in any combination of three skills or tools of your choice.",
+  },
+  Spellbreaker: {
+    name: "Spellbreaker",
+    description:
+      "You gain a +1 bonus to saving throws against spell attacks and effects. (This also applies to rerolls)",
+  },
+  "Tavern Brawler": {
+    name: "Tavern Brawler",
+    description:
+      "Your unarmed strikes deal 1d4 + STR bludgeoning damage instead of the normal amount, and the damage die can be rerolled once if it comes up 1. You're proficient with improvised weapons. Once per turn, when you hit with an unarmed strike as part of the Attack action, you can also push the target 5 feet away.",
+  },
+  "Cursed Blood": {
+    name: "Cursed Blood",
+    description:
+      "You begin play afflicted with lycanthropy. (Effects to be defined.)",
+  },
+  Tough: {
+    name: "Tough",
+    description:
+      "Your hit point maximum increases by 2 for every character level you have, and increases by 2 again each time you gain a level.",
+  },
+};

@@ -24,7 +24,7 @@ export interface WildShapeForm {
 const form = (name: string, cr: number, size: CreatureSize, ac: number, speedFt: number, [str, dex, con]: [number, number, number], attack: WildShapeForm["attack"]): WildShapeForm =>
   ({ name, cr, size, ac, speedFt, str, dex, con, attack });
 
-// SRD 5.2.1 Beasts of CR 1/4 or lower with no Fly Speed — every form a Druid 2-3 can learn.
+// SRD 5.2.1 Beasts of CR 1/2 or lower with no Fly Speed (and a land Speed) — every form a Druid 2-7 can learn (CR 1/2 from 4).
 export const WILD_SHAPE_FORMS: Record<string, WildShapeForm> = {
   Cat: form("Cat", 0, "Tiny", 12, 40, [3, 15, 10], { name: "Scratch", bonus: 4, dice: "1d1", damageType: "Slashing" }),
   Mastiff: form("Mastiff", 0.125, "Medium", 12, 40, [13, 14, 12], { name: "Bite", bonus: 3, dice: "1d6", damageType: "Piercing" }),
@@ -37,6 +37,12 @@ export const WILD_SHAPE_FORMS: Record<string, WildShapeForm> = {
   "Riding Horse": form("Riding Horse", 0.25, "Large", 11, 60, [16, 13, 12], { name: "Hooves", bonus: 5, dice: "1d8", damageType: "Bludgeoning" }),
   Elk: form("Elk", 0.25, "Large", 10, 50, [16, 10, 12], { name: "Ram", bonus: 5, dice: "1d6", damageType: "Bludgeoning" }),
   "Constrictor Snake": form("Constrictor Snake", 0.25, "Large", 13, 30, [15, 14, 12], { name: "Bite", bonus: 4, dice: "1d6", damageType: "Piercing" }),
+  // CR 1/2 — Druid 4+.
+  Ape: form("Ape", 0.5, "Medium", 12, 30, [16, 14, 14], { name: "Fist", bonus: 5, dice: "1d4", damageType: "Bludgeoning" }),
+  "Black Bear": form("Black Bear", 0.5, "Medium", 11, 30, [15, 12, 14], { name: "Rend", bonus: 4, dice: "1d6", damageType: "Slashing" }),
+  Crocodile: form("Crocodile", 0.5, "Large", 12, 20, [15, 10, 13], { name: "Bite", bonus: 4, dice: "1d8", damageType: "Piercing" }),
+  "Giant Goat": form("Giant Goat", 0.5, "Large", 11, 40, [17, 13, 12], { name: "Ram", bonus: 5, dice: "2d4", damageType: "Bludgeoning" }),
+  Warhorse: form("Warhorse", 0.5, "Large", 11, 60, [18, 12, 13], { name: "Hooves", bonus: 6, dice: "2d4", damageType: "Bludgeoning" }),
 };
 
 /** featureChoices key for the forms a druid knows. */

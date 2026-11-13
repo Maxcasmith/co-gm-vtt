@@ -1,4 +1,4 @@
-import { featureSource, huntersPrey, type Character } from 'shared';
+import { featureSource, fightingStyles, huntersPrey, type Character } from 'shared';
 import { Hook } from './Hook.ts';
 import { fightOf } from '@/state.ts';
 import { RECKLESS } from '@/combat/conditions/rollModeFor.ts';
@@ -157,9 +157,11 @@ export const PASSIVE_FIGHTING_STYLE_HOOK_DEFS: PassiveFightingStyleDef[] = [
   },
 ];
 
-export function registerPassiveFightingStyleHooks(engine: StateEngine, ownerId: string, fightingStyle: string): void {
+/** Every style the character has (fightingStyles: the first pick, a later class's, any taken as a feat). */
+export function registerPassiveFightingStyleHooks(engine: StateEngine, ownerId: string, char: Character): void {
+  const styles = fightingStyles(char);
   for (const def of PASSIVE_FIGHTING_STYLE_HOOK_DEFS) {
-    if (def.style !== fightingStyle) continue;
+    if (!styles.includes(def.style)) continue;
     engine.register(def.build(ownerId));
   }
 }

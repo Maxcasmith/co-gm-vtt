@@ -86,7 +86,7 @@ export function FeaturesTab({ character, combatActive, canAction, canBonusAction
         <div className="sheet-feature-group">
           <p className="sheet-feature-group-title">Feats</p>
           {character.feats.map((name, i) => {
-            const feat = FEATS.find(f => f.name === name) ?? FIGHTING_STYLES.find(s => s.name === name);
+            const feat = FEATS.find(f => f.name === name) ?? FIGHTING_STYLES.find(s => s.name === name) ?? ORIGIN_FEAT_DETAILS[name];
             return (
               <div key={`${name}:${i}`} className="sheet-feature">
                 <div className="sheet-feature-name">{name}</div>

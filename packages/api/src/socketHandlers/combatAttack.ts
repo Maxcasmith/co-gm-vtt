@@ -1,5 +1,5 @@
 import type { Ammunition, AmmoHeadKey, Item, DamageContext, Weapon, WeaponMastery, Spell, RollModifier, CreatureType, Character, AbilityKey, UnarmedMode, RollModeSource, AttackPreview, AttackPreviewRequest } from 'shared';
-import { COVER_BONUS, CREATURE_SIZES, critThreshold, hasFeature, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS } from 'shared';
+import { COVER_BONUS, CREATURE_SIZES, critThreshold, hasFeature, hasFightingStyle, speedFt, wandCoreAttackLines, effectiveWeaponProfs, spellcastingAbilityFor, isAmmunition, isWeapon, isMonkWeapon, statMod, resolveForcedMovement, actionCostFromCastingTime, hasOriginFeat, closedDoorCells, monkMartialArtsActive, monkLevel, martialArtsDie, isPactWeapon, weaponDamageType, grappleAttackSources, IMBUED_PREFIX, IMBUED_REUSABLE, IMBUED_PLUS_MOD, WEAPON_TYPE_PICK, activeMastery, offhandAttackFor, unarmedStrikeFor, liveCoating, AMMO_HEADS } from 'shared';
 import { getWorldTimeSecs } from '@/combat/runtime/environment.ts';
 import { landCoating } from '@/combat/runtime/potions.ts';
 import { resolveAmmoHead } from '@/combat/runtime/ammoHeads.ts';
@@ -75,7 +75,7 @@ function weaponToHit(cid: string, char: Character, attackerId: string, weapon: W
     ...(isProficient ? [{ label: 'Proficiency', value: charProf }] : []),
     ...(weapon.attackBonus ? [{ label: `${weapon.name} (Legend)`, value: weapon.attackBonus }] : []),
     // Archery Fighting Style: +2 to attack rolls with ranged weapons.
-    ...(char.fightingStyle === 'Archery' && !isMelee && !imbuedBy ? [{ label: 'Archery', value: 2 }] : []),
+    ...(hasFightingStyle(char, 'Archery') && !isMelee && !imbuedBy ? [{ label: 'Archery', value: 2 }] : []),
     ...sacredWeaponLine(getStateEngine(cid), char, weapon.id),
   ];
   return { weaponOverride, isMelee, monkActive, hasOffhandWeapon, imbuedBy, statBonus, statName, ability, charProf, lines };
@@ -495,7 +495,7 @@ export async function resolvePlayerAttack(
         const damageFormula = weaponOverride?.damageDie
           ?? (monkActive && isMonkWeapon(weapon) ? martialArtsDie(monkLevel(char)) : weapon.damage);
         // Great Weapon Fighting (2024): a 1 or 2 on a damage die is a 3 — a Two-Handed weapon, or a Versatile one held in both hands (nothing in the off hand).
-        const usesGwf = isMelee && char.fightingStyle === 'Great Weapon Fighting' &&
+        const usesGwf = isMelee && hasFightingStyle(char, 'Great Weapon Fighting') &&
           (weapon.twoHanded || (!!weapon.properties?.includes('versatile') && !char.equipment?.offHand));
         // Tavern Brawler: the unarmed strike's damage die can be rerolled once if it comes up 1.
         const usesTavernBrawlerReroll = weapon.id === 'unarmed-strike' && hasOriginFeat(char, 'Tavern Brawler');
@@ -516,7 +516,7 @@ export async function resolvePlayerAttack(
         if (usesSavageAttacker && attackerParticipant) attackerParticipant.savageAttackerUsed = true;
         // Two-Weapon Fighting: the off-hand attack skips the ability-mod damage bonus unless the
         // attacker has the Two-Weapon Fighting style.
-        const offhandStatBonus = !isOffhand || char.fightingStyle === 'Two-Weapon Fighting';
+        const offhandStatBonus = !isOffhand || hasFightingStyle(char, 'Two-Weapon Fighting');
         // A spell-imbued weapon adds the casting modifier to damage only if the spell says so (Magic Stone yes, Produce Flame no).
         // A magic weapon's +N (2024 PHB) adds to its damage as well as the attack roll — folded into the flat bonus.
         // Cleave's extra swing adds the ability modifier only when it's negative.

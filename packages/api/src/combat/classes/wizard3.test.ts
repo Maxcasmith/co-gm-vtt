@@ -49,7 +49,7 @@ describe('Wizard 3', () => {
     for (const s of levelUpSections(ctxOf(w2), picks)) if (!picks[s.id]) picks[s.id] = s.options.filter(o => !['Burning Hands', 'Scorching Ray'].includes(o.name)).slice(0, s.count).map(o => o.name);
     const after = applyLevelUp(ctxOf(w2), picks);
     assert.ok(after.spellbook?.includes('Burning Hands') && after.spellbook.includes('Scorching Ray'), 'in the book');
-    assert.ok(!after.spells.includes('Burning Hands') && !after.spells.includes('Scorching Ray'), 'not prepared for free');
+    assert.ok(!after.spells?.includes('Burning Hands') && !after.spells?.includes('Scorching Ray'), 'not prepared for free');
   });
 
   check('Evocation Savant: one more at Wizard 5 (level 3 now in reach), none at 4 or 6; nothing for a Wizard of another subclass', async () => {

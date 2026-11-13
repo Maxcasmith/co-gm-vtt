@@ -50,6 +50,9 @@ which read every class's and subclass's feature tables up to the character's lev
 | d20 roll modifiers (checks/saves) | `api/src/combat/runtime/rolls.ts` (`rollCheck`, `rollSave`, `checkModifiers`) | `hasFeature` inline |
 | Level-up pick | the level's `choices` (`LevelChoice`) | — |
 | Always-prepared spells | the level's `spells` | — |
+| "Whenever you gain a level, you can replace …" | `replacementSections` in `shared/src/rules/levelUp.ts` (`replace:<what>` → `replaceWith:<what>`) | class |
+| Fighting Style mechanic | `hasFightingStyle(char, name)` — never `char.fightingStyle` alone (a style can come from a feat or a 2nd class) | — |
+| Origin feat mechanic | `hasOriginFeat(char, name)` — background, Human pick, or `feats` (taken at an ASI) | — |
 
 Passive hooks can also gate on the sheet (`PassiveHookDef.when` — Hunter's Prey's pick). Hook toolbox worth knowing: `OnHitBonusDamageHook` (`requiresAttackAbility`, `weaponOnly`, `ownTurnOnly`,
 `consumeOnUse`, `requires` predicate; crit doubles its dice), `AbilityCheckModeHook` (`checkAbility`, `alsoSaves`),
@@ -104,3 +107,19 @@ one Reaction) and register the brokers in `registerReactionOffers` (`lifecycle.t
 - **Evocation Savant** — a `spell` choice with `toSpellbook` (+ `minLevel: 1`): picks go into the spellbook, not the
   prepared spells; one more at Wizard 5/7/9/11/13/15/17. **Potent Cantrip** — a made save or a missed attack roll with a
   cantrip deals half (a miss is `missed: true`, so nothing that rides a hit).
+
+## Level 4 (2026-11-13)
+
+Every class: the Ability Score Improvement — ASI feat (+2 / +1+1, cap 20), a General feat (SRD: Grappler), any Origin
+feat not held (Skilled repeats; Magic Initiate by list), or a Fighting Style feat for a class with the feature. Origin
+feats bring their picks on the same screen (`originFeatSections`). HP: `levelUpHitPoints`' `after` carries the new stats
+and feats, so a Con increase or Tough catches up the levels already had. Per class: Weapon Mastery +1 (Barbarian,
+Fighter), a cantrip (every full caster + Warlock), the Prepared column, Druid's two new forms (`newForms`, CR 1/2), Monk
+Slow Fall (`offerFallReactions` returns the reduction; taken off the roll before Resistance). Replacements on gaining a
+level (2024): Fighter's Fighting Style, one cantrip (Bard, Cleric, Druid, Sorcerer, Warlock — Wizard's is a Long Rest),
+one Metamagic, one invocation (not one another needs; a dropped one takes its granted spells). Tests:
+`api/src/combat/classes/level4.test.ts` (one file, a block per class — the level is mostly shared rules).
+
+- **Slow Fall** — like every reaction prompt, offered to a connected player only.
+- **CR 1/2 Wild Shape forms** (Ape, Black Bear, Crocodile, Giant Goat, Warhorse) — one attack each, like the rest; land
+  movers only (no swim-only Reef Shark).

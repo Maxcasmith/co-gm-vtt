@@ -134,7 +134,7 @@ export function featureGroups(character: Character): FeatureGroup[] {
     groups.push({
       title: "Feats",
       features: character.feats.map((name) => {
-        const feat = FEATS.find((f) => f.name === name) ?? FIGHTING_STYLES.find((s) => s.name === name);
+        const feat = FEATS.find((f) => f.name === name) ?? FIGHTING_STYLES.find((s) => s.name === name) ?? ORIGIN_FEAT_DETAILS[name];
         return { name, description: feat?.description ?? "", chosen: [] };
       }),
     });

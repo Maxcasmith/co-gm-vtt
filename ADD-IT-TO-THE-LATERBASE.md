@@ -1087,6 +1087,17 @@ primary class's ability.
   level-2 spell pass). Combat chat (gpt-oss-20b probe, `experiments/combat-intent/run.ts`): the new features route 3/3
   by name, but a paraphrase ("I steady my aim", "I open my senses for undead") lands only ~1 in 3 — revisit if players
   describe features rather than name them.
+- 2026-11-13 — level-4 pass (`api/src/combat/classes/level4.test.ts`). Fixed: a **Fighting Style taken as a feat (or
+  from a second class) had no mechanics** — every style check reads `hasFightingStyle` now (shared `rules/features.ts`);
+  Origin feats are offered at an Ability Score Improvement (2024: "another feat for which you qualify") with their picks
+  (Skilled/Crafter/Musician proficiencies, Magic Initiate spells) and count in `hasOriginFeat`; a Con increase or Tough
+  taken later raises HP for the levels already had; the 2024 level-up replacements (Fighter's Fighting Style, one
+  cantrip for Bard/Cleric/Druid/Sorcerer/Warlock, one Metamagic, one invocation); Druid 4's two Wild Shape forms (CR 1/2
+  beasts added to `WILD_SHAPE_FORMS`); Monk Slow Fall (a Reaction on the monk's own fall). Still recorded only: the
+  General feats other than Grappler (Actor, Great Weapon Master, Sentinel, ...) —
+  most are PHB beyond the SRD; the SRD's General feats are ASI and Grappler, both wired. Homebrew Origin feats
+  (Spellbreaker, Cursed Blood) aren't offered at an ASI. A druid levelled before Wild Shape forms were recorded who picks
+  two at 4 ends up knowing only those two (`knownWildShapeForms` falls back to "all" only while none are recorded).
 
 ---
 

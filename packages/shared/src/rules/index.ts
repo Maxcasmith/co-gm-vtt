@@ -5,18 +5,18 @@ export {
   CLASS_FEATURES, CLASS_PROGRESSION, SUBCLASSES, classLabel, columnChanges, featuresUpTo, invocationPicks, isSpellcaster,
   levelGains, maxSpellLevel, spellcastingAbilityFor, spellPicks, subclassesFor,
 } from "./classProgression.ts";
-export { critThreshold, featureHitPoints, featureSource, hasFeature, huntersPrey } from "./features.ts";
+export { critThreshold, featureHitPoints, featureSource, fightingStyles, hasFeature, hasFightingStyle, huntersPrey } from "./features.ts";
 export type { Feat } from "./feats.ts";
 export { DC_TIERS, type Difficulty } from "./dcTiers.ts";
 export { ASI_FEAT, FEATS, featAbilityCap, meetsFeatPrerequisite } from "./feats.ts";
 export type { LevelUpContext, Picks, PickSection } from "./levelUp.ts";
 export { ABILITIES_ID, ABILITY_NAMES, applyLevelUp, levelUpComplete, levelUpHitPoints, levelUpPicksError, levelUpSections, proficiencyBonusForLevel } from "./levelUp.ts";
-export type { FightingStyle, Invocation, Tool } from "./srd.ts";
+export type { BackgroundFeat, FightingStyle, Invocation, Tool } from "./srd.ts";
 export {
   BACKGROUNDS, HOMEBREW_BACKGROUNDS, HOMEBREW_ORIGIN_FEATS, CLASSES, CLASS_SKILLS, DIVINE_ORDERS, ELDRITCH_INVOCATIONS, FIGHTING_STYLES, MULTICLASS_PREREQS, ORIGIN_FEATS, PACT_OF_THE_TOME, PRIMAL_ORDERS, SPECIES, SPECIES_SUBSPECIES, XP_THRESHOLDS,
   invocationPrerequisiteMet, invocationPrerequisiteText, meetsMulticlassPrereq, playable, isSrdPeople, faceLineages,
   ARTISANS_TOOLS, GAMING_SETS, MUSICAL_INSTRUMENTS, TOOLS, BACKGROUND_SKILLS, BACKGROUND_TOOLS, BACKGROUND_TOOL_CHOICE, CLASS_TOOLS, CLASS_TOOL_CHOICE, FEAT_PICKS,
-  fixedTools, toolProficient,
+  fixedTools, toolProficient, ORIGIN_FEAT_DETAILS,
 } from "./srd.ts";
 export { EXHAUSTION_MAX, exhaustionPenalty, speedFt } from "./exhaustion.ts";
 export { FOOD_ITEMS, eatFood, foodItem, foodPointsOf, foodPoints, pickFood } from "./food.ts";

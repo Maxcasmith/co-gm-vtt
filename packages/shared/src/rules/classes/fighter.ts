@@ -10,7 +10,7 @@ export const fighter: ClassProgression = {
   levels: {
     1: {
       features: [
-        { name: "Fighting Style", description: "You adopt a particular style of fighting. Options include Archery, Defense, Dueling, Great Weapon Fighting, Protection, and Two-Weapon Fighting, each granting a different combat bonus." },
+        { name: "Fighting Style", description: "You gain a Fighting Style feat of your choice (Archery, Defense, Great Weapon Fighting, Two-Weapon Fighting, ...). Whenever you gain a Fighter level, you can replace it with a different Fighting Style feat." },
         { name: "Second Wind", description: "As a Bonus Action you can regain Hit Points equal to 1d10 + your Fighter level. Regain one use on a Short Rest, all on a Long Rest." },
         { name: "Weapon Mastery", description: "You can use the Mastery property of three kinds of weapons. You may change your choices whenever you finish a Long Rest." },
       ],

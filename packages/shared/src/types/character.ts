@@ -144,7 +144,7 @@ export interface Character {
   fightingStyle?: string;
   /** Divine Order (Cleric) or Primal Order (Druid) pick at creation — e.g. 'Protector', 'Thaumaturge', 'Magician', 'Warden'. One taken by multiclassing lives in featureChoices instead — read through classOrderOf. */
   classOrder?: string;
-  /** General / Fighting Style / Epic Boon feats taken at level-up, in the order taken — "Ability Score Improvement" can repeat. The score changes themselves are applied straight to `stats`. See FEATS (client feats.ts). */
+  /** General / Origin / Fighting Style / Epic Boon feats taken at level-up, in the order taken — "Ability Score Improvement" can repeat. The score changes themselves are applied straight to `stats`. See FEATS (rules/feats.ts); an Origin feat here counts in hasOriginFeat, a Fighting Style in hasFightingStyle. */
   feats?: string[];
   /** Level-up picks with no mechanical field of their own yet (Metamagic, a second Fighting Style, Hunter's Prey, ...), keyed by the feature's choice key — see classProgression.ts. */
   featureChoices?: Record<string, string[]>;
@@ -680,12 +680,13 @@ export const BACKGROUND_FEAT: Record<string, string> = {
  * feat (everyone), or a Human's separate "Versatile" bonus feat pick (Human only, 2024 PHB).
  */
 export function hasOriginFeat(
-  char: Pick<Character, "background" | "species" | "speciesOriginFeat">,
+  char: Pick<Character, "background" | "species" | "speciesOriginFeat"> & Partial<Pick<Character, "feats">>,
   featName: string,
 ): boolean {
   return (
     BACKGROUND_FEAT[char.background] === featName ||
-    (char.species === "Human" && char.speciesOriginFeat === featName)
+    (char.species === "Human" && char.speciesOriginFeat === featName) ||
+    !!char.feats?.includes(featName) // taken with an Ability Score Improvement
   );
 }
 
@@ -720,7 +721,7 @@ export function unarmedStrikeFor(
  * or add once per level gained on level-up.
  */
 export function hpBonusPerLevel(
-  char: Pick<Character, "background" | "species" | "speciesOriginFeat">,
+  char: Pick<Character, "background" | "species" | "speciesOriginFeat"> & Partial<Pick<Character, "feats">>,
 ): number {
   let bonus = 0;
   if (hasOriginFeat(char, "Tough")) bonus += 2;

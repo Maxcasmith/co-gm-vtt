@@ -78,7 +78,7 @@ async function runTurnStart(cid: string, encounter: Encounter): Promise<void> {
     if (char) {
       // Every class and subclass feature they have, at its own class's level (a Fighter 4 / Rogue 1 rolls 1d6 Sneak Attack).
       registerPassiveClassHooks(getStateEngine(cid), actor.id, char);
-      if (char.fightingStyle) registerPassiveFightingStyleHooks(getStateEngine(cid), actor.id, char.fightingStyle);
+      registerPassiveFightingStyleHooks(getStateEngine(cid), actor.id, char);
     }
   }
   if (!actor.isPlayer && actor.creature) { await autoStandUp(cid, actor, actor.creature.speed); await autoEscape(cid, actor); }

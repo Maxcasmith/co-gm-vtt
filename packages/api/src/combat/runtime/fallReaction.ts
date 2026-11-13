@@ -1,4 +1,4 @@
-import { spellRangeFeet, type Spell } from 'shared';
+import { classLevel, hasFeature, spellRangeFeet, type Spell } from 'shared';
 import { feetApart } from './proximity.ts';
 import { fightOf, getStateEngine, positionsOf } from '../../state.ts';
 import { getCharacter } from '../../storage.ts';
@@ -17,11 +17,12 @@ import { emitResources } from './shared.ts';
 /**
  * `faller` is about to fall `fellFt` (Feather Fall's trigger): every player on its side who knows a reaction spell
  * that answers a fall and has the Reaction, the range and the means is offered it, one after another until someone
- * casts. The spell's hooks land on the faller (not the caster); the damage roll that follows reads them.
+ * casts. The spell's hooks land on the faller (not the caster); the damage roll that follows reads them. A falling
+ * monk with Slow Fall (Monk 4) is offered it in the same sidebar. Returns the falling damage Slow Fall takes off (0).
  */
-export async function offerFallReactions(cid: string, faller: Participant, fellFt: number): Promise<void> {
+export async function offerFallReactions(cid: string, faller: Participant, fellFt: number): Promise<number> {
   const encounter = fightOf(cid, faller.id);
-  if (!encounter) return;
+  if (!encounter) return 0;
   const engine = getStateEngine(cid);
   const fallerPos = positionsOf(cid, faller.id)[tokenKey(faller)];
 
@@ -41,15 +42,26 @@ export async function offerFallReactions(cid: string, faller: Participant, fellF
       return !(range > 0 && range !== Infinity && fallerPos && reactorPos
         && (feetApart(cid, reactor.id, faller.id) ?? Math.max(Math.abs(fallerPos.gx - reactorPos.gx), Math.abs(fallerPos.gy - reactorPos.gy)) * 5) > range); // from where it starts to fall
     });
-    if (!spells.length) continue;
+    // Slow Fall: the monk's own fall only.
+    const slowFall = reactor.id === faller.id && hasFeature(char, 'Slow Fall') ? 5 * classLevel(char, 'Monk') : 0;
+    if (!spells.length && !slowFall) continue;
 
-    const picked = await offerReaction(cid, reactor.id, spells.map(spell => ({
-      spellName: spell.name, slotLevel: spell.level, kind: 'fall' as const, attackerName: faller.name, sourceName: `a ${fellFt} ft fall`, targetName: faller.name,
-    })));
+    const picked = await offerReaction(cid, reactor.id, [
+      ...spells.map(spell => ({
+        spellName: spell.name, slotLevel: spell.level, kind: 'fall' as const, attackerName: faller.name, sourceName: `a ${fellFt} ft fall`, targetName: faller.name,
+      })),
+      ...(slowFall ? [{ spellName: 'Slow Fall', slotLevel: 0, kind: 'slowFall' as const, attackerName: faller.name, sourceName: `${fellFt} ft`, targetName: faller.name, attackTotal: slowFall }] : []),
+    ]);
+    if (slowFall && picked === 'Slow Fall') {
+      if (!fightOf(cid, reactor.id) || !reactor.trySpend('reaction')) return 0;
+      emitResources(cid, reactor);
+      void postChat(cid, { text: `${reactor.name} uses Slow Fall: ${slowFall} less falling damage.`, senderName: 'System', timestamp: Date.now() }, [reactor.id]);
+      return slowFall;
+    }
     const spell = spells.find(s => s.name === picked);
     if (!spell) continue;
     // Re-check after the await — the player spent the whole window deciding.
-    if (!fightOf(cid, reactor.id) || !reactor.hasResource('reaction')) return;
+    if (!fightOf(cid, reactor.id) || !reactor.hasResource('reaction')) return 0;
     if (await trySpendSpellCast(cid, reactor.id, char, spell.level, spell.name)) continue;
     reactor.trySpend('reaction');
     emitResources(cid, reactor);
@@ -58,6 +70,7 @@ export async function offerFallReactions(cid: string, faller: Participant, fellF
       currentRound: encounter.currentRound?.number ?? 1, currentWorldTimeSecs: await getWorldTimeSecs(cid),
     });
     void postChat(cid, { text: `${reactor.name} casts ${spell.name}: ${faller.name} drifts down.`, senderName: 'System', timestamp: Date.now() }, [reactor.id]);
-    return;
+    return 0;
   }
+  return 0;
 }
