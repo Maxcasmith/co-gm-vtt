@@ -10,6 +10,9 @@ import { pruneSpells } from './SpellsTab.tsx';
 // Panel art per class: Classes/Panel_<Class>.png — classes without a file fall back to the text panel.
 const PANELS = import.meta.glob('../assets/Character_Creation/Classes/Panel_*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const panelFor = (cls: string) => PANELS[`../assets/Character_Creation/Classes/Panel_${cls}.png`];
+// Cut-out figure per class: Classes/Figure_<Class>.png — when present, replaces the panel art with parchment + figure.
+const FIGURES = import.meta.glob('../assets/Character_Creation/Classes/Figure_*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const figureFor = (cls: string) => FIGURES[`../assets/Character_Creation/Classes/Figure_${cls}.png`];
 
 export default function ClassTab() {
   const c = useCharacter();
@@ -38,6 +41,7 @@ export default function ClassTab() {
         <TileDetailPanel
           name={c.characterClass}
           image={panelFor(c.characterClass)}
+          figure={figureFor(c.characterClass)}
           blurb={CLASS_BLURBS[c.characterClass]}
           perks={CLASS_PLAIN_PERKS[c.characterClass] ?? []}
         />

@@ -3,12 +3,20 @@ interface Props {
   blurb?: string;
   perks: string[];
   image?: string;
+  /** Cut-out figure (transparent PNG) — shows over a parchment sheet instead of full panel art. */
+  figure?: string;
 }
 
-export default function TileDetailPanel({ name, blurb, perks, image }: Props) {
+const variant = (image?: string, figure?: string) =>
+  figure ? 'tile-detail-panel tile-detail-panel--figure'
+    : image ? 'tile-detail-panel tile-detail-panel--art'
+    : 'tile-detail-panel';
+
+export default function TileDetailPanel({ name, blurb, perks, image, figure }: Props) {
   return (
-    <div className={image ? 'tile-detail-panel tile-detail-panel--art' : 'tile-detail-panel'}>
-      {image && <img className="tile-detail-art" src={image} alt="" />}
+    <div className={variant(image, figure)}>
+      {figure ? <img className="tile-detail-figure" src={figure} alt="" />
+        : image && <img className="tile-detail-art" src={image} alt="" />}
       <div className="tile-detail-body">
         <p className="tile-detail-title">{name}</p>
         {blurb && <p className="tile-detail-blurb">{blurb}</p>}
